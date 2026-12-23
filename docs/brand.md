@@ -55,6 +55,19 @@ Skepr has no app of its own in the Dock or the menu bar: those show Herdr's icon
 A changed icon gets the next `?v=` in `web/index.html`, `web/public/manifest.webmanifest` and `web/public/sw.js`, or browsers
 keep the old one. An icon already on a phone's home screen changes only when it is added again.
 
+## Launch film
+
+A 19.9 s cartoon with no sound that tells one job from the ask to the accept. It comes in two versions, **day for light
+pages and night for dark ones**, each as an `.mp4` (1080 × 864) and a looping `.webp` (900 × 720, for a README):
+`assets/skepr-launch.*` and `assets/skepr-launch-night.*`. `bun assets/film/build.js` rebuilds all four from
+[assets/film](../assets/film) ([how](../assets/film/README.md)). All names in it are invented.
+
+Alt text, for either version:
+
+> You ask your lead to add a checkout to a shop, the lead splits the work, agents build it side by side and a reviewer
+> checks it. One question reaches you, you accept the finished work, and the whole crew sails on: a crew of agents,
+> and you're the skipper.
+
 ## Voice call
 
 The mark stands in the middle of the call screen; the word under it says the phase, so the drawing never has to.

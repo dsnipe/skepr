@@ -43,6 +43,8 @@ function copied(): Entry[] {
     { name: 'Lucide', version: 'copied', license: 'ISC', source: 'https://lucide.dev (icons in mods/ and in web/)', text: lucide },
     { name: 'Feather', version: 'copied', license: 'MIT', source: 'https://feathericons.com (some Lucide icons come from it)', text: feather },
     { name: 'LobeHub', version: 'copied', license: 'MIT', source: 'https://github.com/lobehub/lobe-icons (web/public/agents)', text: read(ROOT, 'web', 'public', 'agents', 'LICENSE-LobeHub.txt') },
+    // Inter beside it (the launch film's own copy) is listed by the inter-ui package
+    { name: 'JetBrains Mono', version: 'copied', license: 'OFL-1.1', source: 'https://github.com/JetBrains/JetBrainsMono (assets/film/fonts)', text: read(ROOT, 'assets', 'film', 'fonts', 'JetBrainsMono-OFL.txt') },
     { name: 'qrcode-generator', version: 'copied', license: 'MIT', source: 'http://www.d-project.com/ (service/vendor/qrcode.cjs)', text: read(ROOT, 'licenses', 'qrcode-generator.txt') },
   ]
 }
