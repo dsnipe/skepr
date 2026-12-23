@@ -10,6 +10,7 @@ import clsx from 'clsx'
 import { ModelButton, openRole } from './screens/Role.tsx'
 import { MachineDetails } from './MachineDetails.tsx'
 import { askServeFrom } from './screens/ServeFrom.tsx'
+import { askRemote } from './screens/RemoteAccess.tsx'
 // The window's words for every page: core/settings.js (mods/shepherdr-settings reads the same)
 import * as STc from '@core/settings.js'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -677,7 +678,7 @@ function CopyButton({ text }: { text: string }) {
 const follows = (row: SettingRow, value: string) => (row.inherits && value === row.inherits.value ? null : value)
 
 /** the rows whose few short choices sit side by side, as the window's segmented controls */
-const SEGMENTS = new Set(['notify', 'tasks.merge', 'tasks.review_rounds', 'tasks.must_fix', 'tasks.archive_after', 'autopilot.events',
+const SEGMENTS = new Set(['notify', 'tasks.merge', 'tasks.review_rounds', 'tasks.must_fix', 'tasks.archive_after', 'tasks.goals', 'autopilot.events',
   // #1222: a line of flags gets a line of its own under its label on a phone
   'tasks.claude_flags', 'tasks.codex_flags'])
 
@@ -1136,6 +1137,11 @@ export default function Settings() {
     // Serve from: another machine picked is confirmed first (screens/ServeFrom.tsx), as the window's
     if (key === 'web.serve') {
       if (value && value !== page.rows.find((r) => r.key === key)?.value) askServeFrom(value)
+      return
+    }
+    if (key === 'web.remote') {
+      const now = page.rows.find((r) => r.key === key)?.remote
+      if (value && now) askRemote(value, now)
       return
     }
     const own = registry.settingActions[key]

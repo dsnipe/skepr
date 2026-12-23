@@ -45,33 +45,33 @@ function fleet(over: Partial<Record<string, unknown>> = {}) {
     places: [place('p:vma:home', 'home', 'vma'), place('p:vmb:shop', 'shop', 'vmb'), place('p:vma:quiet', 'quiet', 'vma')],
     tasks: [
       // a working task that sent an alert: it waits on you until the alert goes
-      task('vma:ELIA-57', 'work', 'p:vma:home', { sub: 'Wiring the phone' }),
-      task('vma:ELIA-58', 'work', 'p:vma:home'),
+      task('vma:ACME-57', 'work', 'p:vma:home', { sub: 'Wiring the phone' }),
+      task('vma:ACME-58', 'work', 'p:vma:home'),
       task('vmb:SHOP-1', 'work', 'p:vmb:shop'),
       task('vmb:SHOP-2', 'merging', 'p:vmb:shop'),
       // a question on a task, two cards on one task (one row), a pinned task that waits, a need with no record
       task('vmb:SHOP-3', 'need', 'p:vmb:shop'),
       task('vmb:SHOP-4', 'need', 'p:vmb:shop'),
-      task('vma:ELIA-59', 'need', 'p:vma:home', { pinned: true }),
-      task('vma:ELIA-60', 'need', 'p:vma:home', { at: NOW - 90 * MIN }),
-      task('vma:ELIA-61', 'ready', 'p:vma:home'),
-      task('vma:ELIA-62', 'done', 'p:vma:home', { doneAt: NOW - 5 * MIN }),
+      task('vma:ACME-59', 'need', 'p:vma:home', { pinned: true }),
+      task('vma:ACME-60', 'need', 'p:vma:home', { at: NOW - 90 * MIN }),
+      task('vma:ACME-61', 'ready', 'p:vma:home'),
+      task('vma:ACME-62', 'done', 'p:vma:home', { doneAt: NOW - 5 * MIN }),
       // a done task's old alert stands no more
-      task('vma:ELIA-63', 'done', 'p:vma:home', { doneAt: NOW - 2 * MIN }),
+      task('vma:ACME-63', 'done', 'p:vma:home', { doneAt: NOW - 2 * MIN }),
     ],
     needs: [
       { id: 'q1', chat: 'vmb:SHOP-3/worker', place: 'p:vmb:shop', task: 'vmb:SHOP-3', at: NOW - 30 * MIN, question: q('q1', 'Rerun CI?') },
       { id: 'q2', chat: 'vmb:SHOP-4/worker', place: 'p:vmb:shop', task: 'vmb:SHOP-4', at: NOW - 20 * MIN, question: q('q2', 'Ship it?') },
       { id: 'q3', chat: 'vmb:SHOP-4/worker', place: 'p:vmb:shop', task: 'vmb:SHOP-4', at: NOW - 10 * MIN, question: q('q3', 'And the docs?') },
-      { id: 'q4', chat: 'vma:ELIA-59/worker', place: 'p:vma:home', task: 'vma:ELIA-59', at: NOW - 25 * MIN, question: q('q4', 'Which colour?') },
+      { id: 'q4', chat: 'vma:ACME-59/worker', place: 'p:vma:home', task: 'vma:ACME-59', at: NOW - 25 * MIN, question: q('q4', 'Which colour?') },
       // the shop's Assistant asks, and wants a secret
       { id: 'q5', chat: 'c:p:vmb:shop', place: 'p:vmb:shop', at: NOW - 15 * MIN, question: q('q5', 'Plan the sale?') },
       { id: 's1', chat: 'c:p:vmb:shop', place: 'p:vmb:shop', at: NOW - 14 * MIN, secret: { name: 'SHOP_KEY', why: 'the sale' } },
     ],
     alerts: [
-      { id: 'a1', at: NOW - 3 * MIN, title: 'ELIA-57 · One-time steps', body: 'Google phone prompt, two 1Password asks', chat: 'vma:ELIA-57/worker', place: 'p:vma:home', notify: true },
-      { id: 'a2', at: NOW - 40 * MIN, title: 'ELIA-58 · Old news', body: 'gone by now', chat: 'vma:ELIA-58/worker', place: 'p:vma:home', notify: true },
-      { id: 'a3', at: NOW - 1 * MIN, title: 'ELIA-63 · Finished', body: 'its task is done', chat: 'vma:ELIA-63/worker', place: 'p:vma:home', notify: true },
+      { id: 'a1', at: NOW - 3 * MIN, title: 'ACME-57 · One-time steps', body: 'Google phone prompt, two 1Password asks', chat: 'vma:ACME-57/worker', place: 'p:vma:home', notify: true },
+      { id: 'a2', at: NOW - 40 * MIN, title: 'ACME-58 · Old news', body: 'gone by now', chat: 'vma:ACME-58/worker', place: 'p:vma:home', notify: true },
+      { id: 'a3', at: NOW - 1 * MIN, title: 'ACME-63 · Finished', body: 'its task is done', chat: 'vma:ACME-63/worker', place: 'p:vma:home', notify: true },
     ],
     // home's Assistant said something new; the shop's too, but its card says so already; quiet's is muted
     last: { 'c:p:vma:home': NOW - 4 * MIN, 'c:p:vmb:shop': NOW - 2 * MIN, 'c:p:vma:quiet': NOW - 2 * MIN },
@@ -89,10 +89,11 @@ function panel(snap: Snapshot) {
   const gs = shownGroups(snap, all, { groups: 'status', allDone: [], shut: [] })
   const ws = needsIn(snap, all)
   const rank = (k: string) => ws.findIndex((w) => (w.task ? `task:${w.task}` : w.key) === k)
-  const need = gs.find((x) => x.key === 'need')
-  const needs = [...(need?.tasks ?? []).map((t) => `task:${t.id}`), ...ws.filter((w) => !w.task).map((w) => w.key)].sort((a, b) => rank(a) - rank(b))
+  // SF-36: Waits on you's sections hold them: Answer and Stuck what needs you, Accept the Ready ones
+  const need = gs.filter((x) => x.key === 'you:answer' || x.key === 'you:stuck')
+  const needs = [...need.flatMap((x) => x.tasks).map((t) => `task:${t.id}`), ...ws.filter((w) => !w.task).map((w) => w.key)].sort((a, b) => rank(a) - rank(b))
   const of = (k: string) => gs.find((x) => x.key === k)?.count ?? 0
-  return { needs, counts: { needs: needs.length, ready: of('ready'), working: of('work') + of('merging') }, pinned: gs.find((x) => x.key === 'pinned')?.tasks.map((t) => t.id) ?? [] }
+  return { needs, counts: { needs: needs.length, ready: of('you:accept'), working: of('work') + of('merging') }, pinned: gs.find((x) => x.key === 'pinned')?.tasks.map((t) => t.id) ?? [] }
 }
 
 /** the glance doc's Needs you, the same way (a task's item as task:<id>) */
@@ -101,17 +102,28 @@ function phone(snap: Snapshot) {
   return { needs: doc.items.filter((i) => i.kind === 'needs').map((i) => (i.task ? `task:${i.task}` : i.key)), counts: doc.counts, doc }
 }
 
+describe('a wait with no card of its own is as old as the task says (SF-36)', () => {
+  test("an 'attention' need takes the task's needsSince, not its start time; a card keeps its own", () => {
+    const snap = fleet({
+      tasks: [task('vma:A-1', 'need', 'p:vma:home', { needsSince: NOW - 5 * MIN, at: NOW - 3 * 24 * 60 * MIN })],
+      needs: [{ id: 'attention', chat: 'vma:A-1/worker', place: 'p:vma:home', task: 'vma:A-1', at: NOW - 3 * 24 * 60 * MIN, text: '' }],
+      alerts: [], automations: {}, last: {}, read: {},
+    })
+    expect(needsYou(snap, NOW).map((w) => [w.task, w.since])).toEqual([['vma:A-1', NOW - 5 * MIN]])
+  })
+})
+
 describe('Needs you is one rule: the web app and the glance feed list the same (SHEP-250)', () => {
   test('the same items, in the same order, oldest first', () => {
     const snap = fleet()
     const web = panel(snap), app = phone(snap)
     expect(web.needs).toEqual(app.needs)
     expect(app.needs).toEqual([
-      'task:vma:ELIA-60', // a need with no record, 90 min
+      'task:vma:ACME-60', // a need with no record, 90 min
       'task:vmb:SHOP-3', // its question, 30 min
-      'task:vma:ELIA-59', // pinned, but it waits: in Needs you
+      'task:vma:ACME-59', // pinned, but it waits: in Needs you
       'task:vmb:SHOP-4', // two cards, one row
-      'task:vma:ELIA-57', // a working task's alert
+      'task:vma:ACME-57', // a working task's alert
     ])
     // SHEP-255: tasks only: the shop Assistant's question and secret ask, the failed automation are not in it
     // the pinned task waits, so it is in Needs you only
@@ -134,11 +146,11 @@ describe('Needs you is one rule: the web app and the glance feed list the same (
     const snap = fleet({ read: { 'c:p:vma:home': NOW }, needs: fleet().needs.filter((n) => n.id !== 'q1'), alerts: [] })
     const web = panel(snap), app = phone(snap)
     expect(web.needs).toEqual(app.needs)
-    expect(app.needs).not.toContain('task:vma:ELIA-57')
+    expect(app.needs).not.toContain('task:vma:ACME-57')
     expect(app.needs.some((k) => k.startsWith('msg:'))).toBe(false)
     // SHOP-3 still says Needs you, with no card left: it stays until its status moves
     expect(app.needs).toContain('task:vmb:SHOP-3')
-    // ELIA-57 is back in Working, on both
+    // ACME-57 is back in Working, on both
     expect(app.counts.working).toBe(4)
     expect(web.counts.working).toBe(4)
   })
@@ -146,17 +158,17 @@ describe('Needs you is one rule: the web app and the glance feed list the same (
   test('an alert 15 minutes old has gone from both', () => {
     const snap = fleet({ alerts: [{ ...fleet().alerts![0], at: NOW - 16 * MIN }] })
     expect(panel(snap).needs).toEqual(phone(snap).needs)
-    expect(phone(snap).needs).not.toContain('task:vma:ELIA-57')
+    expect(phone(snap).needs).not.toContain('task:vma:ACME-57')
   })
 
-  test("Elias's evening: an Assistant's unread message and a working task's alert, on both", () => {
+  test("one evening: an Assistant's unread message and a working task's alert, on both", () => {
     const snap = fleet({
       tasks: fleet().tasks.filter((t) => t.status === 'work' || t.status === 'done'),
       needs: [], automations: {}, alerts: [fleet().alerts![0]], read: { 'c:p:vma:home': NOW - 50 * MIN, 'c:p:vmb:shop': NOW },
     })
     const web = panel(snap), app = phone(snap)
     // SHEP-253: the Assistant's message is Chat's, not a task: only the task's alert needs you
-    expect(app.needs).toEqual(['task:vma:ELIA-57'])
+    expect(app.needs).toEqual(['task:vma:ACME-57'])
     expect(web.needs).toEqual(app.needs)
     expect(web.counts).toMatchObject({ needs: 1, working: 2 })
     expect(app.doc.unread).toBe(1)

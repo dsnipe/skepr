@@ -1,6 +1,6 @@
 // @ts-nocheck: WebCrypto buffer types are too narrow for a test written byte by byte
 import { expect, test } from "bun:test";
-import { encrypt, alertsOf, agentAlerts } from "./push.ts";
+import { encrypt, alertsOf, alertsDue, agentAlerts } from "./push.ts";
 
 // decrypting as the browser would (RFC 8291) gives back the alert
 test("an alert encrypted for a subscription decrypts with its keys", async () => {
@@ -23,6 +23,16 @@ test("an alert encrypted for a subscription decrypts with its keys", async () =>
   const plain = new Uint8Array(await s.decrypt({ name: "AES-GCM", iv: nonce }, await s.importKey("raw", cek, "AES-GCM", false, ["decrypt"]), sealed));
   expect(plain[plain.length - 1]).toBe(2);
   expect(new TextDecoder().decode(plain.slice(0, -1))).toBe('{"title":"SHEP-7 needs you"}');
+});
+
+// SF-75: a review round's wait has no free-text Reply (a typed yes would reach the worker as words and add no round)
+test("a review round's alert has no Reply, another task's attention alert has", () => {
+  const snap = { places: [{ id: "sp1", name: "tt-repo", chat: "sp1" }], tasks: [{ id: "HERD-5", status: "need", place: "sp1", needsKind: "review" }, { id: "HERD-6", status: "need", place: "sp1", needsKind: "reply" }],
+    needs: [{ id: "attention", chat: "HERD-5/worker", place: "sp1", task: "HERD-5" }, { id: "attention", chat: "HERD-6/worker", place: "sp1", task: "HERD-6" }] };
+  const [round, reply] = [...alertsOf(snap).values()];
+  expect(round.reply).toBeUndefined();
+  expect(round.actions).toBeUndefined();
+  expect(reply.reply).toEqual({ chat: "HERD-6/worker" });
 });
 
 // the window's toast words: who and what, an Assistant by its space, its Notify followed
@@ -114,4 +124,31 @@ test("every title and body fits a watch", () => {
   for (const a of all) { expect(a.title.length).toBeLessThanOrEqual(30); expect(a.body.length).toBeLessThanOrEqual(80); }
   expect(all[0].title).toBe("a-very-long-space… · Needs you");
   expect(all[0].actions?.[0].title.length).toBeLessThanOrEqual(24);
+});
+
+// SF-80: a worker woken by a background job reads Working, then Needs you again with the same open question
+test("a question back after its worker was woken is not alerted again; a new question, or a dialog, is", () => {
+  const snap = (needsKind: string | null, askAt?: number) => ({ places: [], tasks: [{ id: "SF-1", status: needsKind ? "need" : "work", ...(needsKind ? { needsKind } : {}), ...(askAt ? { askAt } : {}) }],
+    needs: needsKind ? [{ id: "attention", chat: "SF-1/worker", place: "sp1", task: "SF-1" }] : [] });
+  let alerted: any = null;
+  const sent = (s: any) => {
+    const { due, next } = alertsDue(alerted, alertsOf(s), s);
+    alerted = next;
+    return due.length;
+  };
+  sent(snap(null));
+  expect(sent(snap("question", 100))).toBe(1);
+  expect(sent(snap(null, 100))).toBe(0);
+  expect(sent(snap("question", 100))).toBe(0);
+  // woken, and it hits a permission dialog with the question still open
+  expect(sent(snap(null, 100))).toBe(0);
+  expect(sent(snap("asks", 100))).toBe(1);
+  expect(sent(snap(null, 100))).toBe(0);
+  expect(sent(snap("question", 100))).toBe(0);
+  // woken, and it asks something else
+  expect(sent(snap(null, 100))).toBe(0);
+  expect(sent(snap("question", 200))).toBe(1);
+  // answered; later it waits for a reply with no question
+  expect(sent(snap(null))).toBe(0);
+  expect(sent(snap("reply"))).toBe(1);
 });

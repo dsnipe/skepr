@@ -16,7 +16,7 @@ const { senderName, briefLabel, firstUser, firstKeys, newsTimeline, resolveArtif
 import { mentionedIn } from "../core/send.js";
 import * as MEc from "../core/mentions.js";
 import * as SCc from "../core/screens.js";
-import { codexChoice } from "../core/asks.js";
+import { codexChoice, rowLine } from "../core/asks.js";
 const { SCREEN } = SCc as any;
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +28,7 @@ import { HOME, appHome } from "./paths.ts";
 const { spaceName } = SPc as any;
 import type { Where } from "./worktree.ts";
 import * as AGc from "../core/agents.js";
-const { current, extraFlags, rowFor, menuFor, modelName, levelName, NAMES } = AGc as any;
+const { contextFill, current, extraFlags, rowFor, menuFor, modelName, levelName, NAMES } = AGc as any;
 import * as NF from "../core/notify.js";
 const { NOTIFY, everywhereOf, spaceLevel, machineLevel, machineOfSpace, spaceOwn, machineOwn } = NF as any;
 // Settings › Notify's words, the window's own (core/settings.js)
@@ -60,7 +60,7 @@ export const taskId = (r: Row) => (r.machine ? `${r.machine}:${r.ref}` : r.ref);
 /** What a space's tasks give its Assistant's news lines (newsTimeline: their status, ready and done): a chat is only
  *  read again when its conversation moves, so a task accepted or done since shows by this changing (SHEP-29: a
  *  Ready line kept its Accept after the task was done) */
-export const newsKey = (rows: Row[]) => JSON.stringify(rows.filter((r) => r.space && r.ref).map((r) => [r.space, r.ref, r.section, r.ready_at, r.done_at]));
+export const newsKey = (rows: Row[]) => JSON.stringify(rows.filter((r) => r.space && r.ref).map((r) => [r.space, r.ref, r.section, r.ready_at, r.done_at, !!r.ask]));
 
 // a news event's dot: what the task was at that moment
 const NEWS: Record<string, TaskStatus> = { added: "todo", queued: "queued", started: "work", needs: "need", asks: "need", stalled: "need", failed: "need", ready: "ready", merging: "merging", merged: "done", done: "done", closed: "done" };
@@ -101,7 +101,7 @@ export async function activity(reader: any, id: string): Promise<ActivityAnswer>
   const x = (reader?.conv?.items ?? []).find((i: any) => i.id === id && i.kind === "tools");
   if (!x) return { error: "That turn isn't in the chat any more." };
   const outs: Map<string, string> = await reader.results?.(x.steps).catch(() => new Map()) ?? new Map();
-  return { steps: x.steps.map((s: any, i: number) => ({ id: `${s.id ?? i}`, kind: STEP[s.kind] ?? "other", tool: s.kind, at: 0, end: 1, title: s.line, doing: s.line, target: "", ...(outs.has(s.id) ? { out: outs.get(s.id) } : {}) })) };
+  return { steps: x.steps.map((s: any, i: number) => ({ id: `${s.id ?? i}`, kind: STEP[s.kind] ?? "other", tool: s.kind, at: 0, end: 1, title: s.line, doing: s.line, target: "", ...(s.think ? { think: s.think } : {}), ...(outs.has(s.id) ? { out: outs.get(s.id) } : {}), ...(s.diff ? { diff: s.diff } : {}) })) };
 }
 
 /** An artifact (herdr-artifact list) as 2.1's: its versions newest first, which space it belongs to (its folder's,
@@ -290,9 +290,10 @@ export class Compat {
     // cut short: the window's card's words (mods/chat cards.js)
     const cut = "\n\nSome of it is too long for the chat; the terminal shows it all.";
     const detail = w.detail ? `${fence}text\n${w.detail}\n${fence}${w.cut ? cut : ""}` : undefined;
+    const line = rowLine(a.req);
     return w.kind === "plan"
       ? { id: a.id, title: w.title, kind: "Plan", to: key, plan: `${w.detail ?? ""}${w.cut ? cut : ""}`, choices: [{ label: "Approve" }, { label: "Keep planning" }], noteRequiredFor: 1 }
-      : { id: a.id, title: w.title, kind: "Question", to: key, ...(detail ? { plan: detail } : {}), choices: [{ label: "Allow" }, { label: "Deny" }] };
+      : { id: a.id, title: w.title, kind: "Question", to: key, ...(detail ? { plan: detail } : {}), ...(line && !w.cut ? { line } : {}), choices: [{ label: "Allow" }, { label: "Deny" }] };
   }
   last: Snapshot | null = null;
   /** chat key -> the files its messages show (a chat's images): the only ones /api/file serves for it */
@@ -307,7 +308,7 @@ export class Compat {
 
   addrOf(key: string) { return this.chats.get(key) ?? null; }
 
-  snapshot(input: { host: string; user: string; machines: { name: string; here: boolean; state: string }[]; spaces: Space[]; sections: any[]; rows: Row[]; artifacts?: any[]; settings?: SettingSection[]; off?: string[]; offPlugins?: string[]; automations?: any[] }): Snapshot {
+  snapshot(input: { host: string; user: string; machines: { name: string; here: boolean; state: string }[]; spaces: Space[]; sections: any[]; rows: Row[]; artifacts?: any[]; settings?: SettingSection[]; off?: string[]; offPlugins?: string[]; automations?: any[]; projects?: string; planGoals?: Snapshot["planGoals"] | null; listWarnings?: string[] }): Snapshot {
     const { host, spaces, rows } = input;
     this.host = host;
     this.rows = rows;
@@ -333,7 +334,13 @@ export class Compat {
       // (3.0's tab bar: its id, its name as the bar shows it, what runs in it, its status and folder)
       const named = (n: unknown) => typeof n === "string" && !!n && !/^tb\d+$/.test(n);
       const shortHome = (p: string | null | undefined) => (!p ? "" : s.machine ? p : p === HOME ? "~" : p.startsWith(HOME + "/") ? `~${p.slice(HOME.length)}` : p);
-      const stateOf = (k: any) => (["working", "blocked", "done", "idle"].includes(k?.status?.state) ? k.status.state : "idle");
+      // done: finished and not read yet, on a page (core label herdr.chat.read) or in the window's chat (shared "chat.seen")
+      const stateOf = (k: any, addr: string | null) => {
+        const st = ["working", "blocked", "done", "idle"].includes(k?.status?.state) ? k.status.state : "idle";
+        if (st !== "done") return st;
+        const read = Math.max(Number(k.labels?.["herdr.chat.read"]) || -1, addr ? (this.shared?.value("chat.seen") ?? {})[addr] ?? -1 : -1);
+        return read >= (k.turn ?? 0) ? "idle" : st;
+      };
       // which of the machine's known agents a terminal runs (the window's entryFor), by the window's machines.stats
       const known: any[] = (this.shared?.value("machines.stats") as any)?.[s.machine ?? ""]?.agents ?? [];
       const base = (v: unknown) => String(v ?? "").split(/[\\/]/).pop();
@@ -347,7 +354,7 @@ export class Compat {
           const k: any = (this as any).terminalsOf?.(t.addr), cli = kindOfTerm(k), agent = agentIn(k);
           const prog = cli ? CLI_NAMES[cli] ?? cli : agent?.name ?? null;
           return { id: t.id, name: (MNc as any).tabName(named(t.raw) ? t.raw : "", prog), named: named(t.raw), term: `t:${t.addr}`,
-            ...(cli ? { cli } : {}), ...(agent || cli ? { agent: agent?.key ?? cli } : {}), state: stateOf(k), where: shortHome(k?.foreground?.cwd ?? k?.cwd),
+            ...(cli ? { cli } : {}), ...(agent || cli ? { agent: agent?.key ?? cli } : {}), state: stateOf(k, t.addr), ...(stateOf(k, t.addr) === "done" ? { turn: k.turn ?? 0 } : {}), where: shortHome(k?.foreground?.cwd ?? k?.cwd),
             // what its pane header calls it: the agent, else the program in front, else its title
             prog: prog ?? (k?.foreground?.name || k?.title || "Shell") };
         });
@@ -355,7 +362,7 @@ export class Compat {
       const ak: any = s.assistant ? (this as any).terminalsOf?.(s.assistant) : null;
       const atLabel = ak?.labels?.["herdr.coordinator.tab"] ?? ak?.labels?.["herdr.tab"];
       const own = (s.tabs ?? []).find((t: any) => (t.terminals ?? []).includes(s.assistant) || (atLabel && (t.id === atLabel || t.id === `${s.machine}/${atLabel}`)));
-      const assistantTab = { ...(own ? { id: own.id } : {}), name: named(own?.name) ? own.name : "Assistant", named: named(own?.name), state: s.assistant ? stateOf(ak) : "idle", live: !!s.assistant, ...(kindOfTerm(ak) ? { cli: kindOfTerm(ak) } : {}),
+      const assistantTab = { ...(own ? { id: own.id } : {}), name: named(own?.name) ? own.name : "Assistant", named: named(own?.name), state: s.assistant ? stateOf(ak, s.assistant) : "idle", ...(s.assistant && stateOf(ak, s.assistant) === "done" ? { turn: ak.turn ?? 0 } : {}), live: !!s.assistant, ...(kindOfTerm(ak) ? { cli: kindOfTerm(ak) } : {}),
         ...(agentIn(ak) || kindOfTerm(ak) ? { agent: agentIn(ak)?.key ?? kindOfTerm(ak) } : {}) };
       const name = spaceName(s, { home: s.machine ? null : HOME, repo: s.git?.name ?? null });
       // what 3.0's pane header says under it: "Assistant · Claude Code" (just "Assistant" until it has started), and the
@@ -367,7 +374,7 @@ export class Compat {
       // machine's too, as its own window shows it); the space's folder until it has one
       const live = ak?.foreground?.cwd ?? ak?.cwd;
       const cwd = live ? (s.machine ? SPc.tilde(live) : shortHome(live)) : null;
-      return { id: s.id, name, ...(!s.name || s.name === "~" ? { unnamed: true } : {}), ...(s.icon ? { emoji: s.icon } : {}),...(s.git ? { git: s.git.linked ? "linked" : "main", repo: s.git.repo, gitName: s.git.name, branch: s.git.branch ?? null } : {}), ...(s.git?.linked ? { worktree: true } : {}), machine: s.machine ?? host, level: 0, status: AGENT[s.assistantStatus] ?? "idle", mode: s.autopilot ? "autopilot" : "regular", chat: key, header, where, ...(cwd ? { cwd } : {}), assistantTab, ...(s.pilot ? { pilot: headerPilot(s.pilot) } : {}),store: artifactStore(s as any), ...((s as any).changedAt ? { changedAt: (s as any).changedAt } : {}),...(tabs.length ? { tabs } : {}) };
+      return { id: s.id, name, ...(s.folder ? { folder: s.folder } : {}), ...(!s.name || s.name === "~" ? { unnamed: true } : {}), ...(s.icon ? { emoji: s.icon } : {}),...(s.git ? { git: s.git.linked ? "linked" : "main", repo: s.git.repo, gitName: s.git.name, branch: s.git.branch ?? null } : {}), ...(s.git?.linked ? { worktree: true } : {}), machine: s.machine ?? host, level: 0, status: AGENT[s.assistantStatus] ?? "idle", mode: s.autopilot ? "autopilot" : "regular", chat: key, header, where, ...(cwd ? { cwd } : {}), assistantTab, ...(s.pilot ? { pilot: headerPilot(s.pilot) } : {}),store: artifactStore(s as any), ...((s as any).changedAt ? { changedAt: (s as any).changedAt } : {}),...(tabs.length ? { tabs } : {}) };
     });
 
     // every agent's own helper agents (SHEP-54): their chats open by t:<address>, as a tab's
@@ -376,25 +383,54 @@ export class Compat {
       where: { folder: r.worktree, machine: r.machine ?? null, base: r.base, start: r.start, branch: r.branch, pr: r.pr } }]));
     // one older than 10 minutes was left by a quit (as the window reads it)
     const acc = this.shared?.value("tasks.accepting") ?? {};
+    const colours = this.shared?.value("space.colors") ?? {};
     const accepting = (r: Row) => { const at = acc?.[`${r.machine ?? ""}:${r.folder}:${r.ref}`]; return typeof at === "number" && Date.now() - at < 600000; };
     const tasks: Task[] = rows.filter((r) => r.section !== "done" || (r.done_at && Date.now() - r.done_at < 7 * 86400000)).map((r) => {
       const id = taskId(r);
       if (r.worker) chats.set(`${id}/worker`, r.worker);
       else if (r.lastLog) chats.set(`${id}/worker`, `log:${r.machine ?? ""}|${r.lastLog.kind}|${r.lastLog.path}`);
+      // the colour of the space its list is in (SF-41): the window's "space.colors"
+      const own = this.spaceList.find((s) => (s.machine ?? null) === (r.machine ?? null) && s.folder === r.folder);
+      const colour = own && (T as any).spaceColour(colours[own.id]);
       const t: Task = {
-        id, name: r.title, status: SECTION[r.section] ?? "todo", place: placeOf(r), listName: placeName(r), age: r.started ? ago(r.started, false) : "",
+        id, name: r.title || r.ref, status: SECTION[r.section] ?? "todo", place: placeOf(r), listName: placeName(r), age: r.started ? ago(r.started, false) : "",
         state: r.section, on: r.machine ?? host, created: "", ...(r.folder ? { taskFolder: r.folder } : {}),
         // its latest news (ms), as Jump orders tasks newest first
         at: Math.max(0, ...[r.done_at, r.ready_at, r.started].filter((x: unknown): x is number => typeof x === "number")),
         ...(r.sub ? { sub: r.sub } : {}),
+        ...(r.priority ? { priority: r.priority } : {}),
+        ...(r.goal ? { goal: r.goal } : {}),
+        ...(r.planIssue ? { planIssue: r.planIssue } : {}),
+        ...(r.planNote ? { planNote: true } : {}),
+        ...(r.planAsk ? { planAsk: r.planAsk } : {}),
+        ...(r.stuck ? { stuck: r.stuck } : {}),
+        // the Plan screen's: only where they say something the rest doesn't
+        ...(r.taskState && r.taskState !== r.section ? { taskState: r.taskState } : {}),
+        ...(r.planPending ? { planPending: true } : {}),
+        ...(r.readyIn ? { readyIn: r.readyIn } : {}),
+        ...(typeof r.lastWords === "string" && r.lastWords ? { lastWords: r.lastWords.slice(0, 500) } : {}),
         // its worker's own helper agents (SHEP-54), named in its detail's header; each one's row is over its chat's box
         ...(r.subagents?.length ? { subagents: r.subagents.map((x: any) => ({ chat: `t:${x.address}`, title: x.title, status: x.status, at: x.at, ...(x.ended ? { ended: x.ended } : {}) })) } : {}),
         // the window's Accept card accepting it now (shared "tasks.accepting", mods/accept-card): "Accepting…"
         ...(accepting(r) ? { accepting: true } : {}),
         // the minutes left under a Working row's dot, as the window writes them (core/tasks.js leftOf: "6m", "<1m", "2h")
         ...(r.left ? { left: r.left } : {}),
+        // SF-52: quiet minutes of a working one, the summary of its last turn
+        ...(r.quiet ? { quiet: r.quiet } : {}), ...(r.turn ? { turn: r.turn } : {}),
         ...(r.scheduled_for ? { startsAt: r.scheduled_for } : {}),
+        // Tasks' summary and scope (SF-39); after as task ids: this machine's without the leading ":"
+        ...(r.after?.length ? { after: r.after.map((x: string) => x.replace(/^:/, "")) } : {}),
+        ...(colour ? { colour } : {}),
+        ...(r.space ? { space: r.space } : {}), ...(r.holds ? { holds: true } : {}), ...(r.held ? { held: r.held } : {}),
+        ...(r.slots ? { slots: r.slots } : {}), ...(r.answered_at ? { answeredAt: r.answered_at } : {}),
         ...(r.done_at ? { doneAt: r.done_at } : {}),
+        // the project view (SF-40)
+        ...(r.position ? { position: r.position } : {}), ...(r.queued_at ? { queuedAt: r.queued_at } : {}), ...(r.reopened_at ? { reopenedAt: r.reopened_at } : {}),
+        ...(r.first_ready_at ? { firstReadyAt: r.first_ready_at } : {}),
+        // its worker's open question to the person, by when it asked: an alert for it goes once (push.ts alertsDue)
+        ...(r.ask?.at ? { askAt: r.ask.at } : {}),
+        ...(r.section === "needs" ? { ...(r.needs_since ? { needsSince: r.needs_since } : {}), ...(r.needs ? { needsKind: r.needs } : {}) } : {}),
+        ...(r.section === "ready" && r.ready_at ? { readyAt: r.ready_at } : {}),
         // it ran (an agent once started): never "hasn't started", its summary when its chat is gone (SHEP-26)
         ...(r.started ? { started: r.started } : {}), ...(r.summary ? { summary: r.summary } : {}), ...(r.details ? { details: r.details } : {}),
         ...(r.pr ? { pr: { number: r.pr.number, url: r.pr.url } } : {}),
@@ -428,9 +464,11 @@ export class Compat {
     for (const a of this.asks?.open.values() ?? []) {
       const key = keyOf.get(a.terminal);
       if (!key) continue;
-      const task = key.endsWith("/worker") ? key.slice(0, -7) : undefined;
+      // a task's helper (a reviewer) asking: it waits on the person for that task too (SF-37: each wait its own card)
+      const owner = key.startsWith("t:") ? rows.find((r) => !r.archived && (r.subagents ?? []).some((x: any) => x.address === a.terminal)) : undefined;
+      const task = key.endsWith("/worker") ? key.slice(0, -7) : owner ? taskId(owner) : undefined;
       const place = task ? tasks.find((x) => x.id === task)?.place ?? "" : places.find((p) => p.chat === key)?.id ?? "";
-      needs.push({ id: a.id, chat: key, place, ...(task ? { task } : {}), at: a.at, question: this.question(a, key) });
+      needs.push({ id: a.id, chat: key, place, ...(task ? { task } : {}), ...(owner ? { helper: true } : {}), at: a.at, question: this.question(a, key) });
     }
 
     for (const a of this.secrets?.asks() ?? []) {
@@ -476,11 +514,15 @@ export class Compat {
 
     this.chats = chats;
     this.last = {
-      terminalTransport: "core", name: "Shepherdr", host, user: input.user, places, machines, tasks, automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: [...(input.settings ?? []), ...notify],
+      terminalTransport: "core", name: "Shepherdr", host, user: input.user, places, machines, tasks, ...(input.projects ? { projects: input.projects } : {}), automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: [...(input.settings ?? []), ...notify],
       artifacts: (input.artifacts ?? []).map((a) => artifactOf(a, spaces, (addr) => { const k = kindOfTerm((this as any).terminalsOf?.(addr)); return k ? CLI_NAMES[k] ?? k : null; })),
       sections, last, read, off: input.offPlugins ?? [],
       // the Window page's look switches (shared keys the window reads too): the web follows the same ones
       look: lookOf((k) => this.shared?.value(k)),
+      // Settings › Tasks › Goals: whether the Tasks and Plan screens show tags and grouping
+      goals: (T as any).goalsSetting(this.shared?.value("tasks.goals")),
+      ...(input.planGoals ? { planGoals: input.planGoals } : {}),
+      ...(input.listWarnings?.length ? { listWarnings: input.listWarnings } : {}),
       // Herdr's Files and Changes panels, as the window's tab bar offers them (unset: both)
       panels: Array.isArray(this.shared?.value("workspace.panels")) ? this.shared!.value("workspace.panels").filter((x: unknown) => x === "files" || x === "changes") : ["files", "changes"],
     };
@@ -541,7 +583,9 @@ export class Compat {
     const news = space ? newsTimeline(items, new Map(spaceRows.map((r) => [r.ref, { ...r, status: r.section }])), { start: reader.start }) : [];
     const newsLine = (e: any): Message => {
       const task = machine ? `${machine}:${e.ref}` : e.ref;
-      return { id: e.id, who: "agent", at: e.at, news: { task, ref: e.ref, mark: e.mark, what: e.what, text: e.text, ...(e.live ? { live: true } : {}), ...(e.accept ? { accept: true } : {}) } };
+      // the suggested answer goes to its worker: no button once it has none (a stopped agent)
+      if (e.act === "suggest" && !spaceRows.find((r: any) => r.ref === e.ref)?.worker) e = { ...e, act: null };
+      return { id: e.id, who: "agent", at: e.at, news: { task, ref: e.ref, mark: e.mark, what: e.what, text: e.text, ...(e.ask ? { ask: true, ...(e.suggest ? { suggest: e.suggest } : {}), ...(e.act ? { act: e.act } : {}) } : {}), ...(e.live ? { live: true } : {}), ...(e.accept ? { accept: true } : {}) } };
     };
     const inline = new Map(news.filter((e: any) => !e.made).map((e: any) => [e.id, e]));
     const made = news.filter((e: any) => e.made);
@@ -705,7 +749,9 @@ export class Compat {
       const words = [c.label ?? modelName(c.model), levelName(c.effort), c.fast === "ultrafast" ? "Ultrafast" : c.fast ? "Fast" : null].filter(Boolean).join(" · ") || NAMES[kind] || "Agent";
       // #1222: the extra flags it was started with, beside its model and effort
       const extra = extraFlags(kind, t?.foreground?.argv ?? t?.argv ?? []);
-      agent = { kind, words, ...(extra.length ? { flags: extra } : {}), ...(c.model ? { model: c.model, modelLabel: label } : {}), ...(c.effort ? { effort: c.effort } : {}), ...(c.model ? { runtime: { model: c.model, modelLabel: label, ...(c.effort ? { effort: c.effort } : {}), speed: c.fast === "ultrafast" ? "ultrafast" : c.fast ? "fast" : "normal", source: "session", at: Date.now() } } : {}) };
+      const coming = (this.agents as any)?.pendingWords?.(addr ?? "") ?? "";
+      const fill = contextFill(c);
+      agent = { kind, words: words + coming, ...(fill ? { context: fill } : {}), ...(extra.length ? { flags: extra } : {}), ...(c.model ? { model: c.model, modelLabel: label } : {}), ...(c.effort ? { effort: c.effort } : {}), ...(c.model ? { runtime: { model: c.model, modelLabel: label, ...(c.effort ? { effort: c.effort } : {}), speed: c.fast === "ultrafast" ? "ultrafast" : c.fast ? "fast" : "normal", source: "session", at: Date.now() } } : {}) };
     } catch {}
     // the first row: the log's very start, or earlier pages to load as it scrolls up
     const head = reader.start === 0 ? { top: true } : reader.start ? { earlier: true } : {};
@@ -720,10 +766,11 @@ export class Compat {
     // instead of the conversation, the window's notice: still opening, not a chat agent, its log not found, ended
     const kind = kindOfTerm(t);
     const notice = !reader.conv && (reader.state === "finding" || reader.state === "pending") ? "opening"
+      : reader.state === "daemon" && t?.state === "live" ? "daemon"
       : reader.state === "missing" && reader.pinned ? "gone"
       : reader.state === "none" || reader.state === "missing" ? ((t && t.state !== "live") || !t ? "ended" : kind ? "none" : "unsupported")
       : !reader.pinned && (!t || t.state !== "live") && !items.length ? "ended" : null;
     const failed = failedOf(addr);
-    return { key, messages, ...(failed.length ? { failed } : {}), ...head, ...under, ...(note ? { note } : {}), ...(notice ? { notice } : {}), ...(agent ? { agent } : {}), ...(jobs.length ? { jobs } : {}), working: st === "working", cli: reader.kind === "codex" ? "codex" : "claude", ...(reader.pinned || (t && t.state !== "live") ? { finished: true } : {}) };
+    return { key, messages, ...(failed.length ? { failed } : {}), ...head, ...under, ...(note ? { note } : {}), ...(notice ? { notice } : {}), ...(reader.twin && t?.state === "live" ? { twin: { where: reader.twin.where, act: !t.labels?.["herdr.task"] } } : {}), ...(agent ? { agent } : {}), ...(jobs.length ? { jobs } : {}), working: st === "working", cli: reader.kind === "codex" ? "codex" : "claude", ...(reader.pinned || (t && t.state !== "live") ? { finished: true } : {}) };
   }
 }

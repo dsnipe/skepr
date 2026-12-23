@@ -87,6 +87,7 @@ function back(ui: UI): Partial<UI> | null {
   if (ui.photo) return { photo: null }
   if (ui.viewer) return (closeArtifact(), {})
   if (ui.pick) return { pick: null }
+  if (ui.plan) return { plan: false }
   if (ui.task) return { task: null }
   if (ui.archived) return { archived: null }
   return null
@@ -115,7 +116,8 @@ export default definePlugin({
         }
         // 3.0's window keys that work while typing too
         const chatNow = () => keysChat(ui, snap)
-        if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyD') {
+        // not while the Plan screen covers the chat: a recording nothing shows; Ctrl+F there is the browser's own find
+        if (!ui.plan && e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyD') {
           e.preventDefault()
           toggleDictation(chatNow())
           return true
@@ -125,7 +127,7 @@ export default definePlugin({
           toggleCall(chatNow())
           return true
         }
-        if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.code === 'KeyF') {
+        if (!ui.plan && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.code === 'KeyF') {
           e.preventDefault()
           openFind(chatNow())
           return true
@@ -183,9 +185,12 @@ export default definePlugin({
         // F: the shown list's filter (Tasks, Artifacts), as the window's panels
         if (e.key === 'f' || e.key === 'F') {
           const box = document.querySelector<HTMLInputElement>('input[name=filter]')
-          if (!box) return false
+          // Tasks shows its field only when asked (SF-39): this asks
+          const ask = box ? null : document.querySelector<HTMLElement>('[data-filter-open]')
+          if (!box && !ask) return false
           e.preventDefault()
-          box.focus()
+          if (box) box.focus()
+          else ask!.click()
           return true
         }
         return false

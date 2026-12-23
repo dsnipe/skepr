@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { follow } from '@client/gestures.ts'
 import { goChat, openNeeds, openTask, useSnap, useStore, visibleChats } from '@client/kernel.ts'
 import { XIcon } from '@client/ui.tsx'
-import { notifies, taskWho } from '@shared/alerts.ts'
+import { asTold, notifies, questionKey, taskWho } from '@shared/alerts.ts'
 import { taskChatId, type Snapshot } from '@shared/types.ts'
 import * as T from '@core/toasts.js'
 
@@ -23,6 +23,8 @@ import * as T from '@core/toasts.js'
 type Toast = { id: string; at: number; title: string; body?: string; level?: string; timeout?: number; go?: () => void; key?: string; who?: string; need?: boolean; task?: boolean }
 
 let list: Toast[] = []
+// the workers' open questions already toasted (questionKey)
+const asked = new Set<string>()
 const listeners = new Set<() => void>()
 const set = (next: Toast[]) => { list = next; for (const f of listeners) f() }
 const useToasts = () => useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f) }, () => list)
@@ -44,8 +46,12 @@ function news(was: Snapshot, now: Snapshot, looking: string[]) {
   const out: Omit<Toast, 'id' | 'at'>[] = []
   const seen = (chat: string) => looking.includes(chat)
   const before = new Set(was.needs.map((n) => `${n.chat}\n${n.id}`))
-  for (const n of now.needs) {
-    if (before.has(`${n.chat}\n${n.id}`) || seen(n.chat)) continue
+  for (const need of now.needs) {
+    const q = questionKey(now, need)
+    if (before.has(`${need.chat}\n${need.id}`)) { if (q) asked.add(q); continue }
+    if (seen(need.chat) || (q && asked.has(q))) continue
+    if (q) asked.add(q)
+    const n = asTold(need)
     if (!notifies(now, { go: { place: n.place }, task: n.task ? true : undefined })) continue
     const w = who(now, n)
     out.push({ key: `need:${n.chat}`, who: w, need: true, task: !!n.task, title: T.toastTitle(w, T.NEEDS_YOU), body: T.needReason(n), level: 'alert', go: () => goChat(n.chat) })

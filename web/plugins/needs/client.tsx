@@ -8,15 +8,18 @@ import { Empty, LinkButton } from '@client/ui.tsx'
 import { CardShell, QuestionCard, ReplyOnCard, SecretCard } from '@plugins/chat/client.tsx'
 import { machineName, type Chat, type Need, type Snapshot } from '@shared/types.ts'
 
-function NeedCard({ need, snap }: { need: Need; snap: Snapshot }) {
+/** a need's own card, as the Needs you list and the Tasks list's rows draw it. said: the agent's whole last message, for a
+ *  reply (else the need's one line) */
+export function NeedCard({ need, snap, said, bare }: { need: Need; snap: Snapshot; said?: { id?: string; text: string }; bare?: boolean }) {
   const task = snap.tasks.find((t) => t.id === need.task)
   const place = snap.places.find((p) => p.id === need.place)
   const who = need.task ?? place?.name ?? need.chat
-  const source = { id: who, title: task?.name }
+  // bare: under a Tasks row, which names the task already
+  const source = bare ? undefined : { id: who, title: task?.name }
   const chat: Chat = { key: need.chat, cli: '', messages: [] }
   if (need.question) return <QuestionCard q={need.question} chat={chat} msg={need.question.id} from={who} source={source} steady />
   if (need.secret) return <SecretCard ask={need.secret} chat={chat} source={source} />
-  return <ReplyOnCard ask={{ chat: need.chat, open: true }} reply={{ id: need.reply, text: need.text || 'Waits for your reply' }} task={who} source={source} />
+  return <ReplyOnCard ask={{ chat: need.chat, open: true }} reply={said ?? { id: need.reply, text: need.text || 'Waits for your reply' }} task={who} source={source} />
 }
 
 /** one place on the list: where the need is from, and its card. Gone, it holds the height it had */

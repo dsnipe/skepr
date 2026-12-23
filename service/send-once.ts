@@ -21,10 +21,11 @@ function load(): Map<string, Done> {
   return done;
 }
 
+// (a half-typed line given back in an answer stays in memory only: it may hold anything, never written to disk)
 function save() {
   try {
     const tmp = `${FILE()}.tmp`;
-    writeFileSync(tmp, JSON.stringify(Object.fromEntries([...load()].filter(([, v]) => !(v.result as { waiting?: boolean })?.waiting))), { mode: 0o600 });
+    writeFileSync(tmp, JSON.stringify(Object.fromEntries([...load()].filter(([, v]) => !(v.result as { waiting?: boolean })?.waiting).map(([k, v]) => [k, { ...v, result: { ...(v.result as object), draft: undefined } }]))), { mode: 0o600 });
     renameSync(tmp, FILE());
   } catch {}
 }

@@ -2,7 +2,7 @@
 // tailscaled (root) or by this machine's owner: another user on the machine could reach 127.0.0.1 and send the
 // header itself. Linux reads the kernel's socket table; macOS asks netstat and ps. Only the exact connection counts (caller
 // 127.0.0.1:<port> to the service's 127.0.0.1:<service>, established); none, or more than one owner: not believed.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 
 const ME = process.getuid?.() ?? -1;
 const NETSTAT = ["/usr/sbin/netstat", "/usr/bin/netstat"].find((p) => existsSync(p)) ?? "netstat";
@@ -83,6 +83,57 @@ export function netstatProblem(out: string, code: number | null, err: string): s
 }
 /** The 403's words: "not from Tailscale", with why when this Mac couldn't look. */
 export const refusedWhy = (why: string) => (why === "not from Tailscale" && peerProblem ? `${why}: can't see who connected: ${peerProblem}` : why);
+
+/** Is the connection's caller cloudflared itself, run by the owner or root? (macOS and Linux; anything else: no.) */
+export function cloudflaredPeer(port: number | undefined, service: number, ps = (pid: number) => Bun.spawnSync([PS, "-o", "uid=,comm=", "-p", String(pid)], { stdout: "pipe", stderr: "ignore" }).stdout.toString()): boolean {
+  if (!port) return false;
+  const mine = (uid: number) => uid === 0 || uid === ME;
+  if (process.platform === "darwin") {
+    const pids = darwinPids(port, service);
+    const ok = pids.length > 0 && pids.every((pid) => isCloudflared(ps(pid), mine));
+    // the same process still holds it after ps answered
+    return ok && JSON.stringify(darwinPids(port, service)) === JSON.stringify(pids);
+  }
+  if (process.platform === "linux") {
+    const uid = peerUid(port, service);
+    return uid !== null && mine(uid) && linuxCloudflared(port, service, uid);
+  }
+  return false;
+}
+
+/** `ps -o uid=,comm=` for one process: cloudflared (by its program's name, not its arguments), under a trusted user. */
+export function isCloudflared(line: string, mine: (uid: number) => boolean): boolean {
+  const m = /^\s*(\d+)\s+(.+?)\s*$/.exec(line.split("\n")[0] ?? "");
+  return !!m && mine(Number(m[1])) && m[2].split("/").pop() === "cloudflared";
+}
+
+/** Linux: the process holding the socket is cloudflared. Another user's (root's) descriptors can't be read: then one of
+ *  that user's running processes must be cloudflared. */
+function linuxCloudflared(port: number, service: number, uid: number): boolean {
+  let inode = "";
+  for (const table of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+    let text = "";
+    try { text = readFileSync(table, "utf8"); } catch { continue; }
+    for (const line of text.split("\n").slice(1)) {
+      const f = line.trim().split(/\s+/);
+      const is = (a: string, p: number) => a === `${LOOP4}:${hex(p)}` || a === `${LOOP6}:${hex(p)}`;
+      if (f.length > 9 && f[3] === "01" && is(f[1], port) && is(f[2], service)) inode = f[9];
+    }
+  }
+  if (!inode) return false;
+  let unreadable = false, running = false;
+  for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
+    try {
+      if (statSync(`/proc/${pid}`).uid !== uid) continue;
+      const named = readFileSync(`/proc/${pid}/comm`, "utf8").trim() === "cloudflared";
+      running ||= named;
+      let fds: string[];
+      try { fds = readdirSync(`/proc/${pid}/fd`); } catch { unreadable ||= named; continue; }
+      if (fds.some((fd) => { try { return readlinkSync(`/proc/${pid}/fd/${fd}`) === `socket:[${inode}]`; } catch { return false; } })) return named;
+    } catch {}
+  }
+  return unreadable && running;
+}
 
 /** Tailscale (root) or the owner. */
 export const trustedPeer = (port: number | undefined, service: number) => {

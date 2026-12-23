@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRightIcon, ChatBubbleLeftEllipsisIcon, CheckIcon as TickIcon, ChevronDownIcon, ChevronRightIcon, PaperClipIcon } from '@heroicons/react/16/solid'
 import { useCopy } from '@client/copy.ts'
 import { act, has, openTask, registry } from '@client/kernel.ts'
-import { AutopilotIcon, CheckIcon, CopyIcon, PageIcon, ReplyIcon, SmileIcon, TermIcon } from '@client/ui.tsx'
+import { AutopilotIcon, CheckIcon, CopyIcon, PageIcon, Primary, ReplyIcon, SmileIcon, TermIcon } from '@client/ui.tsx'
 import * as CV from '@core/chat-view.js'
 import type { Chat, Message, ReplyQuote } from '@shared/types.ts'
 import { openAccept, useAccepting } from '@client/screens/Accept.tsx'
@@ -195,6 +195,7 @@ function AgentRow({ from, to, text, at }: { from: string; to?: string; text?: st
  *  gone once the task moved on (the service tells the chat again then) */
 export function NewsRow({ msg }: { msg: Message }) {
   const n = msg.news!
+  if (n.ask) return <AskRow n={n} />
   const busy = useAccepting(n.task)
   const tick = (c: string) => (
     <span className={clsx('grid size-3 place-items-center rounded-full text-white', c)}>
@@ -214,6 +215,51 @@ export function NewsRow({ msg }: { msg: Message }) {
           className="press-dim ml-1 h-5 shrink-0 rounded-[6px] bg-fg px-2 text-[0.6875rem]/5 font-medium text-bg disabled:opacity-60 phone:h-7 phone:px-2.5 phone:text-xs/7">
           {busy ? 'Accepting…' : 'Review'}
         </button>
+      ) : null}
+    </div>
+  )
+}
+
+/** what a worker's ask line's button asks the service for: One more round is the Tasks card's own review-more action (the
+ *  service adds the round and herdr-task tells the worker); any other ask's button sends its suggested answer as words */
+export const askAction = (n: NonNullable<Message['news']>) =>
+  n.act === 'round' ? ({ type: 'review-more', task: n.task } as const) : ({ type: 'send', chat: `${n.task}/worker`, text: n.suggest ?? '', human: true } as const)
+
+/** a worker's question to its Assistant (SF-72): red while its task still waits, calm once answered; the whole question wrapped,
+ *  the suggested answer on its own line, and the button for what it wants (One more round, else send the suggestion: the
+ *  Tasks card's own actions). The row opens the task. */
+function AskRow({ n }: { n: NonNullable<Message['news']> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const go = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const r = (await act(askAction(n))) as { ok?: boolean; error?: string } | undefined
+      if (r?.ok === false) setError(r.error ?? "That didn't go through.")
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : "That didn't go through.")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div data-news={n.ref} data-ask={n.live ? 'waiting' : 'calm'} role="button" tabIndex={0} onClick={() => openTask(n.task)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openTask(n.task)}
+      className={clsx('flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-[7px] px-1.5 py-1 hover:bg-hover phone:py-1.5', quiet, n.live && 'bg-raised')}>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="grid size-3.5 shrink-0 place-items-center"><span className={clsx('size-2 rounded-full', n.live ? 'bg-need' : 'bg-fg3')} /></span>
+        <span className="shrink-0 font-medium text-fg2">{n.ref}</span>
+        <span className={clsx('shrink-0', n.live ? 'text-need' : 'text-fg2')}>{n.what}</span>
+      </div>
+      {n.text ? <div data-ask-question className={clsx('break-words whitespace-pre-wrap pl-5', n.live ? 'text-fg' : 'text-fg2')}>{n.text}</div> : null}
+      {n.suggest ? <div data-ask-suggest className="break-words whitespace-pre-wrap pl-5 text-fg3">{WORDS.suggestedAnswer} {n.suggest}</div> : null}
+      {n.live && n.act ? (
+        <div className="flex flex-wrap items-center gap-2 pl-5 pt-0.5" onClick={(e) => e.stopPropagation()}>
+          <Primary data-ask-act={n.act} disabled={busy} onClick={() => void go()} className="h-7 px-3 text-[0.75rem] phone:h-11 phone:text-[0.9375rem]">
+            {busy ? 'Sending…' : n.act === 'round' ? WORDS.moreRound : WORDS.sendSuggested}
+          </Primary>
+          {error ? <span role="alert" className="text-need">{error}</span> : null}
+        </div>
       ) : null}
     </div>
   )
@@ -250,15 +296,15 @@ export function Notice({ chat, resume }: { chat: Chat; resume?: () => Promise<un
   const [busy, setBusy] = useState(false)
   const n = chat.notice!
   const task = /\/worker$/.test(chat.key)
-  const title = n === 'opening' ? WORDS.opening : n === 'unsupported' ? WORDS.unsupported : n === 'none' ? WORDS.notFound : task ? WORDS.taskEnded : WORDS.agentEnded
-  const body = n === 'unsupported' ? WORDS.unsupportedBody : n === 'none' ? WORDS.notFoundBody : null
+  const title = n === 'opening' ? WORDS.opening : n === 'unsupported' ? WORDS.unsupported : n === 'none' || n === 'daemon' ? WORDS.notFound : task ? WORDS.taskEnded : WORDS.agentEnded
+  const body = n === 'unsupported' ? WORDS.unsupportedBody : n === 'none' ? WORDS.notFoundBody : n === 'daemon' ? WORDS.daemonBody : null
   const btn = 'press-dim flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[0.78125rem] font-medium phone:h-10'
   return (
     <div role="status" data-notice={n} className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 text-center">
       <TermIcon className="size-[18px] text-fg3" />
       <div className="pt-1 font-medium text-fg">{title}</div>
       {body ? <div className="max-w-[360px] text-[0.78125rem] text-fg2">{body}</div> : null}
-      {n === 'unsupported' || n === 'none' ? (
+      {n === 'unsupported' || n === 'none' || n === 'daemon' ? (
         <div className="pt-2"><button type="button" onClick={() => showTerminal(chat.key)} className={clsx(btn, 'bg-fg text-bg')}><TermIcon className="size-3.5" />{WORDS.openTerminal}</button></div>
       ) : n === 'ended' && task && resume ? (
         <div className="pt-2"><button type="button" disabled={busy} onClick={() => { setBusy(true); void resume().finally(() => setBusy(false)) }} className={clsx(btn, 'bg-fg text-bg disabled:opacity-60')}>{busy ? WORDS.resuming : 'Resume'}</button></div>

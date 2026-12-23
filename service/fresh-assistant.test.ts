@@ -165,10 +165,11 @@ test("Settings changed outside the service (the window's Settings) are what the 
   write(true);
   const was = process.env.HERDR_TASK_SETTINGS;
   process.env.HERDR_TASK_SETTINGS = file;
+  let stop: (() => void) | undefined;
   try {
     const { Settings } = await import("./settings.ts");
     const s = new Settings();
-    s.start();
+    stop = s.start();
     let told = 0;
     s.on(() => { told++; });
     expect(s.role("sp1", "coordinator").fast).toBe(true);
@@ -178,12 +179,49 @@ test("Settings changed outside the service (the window's Settings) are what the 
     expect(s.role("sp1", "coordinator").fast).toBe("ultrafast");
     write(false);
     for (let i = 0; i < 40 && told < 2; i++) await Bun.sleep(50);
-    // heard through the watcher too (the snapshot's Settings pages follow)
+    // heard with no role() call, by the watcher or the slow check (the snapshot's Settings pages follow)
     expect(told).toBeGreaterThanOrEqual(2);
   } finally {
+    stop?.();
     if (was === undefined) delete process.env.HERDR_TASK_SETTINGS; else process.env.HERDR_TASK_SETTINGS = was;
   }
 });
+
+// Settings on its own file, in a folder of the test's; `end` stops it and puts the environment back
+async function watched(dir: string, checkEvery?: number) {
+  const file = join(dir, "settings.json");
+  const was = process.env.HERDR_TASK_SETTINGS;
+  process.env.HERDR_TASK_SETTINGS = file;
+  const { Settings } = await import("./settings.ts");
+  const s = new Settings();
+  const stop = s.start(checkEvery);
+  const got = { told: 0 };
+  s.on(() => { got.told++; });
+  const end = () => { stop?.(); if (was === undefined) delete process.env.HERDR_TASK_SETTINGS; else process.env.HERDR_TASK_SETTINGS = was; };
+  return { file, got, end };
+}
+const fileWith = (n: number) => JSON.stringify({ version: 1, everywhere: { n } });
+
+test("a change the watcher never hears is still heard: a settings folder made after the start", async () => {
+  // no folder, so no watcher at all: as deaf as macOS's is for a moment after any watch() (SF-139)
+  const dir = join(mkdtempSync(join(tmpdir(), "shep-deaf-settings-")), "later");
+  const { file, got, end } = await watched(dir);
+  try {
+    mkdirSync(dir);
+    writeFileSync(file, fileWith(1));
+    for (let i = 0; i < 200 && !got.told; i++) await Bun.sleep(50);
+    expect(got.told).toBe(1);
+  } finally { end(); }
+}, 30_000);
+
+test("the watcher itself hears the settings file by its name", async () => {
+  // the slow check off (0): only the watcher can tell. It isn't listening yet when watch() returns, so write until it does
+  const { file, got, end } = await watched(mkdtempSync(join(tmpdir(), "shep-watched-settings-")), 0);
+  try {
+    for (let i = 0; i < 200 && !got.told; i++) { writeFileSync(file, fileWith(i)); await Bun.sleep(50); }
+    expect(got.told).toBeGreaterThanOrEqual(1);
+  } finally { end(); }
+}, 30_000);
 
 test("a CLI held on its own start screen is an empty chat (its card shows), not 'Can't find this conversation'", async () => {
   const io = { sh: async () => ({ code: 0, stdout: "" }) };

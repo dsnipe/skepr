@@ -6,10 +6,10 @@
 import type { UI } from './kernel.ts'
 
 /** what of the screen is a step in the history */
-export type Screen = Pick<UI, 'place' | 'task' | 'tab' | 'sheet' | 'viewer' | 'settings' | 'search' | 'drawer' | 'photo' | 'adding' | 'archived'>
+export type Screen = Pick<UI, 'place' | 'task' | 'tab' | 'sheet' | 'viewer' | 'settings' | 'search' | 'drawer' | 'photo' | 'adding' | 'archived' | 'plan' | 'planScope'>
 
 /** the layers over a place or task, each its own step */
-const LAYERS = ['drawer', 'settings', 'search', 'sheet', 'viewer', 'photo', 'adding', 'archived'] as const
+const LAYERS = ['drawer', 'settings', 'search', 'sheet', 'viewer', 'photo', 'adding', 'archived', 'plan'] as const
 
 /** a history entry as the app writes it: its screen, and the step before it (to tell a close from a new step) */
 export interface Entry {
@@ -20,8 +20,8 @@ export interface Entry {
 }
 
 export function screenOf(ui: Screen): Screen {
-  const { place, task, tab, sheet, viewer, settings, search, drawer, photo, adding, archived } = ui
-  return { place, task, tab, sheet, viewer, settings, search, drawer, photo, adding, archived }
+  const { place, task, tab, sheet, viewer, settings, search, drawer, photo, adding, archived, plan, planScope } = ui
+  return { place, task, tab, sheet, viewer, settings, search, drawer, photo, adding, archived, plan, planScope }
 }
 
 /** settings: shut, a phone's list of sections, or a section */
@@ -30,7 +30,7 @@ const settingsStep = (s: Screen) => (!s.settings ? 0 : s.settings.section === nu
 /** Which step a screen is. Switching tabs, a settings section, an artifact's version or the picture shown is the same
  *  step: it replaces it rather than adding one. A section opened from a phone's list of them is a step of its own. */
 export function stepKey(s: Screen) {
-  return JSON.stringify([s.place, s.task, s.sheet, s.viewer?.artifact ?? null, settingsStep(s), s.search, s.drawer, !!s.photo, !!s.adding, s.archived])
+  return JSON.stringify([s.place, s.task, s.sheet, s.viewer?.artifact ?? null, settingsStep(s), s.search, s.drawer, !!s.photo, !!s.adding, s.archived, !!s.plan])
 }
 
 const open = (s: Screen, l: (typeof LAYERS)[number]) => !!s[l]
@@ -54,7 +54,7 @@ export function decide(entry: Entry | null, next: Screen): 'push' | 'replace' | 
 }
 
 /** nothing over the place or task */
-const bare = (s: Screen): Screen => ({ ...s, sheet: null, viewer: null, settings: null, search: false, drawer: false, photo: null, adding: false, archived: null })
+const bare = (s: Screen): Screen => ({ ...s, sheet: null, viewer: null, settings: null, search: false, drawer: false, photo: null, adding: false, archived: null, plan: false, planScope: null })
 
 /** The steps that lead to a screen opened from a link (an alert): its place, then its task, then what is open over
  *  it; one step when it is just a place. */
@@ -66,7 +66,7 @@ export function stepsTo(s: Screen): Screen[] {
   return steps
 }
 
-/** the address of a screen: its space (by its machine and name, "vm-str/gtm"), task, tab (phone), and a sheet or
+/** the address of a screen: its space (by its machine and name, "vm-web/gtm"), task, tab (phone), and a sheet or
  *  artifact open over it */
 export function urlOf(s: Screen, phone: boolean, path = location.pathname, slug: (id: string) => string = (id) => id) {
   const q = new URLSearchParams()
@@ -75,6 +75,7 @@ export function urlOf(s: Screen, phone: boolean, path = location.pathname, slug:
   if (phone && !s.task && s.tab !== 'chat') q.set('tab', s.tab)
   if (s.task && s.sheet) q.set('item', s.sheet)
   if (s.viewer) q.set('artifact', s.viewer.artifact)
+  if (s.plan) q.set('plan', s.planScope || '1')
   return `${path}?${q}`
 }
 
@@ -97,8 +98,13 @@ export function screenOfUrl(search: string, desktop: boolean, tabOf: (t: string 
     photo: null,
     adding: false,
     archived: null,
+    plan: q.has('plan') && !q.get('task'),
+    planScope: planScopeOf(q.get('plan')),
   }
 }
+
+/** ?plan's value: a scope key opens that scope; "", "1" or none, the current space's */
+export const planScopeOf = (v: string | null) => (v && v !== '1' ? v : null)
 
 /* ---------- a swipe the system did ---------- */
 

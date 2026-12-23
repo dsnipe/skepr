@@ -7,6 +7,7 @@ import type { Me } from "./tailscale.ts";
 
 import type { Chats, Watcher } from "./chats.ts";
 import type { Compat } from "./compat.ts";
+import type { PlanFeed } from "./plan.ts";
 
 // A page's socket: the chats it follows (by 2.1's chat key), each with the terminal and the watcher it holds.
 type WS = ServerWebSocket<{ who: string; keys?: string[]; chats?: Map<string, { addr: string; watcher: Watcher }>; push?: string | null; visible?: boolean; seen?: number; from?: string | null;
@@ -27,6 +28,8 @@ export class Live {
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   chats: Chats | null = null;
+  /** the Plan screen's data, read while a page has it open */
+  plan: PlanFeed | null = null;
   /** told which devices have the app on screen (they get no push) */
   onVisible: ((endpoints: Set<string>) => void) | null = null;
   /** told which tailnet device a push subscription is on (a page knows both): push.ts nodeOf */
@@ -65,6 +68,7 @@ export class Live {
 
   leave(ws: WS) {
     this.pages.delete(ws);
+    this.plan?.watch(ws, false);
     this.visibleNow();
     for (const w of ws.data.chats?.values() ?? []) this.chats?.unwatch(w.addr, w.watcher);
     if (ws.data.freshTimer) clearTimeout(ws.data.freshTimer);
@@ -140,6 +144,7 @@ export class Live {
       this.watch(ws, m.chats.filter((k: unknown) => typeof k === "string" && k.length < 200));
       ws.data.push = typeof m.push === "string" ? m.push : null;
       ws.data.visible = m.visible !== false;
+      this.plan?.watch(ws, m.plan === true);
       this.visibleNow();
       if (ws.data.push && ws.data.from) this.onPushDevice?.(ws.data.push, ws.data.from);
       if (this.wake && ws.data.from === this.wake.from && ws.data.visible && Date.now() - this.wake.at < WAKE_HELD_MS) {

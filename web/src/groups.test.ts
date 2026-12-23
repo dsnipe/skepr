@@ -11,6 +11,50 @@ const task = (p: string, status: Task['status'], more: Partial<Task> = {}) => {
   return { id: `${pl.machine}:T-${++n}`, name: `t${n}`, status, place: p, listName: pl.name, on: pl.machine, age: '', created: '', ...more } as Task
 }
 
+describe('Waits on you: Answer, Accept, Stuck, oldest first, the rest as before (SF-36)', () => {
+  const MIN = 60_000
+  const ts = () => {
+    const q1 = task('a:shep', 'need', { needsSince: 10 * MIN }), q2 = task('b:gtm', 'need', { needsSince: 3 * MIN }), s = task('a:tor', 'need', { needsSince: 1 * MIN })
+    const r1 = task('a:shep', 'ready', { readyAt: 5 * MIN }), r2 = task('a:tor', 'ready', { readyAt: 2 * MIN })
+    return { q1, q2, s, r1, r2, all: [task('b:gtm', 'work'), r1, q2, s, r2, q1, task('a:shep', 'queued'), task('a:shep', 'done', { doneAt: 5 })] }
+  }
+  test('three sections in their order, each oldest first, Ready ones in Accept, everything else in its group after them', () => {
+    const { q1, q2, s, r1, r2, all } = ts()
+    const you = [{ task: q2.id, kind: 'question', since: 3 * MIN }, { task: s.id, kind: 'stopped', since: 1 * MIN }, { task: q1.id, kind: 'permission', since: 10 * MIN }]
+    const gs = groupTasks(places, machines, all, 'status', 0, [q2.id, s.id, q1.id], you)
+    expect(gs.map((g) => g.key)).toEqual(['you:answer', 'you:accept', 'you:stuck', 'work', 'queued', 'done'])
+    // since is when it began: the smaller, the older
+    expect(gs[0].tasks.map((t) => t.id)).toEqual([q2.id, q1.id])
+    expect(gs[0].waits).toEqual([{ task: q2.id, kind: 'question', since: 3 * MIN }, { task: q1.id, kind: 'permission', since: 10 * MIN }])
+    expect(gs[1].tasks.map((t) => t.id)).toEqual([r2.id, r1.id])
+    expect(gs[1].waits?.map((w) => [w.kind, w.since])).toEqual([['ready', 2 * MIN], ['ready', 5 * MIN]])
+    expect(gs[2].tasks.map((t) => t.id)).toEqual([s.id])
+  })
+  test('a pinned Ready task is in Accept, a pinned one that waits keeps its place there too', () => {
+    const r = task('a:shep', 'ready', { pinned: 1, readyAt: MIN }), p = task('a:tor', 'work', { pinned: 1 })
+    const gs = groupTasks(places, machines, [r, p], 'status', 0, [], [])
+    expect(gs.map((g) => [g.key, g.tasks.length])).toEqual([['you:accept', 1], ['pinned', 1]])
+  })
+  test('a Ready task that also waits (an alert on it) is in Accept once, not twice', () => {
+    const r = task('a:shep', 'ready', { readyAt: MIN })
+    const gs = groupTasks(places, machines, [r], 'status', 0, [r.id], [{ task: r.id, kind: 'alert', since: 2 * MIN }])
+    expect(gs.flatMap((g) => g.tasks).filter((t) => t.id === r.id).length).toBe(1)
+  })
+  test('without sections (Place) nothing changes: Needs you and Ready stay groups of their own', () => {
+    const { q1, all } = ts()
+    expect(groupTasks(places, machines, all, 'status', 0, [q1.id]).map((g) => g.key)).toEqual(['need', 'ready', 'work', 'queued', 'done'])
+  })
+})
+
+describe("the panel's unfolded rest under Status has status headings only (SF-47): none that repeats a row's space", () => {
+  test('no space group, whatever the spaces: rows say theirs', () => {
+    const gs = groupTasks(places, machines, [task('a:shep', 'work'), task('a:shep', 'queued'), task('b:gtm', 'queued'), task('a:shep', 'done', { doneAt: 5 })], 'status', 0, [], [])
+    expect(gs.map((g) => g.key)).toEqual(['work', 'queued', 'done'])
+    expect(gs.some((g) => g.on !== undefined)).toBe(false)
+    expect(gs.every((g) => g.names.project)).toBe(true)
+  })
+})
+
 describe('Group by status or by place (SHEP-182)', () => {
   const ts = () => [task('b:gtm', 'work'), task('a:shep', 'ready'), task('a:tor', 'need'), task('a:shep', 'todo'), task('a:shep', 'done', { doneAt: 5 }), task('a:shep', 'queued'), task('b:gtm', 'need')]
   test('status: who acts first, rows saying machine and space, Done last', () => {

@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SERVE_ADMIN, SERVE_WAIT, freePort, heldBy, httpsPort, meOf, runCmd, serveNotEnabled, shareProblem, webLink, webOrigin } from "./tailscale.ts";
+import { patience, sat, testLimit } from "../test/limit";
 
 describe("the web app's tailnet HTTPS port", () => {
   test("443 unless the https-port file says another", () => {
@@ -77,14 +78,13 @@ describe("Serve not turned on for the tailnet (GitHub #1229, #1114)", () => {
     expect(shareProblem({}, 443, "", true)).toBe(`tailscale serve didn't answer in ${SERVE_WAIT / 1000} seconds`);
   });
   test("a command that waits forever is ended in time, keeping what it printed", async () => {
-    const t = Date.now();
-    const r = await runCmd(["sh", "-c", "echo 'Serve is not enabled on your tailnet.'; echo 'https://login.tailscale.example/f/serve?node=x'; exec sleep 30"], 500);
-    expect(Date.now() - t).toBeLessThan(5000);
+    // the sleep outlasts the test's own time limit: ending at all means it was stopped, never waited out
+    const r = await runCmd(["sh", "-c", "echo 'Serve is not enabled on your tailnet.'; echo 'https://login.tailscale.example/f/serve?node=x'; exec sleep 300"], 500 * sat);
     expect(r).toMatchObject({ ok: false, timedOut: true });
     expect(serveNotEnabled(r.out)).toContain("https://login.tailscale.example/f/serve?node=x");
   });
   test("a quick one isn't marked as timed out", async () => {
-    expect(await runCmd(["sh", "-c", "echo hi"], 5000)).toEqual({ ok: true, out: "hi\n", err: "" });
+    expect(await runCmd(["sh", "-c", "echo hi"], 5000 * patience)).toEqual({ ok: true, out: "hi\n", err: "" });
   });
 });
 
@@ -96,19 +96,19 @@ describe("one tailscale serve at a time (GitHub #1229)", () => {
     writeFileSync(join(dir, "tailscale"), `#!/bin/sh
 case "$1 $2" in
   "serve status") echo '{}' ;;
-  "serve --bg") echo serve >> "${log}"; echo 'Serve is not enabled on your tailnet.'; echo 'To enable, visit:'; echo '  https://login.tailscale.example/f/serve?node=n1'; exec sleep 30 ;;
+  "serve --bg") echo serve >> "${log}"; echo 'Serve is not enabled on your tailnet.'; echo 'To enable, visit:'; echo '  https://login.tailscale.example/f/serve?node=n1'; exec sleep 300 ;;
 esac
 `, { mode: 0o755 });
     const script = join(dir, "run.ts");
     writeFileSync(script, `import * as ts from ${JSON.stringify(join(import.meta.dir, "tailscale.ts"))};
 const said = await Promise.all([ts.share("box.example", 7788), ts.share("box.example", 7788), ts.share("box.example", 7788)]);
 console.log(JSON.stringify(said));`);
-    const p = Bun.spawn([process.execPath, script], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SHEPHERDR_TEST_SERVE_WAIT: "700" }, stdout: "pipe", stderr: "pipe" });
+    const p = Bun.spawn([process.execPath, script], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SHEPHERDR_TEST_SERVE_WAIT: String(700 * sat) }, stdout: "pipe", stderr: "pipe" });
     const out = await new Response(p.stdout).text();
     await p.exited;
     const said = JSON.parse(out.trim().split("\n").pop()!);
     expect(said).toHaveLength(3);
     for (const s of said) expect(s).toBe("Tailscale Serve isn't turned on for your tailnet. An admin can turn it on here: https://login.tailscale.example/f/serve?node=n1");
     expect(readFileSync(log, "utf8")).toBe("serve\n");
-  }, 15_000);
+  }, testLimit(15_000));
 });

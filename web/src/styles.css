@@ -553,6 +553,56 @@
     width: 12px;
     height: 12px;
   }
+  /* highlight.js's tokens in a reply's code, as the side panel's code-view */
+  & pre code :is(.hljs-keyword, .hljs-literal, .hljs-built_in, .hljs-selector-pseudo) {
+    color: var(--syn-kw);
+  }
+  & pre code :is(.hljs-string, .hljs-regexp, .hljs-symbol, .hljs-template-tag, .hljs-selector-attr) {
+    color: var(--syn-str);
+  }
+  & pre code :is(.hljs-number, .hljs-bullet) {
+    color: var(--syn-num);
+  }
+  & pre code :is(.hljs-comment, .hljs-quote) {
+    color: var(--syn-com);
+    font-style: italic;
+  }
+  & pre code :is(.hljs-title, .hljs-section, .hljs-function .hljs-title) {
+    color: var(--syn-fn);
+  }
+  & pre code :is(.hljs-type, .hljs-title.class_, .hljs-class .hljs-title) {
+    color: var(--syn-type);
+  }
+  & pre code :is(.hljs-tag, .hljs-name, .hljs-selector-tag, .hljs-selector-id, .hljs-selector-class) {
+    color: var(--syn-tag);
+  }
+  & pre code :is(.hljs-attr, .hljs-attribute, .hljs-variable.constant_) {
+    color: var(--syn-attr);
+  }
+  & pre code :is(.hljs-meta, .hljs-doctag) {
+    color: var(--syn-meta);
+  }
+  & pre code .hljs-section,
+  & pre code .hljs-strong {
+    font-weight: 600;
+  }
+  & pre code .hljs-emphasis {
+    font-style: italic;
+  }
+  /* a mermaid block drawn as its diagram, under the code's bar */
+  & .code .diagram {
+    padding: 10px 12px;
+    overflow-x: auto;
+    border-radius: 0 0 var(--row-radius) var(--row-radius);
+    background: var(--well);
+    box-shadow: inset 0 -1px 0 var(--line), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line);
+  }
+  & .code .diagram svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+  }
   & code[data-copy] {
     cursor: pointer;
   }

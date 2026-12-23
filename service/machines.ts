@@ -1,5 +1,5 @@
 // Every machine's health and plan limits for the web app, read as the window reads them (machine.py on the machine
-// itself: here with python3, another machine through herdr-core), health every 45 s and plan limits every 10 minutes;
+// itself: here with python3, another machine through herdr-core), health every 45 s and plan limits every 2 minutes;
 // what they mean is the shared core's (core/machines.js).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -38,7 +38,7 @@ export class Machines {
     await this.poll();
   }
 
-  /** ElevenLabs' usage, as often as the plan limits (every 10 minutes, a refresh at most once a minute): one request. */
+  /** ElevenLabs' usage, every 10 minutes (a refresh at most once a minute): one request. */
   private async readVoice(): Promise<boolean> {
     if (this.voiceBusy || Date.now() - this.voiceAt < 10 * 60_000) return false;
     this.voiceBusy = true;
@@ -62,7 +62,7 @@ export class Machines {
       const script = readFileSync(SCRIPT, "utf8"), now = Date.now();
       await Promise.all([null, ...this.list()].map(async (m) => {
         const was = this.stats.get(m) ?? {};
-        const limits = now - (was.limitsAt ?? 0) > 10 * 60_000;
+        const limits = now - (was.limitsAt ?? 0) > 2 * 60_000;
         if (!limits && now - (was.at ?? 0) < 45_000) return;
         const r = await exec(this.hub, ["python3", "-c", script, ...(limits ? ["--limits"] : [])], m, 90).catch(() => null);
         const line = r?.stdout.split("\n").find((l) => l.startsWith("{"));
@@ -101,7 +101,7 @@ export class Machines {
     const health = { engine: "core", herdr: true, working: 0, held: 0, at: new Date(s.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       meters: healthMeters(s).map((x: any) => ({ name: x.name, pct: x.pct, detail: x.detail, level: x.level })) };
     const limits = s.limits ? Object.fromEntries(Object.entries<any>(s.limits).map(([k, v]) => [k, v.state === "ok"
-      ? { state: "ok", plan: v.plan, at: v.at ?? s.limitsAt, windows: (v.windows ?? []).map((w: any) => ({ name: w.name, used: w.used, ...(w.resets_at ? { resetsAt: w.resets_at } : {}) })) }
+      ? { state: "ok", plan: v.plan, at: v.at ?? s.limitsAt, windows: (v.windows ?? []).map((w: any) => ({ name: w.name, used: w.used, ...(w.resets_at ? { resets_at: w.resets_at } : {}) })) }
       : { state: v.state ?? "unknown", why: v.why ?? "", at: v.at ?? s.limitsAt }])) : undefined;
     return { health, stats, ...(limits ? { limits } : {}) };
   }

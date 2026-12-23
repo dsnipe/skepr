@@ -5,14 +5,15 @@ import { afterAll, expect, test } from "bun:test";
 import { callToResume, handOff, pageWhere, voiceCall } from "./voice.ts";
 import type { VoiceIO, Where } from "./voice-tools.ts";
 import type { HearIO } from "./voice-hear.ts";
+import { patience, testLimit } from "../test/limit";
 
 const now = Date.now();
 const snap: any = {
-  host: "eliass-mac-mini", name: "Shepherdr", user: "You",
-  machines: [{ id: "m:eliass-mac-mini", machine: "eliass-mac-mini", name: "This computer", status: "idle", here: true },
-    { id: "m:mbp", machine: "eliass-macbook-pro", name: "MacBook Pro", status: "idle" }],
-  places: [{ id: "h1", name: "Home", home: true, machine: "eliass-mac-mini", chat: "p:h1" },
-    { id: "eliass-macbook-pro/h2", name: "Home", home: true, machine: "eliass-macbook-pro", chat: "p:eliass-macbook-pro:h2" }],
+  host: "sams-mac-mini", name: "Shepherdr", user: "You",
+  machines: [{ id: "m:sams-mac-mini", machine: "sams-mac-mini", name: "This computer", status: "idle", here: true },
+    { id: "m:mbp", machine: "sams-macbook-pro", name: "MacBook Pro", status: "idle" }],
+  places: [{ id: "h1", name: "Home", home: true, machine: "sams-mac-mini", chat: "p:h1" },
+    { id: "sams-macbook-pro/h2", name: "Home", home: true, machine: "sams-macbook-pro", chat: "p:sams-macbook-pro:h2" }],
   tasks: [], needs: [], automations: {}, settings: [], asks: {},
   artifacts: [{ id: "hulk", title: "Hulk mini game · Proof", place: "h1", v: 1, at: now, when: "1m", by: "x" }],
 };
@@ -56,7 +57,7 @@ function page(answer: ((nav: any) => any) | null) {
   };
   return p;
 }
-const until = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await Bun.sleep(20); };
+const until = async (f: () => boolean) => { for (let i = 0; i < 100 * patience && !f(); i++) await Bun.sleep(20); };
 const tool = async (params: any) => {
   const n = results.length;
   agent.send(JSON.stringify({ type: "client_tool_call", client_tool_call: { tool_name: "open", tool_call_id: `c${n}`, parameters: params } }));
@@ -67,7 +68,7 @@ const tool = async (params: any) => {
 test("a call from a phone: the open lands on that phone, and is said on screen once it says so", async () => {
   const phone = page((nav) => ({ ok: true, where: { device: "phone", artifact: nav.artifact } }));
   const laptop = page(() => ({ ok: true }));
-  const c = phone.start({ client: "web", device: "phone", machine: "eliass-mac-mini", call: "p:h1" });
+  const c = phone.start({ client: "web", device: "phone", machine: "sams-mac-mini", call: "p:h1" });
   await until(() => !!agent);
   await Bun.sleep(50);
   const r = await tool({ what: "artifact", id: "the hulk mini game" });
@@ -77,7 +78,7 @@ test("a call from a phone: the open lands on that phone, and is said on screen o
   expect(r.is_error).toBe(false);
   // another machine's space, by its machine's name
   const s = await tool({ what: "space", id: "home on the macbook pro" });
-  expect(phone.got.filter((m) => m.type === "nav").pop().nav).toEqual({ kind: "space", place: "eliass-macbook-pro/h2" });
+  expect(phone.got.filter((m) => m.type === "nav").pop().nav).toEqual({ kind: "space", place: "sams-macbook-pro/h2" });
   expect(JSON.parse(s.result).ok).toBe(true);
   c.end();
   agent = null;
@@ -85,15 +86,15 @@ test("a call from a phone: the open lands on that phone, and is said on screen o
 
 test("a page that can't show it, or never answers: the agent hears it didn't open", async () => {
   const refuses = page(() => ({ ok: false, why: "this app doesn't list that space" }));
-  let c = refuses.start({ client: "web", device: "desktop", machine: "eliass-mac-mini", call: "p:h1" });
+  let c = refuses.start({ client: "web", device: "desktop", machine: "sams-mac-mini", call: "p:h1" });
   await until(() => !!agent);
   const r = await tool({ what: "space", id: "Mac Mini Home" });
   expect(r.is_error).toBe(true);
-  expect(r.result).toContain("couldn't open the Home on This computer (eliass-mac-mini) space on the person's screen: this app doesn't list that space");
+  expect(r.result).toContain("couldn't open the Home on This computer (sams-mac-mini) space on the person's screen: this app doesn't list that space");
   c.end();
   agent = null;
   const old = page(null);
-  c = old.start({ client: "web", device: "desktop", machine: "eliass-mac-mini", call: "p:h1" }, 200);
+  c = old.start({ client: "web", device: "desktop", machine: "sams-mac-mini", call: "p:h1" }, 200);
   await until(() => !!agent);
   const o = await tool({ what: "artifact", id: "hulk" });
   expect(o.is_error).toBe(true);
@@ -103,7 +104,7 @@ test("a page that can't show it, or never answers: the agent hears it didn't ope
 
 test("the screen tool: done on the page that started the call, the agent hears the page's new screen", async () => {
   const phone = page((nav) => nav.kind === "screen" ? { ok: true, did: "Scrolled the messages down", screen: "Screen: the web app on a phone.\ne3 button \"Close\"" } : { ok: true });
-  const c = phone.start({ client: "web", device: "phone", machine: "eliass-mac-mini", call: "p:h1" });
+  const c = phone.start({ client: "web", device: "phone", machine: "sams-mac-mini", call: "p:h1" });
   await until(() => !!agent);
   await Bun.sleep(50);
   const n = results.length;
@@ -120,14 +121,14 @@ test("the screen tool: done on the page that started the call, the agent hears t
 test("SHEP-67, SHEP-173: a call the voice service ends by itself says why in plain words; a broken one too", async () => {
   agent = null;
   const phone = page(null);
-  phone.start({ client: "web", device: "phone", machine: "eliass-mac-mini", call: "p:h1" });
+  phone.start({ client: "web", device: "phone", machine: "sams-mac-mini", call: "p:h1" });
   await until(() => !!agent);
   agent.close(1000, "Conversation has exceeded maximum duration");
   await until(() => phone.got.some((m) => m.type === "ended"));
   expect(phone.got.filter((m) => m.type === "ended" || m.type === "error")).toEqual([{ type: "ended", why: "it reached the 2-hour limit" }]);
   agent = null;
   const other = page(null);
-  other.start({ client: "web", device: "phone", machine: "eliass-mac-mini", call: "p:h1" });
+  other.start({ client: "web", device: "phone", machine: "sams-mac-mini", call: "p:h1" });
   await until(() => !!agent);
   agent.close(4000, "quota");
   await until(() => other.got.some((m) => m.type === "ended"));
@@ -139,7 +140,7 @@ test("SHEP-67, SHEP-173: a call the voice service ends by itself says why in pla
 test("SHEP-173: hang_up after a send is refused and the call goes on; after the person's yes it ends with no note", async () => {
   agent = null;
   const phone = page(null);
-  const c = phone.start({ client: "web", device: "phone", machine: "eliass-mac-mini", call: "p:h1" });
+  const c = phone.start({ client: "web", device: "phone", machine: "sams-mac-mini", call: "p:h1" });
   await until(() => !!agent);
   const ev = (m: object) => agent.send(JSON.stringify(m));
   ev({ type: "user_transcript", user_transcription_event: { user_transcript: "Tell the Home Assistant to update codex." } });
@@ -162,7 +163,7 @@ test("SHEP-173: hang_up after a send is refused and the call goes on; after the 
   ev({ type: "client_tool_call", client_tool_call: { tool_name: "hang_up", tool_call_id: "h2", parameters: {} } });
   await until(() => results.some((r) => r.tool_call_id === "h2"));
   expect(results.find((r) => r.tool_call_id === "h2").is_error).toBe(false);
-  for (let i = 0; i < 150 && !phone.got.some((m) => m.type === "ended"); i++) await Bun.sleep(20);
+  for (let i = 0; i < 150 * patience && !phone.got.some((m) => m.type === "ended"); i++) await Bun.sleep(20);
   expect(phone.got.filter((m) => m.type === "ended" || m.type === "error")).toEqual([{ type: "ended" }]);
   c.end();
 });
@@ -174,7 +175,7 @@ function bare(who = "person@example.com") {
   let closed = false;
   const p = { got, get closed() { return closed; }, send(x: string | Uint8Array) { got.push(typeof x === "string" ? JSON.parse(x) : x); }, close() { closed = true; } };
   const start = (holdMs = 5000) => voiceCall({} as any, { io, hear,
-    where: { client: "web", device: "phone", machine: "eliass-mac-mini", call: "p:h1" }, dial: async () => `ws://127.0.0.1:${server.port}/`, holdMs, who }, p);
+    where: { client: "web", device: "phone", machine: "sams-mac-mini", call: "p:h1" }, dial: async () => `ws://127.0.0.1:${server.port}/`, holdMs, who }, p);
   return { ...p, p, start };
 }
 
@@ -270,7 +271,7 @@ test("SHEP-105: updates wait while the person talks, then come together; a send 
   expect(said).toHaveLength(1);
   expect(said[0].text).toContain('the Home Assistant replied: """The build is green."""');
   c.end();
-}, 10000);
+}, testLimit(10000));
 
 test("SHEP-113: the person's ask is answered first; updates that came meanwhile wait, then follow; the page sees each state", async () => {
   agent = null;
@@ -306,11 +307,11 @@ test("SHEP-113: the person's ask is answered first; updates that came meanwhile 
   // ("On it." is said while it shows Speaking: the page shows the voice playing over this state)
   expect(states()).toEqual(["listening", "thinking", "listening", "working: checking tasks", "thinking", "listening"]);
   c.end();
-}, 10000);
+}, testLimit(10000));
 
 test("SHEP-124: call_view: the voice agent sets the web call full screen or minimized on the page that started it", async () => {
   const phone = page((nav) => ({ ok: true, where: { device: "phone", full: nav.full } }));
-  const c = phone.start({ client: "web", device: "phone", machine: "eliass-mac-mini", call: null });
+  const c = phone.start({ client: "web", device: "phone", machine: "sams-mac-mini", call: null });
   await until(() => !!agent);
   await Bun.sleep(50);
   for (const view of ["minimized", "full"]) {
@@ -337,7 +338,7 @@ test("SHEP-251: the phone locks: its page hands the call to Shepherdr Wake, whic
   agent = null;
   const who = "person@example.com";
   const tab = bare();
-  const c = voiceCall({} as any, { io, hear, where: { client: "web", device: "phone", machine: "eliass-mac-mini" },
+  const c = voiceCall({} as any, { io, hear, where: { client: "web", device: "phone", machine: "sams-mac-mini" },
     dial: async () => `ws://127.0.0.1:${server.port}/`, holdMs: 5000, who, from: "pixel" }, tab.p);
   const id = tab.got.find((m) => m.type === "call").id;
   await until(() => !!agent);

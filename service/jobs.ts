@@ -15,6 +15,7 @@ import { join } from "node:path";
 import type { Hub } from "./hub.ts";
 import type { Host } from "./host.ts";
 import { HOME, appHome, where, writable } from "./paths.ts";
+import { remoteMachines } from "../core/paths.js";
 
 const asksDir = () => join(appHome(), "data", "chat-asks", "open");
 
@@ -24,12 +25,30 @@ function tool(name: string, inApp: string) {
   return name;
 }
 
-async function run(cmd: string[]) {
+/** A tick (and each other herdr-task call here) may take this long, then it is killed with all it started (SF-135). */
+export const TICK_LIMIT = 2 * 60_000;
+/** No tick of this machine finished for this long: the health answer says it is overdue. */
+export const TICK_OVERDUE = TICK_LIMIT + 60_000;
+
+/** Runs a program for at most `limitMs`, in a process group of its own so that its children go with it. `out`: its
+ *  stdout; `ok`: it ended by itself with 0. What it starts to outlive it (the scheduler) has its own session. */
+export async function runLimited(cmd: string[], limitMs: number): Promise<{ ok: boolean; out: string }> {
   try {
-    const p = Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
-    return (await p.exited) === 0;
+    const p = Bun.spawn(cmd, { stdout: "pipe", stderr: "ignore", stdin: "ignore", detached: true });
+    const out = new Response(p.stdout).text().catch(() => "");
+    let killed = false;
+    const timer = setTimeout(() => {
+      killed = true;
+      try { process.kill(-p.pid, "SIGKILL"); } catch { p.kill(9); }
+      console.log(`background work: ${cmd.slice(1).join(" ")} was still running after ${Math.round(limitMs / 1000)} s and was stopped`);
+    }, limitMs);
+    const code = await p.exited;
+    clearTimeout(timer);
+    // a child that left the group may still hold the pipe: not waited for
+    const text = await Promise.race([out, Bun.sleep(1000).then(() => "")]);
+    return { ok: !killed && code === 0, out: text };
   } catch {
-    return false;
+    return { ok: false, out: "" };
   }
 }
 
@@ -62,8 +81,15 @@ export class Jobs {
   /** terminals a web page shows now (service/live.ts tells) */
   watched: () => string[] = () => [];
   private flagged = new Map<string, number>();
+  private readonly since = Date.now();
+  private finished: number | null = null;
 
-  constructor(private hub: Hub, private host: Host | null = null) {}
+  constructor(private hub: Hub, private host: Host | null = null, private opts: { cli?: string; limitMs?: number; remotes?: () => string[] } = {}) {}
+
+  /** When this machine's last tick finished (null: none since the service started), and whether that is overdue. */
+  lastTick(at = Date.now()) {
+    return { last: this.finished, overdue: at - (this.finished ?? this.since) > TICK_OVERDUE };
+  }
 
   start() {
     if (!this.on) { console.log("background work: left to the window (its layout predates the service)"); return; }
@@ -76,19 +102,23 @@ export class Jobs {
     setInterval(() => this.flags(), 4000);
   }
 
-  private async tick() {
+  async tick() {
     if (this.ticking) return;
     this.ticking = true;
     try {
-      const cli = tool("herdr-task", "mods/tasks/bin/herdr-task");
+      const cli = this.opts.cli ?? tool("herdr-task", "mods/tasks/bin/herdr-task");
+      const run = (argv: string[]) => runLimited(argv, this.opts.limitMs ?? TICK_LIMIT);
       const ensure = this.rounds++ % 4 === 0;
-      await run([cli, "tick", "--json"]);
+      const mine = await run([cli, "tick", "--json"]);
+      // one that found another tick at work did nothing: not a finished one
+      if (mine.ok && !/"busy":\s*true/.test(mine.out)) this.finished = Date.now();
       if (ensure) await run([cli, "scheduler", "--ensure", "--json"]);
       let remote: string[] = [];
-      if (this.host) remote = this.host.tickOn();
-      else try { remote = readdirSync(join(where().tasks, ".remote")).filter((x) => /^[\w.-]+$/.test(x) && !x.endsWith(".secret")); } catch {}
+      if (this.opts.remotes) remote = this.opts.remotes();
+      else if (this.host) remote = this.host.tickOn();
+      else try { remote = remoteMachines(readdirSync(join(where().tasks, ".remote"))); } catch {}
       // and those running an Assistant with no tasks yet: their tick brings it back after a crash (herdr-task revive.py)
-      if (!this.host || this.host.serving() || !this.host.reachable()) {
+      if (!this.opts.remotes && (!this.host || this.host.serving() || !this.host.reachable())) {
         const own = this.host?.participants() ?? new Set<string>();
         remote = [...new Set([...remote, ...agentMachines(this.hub.terminals.values())])].filter((m) => !own.has(m)
           && (!this.host || this.host.machines.get(m)?.state === "connected"));

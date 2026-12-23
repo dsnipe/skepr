@@ -152,7 +152,7 @@ async function doNav(nav: Nav): Promise<NavAck> {
   }
   if (nav.kind === 'tasks' || nav.kind === 'needs') {
     setUI(LAYERS_OFF)
-    setUI(ui.device === 'phone' ? { task: null, tab: 'tasks', pick: null } : { side: 'tasks', sideShut: false, ...(ui.task && taskInMiddle(ui, snap) ? { task: null } : {}) })
+    setUI(ui.device === 'phone' ? { task: null, tab: 'tasks', pick: null } : { side: 'tasks', sideShut: false, taskScope: '', ...(ui.task && taskInMiddle(ui, snap) ? { task: null } : {}) })
     // words to filter by (a task's name or id): typed in the panel's filter box, as the person would
     const view = listView(getState().ui, snap)
     if (nav.kind === 'tasks') setFilter(view.search, 'tasks', str(nav.search))

@@ -56,7 +56,7 @@ export class Asks {
     if (!a.machine) try { how = readFileSync(join(dir(), "end", a.id), "utf8").trim(); } catch {}
     this.ends = [...this.ends, { id: a.id, terminal: a.terminal, title: a.words?.title ?? "", how: how || "No longer waiting", at: askAt(a.id), kind: a.words?.kind ?? "" }].slice(-200);
     // Usage insights (service/usage.ts): how long it waited, and whether it was answered in the agent's terminal
-    noteUsage("ask", { type: a.words?.kind || undefined, ms: Math.max(0, Date.now() - askAt(a.id) + 999), ...(/terminal/i.test(how) ? { from: "terminal" } : {}) });
+    noteUsage("ask", { type: a.words?.kind || undefined, ms: Math.max(0, Date.now() - askAt(a.id) + 999), ...(/terminal/i.test(how) ? { from: "terminal" } : / in Tasks$/.test(how) ? { from: "tasks" } : {}) });
     try { writeFileSync(`${ENDS}.tmp`, JSON.stringify(this.ends)); renameSync(`${ENDS}.tmp`, ENDS); } catch {}
   }
 
@@ -156,7 +156,7 @@ export class Asks {
   of(terminal: string) { return [...this.open.values()].filter((a) => a.terminal === terminal); }
 
   /** Answers it as the window's card would: a permission or plan allowed or declined, a question's pick. */
-  async answer(id: string, a: { choice?: number; choices?: number[]; note?: string; other?: string; answers?: string[]; terminal?: boolean; talk?: boolean; dismiss?: boolean }) {
+  async answer(id: string, a: { choice?: number; choices?: number[]; note?: string; other?: string; answers?: string[]; terminal?: boolean; talk?: boolean; dismiss?: boolean; from?: string }) {
     const ask = this.open.get(id);
     if (!ask) throw new Error("That question was answered already.");
     const w = ask.words;
@@ -187,7 +187,7 @@ export class Asks {
     }
     else out = deny(a.note?.trim() || (w.kind === "plan" ? "The person didn't approve this plan yet. Ask them what to change." : undefined));
     // As the window's answerAsk(): first how it went (end/<id>, for every other copy of the card), then the answer.
-    const how = howAnswered(ask, out, "on the web");
+    const how = howAnswered(ask, out, a.from === "tasks" ? "in Tasks" : "on the web");
     if (ask.machine) {
       const r = await this.hub?.call<{ code: number }>("machine.exec", { on: ask.machine, argv: ["sh", "-c", ANSWER, "sh", ask.local!, how ?? ""], input: Buffer.from(out).toString("base64"), timeout: 10 }, 15_000).catch(() => null);
       if (r?.code === 3) { this.open.delete(id); this.ended(ask); for (const fn of this.listeners) fn(); throw new Error("That question was answered already."); }

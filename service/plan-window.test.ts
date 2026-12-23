@@ -1,0 +1,463 @@
+// The Plan window (SF-44, mods/plan) drawn with stand-ins for gpui and herdr: it reads the task lists as the panels do
+// and `herdr-task planner view`, its buttons are clicked as gpui sends a click, and what it runs is checked. No window
+// runs here.
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { fakeHerdr } from "./fake-herdr";
+import { built, dispatch, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
+
+const execs: string[][] = [];
+const opened: any[] = [];
+const closed: string[] = [];
+let shown: Record<string, any> = {};
+let files: any[] = [];
+let view: any = {};
+let listed: any[] = []; // `list --all --json`: what a Start would wait for
+let terms: any[] = [];
+let spaceList: any[] = [];
+let projectsJson = "";
+let answer: any = { ok: true };
+let reads = 0;
+let given: any = {};
+let gate: Promise<void> | null = null; // holds a read of the task lists back
+let listGate: Promise<void> | null = null; // holds a `list --all` back
+const herdr = {
+  agents: () => [], panes: () => [], terminals: () => terms, spaces: () => spaceList, machines: () => [], props: () => given,
+  appHome: () => "/app", home: () => "/h", theme: () => new Proxy({}, { get: () => "#000" }), settings: () => ({}),
+  shared: (k: string) => (k === "addons.off" ? [] : shown[k]), setShared: (k: string, v: any) => { shown[k] = v; },
+  run: () => {}, openOverlay: (o: any) => { opened.push(o); }, closeOverlay: (id: string) => { closed.push(id); }, layout: () => ({}),
+  nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
+  readTextFile: async () => null, writeTextFile: async () => {},
+  exec: async (cmd: string, args: string[]) => {
+    if (cmd === "python3") { // list-all.js's shared `list --all`: its read's times ("0 0": long ago), then the list
+      execs.push(["list", "--all"]);
+      await listGate;
+      return { code: 0, stdout: `0 0\n${JSON.stringify(listed)}`, stderr: "" };
+    }
+    if (cmd.endsWith("herdr-task")) {
+      execs.push(args);
+      if (args.includes("list")) await listGate;
+      const out = args.includes("view") ? view : args.includes("list") ? listed : answer;
+      return { code: out.error ? 1 : 0, stdout: JSON.stringify(out), stderr: "" };
+    }
+    if (cmd === "sh" && args.join(" ").includes("SHEP_TASKS")) reads++, await gate;
+    if (cmd === "sh" && args.join(" ").includes("SHEP_TASKS"))
+      return { code: 0, stdout: files.map((f) => `${f.slug}.json\t1:1\n${JSON.stringify(f)}\n@@herdr-task-list@@\n`).join(""), stderr: "" };
+    if (cmd === "sh" && args.join(" ").includes("projects.json")) return { code: 0, stdout: projectsJson, stderr: "" };
+    return { code: 0, stdout: "", stderr: "" };
+  },
+};
+mock.module("herdr", () => fakeHerdr(herdr));
+mock.module("gpui-kit", () => fakeGpuiKit());
+mock.module("gpui-base", () => fakeGpuiBase({}));
+(globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+const { default: Plan } = await import("../mods/plan/main.js");
+const { openPlan } = await import("../mods/tasks/plan-open.js");
+
+const spawned: ((cx: any) => Promise<unknown>)[] = [];
+const urls: string[] = [];
+const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (_: number, f: any) => f(cx) },
+  focus_handle: () => ({ focus: () => {} }), sleep: () => new Promise(() => {}), open_url: (u: string) => urls.push(u) },
+  { get: (t, k) => (t as any)[k] ?? (() => {}) });
+// the folder watch runs for the window's life: started, never awaited
+const flush = async () => { for (let i = 0; i < 5; i++) { while (spawned.length) spawned.shift()!(cx); await new Promise((r) => setTimeout(r, 1)); } };
+
+const linked = (key: string, more = {}) => ({ planner: { issue: 1, key, url: `https://p/acme/issue/${key}`, ...more } });
+const list = { folder: "/r/shop", slug: "r-shop", prefix: "SF", name: "shop", tasks: [
+  { id: 1, title: "Login fails", state: "todo", priority: "urgent", ...linked("MKT-1", { delegated: true, colleague: true }) },
+  { id: 2, title: "Keyboard map", state: "todo", after: [1], ...linked("MKT-2") },
+  { id: 3, title: "Settings store", state: "running", started: Date.now() - 82 * 60000, ...linked("MKT-3") },
+  { id: 4, title: "Clean the cache", state: "todo" },
+] };
+const planned = { configured: true, runs_here: true, machine: "", here: "", root: "https://p", outbox: 0,
+  health: { ok: true, last_sync: Date.now() - 20000 },
+  projects: [{ project: "MKT", name: "Project A", folder: "/r/shop", machine: "", board: "https://p/acme/MKT" }],
+  goals: [{ project: "MKT", folder: "/r/shop", machine: "", title: "Settings v2", target: "2026-12-20", done: 4, total: 9 }],
+  issues: { ":/r/shop:SF-1": { due: "2026-12-31", after: [] } } };
+
+async function open() {
+  const p: any = new Plan();
+  p.init({}, cx);
+  terms = [{ address: "t1", state: "live", status: "working", labels: { "herdr.task": "r-shop#3" } }];
+  await flush();
+  draw(p);
+  return p;
+}
+const draw = (p: any) => { built.length = 0; p.render(cx); };
+const texts = () => built.flatMap((e: any) => e.kids.filter((k: any) => typeof k === "string"));
+const byId = (id: string) => built.findLast((e: any) => e.calls.some(([n, a]: any) => n === "id" && a[0] === id));
+const click = async (p: any, id: string) => { const e = byId(id); expect(e, id).toBeTruthy(); dispatch(e, "on_click", cx); await flush(); draw(p); };
+
+const waiting = (w: Record<number, string | null>) => [{ folder: "/r/shop", tasks: Object.entries(w).map(([id, start_waits]) => ({ id: Number(id), start_waits })) }];
+beforeEach(() => { given = { overlay: "o1", dialog: true }; execs.length = 0; opened.length = 0; closed.length = 0; urls.length = 0; shown = {}; files = [list]; view = planned; answer = { ok: true };
+  spaceList = []; projectsJson = "";
+  listed = waiting({ 1: null, 2: "after SF-1", 4: null }); });
+
+describe("the Plan window", () => {
+  test("progress, what is later with Start or Queue, what is only here, and the link's health, in that order", async () => {
+    await open();
+    const all = texts();
+    for (const said of ["Plan", "Progress", "this week", "0 done of 4", "1 working · 3 later",
+      "open in Tasks ›", "From the plan", "by priority · Start runs it now, Queue once its turn comes", "MKT-1", "Login fails", "from your colleague",
+      "Start", "after MKT-1", "Queue", "Only here", "Clean the cache", "Add to plan", "Open the board",
+      "Planner synced 20 s ago", "Esc or click outside to close"]) expect(all).toContain(said);
+    const at = ["Progress", "From the plan", "Login fails", "Keyboard map", "Only here", "Clean the cache"].map((s) => all.indexOf(s));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    // what runs is Tasks', not the Plan's; no goal on a task: no goals, whatever the planner has
+    for (const gone of ["In work", "Settings store", "Settings v2"]) expect(all).not.toContain(gone);
+    expect([all.filter((x: string) => x === "Start").length, all.filter((x: string) => x === "Queue").length]).toEqual([2, 1]);
+  });
+
+  test("Start, Queue and Add to plan run herdr-task on the task's folder", async () => {
+    const p = await open();
+    await click(p, "plan-act-:/r/shop#1");
+    await click(p, "plan-act-:/r/shop#2");
+    await click(p, "plan-add-:/r/shop#4");
+    const run = execs.filter((a) => !a.includes("view") && !a.includes("list")).map((a) => a.filter((x) => ["start", "plan", "SF-1", "SF-2", "SF-4", "--folder", "/r/shop"].includes(x)).join(" "));
+    expect(run).toEqual(["start SF-1 --folder /r/shop", "start SF-2 --folder /r/shop", "plan SF-4 --folder /r/shop"]);
+  });
+
+  test("a pressed row leaves Later once its list says it started", async () => {
+    const p = await open();
+    files = [{ ...list, tasks: list.tasks.map((t) => (t.id === 2 ? { ...t, state: "queued" } : t)) }];
+    await click(p, "plan-act-:/r/shop#2");
+    expect(byId("plan-row-:/r/shop#2")).toBeFalsy();
+    expect(texts()).toContain("1 working · 1 queued · 2 later");
+  });
+
+  const goaled = () => ({ ...list, tasks: [...list.tasks.map((t) => (t.id === 1 || t.id === 3 ? { ...t, goal: "Settings v2" } : t)),
+    ...Array.from({ length: 6 }, (_, i) => ({ id: 10 + i, title: `Chat ${i + 1}`, state: "todo", goal: "Chat improvements" })),
+    { id: 20, title: "Old chat work", state: "done", goal: "Chat improvements" }] });
+
+  test("with goals, Later is one list by goal: a heading with its numbers, 5 rows then 'N more', 'No goal' last", async () => {
+    files = [goaled()];
+    view = { ...planned, goals: [{ ...planned.goals[0], url: "https://p/initiatives/8", status: "active" }] };
+    const p = await open();
+    const all = texts();
+    for (const said of ["Later", "Settings v2", "4 of 9", "Chat improvements", "1 of 7", "1 more", "No goal"]) expect(all).toContain(said);
+    for (const gone of ["From the plan", "Only here", "Chat 6", "Old chat work"]) expect(all).not.toContain(gone);
+    const at = ["Settings v2", "Chat improvements", "No goal"].map((s) => all.indexOf(s));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    await click(p, "plan-more-g:chat improvements");
+    expect(texts()).toContain("Chat 6");
+  });
+
+  test("a goal opens in place: every task of it, done last, and 'Open in itsaplan'; remembered", async () => {
+    files = [goaled()];
+    view = { ...planned, goals: [{ ...planned.goals[0], url: "https://p/initiatives/8", status: "active" }] };
+    const p = await open();
+    await click(p, "plan-goal-settings v2");
+    expect(texts()).toContain("Settings store");
+    expect(texts()).toContain("Working");
+    await click(p, "plan-initiative-settings v2");
+    expect(urls).toEqual(["https://p/initiatives/8"]);
+    expect(p.goal).toBe("settings v2");
+    await click(p, "plan-goal-settings v2");
+    expect(texts()).not.toContain("Settings store");
+  });
+
+  const rework = () => ({ ...list, tasks: [
+    { id: 30, title: "Queue it", state: "queued", goal: "Tasks rework" }, { id: 31, title: "Build it", state: "running", goal: "Tasks rework" },
+    { id: 32, title: "Review it", state: "ready", goal: "Tasks rework" }, { id: 33, title: "Done it", state: "done", goal: "Tasks rework" }] });
+
+  test("a goal with only at-work tasks still has a row; its heading opens At work (read-only) and Show in Tasks (SF-85)", async () => {
+    files = [rework()];
+    view = { ...planned, goals: [] };
+    const p = await open();
+    const all = texts();
+    for (const said of ["Later", "Tasks rework", "1 of 4", "1 working · 1 ready · 1 queued"]) expect(all).toContain(said);
+    expect(all).not.toContain("Build it"); // closed: no To do, so just its row
+    expect(byId("plan-more-g:tasks rework")).toBeFalsy();
+    await click(p, "plan-goal-tasks rework");
+    expect(p.goal).toBe("tasks rework");
+    const open_ = texts();
+    for (const said of ["At work", "Build it", "Review it", "Queue it", "Working", "Ready", "Queued", "1 done ›"]) expect(open_).toContain(said);
+    expect(open_).not.toContain("Done it");
+    expect(open_.filter((x: string) => x === "Start" || x === "Queue")).toEqual([]); // Plan never starts what runs
+    await click(p, "plan-more-d:tasks rework");
+    expect(texts()).toContain("Done it");
+    await click(p, "plan-row-:/r/shop#31");
+    await click(p, "plan-task-:/r/shop#31");
+    expect(shown["tasks.searchreq"].q).toBe("SF-31");
+    expect(closed).toEqual(["o1"]);
+  });
+
+  test("goals with nothing open fold into one line that opens the list of them (SF-85)", async () => {
+    files = [{ ...list, tasks: [{ id: 40, title: "Old A", state: "done", goal: "Alpha" }, { id: 41, title: "Old B", state: "done", goal: "Beta" }, ...rework().tasks] }];
+    view = { ...planned, goals: [] };
+    const p = await open();
+    expect(texts()).toContain("2 finished goals ›");
+    expect(texts()).not.toContain("Alpha");
+    await click(p, "plan-more-finished");
+    expect(texts()).toContain("Alpha");
+    expect(texts()).toContain("Beta");
+  });
+
+  test("goals Off: today's lists, no headings", async () => {
+    files = [goaled()];
+    shown["tasks.goals"] = "off";
+    await open();
+    const all = texts();
+    expect(all).toContain("From the plan");
+    for (const gone of ["Later", "Settings v2", "Chat improvements", "No goal"]) expect(all).not.toContain(gone);
+  });
+
+  test("open in Tasks scopes Tasks to the card's project", async () => {
+    const p = await open();
+    await click(p, "plan-tasks-0");
+    expect(shown["tasks.scope"]).toBe("s:shop");
+    expect(shown["tasks.scopereq"].at).toBeGreaterThan(0);
+  });
+
+  test("a long list shows 12, then 'N more' opens the rest and is remembered", async () => {
+    files = [{ ...list, tasks: Array.from({ length: 15 }, (_, i) => ({ id: i + 1, title: `To do ${i + 1}`, state: "todo" })) }];
+    view = { configured: false };
+    listed = [];
+    const kept: Record<string, string> = {};
+    const real = globalThis.localStorage.setItem;
+    globalThis.localStorage.setItem = (k: string, v: string) => { kept[k] = v; };
+    try {
+      const p = await open();
+      expect(texts()).toContain("3 more");
+      expect(texts()).not.toContain("To do 15");
+      await click(p, "plan-more-later");
+      expect(texts()).toContain("To do 15");
+      expect(texts()).toContain("Show less");
+      expect(JSON.parse(kept.more)).toEqual({ later: true });
+    } finally {
+      globalThis.localStorage.setItem = real;
+    }
+  });
+
+  test("waits asked while one read runs are read once more after it", async () => {
+    const p = await open();
+    let release = () => {};
+    listGate = new Promise<void>((r) => { release = r; });
+    const before = execs.filter((a) => a.includes("list")).length;
+    const first = p.readWaits(cx);
+    listed = waiting({ 1: "after SF-9" });
+    // the tick asks again and again while a slow read runs: no second one, or it would never end
+    const ticks = [p.readWaits(cx), p.readWaits(cx)];
+    // a press does ask for one more
+    const pressed = p.readWaitsOf(cx, "", true);
+    listGate = null;
+    release();
+    await Promise.all([first, ...ticks, pressed]);
+    expect(execs.filter((a) => a.includes("list")).length - before).toBe(2);
+    expect(p.waits.get("")[":/r/shop#1"]).toBe("after SF-9");
+  });
+
+  test("a To do on a full list says so and Queues", async () => {
+    listed = waiting({ 1: "3 tasks are running (3 at once)" });
+    await open();
+    expect(texts()).toContain("full");
+  });
+
+  test("a row opens its details; the board and the issue open in the browser", async () => {
+    const p = await open();
+    await click(p, "plan-row-:/r/shop#1");
+    expect(texts()).toContain("SF-1 · shop · due 31 Dec");
+    await click(p, "plan-issue-:/r/shop#1");
+    await click(p, "plan-board");
+    expect(urls).toEqual(["https://p/acme/issue/MKT-1", "https://p/acme/MKT"]);
+  });
+
+  test("Esc and ✕ close it; the scope menu is the Tasks one, writing its own pick", async () => {
+    const p = await open();
+    const root = byId("plan");
+    root.calls.find(([n]: any) => n === "on_key_down")[1][0]({ keystroke: "escape" }, cx);
+    await click(p, "plan-close");
+    expect(closed).toEqual(["o1", "o1"]);
+    await click(p, "plan-scope");
+    expect(opened.at(-1)).toMatchObject({ mod: "tasks-menu", props: { menu: "plan-scope", current: "" } });
+  });
+
+  // The popup is anchored to the button, not the pointer (SF-64): a click in a window leaves the popup's pointer at
+  // the last click in the main view
+  test("the scope menu opens under the button, wherever the window was dragged", async () => {
+    const p = await open();
+    for (const [x, y] of [[120, 40], [610, 300]]) {
+      draw(p);
+      const b = byId("plan-scope");
+      handler(b, "on_mouse_down")!({ position: { x: x + 5, y: y + 5 }, bounds: { x, y, width: 110, height: 24 } }, cx);
+      await click(p, "plan-scope");
+      expect(opened.at(-1).at).toEqual({ x, y: y + 28 });
+    }
+  });
+
+  const space = (id: string, folder: string, name: string, active = false) => ({ id, folder, name, machine: null, active, tabs: [] });
+  const two = [list, { folder: "/r/docs", slug: "r-docs", prefix: "DO", name: "docs", tasks: [{ id: 1, title: "Write the guide", state: "todo" }] }];
+  const lastPick = () => opened.at(-1).props;
+  const openMenu = async (p: any) => { await click(p, "plan-scope"); return lastPick(); };
+  const shownTitles = () => texts().filter((x: string) => ["Login fails", "Write the guide"].includes(x));
+
+  test("it opens on the current space: its project, else its own line", async () => {
+    files = two;
+    spaceList = [space("sp1", "/r/shop", "shop", true), space("sp2", "/r/docs", "docs")];
+    projectsJson = JSON.stringify({ version: 1, folders: { sp1: "/r/shop" }, projects: { shop: { title: "Project Shop", members: ["sp1"] } } });
+    let p = await open();
+    expect((await openMenu(p)).current).toBe("p:shop");
+    expect(shownTitles()).toEqual(["Login fails"]);
+    // first under All projects, marked as this space
+    expect(lastPick().items.slice(0, 2).map((i: any) => [i.key, i.hint ?? null])).toEqual([["", null], ["p:shop", "· this space"]]);
+    spaceList = [space("sp1", "/r/shop", "shop"), space("sp2", "/r/docs", "docs", true)];
+    p = await open();
+    expect((await openMenu(p)).current).toBe("s:docs");
+    expect(shownTitles()).toEqual(["Write the guide"]);
+  });
+
+  test("no space selected, or one with no tasks and no project: All projects", async () => {
+    files = two;
+    spaceList = [space("sp3", "/r/empty", "empty", true)];
+    let p = await open();
+    expect((await openMenu(p)).current).toBe("");
+    spaceList = [space("sp1", "/r/shop", "shop")];
+    p = await open();
+    expect((await openMenu(p)).current).toBe("");
+    expect(shownTitles()).toEqual(["Login fails", "Write the guide"]);
+  });
+
+  test("two spaces in one folder: its line is named after the first, as in Tasks", async () => {
+    files = two;
+    spaceList = [space("sp2", "/r/docs", "docs"), space("sp4", "/r/docs", "docs two", true)];
+    const p = await open();
+    expect((await openMenu(p)).current).toBe("s:docs");
+    expect(shownTitles()).toEqual(["Write the guide"]);
+  });
+
+  test("a folded space opens on No project", async () => {
+    const loose = (n: string, to: number) => ({ folder: `/r/${n}`, slug: n, prefix: n.toUpperCase(), name: n,
+      tasks: Array.from({ length: to }, (_, i) => ({ id: i + 1, title: `${n} ${i}`, state: "todo" })) });
+    files = [loose("a", 3), loose("b", 3), loose("c", 3), loose("d", 3), loose("e", 1)];
+    spaceList = [space("sp5", "/r/e", "e", true)];
+    projectsJson = JSON.stringify({ version: 1, projects: { shop: { title: "Project Shop", members: ["sp9"] } } });
+    const p = await open();
+    expect((await openMenu(p)).current).toBe("none");
+  });
+
+  test("it follows a space switch until the person picks; a new window is current again", async () => {
+    files = two;
+    spaceList = [space("sp1", "/r/shop", "shop", true), space("sp2", "/r/docs", "docs")];
+    let p = await open();
+    expect(shownTitles()).toEqual(["Login fails"]);
+    spaceList = [space("sp1", "/r/shop", "shop"), space("sp2", "/r/docs", "docs", true)];
+    draw(p);
+    expect(shownTitles()).toEqual(["Write the guide"]);
+    shown["plan.scope"] = ""; // the menu's "All projects"
+    draw(p);
+    expect(shownTitles()).toEqual(["Login fails", "Write the guide"]);
+    spaceList = [space("sp1", "/r/shop", "shop", true), space("sp2", "/r/docs", "docs")];
+    draw(p);
+    expect(shownTitles()).toEqual(["Login fails", "Write the guide"]);
+    // opened again, or back after a restart: the pick is forgotten
+    p = await open();
+    expect(shownTitles()).toEqual(["Login fails"]);
+  });
+
+  test("no planner linked: progress, one Later list, and the footer says the plan is this list", async () => {
+    view = { configured: false };
+    await open();
+    const all = texts();
+    expect(all).toContain("No planner linked: the plan is this list.");
+    expect(all).toContain("Later");
+    expect(all).toContain("Progress");
+    expect(all.indexOf("Login fails")).toBeLessThan(all.indexOf("Clean the cache"));
+    for (const gone of ["From the plan", "Only here", "Open the board", "Add to plan"]) expect(all).not.toContain(gone);
+  });
+
+  test("a herdr-task that can't answer is said in the footer", async () => {
+    view = { error: "planner view: unknown command" };
+    await open();
+    expect(texts()).toContain("planner view: unknown command");
+  });
+
+  test("a task's shell and its reviewer are not its agents, as in Tasks", async () => {
+    const p = await open();
+    const label = { "herdr.task": "r-shop#3" };
+    terms = [{ address: "t1", state: "live", status: "working", labels: label },
+      { address: "t2", state: "live", status: "blocked", program: { key: "shell", shell: true }, labels: label },
+      { address: "t3", state: "live", status: "blocked", parent: "t1", labels: { ...label, "herdr.role": "reviewer" } }];
+    draw(p);
+    expect(texts()).toContain("1 working · 3 later");
+  });
+
+  test("a read asked while one runs happens after it, and the asker waits for that one", async () => {
+    const p = await open();
+    let release = () => {};
+    gate = new Promise<void>((r) => { release = r; });
+    const before = reads;
+    const first = p.load(cx, null);
+    let second = false;
+    const asked = p.load(cx, null).then(() => { second = true; });
+    await new Promise((r) => setTimeout(r, 1));
+    expect([reads - before, second]).toEqual([1, false]);
+    release();
+    gate = null;
+    await Promise.all([first, asked]);
+    expect([reads - before, second]).toEqual([2, true]);
+  });
+
+  // Tasks' Plan button (SF-57) reads shared "plan.shown" and closes the window by it
+  test("the open window says so in shared plan.shown, and takes it back however it closes", async () => {
+    const p = await open();
+    expect(shown["plan.shown"]).toBe("o1");
+    p.close();
+    expect(shown["plan.shown"]).toBeNull();
+    shown["plan.shown"] = "o2"; // opened again: the new window's id stays
+    p.close();
+    expect(shown["plan.shown"]).toBe("o2");
+  });
+
+  test("it opens as a dialog: dimmed, closed by a click beside it, nothing kept", () => {
+    openPlan();
+    expect(opened).toEqual([{ mod: "plan", kind: "dialog", width: 640, height: 0.8, props: { dialog: true } }]);
+    expect(closed).toEqual([]);
+  });
+
+  test("opened while it is open, the open one closes first: no two dialogs", () => {
+    shown["plan.shown"] = "o5";
+    openPlan();
+    expect(closed).toEqual(["o5"]);
+    expect(opened.length).toBe(1);
+  });
+
+  test("a floating Plan kept from before closes itself and never says it is open", async () => {
+    given = { overlay: "o9" };
+    const p: any = new Plan();
+    p.init({}, cx);
+    expect(closed).toEqual(["o9"]);
+    expect(shown["plan.shown"]).toBeUndefined();
+    expect(spawned).toEqual([]);
+  });
+
+  test("closing says when, for Tasks' Plan button", async () => {
+    const p = await open();
+    const before = Date.now();
+    p.close();
+    expect(shown["plan.closed"].at).toBeGreaterThanOrEqual(before);
+  });
+
+  test("Show in Tasks closes the Plan first, then asks Tasks to search", async () => {
+    const p = await open();
+    const order: any[] = [];
+    p.close_ = () => order.push(["close", shown["tasks.searchreq"]]);
+    p.showTask({ ref: "SF-4" });
+    expect(order).toEqual([["close", undefined]]);
+    expect(shown["tasks.searchreq"].q).toBe("SF-4");
+  });
+
+  test("open in Tasks closes the Plan first, then scopes Tasks", async () => {
+    const p = await open();
+    const order: any[] = [];
+    p.close_ = () => order.push(["close", shown["tasks.scope"]]);
+    p.openInTasks("p:a");
+    expect(order).toEqual([["close", undefined]]);
+    expect(shown["tasks.scope"]).toBe("p:a");
+  });
+
+  test("Show in Tasks and open in Tasks call closeOverlay with the Plan's id", async () => {
+    const p = await open();
+    p.showTask({ ref: "SF-4" });
+    p.openInTasks("p:a");
+    expect(closed).toEqual(["o1", "o1"]);
+  });
+});

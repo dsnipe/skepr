@@ -134,6 +134,7 @@ export class Chats {
       let changed = await f.reader.locate(t);
       if (await f.reader.pull()) changed = true;
       if (await f.reader.lookJobs()) changed = true;
+      if (await f.reader.lookTwin([...this.hub.terminals.values()])) changed = true;
       // its CLI says it does something else now (a status change, no new line in its log): told too
       const said = reportMsg(t);
       if (said !== f.said) { f.said = said; changed = true; }

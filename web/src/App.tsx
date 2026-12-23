@@ -1,3 +1,4 @@
+import { SignedOut, useSignedOut } from './signedout.tsx'
 import { attentionCounts } from './attention.ts'
 import { needsYou } from '@shared/needs-you.ts'
 // The layout: places | coordinator chat | tasks or artifacts on a desktop (sidebars resize, places hides), and an open
@@ -75,6 +76,8 @@ import {
   Tabs,
   TasksIcon,
   ReportLine,
+  quietWords,
+  turnWords,
   Who,
   XIcon,
   ic,
@@ -125,13 +128,14 @@ function Loading() {
     return () => clearTimeout(t)
   }, [])
   const offline = lost || slow
+  const signedOut = useSignedOut()
   return (
     <div data-device={device} className="grid h-full place-items-center bg-bg px-6 font-sans text-sm/5 text-fg3 antialiased phone:text-base/6">
       <div role="status" className="flex flex-col items-center gap-3 text-center">
         <span className="grid size-10 place-items-center overflow-hidden rounded-[11px] bg-fg pt-1 text-bg">
           <CrookIcon className="size-8 overflow-visible" />
         </span>
-        {offline ? "Can't reach Shepherdr. Trying again…" : 'Loading…'}
+        {signedOut ? <SignedOut /> : offline ? "Can't reach Shepherdr. Trying again…" : 'Loading…'}
       </div>
     </div>
   )
@@ -223,7 +227,7 @@ function Drawer() {
   const open = useUI((u) => u.drawer)
   const phone = useUI((u) => u.device === 'phone')
   // a swipe opens it only while nothing is over the place (a menu, a sheet, settings; a task, on a phone)
-  const can = useUI((u) => !u.settings && !u.menu && !u.taskMenu && !u.plus && !u.pick && !u.search && !u.viewer && !u.photo && !u.adding && !(phone && (u.task || u.sheet)))
+  const can = useUI((u) => !u.settings && !u.menu && !u.taskMenu && !u.plus && !u.pick && !u.search && !u.viewer && !u.photo && !u.adding && !(phone && (u.task || u.sheet || u.plan)))
   const P = registry.views.places
   return (
     <SlideDrawer
@@ -427,12 +431,13 @@ function SideList({ snap }: { snap: Snapshot }) {
   const herdr = (shown === 'files' || shown === 'changes') && Space && (snap.panels ?? ['files', 'changes']).includes(shown) ? shown : null
   const side = herdr ?? ((shown === 'artifacts' && Artifacts) || (shown === 'needs' && Needs) ? shown : 'tasks')
   const title = { tasks: 'Tasks', needs: 'Needs you', artifacts: 'Artifacts', files: 'Files', changes: 'Changes' }[side]
+  const TasksTitle = registry.views.tasksTitle
   return (
     <section className="@container/side flex min-h-0 min-w-0 flex-1 flex-col border-l border-line" aria-label={title}>
       <Head>
         {/* 3.0's side panel: its name over it; which one shows (and what needs you, counted) is the tab bar's buttons */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <h2 className="min-w-0 truncate font-semibold">{title}</h2>
+          <h2 className="min-w-0 truncate font-semibold">{side === 'tasks' && TasksTitle ? <TasksTitle>{title}</TasksTitle> : title}</h2>
         </div>
         {side === 'tasks' && TasksMenu ? <TasksMenu key={view.key} place={place} /> : null}
       </Head>
@@ -483,12 +488,17 @@ function TaskPage({ task, middle, pane }: { task: Task; middle?: boolean; pane?:
   // as 3.0's task header (mods/chat/panel.js barRow): Review (opens the Accept card) once it is Ready ("Accepting…" while
   // its accept runs), sized as the header's other buttons; then its tabs (TaskTabs). No Pin here (SHEP-62): the task row's
   // menu pins it
-  const tools = task.status === 'ready' && !task.archived ? <HeadButton disabled={accepting} onClick={() => openAccept(task.id)}>{accepting ? 'Accepting…' : 'Review'}</HeadButton> : null
+  const tools = (task.status === 'ready' || task.stuck?.ready) && !task.archived ? <HeadButton disabled={accepting} onClick={() => openAccept(task.id)}>{accepting ? 'Accepting…' : 'Review'}</HeadButton> : null
   // its title alone on the first line, so it keeps the room; under it, quieter, its id in the list's monospace, then what
   // its agent is doing (working with no % yet, or a provider retry's line: its row's words, as the window's header says
   // them), else where it merges
   const ref = task.id.slice(task.id.lastIndexOf(':') + 1)
-  const doing = task.report ? <ReportLine w={task.report} head /> : task.status === 'work' && task.sub ? <span className="truncate">{task.sub}</span> : null
+  // SF-52: working and quiet for 3 minutes or more says so; not working, its last turn's summary
+  const quiet = task.status === 'work' && task.quiet ? <span className="shrink-0 font-medium whitespace-nowrap text-work tabular-nums">{quietWords(task.quiet)}</span> : null
+  const turn = task.status !== 'work' && task.status !== 'need' && !task.archived ? turnWords(task.turn) : null
+  const said = task.report ? <ReportLine w={task.report} head /> : task.status === 'work' && task.sub ? <span className="truncate">{task.sub}</span> : null
+  const doing = quiet ? <span className="flex min-w-0 items-center gap-1.5">{quiet}{said ? <><span aria-hidden className="text-fg3">·</span>{said}</> : null}</span>
+    : said ?? (turn ? <span data-task-turn className="truncate">{turn}</span> : null)
   // its helper agent at work or asking (SHEP-54: its reviewer), named after what it does; its row is over the box
   const helper = [...(task.subagents ?? [])].reverse().find((s) => s.status !== 'done')
   const sub = (
@@ -498,6 +508,7 @@ function TaskPage({ task, middle, pane }: { task: Task; middle?: boolean; pane?:
       <span className="shrink-0 text-fg3">{ref}</span>
       {/* #1176: its pull request, a link, from the moment its branch has one (its agent's, while it works) */}
       {task.pr ? <><span aria-hidden className="text-fg3">·</span><a data-task-pr href={task.pr.url} target="_blank" rel="noreferrer" className="shrink-0 font-medium text-focus tabular-nums hover:underline">PR #{task.pr.number}</a></> : null}
+      {task.planIssue ? <><span aria-hidden className="text-fg3">·</span><a data-task-plan href={task.planIssue.url} target="_blank" rel="noreferrer" className="shrink-0 font-medium text-focus tabular-nums hover:underline">{task.planIssue.key}</a></> : null}
       {doing ? <span className="flex min-w-0 items-center gap-1.5"><span aria-hidden className="text-fg3">·</span>{doing}</span> : task.base ? <span className="min-w-0 truncate"><span aria-hidden className="text-fg3">· </span>→ {task.base}</span> : null}
       {helper ? <span data-task-subagent className="flex min-w-0 shrink-[4] items-center gap-1.5 whitespace-nowrap"><span aria-hidden className="text-fg3">·</span><span className="truncate">{`${helper.title} ${helper.status === 'needs' ? 'needs it' : 'at work'}`}</span></span> : null}
     </span>
@@ -512,8 +523,8 @@ function TaskPage({ task, middle, pane }: { task: Task; middle?: boolean; pane?:
     // it ran, but no log of its chat is left (its terminal and log are gone): its summary, and why there's no chat
     <ChatGone task={task} />
   ) : (
-    // never started: why it waits, as the window's (a queued one's reason, else that it hasn't started)
-    <Empty>{(task.status === 'queued' || task.status === 'scheduled') && task.sub ? capital(task.sub) : "This task hasn't started."}</Empty>
+    // never started: why it waits, as the window's (a queued one's reason or the planner's note, else that it hasn't started)
+    <Empty>{(task.status === 'queued' || task.status === 'scheduled' || task.needsKind === 'planner') && task.sub ? capital(task.sub) : "This task hasn't started."}</Empty>
   )
   if (phone)
     return (
@@ -596,12 +607,13 @@ function Middle({ snap }: { snap: Snapshot }) {
   const task = useStore((s) => (taskInMiddle(s.ui, s.snap) ? taskOf(snap, s.ui.task) : null))
   const panes = useUI(panesHere)
   const TabBar = registry.views.tabBar
+  const Plan = useUI((u) => u.plan) ? registry.views.plan : null
   return (
     <ChatColumn>
       {/* 3.0's tab bar over it: the shown space's tabs, its + and the side panels' buttons */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {TabBar && place.id ? <TabBar place={place} /> : null}
-        {panes.length ? <Split snap={snap} panes={panes} /> : task ? <TaskPage key={task.id} task={task} middle /> : <PlaceColumn place={place} />}
+        {Plan ? <Plan /> : panes.length ? <Split snap={snap} panes={panes} /> : task ? <TaskPage key={task.id} task={task} middle /> : <PlaceColumn place={place} />}
       </div>
     </ChatColumn>
   )
@@ -672,12 +684,15 @@ function TasksPane({ place, i }: { place: Place; i: number }) {
   const snap = useSnap()!
   const Tasks = registry.views.tasks
   const TasksMenu = registry.views.tasksMenu
+  const TasksTitle = registry.views.tasksTitle
+  const name = <span className="flex items-center gap-1.5">Tasks<TaskAttention /></span>
   return (
-    <section aria-label={`Tasks of ${place.name}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-label={`Tasks of ${place.name}`} className="@container/pane flex min-h-0 min-w-0 flex-1 flex-col">
       <Head>
         {i ? null : <PlacesToggle when="closed" />}
-        <TasksIcon className={clsx(ic, 'text-fg2')} />
-        <Who name={<span className="flex items-center gap-1.5">Tasks<TaskAttention /></span>} kind={placeKind(snap, place) ? `${place.name} · ${placeKind(snap, place)}` : place.name} />
+        {/* a narrow pane gives its room to the title: the Plan button takes some (SF-57) */}
+        <TasksIcon className={clsx(ic, 'text-fg2 @max-[22rem]/pane:hidden')} />
+        <Who name={TasksTitle ? <TasksTitle>{name}</TasksTitle> : name} kind={placeKind(snap, place) ? `${place.name} · ${placeKind(snap, place)}` : place.name} />
         {TasksMenu ? <TasksMenu key={place.id} place={place} /> : null}
         <PaneButtons i={i} />
       </Head>
@@ -850,9 +865,10 @@ function PhoneLayout({ snap }: { snap: Snapshot }) {
   const task = taskOf(snap, useUI((u) => u.task))
   const settings = useUI((u) => !!u.settings)
   const Settings = registry.views.settings
-  // a task's chat, or settings, push over the place
-  const top = settings && Settings ? <Settings /> : task ? <TaskPage task={task} /> : null
-  return <Stack base={<PhoneHome snap={snap} />} top={top} topKey={settings ? 'settings' : (task?.id ?? null)} onBack={() => setUI(settings ? { settings: null } : { task: null })} />
+  const Plan = useUI((u) => u.plan) ? registry.views.plan : null
+  // the Plan, a task's chat, or settings, push over the place
+  const top = settings && Settings ? <Settings /> : Plan ? <Plan /> : task ? <TaskPage task={task} /> : null
+  return <Stack base={<PhoneHome snap={snap} />} top={top} topKey={settings ? 'settings' : Plan ? 'plan' : (task?.id ?? null)} onBack={() => setUI(settings ? { settings: null } : Plan ? { plan: false } : { task: null })} />
 }
 
 /** The place: its chat, tasks or artifacts, the bar to switch them, and the drawer a swipe right opens */

@@ -12,3 +12,17 @@ export function toMark(snap: Snapshot, keys: string[], asked: Map<string, number
   for (const [k, at] of Object.entries(chats)) asked.set(k, at)
   return chats
 }
+
+/** of these chats, those whose tab shows as done, each with the turn to mark once; notes them in asked. An Assistant's
+ *  too: in a muted space its chat is never unread, so toMark leaves it */
+export function doneToMark(snap: Snapshot, keys: string[], asked: Map<string, number>): Record<string, number> {
+  const tabs = snap.places.flatMap((p) => [...(p.tabs ?? []), ...(p.assistantTab ? [{ ...p.assistantTab, term: p.chat }] : [])])
+  const chats: Record<string, number> = {}
+  for (const k of keys) {
+    const t = tabs.find((x) => x.term === k)
+    if (t?.state !== 'done' || !t.turn || (asked.get(k) ?? 0) >= t.turn) continue
+    chats[k] = t.turn
+    asked.set(k, t.turn)
+  }
+  return chats
+}

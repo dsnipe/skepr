@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA, where } from "./paths.ts";
 import * as T from "../core/toasts.js";
-import { alertUrl, ACCEPT, choiceButtons, DEFAULT_TOPICS, notifies, notifyOf, pushTopics, REPLY, taskWho, WATCH_BODY, WATCH_TITLE, watchTitle, type PushAction, type PushTopic } from "../web/shared/alerts.ts";
+import { alertUrl, asTold, questionKey, ACCEPT, choiceButtons, DEFAULT_TOPICS, notifies, notifyOf, pushTopics, REPLY, taskWho, WATCH_BODY, WATCH_TITLE, watchTitle, type PushAction, type PushTopic } from "../web/shared/alerts.ts";
 import { excerpt } from "../web/shared/excerpt.ts";
 import { unread } from "../web/shared/needs-you.ts";
 
@@ -26,21 +26,46 @@ type Out = {
 /** a need's alert key: one per card or wait */
 export const needKey = (n: any) => `need:${n.chat}:${n.id}`;
 
+/** what was alerted: the alerts up at the last snapshot, and the workers' open questions already told */
+export type Alerted = { keys: Set<string>; questions: Set<string> };
+
+/**
+ * Which of `now`'s alerts to send: the new ones, without a question already told that is back after its worker was woken
+ * (questionKey). A told question is kept only while it is open, and holds back nothing but itself.
+ */
+export function alertsDue(before: Alerted | null, now: Map<string, unknown>, snap: any): { due: string[]; next: Alerted } {
+  const open = new Set((snap.tasks ?? []).filter((t: any) => t.askAt).map((t: any) => `${t.id}@${t.askAt}`));
+  const asks = new Map<string, string | null>((snap.needs ?? []).map((n: any) => [needKey(n), questionKey(snap, n)]));
+  const next: Alerted = { keys: new Set(now.keys()), questions: new Set([...(before?.questions ?? [])].filter((q) => open.has(q))) };
+  const due: string[] = [];
+  for (const k of now.keys()) {
+    const q = asks.get(k);
+    if (before && !before.keys.has(k) && !(q && before.questions.has(q))) due.push(k);
+    if (q) next.questions.add(q);
+  }
+  return { due, next };
+}
+
 /** what a need's alert says (whether it is sent or not: its space's Notify decides), in words that fit a watch */
 export function needAlert(snap: any, n: any): Out {
+  n = asTold(n);
   const who = n.task ? taskWho(snap, n.task) : T.assistantWho(snap.places?.find((p: any) => p.id === n.place)?.name);
   const go = alertUrl({ place: n.place, ...(n.task ? { task: n.task } : {}), ...(n.question?.id ? { focus: n.question.id } : {}) });
   // its card's choices as buttons; a question with none a button may send opens the app; no card: a reply
   const buttons = n.question ? choiceButtons(n.question) : [];
+  // a review round's wait has no free-text Reply (SF-75): a "yes" typed there would reach the worker as words and add no round;
+  // the tap opens the card, which has the button
+  const round = n.task && (snap.tasks ?? []).find((t: any) => t.id === n.task)?.needsKind === "review";
   const acts = n.question ? (buttons.length ? { actions: buttons, answer: { chat: n.chat, question: n.question.id } } : {})
-    : n.secret ? {} : { actions: [REPLY], reply: { chat: n.chat, ...(n.reply ? { to: n.reply } : {}) } };
+    : n.secret || round ? {} : { actions: [REPLY], reply: { chat: n.chat, ...(n.reply ? { to: n.reply } : {}) } };
   return { title: watchTitle(T.toastTitle(who, T.NEEDS_YOU)), body: excerpt(T.needReason(n), WATCH_BODY), tag: n.task ?? n.chat, topic: "needs", place: n.place, waits: true, url: go, ...acts };
 }
 
 export function alertsOf(snap: any, woke: Set<string> = new Set(), said: (chat: string) => string | undefined = () => undefined): Map<string, Out> {
   const now = new Map<string, Out>();
   for (const n of snap.needs ?? []) {
-    if (snap.settings && !notifies(snap, { go: { place: n.place }, task: n.task ? true : undefined })) continue;
+    const told = asTold(n as any) as any;
+    if (snap.settings && !notifies(snap, { go: { place: told.place }, task: told.task ? true : undefined })) continue;
     now.set(needKey(n), needAlert(snap, n));
   }
   // a task ready for the person's Accept (Ready is only that: one Settings merge by itself shows Working meanwhile,

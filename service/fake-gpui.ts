@@ -65,7 +65,8 @@ export function dispatch(target: Element, name: string, cx: any = {}): Element[]
   }
   return ran;
 }
-const factory = (kind: string) => Object.assign((..._a: unknown[]) => element(kind), { new: (..._a: unknown[]) => element(kind), vertical: (..._a: unknown[]) => element(kind) });
+// an svg keeps its path ("src"), so a test can tell which mark a row draws
+const factory = (kind: string) => Object.assign((...a: unknown[]) => { const e = element(kind); if (kind === "svg") e.src(a[0]); return e; }, { new: (..._a: unknown[]) => element(kind), vertical: (..._a: unknown[]) => element(kind) });
 
 export function fakeGpuiKit(given: Record<string, unknown> = {}): Record<string, unknown> {
   return { View: Stub, div: factory("div"), svg: factory("svg"), image: factory("image"), ...given };
@@ -73,9 +74,9 @@ export function fakeGpuiKit(given: Record<string, unknown> = {}): Record<string,
 
 export function fakeGpuiBase(given: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    Editor: factory("Editor"), EditorState: Stub, Input: factory("Input"), InputState: Stub, Popup: factory("Popup"),
+    Editor: factory("Editor"), EditorState: Stub, Input: factory("Input"), InputState: Stub, Popup: factory("Popup"), Popover: factory("Popover"),
     Scrollbar: factory("Scrollbar"), TextView: factory("TextView"), Textarea: factory("Textarea"), TextareaState: Stub,
-    VirtualListScrollHandle: Stub, h_flex: factory("h_flex"), v_flex: factory("v_flex"), v_virtual_list: factory("v_virtual_list"),
+    VirtualListScrollHandle: Stub, ScrollHandle: Stub, h_flex: factory("h_flex"), v_flex: factory("v_flex"), v_virtual_list: factory("v_virtual_list"),
     ...given,
   };
 }

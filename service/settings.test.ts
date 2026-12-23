@@ -19,8 +19,9 @@ test("the Tasks rows say the window's words, and a change keeps the rest of the 
   s.set("tasks.merge", "After checks pass");
   s.set("tasks.max_running", "40");
   s.set("tasks.proof", "Off");
+  s.set("tasks.overload", "35× cores");
   const f = JSON.parse(readFileSync(file, "utf8"));
-  expect(f.everywhere.tasks).toEqual({ merge: "checks", max_running: 10, proof: false });
+  expect(f.everywhere.tasks).toEqual({ merge: "checks", max_running: 10, proof: false, overload: 35 });
   expect(f.everywhere.machine).toEqual({ start_load: 2 });
   expect(f.spaces.sp1.folder).toBe("/x");
   expect(() => s.set("tasks.merge", "Whenever")).toThrow();
@@ -43,6 +44,19 @@ test("a space's own values go in its layer with its folder, and Reset drops them
   f = JSON.parse(readFileSync(file, "utf8"));
   expect(f.spaces.sp2.tasks).toBeUndefined();
   expect(() => s.set("tasks.merge", "Right away", "sp3", null)).toThrow();
+});
+
+test("pi and opencode can be a space's Worker (SF-125), pi alone its Reviewer, neither an Assistant", () => {
+  const s = new Settings();
+  s.start();
+  const scope = { id: "sp9", name: "web", machine: null, folder: "/repo" };
+  s.set("role.worker", JSON.stringify({ agent: "pi", model: "anthropic/claude-sonnet-5-5", effort: "medium" }), "sp9", scope);
+  s.set("role.worker", JSON.stringify({ agent: "opencode", perm: "auto" }), "sp9", scope);
+  s.set("role.reviewer", JSON.stringify({ agent: "pi", model: "anthropic/claude-sonnet-5-5" }), "sp9", scope);
+  expect(JSON.parse(readFileSync(file, "utf8")).spaces.sp9.worker).toMatchObject({ agent: "opencode", perm: "auto" });
+  expect(() => s.set("role.reviewer", JSON.stringify({ agent: "opencode" }), "sp9", scope)).toThrow();
+  expect(() => s.set("role.coordinator", JSON.stringify({ agent: "pi" }), "sp9", scope)).toThrow();
+  expect(() => s.set("role.worker", JSON.stringify({ agent: "pi", perm: "auto" }), "sp9", scope)).toThrow();
 });
 
 test("Before the agent starts (#1197): a space's own command, in a monospace box before the notes", () => {
@@ -191,10 +205,13 @@ test("Agents and Tasks say the window's words: the model button, Other CLI, Must
   s.choices = C.choicesFrom({ claude: { model: "opus[1m]", effort: "high", per: {} }, codex: { models: [{ id: "gpt-5", label: "GPT-5", efforts: ["low", "high"] }] } });
   const agents = s.sections(null).find((x) => x.name === "Agents" && x.level === "all")!;
   expect(agents.rows.map((r) => r.label)).toEqual(["Assistant", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested next message", "Feedback offers", "Feedback repo"]);
-  expect(agents.rows[0].value).toBe("Opus 5.5 · 1M · High");
+  expect(agents.rows[0].value).toBe("Opus 5.6 · 1M · High");
   expect(agents.rows[2]).toMatchObject({ value: "Other CLI (Codex)", agent: { unset: true, other: false } });
   const tasks = s.sections(null).find((x) => x.name === "Tasks" && x.level === "all")!;
   expect(tasks.rows.some((r) => r.key === "tasks.must_fix")).toBe(false);
+  // SF-137: beside Tasks at once, on by default
+  expect(tasks.rows[tasks.rows.findIndex((r) => r.key === "tasks.max_running") + 1]).toMatchObject({ key: "tasks.overload", label: "Hold when overloaded",
+    options: ["Off", "15× cores", "25× cores", "35× cores"], hint: C.ABOUT["tasks.overload"] });
   expect(tasks.rows.find((r) => r.key === "tasks.max_running")).toMatchObject({ hint: C.ABOUT["tasks.max_running"], steps: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] });
   const web = s.sections({ on: true, link: "https://box/shepherdr/", why: null }).find((x) => x.name === "Web")!;
   expect(web.rows.map((r) => r.label)).toEqual(["Shepherdr on the web", "Link"]);
@@ -298,4 +315,21 @@ test("SHEP-275: When a task is accepted is a command box under the notes, Everyw
   expect(tasks.rows.at(-1)).toMatchObject({ label: "When a task is accepted", multiline: true, mono: true, value: 'dropdb --if-exists "test_$HERDR_TASK_ID"' });
   s.set("tasks.accept_command", null, "sp3", scope);
   expect(JSON.parse(readFileSync(file, "utf8")).spaces.sp3.tasks?.accept_command).toBeUndefined();
+});
+
+test("Web: Remote access on the serving machine, the link by the mode", () => {
+  const s = new Settings();
+  const web = (w: any) => s.sections({ on: true, why: null, ...w }, [], [], "box").find((x) => x.name === "Web")!;
+  const cf = { mode: "cloudflare", host: "shep.example.com", team: "t", aud: "a".repeat(64), email: "me@example.com" };
+  const on = web({ link: "https://shep.example.com/shepherdr/", remote: cf });
+  expect(on.rows.find((r) => r.key === "web.remote")).toMatchObject({ value: "Cloudflare", options: ["Tailscale", "Cloudflare", "Off"], remote: cf });
+  expect(on.rows.find((r) => r.key === "web.link")!.copy).toBe("https://shep.example.com/shepherdr/");
+  expect(on.rows[0].hint).toContain("behind Cloudflare Access");
+  expect(web({ link: "https://box.tailnet.example/shepherdr/", remote: { mode: "tailscale" } }).rows[0].hint).toBe("On, private to your tailnet.");
+  const off = web({ link: null, why: "Remote access is off.", remote: { mode: "off" } });
+  expect(off.rows.find((r) => r.key === "web.link")).toBeUndefined();
+  expect(off.rows.find((r) => r.key === "web.remote")!.value).toBe("Off");
+  // another machine serves it: its own setting applies there
+  const elsewhere = web({ link: "x", remote: { mode: "tailscale" }, serve: { rows: [{ name: "vm", label: "vm", serves: true, state: "connected" }], host: "vm", reachable: true, moving: null, error: null } });
+  expect(elsewhere.rows.find((r) => r.key === "web.remote")).toBeUndefined();
 });

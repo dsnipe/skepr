@@ -1,4 +1,4 @@
-// The sidebar's spaces, as 3.0's (mods/spaces-chat main.js; docs/parity/sidebar.md lists each element): a "Spaces"
+// The sidebar's spaces, as 3.0's (mods/spaces-chat main.js): a "Spaces"
 // heading with its + (New space or section on the shown space's machine), Pinned (while it holds any), then each
 // machine: its header (its emoji, a monitor for this computer or a server; its name; connected: its +, its meter and a
 // red dot when its health couldn't be read; not: "Offline" or "Connecting…", dimmed and folded until tapped open), its

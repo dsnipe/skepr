@@ -12,6 +12,7 @@ import { buildId } from "./build.ts";
 
 const BUILD = buildId();
 import * as HC from "../core/host.js";
+import { remoteMachines } from "../core/paths.js";
 
 const { HOST_DOC, NODE_DOC, WEB_DOC, newestHost, nodeAlive, renamer } = HC as any;
 
@@ -75,7 +76,7 @@ export class Host {
 
   /** The machines this one's herdr-task has run tasks on (~/.local/share/shepherdr/tasks/.remote/<name>). */
   remotes(): string[] {
-    try { return readdirSync(join(where().tasks, ".remote")).filter((x) => /^[\w.-]+$/.test(x) && !x.endsWith(".secret")); } catch { return []; }
+    try { return remoteMachines(readdirSync(join(where().tasks, ".remote"))); } catch { return []; }
   }
 
   /** Machines with a Shepherdr service of their own, by name here: each does its own machine's work. */

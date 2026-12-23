@@ -43,6 +43,14 @@ const BY_EXT: Record<string, string> = {
   webmanifest: 'json',
 }
 
+/** a language as a fenced block names it ("ts", "sh", "python"), if highlight.js knows it */
+export function languageNamed(name: string, h: HLJSApi): string | null {
+  const l = name.toLowerCase()
+  if (h.getLanguage(l)) return l
+  const alias = BY_EXT[l]
+  return alias && h.getLanguage(alias) ? alias : null
+}
+
 /** the language of a file by its name, if highlight.js knows it */
 export function languageOf(path: string, h: HLJSApi): string | null {
   const name = path.split('/').pop() ?? ''

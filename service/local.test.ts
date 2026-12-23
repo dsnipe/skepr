@@ -60,6 +60,12 @@ describe("lib/local.js", () => {
 });
 
 describe("lib/bridge.js", () => {
+  // the web writes these into the service's document; the window only sees what the bridge carries
+  test("the look switches and Goals are kept in step", async () => {
+    const { KEYS } = await import("../mods/tabs-tasks/bridge.js");
+    for (const key of ["tasks.filters", "tasks.place", "tasks.goals"]) expect(KEYS).toContain(key);
+  });
+
   test("another app on the port gets neither the token nor the shared state; the service does", async () => {
     say(other.port);
     seen.length = 0;

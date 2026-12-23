@@ -16,6 +16,7 @@ import { join } from "node:path";
 import * as HC from "../core/host.js";
 import { buildId } from "./build.ts";
 import { underTest } from "./paths.ts";
+import { readRemote } from "./access.ts";
 import { SH, TEMPLATES_SH } from "../core/paths.js";
 
 const { HOST_DOC, NODE_DOC, newestHost, nodeAlive, renamer, relocateDoc, relocateSettings } = HC as any;
@@ -74,7 +75,8 @@ const linkOf = async (on: string | null) => (await node(on))?.link ?? null;
 if (cmd === "status") {
   const where = from === undefined ? "a machine not linked from here" : from === null ? "this computer" : from;
   const link = from === undefined ? null : await linkOf(from as string | null);
-  if (json) console.log(JSON.stringify({ ok: true, host: from ?? null, here: from === null, link }));
+  // this machine's own remote access setting (the Python CLI says it in words before this)
+  if (json) console.log(JSON.stringify({ ok: true, host: from ?? null, here: from === null, link, remote: readRemote() }));
   else say(`Shepherdr's web app is served from ${where}${link ? `: ${link}` : ""}.`);
   process.exit(0);
 }

@@ -79,3 +79,15 @@ test("the label holds the pane as its own machine names it, read back as each wi
   expect(chatPane({ address: "t1", labels: {} })).toBe(null);
   expect(chatPane(undefined)).toBe(null);
 });
+
+// SF-84: an agent behind a chat reads idle once its turn was read, in this window or on another device
+test("a done agent behind a chat is idle once its turn is read on another device; a newer reply is done again", () => {
+  const at = (turn: number) => {
+    view = windowA("vmb/p7");
+    Object.assign(view.terminals[0], { status: "done", turn });
+    view.terminals[0].labels["herdr.chat.read"] = "4";
+    return chatAgents().map((a: any) => a.status);
+  };
+  expect(at(4)).toEqual(["idle"]);
+  expect(at(5)).toEqual(["done"]);
+});

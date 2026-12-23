@@ -8,12 +8,14 @@
 // Serve from (service/host.ts): one machine serves the web app and holds the shared data; on the others the service
 // reads and writes it there, keeps their settings in step (service/sync.ts) and doesn't share /shepherdr.
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, rmSync, watchFile } from "node:fs";
-import { join, normalize } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import { randomBytes } from "node:crypto";
-import { DATA, SOCK, TOKEN, PORT, HOME, ensureData, settingsFile, where } from "./paths.ts";
+import { DATA, SOCK, TOKEN, PORT, HOME, appHome, ensureData, settingsFile, where } from "./paths.ts";
 import { holdLock } from "./lock.ts";
-import { gate, localCaller, type Gate } from "./auth.ts";
-import { refusedWhy, trustedPeer } from "./peer.ts";
+import { accessGate, gate, localCaller, wayIn, type Gate, type Pass } from "./auth.ts";
+import { AccessTokens, cloudflareLink, cloudflareValues, readRemote, remoteText, writeRemote, REMOTE_FILE } from "./access.ts";
+import { Outside, type Came } from "./outside.ts";
+import { cloudflaredPeer, refusedWhy, trustedPeer } from "./peer.ts";
 import { whoami, share, served, unshare, restoreShare, httpsPort, webLink, webOrigin, deviceOf, forwardedFrom, HTTPS_PORT_FILE, type Me } from "./tailscale.ts";
 import { qrFile } from "./qr.ts";
 import { Hub } from "./hub.ts";
@@ -28,7 +30,9 @@ import { windowSection, setWindow, offList, offPlugins } from "./window.ts";
 import { record, deleteAll, note as noteUsage, followSwitch, isOn as insightsOn, logLines } from "./usage.ts";
 import { insightsSummary } from "./voice-data.ts";
 import { Chats } from "./chats.ts";
-import { act, findMachines, hc as hcRun } from "./actions.ts";
+import { act, findMachines, hc as hcRun, herdrTask } from "./actions.ts";
+import { PlanFeed } from "./plan.ts";
+import * as GOALS from "../core/tasks.js";
 import { AgentWatch } from "./watch.ts";
 import { Compat, activity, newsKey, placeKey } from "./compat.ts";
 import { keep, served as fileResponse, smaller } from "./media.ts";
@@ -48,7 +52,7 @@ import { Settings, onWritten, PUSH, pushBody } from "./settings.ts";
 import { Secrets, SecretsHome } from "./secrets.ts";
 import { Agents } from "./agents.ts";
 import { Machines } from "./machines.ts";
-import { Push, alertsOf, agentAlerts } from "./push.ts";
+import { Push, alertsOf, alertsDue, agentAlerts, type Alerted } from "./push.ts";
 import { waiting } from "../web/shared/alerts.ts";
 import { GlanceFeed, glanceOf, openUrlOk } from "./glance.ts";
 import { Shows, showInWindow } from "./show.ts";
@@ -130,16 +134,24 @@ let saidPeer = "";
 // looked at again with the rest of the tailnet; ownLink: this machine's own link on it
 let hp = httpsPort();
 g.httpsPort = hp;
-const ownLink = () => (me ? webLink(me.dns, hp) : null);
+// the link this machine serves the web app at: the one way remote access is set to (service/access.ts)
+const ownLink = () => {
+  const r = readRemote();
+  if (r.mode === "cloudflare") return cloudflareLink(r.host!);
+  return r.mode === "tailscale" && me ? webLink(me.dns, hp) : null;
+};
 const live = new Live(hub, store, () => me, VERSION, ownLink);
 const compat = new Compat();
 const model = new Model(hub, live);
 live.chats = new Chats(hub);
+// the Plan screen's data (service/plan.ts): read while a page has it open, again when a task list changes
+live.plan = new PlanFeed(herdrTask, () => model.planDone(), undefined, () => model.planTodo());
+model.onLists = () => live.plan?.changed();
 live.compat = compat;
 compat.reader = (a) => live.chats?.reader(a) ?? null;
 // the chat scrolled to its top: the page before (as the window's loadEarlier)
 (compat as any).earlier = (a: string) => live.chats?.earlier(a);
-const push = new Push(() => (me ? webOrigin(me.dns, hp) : "https://herdr.dev"));
+const push = new Push(() => { const l = ownLink(); return l ? new URL(l).origin : "https://herdr.dev"; });
 // only the machine that serves the web app sends push alerts (its pages subscribed there): never two of one alert
 const pushSend = push.send.bind(push);
 push.send = ((a: any) => (host.serving() ? pushSend(a) : Promise.resolve())) as typeof push.send;
@@ -157,7 +169,7 @@ hub.on((e) => {
   for (const a of shows.take(hub.terminals.values())) if (host.serving() && !live.show(a.artifact) && a.machine) void showInWindow(a).catch(() => {});
 });
 // what was already waiting or ready when the service started: no alert for it
-let alerted: Set<string> | null = null;
+let alerted: Alerted | null = null;
 // the agents' own alerts ride on the snapshot (the web app's toasts: web/plugins/alerts/toasts.tsx), then push
 const chatOfAddress = (a: string) => { for (const [k, v] of ((compat as any).chats ?? new Map()) as Map<string, string>) if (v === a) return k; return null; };
 const alertNewAnd = (snap: any) => { try { snap.alerts = agentAlerts(hub.terminals.values(), snap, chatOfAddress, HOME); alertNew(snap); } catch {} return snap; };
@@ -178,8 +190,9 @@ function alertNew(snap: any) {
   try { glance.set(glanceOf(snap, now)); } catch (err) { console.error(`glance: ${(err as Error).message}`); }
   woke = new Set((snap.places ?? []).filter((p: any) => p.pilot?.on && (p.pilot.inflight || p.pilot.pending)).map((p: any) => p.id));
   waitingNow = { count: waiting(snap).count, tags: [...new Set([...now.values()].filter((x) => x.waits).map((x) => x.tag))] };
-  if (alerted) for (const [k, a] of now) if (!alerted.has(k)) void push.send({ ...a, badge: waitingNow.count, open: waitingNow.tags });
-  alerted = new Set(now.keys());
+  const { due, next } = alertsDue(alerted, now, snap);
+  for (const k of due) void push.send({ ...now.get(k)!, badge: waitingNow.count, open: waitingNow.tags });
+  alerted = next;
 }
 compat.agents = new Agents(hub);
 (compat.agents as Agents).onOffer = () => live.refresh();
@@ -260,7 +273,7 @@ const readDefaults = async () => {
   } catch {}
 };
 // Settings › Web: what the service last said of the web app (tailnet() below), its QR code as a picture
-let webNow: { on: boolean; link: string | null; why: string | null; qr: string | null; serve?: any } | null = null;
+let webNow: { on: boolean; link: string | null; why: string | null; qr: string | null; serve?: any; remote?: any } | null = null;
 // Settings › Secrets, as the window's: each kept secret with where it is, and each agent's waiting ask with its name and
 // its narrowest scope (its space, else its machine), which Give it fills in
 function secretsPage(spaces: any[]) {
@@ -288,7 +301,9 @@ setInterval(() => void readDefaults(), 10 * 60_000);
 // a change made on the web goes to the other machines' herdr-task as the window's does (one push at a time)
 let pushing: Promise<unknown> = Promise.resolve();
 onWritten((file) => { pushing = pushing.then(() => Promise.all(model.machineNames().map((m) => exec(hub, ["sh", "-c", PUSH, "sh", pushBody(file, m)], m).catch(() => null)))); });
-settings.on(() => { model.rebuild(); void tailnet(); });
+// start() calls the listeners at once, while what is declared further down isn't there yet (SF-118): only the model
+// here; the web app's own listener is added beside tailnet()
+settings.on(() => model.rebuild());
 settings.start();
 const artifacts = new Artifacts();
 compat.artifacts = artifacts;
@@ -331,11 +346,26 @@ model.doc = () => store.doc.value;
 compat.shared = { value: (k) => model.value(k), set: (k, v) => store.set(k, v) };
 store.on(() => model.rebuild());
 void store.load().catch(() => {});
+// The Projects add-on's file, for Tasks' project lines and scope menu (SF-39), as the window reads it; "" with the add-on off.
+const projectsText = () => {
+  if (offList().includes("projects")) return "";
+  try { return readFileSync(join(dirname(appHome()), "herdr-projects", "projects.json"), "utf8"); } catch { return ""; }
+};
+// The planner's goals in the Tasks panel (SF-62): read while goals show (On, or Auto once a task has one)
+// With them go the finished tasks of each goal, which the snapshot keeps only a week of: a goal's numbers count them all.
+const keptGoals = (rows: { goal?: string | null; archived?: boolean }[]) => {
+  const setting = (GOALS as any).goalsSetting(model.value("tasks.goals"));
+  const on = (GOALS as any).goalsShow(setting, rows);
+  live.plan?.keepGoals(on, () => model.rebuild());
+  return on ? { view: live.plan?.kept?.view ?? null, via: live.plan?.kept?.via ?? null, done: model.planDone().filter((d: any) => d.goal) } : null;
+};
 const snapshotOf = (b: Parameters<NonNullable<typeof model.onBuild>>[0]) => live.setSnapshot(alertNewAnd(compat.snapshot({
-  host: me?.host ?? "this machine", user: me?.name ?? "You", spaces: b.spaces, sections: b.sections, rows: b.rows, artifacts: artifacts.list, automations: b.automations,
+  host: me?.host ?? "this machine", user: me?.name ?? "You", spaces: b.spaces, sections: b.sections, rows: b.rows, artifacts: artifacts.list, automations: b.automations, projects: projectsText(), listWarnings: b.listWarnings,
+  planGoals: keptGoals(b.rows),
   settings: [...settings.sections(webNow ?? ownLink(), b.spaces.map((s: any) => ({ id: s.id, name: s.name, machine: s.machine ?? null })), b.machines, me?.host ?? "this machine",
     // Settings › Autopilot (Everywhere's and each space's own), while its add-on is on
-    offList().includes("autopilot") ? null : { everywhere: model.pilotEverywhere, trigger: (id) => model.pilotKnown(id)?.trigger }),
+    offList().includes("autopilot") ? null : { everywhere: model.pilotEverywhere, trigger: (id) => model.pilotKnown(id)?.trigger },
+    (key) => compat.shared?.value(key)),
     // Secrets, as the window's page (Everywhere's and each space's own): every kept secret and where, and the agents
     // waiting on one
     ...[{ id: "all" }, ...b.spaces].map((s: any) => ({ name: "Secrets", level: s.id, rows: [], ...secretsPage(b.spaces),
@@ -369,10 +399,13 @@ function webOn() {
 
 // Tailscale can come up after the service: look again now and then, and keep /shepherdr shared while web is on. What
 // the window's Shepherdr settings > Web shows goes into ~/.local/state/shepherdr/service/web.json (the link, its QR code).
-let wasOn: boolean | null = null;
+let wasOn: boolean | null = null, wasServing = true;
 // Serve from: a move this service started (shepherdr web serve-from), until it ends; what went wrong, for a while
 let moving: { to: string; at: number; error?: string } | null = null;
-async function tailnet() {
+// one look at a time: a share started before remote access changed never lands after the unshare
+let looking: Promise<void> = Promise.resolve();
+const tailnet = () => (looking = looking.then(look, look));
+async function look() {
   me = await whoami();
   g.owner = me?.login ?? null;
   g.dns = me?.dns ?? null;
@@ -382,28 +415,30 @@ async function tailnet() {
   host.link = own;
   // another machine serves it: its link (the window's Settings › Web shows it and its QR code); this one isn't shared
   const link = serving ? own : host.hostLink();
-  let why: string | null = me || !serving ? null : "Tailscale isn't running here";
+  const remote = readRemote(), tailscale = remote.mode === "tailscale";
+  let why: string | null = !serving ? null : remote.mode === "off" ? remote.problem ?? SC.REMOTE.offWhy : tailscale && !me ? "Tailscale isn't running here" : null;
   // what tailscale serve said when sharing failed (doctor counts it as broken, not a note)
   let shareWhy: string | null = null;
-  if (me && on && serving) {
+  if (me && on && serving && tailscale) {
     const s = await served(me.dns);
     if (s.funnel) { why = "Funnel is on for this machine: the web app stays off until it's off"; g.owner = null; }
     else why = shareWhy = await share(me.dns, PORT, hp);
-  } else if (me && (!on || !serving) && wasOn !== false) {
+  } else if (me && (!on || !serving || !tailscale) && (wasOn !== false || (wasServing && !serving))) {
     await unshare(me.dns, PORT);
     // moved away: what the move here set aside is shared again (shepherdr web serve-from --take-link)
     if (!serving) await restoreShare(join(DATA, "replaced-share.json"));
   }
   if (!serving && !link) why = host.reachable() ? "The machine serving the web app hasn't said its link yet." : "The machine serving the web app can't be reached now.";
-  wasOn = on && serving;
+  wasOn = on && serving && tailscale;
+  wasServing = serving;
   let qr: string | null = null;
   try { if (link && on && !why) qr = qrFile(existsSync(join(APP_DATA, "..")) ? APP_DATA : DATA, link); } catch {}
   const serve = serveNow();
-  writeFileSync(join(DATA, "web.json"), JSON.stringify({ on, link, qr, why, share_error: shareWhy, https_port: hp, serve, at: Date.now() }) + "\n");
+  writeFileSync(join(DATA, "web.json"), JSON.stringify({ on, link, qr, why, share_error: shareWhy, https_port: hp, remote, serve, at: Date.now() }) + "\n");
   let picture: string | null = null;
   try { if (qr) picture = `data:image/svg+xml;base64,${Buffer.from(readFileSync(qr)).toString("base64")}`; } catch {}
   const was = JSON.stringify(webNow);
-  webNow = { on, link, why, qr: picture, serve };
+  webNow = { on, link, why, qr: picture, serve, remote };
   if (JSON.stringify(webNow) !== was) model.rebuild();
   if (why) console.error(why);
 }
@@ -436,10 +471,48 @@ async function serveFrom(machine: string | null) {
   await tailnet();
 }
 host.on(() => { void tailnet(); model.rebuild(); });
+// a change of settings may turn the web app on or off
+settings.on(() => { void tailnet(); });
 // shepherdr web https-port changed the port: move the share and the links within seconds, not at the next minute
 watchFile(HTTPS_PORT_FILE, { interval: 2000 }, () => { if (httpsPort() !== hp) void tailnet(); });
 await tailnet();
 setInterval(tailnet, 60_000);
+
+// ---- remote access through Cloudflare ------------------------------------------------------------------------------
+const tokens = new AccessTokens();
+/** what another device holds open: closed at once when the way it came in closes (or its sign-in ends) */
+const outside = new Outside(remoteText);
+const cfSockets = new Set<any>();
+watchFile(REMOTE_FILE, { interval: 1000 }, () => { outside.sweep(); void tailnet(); });
+// Cloudflare cuts a quiet WebSocket (about 100 s)
+setInterval(() => { if (!webOn()) return outside.close("cloudflare"); for (const ws of cfSockets) ws.ping(); }, 30_000);
+
+/** One gate decision, said once: who (from a token whose signature held), what kind of path, and why. No bodies. */
+function sayAccess(pass: Pass, path: string) {
+  const kind = path === "/api/ws" ? "ws" : path === "/api/terminal" ? "terminal" : path.startsWith("/api/") ? path.split("/")[2] === "voice" || path === "/api/browser" ? path.split("/")[2] : "api" : "page";
+  console.log(`access: ${pass.who ?? "-"} ${kind} ${pass.ok ? "ok" : pass.why}`);
+}
+
+/** Settings › Web's Remote access (core/settings.js REMOTE): kept in remote-access.json, then acted on. */
+function setRemote(body: any, via: string): Response {
+  const mode = body?.mode;
+  const no = (error: string) => json({ ok: false, error });
+  if (!["tailscale", "cloudflare", "off"].includes(mode)) return no("Pick Tailscale, Cloudflare or Off.");
+  // signed in through Cloudflare, only off: who gets in is never changed from there
+  if (via === "cloudflare" && mode !== "off") return no(SC.REMOTE.notFromHere);
+  const had = readRemote();
+  let next: any = { mode, host: had.host, team: had.team, aud: had.aud, email: had.email };
+  if (mode === "cloudflare") {
+    const values = cloudflareValues(body);
+    if ("error" in values) return no(values.error);
+    if (String(body.confirm ?? "").trim() !== SC.REMOTE.confirm) return no(SC.REMOTE.needsConfirm);
+    next = { mode, ...values };
+  }
+  writeRemote(next);
+  // the answer goes out before the way it came in is taken down
+  setTimeout(() => { outside.sweep(); void tailnet(); }, 500);
+  return json({ ok: true });
+}
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
@@ -547,6 +620,7 @@ const voiceIO: VoiceIO = {
     switch (source) {
       case "insights": return insightsSummary(logLines(), insightsOn());
       case "evidence": return action({ type: "evidence", task: a.task });
+      case "waits": return action({ type: "waits", task: a.task });
       case "changes": return worktree(hub, tree(), "diff");
       case "patch": return worktree(hub, tree(), "patch", path);
       case "pr": return worktree(hub, tree(), "pr");
@@ -560,7 +634,7 @@ const voiceIO: VoiceIO = {
         try {
           await Promise.race([f.ready, Bun.sleep(8000)]);
           const r: any = compat.reader?.(addr);
-          const turns = ((r?.conv?.items ?? []) as any[]).filter((i) => i.kind === "tools").slice(-3);
+          const turns = ((r?.conv?.items ?? []) as any[]).filter((i) => i.kind === "tools" && i.steps?.some((s: any) => s.kind !== "thought")).slice(-3);
           return Promise.all(turns.map((x) => activity(r, x.id)));
         } finally { f.stop(); }
       }
@@ -627,6 +701,12 @@ async function doAction(body: any): Promise<Response> {
     await store.set("usage.deletedAt", Date.now());
     return json(missed.length ? { ok: false, error: SC.INSIGHTS.missed(missed.join(", ")) } : { ok: true });
   }
+  if (body?.type === "setting" && body.key === SC.GOALS_ROW.key) {
+    const pick = SC.GOALS_ROW.choices.find(([, word]: string[]) => word === body.value);
+    if (!pick) return json({ ok: false, error: "Not one of its choices." });
+    await store.set(SC.GOALS_ROW.key, pick[0]);
+    return json({ ok: true });
+  }
   if (body?.type === "setting" && typeof body.key === "string" && /^(window|addon)\./.test(body.key)) {
     try { await setWindow(body.key, typeof body.value === "string" ? body.value : null, (k, v) => store.set(k, v)); return json({ ok: true }); }
     catch (err) { return json({ ok: false, error: (err as Error).message }); }
@@ -690,13 +770,15 @@ async function doAction(body: any): Promise<Response> {
     const r = await act(hub, body, compat);
     // a switch flipped: shown at once, on another machine's space too (its file read again there)
     if (body?.type === "mode" && typeof body.place === "string") await model.readPilot(body.place);
+    // the Plan screen's Start or Add: the row shows what became of it without waiting for the next look
+    if ((body?.type === "plan-start" || body?.type === "plan-add") && (body.machine === null || typeof body.machine === "string")) await model.reread(body.machine);
     return json(r);
   } catch (err) { return new Response((err as Error).message, { status: 400 }); }
 }
 
 /** The tailnet device a request came from (tailscale serve's forwarded address, as its node's id), or null: this
  *  machine's own callers (the window, the CLI) aren't a device of the tailnet. */
-async function deviceFrom(req: Request, via: "tailnet" | "local") {
+async function deviceFrom(req: Request, via: "tailnet" | "local" | "cloudflare") {
   const ip = via === "tailnet" ? forwardedFrom(req) : null;
   return ip ? await deviceOf(ip) : null;
 }
@@ -710,10 +792,38 @@ const server = Bun.serve<{ who: string }>({
   async fetch(req, srv) {
     const url = new URL(req.url);
     const path = url.pathname.startsWith("/shepherdr/") ? url.pathname.slice(10) : url.pathname;
+    const socket = path === "/api/ws" || path === "/api/terminal" || path === "/api/browser" || path === "/api/voice";
+    const viaTailnet = req.headers.has("tailscale-user-login");
+    // the glance feed (SHEP-246) is read by the phone's own app: checked as a write (its origin, x-shepherdr: 1)
+    const native = path === "/api/glance" && url.searchParams.get("native") === "1";
+    const remote = readRemote(), way = wayIn(req, remote);
+    if (typeof way !== "string") {
+      sayAccess({ ok: false, status: way.status, why: way.why }, path);
+      return new Response(way.why, { status: way.status });
+    }
+    const came: Came = { way, setting: way === "here" ? null : remoteText() };
+    // what came through Cloudflare passes its own gate before anything, health too
+    let cloud: (Pass & { ok: true }) | null = null;
+    if (way === "cloudflare") {
+      if (!webOn()) {
+        sayAccess({ ok: false, status: 404, why: "the web app is off" }, path);
+        return new Response("Shepherdr's web app is off.", { status: 404 });
+      }
+      const pass = await accessGate(req, remote as Required<typeof remote>, { socket, asWrite: path === "/api/glance", tokens, peer: () => cloudflaredPeer(srv.requestIP(req)?.port, PORT) });
+      sayAccess(pass, path);
+      if (!pass.ok) return new Response(pass.why, { status: pass.status });
+      cloud = pass;
+      if (!host.serving()) {
+        const there = host.hostLink();
+        return there ? Response.redirect(there, 302) : new Response("Shepherdr's web app is served from another machine now.", { status: 404 });
+      }
+    }
     // the window asks this (lib/service.js): while jobs is true it leaves its background work to the service
     if (path === "/api/health") return json({ ok: true, app: "shepherdr", ...(localCaller(req, PORT) ? { id: SERVICE_ID, calls: callsOn() } : {}), version: VERSION, core: hub.up, jobs: jobs.on && hub.up, serving: host.serving(), host: host.hubName() ?? null, reachable: host.reachable(),
       // the other machines this service ticks (Serve from: the host the ones with no service of their own)
-      ticks: jobs.on ? host.tickOn() : [] });
+      ticks: jobs.on ? host.tickOn() : [],
+      // the last finished tick here, and whether it is overdue (SF-135)
+      tick: jobs.on ? jobs.lastTick() : null });
     // the Web add-on switched off: nothing for the tailnet (this machine's own callers still get the API)
     if (req.headers.has("tailscale-user-login") && !webOn()) return new Response("Shepherdr's web app is off (Shepherdr settings › Window › Add-ons).", { status: 404 });
     // another machine serves it now (Serve from): a page that still comes here goes there
@@ -721,11 +831,7 @@ const server = Bun.serve<{ who: string }>({
       const there = host.hostLink();
       return there ? Response.redirect(there, 302) : new Response("Shepherdr's web app is served from another machine now.", { status: 404 });
     }
-    const socket = path === "/api/ws" || path === "/api/terminal" || path === "/api/browser" || path === "/api/voice";
-    const viaTailnet = req.headers.has("tailscale-user-login");
-    // the glance feed (SHEP-246) is read by the phone's own app: checked as a write (its origin, x-shepherdr: 1)
-    const native = path === "/api/glance" && url.searchParams.get("native") === "1";
-    const pass = gate(req, g, socket, viaTailnet && trustedPeer(srv.requestIP(req)?.port, PORT), path === "/api/glance");
+    const pass = cloud ?? gate(req, g, socket, viaTailnet && trustedPeer(srv.requestIP(req)?.port, PORT), path === "/api/glance");
     if (!pass.ok) {
       const why = refusedWhy(pass.why);
       if (why !== pass.why && why !== saidPeer) console.error(`web: ${(saidPeer = why)}`);
@@ -735,13 +841,13 @@ const server = Bun.serve<{ who: string }>({
       // a task's browser (2.1's Browser panel): this machine's tasks
       const t = compat.taskOf(url.searchParams.get("task") ?? "");
       if (!t || t.machine) return new Response("no such browser here", { status: 404 });
-      return srv.upgrade(req, { data: { who: pass.who, browser: t.key } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
+      return srv.upgrade(req, { data: { who: pass.who, came, ends: pass.via === "cloudflare" ? pass.exp : null, browser: t.key } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
     if (path === "/api/terminal") {
       // a live terminal (2.1's terminal plugin): only a running one a chat names
       const term = compat.addrOf(url.searchParams.get("chat") ?? "");
       if (!term || term.startsWith("log:") || hub.terminals.get(term)?.state !== "live") return new Response("no such terminal", { status: 404 });
-      return srv.upgrade(req, { data: { who: pass.who, term } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
+      return srv.upgrade(req, { data: { who: pass.who, came, ends: pass.via === "cloudflare" ? pass.exp : null, term } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
     if (path === "/api/voice") {
       // a voice call with Shepherdr (the Voice add-on, SHEP-105): from anywhere; chat, the chat whose call button
@@ -753,12 +859,12 @@ const server = Bun.serve<{ who: string }>({
       const resume = (url.searchParams.get("resume") ?? "").slice(0, 64);
       // the device it is on: Shepherdr Wake takes a call over from its own device's page only (SHEP-251)
       const from = await deviceFrom(req, pass.via);
-      return srv.upgrade(req, { data: { who: pass.who, from, voice: { key, resume } } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
+      return srv.upgrade(req, { data: { who: pass.who, came, ends: pass.via === "cloudflare" ? pass.exp : null, from, voice: { key, resume } } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
     if (socket) {
       // the device a page is on (a wake word reaches only its own device's pages, SHEP-240)
       const from = await deviceFrom(req, pass.via);
-      return srv.upgrade(req, { data: { who: pass.who, from } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
+      return srv.upgrade(req, { data: { who: pass.who, came, ends: pass.via === "cloudflare" ? pass.exp : null, from } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
     if (path === "/api/me") return json({ login: pass.who, via: pass.via, machine: me?.host ?? null, link: ownLink(), version: VERSION, off: offPlugins() });
     if (path === "/api/state" && req.method === "GET") return json(store.doc.version ? store.doc : await store.load());
@@ -914,13 +1020,23 @@ const server = Bun.serve<{ who: string }>({
       }
       return json(await activity(r, id));
     }
-    if (path === "/api/action" && req.method === "POST") return doAction(await req.json().catch(() => null));
+    if (path === "/api/action" && req.method === "POST") {
+      const body = await req.json().catch(() => null);
+      return body?.type === "remote-access" ? setRemote(body, pass.via) : doAction(body);
+    }
     if (path === "/api/glance" && req.method === "GET") {
       // the phone's and watch's small live feed (SHEP-246, docs/glance.md): the doc, or its stream (one frame per change)
       if (url.searchParams.get("stream") !== "1") return glance.doc ? json(glance.doc) : json({ error: "not ready yet" }, 503);
       // a stream stays open all day: no idle cut (Bun's 180 s here; the ping comes every 240 s)
       srv.timeout(req, 0);
-      return glance.stream(native ? await deviceFrom(req, pass.via) : null, native, req.signal);
+      const from = native ? await deviceFrom(req, pass.via) : null;
+      if (came.way === "here") return glance.stream(from, native, req.signal);
+      // closed with the sockets when the way it came in closes
+      const end = new AbortController(), held = { close: () => end.abort() };
+      outside.add(held, came);
+      req.signal.addEventListener("abort", () => end.abort());
+      end.signal.addEventListener("abort", () => outside.delete(held));
+      return glance.stream(from, native, end.signal, way === "cloudflare" ? 30_000 : 0);
     }
     if (path === "/api/open" && req.method === "POST") {
       // a tap on the phone app's alert (SHEP-246): the Shepherdr page already open on that device goes there in place, as
@@ -986,6 +1102,13 @@ const server = Bun.serve<{ who: string }>({
   websocket: {
     open(ws) {
       const d: any = ws.data;
+      outside.add(ws, d.came);
+      if (d.ends) {
+        cfSockets.add(ws);
+        d.timer = setTimeout(() => ws.close(4001, "sign-in ended"), Math.min(d.ends * 1000 - Date.now(), 2 ** 31 - 1));
+      }
+      // switched while it was coming up
+      if (!outside.check(ws)) return;
       const page = { send: (x: any) => { ws.send(x); }, close: () => ws.close(), buffered: () => ws.getBufferedAmount() };
       d.page = page;
       if (d.voice?.resume) {
@@ -1001,9 +1124,9 @@ const server = Bun.serve<{ who: string }>({
       else if (d.browser) d.bridge = browserRelay(d.browser, page);
       else live.join(ws);
     },
-    message(ws, msg) { const d: any = ws.data; if (d.voice) d.bridge?.message(msg); else if (d.bridge) d.bridge.message(String(msg)); else live.message(ws, String(msg)); },
+    message(ws, msg) { const d: any = ws.data; if (!outside.check(ws)) return; if (d.voice) d.bridge?.message(msg); else if (d.bridge) d.bridge.message(String(msg)); else live.message(ws, String(msg)); },
     // a call's page that went without ending it holds the call for it to come back (SHEP-102)
-    close(ws) { const d: any = ws.data; if (d.voice) d.bridge?.detach(d.page); else if (d.bridge) d.bridge.end(); else live.leave(ws); },
+    close(ws) { const d: any = ws.data; outside.delete(ws); cfSockets.delete(ws); clearTimeout(d.timer); if (d.voice) d.bridge?.detach(d.page); else if (d.bridge) d.bridge.end(); else live.leave(ws); },
     // SHEP-173: a muted call sends nothing for minutes (Bun's default closes a quiet socket after 120 s); pages ping too
     idleTimeout: 600,
   },

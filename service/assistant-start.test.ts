@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, readFileSync, chmod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execTemplate } from "./spaces.ts";
+import { METER_LINE } from "../core/agents.js";
 
 // #1051: a space's Assistant started from the web ran the stock template's `claude`, whatever Settings › Agents chose.
 // A hub whose machine.exec runs here, with HOME a throwaway (its templates folder) and PATH only the CLIs given.
@@ -38,13 +39,13 @@ test("the Assistant runs the agent its settings choose, with its model, effort a
 test("no choice: the template's own command, as before", async () => {
   const { hub, made } = machine(["claude"]);
   await execTemplate(hub, "assistant", null, null);
-  expect(commandOf(made()[0])).toMatch(/exec claude\s*$/);
+  expect(commandOf(made()[0])).toEndWith(`exec claude --settings '${JSON.stringify({ statusLine: METER_LINE })}'`);
 });
 
 test("the chosen agent missing there: the template's own; neither there: a plain refusal, never a dead start", async () => {
   const a = machine(["claude"]);
   await execTemplate(a.hub, "assistant", null, { agent: "codex", model: null, effort: null, fast: false, perm: "auto" });
-  expect(commandOf(a.made()[0])).toMatch(/exec claude\s*$/);
+  expect(commandOf(a.made()[0])).toEndWith(`exec claude --settings '${JSON.stringify({ statusLine: METER_LINE })}'`);
   const b = machine([]);
   await expect(execTemplate(b.hub, "assistant", null, { agent: "codex", perm: "full" })).rejects.toThrow("Codex isn't installed on this computer");
   expect(b.made()).toEqual([]);

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { Hub } from "./hub.ts";
 import type { Live } from "./live.ts";
 import { HOME, settingsFile, where } from "./paths.ts";
-import { READ_LISTS, taskLists, fileIn } from "../core/tasklists.js";
+import { READ_LISTS, taskLists, fileIn, listProblems, onMachine } from "../core/tasklists.js";
 import * as T from "../core/tasks.js";
 import { isHelper, subagentsOf } from "../core/chat-view.js";
 // The core is plain JavaScript; its defaults read as narrow types to TypeScript.
@@ -52,8 +52,13 @@ export class Model {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private settleTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** Told when a machine's task lists changed (service/plan.ts reads the plan again). */
+  onLists: (() => void) | null = null;
+  private problems = new Map<string | null, string[]>();   // machine -> its damaged or lost lists, in words
+  private listTexts = new Map<string | null, string>();
+
   /** Told each build: what the screen's snapshot is made from (compat.ts). */
-  onBuild: ((b: { spaces: any[]; sections: any[]; rows: any[]; machines: string[]; known: { name: string; state: string }[]; automations: any[] }) => void) | null = null;
+  onBuild: ((b: { spaces: any[]; sections: any[]; rows: any[]; machines: string[]; known: { name: string; state: string }[]; automations: any[]; listWarnings: string[] }) => void) | null = null;
 
   /** The service's shared document (the person's pins, sidebar and Notify, in step with the window: lib/bridge.js). */
   doc: () => Record<string, any> = () => ({});
@@ -211,8 +216,35 @@ export class Model {
       const r = await sh(this.hub, READ_LISTS, [], m);
       if (r.code !== 0) return;
       if (m) this.pilots.set(m, fileIn(r.stdout, ".autopilot.json") ?? {});
+      this.problems.set(m, listProblems(r.stdout));
       this.lists.set(m, taskLists(r.stdout).map((d: any) => ({ ...d, machine: m, prefix: d.prefix || autoPrefix(d.folder), tasks: Array.isArray(d.tasks) ? d.tasks : [] })));
+      if (this.listTexts.get(m) !== r.stdout) {
+        this.listTexts.set(m, r.stdout);
+        this.onLists?.();
+      }
     } catch {}
+  }
+
+  /** A machine's lists read again now (the Plan screen's Start or Add to plan: the row shows what became of it). */
+  async reread(m: string | null) {
+    await this.readLists(m);
+    this.soon();
+  }
+
+  /** The finished tasks linked to the plan or with a goal, every one: the snapshot keeps a week's, while the plan's
+   *  blockers and a goal's progress need all. */
+  planDone() {
+    return [...this.lists.values()].flat().flatMap((l: any) => l.tasks.filter((t: any) => t.state === "done" && (t.planner?.key || t.goal))
+      .map((t: any) => ({ machine: l.machine ?? null, folder: l.folder as string, ref: refOf(l, t) as string,
+        ...(t.planner?.key ? { issue: t.planner.key as string } : {}),
+        ...(t.archived ? { archived: true } : {}),
+        ...(t.goal ? { goal: t.goal as string, ...(t.space ? { space: l.machine ? `${l.machine}/${t.space}` : t.space as string } : {}), linked: Boolean(t.planner?.issue), title: t.title as string } : {}) })));
+  }
+
+  /** The machines (null: this one) with a To do: the Plan asks their herdr-task what a Start would wait for. */
+  planTodo() {
+    return [...this.lists.values()].flat().filter((l: any) => l.tasks.some((t: any) => t.state === "todo" && !t.archived))
+      .map((l: any) => (l.machine ?? null) as string | null).filter((m, i, all) => all.indexOf(m) === i);
   }
 
   /** A task's agents now: live terminals labelled with its key, on the folder's machine, not shells. */
@@ -251,29 +283,50 @@ export class Model {
     const lists = [null, ...this.machines].flatMap((m) => this.lists.get(m) ?? []);
 
     let settles = Infinity;
-    const rows = lists.flatMap((list) => list.tasks.map((task: any) => {
+    const rows = lists.flatMap((list) => ((byNumber) => ((runningNow) => list.tasks.map((task: any) => {
       const live = this.agentsOf(list, task);
       const p = place(list, task, { live, helpers: this.helpersOf(list, task, live) });
       if (p.settles) settles = Math.min(settles, p.settles);
       const own = live.map((a) => (this.hub.terminals.get(a.address) as any)?.report).find((r) => typeof r?.progress === "number" && r.progress >= 0);
       const w = reportOf(task, p.section, own ? { pct: own.progress, msg: own.msg || null } : null);
-      const running = p.section === "queued" ? list.tasks.filter((x: any) => x.state === "running" && this.agentsOf(list, x).length).length : 0;
+      const running = p.section === "queued" ? runningNow() : 0;
       const mine = live.filter((a) => a.role !== "reviewer" && a.role !== "helper");
       const worker = mine.find((a) => a.status === "blocked")?.address ?? mine[0]?.address ?? null;
       const last = task.agents?.[task.agents.length - 1];
       return {
         key: taskKey(list, task), ref: refOf(list, task), title: task.title, section: p.section, needs: p.needs,
-        sub: secondLine(p, w, p.section === "queued" ? queueReason(list, task, running) : null), left: leftOf(p, w), pct: w?.done ?? null,
+        priority: T.priorityOf(task.priority), goal: (T as any).goalName(task.goal) || null,
+        planIssue: task.planner?.issue ? { key: task.planner.key, url: task.planner.url, ...(task.planner.colleague ? { colleague: true } : {}) } : null,
+        planNote: !!task.plan_note,
+        // a question it asked (herdr-task ask) and nobody answered yet: the Assistant's chat keeps its line red with its button (SF-72)
+        ask: task.ask ? { to: task.ask.to ?? null, want: task.ask.want ?? null, at: task.ask.at ?? null } : null,
+        planAsk: task.planner?.ask && !task.planner.ask.answer ? { kind: task.planner.ask.kind, text: task.planner.ask.text, at: task.planner.ask.at } : null,
+        // where a ready one really is (core readyIn), for the Tasks summary
+        readyIn: T.readyIn(p),
+        // the Plan screen (core/plan-view.js): the list's own state (a not-started task can show as Needs you), an add
+        // on its way, and the last words its opened row says, as the window's
+        taskState: task.state, planPending: !!(task.planner?.pending && !task.planner.issue),
+        lastWords: task.state === "done" ? null : (p.section === "needs" ? task.waits : task.progress?.text ?? task.summary) ?? null,
+        sub: secondLine(p, w, p.section === "queued" ? queueReason(list, task, running, byNumber) : null), left: leftOf(p, w), pct: w?.done ?? null,
         // what its agent last said (core reportOf), as the window's task header shows it: working, and frozen while it
         // needs the person
+        // a working agent with no tool call for a while (SF-52: whole minutes, core quietMins) and its last turn's summary
+        quiet: p.section === "working" ? T.quietMins(task) : null, turn: task.turn ?? null,
         said: w?.text ? { text: w.text, done: w.done ?? null, left: w.left ?? null, paused: !!w.paused } : null,
         machine: list.machine, folder: list.folder, slug: list.slug, id: task.id, list: list.name,
         // the space whose Assistant started it (herdr-task keeps it): the window counts and lists it there
         space: task.space ? (list.machine ? `${list.machine}/${task.space}` : task.space) : null,
         worker, archived: !!task.archived, pinned: pins.has(taskKey(list, task)),
         scheduled_for: task.state === "scheduled" ? task.scheduled_for ?? null : null,
-        started: task.started ?? null, ready_at: task.ready_at ?? null, done_at: task.done_at ?? null,
+        // the Tasks panel's summary and scope (SF-39, lib/panel-summary.js)
+        holds: task.state === "running" && live.length > 0, held: task.held ?? null, slots: list.slots ?? null, answered_at: task.answered_at ?? null,
+        after: ["todo", "queued", "scheduled"].includes(task.state) ? T.afterIds(list, task, list.machine, byNumber) : [],
+        started: task.started ?? null, ready_at: task.ready_at ?? null, done_at: task.done_at ?? null, needs_since: task.needs_since ?? null,
+        // the project view (SF-40): its place in the queue (herdr-task's), and what its running time is measured from
+        position: task.position ?? null, queued_at: task.queued_at ?? null, reopened_at: task.reopened_at ?? null, first_ready_at: task.first_ready_at ?? task.ready_at ?? null,
         summary: task.summary ?? null, details: task.details ?? null, pr: task.pr ?? task.pr_seen ?? null, prompt: String(task.prompt ?? "").slice(0, 500), why: p.why ?? null,
+        // SF-71: checks queued on GitHub that don't start: the row's detail and its checks page
+        stuck: p.needs === "attention" ? T.checksStuck(task) : null,
         worktree: task.worktree ?? list.folder, base: task.base ?? null, start: task.start ?? null, branch: task.branch ?? null,
         lastLog: !worker && last?.log ? { path: last.log, kind: last.agent ?? "claude" } : null,
         // its worker's own helper agents (SHEP-54), for the task's detail
@@ -283,7 +336,7 @@ export class Model {
         agents: (Array.isArray(task.agents) ? task.agents : []).map((a: any) => ({ address: a.address ?? null, at: a.at ?? 0, ended: a.ended ?? null })),
         logs: (Array.isArray(task.agents) ? task.agents : []).map((a: any) => a.log).filter((x: unknown) => typeof x === "string"),
       };
-    }));
+    }))((() => { let n: number | null = null; return () => n ??= list.tasks.filter((x: any) => x.state === "running" && this.agentsOf(list, x).length).length; })()))(T.tasksById(list)));
     this.live.put("tasks", rows);
     // a task in its grace before Needs you (core GRACE_MS): built again the moment it ends, not up to 10 s later
     if (this.settleTimer) clearTimeout(this.settleTimer);
@@ -320,6 +373,7 @@ export class Model {
     this.live.put("spaces", { spaces, sections: bar.sections });
     // each list's automations (herdr-task auto), with the folder and machine they belong to, for 3.0's Automations group
     const automations = lists.flatMap((l: any) => (Array.isArray(l.automations) ? l.automations : []).map((a: any) => ({ ...a, folder: l.folder, machine: l.machine ?? null, list: l.name })));
-    this.onBuild?.({ spaces, sections: bar.sections, rows, machines: this.machines, known: this.known, automations });
+    const listWarnings = [null, ...this.machines].flatMap((m) => (this.problems.get(m) ?? []).map((w) => (m ? onMachine(w, m, m) : w)));
+    this.onBuild?.({ spaces, sections: bar.sections, rows, machines: this.machines, known: this.known, automations, listWarnings });
   }
 }

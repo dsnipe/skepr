@@ -139,6 +139,8 @@ test("usage insights, summed up: kinds, time on screens, actions, asks", () => {
   expect(s.time_on_screens).toEqual({ "task chat": "3 min" });
   expect(s.actions).toEqual({ accept: 1 });
   expect(s.asks.median_wait).toBe("4 min");
+  const two = [60_000, 360_000].map((ms) => JSON.stringify({ kind: "ask", type: "plan", ms, at: now - 1 }));
+  expect(insightsSummary(two, true, 30, now).asks.median_wait).toBe("4 min");  // the mean of the two, 3.5 min
   expect(s.from).toEqual({ web: 2, phone: 1, unknown: 2 });
 });
 

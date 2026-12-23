@@ -4,6 +4,7 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
+import { notices } from './notices.ts'
 import { defineConfig, type Plugin } from 'vite'
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url))
@@ -36,8 +37,8 @@ function oneFile(): Plugin {
 export default defineConfig({
   root: at('./viewer'),
   base: './',
-  plugins: [react(), tailwindcss(), oneFile()],
-  resolve: { alias: { '@shared': at('./shared'), '@client': at('./src'), '@plugins': at('./plugins'), '@core': at('../core') } },
+  plugins: [react(), tailwindcss(), notices('viewer'), oneFile()],
+  resolve: { alias: { mermaid: at('./viewer/no-diagrams.ts'), 'highlight.js/lib/common': at('./viewer/no-highlight.ts'), '@shared': at('./shared'), '@client': at('./src'), '@plugins': at('./plugins'), '@core': at('../core') } },
   build: {
     outDir: at('./dist'),
     emptyOutDir: false,

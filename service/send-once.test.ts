@@ -8,6 +8,16 @@ const was = process.env.SHEPHERDR_DATA;
 beforeAll(() => { process.env.SHEPHERDR_DATA = mkdtempSync(join(tmpdir(), "send-once-")); forgetAll(); });
 afterAll(() => { if (was === undefined) delete process.env.SHEPHERDR_DATA; else process.env.SHEPHERDR_DATA = was; forgetAll(); });
 
+// SF-48: a half-typed line given back in an answer is never written to disk
+test("the answer's given-back line stays in memory only", async () => {
+  const { readFileSync } = await import("node:fs");
+  const answer = await once("c-draft", async () => ({ ok: true, at: 2, draft: "half a secret" }));
+  expect((answer as { draft: string }).draft).toBe("half a secret");
+  const disk = readFileSync(join(process.env.SHEPHERDR_DATA!, "sent.json"), "utf8");
+  expect(disk).toContain("c-draft");
+  expect(disk).not.toContain("half a secret");
+});
+
 // SHEP-93: a phone that lost the answer asks again with the same id: it never goes twice
 test("a send asked again while on its way waits for it, and one that went in answers again without going", async () => {
   let went = 0;

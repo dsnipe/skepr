@@ -15,7 +15,10 @@ import { kindOf } from "../core/chat-reader.js";
 import * as LS from "../core/live-switch.js";
 import * as SC from "../core/settings.js";
 
-const { DEFAULTS, parseDefaults, current, menuFor, rowFor, argvFor, sessionOf, NAMES, line, PICKS_FILE, parsePicks, pickKey, withPin, withRecent, speedOf, speedWordOf } = AG as any;
+const { DEFAULTS, parseDefaults, current, menuFor, rowFor, argvFor, freshSessionArgv, sessionOf, NAMES, line, PICKS_FILE, parsePicks, pickKey, withPin, withRecent, speedOf, speedWordOf } = AG as any;
+/** agents with a model switch waiting for their turn to end, or being typed: held messages wait behind it */
+export const switching = new Set<string>();
+
 /** a chat's speed as kept: false, true (Fast) or "ultrafast" */
 const fastOf = (f: unknown) => (f === "ultrafast" ? "ultrafast" : !!f);
 /** the speeds a CLI's models offer: normal, then fast and ultrafast where one has them (SHEP-258) */
@@ -29,6 +32,48 @@ async function run(cmd: string[]) {
 
 export class Agents {
   constructor(private hub: Hub) {}
+
+  /** picks made while their agent was busy, made once it's free; why the last one failed; the next tick */
+  private waiting = new Map<string, { pick: any; reader: any }>();
+  private busy = new Map<string, any>();
+  private failed = new Map<string, string>();
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  /** what the chat's model button adds while a pick is on its way, or just failed */
+  pendingWords(addr: string): string {
+    const next = this.busy.get(addr) ?? this.waiting.get(addr)?.pick;
+    if (next) {
+      const words = line({ model: next.model, effort: next.effort, fast: speedOf(next.speed) });
+      return ` → ${words}${this.busy.has(addr) ? "" : " after this turn"}`;
+    }
+    return this.failed.get(addr) ?? "";
+  }
+
+  /** words for the model button about a switch that went wrong, for half a minute */
+  private say(addr: string, words: string) {
+    this.failed.set(addr, words);
+    this.onOffer?.();
+    setTimeout(() => { this.failed.delete(addr); this.onOffer?.(); }, 30_000);
+  }
+
+  private mark(addr: string) {
+    if (this.waiting.has(addr) || this.busy.has(addr)) switching.add(addr);
+    else switching.delete(addr);
+    this.onOffer?.();
+  }
+
+  /** A waiting pick goes once its agent isn't working or asking anything. */
+  private tick() {
+    for (const [addr, w] of [...this.waiting]) {
+      const t: any = this.hub.terminals.get(addr);
+      const state = t?.status?.state;
+      if (t?.state === "live" && (state === "working" || state === "blocked" || this.busy.has(addr))) continue;
+      this.waiting.delete(addr);
+      if (t?.state !== "live") { this.mark(addr); continue; }
+      void this.inPlace(addr, w.reader, w.pick).catch((e: Error) => this.say(addr, ` · Didn't switch: ${e.message}`));
+    }
+    if (!this.waiting.size && this.timer) { clearInterval(this.timer); this.timer = null; }
+  }
 
   /** The person's pinned and recent models (core/agents.js PICKS_FILE), as the window's model menu keeps them here */
   private picksPath = where()["model-picks"];
@@ -127,7 +172,10 @@ export class Agents {
     const c = current(kind, t.foreground?.argv ?? t.argv ?? [], meta, dflts[kind]);
     const row = rowFor(kind, c);
     const menus = Object.fromEntries(["claude", "codex"].filter((k) => k === kind || !have || have.has(k)).map((k) => [k, menuFor(k, dflts[k], k === kind ? row : null)]));
-    return { current: { agent: kind, model: row, effort: c.effort ?? null, fast: fastOf(c.fast), perm: c.perm ?? null }, menus,
+    const next = this.waiting.get(addr)?.pick;
+    const now = next ? { agent: next.kind, model: next.model ?? row, effort: next.effort ?? null, fast: fastOf(speedOf(next.speed)), perm: next.perm ?? c.perm ?? null }
+      : { agent: kind, model: row, effort: c.effort ?? null, fast: fastOf(c.fast), perm: c.perm ?? null };
+    return { current: now, menus,
       permDefault: { claude: claude?.mode ?? "manual", codex: "auto" }, picks: this.picks(), offline: machine && !(await this.reachable(machine)) ? machine : null };
   }
 
@@ -184,22 +232,59 @@ export class Agents {
   }
 
   /** The model menu's pick: in place when only the model, level or Fast changes (the same agent, its conversation
-   *  on), else a restart. Resolves with { live } or { terminal } (the restarted agent's address). */
+   *  on), once the agent is free; else a restart. Resolves with { live }, { queued } (it goes after this turn) or
+   *  { terminal } (the restarted agent's address). */
   async change(addr: string, reader: any, pick: { kind: string; model?: string; effort?: string; speed?: string; perm?: string }) {
     const t: any = this.hub.terminals.get(addr);
     if (!t || t.state !== "live") throw new Error("That agent isn't running.");
+    const { from, to } = await this.fromTo(addr, reader, pick);
+    this.failed.delete(addr);
+    if (!LS.liveOK(from, to)) {
+      this.waiting.delete(addr);
+      this.mark(addr);
+      return { terminal: await this.restart(addr, reader, pick) };
+    }
+    const state = t.status?.state;
+    if (state === "working" || state === "blocked" || this.busy.has(addr)) {
+      // the newest pick is the one made; back to what runs: nothing left to do
+      if (!Object.keys(LS.liveChanges(from, to)).length && !this.busy.has(addr)) this.waiting.delete(addr);
+      else this.waiting.set(addr, { pick, reader });
+      this.mark(addr);
+      this.timer ??= setInterval(() => this.tick(), 1000);
+      return { queued: true };
+    }
+    await this.inPlace(addr, reader, pick);
+    return { live: true };
+  }
+
+  /** what runs at addr now and what the pick asks for, in core/live-switch.js's words */
+  private async fromTo(addr: string, reader: any, pick: { kind: string; model?: string; effort?: string; speed?: string; perm?: string }) {
+    const t: any = this.hub.terminals.get(addr);
     const machine = addr.includes("/") ? addr.split("/")[0] : null;
     const kind = kindOf(t) ?? reader?.kind ?? "claude";
     const dflt = await this.defaults(kind, machine);
     let meta = reader?.conv?.meta ?? {};
-    if (t.created_ms && meta.at && meta.at < t.created_ms) meta = { used: meta.used, window: meta.window };
-    const c = current(kind, t.foreground?.argv ?? t.argv ?? [], meta, dflt);
+    if (t?.created_ms && meta.at && meta.at < t.created_ms) meta = { used: meta.used, window: meta.window };
+    const c = current(kind, t?.foreground?.argv ?? t?.argv ?? [], meta, dflt);
     const from = { agent: kind, model: rowFor(kind, c) ?? "", effort: c.effort ?? "", fast: fastOf(c.fast), perm: c.perm ?? "" };
     const to = { agent: pick.kind, model: pick.model ?? "", effort: pick.effort ?? "", fast: speedOf(pick.speed), perm: pick.perm ?? "" };
-    if (!LS.liveOK(from, to)) return { terminal: await this.restart(addr, reader, pick) };
-    const state = t.status?.state;
-    if (state === "working") throw new Error("It's busy with a turn. Switch once it's done, or stop it first.");
-    if (state === "blocked") throw new Error("It's waiting on a question. Answer it, then switch.");
+    return { t, machine, kind, dflt, from, to };
+  }
+
+  /** The switch itself, typed into the running agent, then kept for a later resume. */
+  private async inPlace(addr: string, reader: any, pick: { kind: string; model?: string; effort?: string; speed?: string; perm?: string }) {
+    this.busy.set(addr, pick);
+    this.mark(addr);
+    try {
+      await this.typeSwitch(addr, reader, pick);
+    } finally {
+      this.busy.delete(addr);
+      this.mark(addr);
+    }
+  }
+
+  private async typeSwitch(addr: string, reader: any, pick: { kind: string; model?: string; effort?: string; speed?: string; perm?: string }) {
+    const { machine, kind, dflt, from, to } = await this.fromTo(addr, reader, pick);
     const hc = (args: string[]) => run([process.env.SHEPHERDR_HC || "hc", ...args]);
     // a send returns once a turn starts or ~5 s pass, and a command starts none: its answer on screen is what counts,
     // so each is waited for only as long as a refusal takes (it comes at once), not for the rest
@@ -225,7 +310,26 @@ export class Agents {
     await LS.switchLive(io, kind, from, to, { names });
     this.known.delete(`${machine ?? ""}|${kind}`);
     this.used(pick);
-    return { live: true };
+    // kept, never failing the switch that happened: a later resume would only start on the old choice
+    await this.keep(addr, reader, pick, kind).catch((e: Error) => this.say(addr, ` · Switched, but a resume may start on the old one: ${e.message}`));
+  }
+
+  /** What a later resume, fork or crash recovery starts on: kept on the terminal, and on a task's record of this very
+   *  agent (a reviewer's chat never changes the worker's). */
+  private async keep(addr: string, reader: any, pick: { kind: string; model?: string; effort?: string; speed?: string }, kind: string) {
+    const hc = process.env.SHEPHERDR_HC || "hc";
+    let t: any = this.hub.terminals.get(addr);
+    const got = await run([hc, "get", addr, "--json"]);
+    try { t = { ...t, ...JSON.parse(got.out) }; } catch {}
+    const session = sessionOf(kind, reader?.path ?? null);
+    const kept = LS.pickLabel(session, { model: pick.model, effort: pick.effort, fast: speedOf(pick.speed) });
+    if (session) await run([hc, "label", addr, `${LS.PICK_LABEL}=${kept}`]);
+    const task = t.labels?.["herdr.task"];
+    if (!task) return;
+    const machine = addr.includes("/") ? addr.split("/")[0] : null;
+    const r = await run([process.env.SHEPHERDR_HERDR_TASK || "herdr-task", ...(machine ? ["--on", machine] : []), "switch", task,
+      "--folder", t.foreground?.cwd ?? t.cwd, "--record", "--terminal", addr.split("/").pop()!, "--pick", kept, "--json"]);
+    if (r.code !== 0) throw new Error((r.err || r.out).trim() || "herdr-task switch --record failed");
   }
 
   /** Restarts it on the picked CLI, model, effort and speed; resolves with the new agent's address. */
@@ -255,6 +359,30 @@ export class Agents {
     const next = out.trim().split("\n").pop();
     if ((await p.exited) !== 0 || !next) throw new Error(err.trim() || "The agent didn't restart.");
     this.used(pick);
+    return next;
+  }
+
+  /** The banner's "Start a new session here" (core/chat-twin.js): the agent ends and a new one starts in its place on a
+   *  conversation of its own, with its flags. Only while another live tab still writes its conversation. */
+  async newSession(addr: string, reader: any) {
+    let t: any = this.hub.terminals.get(addr);
+    if (!t || t.state !== "live" || !reader) throw new Error("That agent isn't running.");
+    // asked for now: the live list may lack the program it runs (chats.ts withForeground), and with it the flags
+    const got = await run([process.env.SHEPHERDR_HC || "hc", "get", addr, "--json"]);
+    try { t = { ...t, ...JSON.parse(got.out) }; } catch {}
+    if (got.code !== 0 || !t.foreground?.pid || !t.foreground?.argv?.length) throw new Error("Couldn't check this tab's agent. Try again.");
+    if (t.labels?.["herdr.task"]) throw new Error("A task's agent keeps its own session.");
+    // looked at again now, before anything ends; a look that failed refuses too
+    if (!(await reader.probeTwin([...this.hub.terminals.values()], t.foreground.pid))) throw new Error("Couldn't check this tab's conversation. Try again.");
+    if (!reader.twin) throw new Error("This tab has a conversation of its own now.");
+    const script = layoutScript("restart.sh");
+    if (!script) throw new Error("This install can't restart agents: update Shepherdr on that machine.");
+    const argv = freshSessionArgv("claude", t.foreground.argv);
+    const p = Bun.spawn(["bash", script, addr, JSON.stringify(argv)], { stdout: "pipe", stderr: "pipe", stdin: "ignore",
+      env: { ...process.env, HERDR_RESTART_CHAT: t.labels?.["herdr.chat"] ?? "", HERDR_RESTART_FRESH: "1" } });
+    const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+    const next = out.trim().split("\n").pop();
+    if ((await p.exited) !== 0 || !next) throw new Error(err.trim() || "The new session didn't start.");
     return next;
   }
 

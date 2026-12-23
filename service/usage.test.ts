@@ -41,10 +41,12 @@ test("a batch still on its way after Delete doesn't bring older events back", as
 });
 
 test("a view that began before Delete keeps only its time after it", async () => {
+  const before = Date.now();
   await deleteAll([], async () => true);
   const now = Date.now() + 5000;
   record([{ kind: "view", from: "web", view: "place", at: now, ms: 3_600_000 }], true);
   const [e] = read();
-  expect(e.ms).toBeLessThanOrEqual(5100);
-  expect(e.ms).toBeGreaterThan(4000);
+  // only what came after the Delete, which was at some moment since `before`
+  expect(e.ms).toBeLessThanOrEqual(now - before + 50); // a file's time may be a few ms coarse
+  expect(e.ms).toBeGreaterThanOrEqual(4950);
 });

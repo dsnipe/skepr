@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { alertsOf, needAlert } from "./push.ts";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -167,4 +168,39 @@ test("a question's previews show on the card and go back with the pick and its n
   const d = JSON.parse(readFileSync(join(dir, "ans", "t50.100.1.json"), "utf8")).hookSpecificOutput.decision;
   expect(d.updatedInput.answers).toEqual({ "Which layout?": "List" });
   expect(d.updatedInput.annotations).toEqual({ "Which layout?": { preview: "- a\n- b", notes: "keep it short" } });
+});
+
+test("answered in a Tasks row: the line says 'in Tasks', and a one-line command carries what its row shows", async () => {
+  put("t60.100.1", { tool_name: "Bash", tool_input: { command: "bin/migrate --staging" } });
+  put("t61.100.1", { tool_name: "Bash", tool_input: { command: "echo a\nrm -rf x" } });
+  const asks = new Asks();
+  asks.start();
+  const c = new Compat();
+  expect(c.question(asks.of("t60")[0], "x/worker").line).toBe("Run: bin/migrate --staging");
+  // more than a row can show: no Allow there
+  expect(c.question(asks.of("t61")[0], "x/worker").line).toBeUndefined();
+  await asks.answer("t60.100.1", { choice: 0, from: "tasks" });
+  expect(readFileSync(join(dir, "end", "t60.100.1"), "utf8")).toBe("Allowed in Tasks\n");
+  expect(asks.endsOf("t60").at(-1)?.how).toBe("Allowed in Tasks");
+});
+
+test("a task's reviewer asking is a wait of that task too, beside its worker's", () => {
+  put("t70.100.1", { tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "Worker?", options: [{ label: "A" }, { label: "B" }] }] } });
+  put("t71.100.1", { tool_name: "Bash", tool_input: { command: "ls" } });
+  const asks = new Asks();
+  asks.start();
+  const c = new Compat() as any;
+  c.asks = asks;
+  c.terminalsAll = () => [{ address: "t71", state: "live", parent: "t70", labels: { "herdr.task": "x#19", "herdr.role": "reviewer" } }];
+  const row = { section: "needs", worker: "t70", ref: "SHEP-19", machine: null, folder: "/x", slug: "x", id: 19, title: "Two", subagents: [{ address: "t71", title: "rev", status: "blocked", at: 1 }] };
+  const snap = c.snapshot({ host: "mini", user: "me", machines: [], spaces: [], sections: [], rows: [row] });
+  expect(snap.needs.filter((n: any) => n.id !== "attention").map((n: any) => [n.chat, n.task])).toEqual([["SHEP-19/worker", "SHEP-19"], ["t:t71", "SHEP-19"]]);
+  // notifications and the phone's feed tell of the reviewer's ask as they did before it had a task
+  const helper = snap.needs.find((n: any) => n.chat === "t:t71");
+  expect(helper.helper).toBe(true);
+  // (no task, no space: a space set to Off can't drop it)
+  const placed = { ...snap, places: [{ id: "sp", name: "P", chat: "p:sp" }], needs: [{ ...helper, place: "sp" }], alerts: [],
+    settings: [{ name: "Notify", level: "sp", rows: [{ key: "notify", value: "Off" }] }] };
+  expect(needAlert(placed, placed.needs[0])).toEqual(needAlert(placed, { ...helper, helper: undefined, task: undefined, place: "" }));
+  expect([...alertsOf(placed).values()].map((a) => a.tag)).toEqual(["t:t71"]);
 });

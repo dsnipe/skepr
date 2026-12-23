@@ -10,9 +10,12 @@ import { sendBody, steerNow, messageBody, refusal, reactionLine, mentionedIn, ta
 import { kindOf } from "../core/chat-reader.js";
 import { WORDS } from "../core/chat-view.js";
 import { settle } from "../core/pending.js";
+import { addArgs, addedAnyway, PRIORITIES } from "../lib/task-new.js";
 import * as AGa from "../core/agents.js";
+import { switching } from "./agents.ts";
+import { pickedArgv } from "../core/live-switch.js";
 import { answerCodex } from "./codex-ask.ts";
-const { sessionOf, forkArgv, liveTaskAgent, FORK_LIVE, CHOICE_KEY, choiceOf, withChoice, speedOf } = AGa as any;
+const { sessionOf, forkArgv, launchArgv, liveTaskAgent, FORK_LIVE, CHOICE_KEY, choiceOf, withChoice, speedOf } = AGa as any;
 import * as SP from "../core/spaces.js";
 const { READ, withMove, withSection, withoutSection, withSectionName, withIcon, withMachineLook, withOrder, withMachineOrder, DELETED, deletedSection, withRestoredSection } = SP as any;
 import type { Compat } from "./compat.ts";
@@ -39,6 +42,8 @@ const attachDir = () => join(appHome(), "data", "chat-attach");
 export const MAX_FILES = 50;
 const ADDR = /^([\w.-]+\/)?t[0-9a-z]+$/;
 const REF = /^[A-Z][A-Z0-9]*-\d+$/;
+// what --after takes, one of them: 3, WEB-2 or vm-b:HAT-12
+const AFTER = /^(?:[\w.-]+:)?(?:[A-Za-z][A-Za-z0-9]*-)?\d+$/;
 const MACHINE = /^[\w.-]+$/;
 
 /** One page's message to its agent, its files' paths after its words. -> { ok, at } once it is in the agent's terminal
@@ -69,7 +74,9 @@ async function sendNow(hub: Hub, b: any, compat: Compat, again = false) {
   const body = [messageBody({ text, quote: typeof b.quote === "string" ? b.quote.slice(0, 2000) : null, tags: typeof b.tags === "string" ? b.tags : "" }), ...files].filter(Boolean).join("\n\n");
   // held on purpose (Ctrl+Enter, a long press): it goes once the agent stops working
   const st = (hub.terminals.get(a) as any)?.status?.state;
-  if (b.hold && (st === "working" || st === "blocked")) {
+  // (and one sent while a model switch is typing its commands, or is about to: after it)
+  const working = st === "working" || st === "blocked";
+  if (b.hold ? working || switching.has(a) : !working && switching.has(a)) {
     const cid = typeof b.cid === "string" ? b.cid.slice(0, 80) : undefined;
     // once it goes: the chat knows it again by its words (its id and files), so the page sees it went in
     const note = () => { if (cid) compat.noteSend?.(a, { cid, text, files: sent, at: Date.now() }); };
@@ -83,8 +90,10 @@ async function sendNow(hub: Hub, b: any, compat: Compat, again = false) {
   if (typeof b.cid === "string") compat.noteSend?.(a, { cid: b.cid.slice(0, 80), text, files: sent, at });
   const r: any = await sendBody(io, a, kindOf(t) ?? "", body, again);
   // (stuck: it stayed in Claude Code's box; sent again with this id it gets only its Enter: send-once.ts)
-  if (r.code !== 0) throw Object.assign(new Error(refusal(r).message), { stuck: !!r.stuck });
-  return { ok: true, at };
+  // (draft: a line they had half-typed in the agent's terminal, lifted out of the way: the page puts it back in its box.
+  // When the message failed, it goes in the error's words: nothing of theirs is lost)
+  if (r.code !== 0) throw Object.assign(new Error(refusal(r).message + (r.draft ? `\nYour half-typed line in the terminal was: ${r.draft}` : "")), { stuck: !!r.stuck });
+  return { ok: true, at, ...(r.draft ? { draft: r.draft } : {}) };
 }
 
 // Messages held until their agent is free, sent in order, each once.
@@ -99,14 +108,16 @@ function drain() {
       for (const m of [...held]) {
         const st = (m.hub.terminals.get(m.addr) as any)?.status?.state;
         const alive = m.hub.terminals.get(m.addr)?.state === "live";
-        if (alive && !m.now && (st === "working" || st === "blocked")) continue;
+        // (nor while a model switch waits for the turn or types its commands: the message goes after it)
+        if (alive && !m.now && (st === "working" || st === "blocked" || switching.has(m.addr))) continue;
         const i = held.indexOf(m);
         if (i < 0) continue;
         held.splice(i, 1);
         // one that can't go now is told to its page (Chat.failed: Not sent, with Retry), never dropped quietly
         if (alive) m.note?.();
+        // (no half-typed line is lifted for it: the page that sent it isn't waiting to take the line back, SF-48)
         const r: any = alive
-          ? await sendBody({ hc: asPerson(m.hub), sleep: (ms: number) => Bun.sleep(ms), status: () => (m.hub.terminals.get(m.addr) as any)?.status?.state ?? null }, m.addr, m.kind, m.body).catch((e: Error) => ({ code: 1, stderr: e.message }))
+          ? await sendBody({ hc: asPerson(m.hub), sleep: (ms: number) => Bun.sleep(ms), status: () => (m.hub.terminals.get(m.addr) as any)?.status?.state ?? null }, m.addr, m.kind, m.body, false, false).catch((e: Error) => ({ code: 1, stderr: e.message }))
           : { code: 1, stderr: "That agent isn't running." };
         if (r.code !== 0 && m.cid) noteFailed(m.addr, m.cid, refusal(r).message, !!r.stuck);
       }
@@ -154,7 +165,8 @@ export function firstWhenIdle(hub: Hub, addr: string, text: string, every = 2000
         // (its log couldn't be looked for now: asked again at the next look)
         if (kind && pid && !f) return;
         const path = String(f?.stdout ?? "").trim().split("\n").pop() ?? "";
-        if (path && path !== "pending") return clearInterval(timer);
+        // ("daemon": Codex's daemon holds it, so there is none to see: as when nothing is found)
+        if (path && path !== "pending" && path !== "daemon") return clearInterval(timer);
       }
       clearInterval(timer);
       await hub.send(addr, text);
@@ -168,6 +180,7 @@ async function run(cmd: string[]) {
   let p: ReturnType<typeof Bun.spawn<"ignore", "pipe", "pipe">>;
   // the window's herdr-app: SHEPHERDR_HERDR_APP in tests (as SHEPHERDR_HC for hc)
   if (cmd[0] === "herdr-app" && process.env.SHEPHERDR_HERDR_APP) cmd = [process.env.SHEPHERDR_HERDR_APP, ...cmd.slice(1)];
+  if (cmd[0] === "herdr-task" && process.env.SHEPHERDR_HERDR_TASK) cmd = [process.env.SHEPHERDR_HERDR_TASK, ...cmd.slice(1)];
   try { p = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", stdin: "ignore" }); }
   catch (e) { return { code: 127, stdout: "", stderr: String(e) }; }
   const [stdout, stderr] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
@@ -175,6 +188,7 @@ async function run(cmd: string[]) {
 }
 
 export const hc = (args: string[]) => run([process.env.SHEPHERDR_HC || "hc", ...args]);
+export const herdrTask = (args: string[]) => run(["herdr-task", ...args]);
 
 /** Settings › Machines › Find machines (#967): what it would try (go false: contacts nothing), or one run now, as
  *  herdr-task machines find gives it on this machine; its refusals (add-on off, ran recently) come back as error */
@@ -256,7 +270,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
       choices: Array.isArray(b.choices) ? b.choices.filter((n: unknown) => typeof n === "number") : undefined,
       note: typeof b.note === "string" ? b.note.slice(0, 4000) : undefined, other: typeof b.other === "string" ? b.other.slice(0, 4000) : undefined,
       answers: Array.isArray(b.answers) ? b.answers.slice(0, 20).map((x: unknown) => String(x ?? "").slice(0, 4000)) : undefined,
-      terminal: b.terminal === true, talk: b.talk === true, dismiss: b.dismiss === true });
+      terminal: b.terminal === true, talk: b.talk === true, dismiss: b.dismiss === true, from: b.from === "tasks" ? "tasks" : undefined });
     return { ok: true };
   }
   if (b?.type === "react" && typeof b.chat === "string" && typeof b.message === "string" && typeof b.emoji === "string" && b.emoji.length <= 16) {
@@ -419,6 +433,10 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     const next = await compat.agents.restart(a, reader, pick);
     return { ok: true, terminal: next };
   }
+  if (b?.type === "new-session" && typeof b.chat === "string" && compat.agents) {
+    const a = chat(b.chat);
+    return { ok: true, terminal: await (compat.agents as any).newSession(a, compat.reader?.(a)) };
+  }
   if (b?.type === "machine-hosts") {
     // Add machine, as the window's (mods/machine-add-chat, core/machine-add.js): the hosts in ~/.ssh/config, and the
     // machines added already (hc machine ls)
@@ -508,7 +526,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     if (b.type === "tab-agents") return { ok: true, agents: known.map(({ kind, name, installed }) => ({ kind, name, installed })) };
     const a = typeof b.kind === "string" ? known.find((x) => x.kind === b.kind && x.installed && x.run?.length) : null;
     if (b.kind != null && !a) throw new Error("Not an agent Shepherdr knows.");
-    const r = await run(["herdr-app", "do", "tab.new", "--space", sp.id, "--folder", sp.folder || "~", ...(a ? ["--name", a.name, "--argv", JSON.stringify(a.run)] : [])]);
+    const r = await run(["herdr-app", "do", "tab.new", "--space", sp.id, "--folder", sp.folder || "~", ...(a ? ["--name", a.name, "--argv", JSON.stringify(launchArgv(a.run))] : [])]);
     if (r.code !== 0) throw new Error("A new tab opens in the Herdr window: it needs the window open.");
     return { ok: true };
   }
@@ -583,7 +601,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     // #1050: the task's agent still runs in that folder: the person says first whether a second agent should
     if (!b.force && liveTaskAgent(t, hub.terminals.values())) return { ok: false, ask: FORK_LIVE };
     const space = ["herdr.space", "herdr.task.space", "herdr.coordinator.space"].map((k) => t?.labels?.[k]).find(Boolean);
-    const res = await run(["herdr-app", "do", "tab.new", ...(space ? ["--space", space] : []), "--folder", t?.foreground?.cwd ?? t?.cwd ?? "", "--argv", JSON.stringify(forkArgv(kind, t?.foreground?.argv ?? t?.argv ?? [], session))]);
+    const res = await run(["herdr-app", "do", "tab.new", ...(space ? ["--space", space] : []), "--folder", t?.foreground?.cwd ?? t?.cwd ?? "", "--argv", JSON.stringify(forkArgv(kind, pickedArgv(t?.labels, session, kind, t?.foreground?.argv ?? t?.argv ?? []), session))]);
     if (res.code !== 0) throw new Error("A fork opens as a tab in the Herdr window: it needs the window open.");
     return { ok: true };
   }
@@ -655,7 +673,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     if (!t) throw new Error("That task isn't here any more.");
     b = { ...b, ref: t.ref, folder: t.folder, machine: t.machine };
   }
-  else if ((b?.type === "evidence" || b?.type === "accept") && typeof b.task === "string") {
+  else if ((b?.type === "evidence" || b?.type === "accept" || b?.type === "waits" || b?.type === "review-more" || b?.type === "plan-answer") && typeof b.task === "string") {
     const t = compat.taskOf(b.task);
     if (!t) throw new Error("That task isn't here any more.");
     b = { ...b, ref: t.ref, folder: t.folder, machine: t.machine };
@@ -700,7 +718,8 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     }
     case "read": {
       const a = addr(b.addr), t: any = hub.terminals.get(a);
-      if (!t || t.labels?.["herdr.role"] !== "coordinator" || !(t.turn > 0)) return { ok: true };
+      // an Assistant, or another agent that finished (its tab's done dot)
+      if (!t || (t.labels?.["herdr.role"] !== "coordinator" && t.status?.state !== "done") || !(t.turn > 0)) return { ok: true };
       const r = await hc(["label", a, `${READ}=${t.turn}`]);
       return { ok: r.code === 0 };
     }
@@ -709,6 +728,34 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
       const r = await task(["show", ref, "--evidence"], folder, machine);
       if (r.code !== 0) throw new Error(r.stderr.trim() || "herdr-task show failed");
       return JSON.parse(r.stdout);
+    }
+    case "waits": {
+      // the words of a reply, question or review card (SF-61), as herdr-task show gives the window's
+      const { ref, folder, machine } = taskOf(b);
+      const r = await task(["show", ref], folder, machine);
+      if (r.code !== 0) throw new Error(r.stderr.trim() || "herdr-task show failed");
+      const out = JSON.parse(r.stdout);
+      return { ok: true, wait: out.waits?.[0] ?? null, why: out.why ?? "" };
+    }
+    case "review-more": {
+      // the card's One more round: herdr-task's own review-more, on the task's machine and folder
+      const { ref, folder, machine } = taskOf(b);
+      const r = await task(["review-more", ref], folder, machine);
+      let out: any = null;
+      try { out = JSON.parse(r.stdout); } catch {}
+      if (r.code !== 0 || out?.error) return { ok: false, error: out?.error || r.stderr.trim().split("\n").pop() || "herdr-task refused it." };
+      return { ok: true };
+    }
+    case "plan-answer": {
+      // a board row's card: herdr-task plan --confirm or --keep, on the task's machine and folder
+      const { ref, folder, machine } = taskOf(b);
+      const note = str(b.note ?? "", 4000).trim();
+      const r = await task(["plan", ref, b.keep ? "--keep" : "--confirm", ...(note ? [`--note=${note}`] : []),
+        ...(typeof b.asked === "number" ? [`--asked=${b.asked}`] : [])], folder, machine);
+      let out: any = null;
+      try { out = JSON.parse(r.stdout); } catch {}
+      if (r.code !== 0 || out?.error) return { ok: false, error: out?.error || r.stderr.trim().split("\n").pop() || "herdr-task refused it." };
+      return { ok: true };
     }
     case "accept": {
       const { ref, folder, machine } = taskOf(b);
@@ -737,6 +784,54 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
       try { out = JSON.parse(r.stdout); } catch {}
       if (r.code !== 0 || out?.error) return { ok: false, error: out?.error || r.stderr.trim().split("\n").pop() || "herdr-task refused it." };
       return { ok: true, why: out?.why ?? null };
+    }
+    // the new-task form (SF-67): the folders herdr-task keeps and their open tasks, on every machine with a space
+    case "task-lists": {
+      // only the machines in reach: an unreachable one holds herdr-task for half a minute
+      const up = new Set((await addedMachines()).filter((m: any) => m.state === "connected").map((m: any) => m.name));
+      const machines = [null, ...new Set(compat.allSpaces().map((s) => s.machine).filter((m) => m && up.has(m)))] as (string | null)[];
+      const read = await Promise.all(machines.map(async (m) => {
+        const call = (a: string[]) => run(["herdr-task", ...a]);
+        const r = await settle(call, await call([...(m ? ["--on", m] : []), "list", "--all", "--json"])).catch(() => null);
+        let groups: any = null;
+        try { groups = JSON.parse(r?.stdout ?? ""); } catch {}
+        if (!Array.isArray(groups)) return { lists: [], error: m ? null : r?.stderr?.trim().split("\n").pop() || "herdr-task list failed." };
+        // only what the form reads: not every task's brief
+        return { error: null, lists: groups.map((g: any) => ({ machine: m, folder: g.folder, name: g.name, prefix: g.prefix, new_start: g.new_start,
+          tasks: (g.tasks ?? []).map((t: any) => ({ ref: t.ref, title: t.title, state: t.state, priority: t.priority, goal: t.goal, archived: t.archived,
+            waiting_for: t.waiting_for, waiting_ext: t.waiting_ext })) })) };
+      }));
+      return { ok: true, lists: read.flatMap((x) => x.lists), error: read.map((x) => x.error).find(Boolean) ?? null };
+    }
+    // the form's Add: one herdr-task add on the folder's machine, nothing else written
+    case "task-add": {
+      const folder = str(b.folder, 4096), machine = b.machine == null ? null : str(b.machine, 80);
+      const title = str(b.title, 500), brief = str(b.brief ?? "", 100_000), priority = str(b.priority ?? "", 10), goal = str(b.goal ?? "", 200);
+      const space = b.space == null ? null : str(b.space, 80), after = Array.isArray(b.after) ? b.after.map((x: unknown) => str(x, 80)) : [];
+      if (!folder.startsWith("/") || (machine && !MACHINE.test(machine)) || (space && !/^[\w.-]+$/.test(space))
+        || (priority && !PRIORITIES.includes(priority))) throw new Error("bad task");
+      if (!title.trim()) return { ok: false, error: "Give it a title." };
+      const wrong = after.find((x: string) => !AFTER.test(x));
+      if (wrong !== undefined) return { ok: false, error: `"${wrong}" isn't a task id (like WEB-2).` };
+      const call = (a: string[]) => run(["herdr-task", ...a]);
+      const args = addArgs({ folder, space, title, brief, priority, after, goal, later: Boolean(b.later) });
+      const r = await settle(call, await call([...(machine ? ["--on", machine] : []), ...args]));
+      let out: any = null;
+      try { out = JSON.parse(r.stdout); } catch {}
+      if (r.code !== 0 || !out || out.error) {
+        const error = out?.error || r.stderr.trim().split("\n").pop() || "herdr-task refused it.";
+        return { ok: false, error, ref: addedAnyway(error) };
+      }
+      return { ok: true, ref: out.ref };
+    }
+    // the Plan screen's two writes (web/plugins/plan), as the window's: Start and Add to plan, nothing else
+    case "plan-start": case "plan-add": {
+      const { ref, folder, machine } = taskOf(b);
+      const r = await task([b.type === "plan-start" ? "start" : "plan", ref], folder, machine);
+      let out: any = null;
+      try { out = JSON.parse(r.stdout); } catch {}
+      if (r.code !== 0 || out?.error) return { ok: false, error: out?.error || r.stderr.trim().split("\n").pop() || "herdr-task refused it." };
+      return { ok: true };
     }
     // the person's own calls on a task, as herdr-task makes them: done, removed, or back from the archive
     case "close": case "delete": case "archive": case "reopen": {

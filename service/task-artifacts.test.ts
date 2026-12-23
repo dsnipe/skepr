@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { patience } from "../test/limit";
 
 // a throwaway app home
 process.env.HERDR_APP_HOME = mkdtempSync(join(tmpdir(), "shep-task-arts-"));
@@ -27,7 +28,7 @@ test("a task's artifacts (SHEP-60): its proof first, then newest first; its chat
   expect(snap().artifacts).toEqual(["proof-0001", "newer-0002"]);
   expect(snap().proof).toBe("proof-0001");
   // the log is read in the background; it found one, so the snapshot is built again
-  for (let i = 0; i < 50 && !changed; i++) await Bun.sleep(10);
+  for (let i = 0; i < 50 * patience && !changed; i++) await Bun.sleep(10);
   expect(changed).toBe(1);
   expect(snap().artifacts).toEqual(["proof-0001", "newer-0002", "from-log-0003"]);
   // only what was added is read next

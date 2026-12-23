@@ -204,6 +204,20 @@ export function notifies(snap: Pick<Snapshot, 'settings'>, a: Pick<Alert, 'go' |
   return n === 'All' || (n === 'Needs me' && !a.message)
 }
 
+/** a need as notifications tell it: a task's helper's (a reviewer asking) as before the Tasks list gave it a task
+ *  (SF-37), so with no task and no place, and no space's Notify silences it */
+export const asTold = <N extends { helper?: boolean; task?: string; place: string }>(n: N): N => (n.helper ? { ...n, task: undefined, place: '' } : n)
+
+/**
+ * The open question a task's Needs you is about, as a key, or null. Its row is Working while its worker is woken and
+ * Needs you again after (core/tasks.js backAtWork): the same key is the same question, told once (SF-80).
+ */
+export function questionKey(snap: { tasks?: { id: string; askAt?: number; needsKind?: string }[] }, n: { id: string; task?: string }): string | null {
+  // only while the question is what it waits for: a dialog or failing checks with the question still open are news
+  const t = n.id === 'attention' && n.task ? snap.tasks?.find((t) => t.id === n.task) : undefined
+  return t?.askAt && t.needsKind === 'question' ? `${n.task}@${t.askAt}` : null
+}
+
 /** where a tap on an alert opens: the place, the task and the card to bring into view */
 export function alertUrl(go: Alert['go']) {
   const q = new URLSearchParams({ place: go.place })

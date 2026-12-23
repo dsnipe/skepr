@@ -1,6 +1,6 @@
 // The wide screen's sidebars: places on the left, tasks on the right, and an open task's side panel right of its chat.
 // Dragging an inner edge resizes one; places and the panel also hide (their toggles, a key, or dragged narrow
-// enough). Focus gives an open task the whole window, the coordinator chat (and places) hidden, and the panel can widen
+// enough). The right-hand column keeps a width per side panel (withSide). Focus gives an open task the whole window, the coordinator chat (and places) hidden, and the panel can widen
 // to most of it. Widths, whether each shows, focus and the panel's item are this device's own.
 
 export interface Sidebars {
@@ -19,6 +19,10 @@ export interface Sidebars {
   focusAuto: boolean
   /** the panel takes most of the window, the task's chat at its least beside it (and focus on while it does) */
   wide: boolean
+  /** the right-hand column's side panel whose width `right` is, and the others' own widths (as the window's tab bar
+   *  keeps a width per side panel, mods/tabs-tasks/widths.js): switching panels puts back that panel's width */
+  rightFor: string
+  sides: Record<string, number>
 }
 
 export interface Span {
@@ -46,7 +50,7 @@ export function canDock(sb: Sidebars, width: number, panel = false) {
 export const FOCUS_BELOW = 1600
 
 const KEY = 'shepherdr.sidebars'
-export const BASE: Sidebars = { left: LEFT.base, right: RIGHT.base, open: true, panel: PANEL.base, panelOpen: false, item: 'terminal', focus: false, focusAuto: false, wide: false }
+export const BASE: Sidebars = { left: LEFT.base, right: RIGHT.base, open: true, panel: PANEL.base, panelOpen: false, item: 'terminal', focus: false, focusAuto: false, wide: false, rightFor: 'tasks', sides: {} }
 
 /** a width within its span and the room the window leaves; the span's min wins over a window too narrow */
 export function clamp(w: number, s: Span, room = Infinity) {
@@ -131,10 +135,28 @@ export function loadSidebars(): Sidebars {
       focus: v.focus === true,
       focusAuto: v.focusAuto === true,
       wide: v.wide === true,
+      rightFor: typeof v.rightFor === 'string' && v.rightFor ? v.rightFor : BASE.rightFor,
+      sides: Object.fromEntries(Object.entries(v.sides && typeof v.sides === 'object' ? v.sides : {})
+        .filter(([, w]) => typeof w === 'number' && Number.isFinite(w)).map(([k, w]) => [k, clamp(w as number, RIGHT)])),
     }
   } catch {
     return BASE
   }
+}
+
+/** The right-hand column showing another side panel (Tasks, Files, Changes, Artifacts, Needs you): the width it had
+ *  is kept for the panel it was, and the new one gets its own back; a panel never sized keeps the width shown. */
+export function withSide(sb: Sidebars, side: string): Sidebars {
+  if (side === sb.rightFor) return sb
+  return { ...sb, sides: { ...sb.sides, [sb.rightFor]: sb.right }, right: sb.sides[side] ?? sb.right, rightFor: side }
+}
+
+/** A store change that shows another side panel (the tab bar's buttons, a space's remembered panel, a task opened):
+ *  the sidebars it carries, or the ones now, switched to that panel's width (kernel.ts setUI). */
+export function sidePatch<P extends { side?: string; sidebars?: Sidebars }>(p: P, now: Sidebars): P {
+  if (p.side === undefined) return p
+  const from = p.sidebars ?? now, sb = withSide(from, p.side)
+  return sb === from ? p : { ...p, sidebars: sb }
 }
 
 export function saveSidebars(sb: Sidebars) {

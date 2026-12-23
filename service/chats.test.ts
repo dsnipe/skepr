@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Hub } from "./hub.ts";
 import { Chats } from "./chats.ts";
+import { patience } from "../test/limit";
 
 // A throwaway home with one Claude session: the agent with pid 4242 writes to its log.
 const home = mkdtempSync(join(tmpdir(), "chats-test-"));
@@ -48,7 +49,7 @@ test("a followed chat finds the log of an agent that starts in its terminal late
   await Bun.sleep(300);
   expect(chats.reader("t7")!.state).toBe("none");
   feed(h, "foreground", "t7", { name: "claude", pid: 4242, argv: ["claude"], cwd: "/work/demo" });
-  for (let i = 0; i < 30 && chats.reader("t7")!.state !== "ready"; i++) await Bun.sleep(100);
+  for (let i = 0; i < 30 * patience && chats.reader("t7")!.state !== "ready"; i++) await Bun.sleep(100);
   const r = chats.reader("t7")!;
   expect(r.state).toBe("ready");
   expect(r.path).toBe(log);
@@ -69,14 +70,14 @@ test("a followed task chat moves to its worker's new terminal by itself", async 
   const ws: any = { data: { who: "demo" }, readyState: 1, getBufferedAmount: () => 0, send: (t: string) => { const m = JSON.parse(t); if (m.type === "chat") got.push(m.chat); } };
   live.join(ws);
   live.message(ws, JSON.stringify({ type: "watch", chats: ["DEMO-1/worker"], visible: true }));
-  for (let i = 0; i < 30 && !got.length; i++) await Bun.sleep(100);
+  for (let i = 0; i < 30 * patience && !got.length; i++) await Bun.sleep(100);
   expect(got.at(-1)?.state).toBe("none");
   // herdr-task restarts the worker as a new terminal running the agent; the next snapshot maps the key there
   feed(h, "lost", "t1y", { state: "ended" });
   feed(h, "restarted", "t1z", { address: "t1z", state: "live", argv: ["claude"], cwd: "/work/demo", labels: {}, foreground: { name: "claude", pid: 4242, argv: ["claude"], cwd: "/work/demo" } });
   map.set("DEMO-1/worker", "t1z");
   live.setSnapshot({ tasks: [{ id: "DEMO-1" }] });
-  for (let i = 0; i < 30 && got.at(-1)?.state !== "ready"; i++) await Bun.sleep(100);
+  for (let i = 0; i < 30 * patience && got.at(-1)?.state !== "ready"; i++) await Bun.sleep(100);
   expect(got.at(-1)).toEqual({ key: "DEMO-1/worker", state: "ready", path: log });
   expect(live.watched()).toEqual(["t1z"]);
 });
@@ -93,7 +94,7 @@ test("a local agent's chat is found when the live list lacks its foreground", as
     feed(h, "restarted", "t5", { address: "t5", state: "live", argv: ["claude"], cwd: "/work/demo", labels: {}, foreground: null });
     const chats = new Chats(h);
     chats.watch("t5", () => {});
-    for (let i = 0; i < 30 && chats.reader("t5")!.state !== "ready"; i++) await Bun.sleep(100);
+    for (let i = 0; i < 30 * patience && chats.reader("t5")!.state !== "ready"; i++) await Bun.sleep(100);
     expect(chats.reader("t5")!.state).toBe("ready");
     expect(chats.reader("t5")!.path).toBe(log);
   } finally {

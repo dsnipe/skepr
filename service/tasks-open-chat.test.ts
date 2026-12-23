@@ -3,6 +3,7 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
+import { unhurried } from "../test/limit";
 
 const ran: [string, any][] = [];
 const shared = new Map<string, unknown>();
@@ -23,8 +24,10 @@ mock.module("gpui-base", () => fakeGpuiBase());
 (globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
 const { default: Tasks } = await import("../mods/tasks/main.js");
+unhurried(Tasks);
 
-beforeEach(() => { ran.length = 0; shared.clear(); });
+// The drill-in is what a task opens in with "Open tasks in a dialog" off (SF-78; the dialog: task-dialog.test.ts).
+beforeEach(() => { ran.length = 0; shared.clear(); shared.set("tasks.dialog.on", false); });
 
 const list = { machine: null, folder: "/tmp/shop", slug: "shop", prefix: "SHOP", tasks: [] };
 const open = (live: any[], task: any = { id: 3, title: "Third", agents: [] }) => {

@@ -1,7 +1,7 @@
 // Which terminal shows, and which takes the keys, from what the screen shows (no page needed: shown.test.ts)
 import type { UI } from '@client/kernel.ts'
 
-type Shown = Pick<UI, 'term' | 'tabView'>
+type Shown = Pick<UI, 'term' | 'tabView'> & { plan?: boolean }
 
 /** one of a space's other agent tabs (t:<terminal>) switched to Chat (3.0's Chat | Terminal): its chat shows */
 export const tabInChat = (ui: Shown, key: string) => key.startsWith('t:') && ui.tabView?.[key] === 'chat'
@@ -11,8 +11,8 @@ export const tabInChat = (ui: Shown, key: string) => key.startsWith('t:') && ui.
 export const termInPlace = (ui: Shown, key: string) => ui.term === key && !tabInChat(ui, key)
 
 /** the terminal a desktop's keys go to, wherever the focus is: the one shown in place of a chat; none while a tab
- *  shows its chat, whose message box takes them (#787) */
-export const keysTerm = (ui: Shown) => (ui.term && !tabInChat(ui, ui.term) ? ui.term : null)
+ *  shows its chat, whose message box takes them (#787), or the Plan screen covers it */
+export const keysTerm = (ui: Shown) => (ui.term && !ui.plan && !tabInChat(ui, ui.term) ? ui.term : null)
 
 /** a touch screen, at any width: a landscape iPad is a desktop by its width, with no key to type with (#862). Any
  *  pointer, not the first: an iPad with a trackpad says its first is fine. */

@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { notifyOf } from '@shared/alerts.ts'
 import type { Place, Snapshot } from '@shared/types.ts'
 import { act, useSnap, useStore, visibleChats } from './kernel.ts'
-import { toMark, unread } from './read-marks.ts'
+import { doneToMark, toMark, unread } from './read-marks.ts'
 
 export { unread }
 
@@ -24,7 +24,10 @@ const asked = new Map<string, number>()
 
 /** these chats are read, up to what the snapshot has of them; a mark that fails is tried again */
 export function markRead(snap: Snapshot, keys: string[]) {
-  const chats = toMark(snap, keys, asked)
+  send(toMark(snap, keys, asked))
+}
+
+function send(chats: Record<string, number>) {
   if (!Object.keys(chats).length) return
   act({ type: 'read', chats }).catch(() => {
     for (const [k, at] of Object.entries(chats)) if (asked.get(k) === at) asked.delete(k)
@@ -50,5 +53,9 @@ export function MarkRead() {
   useEffect(() => {
     if (snap && keys.length) markRead(snap, keys)
   }, [keys.join('\n'), snap])
+  // another agent's tab shown as its chat: reading it clears the tab's done dot
+  useEffect(() => {
+    if (snap && visible) send(doneToMark(snap, visibleChats(ui, snap), asked))
+  }, [snap, ui, visible])
   return null
 }

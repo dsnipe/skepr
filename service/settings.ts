@@ -14,7 +14,7 @@ import * as APc from "../core/autopilot.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
 
 const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
-  WEB, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, fromWord, LOADING_AGENTS, RESET, machineLabel } = C as any;
+  WEB, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, REMOTE, fromWord, LOADING_AGENTS, RESET, machineLabel, GOALS_ROW } = C as any;
 const AP = APc as any;
 /** Autopilot as Everywhere has it now (herdr-task's view: what Settings keeps, else what it kept before, else the
  *  defaults): its schedule's words, events, heartbeat words and what wakes it in plain words */
@@ -30,6 +30,9 @@ const { SERVE } = HC as any;
 export type Serve = { rows: { name: string; here: boolean; state: string; os: string | null; serves: boolean; label: string }[]; host: string | null; reachable: boolean; moving: string | null; error: string | null };
 const title = (id: string) => SECTIONS.find((s: any) => s.id === id).title as string;
 const readJson = (f: string) => { try { return JSON.parse(readFileSync(f, "utf8")) ?? {}; } catch { return {}; } };
+
+/** Remote access as the service has it (service/access.ts Remote) */
+export type RemoteNow = { mode: "tailscale" | "cloudflare" | "off"; host?: string; team?: string; aud?: string; email?: string };
 
 /** A space Settings can scope to: its id (machine/id for another machine's), name, machine, and repo folder. */
 export type Scope = { id: string; name: string; machine: string | null; folder?: string | null };
@@ -60,7 +63,7 @@ umask 077; printf '%s\\n' "$1" > "$f.tmp" && mv "$f.tmp" "$f"`;
 /** What one other machine is sent. */
 export function pushBody(file: any, m: string) {
   const spaces = Object.fromEntries(Object.entries(file.spaces ?? {}).filter(([id]) => id.startsWith(`${m}/`)).map(([id, v]) => [id.split("/").pop(), v]));
-  return JSON.stringify({ version: 1, pushed_from: "herdr-app", here: m, everywhere: file.everywhere ?? {}, machines: file.machines?.[m] ? { [m]: file.machines[m] } : {}, spaces }, null, 2);
+  return JSON.stringify({ version: 1, pushed_from: "herdr-app", here: m, everywhere: file.everywhere ?? {}, machines: file.machines?.[m] ? { [m]: file.machines[m] } : {}, spaces, ...(file.planner ? { planner: file.planner } : {}) }, null, 2);
 }
 
 /** Writes the whole file as the window does (version 1), then tells whoever pushes it to other machines. */
@@ -93,14 +96,21 @@ export class Settings {
 
   on(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
 
-  start() {
+  /** Reads the file and follows its changes; returns what stops that. checkEvery: the slow check's time (0: off). */
+  start(checkEvery = 1000) {
     this.read();
     // the file by the name it has now (SHEP-263: this still waited for "shepherdr.json", its name before SHEP-141, so a
     // change made in the window's Settings never reached the service: an Assistant started from the web ran on what
     // Settings said when the service started). A writer renames a temporary file onto it, so any name that starts
     // with the file's counts, and one the watcher can't name too.
     const file = settingsFile();
-    if (existsSync(dirname(file))) watch(dirname(file), (_e, name) => { if (!name || String(name).startsWith(basename(file))) this.read(); });
+    const watcher = existsSync(dirname(file)) ? watch(dirname(file), (_e, name) => { if (!name || String(name).startsWith(basename(file))) this.read(); }) : null;
+    // The watcher alone misses changes (SF-139): on macOS it isn't listening yet when watch() returns, and any later
+    // watch() in this process deafens it for a moment too, with nothing told afterwards. So look at the file's time
+    // as well.
+    const check = checkEvery ? setInterval(() => this.fresh(), checkEvery) : null;
+    check?.unref();
+    return () => { watcher?.close(); if (check) clearInterval(check); };
   }
 
   /** The file changed since it was read (its time or size): read again. Asked before a start reads a role, so one
@@ -151,8 +161,9 @@ export class Settings {
 
   /** Every page at every level: Agents and Tasks (Everywhere and each space), Machines (all and each machine), Web.
    *  web: what the service last said of the web app (web.json: on, link, why, its QR picture's SVG). */
-  sections(web: { on: boolean; link: string | null; why: string | null; qr?: string | null; serve?: Serve } | string | null, spaces: Scope[] = [], machines: string[] = [], host = LOCAL,
-    pilot: { everywhere: PilotEverywhere; trigger?: (space: string) => string | undefined } | null = null): SettingSection[] {
+  sections(web: { on: boolean; link: string | null; why: string | null; qr?: string | null; serve?: Serve; remote?: RemoteNow } | string | null, spaces: Scope[] = [], machines: string[] = [], host = LOCAL,
+    pilot: { everywhere: PilotEverywhere; trigger?: (space: string) => string | undefined } | null = null, shared: (key: string) => unknown = () => null): SettingSection[] {
+    this.shared = shared;
     this.host = host;
     this.scopes = spaces;
     this.machineNames = machines;
@@ -170,11 +181,13 @@ export class Settings {
     return out;
   }
   private checks: Record<string, any> = {};
+  /** the window's shared state, read for what is a way of showing tasks (Goals) */
+  private shared: (key: string) => unknown = () => null;
   private readAt = 0;
   private homes: Record<string, any> | null = null;
 
   /** Web, as the window's page: the web app's state, then its link (Copy) and its QR code to open it on a phone. */
-  private web(w: { on: boolean; link: string | null; why: string | null; qr?: string | null; serve?: Serve }): SettingSection {
+  private web(w: { on: boolean; link: string | null; why: string | null; qr?: string | null; serve?: Serve; remote?: RemoteNow }): SettingSection {
     const rows: SettingRow[] = [{ label: WEB.title, key: "", value: "", hint: webState(!w.on, true, w), fixed: true }];
     // Serve from (core/host.js): the machine serving it now, and every connected one to move it to
     const sv = w.serve;
@@ -183,6 +196,10 @@ export class Settings {
       rows.push({ label: SERVE.title, key: "web.serve", value: now.label, hint: SERVE.about, disabled: !!sv.moving,
         options: sv.rows.filter((r) => r.serves || r.state === "connected").map((r) => r.label), ...(sv.error ? { warn: SERVE.failed(sv.error) } : {}) });
     }
+    // how it is reached from outside: this machine's setting, so only while it serves (screens/RemoteAccess.tsx asks first)
+    const r = w.remote;
+    if (w.on && r && !sv?.host) rows.push({ label: REMOTE.title, key: "web.remote", value: REMOTE.word(r.mode), hint: REMOTE.about,
+      options: REMOTE.modes.map(([, word]: string[]) => word), remote: { mode: r.mode, host: r.host ?? "", team: r.team ?? "", aud: r.aud ?? "", email: r.email ?? "" } });
     const shown = w.on && w.link && !w.why;
     if (shown) rows.push({ label: WEB.link, key: "web.link", value: "", hint: w.link!, copy: w.link!, fixed: true });
     return { name: title("web"), global: true, rows, ...(shown && w.qr ? { qr: w.qr, qrTitle: WEB.phone } : {}) };
@@ -287,6 +304,12 @@ export class Settings {
       const at = rows.findIndex((r) => r.key === "automations.enabled");
       rows.splice(at, 0, { label, key: `tasks.${cli}_flags`, value: words(p.value), text: true, hint: FLAGS.about(label.replace(/ flags$/, "")),
         placeholder: FLAGS.example[cli], ...this.follows(s, p, (v) => words(v) || FLAGS.none, "tasks", `${cli}_flags`) });
+    }
+    // Goals: shared, not the settings file; Everywhere only
+    if (!s) {
+      const at = rows.findIndex((r) => r.key === "automations.enabled");
+      const word = wordFor(GOALS_ROW.choices, this.shared(GOALS_ROW.key) ?? "auto");
+      rows.splice(at, 0, { label: GOALS_ROW.title, key: GOALS_ROW.key, value: word, options: GOALS_ROW.choices.map(([, w]: any) => w), hint: GOALS_ROW.about });
     }
     for (const n of NOTES) {
       const p = this.pick(scope, "tasks", n.field);
@@ -477,9 +500,13 @@ export class Settings {
       if (word !== null) {
         try { v = JSON.parse(word); } catch { throw new Error("Not an agent."); }
         const ok = (x: unknown) => x == null || (typeof x === "string" && /^[\w.\[\]-]{1,60}$/.test(x));
-        if (!["claude", "codex"].includes(v?.agent) || !ok(v.model) || !ok(v.effort)) throw new Error("Pick Claude Code or Codex.");
+        // SF-125: pi and opencode run the tasks' workers and (pi only) reviewers, never an Assistant (herdr-task's argv_for
+        // builds their command; the window's pickers don't offer them, a settings file or this API does).
+        const others = field === "worker" ? ["pi", "opencode"] : field === "reviewer" ? ["pi"] : [];
+        const okModel = (x: unknown) => ok(x) || (others.includes(v?.agent) && typeof x === "string" && /^[\w.\[\]\/:#-]{1,80}$/.test(x));
+        if (![ "claude", "codex", ...others].includes(v?.agent) || !okModel(v.model) || !ok(v.effort)) throw new Error(others.length ? "Pick Claude Code, Codex, pi or opencode." : "Pick Claude Code or Codex.");
         // its permission mode, as the window's Permissions pick (one of the CLI's modes; none: the CLI's own default)
-        const PERM: Record<string, string[]> = { claude: ["manual", "auto", "acceptEdits", "plan", "bypassPermissions"], codex: ["read-only", "auto", "full"] };
+        const PERM: Record<string, string[]> = { claude: ["manual", "auto", "acceptEdits", "plan", "bypassPermissions"], codex: ["read-only", "auto", "full"], pi: ["full"], opencode: ["manual", "auto"] };
         if (v.perm != null && !PERM[v.agent].includes(v.perm)) throw new Error("Not one of its permission modes.");
         v = { agent: v.agent, model: v.model ?? null, effort: v.effort ?? null, fast: v.fast === "ultrafast" && v.agent === "codex" ? "ultrafast" : !!v.fast, perm: v.perm ?? null };
       }

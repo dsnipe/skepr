@@ -77,7 +77,7 @@ test("only what the app shows: no alert from a finished terminal, a done task, d
   const al = (over: any) => ({ id: "a" + Math.random(), at: NOW - 60_000, title: "x · Look", body: "now", chat: "HERD-3/worker", notify: true, ...over });
   const shown = (alerts: any[], over: any = {}) => doc(snapOf({ needs: [], alerts, ...over })).items.filter((i) => i.type === "alert").length;
   expect(shown([al({})])).toBe(1);
-  // a finished helper's (ELIA-45's sign-in test)
+  // a finished helper's (ACME-45's sign-in test)
   expect(shown([al({ ended: true, chat: "HERD-3/helper" })])).toBe(0);
   // a done task's agent
   expect(shown([al({ chat: "HERD-2/worker" })])).toBe(0);

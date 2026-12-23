@@ -1,3 +1,4 @@
+// Changed from the Herdr app's worktree mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // A space's worktrees from the web, as the window's worktree dialog (Herdr's mods/worktree) does them: New (a branch
 // checked out in ~/.herdr/worktrees/<repo>/<branch>, a new one from HEAD when it doesn't exist yet), Open (a checkout
 // of the repo: the space showing it, else a new one there), Remove (its space closes, then git worktree remove; changes

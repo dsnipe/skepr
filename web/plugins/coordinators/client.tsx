@@ -354,7 +354,8 @@ function countsOf(snap: Snapshot, place: Place, t: BarTab) {
 
 /** shows a tab: the Assistant's chat (as it was, chat or terminal), or another's terminal */
 function showTab(t: BarTab) {
-  setUI((ui) => (t.term ? { term: t.term, arts: null, menu: false, plus: null, pick: null } : ui.term?.startsWith('t:') ? { term: null, arts: null, menu: false } : {}))
+  // plan: false also for the tab already shown, which the Plan screen covers
+  setUI((ui) => ({ plan: false, ...(t.term ? { term: t.term, arts: null, menu: false, plus: null, pick: null } : ui.term?.startsWith('t:') ? { term: null, arts: null, menu: false } : {}) }))
 }
 
 /* the tab menu, open at a point (right-click), or under the shown tab's ⋯ on a touch screen */

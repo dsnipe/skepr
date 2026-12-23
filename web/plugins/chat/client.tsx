@@ -3,6 +3,7 @@
 // or is starting does it wait, and the bubble says why.
 import clsx from 'clsx'
 import * as SL from '@core/slash.js'
+import * as TW from '@core/chat-twin.js'
 const { typing: slashTyping, match: slashMatch } = SL as any
 import { openAccept } from '@client/screens/Accept.tsx'
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ComponentType, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
@@ -17,23 +18,29 @@ import { sendsOnTap } from '@shared/alerts.ts'
 import { buzz, ForkIcon, mine, openBar, openPicker, quick, react, RewindIcon } from '@plugins/reactions/client.tsx'
 import { EDGE } from '@client/gestures.ts'
 import { enterHint, sendsNow } from '@client/enter.ts'
+import { decide, holdEsc, useCardKeys } from '@client/cardkeys.ts'
 import { still, useArrive } from '@client/motion.ts'
 import { draggingFiles, dropped, named, pasted } from './paste.ts'
 import { dayLabel } from './days.ts'
+import { MAX_ZOOM, zoomKey, zoomTarget, type ZoomKey } from './photo-zoom.ts'
 import { FindBar, openFind } from './find.tsx'
 import { Fold } from './fold.tsx'
 import { Markdown } from './markdown.tsx'
 import { answeredBy, cancelReply, canReply, isArtifact, jumpTo, startReply } from './reply.ts'
 import { typing, working } from './typing.ts'
-import { suggestionOf, suggestionsOn } from './suggest.ts'
+import { enterPlan, ghostOf, suggestionOf, suggestionsOn } from './suggest.ts'
 import { JobsSheet, JobsTag, NeedsYou, openSubagent, TurnLine, useSubagent, WorkingLine } from './activity.tsx'
 import { ClockIcon } from '@heroicons/react/16/solid'
 import { AskedRow, Band, BriefRow, Chips, EndedRow, ErrorRow, NoteRow, Notice, HeadRow, ImagesLine, NewsRow, onTerminal, PilotRow, PublishingRow, questionsBelow, ReplyLine, Thumbs, WORDS } from './rows.tsx'
 import { AgentLine, openModelMenu, openRestart, RestartSheet } from '@client/restart.tsx'
+import { ContextRing, PlanPill } from './meters.tsx'
 import { Sheet, SheetClose } from '@client/Stack.tsx'
 import { expandPicked, forMarkdown, mentionItems, MentionList, pickable, takeItem, useReach, withChips, type Item } from './mentions.tsx'
 import * as MNc from '@core/mentions.js'
 const mentionTyping = (text: string): string | null => (MNc as any).typingTask(text) ?? (MNc as any).typing(text)
+
+// Esc in an empty box drops a reply first (cardkeys.ts leaves it that)
+holdEsc((chat) => !!getState().ui.reply[chat], (chat) => !!getState().ui.files[chat]?.length)
 
 /* ---------- messages ---------- */
 
@@ -707,8 +714,8 @@ function shotsOf(photo: NonNullable<UI['photo']>, chat: Chat | undefined, waitin
   return waiting.filter((f) => f.path && isImage(f.name)).map((f) => ({ file: { name: f.name, path: f.path! } }))
 }
 
-/** a picture opened full screen: swipe or use the arrow keys for the others, pinch or double-tap to zoom, drag to look
- *  around, swipe it away, tap or press Esc to close */
+/** a picture opened full screen: swipe or use the arrow keys for the others; pinch, the wheel, double-tap, + - 0 1 or
+ *  the bar's buttons (with a mouse) to zoom, drag to look around; swipe it away, tap or press Esc to close */
 function Photo() {
   const ui = useUI()
   const chat = useChat(ui.photo?.chat ?? '')
@@ -728,7 +735,6 @@ function Photo() {
 type Pt = { x: number; y: number }
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y)
 const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
-const MAX_ZOOM = 5
 /** the dark space between two pictures as they slide past */
 const GAP = 16
 
@@ -742,6 +748,12 @@ function PhotoView({ shots, at: index, go, chatKey }: { shots: Shot[]; at: numbe
   const shade = useRef<HTMLDivElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
   const [broken, setBroken] = useState(false)
+  const pct = useRef<HTMLButtonElement>(null)
+  /** the zoom in the bar, of the picture's actual size, as the window's viewer says it */
+  const label = () => {
+    const el = img.current
+    if (pct.current && el?.naturalWidth) pct.current.textContent = `${Math.round((el.offsetWidth * v.current.s * 100) / el.naturalWidth)}%`
+  }
   /** the picture's zoom and how far it is moved from the middle */
   const v = useRef({ s: 1, x: 0, y: 0 })
   const pts = useRef(new Map<number, Pt>())
@@ -760,6 +772,7 @@ function PhotoView({ shots, at: index, go, chatKey }: { shots: Shot[]; at: numbe
     // with reduced motion it lands at once
     el.style.transition = animate && !still() ? 'transform 200ms ease-out' : ''
     el.style.transform = `translate(${v.current.x}px, ${v.current.y}px) scale(${v.current.s})`
+    label()
   }
   const shift = (x: number, animate = false) => {
     const el = strip.current
@@ -799,6 +812,13 @@ function PhotoView({ shots, at: index, go, chatKey }: { shots: Shot[]; at: numbe
     const r = box.current!.getBoundingClientRect()
     return { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 }
   }
+  /** a key's or a button's zoom, about the middle of the screen */
+  const zoomTo = (k: ZoomKey) => {
+    const el = img.current
+    if (!el?.naturalWidth || sliding.current || g.current) return
+    zoomAt(zoomTarget(k, v.current.s, el.naturalWidth / el.offsetWidth), { x: 0, y: 0 })
+    settle()
+  }
   const begin = () => {
     const [a, b] = [...pts.current.values()]
     const t0 = { x: v.current.x, y: v.current.y }
@@ -817,8 +837,16 @@ function PhotoView({ shots, at: index, go, chatKey }: { shots: Shot[]; at: numbe
       clearTimeout(tapTimer.current)
       tapTimer.current = setTimeout(settle, 150)
     }
-    // the arrow keys page through them
+    // the zoom in the bar follows the screen's size too
+    const sized = new ResizeObserver(label)
+    if (img.current) sized.observe(img.current)
+    // the arrow keys page through them, + - 0 1 zoom
     const key = (e: globalThis.KeyboardEvent) => {
+      const z = zoomKey(e)
+      if (z && !(e.target as Element | null)?.closest?.('input, textarea, [contenteditable]')) {
+        e.preventDefault()
+        return zoomTo(z)
+      }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       e.preventDefault()
       page(e.key === 'ArrowRight' ? 1 : -1)
@@ -827,6 +855,7 @@ function PhotoView({ shots, at: index, go, chatKey }: { shots: Shot[]; at: numbe
     addEventListener('keydown', key)
     return () => {
       el.removeEventListener('wheel', wheel)
+      sized.disconnect()
       removeEventListener('keydown', key)
       clearTimeout(tapTimer.current)
       // closed mid-slide: it doesn't open again on the next one
@@ -936,7 +965,7 @@ function PhotoView({ shots, at: index, go, chatKey }: { shots: Shot[]; at: numbe
             {broken ? (
               <p className="px-8 text-center text-white/70">This picture can't be shown here. Download it to open it.</p>
             ) : (
-              <img ref={img} src={fileUrl(chatKey, f.path)} alt={f.name} draggable={false} onError={() => setBroken(true)} className="max-h-full max-w-full object-contain will-change-transform" />
+              <img ref={img} src={fileUrl(chatKey, f.path)} alt={f.name} draggable={false} onLoad={label} onError={() => setBroken(true)} className="max-h-full max-w-full object-contain will-change-transform" />
             )}
           </div>
           {neighbour(next, 'right')}
@@ -947,6 +976,14 @@ function PhotoView({ shots, at: index, go, chatKey }: { shots: Shot[]; at: numbe
           <div className="truncate text-[0.8125rem] text-white/80 phone:text-[0.9375rem]">{f.name}</div>
           {shots.length > 1 ? <div className="text-[0.75rem] text-white/55 tabular-nums phone:text-[0.8125rem]">{`${index + 1} of ${shots.length}`}</div> : null}
         </div>
+        {broken ? null : (
+          // with a mouse; a finger pinches and double-taps
+          <div role="group" aria-label="Zoom" className="hidden items-center rounded-full bg-white/12 pointer-fine:flex">
+            <button type="button" aria-label="Zoom out" onClick={() => zoomTo('out')} className="grid size-10 place-items-center rounded-full text-[1.25rem] hover:bg-white/20">−</button>
+            <button ref={pct} type="button" aria-label="Fit or actual size" onClick={() => zoomTo(v.current.s > 1 ? 'fit' : 'actual')} className="h-10 min-w-14 rounded-full text-[0.8125rem] tabular-nums hover:bg-white/20" />
+            <button type="button" aria-label="Zoom in" onClick={() => zoomTo('in')} className="grid size-10 place-items-center rounded-full text-[1.25rem] hover:bg-white/20">+</button>
+          </div>
+        )}
         <a href={fileUrl(chatKey, f.path, true)} download={f.name} aria-label={`Download ${f.name}`} className={barBtn}>
           <DownloadIcon className={ic} />
         </a>
@@ -1133,7 +1170,8 @@ function Card({ card: c, chat, at, press, keys, className }: { card: UpdateCard;
 }
 
 /** an agent that waits with no card: its words, and a reply to it that goes to the agent */
-export function ReplyOnCard({ ask, reply, task, source }: { ask: CardAsk; reply: { id?: string; text: string }; task: string; source: CardSource }) {
+export function ReplyOnCard({ ask, reply, task, source }: { ask: CardAsk; reply: { id?: string; text: string }; task: string; source?: CardSource }) {
+  const asked = useContext(AskedIn)
   const [text, setText] = useDraft(`card-reply:${ask.chat}:${reply.id}`)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -1143,7 +1181,10 @@ export function ReplyOnCard({ ask, reply, task, source }: { ask: CardAsk; reply:
     try {
       const r = await act({ type: 'send', chat: ask.chat, text: text.trim(), reply: reply.id, human: true })
       if (r?.ok === false) setErr(r.error ?? "That didn't go through.")
-      else setText('')
+      else {
+        setText('')
+        asked?.done(reply.id ?? 'attention')
+      }
     } catch {
       setErr("That didn't go through.")
     } finally {
@@ -1332,8 +1373,10 @@ const Messages = memo(function Messages({ chat, from }: { chat: Chat; from: stri
  *  question mark, or a list for a plan. The title wraps onto as many lines as it needs, the mark on its first line */
 type CardSource = { id: string; title?: string }
 
-export function CardShell({ title, plan, icon, action, source, head, children }: { title: string; plan?: boolean; icon?: ComponentType<{ className?: string }>; action?: ReactNode; source?: CardSource; head?: { who: string; links: { label: string; fn: () => void }[]; dismiss?: () => void }; children: ReactNode }) {
+export function CardShell({ title, plan, icon, action, source, head, keys, children }: { title: string; keys?: { id: string; chat: string }; plan?: boolean; icon?: ComponentType<{ className?: string }>; action?: ReactNode; source?: CardSource; head?: { who: string; links: { label: string; fn: () => void }[]; dismiss?: () => void }; children: ReactNode }) {
   const Icon = icon ?? (plan ? PlanIcon : QuestionIcon)
+  // in a Tasks row (SF-37) it has no dismiss on Esc, but a press on it must still leave the keys inside the row
+  const inRow = !!useContext(AskedIn)
   // Esc while the card has the focus (a press on it) dismisses it, as Esc in the CLI's own prompt; not while typing in it
   const esc = head?.dismiss
     ? (e: KeyboardEvent) => {
@@ -1344,7 +1387,7 @@ export function CardShell({ title, plan, icon, action, source, head, children }:
       }
     : undefined
   return (
-    <div data-card tabIndex={esc ? -1 : undefined} onKeyDown={esc} className="mt-2 w-[440px] max-w-full cursor-default overflow-hidden rounded-box bg-bg shadow-[inset_0_0_0_1px_var(--line2)] outline-none">
+    <div data-card data-qcard={keys?.id} tabIndex={esc || inRow ? -1 : undefined} onKeyDown={esc} className="mt-2 w-[440px] max-w-full cursor-default overflow-hidden rounded-box bg-bg shadow-[inset_0_0_0_1px_var(--line2)] outline-none">
       {/* the window's card header: a red dot, "Claude asks", quiet links at the right */}
       {head ? (
         <div data-card-head className="flex items-center gap-2 px-3 pt-2 text-[0.75rem] phone:text-[0.8125rem]">
@@ -1377,21 +1420,29 @@ export function CardShell({ title, plan, icon, action, source, head, children }:
 /** a hook ask's card header, as the window's: whose ask ("Claude asks"), "Answer in terminal" (no decision here:
  *  the CLI asks in its terminal, which then shows) and "Dismiss" (or Esc on the card: closed without an answer, as Esc
  *  in the CLI's prompt; the agent hears it was declined and carries on). A CLI's start screen has no Dismiss. */
-function askHead(q: Question, chat: Chat) {
-  const dismiss = q.press ? undefined : () => void act({ type: 'answer', chat: chat.key, question: q.id, dismiss: true } as never).catch(() => undefined)
+function askHead(q: Question, chat: Chat, asked: AskedInTasks | null = null) {
+  const dismiss = q.press ? undefined : () => void act({ type: 'answer', chat: chat.key, question: q.id, dismiss: true, ...(asked ? { from: 'tasks' } : {}) } as never).then((r) => { if ((r as { ok?: boolean })?.ok !== false) asked?.done(q.id) }, () => undefined)
   const last = dismiss ? [{ label: 'Dismiss', fn: dismiss }] : []
+  // in a Tasks row, Esc closes the row and dismisses nothing
+  const esc = asked ? undefined : dismiss
   // a task worker's, in its Assistant's chat: headed by its task, its own chat a link (no terminal link)
-  if (q.by) return { who: q.by.ref, links: [{ label: 'Open chat', fn: () => goChat(q.by!.chat) }, ...last], dismiss }
+  if (q.by) return { who: q.by.ref, links: [{ label: 'Open chat', fn: () => goChat(q.by!.chat) }, ...last], dismiss: esc }
   const terminal = () => void act({ type: 'answer', chat: chat.key, question: q.id, terminal: true } as never).then(() => openTerminal(chat.key), () => undefined)
-  return { who: chat.cli === 'codex' ? 'Codex' : 'Claude', links: [{ label: 'Answer in terminal', fn: terminal }, ...last], dismiss }
+  return { who: chat.cli === 'codex' ? 'Codex' : 'Claude', links: [{ label: 'Answer in terminal', fn: terminal }, ...last], dismiss: esc }
 }
+
+/** A card drawn open in a Tasks row (SF-37, plugins/tasks): its answer says it was given there ("Answered in Tasks"), and
+ *  the row is told once it went, so it leaves the list at once */
+export type AskedInTasks = { done: (ask: string) => void }
+export const AskedIn = createContext<AskedInTasks | null>(null)
 
 /** a questions card's "Chat about this": no answer; the agent hears the person wants to talk it over, and the box
  *  takes the words (a worker's: its own chat) */
 function ChatAbout({ q, chat }: { q: Question; chat: Chat }) {
+  const asked = useContext(AskedIn)
   return (
     <div className="flex flex-col gap-0.5">
-      <button type="button" onClick={() => void act({ type: 'answer', chat: chat.key, question: q.id, talk: true } as never).then(() => (q.by ? goChat(q.by.chat) : setUI({ focus: chat.key })), () => undefined)}
+      <button type="button" onClick={() => void act({ type: 'answer', chat: chat.key, question: q.id, talk: true, ...(asked ? { from: 'tasks' } : {}) } as never).then(() => { asked?.done(q.id); if (q.by) goChat(q.by.chat); else setUI({ focus: chat.key }) }, () => undefined)}
         className="self-start text-[0.8125rem] font-medium text-fg2 hover:text-fg hover:underline">
         Chat about this
       </button>
@@ -1408,7 +1459,7 @@ function answeredHow(q: Question) {
 }
 
 /** a task's terminal is in its panel, a space's in its chat */
-function openTerminal(key: string) {
+export function openTerminal(key: string) {
   if (!key.includes('/')) return setUI({ term: key, arts: null, kb: true })
   goChat(key)
   openItem('terminal')
@@ -1441,7 +1492,7 @@ function Evidence({ e, open }: { e: MergeEvidence; open: boolean }) {
   )
 }
 
-const optionLook = 'group press relative flex min-h-10 w-full items-center gap-2.5 rounded-row px-3 py-2 text-left shadow-[inset_0_0_0_1px_var(--line2)] enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40 aria-pressed:shadow-[inset_0_0_0_1.5px_var(--fg)] disabled:aria-pressed:opacity-100 coarse:min-h-11 phone:min-h-12'
+const optionLook = 'group press data-[cur]:bg-hover data-[cur]:shadow-[inset_0_0_0_1.5px_var(--accent)] relative flex min-h-10 w-full items-center gap-2.5 rounded-row px-3 py-2 text-left shadow-[inset_0_0_0_1px_var(--line2)] enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40 aria-pressed:shadow-[inset_0_0_0_1.5px_var(--fg)] disabled:aria-pressed:opacity-100 coarse:min-h-11 phone:min-h-12'
 
 /** several questions on one card, as 3.0's: a step for each (its header), its options, Other…, then a step to check
  *  the answers, each opening its question again, and one Submit */
@@ -1459,6 +1510,7 @@ function OptionPreview({ choices, picked }: { choices: Choice[]; picked: number[
 }
 
 function StepsCard({ q, chat, source, steady }: { q: Question & { parts: NonNullable<Question['parts']> }; chat: Chat; source?: CardSource; steady?: boolean }) {
+  const asked = useContext(AskedIn)
   const n = q.parts.length
   const [step, setStep] = useState(0)
   const [picks, setPicks] = useState<number[][]>(() => q.parts.map(() => []))
@@ -1474,6 +1526,8 @@ function StepsCard({ q, chat, source, steady }: { q: Question & { parts: NonNull
     return (q.parts[i].multi ? [...picked, typed].filter(Boolean) : typed ? [typed] : picked).join(', ')
   }
   const done = q.parts.every((_, i) => answerOf(i))
+  // the keyboard's cursor on each question's choices (cardkeys.ts), shown once an arrow or Enter brought it up
+  const [curs, setCurs] = useState<(number | null)[]>(() => q.parts.map(() => null))
   const pick = (i: number, k: number) => {
     const multi = q.parts[i].multi
     setPicks((p) => p.map((x, j) => (j !== i ? x : multi ? (x.includes(k) ? x.filter((y) => y !== k) : [...x, k].sort((a, b) => a - b)) : [k])))
@@ -1487,13 +1541,25 @@ function StepsCard({ q, chat, source, steady }: { q: Question & { parts: NonNull
     if (!done || busy) return
     setBusy(true); setErr('')
     try {
-      const r = await act({ type: 'answer', chat: chat.key, question: q.id, answers: q.parts.map((_, i) => answerOf(i)) } as never)
+      const r = await act({ type: 'answer', chat: chat.key, question: q.id, answers: q.parts.map((_, i) => answerOf(i)), ...(asked ? { from: 'tasks' } : {}) } as never)
       if ((r as { ok?: boolean })?.ok === false) { setErr((r as { error?: string }).error ?? "That didn't go through."); setBusy(false) }
+      else asked?.done(q.id)
     } catch (e) { setErr(reasonOf(e)); setBusy(false) }
   }
   const part = step < n ? q.parts[step] : null
+  useCardKeys(q.id, chat.key, !sent && !asked, (key) => {
+    if (busy) return false
+    const p = q.parts[Math.min(step, n - 1)]
+    const d = decide(key, { n, step, len: p.choices.length, cur: curs[step] ?? null, start: Math.max(0, p.choices.findIndex((c) => c.recommended)), had: step < n && !!answerOf(step), done, multi: !!p.multi, preview: p.choices.some((c) => c.preview) })
+    if (!d) return false
+    if (d.do === 'cur') setCurs((c) => c.map((x, j) => (j === step ? d.cur : x)))
+    else if (d.do === 'pick' || d.do === 'pickSend') { setCurs((c) => c.map((x, j) => (j === step ? d.k : x))); pick(step, d.k) }
+    else if (d.do === 'step') setStep(d.step)
+    else void submit()
+    return true
+  })
   return (
-    <CardShell title={q.title} source={source} head={q.sent !== undefined || q.closed ? undefined : askHead(q, chat)}>
+    <CardShell title={q.title} source={source} keys={sent || asked ? undefined : { id: q.id, chat: chat.key }} head={q.sent !== undefined || q.closed ? undefined : askHead(q, chat, asked)}>
       <div role="tablist" aria-label="Questions" className="flex flex-wrap gap-1.5">
         {[...q.parts.map((p, i) => p.header || `Question ${i + 1}`), 'Submit'].map((label, i) => (
           <button key={i} type="button" role="tab" aria-selected={i === step} disabled={sent} onClick={() => setStep(i)}
@@ -1507,7 +1573,7 @@ function StepsCard({ q, chat, source, steady }: { q: Question & { parts: NonNull
           <p className="text-pretty font-medium">{part.title}</p>
           {part.multi ? <p className="text-[0.8125rem] text-fg2">Pick any that apply.</p> : null}
           {part.choices.map((c, k) => (
-            <button key={k} type="button" aria-pressed={picks[step].includes(k)} disabled={busy} onClick={() => pick(step, k)} className={optionLook}>
+            <button key={k} type="button" data-opt data-cur={curs[step] === k || undefined} aria-pressed={picks[step].includes(k)} disabled={busy} onClick={() => pick(step, k)} className={optionLook}>
               <span aria-hidden="true" className={clsx('size-4 shrink-0 shadow-[inset_0_0_0_1.5px_var(--fg3)] group-aria-pressed:shadow-[inset_0_0_0_5px_var(--fg)]', part.multi ? 'rounded-[4px]' : 'rounded-full')} />
               <span>
                 <span className="block">{c.label}{c.recommended ? <span className="ml-1.5 text-[0.75rem] text-fg2">Recommended</span> : null}</span>
@@ -1566,6 +1632,7 @@ export function QuestionCard(props: { q: Question; chat: Chat; msg: string; from
 }
 
 function OneQuestionCard({ q, chat, msg, from, source, steady }: { q: Question; chat: Chat; msg: string; from: string; source?: CardSource; steady?: boolean }) {
+  const asked = useContext(AskedIn)
   const [sel, setSel] = useState<number[]>([])
   // half-typed notes survive a reload
   const [note, setNote] = useDraft(`card:${chat.key}:${q.id}`)
@@ -1582,6 +1649,9 @@ function OneQuestionCard({ q, chat, msg, from, source, steady }: { q: Question; 
   const picked = sel.length > 0 || !!other.trim()
   const tap = sendsOnTap(q)
   const immediate = (tap && !composing && !note && !other || q.press === true) && !sent
+  // a CLI's own question takes the keyboard (cardkeys.ts); a permission, a plan or the folder-trust dialog doesn't
+  const askable = q.kind === 'Question' && q.other === true && !q.press && !q.id.startsWith('menu:') && q.choices.length > 0
+  const [cur, setCur] = useState<number | null>(null)
   const choose = (j: number) => setSel(q.multi ? (sel.includes(j) ? sel.filter((x) => x !== j) : [...sel, j]) : [j])
   const send = async (reject = false, choice = sel[0] ?? -1) => {
     if (sent || sending.current) return
@@ -1592,9 +1662,10 @@ function OneQuestionCard({ q, chat, msg, from, source, steady }: { q: Question; 
     setErr('')
     let accepted = false
     try {
-      const r = await act({ type: 'answer', chat: chat.key, question: q.id, choice: reject ? -1 : choice, choices: q.multi ? (reject ? [] : sel) : undefined, note: note.trim() || undefined, other: other.trim() || undefined })
+      const r = await act({ type: 'answer', chat: chat.key, question: q.id, choice: reject ? -1 : choice, choices: q.multi ? (reject ? [] : sel) : undefined, note: note.trim() || undefined, other: other.trim() || undefined, ...(asked ? { from: 'tasks' as const } : {}) })
       if (r?.ok === false) setErr(r.error ?? "That didn't go through.")
       else {
+        asked?.done(q.id)
         accepted = true
         setNote('')
         setOther('')
@@ -1612,8 +1683,19 @@ function OneQuestionCard({ q, chat, msg, from, source, steady }: { q: Question; 
   useEffect(() => {
     if (composing) noteRef.current?.focus()
   }, [composing])
+  useCardKeys(q.id, chat.key, askable && !sent && !asked, (key) => {
+    if (busy) return false
+    const had = picked
+    const d = decide(key, { n: 1, step: 0, len: q.choices.length, cur, start: Math.max(0, q.choices.findIndex((c) => c.recommended)), had, done: had, multi: !!q.multi, preview: q.choices.some((c) => c.preview) })
+    if (!d) return false
+    if (d.do === 'cur') setCur(d.cur)
+    else if (d.do === 'pick') { setCur(d.k); choose(d.k) }
+    else if (d.do === 'pickSend') { setCur(d.k); setSel([d.k]); void send(false, d.k) }
+    else if (d.do === 'send') void send()
+    return true
+  })
   return (
-    <CardShell title={q.title} plan={q.kind === 'Plan'} source={source} head={sent ? undefined : askHead(q, chat)}>
+    <CardShell title={q.title} plan={q.kind === 'Plan'} source={source} keys={askable && !sent && !asked ? { id: q.id, chat: chat.key } : undefined} head={sent ? undefined : askHead(q, chat, asked)}>
       {q.screen ? <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-fg2">{q.press ? q.screen.split(/(https?:\/\/\S+)/).map((part, j) => j % 2 ? <a key={j} href={part} target="_blank" rel="noreferrer" className="text-accent">{part}</a> : part) : q.screen}</pre> : null}
       {q.terminal && !sent && has('terminal') ? <button type="button" className="text-left text-accent" onClick={() => openTerminal(chat.key)}>{WORDS.openTerminal}</button> : null}
       {q.evidence ? <Evidence e={q.evidence} open={!sent} /> : null}
@@ -1632,6 +1714,8 @@ function OneQuestionCard({ q, chat, msg, from, source, steady }: { q: Question; 
           <button
             key={j}
             type="button"
+            data-opt
+            data-cur={cur === j || undefined}
             aria-pressed={immediate ? undefined : on}
             disabled={sent || busy}
             onClick={() => {
@@ -1640,7 +1724,7 @@ function OneQuestionCard({ q, chat, msg, from, source, steady }: { q: Question; 
                 void send(false, j)
               } else choose(j)
             }}
-            className="group press relative flex min-h-10 w-full items-center gap-2.5 rounded-row px-3 py-2 text-left shadow-[inset_0_0_0_1px_var(--line2)] enabled:hover:bg-hover disabled:cursor-default disabled:opacity-40 aria-pressed:shadow-[inset_0_0_0_1.5px_var(--fg)] disabled:aria-pressed:opacity-100 coarse:min-h-11 phone:min-h-12"
+            className={optionLook}
           >
             {immediate ? null : <span
               aria-hidden="true"
@@ -1837,7 +1921,7 @@ async function deliver(cid: string) {
     if (standIns.length) patch(() => ({ files, up: undefined }))
     // a reload now would cut it off on its way
     const release = holdReload()
-    let r: { waiting?: boolean; waitsFor?: Outgoing['waitsFor']; at?: number }
+    let r: { waiting?: boolean; waitsFor?: Outgoing['waitsFor']; at?: number; draft?: string }
     try {
       r = (await retrying(
         () => act({ type: 'send', chat: o.chat, text: o.text, attachments: files.map((f) => f.path), cid, reply: o.reply?.id, human: true, ...(o.hold ? { hold: true } : {}) } as never, AbortSignal.timeout(SEND_TIMEOUT)),
@@ -1846,6 +1930,12 @@ async function deliver(cid: string) {
       )) as typeof r
     } finally {
       release()
+    }
+    // a line they had half-typed in the agent's terminal was lifted out of the way (SF-48): back in the box, before what
+    // they typed here since
+    if (typeof r?.draft === 'string' && r.draft) {
+      const now = (getDraft(o.chat) ?? '').trim()
+      setDraft(o.chat, now ? `${r.draft}\n\n${now}` : r.draft)
     }
     // the chat may already show it waiting (queued) or gone in: that knows better than the answer
     const serverAt = typeof r?.at === 'number' ? r.at : undefined
@@ -1914,8 +2004,8 @@ function Composer({ chatKey, placeholder, cli, suggest = null }: { chatKey: stri
   // the suggestion the person has used or typed over (by its message): it doesn't come back for that message
   const [spent, setSpent] = useState<string | null>(null)
   // the ghost text shows only in an empty box, while the suggestion is still the one waiting
-  const ghost = suggest && spent !== suggest.id && !text ? suggest : null
   const files = useUI((u) => u.files[chatKey]) ?? noFiles
+  const ghost = ghostOf(suggest, spent, text, files.length)
   const device = useUI((u) => u.device)
   const focused = useUI((u) => u.focus === chatKey)
   const keyboard = useUI((u) => u.keyboard)
@@ -2010,6 +2100,8 @@ function Composer({ chatKey, placeholder, cli, suggest = null }: { chatKey: stri
   const send = (hold = false, words = text) => {
     const t = expandPicked(chatKey, words.trim())
     if (!t && !files.length) return
+    // whatever goes (a picture alone too) answers the suggestion
+    if (suggest) setSpent(suggest.id)
     recall.current = -1
     const reply = getState().ui.reply[chatKey]
     const model = reply ? undefined : modelCommand(t)
@@ -2132,9 +2224,10 @@ function Composer({ chatKey, placeholder, cli, suggest = null }: { chatKey: stri
                   }
                   if (sendsNow(e, getState().ui.keyboard)) {
                     e.preventDefault()
-                    // Shepherdr 3: Ctrl+Enter holds it until the agent is free
-                    if (!text && ghost) accept(e.ctrlKey || e.metaKey)
-                    else send(e.ctrlKey || e.metaKey)
+                    // Shepherdr 3: Ctrl+Enter holds it until the agent is free; a suggested next message goes at once (SF-83)
+                    const plan = enterPlan({ text, ghost: !!ghost, ctrl: e.ctrlKey || e.metaKey })
+                    if (plan.suggestion) accept(plan.hold)
+                    else send(plan.hold)
                   }
                   if (e.key === 'Escape') {
                     e.preventDefault()
@@ -2155,9 +2248,20 @@ function Composer({ chatKey, placeholder, cli, suggest = null }: { chatKey: stri
                 )}
               />
               {!text ? (
-                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-2.5 left-2.5 flex items-center text-fg3 phone:right-3.5 phone:left-3.5">
-                  {/* the suggested next message (SHEP-186): greyed out where the placeholder is; Tab fills it in, Enter sends it */}
-                  <span data-ghost={ghost ? '' : undefined} className={clsx('truncate', ghost && 'italic opacity-70')}>{ghost ? ghost.text : placeholder}</span>
+                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-2.5 left-2.5 flex items-center gap-2 text-fg3 phone:right-3.5 phone:left-3.5">
+                  {/* the suggested next message (SHEP-186): greyed out where the placeholder is; Tab fills it in, Enter or
+                      Ctrl+Enter sends it. On a phone a tap on its words fills it in, selected, so typing replaces it (SF-83) */}
+                  <span
+                    data-ghost={ghost ? '' : undefined}
+                    className={clsx('min-w-0 truncate', ghost && 'italic opacity-70', ghost && device === 'phone' && 'pointer-events-auto')}
+                    onClick={ghost && device === 'phone' ? () => {
+                      setSpent(ghost.id)
+                      setText(ghost.text)
+                      ref.current?.focus()
+                      requestAnimationFrame(() => ref.current?.select())
+                    } : undefined}
+                  >{ghost ? ghost.text : placeholder}</span>
+                  {ghost && device !== 'phone' ? <span data-ghost-key className="shrink-0 text-xs opacity-70">Ctrl+Enter</span> : null}
                 </span>
               ) : null}
             </div>
@@ -2174,6 +2278,8 @@ function Composer({ chatKey, placeholder, cli, suggest = null }: { chatKey: stri
                 </IconButton>
               ) : null}
               <div className="flex-1" />
+              <PlanPill chatKey={chatKey} cli={cli} />
+              <ContextRing chatKey={chatKey} />
               <AgentLineKept chatKey={chatKey} cli={cli} />
               {Mic ? <MicKept chatKey={chatKey} /> : null}
               {/* always Send (SHEP-108): quiet while there is nothing to send, filled once there is. A call is with
@@ -2931,6 +3037,7 @@ function ChatView({ chatKey, placeholder, unreachable }: { chatKey: string; plac
   return (
     <DropFiles chatKey={chatKey}>
       <FindBar chatKey={chatKey} />
+      {chat?.twin ? <TwinBanner chatKey={chatKey} twin={chat.twin} /> : null}
       <StickToBottom key={chatKey} chatKey={chatKey}>
         {unreachable ? (
           <div className="mx-auto w-full max-w-read px-5 pt-4">
@@ -2943,6 +3050,28 @@ function ChatView({ chatKey, placeholder, unreachable }: { chatKey: string; plac
       </StickToBottom>
       {chat?.finished && taskChatId(chatKey) ? <Ended chatKey={chatKey} /> : <Composer chatKey={chatKey} placeholder={placeholderOf(chatKey, chat, placeholder)} cli={chat?.cli ?? 'Claude Code'} suggest={suggestionOf(chat, suggestionsOn(snap?.settings))} />}
     </DropFiles>
+  )
+}
+
+/** another live tab writes this conversation too, and was first (core/chat-twin.js): said over the messages, with the one
+ *  way out of it. Nothing happens until the button is pressed */
+function TwinBanner({ chatKey, twin }: { chatKey: string; twin: { where: string; act: boolean } }) {
+  const [state, setState] = useState<'idle' | 'busy' | string>('idle')
+  const go = () => {
+    setState('busy')
+    act({ type: 'new-session', chat: chatKey }).then((r: { ok?: boolean; error?: string }) => setState(r?.ok === false ? r.error || "The new session didn't start." : 'idle'), (e) => setState(String(e?.message ?? e) || "The new session didn't start."))
+  }
+  return (
+    <div className="mx-auto w-full max-w-read px-5 pt-3 phone:px-4">
+      <div role="status" data-twin className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-box bg-bubble px-3 py-2 text-[0.8125rem] text-fg2 phone:text-[0.9375rem]">
+        <span className="min-w-0 flex-1 basis-64 text-pretty">{TW.twinWords(twin.where)}{state !== 'idle' && state !== 'busy' ? <span className="mt-1 block text-need-fg">{state}</span> : null}</span>
+        {twin.act ? (
+          <button type="button" disabled={state === 'busy'} onClick={go} className="shrink-0 rounded-box bg-well px-3 py-1.5 font-medium text-fg shadow-soft hover:bg-hover disabled:opacity-50">
+            {state === 'busy' ? 'Starting…' : TW.TWIN_ACT}
+          </button>
+        ) : null}
+      </div>
+    </div>
   )
 }
 

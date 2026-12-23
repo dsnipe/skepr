@@ -15,6 +15,8 @@ import { WorktreeDialog } from './screens/Worktree.tsx'
 import { RoleSheet } from './screens/Role.tsx'
 import { AddMachineButton, AddMachineDialog } from './screens/AddMachine.tsx'
 import { ServeFromDialog } from './screens/ServeFrom.tsx'
+import { RemoteAccessDialog } from './screens/RemoteAccess.tsx'
+import { SignedOut, watchSignIn } from './signedout.tsx'
 
 /** a bar across the top: the first one keeps clear of a phone's notch (the screen's own top under it then doesn't) */
 const topBar = 'shrink-0 bg-bubble px-4 py-1.5 text-center text-[0.8125rem] text-fg2 phone:text-[0.9375rem] [[data-device=phone]>&:first-child]:pt-[calc(env(safe-area-inset-top)+6px)]'
@@ -88,7 +90,7 @@ function PluginTrouble() {
 registry.views.settings = Settings
 registry.topBars.push(Offline, UpdateFailed, PluginTrouble)
 // Shepherdr 3's Accept card, over everything
-registry.overlays.push(AcceptCard, WorktreeDialog, AddMachineDialog, RoleSheet, ServeFromDialog)
+registry.overlays.push(AcceptCard, WorktreeDialog, AddMachineDialog, RoleSheet, ServeFromDialog, RemoteAccessDialog, SignedOut)
 // the sidebar foot's Add machine, as 3.0's
 registry.sideFoot.push({ order: 90, View: AddMachineButton })
 // the human's own plugins load first, each on its own: one that throws as it loads is left out
@@ -104,6 +106,7 @@ const loaded = await Promise.all(
   }),
 )
 // the add-ons switched off in Settings › Window: their plugins are left out (a change later reloads the page)
+watchSignIn()
 const off: string[] = await fetch('api/me').then((r) => r.json()).then((m) => m.off ?? [], () => []).catch(() => [])
 Object.assign(window, { shepherdrOff: off })
 installPlugins(loaded.filter((p: ClientPlugin | null): p is ClientPlugin => p !== null && !off.includes(p.name)), enabled.filter((n: string) => !off.includes(n)), user)

@@ -7,14 +7,14 @@ import { expire, loadOutbox, prune, saveOutbox, settle, type Outgoing } from './
 import { HttpError, wakeAll } from './uploads.ts'
 import { keptOf, mayReload, type Kept } from './reload.ts'
 import { OPEN_WITHIN, PONG_WITHIN, retryIn, SAY_LOST_AFTER } from './link.ts'
-import { groupTasks, loadAllDone, loadGroups, loadShut, keepTasks, namesFor, saveAllDone, saveGroups, saveShut, shownGroup, type GroupBy, type TaskGroup } from './groups.ts'
-import { canDock, CHAT_READ, fit as fitSidebars, focused, loadSidebars, PANEL, RIGHT, saveSidebars, showPanel, toggleFocus as focusTo, type Sidebars } from './sidebars.ts'
+import { groupTasks, LATER, laterApart, loadAllDone, loadGroups, loadShut, loadTasksPanel, keepTasks, namesFor, saveAllDone, saveGroups, saveShut, saveTasksPanel, shownGroup, type GroupBy, type TaskGroup } from './groups.ts'
+import { canDock, CHAT_READ, fit as fitSidebars, focused, loadSidebars, PANEL, RIGHT, saveSidebars, showPanel, sidePatch, toggleFocus as focusTo, withSide, type Sidebars } from './sidebars.ts'
 import { hush } from './motion.ts'
 import { closed, loadPanes, MAX_PANES, normal, only, opened, PANE_MIN, replaced, samePane, savePanes, type Pane, type Panes } from './panes.ts'
 import { setupGuarded } from './guard.tsx'
 import { followOff, note as noteUsage, noteAct, noteView, startUsage } from './usage.ts'
-import { decide, itemOfUrl, screenOf, screenOfUrl, stepKey, stepsTo, systemSwipe, urlOf, type Entry } from './nav.ts'
-import { machineName, taskChatId, type Action, type Chat, type Message, type Place, type ReplyQuote, type ServerEvent, type Snapshot, type Task, type TermScreen, type UpdateStatus } from '@shared/types.ts'
+import { decide, itemOfUrl, planScopeOf, screenOf, screenOfUrl, stepKey, stepsTo, systemSwipe, urlOf, type Entry } from './nav.ts'
+import { machineName, taskChatId, type Action, type Chat, type Message, type Place, type PlanData, type ReplyQuote, type ServerEvent, type Snapshot, type Task, type TermScreen, type UpdateStatus } from '@shared/types.ts'
 
 /* ---------- slots ---------- */
 
@@ -25,6 +25,8 @@ export interface KeyContext {
 }
 
 export interface Views {
+  /** the Plan screen (web/plugins/plan), over the middle column or the phone's screen */
+  plan?: FC
   /** the list of places in the sidebar and drawer (places) */
   places: FC
   /** a coordinator's or agent's chat: messages and composer (chat) */
@@ -33,6 +35,8 @@ export interface Views {
   tasks: FC<{ placeId: string }>
   /** the lists' artifacts, newest first: what their chips hold (listView); placeId is the place picked (artifacts) */
   artifacts: FC<{ placeId: string }>
+  /** the Tasks header's title: a scoped panel is its project's view, "‹ Project A" (tasks) */
+  tasksTitle: FC<{ children: ReactNode }>
   /** the Tasks header's ⋯: how its tasks are grouped, by listView's level; place is the place picked (tasks) */
   tasksMenu: FC<{ place: Place }>
   /** buttons in the sidebar's header beside the app's name: New section (places) */
@@ -209,6 +213,8 @@ export interface Lists {
 }
 
 export interface UI {
+  /** the chat of a Tasks row open in place (plugins/tasks) */
+  peek?: string | null
   device: Device
   place: string
   /** the open task: its agent's chat */
@@ -240,6 +246,10 @@ export interface UI {
   /** an attached picture opened full screen: a sent one by its message, one still in the message box by its file */
   photo: { chat: string; msg?: string; file?: { name: string; path: string } } | null
   search: boolean
+  /** the Plan screen (web/plugins/plan): over the middle column, full screen on a phone; its address is ?plan */
+  plan: boolean
+  /** ?plan=<scope key>: the scope the screen opens on (null: the current space's) */
+  planScope: string | null
   /** initial scope for unified search; global entrances leave it empty */
   searchScope?: { kind: 'all' } | { kind: 'chat' | 'space' | 'machine'; id: string }
   /** the Add a project dialog is open: true, or the name of the machine whose + opened it */
@@ -273,6 +283,11 @@ export interface UI {
   allDone: string[]
   /** task headings folded shut, each view its own ("place|group", "place|m:machine"), remembered on this device */
   shut: string[]
+  /** Tasks (SF-39): the scope menu's pick ('' all) and the row open in place, remembered on
+   *  this device; taskSearch: the search field asked for (F, the scope menu) */
+  taskScope: string
+  taskRow: string | null
+  taskSearch: boolean
   /** the lists (by their key) whose tasks column shows their Archived tasks instead */
   archived: string | null
   /** Only this space (the Tasks ⋯ menu, SHEP-72): the Tasks list shows only the place picked's tasks, automations and
@@ -321,6 +336,8 @@ interface State {
   snap: Snapshot | null
   chats: Record<string, Chat>
   terms: Record<string, TermScreen>
+  /** the Plan screen's data, as the server last read it (only while a page has the screen open) */
+  plan: PlanData | null
   /** what you sent that the chats don't show yet: it shows at once, and survives a reload */
   outbox: Outgoing[]
   /** how Shepherdr's last update of itself went */
@@ -413,6 +430,7 @@ let state: State = {
   snap: keptSnap ?? null,
   chats: keptChats ?? {},
   terms: {},
+  plan: null,
   outbox: loadOutbox(),
   update: null,
   ui: {
@@ -424,9 +442,11 @@ let state: State = {
     lists: loadLists(),
     settings: null,
     drawer: false,
-    sidebars: loadSidebars(),
+    sidebars: withSide(loadSidebars(), loadSide()),
     split: loadPanes(),
     viewer: params.get('artifact') ? { artifact: params.get('artifact')! } : null,
+    plan: params.has('plan') && !params.get('task'),
+    planScope: planScopeOf(params.get('plan')),
     photo: null,
     search: false,
     adding: false,
@@ -446,6 +466,8 @@ let state: State = {
     groups: loadGroups(),
     allDone: loadAllDone(),
     shut: loadShut(),
+    ...loadTasksPanel(),
+    taskSearch: false,
     archived: null,
     thisSpace: loadThisSpace(),
     filter: {},
@@ -512,6 +534,11 @@ export function setUI(patch: Partial<UI> | ((ui: UI) => Partial<UI>)) {
   let p = typeof patch === 'function' ? patch(state.ui) : patch
   // another task (or none) closes the sheet and the menu the last one had open
   if (p.task !== undefined && p.task !== state.ui.task) p = { sheet: null, taskMenu: false, ...p }
+  // a task opened (a toast, the Plan's Show in Tasks), or another place gone to, is shown: the Plan screen closes
+  // (a tab of the space picked too: it shows in the middle, where the Plan is)
+  if ((p.task && p.task !== state.ui.task) || (p.place !== undefined && p.place !== state.ui.place) || p.term !== undefined || p.tab !== undefined) p = { plan: false, ...p }
+  // the Plan closed: its linked scope goes with it
+  if (p.plan === false) p = { planScope: null, ...p }
   // a link to a place the screen doesn't list (All machines with a single machine) goes to the top
   if (p.place !== undefined && state.snap) p.place = placeOf(state.snap, p.place).id
   // following, another place puts back its own chips: what was edited stayed with the place it was edited at
@@ -520,6 +547,8 @@ export function setUI(patch: Partial<UI> | ((ui: UI) => Partial<UI>)) {
   if (p.place !== undefined && p.split === undefined && p.place !== state.ui.place) p = { ...placeInPane(state.ui, p.place), ...p }
   // the open task on the right had the focus and closes: the first pane takes it
   else if (p.task === null && p.split === undefined && state.ui.task && state.ui.split.pane < 0 && state.ui.split.panes.length) p = { ...splitTo({ ...state.ui.split, pane: 0 }), ...p }
+  // another side panel on the right: its own width back (sidebars.ts withSide)
+  p = sidePatch(p, state.ui.sidebars)
   // nothing changes: nothing redraws
   if ((Object.keys(p) as (keyof UI)[]).every((k) => Object.is(p[k], state.ui[k]))) return
   state = { ...state, ui: { ...state.ui, ...p } }
@@ -531,6 +560,7 @@ export function setUI(patch: Partial<UI> | ((ui: UI) => Partial<UI>)) {
   if (p.groups) saveGroups(p.groups)
   if (p.allDone) saveAllDone(p.allDone)
   if (p.shut) saveShut(p.shut)
+  if (p.taskScope !== undefined || p.taskRow !== undefined) saveTasksPanel(state.ui)
   if (p.lists) saveLists(p.lists)
   if (p.side) saveSide(p.side)
   watchVisible()
@@ -612,7 +642,7 @@ export function useDraft(key: string): [string, (v: string) => void] {
 /* ---------- address bar and Back (nav.ts) ---------- */
 
 /** what of the screen makes a step in the history (nav.ts) */
-const STEP_FIELDS = new Set<keyof UI>(['place', 'task', 'tab', 'sheet', 'viewer', 'settings', 'search', 'drawer', 'photo', 'adding', 'archived'])
+const STEP_FIELDS = new Set<keyof UI>(['place', 'task', 'tab', 'sheet', 'viewer', 'settings', 'search', 'drawer', 'photo', 'adding', 'archived', 'plan'])
 
 /** the history entry on screen, as the app wrote it */
 let entry: Entry | null = null
@@ -673,7 +703,7 @@ export function openLink(href: string) {
   const place = q.get('place')
   if (!place) return
   const task = q.get('task')
-  const closed = { settings: null, drawer: false, search: false, adding: false, menu: false, pick: null, pickAll: false, viewer: null, photo: null, cur: 0 }
+  const closed = { settings: null, drawer: false, search: false, adding: false, menu: false, pick: null, pickAll: false, viewer: null, photo: null, cur: 0, plan: false }
   // a task elsewhere comes with its place as a step before it, so Back from it goes to its place
   if (task && (state.ui.place !== place || state.ui.task)) setUI({ ...closed, place, task: null, tab: 'chat' })
   setUI({ ...closed, place, task, tab: 'chat', jump: q.get('focus') })
@@ -829,6 +859,11 @@ export function connect() {
       state = { ...state, chats: { ...state.chats, [msg.chat.key]: chat } }
       if (!msg.chat.fresh) putOutbox(settle(state.outbox, msg.chat))
     }
+    else if (msg.type === 'plan') {
+      // all of it: a field named one by one was left behind (SF-60's waits)
+      const { type: _, ...plan } = msg
+      state = { ...state, plan }
+    }
     else if (msg.type === 'terminal') state = { ...state, terms: { ...state.terms, [msg.chat]: { ansi: msg.ansi, cols: msg.cols, rows: msg.rows } } }
     else if (msg.type === 'update') state = { ...state, update: msg.update }
     else if (msg.type === 'build' && BUILD && msg.id && msg.id !== BUILD) reloadSoon()
@@ -844,6 +879,8 @@ function drop(sock: WebSocket) {
   forget()
   downSince ??= Date.now()
   saying ??= sayLater()
+  // a socket can't say why it didn't open: an ordinary request can (a Cloudflare sign-in that ended answers 401)
+  if (tries === 1) void fetch('api/me').catch(() => {})
   retrying = setTimeout(connect, retryIn(tries++))
 }
 
@@ -912,10 +949,11 @@ function watchVisible() {
   // (another agent tab shown as its chat streams no terminal)
   const term = (state.ui.term && state.ui.tabView?.[state.ui.term] !== 'chat' ? state.ui.term : null) ?? panelTerm(state.ui, state.snap)
   const visible = document.visibilityState === 'visible'
-  const next = JSON.stringify({ keys, term, visible, pushEndpoint })
+  const plan = state.ui.plan
+  const next = JSON.stringify({ keys, term, visible, pushEndpoint, plan })
   if (next === watched) return
   watched = next
-  ws.send(JSON.stringify({ type: 'watch', chats: keys, term, visible, push: pushEndpoint }))
+  ws.send(JSON.stringify({ type: 'watch', chats: keys, term, visible, push: pushEndpoint, plan }))
 }
 
 /* ---------- reloading on a new build ---------- */
@@ -993,13 +1031,13 @@ export function home(snap: Snapshot) {
   return (snap.places.find((p) => p.home && p.machine === snap.host) ?? snap.places.find((p) => p.home) ?? snap.places[0])?.id ?? ''
 }
 
-/** a space's address in links: its machine and its name ("vm-str/gtm") */
+/** a space's address in links: its machine and its name ("vm-web/gtm") */
 export function slugOf(snap: Snapshot | null, id: string) {
   const p = snap?.places.find((x) => x.id === id)
   return p ? `${p.machine}/${p.name}` : id
 }
 
-/** the space a link names: by its id, or by its machine and name ("vm-str/gtm"); a link from before spaces to All
+/** the space a link names: by its id, or by its machine and name ("vm-web/gtm"); a link from before spaces to All
  *  machines or a machine goes to its home space */
 export function placeIdOf(snap: Snapshot, s: string) {
   if (snap.places.some((p) => p.id === s)) return s
@@ -1084,7 +1122,7 @@ export function subtree(snap: Snapshot, id: string): string[] {
   return snap.places.filter((x) => p.level === 0 || x.machine === p.machine).map((x) => x.id)
 }
 
-/** "gtm · vm-str" with more machines, else the space's name */
+/** "gtm · vm-web" with more machines, else the space's name */
 export function ladder(snap: Snapshot, id: string) {
   const p = placeOf(snap, id)
   return manyMachines(snap) ? `${p.name} · ${machineName(snap.machines, p.machine)}` : p.name
@@ -1162,7 +1200,7 @@ export function counts(snap: Snapshot, placeId: string) {
 
 /* ---------- a place's tasks, grouped (groups.ts) ---------- */
 
-export { GROUPS, keepTasks, namesFor, type GroupBy, type TaskGroup } from './groups.ts'
+export { GROUPS, keepTasks, LATER, namesFor, type GroupBy, type TaskGroup } from './groups.ts'
 
 /** a list's Needs you, oldest first, one rule for every view (web/shared/needs-you.ts, SHEP-250: the phone's widgets, lock
  *  screen and watch list the same): its tasks (the Tasks panel's Needs you group) and the rest (rows of their own there).
@@ -1181,7 +1219,8 @@ export function taskGroups(snap: Snapshot, list: ListView, by: GroupBy): TaskGro
     const rows = status === 'need' ? waits.map((id) => tasks.find((t) => t.id === id)!).filter((t) => t.place === p.id) : tasks.filter((t) => t.place === p.id && t.status === status && !waits.includes(t.id))
     return rows.length ? [{ key: `${p.id}|${status}`, label: `${p.name} · ${status === 'need' ? 'Needs you' : 'Ready'}`, note: machineName(snap.machines, p.machine), tasks: rows, names: { machine: false, project: false } }] : []
   }))
-  return groupTasks(snap.places, snap.machines ?? [], tasks, by, list.level, waits)
+  const you = needsIn(snap, list).flatMap((w) => (w.task ? [{ task: w.task, kind: w.kind, since: w.since }] : []))
+  return laterApart(groupTasks(snap.places, snap.machines ?? [], tasks, by, list.level, waits, you), namesFor(list.level))
 }
 
 /** Done: shut until opened ("done:open" in shut), its count showing alone */
@@ -1192,7 +1231,7 @@ export const DONE_OPEN = 'done:open'
 export function shownGroups(snap: Snapshot, list: ListView, ui: Pick<UI, 'groups' | 'allDone' | 'shut'> = state.ui) {
   const shut = (key: string) => ui.shut.includes(`${list.key}|${key}`)
   const all = (key: string) => ui.allDone.includes(`${list.key}|${key}`)
-  return taskGroups(snap, list, ui.groups).map((g) => shownGroup(g, all(g.key), g.key === 'done' ? !shut(DONE_OPEN) : shut(g.key)))
+  return taskGroups(snap, list, ui.groups).filter((g) => g.key !== LATER).map((g) => shownGroup(g, all(g.key), g.key === 'done' ? !shut(DONE_OPEN) : shut(g.key)))
 }
 
 /** fold a heading of a list's tasks shut or open ("group", "m:machine"); with siblings, them too, the same way */
@@ -1238,6 +1277,8 @@ export function filteredGroups(snap: Snapshot, list: ListView, q: string, ui: Pi
   const groups: TaskGroup[] = taskGroups(snap, { ...list, attention: false }, ui.groups)
   const archived = archivedIn(snap, list)
   if (archived.length) groups.push({ key: 'archived', label: 'Archived', tasks: archived, names: namesFor(list.level) })
+  // To do comes after everything, the archived too (SF-59)
+  groups.sort((a, b) => Number(a.key === LATER) - Number(b.key === LATER))
   return groups.map((g) => keepTasks(g, (t) => taskMatches(t, q))).filter((g) => g.tasks.length)
 }
 
@@ -1278,17 +1319,25 @@ export function chatName(snap: Snapshot, key: string) {
 }
 
 export function visibleChats(ui: UI, snap: Snapshot): string[] {
+  // the Plan screen covers the middle (a phone's screen): no chat there is read while it is open
+  if (ui.plan) return [...new Set([...(ui.subs ?? []), ...(ui.peek ? [ui.peek] : [])])]
   // a space's other agent tab shown as its chat (3.0's Chat | Terminal) takes the place of its Assistant's chat
   const tabChat = ui.term?.startsWith('t:') && ui.tabView?.[ui.term] === 'chat' ? ui.term : null
-  const place = tabChat ?? placeOf(snap, ui.place).chat
+  // one shown as its terminal covers every chat, as the terminal plugin's chatBody does: nothing there is read (the
+  // Assistant's own Terminal view still reads, as the window's does)
+  const covered = !tabChat && !!ui.term?.startsWith('t:')
+  const place = tabChat ?? (covered ? null : placeOf(snap, ui.place).chat)
   const ag = agentChat(ui, snap)?.chat
-  const subs = ui.subs ?? []
+  // and the chat of a Waits on you row open in place (SF-37): its ask, or its agent's last message
+  const subs = [...(ui.subs ?? []), ...(ui.peek ? [ui.peek] : [])]
   // a phone shows one chat (with a task open, its place's chat waits under it as it last was, unseen)
   if (ui.device === 'phone') return [ui.task ? ag : ui.tab === 'chat' && !ui.settings ? place : null, ...subs].filter(Boolean) as string[]
-  // split, each pane's chat
+  // split, each pane's chat, as the tab shown leaves it: its terminal over them all, its chat in its own space's pane
+  const tabOf = (k: string | null) => (tabChat && snap.places.find((p) => p.chat === k)?.tabs?.some((t) => t.term === tabChat) ? tabChat : k)
+  const inPane = (p: Parameters<typeof paneChat>[1]) => (covered ? null : tabOf(paneChat(snap, p)))
   const panes = panesHere(ui)
   // (focus on the open task hides them)
-  if (panes.length) return [...new Set([...(focusHere(ui, snap) ? [] : panes.map((p) => paneChat(snap, p))), ag, ...subs])].filter(Boolean) as string[]
+  if (panes.length) return [...new Set([...(focusHere(ui, snap) ? [] : panes.map(inPane)), ag, ...subs])].filter(Boolean) as string[]
   // a task in the middle covers its place's chat
   return [...new Set([taskInMiddle(ui, snap) ? null : place, ag, ...subs])].filter(Boolean) as string[]
 }
@@ -1363,7 +1412,7 @@ export function listWaiting(snap: Snapshot, list: ListView) {
   return tasksIn(snap, list).filter((t) => t.status === 'need' || t.status === 'ready').length
 }
 
-/** a chip's words: a space's "# gtm" (with its machine where there are more: "# gtm · vm-str"), a machine's name */
+/** a chip's words: a space's "# gtm" (with its machine where there are more: "# gtm · vm-web"), a machine's name */
 export function chipName(snap: Snapshot, c: string) {
   if (machineChip(c)) return machineName(snap.machines, c.slice(2))
   return ladder(snap, c)
@@ -1493,7 +1542,14 @@ export function goPlace(id: string) {
 }
 
 /** a task opens straight into its agent's chat */
+/** the Plan screen (web/plugins/plan), over the middle: an open task gives way to it, and Back brings it back */
+export function openPlan() {
+  setUI({ plan: true, planScope: null, task: null, drawer: false, settings: null, search: false, menu: false, plus: null, pick: null })
+}
+
 export function openTask(id: string) {
+  // already open under the Plan screen (its Show in Tasks): the screen closes all the same
+  if (state.ui.plan) setUI({ plan: false })
   const snap = state.snap
   const t = snap && taskOf(snap, id)
   // split, one open in a pane already gets the focus there
@@ -1523,7 +1579,8 @@ export function chatPlace(snap: Snapshot, key: string): string | null {
 export function goChat(key: string) {
   if (key.includes('/')) openTask(taskChatId(key)!)
   // a space's chat key (p:<id>) goes to its space (SHEP-51: it went to the home space)
-  else setUI({ place: state.snap?.places.find((p) => p.chat === key)?.id ?? key, task: null, tab: 'chat', drawer: false })
+  // (a tab's terminal that covers the chat goes)
+  else setUI({ place: state.snap?.places.find((p) => p.chat === key)?.id ?? key, task: null, tab: 'chat', drawer: false, ...(state.ui.term?.startsWith('t:') ? { term: null } : {}) })
 }
 
 export type Children = { children?: ReactNode }
@@ -1610,7 +1667,7 @@ export function openSplit(p: Pane) {
     const task = v.panes.some((x) => x.kind === 'task' && x.id === ui.task) || start.kind === 'task' ? { task: null } : {}
     // no room for two: a place opens as the middle always shows it
     const place = !v.panes.length && p.kind === 'place' ? { place: p.id } : {}
-    return { ...splitTo(v), ...place, ...task, viewer: p.kind === 'artifact' ? null : ui.viewer, menu: false, taskMenu: false }
+    return { ...splitTo(v), ...place, ...task, plan: false, viewer: p.kind === 'artifact' ? null : ui.viewer, menu: false, taskMenu: false }
   })
 }
 

@@ -1,8 +1,8 @@
 // Pure CLI model catalogs and parsers; no process launches or state paths.
 export interface Model {
-  /** what the CLI takes: claude-opus-5-5, gpt-6-sol, exe-dev-openai/gpt-4.1@llm */
+  /** what the CLI takes: claude-opus-5-6, gpt-6-sol, exe-dev-openai/gpt-4.1@llm */
   id: string
-  /** what the screen says: Opus 5.5 */
+  /** what the screen says: Opus 5.6 */
   label: string
   /** the effort levels it takes, lowest first; none: it has no effort to set */
   efforts: string[]
@@ -47,9 +47,10 @@ const codex = (id: string, label: string, effort: string, ultra = true): Model =
 /** what each CLI takes when it can't be asked (kept up to date by hand; the CLI's own answer wins) */
 export const TABLE: Record<string, CliModels> = {
   claude: {
-    models: [claude('claude-fable-5-2', 'Fable 5.2', 'high'), claude('claude-opus-5-5', 'Opus 5.5', 'medium'), claude('claude-sonnet-5-5', 'Sonnet 5.5', 'medium'), claude('claude-haiku-5-5', 'Haiku 5.5', 'medium')],
+    models: [claude('claude-fable-5-2', 'Fable 5.2', 'high'), claude('claude-opus-5-6', 'Opus 5.6', 'medium'), claude('claude-sonnet-5-6', 'Sonnet 5.6', 'medium'), claude('claude-haiku-5-5', 'Haiku 5.5', 'medium')],
+    others: [claude('claude-opus-5-5', 'Opus 5.5', 'medium'), claude('claude-sonnet-5-5', 'Sonnet 5.5', 'medium')],
     efforts: CLAUDE_LEVELS,
-    default: 'claude-opus-5-5',
+    default: 'claude-opus-5-6',
   },
   codex: {
     models: [codex('gpt-6.2-sol', 'GPT-6.2-Sol', 'low'), codex('gpt-6.2-astra', 'GPT-6.2-Astra', 'low'), codex('gpt-6.1-sol', 'GPT-6.1-Sol', 'low'), codex('gpt-6-astra', 'GPT-6-Astra', 'medium'), codex('gpt-6-sol', 'GPT-6-Sol', 'medium'), codex('gpt-6-luna', 'GPT-6-Luna', 'medium', false), codex('gpt-5.6-sol', 'GPT-5.6-Sol', 'low'), codex('gpt-5.6-terra', 'GPT-5.6-Terra', 'medium'), codex('gpt-5.6-luna', 'GPT-5.6-Luna', 'medium', false)],

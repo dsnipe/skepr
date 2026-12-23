@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, setSystemTime, test } from 'bun:test'
 import { flush, followOff, note, noteAct, noteView, pending, resetUsage, viewOf, type Shown } from './usage.ts'
 
 // fake ids only
@@ -66,13 +66,16 @@ test('Delete drops what the page still holds', () => {
 })
 
 test('time while off is never counted', () => {
+  setSystemTime(new Date(1_000_000))
   noteView(ui())
   followOff(['insights'])
   noteView(ui({ task: 'SHOP-2' }))
+  setSystemTime(new Date(4_600_000)) // an hour off
   followOff([])
   noteView(ui({ task: 'SHOP-2' }))
   noteView(ui())
   expect(pending()).toHaveLength(1)
   expect(pending()[0]).toMatchObject({ view: 'task', task: 'SHOP-2' })
-  expect(pending()[0].ms as number).toBeLessThan(1000)
+  expect(pending()[0].ms).toBe(0)
+  setSystemTime()
 })

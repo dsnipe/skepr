@@ -28,6 +28,7 @@ import { countJobs, jobsWords, rowsOf, stepText, took } from '@shared/activity.t
 import type { ActivityAnswer, Chat, Job, Step, StepKind, StepRow, TurnActivity } from '@shared/types.ts'
 import * as CV from '@core/chat-view.js'
 import { showTerminal, WORDS } from './rows.tsx'
+import { DiffBox, OutputBox, ThinkBox } from './toolbits.tsx'
 const { elapsed } = CV as unknown as { elapsed: (secs: number) => string }
 
 /* ---------- words ---------- */
@@ -338,18 +339,16 @@ export function TurnLine({ a, chat }: { a: TurnActivity; chat: string }) {
 function ToolSteps({ a, chat }: { a: TurnActivity; chat: string }) {
   const g = useActivity(chat, 'turn', a.id)
   const d = g.data
-  const steps: { id: string; line: string; out?: string }[] = d && 'steps' in d ? d.steps.map((s) => ({ id: s.id, line: s.title, out: s.out })) : a.rows.map((r) => ({ id: r.key, line: r.text }))
+  const steps: { id: string; line: string; think?: string; out?: string; diff?: Step['diff'] }[] = d && 'steps' in d ? d.steps.map((s) => ({ id: s.id, line: s.title, think: s.think, out: s.out, diff: s.diff })) : a.rows.map((r) => ({ id: r.key, line: r.text }))
   return (
     <div className="flex flex-col gap-[3px] pt-1 pb-0.5 pl-[24px] text-[0.75rem] text-fg2 phone:text-[0.8125rem]">
       {d && 'error' in d ? <p className="text-fg3">{d.error}</p> : null}
       {steps.map((s) => (
         <div key={s.id} className="flex min-w-0 flex-col">
           {s.line.split('\n').map((l, i) => <div key={i} className="truncate">{l}</div>)}
-          {s.out != null ? (
-            <div data-output className="mt-px mb-[3px] ml-0.5 border-l border-line pl-2 font-mono text-[0.71875rem] text-fg3">
-              {(s.out || ' ').split('\n').map((l, i) => <div key={i} className="truncate">{l || ' '}</div>)}
-            </div>
-          ) : null}
+          {s.diff ? <DiffBox diff={s.diff} /> : null}
+          {s.think ? <ThinkBox text={s.think} /> : null}
+          {s.out != null && s.out !== '' && !s.diff ? <OutputBox text={s.out} /> : null}
         </div>
       ))}
     </div>

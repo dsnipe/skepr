@@ -11,6 +11,7 @@ import type { Status, Task, Report } from '@shared/types.ts'
 import { TALKING, type Sample } from './meter.ts'
 import { useMotion } from './motion.ts'
 import { useStore } from './kernel.ts'
+import * as TK from '@core/tasks.js'
 import { createPortal } from 'react-dom'
 import { placeFloat, type Placement } from './float.ts'
 
@@ -267,6 +268,18 @@ export function PlaceIcon({ level, className }: { level: number; className?: str
 
 export const ic = 'size-4 shrink-0'
 
+const priorityBars = TK.priorityBars as (p: string) => number
+/** A row's priority (SF-42), as the window's: 1 to 3 of 3 bars, urgent a filled red square */
+export function PriorityMark({ p }: { p: NonNullable<Task['priority']> }) {
+  if (p === 'urgent') return <span aria-hidden data-priority={p} className="grid size-3 shrink-0 place-items-center rounded-[3px] bg-need text-[0.5625rem] leading-none font-bold text-white">!</span>
+  const filled = priorityBars(p)
+  return (
+    <span aria-hidden data-priority={p} className="flex h-2.5 shrink-0 items-end gap-px">
+      {[1, 2, 3].map((n) => <span key={n} className={clsx('w-[3px] rounded-[1px]', n === 1 ? 'h-1' : n === 2 ? 'h-[7px]' : 'h-2.5', n <= filled ? 'bg-fg2' : 'bg-line2')} />)}
+    </span>
+  )
+}
+
 /** an Apple keyboard says ⌘ and ⌃; any other says Ctrl for both (the shortcuts take either) */
 const apple = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
 export const SHIFT = apple ? '⇧' : 'Shift'
@@ -479,13 +492,19 @@ export function ReportLine({ w, head = false, wrap = false }: { w: Report; head?
   )
 }
 
+/** SF-52: "Quiet 3 m", as the window says it (core quietWords) */
+export const quietWords = (m: number) => `Quiet ${m} m`
+
+/** SF-52: a task's last turn, "4 m 10 s, 12 tools, 1 error" (core turnWords) */
+export const turnWords = (t?: Task['turn']): string | null => (TK as any).turnWords(t) ?? null
+
 /** the progress a task row shows: only while it works. Waiting on you, its row says what it asks instead */
 export const rowReport = (t: Task) => (t.status === 'work' ? t.report : undefined)
 
 /**
  * A task row's one line under its title: working, its agent's status line; waiting on you, Ready or Done, what it asks,
  * waits for or did, cut short; To do, nothing (its sub is empty). Where the list doesn't say where the task is, it
- * starts with that (its machine, its project: "vm-str · gtm") in place of its pull request's number, which gives way
+ * starts with that (its machine, its project: "vm-web · gtm") in place of its pull request's number, which gives way
  * before the line it leads: at most half the width, cut short.
  */
 export function taskLine(t: Task, where?: string[]): ReactNode {

@@ -15,6 +15,7 @@
 // Each leaves at the same moment everywhere: answered (its need goes), its alert over (its
 // agent ended, its task done, 15 minutes old, or its machine's memory back).
 import { notifyOf } from './alerts.ts'
+import { kindOfNeeds } from '../../core/waits.js'
 import type { Need, Place, Snapshot, Task } from './types.ts'
 
 type Alert = NonNullable<Snapshot['alerts']>[number]
@@ -31,7 +32,19 @@ export type Waiting = {
   task: string
   need?: Need
   alert?: Alert
+  /** what it waits for, in a word (core/waits.js: question, permission, plan, trust, reply, terminal, stopped, provider, attention,
+   *  rounds, alert) and since when it waits (ms; 0: not known): the Tasks list's sections and ages (SF-36). `at` stays what orders
+   *  the phone's feed. */
+  kind: string
+  since: number
 }
+
+/** a card's kind in a word: a plan, a permission (Allow / Deny), else a question */
+const cardKind = (n: Need) => (n.question?.kind === 'Plan' ? 'plan' : n.question?.choices?.[0]?.label === 'Allow' && n.question.choices.some((c) => c.label === 'Deny') ? 'permission' : 'question')
+
+/** a task with no card of its own, as the word for what it waits for: its agent's kind (herdr-task's needs), asks being a question
+ *  that waits only in the terminal */
+export const taskKind = (t: Pick<Task, 'needsKind' | 'sub'>) => kindOfNeeds(t.needsKind ?? 'reply', t.sub, false)
 
 export type NeedsSnap = Pick<Snapshot, 'places' | 'tasks' | 'needs'> & Partial<Pick<Snapshot, 'alerts' | 'last' | 'read' | 'settings' | 'machines'>>
 
@@ -84,13 +97,15 @@ export function needsYou(snap: NeedsSnap, now = Date.now()): Waiting[] {
   const needs = [...snap.needs].sort((a, b) => a.at - b.at)
   for (const n of needs) {
     if (!n.task || !open(n.task)) continue
-    add({ key: `need:${n.chat}:${n.id}`, type: 'need', at: n.at, place: n.place, task: n.task, need: n })
+    // a reply or a question with no card of its own (id 'attention') waits as its task says
+    const t = tasks.get(n.task)!
+    add({ key: `need:${n.chat}:${n.id}`, type: 'need', at: n.at, place: n.place, task: n.task, need: n, kind: n.id === 'attention' ? taskKind(t) : cardKind(n), since: n.id === 'attention' ? t.needsSince ?? n.at : n.at })
   }
-  for (const t of snap.tasks) if (t.status === 'need' && !t.archived) add({ key: `task:${t.id}`, type: 'task', at: t.at ?? 0, place: t.place, task: t.id })
+  for (const t of snap.tasks) if (t.status === 'need' && !t.archived) add({ key: `task:${t.id}`, type: 'task', at: t.at ?? 0, place: t.place, task: t.id, kind: taskKind(t), since: t.needsSince ?? t.at ?? 0 })
   for (const a of snap.alerts ?? []) {
     const t = taskOfAlert(snap, a)
     if (!t || !alertStands(a, snap, now)) continue
-    add({ key: `alert:${a.id}`, type: 'alert', at: Number(a.at) || 0, place: t.place, task: t.id, alert: a })
+    add({ key: `alert:${a.id}`, type: 'alert', at: Number(a.at) || 0, place: t.place, task: t.id, alert: a, kind: 'alert', since: Number(a.at) || 0 })
   }
   return out.sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }

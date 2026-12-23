@@ -1,9 +1,9 @@
-// The glance feed (SHEP-246, for ELIA-54's Shepherdr Wake): what a phone's widgets, lock screen and watch show, small
+// The glance feed (SHEP-246, for the Shepherdr Wake app): what a phone's widgets, lock screen and watch show, small
 // enough to keep a live link to all day. The page socket sends the whole snapshot (~720 KB) on every change; this doc is
 // ~15 KB and changes only when what the person sees changes. Built from the same snapshot with the same alert words
 // (push.ts alertsOf), so a native notification says exactly what a web push says. The format: docs/glance.md.
 //
-// glanceOf started as ELIA-54's reference (glance-feed/glance.ts in shepherdr-wake), kept as it is but for a stable `at`
+// glanceOf started as the app's reference (glance-feed/glance.ts in shepherdr-wake), kept as it is but for a stable `at`
 // (an item with no time of its own never takes "now": that changed `v` on every snapshot), and to list what the app
 // lists: every need (one its space's Notify keeps quiet too, without alerting), an agent's alert only while it stands.
 import { needAlert } from "./push.ts";
@@ -105,7 +105,8 @@ export function glanceOf(snap: any, alerts: Map<string, any>, now = Date.now()):
   // Needs you: what the web app's Tasks panel lists there, in its order (web/shared/needs-you.ts, SHEP-250): tasks only
   // (SHEP-255). Each says what its push alert says; one that isn't pushed (its space's Notify keeps it quiet) lists
   // without alerting
-  const waits = needsYou(snap, now);
+  // without helpers' asks: the phone's feed is as before SF-37
+  const waits = needsYou({ ...snap, needs: (snap.needs ?? []).filter((n: any) => !n.helper) }, now);
   for (const w of waits) {
     const t = tasks.get(w.task);
     if (w.type === "task") { items.push(taskItem(t, "needs", w.at || undefined)); continue; }
@@ -117,7 +118,7 @@ export function glanceOf(snap: any, alerts: Map<string, any>, now = Date.now()):
     if (a.accept) it.accept = a.accept;
     if (a.reply) it.reply = a.reply;
     // an agent's own alert from a chat: Reply writes to that agent
-    else if (w.alert?.chat) it.reply = { chat: w.alert.chat };
+    else if (w.alert?.chat && (t as any).needsKind !== "review") it.reply = { chat: w.alert.chat }; // a round's wait: the card (SF-75)
     const n = w.need;
     if (n?.question) {
       const choices = buttonChoices(n.question);
@@ -220,9 +221,12 @@ export class GlanceFeed {
   get size() { return this.streams.size; }
 
   /** a stream (text/event-stream) for one connection: retry, the doc now, then each change and a ping */
-  stream(device: string | null, native: boolean, signal?: AbortSignal): Response {
+  stream(device: string | null, native: boolean, signal?: AbortSignal, every = 0): Response {
     let s: Stream | null = null;
+    // a stream through a proxy that cuts quiet connections (Cloudflare) pings more often than the others
+    let beat: ReturnType<typeof setInterval> | null = null;
     const end = () => {
+      if (beat) clearInterval(beat);
       if (!s || !this.streams.delete(s)) return;
       if (s.native && s.device) { const n = this.native.get(s.device); if (n) { n.open = Math.max(0, n.open - 1); n.closed = this.clock(); } }
     };
@@ -230,6 +234,7 @@ export class GlanceFeed {
       start: (c) => {
         s = { device, native: native && !!device, send: (text) => { try { c.enqueue(enc.encode(text)); } catch { end(); } } };
         this.streams.add(s);
+        if (every) beat = setInterval(() => s?.send(": ping\n\n"), every);
         if (s.native) { const n = this.native.get(device!) ?? { open: 0, closed: 0 }; n.open++; this.native.set(device!, n); }
         c.enqueue(enc.encode(`retry: 5000\n\n${this.doc ? frame(this.doc) : ""}`));
         signal?.addEventListener("abort", () => { end(); try { c.close(); } catch {} });

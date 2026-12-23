@@ -161,7 +161,7 @@ export function findTask(snap: Snapshot, id: unknown, where: Where): Task | null
   return live.find(match) ?? snap.tasks.find(match) ?? null;
 }
 
-/** every name a machine goes by: its name, its own name, its key ("eliass-mac-mini"), and "this computer" for the one
+/** every name a machine goes by: its name, its own name, its key ("sams-mac-mini"), and "this computer" for the one
  *  Shepherdr serves from (the Mac mini that serves calls itself "This computer", but the person says "the Mac mini") */
 export function machineAliases(m: Snapshot["machines"][number]) {
   const out = [m.name, m.ownName ?? "", m.machine, ...(m.here ? ["this computer", "this machine"] : [])].filter(Boolean);
@@ -178,7 +178,7 @@ function machinesSaid(snap: Snapshot, id: unknown) {
     const mine = new Set<string>();
     for (const a of machineAliases(m)) {
       const aw = said(a).filter((w) => w.length > 1);
-      // the whole name said ("mac mini", "macmini"), else the most of its words ("mini" for "eliass-mac-mini")
+      // the whole name said ("mac mini", "macmini"), else the most of its words ("mini" for "sams-mac-mini")
       const whole = norm(a).length > 2 && all.includes(norm(a)) ? aw.length + 1 : 0;
       const some = aw.filter((w) => ws.includes(w));
       const sc = Math.max(whole, some.length);

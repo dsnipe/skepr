@@ -244,16 +244,16 @@ test("results stay short, and evidence words read plainly", async () => {
 // VM linked, each with a Home space.
 const fleet: any = {
   ...snap,
-  host: "eliass-mac-mini",
+  host: "sams-mac-mini",
   machines: [
-    { id: "m:eliass-mac-mini", machine: "eliass-mac-mini", name: "This computer", ownName: "This computer", status: "idle", here: true },
-    { id: "m:mbp", machine: "eliass-macbook-pro", name: "MacBook Pro", ownName: "eliass-macbook-pro", emoji: "💻", status: "idle" },
+    { id: "m:sams-mac-mini", machine: "sams-mac-mini", name: "This computer", ownName: "This computer", status: "idle", here: true },
+    { id: "m:mbp", machine: "sams-macbook-pro", name: "MacBook Pro", ownName: "sams-macbook-pro", emoji: "💻", status: "idle" },
     { id: "m:vm", machine: "vm-dev", name: "Dev VM", ownName: "vm-dev", status: "idle" },
   ],
   places: [
-    { id: "h1", name: "Home", home: true, machine: "eliass-mac-mini", chat: "p:h1", mode: "regular", level: 0, status: "idle" },
-    { id: "s1", name: "shepherdr", machine: "eliass-mac-mini", chat: "p:s1", mode: "regular", level: 2, status: "idle" },
-    { id: "eliass-macbook-pro/h2", name: "Home", home: true, machine: "eliass-macbook-pro", chat: "p:eliass-macbook-pro:h2", mode: "regular", level: 0, status: "idle" },
+    { id: "h1", name: "Home", home: true, machine: "sams-mac-mini", chat: "p:h1", mode: "regular", level: 0, status: "idle" },
+    { id: "s1", name: "shepherdr", machine: "sams-mac-mini", chat: "p:s1", mode: "regular", level: 2, status: "idle" },
+    { id: "sams-macbook-pro/h2", name: "Home", home: true, machine: "sams-macbook-pro", chat: "p:sams-macbook-pro:h2", mode: "regular", level: 0, status: "idle" },
     { id: "vm-dev/h3", name: "Home", home: true, machine: "vm-dev", chat: "p:vm-dev:h3", mode: "regular", level: 0, status: "idle" },
     { id: "vm-dev/s4", name: "mini app", machine: "vm-dev", chat: "p:vm-dev:s4", mode: "regular", level: 2, status: "idle" },
   ],
@@ -263,7 +263,7 @@ const fleet: any = {
     { id: "hulk", title: "Hulk mini game · Proof", place: "s1", v: 1, at: now - 7200_000, when: "2h", by: "SHEP-39 agent" },
   ],
 };
-const fromMbp: Where = { client: "web", device: "desktop", machine: "eliass-mac-mini", call: "p:s1", place: "s1" };
+const fromMbp: Where = { client: "web", device: "desktop", machine: "sams-mac-mini", call: "p:s1", place: "s1" };
 
 test("a space by its machine: the Mac mini that serves (\"This computer\") by its own name, others by theirs", () => {
   const id = (q: string) => spacesSaid(fleet, q, fromMbp).map((p) => p.id);
@@ -271,8 +271,8 @@ test("a space by its machine: the Mac mini that serves (\"This computer\") by it
   expect(id("Home on the Mac mini")).toEqual(["h1"]);
   expect(id("the mac mini's home space")).toEqual(["h1"]);
   expect(id("home on this computer")).toEqual(["h1"]);
-  expect(id("MacBook Pro home")).toEqual(["eliass-macbook-pro/h2"]);
-  expect(id("home on the macbook")).toEqual(["eliass-macbook-pro/h2"]);
+  expect(id("MacBook Pro home")).toEqual(["sams-macbook-pro/h2"]);
+  expect(id("home on the macbook")).toEqual(["sams-macbook-pro/h2"]);
   expect(id("dev vm home")).toEqual(["vm-dev/h3"]);
   // a space whose name has a machine's word in it
   expect(id("mini app")).toEqual(["vm-dev/s4"]);
@@ -285,11 +285,11 @@ test("open space: the one meant, or which one when several fit", async () => {
   const x = { ...io(), snap: () => fleet };
   const a = await voiceTool("open", { what: "space", id: "Mac Mini Home" }, fromMbp, x);
   expect(a.nav).toEqual({ kind: "space", place: "h1" });
-  expect(a.shows).toBe("the Home on This computer (eliass-mac-mini) space");
+  expect(a.shows).toBe("the Home on This computer (sams-mac-mini) space");
   const which = await voiceTool("open", { what: "space", id: "Home" }, fromMbp, x);
   expect(which.error).toBe(true);
   expect(which.nav).toBeUndefined();
-  expect(which.result).toContain("Which one: Home on This computer (eliass-mac-mini); Home on MacBook Pro; Home on Dev VM?");
+  expect(which.result).toContain("Which one: Home on This computer (sams-mac-mini); Home on MacBook Pro; Home on Dev VM?");
 });
 
 test("an artifact by words of its title, newest first", () => {

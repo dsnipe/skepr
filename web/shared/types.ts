@@ -64,6 +64,8 @@ export interface PlaceTab {
   term: string
   cli?: string
   state?: TabState
+  /** its agent's turn while it is done: reading its chat marks it read up to here (web/src/unread.ts) */
+  turn?: number
   where?: string
   /** what its pane header calls it: "Claude Code", the program in front ("zsh"), else "Shell" */
   prog?: string
@@ -86,7 +88,7 @@ export interface Place {
    *  as 3.0's tab bar: Herdr's tab id, whether a name was given, the agent CLI in it, its status and its folder */
   tabs?: PlaceTab[]
   /** Shepherdr 3: its Assistant's own tab, first in the tab bar (live: its agent runs) */
-  assistantTab?: { id?: string; name: string; named: boolean; state: TabState; live: boolean; cli?: string; agent?: string }
+  assistantTab?: { id?: string; name: string; named: boolean; state: TabState; turn?: number; live: boolean; cli?: string; agent?: string }
   /** Shepherdr 3: its Autopilot as the Assistant's header shows it (this computer's spaces): on, its next wake, queued
    *  (pending) or waking (inflight), its events, and blank: its heartbeat still unwritten */
   pilot?: { on: boolean; next_run: number | null; pending: boolean; inflight: boolean; events: string[]; blank: boolean }
@@ -94,6 +96,8 @@ export interface Place {
   name: string
   /** the machine it is on (its key: herdr's label for it) */
   machine: string
+  /** its folder there, as herdr keeps it: the Plan's current project (SF-64) */
+  folder?: string
   /** the machine's home space */
   home?: boolean
   /** what its Tasks and Artifacts list: 2 its own; 1 its machine's (a home space); 0 every machine's (the main
@@ -190,7 +194,7 @@ export interface LimitWindow {
   name: string
   used: number
   /** when it refills (ms) */
-  resetsAt?: number
+  resets_at?: number
   /** the CLI's own words, where they name no moment Shepherdr can read */
   resets?: string
 }
@@ -313,6 +317,25 @@ export interface Task {
   place: string
   /** second line in lists */
   sub?: string
+  /** herdr-task --priority (SF-42); none: not set */
+  priority?: 'urgent' | 'high' | 'medium' | 'low'
+  /** herdr-task --goal (SF-62): the theme of work it serves */
+  goal?: string
+  /** its issue in the planner (herdr-task's planner link), once linked */
+  planIssue?: { key: string; url: string; colleague?: boolean }
+  /** the planner link left a note (changed there, or a start it couldn't make): its line shows even on a Ready row */
+  planNote?: boolean
+  /** what the planner board asks of it, waiting for the person (core/waits.js boardSays) */
+  planAsk?: { kind: string; text: string; at?: number }
+  /** SF-71: its pull request's checks sit queued on GitHub: what's queued, and the checks page */
+  stuck?: { detail: string; url: string | null; ready: boolean } | null
+  /** the Plan screen's (core/plan-view.js): the list's own state where the row's differs (not started, yet Needs you),
+   *  an add to the plan on its way, and the last words its opened row says */
+  taskState?: string
+  /** said ready: where it really is (core/tasks.js readyIn) */
+  readyIn?: 'ready' | 'merging' | 'checks' | 'working' | 'waits'
+  planPending?: boolean
+  lastWords?: string
   /** Working: the minutes left under its row's dot, in the window's words ("6m", "<1m", "2h"), once its agent gave them;
    *  Scheduled: the time until it starts ("6h", "2d") */
   left?: string
@@ -330,6 +353,13 @@ export interface Task {
   details?: string
   /** when a Done task finished (ms): the Done group shows newest first */
   doneAt?: number
+  /** Needs you: when it entered Needs you (ms, herdr-task's needs_since) and what for (herdr-task's needs: asks, reply, attention,
+   *  provider, stopped); Ready: when it said ready (ms). The Waits on you list's ages and kinds (core/waits.js) */
+  needsSince?: number
+  needsKind?: string
+  /** when its worker asked the question it still has open (herdr-task ask) */
+  askAt?: number
+  readyAt?: number
   /** its latest news (ms): started, ready or done, as Jump orders tasks */
   at?: number
   branch?: string
@@ -354,10 +384,29 @@ export interface Task {
   created: string
   /** its agent's job, while it works or pauses; none once it is done */
   report?: Report
+  /** SF-52: whole minutes (3 or more) its working agent made no tool call, awake time only */
+  quiet?: number
+  /** SF-52: its agent's last turn, read from its log: time (ms), tool calls, failed results */
+  turn?: { at: number; ms: number; tools: number; errors: number }
   /** its pull request on GitHub, once one is open */
   pr?: { number: number; url: string }
-  /** queued: the tasks it still waits for ("SHE-12", "vm-str:SHE-12" on another machine) */
+  /** not started yet: the tasks it still waits for ("SHE-12", "vm-web:SHE-12" on another machine) */
   after?: string[]
+  /** Tasks' summary and scope (SF-39, core: panel-summary.js): the space that started it; it runs with a live agent (it takes a
+   *  slot); why its machine holds it; its list's "Tasks at once"; when the person last answered its question (ms) */
+  space?: string
+  /** its list's space's own sidebar colour (SF-41), hex; shown for a space in no project */
+  colour?: string
+  holds?: boolean
+  held?: string
+  slots?: number
+  answeredAt?: number
+  /** the project view (SF-40): a queued task's place in its list's queue (herdr-task's "position") and since when; when it
+   *  was reopened; when it first said ready (else last) */
+  position?: number
+  queuedAt?: number
+  reopenedAt?: number
+  firstReadyAt?: number
   /** how it ended, for a task queued after it: done (merged, or closed with nothing to merge), stopped, failed */
   outcome?: 'done' | 'stopped' | 'failed'
   /** when it was archived (ms): out of every list and count, only search and its place's Archived view show it */
@@ -423,6 +472,8 @@ export interface Question {
   parts?: { title: string; header?: string; multi?: boolean; choices: Choice[] }[]
   /** a plan in the CLI's own words, in Markdown */
   plan?: string
+  /** a permission the Tasks list's row can show whole, so it has Allow there (core/asks.js rowLine; SF-37) */
+  line?: string
   /** CLI prompt context, read from its visible screen. */
   screen?: string
   terminal?: boolean
@@ -598,7 +649,7 @@ export interface Message {
   brief?: { label: string; bare?: boolean; from?: string; to?: string }
   /** 3.0's task news line in an Assistant's chat (core/chat-view.js newsWords): its mark, what happened, the rest;
    *  live: still needs you (red); accept: the newest ready line of a task still Ready */
-  news?: { task: string; ref: string; mark: 'started' | 'needs' | 'ready' | 'done' | 'other'; what: string; text: string; live?: boolean; accept?: boolean }
+  news?: { task: string; ref: string; mark: 'started' | 'needs' | 'ready' | 'done' | 'other'; what: string; text: string; live?: boolean; accept?: boolean; /** a worker's ask (SF-72): the whole question in text, its suggested answer, and the button it offers while the task waits */ ask?: boolean; suggest?: string; act?: 'round' | 'suggest' }
   /** the agent's own question as the log has it (3.0's "Asked you" box): open, answered, or closed without one */
   asked?: 'open' | 'answered' | 'dismissed'
   /** an error the CLI wrote: red words, no bubble */
@@ -660,6 +711,8 @@ export interface Step extends StepWords {
   kind: StepKind
   /** the tool's own name: Bash, Read, exec_command */
   tool: string
+  /** a "thought" step: what the agent thought, as its log says it */
+  think?: string
   at: number
   /** when it ended; none while it runs */
   end?: number
@@ -674,6 +727,8 @@ export interface Step extends StepWords {
   output?: boolean
   /** 3.0's open tools row: the first lines it printed (core/chat-reader.js results) */
   out?: string
+  /** an edit's diff for the open tools row (core/tool-view.js): rows led by + - space or @, and how many were left out */
+  diff?: { rows: string[]; more: number; file?: string }
 }
 
 /** A turn's steps grouped into rows that read at a glance: "Edited 2 files: app.ts, panel.tsx", "Ran tests: 41 passed" */
@@ -803,6 +858,8 @@ export interface Need {
   place: string
   /** the task it belongs to; none for a coordinator */
   task?: string
+  /** asked by a task's helper (a reviewer): the Tasks list shows it on that task; notifications and the phone's feed don't */
+  helper?: boolean
   /** when it began to wait (ms) */
   at: number
   question?: Question
@@ -870,11 +927,14 @@ export interface Chat {
   blocked?: string
   /** a note at the conversation's end (a lost session being started again) */
   note?: string
+  /** another live tab, by its name, writes this conversation too and was first (core/chat-twin.js); act: a new session
+   *  can be started here */
+  twin?: { where: string; act: boolean }
   /** a space's Assistant that hasn't started (SHEP-263): nothing said yet, and `agent` is what its first message
    *  starts it on (its model menu changes that choice, nothing runs yet) */
   fresh?: boolean
   /** 3.0's notice instead of the conversation: opening it, not a chat agent, its log not found, its agent ended */
-  notice?: 'opening' | 'unsupported' | 'none' | 'ended' | 'gone'
+  notice?: 'opening' | 'unsupported' | 'none' | 'daemon' | 'ended' | 'gone'
   /** the turn that runs now: how far it got and its step on now, drawn as one quiet line at the end of the chat */
   live?: TurnActivity
   /** what it started in the background that still runs: subagents, shells, headless agents */
@@ -884,12 +944,13 @@ export interface Chat {
   controls?: ChatControls
   /** Recorded launch values, never inferred from Settings. Missing values are CLI defaults, not observed telemetry. */
   agent?: { kind: string; model?: string; modelLabel?: string; effort?: string; speed?: string; runtime?: AgentRuntime; planned?: PlannedAgent; /** the window's model button: "Opus 5.5 · High" */ words?: string
-    /** #1222: the extra flags it was started with, one word each ("--advisor=opus") */ flags?: string[] }
+    /** #1222: the extra flags it was started with, one word each ("--advisor=opus") */ flags?: string[]
+    /** how full its context window is (core/agents.js contextFill), once its log says */ context?: { pct: number; level: 'ok' | 'busy' | 'over'; said: string; words: string } }
   /** Settings for its role now say something else than what its agent runs on: a calm hint offers a restart */
   restart?: RestartHint
 }
 
-/** no agent yet: what Settings will start it on, said as that and never as what runs (docs/runtime-state.md) */
+/** no agent yet: what Settings will start it on, said as that and never as what runs */
 export interface PlannedAgent {
   model?: string
   modelLabel?: string
@@ -981,6 +1042,8 @@ export interface SettingRow {
   warn?: string
   /** pick list values */
   options?: string[]
+  /** Settings › Web's Remote access: what is kept now, for the dialog that asks before it changes */
+  remote?: { mode: 'tailscale' | 'cloudflare' | 'off'; host: string; team: string; aud: string; email: string }
   /** a role's agent (Settings › Agents): its button opens the agent picker; pick: what is set, null for the default */
   agent?: RoleAgent
   /** on Everywhere: the spaces that set their own (3.0's "2 spaces use their own", each opening its settings) */
@@ -1220,6 +1283,10 @@ export interface Snapshot {
   /** the machines, as headings over their spaces, in the sidebar's order */
   machines: Machine[]
   tasks: Task[]
+  /** SF-136: the task lists that are damaged, unreadable or lost, in words (their tasks are missing above) */
+  listWarnings?: string[]
+  /** the Projects add-on's projects.json as it is on the main machine (absent: none, or the add-on is off) */
+  projects?: string
   automations: Record<string, Automation[]>
   /** every artifact, of every machine */
   artifacts: Artifact[]
@@ -1231,6 +1298,11 @@ export interface Snapshot {
   /** Settings › Window's look switches, as the window follows them: the space's tabs, worktree spaces in the sidebar,
    *  bold unread spaces, red and green counts, the Tasks status filters, the space on task rows, subagents above the box */
   look?: { tabs: boolean; worktrees: boolean; unread: boolean; red: boolean; green: boolean; filters: boolean; place: boolean; helpers: boolean }
+  /** Settings › Tasks › Goals: auto, on or off (core/tasks.js goalsShow) */
+  goals?: 'auto' | 'on' | 'off'
+  /** while goals show: the planner's (`planner view`'s goals, projects and here; via: the machine asked; view null: not
+   *  read yet) and each goal's finished tasks, more of them than `tasks` keeps */
+  planGoals?: { view: any; via: string | null; done?: PlanData['done'] }
   /** Shepherdr 3: Herdr's side panels the tab bar offers beside Tasks (shared "workspace.panels": "files", "changes") */
   panels?: string[]
   /** the web app's plugins left out (their add-on is off in Settings › Window): a page started with others reloads */
@@ -1268,7 +1340,7 @@ export type Action =
   | { type: 'secret-saved'; chat: string; card: string; name: string; level: string }
   /** fromAlert: a notification's button, which answers only the card the chat still waits on (an old alert's can't
       answer what came after, or a card already settled in words) */
-  | { type: 'answer'; chat: string; question: string; choice: number; choices?: number[]; note?: string; other?: string; fromAlert?: boolean }
+  | { type: 'answer'; chat: string; question: string; choice: number; choices?: number[]; note?: string; other?: string; fromAlert?: boolean; from?: 'tasks' }
   | { type: 'page-send'; chat: string; page: string; text: string }
   | { type: 'page-note'; chat: string; page: string; note: string; target?: string }
   /** an artifact's page sent something, you noted on it, or wrote about it in its viewer: to its keeper. By its place,
@@ -1303,8 +1375,13 @@ export type Action =
   | { type: 'steer'; chat: string }
   /** Stop on a background shell or watcher over the box (Job.id) */
   | { type: 'stop-job'; chat: string; job: string }
+  /** a Tasks row's reply, question or review card: read its words, or give one more review round (SF-61) */
+  | { type: 'waits' | 'review-more'; task: string }
+  /** a board row's card: the person's yes (with what to change, for a send-back) or no (the card goes back) */
+  | { type: 'plan-answer'; task: string; keep?: boolean; note?: string; asked?: number }
   /** what the restart sheet shows for a coordinator (chat: its place id) or a task's agent (ID/Agent): RestartInfo */
   | { type: 'restart-info'; chat: string }
+  | { type: 'new-session'; chat: string }
   /** start a coordinator or a task's agent again on this CLI, model and effort (none: the CLI's own; no kind: all as
       Settings say for its role); save: as its space's Settings for its role too */
   /** speed: normal, fast or ultrafast, '' for the CLI's own; left out keeps what it was started on. It lasts as long as this chat, and save leaves it out of Settings. */
@@ -1316,6 +1393,12 @@ export type Action =
   /** SHEP-38: start a task that hasn't started by itself later (herdr-task edit --at / --in, the words as typed), take that
    *  back (off: back to To do) or start a scheduled one now */
   | { type: 'schedule'; chat: string; at?: string; in?: string; off?: boolean; now?: boolean }
+  /** the Plan screen's Start and Add to plan, on the task's folder and machine (null: the service's own) */
+  | { type: 'plan-start' | 'plan-add'; ref: string; folder: string; machine: string | null }
+  /** the new-task form (SF-67): the folders herdr-task keeps with their open tasks, on every machine */
+  | { type: 'task-lists' }
+  /** the new-task form's Add: herdr-task add on that folder and machine (null: the service's own); later: no --queue */
+  | { type: 'task-add'; folder: string; machine: string | null; space: string | null; title: string; brief: string; priority: string; after: string[]; goal: string; later: boolean }
   /** delete a task: its agent, herdr space, worktree, branch, chat and record; refused while it holds work, unless force */
   | { type: 'delete'; chat: string; force?: boolean }
   /** forget a space (shepherdr space remove): its folder and code stay on disk, its coordinator closes, and its open
@@ -1349,6 +1432,18 @@ export interface TermScreen {
   rows?: number
 }
 
+/** `herdr-task planner view`'s answer as the service read it: view (null: not read), the machine it came from (null: the
+ *  service's own), why the last read failed, and the finished tasks linked to the plan */
+export interface PlanData {
+  view: any
+  via: string | null
+  error: string | null
+  /** finished tasks the snapshot may no longer keep: issue their key in the planner, goal theirs (SF-62) */
+  done: { machine: string | null; folder: string; ref: string; issue?: string; goal?: string; space?: string; linked?: boolean; title?: string; archived?: boolean }[]
+  /** "<machine>:<folder>#<id>" of a To do → what a Start would wait for now (herdr-task's start_waits; null: nothing) */
+  waits?: Record<string, string | null>
+}
+
 export type ServerEvent =
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'chat'; chat: Chat }
@@ -1359,6 +1454,8 @@ export type ServerEvent =
   | { type: 'update'; update: UpdateStatus | null }
   /** the answer to a screen's ping: its link still works */
   | { type: 'pong' }
+  /** the Plan screen's data (service/plan.ts), sent while this page has it open */
+  | ({ type: 'plan' } & PlanData)
   /** an agent shows the person an artifact (herdr-artifact open): this screen, the one they used last, opens it */
   | { type: 'show'; artifact: string }
   /** a wake word was heard on this screen's device (SHEP-240): it starts a voice call, or shows the one on */

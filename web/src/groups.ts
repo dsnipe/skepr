@@ -4,6 +4,7 @@
 // one machine has tasks, every status mixed in each (the row's icon says which); Done last too. Pinned tasks get a
 // Pinned group on top in both.
 import { doneNewestFirst, GROUPS, type Machine, type Place, type Task } from '@shared/types.ts'
+import { inSections } from '../../core/waits.js'
 
 export type GroupBy = 'status' | 'place'
 
@@ -68,6 +69,27 @@ export function saveShut(keys: string[]) {
   }
 }
 
+const PANEL = 'shepherdr.tasksPanel'
+
+/** what the person opened in Tasks and left open (SF-39), on this device: the scope menu's pick (core: panel-summary.js;
+ *  its project's view, SF-40) and the row answered in place */
+export type TasksPanel = { taskScope: string; taskRow: string | null }
+
+export function loadTasksPanel(): TasksPanel {
+  let v: Partial<TasksPanel> = {}
+  try { v = (JSON.parse(localStorage.getItem(PANEL) ?? 'null') as Partial<TasksPanel> | null) ?? {} } catch { /* private window */ }
+  const word = (x: unknown) => (typeof x === 'string' && x ? x : null)
+  return { taskScope: word(v.taskScope) ?? '', taskRow: word(v.taskRow) }
+}
+
+export function saveTasksPanel({ taskScope, taskRow }: TasksPanel) {
+  try {
+    localStorage.setItem(PANEL, JSON.stringify({ taskScope, taskRow }))
+  } catch {
+    /* private window: all shut again next time */
+  }
+}
+
 export interface TaskGroup {
   key: string
   label: string
@@ -83,7 +105,13 @@ export interface TaskGroup {
   emoji?: string
   /** the machine said quietly after the heading's name (the attention list's) */
   note?: string
+  /** Waits on you (SF-36): a section of it ('you:answer', 'you:accept', 'you:stuck'): what each of its tasks waits for and since
+   *  when, in the order of its tasks */
+  waits?: YouWait[]
 }
+
+/** one task that waits on you: its kind in a word (core/waits.js) and since when (ms; 0: not known) */
+export type YouWait = { task: string; kind: string; since: number }
 
 /**
  * Tasks in their groups, in the order they show (archived ones left out). Done tasks are newest finished first. Pinned
@@ -93,7 +121,7 @@ export interface TaskGroup {
  * - Place: one group per space, machine by machine in the sidebar's order, its tasks in status order, then Done.
  * level: the view's (0 more machines, 1 a machine, 2 a space), which says what its rows needn't.
  */
-export function groupTasks(places: Place[], machines: Machine[], ts: Task[], by: GroupBy, level = 1, waits?: string[]): TaskGroup[] {
+export function groupTasks(places: Place[], machines: Machine[], ts: Task[], by: GroupBy, level = 1, waits?: string[], you?: YouWait[]): TaskGroup[] {
   // archived tasks are in no group: only their place's Archived view shows them
   const all = doneNewestFirst(GROUPS.flatMap(([s]) => ts.filter((t) => t.status === s && !t.archived)))
   const names = namesFor(level)
@@ -105,6 +133,25 @@ export function groupTasks(places: Place[], machines: Machine[], ts: Task[], by:
   const rest = all.filter((t) => !t.pinned && !waiting?.has(t.id))
   const done = rest.filter((t) => t.status === 'done')
   const open = rest.filter((t) => t.status !== 'done')
+  // Waits on you (SF-36), Status: what waits on you in three sections, each oldest first: Answer, Accept (the Ready tasks: a pinned one
+  // too), Stuck. Everything else keeps its groups, which the list folds into one line (plugins/tasks).
+  if (by === 'status' && you) {
+    const kinds = new Map(you.map((w) => [w.task, w]))
+    const items = [
+      ...needs.map((t) => ({ t, kind: kinds.get(t.id)?.kind ?? 'stalled', since: kinds.get(t.id)?.since ?? 0 })),
+      ...all.filter((t) => t.status === 'ready' && !waiting?.has(t.id)).map((t) => ({ t, kind: 'ready', since: t.readyAt ?? t.at ?? 0 })),
+    ]
+    const sections: TaskGroup[] = inSections(items.map((x) => ({ ...x, key: x.t.id }))).map((s: { id: string; label: string; items: typeof items }) => ({
+      key: `you:${s.id}`, label: s.label, tasks: s.items.map((x) => x.t), names, waits: s.items.map((x) => ({ task: x.t.id, kind: x.kind, since: x.since })),
+    }))
+    const kept = pinned.filter((t) => t.status !== 'ready')
+    return [
+      ...sections,
+      ...(kept.length ? [{ key: 'pinned', label: 'Pinned', tasks: kept, names }] : []),
+      ...GROUPS.filter(([s]) => s !== 'done' && s !== 'need' && s !== 'ready').map(([s, label]) => ({ key: s, label, tasks: open.filter((t) => t.status === s), names })).filter((g) => g.tasks.length),
+      ...(done.length ? [{ key: 'done', label: 'Done', tasks: done, names }] : []),
+    ]
+  }
   const inGroup = (s: string) => (waiting ? (s === 'need' ? needs : open.filter((t) => t.status === s && s !== 'need')) : open.filter((t) => t.status === s))
   return [
     ...(pinned.length ? [{ key: 'pinned', label: 'Pinned', tasks: pinned, names }] : []),
@@ -116,6 +163,17 @@ export function groupTasks(places: Place[], machines: Machine[], ts: Task[], by:
 /** what rows must say of where each task is, in a view of this level grouped by nothing that says it: the machine
  *  (only when more than one show) and the space */
 export const namesFor = (level: number) => ({ machine: level === 0, project: level < 2 })
+
+/** To do is committed to nothing: Plan's (SF-59). Out of every group but Pinned (the person pinned it on purpose);
+ *  what's left of it is one last group, shown only by a search */
+export function laterApart(groups: TaskGroup[], names: TaskGroup['names']): TaskGroup[] {
+  const isLater = (g: TaskGroup, t: Task) => g.key !== 'pinned' && t.status === 'todo'
+  const later = groups.flatMap((g) => g.tasks.filter((t) => isLater(g, t)))
+  const rest = groups.map((g) => keepTasks(g, (t) => !isLater(g, t))).filter((g) => g.tasks.length)
+  return later.length ? [...rest, { key: LATER, label: 'Later · in Plan', tasks: later, names }] : rest
+}
+
+export const LATER = 'later'
 
 /** a group with only the tasks kept */
 export function keepTasks<G extends TaskGroup>(g: G, keep: (t: Task) => boolean): G {

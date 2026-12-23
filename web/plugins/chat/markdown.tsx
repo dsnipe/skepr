@@ -2,7 +2,8 @@
 // button in its corner (like ChatGPT and Claude), and a tap on a bit of `code` (a command, a path, a branch) copies it.
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
-import { useMemo, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, type MouseEvent, type RefObject } from 'react'
+import { HIGHLIGHT_MAX, languageNamed, loadHighlighter } from '@client/highlight.ts'
 import { copyText } from '@client/copy.ts'
 import { goPlace, openTask, useSnap } from '@client/kernel.ts'
 import * as MNs from '@core/mentions.js'
@@ -126,7 +127,77 @@ export function Markdown({ text, chat }: { text: string; chat?: string }) {
 
 function Plain({ text }: { text: string }) {
   const html = useMemo(() => toHtml(text), [text])
-  return <div className="prose-reply" onClick={onCopy} dangerouslySetInnerHTML={{ __html: html }} />
+  const ref = useRef<HTMLDivElement>(null)
+  useRich(ref, html)
+  return <div ref={ref} className="prose-reply" onClick={onCopy} dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+/** the language a fenced block names, lower case ('' when none) */
+const langOf = (code: Element) => /\blanguage-([\w+#.-]+)/.exec(code.className)?.[1]?.toLowerCase() ?? ''
+
+/** a reply's code blocks, once they are on the page: coloured by highlight.js (its own chunk, loaded when the first
+ *  shows), a mermaid block drawn as its diagram (mermaid's chunk, loaded likewise; a diagram that does not parse stays
+ *  as code). The text stays the block's own, so Copy still copies the code */
+function useRich(ref: RefObject<HTMLElement | null>, html: string) {
+  useEffect(() => {
+    const root = ref.current
+    if (!root) return
+    const blocks = [...root.querySelectorAll('.code pre code')]
+    if (!blocks.length) return
+    let dead = false
+    const maps = blocks.filter((c) => langOf(c) === 'mermaid')
+    const coded = blocks.filter((c) => !maps.includes(c) && langOf(c))
+    if (coded.length)
+      void loadHighlighter().then((h) => {
+        if (dead) return
+        for (const c of coded) {
+          const lang = languageNamed(langOf(c), h)
+          const code = c.textContent ?? ''
+          if (!lang || code.length > HIGHLIGHT_MAX) continue
+          c.innerHTML = h.highlight(code, { language: lang, ignoreIllegals: true }).value
+          c.setAttribute('data-highlighted', '')
+        }
+      })
+    for (const c of maps) void drawDiagram(c, () => dead)
+    return () => {
+      dead = true
+    }
+  }, [html])
+}
+
+let diagrams = 0
+/** the queue mermaid draws in: one diagram at a time (it works on the page's own elements) */
+let drawing: Promise<unknown> = Promise.resolve()
+
+/** a mermaid block as its diagram, under the code's bar; the code stays (hidden) for Copy, and shows again if the
+ *  diagram can't be drawn */
+async function drawDiagram(code: Element, dead: () => boolean) {
+  const box = code.closest('.code')
+  const pre = code.closest('pre')
+  if (!box || !pre || !code.textContent?.trim()) return
+  const id = `mmd${diagrams++}`
+  const run = drawing.then(async () => {
+    try {
+      const { default: mermaid } = await import('mermaid')
+      if (dead()) return
+      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'neutral', fontFamily: 'inherit' })
+      const { svg } = await mermaid.render(id, code.textContent ?? '')
+      if (dead()) return
+      const fig = document.createElement('div')
+      fig.setAttribute('data-diagram', '')
+      fig.className = 'diagram'
+      // mermaid's own output at securityLevel strict (it sanitizes labels itself); the source never goes in as markup
+      fig.innerHTML = svg
+      pre.hidden = true
+      box.append(fig)
+    } catch {
+      // not a diagram it can read: the code stays
+    } finally {
+      document.getElementById(`d${id}`)?.remove()
+    }
+  })
+  drawing = run.catch(() => {})
+  await run
 }
 
 const CHIP = 'inline-flex max-w-full items-baseline rounded-md px-1.5 align-baseline whitespace-nowrap no-underline'
@@ -174,7 +245,9 @@ function WithMentions({ text, chat }: { text: string; chat: string }) {
     if (el && e.currentTarget.contains(el)) { e.stopPropagation(); return goPlace(el.getAttribute('data-place')!) }
     onCopy(e)
   }
-  return <div className="prose-reply" onClick={click} dangerouslySetInnerHTML={{ __html: html }} />
+  const ref = useRef<HTMLDivElement>(null)
+  useRich(ref, html)
+  return <div ref={ref} className="prose-reply" onClick={click} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 const TASK_CHIP = 'inline-flex max-w-full items-baseline gap-1 rounded-md py-px pr-1.5 pl-1 align-baseline whitespace-nowrap no-underline'

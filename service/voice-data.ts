@@ -14,6 +14,7 @@ export type SourceArgs = { task?: string; place?: string; chat?: string; artifac
 export const SOURCES: Record<string, { about: string; arg?: "task" | "task-or-space" | "space" | "chat" | "artifact" | "machine" | "role"; rest?: boolean; serves: string[] }> = {
   insights: { about: "Usage insights: how the person has used Shepherdr (screens and time on them, actions, features, errors, asks), from this machine's private log (the add-on's own file; Settings shows its switch)", serves: ["log:usage.jsonl"] },
   evidence: { about: "a task's Accept card: commits, files, checks, proof", arg: "task", serves: ["action:evidence"] },
+  waits: { about: "what a task waiting for a reply asks: its words, the suggested answer, the last review's findings", arg: "task", serves: ["action:waits"] },
   changes: { about: "a task's or space's Changes: files changed, lines added and removed", arg: "task-or-space", serves: ["api:worktree"] },
   patch: { about: "one changed file's diff (path: the file)", arg: "task-or-space", rest: true, serves: ["api:worktree"] },
   pr: { about: "a task's pull request: state, checks, files", arg: "task", serves: ["api:worktree"] },
@@ -47,14 +48,15 @@ export const NOT_DATA: Record<string, string> = {
   "api:reach": "the # picker's spaces above the message box (the same spaces as the snapshot's places)",
   "api:machines": "Find machines (Settings › Machines): reading it lists hosts nobody linked, pressing it logs in to them; only the person starts it (#967)",
   "action:earlier": "a chat's older messages: look chat reads further back itself",
+  "action:task-lists": "the New task form's folders and open tasks: look tasks reads the tasks themselves",
 };
 
 /** The web app's actions that change something (act, send or screen do them), not data to read. */
 export const WRITES = ["plugin", "limits-check", "send", "react", "secret", "secret-saved", "answer", "page-send", "page-note", "artifact-send",
   "artifact-note", "artifact-say", "artifact-delete", "browser-notes", "mode", "autopilot-run", "setting", "accept", "close", "delete", "archive",
-  "reopen", "task-resume", "schedule", "stop", "stop-job", "steer", "pin", "rename", "order", "move", "section", "space-remove", "space-commit",
-  "assistant-close", "tab-new", "tab-close", "tab-rename", "tab-switch", "tab-move", "restart", "model-pin", "rewind", "fork", "handback", "held-drop",
-  "held-now", "read", "keys", "text", "dictation", "call", "machine-add", "machine-mac-open", "secrets-move", "serve-from", "pause", "usage",
+  "reopen", "task-resume", "review-more", "plan-answer", "schedule", "plan-start", "plan-add", "task-add", "stop", "stop-job", "steer", "pin", "rename", "order", "move", "section", "space-remove", "space-commit",
+  "assistant-close", "tab-new", "tab-close", "tab-rename", "tab-switch", "tab-move", "restart", "new-session", "model-pin", "rewind", "fork", "handback", "held-drop",
+  "held-now", "read", "keys", "text", "dictation", "call", "machine-add", "machine-mac-open", "secrets-move", "serve-from", "remote-access", "pause", "usage",
   "automation", "effort", "model"];
 
 // ---- keeping secrets out ------------------------------------------------------------------
@@ -199,6 +201,8 @@ export function insightsSummary(lines: string[], on: boolean, days = 30, now = D
     .sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, ms]) => [k, `${Math.round(ms / 60000)} min`]));
   const of = (k: string) => ev.filter((e) => e.kind === k);
   const asks = of("ask").map((e) => e.ms).filter((x) => typeof x === "number").sort((a, b) => a - b);
+  // the same median as herdr-task stats and the Tasks panel: the mean of the middle two when the count is even
+  const median = (asks[(asks.length - 1) >> 1] + asks[asks.length >> 1]) / 2;
   return {
     on,
     days,
@@ -212,6 +216,6 @@ export function insightsSummary(lines: string[], on: boolean, days = 30, now = D
     features: count(of("feature").map((e) => e.type ?? "?")),
     errors: count(of("error").map((e) => `${e.type ?? "?"}${e.status ? ` ${e.status}` : ""}`)),
     messages_sent: of("send").length,
-    asks: { closed: asks.length, median_wait: asks.length ? `${Math.round(asks[Math.floor(asks.length / 2)] / 60000)} min` : null, by_type: count(of("ask").map((e) => e.type ?? "?")) },
+    asks: { closed: asks.length, median_wait: asks.length ? `${Math.round(median / 60000)} min` : null, by_type: count(of("ask").map((e) => e.type ?? "?")) },
   };
 }

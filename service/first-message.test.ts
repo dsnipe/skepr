@@ -28,6 +28,12 @@ async function conv(lines: unknown[]) {
   return c;
 }
 
+test("a Codex whose log its daemon holds gets the notice that says so (SF-103)", () => {
+  const compat = new Compat() as any;
+  const chat = compat.chat("t9", { conv: null, state: "daemon", start: null, machine: null, addr: "t9", kind: "codex" }, { address: "t9", state: "live", foreground: { name: "codex", pid: 5 } });
+  expect(chat.notice).toBe("daemon");
+});
+
 test("the template folds, the person's first words are their own bubble, no news from its examples", async () => {
   const c = await conv([user("p0", `${tpl}\n\n${asked}`, 0), said("a0", "Got it.", 1), user("p1", "Name it <project> please", 2)]);
   const compat = new Compat() as any;
