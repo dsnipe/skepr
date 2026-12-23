@@ -10,7 +10,7 @@
 // The window sees this service running (GET /api/health: jobs) and leaves the same work to it (lib/service.js), and
 // takes it back when the service is gone: one runs it at a time. While the installed window can't do that yet (a
 // 3.0 layout), the service runs none of it.
-import { existsSync, readdirSync, utimesSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, utimesSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Hub } from "./hub.ts";
 import type { Host } from "./host.ts";
@@ -52,13 +52,22 @@ export async function runLimited(cmd: string[], limitMs: number): Promise<{ ok: 
   }
 }
 
+/** A window install's record; not the marker at the old one's place (bin/skepr, marker_set), which a web-only machine has too. */
+function windowRecord(path: string) {
+  try {
+    return !readFileSync(path, "utf8").includes('"renamed_to"');
+  } catch {
+    return false;
+  }
+}
+
 /** Whether the window installed here leaves this work to the service: no Skepr window at all, or one whose tab bar
  *  asks first. */
 export function windowLeavesIt() {
   if (process.env.SKEPR_JOBS === "off") return false;
   if (process.env.SKEPR_JOBS === "on") return true;
   // no Skepr layout installed here (no Herdr at all, or Herdr's own mods only): no window here does it
-  if (!["skepr", "shepherdr"].some((name) => existsSync(join(appHome(), "data", name, "installed.json")))) return true;
+  if (!["skepr", "shepherdr"].some((name) => windowRecord(join(appHome(), "data", name, "installed.json")))) return true;
   return existsSync(join(appHome(), "mods", "tabs-tasks", "service.js"));
 }
 

@@ -572,7 +572,7 @@ class TheNameBefore(unittest.TestCase):
                                "bin/herdr-secret", "mods/artifacts/bin/herdr-artifact", "mods/projects-sidebar/lib/hp/note.py",
                                "mods/tasks/bin/herdr_task/addons.py", "mods/tasks/bin/herdr_task/feedback.py", "service/jobs.ts",
                                "test/home_guard.py", "test/preload.ts", "test/test_layout.py", "test/test_herdr_artifact_show.py",
-                               "core/usage.test.js", "service/sock-path.test.ts", "service/settings-guard.test.ts"),
+                               "core/usage.test.js", "service/sock-path.test.ts", "service/settings-guard.test.ts", "service/jobs.test.ts"),
         "the shared document's name": ("core/host.js", "lib/bridge.js", "mods/tabs-tasks/bridge.js", "service/store.ts", "service/serve-from.ts", "service/host.test.ts"),
         "what an older copy or page says": ("mods/tasks/bin/herdr_task/agents.py", "mods/tasks/bin/herdr_task/github.py", "mods/tasks/bin/herdr_task/guard.py",
                                             "mods/tasks/bin/herdr_task/planner/board.py", "mods/tasks/bin/herdr_task/planner/config.py", "service/main.ts",

@@ -72,9 +72,9 @@ Running it again goes on where it stopped, and changes nothing once it is done.
 - **Worktrees don't move.** Git, agents and editors know them by their full path. A running task keeps its worktree until
   it is done; new tasks get theirs in `~/.local/share/skepr/worktrees`.
 - **Other machines** find each other's data wherever it is: a machine not updated yet reads the old paths, which are links.
-  What it writes there is taken in by the next herdr-task run. If its Serve from is pointed at a machine that is on Skepr, it
+  What it writes there is taken in by the next herdr-task run. If its Serve from is pointed at a machine that was moved over, it
   stops and says to update there: a small marker at `~/.config/herdr-app/data/shepherdr/installed.json` keeps it from
-  installing the old version over the new one. Update that machine first.
+  installing the old version over the new one. Update the older machine, then move again.
 - **It doesn't move by itself on a network disk** (NFS, SMB): `skepr migrate --force` does, when no other machine uses that home.
 - **`SHEPHERDR_HOME`** still works. When only it is set, its folder stays the one root and nothing moves.
 - **What keeps its old name:** branches, worktrees, published artifacts, the shared settings in herdr-core (older machines

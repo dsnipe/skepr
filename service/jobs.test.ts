@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,6 +15,15 @@ test("no window installed: the service does it", () => {
 test("Herdr with its own mods only (no Skepr layout, as an always-on box): the service does it", () => {
   mkdirSync(join(home, "mods", "changes"), { recursive: true });
   expect(windowLeavesIt()).toBe(true);
+});
+test("a web-only machine taken over from Shepherdr (only the marker for older machines): the service does it", () => {
+  mkdirSync(join(home, "data", "shepherdr"), { recursive: true });
+  const old = join(home, "data", "shepherdr", "installed.json");
+  writeFileSync(old, JSON.stringify({ renamed_to: "skepr", note: "…" }, null, 2));
+  expect(windowLeavesIt()).toBe(true);
+  writeFileSync(old, JSON.stringify({ files: {} }));   // a window from before the rename
+  expect(windowLeavesIt()).toBe(false);
+  rmSync(old);
 });
 test("a 3.0 window (its tab bar never asks the service): the window keeps it", () => {
   mkdirSync(join(home, "mods", "tabs-tasks"), { recursive: true });
