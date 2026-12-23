@@ -510,6 +510,8 @@ const answered = (id, toolUseResult, content) => ({ parentUuid: null, isSidechai
   message: { role: "user", content: [{ tool_use_id: id, type: "tool_result", content }] }, uuid: `r${id}`, timestamp: at, toolUseResult });
 
 test("a background job whose end is logged before its start is not running (SF-144)", async () => {
+  // now, not the fixed `at`: running() drops a helper older than three hours anyway
+  const now = new Date().toISOString();
   const c = await read([
     noticed("b1"), used("toolu_b", "Bash", { command: "sleep 900" }), answered("toolu_b", { backgroundTaskId: "b1" }, ""),
     noticed("b2"), used("toolu_r", "Bash", { command: "sleep 900", run_in_background: true }), answered("toolu_r", { backgroundTaskId: "b2" }, ""),
@@ -517,7 +519,7 @@ test("a background job whose end is logged before its start is not running (SF-1
     noticed("a1"), used("toolu_a", "Agent", { description: "Look", prompt: "x" }),
     answered("toolu_a", { isAsync: true, agentId: "a1" }, "Async agent launched successfully."),
     used("toolu_l", "Bash", { command: "sleep 900", run_in_background: true }), answered("toolu_l", { backgroundTaskId: "live" }, ""),
-  ]);
+  ].map((l) => ({ ...l, timestamp: now })));
   expect(c.bg.map((j) => j.task)).toEqual(["live"]);
   expect(c.running()).toEqual([]);
 });
