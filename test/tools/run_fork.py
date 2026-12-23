@@ -4,6 +4,7 @@
     python3 test/tools/run_fork.py --bg      # "running, log at …" at once
     python3 test/tools/run_fork.py --wait    # up to 9 minutes; the result, or "still running"
     python3 test/tools/run_fork.py           # in the foreground
+    python3 test/tools/run_fork.py --known test/known-failures/linux-fork.txt --shard 1/2    # CI: half the tests
 
 * Each test file is split into units (a test class; a test for the slowest classes, SPLIT). Units run as separate
   processes, -j at a time, each with its own throwaway HOME and scratch folder, PATH without hc and herdr-app.
@@ -286,7 +287,23 @@ def run_unit(root, scratch, name, ids, cache):
     return u
 
 
-def run_suite(root, jobs, say, times=None, cache=None):
+def shard_of(ids, shard):
+    """The tests of shard (k, n): every n-th by name, so each class's time is spread over the shards."""
+    k, n = shard
+    return sorted(ids)[k - 1::n]
+
+
+def parse_shard(text):
+    try:
+        k, n = (int(x) for x in text.split("/"))
+    except ValueError:
+        k = n = 0
+    if not 1 <= k <= n:
+        raise argparse.ArgumentTypeError("a shard is K/N with 1 <= K <= N, not %r" % text)
+    return k, n
+
+
+def run_suite(root, jobs, say, times=None, cache=None, shard=None):
     """Every test of `root`: {ran, selected, failed, times, seconds, crashed}. `say` writes the log.
     `cache`: the bytecode folder (default `root`'s; a base copy gets the real repo's)."""
     t0, load = time.monotonic(), os.getloadavg()[0]
@@ -302,6 +319,9 @@ def run_suite(root, jobs, say, times=None, cache=None):
         except (ValueError, IndexError):
             raise RuntimeError("discovery failed:\n" + out)
         ids, broken = found["ids"], found["broken"]
+        if shard:
+            say("shard %d/%d of %d tests" % (shard + (len(ids),)))
+            ids = shard_of(ids, shard)
         par, serial = plan(ids, times)
         say("%d tests in %d files: %d units -j %d, then %d one at a time" % (len(ids), len(modules(root)), len(par), jobs, len(serial)))
         units = []
@@ -325,7 +345,7 @@ def run_suite(root, jobs, say, times=None, cache=None):
         allt = {}
         for u in units:
             allt.update(u["times"])
-        return {"ran": ran, "selected": len(ids), "failed": sorted(failed), "seconds": round(time.monotonic() - t0, 1),
+        return {"ids": ids if shard else None, "ran": ran, "selected": len(ids), "failed": sorted(failed), "seconds": round(time.monotonic() - t0, 1),
                 "skipped": sum(u.get("skipped", 0) for u in units),
                 "load": [round(load, 1), round(os.getloadavg()[0], 1)],
                 "crashed": any(u["crashed"] for u in units) or ran != len(ids), "jobs": jobs, "times": allt,
@@ -580,7 +600,7 @@ def with_list(text, r, known):
     return text + ("\nlisted as known but did not fail here: " + ", ".join(gone) if gone else "")
 
 
-def check(root, jobs, base_ref, again, log, known=None):
+def check(root, jobs, base_ref, again, log, known=None, shard=None):
     """Run (or reuse) the suite for `root`; writes the log; returns (text, code)."""
     times_file = os.path.join(checks_dir(root, "--git-common-dir"), "times.json")
     times = read_json(times_file) or {}
@@ -589,14 +609,15 @@ def check(root, jobs, base_ref, again, log, known=None):
             f.write(line + "\n")
             f.flush()
         say("load %.1f %.1f %.1f" % os.getloadavg())
-        tree = clean_tree(root)
+        # a shard is a part of the suite: never a kept result of the tree, neither way
+        tree = None if shard else clean_tree(root)
         r = None if again else cached(root, tree)
         cached_at = r.get("when") if r else None
         if not r:
-            r = run_suite(root, jobs, say, times)
+            r = run_suite(root, jobs, say, times, shard=shard)
             if tree and clean_tree(root) == tree:
                 keep(root, tree, r)
-            else:
+            elif not shard:
                 say("uncommitted changes: this result is not kept")
             write_times(log, r["times"])
             times.update(r["times"])
@@ -617,7 +638,7 @@ def check(root, jobs, base_ref, again, log, known=None):
         prune_cache(cache_dir(root))   # the base copy's entries, when one ran
         text, code = summary(r, base, log, cached_at, unread, itself)
         if known is not None:
-            text = with_list(text, r, base)
+            text = with_list(text, r, [k for k in base if not shard or k in r["ids"]])
         say("\n" + text)
     return text, code
 
@@ -705,11 +726,14 @@ def main(argv):
     ap.add_argument("--times", action="store_true", help="print the slowest tests")
     ap.add_argument("--base", default=default_base(), help="the branch or commit whose failures are known (default main, or $HERDR_MERGE_BASE)")
     ap.add_argument("--known", metavar="FILE", help="take the known failures from this list, not from a run of the base")
+    ap.add_argument("--shard", type=parse_shard, metavar="K/N", help="run the K-th of N parts (CI; needs --known)")
     ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.dirname(SCRIPT))), help="the checkout to test")
     ap.add_argument("--run", metavar="RESULT", help=argparse.SUPPRESS)   # the --bg child: LOG RESULT
     ap.add_argument("--log", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     root = os.path.abspath(a.root)
+    if a.shard and not a.known:
+        ap.error("--shard needs --known: a part of the suite has no base to compare with")
     jobs = a.j or default_jobs(os.cpu_count() or 1, os.getloadavg()[0])
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)   # Ctrl-C ends the run at once, not after the queued units
@@ -717,7 +741,7 @@ def main(argv):
         a.known = os.path.abspath(a.known)
         read_known(a.known)   # a list that can't be read fails now, not after the run
     if a.run:
-        text, code = check(root, jobs, a.base, a.again, a.log, a.known)
+        text, code = check(root, jobs, a.base, a.again, a.log, a.known, a.shard)
         write_json(a.run, {"text": text, "code": code})
         return code
     if a.wait:
@@ -746,12 +770,13 @@ def main(argv):
     if a.bg:
         more = ["-j", str(jobs), "--base", a.base, "--root", root, "--run", result, "--log", log] + (["--again"] if a.again else [])
         more += ["--known", a.known] if a.known else []
+        more += ["--shard", "%d/%d" % a.shard] if a.shard else []
         with open(log, "a") as f:   # the child keeps the locks: they are its file descriptors now
             subprocess.Popen([sys.executable, SCRIPT] + more, stdin=subprocess.DEVNULL, stdout=f, stderr=f,
                              pass_fds=[x.fileno() for x in locks], start_new_session=True)
         print("python3 %s --wait" % os.path.relpath(SCRIPT))
         return 0
-    text, code = check(root, jobs, a.base, a.again, log, a.known)
+    text, code = check(root, jobs, a.base, a.again, log, a.known, a.shard)
     write_json(result, {"text": text, "code": code})
     print(text + (slowest(log) if a.times else ""))
     return code

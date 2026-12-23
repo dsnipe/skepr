@@ -6,6 +6,7 @@ import glob
 import importlib.util
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -251,6 +252,24 @@ class Runner(unittest.TestCase):
         code, out = self.run_fork("--known", listed)   # the kept result, judged by the list
         self.assertEqual(code, 0, out)
         self.assertEqual(self.run_fork("--known", listed + ".none")[0], 1)
+
+    def test_shards_cover_every_test_once_and_are_not_kept(self):
+        listed = os.path.join(self.tmp, "known.txt")
+        with open(listed, "w") as f:
+            f.write("test_a.A.test_base_fails\n")
+        total = 0
+        for k in ("2/2", "1/2"):   # 2/2 holds the test whose mark the serial one in 1/2 looks for
+            code, out = self.run_fork("--known", listed, "--shard", k)
+            self.assertEqual(code, 0, out)
+            total += int(re.search(r"ran (\d+) tests", out).group(1))
+            # the other shard's listed test is not reported as one that passed
+            self.assertNotIn("did not fail here", out)
+        self.assertEqual(total, 3)
+        self.assertEqual(self.kept(), [], "a part of the suite is not a result for the tree")
+
+    def test_a_shard_needs_a_list_and_a_valid_number(self):
+        for args in (["--shard", "1/2"], ["--shard", "3/2", "--known", os.devnull], ["--shard", "x", "--known", os.devnull]):
+            self.assertEqual(self.run_fork(*args)[0], 2, args)
 
     def test_a_file_that_does_not_import_is_a_failure(self):
         self.git("checkout", "-q", "-b", "task")

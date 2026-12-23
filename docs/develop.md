@@ -325,7 +325,7 @@ python3 test/tools/run_fork.py --times   # also print the slowest tests (all of 
 The web app against your live data: `bun service/main.ts` (stop the installed service first: it holds port 7788),
 then open the tailnet link. Never on a changed `HOME` or `HERDR_APP_HOME`.
 
-`.github/workflows/check.yml` is the same check for GitHub's runners; it runs nowhere until the first push ([CI on GitHub](#ci-on-github)).
+`.github/workflows/check.yml` is the same check on GitHub's runners ([CI on GitHub](#ci-on-github)).
 `herdr-app check <mod folder>` needs the window's runtime and runs a mod's `init()` for real (it can reach the live app): only on a
 person's machine, and never for `skepr-settings` (its init pushes settings to other machines).
 
@@ -370,8 +370,8 @@ failures with); a failure is news to the space's Assistant with the merges since
 ### Projects (docs/projects/)
 
 The Projects add-on's tests are their own tier: `test/projects` is a Python package (`projects`) that imports `home_guard` first, so
-all of it runs on a throwaway HOME. Until the first push to GitHub
-([CI on GitHub](#ci-on-github)) these commands are the check before a merge. Run **one suite at a time** and look at
+all of it runs on a throwaway HOME. GitHub runs them only after a push
+([CI on GitHub](#ci-on-github)), so these commands are the check before a merge. Run **one suite at a time** and look at
 the load first (`uptime`): a second suite, or a load far above 30, makes the timing tests flake (a hook's 3 s limit,
 fake delays of 0.5 s; they run alone, in the runner's serial lane).
 
@@ -394,14 +394,15 @@ Python tests of the fork itself are unchanged: the first block above.
 
 ## CI on GitHub
 
-Ready, not running: there is no GitHub repository yet. `.github/workflows/check.yml` runs on every pull request to
-`main` and every push to `main`, in parallel jobs on standard runners (free for a public repository):
+`.github/workflows/check.yml` runs on every pull request to `main` and every push to `main`, in parallel jobs on
+standard runners (free for a public repository; a private one pays by the minute, and its Linux runner has 2 cores).
+A task merges here without waiting for it: the commands above are the check before a merge.
 
 | Job | Runs on | What |
 | --- | --- | --- |
 | `leaks` | Linux | `test/tools/leak_check.py` with a pinned gitleaks: files, new commits, pull request title and body |
 | `js` | Linux | sync-shared, JavaScript, TypeScript helpers, JSON and shell parse, sidebar node tests, bun tests, `tsc`, web build |
-| `python` | Linux | `run_fork.py` |
+| `python` | Linux, twice | `run_fork.py -j 2 --shard 1/2` and `2/2`: half the tests each |
 | `projects` | Linux | `run_parallel.py`, `check_trace.py` |
 | `installer` | Linux | `test/tools/ci_install.sh`: dry run, install, doctor, uninstall into a throwaway root |
 | `macos` | macOS | `bash -n` with bash 3.2, `run_fork.py` with Python 3.9 |
@@ -413,15 +414,22 @@ once.
 
 **Known failures.** `test/known-failures/` lists tests that already fail on `main`: `darwin-fork.txt` (the `macos`
 job), `linux-fork.txt` and `linux-projects.txt`. A listed test doesn't fail the run; any other failure does. The Linux
-lists are empty because the tests have never run on Linux: after the first run, fix or list what fails on `main`.
-`run_fork.py` names listed tests that didn't fail, so the lists shrink.
+lists are empty: fix what fails on Linux, or list it with its reason. `run_fork.py` names listed tests that didn't
+fail, so the lists shrink.
 
-**Linux, from reading the tests only** (no container ran on the Mac). The macOS-only test (`herdr-browser`'s
-`sandbox-exec` confinement) already skips there and says why. The library check and the tests that need
-`bwrap` or `/proc` run only on Linux, and `herdr-task`'s command test and the fresh-clone install only on CI, so the first
-run is their first on Linux; the library check needs `gcc`. The media tests skip without `ffmpeg`. The
-runner's Python is 3.12, not 3.9, so some macOS known failures may not happen there. Unknown until then: tests that
-assume macOS without saying so, and timing tests on a 4-core runner.
+**How long it takes.** The first run (2026-12-23): `macos` 7 min 20 s, `projects` 3 min 23 s, `js` 1 min 13 s,
+`installer` 29 s, and `python` 18 min as one job with one test at a time (1070 s for 1781 tests). The tests spend most
+of their time starting processes, so `python` is split in two runners. Expected for each half: 5 to 10 minutes (half
+of 1070 s, less whatever two at once on two cores saves); not measured yet. A shard takes every second test by name,
+needs `--known`, and keeps no result. The limit stays 20 minutes.
+
+**Linux differs from the Mac.** No container runs here, so these show only on the runner:
+
+- one argument of a program is at most 128 KiB (macOS has no limit per argument);
+- the tests that need `bwrap`, `/proc` or the library check (with `gcc`) run only there, and a test's program in such
+  a branch still needs a throwaway `HOME` (`test/home_guard.py`);
+- the macOS-only test (`herdr-browser`'s `sandbox-exec` confinement) skips, the media tests skip without `ffmpeg`,
+  and Python is 3.12, not 3.9.
 
 ### The leak check
 

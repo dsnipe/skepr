@@ -22,6 +22,10 @@ BIN = os.path.join(ROOT, "mods", "tasks", "bin")
 ENTRY = os.path.join(BIN, "herdr-task")
 
 
+# A brief that makes a list big. It goes to herdr-task as one argument, which Linux caps at 128 KiB (macOS doesn't).
+BIG = "x" * 100_000
+
+
 class Lists(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
@@ -183,7 +187,7 @@ class NeverOverwritten(Lists):
 
 class Writes(Lists):
     def big(self):
-        self.add(self.app, "big", "x" * 200_000)
+        self.add(self.app, "big", BIG)
         return self.path(self.app)
 
     def test_disk_full(self):
@@ -427,7 +431,7 @@ class Restore(Lists):
 
     def test_a_replace_that_cannot_write_leaves_the_list(self):
         app, _ = self.lists()
-        self.add(self.app, "big", "x" * 200_000)
+        self.add(self.app, "big", BIG)
         now = self.read(app)
 
         def small_disk():

@@ -92,7 +92,7 @@ class FreshSession(unittest.TestCase):
             profile = os.path.join(d, profile)
             os.makedirs(os.path.join(d, "work-profile"))
             if os.path.isdir("/proc/self"):
-                p = subprocess.Popen(["sleep", "30"], env={"CLAUDE_CONFIG_DIR": profile, "PATH": "/usr/bin:/bin"})
+                p = subprocess.Popen(["sleep", "30"], env={"CLAUDE_CONFIG_DIR": profile, "PATH": "/usr/bin:/bin", "HOME": d})
                 self.addCleanup(p.wait)
                 self.addCleanup(p.kill)
                 pid = p.pid
