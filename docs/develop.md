@@ -3,8 +3,8 @@
 Test tips, ways to try a change and known traps: [Testing](testing.md).
 
 ```text
-layouts/skepr.json   the layout (two live blocks shipped blank: tasks-thread-term, artifacts-view-body)
-layouts/skepr-projects.json   the same with the sidebar drawn by the Projects add-on (mods/projects-sidebar, view lists)
+layouts/skepr.json       the layout (two live blocks shipped blank: tasks-thread-term, artifacts-view-body)
+layouts/skepr-projects.json       the same with the sidebar drawn by the Projects add-on (mods/projects-sidebar, view lists)
 mods/<name>/             the 32 mods, installed as they are (names fixed: data/<mod> state follows them)
 lib/                     shared modules, one source each; bin/sync-shared copies them into the mods in lib/COPIES
 lib/addons.json          the add-ons: mods, blocks, keys, helpers, needs, web plugins (docs/addons.md)
@@ -12,7 +12,7 @@ lib/features.json        every feature: its Herdr side, its web side and its sha
 core/                    the logic the mods and the service share (plain JS; copied into mods by bin/sync-shared)
 service/                 the always-on service (Bun): the web app's API, background work, tailnet sharing (docs/web.md)
 web/                     the web app (React, Vite, Tailwind): src/, plugins/, shared/
-bin/skepr            the installer (install, update, uninstall, doctor); ./install.sh runs it
+bin/skepr                the installer (install, update, uninstall, doctor); ./install.sh runs it
 bin/                     herdr-secret, herdr-browser, herdr-browser-view, sync-shared (installed to the app's bin/)
 mods/tasks/bin/          herdr-task (entry) and its herdr_task package
 mods/tasks/bin/herdr_task/planner/    the planner link (docs/planner.md): one interface, the itsaplan adapter, the pass

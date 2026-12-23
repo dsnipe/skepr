@@ -18,10 +18,10 @@ place, never overwrites what you made yourself, and keeps a backup of anything i
 ## Install
 
 ```bash
-git clone <repository URL> skepr && cd skepr
+git clone https://github.com/dsnipe/skepr && cd skepr
 ./install.sh --dry-run      # what it would do; nothing is written
 ./install.sh                # do it
-skepr doctor            # check it
+skepr doctor                # check it
 ```
 
 Then in Herdr, `Ctrl+Shift+L` picks the Skepr layout.
@@ -120,10 +120,10 @@ herdr-core and the web app alone: no Herdr app, its spaces are the service's own
 (https://herdr.dev) and Tailscale, signed in, then:
 
 ```bash
-git clone <repository URL> skepr && cd skepr
+git clone https://github.com/dsnipe/skepr && cd skepr
 ./install.sh --web          # the service, the web app, herdr-task and the helpers
-skepr doctor            # check it
-skepr web status        # where it's served: https://<this machine's tailnet name>/skepr/
+skepr doctor                # check it
+skepr web status            # where it's served: https://<this machine's tailnet name>/skepr/
 ```
 
 It shares itself on your tailnet only (`tailscale serve`, never Funnel); to reach it through your own Cloudflare Tunnel
@@ -136,9 +136,9 @@ choice.
 ./install.sh [--root DIR] [--dry-run] [--adopt] [--guard] [--keys ask|keep|ours] [--no-hooks] [--no-build] [--yes] [--force]
              [--port N] [--https-port N]
 ./install.sh --web    the web app alone, without the Herdr window
-skepr update      the same kind again (layout, or web only), from the checkout it was installed from (git pull it first)
-skepr uninstall   [--root DIR] [--dry-run]: takes out what it installed and puts back what it replaced
-skepr doctor      [--root DIR]: checks files, links, shared copies, herdr-task and the programs it needs, agent-browser, one note on `hp doctor` when Projects is on (`projects: N FAIL, N WARN`; never a ✗), and says how to update
+skepr update          the same kind again (layout, or web only), from the checkout it was installed from (git pull it first)
+skepr uninstall       [--root DIR] [--dry-run]: takes out what it installed and puts back what it replaced
+skepr doctor          [--root DIR]: checks files, links, shared copies, herdr-task and the programs it needs, agent-browser, one note on `hp doctor` when Projects is on (`projects: N FAIL, N WARN`; never a ✗), and says how to update
 ```
 
 `--port N` moves the service off `127.0.0.1:7788`; `--https-port N` shares the web app on the tailnet's port N instead
@@ -187,23 +187,23 @@ remove the machine in Herdr.
 Skepr keeps its own data in its own folders, never under Herdr's name (`skepr where` prints every path):
 
 ```text
-~/.config/skepr/          settings.json (Skepr settings), model-picks.json
-~/.local/share/skepr/     tasks/, artifacts/, secrets/ (the vault, owner-only), worktrees/ (new tasks'), tools.json
-~/.local/state/skepr/     service/ (the web service's token, log, usage insights), browser/ (task browsers'
+~/.config/skepr/              settings.json (Skepr settings), model-picks.json
+~/.local/share/skepr/         tasks/, artifacts/, secrets/ (the vault, owner-only), worktrees/ (new tasks'), tools.json
+~/.local/state/skepr/         service/ (the web service's token, log, usage insights), browser/ (task browsers'
                               sign-ins), secret-drop/, cli-check.json, machine-hold.json, migrate.json (the move's journal)
-~/.cache/skepr/           safe to delete; CACHEDIR.TAG keeps backups out (macOS: ~/Library/Caches/skepr)
+~/.cache/skepr/               safe to delete; CACHEDIR.TAG keeps backups out (macOS: ~/Library/Caches/skepr)
 ```
 
 The same on Linux and macOS. `SKEPR_HOME=<folder>` puts all four under `<folder>/{config,data,state,cache}`;
 otherwise `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` are honoured. Set them before
 installing: the installer writes them into the service's unit so it sees the same folders. A process that doesn't see
-them still lands right through `~/.herdr`'s links. Task worktrees go to `~/.local/share/skepr/worktrees` unless
+them still lands right through the links at the old paths, when the data was moved from one. Task worktrees go to `~/.local/share/skepr/worktrees` unless
 `tasks.worktree_root` in the settings file names another folder (a bigger disk); a task keeps the worktree it has.
 
 Herdr's own folders get only code: the mods, layout, `lib/`, `core/`, `bin/` and templates, each file listed in the
 install record (`~/.config/herdr-app/data/skepr/installed.json`, a sha256 each), so an update rewrites exactly
-those and an uninstall removes exactly those. A Skepr from before 3.1.27 kept its data in `~/.herdr`: the first
-install or update moves it ([Upgrading](upgrading.md)).
+those and an uninstall removes exactly those. An install from when Skepr was Shepherdr has its data in `shepherdr`
+folders (before 3.1.27 in `~/.herdr`): the installer moves it ([Upgrading](upgrading.md#from-shepherdr-to-skepr)).
 
 ### A damaged or lost task list
 

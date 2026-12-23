@@ -6,7 +6,8 @@ Skepr is a set of mods, a web app and a task runner for [Herdr](https://herdr.de
 
 - [What Skepr is](overview.md): the parts and what each one is for, with pictures.
 - [Install](install.md): what it needs and how to set it up.
-- [Upgrading](upgrading.md): how to update or remove an install.
+- [Upgrading](upgrading.md): how to update an install, and how one from Shepherdr becomes Skepr.
+- [Brand](brand.md): the mark, the name and the colours, and which file goes where.
 
 ## Use it
 

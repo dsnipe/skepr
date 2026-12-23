@@ -1,4 +1,4 @@
-Shepherdr
+Skepr
 Copyright (c) 2026 Elias Stravik
 Copyright (c) 2026 Dmitry Tymchuk
 MIT licensed: see LICENSE. The parts listed below are other people's work and keep their own licences.
@@ -24,7 +24,7 @@ as copies of them or carry code from them, and were then changed. They stay unde
   mods/spaces-chat                 (from spaces)
   mods/tabs-tasks                  (from tabs)
   mods/toasts                      (from toast)
-  mods/workspace-chrome-shepherdr  (from workspace-chrome)
+  mods/workspace-chrome-skepr      (from workspace-chrome)
   mods/workspace-status-chat       (from workspace-status)
   core/machine-add.js and its copy in mods/machine-add-chat/core  (the SSH config reader, from machine-add)
   service/worktrees.ts             (worktree listing, from the worktree mod)

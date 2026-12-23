@@ -21,35 +21,81 @@ changed in your copy in place, only those settings, and the update says so; a va
 differs, so a missing view comes back as lists: to keep the plain list there, set `"view": "spaces"`. Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. Until
 `skepr doctor` passes, the sync to other machines waits (a sync hold: `sync-hold` in `~/.local/state/skepr`).
 
-## Skepr's data moves to its own folders (3.1.27)
+## From Shepherdr to Skepr
 
-The first `skepr update` to 3.1.27 (or the first herdr-task run of it on another machine, once the sync brought
-it there) moves Skepr's data out of `~/.herdr` into its own folders ([Install](install.md), Where your data
-lives), once per machine. It says so in one line; there is nothing to do. `skepr doctor` and `skepr where`
-say where everything is.
+Skepr was called Shepherdr up to 3.1.46. An install from then becomes Skepr in one run of the installer. It takes over
+everything: tasks, artifacts, secrets, settings, projects, your layouts with their sizes, and your keys.
 
-- **What moves:** tasks, artifacts, settings, the secrets vault and its mark, task browsers (their sign-ins with them),
-  the web service's files, the tools stamp, cli-check and machine-hold. On the same disk each is one rename, so nothing
-  is copied. On another disk (`XDG_*` or `SKEPR_HOME` there), a file (settings, the vault) is copied, checked and
-  swapped, the old copy kept as `<old>.pre-layout2`; a folder (tasks, artifacts, browsers) stays where it is and the
-  new path links to it. A folder you linked elsewhere yourself (artifacts on a bigger disk) stays there.
-- **What doesn't:** task worktrees. Git keeps their absolute paths, and agents, editors and logs know them by it, so a
-  running task keeps its worktree in `~/.herdr/worktrees` until it's done; new tasks get theirs in the new folder.
-  `~/.herdr` itself and Herdr's own worktree dialog's checkouts there stay too.
-- **Old paths keep working:** each moved one is a link to its new place (`~/.herdr/tasks` →
-  `~/.local/share/skepr/tasks`), so a window not reloaded yet, an older helper, a path in an old brief or artifact,
-  and another machine still on an older Skepr (which reads `$HOME/.herdr/...` there over herdr-core) all find
-  the same data. An older writer that replaces a link with a file is taken in by the next herdr-task run.
-- **Several machines:** each one moves its own data when it updates; until then the others read and write it in its
-  old place, and an updated machine's commands find each machine's data wherever it is. The sync hold
-  (`skepr doctor`) still keeps new helpers from spreading before this machine's install is whole.
-- **Safe to stop:** the move takes a lock, and `LAYOUT` (in `~/.local/share/skepr`) is written last. A crash or a
-  power cut halfway leaves every old path working, and the next run finishes it. Running it again changes nothing.
-  It doesn't move by itself on a network disk (NFS, SMB): `skepr migrate --force` does, when no other machine
-  uses that home.
-- **Rolling back:** `skepr migrate --rollback` moves everything back to `~/.herdr`, where an older Skepr finds
-  it as it left it (with what was added since), and this version stays on `~/.herdr` until you run `skepr migrate`
-  again. To go back to an older release: roll back first, then install that release.
-- **When the links go:** never by themselves. Once every machine runs 3.1.27 or later (`herdr-task machines` lists
-  them), `skepr migrate --cleanup-legacy --yes` removes the links and any `.pre-layout2` copies. Until then they
-  stay.
+### Do it
+
+1. Update every machine to the newest version under the old name, and end any voice call. Agents and tasks can go on.
+2. In the folder you update from:
+
+   ```bash
+   git pull --ff-only
+   ./install.sh --dry-run      # what it would do; nothing is written
+   ./install.sh                # do it (web only: ./install.sh --web)
+   skepr doctor                # check it
+   ```
+
+   The command is `skepr` from now on; the old one is gone. `herdr-task`, `herdr-artifact`, `herdr-secret`,
+   `herdr-browser` and `hp` keep their names. The service stops for a few seconds.
+3. In Herdr press `Ctrl+Shift+L` and pick **Skepr** (or **Skepr projects**). Your sizes are in it. The layout you had keeps
+   working until then, and leaves the list with the next `skepr update` after you picked another.
+4. On each phone, tablet and browser: open the new address, `https://<your machine>/skepr/` (`skepr web status` prints it),
+   add it to the home screen, remove the old icon, and turn alerts on again in Settings › Notify. The old address
+   (`/shepherdr/`) stops working. Behind your own Cloudflare Tunnel, change the path there too ([Web](web.md#cloudflare)).
+5. Then the other machines with an install of their own: the same steps there. A machine that only has the synced
+   helpers needs nothing.
+
+### What happens
+
+In this order, each step only once the one before it is done:
+
+| Step | What | If it stops here |
+|---|---|---|
+| 1 | A copy of everything the old install had put in place: `~/.config/herdr-app/.skepr-backup/before-skepr-<time>/` | nothing has changed |
+| 2 | Your layouts, their sizes and your keys are copied to the new names; the new mods and helpers go in beside the old ones | both are there, the old one runs |
+| 3 | The layouts you have now use the new mods; then the three renamed mods' old folders go | your window goes on with the new mods |
+| 4 | A copy of settings, task lists, artifact lists and secrets (`~/.local/state/skepr/before-skepr/<time>/`, only you can read it); then the data moves | every old path works, moved or not |
+| 5 | The old service stops, the new one starts. If the new one doesn't answer, the old one starts again and the run says `NOT DONE` | the old service runs |
+| 6 | Only now: the old service's program, unit and command go | it runs as Skepr; leftovers go with the next run |
+
+Running it again goes on where it stopped, and changes nothing once it is done.
+
+- **The data** goes from the `shepherdr` folders (`~/.config`, `~/.local/share`, `~/.local/state`) to the `skepr` ones, or
+  straight from `~/.herdr` if yours was still there. On one disk each folder changes its name in one step, and a link to it
+  takes its place in the same step, so there is no moment in which a running agent, an open window or an old path in a
+  brief finds nothing.
+- **Another disk** (`XDG_*` or `SKEPR_HOME` there): a file is copied, checked and swapped, the old copy kept as
+  `<old>.pre-skepr`; a folder stays where it is and the new path links to it. A folder you linked elsewhere yourself stays there.
+- **Worktrees don't move.** Git, agents and editors know them by their full path. A running task keeps its worktree until
+  it is done; new tasks get theirs in `~/.local/share/skepr/worktrees`.
+- **Other machines** find each other's data wherever it is: a machine not updated yet reads the old paths, which are links.
+  What it writes there is taken in by the next herdr-task run.
+- **It doesn't move by itself on a network disk** (NFS, SMB): `skepr migrate --force` does, when no other machine uses that home.
+- **`SHEPHERDR_HOME`** still works. When only it is set, its folder stays the one root and nothing moves.
+- **What keeps its old name:** branches, worktrees, published artifacts, the shared settings in herdr-core (older machines
+  read the same ones), and a pull request's hidden mark. You don't see them in the app.
+
+### Go back
+
+```bash
+skepr migrate --rollback    # data and program as they were
+shepherdr doctor            # check it
+```
+
+Then pick the old layout in Herdr (`Ctrl+Shift+L`). The old web address works again; the icon on a phone has to be added
+again. What you did under Skepr (new tasks, settings) comes along. A task started under Skepr keeps its worktree. To move
+over again, run `./install.sh` again.
+
+### Clean up later
+
+Nothing is removed by itself: the links at the old paths and the two copies stay until you say so. Once every machine is
+on Skepr (`herdr-task machines` lists them) and you don't want to go back:
+
+```bash
+skepr migrate --cleanup-legacy --yes
+```
+
+Worktrees in the old folders stay until their tasks are done.
