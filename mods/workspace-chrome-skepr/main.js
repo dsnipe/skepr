@@ -20,6 +20,9 @@ function find(node, id) {
   return null;
 }
 
+// A footer icon: 14 px as Lucide's; Skepr's own mark at the 16 px it is drawn for (docs/brand.md), in the same room.
+const mark = (name) => { const el = svg(`mods/workspace-chrome-skepr/${name}.svg`).flex_none(); return name === "skepr" ? el.size(16).mx(-1) : el.size(14); };
+
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
@@ -63,7 +66,7 @@ export default class WorkspaceChrome extends View {
       const waiting = Boolean(app.ready || app.available);
       const icon = (id, name, label, action) => div().id(id).size(28).flex_none().flex().items_center().justify_center().rounded(8)
         .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-        .accessibility_label(label).tooltip(label).on_click(action).child(svg(`mods/workspace-chrome-skepr/${name}.svg`).size(14));
+        .accessibility_label(label).tooltip(label).on_click(action).child(mark(name));
       const settings = h_flex().id("settings").h(28).px(8).gap(9).flex_none().items_center().rounded(8)
         .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
         .accessibility_label(waiting ? "Settings, an update is waiting" : "Settings")
@@ -75,20 +78,20 @@ export default class WorkspaceChrome extends View {
         .when(collapsed, el => el.justify_center())
         .child(settings)
         .when(!collapsed, el => el.child(div().flex_1())
-          .child(icon("skepr", "crook", "Skepr", () => openSettings()))
+          .child(icon("skepr", "skepr", "Skepr", () => openSettings()))
           .child(icon("machine", "plus", "Add machine", () => run("mod.open", { name: "machine-add-chat" }))));
     }
     if (props()?.footer) {
       const row = (id, icon, label, action) => h_flex().id(id).h(28).px(8).gap(9).items_center().rounded(8)
         .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-        .on_click(action).child(svg(`mods/workspace-chrome-skepr/${icon}.svg`).size(14))
+        .on_click(action).child(mark(icon))
         .when(!collapsed, el => el.child(label));
       return v_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).pt(4).pb(8).text_size(13)
         // Herdr's own settings, as shipped (with its update dot), then Skepr's
-        // (mods/skepr-settings) under Skepr's mark, the crook.
+        // (mods/skepr-settings) under Skepr's mark.
         .child(row("settings", "settings", "Settings", () => run("app.settings"))
           .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))))
-        .child(row("skepr", "crook", "Skepr", () => openSettings()))
+        .child(row("skepr", "skepr", "Skepr", () => openSettings()))
         .child(row("machine", "plus", "Add machine", () => run("mod.open", { name: "machine-add-chat" })));
     }
     return h_flex().size_full().bg(t.chrome).pl(collapsed ? 6 : 14).pr(10).gap(4).items_center().text_size(13.5)

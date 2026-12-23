@@ -59,8 +59,8 @@ self.addEventListener('push', (e) => {
           tag,
           // a task's newer alert buzzes again, though it takes the old one's place
           renotify: !!tag,
-          icon: 'icon-192.png?v=2',
-          badge: 'badge-96.png?v=2',
+          icon: 'icon-192.png?v=3',
+          badge: 'badge-96.png?v=3',
           data: { url: a.url || './', waits: !!a.waits, answer: a.answer, accept: a.accept, reply: a.reply },
         }
         const actions = fit(a.actions)
@@ -92,7 +92,7 @@ const settle = (n, title, body, ok) => {
   const tag = n.tag || undefined
   const data = { url: (n.data && n.data.url) || './' }
   return self.registration
-    .showNotification(title, { body, tag, silent: true, renotify: false, icon: 'icon-192.png?v=2', badge: 'badge-96.png?v=2', data })
+    .showNotification(title, { body, tag, silent: true, renotify: false, icon: 'icon-192.png?v=3', badge: 'badge-96.png?v=3', data })
     .then(() => (ok ? new Promise((r) => setTimeout(r, 4000)).then(() => self.registration.getNotifications({ tag })).then((l) => l.forEach((x) => x.title === title && x.close())) : undefined))
 }
 

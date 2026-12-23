@@ -38,7 +38,7 @@ async function task(p, args) {
   return out;
 }
 
-// Markdown drawn here rather than by TextView, whose code spans pad like spaces ("( crook.svg ,"):
+// Markdown drawn here rather than by TextView, whose code spans pad like spaces ("( skepr.svg ,"):
 // blocks (bullets, paragraphs, headings, code blocks), each starting with a capital, and inline
 // `code`, **bold** and [links](…) as their words.
 function mdBlocks(md) {
@@ -89,7 +89,7 @@ function pieces(s) {
 
 // Words that wrap, for a run with code or bold in it: plain text breaks at its spaces; a code
 // span stays whole and keeps the punctuation touching it, so no space ever shows inside
-// "(`crook.svg`,". Each word but the last ends in a no-break space, the font's own space width,
+// "(`skepr.svg`,". Each word but the last ends in a no-break space, the font's own space width,
 // so the words sit as close as in plain text (a fixed gap looked stretched, justified).
 function wrapWords(ps) {
   const out = [[]];

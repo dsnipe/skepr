@@ -189,14 +189,34 @@ export function DiffIcon({ className }: { className?: string }) {
   )
 }
 
-/** Skepr's mark: a shepherd's crook at a slight lean, its staff running off the bottom (public/icon.svg too) */
-export function CrookIcon({ className }: { className?: string }) {
+/** Skepr's mark (docs/brand.md): the cell on top and five stitches under it, in one colour. `large` is the drawing for
+ *  32 px and up; the other one is cut for 20 to 24 px, its gaps a little wider */
+export function SkeprIcon({ large, className }: { large?: boolean; className?: string }) {
+  const [box, cell, stitches, w, h] = large ? MARK_96 : MARK_24
   return (
-    <svg viewBox="0 0 32 32" aria-hidden="true" className={clsx('shrink-0 fill-none stroke-current', className)} strokeWidth={4.5} strokeLinecap="round">
-      <path transform="rotate(12 16 16)" d="M21 40V12a7 7 0 0 0-14 0v2.5" />
+    <svg viewBox={`0 0 ${box} ${box}`} aria-hidden="true" className={clsx('shrink-0 fill-current', className)}>
+      <path d={cell} />
+      {stitches.map(([x, y, turn]) => (
+        <rect key={`${x} ${y}`} x={x - w / 2} y={y - h / 2} width={w} height={h} rx={w / 2} transform={`rotate(${turn} ${x} ${y})`} />
+      ))}
     </svg>
   )
 }
+type Mark = readonly [box: number, cell: string, stitches: readonly (readonly [x: number, y: number, turn: number])[], width: number, height: number]
+export const MARK_96: Mark = [
+  96,
+  'M44.3627 7.8Q48 5.7 51.6373 7.8L58.4789 11.75Q62.1162 13.85 62.1162 18.05V25.95Q62.1162 30.15 58.4789 32.25L51.6373 36.2Q48 38.3 44.3627 36.2L37.5211 32.25Q33.8838 30.15 33.8838 25.95V18.05Q33.8838 13.85 37.5211 11.75Z',
+  [[35, 51, 32], [61, 51, -32], [22, 74, 32], [48, 74, 0], [74, 74, -32]],
+  16,
+  24,
+]
+const MARK_24: Mark = [
+  24,
+  'M11.2639 1.695Q12 1.27 12.7361 1.695L14.7107 2.835Q15.4468 3.26 15.4468 4.11V6.39Q15.4468 7.24 14.7107 7.665L12.7361 8.805Q12 9.23 11.2639 8.805L9.2893 7.665Q8.5532 7.24 8.5532 6.39V4.11Q8.5532 3.26 9.2893 2.835Z',
+  [[8.8, 12.65, 32], [15.2, 12.65, -32], [5.6, 18.75, 32], [12, 18.75, 0], [18.4, 18.75, -32]],
+  3.84,
+  5.5,
+]
 
 /* Places' marks, as Slack's channels have theirs: lucide's outline icons (24px, stroke 2), drawn as they are. No
    Heroicon is a channel's # or an outline server */

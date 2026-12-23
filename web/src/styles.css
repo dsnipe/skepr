@@ -989,10 +989,10 @@
       opacity: 0.6;
     }
   }
-  /* SHEP-126, SHEP-137: held sideways, the Crook sits left of the controls and takes its height from the screen's:
+  /* SHEP-126, SHEP-137: held sideways, the mark sits left of the controls and takes its height from the screen's:
      all of it but the state label under it. Its rings stay inside its own box, so nothing reaches the edges */
   [data-call-screen] {
-    --crook-short: min(
+    --mark-short: min(
       calc(100dvh - max(env(safe-area-inset-top), 1.5rem) - max(env(safe-area-inset-bottom), 1.5rem) - 2.25rem),
       50vw,
       400px
