@@ -29,6 +29,8 @@ from .base import addon_off, APP_HOME, ASK_HOME, sync_held, bundle, ENTRY, Fail,
 from .news import news_send, send_or_hold, typing
 from .settings import TEMPLATES
 from .addons import off_note
+from . import directory as reach_map   # the reader and row builders a hook uses too (directory.py): one copy, so the two never disagree
+from .directory import nodes, route_text
 
 
 # ---- sync: the same task tools on every machine ---------------------------------------------
@@ -589,13 +591,21 @@ def relink(name):
     # #1104: an unreachable link can sit on its last failure (a DNS error from before Tailscale came back) while
     # herdr-core backs off. `hc machine login` makes it try now, but only with a terminal: a pseudo-terminal it gets,
     # in a session of its own (no controlling terminal, so ssh can't sit on a password prompt); never typed into.
+    # Its output is read and dropped: on macOS a program cannot even exit while its terminal output is unread
+    # (nothing can kill it then), and anywhere a full terminal blocks the writer.
     try:
-        import pty
+        import pty, select, time
         mfd, sfd = pty.openpty()
     except Exception:
         return
     try:
-        subprocess.run([hc, "machine", "login", name], stdin=sfd, stdout=sfd, stderr=sfd, timeout=o["relink"], start_new_session=True)
+        p = subprocess.Popen([hc, "machine", "login", name], stdin=sfd, stdout=sfd, stderr=sfd, start_new_session=True)
+        until = time.monotonic() + o["relink"]
+        while p.poll() is None:
+            if time.monotonic() > until:
+                p.kill()
+            if select.select([mfd], [], [], 0.05)[0]:
+                os.read(mfd, 4096)
     except Exception:
         pass
     finally:
@@ -674,15 +684,11 @@ if o["depth"] > 0 and core:
 print(json.dumps(me))
 '''
 
-REACH = os.path.join(STORE, ".reach.json")
+REACH = os.path.join(STORE, reach_map.REACH_FILE)
 
 
 def _reach_cache():
-    try:
-        with open(REACH) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
+    return reach_map.load(REACH)
 
 
 def probe(depth=REACH_DEPTH, timeout=90, relink=False):
@@ -721,31 +727,6 @@ def reach(refresh=False, max_age=REACH_EVERY_MS * 2):
     return d
 
 
-def nodes(graph):
-    """Every machine in the map once (by its herdr-core id), with the route that reaches it from
-    here: [{node, route: [{how, to}], name}]. Shorter routes first, herdr-core links before ssh."""
-    out, seen, level = [], set(), [(graph, [])]
-    while level:
-        nxt = []
-        for node, route in level:
-            key = (node.get("core") or {}).get("id") or f"host:{node.get('host')}"
-            if key in seen:
-                continue
-            seen.add(key)
-            out.append({"node": node, "route": route, "name": route[-1]["to"] if route else "here"})
-            for l in sorted(node.get("links") or [], key=lambda l: l["how"] != "herdr-core"):
-                if isinstance(l.get("next"), dict) and l["next"].get("links") is not None:
-                    nxt.append((l["next"], route + [{"how": l["how"], "to": l["to"]}]))
-        level = nxt
-    return out
-
-
-def route_text(route):
-    """How a route is written: laptop, or laptop>vm-x for a hop (each name as the machine
-    before it calls the next)."""
-    return ">".join(r["to"] for r in route)
-
-
 def edges(graph):
     """Every link in the map, as seen from where it starts: [{from, to, how, ok, state, over}]."""
     rows = []
@@ -764,10 +745,7 @@ def cmd_reach(args):
         print(f"{time.strftime('%H:%M:%S')} reach: {len(nodes(d['graph']))} machine(s)", flush=True)
         return
     if args.json:
-        print(json.dumps({"at": d["at"], "from": (d["graph"].get("core") or {}).get("name"), "machines": [
-            {"route": route_text(n["route"]) or None, "core": n["node"].get("core"), "host": n["node"].get("host"), "os": n["node"].get("os"),
-             "tools": n["node"].get("tools"), "links": [{k: v for k, v in l.items() if k != "next"} for l in n["node"].get("links") or []]}
-            for n in nodes(d["graph"])], "graph": d["graph"]}))
+        print(json.dumps({"at": d["at"], "from": (d["graph"].get("core") or {}).get("name"), "machines": reach_map.machine_rows(d["graph"]), "graph": d["graph"]}))
         return
     age = (now() - d["at"]) // 60000
     print(f"Reach map from here, checked {'just now' if age < 1 else f'{age} min ago'} (each machine's links as it sees them):")
@@ -961,12 +939,7 @@ def directory(refresh=False, max_age=30000):
     address, space, space_name, folder}]. target is how to address it (vm-demo/t3, laptop>vm-x/t3,
     t3 here)."""
     d = reach(refresh=refresh, max_age=max_age)
-    rows = []
-    for n in nodes(d["graph"]):
-        r = route_text(n["route"])
-        for a in n["node"].get("assistants") or []:
-            rows.append({"target": f"{r}/{a['address']}" if r else a["address"], "machine": (n["node"].get("core") or {}).get("name"),
-                         "route": r or None, "how": [x["how"] for x in n["route"]], **a})
+    rows = reach_map.rows(d["graph"])
     return d, rows
 
 
@@ -1027,6 +1000,10 @@ def _hops(route_names, hows, inner):
     return argv
 
 
+class MayHaveArrived(Fail):
+    """Typed there or not: hc didn't say. Its sender looks before it says it again."""
+
+
 def _deliver(names, hows, address, text):
     """hc send on the receiver's own machine, reached through the route: there it's a plain
     send, as news is (no <hc from> of this machine's). Mid-turn, Claude Code's "send now"."""
@@ -1041,13 +1018,19 @@ def _deliver(names, hows, address, text):
         if i == 5:
             raise Fail("not sent: the person is writing to that Assistant right now; try again in a few minutes")
         time.sleep(5)
-    if there(["hc", "send", address, text]).returncode != 0:
-        return False
-    for i in range(3):
-        time.sleep(0.4)
-        if "ctrl+enter to send now" in there(["hc", "read", address, "--lines", "40"]).stdout.lower():
-            there(["hc", "keys", address, "ctrl+enter"])
-            break
+    try:
+        if there(["hc", "send", address, text]).returncode != 0:
+            return False
+    except subprocess.TimeoutExpired:
+        raise MayHaveArrived("it may have arrived: hc there didn't say in 20 s. Look at that Assistant before you send it again.")
+    try:
+        for i in range(3):
+            time.sleep(0.4)
+            if "ctrl+enter to send now" in there(["hc", "read", address, "--lines", "40"]).stdout.lower():
+                there(["hc", "keys", address, "ctrl+enter"])
+                break
+    except subprocess.TimeoutExpired:
+        pass  # typed all the same: it reads it at its next turn
     return True
 
 
@@ -1133,6 +1116,8 @@ def cmd_tell(args):
         wait = TELL_WAIT
     try:
         r = _timed(lambda: tell(args.target, args.text), wait)
+    except MayHaveArrived as e:
+        raise Fail(f"To {args.target}: {e}") from None
     except Fail as e:
         raise Fail(f"Not delivered to {args.target}: {e}") from None
     say(args, r, ("Not delivered yet, held for" if r.get("held") else "Delivered to") + f" {r['to']}" + (f" ({r['space']})" if r.get("space") else "") +

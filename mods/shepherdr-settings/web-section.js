@@ -12,7 +12,7 @@ import { on } from "./addons.js";
 import { localService, localToken } from "./local.js";
 import { dirsReady } from "./dirs.js";
 // The page's words and its state line: core/settings.js and core/host.js, shared with the web app.
-import { WEB, SECTIONS, webState } from "./core/settings.js";
+import { WEB, SECTIONS, REMOTE, webState } from "./core/settings.js";
 import { SERVE } from "./core/host.js";
 
 let web = null, readAt = 0, loaded = false;
@@ -34,7 +34,9 @@ function current(view) {
 }
 
 // Asks this machine's service to move it (the same as the web app's Settings › Web).
-async function move(label) {
+const move = (label) => ask({ type: "setting", key: "web.serve", value: label }, "It could not be moved.");
+
+async function ask(action, failed) {
   const token = await localToken();
   if (!token) return "Shepherdr's service isn't running here.";
   // its port, and that Shepherdr's own service answers there (not another app), before the token goes out
@@ -42,9 +44,9 @@ async function move(label) {
   if (!svc) return "Shepherdr's service isn't answering here.";
   try {
     const r = await fetch(`${svc.base}/api/action`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ type: "setting", key: "web.serve", value: label }) });
+      body: JSON.stringify(action) });
     const j = await r.json().catch(() => null);
-    return j?.ok === false ? j.error ?? "It could not be moved." : "";
+    return j?.ok === false ? j.error ?? failed : "";
   } catch {
     return "Shepherdr's service isn't answering here.";
   }
@@ -82,6 +84,35 @@ function servePicker(view, t, sv) {
   return view.row(t, SERVE.title, SERVE.about, control, null, below || null);
 }
 
+// Remote access: the web app's twin (screens/RemoteAccess.tsx). Cloudflare's four values are given with the command;
+// once they're kept, the confirm's button is the person's word that Access is on.
+let wanted = null, refused = "";
+function remoteRow(view, t, r) {
+  const chip = ([mode, word]) => button(`web-remote-${mode}`, word, { kind: r.mode === mode ? "primary" : "plain", onClick: (_e, cx) => {
+    wanted = mode === r.mode || (mode === "cloudflare" && !r.host) ? null : mode;
+    refused = mode === "cloudflare" && !r.host ? REMOTE.command : "";
+    cx.notify();
+  } });
+  const stops = wanted ? REMOTE.stops(r.mode, wanted, r.host) : "";
+  const text = (words, color) => div().text_size(TEXT.label).line_height("17px").text_color(color).child(words);
+  const below = (wanted || refused) && v_flex().gap(10).p(12).rounded(RADIUS.card).bg(t.hover)
+    .when(Boolean(wanted), (el) => el.child(div().text_size(TEXT.body).font_medium().text_color(t.foreground).child(REMOTE.ask(wanted))))
+    .when(Boolean(stops), (el) => el.child(text(stops, t.muted)))
+    .when(wanted === "cloudflare", (el) => el.child(text(REMOTE.warning, red())))
+    .when(Boolean(refused), (el) => el.child(text(refused, wanted ? red() : t.muted)))
+    .when(Boolean(wanted), (el) => el.child(h_flex().gap(8).justify_end()
+      .child(button("web-remote-cancel", "Cancel", { kind: "plain", onClick: (_e, cx) => { wanted = null; refused = ""; cx.notify(); } }))
+      .child(button("web-remote-go", wanted === "cloudflare" ? `${REMOTE.confirm}: ${REMOTE.verb}` : REMOTE.verb, { kind: "primary", onClick: (_e, cx) => {
+        const mode = wanted;
+        cx.spawn(async (cx) => {
+          refused = await ask({ type: "remote-access", mode, ...(mode === "cloudflare" ? { host: r.host, team: r.team, aud: r.aud, email: r.email, confirm: REMOTE.confirm } : {}) }, "It could not be changed.");
+          if (!refused) { wanted = null; readAt = 0; }
+          cx.notify();
+        });
+      } }))));
+  return view.row(t, REMOTE.title, REMOTE.about, h_flex().gap(4).children(REMOTE.modes.map(chip)), null, below || null);
+}
+
 export function webSection(view, t) {
   const w = current(view);
   const off = !on("web");
@@ -90,6 +121,7 @@ export function webSection(view, t) {
     .child(view.title(t, SECTIONS.find((s) => s.id === "web").title))
     .child(view.row(t, WEB.title, state, div()))
     .when(Boolean(!off && w?.serve?.rows?.length), (el) => el.child(servePicker(view, t, w.serve)))
+    .when(Boolean(!off && w?.remote && !w?.serve?.host), (el) => el.child(remoteRow(view, t, w.remote)))
     .when(Boolean(!off && w?.link && !w?.why), (el) => el
       .child(view.row(t, WEB.link, w.link, button("web-copy", copied ? WEB.copied : WEB.copy, { onClick: (_e, cx) => {
         cx.write_to_clipboard(w.link);

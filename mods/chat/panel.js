@@ -20,12 +20,16 @@
 // (ui.js segmented); Pull request only once the task has one. They show the task the header
 // publishes (shared "tasks.thread.where", from its record: lib/taskwhere.js).
 
+// Since SF-78 a task opens in its own dialog (task-dialog.js) unless that is switched off: the same copies of this mod
+// draw the dialog's head, chat and foot (props().dialog), and the drill-in's copies stay empty.
+
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { shared, setShared, run, theme, exec, appHome, home, readTextFile, writeTextFile, notify, layout, openOverlay } from "herdr";
+import { shared, setShared, run, theme, exec, appHome, home, readTextFile, writeTextFile, notify, layout, openOverlay, closeOverlay } from "herdr";
+import { dialogOn, openDialog, openTaskDialog, showTab, closeTaskDialog, dialogClosed, focusTerminal, live as terminalLive } from "./task-dialog.js";
 import { terminals, agents } from "./live.js";
 import { taskDot, ownProgress, estimated } from "./dot.js";
-import { busyAgain, onIt, readyWait } from "./core/tasks.js";
+import { busyAgain, onIt, readyWait, quietWords, turnWords, goalName, goalTag, STATUS, titleLine } from "./core/tasks.js";
 import { button, segmented, TEXT, RADIUS, toast, plainError } from "./ui.js";
 import { on as addonOn } from "./addons.js";
 import { artifactCli } from "./artview.js";
@@ -66,6 +70,7 @@ export function hasTaskThread(node) {
 }
 
 export function openTaskThread(terminal, task, title) {
+  if (dialogOn()) return void openTaskDialog({ terminal, task: task ?? null, title: title ?? null });
   setShared("tasks.thread", { terminal, task: task ?? null, title: title ?? null, at: Date.now() });
   run("layout.select", { stack: "panel-body", child: STACK });
   run("layout.select", { stack: STACK, child: THREAD });
@@ -74,14 +79,17 @@ export function openTaskThread(terminal, task, title) {
   run("layout.show", { id: "panel" });
 }
 
-export const backToTasks = () => run("layout.select", { stack: STACK, child: LIST });
+export const backToTasks = () => { closeTaskDialog(); run("layout.select", { stack: STACK, child: LIST }); };
 
 // Chat / Terminal: which the view shows now (the body stack's child).
 export const terminalShown = () => find(layout(), BODY)?.active === TERM;
 export const showWorkerChat = () => run("layout.select", { stack: BODY, child: CHAT });
 // Asks the header for the worker's terminal (the chat's own "Open terminal", a slash menu): it
 // has the timers the swap waits on. Shared "tasks.thread.termreq" = { terminal, at }.
-export const requestWorkerTerminal = (terminal) => setShared("tasks.thread.termreq", { terminal, at: Date.now() });
+export function requestWorkerTerminal(terminal) {
+  if (dialogOn() && openDialog() && shared("tasks.thread")?.terminal === terminal) return void showTab("term");
+  setShared("tasks.thread.termreq", { terminal, at: Date.now() });
+}
 
 // The terminal block shows the worker: an edit of that one block in the layout's file (a mod
 // can't draw a terminal, and a layout block can show any core terminal without giving it a pane;
@@ -104,10 +112,13 @@ async function pointTerm(addr, cx) {
 }
 
 export class PanelHost {
-  // Two copies: the header (head: true) and the body, which holds the nested chat.
-  constructor(Chat, head) {
+  // Two copies: the header (head: true) and the body, which holds the nested chat; in the task's dialog also a foot.
+  constructor(Chat, p) {
     this.Chat = Chat;
-    this.head = head === true;
+    this.head = p?.head === true;
+    this.foot = p?.foot === true;
+    this.dialog = p?.dialog === true;
+    this.overlay = p?.overlay ?? null;
     this.termReqAt = shared("tasks.thread.termreq")?.at ?? null;
     this.restartReqAt = shared("chat.restartreq")?.at ?? null;
     this.busy = false;     // the header's swap to the terminal, under way
@@ -130,7 +141,14 @@ export class PanelHost {
   async loadTask(addr, cx) {
     const cur = this.cur;
     // A terminal gone from the core has no labels left: the task's key, as the list sent it.
-    const k = (addr && this.taskOf(addr)) || cur?.key || null;
+    let k = (addr && this.taskOf(addr)) || cur?.key || null;
+    // A chip in a chat knows its task's folder, not its list's file: herdr-task says which.
+    if (k && !k.slug && k.folder) {
+      const out = await exec("herdr-task", [...(k.machine ? ["--on", k.machine] : []), "where", "--json", "--folder", k.folder]).catch(() => null);
+      let slug = null;
+      try { slug = JSON.parse(out?.stdout || "null")?.slug ?? null; } catch {}
+      k = slug ? { ...k, slug } : null;
+    }
     let rec = null;
     if (k) {
       const text = k.machine
@@ -139,7 +157,7 @@ export class PanelHost {
       try {
         const d = JSON.parse(text || "null");
         const t = d?.tasks?.find((x) => x.id === k.id);
-        rec = t ? { ...t, folder: d.folder, machine: k.machine, ref: d.prefix ? `${d.prefix}-${t.id}` : String(t.id) } : null;
+        rec = t ? { ...t, title: titleLine(t.title), folder: d.folder, machine: k.machine, ref: d.prefix ? `${d.prefix}-${t.id}` : String(t.id) } : null;
       } catch {}
     }
     if (this.cur !== cur) return;
@@ -150,7 +168,7 @@ export class PanelHost {
       if (JSON.stringify(w) !== JSON.stringify(shared("tasks.thread.where") ?? null)) setShared("tasks.thread.where", w);
     }
     if (JSON.stringify(rec) !== JSON.stringify(this.rec)) { this.rec = rec; cx.notify(); }
-    if (this.head && rec && find(layout(), ARTIFACTS) && addonOn("artifacts")) this.loadArts(rec, addr, cx);
+    if (this.head && rec && (this.dialog || find(layout(), ARTIFACTS)) && addonOn("artifacts")) this.loadArts(rec, addr, cx);
   }
 
   // Its artifacts (core/task-artifacts.js, as the web's Artifacts tab finds them): its folder's list (herdr-artifact,
@@ -188,8 +206,8 @@ export class PanelHost {
   }
 
   // Its worker took up work again since it said ready (core/tasks.js busyAgain()): Working, no Accept.
-  again(st, addr) {
-    const r = this.rec, k = addr ? terminals().find((x) => x.address === addr) : null;
+  again(st, addr, known) {
+    const r = this.rec, k = known !== undefined ? known : addr ? terminals().find((x) => x.address === addr) : null;
     return Boolean(r && k) && busyAgain(r, [{ address: addr, status: st, turn: k.turn, role: k.labels?.["herdr.role"] ?? "worker" }]);
   }
 
@@ -214,30 +232,31 @@ export class PanelHost {
     this.rec = null;
     this.loadTask(want?.terminal, cx);
     if (want?.terminal) this.entity = cx.new(this.Chat, { inner: true, thread: true, terminal: want.terminal, task: want.task, title: want.title,
-      log: want.log ?? null, key: want.key ?? null });
+      log: want.log ?? null, key: want.key ?? null, detaches: this.dialog });
     this.swapping = false;
     cx.notify();
   }
 
   async close(cx) {
-    if (!this.head) await inner.chat?.close(cx);
+    if (this.head && this.dialog) dialogClosed(this.overlay);
+    if (!this.head && !this.foot) await inner.chat?.close(cx);
   }
 
   // The task's status dot, by the Tasks list's rules (mods/tasks place()): its record, then its
   // worker's own status. Nothing (an empty spot the dot's size) until its record is read.
-  dot(st, addr) {
+  dot(st, addr, known) {
     const r = this.rec;
     if (!r) return div();
-    const live = terminals().find((x) => x.address === addr)?.state === "live";
+    const k = known !== undefined ? known : addr ? terminals().find((x) => x.address === addr) : null;
+    const live = k?.state === "live";
     const last = r.agents?.[r.agents.length - 1];
     const starting = !last?.ended && Date.now() - Math.max(0, ...[r.started, last?.at].filter((x) => typeof x === "number")) < 90000;
     // A problem (failing checks) its worker is on (core/tasks.js onIt()): Working; nobody on it: Needs you.
-    const k = addr ? terminals().find((x) => x.address === addr) : null;
     const fixing = r.attention && onIt(r, live ? [{ address: addr, status: st, turn: k?.turn, role: k?.labels?.["herdr.role"] ?? "worker" }] : []);
     const s = ["todo", "queued", "scheduled", "done"].includes(r.state) ? r.state
       : (r.attention && !fixing) || st === "blocked" || r.retry?.over ? "needs"
       : fixing ? "working"
-      : r.state === "ready" && !this.again(st, addr) ? (readyWait(r, live ? [addr] : []) ? "working" : "ready")
+      : r.state === "ready" && !this.again(st, addr, k) ? (readyWait(r, live ? [addr] : []) ? "working" : "ready")
       : st === "working" || r.retry || starting ? "working" : "needs";
     return taskDot(s, { pct: ownProgress([addr])?.pct ?? r.progress?.done, halo: true });
   }
@@ -258,8 +277,9 @@ export class PanelHost {
     cx.spawn(async (cx) => {
       try {
         if (find(layout(), TERM)?.content?.terminal !== addr) await pointTerm(addr, cx);
-        run("layout.select", { stack: BODY, child: TERM });
-        run("pane.focus", { terminal: addr });
+        // A worker that ended (also while the layout loaded, SF-123) has no terminal to focus: its chat stays to read, no "no such pane" error.
+        if (!terminalLive(addr)) showWorkerChat();
+        else { run("layout.select", { stack: BODY, child: TERM }); focusTerminal(addr); }
       } catch (e) {
         toast({ title: "Terminal didn't open", body: plainError(e), level: "error" });
       }
@@ -276,7 +296,104 @@ export class PanelHost {
   }
 
   render(cx) {
-    return this.head ? this.renderHead(cx) : this.renderBody(cx);
+    if (this.foot) return this.renderFoot();
+    // The Tasks panel's own copies, while the task is in its dialog: nothing to show, no chat of their own. One sent
+    // here instead (lib/task-dialog.js) is drawn as with the dialog off, as is one left from before the switch came on or
+    // from an older copy of a mod (no flag); restarting the window after an update leaves only the new ones.
+    if (!this.dialog && dialogOn() && shared("tasks.thread")?.dialog) {
+      if (this.entity && !this.swapping) { this.swapping = true; cx.timer.after(0, (cx) => cx.spawn(async (cx) => this.swap(null, cx))); }
+      // Left inside a task when the dialog came on (an update, the switch): back to the list, or the panel would be blank.
+      if (this.head && find(layout(), STACK)?.active === THREAD) cx.timer.after(0, () => run("layout.select", { stack: STACK, child: LIST }));
+      return div();
+    }
+    return !this.head ? this.renderBody(cx) : this.dialog ? this.renderDialogHead(cx) : this.renderHead(cx);
+  }
+
+  // Under a terminal in the dialog (the worker's, or its browser's): Esc is the terminal's, so this says how to close.
+  renderFoot() {
+    const t = theme();
+    return h_flex().id("task-dialog-foot").size_full().px(EDGE).items_center().bg(t.background).border_t(1).border_color(t.border)
+      .text_size(TEXT.label).text_color(t.dim)
+      .child(div().min_w(0).truncate().child("Esc goes to the terminal. To close: ✕, or click outside."));
+  }
+
+  // Looks again at the shown task's record, every 3 s while one shows (12 s on another machine); in the dialog, a
+  // running Browser viewer is kept wanted (it ends by itself once nobody touches its .view file).
+  watch(cx) {
+    if (this.polling) return;
+    this.polling = true;
+    cx.timer.every(3000, (cx) => {
+      const addr = this.cur?.terminal, key = this.cur?.key;
+      const remote = addr ? addr.includes("/") : Boolean(key?.machine);
+      if ((addr || key) && (!remote || ++this.ticks % 4 === 0)) cx.spawn(async (cx) => this.loadTask(addr, cx));
+      // Its minutes left count down: a redraw every 30 s while it reports some.
+      if (this.rec?.progress && (this.redraws = (this.redraws ?? 0) + 1) % 10 === 0) cx.notify();
+      const d = this.dialog ? openDialog() : null;
+      if (d?.view && addr) {
+        const label = terminals().find((k) => k.address === addr)?.labels?.["herdr.task"];
+        const name = String(label ?? "").replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-/, "").replace(/-$/, "");
+        if (name) exec("touch", [`${dirs().browser}/${name}.view`]).catch(() => {});
+      }
+    });
+  }
+
+  // Which task shows changed: its record is read again.
+  follow(want, cx) {
+    if (wantId(want) === wantId(this.cur)) return;
+    this.cur = want;
+    this.rec = null;
+    cx.timer.after(0, (cx) => cx.spawn(async (cx) => this.loadTask(want?.terminal, cx)));
+  }
+
+  // The dialog's head (SF-78): the task's dot, id, title and goal with the X, what it says now, then the tabs. No Accept:
+  // Review opens from the task's row.
+  renderDialogHead(cx) {
+    const want = shared("tasks.thread") ?? null;
+    this.follow(want, cx);
+    this.watch(cx);
+    const t = theme();
+    const addr = want?.terminal ?? null;
+    // Herdr's list is copied by each call: asked for once here, and by the dot's progress.
+    const k = addr ? terminals().find((x) => x.address === addr) : null;
+    const live = k?.state === "live";
+    const st = k && ["working", "blocked", "done", "idle"].includes(k.status) ? k.status : null;
+    const d = openDialog();
+    const tab = d?.tab ?? "chat";
+    // Another agent took over (a restart, Resume) while the Terminal shows: the dialog follows it.
+    if (tab === "term" && d.terminal !== addr && live) cx.timer.after(0, () => showTab("term"));
+    // Its agent ended under the Terminal: back to its chat, which stays to read.
+    if (tab === "term" && !live) cx.timer.after(0, () => showTab("chat", null, false));
+    const hasPr = Boolean(this.rec?.pr) || (addr && shared("tasks.thread.pr")?.terminal === addr);
+    if (tab === "pr" && !hasPr && this.rec) cx.timer.after(0, () => showTab("chat"));
+    const to = (key) => () => showTab(key);
+    const segs = [
+      { key: "chat", label: "Chat", on: tab === "chat", fn: to("chat") },
+      { key: "term", label: "Terminal", on: tab === "term", dead: !live, fn: to("term") },
+      ...(hasPr ? [{ key: "pr", label: "Pull request", on: tab === "pr", fn: to("pr") }] : []),
+      ...(addonOn("artifacts") ? [{ key: "artifacts", label: this.artsLabel(want), on: tab === "artifacts", fn: to("artifacts") }] : []),
+      ...(addonOn("browser") ? [{ key: "browser", label: "Browser", on: tab === "browser", fn: to("browser") }] : []),
+    ];
+    const r = this.rec;
+    const title = titleLine(want?.title) || r?.title || "";   // the id beside it stands in for none
+    const goal = goalName(r?.goal);
+    const says = this.reportLine(st, t, k) ?? (r ? div().text_size(TEXT.label).text_color(t.dim).child(r.archived ? "Archived" : STATUS[r.state === "running" ? "working" : r.state] ?? "") : null);
+    const id = want?.task ?? r?.ref ?? null;
+    return v_flex().id("task-dialog-head").size_full().pt(12).pb(10).gap(10).bg(t.background).text_color(t.foreground).border_b(1).border_color(t.border)
+      .child(v_flex().flex_none().px(EDGE).gap(2)
+        .child(h_flex().h(24).min_w(0).gap(8).items_center()
+          .child(h_flex().w(16).flex_none().items_center().justify_center().child(this.dot(st, addr, k)))
+          .when(Boolean(id), (el) => el.child(div().flex_none().font_family(ID_FONT).text_size(TEXT.label).text_color(t.dim).child(String(id))))
+          .child(div().id("task-dialog-title").flex_1().min_w(0).truncate().text_size(TEXT.title).font_medium().child(title))
+          .when(Boolean(goal), (el) => el.child(div().id("task-dialog-goal").flex_none().h(18).px(7).flex().items_center().rounded(9).bg(t.selected)
+            .text_size(11).text_color(t.muted).child(goalTag(goal))))
+          .child(div().id("task-dialog-close").flex_none().size(24).flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer()
+            .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_click((_e, cx) => { cx.stop_propagation(); if (!closeTaskDialog() && this.overlay) closeOverlay(this.overlay); })
+            .child(svg("mods/chat/x.svg").size(14).flex_none())))
+        .child(h_flex().h(16).pl(24).min_w(0).items_center()
+          .child(div().flex_1().min_w(0).when(Boolean(says), (el) => el.child(says)))))
+      .child(h_flex().id("task-dialog-tabs").flex_none().px(EDGE).overflow_x_scroll()
+        .child(this.switcher(t, segs)));
   }
 
   // The body: the worker's chat (its terminal is the layout's own block beside it).
@@ -296,7 +413,7 @@ export class PanelHost {
     }
     const t = theme();
     return this.entity
-      ? v_flex().id("task-thread").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(13).child(this.entity)
+      ? v_flex().id("task-thread").size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(TEXT.body).child(this.entity)
       : v_flex().id("task-thread").size_full().items_center().justify_center().px(18).bg(t.background).text_size(TEXT.label).text_color(t.dim)
         .child(want?.note ?? (want ? "Opening…" : "Pick a task to see its chat."));
   }
@@ -306,7 +423,10 @@ export class PanelHost {
   // person it's frozen, its % at the end instead.
   reportLine(st, t) {
     const r = this.rec, addr = this.cur?.terminal;
-    if (!r || r.state !== "running") return null;
+    // SF-52: not at work, the summary of its agent's last turn ("4 m 10 s, 12 tools, 1 error") in place of a report
+    const last = r && r.state !== "running" && st !== "working" && !r.archived ? turnWords(r.turn) : null;
+    if (!r || r.state !== "running") return last ? h_flex().id("thread-report").w_full().min_w(0).items_center().text_size(TEXT.label).text_color(t.dim)
+      .child(div().min_w(0).truncate().child(last)) : null;
     let text = null, end = null, paused = false;
     if (r.retry && r.retry.address === addr && !r.retry.over && st !== "blocked") {
       text = r.retry.due ? `${r.retry.reason} · Retry in ${Math.max(1, Math.ceil((r.retry.due - Date.now()) / 60000))}m` : `${r.retry.reason} · Retrying`;
@@ -321,7 +441,12 @@ export class PanelHost {
         end = n < 1 ? "<1 min" : n < 60 ? `~${n} min` : `~${Math.round(n / 60)} h`;
       }
     }
+    // SF-52: working with no tool call for 3 minutes or more: "Quiet 3 m", first among the quiet words at the end
+    const quiet = st === "working" ? quietWords(r) : null;
+    if (!text && quiet) return h_flex().id("thread-report").w_full().min_w(0).items_center().text_size(TEXT.label).text_color(t.muted)
+      .child(div().min_w(0).truncate().child(quiet));
     if (!text) return null;
+    if (quiet) end = end ? `${quiet} · ${end}` : quiet;
     return h_flex().id("thread-report").w_full().min_w(0).gap(4).items_center().text_size(TEXT.label).text_color(paused ? t.dim : t.muted)
       .child(div().min_w(0).truncate().child(text))
       .when(Boolean(end), (el) => el.child(div().flex_none().text_color(t.dim).child(`· ${end}`)));
@@ -334,17 +459,7 @@ export class PanelHost {
       this.rec = null;
       cx.timer.after(0, (cx) => cx.spawn(async (cx) => this.loadTask(want?.terminal, cx)));
     }
-    // The task's record, again every 3 s while a worker shows (12 s on another machine).
-    if (!this.polling) {
-      this.polling = true;
-      cx.timer.every(3000, (cx) => {
-        const addr = this.cur?.terminal, key = this.cur?.key;
-        const remote = addr ? addr.includes("/") : Boolean(key?.machine);
-        if ((addr || key) && (!remote || ++this.ticks % 4 === 0)) cx.spawn(async (cx) => this.loadTask(addr, cx));
-        // Its minutes left count down: a redraw every 30 s while it reports some.
-        if (this.rec?.progress && (this.redraws = (this.redraws ?? 0) + 1) % 10 === 0) cx.notify();
-      });
-    }
+    this.watch(cx);
     const t = theme();
     const addr = want?.terminal ?? null;
     const k = addr ? terminals().find((x) => x.address === addr) : null;
@@ -419,7 +534,7 @@ export class PanelHost {
   // their height, so nothing jumps as reports come and go.
   taskBlock(t, { want, st, addr }) {
     const report = this.reportLine(st, t);
-    const title = want?.title ?? this.rec?.title ?? "";
+    const title = titleLine(want?.title) || this.rec?.title || "";
     return h_flex().id("thread-task").flex_none().px(EDGE).gap(8).items_start().text_color(t.foreground)
       .child(h_flex().w(16).h(22).flex_none().items_center().justify_center().child(this.dot(st, addr)))
       .child(v_flex().flex_1().min_w(0).gap(2)

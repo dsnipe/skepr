@@ -9,7 +9,7 @@
 //   title / text: { text, tone ("dim" | "muted" | "red" | "fg") }
 //   detail: { lines, clip (px it folds to, or null) }      what is asked for, in a box
 //   controls: { align ("start" | "end"), lead (words before), ctls: [ctl] }
-//   option: { on, multi, num, label, tag, desc, fn }       a whole-width choice
+//   option: { on, cur (the keyboard's cursor), multi, num, label, tag, desc, fn }   a whole-width choice
 //   review: { label, answer, missing, fn }                 an answer to check, opens its question
 //   input: { state, indent, placeholder }                  a box to type in (native: no handler)
 // A ctl: { id, label, look ("primary" | "secondary" | "plain" | "pill" | "link"), on, done,
@@ -24,7 +24,13 @@ const GAPS = { controls: 6, pill: 4 };
 
 // A control as drawn, in a strip and in measure() alike: the shared button (ui.js) with the
 // pointer and hover its click would give it, a pill, or a quiet link.
-export function ctlEl(t, c, pre = "") {
+// press(fn, cx): in a list that takes handlers (the Tasks panel, not the chat's virtual list), a control answers its own click.
+export function ctlEl(t, c, pre = "", press = null) {
+  const el = ctlLook(t, c, pre);
+  return press && !c.disabled && c.fn ? el.on_click((_e, cx) => { cx.stop_propagation(); press(c.fn, cx); }) : el;
+}
+
+function ctlLook(t, c, pre) {
   const live = !c.disabled && Boolean(c.fn);
   if (c.look === "link") return div().id(`${pre}${c.id}`).flex_none().whitespace_nowrap().text_size(TEXT.label).text_color(t.muted)
     .when(live, (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground))).child(c.label);
@@ -48,22 +54,23 @@ export function sig(s) {
 }
 
 // One strip, in the card's frame. first / last: whether it draws the card's top / bottom edge.
-export function strip(t, s, first, last, pre = "") {
+export function strip(t, s, first, last, pre = "", press = null) {
   const frame = v_flex().w_full().bg(t.surface).border_1().border_color(t.border).px(PAD)
     .pt(first ? 10 : s.gap ?? 8).pb(last ? 10 : 0)
     .when(!first, (el) => el.border_t(0)).when(!last, (el) => el.border_b(0))
     .when(first, (el) => el.rounded_t(RADIUS.card)).when(last, (el) => el.rounded_b(RADIUS.card));
-  return frame.child(body(t, s, pre));
+  return frame.child(body(t, s, pre, press));
 }
 
-function body(t, s, pre) {
+function body(t, s, pre, press) {
+  const tap = (el) => (press && s.fn && !s.disabled ? el.id(`${pre}${s.key}`).on_click((_e, cx) => { cx.stop_propagation(); press(s.fn, cx); }) : el);
   switch (s.kind) {
     case "head":
       return h_flex().w_full().min_h(18).gap(LINK_GAP).items_center()
         .child(h_flex().flex_1().min_w(0).gap(8).items_center()
           .child(div().size(8).flex_none().rounded(4).bg(s.dot ?? red()))
           .child(div().min_w(0).truncate().text_size(TEXT.label).font_medium().text_color(s.dot ? t.muted : red()).child(s.who)))
-        .when((s.links ?? []).length > 0, (el) => el.child(h_flex().flex_none().gap(LINK_GAP).items_center().children(s.links.map((c) => ctlEl(t, c, pre)))));
+        .when((s.links ?? []).length > 0, (el) => el.child(h_flex().flex_none().gap(LINK_GAP).items_center().children(s.links.map((c) => ctlEl(t, c, pre, press)))));
     case "title":
       return div().min_w(0).text_size(TEXT.body).font_medium().text_color(t.foreground).child(s.text);
     case "text":
@@ -76,17 +83,18 @@ function body(t, s, pre) {
       return h_flex().w_full().gap(s.ctls.every((c) => c.look === "pill") ? GAPS.pill : GAPS.controls).items_center()
         .when(s.align === "end", (el) => el.justify_end())
         .when(Boolean(s.lead), (el) => el.child(div().flex_none().pr(2).text_size(TEXT.label).text_color(t.dim).child(s.lead)))
-        .children(s.ctls.map((c) => ctlEl(t, c, pre)));
+        .children(s.ctls.map((c) => ctlEl(t, c, pre, press)));
     case "option": {
       const mark = s.num != null
         ? h_flex().w(18).h(19).flex_none().items_center().justify_center().rounded(5).bg(t.raised).text_size(TEXT.id).font_medium().text_color(t.muted).child(String(s.num))
         : div().size(14).flex_none().flex().items_center().justify_center().border_1().rounded(s.multi ? 3 : 7)
-          .border_color(s.on ? t.accent : t.input).when(Boolean(s.on), (el) => el.bg(t.accent))
+          .border_color(s.on || s.cur ? t.accent : t.input).when(Boolean(s.on), (el) => el.bg(t.accent))
           .when(Boolean(s.on) && Boolean(s.multi), (el) => el.child(svg("mods/chat/check.svg").size(10).text_color(t.background)))
           .when(Boolean(s.on) && !s.multi, (el) => el.child(div().size(6).rounded(3).bg(t.background)));
-      return h_flex().w_full().px(8).py(6).gap(10).items_start().rounded(RADIUS.card)
+      return tap(h_flex().w_full().px(8).py(6).gap(10).items_start().rounded(RADIUS.card))
         .when(Boolean(s.disabled), (el) => el.opacity(0.6))
         .when(!s.disabled, (el) => el.cursor_pointer().hover((st) => st.bg(s.on ? t.selected : t.hover)))
+        .when(Boolean(s.cur), (el) => el.bg(t.hover))
         .when(Boolean(s.on), (el) => el.bg(t.selected))
         .child(div().pt(s.num != null ? 0 : 2).child(mark))
         .child(v_flex().flex_1().min_w(0).gap(1)
@@ -95,7 +103,7 @@ function body(t, s, pre) {
           .when(Boolean(s.desc), (el) => el.child(div().text_size(TEXT.label).text_color(t.dim).child(s.desc))));
     }
     case "review":
-      return h_flex().w_full().px(8).py(6).gap(10).rounded(RADIUS.card).cursor_pointer().hover((st) => st.bg(t.hover))
+      return tap(h_flex().w_full().px(8).py(6).gap(10).rounded(RADIUS.card).cursor_pointer()).hover((st) => st.bg(t.hover))
         .child(div().w(150).flex_none().truncate().text_size(TEXT.label).text_color(t.dim).child(s.label))
         .child(div().flex_1().min_w(0).text_color(s.missing ? red() : t.foreground).child(s.answer));
     case "input":

@@ -1,3 +1,4 @@
+// Changed from the Herdr app's prompt mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // A text prompt (Herdr's prompt, ours: the app's one dialog footer), e.g. Rename tab. Opened as a
 // dialog with props { title, label (over the field, default "Name"), value, placeholder, hint,
 // verb (the button, default "Save"), command: { name, args } }: the command runs with

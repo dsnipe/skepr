@@ -7,6 +7,8 @@
 // (CLAUDE_CODE_USE_BEDROCK, _SKIP_*, _DISABLE_*, _OAUTH_TOKEN…, and CLAUDE_CONFIG_DIR, which never matches).
 // POSIX sh (sed -E and grep -E work on GNU and macOS). The same line is in herdr-task (launch.py CLEAN_ENV) and
 // mods/coordinator/restart.sh; test/test_repo.py keeps them equal.
+import { METER_LINE } from "./agents.js";
+
 export const CLEAN_ENV = `for v in $(env | sed -nE 's/^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_[A-Za-z0-9_]+)=.*/\\1/p' | grep -vE '^CLAUDE_CODE_(USE|SKIP|DISABLE|ENABLE|MAX|OAUTH|CLIENT|API)_'); do unset "$v"; done;`;
 
 // Where agent CLIs install, after the holder's own PATH (which keeps its order): a holder started over ssh, as on a
@@ -16,5 +18,13 @@ export const AGENT_PATH = `PATH="\${PATH:+$PATH:}$HOME/.local/bin:/opt/homebrew/
 
 /** A template's `command:` (run by hc under sh -c) that clears those first, finds the agent where it installs, then
  *  execs the command (so the terminal's program is the agent, never sh: on dash the shell would otherwise stay). An
- *  `exec` it had is kept once. */
-export const cleanCommand = (cmd) => `${CLEAN_ENV} ${AGENT_PATH} exec ${String(cmd).trim().replace(/^exec\s+/, "")}`;
+ *  `exec` it had is kept once. A claude command without settings of its own feeds the plan meters (SF-116). */
+export const cleanCommand = (cmd) => {
+  let run = String(cmd).trim().replace(/^exec\s+/, "");
+  // SF-104: a codex command starts without Codex's shared background server (core/agents.js noDaemon)
+  if (!/(^|\s)--no-daemon(\s|$)/.test(run)) run = run.replace(/^((?:\S*\/)?codex)(?=\s|$)/, "$1 --no-daemon");
+  if (!/(^|\s)--settings(\s|=|$)/.test(run)) {
+    run = run.replace(/^((?:\S*\/)?claude)(?=\s|$)/, (claude) => `${claude} --settings '${JSON.stringify({ statusLine: METER_LINE })}'`);
+  }
+  return `${CLEAN_ENV} ${AGENT_PATH} exec ${run}`;
+};

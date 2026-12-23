@@ -25,7 +25,8 @@ import re
 import subprocess
 import threading
 
-from .base import APP_HOME, Fail, guard, HOME, hc_json, now, run, STORE, WHERE
+from .base import APP_HOME, Fail, guard, HOME, hc_json, now, run, STORE, TimedOut, WHERE
+from .sent import done
 from .settings import LOCAL_MACHINE, SETTINGS
 from .output import say
 from .store import is_task_list, read_list, store_files
@@ -161,8 +162,11 @@ def leftover_worktrees():
                         continue
                 except OSError:
                     continue
-            r = subprocess.run(["git", "-C", path, "status", "--porcelain"], stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, universal_newlines=True)
+            try:
+                r = subprocess.run(["git", "-C", path, "status", "--porcelain"], stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL, universal_newlines=True, timeout=30)
+            except subprocess.TimeoutExpired:
+                r = subprocess.CompletedProcess([], 1, "", "")  # unknown: never "clean"
             out.append({"path": path.replace(HOME, "~", 1), "task": ref, "state": (t or {}).get("state"),
                         "days": int((now() - ((t or {}).get("done_at") or now())) / 86400000) if t else None,
                         "dirty": bool(r.stdout.strip()) if r.returncode == 0 else None,
@@ -372,9 +376,12 @@ def deliver(to, lines, quiet=None, idle_only=False):
     not while it works (the overview alone never steers a turn about something else)."""
     from .news import news_send, READ
     from .agents import status_word
-    k = hc_json("get", to) or {}
-    if k.get("state") != "live" or (idle_only and status_word(k) == "working") or not news_send(to, "\n".join(lines)):
-        return False
+    try:
+        k = hc_json("get", to) or {}
+        if k.get("state") != "live" or (idle_only and status_word(k) == "working") or not news_send(to, "\n".join(lines)):
+            return False
+    except TimedOut:
+        return False  # its lines wait; what went to the others stays gone
     read = (k.get("labels") or {}).get(READ)
     if quiet is not None and "/" not in to and str(read) == str(k.get("turn")) and to not in quiet:
         quiet[to] = {"turn": k.get("turn"), "at": now()}
@@ -513,11 +520,19 @@ def home_pass(report, force=False, only=None, to=None):
     for x in outbox:
         if homes.get(x["to"]):
             by.setdefault(homes[x["to"]], []).append(x)
+    def keep():
+        tmp = f"{HOME_STATE}.{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(state, f)
+        os.replace(tmp, HOME_STATE)
+
     for dest, batch in by.items():
         idle_only = all(overview(x) for x in batch)
         if deliver(dest, [x["line"] for x in batch], quiet, idle_only):
             outbox[:] = [x for x in outbox if x not in batch]
             sent.append({"to": dest, "lines": [x["line"] for x in batch]})
+            keep()  # SF-135: it is in the Assistant's terminal: recorded at once, never typed again
+            done(dest)
     # A machine that can't answer is said once per new reason (an older herdr-task there says so
     # every round until it's synced).
     for k in reports:
@@ -529,11 +544,11 @@ def home_pass(report, force=False, only=None, to=None):
         report["home_errors"] = told
     if quiet:
         from .news import news_read
-        news_read(quiet)
-    tmp = f"{HOME_STATE}.{os.getpid()}.tmp"
-    with open(tmp, "w") as f:
-        json.dump(state, f)
-    os.replace(tmp, HOME_STATE)
+        try:
+            news_read(quiet)
+        except TimedOut:
+            pass  # looked at again next round
+    keep()
 
 
 # ---- the command ----------------------------------------------------------------------------

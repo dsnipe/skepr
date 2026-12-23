@@ -89,8 +89,8 @@ export const otherCli = (worker) => (worker === "codex" ? "claude" : "codex");
 // (upgradeReactions moves it).
 export const REACTIONS = { title: "Reactions", about: "Agents react to some of your messages with an emoji, as a person would." };
 // Suggested next message (SHEP-186): an agent ends its reply with what you would likely say next, shown greyed out in the
-// box: Enter sends it, Tab fills it in, typing replaces it. Off: no agent suggests, and none is shown.
-export const SUGGESTIONS = { title: "Suggested next message", about: "Your agents suggest what you'd likely say next, greyed out in the box: Enter sends it, Tab fills it in." };
+// box: Ctrl+Enter sends it, Tab fills it in, typing replaces it. Off: no agent suggests, and none is shown.
+export const SUGGESTIONS = { title: "Suggested next message", about: "Your agents suggest what you'd likely say next, greyed out in the box: Ctrl+Enter sends it, Tab fills it in." };
 // A settings file's layers (everywhere, machines, spaces) with SHEP-42's assistant.reactions moved to agents.reactions
 // (a layer that has both keeps agents'), and Everywhere's star_prompt dropped (the one-time GitHub star card, SHEP-79,
 // is gone: SHEP-225). Changes cfg in place and returns it.
@@ -186,12 +186,17 @@ export const ABOUT = {
   "tasks.merge": "Who merges a task once it's Ready: you, by accepting it, or Herdr.",
   "tasks.review_rounds": "A task's agent has its work reviewed and fixes what's found.",
   "tasks.must_fix": "What the agent fixes before it says ready. It lists the rest.",
+  "tasks.merge_rebase": "Light: when main moved but none of its new files are the task's, only fast checks run before the merge and the full check follows on main. Full: the whole merge check every time.",
   "tasks.proof": "Each task shows real proof of its work in one artifact, linked from Accept.",
   "tasks.max_running": "Per folder. More wait their turn and start by themselves.",
+  "tasks.overload": "New tasks wait while the machine's 5-minute load is above this many per core (25 on 8 cores: 200), and start one at a time once it's under three fifths of that.",
   "tasks.archive_after": "Done tasks move to Archived, with their chat and summary.",
   "tasks.worktrees": "In a git repo, each task gets its own worktree and branch.",
   "automations.enabled": "Tasks an agent set to start on a schedule or an event.",
 };
+// Settings › Tasks › Goals (SF-62): kept in shared state "tasks.goals", Everywhere only; the window and the web read it.
+export const GOALS_ROW = { key: "tasks.goals", title: "Goals", about: "Group the plan by goal and tag task rows with it. Auto: once a task has one. Off: no goal tags, Plan is one list.",
+  choices: [["auto", "Auto"], ["on", "On"], ["off", "Off"]] };
 // Each a box under its words, saved in tasks.<field>: the shell command run in each new worktree before its agent
 // (tasks.setup, #1197: herdr-task runs it, a failure holds the task), then what a task's agent is told to do first
 // and last (tasks.start_notes / finish_notes), and the command Herdr runs in the repo once a task is done
@@ -306,8 +311,8 @@ export const MACHINES = {
 };
 // What the old machine scope could hold, as the person knows it.
 export const OLD_NAMES = { coordinator: "Assistant", worker: "Workers", reviewer: "Reviewer", backup: "Backup agent",
-  automations: "Run automations", merge: "Merge", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",
-  max_running: "Tasks at once", archive_after: "Archive Done after", worktrees: "Worktrees",
+  automations: "Run automations", merge: "Merge", merge_rebase: "Merge check after a clean rebase", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",
+  max_running: "Tasks at once", overload: "Hold when overloaded", archive_after: "Archive Done after", worktrees: "Worktrees",
   setup: "Before the agent starts", start_notes: "When a task starts", finish_notes: "When a task finishes", accept_command: "When a task is accepted", base: "Base branch", branch: "Branch names", agents: "Reactions" };
 // Home Assistant's line: on or off, and what herdr-task's home round last found there (~/.local/share/shepherdr/tasks/.home.json).
 export function homeAbout(on, st) {
@@ -333,6 +338,8 @@ export const SWITCHES = [
     key: "tasks.filters" },
   { id: "place", title: "Show space on task rows", about: "Each task row names its space and machine, dimmed on the right.",
     key: "tasks.place" },
+  { id: "dialog", title: "Open tasks in a dialog", about: "A click on a task opens it over the window, on its chat or terminal. Off: it opens inside the Tasks panel.",
+    key: "tasks.dialog.on" },
   { id: "helpers", title: "Show subagents above the chat box", about: "The agent's own subagents at work, listed over the box.",
     key: "chat.helpers" },
   { id: "assistant", title: "Assistant in new spaces", about: "A new space opens with its Assistant's chat, else a terminal.",
@@ -357,30 +364,61 @@ export function addonAbout(about, now, stop) {
 
 // ---- Web -------------------------------------------------------------------------------------------------------
 export const WEB = { title: "Shepherdr on the web", link: "Link", copy: "Copy", copied: "Copied", phone: "Open it on your phone" };
+// Remote access (docs/web.md): how this machine's web app is reached from outside. One setting on the machine that
+// serves it, kept in the service's remote-access.json (service/access.ts); the web app's and the window's rows read these.
+export const REMOTE = {
+  title: "Remote access",
+  about: "How this machine's web app is reached from outside. One way at a time.",
+  modes: [["tailscale", "Tailscale"], ["cloudflare", "Cloudflare"], ["off", "Off"]],
+  word: (mode) => REMOTE.modes.find(([m]) => m === mode)?.[1] ?? "Tailscale",
+  offWhy: "Remote access is off: this web app is reachable from no other device.",
+  confirm: "Access protects this hostname",
+  needsConfirm: "Type exactly: Access protects this hostname",
+  notFromHere: "Signed in through Cloudflare you can only turn remote access off. Change the rest on this machine or over Tailscale.",
+  ask: (mode) => (mode === "off" ? "Turn remote access off?" : `Reach the web app through ${REMOTE.word(mode)}?`),
+  // what stops being served, said before it applies
+  stops: (from, to, host) => [
+    from === "tailscale" && to !== "tailscale" ? "The Tailscale link stops being served: a page open on it loses the connection, and alerts turned on there open a dead link." : "",
+    from === "cloudflare" && to !== "cloudflare" ? `${host} stops being accepted at once, and open pages on it are cut off. Also stop the tunnel on this machine (cloudflared service uninstall).` : "",
+    to === "cloudflare" && from !== "cloudflare" ? "Shepherdr runs no tunnel and can't see Access: set up both first, the Access application before the hostname's DNS record." : "",
+    to === "tailscale" && from !== "tailscale" ? "The web app is shared on your tailnet again." : "",
+  ].filter(Boolean).join(" "),
+  warning: "Without Cloudflare Access in front, anyone on the internet reaches this web app's sign-in check, which is then all that guards a shell on your machines.",
+  fields: [["host", "Hostname", "shep.example.com"], ["team", "Team name", "yourteam"], ["aud", "AUD tag", "from the Access application"], ["email", "Your email", "the one the policy allows"]],
+  confirmLabel: 'Type "Access protects this hostname" once Access is set up',
+  verb: "Apply",
+  served: (host) => `On, at ${host} behind Cloudflare Access. Shepherdr can't see Access from here: run shepherdr web check-access.`,
+  command: "Set it up with: shepherdr web cloudflare on --host … --team … --aud … --email …",
+};
+
 // The Web page's state line: off (the Web add-on), not read yet, no service, or what the service last said (web.json).
 // Served from another machine (Serve from, core/host.js): says which; a move under way says that first.
 export const webState = (off, loaded, w) => (off ? "Off. Turn it on under Window › Add-ons." : !loaded ? "Reading…"
   : !w ? "Shepherdr's service isn't running here." : w.serve?.moving ? SERVE.moving(w.serve.moving)
   : w.serve?.host && !w.serve.reachable ? SERVE.unreachable(w.serve.host) : w.why ? w.why
-  : w.serve?.host ? SERVE.elsewhere(w.serve.host) : "On, private to your tailnet.");
+  : w.serve?.host ? SERVE.elsewhere(w.serve.host) : w.remote?.mode === "cloudflare" ? REMOTE.served(w.remote.host) : "On, private to your tailnet.");
 
 // ---- the rows' choices -----------------------------------------------------------------------------------------
 export const MERGE = [["ask", "On Accept"], ["checks", "After checks pass"], ["auto", "Right away"]];
+export const MERGE_REBASE = [["light", "Light"], ["full", "Full"]];
 export const MUST_FIX = [["blocker", "Blockers"], ["major", "Major and up"], ["minor", "Everything"]];
 export const ROUNDS = [[0, "Off"], [1, "1 round"], [2, "2 rounds"], [3, "3 rounds"]];
 export const ARCHIVE = [[0, "Off"], [1, "1 day"], [3, "3 days"], [7, "1 week"], [30, "1 month"]];
 export const ONOFF = [[true, "On"], [false, "Off"]];
+export const OVERLOAD = [[0, "Off"], [15, "15× cores"], [25, "25× cores"], [35, "35× cores"]];
 
-export const DEFAULTS = { tasks: { merge: "ask", review_rounds: 0, must_fix: "major", max_running: 10, worktrees: true, archive_after: 7, proof: true }, automations: { enabled: true },
+export const DEFAULTS = { tasks: { merge: "ask", merge_rebase: "light", review_rounds: 0, must_fix: "major", max_running: 10, overload: 25, worktrees: true, archive_after: 7, proof: true }, automations: { enabled: true },
   agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "" } };
 
 // [section, field, label, choices | { min, max }]
 export const TASK_ROWS = [
   ["tasks", "merge", "Merge", MERGE],
+  ["tasks", "merge_rebase", "Merge check after a clean rebase", MERGE_REBASE],
   ["tasks", "review_rounds", "Review", ROUNDS],
   ["tasks", "must_fix", "Must fix", MUST_FIX],
   ["tasks", "proof", "Proof", ONOFF],
   ["tasks", "max_running", "Tasks at once", { min: 1, max: 10 }],
+  ["tasks", "overload", "Hold when overloaded", OVERLOAD],
   ["tasks", "archive_after", "Archive Done after", ARCHIVE],
   ["tasks", "worktrees", "Worktrees", ONOFF],
   ["automations", "enabled", "Run automations", ONOFF],

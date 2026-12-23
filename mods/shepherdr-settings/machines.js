@@ -1,7 +1,7 @@
 // Machine health and plan limits (HERD-40), as Shepherdr's health and limits plugins: each
 // machine's CPU, memory and disk, and what is left of each agent CLI's plan there, read on the
 // machine itself by mods/tasks/bin/herdr_task/machine.py (sent with `hc exec --on`, nothing
-// installed). Health every 45 s, plan limits every 10 min (or when asked), never per render.
+// installed). Health every 45 s, plan limits every 2 min (or when asked), never per render.
 // Shared: the source is lib/machines.js; bin/sync-shared copies it into each mod in lib/COPIES.
 // Edit lib/machines.js, never a mod's copy, then run bin/sync-shared.
 //   startPolling(cx)                 from init (the sidebar): keeps every machine's numbers fresh
@@ -29,7 +29,7 @@ import { HOLD, ALERT, settingsKey, holdOf, nextRead, healthMeters, healthLevel, 
 export { HOLD, ALERT, settingsKey, holdOf, healthMeters, healthLevel, healthWords, planLevelOf, planRows, planLevel, span };
 
 const KEY = "machines.stats";
-const HEALTH_EVERY = 45000, LIMITS_EVERY = 10 * 60000, ROUND = 30000;
+const HEALTH_EVERY = 45000, LIMITS_EVERY = 2 * 60000, ROUND = 30000;
 
 const SCRIPT = () => `${appHome()}/mods/tasks/bin/herdr_task/machine.py`;
 const SETTINGS = () => dirs().settings;

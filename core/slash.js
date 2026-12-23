@@ -27,6 +27,29 @@ export const MENU = {
   codex: new Set(["model", "approvals", "review", "mention", "resume", "fork", "status", "diff"]),
 };
 
+// A slash command the chat doesn't know to open a menu ("/foo", "/foo bar"): its name, else null. The CLI may still
+// open a dialog for it (a skill's own question, a command a newer CLI added), so the chat watches the screen after it.
+export function unknownSlash(kind, text) {
+  const m = /^\/([\w:.-]+)(?:\s|$)/.exec(String(text ?? "").trim());
+  return m && !opensMenu(kind, text) ? m[1] : null;
+}
+
+// Whether a CLI's screen shows a dialog or menu waiting for a choice: its footer, in the last lines, says how to leave
+// or take it ("Esc to cancel", "Enter to select", "Press enter to confirm or esc to go back"). A working agent's
+// "esc to interrupt" and its input box's own hints are not one.
+const DIALOG_HINT = [
+  /\besc\b[^\n]{0,24}\b(cancel|exit|close|go back|dismiss)\b/i,
+  /\benter\b[^\n]{0,12}\bto (select|confirm|continue|choose|apply)\b/i,
+  /\bpress enter to (select|confirm|continue|choose)\b/i,
+];
+// A permission or an approval prompt asks about a tool, not a menu: the chat has its own card for it.
+const PERMISSION = /do you want to|tab to amend|allow (once|this)|don't ask again|would you like to run/i;
+export function dialogOpen(screen) {
+  const lines = String(screen ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(-6);
+  if (lines.some((l) => PERMISSION.test(l))) return false;
+  return lines.some((l) => DIALOG_HINT.some((re) => re.test(l)));
+}
+
 // The person's own commands and skills, on the agent's machine: "name<TAB>description" lines.
 export const SCAN = `
 cwd="$1"

@@ -8,11 +8,16 @@
 // subagents (the approval reviewer, "guardian", and spawned helpers: their session_meta's source is
 // {"subagent":…}), which the same process also holds open (GitHub #1201). Both are exact: no
 // guessing by folder or time, so two agents in one folder never get mixed up.
+// A Codex that runs through its app-server daemon (the default without --no-daemon) holds no rollout: the daemon
+// holds them all, for every client, and nothing on the machine says which client has which thread (SF-103: not the
+// TUI's arguments, environment, files or logs; the protocol lists no owners). So the answer is "daemon", known from
+// the codex's socket to it, and the chat says why instead of guessing.
 
-// Prints the log's path on the agent's machine, or nothing. Args: kind, pid. The processes under pid come
+// Prints the log's path on the agent's machine, "pending", "daemon" or nothing. Args: kind, pid. The processes under pid come
 // from one read of /proc, else one ps (macOS) (GitHub #1013: a pgrep per process read every process each
 // time).
 import { codexQuestions } from "./asks.js";
+import { editDiff, patchDiff } from "./tool-view.js";
 
 export const FIND = `
 kind="$1"; pid="$2"
@@ -22,7 +27,22 @@ main() { while IFS= read -r r; do head -n 1 "$r" 2>/dev/null | grep -q '"source"
 kids() { procs | sort -n | awk -v r="$1" 'function walk(p,  c, m, j) { m = split(k[p], c, " "); for (j = 1; j <= m; j++) if (!(c[j] in s)) { s[c[j]] = 1; print c[j]; walk(c[j]) } } { k[$2] = k[$2] " " $1 } END { s[r] = 1; walk(r) }'; }
 # Claude Code's config folder of process $1 when it was given its own (CLAUDE_CONFIG_DIR), else nothing.
 cdir() { if [ -r "/proc/$1/environ" ]; then tr '\\000' '\\n' < "/proc/$1/environ" 2>/dev/null; elif [ ! -d /proc/self ]; then ps -wwE -o command= -p "$1" 2>/dev/null | tr ' ' '\\n'; fi | sed -n 's/^CLAUDE_CONFIG_DIR=//p' | head -n 1; }
-for p in "$pid" $(kids "$pid"); do
+# Codex's app-server daemons: "codex app-server --listen unix://". Their rollouts are every client's.
+daemons() { ps -axo pid=,command= 2>/dev/null | awk '$2 ~ /(^|\\/)codex$/ && $3 == "app-server" && / --listen unix:/ { print $1 }'; }
+# Whether process $1 is a client of one of the daemons $2 (pids, with commas): its socket's other end is theirs.
+client() {
+  if command -v ss >/dev/null 2>&1; then
+    ss -xpH 2>/dev/null | awk -v me="pid=$1," -v them="$2" 'BEGIN { n = split(them, d, ",") } { if (index($0, me)) peer[$8] = 1; for (i = 1; i <= n; i++) if (index($0, "pid=" d[i] ",")) own[$6] = 1 } END { for (x in peer) if (x in own) f = 1; exit !f }'
+  else
+    ends=$(lsof -a -U -p "$2" -Fd 2>/dev/null | sed -n 's/^d//p')
+    [ -n "$ends" ] && lsof -a -U -p "$1" -Fn 2>/dev/null | sed -n 's/^n->//p' | grep -qxF "$ends"
+  fi
+}
+procs_of="$pid $(kids "$pid")"
+d=" "
+[ "$kind" = codex ] && d=" $(daemons | tr '\\n' ' ')"
+for p in $procs_of; do
+  case "$d" in *" $p "*) continue;; esac
   if [ "$kind" = claude ]; then
     c="$HOME/.claude"
     [ -f "$c/sessions/$p.json" ] || c=$(cdir "$p")
@@ -41,6 +61,10 @@ for p in "$pid" $(kids "$pid"); do
     [ -n "$f" ] && { echo "$f"; exit 0; }
   fi
 done
+list=$(echo $d | tr ' ' ',')
+if [ -n "$list" ]; then
+  for p in $procs_of; do client "$p" "$list" && { echo "daemon"; exit 0; }; done
+fi
 true`;
 
 // Reads a log on the agent's machine, sending back only what the chat shows. Each kept line
@@ -109,6 +133,7 @@ BEGIN { pos = base; first = base; msgs = 0 }
     if (index(head, "\"subtype\":\"local_command\"") && index(line, "local-command-stdout")) keep = 1
   } else if (index(head, "\"type\":\"response_item\"")) {
     if (index(head, "\"type\":\"message\"") || index(head, "_call\"")) keep = 1
+    if (index(head, "\"type\":\"reasoning\"") && index(line, "\"summary_text\"")) keep = 1
   } else if (index(head, "\"type\":\"event_msg\"")) {
     if (index(head, "\"task_complete\"") || index(head, "\"turn_aborted\"") || index(head, "\"token_count\"") || index(head, "\"thread_settings_applied\"")) keep = 1
   } else if (index(head, "\"type\":\"turn_context\"")) {
@@ -118,6 +143,7 @@ BEGIN { pos = base; first = base; msgs = 0 }
   if (index(line, "\"type\":\"text\"") || index(line, "\"role\":\"user\",\"content\":\"") || index(head, "\"type\":\"message\"")) msgs++
   if (count) next
   gsub(/"data":"[^"]*"/, "\"data\":\"\"", line)
+  gsub(/"encrypted_content":"[^"]*"/, "\"encrypted_content\":\"\"", line)
   gsub(/"image_url":"data:[^"]*"/, "\"image_url\":\"\"", line)
   big = (index(line, "\"tool_use\"") || index(head, "_call\"")) ? 32768 : 262144
   if (length(line) > big) {
@@ -172,6 +198,58 @@ results)
 esac
 true`;
 
+
+// Claude Code's helpers as its files say (SF-79). Every helper has <session>/subagents/agent-<id>.meta.json and its
+// transcript agent-<id>.jsonl beside the session log, whatever started it; one started from a Code Mode script leaves no
+// Agent call in the log. Prints a line per helper Claude Code hasn't marked "finished":
+//   H <id> <seconds since it started> <seconds since its transcript grew> <1: that ends with a final message> <its meta>
+// Only the small meta files are read, until a transcript has been quiet a minute: then its last line (a final message,
+// an interrupt, an API error) and the log (an end note that may be older than what a chat has loaded) say if it ended.
+// Args: the session log's path, when its session began in ms (on this machine's clock; 0: unknown): an older helper is
+// an earlier run's. Read with helperRows().
+export const HELPERS = `
+f="$1"; from=$(( \${2:-0} / 1000 - 2 )); d="\${f%.jsonl}/subagents"
+[ -d "$d" ] || exit 0
+born() { stat -c '%W %Y' "$1" 2>/dev/null || stat -f '%B %m' "$1" 2>/dev/null; }
+now=$(date +%s)
+for m in "$d"/agent-*.meta.json; do
+  [ -f "$m" ] || continue
+  grep -q '"finished":true' "$m" && continue
+  id=\${m##*/agent-}; id=\${id%.meta.json}
+  j="\${m%.meta.json}.jsonl"
+  t=$(born "$j"); [ -n "$t" ] || t=$(born "$m"); [ -n "$t" ] || continue
+  b=\${t%% *}; w=\${t##* }
+  case "$b" in ''|0|-|*[!0-9]*) b=$(born "$m"); b=\${b##* };; esac
+  [ "$b" -ge "$from" ] || continue
+  q=$((now - w)); e=0
+  [ "$q" -lt 10800 ] || continue
+  if [ "$q" -ge 60 ]; then
+    last=$(tail -n 1 "$j" 2>/dev/null)
+    case "$last" in
+      *'"text":"[Request interrupted by user'*) e=1;;
+      *'"type":"assistant"'*) printf %s "$last" | grep -qE '"stop_reason":"(end_turn|max_tokens|stop_sequence|refusal)"|"isApiErrorMessage":true' && e=1;;
+    esac
+    [ "$e" = 1 ] || { grep -F "<task-id>$id</task-id>" "$f" | grep -q '<status>' && e=1; }
+  fi
+  printf 'H	%s	%s	%s	%s	%s
+' "$id" "$((now - b))" "$q" "$e" "$(head -c 4096 "$m" | tr -d '
+	')"
+done
+true`;
+
+// What HELPERS printed: [{ id, desc, at, quiet, final, use, around }] (use: the call that started it, around: the script
+// call that one ran in). A meta that doesn't read yet (half written) is left for the next look.
+export function helperRows(out) {
+  const rows = [];
+  for (const line of String(out ?? "").split("\n")) {
+    const [tag, id, age, quiet, final, json] = line.split("\t");
+    if (tag !== "H" || !id) continue;
+    let m;
+    try { m = JSON.parse(json); } catch { continue; }
+    rows.push({ id, desc: String(m?.description || "a helper"), at: Date.now() - Number(age) * 1000, quiet: Number(quiet) * 1000, seen: Date.now(), final: final === "1", use: m?.toolUseId ?? null, around: m?.enclosingToolUseId ?? null });
+  }
+  return rows;
+}
 
 const parse = (line) => { try { return JSON.parse(line); } catch { return null; } };
 const time = (s) => Date.parse(s ?? "") || 0;
@@ -264,15 +342,18 @@ const inCode = (ranges, at) => ranges.some(([a, b]) => at >= a && at < b);
 // t.replace(re, by) for the matches that start outside code.
 const replaceOutsideCode = (t, re, by) => {
   const code = codeRanges(t);
-  return t.replace(re, (m, ...rest) => (inCode(code, rest.find((x) => typeof x === "number")) ? m : by));
+  return t.replace(re, (m, ...rest) => (inCode(code, rest.find((x) => typeof x === "number")) ? m : typeof by === "function" ? by(m, ...rest) : by));
 };
 
 // Task news in a message: [{ ref, event, text }], one per <herdr-news task=… event=…> tag.
 const unattr = (v) => String(v ?? "").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 function newsOf(t) {
   const s = String(t), code = codeRanges(s);
-  return [...s.matchAll(/<herdr-news\b([^>]*)>([\s\S]*?)<\/herdr-news\s*>/g)].filter((m) => !inCode(code, m.index)).map(([, a, text]) => ({
-    ref: unattr(/\btask="([^"]*)"/.exec(a)?.[1]), event: unattr(/\bevent="([^"]*)"/.exec(a)?.[1]), text: text.trim() })).filter((n) => n.ref && n.event);
+  return [...s.matchAll(/<herdr-(news|ask)\b([^>]*)>([\s\S]*?)<\/herdr-\1\s*>/g)].filter((m) => !inCode(code, m.index)).map(([, tag, a, text]) => ({
+    ref: unattr(/\btask="([^"]*)"/.exec(a)?.[1]), event: tag === "ask" ? "ask" : unattr(/\bevent="([^"]*)"/.exec(a)?.[1]),
+    ...(tag === "ask" && /\bwant="([^"]*)"/.test(a) ? { want: unattr(/\bwant="([^"]*)"/.exec(a)[1]) } : {}),
+    // a worker's question to its Assistant (herdr-task ask --to assistant): its line says what it asks
+    text: tag === "ask" ? `${unattr(/\btask="([^"]*)"/.exec(a)?.[1])} asks: ${text.trim()}` : text.trim() })).filter((n) => n.ref && n.event);
 }
 
 // An Autopilot wake (herdr-task's <herdr-autopilot reason=…>): { reason }, else null. Its words never show; the chat
@@ -340,6 +421,8 @@ function cleanWords(t) {
   }
   // Task mentions (#4) come with a tag line each for the agent; the chat shows the "#4".
   t = replaceOutsideCode(t, /<hc task="[^"]*"[^>]*>[\s\S]*?<\/hc>\n?/g, "");
+  // The person's answer the Assistant relayed with herdr-task reply (SF-90): its words are what was said, not a tag.
+  t = replaceOutsideCode(t, /<herdr-answer\b[^>]*>\n?([\s\S]*?)\n?<\/herdr-answer\s*>/g, (_, words) => words);
   // Herdr's own tags for the agent (<herdr-news>, <herdr-github>, ...), wherever they are in a
   // message: never shown, the words typed around them are. Not in code: a template's examples stay.
   t = replaceOutsideCode(t, /<(herdr-[\w-]+)\b[^>]*>[\s\S]*?<\/\1\s*>\n?/g, "");
@@ -389,6 +472,9 @@ function narration(l, b) {
   if (b?.type !== "thinking" || typeof b.thinking !== "string" || !b.thinking.trim()) return false;
   return l.thinkingDisplay === "updates" || NARRATION.test(String(b.signature ?? "").slice(0, 80));
 }
+
+const THOUGHT_MAX = 4000;
+const clipThought = (t) => (t.length > THOUGHT_MAX ? t.slice(0, THOUGHT_MAX - 1) + "…" : t);
 
 const short = (p) => {
   const s = String(p ?? "");
@@ -508,9 +594,14 @@ const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } 
 function claudeStep(name, input = {}) {
   switch (name) {
     case "Read": return { kind: "read", line: `Read ${short(input.file_path)}`, doing: `Reading ${base(input.file_path)}` };
-    case "Edit": case "MultiEdit": case "NotebookEdit":
-      return { kind: "edit", line: `Edited ${short(input.file_path ?? input.notebook_path)}`, doing: `Editing ${base(input.file_path ?? input.notebook_path)}` };
-    case "Write": return { kind: "edit", line: `Wrote ${short(input.file_path)}`, doing: `Writing ${base(input.file_path)}` };
+    case "Edit": case "MultiEdit": case "NotebookEdit": {
+      const diff = editDiff(name, input);
+      return { kind: "edit", line: `Edited ${short(input.file_path ?? input.notebook_path)}`, doing: `Editing ${base(input.file_path ?? input.notebook_path)}`, ...(diff ? { diff: { ...diff, file: String(input.file_path ?? "") } } : {}) };
+    }
+    case "Write": {
+      const diff = editDiff(name, input);
+      return { kind: "edit", line: `Wrote ${short(input.file_path)}`, doing: `Writing ${base(input.file_path)}`, ...(diff ? { diff: { ...diff, file: String(input.file_path ?? "") } } : {}) };
+    }
     case "Bash": {
       const line = input.description ? `${input.description}: ${clip(input.command, 80)}` : `Ran ${clip(input.command, 80)}`;
       // `shell`: what it is, should it move to the background mid-run (Claude Code does so when a
@@ -571,7 +662,8 @@ function codexStep(name, args) {
   }
   if (name === "apply_patch") {
     const files = [...String(a.input ?? args ?? "").matchAll(/\*\*\* (?:Update|Add|Delete) File: (.+)/g)].map((m) => short(m[1]));
-    return { kind: "edit", line: files.length ? `Edited ${files.join(", ")}` : "Edited files", doing: files.length ? `Editing ${files.map(base).slice(0, 3).join(", ")}` : "Editing files", count: Math.max(1, files.length) };
+    const diff = patchDiff(a.input ?? args);
+    return { kind: "edit", line: files.length ? `Edited ${files.join(", ")}` : "Edited files", doing: files.length ? `Editing ${files.map(base).slice(0, 3).join(", ")}` : "Editing files", count: Math.max(1, files.length), ...(diff ? { diff } : {}) };
   }
   if (name === "web_search" || name === "web.run") return { kind: "web", line: "Searched the web", doing: "Searching the web" };
   if (name === "update_plan") return { kind: "plan", line: "Updated its plan", doing: "Planning" };
@@ -592,7 +684,8 @@ function codexStep(name, args) {
 //   another Assistant's (<herdr-assistant>)
 //   { kind: "pilot", id, at, reason, steps, said, quiet }  (an Autopilot wake, its quiet line: pilotLine())
 //   { kind: "tools", id, steps: [{ id, kind, line, out? }] }  (calls in a row, between texts;
-//                                             out: where the call's result line is)
+//                                             out: where the call's result line is; a "thought" step is
+//                                             what the agent thought, its words in `think`)
 //   { kind: "ask", id, text, questions?, closed? }  (the agent's own question tool, Codex's with its questions; closed once its dialog
 //                                          is gone: "answered" | "dismissed")   { kind: "error", id, text }
 // `doing` is what it does right now (the last call not answered yet), for the status line.
@@ -642,6 +735,9 @@ export class Conversation {
     // Claude Code's own helpers (Agent/Task calls) by call id: { desc, done }. One launched to
     // run on its own is done when its task-notification comes.
     this.helpers = new Map();
+    // ... and the ones its files name (HELPERS), since the session began; the task ids whose end the log told.
+    this.fileHelpers = [];
+    this.endedTasks = new Set();
     this.questions = new Map();
     // Claude Code's queue of what was typed while it works, in order: { id, raw, at, text?,
     // images? } (text only for the person's words; a job's end has a place too).
@@ -667,7 +763,7 @@ export class Conversation {
   step(id, off, st, helper = null) {
     if (!st) return;
     const last = this.items[this.items.length - 1];
-    const s = { id, kind: st.kind, line: st.line, count: st.count ?? 1, helper, ...(st.shell ? { shell: st.shell, at: st.at } : {}) };
+    const s = { id, kind: st.kind, line: st.line, count: st.count ?? 1, helper, ...(st.shell ? { shell: st.shell, at: st.at } : {}), ...(st.diff ? { diff: st.diff } : {}) };
     if (last?.kind === "tools") last.steps.push(s);
     else this.push({ kind: "tools", id: `t${off}`, steps: [s] });
     if (this.pilot) this.pilot.steps++;
@@ -678,6 +774,21 @@ export class Conversation {
     if (this.open.size > 50) this.open.delete(this.open.keys().next().value);
     this.doing = st.doing;
     this.waiting = Boolean(st.waiting);
+  }
+
+  // What the agent thought, where its log says it in words (a summary; most logs keep it empty): a folded "Thought"
+  // step in the tools row, thoughts in a row joined. "Thought", not "Thinking…": the log has it once it is over. Never read for tags: it isn't said to anyone.
+  thought(off, text) {
+    // shown as plain words: a title line's markdown bold (Codex's summaries) without its stars
+    const t = String(text ?? "").replace(/^\*\*(.+)\*\*$/gm, "$1").trim();
+    if (!t) return;
+    const last = this.items[this.items.length - 1];
+    const steps = last?.kind === "tools" ? last.steps : null;
+    const prev = steps?.[steps.length - 1];
+    if (prev?.kind === "thought") { prev.think = clipThought(`${prev.think}\n\n${t}`); return; }
+    const s = { id: `k${off}`, kind: "thought", line: "Thought", count: 1, helper: null, think: clipThought(t) };
+    if (steps) steps.push(s);
+    else this.push({ kind: "tools", id: `t${off}`, steps: [s] });
   }
 
   // The agent's own question, by its call id: once the call has its result the dialog is gone,
@@ -755,7 +866,16 @@ export class Conversation {
   // session ended without telling).
   running() {
     const old = Date.now() - 3 * 3600000;
-    return [...this.helpers.values()].filter((h) => !h.done && (!h.at || h.at > old));
+    const logged = [...this.helpers.values()];
+    // One from its files ends by its task-notification, by an ending gone quiet (HELPERS), or by three hours of silence;
+    // one a logged Agent call (or its task id) already names is that call's row.
+    const found = this.fileHelpers.filter((f) => !f.final && f.quiet + Date.now() - f.seen < 3 * 3600000 && !this.endedTasks.has(f.id) && !this.helpers.has(f.use) && !this.helpers.has(f.around) && !logged.some((h) => h.task === f.id));
+    return [...logged.filter((h) => !h.done && (!h.at || h.at > old)), ...found.map((f) => ({ desc: f.desc, at: f.at }))];
+  }
+
+  // The helpers its files name now (helperRows).
+  helperFiles(rows) {
+    this.fileHelpers = rows;
   }
 
   // A call that left a job running in the background (its result named the task): a shell started
@@ -771,7 +891,10 @@ export class Conversation {
   ended(id, task) {
     if (id) { const h = this.helpers.get(id); if (h) h.done = true; }
     // #1101: a background agent's end note may name it by its task id alone.
-    if (task) for (const h of this.helpers.values()) if (h.task === task) h.done = true;
+    if (task) {
+      for (const h of this.helpers.values()) if (h.task === task) h.done = true;
+      this.endedTasks.add(task);
+    }
     this.bg = this.bg.filter((j) => !(id && j.id === id) && !(task && j.task === task));
   }
 
@@ -929,6 +1052,8 @@ export class Conversation {
         }
         return;
       }
+      // compacted: what fills its context now is not known until its next reply says
+      if (l.isCompactSummary) this.meta = { ...this.meta, used: null };
       if (l.isCompactSummary || l.isVisibleInTranscriptOnly) return;
       if (Array.isArray(l.message?.content) && l.message.content.some((b) => b?.type === "tool_result")) { this.answers(l, off); return; }
       if (l.origin?.kind && l.origin.kind !== "human") return;
@@ -958,6 +1083,7 @@ export class Conversation {
       for (const b of Array.isArray(m.content) ? m.content : []) {
         const told = narration(l, b);
         if (b?.type === "thinking" && !told && !this.open.size) this.doing = "Thinking";
+        if (b?.type === "thinking" && !told) this.thought(`${off}:${m.content.indexOf(b)}`, b.thinking);
         const said = b?.type === "text" ? this.agentText(b.text ?? "") : told ? this.agentText(b.thinking) : "";
         if (said) {
           // One reply can be written over several lines with the same id.
@@ -1034,6 +1160,8 @@ export class Conversation {
         this.step(cid, off, st, st?.spawn ? cid : null);
         if (ARTIFACT.test(JSON.stringify(p.arguments ?? p.input ?? p.action ?? ""))) this.push({ kind: "artifact", id: `art${off}`, at: time(l.timestamp) });
         this.sent(codexCommand(p.arguments ?? p.input ?? p.action), off, time(l.timestamp));
+      } else if (p.type === "reasoning") {
+        this.thought(off, (Array.isArray(p.summary) ? p.summary : []).map((s) => (s?.type === "summary_text" ? s.text : "")).filter(Boolean).join("\n\n"));
       }
     } else if (p.type === "thread_settings_applied" && p.thread_settings) {
       // its settings as applied: at start, and on a /model or /fast in place (SHEP-181)
@@ -1071,9 +1199,13 @@ export function records(stdout) {
   return { head: head.trim().split(" "), records: out };
 }
 
+// How much of a tool's output is kept for its box: its first rows (the box shows a few, "Show all" the rest).
+export const OUT_ROWS = 100;
+const OUT_WIDTH = 300;
+
 // A tool's output from the line LOG's `results` sent back for it (possibly cut at 64 KB):
 // its first few lines.
-export function resultText(line, id) {
+export function resultText(line, id, max = OUT_ROWS) {
   let text = null;
   const l = parse(line);
   if (l) {
@@ -1092,8 +1224,8 @@ export function resultText(line, id) {
   }
   if (text === null) return null;
   const rows = String(text).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").split("\n");
-  const shown = rows.slice(0, 8).map((r) => (r.length > 160 ? r.slice(0, 159) + "…" : r));
-  if (rows.length > 8) shown.push(`… ${rows.length - 8} more lines`);
+  const shown = rows.slice(0, max).map((r) => (r.length > OUT_WIDTH ? r.slice(0, OUT_WIDTH - 1) + "…" : r));
+  if (rows.length > max) shown.push(`… ${rows.length - max} more lines`);
   return shown.join("\n").trim() || "(no output)";
 }
 
@@ -1112,7 +1244,7 @@ export function summary(steps) {
     say("plan", "updated its plan", "updated its plan"),
     say("tool", "used a tool", "used # tools"),
   ].filter(Boolean);
-  const s = parts.join(", ");
+  const s = [...(n.thought ? ["thought"] : []), ...parts].join(", ");
   return s ? s[0].toUpperCase() + s.slice(1) : "Worked";
 }
 

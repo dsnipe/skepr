@@ -16,28 +16,59 @@
 // Needs you (core/tasks.js inSpace); it follows the space picked. The tab bar's counts still cover every space.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { machines, exec, readTextFile, watchFolder, appHome, home, run, theme, nextCommand, shared, setShared, openOverlay, layout } from "herdr";
+import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
+import { machines, exec, readTextFile, watchFolder, appHome, home, run, theme, window, nextCommand, shared, setShared, openOverlay, closeOverlay, layout, settings } from "herdr";
 import { holdKeys } from "./keyholder.js";
 import { spaces, panes, agents, terminals, inRender } from "./live.js";
 // What needs the person, from every space and machine (lib/inbox.js, shared; the tab
 // bar runs its engine): agents asking or waiting, task problems, failed automations, merges.
-import { items as needs, ASKS, toAgent, reasonOf, reqReason, REASONS, fit, tabOf } from "./inbox.js";
-import { words } from "./core/asks.js";
+import { items as needs, ASKS, toAgent, peekTerminal, reasonOf, reqReason, REASONS, fit, tabOf } from "./inbox.js";
+// What waits on the person in three sections and how long (core/waits.js), and how loaded each project is (SF-36).
+import { sectionOf, inSections, kindOfNeeds, waitText, waited, headLine, cardSays, boardSays, WORDS_KINDS, roundAnswer, withRule, asksRound } from "./core/waits.js";
+import { unblocks, buckets, bucketOf, scopeOf, lastAnswer, scopeHint, lineShows } from "./panel-summary.js";
+import { on as addonOn } from "./addons.js";
+// The project view (SF-40): running tasks, then the queue in order (core/project-view.js).
+import { usualTime, USUAL_DAYS, workingTime, working, queueRows, queueWords, doneToday } from "./core/project-view.js";
+// Tasks v5 (SF-87): the overview's rows, the strip's rings and the pinned Waits on you row.
+import { FOLD, foldPolicy, ringPolicy, stripCells, stripRings, rowRings, ringSizes, ringOf, rowSlots, rowWords, overviewNext, shortLabels, waitsAge, prefixOf } from "./core/project-view.js";
+import { words, howAnswered, rowLine, allow } from "./core/asks.js";
+// A wait answered right in its row (SF-37): the chat's own cards and their delivery (lib/cards.js, strips.js, ask-answer.js).
+import { AskCards, linkCtl } from "./cards.js";
+import { strip, ctlEl } from "./strips.js";
+import { openPlan } from "./plan-open.js";
+import { dialogOn, openTaskDialog } from "./task-dialog.js";
+import { openNewTask } from "./new-task-open.js";
+import { sendAsPerson } from "./core/person.js";
+import { addRound } from "./review-round.js";
+import { answerAsk, answerRemote, listRemote } from "./ask-answer.js";
 import { taskDot, ownProgress } from "./dot.js";
 import { taskMenu } from "./core/menus.js";
 import { machinesInOrder, machineOrderOf, chatPane } from "./core/spaces.js";
 // The rules for a task's status, order and words: shared with the web app (core/tasks.js).
-import { RANK, STATUS, RANK_OF, ORDER, GROUP_BY, groupBy, groupNow, machineOf, machineName, refOf, taskKey, autoPrefix, place,
-  queueReason, reportOf as report, secondLine, leftOf, order, matches, day, ago, capital, short, autoWhere, fromLine, inSpace, holdingItems } from "./core/tasks.js";
-import { READ_PANEL, panelArgs, panelLists } from "./core/tasklists.js";
+import { RANK, STATUS, RANK_OF, ORDER, GROUP_BY, groupBy, groupNow, machineOf, machineName, refOf, taskKey, autoPrefix, place, checksStuck, CHECKS_STUCK,
+  queueReason, reportOf as report, secondLine, leftOf, order, matches, day, startsAt, ago, capital, short, autoWhere, fromLine, inSpace, holdingItems, afterIds, tasksById, priorityOf, priorityBars, spaceColour, readyIn,
+  goalName, goalKey, goalsShow, goalWords, goalTag, goalScope, splitScope, quietWords } from "./core/tasks.js";
+// A project's goals (SF-62), with the planner's numbers.
+import { goalsOf, byGoal } from "./core/plan-view.js";
+import { colourHex } from "./project-colour.js";
+import { READ_PANEL, panelArgs, panelLists, onMachine } from "./core/tasklists.js";
 import { SH } from "./core/paths.js";
 import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
-import { TEXT, H, RADIUS, red, amber } from "./ui.js";
+import { TEXT, H, RADIUS, red, green, amber, onStatus, button } from "./ui.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
+const LEAN_ROWS = 12, LEAN_FOR = 30000; // SF-124: rows a part draws after a cut-off render, and for how long
+const USUAL_WEEK = USUAL_DAYS * 86400000; // the window core/project-view.js's usualTime reads
 const DONE_SHOWN = 5; // Done rows a group shows before "Show N more"
+const NOTHING_NOW = "Nothing running or queued. Later work is in Plan.";
+// A time in seconds or ms is today.
+const isToday = (at) => Boolean(at) && new Date(at * (at < 1e12 ? 1000 : 1)).toDateString() === new Date().toDateString();
+// The row of a question nothing holds a card for any more: its agent waits in its own terminal (SF-36, T6).
+const IN_TERMINAL = "Answer in the terminal";
+// The kinds a Waits on you > Answer row answers in place; an answered row stays out this long, until its agent moves on.
+const ANSWERABLE = new Set(["question", "permission", "plan", "reply", "review", "terminal", "board"]);
+const ANSWERED_MS = 30000;
 // Task ids in monospace, small and dim at the start of a row's second line (Herdr ships JetBrains Mono).
 const ID_FONT = "JetBrains Mono", ID_SIZE = TEXT.id;
 // Every list in ~/.local/share/shepherdr/tasks on a machine is read with READ_PANEL and kept by panelLists (one
@@ -47,6 +78,11 @@ const ID_FONT = "JetBrains Mono", ID_SIZE = TEXT.id;
 // restarts); the task chat's header (mods/chat/panel.js) and a row's right-click menu
 // (mods/tasks-menu) pin with the same keys.
 const PINS = "tasks.pinned";
+// Tasks v5 (SF-87): the view shown, shared "tasks.view" = "overview" (the projects, the default) or "list" (the tasks), beside
+// "tasks.scope" so every window and machine shows the same; a picked project is always the list.
+const VIEW = "tasks.view";
+// Focus targets for the strip's rings, made once (gpui: never in a render); a ring past these takes no keyboard focus.
+const RING_FOCUS = 24;
 const pinnedKeys = () => { const v = shared(PINS); return Array.isArray(v) ? v : []; };
 
 // The space a list's folder is (a space on its machine working there), and its place in the
@@ -95,16 +131,66 @@ export default class Tasks extends View {
     // Folded headings and groups showing all their Done rows, by group key: remembered.
     const saved = (k) => { try { const v = JSON.parse(localStorage.getItem(k) ?? "[]"); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); } };
     this.shutKeys = saved("shut");
+    // What was opened stays opened across restarts (SF-39): the row answered in place (a project's view is the scope).
+    const word = (k) => { try { return localStorage.getItem(k) || null; } catch { return null; } };
+    this.keptOpen = word("open"); // opened again once its row is there (restoreOpen)
+    this.searchOpen = false; // the search field shows only on demand (F, the command, the scope menu)
+    this.scope = ""; // the scope menu's pick, when it still names something (core: panel-summary.js scopeOf)
+    this.unblocked = new Map(); // "<machine>:<ref>" -> how many tasks its wait holds up
     // The filter row's choice: "all" (grouped) or one status, flat.
     try { this.filter = localStorage.getItem("filter") ?? "all"; } catch { this.filter = "all"; }
     // This space: on or off, remembered (off at first: every space's, as before).
     try { this.here = localStorage.getItem("here") === "1"; } catch { this.here = false; }
     this.filterAt = shared("tasks.filterreq")?.at ?? 0;
     this.searchAt = shared("tasks.searchreq")?.at ?? 0;
+    this.pick = null;       // Insights' "Show in Tasks" (SF-111): { label, refs, was } while its tasks alone show
+    this.pickAt = 0;
+    this.addedAt = shared("tasks.added")?.at ?? 0; // the new-task form's (SF-67): only what is added from now on
+    this.added = null;        // { machine, folder, ref }: the task just added, shown selected
+    this.showAdded = false;   // still to be shown: its list hasn't been read with it yet
+    this.hoveredLine = null;  // the summary line under the pointer, which shows its "+"
+    this.menuAt = shared("tasks.menureq")?.at ?? 0;
     if (shared("tasks.menuopen")) setShared("tasks.menuopen", null); // left over if the app quit with More open
     this.allDone = saved("alldone");
-    this.asks = new Map(); // an ask's id -> its words (asks.js), read from the hook's request
+    // Waits on you is open unless the person closed it, by scope ("" every project; a project's key; a goal's),
+    // remembered (SF-88).
+    this.waitsClosed = saved("waitsclosed");
+    // The ring fold between the two views (SF-88): what the last render drew, the fold under way, and what it reads.
+    this.lastGeo = null;
+    this.foldWanted = false;
+    this.motion = null;
+    this.foldSeq = 0;
+    this.reqH = 0; // the opened requests' height, which the strip and the rows sit under
+    this.reduceMotion = false;
+    this.readMotion(cx);
+    cx.timer.every(15000, (cx) => this.readMotion(cx));
+    this.reqScroll = ScrollHandle.new();
+    this.stripScroll = ScrollHandle.new();
+    this.lastScope = null; // the scope as last drawn: a new pick shows the list
+    this.liveKeys = []; // the strip's projects, in order
+    // The scroll area's position: a fold is skipped when it is scrolled, and the incoming view starts at its top.
+    this.scroll = ScrollHandle.new();
+    // The header's two view buttons and the strip's rings take the keyboard where a pick leaves it.
+    this.viewFocus = { overview: cx.focus_handle(), list: cx.focus_handle() };
+    this.ringFocus = Array.from({ length: RING_FOCUS }, () => cx.focus_handle());
+    this.asks = new Map(); // an ask's id -> its words (asks.js), its request and reason, read from the hook's request
     this.reading = new Set();
+    this.openKey = null; // the Waits on you row open in place (SF-37): an inbox item's key, or a task's
+    this.selKey = null; // where Enter opens: the last row opened, or the next after one answered
+    this.answerable = []; // the Answer rows on screen, in order: [{ key, spec }]
+    this.answered = new Map(); // a row's key and its task -> { at: when answered here, of: since when that wait was }
+    this.remoteAsks = new Map(); // another machine's agent's address -> its held ask, read when its row opens
+    this.replyTexts = new Map(); // a reply row's key -> its agent's last message
+    this.replyBoxes = new Map(); // a reply row's key -> { box, busy, error }
+    this.cardFocus = cx.focus_handle();
+    this.cards = new AskCards({
+      reply: (ask, text, cx) => this.replyAsk(ask, text, cx),
+      toTerminal: (ask) => { this.openKey = null; this.toTerminal(ask.terminal); },
+      chatAbout: (ask) => this.toWorker(ask.terminal),
+    }, this.cardFocus);
+    bindSearchKeys(cx, "tasks_reply");
+    this.projectsText = ""; // ~/.config/herdr-projects/projects.json as last read (SF-36: the folded line's load per project)
+    this.view = null; this.via = null; this.viewAt = 0; // `planner view`, read only while goals show (wantView)
     this.prefixes = new Map(); // another folder's list (not loaded here): "<machine> <slug>" -> its prefix (null: none found)
     // A toast asks for Needs you (shared "tasks.show"): only asks made from now on.
     this.shownAt = shared("tasks.show")?.at ?? 0;
@@ -131,7 +217,7 @@ export default class Tasks extends View {
         const c = await Promise.race([cmd, cx.sleep(5000)]);
         if (c === undefined) continue;
         cmd = null;
-        if (c === "search") this.query.focus();
+        if (c === "search") this.openSearch();
         // pane.go landed on this panel (mod.json "focusable"): the list takes the keyboard (F: the search field).
         else if (c === "focus") { holdKeys("tasks"); this.listFocus.focus(); }
         else if (GROUP_BY.includes(c) || ["folder", "machine", "machine-space"].includes(c)) setShared("tasks.group", groupBy(c));
@@ -152,6 +238,30 @@ export default class Tasks extends View {
     cx.timer.every(10000, (cx) => this.load(cx, null));
     // Times like "4m" and "2h ago" move on by the minute.
     cx.timer.every(60000, (cx) => cx.notify());
+    this.readProjects(cx);
+    cx.timer.every(15000, (cx) => this.readProjects(cx));
+  }
+
+  // The Projects add-on's file (what projects-sidebar reads: lead-icons.js readLeads), read now and then; an unreadable or
+  // missing one is "no projects": the folded line counts per space then.
+  readProjects(cx) {
+    if (this.readingProjects) return;
+    this.readingProjects = true;
+    cx.spawn(async (cx) => {
+      let text = "";
+      try { text = (await readTextFile(`${appHome().replace(/\/[^/]+\/?$/, "")}/herdr-projects/projects.json`)) ?? ""; } catch { text = ""; }
+      this.readingProjects = false;
+      if (typeof text === "string" && text !== this.projectsText) { this.projectsText = text; cx.notify(); }
+    });
+  }
+
+  // macOS's Reduce motion: on, a change of view settles at once (the app has no setting a mod can read).
+  readMotion(cx) {
+    if (window()?.platform !== "macos") return;
+    cx.spawn(async () => {
+      try { this.reduceMotion = String((await exec("defaults", ["read", "com.apple.universalaccess", "reduceMotion"])).stdout ?? "").trim() === "1"; }
+      catch { this.reduceMotion = false; }
+    });
   }
 
   // ~/.local/share/shepherdr/tasks here changes: read again. One watch for the panel's life.
@@ -202,7 +312,7 @@ export default class Tasks extends View {
     this.raw.set(k, text);
     const read = panelLists(text, this.files.get(k));
     this.files.set(k, read.files);
-    if (read.warn) this.warns.set(k, machine ? `${machineName(machine)}: ${read.warn}` : read.warn); else this.warns.delete(k);
+    if (read.warn) this.warns.set(k, machine ? onMachine(read.warn, machine, machineName(machine)) : read.warn); else this.warns.delete(k);
     this.byMachine.set(k, read.lists
       .map((d) => ({ ...d, machine, prefix: d.prefix || autoPrefix(d.folder), tasks: Array.isArray(d.tasks) ? d.tasks : [] })));
     this.merge();
@@ -221,7 +331,9 @@ export default class Tasks extends View {
     const m = list.machine ?? null;
     const f = this.frame ?? {};
     const shown = f.agents ??= new Map(agents().map((a) => [a.address, a]));
-    return (f.terminals ??= terminals()).filter((k) => k.state === "live" && k.labels?.["herdr.task"] === key && machineOf(k.address) === m)
+    // the terminals by task label, once a render: every done task asks, archived ones too (SF-73)
+    const byTask = f.byTask ??= (() => { const g = new Map(); for (const k of (f.terminals ??= terminals())) { const l = k.labels?.["herdr.task"]; if (l !== undefined && k.state === "live") { if (!g.has(l)) g.set(l, []); g.get(l).push(k); } } return g; })();
+    return (byTask.get(key) ?? []).filter((k) => machineOf(k.address) === m)
       .filter((k) => k.program?.key !== "shell" && !k.program?.shell && !helper(k))
       .map((k) => {
         // agents() knows when someone looked at a finished agent (done -> idle), as Herdr shows it.
@@ -238,12 +350,41 @@ export default class Tasks extends View {
       });
   }
 
+  // Herdr's machines, once a render: each call copies the list, and every task asks (SF-40).
+  machineList() {
+    return this.frame ? (this.frame.machines ??= machines()) : machines();
+  }
+
+  // Whether this layout has the task view, once a render (every row asks).
+  hasThreads() {
+    return this.frame ? (this.frame.threads ??= threads()) : threads();
+  }
+
+  // Every loaded task found by what names it, once a render: a wait's row asks by ref, by agent or by key, and scanning
+  // the lists for each made a render's work grow with waits times tasks (SF-40).
+  index() {
+    if (this.frame?.index) return this.frame.index;
+    const at = (machine, folder) => `${machine ?? ""}:${folder}`;
+    const ix = { lists: new Map(), refs: new Map(), slugs: new Map(), keys: new Map(), listOfTask: new Map() };
+    for (const list of this.lists) {
+      if (!ix.lists.has(at(list.machine, list.folder))) ix.lists.set(at(list.machine, list.folder), list);
+      for (const task of list.tasks) {
+        ix.refs.set(`${at(list.machine, list.folder)}:${refOf(list, task)}`, task);
+        ix.slugs.set(`${list.machine ?? ""}:${list.slug}#${task.id}`, task);
+        ix.keys.set(taskKey(list, task), task);
+        ix.listOfTask.set(task, list);
+      }
+    }
+    if (this.frame) this.frame.index = ix;
+    return ix;
+  }
+
   // A task's status (its section), why it needs the person, and its live agents: core/tasks.js's
   // place(), with what Herdr knows live (its agents now, whether its machine has loaded).
   place(list, task) {
     const st = task.state;
     const live = st === "running" || st === "ready" ? this.live(list, task) : [];
-    const loaded = machines().find((m) => (m.name ?? null) === (list.machine ?? null))?.layout !== "loading";
+    const loaded = this.machineList().find((m) => (m.name ?? null) === (list.machine ?? null))?.layout !== "loading";
     return place(list, task, { live, loaded, helpers: live.length ? this.helpers(list, task, live) : [] });
   }
 
@@ -261,45 +402,156 @@ export default class Tasks extends View {
   }
 
   // Why a queued task waits (core/tasks.js): the tasks it comes after, else the folder is full.
+  // Once a render for a list's running tasks and its tasks by number: every queued row asks (SF-40).
   queueReason(list, task) {
-    return queueReason(list, task, list.tasks.filter((x) => x.state === "running" && this.live(list, x).length).length);
+    const made = this.frame ? (this.frame.running ??= new Map()) : null;
+    let running = made?.get(list);
+    if (running === undefined) {
+      running = list.tasks.filter((x) => x.state === "running" && this.live(list, x).length).length;
+      made?.set(list, running);
+    }
+    return queueReason(list, task, running, this.byNumber(list));
   }
 
   // Herdr cuts off a render that takes too long ("interrupted"): one render reads terminals(),
   // agents(), panes() and each space's coordinator tab once (this.frame, live.js), not once per row.
+  // SF-124: Herdr stops a render that runs too long, and a stopped render runs no `finally`, so `rendering` still true at
+  // the next render says the last one was cut off. Then the list view draws lean for a while: at most
+  // LEAN_ROWS rows a part and "N more" under them, never the error again.
   render(cx) {
     this.frame = {};
-    try { return inRender(() => this.draw(cx)); } finally { this.frame = null; }
+    const at = Date.now();
+    if (this.rendering) this.leanUntil = at + LEAN_FOR;
+    this.rendering = true;
+    try { return inRender(() => this.draw(cx)); }
+    finally { this.frame = null; this.rendering = false; }
   }
+
+  // The usual time of a project (SF-73): the median of its last done tasks. Only the Done ones of the last week are read from
+  // the archived tasks (not an entry each), and the answer is kept until the lists change (SF-124).
+  usualOf(scoped, shelved) {
+    const week = Date.now() - USUAL_WEEK;
+    const gone = shelved.filter(({ task: x }) => x.state === "done" && (x.done_at ?? 0) > week);
+    let sum = 0;
+    for (const e of scoped) if (e.state === "done") sum += (e.doneAt || 0) + (e.startedAt || 0) + (e.firstReadyAt || 0) + (e.readyAt || 0);
+    for (const { task: x } of gone) sum += (x.done_at || 0) + (x.started || 0) + (x.first_ready_at || 0) + (x.ready_at || 0);
+    const key = `${scoped.length}:${shelved.length}:${gone.length}:${sum}:${Math.floor(Date.now() / 60000)}`;
+    if (this.usualMemo?.key === key) return this.usualMemo.value;
+    const value = usualTime([...scoped, ...gone.map(({ task: x }) => ({ state: x.state, startedAt: x.started ?? 0, firstReadyAt: x.first_ready_at ?? 0, readyAt: x.ready_at ?? 0, doneAt: x.done_at ?? 0 }))]);
+    this.usualMemo = { key, value };
+    this.usualRuns = (this.usualRuns ?? 0) + 1;
+    return value;
+  }
+
+  lean() { return Date.now() < (this.leanUntil ?? 0); }
 
   draw(cx) {
     spaceAt = null;
     const t = theme();
     // A toast's "needs you" (inbox.js showInbox): Needs you opens.
     const show = shared("tasks.show");
-    if (show?.at && show.at !== this.shownAt) { this.shownAt = show.at; this.fold("needs", false); }
+    if (show?.at && show.at !== this.shownAt) { this.shownAt = show.at; this.setScope(""); this.setWaitsOpen("", true); }
+    // The scope menu's Group by… and Search (mods/tasks-menu): the menu is a popup of its own.
+    const mq = shared("tasks.menureq");
+    if (mq?.at && mq.at !== this.menuAt) {
+      this.menuAt = mq.at;
+      if (mq.key === "search") this.openSearch();
+      else if (mq.key === "new") cx.timer.after(0, () => this.newTask());
+      else if (mq.key === "group") cx.timer.after(0, () => this.groupMenu(groupNow(shared)));
+    }
     // A pick from the filter row's More (mods/tasks-menu).
     const fq = shared("tasks.filterreq");
     if (fq?.at && fq.at !== this.filterAt) { this.filterAt = fq.at; this.pickFilter(fq.key); }
     // Ctrl+K's jump (mods/jump) to a task with no chat to open: the list, searched for it, all statuses.
     const sq = shared("tasks.searchreq");
-    if (sq?.at && sq.at !== this.searchAt) { this.searchAt = sq.at; this.pickFilter("all"); this.archivedOpen = false; this.query.set_value(String(sq.q ?? "")); this.jumpQ = String(sq.q ?? ""); }
+    if (sq?.at && sq.at !== this.searchAt) { this.searchAt = sq.at; this.setScope(""); this.pickFilter("all"); this.archivedOpen = false; this.query.set_value(String(sq.q ?? "")); this.jumpQ = String(sq.q ?? ""); }
+    // The Plan's "open in Tasks" (shared "tasks.scope" set with it): all spaces, or another project's list is empty.
+    const pq = shared("tasks.scopereq");
+    if (pq?.at && pq.at !== this.scopeAt) {
+      this.scopeAt = pq.at;
+      // all of that project's list: no search, every status, not Only this space
+      if (Date.now() - pq.at < 5000) {
+        this.pickFilter("all"); this.archivedOpen = false; this.query.set_value(""); this.jumpQ = "";
+        if (this.here) { this.here = false; try { localStorage.setItem("here", "0"); } catch {} }
+      }
+    }
+    // The new-task form added a task (SF-67): a Next one is shown selected in its project's view, once its list has it.
+    const ad = shared("tasks.added");
+    if (ad?.at && ad.at !== this.addedAt) {
+      this.addedAt = ad.at;
+      if (!ad.later && ad.ref) {
+        this.added = { machine: ad.machine ?? null, folder: ad.folder, ref: ad.ref };
+        this.showAdded = true;
+        cx.spawn(async (cx) => this.load(cx, ad.machine ?? null));
+      }
+    }
+    // Insights' "Show in Tasks" (SF-111): exactly those tasks, until the person picks, filters or searches something.
+    const want = shared("tasks.pickreq");
+    if (want?.at && want.at !== this.pickAt) {
+      this.pickAt = want.at;
+      if (Date.now() - want.at < 10000) {
+        this.pickFilter("all"); this.archivedOpen = false; this.query.set_value(""); this.jumpQ = ""; this.searchOpen = false; this.setScope("");
+        this.pick = { label: String(want.label ?? ""), refs: want.refs ?? [], was: this.pickState() };
+        this.scroll.scroll_to_item(0); // the pick's anchor, the list's first child
+      }
+    }
+    if (this.pick && this.pick.was !== this.pickState()) this.pick = null;
+    this.goalsOn = goalsShow(shared("tasks.goals"), this.lists.flatMap((l) => l.tasks));
+    this.wantView(cx);
     // Shepherdr settings' "Status filters" off (shared "tasks.filters" false): no row, all shown (This space too).
     const filters = shared("tasks.filters") !== false;
     // This space: the shown space's only; not for Ctrl+K's jump while its words are still in the search field.
     const here = this.here && filters && !(this.jumpQ && this.query.value() === this.jumpQ) ? spaces().find((s) => s.active) ?? null : null;
     let placed = this.lists.flatMap((l) => l.tasks.map((task) => this.place(l, task)));
+    const picks = this.pick ? this.picksOf(placed) : null; // before This space and archiving: a picked task shows anyway
     // Each task's status as its list says it now, archived ones too: a Needs-you item the list has moved past is stale.
     const truth = new Map(placed.map((p) => [`${p.list.machine ?? ""}:${p.list.folder}:${refOf(p.list, p.task)}`, p]));
     if (here) placed = placed.filter((p) => inSpace(here, { machine: p.list.machine ?? null, folder: p.list.folder, space: p.task.space }));
     // Archived tasks (herdr-task: Done ones archive themselves after a while) leave every list and
     // count: only the Archived view and a search show them, the latest archived first.
     const archived = placed.filter((p) => this.shelved(p)).sort((a, b) => (b.task.archived ?? 0) - (a.task.archived ?? 0));
-    placed = placed.filter((p) => !archived.includes(p));
+    const gone = new Set(archived);
+    placed = placed.filter((p) => !gone.has(p));
     this.prunePins(placed, cx);
+    // The scope menu (SF-39): a project's (a space's, with none) tasks only, waits and summary included.
+    const entries = placed.map((p) => this.entry(p));
+    this.lastPlaced = placed;
+    const text = this.projectsText, addon = addonOn("projects");
+    this.unblocked = unblocks(entries);
+    // and the spaces in no project that fold into "No project" (SF-41), from every task
+    const picked = splitScope(shared("tasks.scope"));
+    const { scope, fold: loose } = scopeOf(picked.bucket, entries, text, addon);
+    this.scope = scope;
+    this.loose = loose;
+    const bucket = (e) => bucketOf(e, text, addon, loose);
+    this.lastBucket = bucket;
+    // The goals of each project (SF-62), and the one picked, while goals show.
+    const goals = this.goalsOn ? this.goalsMemo(bucket, loose, text, addon) : [];
+    let goalFilter = this.goalsOn && scope ? picked.goal : "";
+    const goal = goals.find((g) => g.bucket === scope && g.key === goalFilter) ?? null;
+    if (goalFilter && !goal && this.view) goalFilter = ""; // gone since it was picked
+    const inGoal = (e) => !goalFilter || e.goal === goalFilter;
+    const wanted = (e) => (!scope || bucket(e) === scope) && inGoal(e);
+    // No scope and no goal picked: every task is in, so no entry is made for it (an archived one costs a render nothing, SF-73).
+    const inScope = scope || goalFilter ? (p) => wanted(this.entry(p)) : () => true;
+    const everywhere = placed; // the scope menu counts every project, whatever the scope
+    if (this.showAdded) {
+      const p = everywhere.find((x) => this.isAdded(x.list.machine, x.list.folder, refOf(x.list, x.task)));
+      if (p) {
+        this.showAdded = false;
+        const key = bucket(this.entry(p));
+        cx.timer.after(0, () => { this.archivedOpen = false; this.query.set_value(""); this.jumpQ = ""; this.pickFilter("all"); this.setScope(key); });
+      }
+    }
+    placed = placed.filter(inScope);
+    const scoped = scope ? entries.filter(wanted) : entries;
+    this.pruneAnswered();
     // Needs you: asks, stuck agents, problems, failed automations (a task ready to merge is in Ready).
-    let inbox = holdingItems(needs(), truth);
+    // a row answered here leaves at once, not when the list hears of it (SF-37)
+    let inbox = holdingItems(needs(), truth).filter((x) => !this.justAnswered(x.key, x.at));
     if (here) inbox = inbox.filter((x) => this.needHere(here, x));
+    const waiting = inbox; // every project's, for the scope menu's "2 wait"
+    if (scope) inbox = inbox.filter((x) => wanted(this.needEntry(x, truth)));
     this.readAsks(inbox, cx);
     this.readPrefixes(inbox, cx);
     // What the search field holds: only what matches it shows, in its group, every Done one too.
@@ -308,7 +560,9 @@ export default class Tasks extends View {
       placed = placed.filter((p) => this.found(p, q));
       inbox = inbox.filter((x) => this.needFound(x, q));
     }
-    const found = q ? archived.filter((p) => this.found(p, q)) : archived;
+    // an archived task is placed by a light entry: its space, folder and goal, nothing else made (SF-73)
+    const shelfIn = scope || goalFilter ? (p) => wanted({ space: p.task.space ?? null, folder: p.list.folder, name: spaceOf(p.list).name, goal: goalKey(p.task.goal) }) : () => true;
+    const found = archived.filter((p) => shelfIn(p) && (!q || this.found(p, q)));
     // Pinned (the person's pins, shared "tasks.pinned"): at the top of the grouped list, and in no
     // other group there, Needs you included (its item for a pinned task shows as that task's row).
     const pinSet = this.pins();
@@ -333,24 +587,30 @@ export default class Tasks extends View {
     const asking = new Set(inbox.filter((x) => x.terminal).map((x) => x.terminal));
     const inNeeds = (p) => named.has(`${p.list.machine ?? ""}:${p.list.folder}:${refOf(p.list, p.task)}`) || p.live.some((a) => asking.has(a.address));
     // A task Herdr saw go wrong that the list hasn't caught up with yet shows as itself.
-    const extra = placed.filter((p) => p.section === "needs" && !inNeeds(p)).sort(order("needs"));
+    const extra = placed.filter((p) => p.section === "needs" && !inNeeds(p) && !this.justAnswered(taskKey(p.list, p.task), p.task.needs_since)).sort(order("needs"));
     placed = placed.filter((p) => p.section !== "needs" && !inNeeds(p));
     const sorted = (ps) => [...ps].sort((a, b) => RANK_OF[a.section] - RANK_OF[b.section] || order(a.section)(a, b));
+    // To do is committed to nothing: Plan's (SF-59). Only a pinned one stays in the list; a search lists the rest last.
+    const later = sorted(placed.filter((p) => p.section === "todo" && !isPin(p)));
+    const laterSet = new Set(later);
+    placed = placed.filter((p) => !laterSet.has(p));
 
-    const needList = [...inbox.map((x) => ({ row: this.needRow(x, t), pin: pinNeed(x) })),
-      ...extra.map((p) => ({ row: this.row(p, t), pin: isPin(p) }))].filter((n) => n.row);
+    const needList = [...inbox.map((x) => ({ x, row: this.needRow(x, t), pin: pinNeed(x), ...this.waitOf(x) })),
+      ...extra.map((p) => ({ p, row: this.row(p, t), pin: isPin(p), kind: kindOfNeeds(p.needs, p.why), since: p.task.needs_since ?? p.task.attention_at ?? 0 }))].filter((n) => n.row);
     const needRows = needList.map((n) => n.row);
     // Each status's tasks, in its order (Done newest first), and the automations.
     const tasksOf = {};
     for (const s of ORDER.slice(1, -1)) tasksOf[s] = sorted(placed.filter((p) => p.section === s));
     const autos = lists.flatMap((l) => (l.automations ?? []).filter((a) => !q || matches(q, a.title, placeName(l), l.name, l.machine))
       .filter((a) => !here || inSpace(here, { machine: l.machine ?? null, folder: l.folder, space: a.space }))
+      .filter((a) => !goalFilter && (!scope || bucket({ space: a.space ?? null, folder: l.folder, name: placeName(l) }) === scope))
       .map((a) => [l, a]));
     // The filter row: All, then a chip for each status that holds something now.
     const count = (k) => (k === "needs" ? needRows.length : k === "automations" ? autos.length : tasksOf[k].length);
     // A chip picked stays picked while searching, even with nothing matching (its list says so).
     const keep = filters && Boolean(q) && ORDER.includes(this.filter);
-    const chips = ORDER.filter((k) => count(k) || (keep && k === this.filter));
+    // no To do chip: the list shows no To do but the pinned (SF-59)
+    const chips = ORDER.filter((k) => k !== "todo" && (count(k) || (keep && k === this.filter)));
     const filter = filters && chips.includes(this.filter) ? this.filter : "all";
     // What rows say of where they are: their space, never their machine (SHEP-98: a quiet detail);
     // by space, nothing (the headings say it). For you's space rows sit under their heading (bare).
@@ -363,85 +623,124 @@ export default class Tasks extends View {
     // Searching, every group shows whole and open (folded or not).
     const open = Boolean(q);
     const note = (text) => div().px(18).py(28).text_center().text_size(TEXT.label).text_color(t.dim).child(text);
+    // Tasks v5 (SF-87): two views, one at a time. The overview: a row per project at work, then the Next line. The list:
+    // the strip of rings, then Working, Next and Done today (grouped For you), or the groups by status or space. A picked
+    // project, a search, a status filter or the Archived view is always the list (core: viewOf).
+    const view = this.pick || this.archivedOpen || q || this.searchOpen || filter !== "all" ? "list" : this.viewOf(picked.bucket);
+    this.shown = view;
+    // A project picked anywhere (the header's menu, the Plan, a new task) is its list, and the keyboard goes to its ring.
+    const kept = shared("tasks.scope") ?? "";
+    if (kept !== this.lastScope) {
+      const was = this.lastScope;
+      this.lastScope = kept;
+      if (kept && was !== null && shared(VIEW) !== "list") { this.foldWanted = true; cx.timer.after(0, () => this.setView("list")); }
+    }
+    // The projects at work, every one whatever is picked (their rings never move), with what waits on the person in each.
+    const stray = everywhere.filter((p) => p.section === "needs" && !inNeeds(p) && !this.justAnswered(taskKey(p.list, p.task), p.task.needs_since));
+    const live = this.liveBuckets(entries, waiting, stray, truth, bucket, text, addon, loose);
+    // The picked project's last task done or gone (it was at work, now isn't): every project again, still the list, and
+    // the pinned rows stay where they are.
+    if (scope && this.liveKeys.includes(scope) && !live.some((b) => b.key === scope)) cx.timer.after(0, () => { if ((splitScope(shared("tasks.scope")).bucket) === scope) this.setScope(""); });
+    this.liveKeys = live.map((b) => b.key);
+    const sizes = ringSizes((this.width ?? 360) - 2);
+    // What waits on the person: the pinned row's count, and its rows (open unless closed, or searching) right under it.
+    const waits = this.waitsOnYou(needList, tasksOf.ready, truth, t, cx);
+    const wkey = goalFilter ? goalScope(scope, goalFilter) : scope;
+    const expanded = waits.items.length > 0 && (open || !this.waitsClosed.has(wkey));
+    const requests = expanded ? this.requestsBox(waits.parts(), t) : null;
+    if (!expanded) { this.answerable = []; this.reqH = 0; this.pruneOpen(); }
     const body = [];
-    if (this.archivedOpen) { this.names = { machine: true, space: true }; body.push(this.archivedView(found, q, t)); }
+    let hidden = false; // the list grouped For you shows Automations and Archived itself
+    if (this.pick) { hidden = true; rowsOf.automations = []; this.names = { machine: true, space: true }; body.push(this.pickView(picks, t)); }
+    else if (this.archivedOpen) { this.names = { machine: true, space: true }; body.push(this.archivedView(found, q, t)); }
     else if (filter !== "all") {
       const rows = rowsFor(filter);
       const what = filter === "needs" ? "tasks that need you" : filter === "automations" ? "automations" : `${STATUS[filter]} tasks`;
       body.push(rows.length ? v_flex().flex_none().gap(1).children(rows) : note(`No ${what} match “${q}”.`));
     }
-    else {
-      const rest = placed.filter((p) => !isPin(p));
+    else if (view === "overview") { body.push(...this.overview(live, entries, sizes, t, note)); hidden = true; rowsOf.automations = []; }
+    else if (!q && by === "you") {
+      const inPlaced = new Set(placed);
+      body.push(...this.listView({ entries, scoped, everywhere, shelved: found, needList, ready: tasksOf.ready, truth, scope, goal: goalFilter ? goal : null,
+        pinned: pinned.filter((p) => inPlaced.has(p) && p.section !== "ready"), sorted, autos: rowsOf.automations, live, waitsShown: waits.items.length }, t, cx, note));
+      hidden = true; rowsOf.automations = [];
+    } else {
+      const rest = placed.filter((p) => !isPin(p) && p.section !== "ready");
+      // Pinned first, in status order; every one shows (Done ones too). Needs you and Ready are the pinned row's.
+      const placedSet = new Set(placed);
+      const pins = pinned.filter((p) => placedSet.has(p) && p.section !== "ready");
+      if (pins.length) body.push(this.group("pinned", "Pinned", sorted(pins).map((p) => this.row(p, t)), t, { open }));
       if (by === "you") {
-        // For you: everything that needs the person (pinned or not), then Ready; each row says its space.
-        const mine = [...needRows, ...tasksOf.ready.map((p) => this.row(p, t))];
-        if (mine.length) body.push(this.group("you", "For you", mine, t, { open, top: true }));
-        // Pinned: the rest of them, in status order; every one shows (Done ones too).
-        const pins = pinned.filter((p) => placed.includes(p) && p.section !== "ready");
-        if (pins.length) body.push(this.group("pinned", "Pinned", sorted(pins).map((p) => this.row(p, t)), t, { open }));
-        // Each space's other work, in status order, under its name: the machine only when two machines have a space
-        // of that name.
-        const work = rest.filter((p) => p.section !== "ready" && p.section !== "done");
-        const shownLists = lists.filter((l) => work.some((p) => p.list === l));
-        for (const l of shownLists) {
-          const twin = shownLists.some((o) => o !== l && placeName(o) === placeName(l) && (o.machine ?? null) !== (l.machine ?? null));
-          body.push(this.spaceGroup(l, sorted(work.filter((p) => p.list === l)).map((p) => this.row(p, t, true)), t, twin ? machineName(l.machine) : null));
-        }
-        // Done: only its count, a quiet line, until opened (then a group that folds it away again).
+        // Searching: what matches, by the summary's buckets, then Done.
+        const all = buckets(scoped, text, { dark: settings()?.dark !== false, on: addon, fold: loose });
+        body.push(...this.restWork(all, rest.filter((p) => p.section !== "done"), lists, bucket, sorted, open, t));
         const done = tasksOf.done.filter((p) => !isPin(p));
-        if (done.length) body.push(open || this.shut("done:open") ? this.group("done", STATUS.done, done.map((p) => this.row(p, t)), t, { open, done: done.length, onFold: () => this.fold("done:open", false) })
-          : this.doneLine(done, t));
+        if (done.length) body.push(this.group("done", STATUS.done, done.map((p) => this.row(p, t)), t, { open, done: done.length }));
+      } else if (by === "status") {
+        for (const s of ORDER.slice(1, -1)) {
+          if (s === "ready") continue;
+          const ps = tasksOf[s].filter((p) => !isPin(p));
+          // A group shows only when it holds something.
+          if (ps.length) body.push(this.group(s, STATUS[s], ps.map((p) => this.row(p, t)), t, { open, done: s === "done" ? ps.length : 0 }));
+        }
       } else {
-        // Pinned first, in status order; every one shows (Done ones too).
-        if (pinned.length) body.push(this.group("pinned", "Pinned", sorted(pinned).map((p) => this.row(p, t)), t, { open }));
-        const ownNeeds = needList.filter((n) => !n.pin).map((n) => n.row);
-        if (ownNeeds.length) body.push(this.group("needs", STATUS.needs, ownNeeds, t, { open }));
-        if (by === "status") {
-          for (const s of ORDER.slice(1, -1)) {
-            const ps = tasksOf[s].filter((p) => !isPin(p));
-            // A group shows only when it holds something (To do too).
-            if (ps.length) body.push(this.group(s, STATUS[s], ps.map((p) => this.row(p, t)), t, { open, done: s === "done" ? ps.length : 0 }));
-          }
-        } else {
-          // A space's group: its tasks in status order, the machine quiet after its name when two machines have a
-          // space of that name.
-          const withTasks = lists.filter((l) => rest.some((p) => p.list === l));
-          for (const l of withTasks) {
-            const ps = sorted(rest.filter((p) => p.list === l));
-            const twin = withTasks.some((o) => o !== l && placeName(o) === placeName(l) && (o.machine ?? null) !== (l.machine ?? null));
-            body.push(this.group(`folder:${l.machine ?? ""}:${l.folder}`, placeName(l), ps.map((p) => this.row(p, t)), t, { open, note: twin ? machineName(l.machine) : null, done: ps.filter((p) => p.section === "done").length }));
-          }
+        // A space's group: its tasks in status order, the machine quiet after its name when two machines have a
+        // space of that name.
+        const withTasks = lists.filter((l) => rest.some((p) => p.list === l));
+        for (const l of withTasks) {
+          const ps = sorted(rest.filter((p) => p.list === l));
+          const twin = withTasks.some((o) => o !== l && placeName(o) === placeName(l) && (o.machine ?? null) !== (l.machine ?? null));
+          body.push(this.group(`folder:${l.machine ?? ""}:${l.folder}`, placeName(l), ps.map((p) => this.row(p, t)), t, { open, note: twin ? machineName(l.machine) : null, done: ps.filter((p) => p.section === "done").length }));
         }
       }
+    }
+    if (view === "list" && !hidden) {
       // Automations: their own group, last.
       if (rowsOf.automations.length) body.push(this.group("automations", "Automations", rowsOf.automations, t, { open }));
-      // Nothing at all to show: say so once (never "yet").
-      if (!body.length && this.ready && !q) body.push(note(here ? `Nothing in ${here.name}.` : this.emptyLine()));
+      // Nothing at all to show (not even a wait): say so once (never "yet"), and where later work went.
+      const onlyLater = later.length > 0 && !placed.length && !needList.length && !autos.length;
+      if ((!body.length || onlyLater) && !waits.items.length && this.ready && !q) body.push(note(later.length ? NOTHING_NOW : here ? `Nothing in ${here.name}.` : this.emptyLine()));
+      // Searching, To do matches go last (made before the archived rows, which say their machine and space).
+      const planned = q && later.length ? this.group("later", "Later · in Plan", later.map((p) => this.row(p, t)), t, { open }) : null;
       // Searching, the archived tasks that match come last, as a group; else a row opens them.
       if (q && found.length) { this.names = { machine: true, space: true }; body.push(this.group("archived", "Archived", found.map((p) => this.row(p, t)), t, { open })); }
-      else if (!q && archived.length) body.push(this.archivedLink(archived.length, t));
-      if (q && !body.length && this.ready) body.push(note(`No tasks match “${q}”.`));
+      else if (!q && found.length) body.push(this.archivedLink(found.length, t));
+      if (planned) body.push(planned);
+      if (q && !body.length && !requests && this.ready) body.push(note(`No tasks match “${q}”.`));
     }
 
-    return v_flex().id("tasks").size_full().min_h(0).on_size_change((size, cx) => { if (size.width !== this.width) { this.width = size.width; cx.notify(); } }).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
-      .child(h_flex().h(42).flex_none().pl(14).pr(8).gap(6).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("Tasks"))
-        .child(div().flex_1())
-        .child(h_flex().id("task-more").size(H.sm).flex_none().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().text_color(t.muted)
-          .hover((s) => s.bg(t.hover).text_color(t.foreground))
-          // Its menu (mods/tasks-menu): a 28 heading, then 32 rows (ui.js menuRow).
-          .on_click(() => openOverlay({ mod: "tasks-menu", kind: "popup", at: "pointer", width: 200, height: 8 + 28 + 3 * 32, props: { menu: "group", current: by } }))
-          .child(svg("mods/tasks/more.svg").size(14).flex_none())))
-      .child(this.searchField(t))
-      .when(!this.archivedOpen && filters, (el) => el.child(this.filterRow(chips, count, filter, t, here)))
+    const stripScope = picked.bucket && this.liveKeys.includes(scope) ? scope : "";
+    const searching = Boolean(this.searchOpen || this.searching || q);
+    const filterShown = !this.archivedOpen && filters && (this.searchOpen || this.searching || Boolean(q) || this.here || filter !== "all");
+    // searching, the requests are inside the scroll area: nothing sits between the Waits row and the strip
+    this.foldStep(view, this.ringGeo(view, live, sizes, searching ? 0 : this.reqH, filterShown), cx);
+    const fold = this.motion;
+
+    return v_flex().id("tasks").relative().size_full().min_h(0).on_size_change((size, cx) => {
+      const z = settings()?.zoom || 1, w = size.width / z, h = size.height / z;
+      if (w !== this.width || h !== this.height) { this.width = w; this.height = h; cx.notify(); }
+    }).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+      // The panel's keys, wherever in it the keyboard is (the list, a view button, a ring); the search field keeps its own.
+      .on_key_down((e, cx) => this.onKey(e, cx, view))
+      .child(this.header(scope, everywhere.map((p) => this.entry(p)), waiting.map((x) => this.needEntry(x, truth)), scoped, t, goals, goalFilter, by, view))
+      // Waits on you: always right under the header, in both views and every scope, outside the scroll area (SF-87); its
+      // rows right under it, the strip or the projects below them (SF-88).
+      .child(this.waitsBar(waits.items, wkey, expanded, t, lastAnswer(scoped)))
+      // Searching, they are results: in the scroll area, so the field under them stays where it is.
+      .when(Boolean(requests) && !searching, (el) => el.child(requests))
+      .when(view === "list", (el) => el.child(this.foldIn(div().id(`task-strip-in-${this.foldSeq}`).flex_none()
+        .child(this.strip(live, stripScope, sizes, t)), view)))
+      .child(this.askSink())
+      .when(searching, (el) => el.child(this.searchField(t)))
+      // The status chips leave the default view with the search field (SF-39); a filter or This space that is on keeps them.
+      .when(filterShown, (el) => el.child(this.filterRow(chips, count, filter, t, here)))
       // A press in the list gives it the keyboard: F then goes to the search field.
       .child(v_flex().id("task-list").flex_1().min_h(0).overflow_y_scrollbar().p(6).gap(6)
+        .track_scroll(this.scroll)
         .track_focus(this.listFocus)
         .on_mouse_down("left", () => { holdKeys("tasks"); this.listFocus.focus(); })
-        .on_key_down((e, cx) => {
-          if (e.keystroke === "f" && !this.searching) { cx.stop_propagation(); this.query.focus(); cx.notify(); }
-          else if (e.keystroke === "escape" && this.archivedOpen) { cx.stop_propagation(); this.archivedOpen = false; cx.notify(); }
-        })
+        // what a pick scrolls to: the top, however tall what follows is
+        .when(Boolean(this.pick), (el) => el.child(div().flex_none()))
         .when(Boolean(this.error), (el) => el.child(h_flex().m(6).p(10).gap(8).items_start().rounded(RADIUS.card).bg(t.surface).border_1().border_color(t.border)
           .child(div().size(8).mt(5).flex_none().rounded(4).bg(red()))
           .child(div().flex_1().text_size(TEXT.label).text_color(t.muted).child(this.error))))
@@ -449,7 +748,102 @@ export default class Tasks extends View {
           .child(div().size(8).mt(5).flex_none().rounded(4).bg(t.dim))
           .child(div().flex_1().text_size(TEXT.label).text_color(t.muted).child(w))))
         .when(!this.ready && !this.error, (el) => el.child(div().px(18).py(28).text_center().text_size(TEXT.label).text_color(t.dim).child("Reading tasks…")))
-        .children(body));
+        .when(Boolean(requests) && searching, (el) => el.child(requests))
+        .child(this.foldIn(v_flex().id(`task-body-${this.foldSeq}`).flex_none().gap(6).children(body), view)))
+      // Over everything while the views change: the rings on their way (SF-88).
+      .when(Boolean(fold), (el) => el.child(this.foldLayer(fold, t)));
+  }
+
+  // The opened requests, right under the Waits row (SF-88): as tall as they are up to about half the room, then they
+  // scroll, so the strip and the list keep their place on screen.
+  requestsBox(parts, t) {
+    const most = Math.max(120, Math.round(((this.height ?? 700) - 99 - 50) * 0.55));
+    return div().id("task-requests-box").flex_none().border_b(1).border_color(t.border)
+      .on_size_change((size, cx) => { const h = size.height / (settings()?.zoom || 1); if (h !== this.reqH) { this.reqH = h; cx.notify(); } })
+      .on_mouse_down("left", () => { holdKeys("tasks"); this.listFocus.focus(); })
+      .child(v_flex().id("task-requests").max_h(most).overflow_y_scroll().track_scroll(this.reqScroll).p(6).gap(1).children(parts));
+  }
+
+  // Where this view draws each project's ring, for the fold (SF-88). rings null: not known here (an error above the rows).
+  ringGeo(view, live, sizes, under, filterShown) {
+    const size = view === "list" ? sizes.strip : sizes.row;
+    let at = null;
+    if (view === "list") {
+      const labels = shortLabels(live.map((b) => ({ key: b.key, label: b.label, prefix: b.prefix })), sizes.short);
+      const { cells, scrolls } = stripCells((this.width ?? 360) - 2, size, live.map((b) => labels.get(b.key)));
+      at = stripRings(cells, size, under, scrolls ? this.stripScroll.offset?.()?.x ?? 0 : 0);
+    } else if (!this.error && !this.warns.size) at = rowRings(live.length, size, under + (filterShown ? 6 + H.sm : 0));
+    return { view, rings: at && this.ready ? new Map(live.map((b, i) => [b.key, { ...at[i], ...ringOf(b) }])) : null };
+  }
+
+  // Each render: a change of view asked for here (foldWanted) starts the fold from the rings' places as last drawn to the
+  // new ones; anything else (a project picked inside the list, a count, a refresh, another window's switch) does not.
+  // Skipped with Reduce motion on or the list scrolled; a change during a fold settles. The new view starts at the top.
+  foldStep(view, geo, cx) {
+    const wanted = this.foldWanted, was = this.lastGeo;
+    this.foldWanted = false;
+    this.lastGeo = geo;
+    const changed = Boolean(was) && was.view !== view;
+    if (this.motion && (changed || this.motion.width !== this.width)) { this.motion = null; return; }
+    if (!changed) return;
+    // the handle still holds the outgoing view's place; a scrolled one is dropped, so the incoming view starts at its top
+    const scrolled = (this.scroll.offset?.()?.y ?? 0) > 1;
+    if (scrolled) { this.scroll.release?.(); this.scroll = ScrollHandle.new(); }
+    if (!wanted || scrolled || this.reduceMotion || !was.rings || !geo.rings) return;
+    const rings = [...geo.rings].filter(([k]) => was.rings.has(k)).map(([key, to]) => ({ key, from: was.rings.get(key), to }));
+    if (!rings.length) return;
+    const fold = this.motion = { seq: ++this.foldSeq, view, rings, go: false, width: this.width };
+    // first drawn where the rings were and the words unseen; a frame later the targets, which gpui moves to natively
+    cx.timer.after(20, (cx) => { if (this.motion === fold) { fold.go = true; cx.notify(); } });
+    cx.timer.after(20 + FOLD.ms + 30, (cx) => { if (this.motion === fold) { this.motion = null; cx.notify(); } });
+  }
+
+  // An incoming view's words during the fold: unseen and a few px off, then faded and slid into place after a delay.
+  foldIn(el, view) {
+    const f = this.motion;
+    if (!f) return el;
+    return el.relative().opacity(f.go ? 1 : 0).top(f.go ? 0 : FOLD[view].dy)
+      .transition("opacity", foldPolicy(view)).transition("top", foldPolicy(view));
+  }
+
+  // The moving rings: the same track and arc as the rows' and the strip's, over the words, no clipping and no handlers.
+  foldLayer(fold, t) {
+    return div().id(`task-fold-${fold.seq}`).absolute().top(0).left(0).children(fold.rings.map((ring) => {
+      // where it goes is as this render draws it: the requests' height may be known only after the first frame
+      const { key, from } = ring, to = this.lastGeo.rings?.get(key) ?? ring.to;
+      const at = fold.go ? to : from;
+      return div().id(`fold-ring-${key}`).absolute().left(at.x).top(at.y).w(at.s).h(at.s)
+        .transition("left", ringPolicy).transition("top", ringPolicy).transition("width", ringPolicy).transition("height", ringPolicy)
+        .children(this.ringLayers(to, t));
+    }));
+  }
+
+  // The panel's keys (SF-87: on the panel, so a view button or a ring holding the keyboard hears them too). Esc goes back a
+  // step: an open row, the search, the Archived view, then the list to the overview.
+  onKey(e, cx, view) {
+    if (this.searching) return; // the search field's own: its Esc clears it (tasks_search_clear)
+    const k = e.keystroke;
+    // not while a row is open: its boxes are inside the list, and an "f" typed in one is the person's
+    if (k === "f" && !this.openKey) { cx.stop_propagation(); this.openSearch(); cx.notify(); }
+    else if (k === "p" && !this.openKey) { cx.stop_propagation(); openPlan(); }
+    else if (k === "n" && !this.openKey) { cx.stop_propagation(); this.newTask(); }
+    else if (k === "escape" && this.openKey) { cx.stop_propagation(); this.closeOpen(); cx.notify(); }
+    else if (k === "escape" && (this.searchOpen || this.query.value())) {
+      cx.stop_propagation();
+      if (this.query.value()) { this.query.set_value(""); this.jumpQ = ""; } else this.searchOpen = false;
+      cx.notify();
+    }
+    else if (k === "escape" && this.pick) { cx.stop_propagation(); this.pick = null; cx.notify(); }
+    else if (k === "escape" && this.archivedOpen) { cx.stop_propagation(); this.archivedOpen = false; cx.notify(); }
+    // and from the list back to the overview of every project (SF-87; SF-40's project view went back the same way)
+    else if (k === "escape" && view === "list") { cx.stop_propagation(); this.toOverview(); this.viewFocus.overview.focus(); cx.notify(); }
+    // Enter opens the selected Answer row (else the first) in place
+    else if (k === "enter" && !this.openKey && this.answerable.length) {
+      cx.stop_propagation();
+      const a = this.answerable.find((y) => y.key === this.selKey) ?? this.answerable[0];
+      this.toggleOpen(a.key, a.spec, cx);
+      cx.notify();
+    }
   }
 
   // The filter row: All statuses (not the header's All, which is folders), a chip for each status that wants a look (Needs you, Working, Ready) as
@@ -539,11 +933,32 @@ export default class Tasks extends View {
     try { localStorage.setItem("filter", key); } catch {}
   }
 
+  // SF-71: a row whose checks don't start on GitHub opens the pull request's checks page, in the person's browser.
+  checksButton(key, url) {
+    return this.rowButton(`checks-${key}`, "Open checks", theme(), () => {
+      const os = window()?.platform;
+      (os === "macos" ? exec("open", [url]) : os === "windows" ? exec("cmd", ["/c", "start", "", url]) : exec("xdg-open", [url])).catch(() => {});
+    });
+  }
+
+  // A stuck row's buttons: Review while its task is Ready (accepting it is still the person's call), and Open checks.
+  stuckActions(key, stuck, p, t) {
+    const review = stuck.ready && p ? this.acceptButton(p, t) : null;
+    const checks = stuck.url ? this.checksButton(key, stuck.url) : null;
+    return review && checks ? h_flex().flex_none().gap(6).child(review).child(checks) : review ?? checks;
+  }
+
   // A row's second line (row()): Needs you and Merging, why; Working, what its agent says it's
   // doing (or a provider retry's line); Queued, what it waits for; Ready, when it got there (its
   // summary is the Accept card's, never this line's).
   statusLine(p, w = reportOf(p.task, p.section, p.live)) {
     return secondLine(p, w, p.section === "queued" ? this.queueReason(p.list, p.task) : null);
+  }
+
+  // SF-52: a working agent with no tool call for 3 minutes or more says so first ("Quiet 3 m · Writing tests")
+  liveLine(p, line) {
+    const quiet = p.section === "working" ? quietWords(p.task) : null;
+    return quiet ? (line ? `${quiet} · ${line}` : quiet) : line;
   }
 
   // Archived (herdr-task's archive_pass), unless its agent works or asks again: someone wrote to
@@ -588,11 +1003,149 @@ export default class Tasks extends View {
         .when(!q && !this.searching, (el) => el.child(searchKey(t))));
   }
 
-  // Esc: clears the field; with nothing in it, the keyboard goes back to the list.
+  // Esc: clears the field; with nothing in it, the field goes and the keyboard goes back to the list.
   clearSearch(cx) {
     if (this.query.value()) this.query.set_value("");
-    else this.listFocus.focus();
+    else { this.searchOpen = false; this.searching = false; this.listFocus.focus(); }
     cx.notify();
+  }
+
+  // The search field, shown and holding the keyboard (F, tasks.search, the scope menu).
+  openSearch() {
+    this.searchOpen = true;
+    this.query.focus();
+  }
+
+  setScope(key) {
+    if ((shared("tasks.scope") ?? "") !== key) setShared("tasks.scope", key);
+  }
+
+  // The goals of every project, made again only when what they come from changed (SF-73): it walks every task, archived ones
+  // too, and a list's tasks never change in place (a load makes new lists).
+  goalsMemo(bucket, loose, text, addon) {
+    const where = this.lists.map((l) => { const s = spaceOf(l); return `${s.id}\n${s.name}`; }).join("\n");
+    const sig = [text, addon, loose ? [...loose].sort().join("\n") : null, where];
+    const k = this.goalsMade;
+    // After a cut-off render (SF-127): the last goals again, even when stale, rather than making them in this render too.
+    if (k && this.lean()) return k.goals;
+    if (k && k.lists === this.lists && k.view === this.view && k.via === this.via && k.sig.every((v, i) => v === sig[i])) return k.goals;
+    const goals = goalsOf({ lists: this.lists.map((l) => ({ ...l, name: spaceOf(l).name, space: spaceOf(l).id })), view: this.view, via: this.via, bucket });
+    this.goalsRuns = (this.goalsRuns ?? 0) + 1;
+    this.goalsMade = { lists: this.lists, view: this.view, via: this.via, sig, goals };
+    return goals;
+  }
+
+  // A task as panel-summary.js counts it, made once a render: it is asked for every task, several times over (SF-40).
+  entry(p) {
+    const made = this.frame ? (this.frame.entries ??= new Map()) : null;
+    let e = made?.get(p);
+    if (!e) made?.set(p, (e = this.makeEntry(p)));
+    return e;
+  }
+
+  // A list's tasks by their number, once a render.
+  byNumber(list) {
+    if (!this.frame) return tasksById(list);
+    const made = (this.frame.byNumber ??= new Map());
+    if (!made.has(list)) made.set(list, tasksById(list));
+    return made.get(list);
+  }
+
+  makeEntry(p) {
+    const { list, task } = p, m = list.machine ?? "";
+    const own = spaceOf(list);
+    return { id: `${m}:${refOf(list, task)}`, list: `${m}:${list.folder}`, space: task.space ?? null, folder: list.folder, name: own.name,
+      colour: spaceColour(shared("space.colors")?.[own.id]),
+      state: task.state, priority: priorityOf(task.priority), holds: task.state === "running" && p.live.length > 0, held: task.held ?? null, after: task.state === "done" ? [] : afterIds(list, task, list.machine, this.byNumber(list)), slots: list.slots ?? null,
+      goal: goalKey(task.goal), doneToday: task.state === "done" && isToday(task.done_at), answeredAt: task.answered_at ?? 0, merging: p.section === "merging", readyIn: readyIn(p),
+      position: task.position ?? 0, queuedAt: task.queued_at ?? 0, startsAt: task.scheduled_for ?? 0, startedAt: task.started ?? 0, reopenedAt: task.reopened_at ?? 0,
+      firstReadyAt: task.first_ready_at ?? 0, readyAt: task.ready_at ?? 0, doneAt: task.done_at ?? 0 };
+  }
+
+  // A Needs-you item as an entry: its task's, else (an agent or automation with none) where it is.
+  needEntry(x, truth) {
+    const task = x.terminal ? this.taskOfTerminal(x.terminal) : null;
+    const byRef = x.ref && x.folder ? truth.get(`${x.machine ?? ""}:${x.folder}:${x.ref}`) : null;
+    const list = !byRef && task && this.index().listOfTask.get(task);
+    if (byRef) return this.entry(byRef);
+    if (list) return this.entry({ list, task, live: [] });
+    const tab = tabOf(x);
+    const sp = tab ? spaces().find((s) => (s.tabs ?? []).some((tb) => tb.id === tab)) : null;
+    // a failed automation is where its list is, as under Automations
+    const home = x.kind === "auto" && this.lists.find((l) => l.folder === x.folder && (l.machine ?? null) === (x.machine ?? null));
+    if (home) return { id: x.key, space: (home.automations ?? []).find((a) => a.id === x.id)?.space ?? null, folder: home.folder, name: placeName(home) };
+    return { id: x.key, space: x.space ?? sp?.id ?? null, folder: x.folder ?? sp?.folder ?? null, name: x.name ?? sp?.name ?? null };
+  }
+
+  // The header's scope menu button: "All projects" ("All spaces" with none), else the picked one.
+  scopeButton(scope, entries, waits, t, goals = [], goalFilter = "") {
+    const text = this.projectsText, on = addonOn("projects");
+    const fold = this.loose;
+    const all = buckets(entries, text, { dark: settings()?.dark !== false, on, fold });
+    const count = new Map();
+    for (const e of waits) { const k = bucketOf(e, text, on, fold); count.set(k, (count.get(k) ?? 0) + 1); }
+    // one being merged, in checks or back at work waits on nobody
+    for (const e of entries) if (e.state === "ready" && e.readyIn === "ready") { const k = bucketOf(e, text, on, fold); count.set(k, (count.get(k) ?? 0) + 1); }
+    const everything = all.some((b) => b.key.startsWith("p:")) ? "All projects" : "All spaces";
+    const total = [...count.values()].reduce((n, x) => n + x, 0);
+    // under a project with goals: "All of <project>", then its goals with what is open in each
+    const items = [{ key: "", label: everything, hint: total ? scopeHint({ running: 0 }, total) : "" }, ...all.flatMap((b) => {
+      const mine = goals.filter((g) => g.bucket === b.key && g.live).sort(byGoal);
+      return [{ key: b.key, label: mine.length ? `All of ${b.label}` : b.label, colour: b.colour, hint: scopeHint(b, count.get(b.key) ?? 0) },
+        ...mine.map((g) => ({ key: goalScope(b.key, g.key), label: g.name, colour: colourHex(g.key, settings()?.dark !== false, "") ?? t.border,
+          hint: g.open ? String(g.open) : goalWords(g), indent: true }))];
+    })];
+    const current = goalFilter ? goalScope(scope, goalFilter) : scope;
+    const label = goals.find((g) => goalScope(g.bucket, g.key) === current)?.name ?? all.find((b) => b.key === scope)?.label ?? everything;
+    this.scopeLabel = label;
+    return h_flex().id("task-scope").h(H.sm).min_w(0).max_w(200).pl(8).pr(6).gap(4).items_center().rounded(RADIUS.control).cursor_pointer()
+      .text_size(TEXT.label).text_color(scope ? t.foreground : t.muted).when(Boolean(scope), (el) => el.bg(t.selected))
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click(() => openOverlay({ mod: "tasks-menu", kind: "popup", at: "pointer", width: 272, height: Math.min(640, 8 + items.length * 32 + 4 + 2 * 32),
+        props: { menu: "scope", items, current } }))
+      .child(div().min_w(0).truncate().child(label))
+      .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).flex_none().text_color(t.dim));
+  }
+
+  // The header's Plan button (SF-57): how many To do tasks this scope holds, in the plan or not (SF-59: they show there,
+  // not in the list), counted from the entries draw() has. Lit while the Plan dialog is open (shared "plan.shown", its
+  // overlay id, written by mods/plan). A click then only closes it: to Herdr a click here is a click beside the dialog,
+  // so the dialog may be gone already on the press or before the click, and that click must not open it again. Narrow, the word goes first, then the number; the
+  // scope button keeps its label. Widths are estimated as filterRow's: about 7px a character at 12px. "Plan · P" is its
+  // accessibility label: the window shows no hover tooltips (SHEP-25).
+  planUp() {
+    return Boolean(shared("plan.shown")) || Date.now() - (shared("plan.closed")?.at ?? 0) < 300;
+  }
+
+  planButton(scoped, t) {
+    const n = scoped.filter((e) => e.state === "todo").length;
+    const open = Boolean(shared("plan.shown"));
+    const em = (s) => s.length * 7;
+    // what's left after the header's padding, border, "Tasks", ⋯, the two view buttons and gaps (188), and the whole scope
+    // button (SF-87)
+    const room = (this.width ?? 360) - 188 - Math.min(200, 30 + em(this.scopeLabel));
+    const num = n > 0 ? 4 + em(String(n)) : 0;
+    const word = room >= 30 + 4 + em("Plan") + num; // 8 + the 14 icon + 8 = 30
+    const count = n > 0 && (word || room >= 30 + num);
+    return h_flex().id("task-plan").h(H.sm).flex_none().px(word || count ? 8 : 5).gap(4).items_center().justify_center().rounded(RADIUS.control).cursor_pointer()
+      .accessibility_label("Plan · P").text_size(TEXT.label).text_color(open ? t.foreground : t.muted).when(open, (el) => el.bg(t.selected))
+      .hover((s) => s.bg(open ? t.selected : t.hover).text_color(t.foreground))
+      .on_mouse_down("left", () => { this.planPress = this.planUp(); })
+      .on_click((_e, cx) => {
+        const up = this.planPress ?? this.planUp();
+        this.planPress = null;
+        const at = shared("plan.shown");
+        if (at) { setShared("plan.shown", null); closeOverlay(at); } else if (!up) openPlan();
+        cx.notify();
+      })
+      .child(svg("mods/tasks/plan.svg").size(14).flex_none())
+      .when(word, (el) => el.child("Plan"))
+      .when(count, (el) => el.child(div().text_color(t.dim).child(String(n))));
+  }
+
+  groupMenu(current) {
+    // a 28 heading, then 32 rows (ui.js menuRow)
+    openOverlay({ mod: "tasks-menu", kind: "popup", at: "pointer", width: 200, height: 8 + 28 + 3 * 32 + 4 + 3 * 32, props: { menu: "group", current } });
   }
 
   // At the very bottom of the list, once it has archived tasks: "Archived", how many, and a
@@ -607,6 +1160,32 @@ export default class Tasks extends View {
         .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child("Archived"))
         .child(div().flex_none().text_size(TEXT.label).text_color(t.dim).child(String(n)))
         .child(svg("mods/workspace-chrome/chevron-right.svg").size(12).flex_none().text_color(t.dim)));
+  }
+
+  // What Insights picked: the tasks of its refs, in its order, among every list's.
+  picksOf(placed) {
+    const byRef = new Map(placed.map((p) => [`${p.list.machine ?? ""}:${p.list.folder}:${refOf(p.list, p.task)}`, p]));
+    return this.pick.refs.map((r) => byRef.get(`${r.machine ?? ""}:${r.folder}:${r.ref}`)).filter(Boolean);
+  }
+
+  // Everything that would narrow or widen the list: a change to any leaves what Insights picked.
+  pickState() {
+    return [shared("tasks.scope") ?? "", this.filter, this.query.value(), this.archivedOpen, this.searchOpen, this.here].join("\n");
+  }
+
+  pickView(ps, t) {
+    const all = this.pick.refs.length;
+    const note = (text) => div().px(8).py(8).text_size(TEXT.label).text_color(t.dim).child(text);
+    return v_flex().id("task-picked").flex_none().gap(1)
+      .child(h_flex().h(30).pl(2).pr(8).gap(6).items_center().text_size(TEXT.label)
+        .child(h_flex().id("task-picked-back").size(H.sm).flex_none().items_center().justify_center().rounded(RADIUS.control).cursor_pointer()
+          .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).accessibility_label("Show all tasks")
+          .on_click((_e, cx) => { this.pick = null; cx.notify(); })
+          .child(svg("mods/workspace-chrome/x.svg").size(13).flex_none()))
+        .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.dim).child(`From Insights · ${this.pick.label}`))
+        .child(div().flex_none().text_color(t.dim).child(ps.length < all ? `${ps.length} of ${all}` : String(ps.length))))
+      .children(ps.map((p) => this.row(p, t)))
+      .when(ps.length < all, (el) => el.child(note(`${all - ps.length} of them ${all - ps.length === 1 ? "isn't" : "aren't"} in this panel: deleted, or on a machine that isn't connected.`)));
   }
 
   // The Archived view: back to the tasks, its heading and count, then the archived tasks, the
@@ -646,7 +1225,7 @@ export default class Tasks extends View {
   // name). top: For you's heading, a step above the others (its label brighter and larger: the
   // list's first thing to read). onFold: what a click on the heading does instead of folding it
   // (For you's opened Done goes back to its count).
-  group(key, label, rows, t, { done = 0, open = false, note = null, top = false, count = rows.length, onFold = null } = {}) {
+  group(key, label, rows, t, { done = 0, open = false, note = null, top = false, count = rows.length, onFold = null, plain = false } = {}) {
     const shut = !open && !onFold && this.shut(key);
     const all = open || this.allDone.has(key);
     const cut = !all && done > DONE_SHOWN ? done - DONE_SHOWN : 0;
@@ -666,7 +1245,7 @@ export default class Tasks extends View {
         .child(h_flex().id(`head-${key}-label`).flex_1().min_w(0).gap(6).items_center()
           .child(div().min_w(0).truncate().when(top, (el) => el.text_size(TEXT.body).font_semibold().text_color(t.foreground))
             .when(!top, (el) => el.font_medium().text_color(t.muted)).child(label))
-          .when(Boolean(note), (el) => el.child(div().flex_none().text_color(t.dim).child(`· ${note}`)))
+          .when(Boolean(note), (el) => el.child(div().flex_none().text_color(t.dim).child(plain ? note : `· ${note}`)))
           .when(Boolean(count), (el) => el.child(div().flex_none().text_color(t.dim).child(String(count))))))
       .when(!shut, (el) => el.children(shown)
         .when(cut > 0 || (!open && all && done > DONE_SHOWN), (el) => el.child(h_flex().id(`more-${key}`).h(28).pl(32).pr(8).items_center().rounded(RADIUS.card).cursor_pointer()
@@ -677,6 +1256,49 @@ export default class Tasks extends View {
             cx.notify();
           })
           .child(all ? "Show less" : `Show ${cut} more`))));
+  }
+
+  // The work under the summary's dim line, by the summary's buckets (SF-47). A heading shows only where it tells rows
+  // apart: a bucket's (its summary line's words) when there are two or more, and inside one a space's when its rows come
+  // from two or more (the machine after it only when two machines have a space of that name). Searching, there is no
+  // summary and the rows say nothing of where they are: the bucket's heading shows even alone.
+  restWork(all, work, lists, bucket, sorted, searching, t) {
+    const by = new Map(), machines = new Map(); // bucket -> space (by its id, else folder) -> { list, ps }; a space's name -> its machines
+    const at = new Map(lists.map((l, i) => [l, i]));
+    for (const p of [...work].sort((a, b) => at.get(a.list) - at.get(b.list))) {
+      const key = bucket(this.entry(p)), name = placeName(p.list), space = `${p.list.machine ?? ""}:${spaceOf(p.list).id ?? p.list.folder}`;
+      if (!by.has(key)) by.set(key, new Map());
+      if (!by.get(key).has(space)) by.get(key).set(space, { list: p.list, name, ps: [] });
+      by.get(key).get(space).ps.push(p);
+      if (!machines.has(name)) machines.set(name, new Set());
+      machines.get(name).add(p.list.machine ?? null);
+    }
+    const shown = all.filter((b) => by.has(b.key));
+    return shown.map((b) => {
+      const spaces = [...by.get(b.key).values()];
+      const rows = (ps) => sorted(ps).map((p) => this.row(p, t, true));
+      const inside = () => (spaces.length < 2 ? rows(spaces[0].ps)
+        : spaces.map((s) => this.spaceGroup(s.list, rows(s.ps), t, machines.get(s.name).size > 1 ? machineName(s.list.machine) : null)));
+      if (shown.length < 2 && !searching) return v_flex().flex_none().gap(1).pt(6).children(inside());
+      return this.bucketGroup(b, spaces.reduce((n, s) => n + s.ps.length, 0), spaces[0].list, inside, t);
+    });
+  }
+
+  // A bucket's heading over its work: its colour (a space's emoji or #), its name and count; a click opens its view, as
+  // its summary line does.
+  bucketGroup(b, count, list, inside, t) {
+    const icon = b.key.startsWith("s:") ? shared("spaces-chat")?.icons?.[spaceOf(list).id] ?? "#" : null;
+    return v_flex().flex_none().gap(1).pt(6)
+      .child(h_flex().id(`head-bucket-${b.key}`).h(28).px(8).gap(12).items_center().rounded(RADIUS.card).text_size(TEXT.label)
+        .cursor_pointer().hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => { this.setScope(b.key); cx.notify(); })
+        .child(h_flex().w(14).h(14).flex_none().items_center().justify_center()
+          .when(Boolean(b.colour), (el) => el.child(div().size(10).rounded(2).bg(b.colour)))
+          .when(!b.colour && Boolean(icon), (el) => el.child(div().text_size(icon === "#" ? TEXT.label : 12).text_color(t.dim).child(icon))))
+        .child(h_flex().flex_1().min_w(0).gap(6).items_center()
+          .child(div().min_w(0).truncate().font_semibold().text_color(t.foreground).child(b.label))
+          .child(div().flex_none().text_color(t.dim).child(String(count)))))
+      .children(inside());
   }
 
   // For you: a space's name over its other work (Shepherdr's SpaceHeading): its emoji (else #) where
@@ -699,20 +1321,366 @@ export default class Tasks extends View {
       .children(rows);
   }
 
-  // For you's Done, shut: one quiet line, "3 done today" (or "12 done", some older); a click shows them.
-  doneLine(ps, t) {
-    const today = new Date().toDateString();
-    const all = ps.every((p) => p.task.done_at && new Date(p.task.done_at * (p.task.done_at < 1e12 ? 1000 : 1)).toDateString() === today);
-    return h_flex().id("task-done-line").flex_none().mt(6).h(28).px(8).gap(12).items_center().rounded(RADIUS.card).cursor_pointer()
-      .text_size(TEXT.label).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.muted))
-      .on_click((_e, cx) => { this.fold("done:open", true); cx.notify(); })
-      .child(h_flex().w(14).h(14).flex_none().items_center().justify_center()
-        .child(svg("mods/workspace-chrome/chevron-right.svg").size(12).flex_none()))
-      .child(`${ps.length} done${all ? " today" : ""}`);
+  // The quiet label of a section inside Waits on you: "Answer 3".
+  sectionHead(id, label, n, t) {
+    return h_flex().id(`section-${id}`).flex_none().mt(2).h(24).px(8).gap(12).items_center().text_size(TEXT.label)
+      .child(h_flex().w(14).h(14).flex_none())
+      .child(div().font_medium().text_color(t.dim).child(`${label} ${n}`));
   }
 
-  // A row's status mark: Shepherdr's task dot (dot.js); a Working row's pie shows its % done.
+  // ---- Tasks v5 (SF-87): two views, Waits on you pinned, the projects' rings --------------------------------------------
+
+  // The view shown: a picked project is always the list; else the shared choice, the overview at first.
+  viewOf(scope) { return scope || shared(VIEW) === "list" ? "list" : "overview"; }
+  setView(v) { if ((shared(VIEW) ?? "overview") !== v) setShared(VIEW, v); }
+
+  // Layers or Esc: the overview of every project, with nothing narrowing it.
+  toOverview() {
+    this.pick = null;
+    this.foldWanted = true;
+    this.setScope("");
+    this.setView("overview");
+    this.archivedOpen = false;
+    this.searchOpen = false;
+    if (this.filter !== "all") this.pickFilter("all");
+    if (this.query.value()) this.query.set_value("");
+    this.jumpQ = "";
+  }
+
+  // The checklist or the Next line: the list of every project's tasks (a project picked stays picked).
+  toList() { this.pick = null; this.foldWanted = true; this.setView("list"); }
+
+  // A project's overview row (or a pick that names one): its list, and the keyboard on its ring once that is drawn.
+  openProject(key) {
+    this.foldWanted = true;
+    this.setScope(key);
+    this.setView("list");
+    this.focusRing(key);
+  }
+
+  // A ring picks its project; picked again, every project, still in the list. The keyboard stays on the ring.
+  pickRing(key) {
+    this.setScope(splitScope(shared("tasks.scope")).bucket === key ? "" : key);
+    this.setView("list");
+    this.focusRing(key);
+  }
+
+  focusRing(key) {
+    const i = this.liveKeys.indexOf(key);
+    if (i >= 0 && i < this.ringFocus.length) this.ringFocus[i].focus();
+  }
+
+  // Waits on you opened or closed for a scope; a close is remembered. Opened, its rows show from the first.
+  setWaitsOpen(key, on) {
+    if (on) this.waitsClosed.delete(key); else this.waitsClosed.add(key);
+    try { localStorage.setItem("waitsclosed", JSON.stringify([...this.waitsClosed])); } catch {}
+    if (on) this.reqScroll.scroll_to_item(0);
+  }
+
+  // The projects at work, in the summary's order (panel-summary.js buckets): those with a line's work, or something
+  // waiting on the person. Each with how many of its waits are to answer (answer) and its tasks' usual prefix.
+  // What waits in each counts as the pinned row does: Needs you's items and the tasks whose own state needs the person
+  // (stray), "to answer" for the Answer section's kinds, "stuck" for the rest; ready tasks are the buckets' own.
+  liveBuckets(entries, waiting, stray, truth, bucket, text, addon, loose) {
+    const answer = new Map(), stuck = new Map(), mine = new Map();
+    const count = (k, kind) => { const m = sectionOf(kind) === "answer" ? answer : stuck; m.set(k, (m.get(k) ?? 0) + 1); };
+    for (const x of waiting) count(bucket(this.needEntry(x, truth)), this.waitOf(x).kind);
+    for (const p of stray) count(bucket(this.entry(p)), kindOfNeeds(p.needs, p.why));
+    for (const e of entries) { const k = bucket(e); if (!mine.has(k)) mine.set(k, []); mine.get(k).push(e); }
+    return buckets(entries, text, { dark: settings()?.dark !== false, on: addon, fold: loose })
+      .filter((b) => lineShows(b) || answer.get(b.key) || stuck.get(b.key))
+      .map((b) => ({ ...b, answer: answer.get(b.key) ?? 0, stuck: stuck.get(b.key) ?? 0, prefix: prefixOf(mine.get(b.key) ?? []) }));
+  }
+
+  // A project's ring: the dim track (dashed while its slots are not known), and the arc of slots taken from twelve
+  // o'clock, green, amber when full with work queued. Pictures (mods/tasks/ring/), as dot.js's pies: one per 5%.
+  // While the views change, the fold's own rings stand for it.
+  ringEl(b, size, t) {
+    return div().relative().size(size).flex_none().when(Boolean(this.motion), (el) => el.opacity(0)).children(this.ringLayers(ringOf(b), t));
+  }
+
+  ringLayers(r, t) {
+    const layer = (path, colour) => svg(path).absolute().top(0).left(0).size_full().text_color(colour);
+    return [layer(`mods/tasks/ring/${r.tone === "unknown" ? "unknown" : "track"}.svg`, r.tone === "unknown" ? t.dim : t.border),
+      ...(r.step > 0 ? [layer(`mods/tasks/ring/${r.step}.svg`, r.tone === "amber" ? amber() : green())] : [])];
+  }
+
+  // A ring's accessible name (no hover tooltip, SHEP-25; picked, the header says its name): the project's full name, its slots and its queue.
+  ringName(b) {
+    const r = ringOf(b);
+    const load = r.total ? `${r.taken} of ${r.total} ${r.total === 1 ? "slot" : "slots"} taken` : `${r.taken} running, slots not set`;
+    const queue = b.full ? `full, ${b.waiting} waiting for a slot` : b.next ? `${b.next} next` : "";
+    return [b.label, load, queue].filter(Boolean).join(", ");
+  }
+
+  // The header (SF-87): "Tasks", the project menu, then Plan, ⋯ (Group by, New task, Plan) and the two view buttons.
+  header(scope, entries, waits, scoped, t, goals, goalFilter, by, view) {
+    return h_flex().id("task-head").h(53).flex_none().pl(16).pr(8).gap(6).items_center().border_b(1).border_color(t.border)
+      .child(div().flex_none().text_size(TEXT.title).font_semibold().child("Tasks"))
+      .child(this.scopeButton(scope, entries, waits, t, goals, goalFilter))
+      .child(div().flex_1())
+      .child(this.planButton(scoped, t))
+      .child(h_flex().id("task-more").size(H.sm).flex_none().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().text_color(t.muted)
+        .accessibility_label("More")
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        // Its menu (mods/tasks-menu): a 28 heading, then 32 rows (ui.js menuRow).
+        .on_click(() => this.groupMenu(by))
+        .child(svg("mods/tasks/more.svg").size(14).flex_none()))
+      .child(this.viewSwitch(view, t));
+  }
+
+  // Two buttons, one view each: layers the projects' overview, the checklist the task list. The shown one sits on a quiet
+  // filled background and says it is the selected one.
+  viewSwitch(view, t) {
+    const button = (v, icon, label) => {
+      const on = view === v;
+      return h_flex().id(`task-view-${v}`).size(28).flex_none().items_center().justify_center().rounded(RADIUS.control).cursor_pointer()
+        .track_focus(this.viewFocus[v]).role("radio_button").aria_selected(on).accessibility_label(label)
+        .text_color(on ? t.foreground : t.muted).when(on, (el) => el.bg(t.selected))
+        .hover((s) => s.bg(on ? t.selected : t.hover).text_color(t.foreground))
+        .on_click((_e, cx) => { if (v === "overview") this.toOverview(); else this.toList(); this.viewFocus[v].focus(); cx.notify(); })
+        .child(svg(`mods/tasks/v5/${icon}.svg`).size(19).flex_none());
+    };
+    return h_flex().id("task-views").flex_none().p(2).gap(2).rounded(RADIUS.control + 2).border_1().border_color(t.border)
+      .accessibility_label("View")
+      .child(button("overview", "projects", "Projects overview"))
+      .child(button("list", "tasks", "Task list"));
+  }
+
+  // Waits on you (SF-87): one line under the header, always there and always 46 tall, so nothing under it moves. With
+  // something waiting: the red mark, how many, how long the oldest has waited (it gives way first when narrow) and a
+  // chevron that opens or closes its rows right under it. Nothing: the muted check and 0, nothing to open.
+  waitsBar(items, key, open, t, lastAt) {
+    const n = items.length;
+    // what's left for the age after the insets (8 + 8 each side), the mark, the label, the count, the chevron and gaps
+    const room = (this.width ?? 360) - 2 - 32 - 16 - 8 * 4 - 12 * 8 - String(n).length * 8 - 14;
+    const calm = !n && lastAt > 0 ? `last answer ${waited(Date.now() - lastAt)} ago` : "";
+    const age = n ? waitsAge(items.map((x) => x.since), room) : calm.length * 7 <= room ? calm : "";
+    return div().id("task-waits-band").flex_none().px(8)
+      .child(h_flex().id("task-waits").h(46).px(8).gap(8).items_center().border_b(1).border_color(t.border)
+        .accessibility_label(n ? `Waits on you: ${n}${age ? `, ${age}` : ""}` : "Nothing waits on you")
+        .when(open, (el) => el.bg(t.hover))
+        .when(n > 0, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => { this.setWaitsOpen(key, !open); cx.notify(); }))
+        .child(svg(`mods/tasks/v5/${n ? "waits-on-you" : "check"}.svg`).size(16).flex_none().text_color(n ? red() : t.dim))
+        .child(div().flex_none().whitespace_nowrap().text_size(TEXT.body).font_semibold().text_color(n ? t.foreground : t.muted).child("Waits on you"))
+        .child(div().flex_none().text_size(13).text_color(t.muted).child(String(n)))
+        .when(Boolean(age), (el) => el.child(div().min_w(0).truncate().text_size(13).text_color(t.dim).child(`· ${age}`)))
+        .child(div().flex_1())
+        .when(n > 0, (el) => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(14).flex_none().text_color(t.dim))));
+  }
+
+  // The list's strip (SF-87): a small ring and a short name per project at work, in the overview's order, fixed under Waits
+  // on you. A ring picks its project (the header's menu says so too); picked again, every project. More than fit scroll
+  // sideways inside the strip, never the panel.
+  strip(live, picked, sizes, t) {
+    const labels = shortLabels(live.map((b) => ({ key: b.key, label: b.label, prefix: b.prefix })), sizes.short);
+    const { scrolls, cells } = stripCells((this.width ?? 360) - 2, sizes.strip, live.map((b) => labels.get(b.key)));
+    return h_flex().id("task-strip").h(50).flex_none().mx(8).pt(4).gap(2).items_center().border_b(1).border_color(t.border)
+      .when(scrolls, (el) => el.overflow_x_scroll().track_scroll(this.stripScroll))
+      .when(!live.length, (el) => el.px(8).text_size(TEXT.label).text_color(t.dim).child("No project at work"))
+      .children(live.map((b, i) => {
+        const on = picked === b.key, name = this.ringName(b);
+        return h_flex().id(`ring-${b.key}`).h(36).w(cells[i].w).flex_none().pl(cells[i].pad).pr(4).gap(6).items_center().rounded(RADIUS.card).cursor_pointer()
+          .when(i < this.ringFocus.length, (el) => el.track_focus(this.ringFocus[i]))
+          .role("radio_button").aria_selected(on).accessibility_label(name)
+          .when(on, (el) => el.bg(t.selected))
+          .hover((s) => s.bg(on ? t.selected : t.hover))
+          .on_click((_e, cx) => { this.pickRing(b.key); cx.notify(); })
+          .child(this.ringEl(b, sizes.strip, t))
+          .child(div().min_w(0).max_w(120).truncate().text_size(13).text_color(b.full ? amber() : on ? t.foreground : t.muted).when(on, (el) => el.font_medium())
+            .child(labels.get(b.key)));
+      }));
+  }
+
+  // The overview (SF-87): a row per project at work, then one Next line that opens the list. Nothing else.
+  overview(live, entries, sizes, t, note) {
+    const out = [];
+    if (live.length) out.push(v_flex().id("task-projects").flex_none().gap(1).children(live.map((b) => this.projectLine(b, sizes.row, t))));
+    else if (this.ready) out.push(note(entries.some((e) => e.state === "todo") ? NOTHING_NOW : this.emptyLine()));
+    if (this.ready) out.push(this.nextLineEl(entries, t));
+    return out;
+  }
+
+  // A project's row: its ring, its name over what is going on in it, its slots taken of its slots, a chevron; a click opens
+  // its list. A long name gives way; the slots and the chevron never do.
+  projectLine(b, size, t) {
+    const slots = rowSlots(b), words = rowWords(b, { answer: b.answer, stuck: b.stuck, nextAt: b.soonest ? day(b.soonest) : "" });
+    const tone = (x) => (x === "accent" ? t.accent : x === "red" ? red() : x === "amber" ? amber() : t.muted);
+    return h_flex().id(`line-${b.key}`).h(59).px(8).gap(12).items_center().rounded(RADIUS.card).cursor_pointer()
+      .accessibility_label(this.ringName(b))
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { this.openProject(b.key); cx.notify(); })
+      .on_hover((over, cx) => { this.hoveredLine = over ? b.key : this.hoveredLine === b.key ? null : this.hoveredLine; cx.notify(); })
+      .child(this.ringEl(b, size, t))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().min_w(0).truncate().text_size(TEXT.body).font_semibold().text_color(t.foreground).child(b.label))
+        .when(words.length > 0, (el) => el.child(h_flex().min_w(0).gap(4).overflow_hidden().text_size(TEXT.label)
+          // the second part gives way first
+          .children(words.flatMap((w, j) => [...(j ? [div().flex_none().text_color(t.dim).child("·")] : []),
+            div().min_w(0).truncate().flex_shrink(j ? 1000 : 1).text_color(tone(w.tone)).child(w.text)])))))
+      .child(h_flex().flex_none().gap(4).items_center().text_size(13)
+        .child(div().font_semibold().text_color(b.full ? amber() : t.foreground).child(slots.count))
+        .child(div().text_color(t.muted).child(slots.word)))
+      // the chevron's place, 20 wide: under the pointer it is a "+" that adds a task here (SF-67), so nothing moves
+      .child(this.hoveredLine === b.key ? this.addButton(`line-add-${b.key}`, () => this.newTask({ key: b.key, ...this.folderOfLine(b.key) }), t)
+        : h_flex().size(20).flex_none().items_center().justify_center().child(svg("mods/tasks/v5/chevron-right.svg").size(14).flex_none().text_color(t.dim)));
+  }
+
+  // "Next 3 · 1 blocked · 4 done today": the list of every project.
+  nextLineEl(entries, t) {
+    const [first, ...rest] = overviewNext(entries).split(" · ");
+    return h_flex().id("task-next-line").flex_none().mt(6).h(48).px(8).gap(8).items_center().rounded(RADIUS.card).cursor_pointer()
+      .border_t(1).border_color(t.border).hover((s) => s.bg(t.hover))
+      .accessibility_label(`Task list: ${overviewNext(entries)}`)
+      .on_click((_e, cx) => { this.toList(); this.viewFocus.list.focus(); cx.notify(); })
+      .child(div().flex_none().text_size(TEXT.body).font_semibold().text_color(t.foreground).child(first))
+      .when(rest.length > 0, (el) => el.child(div().min_w(0).truncate().text_size(13).text_color(t.muted).child(`· ${rest.join(" · ")}`)))
+      .child(div().flex_1())
+      .child(svg("mods/tasks/v5/chevron-right.svg").size(14).flex_none().text_color(t.dim));
+  }
+
+  // The task list grouped For you (SF-87; SF-40's project view for every project): Pinned, Working with each task's time,
+  // Next in the order it will start (a held one under what holds it), Done today folded, then Automations and Archived.
+  // What waits on the person is the pinned row's, never here too. With every project shown, rows say their project.
+  listView({ entries, scoped, everywhere, shelved, needList, ready, truth, scope, goal = null, pinned, sorted, autos, live, waitsShown }, t, cx, note) {
+    const byId = new Map(everywhere.map((p) => [this.entry(p).id, p]));
+    // only what the usual time reads of the archived Done ones, not an entry each (SF-73)
+    const usual = this.usualOf(scoped, shelved);
+    const waiting = new Set([...needList.map((n) => (n.x ? this.needEntry(n.x, truth).id : this.entry(n.p).id)), ...ready.map((p) => this.entry(p).id)]);
+    const pinIds = new Set(pinned.map((p) => this.entry(p).id));
+    const mine = scoped.filter((e) => !pinIds.has(e.id));
+    const labels = new Map(live.map((b) => [b.key, b.label]));
+    const where = scope ? () => null : (p) => labels.get(this.lastBucket(this.entry(p))) ?? null;
+    const out = [];
+    // a goal picked (SF-62): its name and how far it is, where SF-40's project header said them
+    if (goal) out.push(h_flex().id("task-goal-line").flex_none().h(28).px(8).gap(12).items_center().text_size(TEXT.label)
+      .child(h_flex().w(14).h(14).flex_none())
+      .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(goal.name))
+      .child(div().flex_none().text_color(t.dim).child(goalWords(goal))));
+    if (pinned.length) out.push(this.group("pinned", "Pinned", sorted(pinned).map((p) => this.row(p, t)), t, {}));
+    const cap = this.lean() ? LEAN_ROWS : Infinity;
+    const more = (n) => (n > 0 ? [h_flex().flex_none().h(24).px(8).items_center().text_size(TEXT.label).text_color(t.dim).child(`${n} more, shown in full again shortly`)] : []);
+    const run = working(mine, waiting).map((e) => [e, byId.get(e.id)]).filter(([, p]) => p);
+    if (run.length) out.push(this.projectPart("working", "Working", String(run.length), [...run.slice(0, cap).map(([e, p]) => this.runningRow(p, e, usual, t, where(p))), ...more(run.length - cap)], t));
+    const queue = queueRows(mine, waiting);
+    const queued = queue.filter((r) => byId.has(r.entry.id));
+    const next = queued.slice(0, cap).map((r) => { const p = byId.get(r.entry.id); return this.queuedRow(p, r, queueWords(r, queue, entries, waiting, usual), t, where(p)); });
+    next.push(...more(queued.length - cap));
+    const blocked = queue.filter((r) => r.kind === "blocked").length;
+    if (next.length) out.push(this.projectPart("next", "Next", [`${queue.length - blocked} in order`, blocked ? `${blocked} blocked` : ""].filter(Boolean).join(" · "), next, t));
+    const done = doneToday(mine).map((e) => byId.get(e.id)).filter(Boolean);
+    if (done.length) {
+      const key = `project-done:${scope}`, open = this.shut(key);
+      out.push(v_flex().id("task-project-done").flex_none().gap(1).mt(6).pt(6).border_t(1).border_color(t.border)
+        .child(h_flex().id("task-project-done-line").h(32).px(8).gap(12).items_center().rounded(RADIUS.card).cursor_pointer()
+          .text_size(TEXT.label).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => { this.fold(key, !open); cx.notify(); })
+          .child(h_flex().w(14).h(14).flex_none())
+          .child(div().flex_1().child(`Done today ${done.length}`))
+          .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim)))
+        .when(open, (el) => el.children([...done.slice(0, cap).map((p) => this.row(p, t, Boolean(scope))), ...more(done.length - cap)])));
+    }
+    if (autos.length) out.push(this.group("automations", "Automations", autos, t, {}));
+    if (!run.length && !next.length && !done.length && !pinned.length && !waitsShown && this.ready)
+      out.push(note(goal && !goal.total ? "No tasks yet" : NOTHING_NOW));
+    if (shelved.length) out.push(this.archivedLink(shelved.length, t));
+    // a goal that is a planner's: its page
+    if (goal?.url) out.push(h_flex().flex_none().justify_center().py(4)
+      .child(button("task-goal-open", "Open in itsaplan", { onClick: (_e, cx) => cx.open_url(goal.url) })));
+    return out;
+  }
+
+  // The new-task form (SF-67, mods/task-new). preset: { key, machine, folder }; none: the scope, else the space in front.
+  newTask(preset = { key: this.scope }) {
+    openNewTask({ preset, later: false, from: "tasks" });
+  }
+
+  // A line's or a project view's folder where the form can't tell it from the key: "No project", a fold of several.
+  folderOfLine(key) {
+    if (key !== "none") return {};
+    const p = this.lastPlaced?.find((x) => this.lastBucket(this.entry(x)) === key);
+    return p ? { machine: p.list.machine ?? null, folder: p.list.folder } : {};
+  }
+
+  addButton(id, go, t) {
+    return h_flex().id(id).size(20).flex_none().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().text_color(t.muted)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => { cx.stop_propagation(); go(); cx.notify(); })
+      .child(svg("mods/tasks/plus.svg").size(14).flex_none());
+  }
+
+  isAdded(machine, folder, ref) {
+    const a = this.added;
+    return Boolean(a) && a.ref === ref && a.folder === folder && a.machine === (machine ?? null);
+  }
+
+  // Waits on you, as its rows (SF-36, SF-37): everything that needs the person and what is ready, in three sections, oldest
+  // first. parts(): the sections' headings and rows; the Answer rows answer in place, so which they are is set there,
+  // before any is drawn.
+  waitsOnYou(needList, ready, truth, t, cx) {
+    const items = [...needList.map((n, i) => ({ key: `n${i}`, kind: n.kind, since: n.since, unblocks: this.unblocked.get(n.x ? this.needEntry(n.x, truth).id : this.entry(n.p).id) ?? 0, n })),
+      ...ready.map((p) => ({ key: `r${refOf(p.list, p.task)}`, kind: "ready", since: p.task.ready_at ?? 0, unblocks: this.unblocked.get(this.entry(p).id) ?? 0, draw: () => this.row(p, t) }))];
+    const parts = () => {
+      const sections = inSections(items);
+      this.answerable = sections.filter((s) => s.id === "answer").flatMap((s) => s.items.map((x) => x.n && this.answerSpec(x.n)).filter(Boolean));
+      this.restoreOpen(cx);
+      this.pruneOpen();
+      return sections.flatMap((s) => [this.sectionHead(s.id, s.label, s.items.length, t),
+        ...s.items.map((x) => (x.n ? this.waitRow(x.n, t) : x.draw()))]);
+    };
+    return { items, parts };
+  }
+
+  // A heading in the project view, "Working 3" or "Next in order", over its rows.
+  projectPart(id, label, note, rows, t) {
+    return v_flex().id(`project-${id}`).flex_none().gap(1).pt(6)
+      .child(h_flex().h(28).px(8).gap(12).items_center()
+        .child(h_flex().w(14).h(14).flex_none())
+        .child(h_flex().flex_1().min_w(0).gap(6).items_center()
+          .child(div().font_semibold().text_color(t.foreground).child(label))
+          .child(div().text_size(TEXT.label).text_color(t.dim).child(note))))
+      .children(rows);
+  }
+
+  // A running task: its time at the row's end, amber with the usual time once it runs much longer.
+  // Its second line and the time left under its pie, as any task row's (SF-94).
+  runningRow(p, e, usual, t, where = null) {
+    const time = workingTime(e, usual);
+    const w = reportOf(p.task, p.section, p.live);
+    return this.projectRow(p, t, { id: "run", glyph: this.glyph(p, w), sub: this.liveLine(p, this.statusLine(p, w)), left: leftOf(p, w), meta: time.text || null, metaColor: time.late ? amber() : null, where });
+  }
+
+  // A queued task: its number (the blocked mark while another task holds it, a calendar with its time when scheduled), and what
+  // holds it or when it starts.
+  queuedRow(p, r, words, t, where = null) {
+    const icon = (path, colour) => svg(path).size(14).flex_none().text_color(colour);
+    const scheduled = r.kind === "scheduled";
+    const glyph = scheduled ? icon("mods/tasks/scheduled.svg", t.accent) : r.kind === "blocked" ? statusIcon("blocked", r.urgent ? red() : t.dim)
+      : div().text_size(TEXT.label).text_color(t.dim).child(String(r.n));
+    const when = scheduled && r.entry.startsAt ? day(r.entry.startsAt) : "";
+    // at the end what it waits for in a word (SF-87): queued, blocked, or its start time
+    const meta = r.kind === "blocked" ? "Blocked" : scheduled ? null : "Queued";
+    return this.projectRow(p, t, { id: "next", glyph, note: [when, words].filter(Boolean).join(" · ") || null,
+      noteColor: r.urgent ? red() : scheduled ? t.accent : null, meta, metaColor: r.kind === "blocked" ? amber() : null, where });
+  }
+
+  // A row of the project view: as any row (a click opens the task, a right click its menu), its second line the id and a
+  // short note, or a working one's status line.
+  projectRow(p, t, { id, glyph, sub = null, left = null, meta = null, metaColor = null, note = null, noteColor = null, where = null }) {
+    const { list, task, section } = p;
+    const key = taskKey(list, task);
+    return this.line(`${id}-${key}`, { go: this.target(p), glyph, ref: refOf(list, task), title: task.title, sub, left, meta, metaColor, note, noteColor, where, priority: priorityOf(task.priority), goal: this.goalTagOf(task),
+      pin: { key, on: this.pins().has(key), status: section, machine: list.machine ?? null, folder: list.folder, ref: refOf(list, task),
+        sub: section === "scheduled" ? startsAt(task.scheduled_for) : null } }, t);
+  }
+
+  // A row's status mark: the design kit's (v5/, SF-102) where it has one, else Shepherdr's task dot (dot.js). A Working
+  // row with a % done keeps dot.js's pie, which shows it; the kit's working mark is for one with none.
   glyph(p, w) {
+    if (p.section === "needs") return needDot();
+    if (p.section === "ready" || p.section === "done") return statusIcon("check", p.section === "ready" ? green() : theme().dim);
+    if (p.section === "working" && !Number.isFinite(w?.done)) return statusIcon("working", amber());
     return taskDot(p.section, { pct: w?.done });
   }
 
@@ -741,10 +1709,18 @@ export default class Tasks extends View {
 
   // A "Needs you" item: which task (or agent) on its first line, and on the second why, in at
   // most 40 characters (inbox.js reasonOf: a standard reason or its own question, cut to fit).
-  needRow(x, t) {
+  needRow(x, t, opt = null) {
     // Where it is: a task's folder, an agent's space (and its machine, when not this computer).
     const at = this.whereOf(x.machine ?? machineOf(x.terminal), x.name ?? (x.terminal ? agents().find((a) => a.address === x.terminal)?.space_name : null), true);
-    const v = (glyph, title, go, ref = x.ref, sub = reasonOf(x)) => this.line(`need-${x.key}`, { glyph, ref, title, go, where: at, sub }, t);
+    // How long it has waited and what kind (SF-36), at the row's end.
+    const w = this.waitOf(x);
+    const priority = priorityOf((x.ref && x.folder ? this.taskOfRef(x.machine ?? null, x.folder, x.ref) : x.terminal ? this.taskOfTerminal(x.terminal) : null)?.priority);
+    // Opened in place (SF-37): a click opens the card under it instead; a permission the row can show whole has its Allow.
+    const allowable = opt?.spec.type === "card" ? this.allowButton(opt, t) : null;
+    const v = (glyph, title, go, ref = x.ref, sub = reasonOf(x), more = {}) => this.line(`need-${x.key}`, { glyph, ref, title,
+      go: opt ? (cx) => this.toggleOpen(opt.key, opt.spec, cx) : go, where: at, sub: allowable ? allowable.line : sub, long: Boolean(allowable),
+      warn: more.warn, detail: more.detail, action: allowable?.button ?? more.action, selected: Boolean(opt) && this.selKey === opt.key, meta: waitText(w.kind, w.since),
+      unblocks: this.unblocked.get(`${x.machine ?? machineOf(x.terminal) ?? ""}:${ref}`), priority }, t);
     // An agent's item: its task's title when it works on one, else its name.
     const who = (address) => this.taskTitle(address) ?? agentName(address);
     switch (x.kind) {
@@ -752,17 +1728,63 @@ export default class Tasks extends View {
         const w = this.asks.get(x.id);
         return v(needDot(), who(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal), w?.reason ?? reasonOf(x));
       }
-      case "blocked": return v(needDot(), who(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal));
+      // No card holds it (its hook is gone: it was answered nowhere, or waited past the hook's time, or Codex asked in its own
+      // prompt): it waits only in the agent's terminal, so the row says so and opens the terminal (SF-36 T6).
+      case "blocked": return v(needDot(), who(x.terminal), () => this.toTerminal(x.terminal), this.taskRef(x.terminal), IN_TERMINAL,
+        { action: this.terminalButton(x.key, x.terminal, t) });
       case "provider": return v(needDot(), who(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal));
       // A task's own item: the task opens, as its row anywhere does.
-      case "check": return v(needDot(), x.title ?? x.ref, () => this.openNeed(x));
+      case "check": {
+        const list = this.lists.find((l) => (l.machine ?? null) === (x.machine ?? null) && l.folder === x.folder);
+        const task = x.ref && x.folder ? this.taskOfRef(x.machine ?? null, x.folder, x.ref) : null;
+        const stuck = checksStuck({ attention: x.attention, pr: x.pr, state: task?.state });
+        return stuck ? v(needDot(), x.title ?? x.ref, () => this.openNeed(x), x.ref, CHECKS_STUCK,
+          { warn: true, detail: stuck.detail, action: this.stuckActions(x.key, stuck, list && task ? { list, task } : null, t) })
+          : v(needDot(), x.title ?? x.ref, () => this.openNeed(x));
+      }
       case "waiting":
       case "stopped": return v(needDot(), x.title ?? x.ref, () => this.openNeed(x));
       // An automation goes by its name, with no id.
       case "auto": return v(svg("mods/tasks/repeat.svg").size(14).flex_none().text_color(red()),
-        x.title ?? x.ref, () => this.fold("automations", false), null, x.error?.kind === "fire" ? "Didn't run" : x.error?.kind === "from" ? x.error.message : "Didn't start its task");
+        x.title ?? x.ref, () => { this.setScope(""); this.setView("list"); this.fold("automations", false); }, null, x.error?.kind === "fire" ? "Didn't run" : x.error?.kind === "from" ? x.error.message : "Didn't start its task");
     }
     return null;
+  }
+
+  // What a Needs-you item waits for and since when (SF-36): { kind (core/waits.js), since (ms, 0: not known) }. Its own time where it
+  // has one (an ask's id), else when its task entered Needs you (herdr-task keeps needs_since), else when the item was first seen.
+  waitOf(x) {
+    const task = x.ref && x.folder ? this.taskOfRef(x.machine ?? null, x.folder, x.ref) : x.terminal ? this.taskOfTerminal(x.terminal) : null;
+    const since = (x.kind === "ask" ? x.at : task?.needs_since) || x.at || 0;
+    let kind = "stalled";
+    if (x.kind === "ask") { const k = this.asks.get(x.id)?.kind; kind = k === "plan" ? "plan" : k === "permission" ? "permission" : "question"; }
+    else if (x.kind === "blocked") kind = "terminal";
+    else if (x.kind === "check") kind = "attention";
+    else if (x.kind === "stopped") kind = "stopped";
+    else if (x.kind === "provider") kind = "provider";
+    else if (x.kind === "waiting") kind = kindOfNeeds(x.needs ?? "reply", x.why);
+    else if (x.kind === "auto") kind = "failed";
+    return { kind, since };
+  }
+
+  // A task by its list's machine and folder and its id ("SHEP-4"), or null.
+  taskOfRef(machine, folder, ref) {
+    return this.index().refs.get(`${machine ?? ""}:${folder}:${ref}`) ?? null;
+  }
+
+  // The task an agent works on (its herdr.task label), when its list is loaded.
+  taskOfTerminal(address) {
+    const key = terminals().find((k) => k.address === address)?.labels?.["herdr.task"];
+    const [slug, id] = String(key ?? "").split("#");
+    return (key && this.index().slugs.get(`${machineOf(address) ?? ""}:${slug}#${id}`)) || null;
+  }
+
+  // To an agent's terminal: a task worker has no pane, so its raw screen opens in the Tasks panel's task view (peekTerminal);
+  // any other agent goes where it is (toAgent).
+  toTerminal(address) {
+    const k = terminals().find((y) => y.address === address);
+    if (!k?.labels?.["herdr.task"]) return toAgent(address);
+    peekTerminal(address, this.taskRef(address), this.taskTitle(address));
   }
 
   // A task's Needs-you item (check, waiting, stopped): the task itself opens, as its row in any
@@ -837,7 +1859,7 @@ export default class Tasks extends View {
   taskTitle(address) {
     const key = terminals().find((k) => k.address === address)?.labels?.["herdr.task"];
     const [slug, id] = String(key ?? "").split("#");
-    return (key && this.listOf(slug, machineOf(address))?.tasks.find((x) => String(x.id) === id)?.title) || null;
+    return this.taskOfTerminal(address)?.title || null;
   }
 
   // Reads what each ask asks, once (the hook's request file; the chat shows the same card).
@@ -849,7 +1871,7 @@ export default class Tasks extends View {
         const text = await readTextFile(`${ASKS()}/req/${it.id}.json`).catch(() => null);
         let req = null;
         try { req = JSON.parse(text ?? ""); } catch {}
-        this.asks.set(it.id, req ? { ...words(req), reason: reqReason(req) } : null);
+        this.asks.set(it.id, req ? { ...words(req), reason: reqReason(req), req } : null);
         this.reading.delete(it.id);
         cx.notify();
       });
@@ -857,12 +1879,376 @@ export default class Tasks extends View {
     for (const id of [...this.asks.keys()]) if (!list.some((x) => x.id === id)) this.asks.delete(id);
   }
 
+  // ---- a wait answered in its row (SF-37) ---------------------------------------------------------
+
+  // How an Answer row answers in place: { key, spec }, null when a click does what it always did (a question whose
+  // card closed opens the terminal). spec: { type: "card" (a hook ask held here), "remote" (maybe held on its machine,
+  // read when opened), "reply" (a quiet agent), terminal, askId, taskKey, machine, folder, ref }.
+  answerSpec(n) {
+    if (!ANSWERABLE.has(n.kind)) return null;
+    const { x, p } = n;
+    if (n.kind === "board") return this.boardSpec(n);
+    if (x) {
+      const task = x.ref && x.folder ? { key: `${x.machine ?? ""}:${x.folder}:${x.ref}` } : null;
+      const terminal = x.terminal ?? x.live?.[0] ?? null;
+      const spec = x.kind === "ask" ? { type: "card", askId: x.id, terminal }
+        : x.kind === "blocked" && machineOf(terminal) ? { type: "remote", terminal }
+        : x.kind === "waiting" && WORDS_KINDS.includes(n.kind) && terminal ? { type: "reply", kind: n.kind, why: x.why, terminal, machine: x.machine ?? null, folder: x.folder, ref: x.ref }
+        : null;
+      const taskKeyed = spec && (this.taskKeyOf(spec.terminal) ?? (task ? this.taskKeyOfRef(x) : null));
+      return spec && { key: x.key, spec: { ...spec, taskKey: taskKeyed, of: x.at, since: this.sinceOf(taskKeyed) } };
+    }
+    const worker = p.live.find((a) => a.role !== "reviewer" && a.status === "blocked") ?? p.live.find((a) => a.role !== "reviewer") ?? p.live[0];
+    if (!worker) return null;
+    const key = `t:${taskKey(p.list, p.task)}`;
+    const since = p.task.needs_since;
+    const base = { terminal: worker.address, of: since, since, taskKey: taskKey(p.list, p.task), machine: p.list.machine ?? null, folder: p.list.folder, ref: refOf(p.list, p.task) };
+    // a question with no card of its own (herdr-task ask) is a reply too; one held on a card is the card's
+    if (n.kind === "reply" || n.kind === "review" || (n.kind === "question" && p.needs === "question")) return { key, spec: { type: "reply", kind: n.kind, why: p.why, ...base } };
+    return machineOf(worker.address) ? { key, spec: { type: "remote", ...base } } : null;
+  }
+
+  // What the planner board asks of a task (task.planner.ask): answered in its row, whether or not an agent runs.
+  boardSpec({ x, p }) {
+    const task = x ? this.taskOfRef(x.machine ?? null, x.folder, x.ref) : p.task;
+    const ask = task?.planner?.ask;
+    if (!ask) return null;
+    const list = x ? this.index().listOfTask.get(task) : p.list;
+    const key = `t:${taskKey(list, task)}`;
+    return { key: x?.key ?? key, spec: { type: "board", ask, terminal: x?.terminal ?? p?.live.find((a) => a.role !== "reviewer")?.address ?? null,
+      of: ask.at, since: task.needs_since, taskKey: taskKey(list, task), machine: list.machine ?? null, folder: list.folder, ref: refOf(list, task) } };
+  }
+
+  sinceOf(key) {
+    return key ? this.index().keys.get(key)?.needs_since : undefined;
+  }
+
+  // answered here just now, and still that wait: a new one of the same agent shows at once
+  justAnswered(key, of) {
+    const a = this.answered.get(key);
+    return Boolean(a) && a.of === of;
+  }
+
+  taskKeyOfRef(x) {
+    const task = this.taskOfRef(x.machine ?? null, x.folder, x.ref);
+    return task ? taskKey(this.index().listOfTask.get(task), task) : null;
+  }
+
+  taskKeyOf(address) {
+    const task = address ? this.taskOfTerminal(address) : null;
+    const [slug] = String(terminals().find((k) => k.address === address)?.labels?.["herdr.task"] ?? "").split("#");
+    const list = task && this.listOf(slug, machineOf(address));
+    return list ? taskKey(list, task) : null;
+  }
+
+  // An Answer row, its card open under it when it is the one open.
+  waitRow(n, t) {
+    const a = this.answerSpec(n);
+    if (!a) return n.row;
+    const open = this.openKey === a.key;
+    const row = n.x ? this.needRow(n.x, t, a) : this.row(n.p, t, false, a);
+    if (!open) return row;
+    return v_flex().id(`open-${a.key}`).flex_none().gap(4).rounded(RADIUS.card).bg(t.hover).child(row).child(this.openCard(a, t));
+  }
+
+  toggleOpen(key, spec, cx) {
+    if (this.openKey === key) return this.closeOpen();
+    this.openKey = this.selKey = key;
+    this.keepOpen(key);
+    holdKeys("tasks");
+    if (spec.type === "card") this.focusCard(this.askFor(spec), cx);
+    else if (spec.type === "remote") this.loadRemoteAsk(spec, cx);
+    else if (spec.type === "board") this.openBoard(key, spec, cx);
+    else this.openReply(key, spec, cx);
+  }
+
+  keepOpen(key) {
+    this.keptOpen = null;
+    try { localStorage.setItem("open", key ?? ""); } catch {}
+  }
+
+  // The row left open last time, open again once it is there; the keyboard stays where it is.
+  restoreOpen(cx) {
+    const a = this.keptOpen && !this.openKey ? this.answerable.find((y) => y.key === this.keptOpen) : null;
+    if (!a || (a.spec.type === "card" && !this.askFor(a.spec))) return;
+    this.keptOpen = null;
+    this.openKey = this.selKey = a.key;
+    if (a.spec.type === "card") this.cards.keyed = this.askFor(a.spec);
+    else if (a.spec.type === "remote") this.loadRemoteAsk(a.spec, cx, false);
+    else if (a.spec.type === "board") this.openBoard(a.key, a.spec, cx, false);
+    else this.openReply(a.key, a.spec, cx, false);
+  }
+
+  closeOpen() {
+    this.keepOpen(null);
+    this.openKey = null;
+    this.cards.keyed = null;
+    this.listFocus.focus();
+  }
+
+  // The card's keys (1-9, arrows, Tab) come in here; Esc closes the row (it never dismisses the ask).
+  askSink() {
+    return div().id("task-ask-keys").absolute().size(0).track_focus(this.cardFocus).on_key_down((e, cx) => {
+      if (e.key === "escape") { cx.stop_propagation(); this.closeOpen(); cx.notify(); return; }
+      if (this.openKey && this.cards.keyed) this.cards.key(this.cards.keyed, e, cx);
+    });
+  }
+
+  focusCard(ask, cx) {
+    if (!ask) return;
+    this.cards.keyed = ask;
+    cx.timer.after(0, () => this.cardFocus.focus());
+  }
+
+  // The ask a card row holds: this machine's (read by readAsks), or another's (read when its row opened).
+  askFor(spec) {
+    if (spec.type === "remote") return this.remoteAsks.get(spec.terminal) ?? null;
+    const w = this.asks.get(spec.askId);
+    return w?.req ? { id: spec.askId, req: w.req, words: w, terminal: spec.terminal } : null;
+  }
+
+  loadRemoteAsk(spec, cx, focus = true) {
+    const [machine, local] = [machineOf(spec.terminal), spec.terminal.split("/").pop()];
+    cx.spawn(async (cx) => {
+      const found = await listRemote(machine, local);
+      const ask = found ? { id: found.id, req: found.req, words: words(found.req), terminal: spec.terminal, machine } : false;
+      this.remoteAsks.set(spec.terminal, ask);
+      if (ask && focus) this.focusCard(ask, cx);
+      else if (ask) this.cards.keyed = ask;
+      cx.notify();
+    });
+  }
+
+  // A quiet agent, a question (herdr-task ask) or a review round: its words (herdr-task's waits, SF-36, SF-61) and a box for the reply.
+  openReply(key, spec, cx, focus = true) {
+    let r = this.replyBoxes.get(key);
+    if (!r) {
+      r = { box: InputState.new({ placeholder: "Your reply to the worker…" }), busy: false, error: null };
+      r.box.on("change", (_e, cx) => cx.notify());
+      r.box.on("submit", (_e, cx) => { this.sendReply(key, spec, cx); cx.notify(); });
+      this.replyBoxes.set(key, r);
+    }
+    if (focus) cx.timer.after(0, () => r.box.focus());
+    cx.spawn(async (cx) => {
+      let read = null;
+      try {
+        const out = await cli(spec.machine, ["show", spec.ref], spec.folder);
+        read = { wait: out.waits?.[0] ?? null, why: out.why ?? "" };
+      } catch {}
+      this.replyTexts.set(key, read ?? this.replyTexts.get(key) ?? { wait: null, why: "" });
+      cx.notify();
+    });
+  }
+
+  // A board row's card: its box takes what to change, for a send-back with no comment on the card.
+  openBoard(key, spec, cx, focus = true) {
+    let r = this.replyBoxes.get(key);
+    if (!r) {
+      r = { box: InputState.new({ placeholder: "What to change…" }), busy: false, error: null };
+      r.box.on("change", (_e, cx) => cx.notify());
+      r.box.on("submit", (_e, cx) => { const note = r.box.value().trim(); if (note) this.boardAnswer(key, r.spec, cx, "--confirm", note); cx.notify(); });
+      this.replyBoxes.set(key, r);
+    }
+    r.spec = spec;
+    if (focus && spec.ask.kind === "sendback") cx.timer.after(0, () => r.box.focus());
+  }
+
+  // The yes or the no, by herdr-task plan on the task's machine and folder.
+  boardAnswer(key, spec, cx, how, note = null) {
+    const r = this.replyBoxes.get(key);
+    if (!r || r.busy) return;
+    r.busy = true;
+    r.error = null;
+    cx.spawn(async (cx) => {
+      try {
+        await cli(spec.machine, ["plan", spec.ref, how, ...(note ? [`--note=${note}`] : []), ...(spec.ask.at ? [`--asked=${spec.ask.at}`] : [])], spec.folder);
+        this.finish(key, spec, cx);
+      } catch (e) {
+        r.error = String(e?.message ?? e);
+      }
+      r.busy = false;
+      cx.notify();
+    });
+  }
+
+  boardCard(key, spec, box, t) {
+    const r = this.replyBoxes.get(key);
+    if (r) r.spec = spec;  // Enter answers the question now shown, as the buttons do
+    const says = boardSays(spec.ask);
+    const press = (fn, cx) => { fn(cx); cx.notify(); };
+    const button = (id, label, look, disabled, fn) => ctlEl(t, { id: `tk-board-${id}-${key}`, label, look, disabled, fn }, "", press);
+    return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(t.border).bg(t.surface).key_context("tasks_reply")
+      .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(); cx.notify(); })
+      .child(div().text_size(TEXT.label).text_color(t.foreground).child(says.text))
+      .when(says.note && Boolean(r), (el) => el.child(div().h(32).px(8).flex().items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
+        .child(Input.new(r.box).w_full().text_size(TEXT.body).text_color(t.foreground))))
+      .when(Boolean(r?.error), (el) => el.child(div().text_size(TEXT.label).text_color(red()).child(r.error)))
+      .child(h_flex().gap(12).items_center()
+        .when(Boolean(says.yes), (el) => el.child(button("yes", says.yes, "primary", !r || r.busy, (cx) => this.boardAnswer(key, spec, cx, "--confirm"))))
+        .when(says.note, (el) => el.child(button("send", "Send back", "primary", !r || r.busy || !r.box.value().trim(),
+          (cx) => this.boardAnswer(key, spec, cx, "--confirm", r.box.value().trim()))))
+        .child(button("no", says.no, "secondary", !r || r.busy, (cx) => this.boardAnswer(key, spec, cx, "--keep")))
+        .when(Boolean(spec.terminal), (el) => el.child(button("chat", "Open chat", "secondary", false, () => this.toWorker(spec.terminal)))));
+  }
+
+  // words: the suggested answer's chip; else what's in the box.
+  sendReply(key, spec, cx, words = null) {
+    const r = this.replyBoxes.get(key);
+    let text = words ?? r?.box.value().trim();
+    if (!text || r.busy) return;
+    // a review card: a yes adds the round itself (herdr-task review-more), anything else goes with the rule (SF-75)
+    if (spec.kind === "review" && !this.replyTexts.get(key)?.wait) { r.error = "It could not read what it asked yet: try again in a moment, or use One more round."; return; }
+    if (spec.kind === "review" && asksRound(this.replyTexts.get(key)?.wait)) {
+      if (roundAnswer(text, words) === "round") return this.moreRound(key, spec, cx);
+      text = withRule(text);
+    }
+    r.busy = true;
+    r.error = null;
+    cx.spawn(async (cx) => {
+      // as the person, with no caller: another machine would call a plain hc send another agent's words (core/person.js)
+      const sent = await sendAsPerson({ hc: (args) => exec("hc", args), exec }, spec.terminal, text).catch((e) => ({ code: 1, stderr: String(e) }));
+      r.busy = false;
+      if (sent.code !== 0) r.error = "It didn't go through: open its chat.";
+      else {
+        // the person wrote to it: Autopilot waits while they chat (herdr.said, as core/send.js markSaid)
+        exec("hc", ["label", spec.terminal, `herdr.said=${Date.now()}`]).catch(() => {});
+        r.box.set_value("");
+        this.finish(key, spec, cx);
+      }
+      cx.notify();
+    });
+  }
+
+  // Out of review rounds: herdr-task's own review-more, on the task's machine and folder.
+  moreRound(key, spec, cx) {
+    const r = this.replyBoxes.get(key);
+    if (!r || r.busy) return;
+    r.busy = true;
+    r.error = null;
+    cx.spawn(async (cx) => {
+      try {
+        await addRound(spec);
+        this.finish(key, spec, cx);
+      } catch (e) {
+        r.error = String(e?.message ?? e);
+      }
+      r.busy = false;
+      cx.notify();
+    });
+  }
+
+  // A card's answer: delivered as the chat delivers it, saying "in Tasks"; "Answer in terminal" decides nothing.
+  replyAsk(ask, text, cx) {
+    const how = howAnswered(ask, text, "in Tasks");
+    const dir = ASKS();
+    cx.spawn(async () => (ask.machine ? answerRemote(ask.machine, ask.id, text, how) : answerAsk(dir, ask.id, text, how)));
+    const a = this.answerable.find((y) => y.key === this.openKey);
+    if (how && a) this.finish(a.key, a.spec, cx);
+    else this.closeOpen();
+  }
+
+  // Answered: the row leaves, and the selection moves to the next one.
+  finish(key, spec, cx) {
+    const at = this.answerable.findIndex((y) => y.key === key);
+    const next = [...this.answerable.slice(at + 1), ...this.answerable.slice(0, Math.max(0, at))].find((y) => y.key !== key && !this.justAnswered(y.key, y.spec.of));
+    this.answered.set(key, { at: Date.now(), of: spec.of });
+    if (spec.taskKey) this.answered.set(spec.taskKey, { at: Date.now(), of: spec.since });
+    this.remoteAsks.delete(spec.terminal);
+    this.selKey = next?.key ?? null;
+    if (this.openKey === key) this.closeOpen();
+    // still waiting after all: the row comes back by itself
+    cx.timer.after(ANSWERED_MS + 100, (cx) => cx.notify());
+    cx.notify();
+  }
+
+  pruneAnswered() {
+    for (const [k, a] of this.answered) if (Date.now() - a.at >= ANSWERED_MS) this.answered.delete(k);
+  }
+
+  // Forgets what belonged to rows no longer there.
+  pruneOpen() {
+    const keys = new Set(this.answerable.map((y) => y.key));
+    if (this.openKey && !keys.has(this.openKey)) this.openKey = null;
+    for (const [k, r] of this.replyBoxes) if (!keys.has(k)) { r.box.release(); this.replyBoxes.delete(k); this.replyTexts.delete(k); }
+    this.cards.keep(this.answerable.filter((y) => y.spec.type === "card").map((y) => y.spec.askId)
+      .concat([...this.remoteAsks.values()].filter(Boolean).map((a) => a.id)));
+  }
+
+  // The row's Allow, for a permission it can show whole (core/asks.js rowLine): { line, button }, else null.
+  allowButton(opt, t) {
+    const ask = this.askFor(opt.spec);
+    const line = ask && ask.words.kind === "permission" && !ask.words.cut ? rowLine(ask.req) : null;
+    if (!line) return null;
+    return { line, button: this.rowButton(`allow-${opt.key}`, "Allow", t, (cx) => {
+      const at = this.answerable.find((y) => y.key === opt.key);
+      cx.spawn(async () => answerAsk(ASKS(), ask.id, allow(), howAnswered(ask, allow(), "in Tasks")));
+      this.finish(opt.key, at?.spec ?? opt.spec, cx);
+    }, true) };
+  }
+
+  terminalButton(key, terminal, t) {
+    return this.rowButton(`terminal-${key}`, "Terminal", t, () => this.toTerminal(terminal));
+  }
+
+  rowButton(id, label, t, fn, primary = false) {
+    return h_flex().id(id).h(24).px(10).flex_none().items_center().rounded(12).whitespace_nowrap()
+      .text_size(TEXT.label).font_medium().cursor_pointer()
+      .when(primary, (el) => el.bg(t.accent).text_color(t.background).hover((s) => s.opacity(0.88)))
+      .when(!primary, (el) => el.bg(t.hover).text_color(t.foreground).hover((s) => s.bg(t.selected)))
+      .on_click((_e, cx) => { cx.stop_propagation(); fn(cx); cx.notify(); })
+      .child(label);
+  }
+
+  // What opens under a row: the chat's own card (question, permission, plan) or the reply box.
+  openCard({ key, spec }, t) {
+    const box = () => v_flex().flex_none().mx(8).mb(8).on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); holdKeys("tasks"); });
+    const note = (text) => box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(t.border).bg(t.surface)
+      .child(div().text_size(TEXT.label).text_color(t.muted).child(text))
+      .child(h_flex().gap(12).child(ctlEl(t, { id: `tk-term-${key}`, label: IN_TERMINAL, look: "secondary", fn: () => this.toTerminal(spec.terminal) }, "", (fn, cx) => { fn(cx); cx.notify(); })));
+    if (spec.type === "reply") return this.replyCard(key, spec, box, t);
+    if (spec.type === "board") return this.boardCard(key, spec, box, t);
+    const ask = this.askFor(spec);
+    if (!ask) return note(spec.type === "remote" && this.remoteAsks.get(spec.terminal) === undefined ? "Reading what it asks…" : "No card holds its question: it waits in its terminal.");
+    const open = linkCtl(`tasks-open-${ask.id}`, "Open chat", () => this.toWorker(spec.terminal));
+    const strips = this.cards.strips(ask, { who: this.taskRef(spec.terminal) ?? "Claude", links: [open] });
+    // one card takes the keys (the sink); a press on it hands them over
+    const press = (fn, cx) => { this.cards.keyed = ask; this.cardFocus.focus(); fn(cx); cx.notify(); };
+    return box().children(strips.map((s, i) => strip(t, s, i === 0, i === strips.length - 1, "tk-", press)));
+  }
+
+  replyCard(key, spec, box, t) {
+    const r = this.replyBoxes.get(key);
+    const read = this.replyTexts.get(key);
+    const press = (fn, cx) => { fn(cx); cx.notify(); };
+    const says = cardSays(spec.ref, spec.kind, read?.wait, read?.why || spec.why);
+    const text = read === undefined && !says.head ? "Reading what it said…" : says.text;
+    const review = spec.kind === "review";
+    const line = (words, color) => div().text_size(TEXT.label).text_color(color).child(words);
+    return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(t.border).bg(t.surface).key_context("tasks_reply")
+      .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(); cx.notify(); })
+      .when(Boolean(says.head), (el) => el.child(line(says.head, t.foreground)))
+      .when(Boolean(says.findings), (el) => el.child(line(says.findings, t.muted)))
+      .when(Boolean(says.rule), (el) => el.child(line(says.rule, t.muted)))
+      .when(Boolean(text), (el) => el.child(div().id(`said-${key}`).max_h(180).overflow_y_scrollbar().px(8).py(6).rounded(RADIUS.control).bg(t.background)
+        .text_size(TEXT.label).text_color(t.muted).children(text.split("\n").map((l) => div().min_w(0).child(l || " ")))))
+      .when(Boolean(says.from), (el) => el.child(line(says.from, t.muted)))
+      .when(Boolean(says.whole), (el) => el.child(line(says.whole, t.foreground)))
+      .when(Boolean(says.chip), (el) => el.child(h_flex().child(ctlEl(t, { id: `tk-suggest-${key}`, label: says.chip, look: "secondary", disabled: !r || r.busy, fn: (cx) => this.sendReply(key, spec, cx, says.suggest) }, "", press))))
+      .when(Boolean(r), (el) => el.child(div().h(32).px(8).flex().items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
+        .child(Input.new(r.box).w_full().text_size(TEXT.body).text_color(t.foreground))))
+      .when(Boolean(r?.error), (el) => el.child(div().text_size(TEXT.label).text_color(red()).child(r.error)))
+      .child(h_flex().gap(12).items_center()
+        .when(review, (el) => el.child(ctlEl(t, { id: `tk-round-${key}`, label: "One more round", look: "primary", disabled: !r || r.busy, fn: (cx) => this.moreRound(key, spec, cx) }, "", press)))
+        .child(ctlEl(t, { id: `tk-send-${key}`, label: r?.busy ? "Sending…" : "Send", look: review ? "secondary" : "primary", disabled: !r || r.busy || !r.box.value().trim(), fn: (cx) => this.sendReply(key, spec, cx) }, "", press))
+        .child(ctlEl(t, { id: `tk-chat-${key}`, label: "Open chat", look: "secondary", fn: () => this.toWorker(spec.terminal) }, "", press)));
+  }
+
   // Where a click on a task goes: always into it, inside this panel (drill in; never a tab, a
   // peek or the Assistant's box). Its worker while one runs (the one asking first; a reviewer
   // alone too); else its last agent's conversation, read from that agent's own log, with Resume
   // (mods/chat); a task that never started says why it waits. Nowhere in a layout without the view.
   target(p) {
-    if (!threads()) return null;
+    if (!this.hasThreads()) return null;
     const { list, task } = p;
     const m = list.machine ?? null;
     const key = { machine: m, folder: list.folder, slug: list.slug, id: task.id };
@@ -871,11 +2257,12 @@ export default class Tasks extends View {
     if (worker) return open(worker.address);
     const last = task.agents?.[task.agents.length - 1];
     if (last?.address) return open(m ? `${m}/${last.address}` : last.address, { log: last.log ? { path: last.log, kind: last.agent ?? null } : null });
-    return open(null, { note: p.section === "queued" ? capital(this.queueReason(list, task)) : "This task hasn't started." });
+    // said when clicked: why it waits reads its whole list, too much to do for every row drawn (SF-40)
+    return () => open(null, { note: p.section === "queued" ? capital(this.queueReason(list, task)) : "This task hasn't started." })();
   }
 
   // bare: under For you's space heading, which says where it is.
-  row(p, t, bare = false) {
+  row(p, t, bare = false, opt = null) {
     const { list, task, live, section } = p;
     const shown = this.frame ? (this.frame.agents ??= new Map(agents().map((a) => [a.address, a]))) : new Map(agents().map((a) => [a.address, a]));
     const focused = live.some((a) => shown.get(a.address)?.focused);
@@ -883,18 +2270,60 @@ export default class Tasks extends View {
     // its time left short under the glyph, or a provider retry's line while Herdr waits; Needs you,
     // why; Queued, what it waits for ("after HERD-3"); Merging, why it waits. The id leads it.
     const w = reportOf(task, section, live);
-    const sub = this.statusLine(p, w);
+    // What it waits on you for (SF-36): its kind in a word and how long, at the row's end; a Ready row's "Ready 2h ago" is that.
+    const wait = section === "needs" ? { kind: kindOfNeeds(p.needs, p.why), since: task.needs_since ?? task.attention_at ?? 0 }
+      : section === "ready" ? { kind: "ready", since: task.ready_at ?? 0 } : null;
+    // a Ready row says its age at the end; the planner link's note keeps its line
+    const line = section === "ready" && wait.since && !task.plan_note ? null : this.statusLine(p, w);
+    const sub = this.liveLine(p, line);
     // Scheduled (SHEP-38): its time until it starts under its calendar ("6h"), where a working row's time left goes, in grey.
     const left = leftOf(p, w);
+    // only while that is what it needs the person for: a question it asks comes first
+    const stuck = section === "needs" && p.needs === "attention" ? checksStuck(task) : null;
     // Pin / Unpin in its right-click menu (not an archived task's: archived ones drop out of Pinned).
     const key = taskKey(list, task);
     return this.line(`task-${key}`, {
-      go: this.target(p), glyph: this.glyph(p, w), ref: refOf(list, task), title: task.title, sub, left, leftColor: section === "scheduled" ? t.dim : null,
-      dim: section === "done", selected: focused, where: bare ? null : this.whereOf(list.machine, placeName(list)),
-      action: section === "ready" ? this.acceptButton(p, t) : null,
+      go: opt ? (cx) => this.toggleOpen(opt.key, opt.spec, cx) : this.target(p), ref: refOf(list, task),
+      // held by another task: the kit's blocked mark, as in the project view (SF-59); its second line says after what
+      glyph: section === "queued" && this.entry(p).after.length ? statusIcon("blocked", t.dim) : this.glyph(p, w), title: task.title, sub, left, leftColor: section === "scheduled" ? t.dim : null,
+      dim: section === "done", selected: focused || (Boolean(opt) && this.selKey === opt.key), where: bare ? null : this.whereOf(list.machine, placeName(list)),
+      meta: wait ? waitText(wait.kind, wait.since) : null,
+      warn: Boolean(stuck), detail: stuck?.detail,
+      action: section === "ready" ? this.acceptButton(p, t) : stuck ? this.stuckActions(key, stuck, p, t) : null,
+      unblocks: wait ? this.unblocked.get(`${list.machine ?? ""}:${refOf(list, task)}`) : null,
+      priority: priorityOf(task.priority), goal: this.goalTagOf(task),
       pin: this.shelved(p) ? null : { key, on: this.pins().has(key), status: section, machine: list.machine ?? null, folder: list.folder,
         ref: refOf(list, task), sub: section === "scheduled" ? sub : null },
     }, t);
+  }
+
+  // A row's goal tag (SF-62): none unless goals show.
+  goalTagOf(task) {
+    return this.goalsOn ? goalTag(goalName(task.goal)) : "";
+  }
+
+  // What the planner knows of goals (their numbers, the empty ones), read at most once a minute and only while goals
+  // show: here, else from the machine that runs the link.
+  wantView(cx) {
+    if (!this.goalsOn || Date.now() - this.viewAt < 60000) return;
+    this.viewAt = Date.now();
+    cx.spawn(async (cx) => this.readView(cx));
+  }
+
+  async readView(cx) {
+    const ask = async (machine) => {
+      const args = [...(machine ? ["--on", machine] : []), "planner", "view", "--json"];
+      const r = await settle((a) => exec(CLI(), a), await exec(CLI(), detach(args)));
+      return JSON.parse(r.stdout || "null");
+    };
+    try {
+      let view = await ask(null), via = null;
+      if (view?.configured && !view.runs_here && view.machine && view.machine !== "local") { via = view.machine; view = await ask(via); }
+      if (!view || view.error) return;
+      this.view = view;
+      this.via = via;
+      cx.notify();
+    } catch {} // no planner to ask: goals are the tasks' own names
   }
 
   // The person's pinned tasks (shared "tasks.pinned": task keys), once a render.
@@ -965,24 +2394,36 @@ export default class Tasks extends View {
   //   run (`meta`).
   // A row with nothing under its title is one line. Nothing shows on hover: no tooltips (SHEP-25).
   // `pin`: { key, on }: Pin / Unpin in the row's right-click menu.
-  line(id, { go, glyph, ref, title, sub, left, leftColor, dim, selected, meta, metaColor, where, action, pin }, t) {
+  // `unblocks`: how many tasks this wait holds up, amber after the id (SF-39).
+  line(id, { go, glyph, ref, title, sub, left, leftColor, dim, selected, meta, metaColor, where, action, pin, long, unblocks: held, priority, note, noteColor, goal, warn, detail }, t) {
     // Every second line is at most 40 characters (herdr-task cuts an agent's own; this catches the
     // derived ones: a long queue, a check's message).
     const said = sub ? capital(sub) : null;
-    const shown = said ? fit(said) : null;
-    const two = Boolean(ref) || Boolean(shown) || Boolean(where);
-    const end = action ?? (meta ? div().flex_none().whitespace_nowrap().text_size(TEXT.label).text_color(metaColor ?? t.dim).child(meta) : null);
+    // long: a permission's whole command, which its Allow must show: wrapped under the row, never cut
+    const shown = said && !long ? fit(said) : null;
+    const two = Boolean(ref) || Boolean(shown) || Boolean(where) || Boolean(long) || Boolean(note);
+    const metaEl = meta ? div().flex_none().whitespace_nowrap().text_size(TEXT.label).text_color(metaColor ?? t.dim).child(meta) : null;
+    // A Ready row's Review sits after how long it has waited (SF-36).
+    // Under a detail the buttons get a line of their own (SF-71: two of them would cut the status line short).
+    const below = detail ? action : null;
+    const act = detail ? null : action;
+    const end = act && metaEl ? h_flex().flex_none().gap(8).items_center().child(metaEl).child(act) : act ?? metaEl;
     const row = h_flex().id(id).relative().flex_none().px(8).gap(12).items_center().rounded(RADIUS.card)
-      .when(Boolean(selected), (el) => el.bg(t.selected))
+      .when(Boolean(selected) || Boolean(pin && this.isAdded(pin.machine, pin.folder, pin.ref)), (el) => el.bg(t.selected))
       .when(Boolean(pin), (el) => el.on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.rowMenu(pin); }))
-      .when(Boolean(go), (el) => el.cursor_pointer().hover((s) => s.bg(selected ? t.selected : t.hover)).on_click((_e, cx) => { go(); cx.notify(); }));
+      .when(Boolean(go), (el) => el.cursor_pointer().hover((s) => s.bg(selected ? t.selected : t.hover)).on_click((_e, cx) => { this.added = null; go(cx); cx.notify(); }));
     const mark = h_flex().w(14).h(20).flex_none().items_center().justify_center().child(glyph);
     const head = div().id(`${id}-title`).min_w(0).truncate().text_color(dim ? t.muted : t.foreground).child(title);
     if (!two) return row.h(32).child(mark).child(head.flex_1()).when(Boolean(end), (el) => el.child(end));
     // The words keep their room: where it is takes only what is left after them, and gives way first.
     const second = h_flex().h(16).min_w(0).gap(6).items_center().text_size(TEXT.label)
+      .when(Boolean(priority), (el) => el.child(priorityMark(priority, t)))
       .when(Boolean(ref), (el) => el.child(div().flex_none().font_family(ID_FONT).text_size(ID_SIZE).text_color(t.dim).child(ref)))
-      .when(Boolean(shown), (el) => el.child(div().id(`${id}-sub`).flex_shrink_1().min_w(0).truncate().text_color(t.muted).child(shown)))
+      .when(Boolean(goal), (el) => el.child(div().id(`${id}-goal`).flex_none().h(16).px(5).rounded(4).border_1().border_color(t.border).bg(t.surface)
+        .flex().items_center().text_color(t.dim).child(goal)))
+      .when(Boolean(held), (el) => el.child(div().flex_none().text_color(amber()).child(`unblocks ${held}`)))
+      .when(Boolean(note), (el) => el.child(div().id(`${id}-note`).flex_shrink_1().min_w(0).truncate().text_color(noteColor ?? t.dim).child(`· ${note}`)))
+      .when(Boolean(shown), (el) => el.child(div().id(`${id}-sub`).flex_shrink_1().min_w(0).truncate().text_color(warn ? red() : t.muted).child(shown)))
       .when(Boolean(where), (el) => el.child(div().flex_shrink(1000).min_w(0).truncate().text_color(t.dim)
         .child(ref || shown ? `· ${where}` : where)));
     // The time left as tall as the second line (16), 2 under the glyph as the line is under the title.
@@ -990,11 +2431,20 @@ export default class Tasks extends View {
       .child(v_flex().w(14).flex_none().self_start().gap(2).child(mark)
         .when(Boolean(left), (el) => el.child(h_flex().w(14).h(16).items_center().justify_center().whitespace_nowrap()
           .font_family(ID_FONT).text_size(ID_SIZE).font_semibold().text_color(leftColor ?? amber()).child(left))))
-      .child(v_flex().flex_1().min_w(0).gap(2).child(h_flex().h(20).min_w(0).items_center().child(head.flex_1())).child(second))
+      .child(v_flex().flex_1().min_w(0).gap(2).child(h_flex().h(20).min_w(0).items_center().child(head.flex_1())).child(second)
+        .when(Boolean(long), (el) => el.child(div().id(`${id}-long`).min_w(0).text_size(TEXT.label).text_color(t.muted).child(said)))
+        .when(Boolean(detail), (el) => el.child(div().id(`${id}-detail`).min_w(0).text_size(TEXT.label).text_color(t.muted).child(detail)))
+        .when(Boolean(below), (el) => el.child(h_flex().id(`${id}-actions`).min_w(0).pt(4).child(below))))
       .when(Boolean(end), (el) => el.child(end));
   }
 
 }
+
+// A row's priority (SF-42), before its id: 1 to 3 of 3 bars, urgent a filled red square.
+const priorityMark = (p, t) => p === "urgent"
+  ? h_flex().w(11).h(11).flex_none().items_center().justify_center().rounded(3).bg(red()).text_color(onStatus()).text_size(9).font_semibold().child("!")
+  : h_flex().h(10).flex_none().items_end().gap(1).children([1, 2, 3].map((n) => div().w(3).h(1 + n * 3).flex_none().rounded(1)
+      .bg(n <= priorityBars(p) ? t.muted : t.border)));
 
 const searchKey = (t) => h_flex().h(18).px(5).mr(3).flex_none().items_center().rounded(4).border_1().border_color(t.border)
   .font_family(ID_FONT).text_size(TEXT.id).text_color(t.dim).child("F");
@@ -1013,14 +2463,15 @@ function agentName(address) {
   return k?.name || k?.program?.name || address;
 }
 
-// Task threads: a click drills into the task inside this panel (the layout's "tasks" stack: this
-// list is "tasks-list", the task "tasks-thread", mods/chat/panel.js), never a side chat. Only
-// where the shown layout has that view. Shared "tasks.thread" = { terminal (its agent, live or its
+// Task threads: a click opens the task in its own dialog (SF-78, task-dialog.js), or, with that switched off, drills into
+// it inside this panel (the layout's "tasks" stack: this list is "tasks-list", the task "tasks-thread",
+// mods/chat/panel.js; only where the shown layout has that view). Never a side chat. Shared "tasks.thread" = { terminal (its agent, live or its
 // last one; null: never started), task (its id), title, key ({ machine, folder, slug, id }), log
 // ({ path, kind }: an ended agent's own log), note (why one never started waits), at }.
 const hasNode = (n, id) => Boolean(n && typeof n === "object") && (n.id === id || (n.children ?? []).some((c) => hasNode(c, id)));
-const threads = () => hasNode(layout(), "tasks-thread");
+const threads = () => dialogOn() || hasNode(layout(), "tasks-thread");
 function openThread({ terminal = null, task = null, title = null, key = null, log = null, note = null }) {
+  if (dialogOn()) return void openTaskDialog({ terminal, task, title, key, log, note });
   setShared("tasks.thread", { terminal, task, title, key, log, note, at: Date.now() });
   run("layout.select", { stack: "tasks", child: "tasks-thread" });
   // On its chat, as mods/chat/panel.js openTaskThread: the drill-in has one Terminal block, so it would
@@ -1036,7 +2487,12 @@ function accepting(key) {
 }
 
 // Needs you's mark, whatever is needed: Shepherdr's red dot. What is needed shows in the row's words only.
-const needDot = () => taskDot("needs");
+// The kit's dot, 8px, in the 14px box every mark has.
+const needDot = () => div().size(14).flex_none().flex().items_center().justify_center()
+  .child(svg("mods/tasks/v5/dot.svg").size(8).flex_none().text_color(red()));
+
+// A status icon of the design kit (v5/), 16px.
+const statusIcon = (name, colour) => svg(`mods/tasks/v5/${name}.svg`).size(16).flex_none().text_color(colour);
 
 // What a task's agent last said (core/tasks.js reportOf), with the progress its own terminal reports.
 export function reportOf(task, section, live = []) {

@@ -117,9 +117,8 @@ def reactions_pass(report, quiet):
         want = "on" if reactions_on(space, d) else "off"
         if labels.get(LABEL) == want:
             continue
-        if not news_send(addr, told(want == "on", scope_of(space, d))):
+        if not news_send(addr, told(want == "on", scope_of(space, d)), how="own", labels={LABEL: want}):
             continue  # busy with the person: next time
-        run(["hc", "label", addr, f"{LABEL}={want}"])
         report.setdefault("reactions", []).append({"to": addr, "now": want})
         if str(labels.get(READ)) == str(k.get("turn")) and addr not in quiet:
             quiet[addr] = {"turn": k.get("turn"), "at": now()}

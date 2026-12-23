@@ -1,3 +1,4 @@
+// Changed from the Herdr app's menu mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];

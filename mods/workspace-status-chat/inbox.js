@@ -33,13 +33,15 @@
 // Edit lib/inbox.js, never a mod's copy, then run bin/sync-shared.
 
 import { LINE_MAX, REASONS, fit, reqReason, reportReason } from "./core/needs.js";
-import { SH } from "./core/paths.js";
+import { SH, remoteMachines } from "./core/paths.js";
 import { dirsReady } from "./dirs.js";
+import { readAll } from "./list-all.js";
 import { notifies, spaceOfTerminal } from "./notify.js";
 import { toast, toastWho as whoOf } from "./ui.js";
 import { exec, appHome, home, focused, shared, setShared, watchFolder, readTextFile, writeTextFile, playSound, settings, run, layout } from "herdr";
 import { terminals, agents, panes, spaces } from "./live.js";
 import { chatPane } from "./core/spaces.js";
+import { dialogOn, openTaskDialog } from "./task-dialog.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 export const ASKS = () => `${appHome()}/data/chat-asks`;
@@ -189,6 +191,7 @@ export function toAlert(args) {
   const terminal = args?.terminal;
   if (!terminal) return;
   const k = terminals().find((x) => x.address === terminal);
+  if (k?.labels?.["herdr.task"] && dialogOn()) return void openTaskDialog({ terminal, title: agentInfo(terminal)?.title ?? null });
   if (k?.labels?.["herdr.task"] && hasNode(layout(), "tasks-thread")) {
     setShared("tasks.thread", { terminal, task: null, title: agentInfo(terminal)?.title ?? null, at: Date.now() });
     run("layout.select", { stack: "panel-body", child: "tasks" });
@@ -224,42 +227,52 @@ export function reasonOf(item, req = null) {
   return null;
 }
 
-// Tasks and automations, here and on each machine that has tasks. One read at a time: a slow
-// machine mustn't stack them every 20 s.
+// Tasks and automations, here and on each machine that has tasks. The machines are asked at the same time and each
+// one's rows show as it answers, so a slow one holds up none of this read's others. One read at a time: a slow
+// machine mustn't stack them every 20 s (so the next read waits for it). The read ends only when every one has.
 let reading = null;
 function readTasks() {
   return reading ??= readTasksNow().finally(() => { reading = null; });
 }
 
+const answers = new Map(); // machine (null: here) -> { tasks, autos }, its last answer
+
 async function readTasksNow() {
   const r = await exec("sh", ["-c", SH + 'ls "$SHEP_TASKS/.remote" 2>/dev/null; true']).catch(() => null);
-  const where = [null, ...(r?.stdout ?? "").split("\n").filter(Boolean)];
+  const where = [null, ...remoteMachines((r?.stdout ?? "").split("\n"))];
+  const publish = () => {
+    put("inbox.tasks", where.flatMap((m) => answers.get(m)?.tasks ?? []));
+    put("inbox.autos", where.flatMap((m) => answers.get(m)?.autos ?? []));
+  };
+  await Promise.allSettled([readRetries(), ...where.map(async (machine) => {
+    answers.set(machine, await readMachine(machine));
+    publish();
+  })]);
+}
+
+async function readMachine(machine) {
   const tasks = [], autos = [];
-  for (const machine of where) {
-    const on = machine ? ["--on", machine] : [];
-    const list = await json(CLI(), [...on, "list", "--all", "--json"]);
-    for (const g of Array.isArray(list) ? list : []) for (const x of g.tasks ?? []) {
-      // Ready: herdr-task's own status, the same as Tasks' Ready group and Shepherdr's green
-      // counts (not Merging, nor one whose agent asks: that agent is a "blocked" item).
-      // "asks": its agent waits (a live blocked terminal, an item of its own): kept for its reason.
-      // "provider": cut off by its model's provider, the tries used up (herdr-task tick).
-      // A problem its agent is on (herdr-task's on_it(): Working, not Needs you) is no item.
-      const kind = x.attention ? (x.needs === "attention" ? "check" : null) : x.state === "ready" ? (x.status === "ready" ? "merge" : null)
-        : x.needs === "stopped" || x.status === "stopped" ? "stopped" : x.needs === "reply" || x.needs === "provider" ? "waiting"
-        : x.needs === "asks" ? "asks" : null;
-      if (!kind) continue;
-      const last = x.agents?.[x.agents.length - 1];
-      tasks.push({ kind, machine, folder: g.folder, name: g.name, ref: x.ref ?? `#${x.id}`, title: x.title, attention: x.attention ?? null, why: x.why ?? null,
-        pr: x.pr ?? null, space: pre(machine, x.space), tab: pre(machine, x.tab), live: (x.live ?? []).map((a) => pre(machine, a.address)),
-        merging: Boolean(x.merge_requested && x.live?.length), at: x.ready_at ?? last?.ended ?? last?.at ?? x.started ?? x.created ?? 0 });
-    }
-    const auto = await json(CLI(), [...on, "auto", "list", "--all", "--json"]);
-    for (const a of Array.isArray(auto) ? auto : []) if (a?.last_error)
-      autos.push({ machine, id: a.id, ref: a.ref ?? null, title: a.title, folder: a.folder, error: a.last_error, last_task: a.last_task ?? null });
+  const on = machine ? ["--on", machine] : [];
+  const list = await readAll(machine); // shared with the chats and Plan (list-all.js)
+  for (const g of list ?? []) for (const x of g.tasks ?? []) {
+    // Ready: herdr-task's own status, the same as Tasks' Ready group and Shepherdr's green
+    // counts (not Merging, nor one whose agent asks: that agent is a "blocked" item).
+    // "asks": its agent waits (a live blocked terminal, an item of its own): kept for its reason.
+    // "provider": cut off by its model's provider, the tries used up (herdr-task tick).
+    // A problem its agent is on (herdr-task's on_it(): Working, not Needs you) is no item.
+    const kind = x.attention ? (x.needs === "attention" ? "check" : null) : x.state === "ready" ? (x.status === "ready" ? "merge" : null)
+      : x.needs === "stopped" || x.status === "stopped" ? "stopped" : ["reply", "question", "review", "provider"].includes(x.needs) ? "waiting"
+      : x.needs === "asks" ? "asks" : null;
+    if (!kind) continue;
+    const last = x.agents?.[x.agents.length - 1];
+    tasks.push({ kind, machine, folder: g.folder, name: g.name, ref: x.ref ?? `#${x.id}`, title: x.title, attention: x.attention ?? null, why: x.why ?? null, needs: x.needs ?? null,
+      pr: x.pr ?? null, space: pre(machine, x.space), tab: pre(machine, x.tab), live: (x.live ?? []).map((a) => pre(machine, a.address)),
+      merging: Boolean(x.merge_requested && x.live?.length), at: x.needs_since ?? x.ready_at ?? last?.ended ?? last?.at ?? x.started ?? x.created ?? 0 });
   }
-  put("inbox.tasks", tasks);
-  put("inbox.autos", autos);
-  await readRetries();
+  const auto = await json(CLI(), [...on, "auto", "list", "--all", "--json"]);
+  for (const a of Array.isArray(auto) ? auto : []) if (a?.last_error)
+    autos.push({ machine, id: a.id, ref: a.ref ?? null, title: a.title, folder: a.folder, error: a.last_error, last_task: a.last_task ?? null });
+  return { tasks, autos };
 }
 
 // Assistants (coordinators) here that their provider kept cutting off (herdr-task tick's
@@ -280,7 +293,7 @@ async function readRetries() {
   put("inbox.provider", over);
 }
 
-// Output the same as last time isn't parsed again (one entry per command: a few per machine).
+// Output the same as last time isn't parsed again (one entry per command: a few per machine; list --all is list-all.js).
 // Not a file mtime check: herdr-task derives states (an agent gone quiet) without a file changing.
 const parsed = new Map();
 async function json(cmd, args) {
@@ -398,6 +411,7 @@ export function toAgent(address) {
 // then requestWorkerTerminal()). A layout without that view gets Herdr's own peek.
 const hasNode = (n, id) => Boolean(n && typeof n === "object") && (n.id === id || (n.children ?? []).some((c) => hasNode(c, id)));
 export function peekTerminal(terminal, task = null, title = null) {
+  if (dialogOn()) return void openTaskDialog({ terminal, task, title: title ?? agentInfo(terminal)?.title ?? null }, "term");
   if (!hasNode(layout(), "tasks-thread")) { run("terminal.peek", { terminal }); return; }
   setShared("tasks.thread", { terminal, task, title: title ?? agentInfo(terminal)?.title ?? null, at: Date.now() });
   run("layout.select", { stack: "panel-body", child: "tasks" });

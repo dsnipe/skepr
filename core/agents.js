@@ -5,12 +5,13 @@
 export const NAMES = { claude: "Claude Code", codex: "Codex" };
 
 // Claude Code's current models, as its /model menu offers them. `id` is what --model gets;
-// `match` the names a running agent may report for it.
+// `match` the names a running agent may report for it. An older version (claude-opus-5-5) is no row: a chat pinned
+// to it keeps its own id and label (menuFor lists it while it runs, rowFor answers its id).
 const CLAUDE_MODELS = [
-  { id: "opus", name: "Opus 5.5", match: ["opus", "claude-opus-5-5"] },
-  { id: "opus[1m]", name: "Opus 5.5 · 1M", match: ["opus[1m]", "claude-opus-5-5[1m]"] },
+  { id: "opus", name: "Opus 5.6", match: ["opus", "claude-opus-5-6"] },
+  { id: "opus[1m]", name: "Opus 5.6 · 1M", match: ["opus[1m]", "claude-opus-5-6[1m]"] },
   { id: "claude-fable-5-2", name: "Fable 5.2", match: ["fable", "claude-fable-5-2"] },
-  { id: "sonnet", name: "Sonnet 5.5", match: ["sonnet", "claude-sonnet-5-5"] },
+  { id: "sonnet", name: "Sonnet 5.6", match: ["sonnet", "claude-sonnet-5-6"] },
   { id: "haiku", name: "Haiku 5.5", match: ["haiku", "claude-haiku-5-5"] },
 ];
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -36,7 +37,7 @@ export function permAcross(perm, agent, permDefault) {
 export function modelName(id) {
   if (!id) return null;
   const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?/.exec(id);
-  if (m) return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? "." + m[3] : ""}`;
+  if (m) return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? "." + m[3] : ""}${/\[1m\]$/.test(id) ? " · 1M" : ""}`;
   const a = /^([a-z]+)(\[1m\])?$/.exec(id);
   if (a) return `${a[1][0].toUpperCase()}${a[1].slice(1)}${a[2] ? " 1M" : ""}`;
   return id;
@@ -108,6 +109,11 @@ export function parseDefaults(kind, stdout) {
       sandbox: out.sandbox_mode || null, approval: out.approval_policy || null, models };
 }
 
+// Claude's log never says the window. Claude Code's model-config page: Fable, Opus 4.7 on, Sonnet 5 on and Haiku 5.5
+// have 1M with no "[1m]", and so do the short names ("opus", "sonnet") and no name at all (its default). Only the older
+// ids have 200k. A resumed session knows its model only by the short name, or none, until it replies.
+const SMALL = /claude-(3|(opus|sonnet|haiku)-(3|4(-[0-6](?!\d)|-\d{8}|$)))/;
+
 // What the agent runs on now: { agent, model, effort, fast, used, window, alias }.
 export function current(kind, argv, meta, dflt) {
   argv = argv ?? [];
@@ -120,7 +126,7 @@ export function current(kind, argv, meta, dflt) {
     const s = flag(argv, "--settings");
     if (s && /"fastMode"\s*:\s*(true|false)/.test(s)) fast = /"fastMode"\s*:\s*true/.test(s);
     if (meta.speed) fast = speedOf(meta.speed) === true;
-    const big = /\[1m\]/.test(alias ?? "") || (meta.used ?? 0) > 200000;
+    const big = /\[1m\]/.test(alias ?? "") || !SMALL.test(meta.model ?? alias ?? "") || (meta.used ?? 0) > 200000;
     // Claude keeps an effort per model (modelSettings), known once the log names the model.
     const per = meta.model ? dflt.per?.[meta.model] ?? dflt.per?.[meta.model.replace(/-\d+$/, "")] : null;
     const perm = argv.includes("--dangerously-skip-permissions") ? "bypassPermissions" : flag(argv, "--permission-mode") ?? dflt.mode ?? "manual";
@@ -186,10 +192,15 @@ export function line(c) {
   return [NAMES[c.agent], c.label ?? modelName(c.model), levelName(c.effort), speedName(c.fast)].filter(Boolean).join(" · ");
 }
 
-// How full the context window is: "38% context", or null.
-export function contextWords(c) {
+// How full the context window is, for the ring by the model button: { pct, level: "ok" | "busy" | "over", said, words },
+// or null while the log hasn't said.
+export function contextFill(c) {
   if (!c?.used || !c.window) return null;
-  return `${Math.min(100, Math.round((c.used / c.window) * 100))}% context`;
+  const pct = Math.min(100, Math.round((c.used / c.window) * 100));
+  const tokens = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+  // said: what a press on the ring shows beside it (no hover tooltips, SHEP-25); words: its accessibility label
+  return { pct, level: pct >= 90 ? "over" : pct >= 75 ? "busy" : "ok", said: `${pct}% · ${tokens(c.used)} of ${tokens(c.window)}`,
+    words: `${pct}% of context used · ${tokens(c.used)} of ${tokens(c.window)} tokens` };
 }
 
 // What the model picker (mods/chat-models, the web's restart.tsx) shows for one agent, as plain data:
@@ -302,6 +313,9 @@ export function rowFor(agent, c) {
   const byAlias = c?.alias ? CLAUDE_MODELS.find((m) => has(m, c.alias)) : null;
   const byModel = c?.model ? CLAUDE_MODELS.find((m) => has(m, c.model)) : null;
   const same = byAlias && (!c?.model || (byAlias.match ?? [byAlias.id]).some((x) => x.replace(/\[1m\]$/, "") === c.model));
+  // a full id no row matches (a pinned older version) stays itself, whatever short name it was started with
+  // (its 1M, when it was started on it, stays in the id)
+  if (!byModel && /^claude-/.test(c?.model ?? "")) return c.model + (/\[1m\]$/.test(c.alias ?? "") && !/\[1m\]$/.test(c.model) ? "[1m]" : "");
   return (same ? byAlias : byModel ?? byAlias)?.id ?? c?.model ?? null;
 }
 
@@ -367,7 +381,67 @@ export function extraFlags(kind, argv) {
 // first message), or null when argv resumed none: for a fresh start once that session is gone.
 export function freshArgv(kind, argv) {
   const s = stripSession(kind, argv);
-  return s?.resumed ? s.out : null;
+  return s?.resumed ? launchArgv(s.out) : null;
+}
+
+// SF-116: the plan meters read what Claude Code hands its status line, so every Claude Code command Shepherdr builds gets
+// this one, in its --settings (the person's settings.json stays as it is): `herdr-task _statusline --own` keeps the limits
+// and runs their own status line. The same text is in mods/coordinator/restart.sh (core/meter-feed.test.js).
+export const METER_LINE = { type: "command", command: 'h="$HOME/.local/bin/herdr-task"; if [ -x "$h" ]; then "$h" _statusline --own; fi' };
+
+// argv with that status line: merged into its --settings, unless they have one or name a file; other agents as they are.
+export function withMeter(argv) {
+  const at = agentAt(argv ?? []);
+  if (at < 0 || String(argv[at]).split("/").pop() !== "claude" || argv.some((a) => String(a).startsWith("--settings="))) return argv;
+  const i = argv.indexOf("--settings", at + 1);
+  if (i < 0) return [...argv.slice(0, at + 1), "--settings", JSON.stringify({ statusLine: METER_LINE }), ...argv.slice(at + 1)];
+  let own;
+  try { own = JSON.parse(argv[i + 1]); } catch { return argv; }
+  if (!own || typeof own !== "object" || own.statusLine) return argv;
+  return argv.map((a, k) => (k === i + 1 ? JSON.stringify({ ...own, statusLine: METER_LINE }) : a));
+}
+
+/** A new start of `argv`: Codex without its shared server, Claude Code feeding the meters. */
+export const launchArgv = (argv) => withMeter(noDaemon(argv));
+
+// SF-104: a Codex without --no-daemon runs through Codex's shared background server, whose environment is the
+// terminal that started it (so its hooks act as that one) and which holds the conversation's log. Every command of
+// ours that starts Codex gets the flag, right after the codex word; any other argv stays as it is.
+export function noDaemon(argv) {
+  const at = agentAt(argv ?? []);
+  if (at < 0 || String(argv[at]).split("/").pop() !== "codex" || argv.includes("--no-daemon")) return argv;
+  return [...argv.slice(0, at + 1), "--no-daemon", ...argv.slice(at + 1)];
+}
+
+// The same agent and flags as `argv` for a new conversation in this terminal (core/chat-twin.js): no --continue, -c,
+// --resume, --session-id or first message.
+// Claude Code only (the twin warning is). Its flags that take several words each keep all of them.
+// The arities are herdr-task's (herdr_task/flags.py; core/chat-twin.test.js keeps them in step).
+const CLAUDE_MANY = new Set(["--add-dir", "--mcp-config", "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools", "--betas", "--tools",
+  "--channels", "--dangerously-load-development-channels", "--file"]);
+const CLAUDE_ONE = new Set([...CLAUDE_VALUE, "-n", "--model", "--effort", "--settings", "--permission-mode", "--advisor", "--append-system-prompt-file",
+  "--autocompact", "--plugin-url", "--remote-control-session-name-prefix", "--system-prompt-file", "--system-prompt-snapshot", "--teammate-mode"]);
+const CLAUDE_OPT = new Set(["-d", "--debug", "--prompt-suggestions", "--remote-control", "--rc"]);
+// what picks another conversation or place to work in, with its value when it has one
+const CLAUDE_ELSEWHERE = new Set(["--resume", "-r", "--session-id", "--from-pr", "--teleport", "--worktree", "-w"]);
+export function freshSessionArgv(kind, argv) {
+  argv = argv ?? [];
+  const at = agentAt(argv);
+  if (at < 0) return [kind];
+  const rest = argv.slice(at + 1).map(String), out = [argv[at]];
+  const word = (i) => i < rest.length && !rest[i].startsWith("-");
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (CLAUDE_ELSEWHERE.has(a)) { if (word(i + 1)) i++; continue; }
+    // (--tmux only goes with --worktree)
+    if (/^--(resume|session-id|from-pr|teleport|worktree|tmux)=/.test(a) || ["--continue", "-c", "--fork-session", "--tmux"].includes(a)) continue;
+    if (CLAUDE_OPT.has(a)) { out.push(a); if (word(i + 1)) out.push(rest[++i]); continue; }
+    if (CLAUDE_MANY.has(a)) { out.push(a); while (word(i + 1)) out.push(rest[++i]); continue; }
+    if (CLAUDE_ONE.has(a)) { out.push(a); if (i + 1 < rest.length) out.push(rest[++i]); continue; }
+    // any other word is a first message
+    if (a.startsWith("-")) out.push(a);
+  }
+  return out;
 }
 
 // argv without its session (a resume, fork, session id or first message): { out, resumed }, or null when no
@@ -387,7 +461,8 @@ function stripSession(kind, argv) {
       if (a === "--fork-session") continue;
       if (CLAUDE_VALUE.has(a) || ["--model", "--effort", "--settings", "--permission-mode"].includes(a)) { out.push(a, rest[++i]); continue; }
     } else {
-      if (i === 0 && (a === "resume" || a === "fork")) { resumed = true; continue; }
+      // the subcommand, first or after --no-daemon (`codex --no-daemon resume <id>`)
+      if ((a === "resume" || a === "fork") && rest.slice(0, i).every((w) => w === "--no-daemon")) { resumed = true; continue; }
       if (a === "--last") continue;
       if (CODEX_VALUE.has(a)) { out.push(a, rest[++i]); continue; }
     }
@@ -409,7 +484,7 @@ export function argvFor(pick, old) {
     const a = ["claude", ...flags];
     if (pick.model) a.push("--model", pick.model);
     if (pick.effort) a.push("--effort", pick.effort);
-    a.push("--settings", JSON.stringify({ fastMode: Boolean(pick.fast) }));
+    a.push("--settings", JSON.stringify({ fastMode: Boolean(pick.fast), statusLine: METER_LINE }));
     if (pick.perm === "bypassPermissions") a.push("--dangerously-skip-permissions");
     else if (pick.perm) a.push("--permission-mode", pick.perm === "manual" ? "default" : pick.perm);
     if (same && old.session) return { argv: [...a, "--resume", old.session], resume: true, base: a };
@@ -437,7 +512,7 @@ export function sessionOf(kind, path) {
 // The same conversation again, after its agent ended (an Assistant's /exit, GitHub #1039): its own flags, model, effort
 // and speed, resuming `session`.
 export function resumeArgv(kind, argv, session) {
-  const out = stripSession(kind, argv)?.out ?? [kind];
+  const out = launchArgv(stripSession(kind, argv)?.out ?? [kind]);
   return kind === "claude" ? [...out, "--resume", session] : [out[0], "resume", ...out.slice(1), session];
 }
 
@@ -453,7 +528,7 @@ export function forkArgv(kind, argv, session) {
         ...["model_reasoning_effort", "service_tier"].flatMap((k) => (o[k] ? ["-c", `${k}="${o[k]}"`] : []))];
     })();
   const flags = [...kept(kind, argv), ...same];
-  return kind === "claude" ? ["claude", ...flags, "--resume", session, "--fork-session"] : ["codex", "fork", ...flags, session];
+  return kind === "claude" ? withMeter(["claude", ...flags, "--resume", session, "--fork-session"]) : ["codex", "fork", ...flags, session];
 }
 
 // #1050: a fork of a task's conversation while the task's agent runs works in the same folder, so two agents would

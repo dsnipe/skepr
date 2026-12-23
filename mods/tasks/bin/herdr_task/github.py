@@ -1,24 +1,32 @@
 """GitHub and merging: pull requests, checks, and finishing a merged task."""
 
 import contextlib
+import functools
 import json
 import os
 import re
 import shutil
 
-from .base import Fail, GH, git, hc_json, now, run, STORE
+from .base import Fail, GH, git, hc_json, now, run, STORE, title_line, TimedOut
 from .agents import agent_running, detail, live_agents, live_helpers, mid_turn_agents
 from .after_accept import start as after_accept
+from . import tokens
 
 
 # ---- GitHub ---------------------------------------------------------------------------------
 
-def gh(*args, cwd=None):
+def gh(*args, cwd=None, strict=False):
+    """(worked, stdout, stderr or stdout). strict: a gh that didn't answer raises TimedOut instead, for a caller that
+    would read the failure as "there is none"."""
     # gh not installed (or not on this caller's PATH, as a background service's): it doesn't work here, said plainly
     try:
         r = run([GH, *args], cwd=cwd or STORE)
     except FileNotFoundError:
         return False, "", "gh isn't installed here (GitHub CLI)"
+    except TimedOut as e:  # GitHub unreachable, like any other failure of gh
+        if strict:
+            raise
+        return False, "", str(e)
     return r.returncode == 0, r.stdout.strip(), (r.stderr or r.stdout).strip()
 
 
@@ -163,6 +171,18 @@ def push_error(out, err, lines=15):
     return "\n".join(said[-lines:]) or "git push failed"
 
 
+def next_ready(f):
+    """An addition to an open pull request: GitHub not answering in time fails no ready. It goes with the next one."""
+    @functools.wraps(f)
+    def g(*a, **kw):
+        try:
+            return f(*a, **kw)
+        except TimedOut:
+            return None
+    return g
+
+
+@next_ready
 def pr_note(task, repo, summary):
     """Ready's summary on the task's open pull request: one comment, edited in place on a later ready, and
     nothing when it says the same as last time (#1058: each ready posted another copy under the person's
@@ -172,15 +192,27 @@ def pr_note(task, repo, summary):
     note = task.get("pr_note") or {}
     if note.get("number") != number:
         note = {"number": number}
+    if note.get("asked"):
+        # posted, but gh didn't answer in time: the comment, if it got there (SF-138: never a second one)
+        ok, out, _ = gh("api", f"repos/{repo}/issues/{number}/comments?per_page=100", "--paginate", "-q",
+                        ".[] | [.id, .body] | @json", strict=True)
+        rows = [json.loads(line) for line in out.splitlines() if line.startswith("[")] if ok else []
+        mine = [i for i, body in rows if (body or "").replace("\r\n", "\n").strip() == note["asked"]]
+        said = note.pop("asked")
+        if mine:
+            note.update(id=mine[-1], said=said)
+            task["pr_note"] = note
     if not summary or note.get("said") == summary:
         return
     if note.get("id"):
-        ok, _, _ = gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{note['id']}", "-f", f"body={summary}")
+        ok, _, _ = gh("api", "-X", "PATCH", f"repos/{repo}/issues/comments/{note['id']}", "-f", f"body={summary}", strict=True)
         if ok:
             task["pr_note"] = {**note, "said": summary}
             return
     # none yet, or it was deleted: a new one, its id (gh prints the comment's link, …#issuecomment-<id>) kept
-    ok, out, _ = gh("pr", "comment", str(number), "--repo", repo, "--body", summary)
+    task["pr_note"] = {"number": number, "asked": summary}
+    ok, out, _ = gh("pr", "comment", str(number), "--repo", repo, "--body", summary, strict=True)
+    task["pr_note"] = note
     if ok:
         m = re.search(r"#issuecomment-(\d+)", out or "")
         task["pr_note"] = {"number": number, "id": int(m.group(1)) if m else None, "said": summary}
@@ -208,6 +240,7 @@ def described(s, task, body, want):
     return new if new.strip() != body.strip() else None
 
 
+@next_ready
 def pr_describe(s, task, summary=None):
     """#1004: an open pull request whose description Herdr wrote (pr_body()) gets the one this ready says (its summary,
     details and proof), only its own part (#1208); one written by a person or an agent, or another branch's it continues
@@ -217,11 +250,15 @@ def pr_describe(s, task, summary=None):
     if not pr.get("number"):
         return
     n, repo = str(pr["number"]), pr["repo"]
-    if task.pop("pr_title_new", None) and task.get("pr_title"):
-        gh("pr", "edit", n, "--repo", repo, "--title", task["pr_title"])
-    if task.pop("pr_body_new", None) and task.get("pr_body"):
-        gh("pr", "edit", n, "--repo", repo, "--body", task["pr_body"])
+    # strict: one GitHub didn't answer in time stays new, for the next ready (SF-138)
+    if task.get("pr_title_new") and task.get("pr_title"):
+        gh("pr", "edit", n, "--repo", repo, "--title", task["pr_title"], strict=True)
+    task.pop("pr_title_new", None)
+    if task.get("pr_body_new") and task.get("pr_body"):
+        gh("pr", "edit", n, "--repo", repo, "--body", task["pr_body"], strict=True)
+        task.pop("pr_body_new")
         return
+    task.pop("pr_body_new", None)
     if pr.get("branch") or task.get("pr_body"):
         return
     ok, body, _ = gh("pr", "view", n, "--repo", repo, "--json", "body", "-q", ".body")
@@ -236,7 +273,7 @@ def pr_title(s, task):
     if task.get("pr_title"):
         return task["pr_title"]
     ref = s.ref(task)
-    title = " ".join(str(task.get("title") or "").split())
+    title = title_line(task.get("title"))
     rest = re.sub(rf"^{re.escape(ref)}\b[:\s-]*", "", title, flags=re.I)
     return f"{ref}: {rest or ref}"
 
@@ -263,7 +300,7 @@ def pr_adopt(task, repo):
     task; None when there is none (SHEP-13: ready failed with "already exists"). Only one from this
     repo (never a fork's branch of the same name), into the task's base, at the branch's tip here."""
     ok, out, _ = gh("pr", "list", "--repo", repo, "--head", task["branch"], "--state", "open",
-                    "--json", "number,url,isCrossRepository,baseRefName,headRefOid")
+                    "--json", "number,url,isCrossRepository,baseRefName,headRefOid", strict=True)
     tip_ok, tip, _ = git(task["worktree"], "rev-parse", task["branch"])
     try:
         found = next((p for p in json.loads(out) if not p.get("isCrossRepository")
@@ -280,7 +317,7 @@ def pr_for_branch(task, repo):
     """The open pull request from this repo for the task's branch into its base, whatever its head
     (opened by its agent, ready never knowing: #988), as gh lists it, or None."""
     ok, out, _ = gh("pr", "list", "--repo", repo, "--head", task["branch"], "--state", "open",
-                    "--json", "number,url,isCrossRepository,baseRefName,headRefOid")
+                    "--json", "number,url,isCrossRepository,baseRefName,headRefOid", strict=True)
     try:
         return next((p for p in json.loads(out) if not p.get("isCrossRepository")
                      and p.get("baseRefName") == (task.get("base") or "main")), None) if ok and out else None
@@ -295,7 +332,7 @@ def pr_at_tip(task, repo):
     if not (ok and tip):
         return None
     ok, out, _ = gh("pr", "list", "--repo", repo, "--state", "open", "--search", tip,
-                    "--json", "number,url,isCrossRepository,baseRefName,headRefName,headRefOid")
+                    "--json", "number,url,isCrossRepository,baseRefName,headRefName,headRefOid", strict=True)
     try:
         found = next((p for p in json.loads(out) if not p.get("isCrossRepository") and p.get("headRefOid") == tip
                       and p.get("headRefName") and p.get("headRefName") != task["branch"]
@@ -312,7 +349,7 @@ def pr_merged(task, repo, any_base=False):
     merge leaves the branch's commits out of the base). any_base: else one into another branch (#1157: a parent
     pull request's branch), its work merged all the same (the callers then check it merged at its tip)."""
     ok, out, _ = gh("pr", "list", "--repo", repo, "--head", task["branch"], "--state", "merged",
-                    "--json", "number,url,isCrossRepository,baseRefName,headRefOid,mergeCommit")
+                    "--json", "number,url,isCrossRepository,baseRefName,headRefOid,mergeCommit", strict=True)
     try:
         mine = [p for p in json.loads(out) if not p.get("isCrossRepository")] if ok and out else []
     except (ValueError, TypeError, AttributeError):
@@ -400,24 +437,37 @@ def pr_view(task):
             v["checks_unknown"] = True
     if v.get("statusCheckRollup"):
         v["statusCheckRollup"] = latest_checks(v["statusCheckRollup"])
-    if v.get("state") == "OPEN" and not pr_pending(v) and runs_pending(pr["repo"], v.get("headRefOid")):
+    # SF-71: the queued runs seen at this head, for when GitHub can't say this time
+    rec = pr.get("unstarted") or {}
+    last = rec.get("runs") or [] if rec.get("head") == v.get("headRefOid") else []
+    runs = runs_pending(pr["repo"], v.get("headRefOid")) if v.get("state") == "OPEN" and (last or not pr_pending(v)) else []
+    if runs is None:
+        runs = last
+    if runs:
         # #1044: a workflow run at its head not finished, its jobs not all shown as checks yet (a job
         # that waits on another's needs, a run waiting for a runner): its checks still run.
         v["runs_pending"] = True
+        v["queued_runs"] = [r for r in runs if r.get("status") in QUEUED_RUNS]
     return v
 
 
+QUEUED_RUNS = ("queued", "waiting", "requested", "pending")  # an Actions run with no job started yet
+
+
 def runs_pending(repo, sha):
-    """GitHub Actions has a run at commit sha not finished yet (queued, waiting, in progress). False
-    when none, or GitHub couldn't say."""
+    """GitHub Actions' runs at commit sha not finished yet (queued, waiting, in progress), each {id, name,
+    status}. Empty when none; None when GitHub couldn't say."""
     if not sha:
-        return False
-    ok, out, _ = gh("api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=50", "-q", "[.workflow_runs[].status]")
+        return []
+    ok, out, _ = gh("api", f"repos/{repo}/actions/runs?head_sha={sha}&per_page=50",
+                    "-q", "[.workflow_runs[] | {id, name, status}]")
     try:
-        states = json.loads(out) if ok else []
+        runs = json.loads(out) if ok else None
     except ValueError:
-        return False
-    return any(st != "completed" for st in states if isinstance(st, str))
+        return None
+    if not isinstance(runs, list):
+        return None
+    return [r for r in runs if isinstance(r, dict) and r.get("status") != "completed"]
 
 
 def check_rows(repo, sha):
@@ -431,7 +481,7 @@ def check_rows(repo, sha):
         for c in json.loads(out).get("check_runs") or [] if ok else []:
             rows.append({"name": c.get("name"), "status": (c.get("status") or "").upper(),
                          "conclusion": (c.get("conclusion") or "").upper(), "startedAt": c.get("started_at") or "",
-                         "completedAt": c.get("completed_at") or "",
+                         "completedAt": c.get("completed_at") or "", "detailsUrl": c.get("details_url") or "",
                          "workflowName": ((c.get("app") or {}).get("slug") or "")})
     except (ValueError, AttributeError):
         ok = False
@@ -760,15 +810,18 @@ def checks_missing(v, since, expect=None):
 UNKNOWN_MERGEABLE_MS = 5 * 60000
 
 
-def pr_wait(v, since, expect=None, mergeable_head=None):
+def pr_wait(v, since, expect=None, mergeable_head=None, stuck=False):
     """SHEP-175: what a Ready task's pull request (v: pr_view's answer) still waits on before the
     person has anything to do, in a few words, or None once its checks are done and GitHub knows it
     can merge. A problem (pr_problem()) goes back to its agent: Working still, never Ready first.
-    expect: expected_checks(); since: checks_since(); mergeable_head: the head GitHub last called MERGEABLE."""
+    expect: expected_checks(); since: checks_since(); mergeable_head: the head GitHub last called MERGEABLE;
+    stuck: checks_stuck()."""
     if v.get("state") != "OPEN":
         return None
     if pr_problem(v):
         return BACK_TO_AGENT
+    if stuck:
+        return CHECKS_STUCK
     if pr_pending(v):
         return CHECKS_RUNNING
     mergeable = (v.get("mergeable") or "").upper()
@@ -785,6 +838,93 @@ def pr_wait(v, since, expect=None, mergeable_head=None):
         # refuses a merge its checks block). CLEAN: GitHub says they passed.
         return CHECKS_RUNNING
     return None
+
+
+# SF-71: checks that appear and sit queued (no runner takes them) must not read "Checks running" for hours.
+CHECKS_QUEUED_MS = CHECKS_START_MS  # queued this long with nothing starting: stuck
+CHECKS_STUCK = "Checks not starting"
+NOT_STARTED = ("QUEUED", "PENDING", "WAITING", "REQUESTED", "EXPECTED")
+
+
+def _not_started(c):
+    """A check GitHub hasn't started. A check run says it by its status alone: GitHub gives a queued one a
+    startedAt (when it was queued). A commit status once posted pending has begun elsewhere."""
+    if c.get("conclusion"):
+        return False
+    if "status" in c:
+        return (c.get("status") or "").upper() in NOT_STARTED
+    state = (c.get("state") or "").upper()
+    return state == "EXPECTED" or state == "PENDING" and not c.get("startedAt")
+
+
+def _check_key(c):
+    return f"{c.get('workflowName') or ''}/{c.get('name') or c.get('context') or ''}"
+
+
+def _run_of(c):
+    m = re.search(r"/actions/runs/(\d+)", c.get("detailsUrl") or "")
+    return int(m.group(1)) if m else None
+
+
+def checks_stuck(v, pr, at):
+    """The checks at its pull request's head that have sat unstarted for CHECKS_QUEUED_MS at `at` (ms):
+    {names, total, since, run}, or None. Each one's first sight is kept on the pull request
+    (pr["unstarted"]). A new head begins the wait again, and so does the start of one that was stuck or
+    waiting longest; one that joined later only drops out. A queued run's jobs take over its wait."""
+    head, rows = v.get("headRefOid"), v.get("statusCheckRollup") or []
+    waiting = {_check_key(c): (c.get("name") or c.get("context") or "a check", _run_of(c)) for c in rows if _not_started(c)}
+    listed = {_run_of(c) for c in rows}
+    runs = [r for r in v.get("queued_runs") or [] if r.get("id") not in listed]
+    for r in runs:
+        waiting[f"run/{r.get('id')}"] = (r.get("name") or "a workflow", r.get("id"))
+    rec = pr.get("unstarted") or {}
+    seen = rec.get("seen") or {}
+    if rec.get("head") != head:
+        rec, seen = {}, {}
+    started = [seen[k] for k in map(_check_key, rows) if k in seen and k not in waiting]
+    if any(at - first >= CHECKS_QUEUED_MS or first == min(seen.values()) for first in started):
+        rec, seen = {}, {}
+    if v.get("checks_unknown"):
+        # GitHub gave only part of them: one it doesn't show now hasn't started, as far as anyone knows
+        there = {_check_key(c) for c in rows}
+        waiting.update({k: (k.split("/", 1)[1], None) for k in seen
+                        if k not in there and k not in waiting and not k.startswith("run/")})
+    if not waiting:
+        pr.pop("unstarted", None)
+        return None
+    pr["unstarted"] = {**rec, "head": head, "runs": runs,
+                       "seen": {k: seen.get(k, seen.get(f"run/{run}", at)) for k, (_, run) in waiting.items()}}
+    stuck = [k for k in waiting if at - pr["unstarted"]["seen"][k] >= CHECKS_QUEUED_MS]
+    if not stuck:
+        return None
+    return {"names": [waiting[k][0] for k in stuck], "total": max(len(rows) + len(runs), len(waiting)),
+            "since": min(pr["unstarted"]["seen"][k] for k in stuck),
+            "run": next((waiting[k][1] for k in stuck if waiting[k][1]), None)}
+
+
+def runner_label(repo, run_id):
+    """The first "runs-on" label of an Actions run's queued jobs, or "" when there's none to read."""
+    if not run_id:
+        return ""
+    ok, out, _ = gh("api", f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")
+    try:
+        jobs = json.loads(out).get("jobs") or [] if ok else []
+    except (ValueError, AttributeError):
+        return ""
+    return next((j["labels"][0] for j in jobs if j.get("status") != "completed" and j.get("status") != "in_progress"
+                 and j.get("labels")), "")
+
+
+def stuck_words(pr, stuck, at):
+    """The words for stuck checks (checks_stuck()) at `at`; the runner's label asked for once per head."""
+    rec, names = pr["unstarted"], stuck["names"]
+    if "runner" not in rec and stuck["run"]:  # no run known this look: asked on a later one
+        rec["runner"] = runner_label(pr.get("repo"), stuck["run"])
+    more = f" + {len(names) - 3} more" if len(names) > 3 else ""
+    of = f" ({len(names)} of {stuck['total']})" if len(names) < stuck["total"] else ""
+    runner = f" (runner {rec['runner']})" if rec.get("runner") else ""
+    return (f"{CHECKS_STUCK} on GitHub: {', '.join(names[:3])}{more}{of} queued for "
+            f"{(at - stuck['since']) // 60000} min{runner}.")
 
 
 def update_main(s, task):
@@ -813,7 +953,7 @@ def watch_main(s, task, sha=None):
     w = s.data.setdefault("main_watch", {}).setdefault(base, {})
     w.update(repo=task["pr"]["repo"], until=now() + MAIN_WATCH_MS, space=task.get("space") or w.get("space"))
     merged = [m for m in w.get("merged") or [] if now() - (m.get("at") or 0) < 24 * 3600000]
-    merged.append({"ref": s.ref(task), "title": task["title"], "pr": task["pr"]["number"], "at": now(), **({"sha": sha} if sha else {})})
+    merged.append({"ref": s.ref(task), "title": title_line(task["title"]), "pr": task["pr"]["number"], "at": now(), **({"sha": sha} if sha else {})})
     w["merged"] = merged[-30:]
     s.dirty = True
 
@@ -855,15 +995,19 @@ def finish(s, task, even_if_busy=False):
     there and no agent still works in it: none mid-turn (mid_turn()), and (unless the person merged
     from Herdr) none running at all. Else tidy_done() removes them once its agents ended."""
     task["state"], task["done_at"] = "done", now()
+    tokens.keep(s, task)
     for k in ("attention", "merge_requested", "queue", "queued_at", "merge_queued", "kept_open", "base_hold", "queue_fail",
-              "queue_out", "queue_refused", "dequeued"):
+              "queue_out", "queue_refused", "dequeued", "plan_note"):
         task.pop(k, None)
     s.dirty = True
     # The space's "When a task is accepted" command, in the background (after_accept.py): never waited on.
     after_accept(s, task)
-    if not task.get("worktree") or mid_turn(s, task) or (not even_if_busy and any(agent_running(k) for k in live_agents(s.key(task)))):
-        return
-    remove_worktree(s, task)
+    try:
+        if not task.get("worktree") or mid_turn(s, task) or (not even_if_busy and any(agent_running(k) for k in live_agents(s.key(task)))):
+            return
+        remove_worktree(s, task)
+    except TimedOut:
+        pass  # SF-135: whether an agent works there is unknown: kept, tidy_done() removes it later; the task stays done
 
 
 def remove_worktree(s, task):
@@ -874,6 +1018,10 @@ def remove_worktree(s, task):
     (worktree_left) for the health check to say why."""
     from .launch import registered_worktree
     wt, br, main = task.get("worktree"), task.get("branch"), s.loc["folder"]
+    if task.get("merge_run"):
+        from .mergerun import unmerged
+        if unmerged(main, task):
+            return False  # SF-76: new files or commits since it merged are never removed with it
     if os.path.isdir(wt):
         if os.path.realpath(wt) == os.path.realpath(main):
             return False

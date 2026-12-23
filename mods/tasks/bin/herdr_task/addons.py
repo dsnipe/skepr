@@ -8,8 +8,6 @@ list together, as the web app's switch does); without one, straight into the set
 
 import json
 import os
-import urllib.error
-import urllib.request
 
 from .base import addon_off, APP_HOME, Fail, WHERE
 from .settings import read_settings, SETTINGS
@@ -50,6 +48,8 @@ def off_list():
 def _service_flip(addon_id, on):
     """Through this machine's service (it updates the window too): None when no service answers here, else
     (ok, error)."""
+    import urllib.error  # here: with ssl and http behind it, too dear for every herdr-task start (SF-134)
+    import urllib.request
     data = WHERE.path("service")
     try:
         with open(os.path.join(data, "service.json")) as f:

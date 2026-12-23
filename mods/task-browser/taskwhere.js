@@ -4,7 +4,9 @@
 // Which task: shared "tasks.thread.where", published by the header from the task's record =
 // { terminal, ref, folder (its worktree, else its list's folder), machine (null: here), branch,
 //   base, start (the commit it started from), pr ({ number, url, repo } once herdr-task made one) }.
-import { shared, layout } from "herdr";
+// In the task dialog (SF-78, lib/task-dialog.js) the mod's copy there (props().overlay) shows while its tab is picked,
+// and the layout's copies behind it stay quiet.
+import { shared, layout, props } from "herdr";
 
 export const BODY = "tasks-thread-body";
 export const PR = "tasks-thread-pr";
@@ -26,6 +28,9 @@ function find(node, id) {
 // On screen: the panel shows, on the Tasks stack's task view, with this child picked. A copy
 // stays alive hidden (the list, another child): it reads git only while shown.
 export function shown(child) {
+  const d = shared("tasks.dialog");
+  if (props()?.dialog) return Boolean(d?.id) && d.tab === (child === PR ? "pr" : child === BROWSER ? "browser" : null);
+  if (shared("tasks.dialog.on") !== false && shared("tasks.thread")?.dialog) return false;
   const l = layout();
   return !find(l, "panel")?.hidden && find(l, "panel-body")?.active === "tasks"
     && find(l, "tasks")?.active === "tasks-thread" && find(l, BODY)?.active === child;

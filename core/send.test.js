@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inputLine, sendBody, steerNow, markSaid } from "./send.js";
+import { inputLine, sendBody, steerNow, markSaid, watchDialog, draftOf, liftDraft, sendTyped } from "./send.js";
 import { LOG, Conversation, records } from "./chat-log.js";
 
 // A Claude Code terminal as hc sees it: what its screen shows after each call.
@@ -49,7 +49,8 @@ test("one that went in presses nothing more, and words alone are never watched",
   expect(c.calls).not.toContain("keys t1 enter");
   const d = fakeClaude({ lost: false });
   await sendBody(d.io, "t1", "codex", "words only");
-  expect(d.calls).toEqual(["send"]);
+  // (Codex's prompt is read once for a half-typed line: SF-48)
+  expect(d.calls).toEqual(["read t1 --lines 0", "send"]);
 });
 
 // A Claude Code log as LOG reads it, fed to a Conversation.
@@ -220,4 +221,216 @@ test("markSaid labels the agent with when the person wrote, and never fails the 
   expect(() => markSaid({ hc: () => { throw new Error("no hc"); } }, "t1")).not.toThrow();
   markSaid({ hc: async () => { throw new Error("down"); } }, "t1");
   await new Promise((r) => setTimeout(r, 5));
+});
+
+// After an unknown slash command: the screen is watched for a dialog.
+function screens(list) {
+  let i = 0;
+  const calls = [];
+  return { calls, io: { sleep: async () => {}, hc: async (a) => { calls.push(a.join(" ")); return { code: 0, stdout: list[Math.min(i++, list.length - 1)] }; } } };
+}
+const DIALOG = "Pick one\n❯ 1. a\n  2. b\n  Enter to select · Esc to cancel";
+const IDLE = "● ok\n────\n❯ \n────";
+
+test("a dialog on two reads in a row is seen", async () => {
+  const s = screens([IDLE, DIALOG, DIALOG]);
+  expect(await watchDialog(s.io, "t1")).toBe(true);
+  expect(s.calls.length).toBe(3);
+});
+
+test("a dialog on one read only (a screen still drawing) is not enough", async () => {
+  const s = screens([IDLE, DIALOG, IDLE]);
+  expect(await watchDialog(s.io, "t1")).toBe(false);
+});
+
+test("no dialog: it looks the few times and gives up", async () => {
+  const s = screens([IDLE]);
+  expect(await watchDialog(s.io, "t1", { looks: 5, every: 1 })).toBe(false);
+  expect(s.calls.length).toBe(5);
+});
+
+test("a screen that can't be read is no dialog", async () => {
+  const io = { sleep: async () => {}, hc: async () => ({ code: 1, stdout: "" }) };
+  expect(await watchDialog(io, "t1", { looks: 3, every: 1 })).toBe(false);
+});
+
+// SF-48: a line half-typed in the agent's prompt does not glue to the message
+// Words wrapped at a screen width, as a terminal draws them (continuation lines indented under the prompt mark).
+function wrap(words, width, mark) {
+  const room = width - 2, rows = [];
+  for (const para of words.split("\n")) {
+    let row = "";
+    for (const w of para.split(" ")) {
+      if (row && (row + " " + w).length > room) { rows.push(row); row = w; } else row = row ? row + " " + w : w;
+    }
+    rows.push(row);
+  }
+  return rows.map((r, i) => (i ? "  " : mark + " ") + r);
+}
+const claudeScreen = (draft, width) => ["● ok", "─".repeat(width), ...wrap(draft, width, "❯"), "─".repeat(width), "  ⏵⏵ auto mode on"].join("\n");
+const codexScreen = (draft, width) => ["• ok", "", ...wrap(draft, width, "›"), "", "  gpt-5.5 high · 100% context left".padEnd(width - 1, " ")].join("\n");
+
+// A terminal with a draft in its prompt: Ctrl+E, Ctrl+U clear it (its first line), hc send types the message after it.
+function fakeTerm(kind, draft, width, { stubborn = 0, perPass = false, ghost = false, slow = 0 } = {}) {
+  const calls = [];
+  let box = draft, pressed = 0, pending = false, slowReads = 0;
+  const screen = () => (kind === "codex" ? codexScreen : claudeScreen)(box, width);
+  const io = {
+    sleep: async () => {},
+    status: () => "idle",
+    hc: async (args) => {
+      calls.push(args.join(" "));
+      if (args[0] === "read") { if (pending && --slowReads < 0) { box = ""; pending = false; } return { code: 0, stdout: screen() }; }
+      if (args[0] === "keys" && args.includes("ctrl+u") && slow && !pending && box) { pending = true; slowReads = slow; return { code: 0, stdout: "" }; }
+      if (args[0] === "keys" && args.includes("ctrl+u") && !ghost) { pressed++; if (perPass) box = box.split("\n").slice(1).join("\n"); else if (pressed > stubborn) box = ""; }
+      if (args[0] === "send") { const glued = box + args[2]; box = ""; return { code: 0, stdout: JSON.stringify({ started: true, glued }) }; }
+      return { code: 0, stdout: "" };
+    },
+  };
+  return { io, calls, box: () => box };
+}
+
+const DRAFT = "please also look at the failing test in the billing folder and tell me why it is slow";
+for (const width of [40, 60, 80, 120]) {
+  test(`the half-typed line is read off Claude Code's and Codex's screens at ${width} columns`, () => {
+    expect(draftOf(claudeScreen(DRAFT, width), "claude")).toBe(DRAFT);
+    // (Codex's rows come back as lines: its screen has no rule to tell its width by)
+    expect(draftOf(codexScreen(DRAFT, width), "codex").replace(/\n/g, " ")).toBe(DRAFT);
+  });
+}
+
+test("an empty prompt, a placeholder, a menu and a picture marker are no draft to move", () => {
+  expect(draftOf(claudeScreen("", 80), "claude")).toBe("");
+  expect(draftOf(claudeScreen('Try "how does auth work?"', 80), "claude")).toBe("");
+  expect(draftOf(codexScreen("Ask Codex to do anything", 80), "codex")).toBe("");
+  expect(draftOf("Pick one\n› 1. Red\n  2. Blue", "codex")).toBe(null);
+  expect(draftOf("❯ an old message\n● reply\nno box", "claude")).toBe(null);
+  expect(draftOf(claudeScreen("a typed\nnew line", 80), "claude")).toBe("a typed\nnew line");
+});
+
+for (const kind of ["claude", "codex"]) {
+  test(`${kind}: a draft is cleared, the message goes alone and the draft comes back`, async () => {
+    const c = fakeTerm(kind, DRAFT, 60);
+    const r = await sendBody(c.io, "t1", kind, "hello there");
+    expect(r.code).toBe(0);
+    expect(r.draft.replace(/\n/g, " ")).toBe(DRAFT);
+    expect(JSON.parse(r.stdout).glued).toBe("hello there");
+    const order = c.calls.map((x) => x.split(" ")[0] + (x.includes("ctrl+u") ? "!" : ""));
+    expect(order.indexOf("keys!")).toBeGreaterThan(-1);
+    expect(order.indexOf("keys!")).toBeLessThan(order.indexOf("send"));
+  });
+
+  test(`${kind}: no draft, no keys pressed and nothing given back`, async () => {
+    const c = fakeTerm(kind, "", 60);
+    const r = await sendBody(c.io, "t1", kind, "hello");
+    expect(r.draft).toBeUndefined();
+    expect(c.calls.some((x) => x.startsWith("keys"))).toBe(false);
+  });
+}
+
+test("a draft that takes more than one pass gets its Backspace between them, and Ctrl+C is never pressed", async () => {
+  const c = fakeTerm("claude", "one\ntwo", 60, { stubborn: 1 });
+  const r = await sendTyped(c.io, "t1", "claude", "hi");
+  expect(r.draft).toBe("one\ntwo");
+  expect(c.calls.filter((x) => x.startsWith("keys")).join("|")).toBe("keys t1 ctrl+e ctrl+u|keys t1 backspace ctrl+e ctrl+u");
+  expect(c.calls.join(" ")).not.toContain("ctrl+c");
+});
+
+test("a draft behind a picture marker stays where it is (its words can't be read back)", async () => {
+  const c = fakeTerm("claude", "[Image #1] what is this", 80);
+  expect(await liftDraft(c.io, "t1", "claude")).toBe(null);
+  expect(c.calls.some((x) => x.startsWith("keys"))).toBe(false);
+});
+
+test("other CLIs and an agent that can't be read are sent to as before", async () => {
+  const c = fakeTerm("claude", DRAFT, 60);
+  expect(await liftDraft(c.io, "t1", "gemini")).toBe(null);
+  const bad = { sleep: async () => {}, hc: async () => ({ code: 1, stdout: "" }) };
+  expect(await liftDraft(bad, "t1", "claude")).toBe(null);
+});
+
+test("a message sent again after it stayed in the box never lifts a draft", async () => {
+  const c = fakeTerm("claude", DRAFT, 60);
+  const r = await sendTyped(c.io, "t1", "claude", "hi", undefined, true);
+  expect(r.draft).toBeUndefined();
+  expect(c.calls.some((x) => x.startsWith("keys"))).toBe(false);
+});
+
+test("a draft with an empty line in it comes back whole, on both CLIs", () => {
+  expect(draftOf(claudeScreen("first part\n\nsecond part", 80), "claude")).toBe("first part\n\nsecond part");
+  expect(draftOf(codexScreen("first part\n\nsecond part", 80), "codex")).toBe("first part\n\nsecond part");
+});
+
+test("long words, a cut URL and wide letters are not changed by the joining", () => {
+  const url = "https://example.com/" + "a".repeat(50);
+  // a word wider than the screen is cut in two: joined with nothing
+  const cut = ["● ok", "─".repeat(40), "❯ see " , "  " + url.slice(0, 38), "  " + url.slice(38), "─".repeat(40)].join("\n").replace("❯ see ", "❯ " + url.slice(0, 0) + "see");
+  expect(draftOf(cut, "claude")).toBe("see " + url);
+  const long = "an environment variable for the configuration directory and then the rest of it";
+  for (const w of [40, 60, 80]) expect(draftOf(claudeScreen(long, w), "claude")).toBe(long);
+  const wide = "这是一个很长的句子 这是一个很长的句子 这是一个很长的句子";
+  expect(draftOf(claudeScreen(wide, 30), "claude")).toBe(wide);
+});
+
+test("a line that can't all be cleared is given back and nothing is sent (it would glue)", async () => {
+  const many = Array.from({ length: 20 }, (_, i) => "line " + i).join("\n");
+  const c = fakeTerm("claude", many, 60, { perPass: true });
+  const r = await sendBody(c.io, "t1", "claude", "hi");
+  expect(r.code).not.toBe(0);
+  expect(r.draft).toBe(many);
+  expect(c.calls.some((x) => x === "send" || x.startsWith("send "))).toBe(false);
+});
+
+test("a send that throws after the line was lifted still gives the line back", async () => {
+  const c = fakeTerm("codex", DRAFT, 60);
+  const real = c.io.hc;
+  c.io.hc = async (args) => { if (args[0] === "send") throw new Error("hc died"); return real(args); };
+  const r = await sendBody(c.io, "t1", "codex", "hi");
+  expect(r.code).toBe(1);
+  expect(r.draft.replace(/\n/g, " ")).toBe(DRAFT);
+});
+
+test("a held message (lift off) leaves the line where it is", async () => {
+  const c = fakeTerm("claude", DRAFT, 60);
+  const r = await sendBody(c.io, "t1", "claude", "hi", false, false);
+  expect(r.draft).toBeUndefined();
+  expect(c.calls.some((x) => x.startsWith("keys"))).toBe(false);
+});
+
+test("a real line that only begins like a placeholder is a draft", () => {
+  expect(draftOf(codexScreen("Summarize recent commits since Monday", 80), "codex")).toBe("Summarize recent commits since Monday");
+  expect(draftOf(codexScreen("Explain this codebase and then list the TODOs", 120), "codex")).toBe("Explain this codebase and then list the TODOs");
+  expect(draftOf(claudeScreen('Try "the other way" instead', 80), "claude")).toBe('Try "the other way" instead');
+});
+
+test("Codex: a typed new line stays a line, and a draft row that reads like a footer is still the draft", () => {
+  expect(draftOf(codexScreen("a typed\nnew line", 80), "codex")).toBe("a typed\nnew line");
+  // (a draft that starts like a numbered menu row is taken for a menu: left as it is)
+  expect(draftOf(codexScreen("1. buy milk\n2. eggs", 80), "codex")).toBe(null);
+  expect(draftOf(codexScreen("please remember\nto send the report\nthen stop", 80), "codex")).toBe("please remember\nto send the report\nthen stop");
+});
+
+test("dim suggestion text that no key clears is no draft: the message goes as before", async () => {
+  const c = fakeTerm("claude", "run the tests again", 60, { ghost: true });
+  const r = await sendBody(c.io, "t1", "claude", "hi");
+  expect(r.code).toBe(0);
+  expect(r.draft).toBeUndefined();
+  expect(c.calls.some((x) => x === "send" || x.startsWith("send "))).toBe(true);
+});
+
+test("a CLI slow to take the keys still has its line lifted and given back", async () => {
+  const c = fakeTerm("claude", DRAFT, 60, { slow: 3 });
+  const r = await sendBody(c.io, "t1", "claude", "hi");
+  expect(r.code).toBe(0);
+  expect(r.draft).toBe(DRAFT);
+  expect(JSON.parse(r.stdout).glued).toBe("hi");
+});
+
+test("two sends to one agent go one after the other: the second never reads the first as a draft", async () => {
+  const c = fakeTerm("claude", "", 60);
+  const real = c.io.hc;
+  const seen = [];
+  c.io.hc = async (args) => { if (args[0] === "send") { seen.push("start:" + args[2]); await new Promise((r) => setTimeout(r, 30)); seen.push("end:" + args[2]); } return real(args); };
+  await Promise.all([sendTyped(c.io, "t9", "claude", "one"), sendTyped(c.io, "t9", "claude", "two")]);
+  expect(seen).toEqual(["start:one", "end:one", "start:two", "end:two"]);
 });

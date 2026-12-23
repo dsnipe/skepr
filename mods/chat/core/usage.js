@@ -23,8 +23,8 @@ export const CAP = 2_000_000;
 // ask: an agent's question or permission closed, with how long it waited (the service, service/asks.ts).
 export const KINDS = ["view", "act", "send", "feature", "error", "ask"];
 // Where the person was: the web app on a wide screen or a phone, the Herdr window, a voice call, the agent's own
-// terminal (an ask answered there). Optional: an ask answered in a chat doesn't know which.
-export const SURFACES = ["web", "phone", "window", "voice", "terminal"];
+// terminal (an ask answered there), a row of the Tasks list (an ask answered right there). Optional: an ask answered in a chat doesn't know which.
+export const SURFACES = ["web", "phone", "window", "voice", "terminal", "tasks"];
 
 // An id, a kind or a key: letters, digits and the marks ids use. Anything else (words, paths with spaces) is dropped.
 const ID = /^[\w.:@#/+=-]{1,120}$/;

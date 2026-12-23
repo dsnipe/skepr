@@ -30,6 +30,11 @@ export const KINDS = {
   "machine-hold": [".herdr/machine-hold.json", "state", "machine-hold.json"],
 };
 
+/** The machines among the names in <tasks>/.remote: herdr-task keeps a mark per machine there, named after it, and
+ *  sidecars beside it ("<machine>.secret", cli.py install_secret) that are no machines. Every reader's one rule.
+ *  @param {string[]} names */
+export const remoteMachines = (names) => names.filter((n) => n && !n.startsWith(".") && !n.endsWith(".secret"));
+
 const abs = (p) => (typeof p === "string" && p.startsWith("/") ? p.replace(/\/+$/, "") : null);
 
 /** { config, data, state, cache } for a home and its environment (SHEPHERDR_HOME, then XDG_*, then defaults). */

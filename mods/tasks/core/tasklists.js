@@ -8,10 +8,37 @@
 // lists) is skipped. A folder under a hidden one has a dot slug (~/.config/x: .config-x.json), so
 // file names can't tell them apart.
 
+// herdr-task's own files beside the lists (herdr-task's copies.py OWN; a test holds them together): never a list,
+// damaged or not. SF-136: any other .json file that can't be read, or that had copies and is gone, is said.
+export const OWN_FILES = [".assistant-settings.json", ".autopilot.json", ".feedback.json", ".found.json", ".held.json", ".home.json",
+  ".machines.json", ".memory-guard.json", ".news.json", ".newslog.json", ".planner.json", ".reach.json",
+  ".reactions.json", ".retries.json", ".scheduler.json", ".seen.json", ".stats-artifact.json", ".unsure.json"];
+const own = new Set(OWN_FILES);
+const WRONG = { damaged: "is damaged", unreadable: "can't be opened (no permission)", lost: "is lost: its file is gone" };
+const wrong = (name, kind) => `The task list ${name} ${WRONG[kind]}, so its tasks don't show.`
+  + (kind === "unreadable" ? "" : ` Bring it back: herdr-task restore-list ${name.replace(/\.json$/, "")}`);
+
+// Every file, then the lists that had copies and are gone. A file that can't be opened says so in place of its text,
+// and the next one still starts on its own line.
+const LOOP = 'for f in *.json .*.json; do [ -f "$f" ] && { printf "%s\\n" "$f"; cat "$f" 2>/dev/null || printf "!unreadable"; printf "\\n@@herdr-task-list@@\\n"; }; done; '
+  + 'for d in .copies/*.json .copies/.*.json; do n=${d#.copies/}; [ -d "$d" ] && [ ! -e "$n" ] && printf "%s\\n!lost\\n@@herdr-task-list@@\\n" "$n"; done; true';
+
 // Prints each file's name on a line, then the file, then a line of its own between files (output
 // stops at a NUL, so not that). Run with exec("sh", ["-c", READ_LISTS], { on }).
 import { SH } from "./paths.js";
-export const READ_LISTS = SH + 'cd "$SHEP_TASKS" 2>/dev/null || exit 0; for f in *.json .*.json; do [ -f "$f" ] && printf "%s\\n" "$f" && cat "$f" && printf "\\n@@herdr-task-list@@\\n"; done; true';
+import { titleLine } from "./tasks.js";
+
+// Titles as every screen draws them: one line (SF-115). The files keep what they hold. A task with no brief whose
+// title holds one (several lines) gets it as its brief here, so its details and mentions still say it.
+function oneLineTitles(d) {
+  for (const x of [...d.tasks, ...(Array.isArray(d.automations) ? d.automations : [])]) {
+    if (!x || typeof x.title !== "string") continue;
+    if (!x.prompt && /\n\s*\S/.test(x.title.trim())) x.prompt = x.title;
+    x.title = titleLine(x.title);
+  }
+  return d;
+}
+export const READ_LISTS = SH + 'cd "$SHEP_TASKS" 2>/dev/null || exit 0; ' + LOOP;
 
 export const isTaskList = (d) => !!d && typeof d === "object" && !Array.isArray(d) && typeof d.folder === "string" && Array.isArray(d.tasks);
 
@@ -25,6 +52,37 @@ export function fileIn(stdout, name) {
   return null;
 }
 
+// READ_LISTS's or READ_PANEL's output -> [[name, stamp, body, whole]] (whole: the chunk ended as written).
+function chunks(stdout) {
+  const all = (stdout ?? "").split("\n@@herdr-task-list@@\n");
+  const out = [];
+  all.forEach((x, i) => {
+    const nl = x.indexOf("\n");
+    if (!x.trim() || nl < 0) return;
+    const [name, stamp] = x.slice(0, nl).split("\t");
+    out.push([name, stamp ?? "", x.slice(nl + 1), i < all.length - 1]);
+  });
+  return out;
+}
+
+// What is wrong with a chunk: "lost", "damaged", "unreadable" or null.
+function problemOf(name, body, whole) {
+  if (!name.endsWith(".json")) return null;
+  if (body === "!lost" || body === "!damaged" || body === "!unreadable") return body.slice(1);
+  if (own.has(name) || !whole) return null;
+  try { JSON.parse(body); } catch { return "damaged"; }
+  return null;
+}
+
+// Another machine's warning lines: each says which (label), and how to restore one there.
+export const onMachine = (warn, machine, label) => warn.split("\n")
+  .map((l) => `${label}: ${l.replace("herdr-task restore-list", `herdr-task --on ${machine} restore-list`)}`).join("\n");
+
+// What is wrong with the lists READ_LISTS read, in words.
+export function listProblems(stdout) {
+  return chunks(stdout).map(([name, , body, whole]) => [name, problemOf(name, body, whole)]).filter(([, p]) => p).map(([name, p]) => wrong(name, p));
+}
+
 // READ_LISTS's output -> [{ slug, ...list }], task lists only.
 export function taskLists(stdout) {
   const out = [];
@@ -34,7 +92,7 @@ export function taskLists(stdout) {
     let d = null;
     try { d = JSON.parse(x.slice(nl + 1)); } catch {}
     const slug = x.slice(0, nl).replace(/\.json$/, "");
-    if (slug && isTaskList(d)) out.push({ slug, ...d });
+    if (slug && isTaskList(d)) out.push({ slug, ...oneLineTitles(d) });
   }
   return out;
 }
@@ -61,6 +119,9 @@ def slim(t):
             o[k] = v[:cut] + "\\u2026"
     return o
 out = sys.stdout.buffer
+own = set(${JSON.stringify(OWN_FILES)})
+def say(n, stamp, body):
+    out.write((n + "\\t" + stamp + "\\n" + body + "\\n@@herdr-task-list@@\\n").encode("utf-8", "replace"))
 for n in sorted(os.listdir(".")):
     if not n.endswith(".json"):
         continue
@@ -76,43 +137,51 @@ for n in sorted(os.listdir(".")):
                 d = json.loads(f.read().decode("utf-8"))
             if isinstance(d, dict) and isinstance(d.get("folder"), str) and isinstance(d.get("tasks"), list):
                 d = dict(d, tasks=[slim(t) for t in d["tasks"]])
-            body = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
-    except (OSError, ValueError):
+            elif n not in own and os.path.isdir(os.path.join(".copies", n)):
+                stamp, d = "", None
+            body = "!damaged" if d is None and not stamp else json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+    except FileNotFoundError:
         continue
-    out.write((n + "\\t" + stamp + "\\n" + body + "\\n@@herdr-task-list@@\\n").encode("utf-8", "replace"))
+    except (OSError, ValueError) as e:
+        if n in own:
+            continue
+        stamp, body = "", "!unreadable" if isinstance(e, OSError) else "!damaged"
+    say(n, stamp, body)
+for n in sorted(os.listdir(".copies")) if os.path.isdir(".copies") else []:
+    if n.endswith(".json") and os.path.isdir(os.path.join(".copies", n)) and not os.path.exists(n):
+        say(n, "", "!lost")
 `;
-export const READ_PANEL = SH + 'cd "$SHEP_TASKS" 2>/dev/null || exit 0; p=$1; shift; if command -v python3 >/dev/null 2>&1; then exec python3 -c "$p" "$@"; fi; for f in *.json .*.json; do [ -f "$f" ] && printf "%s\\n" "$f" && cat "$f" && printf "\\n@@herdr-task-list@@\\n"; done; true';
+export const READ_PANEL = SH + 'cd "$SHEP_TASKS" 2>/dev/null || exit 0; p=$1; shift; if command -v python3 >/dev/null 2>&1; then exec python3 -c "$p" "$@"; fi; ' + LOOP;
 
 // READ_PANEL's arguments: its script, then each file read before with its stamp (sent again only once it changed).
 export const panelArgs = (files) => ["sh", PANEL_PY, ...[...(files ?? new Map())].filter(([, f]) => f.stamp).map(([n, f]) => `${n}\t${f.stamp}`)];
 
 // READ_PANEL's output -> { lists: [{ slug, ...list }] (task lists only), files: Map name -> { stamp, data } (keep it
-// for the next read), warn: words when the read came near what Herdr passes back, else null }.
+// for the next read), warn: the lists that are damaged, unreadable or
+// lost, and words when the read came near what Herdr passes back; else null }.
 export function panelLists(stdout, files = new Map()) {
-  const next = new Map();
-  for (const x of (stdout ?? "").split("\n@@herdr-task-list@@\n")) {
-    if (!x.trim()) continue;
-    const nl = x.indexOf("\n");
-    if (nl < 0) continue;
-    const [name, stamp] = x.slice(0, nl).split("\t");
-    const body = x.slice(nl + 1);
+  const next = new Map(), problems = [];
+  for (const [name, stamp, body, whole] of chunks(stdout)) {
     let data = null;
     if (body === "=") {
       if (!files.has(name)) continue;
       data = files.get(name).data;
     } else {
-      try { data = JSON.parse(body); } catch {}
+      const bad = problemOf(name, body, whole);
+      if (bad) problems.push(wrong(name, bad));
+      else try { data = JSON.parse(body); } catch {}
     }
-    next.set(name, { stamp: stamp ?? "", data });
+    next.set(name, { stamp: data === null ? "" : stamp, data });
   }
   const lists = [];
   for (const [name, f] of next) {
     const slug = name.replace(/\.json$/, "");
-    if (slug && isTaskList(f.data)) lists.push({ slug, ...f.data });
+    if (slug && isTaskList(f.data)) lists.push({ slug, ...oneLineTitles(f.data) });
   }
   const size = (stdout ?? "").length;
-  const warn = size > PANEL_WARN
-    ? `The task lists here are very big (${(size / 1048576).toFixed(1)} MB read): some may not show. Remove tasks you no longer need.`
-    : null;
+  const big = size > PANEL_WARN
+    ? [`The task lists here are very big (${(size / 1048576).toFixed(1)} MB read): some may not show. Remove tasks you no longer need.`]
+    : [];
+  const warn = [...problems, ...big].join("\n") || null;
   return { lists, files: next, warn };
 }

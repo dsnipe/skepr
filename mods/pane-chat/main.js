@@ -1,3 +1,4 @@
+// Changed from the Herdr app's pane mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // A pane's header, for layouts that frame their panes:
 //   { "tab": "active", "pane": { "header": { "content": { "mod": "pane-chat" } } } }
 // Shows the program's icon (the app's program table), the agent's name or
@@ -12,6 +13,10 @@
 // back on. Each swap's last step removes the pane this header is on, so it goes last.
 // Which chat shows which agent is the agent's core label herdr.chat=<chat pane>: every screen
 // sees it, and the agents list, tab bar, spaces and status bar read it (chat/parked.js).
+// A swap that stops half-way can leave a chat beside the terminal with that label gone, so a
+// switch also finds chats by the Assistant's slot and the last swap (shared "pane-chat.chats"):
+// Chat reuses that pane instead of splitting a second one. An extra copy already there stays,
+// for the person to close.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -28,6 +33,16 @@ const CHAT = "chat";
 const LABEL = "herdr.chat";
 // When a toggle last swapped a pane (every copy of this build shares it).
 let lastSwap = 0;
+// Agents being swapped now, by address: { at, pane }. One swap per agent across every header (a
+// press on the other header mid-swap would close both views). A header can go with its pane before
+// it clears its entry: `pane` is the one the swap removes last, so its going ends the swap.
+const swaps = new Map();
+const swapping = (terminal) => {
+  const s = swaps.get(terminal);
+  return Boolean(s) && Date.now() - s.at < 60000 && panes().some((p) => p.pane === s.pane);
+};
+// { [the agent's herdr.chat.origin, else its address]: the chat pane last used for it }.
+const KNOWN = "pane-chat.chats";
 
 function icon(p, size, color) {
   if (!p?.icon) return null;
@@ -48,6 +63,32 @@ const chatPanes = () => new Set(panes().filter((p) => p.mod === CHAT).map((p) =>
 function chatOf(terminal) {
   const c = chatPane(terminals().find((x) => x.address === terminal));
   return c && chatPanes().has(c) ? c : null;
+}
+const originOf = (terminal) => terminals().find((x) => x.address === terminal)?.labels?.["herdr.chat.origin"] || terminal;
+function remember(terminal, pane) {
+  const have = chatPanes();
+  const kept = Object.fromEntries(Object.entries(shared(KNOWN) ?? {}).filter(([, p]) => have.has(p)));
+  setShared(KNOWN, { ...kept, [originOf(terminal)]: pane });
+}
+// Every chat pane in a tab that shows a terminal, the labelled one first: by its label, by the
+// Assistant's slot, by the last swap. A pane another live agent's label names is not one.
+function chatsOf(terminal, tab) {
+  const k = terminals().find((x) => x.address === terminal);
+  if (!k) return [];
+  const slot = k.labels?.["herdr.chat.slot"];
+  const here = new Set(panes().filter((p) => p.mod === CHAT && p.tab === tab).map((p) => p.pane));
+  const taken = new Set(terminals().filter((x) => x.address !== terminal && x.state === "live").map(chatPane));
+  return [...new Set([chatPane(k), slot && shared("coordinator.slots")?.[slot]?.pane, shared(KNOWN)?.[originOf(terminal)]])]
+    .filter((c) => c && here.has(c) && !taken.has(c));
+}
+// The agent a chat pane shows, its label lost or moved to another copy included.
+function shownBy(chat) {
+  const own = agentOf(chat);
+  if (own) return own;
+  const slot = Object.entries(shared("coordinator.slots") ?? {}).find(([, r]) => r?.pane === chat)?.[0];
+  const origin = Object.entries(shared(KNOWN) ?? {}).find(([, p]) => p === chat)?.[0];
+  return terminals().find((x) => x.state === "live"
+    && ((slot && x.labels?.["herdr.chat.slot"] === slot) || (origin && originOf(x.address) === origin)))?.address ?? null;
 }
 // A Coordinator tab's chat with no agent yet (mods/coordinator records it in shared
 // "coordinator.slots"): it has the switch too; Terminal starts its agent first (mods/chat).
@@ -96,7 +137,7 @@ export default class Pane extends View {
         if (c !== "toggle" || !self?.focused) continue;
         if (Date.now() - this.born < 2000 || Date.now() - lastSwap < 3000) continue;
         lastSwap = Date.now();
-        if (self.mod === CHAT) { if (agentOf(self.pane)) this.toTerminal(self.pane, cx); }
+        if (self.mod === CHAT) { if (shownBy(self.pane)) this.toTerminal(self.pane, cx); }
         else if (chatty(self)) this.toChat(self, cx);
       }
     });
@@ -126,27 +167,37 @@ export default class Pane extends View {
       .child(svg(`mods/pane-chat/${icon}.svg`).size(14));
   }
 
-  // Terminal → Chat: the chat takes this agent pane's spot.
+  // Terminal → Chat: the chat takes this agent pane's spot. One already in this tab (a swap
+  // that stopped half-way left it there) is that chat.
   toChat(p, cx) {
-    const open = chatOf(p.terminal);
-    if (open) { run("pane.focus", { pane: open }); return; }
-    if (this.busy) return;
-    this.busy = true;
     const terminal = p.terminal;
+    const open = chatOf(terminal);
+    const here = chatsOf(terminal, p.tab);
+    // Its chat shows in another tab: go there.
+    if (open && !here.includes(open)) { run("pane.focus", { pane: open }); return; }
+    if (this.busy || swapping(terminal)) return;
+    this.busy = true;
+    swaps.set(terminal, { at: Date.now(), pane: p.pane });
     cx.spawn(async (cx) => {
       try {
-        const out = await app("pane.split", { direction: "right", pane: p.pane, mod: CHAT, props: { terminal } });
-        if (!out.pane) throw new Error("Herdr didn't open the chat");
+        let chat = here[0];
+        if (!chat) {
+          const out = await app("pane.split", { direction: "right", pane: p.pane, mod: CHAT, props: { terminal } });
+          if (!out.pane) throw new Error("Herdr didn't open the chat");
+          chat = out.pane;
+        }
         // The agent knows its chat: if that pane goes with its tab or space, the agents list
         // ends the agent (parked.js sweep), as closing its own pane would have.
-        await hc(["label", terminal, `${LABEL}=${chatLabel(out.pane)}`]);
-        run("pane.focus", { pane: out.pane });
+        await hc(["label", terminal, `${LABEL}=${chatLabel(chat)}`]);
+        remember(terminal, chat);
+        run("pane.focus", { pane: chat });
         // Last: parking removes this pane, and this header with it. The chat turns core keep
         // back on once the park has gone through (mods/chat).
         await app("terminal.park", { terminal });
       } catch (e) {
         toast({ title: "Chat didn't open", body: plainError(e), level: "error" });
       }
+      swaps.delete(terminal);
       this.busy = false;
       cx.notify();
     });
@@ -155,12 +206,17 @@ export default class Pane extends View {
   // Chat → Terminal: the agent's terminal gets a pane beside the chat, then the chat closes,
   // so the terminal is back in the same spot.
   toTerminal(chat, cx) {
-    const terminal = agentOf(chat);
+    const terminal = shownBy(chat);
     const live = Boolean(terminal);
+    if (live && swapping(terminal)) return;
     // Not running, or still in a pane of its own (a chat opened beside it): just close the chat.
     const own = live && panes().find((x) => x.terminal === terminal);
+    const tab = panes().find((x) => x.pane === chat)?.tab;
+    // Another copy stays on screen: the next Chat goes back to it.
+    const other = live ? chatsOf(terminal, tab).find((c) => c !== chat) : null;
     if (!live || own) {
       const zoomed = panes().find((x) => x.pane === chat)?.zoomed;
+      if (other) remember(terminal, other);
       run("pane.close", { pane: chat });
       if (terminal) hc(["label", terminal, `${LABEL}=`]);
       if (own) { if (zoomed && own.zoomed) run("pane.zoom", { pane: own.pane }); run("pane.focus", { pane: own.pane }); }
@@ -168,10 +224,13 @@ export default class Pane extends View {
     }
     if (this.busy) return;
     this.busy = true;
+    swaps.set(terminal, { at: Date.now(), pane: chat });
     cx.spawn(async (cx) => {
       try {
         await app("pane.focus", { pane: chat });
         const out = await app("terminal.keep", { terminal, place: "right" });
+        // Should closing the chat fail, the next Chat still finds it.
+        remember(terminal, other ?? chat);
         await hc(["label", terminal, `${LABEL}=`]);
         if (out.pane) run("pane.focus", { pane: out.pane });
         // Last: closing the chat removes this header too.
@@ -179,6 +238,7 @@ export default class Pane extends View {
       } catch (e) {
         toast({ title: "Terminal didn't come back", body: plainError(e), level: "error" });
       }
+      swaps.delete(terminal);
       this.busy = false;
       cx.notify();
     });
@@ -214,6 +274,8 @@ export default class Pane extends View {
     const entry = agent ? { terminal: agent } : null;
     const p = (entry && parked(entry.terminal)) ?? self;
     const lazy = chatMode && !entry && lazySlot(self.pane);
+    // A copy of a chat whose agent's label names another pane: it still switches.
+    const stray = chatMode && !entry ? shownBy(self.pane) : null;
     // An artifact (mods/artifacts: mod "art-<id>") shows its title and version.
     const art = self.mod?.startsWith("art-") ? shared("artifacts.titles")?.[self.mod] ?? self.title : null;
     const prog = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "Shell";
@@ -225,7 +287,7 @@ export default class Pane extends View {
     const pic = art !== null ? svg("mods/artifacts/artifacts.svg").size(14).flex_none().text_color(t.dim) : icon(p.program, 14, t.dim);
     const st = p.status;
     const pane = self.pane;
-    const canSwitch = chatMode ? Boolean(entry) || Boolean(lazy) : chatty(self);
+    const canSwitch = chatMode ? Boolean(entry) || Boolean(lazy) || Boolean(stray) : chatty(self);
     // An Assistant (chat or terminal): its Autopilot switch on the right, before the hover buttons (none while the
     // Autopilot add-on is off).
     const apFor = addonOn("autopilot") ? apSpace(agent ?? (chatMode ? null : self.terminal), lazy || null) : null;
@@ -273,6 +335,6 @@ export default class Pane extends View {
       .when(canSwitch, (el) => el.child(this.switcher(t, `ph-mode-${pane}`, chatMode,
         (cx) => this.toChat(self, cx),
         // No agent yet: the chat starts it (no first message) and then shows its terminal.
-        (cx) => (lazy && !agentOf(pane) ? setShared("chat.startreq", { pane, at: Date.now() }) : this.toTerminal(pane, cx)))));
+        (cx) => (lazy && !shownBy(pane) ? setShared("chat.startreq", { pane, at: Date.now() }) : this.toTerminal(pane, cx)))));
   }
 }

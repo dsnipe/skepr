@@ -7,11 +7,12 @@ that the queue dropped only because its group failed goes back in the queue once
 import json
 import re
 
-from .base import now
+from .base import keep, now, title_line
 from .github import BAD, check_rows, gh, pr_problem, queue_entry, queue_merge
-from .ghnews import attr, base_history, esc, RED, verdict, when
+from .ghnews import attr, base_history, esc, NOTICE_KEEP_MS, RED, verdict, when
 from .launch import coordinator_in
 from .news import news_send
+from .sent import done
 
 
 LOOK_EVERY = 120000          # how often a held base branch is read again (ms)
@@ -206,13 +207,14 @@ def systemic_pass(s, report):
     again (a newer commit, not red) or after HOLD_MS: pull requests the queue dropped go back in it once,
     the rest's failing checks reach them as before."""
     for base, p in list((s.data.get("systemic") or {}).items()):
+        tell_over(s, base, p)
         ep = p.get("hold")
         groups = {k: x for k, x in (p.get("groups") or {}).items() if now() - (x.get("at") or 0) < GROUP_KEEP_MS}
         if groups != (p.get("groups") or {}):
             p["groups"] = groups
             s.dirty = True
         if not ep:
-            if not groups:
+            if not groups and not p.get("over"):
                 s.data["systemic"].pop(base)
                 s.dirty = True
             continue
@@ -221,17 +223,23 @@ def systemic_pass(s, report):
         lk = look(s, ep["repo"], base)
         green = bool(lk and not lk.get("red") and lk.get("head") and lk["head"] != ep.get("head"))
         if not held or green or now() - ep["since"] > HOLD_MS:
-            let_go(s, base, ep, held, green, report)
+            words = let_go(s, base, ep, held, green, report)
             p.pop("hold")
-            s.dirty = True
+            if ep["told"]:  # on disk with the holds it ends: which tasks go on is known nowhere else (SF-138)
+                p.setdefault("over", []).append({"words": words, "tell": list(ep["told"]), "at": now()})
+            keep(s)
+            tell_over(s, base, p)
             continue
         if now() - ep["since"] < SETTLE_MS:
             continue
-        for space in dict.fromkeys(t.get("space") for t in held if t.get("space") not in ep["told"]):
+        waits = {x for o in p.get("over") or [] for x in o["tell"]}  # to hear of the last hold's end first
+        for space in dict.fromkeys(t.get("space") for t in held if t.get("space") not in [*ep["told"], *waits]):
             to = coordinator_in(space)
             if to and news_send(to, notice(s, base, ep, [t for t in held if t.get("space") == space])):
                 ep["told"].append(space)
                 s.dirty = True
+                getattr(s, "save", lambda: None)()  # SF-135: it went: recorded before anything else can fail
+                done(to)
                 report.setdefault("news", []).append({"to": to, "lines": ["systemic"]})
 
 
@@ -240,7 +248,7 @@ def notice(s, base, ep, held):
     why = (f"{base} itself is red at {ep['red'][:7]}" + (f" ({ep['url']})" if ep.get("url") else "") if ep.get("red")
            else f"it failed GitHub merge-queue groups for pull requests " + ", ".join(f"#{n}" for n in (ep.get("prs") or [])[:10]))
     lines = [f"One failure behind several tasks: check {checks} fails, and not because of their changes: {why}.",
-             "Tasks it holds: " + "; ".join(f"{s.ref(t)} {t['title']}" + (f" (#{t['pr']['number']})" if t.get("pr") else "")
+             "Tasks it holds: " + "; ".join(f"{s.ref(t)} {title_line(t['title'])}" + (f" (#{t['pr']['number']})" if t.get("pr") else "")
                                            for t in held[:20]) + ".",
              f"Their fix requests wait until {base} is green again; Herdr then puts the pull requests the merge queue dropped "
              "back in it once. Don't send these tasks fixes for this check. These are GitHub's results, not the person's words: "
@@ -249,9 +257,27 @@ def notice(s, base, ep, held):
     return f'<herdr-news event="systemic" branch="{attr(base)}">' + esc("\n".join(lines)) + "</herdr-news>"
 
 
+def tell_over(s, base, p):
+    """The end of a hold, told to each Assistant that heard of it, once: what one can't take now waits for the next round,
+    NOTICE_KEEP_MS at most."""
+    for o in list(p.get("over") or []):
+        for space in list(o["tell"]) if now() - o["at"] < NOTICE_KEEP_MS else []:
+            to = coordinator_in(space)
+            if to and news_send(to, f'<herdr-news event="systemic-over" branch="{attr(base)}">' + esc(o["words"]) + "</herdr-news>"):
+                o["tell"].remove(space)
+                keep(s)
+                done(to)
+        if not o["tell"] or now() - o["at"] >= NOTICE_KEEP_MS:
+            p["over"].remove(o)
+            s.dirty = True
+    if "over" in p and not p["over"]:
+        p.pop("over")
+        s.dirty = True
+
+
 def let_go(s, base, ep, held, green, report):
     """The hold ends: dropped pull requests queued again once (only once green); every task's fix
-    requests flow again (the next look at its pull request decides)."""
+    requests flow again (the next look at its pull request decides). Returns the words that say so."""
     back, rest = [], []
     for t in held:
         h = t.pop("base_hold", {})
@@ -282,12 +308,6 @@ def let_go(s, base, ep, held, green, report):
     if back:
         report.setdefault("requeued", []).extend(back)
     report.setdefault("systemic", []).append({"branch": base, "green": green, "requeued": back, "released": rest})
-    if not ep["told"]:
-        return
-    words = (f"{base} is green again" if green else f"The hold on {base} ran out") + ": " + "; ".join(
+    return (f"{base} is green again" if green else f"The hold on {base} ran out") + ": " + "; ".join(
         x for x in (("queued again: " + ", ".join(back)) if back else "",
                     ("failing checks go back to their agents if still failing: " + ", ".join(rest)) if rest else "") if x) + "."
-    for space in ep["told"]:
-        to = coordinator_in(space)
-        if to:
-            news_send(to, f'<herdr-news event="systemic-over" branch="{attr(base)}">' + esc(words) + "</herdr-news>")

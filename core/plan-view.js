@@ -1,0 +1,293 @@
+// The Plan window (SF-44, mods/plan): what is later and how far each project is. Rows come from the task lists (the
+// live state is Tasks'), what Start would wait for from `herdr-task list --json`'s start_waits, and what only the planner
+// knows (goals, due dates, blockers, the board) from `herdr-task planner view`. Tasks shows now and next (SF-60).
+// Pure: no herdr import, no file, no clock of its own; nothing here throws.
+// Shared core: the source is core/plan-view.js; bin/sync-shared copies it into each mod in lib/COPIES.
+import { PRIORITIES, afterIds, tasksById, refOf, priorityOf, goalKey, goalName, goalsShow } from "./tasks.js";
+
+const rank = (p) => { const i = PRIORITIES.indexOf(p); return i < 0 ? PRIORITIES.length : i; };
+const NOT_STARTED = new Set(["todo", "scheduled"]);
+// Long lists show this many rows, then "N more"; a goal's heading fewer.
+export const FIRST = 12;
+export const GOAL_FIRST = 5;
+
+// Monday 00:00, local, of the week `now` is in: what "done this week" counts from.
+export function weekStart(now) {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+// The view's machines are the link machine's words ("": itself): as this window says them (null: this computer).
+// via: the machine the view was asked from (null: this one).
+export const viewMachine = (machine, view, via = null) => (!machine ? via : machine === view?.here ? null : machine);
+
+// The mirrored project a list is, else null. A path typed for another machine may start with "~/".
+export function mappingOf(view, list, via = null) {
+  return (view?.projects ?? []).find((m) => viewMachine(m.machine, view, via) === (list.machine ?? null)
+    && (m.folder === list.folder || (m.folder.startsWith("~/") && list.folder.endsWith(m.folder.slice(1))))) ?? null;
+}
+
+const byPlan = (a, b) => rank(a.priority) - rank(b.priority) || (a.due ?? "9999").localeCompare(b.due ?? "9999")
+  || a.label.localeCompare(b.label, undefined, { numeric: true });
+
+// A task's progress part: done (accepted this week), working, queued or later. null: it counts nowhere.
+function partOf(task, since) {
+  if (task.state === "done") return (task.done_at ?? 0) >= since ? "done" : null;
+  if (task.archived) return null;
+  return task.state === "queued" ? "queued" : NOT_STARTED.has(task.state) ? "later" : "working";
+}
+
+// Each bucket (the scope menu's key) with something done this week or still open: { key, done, working, queued, later,
+// total }, total what "N done of M" says.
+function progressOf(lists, bucket, scope, now) {
+  const since = weekStart(now), out = new Map();
+  for (const list of lists) for (const task of list.tasks) {
+    const part = partOf(task, since);
+    if (!part) continue;
+    const key = bucket({ folder: list.folder, space: task.space ?? null, name: list.name });
+    if (scope && key !== scope) continue;
+    if (!out.has(key)) out.set(key, { key, done: 0, working: 0, queued: 0, later: 0, total: 0 });
+    const n = out.get(key);
+    n[part]++;
+    n.total++;
+  }
+  return [...out.values()];
+}
+
+// Every goal of these lists and the planner's, one per (bucket, name): { key, name, bucket, open (tasks not done),
+// done, total, live (a task not archived has it, or the planner's is planned or active), url, priority, target }.
+// A goal that is a planner's initiative takes its numbers, plus this list's tasks that aren't in the plan (no
+// initiative counts those); never fewer than the tasks seen here (one not yet in the planner's count).
+export function goalsOf({ lists, view, via = null, bucket }) {
+  const out = new Map();
+  const at = (b, name) => {
+    const key = goalKey(name), id = `${b}\n${key}`;
+    if (!out.has(id)) out.set(id, { key, name, bucket: b, open: 0, done: 0, total: 0, live: false, waiting: 0, url: null, priority: "none", target: null, local: { done: 0, total: 0, mine: 0, mineDone: 0 }, plans: new Map() });
+    return out.get(id);
+  };
+  // Each lookup below is made once (SF-127), not once per task or per planner goal: the bucket of a folder and space, the
+  // list a project is, and a list's first task of each goal (a find in a loop over every task grew with goals x tasks).
+  const buckets = new Map();
+  const bucketOfEntry = (folder, space, name) => {
+    const k = `${folder}\n${space ?? ""}\n${name}`;
+    let b = buckets.get(k);
+    if (b === undefined) buckets.set(k, (b = bucket({ folder, space, name })));
+    return b;
+  };
+  const seen = new Map(); // list -> { live: Map key -> first task not archived, any: Map key -> first task, first, firstLive }
+  const sampleOf = (list) => {
+    let s = seen.get(list);
+    if (s) return s;
+    s = { live: new Map(), any: new Map(), first: list.tasks?.[0], firstLive: null };
+    for (const t of list.tasks ?? []) {
+      const k = goalKey(t.goal);
+      if (!s.any.has(k)) s.any.set(k, t);
+      if (!t.archived) { if (!s.live.has(k)) s.live.set(k, t); s.firstLive ??= t; }
+    }
+    seen.set(list, s);
+    return s;
+  };
+  for (const list of lists) for (const task of list.tasks) {
+    const name = goalName(task.goal);
+    if (!name) continue;
+    const g = at(bucketOfEntry(list.folder, task.space ?? null, list.name), name);
+    const done = task.state === "done";
+    g.local.total++;
+    if (done) g.local.done++;
+    else if (!task.archived) g.open++;
+    if (!task.planner?.issue) { g.local.mine++; if (done) g.local.mineDone++; }
+    if (!task.archived) g.live = true;
+  }
+  const rankGroup = (g) => ["active", "planned", "proposed", "completed"].indexOf(g.status ?? "active");
+  const listOf = new Map(); // project -> the first list that is it
+  if (view?.goals?.length) for (const l of lists) { const pr = mappingOf(view, l, via)?.project; if (pr !== undefined && !listOf.has(pr)) listOf.set(pr, l); }
+  for (const p of [...(view?.goals ?? [])].sort((a, b) => rankGroup(a) - rankGroup(b))) {
+    const name = goalName(p.title);
+    if (!name) continue;
+    const list = listOf.get(p.project)
+      ?? { folder: p.folder, name: p.folder.split("/").filter(Boolean).pop() ?? p.project };
+    // the bucket its tasks here count in (a project is often its spaces, not its folder): a task with this goal, else any
+    const key = goalKey(name), s = sampleOf(list);
+    const sample = s.live.get(key) ?? s.any.get(key) ?? s.firstLive ?? s.first;
+    const g = at(bucketOfEntry(list.folder, (sample ? sample.space : list.space) ?? null, list.name), name);
+    // one initiative per mirrored project counts (two of one name there: the active one); a goal spanning repos adds up
+    if (g.plans.has(p.project)) continue;
+    if (!g.plans.size) Object.assign(g, { name, url: p.url ?? null, priority: p.priority ?? "none", target: p.target ?? null });
+    else {
+      g.url ??= p.url ?? null;
+      if (rank(p.priority ?? "none") < rank(g.priority)) g.priority = p.priority;
+      if ((p.target ?? "9999") < (g.target ?? "9999")) g.target = p.target;
+    }
+    g.plans.set(p.project, p);
+    if (["active", "planned"].includes(p.status ?? "active")) g.live = true;
+  }
+  return [...out.values()].map(({ local, plans, ...g }) => {
+    const sum = (k) => [...plans.values()].reduce((n, p) => n + (p[k] ?? 0), 0);
+    return { ...g,
+      // the planner's issues not done (this goal is not finished while any is open there)
+      waiting: Math.max(0, sum("total") - sum("done")),
+      total: plans.size ? Math.max(sum("total") + local.mine, local.total) : local.total,
+      done: plans.size ? Math.max(sum("done") + local.mineDone, local.done) : local.done };
+  });
+}
+
+// The same names across buckets, as one (All projects).
+export function mergedGoals(goals) {
+  const out = new Map();
+  for (const g of goals) {
+    const have = out.get(g.key);
+    if (!have) { out.set(g.key, { ...g }); continue; }
+    for (const k of ["open", "done", "total", "waiting"]) have[k] += g[k];
+    have.live ||= g.live;
+    have.url ??= g.url;
+    if (rank(g.priority) < rank(have.priority)) have.priority = g.priority;
+    if ((g.target ?? "9999") < (have.target ?? "9999")) have.target = g.target;
+  }
+  return [...out.values()];
+}
+
+// Goals by their initiative's priority and target date, then name.
+export const byGoal = (a, b) => rank(a.priority) - rank(b.priority) || (a.target ?? "9999").localeCompare(b.target ?? "9999")
+  || a.name.localeCompare(b.name, undefined, { numeric: true });
+
+// lists: [{ machine, folder, name, prefix, tasks }]; view: planner view's answer (null: not read; configured false: no
+// planner); waits: row id -> start_waits (words; null: it would run now; no entry: not known); bucket(entry { folder,
+// space, name }): the scope menu's key; scope: "" all. Answers { rows, goals, progress }: rows.plan (linked: delegated or
+// added) and rows.here (not linked) with a planner, else rows.later; every one a To do or Scheduled, in order.
+// goals: the setting (shared "tasks.goals"). When goals show and a To do has one, groups: [{ key ("" No goal), name,
+// done, total, url, rows (its To do and Scheduled), all (every task of it, as rows) }] in order, No goal last, and
+// Later is grouped by them; else null.
+export function planRows({ lists, view, via = null, waits = null, bucket, scope = "", goals = "auto", now = Date.now() }) {
+  const rows = { plan: [], here: [], later: [] };
+  const every = new Map(); // a goal's key -> the rows of all its tasks
+  const inScope = (list, task) => !scope || bucket({ folder: list.folder, space: task?.space ?? null, name: list.name }) === scope;
+  const configured = Boolean(view?.configured);
+  const keys = new Map(); // "<machine>:<ref>" of a linked task -> its issue's key and whether it is done
+  for (const list of lists) for (const t of list.tasks) if (t.planner?.key) keys.set(`${list.machine ?? ""}:${refOf(list, t)}`, { key: t.planner.key, done: t.state === "done" });
+  const done = new Set([...keys.values()].filter((k) => k.done).map((k) => k.key));
+  for (const list of lists) {
+    const mapped = mappingOf(view, list, via);
+    // queued tasks waiting for a slot here: what a Queue would stand behind
+    // (its tasks by number made once a list: afterIds would make them again for every task, SF-73)
+    const own = tasksById(list);
+    const ahead = list.tasks.filter((t) => t.state === "queued" && !t.archived && !afterIds(list, t, list.machine, own).length).length;
+    for (const task of list.tasks) {
+      const todo = NOT_STARTED.has(task.state) && !task.archived, goal = goalKey(task.goal);
+      if (!(todo || goal) || !inScope(list, task)) continue;
+      const ref = refOf(list, task), p = task.planner ?? null;
+      const info = (mapped && view.issues?.[`${mapped.machine}:${mapped.folder}:${ref}`]) || {};
+      // what it waits for: the plan's "blocked by" and herdr-task's --after, by the issue's key where it has one
+      const mine = afterIds(list, task, list.machine, own).map((id) => keys.get(id)?.key ?? id.slice(id.lastIndexOf(":") + 1));
+      const theirs = (info.after ?? []).filter((k) => !done.has(k));
+      // "unsure": a blocker in a project that isn't mirrored: named, and Start stays
+      const after = [...new Set([...theirs, ...mine, ...(info.unsure ?? []).filter((k) => !done.has(k))])];
+      const id = `${list.machine ?? ""}:${list.folder}#${task.id}`;
+      const row = { id, list, task, ref, title: task.title ?? "",
+        label: p?.key ?? ref, url: p?.url ?? null, priority: priorityOf(task.priority), due: info.due ?? null, after,
+        // only the plan holds it (herdr-task would start it): no button
+        held: theirs.some((k) => !mine.includes(k)), own: mine.length > 0, wait: waits?.[id] ?? null, known: Boolean(waits && id in waits), ahead,
+        colleague: Boolean(p?.colleague), pending: Boolean(p?.pending && !p?.issue), add: todo && configured && !p?.issue && Boolean(mapped),
+        section: task.state, goal, archived: Boolean(task.archived), bucket: bucket({ folder: list.folder, space: task.space ?? null, name: list.name }) };
+      if (goal) { if (!every.has(goal)) every.set(goal, []); every.get(goal).push(row); }
+      if (todo) rows[!configured ? "later" : p?.issue ? "plan" : "here"].push(row);
+    }
+  }
+  for (const part of Object.values(rows)) part.sort(byPlan);
+  return { rows, groups: groupsOf({ lists, view, via, bucket, scope, goals, rows, every }), progress: progressOf(lists, bucket, scope, now) };
+}
+
+// A goal's task rows by what the Plan says of them: at work (running, ready, queued), later (To do, Scheduled), done.
+const WORK_ORDER = { running: 0, ready: 1, queued: 2 };
+const byWork = (a, b) => (WORK_ORDER[a.section] ?? 3) - (WORK_ORDER[b.section] ?? 3) || byPlan(a, b);
+
+function groupsOf({ lists, view, via, bucket, scope, goals, rows, every }) {
+  const todo = [...rows.plan, ...rows.here, ...rows.later].sort(byPlan);
+  if (!goalsShow(goals, lists.flatMap((l) => l.tasks)) || !every.size) return null;
+  const known = mergedGoals(goalsOf({ lists, view, via, bucket }).filter((g) => !scope || g.bucket === scope)).sort(byGoal);
+  const out = [];
+  for (const g of known) {
+    // archived tasks are out of its rows (its "N of M" still counts them); a planner goal with no task here stays hidden
+    const mine = (every.get(g.key) ?? []).filter((r) => !r.task.archived);
+    if (!g.live || !mine.length) continue;
+    const later = todo.filter((r) => r.goal === g.key);
+    const atWork = mine.filter((r) => r.section in WORK_ORDER || !(NOT_STARTED.has(r.section) || r.section === "done")).sort(byWork);
+    const doneRows = mine.filter((r) => r.section === "done").sort(byPlan);
+    const n = (s) => mine.filter((r) => r.section === s).length;
+    const counts = { done: doneRows.length, working: n("running") + atWork.filter((r) => !(r.section in WORK_ORDER)).length, ready: n("ready"),
+      queued: n("queued"), later: later.length };
+    out.push({ key: g.key, name: g.name, done: g.done, total: g.total, url: g.url, target: g.target, counts,
+      open: g.open, finished: g.open === 0 && !g.waiting && !later.length && !atWork.length,
+      // the stacked bar, as parts of size: done is the number "N of M" says
+      bar: { done: g.done, working: counts.working + counts.ready, queued: counts.queued,
+        size: Math.max(g.total, g.done + counts.working + counts.ready + counts.queued + counts.later) || 1 },
+      rows: later, atWork, doneRows, all: [...atWork, ...later, ...doneRows] });
+  }
+  const none = todo.filter((r) => !r.goal);
+  if (none.length) out.push({ key: "", name: "No goal", done: 0, total: none.length, url: null, target: null,
+    counts: { done: 0, working: 0, ready: 0, queued: 0, later: none.length }, bar: null, open: none.length, finished: false, rows: none, atWork: [], doneRows: [], all: none });
+  return out.length ? out : null;
+}
+
+// A goal's counts in words, only the parts there are: "1 working · 1 ready · 2 later".
+export const goalCountWords = (c) => ["working", "ready", "queued", "later"].filter((k) => c?.[k]).map((k) => `${c[k]} ${k}`).join(" · ");
+
+// A progress card's words.
+export const doneWords = (p) => `${p.done} done of ${p.total}`;
+export const progressWords = (p) => ["done", "working", "queued", "later"].filter((k) => p[k]).map((k) => `${p[k]} ${k}`).join(" · ");
+
+// What Start would wait for, in the Plan's words: "after SF-48", "full · 2 ahead", else herdr-task's own.
+function waitWords(row) {
+  if (row.own || row.wait?.startsWith("after ")) return row.after.length ? `after ${row.after.join(", ")}` : row.wait;
+  if (/running \(\d+ at once\)$/.test(row.wait)) return row.ahead ? `full · ${row.ahead} ahead` : "full";
+  return row.wait;
+}
+
+// A row's end: { words (before the button; "" none), button ("Start", "Queue" or null) }. Queue: herdr-task start would
+// queue it (start_waits, or --after still open). A Scheduled row has neither: the screens say when it starts.
+// What a goal's row not waiting to start says instead.
+const STATE_WORDS = { queued: "Queued", running: "Working", ready: "Ready", done: "Done" };
+export function startEnd(row) {
+  if (row.section === "scheduled") return { words: "", button: null };
+  // only a To do can be started: a row not known by these words is still at work
+  if (!NOT_STARTED.has(row.section)) return { words: STATE_WORDS[row.section] ?? "Working", button: null };
+  const after = row.after.length ? `after ${row.after.join(", ")}` : "";
+  if (row.held) return { words: after, button: null };
+  // known and null: it would run now, whatever the list's --after said a moment ago
+  const queues = row.wait || (row.own && !row.known);
+  return queues ? { words: waitWords(row), button: "Queue" } : { words: after, button: "Start" };
+}
+
+// "Open the board": the scope's one mirrored project's board, else the planner's front page (all projects).
+export function boardUrl(view, scope, lists, bucket, via = null) {
+  if (!view?.configured) return null;
+  if (!scope) return view.projects.length === 1 ? view.projects[0].board ?? view.root : view.root ?? null;
+  const list = lists.find((l) => mappingOf(view, l, via) && bucket({ folder: l.folder, space: null, name: l.name }) === scope);
+  return list ? mappingOf(view, list, via).board ?? view.root : null;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "2026-12-20" as "20 Dec"; with its year once it isn't this one. "" for none.
+export function dayWords(iso, now = Date.now()) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso ?? "");
+  if (!m) return "";
+  return `${Number(m[3])} ${MONTHS[m[2] - 1]}${Number(m[1]) === new Date(now).getFullYear() ? "" : ` ${m[1]}`}`;
+}
+
+export const ago = (ms) => (ms < 90000 ? `${Math.max(0, Math.round(ms / 1000))} s` : ms < 5400000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 3600000)} h`);
+// Older than this, a sync that says ok is not current: the link's pass is not running.
+export const STALE_MS = 5 * 60000;
+
+// The footer: { tone ("ok", "warn", "bad", "none"), text }.
+export function linkHealth(view, error, now = Date.now()) {
+  if (error) return { tone: "bad", text: error };
+  if (!view) return { tone: "none", text: "Reading the plan…" };
+  if (!view.configured) return { tone: "none", text: "No planner linked: the plan is this list." };
+  const h = view.health ?? {}, since = h.last_sync ? ago(now - h.last_sync) : null;
+  const waiting = view.outbox ? ` · ${view.outbox} waiting to send` : "";
+  if (h.ok === false) return { tone: "bad", text: `Planner: ${h.error ?? "failing"}${since ? ` · synced ${since} ago` : ""}${waiting}` };
+  if (!since) return { tone: "warn", text: `Planner not synced yet${waiting}` };
+  if (now - h.last_sync > STALE_MS) return { tone: "warn", text: `Planner not synced for ${since}${waiting}` };
+  return { tone: "ok", text: `Planner synced ${since} ago${waiting}` };
+}

@@ -18,6 +18,14 @@
 # --own: Herdr's own commands (the panel); they don't count as the agent using it, nor get refused.
 # --name: prints the session and profile it would use, as JSON, and runs nothing.
 #
+# A task's agent (SF-68: $HERDR_BROWSER_TASK, which herdr-task sets, else its terminal's herdr.task label, as a helper
+# it starts has; it runs this outside Claude Code's sandbox) gets
+# a confined browser on macOS: agent-browser and Chrome run under sandbox-exec, which reads and writes files only in the
+# task's folder and its Claude scratch folder (plus the browser's own profile), runs no other program and reaches no
+# other unix socket, and never writes .claude, .git, .codex, .agents or .mcp.json. The kernel holds it, so a file:// page, a frame, a link, a path or a flag can't get round it. The
+# person's own use (neither of those) is as before. Not on Linux: there an agent's browser is not confined.
+# Python here runs with -I: without it a module planted in the caller's folder would run outside the sandbox.
+#
 # agent-browser itself (SHEP-156): any 0.41.x from the pin on, found on the PATH, or Shepherdr's own copy in
 # ~/.local/share/shepherdr/agent-browser/<pin>/ (preferred once there). When there's none, an agent's first command
 # installs it there: agent-browser's own release binary for this machine, checked against the pin's checksum (no
@@ -134,7 +142,7 @@ install_mine() {
 # Chrome for the binary picked: agent-browser's own check, else `agent-browser install` (Chrome for Testing into
 # ~/.agent-browser). -> 0, or 1 with $why.
 chrome() {
-  "$bin" doctor --offline --quick --json 2>/dev/null | python3 -c 'import json,sys
+  "$bin" doctor --offline --quick --json 2>/dev/null | python3 -I -c 'import json,sys
 try: sys.exit(0 if any(c.get("id") == "chrome.installed" and c.get("status") == "pass" for c in json.load(sys.stdin)["checks"]) else 1)
 except Exception: sys.exit(1)' && return 0
   echo "herdr-browser: downloading Chrome for the task browser (agent-browser install)…" >&2
@@ -179,7 +187,7 @@ problem() {
   echo "herdr-browser: $_what$_why. Fix it: $fix"
 }
 
-json_str() { printf '%s' "$1" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()), end="")'; }
+json_str() { printf '%s' "$1" | python3 -I -c 'import json,sys; print(json.dumps(sys.stdin.read()), end="")'; }
 
 # Chrome's shared libraries (SHEP-200). agent-browser's doctor only checks that Chrome's file is there, so a Chrome
 # missing a library passes and then exits 127 with the loader's one line. Say which library is missing, and how to
@@ -292,6 +300,8 @@ EOF
   echo "agent-browser $PIN isn't here yet (${ver:+this machine has $ver; }the first browser command installs it, or run: $fix)."
 }
 
+# These run agent-browser outside any sandbox: not from the caller's folder, whose agent-browser.json it would read.
+case "${1-}" in --help|-h|help|--install|--status) cd / ;; esac
 case "${1-}" in
   --help|-h|help) own_help; exit 0 ;;
   --install)
@@ -328,11 +338,15 @@ while :; do
     *) break ;;
   esac
 done
-if [ -z "$task" ] && [ -n "${HC_TERMINAL_ID-}" ]; then
-  task=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | python3 -c 'import json,sys
+# The agent calling, if one is: its task from the variable, else from its terminal's label.
+agent=${HERDR_BROWSER_TASK-}
+if [ -z "$agent" ] && [ -n "${HC_TERMINAL_ID-}" ]; then
+  _hc=$(command -v hc 2>/dev/null) || _hc=$HOME/.local/bin/hc
+  agent=$("$_hc" get "$HC_TERMINAL_ID" --json 2>/dev/null | python3 -I -c 'import json,sys
 try: print((json.load(sys.stdin).get("labels") or {}).get("herdr.task") or "")
 except Exception: pass' 2>/dev/null)
 fi
+[ -n "$task" ] || task=$agent
 if [ -z "$task" ]; then
   echo "herdr-browser: which task's browser? Run it from a task's agent, or pass --task <slug#id>." >&2
   exit 2
@@ -356,8 +370,46 @@ if [ "$root" != "$HOME/.herdr/browser" ] && [ -d "$old" ] && [ -d "$profile" ] \
 elif [ ! -d "$profile" ] && [ "$root" != "$HOME/.herdr/browser" ]; then
   mkdir -p "$root" 2>/dev/null; : > "$root/$name.new" 2>/dev/null || true   # made at the new place: always the new path from now on
 fi
+
+# The folder a task works in (its worktree, else its list's folder), from herdr-task's list. Nothing when it can't
+# say, or when the folder holds the whole home (granting it would grant everything).
+folder_py='
+import json, os, sys
+slug, _, tid = sys.argv[1].partition("#")
+try:
+    with open(os.path.join(sys.argv[2], slug + ".json")) as f:
+        d = json.load(f)
+    t = next(t for t in d["tasks"] if str(t.get("id")) == tid)
+    given = os.path.expanduser(t.get("worktree") or d["folder"]).rstrip("/")
+    if os.path.islink(given):
+        sys.exit(0)  # replaced by a link: it could point anywhere
+    folder = os.path.realpath(given)
+except Exception:
+    sys.exit(0)
+home = os.path.realpath(os.path.expanduser("~"))
+if os.path.isdir(folder) and not (home + "/").startswith(folder.rstrip("/") + "/"):
+    print(folder)
+'
+
+# The two folders an agent's browser may use, in folder and scratch; both empty when the task's folder can't be found.
+agent_folders() {
+  scratch=
+  if [ "$root" = "$HOME/.herdr/browser" ]; then _tasks="$HOME/.herdr/tasks"; else _tasks="$shep_data/tasks"; fi
+  folder=$(python3 -I -c "$folder_py" "$agent" "$_tasks" 2>/dev/null)
+  [ -n "$folder" ] || return 0
+  # Claude Code's scratch folder of that folder: <tmp>/claude-<uid>/<the folder's path, other characters as ->
+  _tmp=$(cd "${CLAUDE_CODE_TMPDIR:-/tmp}" 2>/dev/null && pwd -P)
+  _tmp=${_tmp%/claude-$(id -u)}   # inside Claude Code the variable can name that folder itself
+  scratch="${_tmp:-/private/tmp}/claude-$(id -u)/$(printf %s "$folder" | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')"
+}
+
 if [ -n "${show-}" ]; then
-  printf '{"task":"%s","session":"%s","profile":"%s","pin":"%s"}\n' "$task" "$session" "$profile" "$PIN"
+  _files=
+  if [ -n "$agent" ] && [ "$(uname -s)" = Darwin ]; then
+    agent_folders
+    _files=",\"files\":[$(json_str "$folder"),$(json_str "$scratch")]"
+  fi
+  printf '{"task":"%s","session":"%s","profile":"%s","pin":"%s"%s}\n' "$task" "$session" "$profile" "$PIN" "$_files"
   exit 0
 fi
 
@@ -370,9 +422,44 @@ for a in "$@"; do
   esac
 done
 
+# A task's agent: its own browser only, confined (below).
+confine=
+if [ -n "$agent" ] && [ "$(uname -s)" = Darwin ]; then
+  confine=1
+  _verbable=1; _prev=
+  for a in "$@"; do
+    case "$a" in
+      # another browser's debugging port (the person's Chrome) would read any file for it
+      --config|--config=*|--provider|--provider=*|-p)
+        echo "herdr-browser: $a isn't available to an agent's browser." >&2; exit 2 ;;
+    esac
+    # connect attaches to another browser; batch, chat, mcp and dashboard can run it out of sight of these checks.
+    # A word can be the command only while every word before it is a flag or a flag's value.
+    if [ $_verbable = 1 ]; then
+      case "$a" in
+        connect|batch|chat|mcp|dashboard)
+          echo "herdr-browser: $a isn't available to an agent's browser: it drives only its own. Run one command at a time." >&2; exit 2 ;;
+      esac
+      case "$a" in -*) ;; *) case "$_prev" in -*) ;; *) _verbable=0 ;; esac ;; esac
+    fi
+    _prev=$a
+  done
+  if [ "$task" != "$agent" ] && { [ -z "$own" ] || [ "${1-}" != close ]; }; then
+    echo "herdr-browser: your browser is your own task's ($agent); another task's isn't yours to drive." >&2
+    exit 2
+  fi
+  # agent-browser's settings come from here alone: not from AGENT_BROWSER_* nor an agent-browser.json in the folder.
+  for _v in $(env | sed -n 's/^\(AGENT_BROWSER_[A-Z0-9_]*\)=.*/\1/p'); do
+    case "$_v" in AGENT_BROWSER_EXECUTABLE_PATH) ;; *) unset "$_v" ;; esac
+  done
+  unset XDG_RUNTIME_DIR
+  export AGENT_BROWSER_CONFIG="$root/$name.config.json"
+fi
+
 # A usable agent-browser (one version per session: two keep restarting its daemon). None yet: an agent's first command
 # installs it (Herdr's own views only say so, they never wait on a download), unless a try failed in the last 10 minutes.
 mkdir -p "$root" 2>/dev/null && chmod 700 "$root" 2>/dev/null
+[ -n "$confine" ] && printf '{}\n' > "$root/$name.config.json" 2>/dev/null
 pick
 if ! usable; then
   [ "${1-}" = help ] && { own_help; exit 0; }
@@ -419,6 +506,101 @@ if [ "$session" != "herdr-$name" ] && [ ! -f "$root/$name.session" ]; then
   printf '%s\n' "$session" > "$root/$name.session" 2>/dev/null
 fi
 
+# The confined browser's profile (macOS sandbox rules; a later rule wins). Its parameters: PROFILE, FOLDER, SCRATCH,
+# TMP, BROWSERS, BIN, PKG, CONFIG, FONTS (the person's own: without them a page set in one shows boxes) and CRASH*; confine_setup adds the rules for this session's files in ~/.agent-browser.
+SANDBOX='(version 1)
+(allow default)
+(deny file-read-data)
+(allow file-read-data (literal "/") (subpath "/System") (subpath "/usr") (subpath "/bin") (subpath "/sbin")
+  (subpath "/Library") (subpath "/Applications") (subpath "/opt/homebrew") (subpath "/private/etc")
+  (subpath "/private/var/db") (subpath "/private/var/select") (subpath "/dev") (subpath (param "FONTS")))
+(deny file-read-data (subpath "/usr/local/var") (subpath "/usr/local/etc") (subpath "/opt/homebrew/var")
+  (subpath "/opt/homebrew/etc"))
+(deny file-write*)
+(allow file-write* (regex #"^/dev/"))
+(deny lsopen)
+(deny appleevent-send)
+(deny job-creation)
+(deny network-outbound (remote unix-socket))
+(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
+(deny process-exec*)
+(allow process-exec* (literal (param "BIN")) (subpath (param "BROWSERS")) (subpath "/Applications/Google Chrome.app")
+  (subpath "/Applications/Google Chrome for Testing.app") (subpath "/Applications/Chromium.app"))
+(allow file-read-data (literal (param "BIN")) (subpath (param "BROWSERS")) (subpath (param "PKG")) (literal (param "CONFIG")))
+(allow file-read-data file-write* (subpath (param "PROFILE")) (subpath (param "FOLDER")) (subpath (param "SCRATCH"))
+  (subpath (param "TMP")) (subpath (param "CRASH1")) (subpath (param "CRASH2")))
+(deny file-write* (regex #"/[.][cC][lL][aA][uU][dD][eE](/|$)") (regex #"/[.][gG][iI][tT](/|$)")
+  (regex #"/[.][cC][oO][dD][eE][xX](/|$)") (regex #"/[.][aA][gG][eE][nN][tT][sS](/|$)")
+  (regex #"/[.][mM][cC][pP][.][jJ][sS][oO][nN]$"))'
+
+# Puts sandbox-exec in front of agent-browser: sets the positional parameters of confined_cmd.
+confine_setup() {
+  _home=$(cd "$HOME" && pwd -P)
+  agent_folders
+  if [ -n "$scratch" ]; then
+    mkdir -p "$scratch/screenshots" "$scratch/downloads" 2>/dev/null
+    # where a screenshot or a download with no path given goes
+    export AGENT_BROWSER_SCREENSHOT_DIR="$scratch/screenshots" AGENT_BROWSER_DOWNLOAD_PATH="$scratch/downloads"
+  else
+    echo "herdr-browser: note: your task's folder couldn't be found, so your browser reads and writes no files." >&2
+    folder=/var/empty/herdr-browser; scratch=$folder
+  fi
+  # Chrome's temporary files and sockets: a short path of this session's own (a socket's path is at most 104 bytes)
+  ctmp="/private/tmp/herdr-browser-$(id -u)/$(printf %s "$session" | shasum -a 256 | cut -c1-8)"
+  mkdir -p "$ctmp" 2>/dev/null && chmod 700 "${ctmp%/*}" "$ctmp" 2>/dev/null
+  mkdir -p "$HOME/.agent-browser" "$profile" 2>/dev/null
+  _profile=$(cd "$profile" && pwd -P)
+  _bin=$(python3 -I -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$bin")
+  # an npm install's own package (its skills' text); any other binary is granted alone
+  case "$_bin" in */agent-browser/bin/*) _pkg=${_bin%/bin/*} ;; *) _pkg=$_bin ;; esac
+  _support="$_home/Library/Application Support"
+  _ab=$(printf %s "$_home/.agent-browser" | sed 's/[.]/[.]/g')
+  _sc=$(printf %s "$scratch" | sed 's/[.]/[.]/g')
+  sandbox="$SANDBOX
+(deny file-write* (regex #\"^$_sc/[^/]+/tasks(/|$)\"))
+(allow file-read-data (literal \"$_home/.agent-browser\"))
+(allow file-read-data file-write* (regex #\"^$_ab/$session[.]\") (literal \"$_home/.agent-browser/.write_test\"))
+(allow network-outbound (remote unix-socket (regex #\"^$_ab/$session[.]\") (subpath (param \"TMP\"))))"
+  # `record` runs ffmpeg: allowed where it is, never one the agent could have written
+  _ff=$(command -v ffmpeg 2>/dev/null)
+  [ -n "$_ff" ] && _ff=$(python3 -I -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$_ff")
+  case "$_ff" in ''|"$folder"/*|"$scratch"/*) ;; *) sandbox="$sandbox
+(allow process-exec* (literal (param \"FFMPEG\")))" ;; esac
+  if [ -n "${AGENT_BROWSER_EXECUTABLE_PATH:-}" ]; then
+    sandbox="$sandbox
+(allow process-exec* (literal (param \"CHROME\")))
+(allow file-read-data (literal (param \"CHROME\")))"
+  fi
+}
+
+if [ -n "$confine" ]; then
+  if [ ! -x /usr/bin/sandbox-exec ]; then
+    echo "herdr-browser: macOS's sandbox-exec is missing, so an agent's browser can't be confined here and isn't started." >&2
+    exit 126
+  fi
+  confine_setup
+  # A browser of this session already running outside the sandbox (the person's Browser view opened it) is closed
+  # first: a command would go to it and read and write anywhere.
+  _pid=$(cat "$HOME/.agent-browser/$session.pid" 2>/dev/null)
+  case "$_pid" in ''|*[!0-9]*) _pid= ;; esac
+  if [ -n "$_pid" ] && ps -o command= -p "$_pid" 2>/dev/null | grep -q agent-browser \
+     && ! python3 -I -c 'import ctypes,sys
+sys.exit(0 if ctypes.CDLL("/usr/lib/libSystem.B.dylib").sandbox_check(int(sys.argv[1]), None, 0) == 1 else 1)' "$_pid"; then
+    you="$root/$name.you"
+    if [ -f "$you" ] && [ -n "$(find "$you" -mmin -2 2>/dev/null)" ]; then
+      echo "herdr-browser: the person is using this task's browser now. Check again in a minute, or ask in your chat." >&2
+      exit 3
+    fi
+    echo "herdr-browser: note: this task's browser was open outside your sandbox (from Herdr's Browser view); closing it and starting yours: open your page again." >&2
+    "$bin" --session "$session" close >/dev/null 2>&1
+    kill "$_pid" 2>/dev/null
+    _n=0
+    while kill -0 "$_pid" 2>/dev/null && [ $_n -lt 50 ]; do sleep 0.1; _n=$((_n + 1)); done
+    if kill -0 "$_pid" 2>/dev/null; then echo "herdr-browser: couldn't close it (process $_pid), so nothing was run." >&2; exit 1; fi
+    rm -f "$HOME/.agent-browser/$session.pid" "$HOME/.agent-browser/$session.sock"
+  fi
+fi
+
 # A file it writes lands where the agent is (#964): agent-browser's daemon saves a relative path from the folder it
 # was started in, maybe another task's. So a screenshot, PDF, recording, download or profile path (and
 # --screenshot-dir, --download-path) is made absolute from here.
@@ -433,8 +615,11 @@ while [ $i -lt $n ]; do
   a=$1; shift; i=$((i + 1))
   case "$prev" in
     --screenshot-dir|--download-path) a=$(abs_path "$a") ;;
+    # a confined Chrome can't start without --no-sandbox, and --args replaces the one set below
+    --args) [ -n "$confine" ] && a="--no-sandbox,$a" ;;
     *)
       case "$a" in
+        --args=*) [ -n "$confine" ] && a="--args=--no-sandbox,${a#*=}" ;;
         --screenshot-dir=*) a="--screenshot-dir=$(abs_path "${a#*=}")" ;;
         --download-path=*) a="--download-path=$(abs_path "${a#*=}")" ;;
         -*) ;;
@@ -475,7 +660,7 @@ case "$verb" in
     url=
     for a in "$@"; do case "$a" in -*|"$verb") ;; *) url=$a; break ;; esac; done
     if [ -n "$url" ] && [ -z "${HTTPS_PROXY:-}${https_proxy:-}${HTTP_PROXY:-}${http_proxy:-}${ALL_PROXY:-}" ]; then
-      why=$(python3 -c "$reach" "$url" "${HERDR_BROWSER_CONNECT_WAIT:-10}" 2>/dev/null)
+      why=$(python3 -I -c "$reach" "$url" "${HERDR_BROWSER_CONNECT_WAIT:-10}" 2>/dev/null)
       if [ -n "$why" ]; then
         echo "herdr-browser: can't open $url: $why, so the browser wasn't sent there (it would hang). Check the address and that its server is running and reachable from this machine, then open it again." >&2
         exit 4
@@ -485,7 +670,12 @@ esac
 
 # Pages see prefers-reduced-motion (Chrome draws them in software, so an animation costs a core);
 # an agent whose page must move turns it off with: set media no-preference.
-export AGENT_BROWSER_ARGS="${AGENT_BROWSER_ARGS:---force-prefers-reduced-motion}"
+if [ -n "$confine" ]; then
+  # Chrome can't start its own sandbox inside another one: the sandbox around it holds it instead.
+  export AGENT_BROWSER_ARGS="--no-sandbox,--force-prefers-reduced-motion"
+else
+  export AGENT_BROWSER_ARGS="${AGENT_BROWSER_ARGS:---force-prefers-reduced-motion}"
+fi
 # The session's stream (read when its daemon starts) carries the tab, its address and the person's
 # input for Herdr's Browser view; its pictures come from Chrome directly (bin/herdr-browser-view),
 # so the stream's own are kept small and cheap.
@@ -494,11 +684,19 @@ export AGENT_BROWSER_STREAM_QUALITY="${AGENT_BROWSER_STREAM_QUALITY:-40}"
 # open that never comes back (#1154): a watchdog ends the wait after HERDR_BROWSER_OPEN_WAIT seconds (default 90) and
 # says so. A reply the daemon dropped ("Invalid response: EOF", #1081) on a command that only looks or sets is tried
 # once more, and said plainly if it fails again. Everything else runs as agent-browser itself.
+set -- "$bin" --session "$session" --profile "$profile" "$@"
+if [ -n "$confine" ]; then
+  set -- env TMPDIR="$ctmp" MAC_CHROMIUM_TMPDIR="$ctmp" /usr/bin/sandbox-exec -D "PROFILE=$_profile" -D "FOLDER=$folder" \
+    -D "SCRATCH=$scratch" -D "TMP=$ctmp" -D "BROWSERS=$_home/.agent-browser/browsers" -D "BIN=$_bin" -D "PKG=$_pkg" -D "FONTS=$_home/Library/Fonts" -D "CONFIG=$(cd "$root" && pwd -P)/$name.config.json" \
+    -D "CRASH1=$_support/Google/Chrome for Testing/Crashpad" -D "CRASH2=$_support/Google/Chrome/Crashpad" \
+    -D "CHROME=${AGENT_BROWSER_EXECUTABLE_PATH:-/var/empty/none}" \
+    -D "FFMPEG=${_ff:-/var/empty/none}" -p "$sandbox" "$@"
+fi
 case "$verb" in
   open|goto|navigate|set|get|snapshot|screenshot|is|reload) ;;
-  *) exec "$bin" --session "$session" --profile "$profile" "$@" ;;
+  *) exec "$@" ;;
 esac
-errf=$(mktemp "${TMPDIR:-/tmp}/herdr-browser.XXXXXX") || exec "$bin" --session "$session" --profile "$profile" "$@"
+errf=$(mktemp "${TMPDIR:-/tmp}/herdr-browser.XXXXXX") || exec "$@"
 trap 'rm -f "$errf" "$errf.late"' EXIT
 wait_s=${HERDR_BROWSER_OPEN_WAIT:-90}
 tries=0
@@ -506,7 +704,7 @@ while :; do
   tries=$((tries + 1))
   case "$verb" in
     open|goto|navigate|reload)
-      "$bin" --session "$session" --profile "$profile" "$@" 2>"$errf" &
+      "$@" 2>"$errf" &
       pid=$!
       ( w=0; while [ "$w" -lt "$wait_s" ] && kill -0 "$pid" 2>/dev/null; do sleep 1; w=$((w + 1)); done
         kill -0 "$pid" 2>/dev/null && : > "$errf.late" && kill "$pid" 2>/dev/null ) &
@@ -518,7 +716,7 @@ while :; do
         echo "herdr-browser: $verb didn't finish within $wait_s s, so herdr-browser stopped waiting. The page may still be loading: get url and snapshot say where it is. If the next command hangs too, run: herdr-browser close, then open it again." >&2
         exit 124
       fi ;;
-    *) "$bin" --session "$session" --profile "$profile" "$@" 2>"$errf"; rc=$? ;;
+    *) "$@" 2>"$errf"; rc=$? ;;
   esac
   if [ "$rc" != 0 ] && grep -qiE 'invalid response|EOF' "$errf" 2>/dev/null; then
     if [ "$tries" = 1 ]; then

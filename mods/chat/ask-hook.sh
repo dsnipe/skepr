@@ -23,7 +23,7 @@
 # in terminal" (or the window showing the terminal) hands it back. Codex shows nothing while it waits
 # (just "Running hook", its task Working): so a Codex ask nothing picked up within a few seconds (the
 # window's inbox and the web service mark each one they read in seen/<id>) goes back to Codex's own
-# prompt at once (#1078, #1137, #1141, #1145, #1146), never a silent 30-minute wait.
+# prompt at once (#1078, #1137, #1141, #1145, #1146), never a silent long wait.
 
 t="${HC_TERMINAL_ID:-}"
 [ -n "$t" ] || exit 0
@@ -89,9 +89,15 @@ how() {
 }
 armed=0
 
-# Up to 30 minutes (the hook's timeout in settings.json is the same).
+# Up to 8 hours (HERDR_ASK_WAIT, in seconds), a question stays answerable from Shepherdr for as long as its agent waits for
+# it (SF-36: the old 30 minutes closed the card while Claude's own prompt still waited, and the task read "Question for you"
+# with nothing to answer it on). The hook's timeout in settings.json is longer (30000 s), so this ends it first, with its reason.
+# After the first half hour it looks at the terminal every 3 seconds, not every 0.3: nobody is reading that fast any more.
+limit="${HERDR_ASK_WAIT:-28800}"
+case "$limit" in ''|*[!0-9]*) limit=28800 ;; esac
+began=$(date +%s)
 i=0
-while [ "$i" -lt 6000 ]; do
+while [ $(( $(date +%s) - began )) -lt "$limit" ]; do
   if [ -f "$ans" ]; then
     cat "$ans" 2>/dev/null
     done_
@@ -108,7 +114,8 @@ while [ "$i" -lt 6000 ]; do
   else
     fresh || done_
   fi
-  sleep 0.3
+  if [ "$i" -lt 6000 ]; then sleep 0.3; else sleep 3; fi
   i=$((i + 1))
 done
-ended "No answer here in 30 minutes; it waits in the terminal"
+if [ "$limit" -ge 3600 ]; then gone="$((limit / 3600)) hours"; elif [ "$limit" -ge 60 ]; then gone="$((limit / 60)) minutes"; else gone="$limit seconds"; fi
+ended "No answer here in $gone; it waits in the terminal"

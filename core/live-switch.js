@@ -10,6 +10,56 @@
 // `io` is where it runs: { send(text), keys(...names), screen(), readFile(rel), writeFile(rel, text), sleep(ms) }, rel
 // under the agent's machine's home.
 
+// The running process keeps the flags it was started with, so a switch in place is kept beside them: on its terminal
+// (this label; a resume, a fork and crash recovery start on it) and on a task's agent record (herdr-task switch
+// --record). Tied to the conversation, so another one started in the same terminal never takes it.
+export const PICK_LABEL = "herdr.argv";
+export const pickLabel = (session, pick) => JSON.stringify({ session, pick: { model: pick.model ?? "", effort: pick.effort ?? "", fast: pick.fast === "ultrafast" ? "ultrafast" : !!pick.fast } });
+
+/** argv with only its model, level and Fast as picked ('' the CLI's own); every other flag stays as it was
+ *  (herdr_task/revive.py pick_argv does the same). */
+export function patchArgv(kind, argv, pick) {
+  const at = argv.findIndex((a) => /^(claude|codex)$/.test(String(a).split("/").pop()));
+  if (at < 0) return argv;
+  const rest = argv.slice(at + 1), out = [], set = [];
+  let settings = null;
+  for (let i = 0; i < rest.length; i++) {
+    const a = String(rest[i]);
+    if (kind === "claude") {
+      if (a === "--model" || a === "--effort") { i++; continue; }
+      if (/^--(model|effort)=/.test(a)) continue;
+      if (a === "--settings") { settings = out.length + 1; out.push(a, rest[++i]); continue; }
+    } else {
+      if (a === "-m" || a === "--model") { i++; continue; }
+      if ((a === "-c" || a === "--config") && /^(model|model_reasoning_effort|service_tier)=/.test(rest[i + 1] ?? "")) { i++; continue; }
+    }
+    out.push(rest[i]);
+  }
+  const fast = pick.fast === "ultrafast" ? "ultrafast" : !!pick.fast;
+  if (kind === "claude") {
+    if (pick.model) set.push("--model", pick.model);
+    if (pick.effort) set.push("--effort", pick.effort);
+    if (settings === null) set.push("--settings", JSON.stringify({ fastMode: !!fast }));
+    else {
+      // merged into its own (herdr-task's rules and hooks); a settings file's path stays as it is
+      try { out[settings] = JSON.stringify({ ...JSON.parse(out[settings]), fastMode: !!fast }); } catch {}
+    }
+  } else {
+    if (pick.model) set.push("-m", pick.model);
+    if (pick.effort) set.push("-c", `model_reasoning_effort="${pick.effort}"`);
+    set.push("-c", `service_tier="${fast === "ultrafast" ? "ultrafast" : fast ? "fast" : "default"}"`);
+  }
+  return [...argv.slice(0, at + 1), ...set, ...out];
+}
+
+/** argv as the switch kept on the terminal left it, or argv itself (no label, or another conversation's). */
+export function pickedArgv(labels, session, kind, argv) {
+  try {
+    const v = JSON.parse(labels?.[PICK_LABEL] ?? "null");
+    return session && v?.session === session && v.pick ? patchArgv(kind, argv, v.pick) : argv;
+  } catch { return argv; }
+}
+
 export const CLAUDE_SETTINGS = ".claude/settings.json";
 export const CODEX_CONFIG = ".codex/config.toml";
 const CLAUDE_KEYS = ["model", "effortLevel", "fastMode", "modelSettings"];

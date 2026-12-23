@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { codexChoice, codexQuestions, codexOnScreen, codexSteps, words, howAnswered, allow, dismiss } from "./asks.js";
+import { codexChoice, codexQuestions, codexOnScreen, codexSteps, words, howAnswered, allow, dismiss, rowLine } from "./asks.js";
 
 // request_user_input's arguments as Codex 0.163 logs them (a made-up question)
 const ARGS = JSON.stringify({ questions: [
@@ -60,4 +60,20 @@ test("a Codex approval reads as Claude's: its command, allowed or dismissed in t
   expect(howAnswered({ words: w }, dismiss("permission"), "on the web")).toBe("Dismissed on the web");
   // Codex refuses an answer that rewrites its input: a permission's allow has none
   expect(JSON.parse(allow()).hookSpecificOutput.decision).toEqual({ behavior: "allow" });
+});
+
+test("a row shows a whole request before its Allow, or none", () => {
+  const bash = (command) => rowLine({ tool_name: "Bash", tool_input: { command } });
+  expect(bash("npm test")).toBe("Run: npm test");
+  expect(bash("npm test\nrm -rf /")).toBeNull();
+  expect(bash("x".repeat(201))).toBeNull();
+  expect(bash("")).toBeNull();
+  // outside the sandbox: no Allow on the row, and the card says so
+  const out = { tool_name: "Bash", tool_input: { command: "npm test", dangerouslyDisableSandbox: true } };
+  expect(rowLine(out)).toBeNull();
+  expect(words(out).title).toBe("Run outside the sandbox: npm test");
+  expect(rowLine({ tool_name: "Read", tool_input: { file_path: "/a/b" } })).toBe("Read /a/b");
+  expect(rowLine({ tool_name: "Grep", tool_input: { pattern: "p", path: "/s" } })).toBe("Search for p in /s");
+  // a file written or edited shows its content only on the card
+  for (const tool_name of ["Write", "Edit", "mcp__x__y"]) expect(rowLine({ tool_name, tool_input: { file_path: "/a", content: "c" } })).toBeNull();
 });

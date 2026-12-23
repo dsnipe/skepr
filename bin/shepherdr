@@ -13,6 +13,11 @@
   shepherdr web status                  which machine serves it, and its link
   shepherdr web https-port [N]          the tailnet HTTPS port this machine shares the web app on (default 443): another
                                         one when something else here holds 443; no N: the one now
+  shepherdr web cloudflare on|off|status [--host H --team T --aud A --email E --confirm "Access protects this hostname"]
+                                        reach the web app at your own hostname through your Cloudflare Tunnel, behind
+                                        Cloudflare Access (docs/web.md); Shepherdr runs no tunnel and holds no key
+  shepherdr web tailscale | off         back to the tailnet (the default), or no access from other devices
+  shepherdr web check-access            one look at your own hostname from outside: Access's login must answer
   shepherdr secrets move-to <machine|here> [--restore]   the machine that keeps the secrets (the vault agents use by
                                         name): moves them there, with a backup on both; --restore: the old one takes its
                                         backup back when the other is gone for good
@@ -26,7 +31,7 @@ What goes where (each under --root, default your home):
   .config/herdr-app/layouts/shepherdr.json, lib/, core/, bin/
   .config/herdr-app/keys.json           our keys merged in: free ones added, a key you use asked about first
   .config/herdr-core/templates/*.md     the Assistant's, worker's and reviewer's instructions
-  .local/bin/{herdr-task,herdr-artifact,herdr-secret,herdr-browser,shepherdr}   links into the above
+  .local/bin/{herdr-task,herdr-artifact,herdr-secret,herdr-browser,shepherdr,hp}   links into the above (hp: not with --web)
   .local/bin/herdr-app                  with --guard: a guard that refuses a window with another home
   .local/share/shepherdr/               the Shepherdr service (service/, core/) and the built web app (web/dist)
   .config/systemd/user/shepherdr.service    Linux: keeps the service running (systemctl --user)
@@ -53,18 +58,25 @@ the old paths (mods/tasks/bin/herdr_task/layout.py):
 """
 
 import argparse
+import base64
 import ctypes
 import ctypes.util
 import datetime
 import hashlib
+import http.client
 import json
 import os
 import pwd
+import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 VERSION = "3.1.46"
 HERDR_APP_MIN = "0.1.12"
@@ -142,7 +154,9 @@ def move_data(r, a, home):
         r.notes.append(n)
 # Helpers on the PATH: their name, and where the link leads (under the app home).
 LINKS = {"herdr-task": "mods/tasks/bin/herdr-task", "herdr-artifact": "mods/artifacts/bin/herdr-artifact",
-         "herdr-secret": "bin/herdr-secret", "herdr-browser": "bin/herdr-browser", "shepherdr": "bin/shepherdr"}
+         "herdr-secret": "bin/herdr-secret", "herdr-browser": "bin/herdr-browser", "shepherdr": "bin/shepherdr",
+         "hp": "mods/projects-sidebar/bin/hp"}   # hp is a mod's file: the window install's, not the web-only one's (WEB_SKIP_LINKS)
+WEB_SKIP_LINKS = {"hp"}
 # Written by Herdr into each mod (editor types): never ours, never touched.
 GENERATED = {"gpui-kit.d.ts", "jsconfig.json"}
 SKIP = {"__pycache__", ".DS_Store"}
@@ -154,18 +168,82 @@ LIVE_BLOCKS = ("tasks-thread-term", "artifacts-view-body")
 LAYOUT_MOVES = [
     # The sidebar's top row: Herdr's own top bar has no voice call button; Shepherdr's has it beside Search (#1032).
     ("shepherdr", "brand", "workspace-chrome", "workspace-chrome-shepherdr", "the voice call button beside Search"),
+    # shepherdr-projects is the shepherdr layout with the spaces node's mod swapped (M3.4) and its view set to lists (SF-19):
+    # a move above is made there too.
+    ("shepherdr-projects", "brand", "workspace-chrome", "workspace-chrome-shepherdr", "the voice call button beside Search"),
 ]
+# Settings an older Shepherdr layout's block lacked or had at an older shipped value: (layout, node id, its mod, path, value, why
+# [, old [, when]]). path is the keys from the block's node down to the setting ("content", "props", ...); mod None means a
+# block whose content names no mod (the tab block "main"). Set in a kept layout only when that block still holds that mod
+# and the setting is missing there, or still equals old (the value Shepherdr shipped before: a value the person picked
+# stays); when, a path that must be true in that block first. Only a missing "props" is made; any other missing key on
+# the way leaves the block alone. A kept layout goes through this on every update, so a prop the person deleted comes
+# back: to keep projects-sidebar's plain list in a changed shepherdr-projects, set "view": "spaces" (any name main.js's
+# PARTS lacks draws the plain Spaces part). Entries run in order, so a when can name what an entry above set.
+LAYOUT_PROPS = [
+    # projects-sidebar without a view draws its plain Spaces part; lists draws the sessions under each space (SF-19).
+    ("shepherdr-projects", "spaces", "projects-sidebar", ("content", "props", "view"), "lists", "the sidebar shows each space's sessions under it"),
+    # SF-29: the focused pane's border 2 px wide, the other panes veiled.
+    ("shepherdr-projects", "main", None, ("content", "pane", "veil"), 0.18, "the panes you are not in are dimmed a little"),
+    ("shepherdr-projects", "main", None, ("content", "pane", "focus", "width"), 2, "the pane you are in has a 2 px border", 1),
+    # SF-29 (step 3): the sidebar's footer in one 36 px row (workspace-chrome-shepherdr's props.row), only once the row is on.
+    ("shepherdr-projects", "sidebar-footer", "workspace-chrome-shepherdr", ("content", "props", "row"), True, "the sidebar's footer is one row"),
+    ("shepherdr-projects", "sidebar-footer", "workspace-chrome-shepherdr", ("size", "px"), 36, "the sidebar's footer is one row", 97,
+     ("content", "props", "row")),
+]
+
+
+# Blocks a newer Shepherdr layout has and a kept one lacks: (layout, stack node id, the block, why). Added to that
+# stack, after its other children, only while no node there has the block's id.
+LAYOUT_ADDS = [
+    (name, "panel-body", {"id": "shepherdr-insights", "type": "block", "content": {"mod": "shepherdr-insights"}}, "Insights, a tab beside Tasks")
+    for name in ("shepherdr", "shepherdr-projects")
+]
+
+
+def hook_limits():
+    """hooklimits.TIMEOUT_S of the Projects mod, read from the file beside this script's checkout (or the app's copy), as layout_mod
+    reads layout.py: the one table the hook run itself uses (SF-3). The file has no imports of its
+    own, so it is run on its own; nothing is imported, no bytecode written. {} when the mod isn't there."""
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "mods", "projects-sidebar", "lib", "hp", "hooklimits.py")
+    ns = {}
+    try:
+        with open(p) as f:
+            exec(compile(f.read(), p, "exec"), ns)
+    except OSError:
+        return {}
+    return ns["TIMEOUT_S"]
+
+
+def projects_hooks(limits):
+    """Our six rows: Claude with the session matcher and "Bash" for PreToolUse, Codex with none."""
+    if not limits:
+        return []
+    script = "{app}/mods/projects-sidebar/hooks/hp-hook.sh"
+    rows = []
+    for f, matchers in ((".claude/settings.json", {"SessionStart": "^(startup|resume|clear|compact)$", "PreToolUse": "Bash"}),
+                        (".codex/hooks.json", {})):
+        for event, arg in (("SessionStart", "session-start"), ("PreToolUse", "pre-tool-use"), ("UserPromptSubmit", "user-prompt-submit")):
+            entry = {"hooks": [{"type": "command", "command": f"sh '{script}' {arg}", "timeout": limits[arg]}]}
+            if event in matchers:
+                entry = {"matcher": matchers[event], **entry}
+            rows.append((f, event, entry))
+    return rows
+
+
 HOOKS = [  # (file under home, event, entry): the question and permission cards (the "needs" add-on)
     (".claude/settings.json", "SessionStart",
      {"matcher": "^(startup|resume|clear|compact)$", "hooks": [{"type": "command", "command": "sh '{app}/mods/chat/session-note.sh'", "timeout": 10}]}),
     (".claude/settings.json", "PermissionRequest",
-     {"hooks": [{"type": "command", "command": "sh '{app}/mods/chat/ask-hook.sh'", "timeout": 1800}]}),
+     {"hooks": [{"type": "command", "command": "sh '{app}/mods/chat/ask-hook.sh'", "timeout": 30000}]}),
     (".codex/hooks.json", "SessionStart",
      {"hooks": [{"type": "command", "command": "sh '{app}/mods/chat/session-note.sh'", "timeout": 10}]}),
     # Codex's approvals on the chat's card too (SHEP-91); a task worker's own hook hands them on instead
     (".codex/hooks.json", "PermissionRequest",
-     {"hooks": [{"type": "command", "command": "sh '{app}/mods/chat/ask-hook.sh'", "timeout": 1800}]}),
+     {"hooks": [{"type": "command", "command": "sh '{app}/mods/chat/ask-hook.sh'", "timeout": 30000}]}),
 ]
+# Ours come after Shepherdr's rows: on a fresh config the list is appended in this order, so hp-hook.sh follows session-note.sh (HK-5).
+HOOKS += projects_hooks(hook_limits())
 
 
 class Stop(Exception):
@@ -273,7 +351,8 @@ def find_source(given, record):
 # web/dist isn't in git, so a fresh clone has no page: the installer builds it with Bun (which the service runs on
 # anyway) when it's missing or older than what it's built from. A source without web/src (an installed service
 # folder, Serve from's pack) ships its built page and is used as it is.
-WEB_INPUTS = ("web", "core", "package.json", "bun.lock")
+NOTICE_FILES = ("LICENSE", "LICENSE-herdr", "NOTICE", "THIRD-PARTY-NOTICES")
+WEB_INPUTS = ("web", "core", "package.json", "bun.lock", *NOTICE_FILES)
 WEB_OUTPUTS = {"dist", "generated", "node_modules"}
 
 
@@ -385,6 +464,11 @@ def service_items(src):
     items = [("service", f"{SHARE}/package.json", os.path.join(src, "package.json")),
              # which add-ons the web app leaves out while off (Settings › Window)
              ("service", f"{SHARE}/lib/addons.json", os.path.join(src, "lib", "addons.json"))]
+    # what the licences ask a copy to carry
+    items += [("service", f"{SHARE}/{f}", os.path.join(src, f)) for f in NOTICE_FILES if os.path.isfile(os.path.join(src, f))]
+    # the New task form's rules, which the service's task-add uses (and the panel summary they group folders by)
+    for f in ("task-new.js", "panel-summary.js", "project-load.js", "project-colour.js", "lead-icons.js"):
+        items.append(("service", f"{SHARE}/lib/{f}", os.path.join(src, "lib", f)))
     # the service, the shared core, and the web app's shared code the service runs too (alerts, types' helpers)
     for top in ("service", "core", "web/shared"):
         for f in walk_files(os.path.join(src, top)) if os.path.isdir(os.path.join(src, top)) else []:
@@ -519,6 +603,34 @@ def service_answers(root):
     if not isinstance(h, dict) or h.get("id") != sid:
         return False, f"another app answers on port {port}, not the Shepherdr service: install again with --port <a free one>"
     return True, port
+
+
+def tick_words(h, now_ms=None):
+    """The service's last finished task tick as its health says it (SF-135), or None (an older service, or one that
+    leaves the tick to the window)."""
+    tick = h.get("tick") if isinstance(h, dict) else None
+    if not isinstance(tick, dict):
+        return None
+    last = tick.get("last")
+    s = max(0, int(((time.time() * 1000 if now_ms is None else now_ms) - last) / 1000)) if isinstance(last, (int, float)) else None
+    ago = None if s is None else (f"{s} s ago" if s < 120 else f"{s // 60} min ago")
+    if tick.get("overdue"):
+        return ("Task tick: OVERDUE, " + (f"last finished {ago}" if ago else "none finished since the service started") +
+                ". Queued tasks may not start: is hc answering (hc ls)?")
+    return f"Task tick: finished {ago}." if ago else None
+
+
+def tick_line(root):
+    """tick_words() of the running service here, None when it doesn't answer."""
+    try:
+        f = json_file(service_file(root, "service.json"))
+        port, sid = int(f["port"]), f["id"]
+        import urllib.request
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3) as res:
+            h = json.load(res)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return tick_words(h) if isinstance(h, dict) and h.get("id") == sid else None
 
 
 def calls_on(root):
@@ -740,10 +852,25 @@ class Run:
         return dest
 
 
+MISSING = object()
+
+
+def dig(node, path):
+    """The value at path (keys) under node, or None when a step is missing."""
+    for k in path:
+        if not isinstance(node, dict):
+            return None
+        node = node.get(k)
+    return node
+
+
 def move_layout_blocks(text, name):
-    """A layout's text with LAYOUT_MOVES applied to its blocks -> (new text or None when nothing moved, [why])."""
+    """A layout's text with LAYOUT_MOVES, LAYOUT_PROPS and LAYOUT_ADDS applied to its blocks
+    -> (new text or None when nothing changed, [why])."""
     moves = [m for m in LAYOUT_MOVES if m[0] == name]
-    if not moves or text is None:
+    props = [p for p in LAYOUT_PROPS if p[0] == name]
+    adds = [a for a in LAYOUT_ADDS if a[0] == name]
+    if not (moves or props or adds) or text is None:
         return None, []
     try:
         d = json.loads(text)
@@ -757,6 +884,33 @@ def move_layout_blocks(text, name):
                 c = n.get("content")
                 if n.get("id") == node and isinstance(c, dict) and c.get("mod") == old:
                     c["mod"] = new
+                    said.append(why)
+            for _, node, mod, path, value, why, *rest in props:
+                c = n.get("content")
+                if n.get("id") != node or not isinstance(c, dict) or c.get("mod") != mod:
+                    continue
+                old = rest[0] if rest else MISSING
+                when = rest[1] if len(rest) > 1 else None
+                if when is not None and dig(n, when) is not True:
+                    continue
+                p = n
+                for k in path[:-1]:
+                    if k not in p and k == "props":
+                        p[k] = {}
+                    p = p.get(k)
+                    if not isinstance(p, dict):
+                        break
+                else:
+                    have = p.get(path[-1], MISSING)
+                    if have is MISSING or (old is not MISSING and have == old and isinstance(have, bool) == isinstance(old, bool)):
+                        p[path[-1]] = value
+                        if why not in said:
+                            said.append(why)
+            for _, node, block, why in adds:
+                kids = n.get("children")
+                if n.get("id") == node and n.get("type") == "stack" and isinstance(kids, list) \
+                        and not any(isinstance(k, dict) and k.get("id") == block["id"] for k in kids):
+                    kids.append(json.loads(json.dumps(block)))
                     said.append(why)
             for v in n.values():
                 walk(v)
@@ -988,6 +1142,22 @@ def install_guard(r, src, rec):
     rec.setdefault("files", {})[rel] = fsha(rel, data)
 
 
+def hooks_in(groups):
+    """Every hook object (a dict) inside a list of hook groups; whatever else a foreign config holds is skipped."""
+    if not isinstance(groups, list):
+        return []
+    return [h for g in groups if isinstance(g, dict) and isinstance(g.get("hooks"), list) for h in g["hooks"] if isinstance(h, dict)]
+
+
+def hook_script(cmd):
+    """The script a recorded hook command runs: sh '<script>' <argument> -> <script>."""
+    try:
+        parts = shlex.split(cmd)
+    except ValueError:
+        return cmd
+    return parts[1] if len(parts) > 1 and parts[0] == "sh" else cmd
+
+
 def add_hooks(r, rec):
     app = r.p(APP)
     done = []
@@ -1008,14 +1178,18 @@ def add_hooks(r, rec):
         for event, entry in entries:
             entry = json.loads(json.dumps(entry).replace("{app}", app))
             cmd = entry["hooks"][0]["command"]
-            script = cmd.split("/mods/chat/")[-1]
             lst = d.setdefault("hooks", {}).setdefault(event, [])
-            if any(script in h.get("command", "") and "/mods/chat/" in h.get("command", "") for e in lst for h in e.get("hooks", [])):
-                done.append([f, event, cmd])
-                continue
-            lst.append(entry)
+            # "already there" is the whole command (script and argument); only its timeout is ever corrected, in place (INS-36)
+            same = [h for h in hooks_in(lst) if h.get("command") == cmd]
+            if same:
+                for h in same:
+                    if h.get("timeout") != entry["hooks"][0]["timeout"]:
+                        h["timeout"] = entry["hooks"][0]["timeout"]
+                        changed = True
+            else:
+                lst.append(entry)
+                changed = True
             done.append([f, event, cmd])
-            changed = True
         if changed and not r.dry:
             if text is not None:
                 r.backup(f)
@@ -1093,6 +1267,99 @@ def codex_sandbox_state(root_is_home):
         return None
     return (f"Codex's sandbox can't start here ({broken.get('error') or 'bwrap refused'}): Codex workers and "
             "reviewers can't run commands. `herdr-task sandbox` says the fix") if broken else None
+
+
+# ---- Codex's shared background server (SF-104) -----------------------------------------------
+
+PROC = "/proc"              # Linux: a process's environment (tests point it elsewhere)
+# `codex <word> ...` that opens no chat; anything else (no word, resume, fork, a first message) does
+CODEX_OTHER = {"exec", "e", "review", "login", "logout", "mcp", "mcp-server", "plugin", "app", "app-server",
+               "remote-control", "completion", "update", "doctor", "sandbox", "debug", "apply", "a", "archive",
+               "delete", "unarchive", "cloud", "exec-server", "features", "help"}
+# Codex's flags whose next word is their value (core/agents.js CODEX_VALUE)
+CODEX_VALUE = {"-c", "--config", "-m", "--model", "-p", "--profile", "-s", "--sandbox", "-a", "--ask-for-approval",
+               "-C", "--cd", "--add-dir", "-i", "--image", "--enable", "--disable", "--local-provider", "--remote",
+               "--remote-auth-token-env"}
+
+
+def ran(argv, timeout=10):
+    """A read-only command's output, or "" when it can't run."""
+    try:
+        return subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace",
+                              timeout=timeout).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def hc_identity(pid):
+    """The HC_* names a running process of this user carries: /proc on Linux, ps -E on macOS (core/chat-log.js reads
+    CLAUDE_CONFIG_DIR the same way). Only these are read out: the rest of an environment holds secrets."""
+    if os.path.isdir(os.path.join(PROC, "self")):
+        try:
+            with open(os.path.join(PROC, str(pid), "environ"), "rb") as f:
+                words = f.read().decode(errors="replace").split("\0")
+        except OSError:
+            return {}
+    else:
+        words = ran(["ps", "-wwE", "-o", "command=", "-p", str(pid)]).split()
+    pairs = (w.partition("=") for w in words)
+    return {k: v for k, eq, v in pairs if eq and k in ("HC_TERMINAL_ID", "HC_SCOPE")}
+
+
+def codex_chat(args):
+    """Whether `codex <args>` is a chat of its own (not exec, login, the server...)."""
+    skip = False
+    for a in args:
+        if skip:
+            skip = False
+        elif a.startswith("-"):
+            skip = a in CODEX_VALUE
+        else:
+            return a not in CODEX_OTHER
+    return True
+
+
+def terminal_words(tid):
+    """"t37w (space / tab)": the terminal's place when hc knows it."""
+    try:
+        where = json.loads(ran(["hc", "get", tid, "--json"]))["labels"]["where"]
+    except (ValueError, KeyError, TypeError):
+        return tid
+    return f"{tid} ({where})"
+
+
+def codex_daemon_notes(root_is_home):
+    """doctor's lines on Codex's shared background server: each live Codex chat in a Herdr terminal that runs without
+    --no-daemon, and a running server that carries a terminal's identity. Reads ps and environments; never signals."""
+    if not root_is_home:
+        return []
+    chats, servers = {}, []
+    for line in ran(["ps", "-axww", "-o", "pid=,ppid=,tty=,command="]).splitlines():
+        parts = line.split(None, 3)
+        if len(parts) < 4 or not parts[0].isdigit():
+            continue
+        pid, _, tty, command = parts
+        words = command.split()
+        if os.path.basename(words[0]) != "codex":
+            continue          # (the npm launcher is node: its native binary below it is "codex")
+        args = words[1:]
+        if "app-server" in args and "--managed-daemon" in args:
+            servers.append(pid)
+        elif tty not in ("?", "??") and "--no-daemon" not in args and codex_chat(args):
+            tid = hc_identity(pid).get("HC_TERMINAL_ID")
+            if tid:
+                chats[tid] = next((a for a in args if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", a)), "<id>")
+    notes = [f"Codex in {terminal_words(tid)} runs without --no-daemon, through Codex's shared background server: its "
+             f"chat can't find the conversation, and other Codex hooks may act as this terminal. Quit it there, then: "
+             f"codex --no-daemon resume {sid}" for tid, sid in chats.items()]
+    for pid in servers:
+        env = hc_identity(pid)
+        if env:
+            whose = f" (terminal {env['HC_TERMINAL_ID']})" if env.get("HC_TERMINAL_ID") else ""
+            names = ", ".join(k for k in ("HC_TERMINAL_ID", "HC_SCOPE") if k in env)
+            notes.append(f"Codex's background server (pid {pid}) carries {names}{whose}: hooks and commands of any "
+                         f"Codex that uses it may act as that terminal. Once no Codex needs it: codex app-server daemon stop")
+    return notes
 
 
 def agent_browser_state(root):
@@ -1236,7 +1503,7 @@ def cmd_install(a, update=False):
                 moved, said = move_layout_blocks(read(r.p(rel)), os.path.basename(rel)[:-len(".json")])
                 if moved is not None:
                     atomic_write(r.p(rel), moved.encode(), mode)
-                    r.notes.append(f"  in your {rel}: {', '.join(said)} (only that block changed)")
+                    r.notes.append(f"  in your {rel}: {', '.join(said)} (only those parts changed)")
         elif how == "old":
             dest_b = r.backup(rel)
             atomic_write(r.p(rel), data, mode)
@@ -1362,6 +1629,8 @@ def cmd_install_web(a, update=False):
             files.pop(rel)
     links = {}
     for name, target in LINKS.items():
+        if name in WEB_SKIP_LINKS:
+            continue
         rel, dest = f"{BIN}/{name}", r.p(f"{SHARE}/{target}")
         links[name] = dest
         if os.path.islink(r.p(rel)) and os.path.realpath(r.p(rel)) == os.path.realpath(dest):
@@ -1454,6 +1723,61 @@ def addons_off_notes(root):
         return []
     return [f"add-on {ADDON_OFF_WORDS[x]} (turn it on in Settings › Window › Add-ons, or `herdr-task addons on {x}`)"
             for x in ADDON_OFF_WORDS if isinstance(off, list) and x in off]
+
+
+# M3.5: doctor asks the Projects add-on's own `hp doctor --json` and says ONE note about it.
+# hp's rows never become a ✗ and never decide "whole": a broken projects.json is the person's data and must not hold the sync to
+# other machines. Install integrity (files, links, hooks) is this doctor's own (install_checks). `hp doctor` stays the detailed command.
+HP_DOCTOR_LIMIT_S = 60       # hp doctor asks hc (5 s) and herdr-task (15 s) itself, more than once: longer than this file's 20-30 s calls
+
+
+def projects_off(root):
+    try:
+        off = (json.load(open(where_for(root).path("settings"))).get("everywhere") or {}).get("off")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(off, list) and "projects" in off
+
+
+def hp_env(root):
+    """hp reads the real configs, so it gets the root's home as the other tools do (browser_env), and a scratch root's own app
+    folder and HP_HOME: never the real ones."""
+    env = browser_env(root)
+    if os.path.realpath(root) != os.path.realpath(real_home()):
+        env.pop("HERDR_APP_HOME", None)
+        env["HP_HOME"] = root
+    return env
+
+
+def projects_note(root, rec):
+    """The one note on hp doctor, or None (the add-on isn't installed here, or is off: nothing runs). Never raises, never a ✗."""
+    hp = os.path.join(root, APP, "mods", "projects-sidebar", "bin", "hp")
+    if "projects-sidebar" not in (rec.get("mods") or {}) or projects_off(root):
+        return None
+    try:
+        limit = float(os.environ.get("SHEPHERDR_HP_DOCTOR_LIMIT") or HP_DOCTOR_LIMIT_S)
+    except ValueError:
+        limit = HP_DOCTOR_LIMIT_S
+    try:
+        p = subprocess.run([hp, "doctor", "--json"], capture_output=True, text=True, env=hp_env(root),
+                           stdin=subprocess.DEVNULL, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return f"projects: hp doctor did not run (no answer in {limit:g} s)"
+    except (OSError, subprocess.SubprocessError) as e:
+        return "projects: hp doctor did not run (%s)" % ("not executable" if isinstance(e, PermissionError) else
+                                                         "not found" if isinstance(e, FileNotFoundError) else "could not start")
+    # hp's own exit codes: 0 ok, 1 warnings, 7 a FAIL; anything else is a crash
+    if p.returncode not in (0, 1, 7):
+        return f"projects: hp doctor did not run (it exited {p.returncode})"
+    try:
+        rows = json.loads(p.stdout)
+        if not isinstance(rows, list) or not all(isinstance(x, dict) for x in rows):
+            raise ValueError("not a list of rows")
+    except ValueError:
+        return "projects: hp doctor did not run (its answer isn't JSON rows)"
+    fails = sum(1 for x in rows if x.get("level") == "FAIL")
+    warns = sum(1 for x in rows if x.get("level") == "WARN")
+    return f"projects: {fails} FAIL, {warns} WARN"
 
 
 def data_check(root):
@@ -1611,19 +1935,23 @@ def install_checks(r, rec):
         if p.returncode != 0:
             bad.append("shared lib copies differ: " + (p.stderr.strip() or p.stdout.strip()).replace("\n", "; "))
     pkg = r.p(f"{APP}/mods/tasks/bin/herdr_task")
-    for f in sorted(os.listdir(pkg)) if os.path.isdir(pkg) else []:
-        if f.endswith(".py"):
-            try:
-                compile(read(os.path.join(pkg, f)), os.path.join(pkg, f), "exec")
-            except SyntaxError as e:
-                bad.append(f"herdr-task doesn't compile: {e}")
-    for rel in ("layouts/shepherdr.json", "keys.json"):
+    for path in sorted(os.path.join(d, f) for d, _, files in os.walk(pkg) for f in files if f.endswith(".py")):
+        try:
+            compile(read(path), path, "exec")
+        except SyntaxError as e:
+            bad.append(f"herdr-task doesn't compile: {e}")
+    for rel in ("layouts/shepherdr.json", "layouts/shepherdr-projects.json", "keys.json"):
         try:
             json.load(open(r.p(f"{APP}/{rel}")))
         except (OSError, ValueError) as e:
             bad.append(f"{APP}/{rel}: {e}")
     for f, event, cmd in rec.get("hooks", []):
-        if cmd not in (read(r.p(f)) or b"").decode(errors="replace").replace("\\'", "'"):
+        try:
+            have = json.loads(read(r.p(f)) or b"{}")
+            there = any(h.get("command") == cmd for h in hooks_in((have.get("hooks") or {}).get(event)))
+        except (ValueError, AttributeError):
+            there = False
+        if not there:
             warn.append(f"hook missing in {f} ({event}): questions from that CLI won't reach the chat")
     return bad, warn
 
@@ -1640,6 +1968,9 @@ def cmd_doctor(a):
         bad += [f"link {BIN}/{n} doesn't lead to {d}" for n, d in rec.get("links", {}).items()
                 if not os.path.islink(r.p(f"{BIN}/{n}")) or os.path.realpath(r.p(f"{BIN}/{n}")) != os.path.realpath(d)]
         s_bad, s_notes = serve_check(root) if home else ([], [])
+        if home:
+            c_bad, c_notes = cloudflare_checks(root)
+            s_bad, s_notes = s_bad + c_bad, s_notes + c_notes
         d_bad, d_notes = data_check(root)
         bad += d_bad
         s_notes = d_notes + s_notes
@@ -1651,7 +1982,7 @@ def cmd_doctor(a):
             say(f"  ✗ {x}")
         ab = agent_browser_state(root)
         cs = codex_sandbox_state(home)
-        for x in s_notes + ([ab] if ab else []) + ([cs] if cs else []) + [update_hint(rec)]:
+        for x in s_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_daemon_notes(home) + [update_hint(rec)]:
             say(f"  - {x}")
         if not bad + s_bad:
             say("  ✓ whole")
@@ -1669,18 +2000,25 @@ def cmd_doctor(a):
     t_notes = d_notes + t_notes + addons_off_notes(root)
     if home:
         s_bad, s_notes = serve_check(root)
+        c_bad, c_notes = cloudflare_checks(root)
+        s_bad, s_notes = s_bad + c_bad, s_notes + c_notes
         bad += s_bad
         # installed but not answering (a busy port crash-loops it, GitHub #635): not whole
         if has_unit(root):
             up, why = service_answers(root)
             bad += [] if up else [why]
+            # a note, never "not whole": the installer's sync hold goes only for a whole install
+            tick = tick_line(root) if up else None
+            if tick and "OVERDUE" in tick:
+                warn.append(tick)
         t_notes += s_notes
     say(f"Shepherdr {rec.get('version')} under {root} (from {rec.get('source')}, {rec.get('at')})")
     for x in bad:
         say(f"  ✗ {x}")
     ab = agent_browser_state(root)
     cs = codex_sandbox_state(home)
-    for x in warn + t_notes + ([ab] if ab else []) + ([cs] if cs else []) + [update_hint(rec)]:
+    pn = projects_note(root, rec)
+    for x in warn + t_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_daemon_notes(home) + ([pn] if pn else []) + [update_hint(rec)]:
         say(f"  - {x}")
     holds = [p for p in hold_paths(root) if os.path.exists(p)]
     if bad:
@@ -1698,6 +2036,38 @@ def cmd_doctor(a):
 
 # ---- uninstall ----------------------------------------------------------------------------------
 
+LOOP_LABEL = "herdr.projects=loop"     # the news loop's terminal (lib/hp/adapter.py LOOP_LABEL); the label is global to the machine
+
+
+def stop_news_loop(root, mods):
+    """INS-16: uninstall stops the news loop, by its label, never by name. The label is global to the machine, so a
+    --root run (every installer test, a throwaway install) leaves a loop alone unless HP_HC names an hc explicitly (a fake
+    one in a test); the real home always stops it. An update never stops it: the loop starts itself again on the new code
+    (lib/hp/newsloop.py). A failure is a note, never a failed uninstall."""
+    if "projects-sidebar" not in mods:
+        return
+    hc = os.environ.get("HP_HC")
+    if not hc and root != os.path.realpath(real_home()):
+        say("  the news loop was not touched: this root is not the real home and HP_HC is not set (its label is global to the "
+            f"machine); stop a loop of this root with: hc ls --label {LOOP_LABEL}")
+        return
+    hc = hc or shutil.which("hc")
+    try:
+        if not hc:
+            raise OSError("hc is not on the PATH")
+        listed = subprocess.run([hc, "ls", "--label", LOOP_LABEL, "--json"], capture_output=True, text=True, timeout=10)
+        if listed.returncode != 0:
+            raise OSError((listed.stderr or listed.stdout).strip()[:160] or f"hc ls exited {listed.returncode}")
+        for t in json.loads(listed.stdout).get("terminals") or []:
+            if t.get("state") == "finished":
+                continue
+            subprocess.run([hc, "kill", t["address"], "--json"], capture_output=True, text=True, timeout=10, check=True)
+            say(f"  stopped the news loop {t['address']}")
+    except (OSError, ValueError, KeyError, AttributeError, subprocess.SubprocessError) as e:
+        say(f"  could not stop the news loop ({str(e).splitlines()[0][:160] if str(e) else type(e).__name__}); if one is running, "
+            f"stop it with: hc ls --label {LOOP_LABEL}")
+
+
 def cmd_uninstall(a):
     root = os.path.realpath(a.root or real_home())
     rec = load_record(root)
@@ -1714,6 +2084,8 @@ def cmd_uninstall(a):
             subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{AGENT}"], capture_output=True)
         else:
             subprocess.run(["systemctl", "--user", "disable", "--now", "shepherdr.service"], capture_output=True)
+    if not a.dry_run:
+        stop_news_loop(root, rec.get("mods", {}))
     # Mods: a folder holding only our unchanged files (and Herdr's generated ones) goes in one step.
     for m in rec.get("mods", {}):
         top = r.p(f"{APP}/mods/{m}")
@@ -1768,19 +2140,39 @@ def cmd_uninstall(a):
             os.makedirs(os.path.dirname(r.p(rel)), exist_ok=True)
             os.rename(saved, r.p(rel))
     # Hooks: our entries out.
-    for f in {h[0] for h in rec.get("hooks", [])}:
+    # an entry is ours when its command runs a script this install recorded for that file (under {app}/mods/): never another
+    # owner's, never a foreign command that merely sits in the same group
+    scripts = {}
+    for f, _event, cmd in rec.get("hooks", []):
+        s = hook_script(cmd)
+        if s.startswith(f"{r.p(APP)}/mods/"):
+            scripts.setdefault(f, set()).add(s)
+    for f, own in scripts.items():
         p = r.p(f)
         try:
             d = json.loads(read(p) or b"{}")
         except ValueError:
             continue
-        for event, lst in list(d.get("hooks", {}).items()):
-            d["hooks"][event] = [e for e in lst if not any(f"{r.p(APP)}/mods/chat/" in h.get("command", "") for h in e.get("hooks", []))]
-            if not d["hooks"][event]:
+        removed = 0
+        for event, lst in list((d.get("hooks") or {}).items()):
+            if not isinstance(lst, list):
+                continue
+            kept, here = [], 0
+            for e in lst:
+                mine = [h for h in hooks_in([e]) if any(s in str(h.get("command", "")) for s in own)]
+                if mine:
+                    e["hooks"] = [h for h in e["hooks"] if not any(h is m for m in mine)]
+                    removed += len(mine)
+                    here += len(mine)
+                    if not e["hooks"]:
+                        continue
+                kept.append(e)
+            d["hooks"][event] = kept
+            if not kept and here:
                 del d["hooks"][event]
-        if d.get("hooks") == {}:
+        if removed and d.get("hooks") == {}:
             del d["hooks"]
-        if not a.dry_run:
+        if removed and not a.dry_run:
             r.backup(f)
             if not d and f in rec.get("created", []):
                 os.remove(p)
@@ -1928,7 +2320,286 @@ def cmd_web_https_port(a):
     return 1 if out["error"] else 0
 
 
+# ---- remote access: Tailscale, Cloudflare or off (docs/web.md) ------------------------------------
+# One setting on the machine that serves the web app, the service's remote-access.json (service/access.ts reads it,
+# and acts on a change within a second). Shepherdr runs no cloudflared and holds no Cloudflare secret.
+REMOTE_FILE = "remote-access.json"
+CONFIRM = "Access protects this hostname"
+MODES = {"tailscale": "Tailscale", "cloudflare": "Cloudflare", "off": "Off"}
+
+
+def cloud_values(host, team, aud, email):
+    """The four Cloudflare values as they are kept, or Stop. Kept in step with service/access.ts cloudflareValues."""
+    def strip(v):
+        return re.sub(r"(?i)^https?://", "", str(v or "").strip()).rstrip("/")
+    host = strip(host).lower()
+    team = re.sub(r"\.cloudflareaccess\.com$", "", strip(team).lower())
+    aud, email = str(aud or "").strip().lower(), str(email or "").strip().lower()
+    if (len(host) > 253 or not re.fullmatch(r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]", host)
+            or re.search(r"(^|\.)(localhost|ts\.net|cloudflareaccess\.com)$", host)):
+        raise Stop("--host: a name on your own domain, such as shep.example.com")
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", team):
+        raise Stop("--team: the first part of <team>.cloudflareaccess.com")
+    if not re.fullmatch(r"[0-9a-f]{32,128}", aud):
+        raise Stop("--aud: the long hex AUD tag on the Access application's page")
+    if len(email) > 254 or not re.fullmatch(r'[^\s@<>",]+@[^\s@<>",]+\.[^\s@<>",]+', email):
+        raise Stop("--email: the one email address your Access policy allows")
+    return {"host": host, "team": team, "aud": aud, "email": email}
+
+
+def read_remote(root):
+    """(the setting, why it can't be used or None). No file: Tailscale. Broken or unusable: off."""
+    try:
+        with open(service_file(root, REMOTE_FILE)) as f:
+            v = json.load(f)
+    except FileNotFoundError:
+        return {"mode": "tailscale"}, None
+    except (OSError, ValueError):
+        v = None
+    if not isinstance(v, dict) or v.get("mode") not in MODES:
+        return {"mode": "off"}, "the remote access setting can't be read, so remote access is off: set it again"
+    try:
+        return dict(cloud_values(v.get("host"), v.get("team"), v.get("aud"), v.get("email")), mode=v["mode"]), None
+    except (Stop, TypeError) as e:
+        if v["mode"] == "cloudflare":
+            return {"mode": "off"}, f"Cloudflare access is off, its setting can't be used ({e})"
+        return {"mode": v["mode"]}, None
+
+
+def write_remote(root, value):
+    atomic_write(service_file(root, REMOTE_FILE), (json.dumps(value, sort_keys=True) + "\n").encode(), 0o600)
+
+
+def apply_remote(root, value):
+    """Keeps the setting and waits for the running service to act on it: what it then said (web.json), or None."""
+    since = time.time()
+    write_remote(root, value)
+    return web_outcome(root, since) if has_unit(root) else None
+
+
+def stops_words(had, to):
+    out = []
+    if had["mode"] == "tailscale" and to != "tailscale":
+        out.append("The Tailscale link stops being served: a page open on it loses the connection, and alerts turned on "
+                   "there open a dead link.")
+    if had["mode"] == "cloudflare" and to != "cloudflare":
+        out.append(f"{had['host']} stops being accepted at once. Also stop the tunnel: cloudflared service uninstall "
+                   "(or Block in the Access policy).")
+    return out
+
+
+def remote_line(root):
+    cfg, problem = read_remote(root)
+    if problem:
+        return f"Remote access: off ({problem})."
+    if cfg["mode"] == "cloudflare":
+        return (f"Remote access: Cloudflare, https://{cfg['host']}/shepherdr/ (team {cfg['team']}, {cfg['email']}). "
+                "Shepherdr can't see Access: `shepherdr web check-access` looks from outside.")
+    return f"Remote access: {MODES[cfg['mode']]}" + (" (no other device reaches the web app)." if cfg["mode"] == "off" else ".")
+
+
+def serving_elsewhere(root):
+    return (((json_file(service_file(root, "web.json")) or {}).get("serve")) or {}).get("host")
+
+
+def set_remote(a, root, value):
+    """off / tailscale / cloudflare on: says what stops being served, keeps it, says what the service did."""
+    had, _ = read_remote(root)
+    for line in stops_words(had, value["mode"]):
+        say(line)
+    w = apply_remote(root, value)
+    say(remote_line(root))
+    host = serving_elsewhere(root)
+    if host:
+        say(f"{host} serves the web app now: this setting is this machine's, used once it serves it. Set it there.")
+    elif w is None:
+        say("Shepherdr's service isn't running here: it acts on this when it starts.")
+    elif value["mode"] != "off" and (w.get("share_error") or w.get("why")):
+        say(f"Not served yet: {w.get('share_error') or w.get('why')}")
+    return 0
+
+
+def confirm_access(a):
+    given = a.confirm
+    if given is None and sys.stdin.isatty():
+        print(f'Without Cloudflare Access this hostname is open to the internet. Once Access is set up, type "{CONFIRM}": ',
+              end="", flush=True)
+        given = sys.stdin.readline()
+    if (given or "").strip() != CONFIRM:
+        raise Stop(f'nothing changed: confirm Access is on with --confirm "{CONFIRM}" (set up the Access application '
+                   "first: docs/web.md, Cloudflare)")
+
+
+def cmd_web_cloudflare(a):
+    root = real_home()
+    had, problem = read_remote(root)
+    what = a.machine or "status"
+    if what == "status":
+        if a.json:
+            print(json.dumps(dict(had, **({"problem": problem} if problem else {}))))
+        else:
+            say(remote_line(root))
+        return 0
+    if what == "off":
+        if had["mode"] != "cloudflare":
+            say(f"Cloudflare access isn't on. {remote_line(root)}")
+            return 0
+        return set_remote(a, root, dict(had, mode="off"))
+    if what != "on":
+        raise Stop("shepherdr web cloudflare on|off|status")
+    values = cloud_values(a.host or had.get("host"), a.team or had.get("team"), a.aud or had.get("aud"),
+                          a.email or had.get("email"))
+    confirm_access(a)
+    set_remote(a, root, dict(values, mode="cloudflare"))
+    say("Now check it from outside: shepherdr web check-access")
+    return 0
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def http_get(url, headers=None, timeout=10):
+    """(status, the Location header, the first words) of one GET, never following a redirect. Raises OSError when
+    nothing answers."""
+    req = urllib.request.Request(url, headers=dict({"user-agent": "shepherdr-doctor"}, **(headers or {})))
+    try:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=timeout) as r:
+            return r.status, r.headers.get("location"), r.read(200).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("location"), e.read(200).decode("utf-8", "replace")
+    except http.client.HTTPException as e:
+        raise OSError(str(e))
+
+
+def check_access(cfg, get=http_get):
+    """One GET of the person's own hostname, the one they entered and nothing else: (passed, words). Passing means only
+    that Access's login is in front; anything else is a failure."""
+    url = f"https://{cfg['host']}/shepherdr/api/health"
+    want = f"{cfg['team']}.cloudflareaccess.com"
+    try:
+        status, location, _ = get(url)
+    except OSError as e:
+        return False, f"FAIL: couldn't check {url} ({getattr(e, 'reason', e)}). Not confirmed to be behind Access."
+    went = urllib.parse.urlsplit(location or "")
+    if 300 <= status < 400 and went.scheme == "https" and went.hostname == want:
+        return True, f"{url} sends a visitor to Cloudflare Access's login ({want})."
+    if 200 <= status < 300:
+        return False, (f"FAIL: {cfg['host']} is open to the internet: {url} answered {status} with no Access login. "
+                       "Turn it off now (shepherdr web off), stop the tunnel, and fix the Access application.")
+    return False, (f"FAIL: {cfg['host']} may be open to the internet: {url} answered {status}"
+                   + (f" to {went.hostname}" if went.hostname else "")
+                   + f", not Access's login at {want}. Treat it as open until this passes.")
+
+
+def forged_jwt(cfg, alg):
+    def b64(v):
+        return base64.urlsafe_b64encode(json.dumps(v).encode()).decode().rstrip("=")
+    body = {"iss": f"https://{cfg['team']}.cloudflareaccess.com", "aud": [cfg["aud"]], "email": cfg["email"],
+            "exp": int(time.time()) + 600}
+    return f"{b64({'alg': alg, 'kid': 'shepherdr-doctor'})}.{b64(body)}.{'' if alg == 'none' else 'Zm9yZ2Vk'}"
+
+
+def self_test(root, cfg, get=http_get):
+    """A signed-by-nobody token and an unsigned one, sent to this machine's service as Cloudflare would: both must be
+    refused with 403, and for the token itself (this caller isn't cloudflared, so a bare 403 would prove nothing).
+    Returns what went wrong, or None."""
+    for alg in ("RS256", "none"):
+        try:
+            status, _, said = get(f"http://127.0.0.1:{our_port(root)}/shepherdr/api/me",
+                            {"host": cfg["host"], "cf-access-jwt-assertion": forged_jwt(cfg, alg)})
+        except OSError as e:
+            return f"couldn't ask the service on this machine to refuse a forged token ({getattr(e, 'reason', e)})"
+        if status != 403 or said not in ("unknown signing key", "bad signature", "not signed as Access signs"):
+            return (f"the service on this machine answered {status} ({said[:80]}) to a forged token, not a refusal of the "
+                    "token: turn Cloudflare off (shepherdr web off)")
+    return None
+
+
+def cloudflared_config_notes(cfg, port, paths):
+    """What this machine's cloudflared config says against the setting: (bad, notes). Read line by line, only to warn:
+    the app checks Access's token itself whatever the tunnel says."""
+    path = next((p for p in paths if os.path.isfile(p)), None)
+    if not path:
+        return [], ["cloudflared: no config.yml found here, so the tunnel's settings aren't checked (a tunnel managed in "
+                    "the dashboard, or on another machine)"]
+    try:
+        with open(path) as f:
+            lines = [x.split("#", 1)[0].rstrip() for x in f]
+    except OSError:
+        return [], [f"cloudflared: {path} can't be read, so it isn't checked"]
+    text = "\n".join(x for x in lines if x.strip())
+    bad = []
+    if cfg["host"] not in text:
+        return [], [f"cloudflared: {path} has no rule for {cfg['host']}, so its settings aren't checked"]
+    if not re.search(rf"service:\s*http://(127\.0\.0\.1|localhost):{port}\b", text):
+        bad.append(f"cloudflared: {path} doesn't point at http://127.0.0.1:{port}")
+    if "httpHostHeader" in text:
+        bad.append(f"cloudflared: {path} sets httpHostHeader: remove it (the app must see {cfg['host']}, else it refuses)")
+    if not re.search(r"required:\s*true", text) or cfg["aud"] not in text or not re.search(rf"teamName:\s*['\"]?{re.escape(cfg['team'])}\b", text):
+        bad.append(f"cloudflared: {path} doesn't have originRequest.access with required: true, this team and this AUD tag")
+    if not re.search(r"-\s*service:\s*['\"]?http_status:404", text):
+        bad.append(f"cloudflared: {path} has no catch-all `- service: http_status:404`")
+    return bad, [] if bad else [f"cloudflared: {path} points the tunnel at this service, with Access required"]
+
+
+def cloudflare_checks(root, get=http_get, paths=None):
+    """shepherdr doctor, while remote access is Cloudflare (or unreadable): (bad, notes)."""
+    cfg, problem = read_remote(root)
+    if problem:
+        return [problem], []
+    if cfg["mode"] == "off":
+        return [], ["remote access: off"]
+    if cfg["mode"] != "cloudflare":
+        return [], []
+    if serving_elsewhere(root):
+        return [], ["remote access: Cloudflare is set here, but another machine serves the web app: nothing is accepted "
+                    "for it here but a redirect"]
+    home = os.path.expanduser("~")
+    bad, notes = cloudflared_config_notes(cfg, our_port(root), paths if paths is not None else
+                                          [os.path.join(home, ".cloudflared", n) for n in ("config.yml", "config.yaml")]
+                                          + ["/etc/cloudflared/config.yml", "/usr/local/etc/cloudflared/config.yml"])
+    notes.insert(0, f"remote access: Cloudflare, https://{cfg['host']}/shepherdr/")
+    failed = self_test(root, cfg, get)
+    if failed:
+        bad.append(failed)
+    else:
+        notes.append("this machine's service refuses forged and unsigned tokens (403)")
+    passed, words = check_access(cfg, get)
+    (notes if passed else bad).append(words)
+    notes.append("doctor can't see your Access policy: it can't tell who the policy lets in (only your email, no "
+                 "\"Everyone\", no service token), the session length, or whether the tunnel stays up. The app itself "
+                 "lets in only a token Access signed for this application and your email.")
+    return bad, notes
+
+
+def cmd_web_check_access(a):
+    cfg, problem = read_remote(real_home())
+    if problem or cfg["mode"] != "cloudflare":
+        raise Stop(problem or "remote access isn't Cloudflare here: there is no hostname to check "
+                   "(shepherdr web cloudflare on)")
+    passed, words = check_access(cfg)
+    say(words)
+    if passed:
+        say("This doesn't show who the Access policy lets in: check that it is Allow, Emails = your address only.")
+    return 0 if passed else 1
+
+
 def cmd_web(a):
+    if a.action == "cloudflare":
+        return cmd_web_cloudflare(a)
+    if a.action == "check-access":
+        return cmd_web_check_access(a)
+    if a.action in ("off", "tailscale"):
+        root = real_home()
+        had, _ = read_remote(root)
+        return set_remote(a, root, dict(had, mode=a.action))
+    if a.action == "status" and not a.json:
+        say(remote_line(real_home()))
+        tick = tick_line(real_home())
+        if tick:
+            say(tick)
     if a.action == "install-on":
         return cmd_web_install_on(a)
     if a.action == "https-port":
@@ -1945,7 +2616,8 @@ def cmd_web(a):
         argv = [bun, script, a.action] + ([a.machine] if a.machine else []) + (["--take-link"] if a.take_link else []) + (["--json"] if a.json else [])
         env = {**os.environ, "SHEPHERDR_CLI": os.path.realpath(__file__)}
         return subprocess.run(argv, env=env).returncode
-    raise Stop("shepherdr web serve-from <machine|here> [--take-link] | shepherdr web status | shepherdr web https-port [N]")
+    raise Stop("shepherdr web serve-from <machine|here> [--take-link] | status | https-port [N] | tailscale | off | "
+               "cloudflare on|off|status | check-access")
 
 
 def cmd_where(a):
@@ -2085,9 +2757,13 @@ def main(argv):
             c.add_argument("--https-port", type=int, help="the tailnet HTTPS port the web app is shared on (default 443; kept "
                                                           "for updates, `shepherdr web https-port` changes it): when something else here holds 443")
             c.add_argument("--no-build", action="store_true", help="install the web app as it is in the checkout: no build, even when it's missing or old")
-    w = sub.add_parser("web", help="where the web app is served from (Serve from)")
-    w.add_argument("action", choices=["serve-from", "status", "install-on", "https-port"])
-    w.add_argument("machine", nargs="?", help="a machine linked over herdr-core (hc machine ls), or here; https-port: the port")
+    w = sub.add_parser("web", help="where the web app is served from (Serve from), and how it is reached (remote access)")
+    w.add_argument("action", choices=["serve-from", "status", "install-on", "https-port", "tailscale", "off", "cloudflare", "check-access"])
+    for flag, what in (("--host", "cloudflare on: the public hostname on your domain"), ("--team", "cloudflare on: your Zero Trust team name"),
+                       ("--aud", "cloudflare on: the Access application's AUD tag"), ("--email", "cloudflare on: the email your Access policy allows"),
+                       ("--confirm", 'cloudflare on: "Access protects this hostname"')):
+        w.add_argument(flag, help=what)
+    w.add_argument("machine", nargs="?", help="a machine linked over herdr-core (hc machine ls), or here; https-port: the port; cloudflare: on|off|status")
     w.add_argument("--take-link", action="store_true", help="that machine's /shepherdr is shared to something else: set it aside (moving away puts it back)")
     w.add_argument("--json", action="store_true")
     s = sub.add_parser("secrets", help="which machine keeps the secrets (Settings › Secrets › Kept on)")

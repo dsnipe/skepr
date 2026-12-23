@@ -30,6 +30,7 @@ import { busyAgain, onIt, readyWait } from "./core/tasks.js";
 // A space's name as the sidebar (and the web app) says it: never "~" (core/spaces.js).
 import { spaceName } from "./core/spaces.js";
 import { openViewer, showViewer, chatArea } from "./artview.js";
+import { dialogOn, openTaskDialog } from "./task-dialog.js";
 import { showInSidebar, hasSidebarView } from "./artifact-sidebar.js";
 import { TEXT, RADIUS } from "./ui.js";
 
@@ -221,6 +222,7 @@ export default class Jump extends View {
       if (q && !matches(q, ref, task.title, task.progress?.text, task.summary, task.waits, task.attention, space ? this.nameOf(space) : null, list.name, machineName(list.machine))) continue;
       const at = Math.max(0, ...[task.archived, task.done_at, task.ready_at, task.progress?.at, task.started, task.created].filter((x) => typeof x === "number"));
       out.push({ kind: "task", key: `t:${list.machine ?? ""}:${list.slug}#${task.id}`, ref, label: task.title, live, status, pct: task.progress?.done,
+        at_: { machine: list.machine ?? null, folder: list.folder, slug: list.slug, id: task.id }, last: task.agents?.[task.agents.length - 1] ?? null,
         sub: [task.archived ? "Archived" : STATUS[status], line && capital(String(line).split("\n")[0]), place].filter(Boolean).join(" · "), at });
     }
     for (const [, arts] of this.arts) for (const a of arts) {
@@ -276,9 +278,16 @@ export default class Jump extends View {
   // Its worker's chat in the Tasks panel (a worker asking first); else the Tasks list, searched
   // for it. Where the shown layout has no Tasks panel, ours that has one shows first.
   openTask(r) {
-    if (!find(layout(), "tasks-list") && layouts().includes(TASKS_LAYOUT)) run("layout.switch", { name: TASKS_LAYOUT });
     const workers = r.live.filter((a) => a.role !== "reviewer");
     const w = workers.find((a) => a.status === "blocked") ?? workers[0] ?? r.live[0];
+    if (dialogOn()) {
+      // Its own dialog (SF-78): its worker, else its last agent's conversation, else why there is none.
+      const m = r.at_.machine, a = r.last?.address;
+      const terminal = w?.address ?? (a ? (m && !String(a).includes("/") ? `${m}/${a}` : a) : null);
+      return openTaskDialog({ terminal, task: r.ref, title: r.label, key: r.at_,
+        log: !w && r.last?.log ? { path: r.last.log, kind: r.last.agent ?? null } : null, note: terminal ? null : "This task hasn't started." });
+    }
+    if (!find(layout(), "tasks-list") && layouts().includes(TASKS_LAYOUT)) run("layout.switch", { name: TASKS_LAYOUT });
     if (w) return openTaskThread(w.address, r.ref, r.label);
     showInTaskList(`${r.ref} ${r.label}`);
   }

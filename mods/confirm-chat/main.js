@@ -1,3 +1,4 @@
+// Changed from the Herdr app's confirm mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // Asks before something destructive, e.g. "Close space?" (Herdr's confirm, ours: the app's one
 // dialog footer). Opened as a dialog with props { title, detail, verb (the button, e.g. "Close
 // space"), cancel (its other button, default "Cancel"), danger (default true), command: { name, args } }. The button says what it does, never

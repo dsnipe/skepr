@@ -30,8 +30,10 @@ def is_helper(k, mine=()):
 
 
 def _live(key):
+    from .clis import overlay
     d = hc_json("ls", "--label", f"herdr.task={key}") or {}
-    live = [dict(k, labels=dict(k.get("labels") or {}, **{"herdr.task": key}))
+    # pi and opencode report no status to hc: their screen does (clis.overlay)
+    live = [overlay(dict(k, labels=dict(k.get("labels") or {}, **{"herdr.task": key})))
             for k in d.get("terminals", []) if k.get("state") == "live"]
     mine = {k.get("address") for k in live}
     return [(k, is_helper(k, mine)) for k in live]
@@ -121,14 +123,23 @@ STATUSES = {"todo": "To do", "scheduled": "Scheduled", "queued": "Queued", "work
             "ready": "Ready", "merging": "Merging", "done": "Done"}
 
 
-def task_status(task, live):
-    """(status, needs, why): a STATUSES key; for Needs you what kind ("attention", "asks",
+def task_status(task, live, hide=True):
+    """hide: a question its agent works on past reads Working (hidden_ask); news and automations pass False.
+    (status, needs, why): a STATUSES key; for Needs you what kind ("attention", "asks",
     "reply", "stopped") and a one-line reason. live = its running agents (hc records)."""
     st = task["state"]
     if st == "scheduled":
         from .when import starts_words
         return "scheduled", None, starts_words(task.get("scheduled_for") or now(), now())
+    # What the planner board asks (planner/board.py): the person's yes or no. A live task's own question comes first.
+    asked = (task.get("planner") or {}).get("ask")
+    asked = asked if asked and not asked.get("answer") else None
     if st not in ("running", "ready"):
+        if asked:
+            return "needs", "board", asked["text"]
+        # the issue of a task not started was moved by hand, or could not be made: the person's to see
+        if task.get("plan_note") and st in ("todo", "queued"):
+            return "needs", "planner", task["plan_note"]["text"]
         return (st if st in STATUSES else "todo"), None, None
     # #995: a question or permission waiting on the chat's card counts as asking, whatever the
     # agent's own status says (Codex reads working until its hook returns; Claude Code may too).
@@ -136,7 +147,7 @@ def task_status(task, live):
     # A problem Herdr just found (SHEP-133): not Needs you before GRACE_MS have passed, while its
     # agent is told and takes it up; until then the task reads as it would without it.
     if task.get("attention") and now() - (task.get("attention_at") or 0) < GRACE_MS:
-        return task_status({**task, "attention": None}, live)
+        return task_status({**task, "attention": None}, live, hide)
     # What Herdr found that stops it (failing checks, a conflict): Needs you, unless its agent is
     # already on it (on_it()); then it is Working, with its agent's own status line.
     if task.get("attention") and not on_it(task, live):
@@ -150,18 +161,36 @@ def task_status(task, live):
         return "needs", "asks", REASONS["question"]
     if trust_asked(live):
         return "needs", "asks", REASONS["trust"]
+    if asked:
+        return "needs", "board", asked["text"]
+    # The planner link's note: the issue moved by hand, or its words changed after the start. Ready wins over it.
+    if task.get("plan_note") and st == "running":
+        return "needs", "planner", task["plan_note"]["text"]
+    # Its question (herdr-task ask, SF-61): the person's at once; the Assistant's for ASK_WAIT_MS first. Not while its
+    # agent is at work on a turn begun since (SF-80); the question is kept, and theirs again if that turn answered nothing.
+    a = task.get("ask")
+    if a and live:
+        from .ask import need_of, young
+        if young(task):
+            return "working", None, ASKED
+        if not (hide and hidden_ask(task, live)):
+            return "needs", need_of(task), fit(a.get("text"))
     # Out of review rounds (ready refused, review_out): its agent was told to end its turn and wait for its
     # Assistant's review-more, so once it's quiet that is the Assistant's at once (#784). #1040: a problem it had
     # been on (a conflict it fixed by merging the base) kept it Working while its status line was fresh, and only
     # the 20-minute stall woke the Assistant. As core/tasks.js place().
     if st == "running" and task.get("review_out") and live and not any(
             status_word(k) == "working" and (k.get("labels") or {}).get("herdr.role") != "reviewer" for k in live):
-        return "needs", "reply", OUT_OF_ROUNDS
+        return "needs", "review", OUT_OF_ROUNDS
     if busy_again(task, live):
         return "working", None, WORKING_AGAIN
     if task.get("attention"):
         return "working", None, WORKING_AGAIN if st == "ready" else None
     if st == "ready":
+        # Its worker merging it asked something no one answered (SF-90): the person's, never "Merging".
+        q = merge_question(task, live)
+        if q:
+            return "needs", "reply", q
         # Nothing for the person yet (SHEP-175): its merge under way (asked, in GitHub's merge queue, or
         # by itself), or its pull request's checks still running. Working, with what it waits for.
         wait = ready_wait(task, live)
@@ -170,7 +199,7 @@ def task_status(task, live):
         # Said ready but not at rest yet (SHEP-148): Working until it is, and only then Ready.
         if live and not_at_rest(task, live):
             return "working", None, None
-        return "ready", None, None
+        return "ready", None, (task.get("plan_note") or {}).get("text")
     # An agent that hasn't reported yet is starting: working.
     if any(x not in ("idle", "done", "blocked") for x in states):
         return "working", None, None
@@ -183,6 +212,11 @@ def task_status(task, live):
     # status line shown, unless its last message asks the person something.
     if live and own_work(task, live):
         return "working", None, None
+    # Asked to stop for the usage limit (SF-54): quiet until the window resets is not a reply owed.
+    from .pause import paused_line
+    paused = paused_line(task) if live else None
+    if paused:
+        return "working", None, paused
     # Just gone quiet (SHEP-133): still Working for GRACE_MS, as its agent often ends a turn a
     # moment before it says ready or takes up the next thing on its own.
     if live and settling(live):
@@ -194,8 +228,25 @@ def task_status(task, live):
     return "needs", "stopped", STOPPED
 
 
+def back_at_work(at, live):
+    """One of its agents (no reviewer) is working, and began to after `at` (ms; hc's status_ms: when its status last
+    changed). As core/tasks.js backAtWork()."""
+    return bool(at) and any(status_word(k) == "working" and (k.get("labels") or {}).get("herdr.role") != "reviewer"
+                            and isinstance(k.get("status_ms"), (int, float)) and k["status_ms"] > at for k in live)
+
+
+def hidden_ask(task, live):
+    """Its question waits on nobody for now: its agent is at work on a turn begun since it asked (SF-80). Never a
+    request for one more review round: that stays the person's card, and only the card takes their yes (SF-75)."""
+    a = task.get("ask") or {}
+    if task["state"] != "running":  # said ready with a question open: never an Accept over it
+        return False
+    return a.get("want") != "review-more" and not task.get("review_out") and back_at_work(a.get("at"), live)
+
+
 STOPPED = "Agent stopped"
 OUT_OF_ROUNDS = "Out of review rounds"
+ASKED = "Asked the Assistant"  # a question to it, under ask.ASK_WAIT_MS old: Working, never in Waits on you (not a review-more ask: the person's at once)
 
 
 # ---- Ready only when the person must act (SHEP-175) ----------------------------------------------
@@ -283,11 +334,10 @@ def prompted(task, k):
     """Someone wrote to this agent since its task said ready (its session log): the person, its Assistant,
     news, a fix. True when its log can't be read (as before #1082)."""
     log = agent_log(task, k.get("address"))
-    rows = log_tail(log, 131072) if log else None
-    if not rows:
+    if not log_tail(log, 131072):
         return True
     since = task.get("ready_at") or 0
-    for d in reversed(rows):
+    for d in log_back(log, since):
         when = _ms(d.get("timestamp")) if d.get("timestamp") else None
         if when is not None and when < since:
             return False
@@ -425,6 +475,51 @@ def log_tail(log, size=262144):
     return out
 
 
+LOG_BACK_MAX = 64 * 1024 * 1024
+LOG_SLACK_MS = 60_000  # a session log's lines are nearly, not strictly, in time order
+
+
+def log_back(log, since):
+    """An agent's session log, parsed, newest line first, back to the lines written before `since` (ms). For
+    "did anyone write to it since": a working agent writes log_tail()'s whole 256 KB in seconds (SF-80)."""
+    try:
+        f = open(log, "rb")
+    except (OSError, TypeError):
+        return
+    with f:
+        f.seek(0, 2)
+        at = end = f.tell()
+        parts = []  # the line cut by the blocks read so far, its last part first
+        while at > 0 and end - at < LOG_BACK_MAX:
+            size = min(262144, at)
+            at -= size
+            f.seek(at)
+            block = f.read(size).split(b"\n")
+            if len(block) == 1:  # still inside one long line
+                parts.append(block[0])
+                continue
+            done = block[1:-1] + [block[-1] + b"".join(reversed(parts))]
+            parts = [block[0]]
+            for raw in reversed(done):
+                try:
+                    d = json.loads(raw.decode("utf-8", "replace"))
+                except ValueError:
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                when = _ms(d.get("timestamp")) if d.get("timestamp") else None
+                if when is not None and when < since - LOG_SLACK_MS:
+                    return
+                yield d
+        if at == 0 and parts:  # the file's first line
+            try:
+                d = json.loads(b"".join(reversed(parts)).decode("utf-8", "replace"))
+            except ValueError:
+                return
+            if isinstance(d, dict):
+                yield d
+
+
 def agent_log(task, address=None):
     a = [x for x in task.get("agents") or [] if x.get("log") and (address is None or x.get("address") == address)]
     return a[-1]["log"] if a else None
@@ -457,7 +552,7 @@ def from_person(d):
 SHORT_ASK = 25
 # Herdr's chat tags in an agent's words (mods/chat/log.js): reactions and <hc no-reply/>, a message
 # from another terminal, task and GitHub news, <no-reply>. None of it is the agent speaking.
-CHAT_TAGS = re.compile(r"<(hc|herdr-news|herdr-github)\b[^>]*>[\s\S]*?</\1\s*>|<hc\b[^>]*/>|</?no-reply\b[^>]*>|<hc\b[^\n]*")
+CHAT_TAGS = re.compile(r"<(hc|herdr-news|herdr-github|herdr-ask)\b[^>]*>[\s\S]*?</\1\s*>|<hc\b[^>]*/>|</?no-reply\b[^>]*>|<hc\b[^\n]*")
 
 
 def spoken(text):
@@ -500,6 +595,83 @@ def last_question(task, address=None):
         q = asking_sentence(text)
         return fit(q) if q else REASONS["reply"]
     return None
+
+
+# Who a session log's "user" line is from, when not the person: another session's message (hc send's tag, another
+# machine's Assistant), against Herdr's own unwrapped words, which ask.wrote() doesn't already know.
+ANOTHER_SESSION = re.compile(r"\s*<(hc from=(?![\"'](person|artifact)[\"'])|herdr-assistant\b)")
+HERDR_SAYS = ("Shepherdr: ", "Shepherdr restarted")  # pause.py's notes (the usage limit), a switch's nudge
+STATUS_ONLY = 400  # a tool call this short that says how it's going is no work
+
+
+def herdr_says(words):
+    """Whether these words (ask.wrote()'s) are one of Herdr's own unwrapped notes to an agent (HERDR_SAYS)."""
+    from .ask import NOISE
+    return NOISE.sub("", words).lstrip().startswith(HERDR_SAYS)
+
+
+def another_session(words, relayed):
+    """Whether these words (ask.wrote()'s) are another session's message and carry no answer relayed by the Assistant."""
+    from .ask import NOISE
+    return not any(f'id="{i}"' in words for i in relayed) and bool(ANOTHER_SESSION.match(NOISE.sub("", words)))
+
+
+def open_question(task, since):
+    """What its worker asked after `since` (ms) and nothing has settled: not the person's words (typed, or relayed by
+    the Assistant with an id kept on the task), nor work of its own after it (a tool call; a question tool's card closed
+    without an answer is the question). A turn another session's message started settles nothing, whatever it looked at
+    before turning it down. None when there is none."""
+    from .answers import DISMISSED, TALK
+    from .ask import wrote
+    relayed, closed = [x["id"] for x in task.get("relayed") or [] if x["at"] >= since], set()  # an older one is a replay
+    later = turn = False  # work after the question: in turns that stand, and in the one being read (newest first)
+    for d in log_back(agent_log(task), since):
+        when = _ms(d.get("timestamp")) if d.get("timestamp") else None
+        # Only the conversation's own lines: Claude Code also logs copies of its requests, their tool calls again.
+        if d.get("type") not in ("user", "assistant", "response_item", "event_msg") or d.get("isSidechain") \
+                or (when is not None and when < since):
+            continue
+        content = (d.get("message") or {}).get("content")
+        blocks = [x for x in content if isinstance(x, dict)] if isinstance(content, list) else []
+        # Calls with an answer: a question tool's card with no result, or an error that isn't a dismissal, is still open.
+        closed |= {x.get("tool_use_id") for x in blocks if x.get("type") == "tool_result" and (not x.get("is_error")
+                   or any(w in str(x.get("content")) for w in (DISMISSED, TALK)))}
+        if from_person(d) is not None:
+            if d.get("isMeta") or d.get("isCompactSummary"):
+                continue  # the CLI's own, inside whoever's turn this is
+            words = wrote(d)
+            if words is None or herdr_says(words):
+                later, turn = later or turn, False  # Herdr's own: the turn it started is its worker's work
+                continue
+            if not another_session(words, relayed):
+                return None
+            turn = False  # what it did in that turn was looking the message over
+            continue
+        text = spoken(said(d))
+        if text and re.search(r"\?(?=[\s*_`\"')\]]|$)", text):
+            return None if later or turn else fit(asking_sentence(text) or REASONS["reply"])
+        p = d.get("payload") or {}
+        calls = [x for x in blocks if x.get("type") == "tool_use"]
+        if d.get("type") == "response_item" and p.get("type") in ("function_call", "custom_tool_call"):
+            calls = [p]
+        for c in calls:
+            if c.get("name") == "AskUserQuestion" and c.get("id") not in closed and not (later or turn):
+                asked = (c.get("input") or {}).get("questions") or [{}]
+                return fit(asked[0].get("question") or REASONS["question"])
+            given = json.dumps(c.get("input") or c.get("arguments") or "")
+            if c.get("name") != "Poll" and not ("herdr-task status" in given and len(given) < STATUS_ONLY):
+                turn = True
+    return None
+
+
+def merge_question(task, live):
+    """The question a merging task's worker waits on (SF-90): asked since its merge was, with its agents at rest and
+    nothing of its own running. Else None."""
+    since = task.get("merge_requested")
+    if not (since and live) or any(status_word(k) == "working" for k in live) or settling(live) \
+            or own_work(task, live, ready=True):
+        return None
+    return open_question(task, since)
 
 
 def turn_began(task, address=None):
@@ -550,6 +722,17 @@ def last_words(task, address=None):
                 return fit(parts[-1])
         break
     return REASONS["reply"]
+
+
+def last_message(task, address=None):
+    """What its agent last said (the whole message, at most 4000 characters), '' when nothing since the person last wrote."""
+    for d in reversed(log_tail(agent_log(task, address), 65536)):
+        if from_person(d) is not None:
+            break
+        text = spoken(said(d))
+        if text:
+            return text.strip()[-4000:]
+    return ""
 
 
 def permission_words(tool, value, cwd=None):
@@ -626,9 +809,9 @@ def ask_reason(task, address, req=None, kind=None, msg=None):
     return last_question(task, address) or REASONS["question"]
 
 
-# ask-hook.sh holds an ask at most 30 minutes (its loop, the hooks' timeout): a request file older
-# than that was left by a hook that was killed, and holds nothing.
-HELD_MAX_MS = 31 * 60_000
+# ask-hook.sh holds an ask at most 8 hours (HERDR_ASK_WAIT; the hooks' timeout is a little longer): a request file
+# older than that was left by a hook that was killed, and holds nothing.
+HELD_MAX_MS = 8 * 3600_000 + 60_000
 
 
 HELD_SETTLE_MS = 3000  # the agent's log written this long after the ask: it went on without an answer
@@ -690,12 +873,31 @@ def moved_on(req, at):
 def held_ask(address):
     """The ask Herdr's chat hook holds for this terminal (mods/chat/ask-hook.sh), or None: none once its
     hook is gone or its agent went on without an answer (a cancelled call: #1077 #1097 #1139 #1140 #1144)."""
-    d = os.path.join(HOME, ".config", "herdr-app", "data", "chat-asks", "req")
+    e = held_ask_entry(address)
+    return e[1] if e else None
+
+
+def asks_dir():
+    """Where the chat hook's asks are (mods/chat/ask-hook.sh reads the same)."""
+    return os.path.join(os.environ.get("HERDR_APP_HOME") or os.path.join(HOME, ".config", "herdr-app"), "data", "chat-asks")
+
+
+def held_ask_entry(address):
+    """held_ask() with its id and since when: (id, request, ms) or None, the newest. The id is the request file's name
+    (<terminal>.<seconds>.<hook pid>), the one the chat's card has; ms its seconds."""
+    entries = held_ask_entries(address)
+    return entries[-1] if entries else None
+
+
+def held_ask_entries(address):
+    """Every ask held for this terminal, oldest first: [(id, request, ms)] (parallel tool calls each leave one)."""
+    d = os.path.join(asks_dir(), "req")
     try:
         names = sorted(n for n in os.listdir(d) if n.startswith(address + ".") and n.endswith(".json"))
     except OSError:
-        return None
-    for n in reversed(names):
+        return []
+    out = []
+    for n in names:
         try:
             p = os.path.join(d, n)
             at = os.path.getmtime(p) * 1000
@@ -706,8 +908,12 @@ def held_ask(address):
         except (OSError, ValueError):
             continue
         if not moved_on(req, at):
-            return req
-    return None
+            try:
+                at = int(n[:-5].split(".")[-2]) * 1000
+            except (ValueError, IndexError):
+                pass
+            out.append((n[:-5], req, at))
+    return sorted(out, key=lambda x: x[2])
 
 
 def asking(k):

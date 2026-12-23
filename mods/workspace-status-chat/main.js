@@ -1,3 +1,4 @@
+// Changed from the Herdr app's workspace-status mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // The status bar: the shown space's machine (as the sidebar names it) and branch, the red Needs-you
 // badge (the Tasks panel's count, inbox.js) when something needs the person, and the palette key.
 // No agent count: the Tasks panel shows the work.

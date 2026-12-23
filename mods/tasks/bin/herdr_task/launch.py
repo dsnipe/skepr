@@ -4,6 +4,7 @@ The launch allow-list ("an agent's own herdr-task commands never ask": OWN, own_
 cmd_allow) is the one place an agent's launch is given commands it may run without asking; allow
 another command (herdr-secret's, say) there."""
 
+import copy
 import hashlib
 import json
 import os
@@ -13,14 +14,20 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+from contextlib import contextmanager
 
-from .base import ASK_HOME, ENTRY, Fail, git, hc_json, now, run, WORKTREES
+from .base import ASK_HOME, ENTRY, Fail, git, hc_json, keep, now, run, stop_note, WORKTREES, title_line, TimedOut, MaybeStarted, NotAsked
+from .statusline import settings_statusline
 from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, trust_roots, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for
 from .templates import instructions
 from .agents import detail, LINE_MAX, live_agents, SUMMARY_MAX
 from .github import finish, remote_of
+from .guard import codex_no_login, guard_argv
+from . import clis
 from .browsers import browser_line, browser_path
+from .ask import exclude
 
 
 # ---- an agent's own herdr-task commands never ask -------------------------------------------
@@ -30,12 +37,14 @@ from .browsers import browser_line, browser_path
 # anything else to the chat's card: ask_card).
 
 # How long Codex waits on the permission hook: as the chat's card waits (ask-hook.sh).
-ASK_TIMEOUT = 1800
-OWN = ["ready", "reviewed", "status", "alert", "feedback", "show", "list", "where", "tell-assistant"]
-# herdr-secret's agent commands (~/.config/herdr-app/bin/herdr-secret): asking for a secret and
-# using one by name never ask either, as Shepherdr's secret commands. Written by its full path or
+ASK_TIMEOUT = 30000  # seconds: ask-hook.sh waits up to 8 hours (HERDR_ASK_WAIT) and ends itself first (SF-36)
+OWN = ["ready", "reviewed", "status", "ask", "alert", "feedback", "show", "list", "where", "tell-assistant"]
+# herdr-secret's agent commands (~/.config/herdr-app/bin/herdr-secret), written by its full path or
 # its bare name. Reviewers get none (launch() skips own_argv for them; herdr-secret refuses them).
+# A Claude worker's `run` (any command, outside the sandbox: SF-63) and `env` (a secret into a file)
+# ask the person each time; a Codex worker's run without asking, as before.
 SECRET = ["ask", "run", "env", "list"]
+SECRET_ASKS = ["run", "env"]
 # herdr-artifact's verbs a worker uses for its proof (#866): Codex's sandbox can't write its store,
 # so they run escalated and never ask either. Never --custom (a panel installs code in the window).
 ARTIFACT = ["guide", "new", "publish", "update", "show", "list", "link", "preview", "where"]
@@ -43,6 +52,13 @@ ARTIFACT = ["guide", "new", "publish", "update", "show", "list", "link", "previe
 # (the main checkout's .git) too, so a Codex worker's `git add`/`git commit` run escalated. Only
 # these, as one plain command with no git options before the verb (-c, -C, --git-dir...).
 GIT = ["add", "commit"]
+# A Claude worker's own commands run outside Claude Code's sandbox (SF-63): the sandbox can't write Shepherdr's stores
+# nor reach Herdr. excludedCommands only matches a command made of these alone, each written by the bare name or the
+# unquoted full path, with no redirect to a file, `&`, $(…) or backticks (even inside single quotes), no VAR=x or env
+# in front (real Claude Code 2.1.346): closing_line tells the worker so.
+EXCLUDED = ["herdr-task", "herdr-artifact", "herdr-browser", "herdr-secret", "hc"]
+# A path written as it is into a Claude rule or pattern: no spaces, quotes or globs.
+LITERAL = re.compile(r"[\w@%+=:,./-]+")
 
 
 def secret_path():
@@ -59,17 +75,30 @@ def own_path():
 
 def own_rules(path):
     """Claude's allow rules for this exact path; a path a rule can't state literally gets none."""
-    if not re.fullmatch(r"[\w@%+=:,./-]+", path):
+    if not LITERAL.fullmatch(path):
         return []
     rules = [f"Bash({path} {verb}:*)" for verb in OWN]
-    sp = secret_path()
-    for p in [sp, "herdr-secret"] if sp and re.fullmatch(r"[\w@%+=:,./-]+", sp) else []:
-        rules += [f"Bash({p} {verb}:*)" for verb in SECRET]
+    rules += secret_rules([v for v in SECRET if v not in SECRET_ASKS])
     # The task's browser (HERD-57): every herdr-browser command, as the brief writes it.
     bp = browser_path()
-    for p in [bp, "herdr-browser"] if bp and re.fullmatch(r"[\w@%+=:,./-]+", bp) else []:
+    for p in [bp, "herdr-browser"] if bp and LITERAL.fullmatch(bp) else []:
         rules += [f"Bash({p}:*)"]
     return rules
+
+
+def secret_rules(verbs, unseen=False):
+    """Claude's rules for these herdr-secret verbs, by its full path and its bare name; none without it on PATH,
+    except by the bare name with `unseen` (ask rules: `herdr-secret *` leaves the sandbox whatever PATH says)."""
+    sp = secret_path()
+    found = [sp, "herdr-secret"] if sp and LITERAL.fullmatch(sp) else ["herdr-secret"] if unseen else []
+    return [f"Bash({p} {v}:*)" for p in found for v in verbs]
+
+
+def excluded_commands(path):
+    """Claude's sandbox.excludedCommands for a worker: EXCLUDED by their bare names, and by their full paths where
+    they're found (`path` is this herdr-task's). The launch never depends on the person's own settings."""
+    found = [path, artifact_path(), browser_path(), secret_path(), shutil.which("hc")]
+    return [f"{c} *" for c in dict.fromkeys(EXCLUDED + [p for p in found if p and LITERAL.fullmatch(p)])]
 
 
 def ask_command(path, sandboxed=False):
@@ -77,6 +106,21 @@ def ask_command(path, sandboxed=False):
     commands allowed, anything else (a permission, its question tool, a plan) on the chat's card.
     sandboxed (Codex's): its proof and commits also run escalated, so they're its own too (#866)."""
     return f"{shlex.quote(sys.executable)} {shlex.quote(ENTRY)} _allow --command {shlex.quote(path)}" + (" --sandboxed" if sandboxed else "")
+
+
+def own_statusline(cur, folder=None):
+    """The statusLine a Claude worker starts with: the one it would have had (its --settings, the folder's settings,
+    then the person's, as settings_mode ranks them) behind `herdr-task _statusline`. None: left as it is."""
+    found = cur.get("statusLine")
+    if found is None:
+        found = settings_statusline(folder)
+    mine = f"{shlex.quote(sys.executable)} {shlex.quote(ENTRY)} _statusline"
+    if found is None:
+        return {"type": "command", "command": mine}
+    if not isinstance(found, dict) or found.get("type") != "command" or not isinstance(found.get("command"), str) \
+            or " _statusline" in found["command"]:
+        return None
+    return {**found, "command": f"{mine} --then {shlex.quote(found['command'])}"}
 
 
 def artifact_path():
@@ -111,10 +155,12 @@ def own_argv(argv, folder=None):
                 # a settings file it can't read: left as it is, and these go in a --settings of their own
                 cur, i = {}, None
         merged = dict(cur)
-        if rules:
-            perms = dict(cur.get("permissions") or {})
-            perms["allow"] = list(perms.get("allow") or []) + [r for r in rules if r not in (perms.get("allow") or [])]
-            merged["permissions"] = perms
+        # An ask rule, not only no allow rule: in auto mode Claude Code would otherwise decide by itself.
+        for kind, add in (("allow", rules), ("ask", secret_rules(SECRET_ASKS, unseen=True))):
+            if add:
+                perms = dict(merged.get("permissions") or {})
+                perms[kind] = list(perms.get(kind) or []) + [r for r in add if r not in (perms.get(kind) or [])]
+                merged["permissions"] = perms
         hooks = dict(cur.get("hooks") or {}) if isinstance(cur.get("hooks"), dict) else {}
         asks = list(hooks.get("PermissionRequest") or [])
         if not any(" _allow --command " in str(h.get("command", "")) for e in asks if isinstance(e, dict)
@@ -125,6 +171,13 @@ def own_argv(argv, folder=None):
         # #1021: a Ready worker rests for hours; Claude Code's idle compaction would start a turn
         # nobody asked for about hourly, and each one flips the task back to Working.
         merged.setdefault("idleCompaction", False)
+        line = own_statusline(cur, folder)
+        if line:
+            merged["statusLine"] = line
+        sandbox = dict(cur["sandbox"]) if isinstance(cur.get("sandbox"), dict) else {}
+        had = list(sandbox.get("excludedCommands") or [])
+        sandbox["excludedCommands"] = had + [c for c in excluded_commands(path) if c not in had]
+        merged["sandbox"] = sandbox
         if i is not None:
             out[i + 1] = json.dumps(merged)
             return out
@@ -238,7 +291,8 @@ def own_command(path, text, sandboxed=False):
         return True
     if sandboxed and words and words[0] == "@hc" and helper_hc(words):
         return True
-    return bool(secret_path()) and len(words) >= 2 and words[0] == "@herdr-secret" and words[1] in SECRET
+    return (bool(secret_path()) and len(words) >= 2 and words[0] == "@herdr-secret" and words[1] in SECRET
+            and (sandboxed or words[1] not in SECRET_ASKS))
 
 
 def tool_name(word, path):
@@ -266,7 +320,10 @@ REVIEWERS = {"codex": (["codex", "--no-daemon", "--sandbox", "read-only", "--ask
                        {"--disable": re.compile(r"hooks"), "-m": re.compile(r"[\w.:-]+"),
                         "-c": re.compile(r'projects=\{.*\}|model_reasoning_effort="?\w+"?', re.S)}),
              "claude": (["claude", "--permission-mode", "dontAsk", "--tools=" + REVIEW_TOOLS],
-                        {"--model": re.compile(r"[\w.:\[\]-]+"), "--effort": re.compile(r"\w+")})}
+                        {"--model": re.compile(r"[\w.:\[\]-]+"), "--effort": re.compile(r"\w+")}),
+             # SF-125: pi limited to its reading tools (opencode has no such limit and never reviews)
+             "pi": (["pi", *clis.PI_REVIEW_FLAGS],
+                    {"--model": re.compile(r"[\w.:/-]+"), "--thinking": re.compile(r"\w+")})}
 HELPER = re.compile(r"[\w.-]+-(?:review|helper)(?:-[\w.-]+)?")
 
 
@@ -289,7 +346,7 @@ def helper_hc(words):
             j += 1
         elif opts[j] == "--name" and j + 1 < len(opts) and HELPER.fullmatch(opts[j + 1]):
             j += 2
-        elif opts[j] == "--label" and j + 1 < len(opts) and re.fullmatch(r"herdr\.(?:task=[\w#.@-]+|role=(?:reviewer|helper)|agent=(?:codex|claude))", opts[j + 1]):
+        elif opts[j] == "--label" and j + 1 < len(opts) and re.fullmatch(r"herdr\.(?:task=[\w#.@-]+|role=(?:reviewer|helper)|agent=(?:codex|claude|pi))", opts[j + 1]):
             j += 2
         else:
             return False
@@ -423,12 +480,15 @@ def resume_argv(argv, session, folder=None):
     switch replacing a stuck agent came up in plan or ask mode, not the person's auto): the mode a new one would get
     is said, unless argv already says one."""
     k = agent_key(argv)
+    if k in clis.OTHERS:
+        return clis.resume_argv(argv, session)
     if k == "claude":
         mode = claude_mode(argv, folder)
         has = mode is None or any(a == "--permission-mode" or a.startswith("--permission-mode=") for a in argv)
         return argv + ([] if has else ["--permission-mode", mode]) + ["--resume", session]
     if k == "codex":
-        return [argv[0], "resume"] + argv[1:] + [session]
+        # SF-104: an agent taken over without --no-daemon comes back with it
+        return [argv[0], "resume"] + ([] if "--no-daemon" in argv else ["--no-daemon"]) + argv[1:] + [session]
     return None
 
 
@@ -569,7 +629,7 @@ def space_for_folder(folder, caller=None):
 
 
 def tab_title(s, task):
-    return f"{s.ref(task)} {task['title']}"
+    return f"{s.ref(task)} {title_line(task['title'], 80)}"
 
 
 def name_tab(tab, title):
@@ -577,8 +637,11 @@ def name_tab(tab, title):
     if not shutil.which("herdr-app"):
         return False
     for _ in range(60):
-        if run(["herdr-app", "do", "tab.rename", "--id", tab, "--name", title]).returncode == 0:
-            return True
+        try:
+            if run(["herdr-app", "do", "tab.rename", "--id", tab, "--name", title]).returncode == 0:
+                return True
+        except TimedOut:
+            break  # the window doesn't answer: the start itself stands
         time.sleep(0.1)
     return False
 
@@ -629,7 +692,7 @@ def closing_line(s, task, parent=None, argv=None):
     on, rounds = review_limits(s, task)
     if on:
         text += (f" Review is on: after each review round, record it on the commit it reviewed with `{ht} reviewed {s.ref(task)} "
-                 f"--folder {shlex.quote(s.loc['folder'])} --report \"<its findings in a line>\"` (add `--commit <sha>` if you committed fixes since; at most {rounds} rounds); "
+                 f"--folder {shlex.quote(s.loc['folder'])} --report \"<its findings in a line>\" --blockers <n> --majors <n> --minors <n>` (add `--commit <sha>` if you committed fixes since; at most {rounds} rounds); "
                  f"ready refuses a final commit no round was recorded on.")
     text += (f" At the start, at each natural step and at least every 5 minutes while you work, say how it's going: `{ht} status {s.ref(task)} --folder {shlex.quote(s.loc['folder'])} "
              f"\"<what you're doing now, at most {LINE_MAX} characters>\" --done <% of the whole task> --left <your best guess of how long is left, like 20m>`: "
@@ -637,6 +700,9 @@ def closing_line(s, task, parent=None, argv=None):
              f"a rough guess beats none.")
     text += (f" Only for what truly can't wait, `{ht} alert \"<what, a few words>\" --body \"<why>\"` reaches the person at once "
              f"(a toast and a sound); a question waits in your chat instead.")
+    text += (f" A question your CLI's question tool can't carry, or one your Assistant must act on: `{ht} ask {s.ref(task)} --folder "
+             f"{shlex.quote(s.loc['folder'])} \"<the question>\" --suggest \"<your recommendation>\"` (`--to assistant` asks your Assistant first; "
+             f"`--want review-more` once your review rounds are used). Never `hc send` your Assistant.")
     from .feedback import feedback_on
     if feedback_on(task.get("space")):
         text += (f" A problem in Shepherdr itself, not this task's code: `{ht} feedback \"<one line>\" --details \"<goal, what was "
@@ -644,14 +710,24 @@ def closing_line(s, task, parent=None, argv=None):
                  f"it; carry on.")
     text += (f" Your herdr-task command is {ht}: write that full path each time (never the bare name), as one plain command; "
              f"then its {', '.join(OWN)} commands run without asking.")
+    text += (" Run each herdr-task, hc, herdr-artifact and git commit command as one plain command, never after cd or in a chain, "
+             "and never quote the herdr-task path; herdr-browser and herdr-secret too. No redirect to a file and no $(…) or backticks "
+             "in it, even in quotes. A reviewer's prompt goes in a file in your folder, passed as \"Read ./<file>\". Else your "
+             "sandbox may hold it back.")
+    if not argv or agent_key(argv) == "claude":
+        # Claude's alone: a Codex worker's permission hook takes the reviewer line only exactly as its brief writes it
+        text += " A Codex reviewer's line has $VARs beside braces {…}: write their values out, or your sandbox holds it."
     text += browser_line()
     if secret_path():
+        asks = ("these run without asking too." if argv and agent_key(argv) == "codex" else
+                "`ask` and `list` run without asking; `run` and `env` ask the person each time.")
         text += (" Secrets (keys, tokens, passwords) are used by name, never seen: `herdr-secret ask NAME --why \"…\"` "
-                 "(then end your turn), `herdr-secret run NAME -- <command>`, `herdr-secret list`; these run without asking too.")
+                 f"(then end your turn), `herdr-secret run NAME -- <command>`, `herdr-secret list`; {asks}")
     if argv and agent_key(argv) == "codex":
         # #1136 #1142: run in the sandbox, hc can't open Herdr's core and the browser's socket folder is read-only
-        text += (" Codex's sandbox can't reach Herdr nor write git's data, so give those commands, herdr-browser's (your task's "
-                 "browser), herdr-artifact's (your proof), `git add`/`git commit` and your review's `hc run`/`hc wait`/`hc read`/"
+        verbs = "/".join(v for v in OWN if v not in ("show", "list", "where"))
+        text += (f" Codex's sandbox can't reach Herdr nor write git's data, so give those commands, herdr-task's {verbs}, "
+                 "herdr-browser's (your task's browser), herdr-artifact's (your proof), `git add`/`git commit` and your review's `hc run`/`hc wait`/`hc read`/"
                  "`hc get`/`hc kill` (its prompt in single quotes) "
                  "sandbox_permissions \"require_escalated\" from the first try, each as one plain command (no && chains, no $(…), "
                  "no git options before the verb): then they run without asking.")
@@ -686,7 +762,7 @@ def brief(s, task, parent=None, space=None, argv=None):
 
 
 def handoff(s, task, prev, parent=None, argv=None):
-    lines = [f"You are taking over task {s.ref(task)} \"{task['title']}\" from another agent.", instructions("worker")]
+    lines = [f"You are taking over task {s.ref(task)} \"{title_line(task['title'])}\" from another agent.", instructions("worker")]
     lines.append(where_line(task))
     lines.append("The task:\n" + ((task.get("prompt") or "").strip() or task["title"]))
     if prev and prev.get("log"):
@@ -810,7 +886,7 @@ def branch_for(s, task):
     Branch names: {n} its number, {key} its id, {slug} its title's words), else task/{n}-{slug}."""
     if task.get("branch"):
         return task["branch"]
-    words = re.sub(r"[^a-z0-9]+", "-", task["title"].lower()).strip("-")[:40].strip("-") or "task"
+    words = re.sub(r"[^a-z0-9]+", "-", title_line(task["title"]).lower()).strip("-")[:40].strip("-") or "task"
     pattern = str(settings_for(s, task.get("space"))["tasks"].get("branch") or "").strip()
     if not pattern or branch_pattern_problem(pattern):
         pattern = BRANCH_PATTERN
@@ -828,6 +904,7 @@ def folder_for(s, task):
     if s.loc["kind"] != "repo":
         raise Fail("Worktrees need a git repo. Use --here.")
     main = s.loc["folder"]
+    unmake(s, task)
     branch = branch_for(s, task)
     # New worktrees under Shepherdr's data (Settings > Tasks > Worktree folder: another root, a bigger disk);
     # a task that has one keeps it wherever it is (git keeps its absolute path).
@@ -850,7 +927,8 @@ def folder_for(s, task):
         br = have.get("branch") or branch
         base = task.get("base") or base
         start = task.get("start") or git(main, "merge-base", base, have.get("head") or br)[1] or have.get("head")
-        task.update(worktree=path, branch=br, base=base, start=start)
+        task.update(worktree=path, branch=br, base=base, start=start, setup_due=True)
+        exclude(path)
         return path
     exists = git(main, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}")[0]
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -868,16 +946,87 @@ def folder_for(s, task):
         # From the base's latest (fetched first); a detached folder (base is a commit) from HEAD.
         branchy = git(main, "show-ref", "--verify", "--quiet", f"refs/heads/{base}")[0]
         add = ["worktree", "add", "--no-track", "-b", branch, path, fresh_start(main, base) if branchy else (own or "HEAD")]
+    if os.path.isdir(path) and os.listdir(path):
+        raise Fail(f"{path} already exists and is no worktree of this repo.")  # never taken for a half-made one of ours
+    # Written down first: a `git worktree add` cut short (its limit, a killed tick) leaves a folder git lists as whole
+    # with half its files, or before its post-checkout hook ran (SF-138). unmake() clears it away.
+    tries = (task.get("making") or {}).get("tries", 0) + 1
+    task["making"] = {"path": path, "branch": None if exists else branch, "tries": tries,
+                      "start": git(main, "rev-parse", "--verify", "--quiet", f"{add[-1]}^{{commit}}")[1]}
+    keep(s)
     ok, _, err = git(main, *add)
     if not ok:
+        # git is through with it: what it left (a whole worktree whose hook failed) is the next start's, never cleared away
+        task.pop("making")
+        keep(s)
         raise Fail(err or "git worktree add failed")
     # Where the branch starts: work past it that turns up in the base branch means merged.
     start = git(path, "rev-parse", "HEAD")[1] if not exists else task.get("start")
     if taken and not exists:
         # Its pull request's commits are its own work (ready, Accept): it starts where they leave its base.
         start = git(main, "merge-base", fresh_start(main, base), start)[1] or start
-    task.update(worktree=path, branch=branch, base=task.get("base") or base, start=start)
+    # setup_due: "Before the agent starts" is still to run there, until an agent started after it (started())
+    task.update(worktree=path, branch=branch, base=task.get("base") or base, start=start, setup_due=True)
+    exclude(path)  # .herdr/: what a sandboxed agent leaves for the scheduler (ask.leave)
+    task.pop("making")
+    keep(s)
     return path
+
+
+MAKING_TRIES = 3
+
+
+def worked_in(main, path, start):
+    """Whether a half-made worktree holds files that git didn't put there: new ones, or changed since `start` (what is
+    missing is only not there yet). True when git can't say. An index of its own: the half-made one says nothing."""
+    ok, repo, _ = git(main, "rev-parse", "--absolute-git-dir")
+    if not ok or not start:
+        return True
+    with tempfile.TemporaryDirectory() as d:
+        env = {**os.environ, "GIT_INDEX_FILE": os.path.join(d, "index")}
+        here = ["git", "-C", path, f"--git-dir={repo}", f"--work-tree={path}"]
+        if run([*here, "read-tree", start], env=env).returncode != 0:
+            return True
+        r = run([*here, "ls-files", "-z", "-t", "--modified", "--deleted", "--others", "--directory", "--exclude-standard"], env=env)
+        i = run([*here, "ls-files", "-z", "--others", "--ignored", "--directory", "--exclude-standard"], env=env)
+    if r.returncode != 0 or i.returncode != 0:
+        return True
+    files = [x.split(" ", 1) for x in r.stdout.split("\0") if " " in x]
+    gone = {f for tag, f in files if tag == "R"}
+    # an ignored file may be someone's (.env); a whole ignored folder is what a hook installed (node_modules)
+    return any(f not in gone for _, f in files) or any(f and not f.endswith("/") for f in i.stdout.split("\0"))
+
+
+def unmake(s, task):
+    """Clears away the worktree (and the branch made with it) that a start cut short left half made. No agent ever worked
+    in it, but someone else may have: a folder that holds more than git put there is moved aside, and a branch with commits
+    stays and is what the task goes on with. After MAKING_TRIES the person is told instead."""
+    x = task.get("making")
+    if not x:
+        return
+    main, path = s.loc["folder"], x["path"]
+    if os.path.isdir(path) and worked_in(main, path, x["start"]):
+        n = 1
+        while os.path.lexists(aside := path + ".unfinished" + (f"-{n}" if n > 1 else "")):
+            n += 1
+        os.rename(path, aside)
+        stop_note("moved-aside", task=s.ref(task), folder=aside)
+    git(main, "worktree", "remove", "--force", "--force", path)
+    if os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+    git(main, "worktree", "prune")
+    if x.get("branch"):
+        ok, tip, _ = git(main, "rev-parse", "--verify", "--quiet", f"refs/heads/{x['branch']}")
+        if ok and tip == x["start"]:
+            git(main, "branch", "-D", x["branch"])
+        elif ok:
+            task["start"] = x["start"]
+            x["branch"] = None  # no longer one a start made
+    if x["tries"] >= MAKING_TRIES:
+        task.pop("making")
+        keep(s)
+        raise Fail(f"its worktree {path} wasn't finished in {x['tries']} tries (a slow disk, or a post-checkout hook that takes "
+                   "minutes). Start it again once that is fixed.")
 
 
 NODE_FENCE = b'{"private": true, "description": "Shepherdr: keeps task worktrees off the package.json of a folder above"}\n'
@@ -948,16 +1097,13 @@ def setup_log(s, task):
     return os.path.join(STORE, ".setup", f"{s.slug}-{task['id']}.log")
 
 
-def setup_for(s, task, space, had):
+def setup_for(s, task, space):
     """The setup command to run before this start's agent, or None: only in a worktree, when the space sets
-    one, and the worktree is new (had: it was there before this start) or its last setup failed."""
+    one, and no agent started in the worktree yet (setup_due) or its last setup failed."""
     if task.get("mode") != "worktree" or not task.get("worktree"):
         return None
     cmd = str(settings_for(s, space)["tasks"].get("setup") or "").strip()
-    failed = task.pop("setup_failed", None)
-    if not cmd or (had and not failed):
-        return None
-    return cmd
+    return cmd if cmd and (task.get("setup_due") or task.get("setup_failed")) else None
 
 
 def setup_argv(s, task, setup, cmd):
@@ -965,13 +1111,137 @@ def setup_argv(s, task, setup, cmd):
     return ["sh", "-c", SETUP_SH, "herdr-setup", setup, setup_log(s, task), own_path(), s.ref(task), s.loc["folder"], *cmd]
 
 
-def launch(s, task, argv, space, message=None, parent=None, resume=None, role=None, setup=None):
+# ---- an agent started once (SF-138) --------------------------------------------------------------
+# `hc run` may be cut short: no answer in time, or this process killed. The agent may then run, or start when the core
+# wakes, with nobody knowing. So the start is written down first, task["starting"] = {id, at, space, role, a (its record to
+# be), undo}, and the terminal carries the id as a label: settle_start() asks hc for it before anything else is done with
+# the task, and either takes the agent up or knows that none started. What the start changed of the task by then (it is
+# Working, its merge is asked for) is kept as undo, and put back when no agent came of it: attempt().
+
+# What stays though no agent came of a start: its worktree, and what this file and settle_start() keep themselves.
+KEPT = {"starting", "making", "worktree", "branch", "base", "start", "setup_due", "setup_failed", "agents", "reviewers", "ending"}
+
+
+def changed(was, task):
+    """What to put back to have the task as it was: {key: its value then, None for none}."""
+    out = {k: was.get(k) for k in {**was, **task} if k not in KEPT and was.get(k) != task.get(k)}
+    if "back" in out:  # and what the list's save counts by it
+        out.update({k: was.get(k) for k in ("back_seen", "sent_back")})
+    return out
+
+
+@contextmanager
+def attempt(s, task, was=None):
+    """Around a start, all its changes of the task included: when it fails the task is as it was, saved. Never a Working
+    task with no agent. Its agent may yet turn up (MaybeStarted): then settle_start() makes the changes again.
+    was: the task before them (a copy), when some were made earlier in the same command."""
+    was = copy.deepcopy(task) if was is None else was
+    try:
+        yield was
+    except Fail:
+        undo = changed(was, task)
+        if task.get("starting"):
+            task["starting"].update(undo=undo, then={k: task.get(k) for k in undo})
+        put_back(task, undo)
+        keep(s)
+        raise
+
+
+def settle_start(s, task):
+    """What became of a start that was cut short: the agent's record (it is the task's now), or None: there was no such
+    start, or nothing came of it and the task is as it was before. TimedOut: hc can't say yet."""
+    x = task.get("starting")
+    if not x:
+        return None
+    for wait in (0, 2, 3, 5):  # a core just woken, or a Mac this busy, may still be at it
+        time.sleep(wait)
+        r = hc_json("ls", "--label", f"herdr.start={x['id']}")
+        if r is None:
+            raise TimedOut("hc couldn't say whether the agent started. Try again in a minute.")
+        if r.get("terminals"):
+            if x.get("then") and task.get("state") == x["undo"].get("state", task.get("state")):
+                failed = setup_failed_since(task, x)  # and said so: that stays
+                put_back(task, {k: v for k, v in x["then"].items() if not (failed and k in ("attention", "attention_at"))})
+            task.pop("maybe_started", None)
+            return started(s, task, r["terminals"][0]["address"])
+    task.pop("starting")
+    task.pop("maybe_started", None)
+    # The process that started it was killed: the task goes back, unless someone moved it on since.
+    if x.get("undo") and "then" not in x and ("state" not in x["undo"] or task.get("state") == "running"):
+        put_back(task, x["undo"])
+    keep(s)
+    return None
+
+
+def put_back(task, undo):
+    """undo: {key: its value before, None for none}."""
+    for k, v in undo.items():
+        if v is None:
+            task.pop(k, None)
+        else:
+            task[k] = v
+
+
+def setup_failed_since(task, x):
+    """Whether the agent of this start never ran: the setup before it failed (cmd_setup_failed) while nobody knew of it."""
+    return (task.get("setup_failed") or {}).get("at", 0) >= x["at"]
+
+
+def started(s, task, address):
+    """The start written in task["starting"] is this terminal: the task's agent (or reviewer) from now on. Its record."""
+    x = task.pop("starting")
+    a = {"address": address, **x["a"], "at": now()}
+    if x.get("role"):
+        task.setdefault("reviewers", []).append(a)
+        keep(s)
+        return a
+    task.setdefault("agents", []).append(a)
+    if setup_failed_since(task, x):
+        a["ended"] = now()
+    else:
+        task.pop("setup_failed", None)
+    task.pop("setup_due", None)
+    # A tab from before tasks had none stays with its old agent, not the task.
+    task["space"] = x["space"]
+    task.pop("tab", None)
+    if (task.get("backup") or {}).get("state") == "starting":
+        task["backup"].update(state="started", address=address)
+    rest, why = [k for k in x.get("retire") or [] if k != address], x.get("why")
+    if rest:
+        task["ending"] = [*(task.get("ending") or []), *rest]
+        for old in rest:
+            stop_note(why or "retire", task=s.ref(task), terminal=old)
+    keep(s)  # the agent runs: recorded before anything else can fail
+    try:
+        track(s, task, address)
+        end_rest(s, task)
+    except TimedOut:
+        pass  # its session is looked up again, and what is left to end goes, at the next tick
+    return a
+
+
+def end_rest(s, task):
+    """Ends the terminals the task's present agent took over from. Written down first (task["ending"]), so one hc didn't
+    end now goes at the next tick. TimedOut: hc can't yet."""
+    for address in list(task.get("ending") or []):
+        if (hc_json("get", address) or {}).get("state") == "live":
+            run(["hc", "kill", address])
+        task["ending"].remove(address)
+        if not task["ending"]:
+            task.pop("ending")
+        keep(s)
+
+
+def launch(s, task, argv, space, message=None, parent=None, resume=None, role=None, setup=None, undo=None, retire=None,
+           why=""):
     """Starts one agent for the task with no tab or pane of its own (a space can hold thousands
     of tasks): an hc child of `parent`, which parent_for() makes the space's coordinator, reached
     through the Tasks panel. Labels: herdr.task (its task), herdr.task.space (its space; never
     herdr.space, which Herdr gives a pane), herdr.agent, herdr.coordinator (its coordinator's tab,
     which keeps it under a restarted coordinator) and herdr.role=reviewer for a reviewer, kept
-    apart from the task's agents. Returns its record."""
+    apart from the task's agents. Returns its record. undo: put_back()'s, what this start changed of the task (changed()):
+    should this process be killed before it knows, settle_start() puts it back; when it fails, attempt() does. retire: terminals this agent takes over from,
+    ended once it runs (why: for the stop note)."""
     key = s.key(task)
     cmd = list(resume or argv)
     if agent_key(argv) == "codex" and "--no-daemon" in cmd:
@@ -981,12 +1251,16 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
             raise Fail(codex_update_words(old))
     if not role:
         cmd = own_argv(cmd, folder_for(s, task))
+    session = None
+    if agent_key(argv) == clis.PI and not role:
+        cmd, session = clis.with_session(cmd)  # pi's own session id, so a stopped worker resumes on it
     if message:
-        cmd = cmd + [message]
+        cmd = clis.with_message(cmd, message)  # opencode only takes it as --prompt
     if setup and not role:
         cmd = setup_argv(s, task, setup, cmd)
+    nonce = secrets.token_hex(6)
     labels = ["--label", f"herdr.task={key}", "--label", f"herdr.task.space={bare(space)}",
-              "--label", f"herdr.agent={agent_key(argv)}"]
+              "--label", f"herdr.agent={agent_key(argv)}", "--label", f"herdr.start={nonce}"]
     ctab = coordinator_tab(parent)
     if ctab:
         labels += ["--label", f"herdr.coordinator={ctab}"]
@@ -995,27 +1269,35 @@ def launch(s, task, argv, space, message=None, parent=None, resume=None, role=No
     rel = ["--parent", parent, "--outlive-parent"] if parent else ["--no-parent"]
     name = agent_name(s, task, "review" if role else None)
     # HERDR_BROWSER_TASK: which task's browser herdr-browser drives (HERD-57), for it and its children.
-    r = run(["hc", "run", "--bg", "--json", "--keep", "--cwd", folder_for(s, task), "--name", name,
-             *labels, *rel, "--", *low_priority(clean_env(["env", f"HERDR_BROWSER_TASK={key}", *in_shell(cmd)]), name)])
+    # guard_argv: nothing it runs can take down the live session (guard.py).
+    words = ["hc", "run", "--bg", "--json", "--keep", "--cwd", folder_for(s, task), "--name", name,
+             *labels, *rel, "--", *low_priority(clean_env(["env", f"HERDR_BROWSER_TASK={key}",
+                                                         *in_shell(guard_argv(codex_no_login(cmd)))]), name)]
+    a = {"agent": agent_key(argv), "argv": argv, "at": now()}
+    if session:
+        a["session"], a["log"] = session, clis.pi_log(session)
+    if parent:
+        a["parent"] = parent
+    task["starting"] = {"id": nonce, "at": now(), "space": bare(space), "a": a, **({"role": role} if role else {}),
+                        **({"undo": undo} if undo else {}),
+                        **({"retire": retire, "why": why} if retire else {})}
+    keep(s)
+    try:
+        r = run(words)
+    except NotAsked:
+        task.pop("starting")
+        raise
+    except TimedOut as e:
+        raise MaybeStarted(f"{e} If its agent started anyway, Herdr takes it up within a minute: look before you start it again.")
     try:
         out = json.loads(r.stdout)
     except ValueError:
         out = {}
     if r.returncode != 0 or not out.get("address"):
+        task.pop("starting")
+        s.dirty = True
         raise Fail((r.stderr or r.stdout).strip() or "hc run failed")
-    a = {"address": out["address"], "agent": agent_key(argv), "argv": argv, "at": now()}
-    if parent:
-        a["parent"] = parent
-    s.dirty = True
-    if role:
-        task.setdefault("reviewers", []).append(a)
-        return a
-    task["agents"].append(a)
-    # A tab from before tasks had none stays with its old agent, not the task.
-    task["space"] = bare(space)
-    task.pop("tab", None)
-    track(s, task, out["address"])
-    return a
+    return started(s, task, out["address"])
 
 
 def is_coordinator(k):
@@ -1060,7 +1342,7 @@ def parent_for(parent, space):
 def agent_name(s, task, suffix=None):
     """The agent's hc name: its id and title as hc allows names (hat-4-fix-login, at most 32),
     with -2, -3 while another live terminal has it (an agent taking over beside the old one)."""
-    base = re.sub(r"[^a-z0-9]+", "-", f"{s.ref(task)} {task['title']}".lower()).strip("-")[:32 - (len(suffix) + 1 if suffix else 0)].rstrip("-")
+    base = re.sub(r"[^a-z0-9]+", "-", f"{s.ref(task)} {title_line(task['title'])}".lower()).strip("-")[:32 - (len(suffix) + 1 if suffix else 0)].rstrip("-")
     if suffix:
         base += f"-{suffix}"
     for n in range(1, 20):

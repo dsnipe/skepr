@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, symlinkSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PANEL_WARN, READ_LISTS, READ_PANEL, SLIM_CUT, panelArgs, panelLists } from "./tasklists.js";
+import { PANEL_WARN, READ_LISTS, READ_PANEL, SLIM_CUT, OWN_FILES, listProblems, panelArgs, panelLists, taskLists, onMachine } from "./tasklists.js";
 
 // #1175: the panels read every list through one exec, which Herdr cuts at 8 MiB (and the window's runtime gave up on
 // a 6 MiB string): a busy list of archived tasks with their whole prompts left the Tasks panel empty, saying nothing.
@@ -46,7 +46,7 @@ test("what the panels never show stays out, compact, every list whole", () => {
   expect(lists.find((l) => l.slug === "small").tasks[0].title).toBe("Здравствуй");
   expect(out).toContain("Здравствуй");                                     // not \u-escaped
   expect(files.get(".autopilot.json").data).toEqual({ version: 2, spaces: {} });
-  expect(warn).toBe(null);
+  expect(warn).toContain("broken.json");                                   // SF-136: a broken list is said
 });
 
 test("only the lists that changed come again", () => {
@@ -79,4 +79,56 @@ test("without python3 there, every file whole as before", () => {
 test("a read near what Herdr passes back says so", () => {
   expect(panelLists("x".repeat(PANEL_WARN + 1)).warn).toContain("very big");
   expect(panelLists("").warn).toBe(null);
+});
+
+// SF-136: a damaged, unreadable or lost list is said, naming its file; the others still show.
+const readers = {
+  "the panels": (h) => { const r = panelLists(read(h)); return { slugs: r.lists.map((l) => l.slug), said: r.warn ?? "" }; },
+  "the panels, no python3": (h) => {
+    const bin = join(h, "bin"); mkdirSync(bin, { recursive: true });
+    for (const x of ["sh", "cat"]) try { symlinkSync(`/bin/${x}`, join(bin, x)); } catch {}
+    const r = panelLists(read(h, undefined, bin)); return { slugs: r.lists.map((l) => l.slug), said: r.warn ?? "" };
+  },
+  "the web app": (h) => {
+    const out = Bun.spawnSync(["sh", "-c", READ_LISTS], { env: { HOME: h, PATH: process.env.PATH } }).stdout.toString();
+    return { slugs: taskLists(out).map((l) => l.slug), said: listProblems(out).join("\n") };
+  },
+};
+for (const [who, readAll] of Object.entries(readers)) {
+  test(`${who}: damaged, empty, unreadable and lost lists are said, the others show`, () => {
+    const { h, dir } = home();
+    const good = JSON.stringify({ folder: "/g", tasks: [] });
+    writeFileSync(join(dir, "good.json"), good);
+    writeFileSync(join(dir, "empty.json"), "");
+    writeFileSync(join(dir, "cut.json"), good.slice(0, 9));
+    writeFileSync(join(dir, "locked.json"), good);
+    chmodSync(join(dir, "locked.json"), 0);
+    writeFileSync(join(dir, "zz.json"), good);                        // after the locked one: still read whole
+    mkdirSync(join(dir, ".copies", "gone.json"), { recursive: true });
+    mkdirSync(join(dir, ".copies", "good.json"), { recursive: true });
+    mkdirSync(join(dir, ".copies", "old.json.forgotten-x"), { recursive: true });
+    for (const n of OWN_FILES) writeFileSync(join(dir, n), "");       // herdr-task's own files are no lists
+    const { slugs, said } = readAll(h);
+    chmodSync(join(dir, "locked.json"), 0o600);
+    expect(slugs.sort()).toEqual(["good", "zz"]);
+    for (const n of ["empty", "cut", "locked", "gone"]) expect(said).toContain(`${n}.json`);
+    expect(said).toContain("restore-list gone");
+    for (const n of ["good.json", "zz.json", "old.json", ".news.json"]) expect(said).not.toContain(n);
+  });
+}
+
+test("another machine's: every line says which, and how to restore it there", () => {
+  const said = onMachine("The task list a.json is damaged. herdr-task restore-list a\nThe task list b.json is lost. herdr-task restore-list b", "vm", "My VM");
+  expect(said.split("\n")).toEqual(["My VM: The task list a.json is damaged. herdr-task --on vm restore-list a", "My VM: The task list b.json is lost. herdr-task --on vm restore-list b"]);
+});
+
+test("a list that comes right is no longer said", () => {
+  const { h, dir } = home();
+  writeFileSync(join(dir, "a.json"), "");
+  const first = panelLists(read(h));
+  expect(first.warn).toContain("a.json");
+  writeFileSync(join(dir, "a.json"), JSON.stringify({ folder: "/a", tasks: [] }));
+  const second = panelLists(read(h, first.files), first.files);
+  expect(second.warn).toBe(null);
+  expect(second.lists.map((l) => l.slug)).toEqual(["a"]);
 });

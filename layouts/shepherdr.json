@@ -231,6 +231,13 @@
                       "active": "tasks-list"
                     },
                     {
+                      "id": "shepherdr-insights",
+                      "type": "block",
+                      "content": {
+                        "mod": "shepherdr-insights"
+                      }
+                    },
+                    {
                       "id": "artifacts",
                       "type": "stack",
                       "children": [

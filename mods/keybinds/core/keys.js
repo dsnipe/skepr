@@ -37,9 +37,13 @@ export const NAMES = {
   "tabs-tasks.newspace": () => "New space",
   "tabs-tasks.rename-tab": () => "Rename tab",
   "tabs-tasks.rename-space": () => "Rename space",
+  "tabs-tasks.plan": () => "Plan",
   "chat.dictate": () => "Dictate",
   "chat.call": () => "Start a call",
   "chat.find": () => "Find in the chat",
+  // The project scope of the Projects sidebar (SB-52): Ctrl+Alt+0 is All, Ctrl+Alt+1..9 the n-th project in the sidebar's order.
+  "projects-sidebar.scope-0": () => "Show every project",
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`projects-sidebar.scope-${n}`, () => `Show only project ${n}`])),
 };
 
 // What a terminal key types, by its text.
@@ -51,7 +55,7 @@ export function groupOf(section, action) {
   if (section === "terminal") return "Terminal";
   if (section.startsWith("mod:")) return section.slice(4).replace(/^./, (c) => c.toUpperCase()).replace(/-/g, " ");
   if (/^tab\.|^tabs-tasks\.(close|rename-tab)$/.test(action)) return "Tabs";
-  if (/^space\.|^tabs-tasks\.(newspace|rename-space)$/.test(action)) return "Spaces";
+  if (/^space\.|^tabs-tasks\.(newspace|rename-space)$|^projects-sidebar\.scope-\d$/.test(action)) return "Spaces";
   if (/^pane\./.test(action)) return "Panes";
   if (/^agent\./.test(action)) return "Agents";
   return "App";

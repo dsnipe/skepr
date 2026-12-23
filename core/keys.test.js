@@ -42,3 +42,12 @@ test("the filter: every word in the group, name or keys", () => {
   expect(keyFound("space", "Tabs", r)).toBe(false);
   expect(keyFound("", "Tabs", r)).toBe(true);
 });
+
+test("the project scope's keys (SB-52) are named in the Spaces group, only in the layout shepherdr-projects", () => {
+  const g = grouped(flatKeys(repoKeys), { layout: "shepherdr-projects" });
+  const spaces = g.find((x) => x.group === "Spaces")?.rows ?? [];
+  expect(spaces.find((r) => r.name === "Show every project")?.keys).toEqual(["Ctrl+Alt+0"]);
+  expect(spaces.some((r) => r.name.startsWith("Show only project"))).toBe(true);
+  const plain = grouped(flatKeys(repoKeys), { layout: "shepherdr" }).flatMap((x) => x.rows);
+  expect(plain.some((r) => /project/i.test(r.name))).toBe(false);
+});

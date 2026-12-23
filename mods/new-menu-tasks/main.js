@@ -1,3 +1,4 @@
+// Changed from the Herdr app's new-menu mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, knownAgents, run, openOverlay, closeOverlay, props, window, keys } from "herdr";
@@ -6,6 +7,7 @@ import { coordinatorTab, requestCoordinator } from "./coordinator.js";
 import { H, TEXT, RADIUS } from "./ui.js";
 // The rows' words, the Assistant's row and the agents offered: core/menus.js (the web app's + menu reads the same).
 import { NEW_MENU, assistantRow, agentChoices, agentHint } from "./core/menus.js";
+import { launchArgv } from "./core/agents.js";
 
 function shortcut(name) {
   const k = keys().find(b => b.section === "global" && b.action === name);
@@ -67,7 +69,7 @@ export default class NewMenu extends View {
         const agent = /^[1-9]$/.test(e.key) ? installed[Number(e.key) - 1] : null;
         if (!agent) return;
         closeOverlay(props().overlay);
-        run("tab.new", { name: agent.name, space: space?.id, argv: agent.run });
+        run("tab.new", { name: agent.name, space: space?.id, argv: launchArgv(agent.run) });
       })
       .child(this.row("terminal", svg("icons/shell.svg").size(14), NEW_MENU.terminal, () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
       .child(this.row("coordinator", svg("mods/coordinator/network.svg").size(14), aRow.label, coordinate,
@@ -75,7 +77,7 @@ export default class NewMenu extends View {
       .child(div().h(28).flex_none().px(8).flex().items_center().text_size(TEXT.label).font_medium().text_color(t.dim).child(NEW_MENU.agents))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,
-          () => run("tab.new", { name: a.name, space: space?.id, argv: a.run }), agentHint(a, i), a.installed)))
+          () => run("tab.new", { name: a.name, space: space?.id, argv: launchArgv(a.run) }), agentHint(a, i), a.installed)))
         .when(this.agents.length === 0, el => el.child(div().px(8).py(6).text_color(t.dim).child(this.failed ? NEW_MENU.failed : NEW_MENU.loading))))
       .child(div().h(1).mx(8).my(5).bg(t.border))
       .child(this.row("space", svg("mods/workspace-chrome/plus.svg").size(14), NEW_MENU.space, () => run("tabs-tasks.newspace"), shortcut("tabs-tasks.newspace") || shortcut("space.new")))

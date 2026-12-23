@@ -3,7 +3,43 @@
 // for the Tasks panel (mods/tasks) and the web app alike: what Herdr knows live (a task's agents and their
 // status) comes in as arguments, so nothing here reads Herdr.
 // Shared core: the source is core/tasks.js; bin/sync-shared copies it into the mods in lib/COPIES.
-import { REASONS } from "./needs.js";
+import { fit, REASONS } from "./needs.js";
+
+// A title on one line (SF-115, as herdr-task's title_line): the first line with words, without its markdown heading
+// marks ("# "); "" for none. Tasks added before could hold a whole brief as their title.
+export function titleLine(title) {
+  for (const x of String(title ?? "").split(/[\r\n\u{2028}\u{2029}]+/u)) {
+    const s = x.trim().replace(/^#{1,6}(?=\s|$)/, "").replace(/\s+/g, " ").trim();
+    if (s) return s;
+  }
+  return "";
+}
+
+// A task's priority (SF-42, herdr-task --priority), most urgent first, as herdr-task's PRIORITIES; none has no word.
+export const PRIORITIES = ["urgent", "high", "medium", "low"];
+export const priorityOf = (v) => (PRIORITIES.includes(v) ? v : null);
+// Its row's mark: urgent a filled red square, the others this many of 3 bars.
+export const priorityBars = (p) => ({ high: 3, medium: 2, low: 1 })[p] ?? 0;
+
+// Goals (SF-62): a task's optional theme of work (herdr-task --goal; with a planner, its group: itsaplan's
+// initiative). The setting (shared "tasks.goals") is Auto, On or Off; Off hides tags and grouping, never the goals.
+export const goalsSetting = (v) => (["on", "off"].includes(v) ? v : "auto");
+// One line, spaces collapsed, as herdr-task keeps it; "" for none. Its key: the name whatever its case.
+export const goalName = (v) => String(v ?? "").replace(/[\x00-\x1f\x7f]/g, " ").split(/\s+/).filter(Boolean).join(" ");
+export const goalKey = (v) => goalName(v).toLowerCase();
+// Whether goals are shown: On, or (Auto) once any task not archived has one.
+export const goalsShow = (setting, tasks) => goalsSetting(setting) === "on"
+  || (goalsSetting(setting) === "auto" && [...tasks].some((t) => !t.archived && goalName(t.goal)));
+// A goal's progress in words: never "0 of 0".
+export const goalWords = (g) => (g.total ? `${g.done} of ${g.total}` : "No tasks yet");
+// The row's tag: at most 18 characters.
+export const goalTag = (name) => (name.length > 18 ? `${name.slice(0, 17).trimEnd()}…` : name);
+// The Tasks scope with a goal narrowing a project: "<bucket>::goal::<goal key>".
+export const goalScope = (bucket, key) => `${bucket}::goal::${key}`;
+export function splitScope(picked) {
+  const at = String(picked ?? "").indexOf("::goal::");
+  return at < 0 ? { bucket: String(picked ?? ""), goal: "" } : { bucket: picked.slice(0, at), goal: picked.slice(at + 8) };
+}
 
 // An agent's own status, most urgent first.
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -52,6 +88,18 @@ export function inSpace(space, thing) {
 }
 // A list's task id: HAT-4.
 export const refOf = (list, task) => `${list.prefix}-${task.id}`;
+// The tasks a task still waits for, as ids "<machine>:<ref>" (this computer: ":HAT-3"): its --after in its own list, and
+// another folder's or machine's as herdr-task last read it ("vm-b:WEB-2"; "gone" holds nothing up).
+export const tasksById = (list) => new Map((list.tasks ?? []).map((x) => [x.id, x]));
+// own: the list's tasksById, when the caller asks for many of its tasks (made once, not once a task: SF-40).
+export function afterIds(list, task, machine, own = tasksById(list)) {
+  const m = machine ?? "";
+  return [
+    ...(task.after ?? []).filter((i) => own.has(i) && own.get(i).state !== "done").map((i) => `${m}:${list.prefix}-${i}`),
+    ...(task.after_ext ?? []).filter((x) => !["done", "gone"].includes(x.state)).map((x) => (x.ref.includes(":") ? x.ref : `${m}:${x.ref}`)),
+  ];
+}
+
 // A task's pin key (shared "tasks.pinned"): "<machine, empty here>:<folder>#<id>".
 export const taskKey = (list, task) => `${list.machine ?? ""}:${list.folder}#${task.id}`;
 
@@ -102,6 +150,17 @@ export function onIt(task, live, now = Date.now()) {
   return now - said < Math.max(ON_IT_MS, typeof p.left === "number" ? p.left : 0);
 }
 
+// Checks that sit queued on GitHub and don't start (SF-71): herdr-task's attention, which begins with these words
+// (github.CHECKS_STUCK). Rows say the words alone; the rest is the detail, and the pull request's checks page the action.
+export const CHECKS_STUCK = "Checks not starting";
+export function checksStuck(task) {
+  if (!String(task?.attention ?? "").startsWith(CHECKS_STUCK)) return null;
+  const rest = task.attention.slice(CHECKS_STUCK.length).replace(/^ on GitHub: /, "");
+  const url = task.pr?.url;
+  // ready: it can still be accepted (GitHub decides whether it merges), so its row keeps Review
+  return { detail: rest, url: url ? `${url}/checks` : null, ready: task.state === "ready" };
+}
+
 // A short grace before Needs you (SHEP-133), as herdr-task's GRACE_MS: a task often flips to Needs you for a few
 // seconds and moves on by itself (its agent ends a turn a moment before it says ready, a background job's notice wakes
 // it, a problem is found just before its agent is handed it). So a quiet agent (reply) and a problem Herdr found
@@ -109,6 +168,13 @@ export function onIt(task, live, now = Date.now()) {
 // status_ms) or the problem's attention_at says since when. What really asks (a question, a permission: blocked) needs
 // the person at once.
 export const GRACE_MS = 20000;
+// A question its agent put to its Assistant (herdr-task ask --to assistant) is the Assistant's for this long before it
+// waits on the person too (herdr-task's ask.ASK_WAIT_MS): Working, saying so, until then.
+export const ASK_WAIT_MS = 10 * 60000;
+export const ASKED = "Asked the Assistant";
+// One of its agents (no reviewer) is working, and began to after `at` (ms; a.since: hc's status_ms). A question it asked
+// before that waits on nobody while the turn goes on (SF-80), as herdr-task's back_at_work().
+export const backAtWork = (at, live) => Boolean(at) && live.some((a) => a.status === "working" && a.role !== "reviewer" && typeof a.since === "number" && a.since > at);
 export const quietSince = (live) => Math.max(0, ...live.map((a) => (typeof a.since === "number" ? a.since : 0)));
 
 // A provider retry's line (herdr-task's retry_line): "Provider overloaded · Retry in 2m".
@@ -126,6 +192,31 @@ export function readyWait(task, live = []) {
   // #743: waits calmly for a review GitHub requires.
   if (task.auto_merge && task.pr && !task.merged) return task.pr.needs_approval ? "Merges once it's approved" : "Merges once its checks pass";
   return task.pr?.wait || null;
+}
+
+// Where a task said ready really is, for the Tasks summary (lib/panel-summary.js), from its place(): "merging"
+// (readyWait()'s own rules: accepted or merging by itself: its checks, an approval, the merge queue), "waits" (it needs
+// the person), "working" (back at work, or sent back to fix), "checks" (GitHub still checks its pull request) or "ready"
+// (only the person's Accept is left). Null: not said ready.
+export const GITHUB_WAITS = ["Checks running", "Waiting for GitHub"]; // herdr-task's github.py pr_wait()
+export function readyIn({ task, live = [], section, why }) {
+  if (task.state !== "ready") return null;
+  // as place(): what needs the person, then back at work, come before any wait
+  if (section === "needs") return "waits";
+  if (why === WORKING_AGAIN) return "working";
+  if ((task.merge_requested && live.length) || (task.merge_queued && task.pr) || (task.auto_merge && task.pr && !task.merged)) return "merging";
+  if (GITHUB_WAITS.includes(task.pr?.wait)) return "checks";
+  return section === "working" ? "working" : "ready";
+}
+
+// A running task asked to stop for its CLI's usage limit: "Paused for the usage limit until 14:20", until a while
+// after the reset, while it is told to go on. As herdr-task's pause.paused_line().
+const PAUSE_GRACE_MS = 10 * 60000;
+export function pausedLine(task, now = Date.now()) {
+  const p = task.state === "running" ? task.limit_pause : null;
+  if (!p || p.asks || now >= (p.until ?? 0) + PAUSE_GRACE_MS) return null;
+  const d = new Date(p.until), two = (n) => String(n).padStart(2, "0");
+  return `Paused for the usage limit until ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 // A task's status (its section), why it needs the person, and its live agents. live: its agents now
@@ -147,14 +238,21 @@ export function place(list, task, { live = [], helpers = [], loaded = true, now 
   const states = [...live.map((a) => a.status), ...(busy ? ["working"] : [])];
   let section = ["todo", "queued", "scheduled", "done"].includes(st) ? st : null, needs = null, why = null, settles = 0;
   const need = (kind, text) => { section = "needs"; needs = kind; why = text; };
-  if (section) return { list, task, live, status, section, needs, why };
+  // what the planner board asks of a task (herdr-task's planner/board.py): the person's yes or no
+  const asked = task.planner?.ask && !task.planner.ask.answer ? task.planner.ask : null;
+  if (section) {
+    if (asked) { need("board", asked.text); return { list, task, live, status, section, needs, why }; }
+    // the planner link's note on a task not started (as herdr-task's task_status)
+    if (task.plan_note && (st === "todo" || st === "queued")) need("planner", task.plan_note.text);
+    return { list, task, live, status, section, needs, why };
+  }
   // Cut off by its model's provider (herdr-task tick): Working while Herdr waits to tell it to
   // carry on ("Provider overloaded · Retry in 2m"); Needs you once the tries are used up.
   const retry = st === "running" && task.retry && live.some((a) => a.address === task.retry.address) && !states.includes("blocked") ? task.retry : null;
   // Something Herdr found that only the person can sort out: failing checks, a conflict; while its agent is on it
   // (onIt()), Working with its agent's own line.
   const fixing = task.attention && onIt(task, live, now);
-  if (task.attention && !fixing) need("attention", task.attention);
+  if (task.attention && !fixing) need("attention", checksStuck(task) ? CHECKS_STUCK : task.attention);
   else if (retry?.over) need("provider", retry.reason);
   else if (retry) { section = "working"; why = retryLine(retry, now); }
   // Why it waits: herdr-task's words (its agent's own status line, its question or last words),
@@ -163,15 +261,24 @@ export function place(list, task, { live = [], helpers = [], loaded = true, now 
   // Claude Code's folder-trust dialog (#755): its agent reports no status while it shows; herdr-task's scheduler read
   // it off the screen (task.trust_ask: that agent's address).
   else if (task.trust_ask && live.some((a) => a.address === task.trust_ask && !a.status)) need("asks", task.waits ?? REASONS.trust);
+  else if (asked) need("board", asked.text);
+  // The planner link's note (as herdr-task's task_status): the issue moved by hand, or its words changed after the start.
+  else if (task.plan_note && st === "running") need("planner", task.plan_note.text);
   // #995: its question or permission waits on the chat's card while its agent reads working (Codex, until its hook
   // returns): herdr-task's scheduler saw the card's request (task.held_ask: that agent's address).
   else if (task.held_ask && live.some((a) => a.address === task.held_ask)) need("asks", task.waits ?? REASONS.question);
-  // Out of review rounds (herdr-task's review_out: ready refused): quiet, it waits on its Assistant's review-more, at
+  // A question to the Assistant is Working for ASK_WAIT_MS, but never a request for one more round (SF-75: only the person
+  // can say yes to it). Out of review rounds (herdr-task's review_out: ready refused): quiet, it waits on its Assistant's review-more, at
   // once, never Working on a problem it had been on (#1040: a conflict it fixed by merging the base).
-  else if (st === "running" && task.review_out && live.length && !live.some((a) => a.status === "working" && a.role !== "reviewer")) need("reply", task.waits ?? "Out of review rounds");
+  else if (task.ask && live.length && task.ask.to === "assistant" && task.ask.want !== "review-more" && now - (task.ask.at ?? 0) < ASK_WAIT_MS) { section = "working"; why = ASKED; settles = task.ask.at + ASK_WAIT_MS; }
+  else if (task.ask && live.length && (st !== "running" || task.ask.want === "review-more" || task.review_out || !backAtWork(task.ask.at, live))) need(task.ask.want === "review-more" || task.review_out ? "review" : "question", task.waits ?? fit(task.ask.text));
+  else if (st === "running" && task.review_out && live.length && !live.some((a) => a.status === "working" && a.role !== "reviewer")) need("review", task.waits ?? "Out of review rounds");
   // Back at work after it said ready: no Accept until it says ready again.
   else if (busyAgain(task, live, now)) { section = "working"; why = WORKING_AGAIN; }
   else if (fixing) { section = "working"; why = st === "ready" ? WORKING_AGAIN : null; }
+  // Its worker merging it asked something no one answered (SF-90, herdr-task's merge_question(): its scheduler keeps
+  // needs_kind "reply" and the question's words on the task): the person's, never "Merging".
+  else if (st === "ready" && task.merge_requested && task.needs_kind === "reply" && live.length && !busy && !live.some((a) => a.status === "working")) need("reply", task.waits ?? REASONS.reply);
   else if (st === "ready") {
     // Nothing for the person yet (SHEP-175, readyWait()): Working, with what it waits for.
     const wait = readyWait(task, live);
@@ -191,6 +298,8 @@ export function place(list, task, { live = [], helpers = [], loaded = true, now 
   // Monitor still running, or its fresh status line says it waits on CI or a review. Kept on the task
   // by its scheduler (task.own_work); Working, with its own status line.
   else if (live.length && task.own_work && st === "running") section = "working";
+  // Asked to stop for the usage limit (SF-54): quiet until the window resets is not a reply owed (herdr-task's pause.py).
+  else if (live.length && pausedLine(task, now)) { section = "working"; why = pausedLine(task, now); settles = task.limit_pause.until + PAUSE_GRACE_MS; }
   // Just gone quiet: still Working for GRACE_MS (settles: when it would need the person).
   else if (live.length && quietSince(live) && now - quietSince(live) < GRACE_MS) { section = "working"; settles = quietSince(live) + GRACE_MS; }
   // Quiet without saying ready (herdr-task ready): alive, it ended its turn (on what: task.waits);
@@ -214,18 +323,40 @@ export function holdingItems(items, truth) {
   });
 }
 
+// The queued tasks of its list that get a slot before this one (herdr-task's "position", else as they joined): not
+// those held by another task.
+// The queued tasks not held by another are found once per byId (the caller's per-list map, made again with each render:
+// SF-127), not once per queued task asking.
+const FREE_QUEUED = new WeakMap();
+const orderKey = (t) => [t.position ?? Infinity, t.queued_at ?? 0, t.id];
+const orderBefore = (a, b) => { const x = orderKey(a), y = orderKey(b); const i = x.findIndex((v, k) => v !== y[k]); return i >= 0 && x[i] < y[i]; };
+function queuedAhead(list, task, byId) {
+  let free = FREE_QUEUED.get(byId);
+  if (!free) {
+    // sorted once, so each asking is a binary search (not a pass over every queued task)
+    free = list.tasks.filter((t) => t.state === "queued" && !t.archived && !afterIds(list, t, list.machine, byId).length)
+      .sort((a, b) => (orderBefore(a, b) ? -1 : orderBefore(b, a) ? 1 : 0));
+    FREE_QUEUED.set(byId, free);
+  }
+  let lo = 0, hi = free.length; // how many come before this one
+  while (lo < hi) { const m = (lo + hi) >> 1; if (orderBefore(free[m], task)) lo = m + 1; else hi = m; }
+  return lo;
+}
+
 // Why a queued task waits: the tasks it comes after that aren't done, else the folder is full.
 // running: how many of the list's tasks run with a live agent now.
-export function queueReason(list, task, running) {
-  const byId = new Map(list.tasks.map((x) => [x.id, x]));
+export function queueReason(list, task, running, byId = tasksById(list)) {
   const wait = (task.after ?? []).filter((i) => byId.has(i) && byId.get(i).state !== "done");
   // Another folder's or machine's task (herdr-task --after WEB-2, vm-b:HAT-12): its state as
   // herdr-task last read it ("gone": removed, it holds nothing up).
   const ext = (task.after_ext ?? []).filter((x) => !["done", "gone"].includes(x.state)).map((x) => x.ref);
   if (wait.length || ext.length) return `after ${[...wait.map((i) => refOf(list, { id: i })), ...ext].join(", ")}`;
-  // In plain words, as herdr-task's queue_reason: the folder's limit, else its machine too busy
-  // (herdr-task tick's "held": "vm-a's memory is 92% full", HERD-40).
-  if (running >= (list.config?.max_running ?? 10)) return `Waits: ${running === 1 ? "1 task is" : `${running} tasks are`} running here`;
+  // Its list is full: how many queued for a slot start before it (SF-59). Else its machine too busy (herdr-task tick's
+  // "held": "vm-a's memory is 92% full", HERD-40).
+  if (running >= (list.config?.max_running ?? 10)) {
+    const ahead = queuedAhead(list, task, byId);
+    return ahead ? `full · ${ahead} ahead` : "full · next";
+  }
   return task.held ? `Waits: ${task.held}` : "Starts soon";
 }
 
@@ -291,6 +422,36 @@ export const capital = (s) => (/^[a-z](?![A-Z])/.test(String(s)) ? s[0].toUpperC
 // Time left, as Shepherdr writes it short under a working row's glyph: "6m", "<1m", "2h".
 export const short = (n) => (n < 1 ? "<1m" : n < 60 ? `${n}m` : `${Math.round(n / 60)}h`);
 
+// A working agent that has made no tool call for a while (SF-52): herdr-task keeps `quiet: { since, slept }` while its
+// session log says so (since: its last tool call or result, slept: ms the machine slept after it, which don't count).
+// -> whole minutes quiet (3 or more), else null. Only a working task's.
+export const QUIET_MIN = 3;
+export function quietMins(task, now = Date.now()) {
+  const q = task?.quiet;
+  if (!q || task.state !== "running" || task.limit_pause || typeof q.since !== "number") return null;
+  const m = Math.floor((now - q.since - (q.slept ?? 0)) / 60000);
+  return m >= QUIET_MIN ? m : null;
+}
+export const quietWords = (task, now = Date.now()) => { const m = quietMins(task, now); return m == null ? null : `Quiet ${m} m`; };
+
+// How long, as the turn summary says it: "45 s", "4 m 10 s", "2 h 5 m".
+export function spanWords(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? `${m} m ${s % 60} s` : `${m} m`;
+  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} m` : `${Math.floor(m / 60)} h`;
+}
+
+// The summary of the agent's last turn (herdr-task's activity.py: turn { ms, tools, errors }), read from its log:
+// "4 m 10 s, 12 tools, 1 error". null while there is none.
+export function turnWords(turn) {
+  if (!turn || typeof turn.ms !== "number") return null;
+  const n = (k, one, many) => (k === 1 ? `1 ${one}` : `${k} ${many}`);
+  const tools = turn.tools ?? 0, errors = turn.errors ?? 0;
+  return [spanWords(turn.ms), n(tools, "tool", "tools"), errors ? n(errors, "error", "errors") : "no errors"].join(", ");
+}
+
 // A row's second line, as Shepherdr's: Needs you and Merging, why; Working, why or what its agent says it's
 // doing (w: reportOf); Queued, what it waits for (queued: queueReason's words); Ready, since when.
 export function secondLine(p, w, queued = null, now = Date.now()) {
@@ -298,7 +459,7 @@ export function secondLine(p, w, queued = null, now = Date.now()) {
   return section === "needs" || section === "merging" ? p.why : section === "working" ? p.why ?? w?.text ?? null
     : section === "queued" ? queued
     : section === "scheduled" ? startsLine(p.task.scheduled_for, now)
-    : section === "ready" ? (p.task.ready_at ? `Ready ${ago(p.task.ready_at, true, now)}` : "Ready to accept")
+    : section === "ready" ? p.task.plan_note?.text ?? (p.task.ready_at ? `Ready ${ago(p.task.ready_at, true, now)}` : "Ready to accept")
     : section === "done" ? acceptLine(p.task) : null;
 }
 
@@ -335,3 +496,7 @@ export function untilShort(ms, now = Date.now()) {
 }
 // A scheduled row's second line: "Starts Today 18:00"; "Starts now" once due.
 export const startsLine = (ms, now = Date.now()) => (typeof ms !== "number" ? "Scheduled" : ms <= now ? "Starts now" : `Starts ${startsAt(ms, now)}`);
+// A space's colour in the sidebar (shared "space.colors", mods/spaces-chat) as hex, a palette name or a hex; else null.
+// Tasks' scope menu shows it for a space in no project (SF-41).
+const SPACE_MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+export const spaceColour = (c) => (typeof c === "string" && c.startsWith("#") ? c : SPACE_MARK[c] ?? null);

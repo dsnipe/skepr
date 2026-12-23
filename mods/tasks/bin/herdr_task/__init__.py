@@ -3,6 +3,8 @@ before it:
 
   base         Shared ground: paths, Fail, the clock, this herdr-task's own files, and running
                programs (hc, herdr-app, git) only in the real environment.
+  directory    The Assistants directory read from the cached reach map: no probe, no program, imports only layout
+               (a hook of Projects reads it; machines imports its reader and row builders back).
   settings     The person's settings (~/.config/shepherdr/settings.json and per-folder), the agent each task
                runs, and the Settings block a task's brief ends with.
   templates    The instructions agents start with: ~/.config/herdr-core/templates, and the built-in
@@ -11,7 +13,9 @@ before it:
   provider     Provider errors: a turn the model's provider cut off, and whether to retry it.
   sessions     Agent sessions: the Claude Code or Codex session a task's agent runs, so it can
                resume.
+  planner      The planner link (a package: interface, itsaplan adapter, settings, the pass, its commands).
   github       GitHub and merging: pull requests, checks, and finishing a merged task.
+  statusline   A Claude agent's status line: light, as it runs very often.
   launch       Starting agents: their argv, labels, brief, tab and coordinator.
   takeover     The backup agent: a task whose CLI can't go on is taken over, once, by the other
                CLI; and which CLIs each machine has installed and signed in.

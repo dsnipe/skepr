@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { claudeCommands, claudeRestore, codexEffortRow, codexModelRow, codexPicker, codexRestore, codexRows, liveChanges, liveOK, moveTo, switchLive } from "./live-switch.js";
+import { PICK_LABEL, patchArgv, pickedArgv, pickLabel, claudeCommands, claudeRestore, codexEffortRow, codexModelRow, codexPicker, codexRestore, codexRows, liveChanges, liveOK, moveTo, switchLive } from "./live-switch.js";
 import { claudeSwitch, Conversation, LOG, records } from "./chat-log.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -141,18 +141,18 @@ test("Codex: Fast toggled, and its saved tier put back", async () => {
 });
 
 test("the log says what it runs on as soon as the switch is made", () => {
-  expect(claudeSwitch("<local-command-stdout>Set model to `Opus 5.5 (1M context)` and saved as your default</local-command-stdout>"))
-    .toEqual({ model: "claude-opus-5-5", alias: "claude-opus-5-5[1m]" });
+  expect(claudeSwitch("<local-command-stdout>Set model to `Opus 5.6 (1M context)` and saved as your default</local-command-stdout>"))
+    .toEqual({ model: "claude-opus-5-6", alias: "claude-opus-5-6[1m]" });
   expect(claudeSwitch("<local-command-stdout>Set model to Fable 5.1 and saved</local-command-stdout>")).toEqual({ model: "claude-fable-5-1", alias: "claude-fable-5-1" });
   expect(claudeSwitch("<local-command-stdout>Set effort level to low (saved as your default)</local-command-stdout>")).toEqual({ effort: "low" });
   expect(claudeSwitch("<local-command-stdout>Fast mode OFF</local-command-stdout>")).toEqual({ speed: "standard" });
   const c = new Conversation("claude");
-  c.claude({ type: "user", message: { content: "<local-command-stdout>Set model to `Opus 5.5 (1M context)` and saved</local-command-stdout>" }, timestamp: "2026-11-10T11:00:00Z" }, 0);
+  c.claude({ type: "user", message: { content: "<local-command-stdout>Set model to `Opus 5.6 (1M context)` and saved</local-command-stdout>" }, timestamp: "2026-11-10T11:00:00Z" }, 0);
   c.claude({ type: "user", message: { content: "<local-command-stdout>Set effort level to max (saved)</local-command-stdout>" }, timestamp: "2026-11-10T11:00:01Z" }, 1);
   const now = current("claude", ["claude", "--model", "haiku", "--effort", "low"], c.meta, {});
   expect([rowFor("claude", now), now.effort]).toEqual(["opus[1m]", "max"]);
   // its next turn names the model without 1M: the row stays
-  c.claude({ type: "assistant", message: { model: "claude-opus-5-5", content: [] }, perTurnEffort: "max", timestamp: "2026-11-10T11:00:02Z" }, 2);
+  c.claude({ type: "assistant", message: { model: "claude-opus-5-6", content: [] }, perTurnEffort: "max", timestamp: "2026-11-10T11:00:02Z" }, 2);
   expect(rowFor("claude", current("claude", ["claude", "--model", "haiku"], c.meta, {}))).toBe("opus[1m]");
   const x = new Conversation("codex");
   x.codex({ type: "event_msg", payload: { type: "thread_settings_applied", thread_settings: { model: "gpt-6-sol", reasoning_effort: "ultra", service_tier: "default" } }, timestamp: "2026-11-10T11:00:00Z" }, 0);
@@ -221,4 +221,21 @@ test("Codex's log saying ultrafast reads as Ultrafast", () => {
   expect(current("codex", ["codex", "-c", 'service_tier="default"'], x.meta, {}).fast).toBe("ultrafast");
   expect(liveChanges({ fast: "ultrafast" }, { fast: true })).toEqual({ fast: true, wasFast: "ultrafast" });
   expect(liveChanges({ fast: "ultrafast" }, { fast: "ultrafast" })).toEqual({});
+});
+
+test("a switch kept on the terminal is its conversation's only", () => {
+  const labels = { [PICK_LABEL]: pickLabel("s1", { model: "sonnet", effort: "low" }) };
+  const argv = ["claude", "--effort", "high"];
+  expect(pickedArgv(labels, "s1", "claude", argv)).toEqual(["claude", "--model", "sonnet", "--effort", "low", "--settings", '{"fastMode":false}']);
+  expect(pickedArgv(labels, "s2", "claude", argv)).toBe(argv);
+  expect(pickedArgv(labels, null, "claude", argv)).toBe(argv);
+  expect(pickedArgv({ [PICK_LABEL]: "junk" }, "s1", "claude", argv)).toBe(argv);
+});
+
+test("a pick changes only model, level and Fast: every other flag stays", () => {
+  const argv = ["env", "X=1", "claude", "--model=opus", "--add-dir", "a", "b", "--settings", '{"permissions":{"ask":["x"]}}', "--permission-mode", "auto"];
+  expect(patchArgv("claude", argv, { model: "haiku", effort: "", fast: true })).toEqual(
+    ["env", "X=1", "claude", "--model", "haiku", "--add-dir", "a", "b", "--settings", '{"permissions":{"ask":["x"]},"fastMode":true}', "--permission-mode", "auto"]);
+  expect(patchArgv("codex", ["codex", "--no-daemon", "-m", "old", "-c", 'model_reasoning_effort="low"', "-c", "x=1", "-s", "read-only"], { model: "new", effort: "high", fast: false }))
+    .toEqual(["codex", "-m", "new", "-c", 'model_reasoning_effort="high"', "-c", 'service_tier="default"', "--no-daemon", "-c", "x=1", "-s", "read-only"]);
 });

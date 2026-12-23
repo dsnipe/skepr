@@ -8,6 +8,7 @@ import time
 
 from .base import HOME, now, run
 from .agents import agent_running, detail
+from . import clis
 
 
 # ---- agent sessions -------------------------------------------------------------------------
@@ -150,6 +151,13 @@ def subagent_rollout(path):
     return isinstance(src, dict) and "subagent" in src
 
 
+def note_session(a, sid, log):
+    """Sets an agent row's session. The log it leaves (/clear) stays in old_logs: its tokens count (SF-100)."""
+    if a.get("log") and a["log"] != log:
+        a["old_logs"] = list(dict.fromkeys([*(a.get("old_logs") or []), a["log"]]))
+    a["session"], a["log"] = sid, log
+
+
 def refresh_sessions(s, task, live):
     """Records each live agent's current session (it changes on /clear)."""
     for k in live:
@@ -158,9 +166,15 @@ def refresh_sessions(s, task, live):
         a = next((a for a in task["agents"] if a["address"] == k["address"]), None)
         if not pid or not a or not agent_running(k):
             continue
-        sid, log = session_of(pid)
+        if a.get("agent") in clis.OTHERS:
+            # pi named its session at launch; opencode's is asked of its CLI once (a session it has is kept)
+            have = [*(a.get("argv") or []), *(["--session-id", a["session"]] if a.get("session") else [])]
+            sid, log = clis.session_of_agent(a["agent"], have, k.get("cwd") or (k.get("foreground") or {}).get("cwd")) \
+                if a["agent"] == clis.PI or not a.get("session") else (a["session"], None)
+        else:
+            sid, log = session_of(pid)
         if sid and (a.get("session"), a.get("log")) != (sid, log):
-            a["session"], a["log"] = sid, log
+            note_session(a, sid, log)
             s.dirty = True
 
 
@@ -239,6 +253,8 @@ def find_log(a, ref, folders, taken=()):
     or None: by its session when it has one, else the earliest log of its kind that started from
     its launch on (until it ended) and whose first message names its task."""
     import glob
+    if a.get("agent") in clis.OTHERS:
+        return clis.pi_log(a.get("session")) if a["agent"] == clis.PI else None  # opencode keeps its sessions in a database
     kind = "codex" if a.get("agent") == "codex" else "claude"
     if a.get("session"):
         return log_by_session(kind, a["session"])

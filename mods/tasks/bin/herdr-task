@@ -20,9 +20,73 @@ task becomes done by itself once its branch or pull request is merged, wherever 
 import os
 import sys
 
-# Its package beside it (or inside it, as a zipapp); no __pycache__ in the mod's folder.
+# Its package beside it (or inside it, as a zipapp); no __pycache__ in the mod's folder (keep_bytecode: the cache).
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+
+def bytecode_folder(environ):
+    """Where herdr-task's bytecode lives: beside hp's in Shepherdr's cache folder. The rule is layout.roots' (a copy,
+    as layout.py is itself compiled through it; test_herdr_task_bytecode keeps them equal)."""
+    absolute = lambda p: p if p and os.path.isabs(p) else None
+    one, xdg = absolute(environ.get("SHEPHERDR_HOME")), absolute(environ.get("XDG_CACHE_HOME"))
+    if one:
+        cache = os.path.join(one, "cache")
+    elif xdg:
+        cache = os.path.join(xdg, "shepherdr")
+    else:
+        base = ("Library", "Caches") if sys.platform == "darwin" else (".cache",)
+        cache = os.path.join(os.path.expanduser("~"), *base, "shepherdr")
+    return os.path.join(cache, "bytecode", "herdr-task")
+
+
+def keep_bytecode(folder):
+    """herdr_task's modules, and only they, are compiled once into folder (SF-134). sys.pycache_prefix is set just
+    while one of them loads: left set, the standard library would be looked for there too, and compiled on every run
+    where the cache can't be written (an agent's sandbox). A folder that is missing, read-only or full is passed over:
+    Python then compiles as before and says nothing. A PYTHONPYCACHEPREFIX of the caller's is left to Python (Apple's
+    Python has a prefix of its own without one: that is put back after each module)."""
+    if os.environ.get("PYTHONPYCACHEPREFIX"):
+        return
+    before, unwritten = sys.pycache_prefix, sys.dont_write_bytecode
+    from importlib.machinery import PathFinder, SourceFileLoader
+
+    class Kept(SourceFileLoader):
+        def path_stats(self, path):
+            # Python takes an entry as current by the source's second and size, which an installer can keep. The
+            # change time and the file's number can't be set: any write or replacement moves them.
+            st = os.stat(path)
+            return {"mtime": hash((st.st_mtime_ns, st.st_ctime_ns, st.st_ino)) & 0x7fffffff, "size": st.st_size}
+
+        def get_code(self, name):
+            sys.pycache_prefix, sys.dont_write_bytecode = folder, bool(sys.flags.dont_write_bytecode)
+            try:
+                try:
+                    return super().get_code(name)
+                except (EOFError, ValueError, TypeError):  # a damaged entry: dropped, and compiled again
+                    try:
+                        os.remove(self._entry(name))
+                    except OSError:
+                        return self.source_to_code(self.get_data(self.path), self.path)
+                    return super().get_code(name)
+            finally:
+                sys.pycache_prefix, sys.dont_write_bytecode = before, unwritten
+
+        def _entry(self, name):
+            from importlib.util import cache_from_source
+            return cache_from_source(self.get_filename(name))
+
+    class Finder:
+        @staticmethod
+        def find_spec(name, path=None, target=None):
+            if name != "herdr_task" and not name.startswith("herdr_task."):
+                return None
+            spec = PathFinder.find_spec(name, path)
+            if spec and type(spec.loader) is SourceFileLoader:
+                spec.loader = Kept(name, spec.origin)
+            return spec
+
+    sys.meta_path.insert(0, Finder)
 
 
 def _hold_package(archive):
@@ -85,6 +149,14 @@ def _hold_package(archive):
 
 if os.path.isfile(os.path.dirname(os.path.realpath(__file__))):
     _hold_package(os.path.dirname(os.path.realpath(__file__)))
+else:
+    keep_bytecode(bytecode_folder(os.environ))
+
+# An agent's status line runs very often (SF-134): it loads only what draws it, not the command line. No data move
+# first: it reads none of the moved paths.
+if __name__ == "__main__" and sys.argv[1:2] == ["_statusline"]:
+    from herdr_task.statusline import statusline
+    sys.exit(statusline(sys.argv[2:]))
 
 # Shepherdr's data in its own folders: moved there once, before anything reads a path (herdr_task/layout.py).
 from herdr_task import layout  # noqa: E402

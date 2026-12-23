@@ -13,7 +13,7 @@ import shlex
 import subprocess
 import sys
 
-from .base import ENTRY, now, STORE
+from .base import ENTRY, now, STORE, title_line
 
 TIMEOUT_S = 600          # a command still running after this is stopped, and counts as failed
 TAIL_CHARS = 600         # the end of its output kept on the task
@@ -32,7 +32,7 @@ def log_path(s, task):
 
 def env_for(s, task):
     """What the command is told about the task, as environment variables."""
-    return {"HERDR_TASK_ID": s.ref(task), "HERDR_TASK_NUMBER": str(task["id"]), "HERDR_TASK_TITLE": task.get("title") or "",
+    return {"HERDR_TASK_ID": s.ref(task), "HERDR_TASK_NUMBER": str(task["id"]), "HERDR_TASK_TITLE": title_line(task.get("title")),
             "HERDR_TASK_BRANCH": task.get("branch") or "", "HERDR_TASK_BASE": task.get("base") or "",
             "HERDR_TASK_WORKTREE": task.get("worktree") or "", "HERDR_TASK_FOLDER": s.loc["folder"]}
 
@@ -93,8 +93,8 @@ def run_command(cmd, cwd, env, log):
 
 def cmd_after_accept(args):
     """Background: runs a Done task's command (start() set it running) and keeps how it went."""
-    from .store import locate, Store
-    with Store(locate(args.folder)) as s:
+    from .store import locate, LONG_WAIT, Store
+    with Store(locate(args.folder), wait=LONG_WAIT) as s:
         t = s.find(args.id)
         aa = t.get("after_accept") or {}
         if aa.get("state") != "running" or not aa.get("command"):
@@ -104,7 +104,7 @@ def cmd_after_accept(args):
         code, tail = 127, f"Its folder is gone: {cwd}"
     else:
         code, tail = run_command(cmd, cwd, env, log)
-    with Store(locate(args.folder)) as s:
+    with Store(locate(args.folder), wait=LONG_WAIT) as s:
         t = s.find(args.id)
         aa = t.setdefault("after_accept", {"command": cmd})
         aa.update(state="ok" if code == 0 else "failed", done_at=now(), code=code, log=log)

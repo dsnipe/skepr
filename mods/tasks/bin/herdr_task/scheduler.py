@@ -6,6 +6,7 @@ import sys
 
 from .base import APP_HOME, bundle, ENTRY, hc_json, HOME, run, STORE
 from .store import read_list, store_files
+from .planner import config as planner_config
 
 
 def script_hash():
@@ -25,6 +26,9 @@ def ensure_scheduler(quiet=False):
     need = need or any((v or {}).get("on") for v in ((read_list(os.path.join(STORE, ".autopilot.json")) or {}).get("spaces") or {}).values())
     # Where the window lives it also saves the backups (backup_pass), so it always runs there.
     need = need or os.path.isdir(os.path.join(APP_HOME, "mods"))
+    # The planner link's machine polls it with nothing at work here.
+    planner = planner_config.load()
+    need = need or bool(planner["projects"]) and planner_config.is_link_machine(planner)
     k = hc_json("get", SCHEDULER)
     ok = bool(k and k.get("state") == "live" and "scheduler" in " ".join((k.get("foreground") or {}).get("argv") or k.get("argv") or []))
     if ok or not need:

@@ -3,6 +3,7 @@ wake bringing it the space's heartbeat and its own saved progress. No sandbox: i
 regular Assistant, with its usual permissions."""
 
 import contextlib
+import copy
 import datetime
 import fcntl
 import json
@@ -10,14 +11,15 @@ import os
 import re
 import time
 
-from .base import addon_off, Fail, hc_json, HOME, now, run, STORE
+from .base import addon_off, Fail, hc_json, HOME, now, run, STORE, TimedOut
 from .settings import autopilot_layers, bare, read_settings, write_autopilot
 from .agents import agent_running, status_word
 from .launch import caller_labels, coordinator_in
-from .store import locate, open_lock, read_list, Store, store_files
+from .store import Busy, locate, open_lock, read_list, Store, store_files
 from .output import say
 from .news import chatting, news_send, NEWS_SETTLE_MS, typing
 from .scheduler import ensure_scheduler
+from .sent import done
 from .addons import off_note
 from .automations import EVENTS, events_in, HOW, next_run, parse_every, parse_on, trigger_words
 
@@ -254,6 +256,13 @@ def migrate(d):
     d["version"] = 2
 
 
+def write_state(d):
+    tmp = f"{STATE}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(d, f, indent=1)
+    os.replace(tmp, STATE)
+
+
 @contextlib.contextmanager
 def state(write=True):
     """The autopilot state, locked; written back (atomically) when write. A read (write=False)
@@ -281,10 +290,7 @@ def state(write=True):
             e.setdefault(k, v)
         yield d
         if write:
-            tmp = f"{STATE}.{os.getpid()}.tmp"
-            with open(tmp, "w") as f:
-                json.dump(d, f, indent=1)
-            os.replace(tmp, STATE)
+            write_state(d)
     finally:
         if lock:
             fcntl.flock(lock, fcntl.LOCK_UN)
@@ -757,7 +763,7 @@ def deliver(space, a):
             return "skipped"
         p["reasons"] = rest
     full = needs_full(space, a, to, k)
-    if not news_send(to, message(space, a, p["reasons"], full), check=False):
+    if not news_send(to, message(space, a, p["reasons"], full), check=False, what="autopilot"):
         p["note"] = "Waiting: its Assistant couldn't take it yet"
         return None
     a.pop("pending")
@@ -863,15 +869,26 @@ def autopilot_pass(report):
             eff = resolve(d, a, space, cfg)
             if not eff["on"]:
                 continue
-            settle(a)
-            if eff["every"] and a.get("next_run") and now() >= a["next_run"]:
-                a["next_run"] = next_run(eff["every"], now())
-                queue(a, "schedule")
-            if eff["events"]:
-                for why in events_for(space, a, eff["events"]):
-                    queue(a, why)
-            if deliver(space, a) == "delivered":
-                report.setdefault("autopilot", []).append({"space": space, "to": a["inflight"]["to"], "why": a["inflight"]["reason"]})
+            seen = copy.deepcopy(a.get("seen"))
+            try:
+                settle(a)
+                if eff["every"] and a.get("next_run") and now() >= a["next_run"]:
+                    a["next_run"] = next_run(eff["every"], now())
+                    queue(a, "schedule")
+                if eff["events"]:
+                    try:
+                        whys = events_for(space, a, eff["events"])
+                    except (TimedOut, Busy):
+                        a["seen"] = seen or {}  # the lists it did read are read again: nothing is queued from them yet
+                        raise
+                    for why in whys:
+                        queue(a, why)
+                if deliver(space, a) == "delivered":
+                    write_state(d)  # SF-138: it is typed: on disk before anything else can stop this round
+                    done(a["inflight"]["to"])
+                    report.setdefault("autopilot", []).append({"space": space, "to": a["inflight"]["to"], "why": a["inflight"]["reason"]})
+            except (TimedOut, Busy) as e:  # SF-135: this space next round; what was delivered to the others is written
+                report.setdefault("timed_out", []).append(str(e))
 
 
 def any_on(d=None):

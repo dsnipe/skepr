@@ -11,6 +11,9 @@ export const WORDS = {
   noMatches: "No matches",
   searchEarlier: "Search earlier",
   needsYou: "Needs you",
+  moreRound: "One more round",
+  sendSuggested: "Send suggestion",
+  suggestedAnswer: "Suggested answer:",
   // a subagent row's state (SHEP-54), and how it opens
   subDone: "Done",
   subOpen: "Open its chat",
@@ -51,6 +54,7 @@ export const WORDS = {
   unsupportedBody: "Chat reads Claude Code's and Codex's own session logs. This agent works in its terminal only.",
   notFound: "Can't find this conversation",
   notFoundBody: "Chat reads the agent's own session log, and Herdr can't tell which one this agent writes. Rather than show the wrong one, it shows none.",
+  daemonBody: "Codex runs through its shared daemon, so Herdr can't tell which log is this one. Quit it and start it with --no-daemon.",
   noAgent: "No agent to show",
   noAgentBody: "This chat pane isn't tied to an agent.",
   startingAssistant: "Starting the Assistant…",
@@ -262,10 +266,36 @@ export function briefLabel(x, i, { start = null, template = null, task = false, 
   return null;
 }
 
+// A worker's question to its Assistant (<herdr-ask>, herdr-task ask --to assistant): the line is "<ref> asks: <question> ·
+// Suggested answer: <words>". Never cut like news (no trailing "(…)" taken for a title, no split at ": "): the whole
+// question, the suggestion on its own, and what it wants ("review-more": One more round) -> { mark, what, text, suggest,
+// want, ask: true }.
+const SUGGESTED = " · Suggested answer: ";
+function askWords(e) {
+  let s = String(e.text ?? "").trim();
+  const head = `${e.ref} asks: `;
+  if (s.startsWith(head)) s = s.slice(head.length);
+  const i = s.lastIndexOf(SUGGESTED);   // herdr-task appends it last: a question quoting the phrase stays whole
+  const clean = (v) => v.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  return { mark: "needs", what: "asks", text: clean(i < 0 ? s : s.slice(0, i)), suggest: i < 0 ? "" : clean(s.slice(i + SUGGESTED.length)), want: e.want ?? "", ask: true };
+}
+
+// A worker's ask still waits: it is the task's newest ask line, and the task still holds the question (herdr-task keeps it
+// on the task, task.ask, until it is answered; however the task reads meanwhile). A later line (its needs-you after the Assistant's ten
+// minutes) does not end it: only an answer does. lastAsk: Map ref -> its newest ask line.
+// It must be the question the task holds now: one to the Assistant, not asked after this line (a later one to the person has
+// no line of its own and would bring an old line back to life). 30 s of slack for clocks.
+export const askWaits = (e, x, lastAsk) => lastAsk.get(e.ref) === e && Boolean(x?.ask) && x.ask.to !== "person" && (x.ask.at ?? 0) <= (e.at ? e.at + 30000 : Infinity);
+
+// The button a worker's ask line offers while its task still waits (live): "round" (its want is review-more: the Tasks
+// card's One more round), else "suggest" (send its suggested answer), else none.
+export const askAct = (words, live) => (!words?.ask || !live ? null : words.want === "review-more" ? "round" : words.suggest ? "suggest" : null);
+
 // A task's news line: { mark (its dot), what (happened), text (the rest) }. Herdr's line is "HERD-4 needs you: Needs
 // a go (Fix login)", "HERD-4 is ready: Fix login · summary", ...: without the id and the title, split at its first
 // ": ". e: { ref, event, text, made } (made: from the task's own record, not a line Herdr sent); x: the task.
 export function newsWords(e, x) {
+  if (e.event === "ask") return askWords(e);
   const mark = { started: "started", "working-again": "started", "needs-you": "needs", failed: "needs", ready: "ready", done: "done" }[e.event] ?? "other";
   const title = x?.title ?? "", one = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
   if (e.made) return { mark, what: e.event, text: e.event === "ready" ? one(x?.summary) || title : title };
@@ -303,12 +333,12 @@ export function newsTimeline(items, tasks, { start = null } = {}) {
     all.push({ id: `tn:${ref}:${event}:${at}`, at, ref, event, text: "", made: true });
   }
   all.sort((a, b) => a.at - b.at);
-  const last = new Map(), lastReady = new Map();
-  for (const e of all) { last.set(e.ref, e); if (e.event === "ready") lastReady.set(e.ref, e); }
+  const last = new Map(), lastReady = new Map(), lastAsk = new Map();
+  for (const e of all) { last.set(e.ref, e); if (e.event === "ready") lastReady.set(e.ref, e); if (e.event === "ask") lastAsk.set(e.ref, e); }
   return all.map((e) => {
-    const x = tasks.get(e.ref);
-    return { ...e, ...newsWords(e, x), live: last.get(e.ref) === e && (e.event === "needs-you" || e.event === "failed") && x?.status === "needs",
-      accept: lastReady.get(e.ref) === e && x?.status === "ready" };
+    const x = tasks.get(e.ref), words = newsWords(e, x);
+    const live = e.event === "ask" ? askWaits(e, x, lastAsk) : last.get(e.ref) === e && (e.event === "needs-you" || e.event === "failed") && x?.status === "needs";
+    return { ...e, ...words, live, act: askAct(words, live), accept: lastReady.get(e.ref) === e && x?.status === "ready" };
   });
 }
 

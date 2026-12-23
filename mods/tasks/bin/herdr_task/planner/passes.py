@@ -1,0 +1,666 @@
+"""The pass: one round of the planner link, on the one machine that runs it (config.is_link_machine).
+
+It reads each mapped folder's tasks, writes down what changed in its own state (STORE/.planner.json: what was last
+sent of each linked task, and the outbox of writes that wait for the server), takes the planner's offers (a
+delegation makes a To do task, never started), looks at the linked issues, and sends the outbox. A linked task is
+keyed "<service>:<issue id>", so a delegation seen twice makes one task."""
+
+import fcntl
+import json
+import os
+import re
+from contextlib import contextmanager
+
+from . import column_for, PlannerError, tasks
+from . import board, config
+from ..base import now, STORE
+from ..feedback import redact
+from ..store import goal_name, read_list
+
+STATE = os.path.join(STORE, ".planner.json")
+EVERY = 14000           # the scheduler and the window both tick: not twice within this
+CLAIM_EVERY = 300000    # offers are asked for when their mark moves, and this often anyway
+CLAIM_BLIND = 60000     # the mark reads "0" (never written, or the key may not read it): this often
+LOOK_EVERY = 300000     # linked issues are read when the project's mark moves, and this often anyway
+PROJECT_EVERY = 600000  # a project's columns
+REMOTE_EVERY = 60000    # another machine's tasks
+FAILED_FOR = 86400000   # how long `planner status` tells of a delegation that could not be added
+TRIES = 5               # a write the server refuses (not one it couldn't get) is given up after this
+FIELDS = ("title", "description", "priority")
+PHASES = {"queued": "working", "running": "working", "ready": "review", "done": "done"}
+PATHS = re.compile(r"(?<![\w:/.])(?:~|\.{1,2})?(?:/[\w.@~+-]+){2,}/?|(?<![\w/])~/[\w.@~+/-]+")
+
+
+def read_state():
+    d = read_list(STATE)
+    d = d if isinstance(d, dict) else {}
+    for k, v in (("issues", {}), ("outbox", []), ("health", {}), ("marks", {}), ("projects", {}), ("rows", {}), ("goals", {}), ("agents", {}), ("n", 0)):
+        d.setdefault(k, v)
+    return d
+
+
+def save_state(d):
+    os.makedirs(STORE, exist_ok=True)
+    tmp = f"{STATE}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(d, f, separators=(",", ":"))
+    os.replace(tmp, STATE)
+
+
+@contextmanager
+def pass_lock(wait):
+    """One pass at a time; yields False when another holds it and wait is off."""
+    os.makedirs(STORE, exist_ok=True)
+    with open(os.path.join(STORE, ".planner.lock"), "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+
+
+def planner_pass(report, force=False):
+    """force: now, waiting for a pass under way (plan, planner sync)."""
+    c = config.load()
+    if not c["projects"] or not config.is_link_machine(c):
+        return
+    with pass_lock(force) as mine:
+        if not mine:
+            return
+        st = read_state()
+        if not force and now() - st.get("ran", 0) < EVERY:
+            return
+        st["ran"] = now()
+        said = {"added": [], "sent": 0, "errors": {}}
+        for service in sorted({p["service"] for p in c["projects"]}):
+            run_service(Link(c, service, st, said, force))
+        save_state(st)
+        if said["added"] or said["sent"] or said["errors"]:
+            report["planner"] = {k: v for k, v in said.items() if v}
+
+
+class Link:
+    """One service's part of a pass."""
+
+    def __init__(self, c, service, st, said, force):
+        self.c, self.service, self.st, self.said, self.force = c, service, st, said, force
+        self.maps = [p for p in c["projects"] if p["service"] == service]
+        self.client = None
+        self.rows = {}  # mapping index -> its tasks, only when read
+        self.unread = {}  # where -> why its tasks could not be read this pass
+
+    def error(self, where, e):
+        self.said["errors"][where] = str(e)
+
+    def machine(self, m):
+        """The machine a mapping's tasks are on; "" for this one."""
+        return "" if config.is_here(m["machine"], self.c) else m["machine"]
+
+    def mine(self, key):
+        return key.startswith(self.service + ":")
+
+
+def run_service(l):
+    read_rows(l)
+    record(l)
+    try:
+        upgrade(l)
+        l.client = config.open_planner(l.service, l.c)
+        infos = projects(l)
+        marks = l.client.marks(sorted({i["id"] for i in infos.values()}))
+        offers(l, infos, marks)
+        look(l, infos, marks)
+        board.settle(l, PHASES)
+        flush(l, infos)
+        health(l, None)
+        goals(l, infos, marks)  # last: only the Plan window reads them, and nothing waits for them
+    except PlannerError as e:
+        health(l, e)
+
+
+def upgrade(l):
+    """A card paused by a move by hand, from before moves were requests: it is taken as it stands, never as a
+    request made now."""
+    for key, e in l.st["issues"].items():
+        if l.mine(key) and e.pop("paused", None):
+            e["column"] = None
+
+
+def health(l, e):
+    h = l.st["health"].setdefault(l.service, {})
+    h["unread"] = l.unread
+    h["failed"] = {k: v for k, v in h.get("failed", {}).items() if now() - v["at"] < FAILED_FOR}
+    if e:
+        h.update(ok=False, error=str(e), at=now())
+        l.error(l.service, e)
+    else:
+        h.update(ok=True, at=now(), last_sync=now())
+        h.pop("error", None)
+
+
+def read_rows(l):
+    for i, m in enumerate(l.maps):
+        machine, folder = l.machine(m), m["folder"]
+        where = f"{machine or 'local'}:{folder}"
+        cache = l.st["rows"].get(where)
+        if machine and cache and not l.force and now() - cache["at"] < REMOTE_EVERY:
+            l.rows[i] = cache["rows"]
+            continue
+        try:
+            l.rows[i] = tasks.rows(machine, folder)
+        except PlannerError as e:
+            l.unread[where] = str(e)
+            l.error(where, e)
+            continue
+        if machine:
+            l.st["rows"][where] = {"at": now(), "rows": l.rows[i]}
+
+
+def enqueue(l, key, entry, op, **more):
+    l.st["n"] += 1
+    l.st["outbox"].append({"n": l.st["n"], "issue": key, "op": op, "service": l.service, "project": entry["project"],
+                           "folder": entry["folder"], "machine": entry["machine"], "ref": entry["ref"], "tries": 0, "at": now(), **more})
+
+
+def drop(l, key, *ops):
+    l.st["outbox"] = [o for o in l.st["outbox"] if not (o["issue"] == key and (not ops or o["op"] in ops))]
+
+
+def record(l):
+    """What the tasks say now against what was last sent: queues the writes, forgets the unlinked and the gone."""
+    mapped = {(l.machine(m), m["folder"], m["project"]) for m in l.maps}
+    l.st["outbox"] = [o for o in l.st["outbox"] if o["service"] != l.service or (o["machine"], o["folder"], o["project"]) in mapped]
+    for i, m in enumerate(l.maps):
+        if i not in l.rows:
+            continue
+        machine, folder, seen = l.machine(m), m["folder"], set()
+        for row in l.rows[i]:
+            p = row.get("planner") or {}
+            if p.get("service") != l.service:
+                continue
+            if p.get("pending"):
+                key = f"{l.service}:new:{machine}:{row['ref']}"
+                seen.add(key)
+                if not any(o["issue"] == key for o in l.st["outbox"]):
+                    enqueue(l, key, {"project": m["project"], "folder": folder, "machine": machine, "ref": row["ref"]}, "create")
+                continue
+            if not p.get("issue"):
+                continue
+            key = f"{l.service}:{p['issue']}"
+            seen.add(key)
+            entry = l.st["issues"].setdefault(key, new_entry(l, m, row, p))
+            entry.update(ref=row["ref"], folder=folder, machine=machine)
+            push_goal(l, key, entry, row)
+            try:
+                push(l, key, entry, row)
+            except PlannerError as e:
+                l.error(entry["key"], e)
+        for key, e in list(l.st["issues"].items()):
+            if l.mine(key) and (e["machine"], e["folder"]) == (machine, folder) and key not in seen:
+                del l.st["issues"][key]
+                drop(l, key)
+        l.st["outbox"] = [o for o in l.st["outbox"] if not (o["op"] == "create" and l.mine(o["issue"])
+                          and (o["machine"], o["folder"]) == (machine, folder) and o["issue"] not in seen)]
+
+
+def new_entry(l, m, row, p):
+    return {"project": m["project"], "issue": p["issue"], "key": p.get("key"), "folder": m["folder"], "machine": l.machine(m),
+            "ref": row["ref"], "phase": None, "column": None, "snap": None}
+
+
+def words(row, phase, was):
+    """The short comment a change of phase brings, fit to leave this machine (no logs, no paths); else None."""
+    summary = PATHS.sub("<path>", redact(" ".join((row.get("summary") or "").split())))[:500]
+    if phase == "review":
+        return "\n".join(x for x in (f"Ready for review. {summary}".strip(), row.get("pr") and f"Pull request: {row['pr']}") if x)
+    if phase == "done":
+        return f"Done. {summary}".strip()
+    if phase == "working" and was == "review":
+        return "Sent back for more work."
+    return None
+
+
+def push(l, key, entry, row):
+    phase = PHASES.get(row.get("state"))
+    if row.get("state") in ("todo", "scheduled"):
+        entry["phase"] = None  # unstarted again: its next start moves the card
+    # its agent's own turn after Ready is no send-back; done always goes
+    if not phase or phase == entry["phase"] or entry.get("off") or (phase == "working" and row.get("auto_back")):
+        return
+    board.clear_request(l, entry)  # the task moved on
+    text, was = words(row, phase, entry["phase"]), entry["phase"]
+    entry.update(phase=phase, closed=False)
+    drop(l, key, "move", "return")  # only the latest column matters; comments all go
+    enqueue(l, key, entry, "move", phase=phase)
+    if text:
+        enqueue(l, key, entry, "comment", text=text)
+
+
+def push_goal(l, key, entry, row):
+    """A goal changed here goes to the issue's group, before and after the start. entry["goal"]: the task's, as last
+    seen; a row without the key is from a herdr-task that knows no goals."""
+    if "goal" not in row or entry.get("off"):  # hands off: said when the label goes
+        return
+    goal = goal_name(row["goal"])
+    if goal != entry.get("goal", ""):
+        drop(l, key, "goal")  # only the latest one matters
+        enqueue(l, key, entry, "goal", goal=goal)
+    entry["goal"] = goal
+
+
+def pull_goal(l, key, entry, item):
+    """A group changed in the planner reaches the task, unless a change made here still waits to be sent: that one
+    goes after it, so it is the latest. entry["snap_goal"]: the issue's group, as last seen."""
+    group = goal_name(item.get("group"))
+    if any(o["issue"] == key and o["op"] == "goal" for o in l.st["outbox"]):
+        entry.setdefault("snap_goal", group)
+        return
+    seen = entry.get("snap_goal")
+    # seen for the first time (a link from before goals): the planner's fills an empty one only
+    take = group if (group != seen if seen is not None else bool(group) and not entry.get("goal")) else None
+    if take is not None and take != entry.get("goal", ""):
+        tasks.change(entry["machine"], entry["folder"], entry["ref"], {"goal": take, "was_goal": entry.get("goal", "")})
+        entry["goal"] = take
+        forget_rows(l, entry, {"goal": take})
+    entry["snap_goal"] = group
+
+
+def forget_rows(l, entry, fields):
+    """The rows read before a write: the task's row gets what was written, and another machine's cached answer goes."""
+    for i, m in enumerate(l.maps):
+        if (l.machine(m), m["folder"]) == (entry["machine"], entry["folder"]):
+            for r in l.rows.get(i, []):
+                if r["ref"] == entry["ref"]:
+                    r.update(fields)
+    l.st["rows"].pop(f"{entry['machine'] or 'local'}:{entry['folder']}", None)
+
+
+def find_group(groups, title):
+    """The group of that name, however it is spelled out: an active one first, then planned, proposed, completed."""
+    order = ("active", "planned", "proposed", "completed")
+    same = [g for g in groups if goal_name(g["title"]).casefold() == title.casefold()]
+    return min(same, key=lambda g: order.index(g["status"]) if g["status"] in order else len(order), default=None)
+
+
+def group_id(l, info, project, title, entry):
+    """The id of the group called title in a mirrored project, made (and said once on the task) when there is none."""
+    hit = find_group(l.client.groups(project), title)
+    if hit:
+        return hit["id"]
+    made = l.client.create_group(project, title)
+    tasks.change(entry["machine"], entry["folder"], entry["ref"], {"log": f"Created the goal “{title}” in the plan ({project})."})
+    l.st["goals"].pop(f"{l.service}:{project}", None)  # read again, with it
+    return made
+
+
+def projects(l):
+    out = {}
+    for m in l.maps:
+        key = f"{l.service}:{m['project']}"
+        have = l.st["projects"].get(key)
+        if not have or l.force or now() - have["at"] >= PROJECT_EVERY:
+            try:
+                have = l.st["projects"][key] = {**l.client.project(m["project"]), "at": now()}
+            except PlannerError as e:
+                if e.kind != "missing":
+                    raise
+                l.error(key, e)
+                continue
+        out[m["project"]] = have
+    return out
+
+
+def offers(l, infos, marks):
+    """Takes what the planner handed over, when a project's offer mark moved (or often enough anyway)."""
+    due = l.force
+    for info in infos.values():
+        mark = marks.get(info["id"], ("0", "0"))[1]
+        had = l.st["marks"].setdefault(f"{l.service}:runs:{info['id']}", {"mark": None, "at": 0})
+        due = due or mark != had["mark"] or now() - had["at"] >= (CLAIM_BLIND if mark == "0" else CLAIM_EVERY)
+    if not due:
+        return
+    for _ in range(10):
+        offer = l.client.claim()
+        if not offer:
+            break
+        take(l, infos, offer)
+    for info in infos.values():
+        l.st["marks"][f"{l.service}:runs:{info['id']}"] = {"mark": marks.get(info["id"], ("0", "0"))[1], "at": now()}
+
+
+def take(l, infos, offer):
+    """One offer. A delegation of an issue in a mapped project adds its To do (once) and answers at once; anything
+    else gets a short "seen". An add that fails is left unanswered: the planner hands it out again."""
+    if offer["trigger"] != "delegation" or not offer.get("issue"):
+        l.client.acknowledge(offer["run"], True, "Seen by Shepherdr; it takes only delegations.")
+        return
+    try:
+        item = l.client.fetch(offer["issue"])
+    except PlannerError as e:
+        if e.kind != "missing":
+            raise
+        l.client.acknowledge(offer["run"], True, "Seen by Shepherdr; that issue is gone.")
+        return
+    at = next(((i, m) for i, m in enumerate(l.maps) if infos.get(m["project"], {}).get("id") == item["project"]), None)
+    if not at:
+        l.client.acknowledge(offer["run"], True, "Seen by Shepherdr; this project is not set up there.")
+        return
+    i, m = at
+    if item["delegate"]:
+        l.st["agents"][l.service] = item["delegate"]  # a delegation names the agent member itself
+    key = f"{l.service}:{item['id']}"
+    entry = l.st["issues"].get(key)
+    ref = entry["ref"] if entry else next((r["ref"] for r in l.rows.get(i, []) if (r.get("planner") or {}).get("issue") == item["id"]
+                                           and r["planner"].get("service") == l.service), None)
+    if not ref:
+        if i not in l.rows:
+            return  # its tasks can't be read now: the run is handed out again, never a second task
+        try:
+            ref = make_task(l, i, m, infos[m["project"]], item, by_colleague(l, item))
+        except PlannerError as e:
+            # kept for `planner status`: the planner stops handing the run out after a few tries
+            l.st["health"].setdefault(l.service, {}).setdefault("failed", {})[item["key"]] = {"error": str(e), "at": now()}
+            l.error(f"{item['key']}", e)
+            return
+        l.said["added"].append(ref)
+    l.st["health"].get(l.service, {}).get("failed", {}).pop(item["key"], None)
+    l.client.acknowledge(offer["run"], True, f"Queued as {ref}.")
+
+
+def link_record(l, m, info, item):
+    return {"service": l.service, "project": m["project"], "issue": item["id"], "key": item["key"], "url": l.client.url(info, item)}
+
+
+def link_entry(l, m, row, link, item):
+    """The link's memory of an issue just linked, as it stands: nothing about it is a move or an edit yet."""
+    l.st["issues"][f"{l.service}:{item['id']}"] = {**new_entry(l, m, row, link), "column": item["column"],
+                                                   "snap": {f: item[f] for f in FIELDS}, "info": facts(l, item)}
+    l.st["rows"].pop(f"{l.machine(m) or 'local'}:{m['folder']}", None)
+
+
+def make_task(l, i, m, info, item, colleague=False):
+    """A To do for an issue (a delegation, `planner link`, `planner import`): linked, never started."""
+    link = {**link_record(l, m, info, item), "delegated": True}
+    if colleague:
+        link["colleague"] = True
+    group = goal_name(item.get("group"))
+    ref = tasks.add(l.machine(m), m["folder"], item["title"], brief(item, link["url"]), item["priority"], link, group)
+    row = {"ref": ref, "planner": link}
+    l.rows[i].append({**row, "state": "todo", "goal": group})
+    link_entry(l, m, row, link, item)
+    l.st["issues"][f"{l.service}:{item['id']}"].update(goal=group, snap_goal=group)
+    return ref
+
+
+def linked(l, issue):
+    """The ref of the task an issue is linked to, else None."""
+    entry = l.st["issues"].get(f"{l.service}:{issue}")
+    if entry:
+        return entry["ref"]
+    return next((r["ref"] for rows in l.rows.values() for r in rows
+                 if (r.get("planner") or {}).get("issue") == issue and r["planner"].get("service") == l.service), None)
+
+
+@contextmanager
+def session(c, service):
+    """A link by hand (`planner link`, `planner import`), under the pass's lock, with fresh lists."""
+    with pass_lock(True):
+        st = read_state()
+        l = Link(c, service, st, {"added": [], "sent": 0, "errors": {}}, True)
+        read_rows(l)
+        l.client = config.open_planner(service, c)
+        try:
+            yield l, projects(l)
+        finally:
+            save_state(st)
+
+
+def by_colleague(l, item):
+    """Someone other than the person delegated it: only said when the settings name the person (--me)."""
+    me = str((l.c.get(l.service) or {}).get("me") or "").strip().lower()
+    if not me:
+        return False
+    try:
+        uid, name = l.client.delegator(item["id"])
+    except PlannerError:
+        return False  # the words are a nicety: a history that can't be read never holds the task back
+    return bool(uid or name) and me not in (str(uid).lower(), str(name).strip().lower())
+
+
+def facts(l, item):
+    """What the Plan window shows of an issue beyond the task: its due date and the open issues that block it
+    ("after"). A blocker in a project that isn't mirrored has a column nobody here knows: it is named ("unsure") and
+    holds nothing back."""
+    columns = {c["id"]: c["type"] for key, p in l.st["projects"].items() if l.mine(key) for c in p["columns"]}
+    open_ = [b for b in item["blocked"] if not b["archived"] and columns.get(b["column"]) not in ("completed", "canceled")]
+    return {"due": item["due"], "after": [b["key"] for b in open_ if b["column"] in columns],
+            "unsure": [b["key"] for b in open_ if b["column"] not in columns]}
+
+
+def goals(l, infos, marks):
+    """Each mapped project's goals (the planner's groups), when its board moved or often enough anyway."""
+    for project, info in infos.items():
+        key, mark = f"{l.service}:{project}", marks.get(info["id"], ("0", "0"))[0]
+        had = l.st["goals"].get(key)
+        if had and not l.force and had["mark"] == mark and now() - had["at"] < PROJECT_EVERY:
+            continue
+        try:
+            l.st["goals"][key] = {"mark": mark, "at": now(), "list": l.client.groups(project)}
+        except PlannerError as e:
+            l.error(key, e)  # the last ones read stay, and the next pass asks again
+
+
+def brief(item, url):
+    return "\n\n".join(x for x in (item["title"], item["description"].strip(), f"Plan issue {item['key']}: {url}") if x)
+
+
+def look(l, infos, marks):
+    """Reads the linked issues when their project changed: a person's move, an edit of its words. A closed one only
+    when the planner says it changed: it may be asked to reopen."""
+    for project, info in infos.items():
+        mark = marks.get(info["id"], ("0", "0"))[0]
+        had = l.st["marks"].setdefault(f"{l.service}:board:{info['id']}", {"mark": None, "at": 0})
+        mine = [(k, e) for k, e in l.st["issues"].items() if l.mine(k) and e["project"] == project]
+        moved = l.force or mark != had["mark"] or now() - had["at"] >= LOOK_EVERY
+        held = False  # a task that couldn't be written: the mark stays, so it is looked at again
+        changed = set()
+        if moved and any(e.get("closed") for _, e in mine):
+            try:
+                changed = l.client.changed(project, had["at"])
+            except PlannerError as e:
+                if e.kind == "offline":
+                    raise
+                l.error(f"{l.service}:{project}", e)
+                held = True
+        for key, entry in mine:
+            due = entry["issue"] in changed if entry.get("closed") else moved or entry["snap"] is None or "info" not in entry
+            if not due:
+                continue
+            try:
+                observe(l, info, key, entry, l.client.fetch(entry["issue"]))
+            except PlannerError as e:
+                if e.kind not in ("missing", "machine"):
+                    raise
+                held = held or e.kind == "machine"
+                l.error(entry["key"], e)
+        if not held:
+            had.update(mark=mark, at=now() if moved else had["at"])
+
+
+def hands_off(l, info, project, item):
+    """Whether the card carries the label that stops the link for it."""
+    names = {x["id"]: x["name"] for x in info.get("labels") or []}
+    if set(item["labels"]) - set(names):  # a label made since the project was read
+        fresh = {**l.client.project(project), "at": now()}
+        info.update(fresh)
+        names = {x["id"]: x["name"] for x in info["labels"]}
+    return any(str(names.get(i, "")).strip().lower() == board.HANDS_OFF for i in item["labels"])
+
+
+def observe(l, info, key, entry, item):
+    """An issue as it is now against what was known of it. A column we did not set is a request (board.moved), unless
+    the card says hands off. New words or priority reach a task not started as its own, a started one as a note;
+    never a new brief, and never over a brief written here."""
+    machine, folder, ref = entry["machine"], entry["folder"], entry["ref"]
+    entry["info"] = facts(l, item)
+    if hands_off(l, info, entry["project"], item):
+        if not entry.get("off"):
+            board.clear_request(l, entry)
+            drop(l, key)
+            entry["off"] = True
+        entry["column"], entry["snap"] = item["column"], {f: item[f] for f in FIELDS}
+        return
+    if entry.pop("off", None):  # the label is off: the card follows its task again, with no words said twice
+        entry["column"] = item["column"]
+        row = board.row_of(l, entry, fresh=True) or {}
+        phase = PHASES.get(board.state_of(row))
+        entry["phase"] = phase
+        if phase:
+            enqueue(l, key, entry, "move", phase=phase)
+    pull_goal(l, key, entry, item)
+    # our own move whose answer was lost is not a person's hand
+    ours = [o.get("column") or column_for(info, o["phase"], board.review_of(l, entry).get("review_column"))
+            for o in l.st["outbox"] if o["issue"] == key and o["op"] in ("move", "return") and o["tries"]]
+    if entry["column"] is not None and item["column"] != entry["column"]:
+        if item["column"] not in ours:
+            board.moved(l, info, key, entry, item, entry["column"], PHASES)
+    was, fields = entry["snap"], {f: item[f] for f in FIELDS}
+    changed = [f for f in FIELDS if was and was[f] != fields[f]]
+    if changed:
+        # only what changed: the rest of the task is as it was written here
+        data = {f: item[f] for f in changed if f != "description"}
+        said = f"{entry['key']} changed in the plan ({', '.join(changed)}). The task keeps its brief."
+        row = next((r for i, m in enumerate(l.maps) for r in l.rows.get(i, []) if r["ref"] == ref and m["folder"] == folder), {})
+        if {"title", "description"} & set(changed):
+            if (row.get("planner") or {}).get("delegated"):
+                url = l.client.url(info, item)
+                # written only over the brief the link itself wrote: apply() compares
+                data.update(prompt=brief(item, url), was_prompt=brief({**item, **was}, url))
+            elif "description" in changed:
+                data["note"] = said  # its brief was written here: never replaced by the issue's redacted copy
+        tasks.change(machine, folder, ref, {**data, "started_note": said})
+    entry["column"], entry["snap"] = item["column"], fields
+    entry["closed"] = entry["phase"] == "done" and not entry.get("request") and not any(o["issue"] == key for o in l.st["outbox"])
+
+
+def flush(l, infos):
+    """Sends the outbox in order. No answer or a refused sign-in stops the round (it all waits); a write the server
+    refuses is tried again, then dropped and said."""
+    for op in [o for o in l.st["outbox"] if o["service"] == l.service]:
+        if op not in l.st["outbox"]:
+            continue  # dropped by a move found this round
+        info = infos.get(op["project"])
+        if not info:
+            continue
+        try:
+            send(l, info, op)
+        except PlannerError as e:
+            op["tries"] += 1
+            op["error"] = str(e)
+            if e.kind in ("offline", "auth"):
+                save_state(l.st)
+                raise
+            l.error(f"{op['ref']} {op['op']}", e)
+            if e.kind != "machine" and (op["tries"] >= TRIES or e.kind == "missing"):
+                l.st["outbox"].remove(op)
+                if op["op"] == "create":  # given up for good: the task says so, and `plan` may be asked again
+                    tasks.change(op["machine"], op["folder"], op["ref"],
+                                 {"link": {"pending": False}, "note": f"Couldn't be added to the plan: {e}"})
+            continue
+        if op in l.st["outbox"]:
+            l.st["outbox"].remove(op)
+        l.said["sent"] += 1
+        save_state(l.st)
+
+
+def send(l, info, op):
+    key = op["issue"]
+    if op["op"] == "create":
+        return create(l, info, op)
+    entry = l.st["issues"].get(key)
+    if not entry or entry.get("off"):
+        return
+    if op["op"] == "goal":  # not the task's state: whatever its phase
+        goal = fit_to_leave(op["goal"])
+        l.client.set_group(entry["issue"], group_id(l, info, op["project"], goal, entry) if goal else None)
+        entry["snap_goal"] = goal
+        return
+    if op["op"] == "comment":
+        l.client.comment(entry["issue"], op["text"])
+        return
+    observe(l, info, key, entry, l.client.fetch(entry["issue"]))  # never pushed over a move not yet read
+    if op not in l.st["outbox"] or entry.get("off"):
+        return
+    if op["op"] == "return":
+        column = op["column"]
+    else:
+        m = board.review_of(l, entry)
+        column = column_for(info, op["phase"], m.get("review_column"))
+        if column is None:
+            raise PlannerError(f"{op['project']} has no column for {op['phase']}.", "refused")
+    if column != entry["column"]:
+        entry["column"] = l.client.move(entry["issue"], column)
+        learn_agent(l, entry, column)
+
+
+def learn_agent(l, entry, column):
+    """The agent member's own id, from the history of a move just made: its moves are never requests."""
+    if l.st["agents"].get(l.service):
+        return
+    try:
+        hit = next((h for h in l.client.history(entry["issue"]) if h["type"] == "move" and h["to"] == column), None)
+    except PlannerError:
+        return  # learned from a later one
+    if hit and hit["user"]:
+        l.st["agents"][l.service] = hit["user"]
+
+
+def create(l, info, op):
+    """"Add to plan": an issue made for a local task, then linked; its column follows the task from there."""
+    row = next((r for i, m in enumerate(l.maps) for r in l.rows.get(i, [])
+                if r["ref"] == op["ref"] and m["folder"] == op["folder"] and l.machine(m) == op["machine"]), None)
+    unread = any(i not in l.rows for i, m in enumerate(l.maps) if m["folder"] == op["folder"] and l.machine(m) == op["machine"])
+    if not row and unread:  # kept, with its try counted: the next one looks for what a lost answer made
+        raise PlannerError(f"{op['ref']}: its tasks can't be read now.", "machine")
+    if not row or not (row.get("planner") or {}).get("pending"):
+        return
+    phase = PHASES.get(row["state"])
+    column = column_for(info, phase or "new") or column_for(info, "new")
+    title = fit_to_leave(row["title"])
+    goal = goal_name(row.get("goal"))
+    found = l.client.find_created(op["project"], title, op["at"]) if op["tries"] else None
+    group = None
+    if goal and not found:
+        try:
+            group = group_id(l, info, op["project"], fit_to_leave(goal), op)
+        except PlannerError as e:
+            if e.kind not in ("refused", "missing"):
+                raise  # else the issue is made without it, and the goal is tried on its own
+    item = l.client.fetch(found) if found else l.client.create(op["project"], title, description_of(row), row["priority"], column, group)
+    if item["creator"]:
+        l.st["agents"][l.service] = item["creator"]
+    url = l.client.url(info, item)
+    link = {"service": l.service, "project": op["project"], "issue": item["id"], "key": item["key"], "url": url}
+    tasks.change(op["machine"], op["folder"], op["ref"], {"link": link})
+    row["planner"] = link
+    key = f"{l.service}:{item['id']}"
+    entry = l.st["issues"][key] = {**new_entry(l, {"project": op["project"], "folder": op["folder"], "machine": ""}, row, link),
+                                   "machine": op["machine"], "column": item["column"], "snap": {f: item[f] for f in FIELDS},
+                                   "phase": phase, "goal": goal, "snap_goal": goal_name(item.get("group"))}
+    if goal and goal_name(item.get("group")) != fit_to_leave(goal):
+        enqueue(l, key, entry, "goal", goal=goal)
+    l.st["rows"].pop(f"{op['machine'] or 'local'}:{op['folder']}", None)
+    text = phase and words(row, phase, None)
+    if text:
+        enqueue(l, key, entry, "comment", text=text)
+
+
+def description_of(row):
+    """The task's brief as an issue's description, fit to leave this machine."""
+    return fit_to_leave(row.get("prompt") or "")
+
+
+def fit_to_leave(text):
+    """Text of this machine as it may reach the shared server: no secrets, no paths."""
+    return PATHS.sub("<path>", redact(text))

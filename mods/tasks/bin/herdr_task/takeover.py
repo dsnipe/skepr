@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from .base import APP_HOME, beside_store, git, hc_json, now, run, STORE, stop_note
+from .base import APP_HOME, beside_store, git, hc_json, keep, now, run, STORE, TimedOut
 from .settings import AGENTS, argv_for, settings_for
 from .agents import fit, from_person, log_tail, said
 from .provider import provider_cut, provider_error
@@ -202,13 +202,14 @@ def handover(s, t, running, kind, reason, log):
 def takeover(s, t, k, row, log, report):
     """A task worker's provider row is over: its backup takes over (once per task), or the row's
     reason says why none did. Returns the row to keep, or None when the backup started."""
-    if row.get("handled") or not takes_over(row.get("reason")):
+    if row.get("handled") or not takes_over(row.get("reason")) or t.get("starting"):
         return row
-    row["handled"] = True
+    was, row["handled"] = dict(row), True
     running = (k.get("labels") or {}).get("herdr.agent") or next(
         (a.get("agent") for a in t.get("agents") or [] if a.get("address") == k["address"]), None) or "claude"
     if t.get("backup"):
-        row["reason"] = fit(f"{head(row['reason'])}, backup too")
+        words = "backup too" if t["backup"].get("state") == "started" else "backup didn't start"
+        row["reason"] = fit(f"{head(row['reason'])}, {words}")
         return row
     kind, why = backup_for(s, t, running)
     if not kind:
@@ -222,15 +223,21 @@ def takeover(s, t, k, row, log, report):
     try:
         parent = parent_for((t["agents"][-1] if t.get("agents") else {}).get("parent"), space)
         text = handover(s, t, running, kind, row["reason"], log) + "\n\n" + brief(s, t, parent, space, argv)
-        a = launch(s, t, argv, space, text, parent=parent)
+        # The old agent is stuck: it ends once the backup runs (its terminal, shell and all), as switch does.
+        a = launch(s, t, argv, space, text, parent=parent, undo={"backup": None}, retire=[k["address"]], why="takeover-kill")
+    except TimedOut:
+        if not t.get("starting"):  # nothing was started: tried again next pass (else settle_start() says)
+            t.pop("backup")
+        row.clear()
+        row.update(was)
+        keep(s)
+        raise
     except Exception as e:  # never a second try: the person decides
         t["backup"].update(state="failed", error=str(e)[:300])
+        s.dirty = True
+        getattr(s, "save", lambda: None)()
         row["reason"] = fit(f"{head(row['reason'])}, backup didn't start")
         return row
-    t["backup"].update(state="started", address=a["address"])
-    # The old agent is stuck: end it (its terminal, shell and all), as switch does.
-    stop_note("takeover-kill", task=s.ref(t), terminal=k["address"], why=row.get("reason"))
-    run(["hc", "kill", k["address"]])
     report.setdefault("backups_started", []).append({"task": f"{s.loc['folder']}#{t['id']}", "from": running, "to": kind,
                                                      "why": t["backup"]["why"], "terminal": a["address"]})
     return None

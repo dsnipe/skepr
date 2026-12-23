@@ -39,14 +39,28 @@ def read(path):
         return None
 
 
-def committed(name):
-    """The source as git last committed it (HEAD), or None outside a checkout."""
-    rel = os.path.relpath(src_of(name), HOME)
+def committed(names):
+    """{name: the source as git last committed it (HEAD)}; a name git doesn't have (or outside a checkout) is left
+    out. One git for all of them: a git per source takes seconds on a busy machine."""
+    if not names:
+        return {}
+    asked = "".join(f"HEAD:{os.path.relpath(src_of(n), HOME)}\n" for n in names)
     try:
-        r = subprocess.run(["git", "-C", HOME, "show", f"HEAD:{rel}"], capture_output=True, timeout=10)
+        r = subprocess.run(["git", "-C", HOME, "cat-file", "--batch"], input=asked.encode(), capture_output=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
-        return None
-    return r.stdout if r.returncode == 0 else None
+        return {}
+    if r.returncode != 0:
+        return {}
+    out, at = {}, 0
+    for name in names:  # per name, in order: "<id> <type> <size>\n<bytes>\n", or "HEAD:<path> missing\n"
+        end = r.stdout.index(b"\n", at)
+        head, at = r.stdout[at:end], end + 1
+        if head.endswith(b" missing"):
+            continue
+        size = int(head.rsplit(b" ", 1)[1])
+        out[name] = r.stdout[at:at + size]
+        at += size + 1
+    return out
 
 
 def ours():
@@ -131,14 +145,14 @@ def main(argv):
 
     bad, made, notes = [], [], []
     own = ours()
+    # What this last wrote (or else what git has) tells a stale copy from one edited by hand: only a sync asks.
+    was = {} if check else {n: read(os.path.join(LAST, n)) for n in table}
+    was.update(committed([n for n, data in was.items() if data is None and os.path.isfile(src_of(n))]))
     for name, mods in table.items():
         lib = read(src_of(name))
         if lib is None:
             bad.append(f"{os.path.relpath(src_of(name), HOME)} is missing")
             continue
-        last = read(os.path.join(LAST, name))
-        if last is None:
-            last = committed(name)
         for mod in mods:
             path = os.path.join(MODS, mod, name)
             rel = os.path.relpath(path, HOME)
@@ -150,7 +164,7 @@ def main(argv):
                 continue
             if check:
                 bad.append(f"{rel} differs from lib/{name}")
-            elif have is None or have == last:
+            elif have is None or have == was.get(name):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 write(path, lib)
                 made.append(rel)

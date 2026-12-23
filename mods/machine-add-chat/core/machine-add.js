@@ -1,3 +1,4 @@
+// Changed from the Herdr app's machine-add mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // Add machine: its words and rules, the same in the window (mods/machine-add-chat) and on the web
 // (web/src/screens/AddMachine.tsx, service/actions.ts): the hosts in ~/.ssh/config to pick from (or one typed),
 // each added with `hc machine add <target> --json`; one that needs something only the person can answer goes to a

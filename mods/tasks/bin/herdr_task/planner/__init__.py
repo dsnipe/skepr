@@ -1,0 +1,128 @@
+"""The planner link: tasks mirrored with a shared planner (itsaplan first), behind one interface.
+
+The planner is the slow layer (backlog, priorities, who does what), herdr-task the fast one (the work). Only the
+folders the person maps are mirrored (config.py). One machine runs the link: passes.planner_pass, beside the tick's
+news_pass, reads the planner's cheap change marks, takes delegations as To do tasks, and pushes each linked task's
+status through an outbox that survives the server being away. The planner owns title, description, priority and the
+rest of an issue; Shepherdr owns the state while a task is open. A person's move on the board asks for a step
+(board.py): a start and a send-back are done, anything that can't be undone waits for the person in Shepherdr.
+
+An adapter is a Planner subclass in its own module, listed in SERVICES. It speaks plain dicts:
+
+  project  {"id", "key", "name", "team", "columns": [{"id", "name", "type", "position"}],
+           "labels": [{"id", "name"}]}   type: backlog | unstarted | started | completed | canceled
+  item     {"id", "key", "seq", "project", "title", "description", "priority", "column", "due", "blocked", "group",
+           "labels", "delegate", "creator"}
+           priority: urgent | high | medium | low | "none"; due: "YYYY-MM-DD" or None; blocked: what blocks it,
+           [{"key", "column", "archived"}]; group: the title of the group (a theme of work) it is in, or None;
+           labels: ids; delegate, creator: user ids or None
+  history  [{"type": "move", "to": column} | {"type": "comment", "body"}, each with "user" (id or None), "name", "at"
+           (ms) and "automation"], newest first
+  group    {"id", "title", "status", "priority", "target", "done", "total"}: a task's goal here. status: proposed |
+           planned | active | completed; priority as an item's or "none"; target: "YYYY-MM-DD" or None
+  offer    {"run", "trigger", "issue", "key"}   work the planner hands this link: trigger "delegation" is the
+           one that makes a task
+"""
+
+
+class PlannerError(Exception):
+    """kind: "offline" (no answer, or the server failing: try later), "auth" (refused sign-in: try later, say so),
+    "missing" (no such thing) or "refused" (this request will not be accepted)."""
+
+    def __init__(self, words, kind="offline"):
+        super().__init__(words)
+        self.kind = kind
+
+
+class Planner:
+    name = ""
+
+    def project(self, key):
+        raise NotImplementedError
+
+    def marks(self, project_ids):
+        """{project id: (mark of its issues, mark of the offers)}: opaque strings that change on any write; "0":
+        never written, or this key may not read it."""
+        raise NotImplementedError
+
+    def claim(self):
+        """The next offer, or None."""
+        raise NotImplementedError
+
+    def acknowledge(self, run, ok, words):
+        raise NotImplementedError
+
+    def fetch(self, issue):
+        raise NotImplementedError
+
+    def create(self, project, title, description, priority, column, group=None):
+        raise NotImplementedError
+
+    def find_created(self, project, title, since_ms):
+        """The id of an issue with exactly this title made since then, else None: a create whose answer was lost
+        is not made twice."""
+        raise NotImplementedError
+
+    def history(self, issue):
+        """Its column moves and comments, newest first."""
+        raise NotImplementedError
+
+    def issues(self, project):
+        """The project's issues that aren't archived."""
+        raise NotImplementedError
+
+    def changed(self, project, since_ms):
+        """The ids of the project's issues changed since then."""
+        raise NotImplementedError
+
+    def move(self, issue, column):
+        raise NotImplementedError
+
+    def comment(self, issue, text):
+        raise NotImplementedError
+
+    def url(self, project, item):
+        raise NotImplementedError
+
+    def board(self, project):
+        """The page that shows a project's board."""
+        raise NotImplementedError
+
+    def groups(self, key):
+        """A project's groups that are not canceled; [] where the service has none."""
+        return []
+
+    def create_group(self, project, title):
+        """A new active group; its id."""
+        raise PlannerError("This planner has no groups.", "refused")
+
+    def set_group(self, issue, group):
+        """Puts an issue in a group (None: in none)."""
+        raise PlannerError("This planner has no groups.", "refused")
+
+    def group_url(self, project, group):
+        """The page that shows a group (its id)."""
+        return None
+
+    def delegator(self, issue):
+        """(user id, name) of who last handed the issue over, else (None, None)."""
+        return None, None
+
+
+def column_for(project, phase, review=""):
+    """The column a task's phase goes to. "working": the first started one; "review": the started one named
+    `review` (default "In review"), else the first started; "done": the first completed; "new" (an issue made for
+    a task not started yet): the first unstarted, else backlog. None when the project has no such column."""
+    by = sorted(project["columns"], key=lambda c: c["position"])
+    of = lambda *types: [c for t in types for c in by if c["type"] == t]
+    if phase == "review":
+        started = of("started")
+        want = (review or "In review").strip().lower()
+        pick = [c for c in started if c["name"].strip().lower() == want] or started
+    elif phase == "working":
+        pick = of("started")
+    elif phase == "done":
+        pick = of("completed")
+    else:
+        pick = of("unstarted", "backlog") or by
+    return pick[0]["id"] if pick else None

@@ -27,7 +27,9 @@ export function chatAgents() {
     const e = { terminal: k.address };
     let status = STATES.includes(k.status) ? k.status : "idle";
     // Done means finished while nobody looked; looking at its chat makes it idle, as Herdr does.
-    if (status === "done" && (now === pane || (seen[e.terminal] ?? -1) >= (k.turn ?? 0))) status = "idle";
+    // Read here (seen), or on a web page or another device (the label herdr.chat.read).
+    const read = Math.max(seen[e.terminal] ?? -1, Number(k.labels?.["herdr.chat.read"]) || -1);
+    if (status === "done" && (now === pane || read >= (k.turn ?? 0))) status = "idle";
     const w = where.get(p.tab);
     out.push({
       address: e.terminal, pane, space: w?.s.id ?? null, space_name: w?.s.name ?? "", tab: p.tab,

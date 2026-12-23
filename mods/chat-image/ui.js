@@ -12,7 +12,9 @@ import { settings, theme, openOverlay, notify, layout, shared, setShared, spaces
 // 16 tall second line (a Ready row's Accept), so the row keeps its height.
 export const H = { xs: 20, sm: 24, lg: 32 };
 // Text: 11 IDs and times, 12 second lines and labels, 13 body and titles, 15 page titles.
-export const TEXT = { id: 11, label: 12, body: 13, title: 15 };
+export const TEXT = { id: 11, label: 12, body: 14, title: 15.5, code: 12.5 };
+// Message prose: Inter (full Cyrillic); ids, paths and code stay in the mono font. Line height for messages.
+export const PROSE = "Inter", PROSE_LINE = "22px";
 // Corners: 6 on controls, 8 on cards (and hovers), 12 on bubbles.
 export const RADIUS = { control: 6, card: 8, bubble: 12 };
 
@@ -110,8 +112,9 @@ export function segmented(id, options, value, onPick, { size = "sm", disabled = 
 // Menu row -------------------------------------------------------------------
 // A popup menu's row, 32 tall (Shepherdr's MenuItem): a 16 icon (or its empty slot, so labels
 // line up), the label, a dim hint, and a check at the right when `check` is true (a choice
-// list; false keeps the check's slot). opts: { icon, hint, check, danger, disabled, onClick }.
-export function menuRow(id, label, { icon = null, hint = null, check = null, danger = false, disabled = false, onClick = null } = {}) {
+// list; false keeps the check's slot). swatch: a colour, drawn as a small square where the icon goes.
+// opts: { icon, swatch, hint, check, danger, disabled, onClick }.
+export function menuRow(id, label, { icon = null, swatch = null, hint = null, check = null, danger = false, disabled = false, onClick = null } = {}) {
   const t = theme();
   const live = !disabled && Boolean(onClick);
   return h_flex().id(id).h(32).w_full().flex_none().px(8).gap(8).items_center().rounded(RADIUS.control)
@@ -119,7 +122,8 @@ export function menuRow(id, label, { icon = null, hint = null, check = null, dan
     .when(live, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click((e, cx) => { cx.stop_propagation(); onClick(e, cx); cx.notify(); }))
     .child(div().size(16).flex_none().flex().items_center().justify_center()
-      .when(Boolean(icon), (el) => el.child(svg(icon).size(16).text_color(danger ? red() : t.muted))))
+      .when(Boolean(icon), (el) => el.child(svg(icon).size(16).text_color(danger ? red() : t.muted)))
+      .when(Boolean(swatch), (el) => el.child(div().size(9).rounded(2).bg(swatch))))
     .child(div().flex_1().min_w(0).truncate().child(label))
     .when(Boolean(hint), (el) => el.child(div().flex_none().pl(8).text_size(TEXT.label).text_color(t.dim).child(hint)))
     .when(check !== null, (el) => el.child(div().size(16).flex_none()

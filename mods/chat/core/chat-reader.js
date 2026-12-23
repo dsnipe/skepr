@@ -4,9 +4,10 @@
 // script on the agent's machine (null: here).
 // Shared core: the source is core/chat-reader.js.
 
-import { FIND, LOG, Conversation, records, resultText } from "./chat-log.js";
+import { FIND, LOG, HELPERS, Conversation, helperRows, records, resultText } from "./chat-log.js";
 import { BgJobs } from "./bg-jobs.js";
 import { starting } from "./screens.js";
+import { TWIN, twinOf, TWIN_EVERY } from "./chat-twin.js";
 
 export const PAGE = 200;
 export const KEEP = 2000;
@@ -32,8 +33,13 @@ export class ChatReader {
     this.end = 0;
     this.records = [];
     this.conv = null;
+    this.helperList = []; // the helpers its files name (core/chat-log.js HELPERS), looked at now and then
+    this.helpersAt = 0;
+    this.since = 0; // when its terminal began: older helpers are an earlier run's
     this.bg = new BgJobs(); // what it left running in the background
-    this.state = "finding"; // finding | pending (no log yet) | ready | none (not a chat agent) | missing
+    this.state = "finding"; // finding | pending (no log yet) | ready | none (not a chat agent) | missing | daemon (FIND)
+    this.twin = null;    // { address, where }: the live tab that wrote this conversation first (core/chat-twin.js)
+    this.twinAt = 0;
   }
 
   log(args) { return this.io.sh(LOG, ["log", ...args], this.machine); }
@@ -54,30 +60,53 @@ export class ChatReader {
     const kind = kindOf(t);
     const pid = t?.foreground?.pid;
     if (!kind || !pid) { const was = this.state; if (was !== "none") { this.reset(); this.state = "none"; } return was !== "none"; }
-    if (this.path && this.kind === kind && this.pid === pid) return false;
+    if (this.path && this.kind === kind && this.pid === pid) { this.since = t.created_ms ?? 0; return false; }
     const f = await this.io.sh(FIND, ["chat", kind, String(pid)], this.machine);
     let path = String(f.stdout ?? "").trim().split("\n").pop() ?? "";
     // Not in its session yet (no report, no turn): perhaps on its CLI's own start screen (Codex's "Update available",
     // "Hooks need review", trust this folder), which shows as a card under an empty chat, as the window's chat has it
     // (SHEP-263: the web said "Can't find this conversation" instead, and the card never showed).
-    if (!path && starting(t)) path = "pending";
+    // Through its daemon there is no log to find (core/chat-log.js FIND): said so, past its start screens.
+    if ((!path || path === "daemon") && starting(t)) path = "pending";
     // Codex opens its log with its first message: past those screens and idle, with no message yet, it has none.
     // Still an empty chat (the first message can be typed here), until it has worked a turn with no log to show.
     if (!path && kind === "codex" && t?.state === "live" && !((t.turn ?? 0) > 1) && (t.status?.state ?? "idle") !== "blocked") path = "pending";
-    if (path === "pending" || !path) {
+    if (path === "pending" || path === "daemon" || !path) {
       const was = this.state;
       this.reset();
       this.kind = kind;
       this.pid = pid;
-      this.state = path === "pending" ? "pending" : "none";
+      this.state = path === "pending" || path === "daemon" ? path : "none";
       if (this.state === "pending") { this.conv = new Conversation(kind); this.start = 0; }
       return was !== this.state;
     }
-    if (path === this.path && kind === this.kind) { this.pid = pid; return false; }
+    if (path === this.path && kind === this.kind) { this.pid = pid; this.since = t.created_ms ?? 0; return false; }
     this.reset();
     this.path = path;
     this.kind = kind;
     this.pid = pid;
+    this.since = t.created_ms ?? 0;
+    return true;
+  }
+
+  // Whether another live terminal writes this agent's conversation too, looked at every few seconds
+  // (terminals: herdr-core's records). -> true when what shows changed.
+  async lookTwin(terminals, now = Date.now()) {
+    if (this.pinned || this.kind !== "claude" || !this.pid || !this.path) return false;
+    if (now - this.twinAt < TWIN_EVERY) return false;
+    this.twinAt = now;
+    const was = this.twin;
+    if (!(await this.probeTwin(terminals, this.pid))) return false;
+    return this.twin?.address !== was?.address || this.twin?.where !== was?.where;
+  }
+
+  // One look, now. -> false when it couldn't be made (what is known stays).
+  async probeTwin(terminals, pid) {
+    const path = this.path;
+    if (this.kind !== "claude" || !pid || !path) return false;
+    const r = await this.io.sh(TWIN, ["twin", "claude", String(pid)], this.machine);
+    if (path !== this.path || (r.code ?? 0) !== 0) return false;
+    this.twin = twinOf(r.stdout, terminals, this.addr);
     return true;
   }
 
@@ -109,10 +138,30 @@ export class ChatReader {
   rebuild() {
     this.conv = new Conversation(this.kind);
     this.conv.feed(this.records);
+    this.conv.helperFiles(this.helperList);
+  }
+
+  // Claude Code's helpers from the files beside the log (one started from a script is nowhere else), at most every
+  // 3 s on the log's own watch. -> true when the rows changed.
+  async lookHelpers() {
+    if (this.kind !== "claude" || this.pinned || !this.path || !this.conv || Date.now() - this.helpersAt < 3000) return false;
+    this.helpersAt = Date.now();
+    const path = this.path;
+    const r = await this.io.sh(HELPERS, ["helpers", path, String(Math.floor(this.since))], this.machine);
+    if (path !== this.path || !this.conv || r.code) return false;
+    const was = JSON.stringify(this.conv.running().map((h) => h.desc));
+    this.helperList = helperRows(r.stdout);
+    this.conv.helperFiles(this.helperList);
+    return JSON.stringify(this.conv.running().map((h) => h.desc)) !== was;
   }
 
   // The newest page first; after that, what the log gained since. -> true when there's something new.
   async pull() {
+    const read = await this.read();
+    return (await this.lookHelpers()) || read;
+  }
+
+  async read() {
     if (!this.path) return false;
     const path = this.path;
     if (this.start === null) {
@@ -134,7 +183,7 @@ export class ChatReader {
     const { head, records: recs } = records(r.stdout);
     if (head[0] !== "T") return false;
     // Shorter than what was read: the file was replaced. Start over from its end.
-    if (Number(head[2]) < this.end) { const p = this.path, k = this.kind, pid = this.pid; this.reset(); Object.assign(this, { path: p, kind: k, pid }); return this.pull(); }
+    if (Number(head[2]) < this.end) { const p = this.path, k = this.kind, pid = this.pid, since = this.since; this.reset(); Object.assign(this, { path: p, kind: k, pid, since }); return this.read(); }
     this.end = Number(head[3]);
     if (!recs.length) return false;
     this.records.push(...recs);

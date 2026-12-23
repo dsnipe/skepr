@@ -13,6 +13,7 @@ fresh, instead of a silent about:blank (#1147)."""
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import time
@@ -45,7 +46,11 @@ def browser_line():
         return ""
     return (f" Your task has its own browser (agent-browser, kept for this task with its sign-ins; the person can watch it "
             f"in Herdr): run `{bp} <agent-browser command>`, e.g. `{bp} open http://localhost:3000`, `{bp} snapshot -i`, "
-            f"`{bp} screenshot`; never pass --session or --profile, and its commands run without asking.")
+            f"`{bp} screenshot`; never pass --session or --profile, and its commands run without asking."
+            + (f" It reads and writes files only in your task's folder and its Claude scratch folder (`{bp} --name` "
+               "prints both; not $TMPDIR, nor another scratchpad): keep the pages, uploads, screenshots, downloads and state files you give it "
+               "there. It can't write .claude, .git or .codex."
+               if platform.system() == "Darwin" else ""))
 
 
 def idle_ms():
@@ -79,11 +84,26 @@ def _age_ms(path):
         return None
 
 
-def _close(bp, key):
+CLOSE_S = 30
+STUCK_MS = 10 * 60000  # a browser that didn't close in time is left alone this long
+
+
+def _close(bp, key, name):
+    """False when it didn't close in time: every tick waited 30 s for the same one (SF-138), a quarter of its limit."""
+    stuck = os.path.join(ROOT, name + ".stuck")
     try:
-        subprocess.run([bp, "--own", "--task", key, "close"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        subprocess.run([bp, "--own", "--task", key, "close"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=CLOSE_S)
+    except subprocess.TimeoutExpired:
+        with open(stuck, "w"):
+            pass
+        return False
     except (OSError, subprocess.SubprocessError):
         pass
+    try:
+        os.remove(stuck)
+    except OSError:
+        pass
+    return True
 
 
 def _agent_browser(bp):
@@ -135,15 +155,17 @@ def browser_pass(report):
         except OSError:
             continue
         found, t = _task(key)
-        if not found:
+        stuck = _age_ms(os.path.join(ROOT, name + ".stuck"))
+        if not found or stuck is not None and stuck < STUCK_MS:
             continue
         if t is None or t.get("state") == "done":
             used = _age_ms(os.path.join(ROOT, name + ".used"))
             if used is not None and used < (idle or IDLE_MIN * 60000):
                 continue  # its agent is still at work in it (checking a proof after merge): later
-            _close(bp, key)
+            if not _close(bp, key, name):
+                return  # the others next tick
             shutil.rmtree(os.path.join(ROOT, name), ignore_errors=True)
-            for ext in (".used", ".you", ".view", ".new", ".session", ".task", ".closed"):
+            for ext in (".used", ".you", ".view", ".new", ".session", ".task", ".closed", ".stuck"):
                 try:
                     os.remove(os.path.join(ROOT, name + ext))
                 except OSError:
@@ -162,6 +184,7 @@ def browser_pass(report):
             continue
         used = _age_ms(os.path.join(ROOT, name + ".used"))
         if used is None or used >= idle:
-            _close(bp, key)
+            if not _close(bp, key, name):
+                return
             _closed_note(name, "it was closed after %g minutes unused (Settings > Machines: browser idle close)" % (idle / 60000))
             report.setdefault("browsers_closed", []).append(key)

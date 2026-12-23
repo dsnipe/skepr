@@ -1,3 +1,4 @@
+// Changed from the Herdr app's tabs mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, run, openOverlay, theme, window, shared, setShared, layout, settings, nextCommand, readTextFile, appHome, home } from "herdr";
@@ -9,12 +10,15 @@ import { serveRemote } from "./secrets.js";
 import { watchService } from "./service.js";
 import { startBridge } from "./bridge.js";
 import { countBadge, H, TEXT, RADIUS } from "./ui.js";
+import { openPlan } from "./plan-open.js";
+import { openInsights } from "./insights-open.js";
 import { on as addonOn } from "./addons.js";
 import { watchViews } from "./usage.js";
 // A tab's name (what runs in it while Herdr named it): core/menus.js, as the web app's tab bar names it.
 import { tabName } from "./core/menus.js";
 import { inRender } from "./live.js";
 import { dirsReady } from "./dirs.js";
+import { PanelWidths } from "./widths.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -32,6 +36,10 @@ export default class Tabs extends View {
     cx.timer.every(5000, () => sweep());
     this.pressed = null;
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
+    // A width per side panel (widths.js), the old my-tabs widths brought in once.
+    this.widths = new PanelWidths();
+    this.widths.importOld();
+    cx.timer.every(700, () => { const l = layout(); this.widths.sync(find(l, "panel"), find(l, "panel-body")); });
     // Shepherdr's service, which does the background work while it runs (lib/service.js).
     watchService(cx);
     // The person's pins, sidebar sections, icons and Notify, in step with the web app (lib/bridge.js).
@@ -68,6 +76,10 @@ export default class Tabs extends View {
         if (c === "newspace") newSpace(spaces().find(s => s.active));
         // This computer's + in the Spaces sidebar: the dialog here, whatever space is shown.
         if (c === "newspace-local") newSpace(null);
+        // Ctrl+Shift+P (keys.json) and the palette's Plan: the Plan window, shown here since this bar always is.
+        if (c === "plan") openPlan();
+        // The palette's Insights.
+        if (c === "insights") openInsights();
         // A machine's New space in the Spaces sidebar: the dialog there (shared "newspace.on" =
         // { machine, at }, null machine: this computer). A script's way: data/newspace-on.json
         // ({ machine }).
@@ -179,13 +191,14 @@ export default class Tabs extends View {
     const panel = find(root, "panel"), body = find(root, "panel-body");
     // Tasks and Artifacts are offered (Artifacts unless its add-on is off), beside whichever of
     // Files and Changes are on.
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "tasks", ...(addonOn("artifacts") ? ["artifacts"] : [])];
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "tasks", "shepherdr-insights", ...(addonOn("artifacts") ? ["artifacts"] : [])];
     this.syncPanel(space, panel, body, enabled);
+    this.widths.sync(panel, body);
     // The side panels' buttons, one style for all: icon first; the label when the bar has room
     // (the open one keeps its label); a count after the icon (Tasks': what needs the person, red,
     // and what's Ready, green: [need, ready]).
     const roomy = (this.width ?? 0) >= 1100;
-    const panelButton = (id, label, icon, [need, ready] = [0, 0]) => {
+    const panelButton = (id, label, icon, [need, ready] = [0, 0], open = null) => {
       const badge = need + ready;
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex().id(`panel-${id}`).h(H.sm).pl(5).pr(roomy || on || badge ? 8 : 5).gap(5).flex_none().items_center().rounded(RADIUS.control)
@@ -193,6 +206,7 @@ export default class Tabs extends View {
         .cursor_pointer().hover(s => s.bg(on ? t.selected : t.hover).text_color(t.foreground)).on_mouse_down("left", stop)
         .on_click(() => {
           if (on) run("layout.hide", { id: "panel" });
+          else if (open) open();
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14).flex_none())
         .when(roomy || on, el => el.child(label))
@@ -209,6 +223,7 @@ export default class Tabs extends View {
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .child(panelButton("tasks", "Tasks", "mods/tasks/tasks.svg", [counts ? inboxCount() : 0, greens ? readyCount() : 0]))
+      .child(panelButton("shepherdr-insights", "Insights", "mods/shepherdr-insights/insights.svg", [0, 0], openInsights))
       .when(enabled.includes("artifacts"), el => el.child(panelButton("artifacts", "Artifacts", "mods/artifacts/artifacts.svg")))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-tasks/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-tasks/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))

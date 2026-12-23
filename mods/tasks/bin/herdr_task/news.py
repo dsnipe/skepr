@@ -1,5 +1,6 @@
 """News: what changed in a space's tasks, told to its Assistant."""
 
+import copy
 import fcntl
 import html
 import json
@@ -7,18 +8,23 @@ import os
 import re
 import select
 import subprocess
+import threading
 import time
 from contextlib import contextmanager
 
-from .base import guard, hc_json, now, run, STORE
+from .base import guard, hc_json, NotTaken, now, run, STORE, terminal, title_line, TimedOut, Unreachable
 from .settings import bare
 from .agents import (
     agent_log, agent_running, asking, detail, from_person, live_agents, log_tail, said, starting, status_word,
     STATUSES, trust_asked,
 )
 from .sessions import session_of
+from . import clis
+from .sent import done, send, write_json
 from .launch import coordinator_in
-from .store import locate, read_list, Store, store_files
+from .ask import answered, clear, drop_left, take_left
+from .store import Busy, Damaged, locate, read_list, Store, store_files
+from .github import CHECKS_STUCK
 from .output import line, minutes, view
 from .takeover import backup_news
 
@@ -54,7 +60,7 @@ def stall_of(task, v, live):
     """(mark, words) when a Working task went quiet (QUIET_MS) or is far past its own time left
     (as Shepherdr: its report's minutes, plus as many again, at least 20, gone by); else None.
     The mark says which stall it is: the same one is told once."""
-    if v["status"] != "working" or task["state"] != "running" or starting(task) or task.get("retry"):
+    if v["status"] != "working" or task["state"] != "running" or starting(task) or task.get("retry") or task.get("limit_pause"):
         return None
     last = activity(task, live)
     if now() - last >= QUIET_MS:
@@ -69,12 +75,14 @@ def stall_of(task, v, live):
 
 
 def news_line(s, t, v, event, words=None):
-    ref, title = s.ref(t), " ".join(t["title"].split())
+    from .mergerun import merged_words
+    ref, title = s.ref(t), title_line(t["title"], 200)
     attr = lambda x: str(x).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")
     note = " ".join(str(t.get("agents_md") or "").split())
     said = " ".join(str(t.get("summary") or "").split())
     text = {"ready": f"{ref} is ready: {title}" + (f" · {said}" if said else "") + (f" · For AGENTS.md: {note}" if note else ""),
             "needs-you": f"{ref} needs you: {v.get('why') or 'Needs you'} ({title})",
+            "checks-started": f"{ref} checks started on GitHub ({title})",
             "failed": f"{ref} failed: {v.get('why') or 'Agent stopped'} ({title})",
             "stalled": f"{ref} {words} ({title})",
             "working-again": f"{ref} is working again: {(t.get('back') or {}).get('why') or 'its agent is at work again'} ({title})",
@@ -82,8 +90,24 @@ def news_line(s, t, v, event, words=None):
             # Its space's "When a task is accepted" command failed (after_accept.py): the task stays done.
             "accept-failed": f"{ref} is done, but its \"When a task is accepted\" command failed: {words} ({title})",
             "done": f"{ref} is done" + (": merged" if t.get("merged") else ": nothing to merge" if t.get("nothing_to_merge")
-                                        else ": accepted" if t.get("accepted_at") else "") + f" ({title})"}[event]
+                                        else ": accepted" if t.get("accepted_at") else "") + f" ({title})"
+                    + (f" · {merged_words(t)}" if t.get("merge_ran") else "")}[event]
     return f'<herdr-news task="{attr(ref)}" event="{event}">{text.replace("<", "‹").replace(">", "›")}</herdr-news>'
+
+
+def ask_line(s, t):
+    a, ref = t["ask"], s.ref(t)
+    want = f' want="{a["want"]}"' if a.get("want") else ""
+    text = " ".join(str(a.get("text") or "").split())
+    if a.get("suggest"):
+        text += f" · Suggested answer: {a['suggest']}"
+    return f'<herdr-ask task="{ref}"{want}>{text.replace("<", "‹").replace(">", "›")}</herdr-ask>'
+
+
+def checks_started(t, told):
+    """Its checks, stuck in GitHub's queue, started (tick.py, SF-71): news only if its Assistant was told they
+    were stuck. The task's flag goes either way."""
+    return bool(t.pop("checks_started", None)) and told
 
 
 def accept_failed(t):
@@ -101,7 +125,7 @@ def accept_failure(t):
 def news_state(s, t, live):
     """What news would say of this task now: {status, why, event, stall}, with live = its running agents."""
     if t["state"] in ("running", "ready"):
-        v = view(s, t, live)
+        v = view(s, t, live, hide=False)  # a question hidden while its agent works on is no news (SF-80)
     else:
         v = {"status": t["state"] if t["state"] in STATUSES else "todo", "needs": None, "why": None}
     event = {"ready": "ready", "done": "done", "needs": "needs-you"}.get(v["status"])
@@ -119,25 +143,64 @@ def news_pass(report, folder=None):
             state = json.load(f)
     except (OSError, ValueError):
         state = {}
+
+    def keep():
+        write_json(NEWS, state)
+
     seen, outbox, quiet = state.setdefault("seen", {}), state.setdefault("outbox", []), state.setdefault("quiet", {})
+    told_stuck = state.setdefault("told_stuck", {})  # the tasks whose Assistant heard their checks don't start
     current = {}  # key -> (status, stall mark), to check queued lines against
+    skipped = set()  # folders whose tasks couldn't be looked at this time (SF-135)
     for path in store_files(folder):
         d = read_list(path)
         if not d or not os.path.isdir(d.get("folder") or ""):
             continue
         active = any(t.get("state") in ("running", "ready") or accept_failed(t) for t in d.get("tasks") or [])
-        with Store(locate(d["folder"]), write=active) as s:
+        with unless_skipped(state, skipped, d["folder"]), Store(locate(d["folder"]), write=active) as s:
             mine = seen.setdefault(s.slug, {})
             # The first look at a list only notes how its tasks are: old news isn't news.
             first = "_init" not in mine
             mine["_init"] = True
+            # The Tasks panels' "3/3" (SF-39): this list's "Tasks at once" as the settings say it now; they don't read them.
+            if s.write and s.data.get("slots") != s.max_running():
+                s.data["slots"] = s.max_running()
+                s.dirty = True
+            # What a sandboxed agent left (SF-61): on disk before its file goes (SF-138), before any task is marked as told, and
+            # before hc is asked anything (SF-135).
+            left = [t for t in s.data["tasks"] if s.write and t["state"] in ("running", "ready") and take_left(t, s.loc["folder"])]
+            if left:
+                s.dirty = True
+                s.save()
+                for t in left:
+                    drop_left(t, s.loc["folder"])
             for t in s.data["tasks"]:
                 key = f"{s.slug}#{t['id']}"
+                if s.write and t["state"] in ("running", "ready"):
+                    # A question someone has answered since.
+                    if answered(t) and clear(t):
+                        s.dirty = True
                 live = [k for k in map(detail, live_agents(s.key(t))) if agent_running(k)] if t["state"] in ("running", "ready") else []
                 v, event, stall = news_state(s, t, live)
                 # The Tasks panel reads the store, not the log: why its agent waits (its own status
                 # line, its question, its last words), as `list` says it, it shows from here.
-                waits = v["why"] if v.get("needs") in ("reply", "asks") else None
+                # When it entered Needs you, and what for (SF-36): kept while it stays there, cleared once it leaves.
+                if s.write:
+                    if v["status"] == "needs":
+                        if not t.get("needs_since"):
+                            t["needs_since"] = now()
+                            s.dirty = True
+                        if t.get("needs_kind") != v.get("needs"):
+                            t["needs_kind"] = v.get("needs")
+                            s.dirty = True
+                    elif t.get("needs_since") or t.get("needs_kind"):
+                        # A question or permission that stopped waiting with its agent still there was answered, wherever
+                        # (a row, the chat, the terminal): the panels' "Last answer N ago" (SF-39).
+                        if t.get("needs_kind") == "asks" and live:
+                            t["answered_at"] = now()
+                        t.pop("needs_since", None)
+                        t.pop("needs_kind", None)
+                        s.dirty = True
+                waits = v["why"] if v.get("needs") in ("reply", "asks", "question", "review") else None
                 if s.write and t.get("waits") != waits:
                     if waits:
                         t["waits"] = waits
@@ -183,6 +246,11 @@ def news_pass(report, folder=None):
                 prev = mine.get(str(t["id"]))
                 mine[str(t["id"])] = {"status": cur["status"], "stall": cur["stall"] or (prev or {}).get("stall"),
                                       **({"needs": v["needs"]} if v.get("needs") else {})}
+                stuck = (t.get("attention") or "").startswith(CHECKS_STUCK)
+                started = False
+                if s.write and not stuck:
+                    started = checks_started(t, told_stuck.pop(key, False))
+                    s.dirty = s.dirty or started
                 # Its backup took over (takeover()): told once; on a first look, old news.
                 b = t.get("backup") or {}
                 backup = s.write and b.get("state") == "started" and not b.get("told")
@@ -199,6 +267,8 @@ def news_pass(report, folder=None):
                 lines = [("backup", news_line(s, t, v, "backup", backup_news(t)))] if backup else []
                 if failed:
                     lines.append(("accept-failed", news_line(s, t, v, "accept-failed", accept_failure(t))))
+                if started:
+                    lines.append(("checks-started", news_line(s, t, v, "checks-started")))
                 # Taken back to work after it said ready (back_to_work(), busy_again()): told as it happens.
                 # Its agent took up what needed the person (failing checks: on_it()) too.
                 if v["status"] == "working" and ((prev or {}).get("status") in ("ready", "merging")
@@ -206,34 +276,54 @@ def news_pass(report, folder=None):
                     event = "working-again"
                 if event and (prev or {}).get("status") != v["status"]:
                     lines.append((event, news_line(s, t, v, event)))
+                # A question it put to its Assistant (herdr-task ask --to assistant): told once.
+                q = t.get("ask") or {}
+                if s.write and q.get("to") == "assistant" and not q.get("told"):
+                    q["told"] = True
+                    s.dirty = True
+                    lines.append(("ask", ask_line(s, t)))
                 if stall and stall[0] != (prev or {}).get("stall"):
                     lines.append(("stalled", news_line(s, t, v, "stalled", stall[1])))
                 for ev, text in lines:
+                    if any((x["key"], x["event"], x["text"]) == (key, ev, text) for x in outbox):
+                        continue  # queued by a pass cut short before its list said so
                     # A newer word on the same task replaces one not sent yet.
                     # A backup's line stands apart: it neither replaces nor is replaced.
-                    outbox[:] = [x for x in outbox if not (x["key"] == key and not {"backup", "accept-failed"} & {ev, x["event"]}
+                    outbox[:] = [x for x in outbox if not (x["key"] == key and not {"backup", "accept-failed", "ask", "checks-started"} & {ev, x["event"]}
                                                            and (x["event"] == ev or ev != "stalled"))]
                     outbox.append({"key": key, "space": bare(t["space"]), "folder": os.path.basename(s.loc["folder"]), "event": ev, "status": v["status"],
-                                   "stall": stall[0] if ev == "stalled" else None, "text": text, "at": now()})
+                                   "stall": stall[0] if ev == "stalled" else None, "text": text, "at": now(),
+                                   **({"stuck": True} if stuck and ev == "needs-you" else {})})
             ids = {str(t["id"]) for t in s.data["tasks"]}
             for k in [k for k in mine if k not in ids and k != "_init"]:
                 mine.pop(k)
+            if s.dirty:
+                keep()  # SF-138: the line first, then the mark that it was told: a pass cut short between them loses nothing
     report.setdefault("news", [])
     # Still true? A line whose task moved on since (or was removed) goes unsaid.
     def holds(x):
         c = current.get(x["key"])
-        if (folder and c is None) or x["event"] in ("backup", "accept-failed"):
-            return True  # another folder's task: not looked at this time; a backup's or failed command's line is news either way
+        if (c is None and (folder or x.get("folder") in skipped)) or x["event"] in ("backup", "accept-failed", "ask", "checks-started"):
+            return True  # another folder's task: not looked at this time; a backup's, failed command's or question's line is news either way
         return bool(c) and (c["stall"] == x["stall"] if x["event"] == "stalled" else c["status"] == x["status"])
     outbox[:] = [x for x in outbox if holds(x) and now() - x["at"] < NEWS_KEEP_MS]
+    keep()  # SF-135: what follows asks hc again, and the lists already say what was told
     for space in dict.fromkeys(x["space"] for x in outbox):
         batch = [x for x in outbox if x["space"] == space]
         if now() - min(x["at"] for x in batch) < NEWS_SETTLE_MS:
             continue
-        to = coordinator_in(space)
-        k = hc_json("get", to) if to else None
-        if to and news_send(to, "\n".join(x["text"] for x in batch)):
+        try:
+            to = coordinator_in(space)
+            k = hc_json("get", to) if to else None
+            sent = to and news_send(to, "\n".join(x["text"] for x in batch))
+        except TimedOut as e:  # its lines wait for the next round
+            report.setdefault("timed_out", []).append(str(e))
+            continue
+        if sent:
             outbox[:] = [x for x in outbox if x not in batch]
+            told_stuck.update({x["key"]: True for x in batch if x.get("stuck")})
+            keep()  # it is in the agent's terminal: recorded at once, never typed again
+            done(to)
             report["news"].append({"to": to, "lines": [x["text"] for x in batch]})
             # Kept for the main machine's home Assistant, which keeps every machine's overview.
             try:
@@ -259,10 +349,24 @@ def news_pass(report, folder=None):
         report["reactions_error"] = str(e)
     news_read(quiet)
     held_pass(report)
-    tmp = f"{NEWS}.{os.getpid()}.tmp"
-    with open(tmp, "w") as f:
-        json.dump(state, f)
-    os.replace(tmp, NEWS)
+    keep()
+
+
+@contextmanager
+def unless_skipped(state, skipped, folder):
+    """One list's look in news_pass: a list that is busy, or whose program doesn't answer, leaves the news state as it was
+    before it, and the other lists are still looked at (SF-135)."""
+    before = copy.deepcopy(state)
+    try:
+        yield
+    except (Busy, TimedOut, Damaged):
+        for k, v in state.items():
+            if isinstance(v, dict):
+                v.clear()
+                v.update(before[k])
+            elif isinstance(v, list):
+                v[:] = before[k]
+        skipped.add(os.path.basename(folder))
 
 
 READ = "herdr.chat.read"  # the Assistant's turn last read (mods/chat/unread.js)
@@ -295,20 +399,27 @@ def news_read(quiet):
             break
 
 
-def news_send(address, text, check=True):
+def news_send(address, text, check=True, how="news", labels=None, held=False, what=None):
     """Delivers news as the chat delivers the person's words: typed in, sent at once mid-turn (for
     Claude Code its "send now", Ctrl+Enter). Not as a message from this terminal: no <hc from>.
     False when it can't take it now (a dialog of its own is open, or the person is writing to it:
-    typing()): tried again next time. check=False: typing() was just asked."""
+    typing()): tried again next time. check=False: typing() was just asked. how, labels, held, what: sent.send's."""
     if check and typing(address):
         return False
     if codex_busy(hc_json("get", address)):
         return False
     env = {k: v for k, v in os.environ.items() if k != "HC_TERMINAL_ID"}
-    guard(["hc"])
-    r = subprocess.run(["hc", "send", address, text], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-    if r.returncode != 0:
+    if not send(address, text, how, labels, env, held, run, what):
         return False
+    try:
+        send_now(address, text)
+    except TimedOut:
+        pass  # it went: saying otherwise would type it a second time
+    return True
+
+
+def send_now(address, text):
+    """After a send: a CLI that only took the message into its input box mid-turn is told to send it."""
     k = hc_json("get", address) or {}
     if is_codex(k):
         codex_settle(address, text)
@@ -319,7 +430,6 @@ def news_send(address, text, check=True):
             if re.search(r"ctrl\+enter to send now", screen, re.I):
                 run(["hc", "keys", address, "ctrl+enter"])
                 break
-    return True
 
 
 # ---- Codex mid-turn (#1227) -------------------------------------------------------------------
@@ -334,6 +444,8 @@ def is_codex(k):
 
 def codex_busy(k):
     """A live Codex in the middle of a turn: what's sent to it now waits."""
+    if k and (k.get("labels") or {}).get("herdr.agent") in clis.OTHERS:
+        return status_word(clis.overlay(k)) == "working"  # as for Codex: what's sent now would sit in its input box
     return bool(k) and is_codex(k) and status_word(k) == "working"
 
 
@@ -356,12 +468,15 @@ def codex_settle(address, text, tries=3):
     return None
 
 
-def plain_send(address, text):
+def plain_send(address, text, held=False):
     """An agent's message (hc send) to `address`; for Codex, its input box checked after (codex_settle)."""
-    if run(["hc", "send", address, text]).returncode != 0:
+    if not send(address, text, held=held, run=run):
         return False
-    if is_codex(hc_json("get", address)):
-        codex_settle(address, text)
+    try:
+        if is_codex(hc_json("get", address)):
+            codex_settle(address, text)
+    except TimedOut:
+        pass  # it went
     return True
 
 
@@ -527,9 +642,18 @@ def suggested(k):
     return None
 
 
+_holding = threading.local()  # .held: what this thread has open
+
+
 @contextmanager
 def held_messages():
-    """HELD under its lock (the scheduler and an agent's herdr-task may both write it)."""
+    """HELD under its lock (the scheduler and an agent's herdr-task may both write it). Asked for again under it (held_pass
+    sends, and that send finds a line of a killed process that must be held: sent.settle()), it is the same one: the lock
+    would wait for itself for ever."""
+    if getattr(_holding, "held", None) is not None:
+        yield _holding.held
+        write_json(HELD, _holding.held)  # now: whoever asked drops its own note of it next
+        return
     os.makedirs(STORE, exist_ok=True)
     with open(HELD + ".lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -538,19 +662,36 @@ def held_messages():
                 held = json.load(f)
         except (OSError, ValueError):
             held = {}
-        yield held
-        tmp = f"{HELD}.{os.getpid()}.tmp"
-        with open(tmp, "w") as f:
-            json.dump(held, f)
-        os.replace(tmp, HELD)
+        _holding.held = held
+        try:
+            yield held
+        finally:  # what was sent before hc stopped answering stays sent
+            _holding.held = None
+            write_json(HELD, held)
 
 
-def hold(address, text, how="send"):
+def hold(address, text, how="send", note=None):
     """Keeps a message for an agent the person is writing to, or one waiting on a question (a Mark up note, #1213);
     held_pass sends it once they've stopped, or it's answered. how: "send" (a plain hc send, as an agent's message)
-    or "news" (news_send)."""
+    or "news" (news_send). note: the id of the note it comes from (sent.settle): held once, however often it is asked."""
     with held_messages() as held:
-        held.setdefault(address, []).append({"text": text, "how": how, "at": now()})
+        items = held.setdefault(address, [])
+        if not note or all(x.get("note") != note for x in items):
+            items.append({"text": text, "how": how, "at": now(), **({"note": note} if note else {})})
+
+
+def drop_held(address, text):
+    """Takes back a message still held for `address`. True when it was there."""
+    if not os.path.exists(HELD):
+        return False
+    with held_messages() as held:
+        items = held.get(address) or []
+        kept = [x for x in items if x.get("text") != text]
+        if kept:
+            held[address] = kept
+        else:
+            held.pop(address, None)
+        return len(kept) != len(items)
 
 
 def send_or_hold(address, text, how="send"):
@@ -559,9 +700,12 @@ def send_or_hold(address, text, how="send"):
     if typing(address) or codex_busy(hc_json("get", address)):
         hold(address, text, how)
         return "held"
-    if how == "news":
-        return "sent" if news_send(address, text, check=False) else None
-    return "sent" if plain_send(address, text) else None
+    try:
+        went = news_send(address, text, check=False, held=True) if how == "news" else plain_send(address, text, held=True)
+    except NotTaken:  # the person began to write there just now
+        hold(address, text, how)
+        return "held"
+    return "sent" if went else None
 
 
 def held_pass(report):
@@ -572,20 +716,32 @@ def held_pass(report):
     with held_messages() as held:
         for addr, items in list(held.items()):
             items[:] = [x for x in items if now() - (x.get("at") or 0) < NEWS_KEEP_MS]
-            k = hc_json("get", addr) if items else None
-            if not k or k.get("state") != "live":
-                held.pop(addr)
-                continue
-            if typing(addr, k) or codex_busy(k) or status_word(k) == "blocked":
-                continue  # blocked: on a question card (#1213), and hc send would answer its dialog
-            for how in ("news", "send"):
-                batch = [x for x in items if x.get("how", "send") == how]
-                if not batch:
-                    continue
-                text = "\n\n".join(x["text"] for x in batch)
-                ok = news_send(addr, text, check=False) if how == "news" else plain_send(addr, text)
-                if ok:
-                    items[:] = [x for x in items if x not in batch]
-                    report.setdefault("held", []).append({"to": addr, "messages": len(batch)})
+            try:
+                held_for(addr, items, held, report)
+            except TimedOut as e:
+                if "/" not in addr and not isinstance(e, Unreachable):
+                    raise
+                continue  # hc can't say what it is now: its lines wait, the others go on
             if not items:
                 held.pop(addr)
+
+
+def held_for(addr, items, held, report):
+    """held_pass for one agent; items is emptied of what went, and of all when that agent has ended."""
+    k = terminal(addr) if items else None
+    if not k or k.get("state") != "live":
+        items.clear()
+        return
+    if typing(addr, k) or codex_busy(k) or status_word(k) == "blocked":
+        return  # blocked: on a question card (#1213), and hc send would answer its dialog
+    for how in ("news", "send"):
+        batch = [x for x in items if x.get("how", "send") == how]
+        if not batch:
+            continue
+        text = "\n\n".join(x["text"] for x in batch)
+        ok = news_send(addr, text, check=False) if how == "news" else plain_send(addr, text)
+        if ok:
+            items[:] = [x for x in items if x not in batch]
+            write_json(HELD, held)
+            done(addr)
+            report.setdefault("held", []).append({"to": addr, "messages": len(batch)})

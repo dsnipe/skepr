@@ -57,7 +57,7 @@ export function words(req) {
       const l = lines(v.plan);
       return { kind: "plan", title: "Plan to approve", ...l };
     }
-    case "Bash": return { kind: "permission", title: `Run: ${clip(firstLine(v.command), 120)}`, ...lines(v.description, v.command) };
+    case "Bash": return { kind: "permission", title: `Run${v.dangerouslyDisableSandbox ? " outside the sandbox" : ""}: ${clip(firstLine(v.command), 120)}`, ...lines(v.description, v.command) };
     case "Write": return { kind: "permission", title: `Write ${rel(v.file_path, cwd)}`, ...lines(v.file_path, v.content) };
     case "Edit": return { kind: "permission", title: `Edit ${rel(v.file_path, cwd)}`, ...lines(v.file_path,
       ...String(v.old_string ?? "").split("\n").map((l) => `- ${l}`), ...String(v.new_string ?? "").split("\n").map((l) => `+ ${l}`)) };
@@ -73,6 +73,24 @@ export function words(req) {
   const json = Object.keys(v).length ? JSON.stringify(v, null, 1) : "";
   // A tool of an app (MCP): the app's name up top, the tool and its input below.
   return { kind: "permission", title: mcp ? `Use ${app(mcp[1])}` : `Use ${tool || "a tool"}`, ...(mcp ? lines(mcp[2], json) : lines(json)) };
+}
+
+// The whole of a permission request in one line a Waits on you row can show before its Allow button, or null when a row
+// can't show all of it (a multi-line command, a file written or edited, anything clipped or long): then the request is
+// opened first. Nothing is allowed unread.
+const ROW = 200;
+export function rowLine(req) {
+  const tool = String(req?.tool_name ?? "");
+  const v = req?.tool_input && typeof req.tool_input === "object" ? req.tool_input : {};
+  const one = (s) => (typeof s === "string" && s && !/[\r\n]/.test(s.trim()) && s.trim().length <= ROW ? s.trim() : null);
+  const line = (word, s) => (one(s) ? `${word} ${one(s)}` : null);
+  // outside the sandbox: the row would not say so, the card does
+  if (tool === "Bash") return v.dangerouslyDisableSandbox ? null : line("Run:", v.command);
+  if (tool === "Read") return line("Read", v.file_path);
+  if (tool === "Glob" || tool === "Grep") return one(v.pattern) && (!v.path || one(v.path)) ? `Search for ${one(v.pattern)}${v.path ? ` in ${one(v.path)}` : ""}` : null;
+  if (tool === "WebFetch") return line("Fetch", v.url);
+  if (tool === "WebSearch") return line("Search the web:", v.query);
+  return null;
 }
 
 const out = (decision) => JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision } });

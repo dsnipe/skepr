@@ -15,8 +15,10 @@ picker, peek, help, ...) are read-only: clone them first.
 | `H.xs` | 20: a button inside a row's 16 tall second line (a Ready row's Review), so the row keeps its height |
 | `TEXT.id` 11 | IDs, times, badges |
 | `TEXT.label` 12 | second lines, labels, small headings, button words (24) |
-| `TEXT.body` 13 | body, row titles, menu rows, button words (32) |
-| `TEXT.title` 15 | page and dialog titles |
+| `TEXT.body` 14 | body, row titles, menu rows, button words (32) |
+| `TEXT.title` 15.5 | page and dialog titles |
+| `TEXT.code` 12.5 | code |
+| `PROSE`, `PROSE_LINE` | message prose: Inter, 22px line height (ids, paths and code stay in the mono font) |
 | `RADIUS.control` 6 | buttons, fields, segmented, menu rows |
 | `RADIUS.card` 8 | cards, popovers, every hover background |
 | `RADIUS.bubble` 12 | chat bubbles |
@@ -39,18 +41,21 @@ dark, the same as the task dots (`dot.js` uses them). `onStatus()` is text on on
 - `toggleSwitch(id, on, onToggle(next), { disabled })`: the on/off switch, accent when on.
 - `segmented(id, [[value, label]...], value, onPick, { size, disabled, fill })`: segments sized to
   their words, never cut; `fill` stretches them over the row.
-- `menuRow(id, label, { icon, hint, check, danger, disabled, onClick })`: a popup menu's 32 row:
-  16 icon slot, label, dim hint, a check at the right when `check` is true (`false` keeps the slot
-  so a choice list lines up).
+- `menuRow(id, label, { icon, swatch, hint, check, danger, disabled, onClick })`: a popup menu's 32 row:
+  16 icon slot (`swatch`: a small colour square there instead), label, dim hint, a check at the right when `check` is
+  true (`false` keeps the slot so a choice list lines up).
 - `heading(text, right?)`: small dim heading, 12 medium, sentence case. Never uppercase.
 - `cardHeader(title, [actions])`: title left (13 medium), links or small buttons right.
-- `dialogFooter({ onCancel, primary: { id, label, onClick, disabled }, note, error })`: 32 tall,
-  optional dim note left (red when `error`), plain Cancel, then the solid primary. No "Esc" hint.
+- `dialogFooter({ onCancel, primary: { id, label, onClick, disabled }, cancelLabel, note, error })`: 32 tall,
+  optional dim note left (red when `error`), plain Cancel (or `cancelLabel`), then the solid primary. No "Esc" hint.
 - `clickable(el, onClick, { radius })`: pointer + rounded 8 hover + click for a whole row (`el`
   needs an id).
 - `countBadge(need, ready, line)`: the red / green / split count badge (Tasks, tabs, spaces).
 - `openSettings({ space?, section? })`: Shepherdr's settings window (mods/shepherdr-settings, the foot's Shepherdr); with
   `space`, that space's own settings. Never open it with your own size.
+- `toast({ title, body, level, action, timeout })`: every toast to the person goes through it; `toastWho(terminal, task)`
+  names who it is from.
+- `plainError(error)`: an error in plain words for a toast's body ("" when it says nothing).
 
 ## Rules
 
@@ -62,8 +67,5 @@ dark, the same as the task dots (`dot.js` uses them). `onStatus()` is text on on
 - Labels are capitalized and sentence case; short labels have no period, full sentences do.
 - No emojis in chrome. Icons are line SVGs.
 - Size controls to their words: never truncate a short label.
-- No tooltips: nothing pops up on hover (SHEP-25; `test/test_repo.py` checks). What people need shows as words; an
-  icon-only control on the web keeps an `aria-label`.
-
-Already on these parts: the count badges (`tabs-tasks`, `spaces-chat`), the task dots
-(`dot.js`), the New space dialog's footer (`newspace`). Everything else moves area by area.
+- No tooltips: nothing pops up on hover, except in `projects-sidebar` and `workspace-chrome-shepherdr`
+  (`test/test_repo.py` checks). What people need shows as words; an icon-only control on the web keeps an `aria-label`.

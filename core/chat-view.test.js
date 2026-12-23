@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { WORDS, clock, bandActs, bandOrder, senderName, briefLabel, newsWords, newsTimeline, resolveArtifacts, fitThumbs, dayLabel, imagesLine, questionsBelow, notSent, unsigned, elapsed, reportMsg, doingWords, ownWords, outsideTerminal, fromName, sentTo, selfName, initialOf, literal, firstUser, firstKeys } from "./chat-view.js";
+import { WORDS, clock, bandActs, bandOrder, senderName, briefLabel, newsWords, newsTimeline, askAct, resolveArtifacts, fitThumbs, dayLabel, imagesLine, questionsBelow, notSent, unsigned, elapsed, reportMsg, doingWords, ownWords, outsideTerminal, fromName, sentTo, selfName, initialOf, literal, firstUser, firstKeys } from "./chat-view.js";
 
 const ROOT = join(import.meta.dir, "..");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
@@ -84,6 +84,39 @@ describe("rows", () => {
     expect(newsWords({ ref: "HERD-4", event: "working-again", text: "HERD-4 is working again: resumed (Fix login)" }, { title: "Fix login" })).toEqual({ mark: "started", what: "working again", text: "resumed" });
     expect(newsWords({ ref: "HERD-4", event: "done", text: "HERD-4 is done (Fix login)" }, { title: "Fix login" })).toEqual({ mark: "done", what: "done", text: "Fix login" });
     expect(newsWords({ ref: "HERD-4", event: "started", made: true }, { title: "Fix login" })).toEqual({ mark: "started", what: "started", text: "Fix login" });
+  });
+  test("a worker's ask: the whole question wrapped, its suggestion apart, nothing cut (SF-72)", () => {
+    const long = "Out of review rounds (2 of 2): the last round found a major issue in the retry path (see report): what now? " + "More words. ".repeat(30);
+    const e = { ref: "SF-56", event: "ask", want: "review-more", text: `SF-56 asks: ${long} · Suggested answer: Give one more round: it is small (one line)` };
+    // no trailing "(…)" taken for the title, no split at the first ": "
+    expect(newsWords(e, { title: "Fix login" })).toEqual({ mark: "needs", what: "asks", text: long.trim(), suggest: "Give one more round: it is small (one line)", want: "review-more", ask: true });
+    expect(newsWords({ ref: "SF-57", event: "ask", text: "SF-57 asks: Keep the old endpoint?" }, null)).toEqual({ mark: "needs", what: "asks", text: "Keep the old endpoint?", suggest: "", want: "", ask: true });
+  });
+  test("an ask line is red and has its button while its task still holds the question (SF-72)", () => {
+    const items = [{ kind: "news", id: "a1", at: 300, ref: "H-1", event: "ask", want: "review-more", text: "H-1 asks: One more round? · Suggested answer: yes" },
+      { kind: "news", id: "a2", at: 310, ref: "H-2", event: "ask", text: "H-2 asks: Keep it? · Suggested answer: Yes, keep it" },
+      { kind: "news", id: "a3", at: 320, ref: "H-3", event: "ask", text: "H-3 asks: Which one?" }];
+    // its Assistant has the first ten minutes: the task still reads Working, with the question on it (herdr-task's task.ask)
+    const tasks = new Map([["H-1", { title: "A", status: "working", ask: { text: "x" } }], ["H-2", { title: "B", status: "needs", ask: { text: "x" } }], ["H-3", { title: "C", status: "needs", ask: { text: "x" } }]]);
+    const out = newsTimeline(items, tasks, { start: 0 });
+    expect(out.map((e) => [e.ref, e.live, e.act])).toEqual([["H-1", true, "round"], ["H-2", true, "suggest"], ["H-3", true, null]]);
+    // answered (herdr-task drops task.ask) and the task moved on: calm, no button
+    tasks.set("H-1", { title: "A", status: "working" });
+    expect(newsTimeline(items, tasks, { start: 0 }).find((e) => e.ref === "H-1")).toMatchObject({ live: false, act: null });
+    // its needs-you line after the Assistant's ten minutes does not end it: only an answer does
+    const later = [...items, { kind: "news", id: "n9", at: 400, ref: "H-2", event: "needs-you", text: "H-2 needs you: Keep it? (B)" }];
+    expect(newsTimeline(later, tasks, { start: 0 }).filter((e) => e.ref === "H-2").map((e) => [e.event, e.live, e.act])).toEqual([["ask", true, "suggest"], ["needs-you", true, null]]);
+    // a later question to the person (no line of its own) replaces the held one: the old line stays calm
+    tasks.set("H-2", { title: "B", status: "needs", ask: { to: "person", at: 900000 } });
+    expect(newsTimeline(items, tasks, { start: 0 }).find((e) => e.id === "a2")).toMatchObject({ live: false, act: null });
+    tasks.set("H-2", { title: "B", status: "needs", ask: { to: "assistant", at: 311 } });
+    // a newer ask replaces an older one
+    const twice = [...items, { kind: "news", id: "a4", at: 500, ref: "H-2", event: "ask", text: "H-2 asks: And now? · Suggested answer: no" }];
+    expect(newsTimeline(twice, tasks, { start: 0 }).filter((e) => e.ref === "H-2").map((e) => [e.id, e.live])).toEqual([["a2", false], ["a4", true]]);
+  });
+  test("a question that quotes the suggestion's words stays whole", () => {
+    const w = newsWords({ ref: "H-1", event: "ask", text: "H-1 asks: Is ' · Suggested answer: ' a good label? · Suggested answer: yes" }, null);
+    expect(w).toMatchObject({ text: "Is ' · Suggested answer: ' a good label?", suggest: "yes" });
   });
   test("news lines: Herdr's in place, a start it never said from the task, Accept on the newest ready line", () => {
     const tasks = new Map([["H-1", { title: "A", status: "ready", started: 100, ready_at: 300 }]]);

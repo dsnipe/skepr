@@ -4,14 +4,15 @@
 # load the same file from core/.
 coordinator.js: coordinator menu-tasks new-menu-tasks newspace shepherdr-settings spaces-chat tabs-tasks tasks
 inbox.js: spaces-chat tabs-tasks tasks workspace-status-chat
+list-all.js: chat plan spaces-chat tabs-tasks tasks workspace-status-chat
 core/voice.js: chat
 core/screen.js: chat
 core/accept.js: accept-card
 core/toasts.js: toasts
 core/menus.js: spaces-chat tasks tasks-menu menu-tasks new-menu-tasks pane-chat tabs-tasks coordinator
-core/asks.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts
-core/needs.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts
-core/tasks.js: chat jump tasks
+core/asks.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts plan
+core/needs.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts plan
+core/tasks.js: chat jump tasks plan
 core/notify.js: chat spaces-chat tabs-tasks tasks shepherdr-settings workspace-status-chat
 parked.js: chat spaces-chat tabs-tasks workspace-status-chat
 keyholder.js: chat tasks newspace
@@ -19,15 +20,17 @@ unread.js: chat spaces-chat
 agent.js: chat newspace shepherdr-settings
 settings.js: chat newspace shepherdr-settings
 dot.js: chat jump tasks
-core/tasklists.js: jump tasks
+core/tasklists.js: jump tasks plan
 core/chat-log.js: chat
+core/tool-view.js: chat
 core/chat-view.js: chat
 core/screens.js: chat
 core/send.js: chat
-core/person.js: chat shepherdr-settings tabs-tasks
-core/spaces.js: chat spaces-chat shepherdr-settings jump pane-chat tasks newspace coordinator menu-tasks new-menu-tasks tabs-tasks workspace-status-chat
+core/person.js: chat shepherdr-settings tabs-tasks tasks task-new
+core/spaces.js: chat spaces-chat shepherdr-settings jump pane-chat tasks newspace coordinator menu-tasks new-menu-tasks tabs-tasks workspace-status-chat task-new
 core/autopilot.js: pane-chat shepherdr-settings
 core/chat-reader.js: chat
+core/chat-twin.js: chat
 core/clean-env.js: chat
 core/worktree.js: task-pr
 core/recipe.js: artifacts chat
@@ -35,10 +38,11 @@ core/task-artifacts.js: chat task-artifacts
 core/newspace.js: newspace
 core/machine-add.js: machine-add-chat
 core/keys.js: keybinds
-core/machines.js: spaces-chat shepherdr-settings
+core/machines.js: chat spaces-chat shepherdr-settings projects-sidebar
 core/slash.js: chat
+core/live-switch.js: chat
 core/mentions.js: chat
-core/agents.js: chat chat-models newspace shepherdr-settings coordinator
+core/agents.js: chat chat-models newspace shepherdr-settings coordinator new-menu-tasks
 core/settings.js: chat newspace shepherdr-settings coordinator
 core/host.js: chat newspace shepherdr-settings coordinator
 core/secrets.js: chat shepherdr-settings tabs-tasks
@@ -50,16 +54,32 @@ secrets.js: chat shepherdr-settings tabs-tasks
 service.js: chat shepherdr-settings tabs-tasks
 bridge.js: tabs-tasks
 local.js: chat shepherdr-settings tabs-tasks
-machines.js: spaces-chat shepherdr-settings
-ui.js: accept-card artifacts chat chat-call chat-image chat-models chat-react coordinator jump toasts menu-tasks new-menu-tasks newspace pane-chat shepherdr-settings spaces-chat tabs-tasks task-browser task-pr tasks tasks-menu workspace-chrome-shepherdr workspace-status-chat confirm-chat prompt-chat machine-add-chat keybinds task-artifacts
+machines.js: spaces-chat shepherdr-settings projects-sidebar
+ui.js: accept-card artifacts chat chat-call chat-image chat-models chat-react coordinator jump toasts menu-tasks new-menu-tasks newspace pane-chat shepherdr-settings spaces-chat tabs-tasks task-browser task-pr tasks tasks-menu workspace-chrome-shepherdr workspace-status-chat confirm-chat prompt-chat machine-add-chat keybinds task-artifacts plan task-new shepherdr-insights projects-sidebar
 artview.js: accept-card artifacts chat chat-image jump task-artifacts
 artifact-sidebar.js: chat-image jump
-addons.js: chat pane-chat shepherdr-settings tabs-tasks artifacts jump accept-card toasts spaces-chat workspace-chrome-shepherdr
-live.js: chat coordinator jump menu-tasks new-menu-tasks newspace pane-chat shepherdr-settings spaces-chat tabs-tasks tasks workspace-status-chat
+addons.js: chat pane-chat shepherdr-settings tabs-tasks artifacts jump accept-card toasts spaces-chat workspace-chrome-shepherdr projects-sidebar tasks plan task-new
+live.js: chat coordinator jump menu-tasks new-menu-tasks newspace pane-chat shepherdr-settings spaces-chat tabs-tasks tasks workspace-status-chat plan task-new
 core/bg-jobs.js: chat
 core/audio.js: chat
 usage.js: tabs-tasks chat shepherdr-settings artifacts jump accept-card toasts
 core/usage.js: tabs-tasks chat shepherdr-settings artifacts jump accept-card toasts
-dirs.js: accept-card artifacts chat chat-models coordinator jump menu-tasks new-menu-tasks newspace pane-chat shepherdr-settings spaces-chat tabs-tasks task-browser tasks toasts workspace-status-chat
-core/paths.js: accept-card artifacts chat chat-models coordinator jump menu-tasks new-menu-tasks newspace pane-chat shepherdr-settings spaces-chat tabs-tasks task-browser tasks toasts workspace-status-chat
-core/pending.js: tasks accept-card tasks-menu chat
+dirs.js: accept-card artifacts chat chat-models coordinator jump menu-tasks new-menu-tasks newspace pane-chat shepherdr-settings spaces-chat tabs-tasks task-browser tasks toasts workspace-status-chat plan projects-sidebar
+core/paths.js: accept-card artifacts chat chat-models coordinator jump menu-tasks new-menu-tasks newspace pane-chat shepherdr-settings spaces-chat tabs-tasks task-browser tasks toasts workspace-status-chat plan projects-sidebar
+core/pending.js: tasks accept-card tasks-menu chat plan task-new
+lead-icons.js: projects-sidebar tasks plan task-new shepherdr-insights
+project-colour.js: projects-sidebar tasks plan task-new shepherdr-insights
+project-load.js: tasks plan task-new
+panel-summary.js: tasks plan task-new
+core/waits.js: tasks plan
+core/project-view.js: tasks
+cards.js: chat tasks
+strips.js: chat tasks
+ask-answer.js: chat tasks
+review-round.js: chat tasks
+plan-open.js: tabs-tasks tasks tasks-menu
+task-dialog.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat task-browser
+core/plan-view.js: plan tasks
+task-new.js: task-new
+new-task-open.js: tasks plan
+insights-open.js: tabs-tasks tasks-menu

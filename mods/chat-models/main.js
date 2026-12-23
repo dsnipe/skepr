@@ -5,8 +5,8 @@
 // top (core/agents.js modelSections) with a star to pin one (~/.config/shepherdr/model-picks.json, the web's
 // too), one word no model has offered as an id to start on; then Reasoning (that model's levels),
 // Fast (where the model has it), Permissions (a small sub-menu), and, only when a choice differs
-// from what runs now, one Restart button, said first to start a new conversation when it switches
-// agent. The chat does the restart.
+// from what runs now, one button: Switch to (model, level, Fast: changed in place) or Restart with (another agent or
+// permission mode), said first when it starts a new conversation. The chat does either.
 // Props (plain data from the chat; this mod reads nothing else about the agent):
 //   { pane, current: { agent, model, effort, fast, perm }, select?: { agent, model } (comes chosen), menus: { claude?, codex? }
 //     (agent.js menuFor), icons: { <agent>: { icon, tint } }, permDefault, offline (its machine's name
@@ -240,6 +240,8 @@ export default class ModelMenu extends View {
     this.cursor = Math.max(0, Math.min(this.cursor, rows.length - 1));
     const cur = rows[this.cursor];
     const newChat = changes.length > 0 && this.sel.agent !== this.was.agent;
+    // another model, level or Fast changes in place (core/live-switch.js): only another agent or permission mode restarts
+    const restarts = changes.length > 0 && (newChat || (!!this.sel.perm && this.sel.perm !== this.was.perm));
     const quiet = (text, h = NOTE) => div().min_h(h).flex_none().px(9).py(3).text_size(11.5).text_color(t.dim).child(text);
     // The list's items, each its height and how it draws: headings, models, "N more" lines.
     const items = sections.flatMap((s) => [
@@ -304,6 +306,8 @@ export default class ModelMenu extends View {
         .child(svg("mods/workspace-chrome/chevron-right.svg").size(12).flex_none().text_color(t.dim))))
       // another agent can't carry this conversation on: said before the press, not after
       .when(newChat, (el) => el.child(quiet(`${this.p.menus?.[this.sel.agent]?.name ?? "It"} starts a new conversation. This one stays in ${this.p.menus?.[this.was.agent]?.name ?? "its old agent"}’s history.`, 2 * NOTE)))
+      // a permission mode is set when the agent starts: said before the press too
+      .when(restarts && !newChat, (el) => el.child(quiet("A new permission mode restarts the agent. The conversation carries on.", 2 * NOTE)))
       // its machine out of reach: said once a change is chosen; the button still tries
       .when(changes.length > 0 && Boolean(offline), (el) => el.child(quiet(`${offline} is offline. Try again once it’s back.`)))
       .when(changes.length > 0, (el) => el.child(div().min_h(FOOT).flex_none().pt(5).child(h_flex().id("restart").w_full().min_h(28).px(10).py(5)
@@ -311,8 +315,8 @@ export default class ModelMenu extends View {
         .hover((s) => s.opacity(0.88))
         .on_click((_e, cx) => { cx.stop_propagation(); this.restart(cx); })
         // its words wrap rather than end in …
-        .child(div().text_center().child(`Restart with ${changes.join(" · ")}`)))))
-      .when(this.permOpen, (el) => el.child(this.permMenu(t, 5 + (changes.length ? FOOT + (offline ? NOTE : 0) : 0) + (newChat ? 2 * NOTE : 0) + ROW)));
+        .child(div().text_center().child(`${restarts ? "Restart with" : "Switch to"} ${changes.join(" · ")}`)))))
+      .when(this.permOpen, (el) => el.child(this.permMenu(t, 5 + (changes.length ? FOOT + (offline ? NOTE : 0) : 0) + (newChat || restarts ? 2 * NOTE : 0) + ROW)));
     // The overlay is the menu at its tallest; the menu sits at its bottom, just above the button.
     return v_flex().id("model-menu-area").w(this.p.width ?? 340).h(this.p.height ?? 600).justify_end()
       .track_focus(this.handle)

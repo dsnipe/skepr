@@ -5,7 +5,8 @@
     "built-in) and its web side (files under web/: 2.1's screens and plugins, and web/src/screens). test/test_repo.py checks it:",
     "a feature missing a side, a mod that belongs to no feature, or a listed file that isn't there fails CI. \"planned\" says what",
     "its web side still lacks; none may be left when 3.1.46 is released.",
-    "addon: the add-on in lib/addons.json; off there means off on both sides. view_only: per-device look, no shared logic."
+    "addon: the add-on in lib/addons.json; off there means off on both sides. view_only: per-device look, no shared logic.",
+    "A window-only mod (no web side yet) belongs to no feature here: test/test_repo.py names it and why (WINDOW_ONLY)."
   ],
   "features": [
     {
@@ -340,7 +341,8 @@
       "core": [
         "tasks",
         "tasklists",
-        "needs"
+        "needs",
+        "waits"
       ],
       "herdr": {
         "mods": [
@@ -360,6 +362,33 @@
       },
       "service": [
         "model.ts"
+      ]
+    },
+    {
+      "id": "new-task",
+      "addon": "tasks",
+      "title": "Add a task by hand",
+      "core": [
+        "person"
+      ],
+      "herdr": {
+        "mods": [
+          "task-new"
+        ]
+      },
+      "web": {
+        "files": [
+          "plugins/tasks/new.tsx"
+        ]
+      },
+      "forms": {
+        "herdr": "Dialog from Tasks (project line +, project header +, ⋯ New task, N) and Plan (New for later): title, brief, where, priority, after, goal, Next or For later, or ask the Assistant",
+        "desktop": "Dialog, from the same places",
+        "tablet": "Dialog",
+        "phone": "Full-screen sheet, from the Tasks menu and Plan"
+      },
+      "service": [
+        "actions.ts"
       ]
     },
     {
@@ -613,7 +642,8 @@
       "title": "Chat timeline",
       "core": [
         "chat-log",
-        "chat-reader"
+        "chat-reader",
+        "tool-view"
       ],
       "herdr": {
         "mods": [
@@ -626,7 +656,7 @@
         ]
       },
       "forms": {
-        "herdr": "History paging, Markdown, code copy, tool rows, folds, day lines, quiet lines",
+        "herdr": "History paging, Markdown, code copy and colours, tool rows with diffs and output boxes, folds, day lines, quiet lines",
         "desktop": "Same, reading width",
         "tablet": "Same",
         "phone": "Same, full width"
@@ -711,7 +741,7 @@
       },
       "forms": {
         "herdr": "Paperclip, paste, drop; image viewer with zoom",
-        "desktop": "Same; viewer with wheel zoom",
+        "desktop": "Same; viewer with wheel, + − 0 and button zoom",
         "tablet": "Same; pinch zoom",
         "phone": "Camera or photos; viewer with pinch and swipe"
       },
@@ -1204,7 +1234,7 @@
       "web": {
         "files": [
           "src/Settings.tsx",
-          "src/screens/ServeFrom.tsx"
+          "src/screens/ServeFrom.tsx", "src/screens/RemoteAccess.tsx"
         ]
       },
       "forms": {
@@ -1255,6 +1285,36 @@
       "service": [
         "usage.ts",
         "asks.ts"
+      ]
+    },
+    {
+      "id": "plan",
+      "addon": "tasks",
+      "title": "Plan",
+      "core": [
+        "plan-view"
+      ],
+      "herdr": {
+        "mods": [
+          "plan"
+        ]
+      },
+      "web": {
+        "files": [
+          "plugins/plan/client.tsx",
+          "plugins/plan/view.tsx",
+          "plugins/plan/model.ts"
+        ]
+      },
+      "forms": {
+        "herdr": "Dialog over the dimmed window (Esc or a click beside it closes it): goals, each project's progress this week, what is later with Start or Queue (from the plan and only here with a planner), the link's health; the Tasks header's Plan button",
+        "desktop": "Over the middle column: the header's Plan button, Tasks' menu, P in Tasks, ?plan",
+        "tablet": "Over the middle column: the header's Plan button, Tasks' menu or ?plan",
+        "phone": "Full screen with a back arrow, two lines a row: the header's Plan button, Tasks' menu or ?plan"
+      },
+      "service": [
+        "plan.ts",
+        "actions.ts"
       ]
     }
   ]

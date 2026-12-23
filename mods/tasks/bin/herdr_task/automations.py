@@ -1,5 +1,6 @@
 """Automations (a saved task added again by a time or an event), and the scheduler's loop."""
 
+import copy
 import datetime
 import fcntl
 import fnmatch
@@ -11,20 +12,22 @@ import sys
 import threading
 import time
 
-from .base import ENTRY, Fail, guard, hc_json, layout, now, STORE, WHERE
+from .base import ENTRY, Fail, guard, hc_json, keep, layout, now, STORE, TimedOut, WHERE, title_line
 from .when import parse_at
+from .sent import done
 from .settings import bare, set_task, settings_for, SET_KEYS, worker_argv, worktrees_on
 from .agents import agent_running, live_agents, starting, status_of, task_status
-from .sessions import session_of
+from .sessions import note_session, session_of
 from .launch import default_space
-from .store import locate, open_store, read_list, Store, store_files
+from .store import Busy, locate, LONG_WAIT, open_store, read_list, Store, store_files
 from .queues import queue_reason
 from .archive import archive_pass
 from .output import say
 from .scheduler import ensure_scheduler, script_hash
 from .commands import begin
 from .news import news_pass
-from .tick import end_done_pass, lost_logs_pass, memory_guard, retry_pass, tick_store
+from .planner.passes import planner_pass
+from .tick import end_done_pass, lost_logs_pass, memory_guard, retry_pass, tick_store, unfinished_pass
 from .backups import backup_pass
 from .machines import machines_pass
 from .takeover import cli_check_pass
@@ -218,7 +221,7 @@ def auto_line(v):
                                           (f"next {datetime.datetime.fromtimestamp(v['next_run'] / 1000):%a %H:%M}" if v.get("next_run") else "on events"))
     err = (f"  ! {v['last_error']['message']}" if v.get("last_error") else
            f"  ~ {v['from_error']['message']} ({v['from_error']['misses']} round(s) so far)" if v.get("from_error") else "")
-    return f"{v['ref']:<9} {v['title']}  ({v['trigger']}; {state}){err}"
+    return f"{v['ref']:<9} {title_line(v['title'], 100)}  ({v['trigger']}; {state}){err}"
 
 
 def set_auto_fields(s, a, args, adding=False):
@@ -349,7 +352,7 @@ def auto_list(args):
         d = read_list(p)
         if not d or not d.get("automations") or not os.path.isdir(d.get("folder") or ""):
             continue
-        with Store(locate(d["folder"])) as s:
+        with Store(locate(d["folder"]), write="try") as s:
             out += [auto_view(s, a) for a in s.data.get("automations") or []]
     if args.json:
         print(json.dumps(out))
@@ -363,13 +366,21 @@ def event_brief(ev, f, src=None):
         (f"folder {src['folder']} on this machine" if src else "this folder")
     words = {"added": "was added", "ready": "is ready", "failed": "failed", "needs-you": "needs the person",
              "merged": "was merged", "stalled": "stalled"}[ev]
-    return f"Set off by: task {f['ref']} ({' '.join(str(f['title']).split())}) {words}, in {where}."
+    return f"Set off by: task {f['ref']} ({title_line(f['title'])}) {words}, in {where}."
 
 
 def fire(s, a, why, brief=None):
     """Adds the automation's task again and starts it (or queues it, as start would). Returns the
     task. A start that fails is the automation's last error, and the task needs the person.
     brief: what set it off (event_brief), added under its prompt."""
+    t = add_run(s, a, why, brief)
+    keep(s)  # SF-138: a run cut short here is not made again
+    go(s, t)
+    return t
+
+
+def add_run(s, a, why, brief=None):
+    """fire()'s first half: the task, queued, and the run on the automation."""
     prompt = a.get("prompt") or ""
     if brief:
         prompt = f"{prompt.rstrip()}\n\n{brief}" if prompt.strip() else brief
@@ -386,24 +397,50 @@ def fire(s, a, why, brief=None):
     try:
         if not space:
             raise Fail("It has no space to start in.")
-        argv = worker_argv(s, t, space)
-        parent = a.get("parent")
-        reason = queue_reason(s, t)
-        if reason:
-            t["state"], t["queued_at"] = "queued", now()
-            t["queue"] = {"argv": argv, "space": space, "parent": parent}
-            run_rec["queued"] = reason
-        else:
-            begin(s, t, argv, space, parent)
+        t["queue"] = {"argv": worker_argv(s, t, space), "space": space, "parent": a.get("parent")}
+        t["state"], t["queued_at"] = "queued", now()
         a.pop("last_error", None)
     except Fail as e:
-        run_rec["error"] = str(e)
-        a["last_error"] = {"at": now(), "message": str(e), "kind": "start"}
-        t["attention"] = f"Couldn't start: {e}"
+        couldnt_start(s, t, e, run_rec)
     a["last_run"], a["last_task"] = now(), s.ref(t)
     a["runs"] = (a.get("runs") or [])[-9:] + [run_rec]
     s.dirty = True
     return t
+
+
+def go(s, t):
+    """Starts a run's task now when it can: it is queued and saved already, so whatever cuts this short, the tick starts
+    it (SF-138)."""
+    q = t.get("queue")
+    if not q:
+        return
+    rec = next((r for a in s.data.get("automations") or [] for r in a.get("runs") or [] if r.get("task") == s.ref(t)), {})
+    try:
+        reason = queue_reason(s, t, argv=q["argv"])
+        if not reason:
+            begin(s, t, q["argv"], q["space"], q["parent"])
+            t.pop("queued_from", None)  # it never waited
+    except TimedOut as e:
+        reason = str(e)
+    except Fail as e:
+        t["state"] = "todo"
+        for k in ("queue", "queued_at"):
+            t.pop(k, None)
+        return couldnt_start(s, t, e)
+    if reason:
+        rec["queued"] = reason
+    s.dirty = True
+
+
+def couldnt_start(s, t, why, rec=None):
+    """A run whose task didn't start: said on the task, and on the automation it came from."""
+    t["attention"] = f"Couldn't start: {why}"
+    s.dirty = True
+    for a in s.data.get("automations") or []:
+        if a["id"] == t.get("automation"):
+            a["last_error"] = {"at": now(), "message": str(why), "kind": "start"}
+            for r in [rec] if rec is not None else [r for r in a.get("runs") or [] if r.get("task") == s.ref(t)]:
+                r["error"] = str(why)
 
 
 def matches(a, t):
@@ -420,9 +457,9 @@ def task_facts(s, t):
     """How a task is now, as events read it. Another machine's come this way too (`auto feed`)."""
     live = [k for k in live_agents(s.key(t))] if t["state"] in ("running", "ready") else []
     working_ones = [k for k in live if agent_running(k)]
-    return {"id": t["id"], "ref": s.ref(t), "title": t["title"], "branch": t.get("branch"), "state": t["state"],
+    return {"id": t["id"], "ref": s.ref(t), "title": title_line(t["title"]), "branch": t.get("branch"), "state": t["state"],
             "status": status_of(t, working_ones) if t["state"] == "running" else t["state"],
-            "needs": task_status(t, working_ones)[1], "attention": t.get("attention"), "merged": bool(t.get("merged")),
+            "needs": task_status(t, working_ones, hide=False)[1], "attention": t.get("attention"), "merged": bool(t.get("merged")),
             "attention_head": t.get("attention_head") if t.get("attention") else None,
             "automation": t.get("automation"), "starting": bool(t["state"] == "running" and starting(t))}
 
@@ -468,7 +505,8 @@ def diff_events(facts, seen):
             if f.get("attention") and not same_failure(prev, f):
                 out.append(("failed", f))
             # Needs you: its agent asks something, or waits for a reply (the status people see).
-            if needs in ("asks", "reply") and prev.get("needs") not in ("asks", "reply"):
+            waiting = ("asks", "reply", "question", "review")
+            if needs in waiting and prev.get("needs") not in waiting:
                 out.append(("needs-you", f))
             stalled = f["state"] == "running" and ((status == "stopped" and not f.get("starting")) or (cur["quiet"] and now() - cur["quiet"] >= STALL_MS))
             if stalled and not prev.get("stalled"):
@@ -621,14 +659,23 @@ def from_events(s, a, feeds):
     return out
 
 
-def automations_pass(s, seen, report, feeds=None):
+def automations_pass(s, seen, report, feeds=None, heard=None):
     """Fires this folder's automations that are due: their time came (once), or an event they hear
-    (once per event). feeds: the --from folders' tasks now (feeds_for)."""
+    (once per event). feeds: the --from folders' tasks now (feeds_for). heard: called once every run is on disk, before
+    the first one starts (one_pass keeps `seen` then), so a round cut short neither fires twice nor drops one."""
+    if s.data.get("heard"):  # killed after that round's runs were saved, and before its `seen` was: another file
+        seen.clear()
+        seen.update(s.data["heard"])
+        if heard:
+            heard()
+        s.data.pop("heard")
+        s.dirty = True
     autos = [a for a in s.data.get("automations") or [] if not a.get("paused")]
     if not autos:
         return
     enabled = settings_for(s)["automations"].get("enabled", True)
     happened = events_in(s, seen) if any(a.get("on") and not a.get("from") for a in autos) else []
+    added = []
     for a in autos:
         on = settings_for(s, a.get("space"))["automations"].get("enabled", True) if a.get("space") else enabled
         whys = []
@@ -646,12 +693,21 @@ def automations_pass(s, seen, report, feeds=None):
             for ev, t in happened:
                 # Its own tasks never set it off again (no endless chains).
                 if ev in (a.get("on") or []) and t.get("automation") != a["id"] and matches(a, t):
-                    whys.append((f"{ev}: {s.ref(t)}", event_brief(ev, {"ref": s.ref(t), "title": t["title"]})))
+                    whys.append((f"{ev}: {s.ref(t)}", event_brief(ev, {"ref": s.ref(t), "title": title_line(t["title"])})))
         if not on:
             continue
         for why, brief in whys:
-            t = fire(s, a, why, brief)
+            t = add_run(s, a, why, brief)
+            added.append(t)
             report["fired"].append({"folder": s.loc["folder"], "automation": auto_ref(s, a), "task": s.ref(t), "why": why})
+    if added:
+        s.data["heard"] = copy.deepcopy(seen)
+    keep(s)
+    if heard:
+        heard()
+    s.data.pop("heard", None)
+    for t in added:
+        go(s, t)
 
 
 SEEN = os.path.join(STORE, ".seen.json")
@@ -673,6 +729,13 @@ def take_lock(f, wait):
             time.sleep(0.2)
 
 
+def keep_seen(seen_all):
+    tmp = f"{SEEN}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(seen_all, f)
+    os.replace(tmp, SEEN)
+
+
 def one_pass(report):
     """The scheduler's round: every folder with automations or tasks waiting on something. It
     waits for a tick that holds the lock rather than skipping: the window's (or the service's)
@@ -683,18 +746,34 @@ def one_pass(report):
         lock.close()
         return
     try:
+        try:
+            done()  # the last round's sends are saved
+            unfinished_pass(report)
+        except Exception as e:  # never stops the scheduler
+            print(f"{time.strftime('%H:%M:%S')} unfinished: {e}", flush=True)
         seen_all = read_list(SEEN) or {}
         lists = [d for d in map(read_list, store_files()) if d and os.path.isdir(d.get("folder") or "")]
         feeds = feeds_for(lists)
+        from .pause import near_limit, wants_tick
+        limited = near_limit()
         for d in lists:
             tasks = d.get("tasks") or []
-            busy = any(t.get("state") in ("queued", "scheduled") or (t.get("worktree") and t.get("state") in ("running", "ready")) for t in tasks)
+            busy = any(t.get("state") in ("queued", "scheduled") or (t.get("worktree") and t.get("state") in ("running", "ready"))
+                       or wants_tick(t, limited) for t in tasks)
             if not busy and not d.get("automations"):
                 continue
-            with Store(locate(d["folder"])) as s:
-                seen = seen_all.setdefault(s.slug, {})
-                automations_pass(s, seen, report, feeds)
-                tick_store(s, report)
+            try:
+                with Store(locate(d["folder"])) as s:
+                    had = copy.deepcopy(seen_all.get(s.slug) or {})
+                    seen = seen_all.setdefault(s.slug, {})
+                    try:
+                        automations_pass(s, seen, report, feeds, lambda: keep_seen(seen_all))
+                    except TimedOut:
+                        seen_all[s.slug] = had  # not acted on: heard again next round
+                        raise
+                    tick_store(s, report)
+            except (Busy, TimedOut) as e:  # that list next round; the others go on
+                print(f"{time.strftime('%H:%M:%S')} {e}", flush=True)
         try:
             retry_pass(report)
         except Exception as e:  # never stops the scheduler
@@ -738,13 +817,15 @@ def one_pass(report):
             home_pass(report)
         except Exception as e:  # never stops the scheduler
             print(f"{time.strftime('%H:%M:%S')} home: {e}", flush=True)
-        tmp = f"{SEEN}.{os.getpid()}.tmp"
-        with open(tmp, "w") as f:
-            json.dump(seen_all, f)
-        os.replace(tmp, SEEN)
+        keep_seen(seen_all)
+        done()  # all that this round sent is saved, and a new version (os.execv) takes over without an exit
     finally:
         fcntl.flock(lock, fcntl.LOCK_UN)
         lock.close()
+    try:
+        planner_pass(report)  # it talks to a server: never under the tick's lock
+    except Exception as e:  # never stops the scheduler
+        print(f"{time.strftime('%H:%M:%S')} planner: {e}", flush=True)
 
 
 def cmd_scheduler(args):
@@ -795,6 +876,11 @@ def cmd_scheduler(args):
             print(f"{time.strftime('%H:%M:%S')} memory guard: {report['memory_guard']['alert']}", flush=True)
         for f in report.get("autopilot") or []:
             print(f"{time.strftime('%H:%M:%S')} autopilot woke {f['to']} ({f['why']})", flush=True)
+        p = report.get("planner") or {}
+        for ref in p.get("added") or []:
+            print(f"{time.strftime('%H:%M:%S')} planner: queued {ref}", flush=True)
+        for where, e in (p.get("errors") or {}).items():
+            print(f"{time.strftime('%H:%M:%S')} planner: {where}: {e}", flush=True)
         if args.once:
             say(args, report, None)
             return
@@ -811,30 +897,33 @@ def cmd_track(args):
     shell_since = None
 
     def ended(at):
-        with Store(locate(args.folder)) as s:
+        with Store(locate(args.folder), wait=LONG_WAIT) as s:
             a = next((a for a in s.find(args.id)["agents"] if a["address"] == args.address), None)
             if a and not a.get("ended"):
                 a["ended"] = at
                 s.dirty = True
 
     while True:
-        k = hc_json("get", args.address)
-        if not k or k.get("state") != "live":
-            return ended(now())
-        if not agent_running(k):
-            shell_since = shell_since or time.time()
-            if time.time() - shell_since > 60:
-                return ended(int(shell_since * 1000))
-        else:
-            shell_since = None
-            pid = (k.get("foreground") or {}).get("pid")
-            sid, log = session_of(pid) if pid else (None, None)
-            if sid and (sid, log) != seen:
-                with Store(locate(args.folder)) as s:
-                    t = s.find(args.id)
-                    a = next((a for a in t["agents"] if a["address"] == args.address), None)
-                    if a and (a.get("session"), a.get("log")) != (sid, log):
-                        a["session"], a["log"] = sid, log
-                        s.dirty = True
-                seen = (sid, log)
+        try:
+            k = hc_json("get", args.address)
+            if not k or k.get("state") != "live":
+                return ended(now())
+            if not agent_running(k):
+                shell_since = shell_since or time.time()
+                if time.time() - shell_since > 60:
+                    return ended(int(shell_since * 1000))
+            else:
+                shell_since = None
+                pid = (k.get("foreground") or {}).get("pid")
+                sid, log = session_of(pid) if pid else (None, None)
+                if sid and (sid, log) != seen:
+                    with Store(locate(args.folder), wait=LONG_WAIT) as s:
+                        t = s.find(args.id)
+                        a = next((a for a in t["agents"] if a["address"] == args.address), None)
+                        if a and (a.get("session"), a.get("log")) != (sid, log):
+                            note_session(a, sid, log)
+                            s.dirty = True
+                    seen = (sid, log)
+        except (TimedOut, Busy):
+            pass  # SF-135: asked again in a moment, never the end of following the session
         time.sleep(5)

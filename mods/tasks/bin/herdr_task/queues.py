@@ -6,8 +6,9 @@ import re
 import subprocess
 import sys
 
-from .base import beside_store, ENTRY, Fail, guard, HOME, now, STORE
+from .base import beside_store, ENTRY, Fail, guard, HOME, keep, now, STORE
 from .agents import agent_running, live_agents
+from . import overload
 from .store import parse_ref, prefixes_in_use, read_list, store_path
 
 
@@ -82,14 +83,21 @@ def refresh_ext(s, task, force=False, budget=None):
                 continue
             if budget is not None:
                 budget[0] -= 1
+        was = (x.get("state"), x.get("error"))
         try:
             st = ext_state(x)
             x.pop("error", None)
             x["state"] = st or "gone"
         except Fail as e:
             x["error"] = str(e)
+            if budget is not None:
+                budget[0] = 0  # one that doesn't answer takes a minute, half a tick's: the others next time
         x["checked"] = now()
-        s.dirty = True
+        # Another folder's is read every time: written only when it says something new (a list would rewrite the file each call).
+        if x.get("machine") or (x.get("state"), x.get("error")) != was:
+            s.dirty = True
+        if x.get("machine") and budget is not None:
+            keep(s)  # a tick stopped at its limit later on doesn't ask again at once
 
 
 def waiting_ext(task):
@@ -146,31 +154,41 @@ def waiting_for(s, task):
     return [i for i in task.get("after") or [] if i in known and known[i]["state"] != "done"]
 
 
-def working(s, task):
-    """An agent is at work on it (or one started moments ago and hasn't shown up yet)."""
+def working(s, task, live=None):
+    """An agent is at work on it (or one started moments ago and hasn't shown up yet). live: its
+    agents' records when the caller has asked already."""
     if task["state"] != "running":
         return False
     last = task["agents"][-1] if task["agents"] else {}
     if now() - (last.get("at") or 0) < 30000:
         return True
-    return any(agent_running(k) for k in live_agents(s.key(task)))
+    return any(agent_running(k) for k in (live_agents(s.key(task)) if live is None else live))
 
 
 def running_count(s, skip=None):
     return sum(1 for t in s.data["tasks"] if t is not skip and working(s, t))
 
 
-def queue_reason(s, task):
+def queue_reason(s, task, running=None, budget=None, argv=None):
     """Why a start has to wait, in plain words: "after HAT-3, vm-b:WEB-5", "3 tasks are running
-    here" or its machine too busy ("vm-a's memory is 92% full", HERD-40); None when it can go."""
-    refresh_ext(s, task)
+    (3 at once)" or its machine too busy ("vm-a's memory is 92% full", HERD-40); None when it can
+    go. running: running_count() when the caller has it; budget: as refresh_ext's."""
+    refresh_ext(s, task, budget=budget)
     wait = [f"{s.prefix}-{i}" for i in waiting_for(s, task)] + waiting_ext(task)
     if wait:
         return "after " + ", ".join(wait)
-    n = running_count(s, task)
+    n = running_count(s, task) if running is None else running
     if n >= s.max_running():
-        return f"{n} tasks are running here" if n != 1 else "1 task is running here"
-    return machine_hold()
+        return f"{n} {'tasks are' if n != 1 else 'task is'} running ({s.max_running()} at once)"
+    from .pause import plan_hold
+    # The overload first, always asked: Machines' CPU limit is far lower, and would hide its words, levels and notice.
+    return overload.hold(s, waits=task.get("state") == "queued") or machine_hold() or plan_hold(s, task, argv)
+
+
+def would_wait(s, task, running):
+    """What a Start of this To do would wait for now (queue_reason), or None: a button's label. Never
+    asks another machine under the list's lock: its task is judged by the last answer, and Start asks."""
+    return queue_reason(s, task, running, budget=[0])
 
 
 # ---- the machine's room (HERD-40) -------------------------------------------------------------

@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LOG, Conversation, records } from "./chat-log.js";
 import { JOBS, BgJobs } from "./bg-jobs.js";
+import { patience } from "../test/limit";
 
 const run = async (script, args) => {
   const p = Bun.spawn(["sh", "-c", script, ...args], { stdout: "pipe", stderr: "ignore" });
@@ -96,14 +97,15 @@ test("Codex: a shell of its own that outlives two looks is a job; its hooks and 
 });
 
 test("JOBS sees the output file a job's process holds open, stops it, and reads its last lines", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "bg-jobs-"));
+  // the real path: lsof names a file by it (macOS keeps the temp folder behind /private)
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "bg-jobs-")));
   mkdirSync(join(dir, "tasks"));
   const out = join(dir, "tasks", "b999.output");
   // the agent: a shell whose child runs a job writing to its task's output file
   const agent = Bun.spawn(["sh", "-c", `(echo hello; exec sleep 30) > "${out}" 2>&1 & wait`], { stdout: "ignore", stderr: "ignore" });
   try {
     let seen = "";
-    for (let i = 0; i < 40 && !seen.includes("b999"); i++) { await Bun.sleep(50); seen = (await run(JOBS, ["jobs", "alive", "claude", String(agent.pid)])).stdout; }
+    for (let i = 0; i < 40 * patience && !seen.includes("b999"); i++) { await Bun.sleep(50); seen = (await run(JOBS, ["jobs", "alive", "claude", String(agent.pid)])).stdout; }
     expect(seen).toContain(`F ${out}`);
     const b = new BgJobs();
     const c = { bg: [{ id: "t9", task: "b999", kind: "shell", label: "sleep", cmd: "sleep 30", at: 0 }] };

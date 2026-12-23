@@ -5,11 +5,10 @@ import fcntl
 import json
 import os
 import secrets
-import subprocess
 import time
 
-from .base import Fail, git, guard, hc_json, now, PR_EVERY, run, SHELLS, STORE, stop_note
-from .settings import machine_name, worker_argv
+from .base import Fail, git, hc_json, now, PR_EVERY, run, SHELLS, STORE, stop_note, hung, TimedOut
+from .settings import bare, machine_name, worker_argv
 from .agents import (
     agent_log, agent_running, busy_again, detail, held_ask, last_question, live_agents, mid_turn_agents, own_work, ready_turns,
     status_word,
@@ -17,16 +16,22 @@ from .agents import (
 )
 from .provider import NUDGE, provider_cut, provider_error, PROVIDER_WAITS
 from .sessions import find_lost_logs, refresh_sessions, session_of
-from .github import (already_merged, BEHIND, CHECKS_NEVER, checks_missing, checks_since, drop_branch, merge_checks, expected_checks, finish, github, merged_here, needs_approval, note_checks, pr_for_branch, pr_merged, pr_pending, pr_problem,
+from .github import (CHECKS_STUCK, checks_stuck, stuck_words, already_merged, BEHIND, CHECKS_NEVER, checks_missing, checks_since, drop_branch, merge_checks, expected_checks, finish, github, merged_here, needs_approval, note_checks, pr_for_branch, pr_merged, pr_pending, pr_problem,
                      pr_view, pr_wait, queue_dropped_why, queue_entry, queue_merge, queue_refusal, unqueue, tidy_done, tidy_due, update_main, watch_main)
-from .launch import default_space
-from .store import locate, read_list, Store, store_files
+from .launch import default_space, end_rest, settle_start, track
+from . import copies, store
+from .store import Busy, Damaged, locate, skipping, number_queue, queue_order, read_list, Store, store_files
 from .queues import machine_hold, refresh_ext, running_count, set_hold, waiting_ext, waiting_for
+from . import overload
+from .pause import near_limit, pause_pass, plan_hold, wants_tick
 from .archive import archive_pass
 from .browsers import browser_pass
 from .output import progress_clock, say
 from .commands import back_to_work, begin, merge_now, MERGE_FAILED
 from .news import news_pass, typing
+from .sent import done, send, settle
+from .planner.passes import planner_pass
+from .activity import activity_pass, load_state, wants, save_state, slept_since_last_pass
 from .takeover import cant_go_on, takeover
 from .ghnews import held_by_base, main_pass, pr_deliver, pr_news
 from .systemic import dropped, systemic_pass
@@ -191,8 +196,11 @@ def facts(s, t, report):
         # Ready only once its checks are done and GitHub knows it can merge (SHEP-175): Working till then.
         if (v.get("mergeable") or "").upper() == "MERGEABLE" and v.get("headRefOid"):
             pr["mergeable_head"] = v["headRefOid"]  # #1151: its later brief UNKNOWNs are no wait
+        # SF-71: checks queued and not starting. A head change clears it quietly; anything else is "they started".
+        head_was = (pr.get("unstarted") or {}).get("head")
+        stuck = checks_stuck(v, pr, now()) if v.get("state") == "OPEN" else None
         if t["state"] == "ready":
-            wait = pr_wait(v, since, expect, pr.get("mergeable_head"))
+            wait = pr_wait(v, since, expect, pr.get("mergeable_head"), stuck=bool(stuck))
             if wait != pr.get("wait"):
                 if wait:
                     pr["wait"] = wait
@@ -214,6 +222,7 @@ def facts(s, t, report):
         elif w:
             t.pop("fix_withdrawn")
             s.dirty = True
+        was_stuck = (t.get("attention") or "").startswith(CHECKS_STUCK)
         if t["state"] in ("ready", "running") and problem != t.get("attention"):
             if problem:
                 t["attention"], t["attention_at"] = problem, now()
@@ -225,9 +234,21 @@ def facts(s, t, report):
                 t.pop("merge_queued", None)
                 report["attention"].append(t["id"])
             elif t.get("attention", "").startswith(("Checks failing", "It conflicts", "The pull request was closed", MERGE_FAILED, BEHIND)) \
-                    or (t.get("attention") == CHECKS_NEVER and missing != "never"):
+                    or (t.get("attention") == CHECKS_NEVER and missing != "never") or (was_stuck and not stuck):
                 t.pop("attention")
                 t.pop("attention_head", None)
+                if was_stuck and head_was in (None, v.get("headRefOid")) and v.get("state") == "OPEN":
+                    t["checks_started"] = True  # news_pass tells the Assistant, if it was told they were stuck
+        # Not its agent's to fix (no hand-off): the person's, in Waits on you. A failing check comes first.
+        if stuck and not problem and t["state"] in ("ready", "running") \
+                and (not t.get("attention") or t["attention"] == CHECKS_NEVER or t["attention"].startswith(CHECKS_STUCK)):
+            words = stuck_words(pr, stuck, now())
+            if words != t.get("attention"):
+                if not (t.get("attention") or "").startswith(CHECKS_STUCK):
+                    t["attention_at"] = now()
+                    t.pop("checks_started", None)
+                    report["attention"].append(t["id"])
+                t["attention"] = words
         if t["state"] == "ready" and t.get("auto_merge") and missing == "never" and not t.get("attention"):
             # Checks that should have started never did: it doesn't merge by itself (the person's Accept still can).
             t["attention"], t["attention_at"] = CHECKS_NEVER, now()
@@ -325,7 +346,9 @@ def settle_back(s, t, report):
     branch where it said ready, nothing uncommitted, no question asked, no work of its own left
     running (SHEP-133). Else it stays Working, and Needs you once its agent stays quiet."""
     b = t.get("back") or {}
-    if t["state"] != "running" or not b.get("auto") or t.get("attention") or t.get("retry"):
+    # checks that sit queued on GitHub are nothing its agent can act on (SF-71): they don't keep it Working
+    problem = t.get("attention") and not t["attention"].startswith(CHECKS_STUCK)
+    if t["state"] != "running" or not b.get("auto") or problem or t.get("retry"):
         return False
     wt = t.get("worktree") if t.get("mode") == "worktree" else None
     if not wt or not t.get("head") or not os.path.isdir(wt):
@@ -375,18 +398,78 @@ def revive_attention(s, t, needed):
         s.dirty = True
 
 
+def cli_attention(s, t):
+    """SF-125: a pi or opencode worker that stopped on a rejected key or a usage limit (its screen says so, clis.problem)
+    is a task that needs the person, with that plain reason, never a silent shell. The reason goes when its agent works
+    again or says nothing of it any more."""
+    if t["state"] != "running":
+        why = None
+    else:
+        why = next((k["cli_problem"] for k in live_agents(s.key(t)) if k.get("cli_problem")), None)
+    if why and not t.get("attention"):
+        t["attention"], t["attention_at"], t["attention_cli"] = why + ".", now(), True
+        s.dirty = True
+    elif t.get("attention_cli") and (not why or not (t.get("attention") or "").startswith(why)):
+        t.pop("attention_cli", None)
+        if t.get("attention") and not why:
+            t.pop("attention", None)
+            t.pop("attention_at", None)
+        s.dirty = True
+
+
+def adopt(s, t):
+    """A queued task's worker that already runs, recorded as the task's agent (Working from now): its record, or None."""
+    for k in map(detail, live_agents(s.key(t))):
+        labels = k.get("labels") or {}
+        if labels.get("herdr.role") == "reviewer" or not agent_running(k):
+            continue
+        queued = t.get("queue") or {}
+        t["state"], t["started"], t["review_gate"] = "running", now(), True
+        for key in ("queue", "queued_at", "held", "scheduled_for", "attention", "tab", "maybe_started"):
+            t.pop(key, None)
+        a = {"address": k["address"], "agent": labels.get("herdr.agent") or "", "at": now()}
+        if queued.get("argv"):
+            a["argv"] = queued["argv"]
+        if queued.get("parent"):
+            a["parent"] = queued["parent"]
+        # as launch() records it: news goes to its space's Assistant, and its session is followed
+        t["space"] = bare(queued.get("space") or labels.get("herdr.task.space") or "")
+        t.setdefault("agents", []).append(a)
+        s.dirty = True
+        getattr(s, "save", lambda: None)()
+        track(s, t, k["address"])
+        return a
+    return None
+
+
 def tick_store(s, report):
     """One folder's turn: Ready tasks back at work are Working again, merged tasks become done,
     auto-merges go when they can, and queued tasks start while there's room."""
     needed = {x["task"]: x["why"] for x in report.get("revive_needed") or []}
     for t in s.data["tasks"]:
         revive_attention(s, t, needed)
-        if t["state"] == "ready":
-            back_pass(s, t, report)
-        elif t["state"] == "running" and (t.get("back") or {}).get("auto"):
-            settle_back(s, t, report)
+        try:
+            cli_attention(s, t)
+        except Exception as e:  # never stops the tick
+            report.setdefault("cli_error", []).append(f"{s.ref(t)}: {e}")
+        try:
+            pause_pass(s, t, report)
+        except Exception as e:  # never stops the tick
+            report.setdefault("limit_error", []).append(f"{s.ref(t)}: {e}")
+        try:
+            if t["state"] == "ready":
+                back_pass(s, t, report)
+            elif t["state"] == "running" and (t.get("back") or {}).get("auto"):
+                settle_back(s, t, report)
+            if t.get("worktree") and t["state"] in ("running", "ready"):
+                facts(s, t, report)
+        except TimedOut as e:
+            if hung():  # hc itself: every task would wait for it
+                raise
+            t.pop("_pr_fresh", None)
+            report.setdefault("timed_out", []).append(f"{s.ref(t)}: {e}")  # its repository: the others go on
+            continue
         if t.get("worktree") and t["state"] in ("running", "ready"):
-            facts(s, t, report)
             if t["state"] == "ready" and (t.get("pr") or {}).get("news"):
                 try:
                     pr_deliver(s, t, report)
@@ -396,8 +479,13 @@ def tick_store(s, report):
                 if not merge_now(s, t):
                     report["done"].append(t["id"])
             t.pop("_pr_fresh", None)
+        # SF-135: what is done so far is kept even if a later task's program doesn't answer
+        getattr(s, "save", lambda: None)()
     due_pass(s, report)
-    queued = sorted((t for t in s.data["tasks"] if t["state"] == "queued"), key=lambda t: t.get("queued_at") or 0)
+    getattr(s, "save", lambda: None)()
+    if number_queue(s.data):  # a queue written before positions were gets them on the first pass
+        s.dirty = True
+    queued = queue_order(s.data["tasks"])
     n = running_count(s) if queued else 0
     budget = [3]  # other machines asked this pass, at most
     for t in queued:
@@ -410,21 +498,46 @@ def tick_store(s, report):
                 s.dirty = True
             continue
         # Its machine too busy (HERD-40): it, and every one after it, waits with why.
-        held = machine_hold()
+        held = overload.hold(s, waits=True) or machine_hold()
+        limited = None if held else plan_hold(s, t)
+        if limited:  # only tasks of that CLI wait; the queue goes on behind them
+            if t.get("held") != limited:
+                t["held"] = limited
+                s.dirty = True
+            continue
         if (t.get("held") or None) != held:
             t["held"] = held
             if not held:
                 t.pop("held")
             s.dirty = True
-        if held:
-            continue
         q = t.get("queue") or {}
+        # An agent of its own runs already (a start hc didn't answer in time, a tick killed mid-start): taken up,
+        # never a second one. While held, only asked of a task whose start may have launched one: a hold costs no
+        # program per task.
+        there = adopt(s, t) if not held or t.get("maybe_started") else None
+        if there:
+            n += 1
+            report["started"].append({"folder": s.loc["folder"], "id": t["id"], "ref": s.ref(t), "terminal": there["address"]})
+            continue
+        if held:
+            if overload.held_words(held):
+                report.setdefault("overload_waiting", []).append((s.ref(t), q.get("space") or t.get("space")))
+            continue
         try:
             sp = q.get("space") or t.get("space") or default_space()
             a = begin(s, t, q.get("argv") or worker_argv(s, t, sp), sp, q.get("parent"))
-        except Fail as e:
-            t["attention"] = f"Couldn't start: {e}"
+        except TimedOut:
+            # not the task's fault: it stays queued (its new worktree kept), and a later tick starts it
             s.dirty = True
+            getattr(s, "save", lambda: None)()
+            raise
+        except Fail as e:
+            # Out of the queue, and said on the task: tried again every tick, it would never end (as on main: Needs you).
+            from .automations import couldnt_start
+            t["state"], t["started"] = "running", now()
+            for k in ("queue", "queued_at", "held"):
+                t.pop(k, None)
+            couldnt_start(s, t, e)
             continue
         n += 1
         report["started"].append({"folder": s.loc["folder"], "id": t["id"], "ref": s.ref(t), "terminal": a["address"]})
@@ -438,6 +551,26 @@ def tick_store(s, report):
             main_pass(s, report)
         except Exception as e:  # never stops the tick
             report["main_error"] = str(e)
+    if s.data.get("main_check"):
+        try:
+            from .mergerun import main_check_pass
+            main_check_pass(s, report)
+        except Exception as e:  # never stops the tick
+            report["main_check_error"] = str(e)
+
+
+def activity_tick(folder=None):
+    """Quiet spells and turn summaries (activity.py) of every list that has a running or Ready task. One reading of the
+    machine's sleep per tick, shared by the lists and kept for the next tick (a process of its own)."""
+    state = load_state()
+    slept = slept_since_last_pass(state)
+    for p in store_files(folder):
+        d = read_list(p)
+        if not d or not os.path.isdir(d.get("folder") or "") or not any(wants(t, state, f"{p}|{t.get('id')}") for t in d.get("tasks") or []):
+            continue
+        with skipping(), Store(locate(d["folder"])) as s:
+            activity_pass(s, state, slept, p)
+    save_state(state)
 
 
 def lost_log(t, a):
@@ -454,7 +587,7 @@ def lost_logs_pass(report, folder=None):
         tasks = (d or {}).get("tasks") or []
         if not d or not os.path.isdir(d.get("folder") or "") or not any(lost_log(t, a) for t in tasks for a in t.get("agents") or []):
             continue
-        with Store(locate(d["folder"])) as s:
+        with skipping(report), Store(locate(d["folder"])) as s:
             for t in s.data["tasks"]:
                 if any(lost_log(t, a) for a in t.get("agents") or []):
                     find_lost_logs(s, t)
@@ -513,7 +646,7 @@ def end_done_pass(report, folder=None, pressed=False):
         tasks = (d or {}).get("tasks") or []
         if not d or not os.path.isdir(d.get("folder") or "") or not any(ending(t) or tidy_due(t) for t in tasks):
             continue
-        with Store(locate(d["folder"])) as s:
+        with skipping(report), Store(locate(d["folder"])) as s:
             for t in s.data["tasks"]:
                 if ending(t):
                     ended += end_done(s, t, report, pressed)
@@ -533,12 +666,11 @@ def end_done_pass(report, folder=None, pressed=False):
 def quiet_hc(verb, k):
     """hc kill / rm of a Done task's terminal, asked as its parent: a parent that ends its own
     child has seen the news, so no "exited" note is typed into the Assistant (hc's caller)."""
-    guard(["hc"])
     env = dict(os.environ)
     env.pop("HC_TERMINAL_ID", None)
     if k.get("parent"):
         env["HC_TERMINAL_ID"] = k["parent"]
-    return subprocess.run(["hc", verb, k["address"]], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    return run(["hc", verb, k["address"]], env=env)
 
 
 _guard_label_checked = False
@@ -634,11 +766,27 @@ def retry_one(row, k, log, report):
         report["retries"].append({"address": addr, "reason": row["reason"], "tries": row["tries"], "over": bool(row.get("over"))})
     # Not into words the person is writing to it (HERD-71): the next round tries again.
     if row.get("due") and row["due"] <= now() and status_word(k) != "working" and not typing(addr, k):
-        r = run(["hc", "send", addr, NUDGE.format(row["reason"].lower())])
-        if r.returncode == 0:
+        if send(addr, NUDGE.format(row["reason"].lower()), run=run):
             row = {**row, "nudged": now()}
             row.pop("due")
+            keep_nudge(row)
     return row
+
+
+def keep_nudge(row):
+    """A nudge is in the agent's terminal: recorded at once, so a pass cut short later never types it again (SF-135)."""
+    try:
+        with open(RETRIES) as f:
+            rows = json.load(f)
+    except (OSError, ValueError):
+        rows = {}
+    old = rows.get(row["address"]) or {}
+    rows[row["address"]] = {k: v for k, v in {**old, **row}.items() if k != "due"}
+    tmp = f"{RETRIES}.{os.getpid()}.tmp"
+    with open(tmp, "w") as f:
+        json.dump(rows, f)
+    os.replace(tmp, RETRIES)
+    done(row["address"])
 
 
 def retry_pass(report):
@@ -676,7 +824,8 @@ def retry_pass(report):
         tasks = [t for t in d.get("tasks") or [] if t.get("state") == "running" or t.get("retry")]
         if not tasks:
             continue
-        with Store(locate(d["folder"])) as s:
+        looked = False
+        with skipping(report), Store(locate(d["folder"])) as s:
             for t in s.data["tasks"]:
                 if t["state"] != "running":
                     if t.pop("retry", None):
@@ -724,11 +873,35 @@ def retry_pass(report):
                         t.pop("retry", None)
                     s.dirty = True
                 progress_clock(s, t, task_status(t, [k for k in mine if agent_running(k)])[0])
+            looked = True
+        if not looked:  # its tasks keep the rows they had
+            try:
+                with open(RETRIES) as f:
+                    had = json.load(f)
+            except (OSError, ValueError):
+                had = old
+            rows.update({a: r for a, r in had.items() if str(r.get("task") or "").startswith(d["folder"] + "#")})
     if rows != old:
         tmp = f"{RETRIES}.{os.getpid()}.tmp"
         with open(tmp, "w") as f:
             json.dump(rows, f)
         os.replace(tmp, RETRIES)
+
+
+def unfinished_pass(report, folder=None):
+    """First in every round: what an earlier one, or a command, left unknown is settled before anything is built on it
+    (SF-138): messages whose typing wasn't confirmed (sent.settle), starts (launch.settle_start), agents to end."""
+    settle()
+    for p in store_files(folder):
+        d = read_list(p)
+        if not d or not os.path.isdir(d.get("folder") or "") or not any(t.get("starting") or t.get("ending") for t in d.get("tasks") or []):
+            continue
+        with skipping(report), Store(locate(d["folder"])) as s:
+            for t in s.data["tasks"]:
+                a = settle_start(s, t)
+                if a:
+                    report["started"].append({"folder": s.loc["folder"], "id": t["id"], "ref": s.ref(t), "terminal": a["address"]})
+                end_rest(s, t)
 
 
 def cmd_tick(args):
@@ -748,6 +921,10 @@ def cmd_tick(args):
         except ValueError:
             pass
     try:
+        unfinished_pass(report, args.folder)
+    except Exception as e:  # never stops the queue
+        report["unfinished_error"] = str(e)
+    try:
         # First: an Assistant or worker the core gave a plain shell (a crash, a reboot) gets its agent back.
         revive_pass(report)
     except Exception as e:  # never stops the queue
@@ -760,14 +937,39 @@ def cmd_tick(args):
         archive_pass(report, args.folder)
     except Exception as e:  # never stops the queue
         report["archive_error"] = str(e)
-    for p in store_files(args.folder):
+    limited = near_limit()
+    lists = store_files(args.folder)
+    if args.folder:
+        bad = [(p, b) for p in lists for b in [copies.problem(p)[1]] if b]
+    else:
+        bad = copies.FOUND.get(store.STORE, [])
+    if bad:  # said on every tick until it is brought back
+        report["damaged_lists"] = [copies.describe(p, state) for p, state in bad]
+    for p in lists:
         d = read_list(p)
         tasks = (d or {}).get("tasks") or []
-        if not d or not os.path.isdir(d.get("folder") or "") or not (d.get("main_watch") or d.get("systemic") or any(
-                t.get("state") in ("queued", "scheduled", "ready") or (t.get("worktree") and t.get("state") == "running") for t in tasks)):
+        if not d or not os.path.isdir(d.get("folder") or "") or not (d.get("main_watch") or d.get("main_check") or d.get("systemic") or any(
+                t.get("state") in ("queued", "scheduled", "ready") or (t.get("worktree") and t.get("state") == "running") or wants_tick(t, limited)
+                for t in tasks)):
             continue
-        with Store(locate(d["folder"])) as s:
-            tick_store(s, report)
+        try:
+            with Store(locate(d["folder"])) as s:
+                tick_store(s, report)
+        except Busy as e:  # that list next tick; the others go on
+            report.setdefault("busy_lists", []).append(str(e))
+        except TimedOut as e:  # as is one whose program didn't answer
+            report.setdefault("timed_out", []).append(str(e))
+        except Damaged as e:  # damaged since this tick looked
+            report.setdefault("damaged_lists", []).append(str(e))
+    try:
+        overload.tell_long_wait(report.pop("overload_waiting", []), report,
+                                not (args.folder or report.get("busy_lists") or report.get("timed_out")))
+    except Exception as e:  # never stops the queue
+        report["overload_error"] = str(e)
+    try:
+        activity_tick(args.folder)
+    except Exception as e:  # never stops the queue
+        report["activity_error"] = str(e)
     try:
         news_pass(report, args.folder)
     except Exception as e:  # never stops the queue
@@ -785,4 +987,21 @@ def cmd_tick(args):
         browser_pass(report)
     except Exception as e:  # never stops the queue
         report["browser_error"] = str(e)
+    try:
+        # the copies of what changed (a save takes one too), and half files dead writers left
+        for p in lists:
+            err = copies.take(p)
+            if err:
+                report.setdefault("copy_errors", []).append(err)
+        copies.clean_leftovers(store.STORE)
+    except Exception as e:  # never stops the queue
+        report["copy_errors"] = [str(e)]
+    lock.close()  # the planner link talks to a server: never under the tick's lock
+    try:
+        if not args.folder:
+            planner_pass(report)
+    except Exception as e:  # never stops the queue
+        report["planner_error"] = str(e)
+    if hung():  # a pass caught it: still not a finished tick (the service's health says it is overdue)
+        raise Fail(hung())
     say(args, report, "; ".join(f"{k}: {v}" for k, v in report.items() if v) or "Nothing to do.")

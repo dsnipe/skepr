@@ -57,7 +57,6 @@ const change = (id, f) => {
 export const renameSection = (id, name) => change(id, (s) => ({ ...s, name: name.trim() }));
 export const setSectionIcon = (id, emoji) => change(id, (s) => { const { icon: _, ...rest } = s; return emoji ? { ...rest, icon: emoji } : rest; });
 export const foldSection = (id) => change(id, (s) => ({ ...s, folded: !s.folded }));
-export const unfoldSection = (id) => change(id, (s) => ({ ...s, folded: false }));
 
 // Its spaces go back to the top; no space closes. A toast offers Undo for a few seconds: its click
 // runs spaces-chat.undo-section (main.js), which puts the section back as it was from shared

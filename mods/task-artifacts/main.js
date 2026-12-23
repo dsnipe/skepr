@@ -5,7 +5,7 @@
 // Artifacts tab) into shared "tasks.thread.artifacts" and counts them on its switch. None: a quiet line.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, shared } from "herdr";
+import { theme, shared, props } from "herdr";
 import { openViewer } from "./artview.js";
 import { titleInTask } from "./core/task-artifacts.js";
 import { TEXT, RADIUS } from "./ui.js";
@@ -28,6 +28,7 @@ function mine() {
 export default class TaskArtifacts extends View {
   init(_props, cx) {
     this.opening = null;
+    this.dialog = props()?.dialog === true;
     // "2h ago" moves on
     cx.timer.every(60000, (cx) => cx.notify());
   }
@@ -36,10 +37,12 @@ export default class TaskArtifacts extends View {
     if (this.opening) return;
     this.opening = a.id;
     cx.notify();
-    // over the task's chat when its place is known (as its card there opens), else the whole window
-    const area = shared("chat.areas")?.thread?.area ?? null;
+    // over the task's chat when its place is known (as its card there opens), else the whole window; in the task's
+    // dialog, a modal over it
+    const modal = this.dialog;
+    const area = modal ? null : shared("chat.areas")?.thread?.area ?? null;
     cx.spawn(async (cx) => {
-      await openViewer({ id: a.id, title: a.title, version: a.v, latest: a.v, machine }, area);
+      await openViewer({ id: a.id, title: a.title, version: a.v, latest: a.v, machine, ...(modal ? { modal: true } : {}) }, area);
       this.opening = null;
       cx.notify();
     });

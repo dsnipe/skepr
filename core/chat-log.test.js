@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOG, Conversation, records, pilotLine, sendsOf } from "./chat-log.js";
+import { LOG, Conversation, records, pilotLine, sendsOf, summary } from "./chat-log.js";
 
 // A Claude Code log as LOG reads it, fed to a Conversation.
 async function read(lines) {
@@ -31,6 +31,14 @@ const text = (words) => ({ type: "text", text: words });
 const call = { type: "tool_use", id: "toolu_1", name: "Bash", input: { command: "ls" }, caller: { type: "direct" } };
 const person = { parentUuid: null, isSidechain: false, type: "user", message: { role: "user", content: "Test bubble for reactions" }, uuid: "p1", timestamp: at };
 
+test("the person's answer relayed by the Assistant shows its words (SF-90)", async () => {
+  const tag = '<herdr-answer task="SF-1" from="person" via="assistant" id="abc">\nUse the second\n</herdr-answer>';
+  const line = (uuid, content) => ({ ...person, message: { role: "user", content }, uuid });
+  const c = await read([line("u1", `<hc from="t9">${tag}</hc>`), line("u2", tag)]);
+  const seen = JSON.stringify(c.items);  expect(seen.match(/Use the second/g)?.length).toBe(2);
+  expect(seen).not.toContain("herdr-answer");
+});
+
 test("a message Claude Code shows as an update (its long words cut short) is the agent's message", async () => {
   // the terminal shows this update in place of what the agent wrote: the chat shows it too
   const update = "The web \"before\" shot shows the pills floating mid-row, so I'm writing a long test message to react to.\n\n";
@@ -49,7 +57,7 @@ test("an update on one line with the call it comes before: its signature says so
   expect(said(c)).toEqual(["Claude found a separate bug in the web chat."]);
 });
 
-test("thinking stays hidden: empty, or summarized", async () => {
+test("thinking is never the agent's message; empty thinking shows nothing", async () => {
   const c = await read([
     reply("m3", [thinking("")], { thinkingDisplay: "updates" }),
     reply("m4", [thinking("Just a simple greeting, so I'll keep my reply short.\n\n")], { thinkingDisplay: "summarized" }),
@@ -57,6 +65,55 @@ test("thinking stays hidden: empty, or summarized", async () => {
   ]);
   expect(said(c)).toEqual([]);
   expect(c.doing).toBe("Thinking");
+});
+
+const thoughts = (c) => c.items.flatMap((x) => (x.kind === "tools" ? x.steps : [])).filter((s) => s.kind === "thought");
+
+test("thinking the log says in words is a folded step; empty thinking and updates are not (SF-55)", async () => {
+  const c = await read([
+    person,
+    reply("t1", [thinking("")]),
+    reply("t2", [thinking("First thought.")]),
+    reply("t2", [thinking("Second thought.")]),
+    reply("t2", [call]),
+    reply("t3", [thinking("An update.", NARRATION)], { thinkingDisplay: "updates" }),
+  ]);
+  expect(c.items.map((x) => x.kind)).toEqual(["user", "tools", "agent"]);
+  expect(c.items[1].steps.map((s) => [s.kind, s.line, s.think])).toEqual([["thought", "Thought", "First thought.\n\nSecond thought."], ["run", expect.any(String), undefined]]);
+  expect(summary(c.items[1].steps)).toBe("Thought, ran a command");
+  expect(summary(c.items[1].steps.slice(0, 1))).toBe("Thought");
+});
+
+test("a compaction forgets how full the context was, until the next reply says", async () => {
+  const usage = { input_tokens: 150000, output_tokens: 1 };
+  const spent = reply("u9", [text("Hi")]);
+  spent.message.usage = usage;
+  const summed = { ...person, uuid: "p2", isCompactSummary: true, message: { role: "user", content: "Summary of the session" } };
+  expect((await read([person, spent])).meta.used).toBe(150001);
+  expect((await read([person, spent, summed])).meta.used).toBe(null);
+});
+
+test("a thought's hc tags are not acted on, and a long one is cut", async () => {
+  const c = await read([person, reply("t4", [thinking(`<hc react="x" to="Test"/>\n${"a".repeat(9000)}`)])]);
+  expect(thoughts(c)[0].think.length).toBe(4000);
+  expect(c.reactions.size).toBe(0);
+});
+
+test("Codex's reasoning summary is a thought; an encrypted one with no words is left in the file", async () => {
+  const item = (payload) => ({ timestamp: at, type: "response_item", payload });
+  const dir = mkdtempSync(join(tmpdir(), "chat-log-"));
+  const f = join(dir, "log.jsonl");
+  writeFileSync(f, [
+    item({ type: "reasoning", summary: [{ type: "summary_text", text: "**Reading the log**" }], content: null, encrypted_content: "x".repeat(400000) }),
+    item({ type: "reasoning", summary: [], content: null, encrypted_content: "y" }),
+  ].map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const out = await new Response(Bun.spawn(["sh", "-c", LOG, "log", "tail", f, "0"], { stdout: "pipe" }).stdout).text();
+  rmSync(dir, { recursive: true });
+  expect(out).not.toContain("xxxx");
+  expect(records(out).records.length).toBe(1);
+  const c = new Conversation("codex");
+  c.feed(records(out).records);
+  expect(thoughts(c).map((s) => s.think)).toEqual(["Reading the log"]);
 });
 
 test("an update and the words after it in one reply are one message", async () => {
@@ -257,6 +314,15 @@ test("a template's example news lines are words, real news lines are news (#589)
   expect(c.items[3].text).toBe("And look at `<herdr-news>` too");
 });
 
+// SF-72: a worker's question to its Assistant (<herdr-ask>) is its own news item, with what it wants.
+test("a worker's <herdr-ask> is a news item with its want and its whole words", async () => {
+  const ask = { ...person, uuid: "a1", message: { role: "user", content: '<herdr-ask task="SF-56" want="review-more">Out of review rounds. A long question: with a colon (and brackets) · Suggested answer: Give one more round</herdr-ask>' } };
+  const plain = { ...person, uuid: "a2", message: { role: "user", content: '<herdr-ask task="SF-57">Keep the old endpoint?</herdr-ask>' } };
+  const c = await read([ask, plain]);
+  expect(c.items.filter((x) => x.kind === "news").map((x) => [x.ref, x.event, x.want])).toEqual([["SF-56", "ask", "review-more"], ["SF-57", "ask", undefined]]);
+  expect(c.items[0].text).toBe("SF-56 asks: Out of review rounds. A long question: with a colon (and brackets) · Suggested answer: Give one more round");
+});
+
 // Suggested next message: an <hc suggest="…"/> line last on a reply rides on that reply's item, never shows, and only the
 // newest words' suggestion counts (an earlier one never leaks onto a later reply).
 test("a reply's suggest line rides on the reply, never shows, and a later reply without one has none", async () => {
@@ -328,6 +394,43 @@ test("FIND: the same through lsof, as on macOS (#1201)", async () => {
   rmSync(r.dir, { recursive: true });
 });
 
+// SF-103: a Codex that runs through its app-server daemon holds no rollout: the daemon does, for every client at
+// once, and nothing says which is whose. FIND then says "daemon" (why), never a log. A fake process table: ps,
+// lsof (and ss, Linux) on PATH.
+function daemonTable(dir, { daemon, rollout, peer, kid = false, ss = false }) {
+  const bin = join(dir, "bin");
+  mkdirSync(bin, { recursive: true });
+  const put = (name, body) => { writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+  put("ps", `case "$*" in
+*ppid=*) printf '900001 1\\n900002 ${kid ? 900001 : 1}\\n' ;;
+*) printf '900001 codex\\n${daemon ? "900002 /h/.codex/bin/codex app-server --listen unix:// --managed-daemon\\n" : ""}' ;;
+esac`);
+  // the daemon's own files: a rollout and its sockets (0xd1); the terminal's codex: one socket, its other end `peer`
+  put("lsof", `case "$*" in
+*-U*900002*) printf 'p900002\\nf7\\nd0xd1\\nn/tmp/codex.sock\\n' ;;
+*-U*900001*) printf 'p900001\\nf9\\nd0xc1\\nn->${peer}\\n' ;;
+*900002*) printf 'p900002\\nf3\\nn${rollout}\\n' ;;
+esac`);
+  if (ss) put("ss", `printf 'u_str ESTAB 0 0 /tmp/codex.sock 501 * 601 users:(("codex",pid=900002,fd=34))\\nu_str ESTAB 0 0 * 601 * ${peer === "0xd1" ? 501 : 777} users:(("codex",pid=900001,fd=24))\\n'`);
+  return `${bin}:${process.env.PATH}`;
+}
+for (const ss of [false, true]) {
+  const how = ss ? "ss, as on Linux" : "lsof, as on macOS";
+  test(`FIND: a Codex connected to the app-server daemon says "daemon", never one of its rollouts (SF-103, ${how})`, async () => {
+    if (!ss && Bun.which("ss")) return;
+    const r = rollouts();
+    const at = (o) => find(900001, daemonTable(r.dir, { daemon: true, rollout: r.own, peer: "0xd1", ss, ...o }), "bash");
+    expect(await at({})).toBe("daemon");
+    // the daemon started by this very terminal (its child): its rollouts are still not this terminal's
+    expect(await at({ kid: true })).toBe("daemon");
+    // not its client (--no-daemon, no message yet) while a daemon runs: nothing, as before
+    expect(await at({ peer: "0xee" })).toBe("");
+    // no daemon at all
+    expect(await at({ daemon: false })).toBe("");
+    rmSync(r.dir, { recursive: true });
+  });
+}
+
 // GitHub #1120: a Claude Code run with its own CLAUDE_CONFIG_DIR (a profile, a dev container's /app/claude) keeps its
 // session file and log in that folder; the chat reads it from the process's environment (/proc, else ps -E on macOS).
 const findClaude = async (pid, env = {}, sh = "sh") => (await new Response(Bun.spawn(["env", ...Object.entries(env).map(([k, v]) => `${k}=${v}`), sh, "-c", FIND, "chat", "claude", String(pid)], { stdout: "pipe", stderr: "ignore" }).stdout).text()).trim();
@@ -377,4 +480,23 @@ test("FIND: the same through ps -E, as on macOS (#1120)", async () => {
   const out = (await new Response(Bun.spawn(["env", `HOME=${f.home}`, `PATH=${bin}:${process.env.PATH}`, "bash", "-c", shim, "chat", "claude", "999999"], { stdout: "pipe", stderr: "ignore" }).stdout).text()).trim();
   expect(out).toBe(f.log.replace("app claude", "app_claude"));
   rmSync(f.root, { recursive: true });
+});
+
+test("an edit call's step carries its diff; a command's output keeps its first 100 rows", async () => {
+  const c = await read([person, reply("m1", [
+    { type: "tool_use", id: "e1", name: "Edit", input: { file_path: "/p/a.js", old_string: "let a = 1;\nlet b = 2;", new_string: "let a = 1;\nlet b = 3;" } },
+    { type: "tool_use", id: "w1", name: "Write", input: { file_path: "/p/b.txt", content: "x\ny" } },
+    bash("b1", "ls"),
+  ])]);
+  const steps = c.items.find((x) => x.kind === "tools").steps;
+  expect(steps[0].diff).toEqual({ rows: [" let a = 1;", "-let b = 2;", "+let b = 3;"], more: 0, file: "/p/a.js" });
+  expect(steps[1].diff.rows).toEqual(["+x", "+y"]);
+  expect(steps[2].diff).toBeUndefined();
+  const out = JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "b1", content: Array.from({ length: 250 }, (_, i) => "row" + i).join("\n") }] } });
+  const { resultText } = await import("./chat-log.js");
+  const shown = resultText(out, "b1").split("\n");
+  expect(shown.length).toBe(101);
+  expect(shown[99]).toBe("row99");
+  expect(shown[100]).toBe("… 150 more lines");
+  expect(resultText(out, "b1", 8).split("\n").length).toBe(9);
 });

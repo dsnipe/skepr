@@ -1,3 +1,4 @@
+// Changed from the Herdr app's workspace-chrome mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, props, window, shared, setShared, updates, layout } from "herdr";
@@ -26,8 +27,6 @@ const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 function toggleSidebar() {
   const width = find(layout(), "sidebar")?.size?.px;
   if (!narrow()) setShared("sidebar.width", width);
-  // Mods edited before the rail went by width still read the flag.
-  setShared("sidebar.collapsed", !narrow());
   run("layout.resize", { id: "sidebar", px: narrow() ? (shared("sidebar.width") ?? 268) : window()?.platform === "macos" ? 76 : 44 });
 }
 
@@ -55,6 +54,30 @@ export default class WorkspaceChrome extends View {
     const t = theme();
     const collapsed = narrow();
     const call = !collapsed && addonOn("voice") ? liveCall() : null;
+    // SF-29: with props.row (the layout shepherdr-projects, a 36 px block) the
+    // footer is one row: Settings with its update dot on the left, Shepherdr and Add machine as icons with tooltips on the
+    // right; on the rail only the gear fits. The dot: Herdr's update check has one staged for a restart, or one to
+    // download (its notify mode never stages one). Without row (the layout shepherdr) the three rows below, unchanged.
+    if (props()?.footer && props()?.row) {
+      const app = updates()?.app ?? {};
+      const waiting = Boolean(app.ready || app.available);
+      const icon = (id, name, label, action) => div().id(id).size(28).flex_none().flex().items_center().justify_center().rounded(8)
+        .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+        .accessibility_label(label).tooltip(label).on_click(action).child(svg(`mods/workspace-chrome-shepherdr/${name}.svg`).size(14));
+      const settings = h_flex().id("settings").h(28).px(8).gap(9).flex_none().items_center().rounded(8)
+        .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+        .accessibility_label(waiting ? "Settings, an update is waiting" : "Settings")
+        .on_click(() => run("app.settings")).child(svg("mods/workspace-chrome-shepherdr/settings.svg").size(14))
+        .when(!collapsed, el => el.child("Settings"))
+        .when(collapsed, el => el.tooltip(waiting ? "Settings: an update is waiting" : "Settings"))
+        .when(waiting, el => el.child(div().id("update-dot").size(6).flex_none().rounded_full().bg(t.accent)));
+      return h_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).gap(2).items_center().text_size(13)
+        .when(collapsed, el => el.justify_center())
+        .child(settings)
+        .when(!collapsed, el => el.child(div().flex_1())
+          .child(icon("shepherdr", "crook", "Shepherdr", () => openSettings()))
+          .child(icon("machine", "plus", "Add machine", () => run("mod.open", { name: "machine-add-chat" }))));
+    }
     if (props()?.footer) {
       const row = (id, icon, label, action) => h_flex().id(id).h(28).px(8).gap(9).items_center().rounded(8)
         .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()

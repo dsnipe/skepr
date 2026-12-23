@@ -1,6 +1,7 @@
 """The command line, and running herdr-task on another machine (--on)."""
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -15,20 +16,26 @@ from .agents import LINE_MAX, SUMMARY_MAX
 from .launch import cmd_allow, name_tabs
 from .commands import (
     cmd_accept, cmd_add, cmd_alert, cmd_config, cmd_edit, cmd_fix, cmd_list, cmd_merge, cmd_ready,
-    cmd_resume, cmd_review, cmd_review_more, cmd_reviewed, cmd_rm, cmd_show, cmd_start, cmd_state, cmd_status,
+    cmd_ask, cmd_resume, cmd_review, cmd_review_more, cmd_reviewed, cmd_rm, cmd_show, cmd_start, cmd_state, cmd_status,
     cmd_setup_failed, cmd_switch, cmd_unarchive, cmd_where,
 )
 from .tick import cmd_tick
+from .stats import cmd_stats
 from .backups import cmd_backup, cmd_restore_spaces
+from .copies import why_not_written
+from .restore import cmd_restore_list
 from .automations import auto_list, cmd_auto, cmd_scheduler, cmd_track, EVENTS, HOW
 from .machines import cmd_assistants, cmd_machines, cmd_sync_auto, cmd_tell
 from .addons import cmd_addons
 from .autopilot import cmd_autopilot, cmd_complete, cmd_progress
 from .flags import cmd_flags
+from .clis import cmd_models
 from .home import cmd_home
 from .assistant_settings import cmd_session_note
 from .feedback import cmd_feedback
 from .sandbox import cmd_sandbox
+from .planner.commands import cmd_plan, cmd_plan_apply, cmd_plan_tasks, cmd_planner
+from .answers import cmd_answer, cmd_reply, refuse_workers
 
 
 # ---- another machine ------------------------------------------------------------------------
@@ -48,7 +55,10 @@ def install_secret(machine):
                 return
     except OSError:
         pass
-    r = subprocess.run([path, "install", "--on", machine], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        r = subprocess.run([path, "install", "--on", machine], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600)
+    except subprocess.TimeoutExpired:
+        raise Fail(f"Installing on {machine} didn't finish in 10 minutes.")
     if r.returncode == 0:
         os.makedirs(os.path.dirname(mark), exist_ok=True)
         with open(mark, "w") as f:
@@ -77,7 +87,7 @@ def remote_run(machine, argv, timeout=None):
         guard(["hc"])
         # A machine with Herdr's own install (its window's) holds herdr-task's source: copies come from there, it's
         # never written to (machines.py, the same rule). Its link ~/.local/bin/herdr-task leads into that install.
-        there = run(["hc", "exec", "--on", machine, "--", "test", "-d", ".config/herdr-app/mods/tasks/bin/herdr_task"])
+        there = run(["hc", "exec", "--on", machine, "--timeout", "30", "--", "test", "-d", ".config/herdr-app/mods/tasks/bin/herdr_task"])
         if link.lost(there):
             raise Fail(f"Can't reach {machine}: its link is down, and nothing was run there. Try again once it's back.")
         if there.returncode == 0:
@@ -88,10 +98,15 @@ def remote_run(machine, argv, timeout=None):
         # Written beside its place, then swapped in with one rename (SHEP-259): a herdr-task running there keeps
         # its whole old file, never a half-written one.
         tmp = f"{target}.herdr-new.{os.getpid()}"
-        r = subprocess.run(["hc", "file", "write", "--on", machine, tmp], input=body, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            r = subprocess.run(["hc", "file", "write", "--on", machine, tmp], input=body, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=120)
+        except subprocess.TimeoutExpired:
+            raise Fail(f"Couldn't install herdr-task on {machine}: it took over 2 minutes.")
         if r.returncode != 0:
             raise Fail(f"Couldn't install herdr-task on {machine}: {r.stderr.decode().strip()}")
-        run(["hc", "exec", "--on", machine, "--", "sh", "-c", 'chmod +x "$1" && mv -f "$1" "$2"', "sh", tmp, target], check=True)
+        run(["hc", "exec", "--on", machine, "--timeout", "30", "--", "sh", "-c", 'chmod +x "$1" && mv -f "$1" "$2"', "sh", tmp, target],
+            check=True)
         os.makedirs(os.path.dirname(mark), exist_ok=True)
         with open(mark, "w") as f:
             f.write(digest)
@@ -118,6 +133,8 @@ def remote_run(machine, argv, timeout=None):
 def remote(machine, argv):
     """Runs herdr-task on the machine that holds the folder (installing it there first), then
     names a new tab from here, where the window is."""
+    if argv[:1] == ["answer"]:
+        refuse_workers()  # there, this caller's terminal isn't known
     if argv[:1] == ["tick"]:
         # Its start limits live in Settings here, where the window is (HERD-40).
         from .settings import machine_limits
@@ -152,6 +169,13 @@ def remote(machine, argv):
 
 # ---- cli ------------------------------------------------------------------------------------
 
+def how_many(text):
+    """A count for reviewed's --blockers/--majors/--minors: a whole number, 0 or more."""
+    if not text.isdigit():
+        raise argparse.ArgumentTypeError(f"{text!r} isn't a count (0, 1, 2 …)")
+    return int(text)
+
+
 def main():
     argv = sys.argv[1:]
     if argv[:1] == ["--detach"]:
@@ -162,6 +186,9 @@ def main():
             sys.stdout.write(r.stdout or "")
             sys.stderr.write(r.stderr or "")
             return r.returncode
+    if argv[:1] == ["_statusline"]:
+        from .statusline import statusline
+        return statusline(argv[1:])
     if argv[:1] == ["_hold"] and len(argv) == 2:
         # herdr-artifact's note to an agent on a question (#1213): kept, held_pass sends it once that's answered
         from .news import hold
@@ -225,6 +252,10 @@ def main():
         c.add_argument("--pr", help="take a pull request already open, by its number (#1155): its review, checks and Accept go there "
                                 "instead of a new one, and ready pushes to its branch (\"\" lets go)")
 
+    def priority_opt(c):
+        c.add_argument("--priority", help="urgent, high, medium, low or none (\"\" clears); in the queue a higher one starts first")
+        c.add_argument("--goal", help="the theme of work it serves, a short name (\"\" clears); a goal exists while a task has it")
+
     def agent_opts(c):
         c.add_argument("--agent", help="agent key (claude, codex, ...)")
         c.add_argument("--argv", help="how to start it, as a JSON list (default from --agent)")
@@ -240,12 +271,30 @@ def main():
     c = cmd("list", cmd_list, "list tasks", id=False)
     c.add_argument("--all", action="store_true", help="every folder's tasks on this machine")
     c.add_argument("--archived", action="store_true", help="the archived tasks instead (Done ones archive themselves after a week), latest first")
+    c = sub.add_parser("stats", help="how your tasks go, here and on linked machines: done, times, review rounds, tokens (--artifact: as charts)")
+    c.add_argument("--since", default="7d", help="7d (default), 30d, 90d or a date (2026-12-01)")
+    c.add_argument("--by", default="project", choices=["project", "folder", "model", "agent", "week"])
+    c.add_argument("--folder", help="only this folder's tasks")
+    c.add_argument("--project", help="only this project's (projects.json)")
+    c.add_argument("--json", action="store_true")
+    c.add_argument("--rows", action="store_true", help="with --json: one row per task in the window too")
+    c.add_argument("--insights", type=int, choices=[7, 30, 90], metavar="DAYS", help="what the Insights tab shows for the last 7, 30 or 90 days, as JSON")
+    c.add_argument("--artifact", action="store_true", help="publish the numbers as the Insights artifact (updated in place each time)")
+    c.add_argument("--id", dest="artifact_id", help="with --artifact: the artifact to update")
+    c.add_argument("--here", action="store_true", help="this machine only (default: the linked machines too)")
+    c.add_argument("--feed", type=int, metavar="SINCE_MS", help=argparse.SUPPRESS)  # asked by another machine's stats
+    c.set_defaults(fn=cmd_stats)
     c = cmd("add", cmd_add, "add a task; prints its id", id=False)
     c.add_argument("title")
     c.add_argument("--prompt")
     c.add_argument("--prompt-file")
     task_opts(c)
     notes_opts(c)
+    priority_opt(c)
+    c.add_argument("--plan-link", help=argparse.SUPPRESS)  # the planner link's own add (planner/tasks.py)
+    c.add_argument("--queue", action="store_true", help="start it at once, or queue it if it has to wait (--after, or "
+                                                        "tasks at once): add, then start")
+    c.add_argument("--parent", help="with --queue: the agent's hc parent, as start's")
     g = c.add_mutually_exclusive_group()
     g.add_argument("--here", action="store_true", help="work in the folder itself")
     g.add_argument("--worktree", action="store_true", help="work in a git worktree (default in repos)")
@@ -255,6 +304,20 @@ def main():
     when_opts(c)
     c = cmd("show", cmd_show, "one task")
     c.add_argument("--evidence", action="store_true", help="with what its Accept card shows: commits, changed files, checks and its proof")
+    c = cmd("answer", cmd_answer, "answer the task's open card (a question, permission or plan); an Assistant only on the person's explicit word")
+    c.add_argument("--ask", help="which card, when the task has several (show lists them)")
+    g = c.add_mutually_exclusive_group(required=True)
+    g.add_argument("--option", action="append", metavar="LABEL", help="a question's option; again for a question that takes several, or one per question")
+    g.add_argument("--answers", metavar="JSON", help="every question's answer: a list in order, or {question: answer}")
+    g.add_argument("--other", metavar="TEXT", help="an answer in own words (a card with one question)")
+    g.add_argument("--allow", action="store_true", help="allow a permission, or approve a plan")
+    g.add_argument("--deny", nargs="?", const="", metavar="WHY", help="deny a permission or send a plan back")
+    g.add_argument("--dismiss", action="store_true", help="close the card without an answer")
+    g.add_argument("--chat-about", action="store_true", help="a question: the person wants to talk it over first")
+    c = cmd("reply", cmd_reply, "send the task's live worker words (refused when none is live, or it waits on a card)")
+    c.add_argument("text")
+    c.add_argument("--persons-words", action="store_true",
+                   help="from the space's Assistant: these are the person's own words from its chat, marked as theirs")
     c = cmd("start", cmd_start, "start a task's agent (no tab: an hc child of the space's coordinator)")
     agent_opts(c)
     c.add_argument("--space")
@@ -288,6 +351,14 @@ def main():
                                       "accepts that commit; uses one of its Review rounds")
     c.add_argument("--report", help="the round's findings in a line (levels, what was fixed)")
     c.add_argument("--commit", help="the commit the round reviewed, when fixes were committed since (default: HEAD)")
+    for level in ("blockers", "majors", "minors"):
+        c.add_argument(f"--{level}", type=how_many, metavar="N", help=f"how many {level} the round found")
+    c = cmd("ask", cmd_ask, "a task's agent asks the person (or its Assistant) on its task, not in a chat: ask SF-61 \"Which of the two?\" --suggest \"The first\"")
+    c.add_argument("text", help="the question")
+    c.add_argument("--suggest", help="your recommended answer: the person taps it to send it")
+    c.add_argument("--to", choices=["person", "assistant"], default="person",
+                   help="assistant: your Assistant first; unanswered for 10 minutes, the person's too")
+    c.add_argument("--want", choices=["review-more"], help="review-more: one more review round, once all are used")
     cmd("review-more", cmd_review_more, "the Assistant gives a task one more review round, once all are used (never its own agent)")
     c = cmd("status", cmd_status, "a task's agent says what it's doing now, at the start, each natural step and at least every 5 minutes: status 4 \"Fixing the two failing tests\" --done 40 --left 5m")
     c.add_argument("text", help=f"what it is doing, at most {LINE_MAX} characters (longer is cut at a word)")
@@ -330,6 +401,7 @@ def main():
     c.add_argument("--prompt-file")
     task_opts(c)
     notes_opts(c)
+    priority_opt(c)
     c.add_argument("--after", help="start only once these tasks are done: 3,5, WEB-2, vm-b:HAT-12 (\"\" clears)")
     g = c.add_mutually_exclusive_group()
     g.add_argument("--here", action="store_true")
@@ -338,6 +410,56 @@ def main():
     cmd("rm", cmd_rm, "remove a task")
     c = cmd("config", cmd_config, "this folder's settings", id=False)
     c.add_argument("--prefix", help="task ids' prefix, 2 to 5 letters (HAT -> HAT-4); unique on this machine")
+    c = cmd("plan", cmd_plan, "\"Add to plan\": make this task's issue in its mirrored project's planner, linked (--unlink: drop the link, both stay)")
+    g = c.add_mutually_exclusive_group()
+    g.add_argument("--unlink", action="store_true", help="drop the link; the task and the issue both stay")
+    g.add_argument("--seen", action="store_true", help="clear the plan's note on the task")
+    g.add_argument("--confirm", action="store_true", help="do what the planner board asks of the task (accept, cancel, reopen, stop, send back)")
+    g.add_argument("--keep", action="store_true", help="don't: its card goes back where it was")
+    c.add_argument("--note", help="with --confirm on a send-back: what to change")
+    c.add_argument("--asked", help="with --confirm or --keep: when the question shown was asked; refused if it has changed since")
+    c.add_argument("--from-link", action="store_true", help=argparse.SUPPRESS)  # the link's own send-back (planner/board.py)
+    cmd("plan-tasks", cmd_plan_tasks, "a folder's tasks as the planner link reads them, as JSON (asked by the machine that runs it)", id=False)
+    c = cmd("plan-apply", cmd_plan_apply, "the planner link's changes to one task (run by the machine that runs it)")
+    c.add_argument("--data", required=True)
+    pl = sub.add_parser("planner", help="the planner link (itsaplan): status (default), connect, project add/remove, link, import, machine, check, sync, view")
+    pl.set_defaults(fn=cmd_planner, what=None, json=False)
+    pls = pl.add_subparsers(dest="what")
+
+    def pl_cmd(name, help):
+        c = pls.add_parser(name, help=help)
+        c.add_argument("--json", action="store_true")
+        c.set_defaults(fn=cmd_planner, what=name)
+        return c
+
+    pl_cmd("status", "health, last sync, the outbox and each mirrored project")
+    pl_cmd("check", "ask the server for each mirrored project; writes and claims nothing")
+    pl_cmd("sync", "one round of the link now")
+    pl_cmd("view", "what the Plan window shows beyond the task lists (--json): goals, due dates, blockers, the link's health")
+    c = pl_cmd("connect", "the planner server's URL (its secrets are kept in the Keychain)")
+    c.add_argument("service", choices=["itsaplan"])
+    c.add_argument("--url", required=True, help="https://host[/path]; the API is at <url>/api")
+    c.add_argument("--me", help="your name in the planner: a delegation by anyone else is marked \"from your colleague\"")
+    c = pl_cmd("machine", "which machine runs the link (\"\": the hub)")
+    c.add_argument("name")
+    c = pl_cmd("project", "mirror a project: project add itsaplan <key> --folder <repo> | project remove itsaplan <key>")
+    c.add_argument("do", choices=["add", "remove"])
+    c.add_argument("service", choices=["itsaplan"])
+    c.add_argument("key", help="the project's key in the planner")
+    c.add_argument("--folder", help="the repo that takes its tasks")
+    c.add_argument("--machine", help="the machine that folder is on (default: the one that runs the link)")
+    c.add_argument("--new-tasks", action=argparse.BooleanOptionalAction, default=None,
+                   help="new tasks in this repo go to the plan too (default: off; \"Add to plan\" per task)")
+    c.add_argument("--review-column", help="the started column a Ready task goes to (default: \"In review\")")
+    c.add_argument("--board", choices=["requests", "readonly"], help="what a person's move on the board does: a request "
+                                                                    "(default), or always moved back")
+    c = pl_cmd("link", "link an issue already there to a task, or make a To do of it: link MKT-4 [SF-3]")
+    c.add_argument("issue")
+    c.add_argument("ref", nargs="?")
+    c = pl_cmd("import", "a To do for each open issue of a mirrored project not linked yet; none is started")
+    c.add_argument("project")
+    c.add_argument("--column", choices=["backlog", "unstarted", "started"], help="only columns of this stateType")
+    c.add_argument("--dry-run", action="store_true", help="only list them")
     c = cmd("tick", cmd_tick, "start queued tasks that can go; mark merged ones done (Herdr runs this)", id=False)
     c.add_argument("--machine", help=argparse.SUPPRESS)  # this machine's name, from Herdr's window (HERD-40)
     c.add_argument("--hold", help=argparse.SUPPRESS)  # its start limits as JSON, from Settings > Machines
@@ -354,6 +476,11 @@ def main():
     c.add_argument("--ensure", action="store_true", help="start it if automations need it and it isn't running")
     c.add_argument("--once", action="store_true", help="one round, then exit")
     cmd("backup", cmd_backup, "save a backup of every connected machine's spaces and the sidebar now (the scheduler does every 10 minutes)", id=False)
+    c = cmd("restore-list", cmd_restore_list, "bring a damaged or lost task list back from its copies (no list: every list and its copies)", id=False)
+    c.add_argument("list", nargs="?", help="a list's file name, task id prefix or folder")
+    c.add_argument("--copy", help="which copy, by its time as listed (default: the newest)")
+    c.add_argument("--replace", action="store_true", help="put the copy in place of a good list (today's is kept beside it)")
+    c.add_argument("--forget", action="store_true", help="a list deleted on purpose: stop reporting it as lost")
     c = cmd("restore-spaces", cmd_restore_spaces, "dry run: what a backup would recreate (no backup: list them)", id=False)
     c.add_argument("backup", nargs="?", help="a backup's name or folder, or latest")
     au = sub.add_parser("auto", help="automations: a saved task that a time or an event adds again").add_subparsers(dest="auto")
@@ -400,6 +527,11 @@ def main():
     c.add_argument("--json", action="store_true")
     c.add_argument("words", nargs=argparse.REMAINDER, help="the flags, after -- (e.g. -- --advisor opus), or as one quoted line")
     c.set_defaults(fn=cmd_flags)
+    c = sub.add_parser("models", help="the models pi or opencode offer here (their own lists: `pi --list-models`, `opencode models`), "
+                       "for a worker's model picker")
+    c.add_argument("--agent", required=True, choices=["pi", "opencode"])
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=cmd_models)
     ap = sub.add_parser("autopilot", help="a space's Assistant woken on a schedule or by events, with the heartbeat "
                         "(Everywhere's schedule, events and heartbeat, unless a space sets its own; each space switches it on)").add_subparsers(dest="autopilot")
 
@@ -518,6 +650,9 @@ def main():
     c.add_argument("--space")
     c.add_argument("--parent")
     c.add_argument("--keep", action="store_true", help="add the agent beside the old one")
+    c.add_argument("--record", action="store_true", help="restart nothing: keep --pick as what the agent in --terminal runs on (a switch made in place)")
+    c.add_argument("--terminal", help="with --record: the agent's terminal")
+    c.add_argument("--pick", help="with --record: what the chat's model menu picked")
     c = sub.add_parser("_allow")  # Codex's PermissionRequest hook (own_argv)
     c.add_argument("--command", required=True)
     c.add_argument("--sandboxed", action="store_true")  # Codex's: its proof and commits run escalated (#866)
@@ -542,6 +677,18 @@ def main():
     c.add_argument("id")
     c.add_argument("--folder")
     c.set_defaults(fn=lambda a: __import__("herdr_task.after_accept", fromlist=["cmd_after_accept"]).cmd_after_accept(a), json=False)
+    c = cmd("merge-run", lambda a: __import__("herdr_task.mergerun", fromlist=["cmd_merge_run"]).cmd_merge_run(a),
+            "a task's agent merges its accepted task: rebases it (with the other accepted tasks waiting here), runs the light or "
+            "full merge check once, fast-forwards the base and marks it done. Run again to keep waiting for a long check")
+    c.add_argument("--wait", type=int, default=540, help="seconds to wait for the check before saying it still runs (exit 3)")
+    c = sub.add_parser("_merge-job")  # merge-run's work, in a process of its own
+    c.add_argument("id")
+    c.add_argument("--folder")
+    c.set_defaults(fn=lambda a: __import__("herdr_task.mergerun", fromlist=["cmd_merge_job"]).cmd_merge_job(a), json=False)
+    c = sub.add_parser("_main-check")  # the full merge check on a base that took light merges, started by the tick
+    c.add_argument("base")
+    c.add_argument("--folder")
+    c.set_defaults(fn=lambda a: __import__("herdr_task.mergerun", fromlist=["cmd_main_check"]).cmd_main_check(a), json=False)
     c = sub.add_parser("_disk-top")  # what fills a disk that holds new tasks, found in the background (queues.disk_top)
     c.add_argument("path")
     c.set_defaults(fn=lambda a: __import__("herdr_task.queues", fromlist=["cmd_disk_top"]).cmd_disk_top(a), json=False)
@@ -564,6 +711,8 @@ def main():
         # under memory pressure, hc missing or broken) ended Accept with a traceback at its first hc call
         # (busy_again's). Said plainly instead (a store open when it failed is left as it was).
         what = os.path.basename(str(e.filename)) if e.filename else "a program it needs"
+        if what.endswith(".tmp") or e.errno in (errno.ENOSPC, errno.EDQUOT, errno.EFBIG, errno.EROFS):
+            return _refused(args, f"couldn't write{' ' + what if e.filename else ''}: {why_not_written(e)}.")
         return _refused(args, f"couldn't start {what} ({e.strerror or e}). Try again in a moment.")
     return rc if type(rc) is int else 0
 

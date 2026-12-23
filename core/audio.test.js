@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { audioKind, audioWords, micArgs, speakerArgs, callArgs, buildArgs, PLIST, HELPER, DENIED, NO_DEVICE, NO_VOICE_PROCESSING } from "./audio.js";
 import { ended, callAudio } from "../mods/chat/audio.ts";
+import { patience, sat, testLimit } from "../test/limit";
 
 test("Linux keeps PipeWire; a Mac gets its own helper", () => {
   expect(audioKind("linux", (t) => t === "pw-record")).toBe("pipewire");
@@ -68,7 +69,7 @@ function fakes(callScript) {
   const on = { heard: (p) => got.bytes.push(...p.subarray(0, 4)), failed: (w) => got.failed.push(w), fellBack: (w) => got.fellBack.push(w) };
   return { d, tools, got, on };
 }
-const until = async (f, ms = 4000) => { for (let i = 0; i < ms / 50 && !f(); i++) await Bun.sleep(50); return f(); };
+const until = async (f, ms = 4000 * patience) => { for (let i = 0; i < ms / 50 && !f(); i++) await Bun.sleep(50); return f(); };
 const CALL = "exec 3<&0\ntrap 'echo drop >> \"$D/usr1\"' USR1\ncat <&3 > \"$D/played-call\" &\nwhile :; do printf '\\002\\002\\002\\002'; sleep 0.05; done";
 
 test("a Mac's call keeps the mic open and drops queued speech on SIGUSR1", async () => {
@@ -87,7 +88,7 @@ test("a Mac's call keeps the mic open and drops queued speech on SIGUSR1", async
   expect(got.bytes.includes(1)).toBe(false);
   s.stop();
   rmSync(d, { recursive: true, force: true });
-}, 15000);
+}, testLimit(15000));
 
 test("no voice processing: the call records and plays apart, quietly", async () => {
   const { d, tools, got, on } = fakes(`echo 'herdr-audio: no voice processing' >&2; exit ${NO_VOICE_PROCESSING}`);
@@ -100,7 +101,7 @@ test("no voice processing: the call records and plays apart, quietly", async () 
   expect(await until(() => existsSync(join(d, "played")) && readFileSync(join(d, "played")).length === 2)).toBe(true);
   s.stop();
   rmSync(d, { recursive: true, force: true });
-}, 15000);
+}, testLimit(15000));
 
 test("a call that fails any other way, or never sounds, falls back too", async () => {
   for (const script of ["exit 5", "sleep 30"]) {
@@ -112,7 +113,7 @@ test("a call that fails any other way, or never sounds, falls back too", async (
     s.stop();
     rmSync(d, { recursive: true, force: true });
   }
-}, 15000);
+}, testLimit(15000));
 
 test("a call that ends mid-way goes on apart", async () => {
   const { d, tools, got, on } = fakes("printf '\\002\\002\\002\\002'; sleep 0.3; exit 1");
@@ -122,7 +123,7 @@ test("a call that ends mid-way goes on apart", async () => {
   expect(s.echoFree()).toBe(false);
   s.stop();
   rmSync(d, { recursive: true, force: true });
-}, 15000);
+}, testLimit(15000));
 
 test("without a call helper (PipeWire), apart from the start", async () => {
   const { d, tools, got, on } = fakes(null);
@@ -132,7 +133,7 @@ test("without a call helper (PipeWire), apart from the start", async () => {
   expect(got.fellBack).toEqual([""]);
   s.stop();
   rmSync(d, { recursive: true, force: true });
-}, 15000);
+}, testLimit(15000));
 
 // record.ts for real: a fake pw-record (zeros), the key unreachable (no live words), SIGINT keeps the wav.
 const RECORD = join(import.meta.dir, "..", "mods", "chat", "record.ts");
@@ -148,15 +149,15 @@ test("Linux dictation still records with pw-record", async () => {
   writeFileSync(join(bin, "pw-record"), "#!/bin/sh\nwhile :; do head -c 3200 /dev/zero; sleep 0.1; done\n");
   chmodSync(join(bin, "pw-record"), 0o755);
   const { t, p } = run(`${bin}:/usr/bin:/bin`);
-  for (let i = 0; i < 50 && !existsSync(join(t, "a.level")); i++) await Bun.sleep(100);
-  await Bun.sleep(400);
+  for (let i = 0; i < 50 * patience && !existsSync(join(t, "a.level")); i++) await Bun.sleep(100);
+  await Bun.sleep(400 * sat); // the recorder gives a chunk every 0.1 s
   p.kill("SIGINT");
   await p.exited;
   const wav = readFileSync(join(t, "a.wav"));
   expect(wav.subarray(0, 4).toString()).toBe("RIFF");
   expect(wav.length).toBeGreaterThan(44 + 3200);
   rmSync(t, { recursive: true, force: true }); rmSync(bin, { recursive: true, force: true });
-}, 15000);
+}, testLimit(15000));
 
 test("no recorder at all says so in the level file", async () => {
   if (process.platform === "darwin") return;
@@ -164,4 +165,4 @@ test("no recorder at all says so in the level file", async () => {
   await p.exited;
   expect(readFileSync(join(t, "a.level"), "utf8")).toBe(`!${audioWords("mic", "pipewire")}`);
   rmSync(t, { recursive: true, force: true });
-}, 15000);
+}, testLimit(15000));

@@ -2,6 +2,20 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { AGENT_PATH, CLEAN_ENV, cleanCommand } from "./clean-env.js";
+import { METER_LINE } from "./agents.js";
+
+const METER = `--settings '${JSON.stringify({ statusLine: METER_LINE })}'`;
+
+// SF-104: a template's `command: codex …` starts without Codex's shared background server, as every other start does.
+test("a codex command gets --no-daemon once", () => {
+  const tail = (cmd) => cleanCommand(cmd).split(" exec ").pop();
+  expect(tail("codex -m gpt-5")).toBe("codex --no-daemon -m gpt-5");
+  expect(tail("exec codex")).toBe("codex --no-daemon");
+  expect(tail("/opt/homebrew/bin/codex resume abc")).toBe("/opt/homebrew/bin/codex --no-daemon resume abc");
+  expect(tail("codex resume --no-daemon abc")).toBe("codex resume --no-daemon abc");
+  expect(tail("claude --model codex")).toBe(`claude ${METER} --model codex`);
+  expect(tail("codex-helper run")).toBe("codex-helper run");
+});
 
 // SHEP-86: an Assistant's one-off template command runs under sh -c in the holder's environment. Fake values only.
 const parent = { PATH: process.env.PATH, CLAUDECODE: "1", CLAUDE_PID: "4242", CLAUDE_CODE_CHILD_SESSION: "1", CLAUDE_CODE_SESSION_ID: "fake-session",
@@ -15,8 +29,8 @@ test("an Assistant's command runs without a parent Claude Code session's markers
 });
 
 test("the agent is exec'd once, whether the template's command had exec or not", () => {
-  expect(cleanCommand("claude --model opus")).toBe(`${CLEAN_ENV} ${AGENT_PATH} exec claude --model opus`);
-  expect(cleanCommand("exec claude")).toBe(`${CLEAN_ENV} ${AGENT_PATH} exec claude`);
+  expect(cleanCommand("claude --model opus")).toBe(`${CLEAN_ENV} ${AGENT_PATH} exec claude ${METER} --model opus`);
+  expect(cleanCommand("exec claude")).toBe(`${CLEAN_ENV} ${AGENT_PATH} exec claude ${METER}`);
 });
 
 test("a holder started over ssh (PATH only /usr/bin:/bin) still finds an agent in ~/.local/bin (GitHub #839)", () => {

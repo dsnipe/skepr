@@ -1,6 +1,7 @@
 {
   "place": "none",
   "title": "Tabs",
+  "palette": [{ "title": "Plan", "command": "tabs-tasks.plan", "words": "planner backlog goals next" }, { "title": "Insights", "command": "tabs-tasks.insights", "words": "stats tokens numbers projects" }],
   "cloned_from": {
     "name": "tabs",
     "version": "0.1.11"

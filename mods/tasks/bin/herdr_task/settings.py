@@ -12,10 +12,13 @@ import time
 
 from .base import Fail, git, HOME, MAX_RUNNING, WHERE
 from . import flags as FLAGS
+from .clis import PI_LEVELS, PI_REVIEW_FLAGS
 
 
 # What each agent key starts by default. Unknown keys run as themselves; --argv overrides.
-AGENTS = {"claude": ["claude"], "codex": ["codex", "--no-daemon"]}
+# pi and opencode (SF-125): opt-in, nothing starts them unless a task, space or Settings names them (clis.py's words on safety).
+# opencode's --auto: without it the worker stops at permission prompts nobody sees.
+AGENTS = {"claude": ["claude"], "codex": ["codex", "--no-daemon"], "pi": ["pi", "--approve"], "opencode": ["opencode", "--auto"]}
 
 
 # ---- the person's settings ------------------------------------------------------------------
@@ -29,9 +32,9 @@ TEMPLATES = os.environ.get("HERDR_TASK_TEMPLATES") or os.path.join(
     "herdr-core", "templates")
 OLD_INSTRUCTIONS = os.path.join(HOME, ".herdr", "instructions")
 ASSISTANT_TEMPLATES = ("assistant", "coordinator")  # "coordinator": Assistants started before the rename
-DEFAULTS = {"tasks": {"merge": "ask", "review_rounds": 0, "must_fix": "major", "max_running": MAX_RUNNING, "worktrees": True,
+DEFAULTS = {"tasks": {"merge": "ask", "review_rounds": 0, "must_fix": "major", "max_running": MAX_RUNNING, "overload": 25, "worktrees": True,
                       "start_notes": "", "finish_notes": "", "archive_after": 7, "proof": True, "base": "", "branch": "",
-                      "worktree_root": "", "setup": "", "accept_command": "", "claude_flags": [], "codex_flags": []},
+                      "worktree_root": "", "setup": "", "accept_command": "", "merge_check": "", "merge_check_light": "", "merge_rebase": "light", "claude_flags": [], "codex_flags": []},
             "automations": {"enabled": True}, "worker": {}, "reviewer": {}, "coordinator": {}, "backup": {},
             "agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "eliasstravik/shepherdr"}}
 LEVELS = ["blocker", "major", "minor"]
@@ -206,15 +209,35 @@ def argv_for(pick):
         elif perm:
             a += ["-s", "workspace-write", "-a", "on-request"]
         return a
+    if agent == "pi":
+        # pi: --model provider/id, its thinking level as --thinking (the model's own ":level" suffix works too); no sandbox
+        # and no permission prompts exist in pi, so there is no permission flag (clis.py).
+        a = ["pi", "--approve", *extra]  # --approve: the task's folder is trusted (pi would ask first, nobody at the keys)
+        if pick.get("model"):
+            a += ["--model", pick["model"]]
+        if pick.get("effort"):
+            a += ["--thinking", pick["effort"]]
+        return a
+    if agent == "opencode":
+        # opencode: the prompt only goes in through --prompt (a word is a directory, launch.with_message). A model is only
+        # chosen on `opencode mini -m provider/model`, which has no --auto: that one asks permissions (shown as Needs you).
+        # No effort flag: the model's variant is the CLI's own.
+        perm = PERM_ACROSS["opencode"].get(pick.get("perm"), pick.get("perm")) or PERM_DEFAULT["opencode"]
+        if pick.get("model"):
+            return ["opencode", "mini", *extra, "-m", pick["model"]]
+        return ["opencode", *extra] + (["--auto"] if perm == "auto" else [])
     return [agent] if agent else None
 
 
 # Permission modes as each CLI has them, and a mode carried to the other CLI when a task's agent
 # changes: its nearest mode there, else that CLI's default (core/agents.js PERM_ACROSS, #758, #1219).
-PERMS = {"claude": ("manual", "auto", "acceptEdits", "plan", "bypassPermissions"), "codex": ("read-only", "auto", "full")}
+PERMS = {"claude": ("manual", "auto", "acceptEdits", "plan", "bypassPermissions"), "codex": ("read-only", "auto", "full"),
+         "pi": ("full",), "opencode": ("manual", "auto")}
 PERM_ACROSS = {"claude": {"read-only": "plan", "auto": "auto", "full": "bypassPermissions"},
-               "codex": {"plan": "read-only", "auto": "auto", "acceptEdits": "auto", "bypassPermissions": "full"}}
-PERM_DEFAULT = {"codex": "auto"}
+               "codex": {"plan": "read-only", "auto": "auto", "acceptEdits": "auto", "bypassPermissions": "full"},
+               # pi has no permission system, so every mode is its one ("full"); opencode's --auto is its "auto"
+               "pi": {}, "opencode": {"read-only": "manual", "plan": "manual", "full": "auto", "acceptEdits": "auto", "bypassPermissions": "auto"}}
+PERM_DEFAULT = {"codex": "auto", "pi": "full", "opencode": "auto"}
 
 
 def perm_across(perm, agent):
@@ -234,6 +257,8 @@ def argv_perm(argv):
         return "bypassPermissions"
     if "--dangerously-bypass-approvals-and-sandbox" in argv or "--yolo" in argv:
         return "full"
+    if argv[:1] and os.path.basename(argv[0]) == "opencode":
+        return "auto" if "--auto" in argv else "manual"
     for i, a in enumerate(argv[:-1]):
         nxt = argv[i + 1]
         if a == "--permission-mode":
@@ -284,6 +309,10 @@ def argv_model(argv):
         nxt = argv[i + 1]
         if a in ("--model", "-m"):
             model = nxt
+            if argv and os.path.basename(argv[0]) == "pi" and ":" in nxt and nxt.rsplit(":", 1)[1] in PI_LEVELS:
+                model, effort = nxt.rsplit(":", 1)  # pi's "provider/id:level"
+        elif a == "--thinking" and argv and os.path.basename(argv[0]) == "pi":
+            effort = nxt
         elif a == "--effort":
             effort = nxt
         elif a in ("-c", "--config") and nxt.startswith("model_reasoning_effort="):
@@ -425,8 +454,8 @@ def cli_here(kind):
     return (((read_checks().get("machines") or {}).get("") or {}).get(kind))
 
 
-CLI_NAMES = {"claude": "Claude Code", "codex": "Codex"}
-LOGIN = {"claude": "claude auth login", "codex": "codex login"}
+CLI_NAMES = {"claude": "Claude Code", "codex": "Codex", "pi": "pi", "opencode": "opencode"}
+LOGIN = {"claude": "claude auth login", "codex": "codex login", "pi": "pi auth login <provider>", "opencode": "opencode auth login"}
 
 
 def codex_models():
@@ -440,6 +469,45 @@ def codex_models():
         return None
     ids = [m.get("slug") for m in (d.get("models") or [] if isinstance(d, dict) else []) if isinstance(m, dict) and m.get("slug")]
     return ids or None
+
+
+def pi_models():
+    """[(provider/id, thinking)] pi offers here, from `pi --list-models` (names only: no key is read); None when pi isn't
+    installed or says nothing."""
+    if not shutil.which("pi"):
+        return None
+    try:
+        out = subprocess.run(["pi", "--list-models"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    rows = []
+    for line in out.splitlines()[1:]:  # "provider  model  context  max-out  thinking  images"
+        w = line.split()
+        if len(w) >= 2:
+            rows.append((f"{w[0]}/{w[1]}", len(w) >= 5 and w[4] == "yes"))
+    return rows or None
+
+
+def opencode_models():
+    """The provider/model ids `opencode models` lists here; None when opencode isn't installed or says nothing."""
+    if not shutil.which("opencode"):
+        return None
+    try:
+        out = subprocess.run(["opencode", "models"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    ids = [x.strip() for x in out.splitlines() if re.fullmatch(r"[\w.-]+/\S+", x.strip())]
+    return ids or None
+
+
+def agent_models(agent):
+    """What a worker picker offers for pi and opencode: {"models": [{id, efforts}], "efforts": [...]}; None for any other."""
+    if agent == "pi":
+        rows = pi_models()
+        return {"models": [{"id": m, "efforts": list(PI_LEVELS) if think else []} for m, think in rows or []], "efforts": list(PI_LEVELS)}
+    if agent == "opencode":
+        return {"models": [{"id": m, "efforts": []} for m in opencode_models() or []], "efforts": []}
+    return None
 
 
 def codex_lacks(model):
@@ -612,8 +680,16 @@ def reviewer_command(who, model=None, effort=None, folder=None):
         a += ["--effort", effort] if effort else []
         # #1131: hc run gives it hc's environment, not the worker's: the worker's own Claude profile, when it has one
         return (cli_env(who) or "env ") + CLAUDE_PROFILE + shlex.join(a)
+    elif who == "pi":
+        # pi has no permission system, so it is read-only by what it may use: only its reading tools (no bash, edit or write,
+        # no extension or MCP tool), nothing else it could write with. The reviewer's prompt holds the diff, so it needs none.
+        a = ["pi", *PI_REVIEW_FLAGS]
+        if model:
+            a += ["--model", model]
+        if effort:
+            a += ["--thinking", effort]
     else:
-        return None
+        return None  # opencode too: --auto/--prompt are all it has, nothing that limits it to reading
     # #1228: hc run starts it with a bare PATH; its folders (nvm's, with node) go first, the worker's PATH after
     return cli_env(who) + shlex.join(a)
 
@@ -664,6 +740,12 @@ def task_settings(s, t, space=None, argv=None, live=False):
         other = {"claude": "codex", "codex": "claude"}.get(agent)
         want = rv.get("agent") or (other if other and shutil.which(other) else agent)
         who, said = want, ""
+        refused = None
+        if want == "opencode":
+            # SF-125: opencode has nothing that limits it to reading (its --auto and --prompt are all there is), so it never
+            # reviews: the other CLIs here do, else the line says none can.
+            refused = "opencode can't be limited to reading, so it never reviews"
+            who, rv = next((c for c in ("claude", "codex", "pi") if shutil.which(c)), want), {}
         if want != agent and cli_here(want) == "signed-out":
             # Signed out here, it would sit at its sign-in screen and never review (#745): the task's own CLI does.
             who, rv = agent, {}
@@ -683,13 +765,15 @@ def task_settings(s, t, space=None, argv=None, live=False):
         if lacks:
             rv = {k: v for k, v in rv.items() if k != "model"}
         text = who + (f", model {rv['model']}" if rv.get("model") else "") + (f", effort {rv['effort']}" if rv.get("effort") else "")
+        if refused:
+            text += f" ({refused}" + ("" if who != want else "; no other CLI is installed here, so ask the person who reviews") + ")"
         if lacks:
             text += (f" (Codex's own default model: Codex here doesn't offer {dropped} "
                      "for the account it is signed in with)")
         if old:
             text += (f" (your own CLI: Codex here is too old for Shepherdr, {old} has no --no-daemon; the person updates "
                      f"it ({UPDATE_CODEX}), then asks for the review again)")
-        elif who != want:
+        elif who != want and not refused:
             text += (f" (your own CLI: {CLI_NAMES.get(want, want)} isn't signed in here"
                      + (f", `{LOGIN.get(want, want + ' login')} status` says \"{said}\"" if said and not re.match(r"not logged in", said, re.I) else "")
                      + f"; the person runs `{LOGIN.get(want, want + ' login')}` on this machine, then asks for the review again)")

@@ -85,7 +85,7 @@ CODEX_KEYS = {"model": f"{_SET} model: use --model", "model_reasoning_effort": f
               "hooks": "Shepherdr sets the chat's question card's hook itself"}
 
 TABLES = {"claude": (CLAUDE, CLAUDE_SHORT, CLAUDE_REFUSED), "codex": (CODEX, CODEX_SHORT, CODEX_REFUSED)}
-NAMES = {"claude": "Claude Code", "codex": "Codex"}
+NAMES = {"claude": "Claude Code", "codex": "Codex", "pi": "pi", "opencode": "opencode"}
 
 _help = {}
 
@@ -113,7 +113,7 @@ def help_flags(agent):
 def parse(agent, given):
     """The flags `given` (a shell line or a list of words) for agent's CLI, normalized; Fail says what's wrong."""
     if agent not in TABLES:
-        raise Fail(f"Extra flags are for Claude Code and Codex, not {agent}.")
+        raise Fail(f"Extra flags are for Claude Code and Codex, not {NAMES.get(agent, agent)} (pi's and opencode's flags go in a task's --argv).")
     known, short, refused = TABLES[agent]
     if isinstance(given, str):
         try:

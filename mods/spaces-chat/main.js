@@ -1,3 +1,4 @@
+// Changed from the Herdr app's spaces mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // Workspace spaces: stable colored avatars, worktrees under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
 // its first terminal is in now, only where unusual: its branch. Agent state lives in the agents list, not here. Click to

@@ -1,3 +1,4 @@
+// Changed from the Herdr app's toast mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // Our toasts (a clone of Herdr's shipped toast, which only Herdr's notify() reaches): a float over
 // the work area, bottom right ({ "floating": [{ "content": { "mod": "toasts" }, "edge": "bottom",
 // "align": "end" }] } in the layout). Mods post with toast() from ui.js, which keeps them in

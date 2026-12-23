@@ -16,7 +16,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, TextareaState, Textarea, InputState, Input } from "gpui-base";
-import { props, theme, machines, home, exec, readTextFile, writeTextFile, closeOverlay, openOverlay, shared } from "herdr";
+import { props, theme, machines, home, exec, readTextFile, writeTextFile, closeOverlay, openOverlay, shared, setShared } from "herdr";
 import { spaces, inRender } from "./live.js";
 import { SHEPHERDR_FILE, SHEPHERDR_DEFAULTS, LOCAL_MACHINE, shepherdrFor, shepherdrLayers, machineOfSpace } from "./coordinator.js";
 import * as models from "./settings.js";
@@ -43,9 +43,9 @@ import { dirs } from "./dirs.js";
 // terminal), then what a task's agent is told to do first and last (tasks.start_notes / finish_notes): herdr-task
 // puts those into its starting prompt; then the command Herdr runs once a task is done (tasks.accept_command,
 // after_accept.py).
-import { SECTIONS, ROLES, NOTES, MERGE, MUST_FIX, ROUNDS, ARCHIVE, ABOUT, BACKUP, REACTIONS, upgradeReactions, NOTIFY_ABOUT, TITLE, SPACE_TITLE,
+import { SECTIONS, ROLES, NOTES, MERGE, MERGE_REBASE, MUST_FIX, ROUNDS, ARCHIVE, ABOUT, BACKUP, REACTIONS, upgradeReactions, NOTIFY_ABOUT, TITLE, SPACE_TITLE,
   EVERYWHERE, CHANGED_HERE, RESET, EDIT_INSTRUCTIONS, USE_OTHER_CLI, LOADING_AGENTS, SAVED, sameAs as sameAsWords,
-  spacesOwn, otherCliWords, backupProblem, notifyMachineAbout, machineLabel, TASK_ROWS, LEVEL } from "./core/settings.js";
+  spacesOwn, otherCliWords, backupProblem, notifyMachineAbout, machineLabel, TASK_ROWS, LEVEL, GOALS_ROW, OVERLOAD } from "./core/settings.js";
 
 const I = (name) => `mods/shepherdr-settings/${name}.svg`;
 // A page's title, and a Tasks row's (by its key, section.field).
@@ -165,7 +165,10 @@ export default class ShepherdrSettings extends View {
       const spacesThere = Object.fromEntries(Object.entries(this.cfg.spaces ?? {})
         .filter(([id]) => machineOfSpace(id) === m).map(([id, v]) => [id.split("/").pop(), v]));
       const body = JSON.stringify({ version: 1, pushed_from: "herdr-app", here: m, everywhere: this.cfg.everywhere ?? {},
-        machines: this.cfg.machines?.[m] ? { [m]: this.cfg.machines[m] } : {}, spaces: spacesThere }, null, 2);
+        machines: this.cfg.machines?.[m] ? { [m]: this.cfg.machines[m] } : {}, spaces: spacesThere,
+        // The planner link (herdr-task planner): the machine it names needs it, and "new tasks go to the plan" is each
+        // machine's own to read. No secrets: those are in that machine's Keychain.
+        ...(this.cfg.planner ? { planner: this.cfg.planner } : {}) }, null, 2);
       const r = await exec("sh", ["-c", PUSH, "sh", body], { on: m }).catch(() => null);
       if (r?.code === 0) this.kept[m] = r.stdout.trim() === "own";
     })).finally(() => {
@@ -552,6 +555,8 @@ export default class ShepherdrSettings extends View {
       .child(this.title(t, page("tasks")))
       .child(this.row(t, rowTitle("tasks.merge"), ABOUT["tasks.merge"],
         segmented("merge", MERGE, k.merge, (v, _e, cx) => this.set("tasks", "merge", v, cx)), this.scoped("tasks", "merge")))
+      .child(this.row(t, rowTitle("tasks.merge_rebase"), ABOUT["tasks.merge_rebase"],
+        segmented("mergerebase", MERGE_REBASE, k.merge_rebase ?? "light", (v, _e, cx) => this.set("tasks", "merge_rebase", v, cx)), this.scoped("tasks", "merge_rebase")))
       .child(this.row(t, rowTitle("tasks.review_rounds"), ABOUT["tasks.review_rounds"],
         segmented("rounds", withValue(ROUNDS, rounds, roundsWord), rounds, (v, _e, cx) => this.set("tasks", "review_rounds", v, cx)),
         this.scoped("tasks", "review_rounds")))
@@ -564,6 +569,10 @@ export default class ShepherdrSettings extends View {
       .child(this.row(t, rowTitle("tasks.max_running"), ABOUT["tasks.max_running"],
         this.stepper(t, "running", k.max_running, step("max_running", -1, 1, 10), step("max_running", 1, 1, 10)),
         this.scoped("tasks", "max_running")))
+      // Beside it (SF-137): new tasks wait while the machine the folder is on is overloaded (herdr_task/overload.py).
+      .child(this.row(t, rowTitle("tasks.overload"), ABOUT["tasks.overload"],
+        segmented("overload", withValue(OVERLOAD, k.overload ?? 25, (v) => `${v}× cores`), k.overload ?? 25, (v, _e, cx) => this.set("tasks", "overload", v, cx)),
+        this.scoped("tasks", "overload")))
       // Done tasks archive themselves after this many days (herdr-task's tick): out of every list
       // and count, still kept. 0 is Off.
       .child(this.row(t, rowTitle("tasks.archive_after"), ABOUT["tasks.archive_after"],
@@ -574,6 +583,9 @@ export default class ShepherdrSettings extends View {
       .child(this.row(t, rowTitle("tasks.worktrees"), ABOUT["tasks.worktrees"],
         toggleSwitch("worktrees", k.worktrees !== false, (next, _e, cx) => this.set("tasks", "worktrees", next, cx)),
         this.scoped("tasks", "worktrees")))
+      // shared, not the settings file: a way of showing tasks, the same in every space
+      .when(!this.scope, (el) => el.child(this.row(t, GOALS_ROW.title, GOALS_ROW.about,
+        segmented("goals", GOALS_ROW.choices, shared(GOALS_ROW.key) ?? "auto", (v, _e, cx) => { setShared(GOALS_ROW.key, v); cx.notify(); }))))
       .when(Boolean(base), (el) => el.child(base))
       .when(Boolean(branch), (el) => el.child(branch))
       .child(this.row(t, rowTitle("automations.enabled"), ABOUT["automations.enabled"],

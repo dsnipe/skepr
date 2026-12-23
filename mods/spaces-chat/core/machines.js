@@ -71,6 +71,80 @@ export const planLevel = (s) => worst(planRows(s).filter((r) => typeof r.pct ===
 // The meter's words (the web's label for it): its health, then each plan's least left.
 export const meterWords = (s) => [healthWords(s), ...planRows(s).filter((r) => typeof r.pct === "number").map((r) => `${r.name} ${r.pct}% left`)].join(" · ");
 
+// The plan pill in a chat's box (SF-122, the designer's variant B): one period, the one closest to its limit, among
+// the CLI's fresh windows, and both fresh windows for its detail. Percent of plan, never money.
+// Only fresh numbers count: a read that worked, wasn't marked failed, the machine didn't error, and each window's
+// own "at" (or the read's) is at most OLD ago. A window with no number is left out; null when none is fresh, so the
+// pill hides. The shown period is the highest used share (raw, before rounding), ties to the nearest known refill
+// (resets_at), then 5-hour. Its level is from the raw share too: ok under 75% used, busy from 75%, over from 90%
+// (planLevelOf, on the share left, reads the same). The displayed share is rounded and clamped like windowWords.
+const SHORT = { "5-hour": "5h", Weekly: "7d" };
+const ORDER = { "5-hour": 0, Weekly: 1 };
+export const planUseLevel = (used) => (used >= 90 ? "over" : used >= 75 ? "busy" : "ok");
+const finite = (x) => typeof x === "number" && Number.isFinite(x);
+// SF-128, by the age of a window's own reading (never of the poll): up to FRESH (inclusive) it is "fresh", as
+// before; over FRESH up to GONE it is "stale" (the number stays, in grey, no amber or red: a stale 90% is not a live
+// alarm); from GONE it is "old" (no number, just the word "Plan"). A window whose period has refilled is dropped at once.
+// The meter's state is its best window's; its shown period comes from the windows of that state only. null (the pill
+// hides) with no reading ever, a failed read, an errored machine, or nothing usable left.
+export const FRESH = OLD;
+export const GONE = 24 * 3600e3;
+export const ageState = (age) => (age <= FRESH ? "fresh" : age < GONE ? "stale" : "old");
+const STATE_RANK = { fresh: 0, stale: 1, old: 2 };
+export function planMeter(s, cli, now = Date.now()) {
+  const read = s?.limits?.[cli];
+  if (s?.error || read?.state !== "ok" || read.failed) return null;
+  const live = (Array.isArray(read.windows) ? read.windows : []).filter((w) => SHORT[w?.name] && finite(w.used) && liveWindow(w, now)).map((w) => {
+    const at = finite(w.at) ? w.at : read.at;
+    const shown = Math.min(100, Math.max(0, Math.round(w.used)));
+    return { w, at, used: shown, state: ageState(now - at), raw: planUseLevel(w.used) };
+  }).filter((x) => finite(x.at) && x.at > 0);
+  if (!live.length) return null;
+  const state = live.map((x) => x.state).sort((a, b) => STATE_RANK[a] - STATE_RANK[b])[0];
+  // a stale or old window never carries a level
+  const lv = (x) => (x.state === "fresh" ? x.raw : "ok");
+  const when = (x) => (finite(x.w.resets_at) ? x.w.resets_at : Infinity);
+  const usable = live.filter((x) => x.state !== "old");
+  const pool = state === "old" ? live : usable.filter((x) => x.state === state);
+  const top = [...pool].sort((a, b) => {
+    if (b.w.used !== a.w.used) return b.w.used - a.w.used;
+    const ra = when(a), rb = when(b);
+    if (ra !== rb) return ra < rb ? -1 : 1;
+    return ORDER[a.w.name] - ORDER[b.w.name];
+  })[0];
+  const windows = [...pool].sort((a, b) => ORDER[a.w.name] - ORDER[b.w.name]).map((x) => ({
+    name: x.w.name, short: SHORT[x.w.name], used: x.used, level: lv(x), state: x.state, at: x.at,
+    words: x.state === "old" ? "" : `${x.used}% used`, refill: windowWords(x.w, now).refill }));
+  // the shown period's own reading time; the details list only windows of the same age state
+  const at = top.at;
+  const level = state === "fresh" ? top.raw : "ok";
+  return { cli, state, level, shown: state === "old" ? null : { name: top.w.name, short: SHORT[top.w.name], used: top.used, level },
+    windows, at, age: ago(at, now), updated: updatedWords({ at }, now) };
+}
+// The pill's words for assistive tech.
+export const planMeterWords = (m) => m.state === "old"
+  ? `Plan usage: no recent number, ${m.updated.toLowerCase()}`
+  : `Plan usage${m.state === "stale" ? `, ${m.updated.toLowerCase()}` : ""}: ${m.windows.map((w) => `${w.name} ${w.used}% used, ${w.refill}`).join("; ")}`;
+// The detail's line, from the reading's own time: "Updated 35 min ago".
+export function updatedWords(m, now = Date.now()) {
+  const d = now - m.at;
+  if (d < 60000) return "Updated just now";
+  const mins = Math.round(d / 60000);
+  if (mins < 60) return `Updated ${mins} min ago`;
+  const h = Math.floor(mins / 60);
+  return h < 24 ? `Updated ${h} h ago` : `Updated ${Math.floor(h / 24)} d ago`;
+}
+// What the window draws in the pill: the ring picture (mods/chat/ring/<icon>.svg), its tone ("dim" is grey), and the
+// words after it ({short, pct}, or {word: "Plan"} from 24 h).
+export function planLook(m) {
+  if (m.state === "old") return { icon: "clock", tone: "dim", word: "Plan" };
+  const step = Math.round(m.shown.used / 5) * 5;
+  return m.state === "stale" ? { icon: `clock-${step}`, tone: "dim", short: m.shown.short, pct: `${m.shown.used}%` }
+    : { icon: `${step}`, tone: m.level, short: m.shown.short, pct: `${m.shown.used}%` };
+}
+export const readWords = (m) => m.updated;
+export const planFeed = (cli) => `Updates when ${READS[cli] === "Codex" ? "Codex" : "Claude"} replies in Shepherdr.`;
+
 // 2m, 3h 10m, 5d 4h
 export function span(ms) {
   const m = Math.max(1, Math.round(ms / 60000));

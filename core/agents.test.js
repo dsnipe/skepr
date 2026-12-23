@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as AGall from "./agents.js";
-import { argvFor, current, extraFlags, forkArgv, FORK_LIVE, line, liveTaskAgent, menuFor, modelSections, parseDefaults, parsePicks, pickKey, resumeArgv, rowFor, withPin, withRecent, speedFor, speedOf, codexTier, speedName, speedWordOf } from "./agents.js";
+import { argvFor, current, extraFlags, forkArgv, freshArgv, FORK_LIVE, line, liveTaskAgent, menuFor, modelSections, parseDefaults, parsePicks, pickKey, resumeArgv, METER_LINE, rowFor, withPin, withRecent, speedFor, speedOf, codexTier, speedName, speedWordOf } from "./agents.js";
 
 const codex = { models: Array.from({ length: 250 }, (_, i) => ({ id: `gpt-${i}`, label: `GPT ${i}`, efforts: ["low", "high"] })) };
 const menus = { claude: menuFor("claude", {}), codex: menuFor("codex", codex) };
@@ -72,6 +72,8 @@ test("every agent with a fast mode shows the Fast switch, and turning it off sti
 });
 
 // A terminal's own argv as herdr-task runs a worker: nice, sh -c, env and the person's `bash -ic` before the agent.
+const settings = (fastMode) => JSON.stringify({ fastMode, statusLine: METER_LINE });
+const METER = ["--settings", JSON.stringify({ statusLine: METER_LINE })];
 const wrapped = (...agent) => ["sh", "-c", "exec nice -n 10 \"$@\"", "herdr-low", "sh", "-c", "for v in ...; exec \"$@\"", "herdr-clean",
   "env", "HERDR_BROWSER_TASK=demo#1", "/bin/bash", "-ic", "\"$@\"; exec \"$0\" -i", "/bin/bash", ...agent];
 
@@ -84,7 +86,7 @@ test("#1001: a restart keeps only the agent's own flags, never its launcher's (b
   expect(base[0]).toBe("codex");
   expect(argv.slice(0, 2)).toEqual(["codex", "resume"]);
   const c = argvFor({ agent: "claude", model: "opus" }, { agent: "claude", argv: wrapped("claude", "--add-dir", "/x", "hi"), session: "S2" }).argv;
-  expect(c).toEqual(["claude", "--add-dir", "/x", "--model", "opus", "--settings", '{"fastMode":false}', "--resume", "S2"]);
+  expect(c).toEqual(["claude", "--add-dir", "/x", "--model", "opus", "--settings", settings(false), "--resume", "S2"]);
   expect(forkArgv("codex", wrapped("codex", "-m", "gpt-6-sol"), "S3")).toEqual(["codex", "fork", "-m", "gpt-6-sol", "--no-daemon", "S3"]);
 });
 
@@ -114,7 +116,7 @@ test("#1050: forking a task's chat while its agent runs asks first; a plain chat
 test("an ended Claude Assistant resumes its own session with its own flags", () => {
   const argv = ["claude", "--model", "opus", "--effort", "high", "--dangerously-skip-permissions"];
   expect(resumeArgv("claude", argv, "11111111-2222-3333-4444-555555555555"))
-    .toEqual(["claude", "--model", "opus", "--effort", "high", "--dangerously-skip-permissions", "--resume", "11111111-2222-3333-4444-555555555555"]);
+    .toEqual(["claude", ...METER, "--model", "opus", "--effort", "high", "--dangerously-skip-permissions", "--resume", "11111111-2222-3333-4444-555555555555"]);
 });
 
 test("an ended Codex Assistant resumes with codex resume <session>", () => {
@@ -126,8 +128,17 @@ test("an ended Codex Assistant resumes with codex resume <session>", () => {
   expect(out).not.toContain("fork");
 });
 
+// SF-104: a Codex started without --no-daemon goes through Codex's shared background server; a restart never keeps it so.
+test("resuming or starting afresh adds --no-daemon to a plain codex", () => {
+  expect(resumeArgv("codex", ["codex"], "abc")).toEqual(["codex", "resume", "--no-daemon", "abc"]);
+  expect(resumeArgv("codex", ["codex", "-m", "gpt-5"], "abc")).toEqual(["codex", "resume", "--no-daemon", "-m", "gpt-5", "abc"]);
+  expect(freshArgv("codex", ["codex", "resume", "old"])).toEqual(["codex", "--no-daemon"]);
+  expect(freshArgv("codex", ["codex", "--no-daemon", "resume", "old"])).toEqual(["codex", "--no-daemon"]);
+  expect(resumeArgv("claude", ["claude"], "abc")).not.toContain("--no-daemon");
+});
+
 test("an Assistant that was itself resumed resumes the session it ran last, once", () => {
-  expect(resumeArgv("claude", ["claude", "--resume", "old-id", "--model", "opus"], "new-id")).toEqual(["claude", "--model", "opus", "--resume", "new-id"]);
+  expect(resumeArgv("claude", ["claude", "--resume", "old-id", "--model", "opus"], "new-id")).toEqual(["claude", ...METER, "--model", "opus", "--resume", "new-id"]);
 });
 
 // SHEP-258: Codex's Ultrafast tier (service_tier="ultrafast"), beside Fast, on the models whose catalog offers it.
@@ -152,7 +163,7 @@ test("Ultrafast shows where Codex's catalog offers it, and starts Codex on that 
   // a fork keeps it
   expect(forkArgv("codex", argv, "S")).toContain('service_tier="ultrafast"');
   // Claude Code has no Ultrafast: it reads as Fast
-  expect(argvFor({ agent: "claude", model: "opus", fast: "ultrafast" }, { agent: "claude", argv: ["claude"] }).argv).toContain('{"fastMode":true}');
+  expect(argvFor({ agent: "claude", model: "opus", fast: "ultrafast" }, { agent: "claude", argv: ["claude"] }).argv).toContain(settings(true));
 });
 
 test("a model without Ultrafast falls back to Fast, one without Fast to standard", () => {
@@ -214,4 +225,55 @@ test("#1219: a switch carries the old agent's permission in the new CLI's words"
   const claude = argvFor({ agent: "claude", perm: "full" }, { agent: "codex", argv: [] }).argv;
   expect(claude).toContain("--dangerously-skip-permissions");
   expect(argvFor({ agent: "claude", perm: "acceptEdits" }, { agent: "claude", argv: [] }).argv.join(" ")).toContain("--permission-mode acceptEdits");
+});
+
+test("how full the context window is, and Claude 5's window is 1M with no [1m] (SF-55)", () => {
+  const used = { used: 380000, model: "claude-opus-5-5" };
+  expect(current("claude", ["claude"], used, {}).window).toBe(1000000);
+  expect(current("claude", ["claude"], { used: 1000, model: "claude-haiku-5-5" }, {}).window).toBe(1000000);
+  expect(current("claude", ["claude"], { used: 1000, model: "claude-haiku-4-5" }, {}).window).toBe(200000);
+  expect(current("claude", ["claude"], { used: 1000, model: "claude-sonnet-4-6" }, {}).window).toBe(200000);
+  // resumed: the log's model is left out until it replies, so only the short name (or nothing) is known
+  for (const argv of [["claude"], ["claude", "--model", "sonnet"], ["claude", "--model", "opus"]]) expect(current("claude", argv, { used: 150000 }, {}).window).toBe(1000000);
+  expect(current("claude", ["claude", "--model", "claude-sonnet-4-5[1m]"], { used: 1 }, {}).window).toBe(1000000);
+  expect(current("claude", ["claude"], { used: 1, model: "claude-opus-4-20250514" }, {}).window).toBe(200000);
+  expect(AGall.contextFill(current("claude", ["claude"], used, {}))).toEqual({ pct: 38, level: "ok", said: "38% · 380k of 1M", words: "38% of context used · 380k of 1M tokens" });
+  expect(AGall.contextFill({ used: 190000, window: 200000 }).level).toBe("over");
+  expect(AGall.contextFill({ used: 160000, window: 200000 }).level).toBe("busy");
+  expect(AGall.contextFill({ used: null, window: 200000 })).toBe(null);
+});
+
+test("SF-129: the menu offers Opus 5.6, Opus 5.6 1M and Sonnet 5.6; a running 5.6 selects its row", () => {
+  const names = Object.fromEntries(menuFor("claude", {}).models.map((m) => [m.id, m.name]));
+  expect(names).toMatchObject({ opus: "Opus 5.6", "opus[1m]": "Opus 5.6 · 1M", sonnet: "Sonnet 5.6" });
+  expect(Object.values(names).some((n) => /5\.5/.test(n) && /Opus|Sonnet/.test(n))).toBe(false);
+  expect(rowFor("claude", { alias: "opus", model: "claude-opus-5-6" })).toBe("opus");
+  expect(rowFor("claude", { alias: "opus[1m]", model: "claude-opus-5-6" })).toBe("opus[1m]");
+  expect(rowFor("claude", { alias: "claude-sonnet-5-6", model: "claude-sonnet-5-6" })).toBe("sonnet");
+  expect(rowFor("claude", { alias: "sonnet" })).toBe("sonnet");
+});
+
+test("SF-129: a chat pinned to Opus 5.5 or Sonnet 5.5 keeps that model, its label and its command", () => {
+  for (const [id, label] of [["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"]]) {
+    const c = current("claude", ["claude", "--model", id], { model: id }, {});
+    expect(rowFor("claude", c)).toBe(id);
+    // even when started by the short name and the log says 5.5
+    expect(rowFor("claude", { alias: id.split("-")[1], model: id })).toBe(id);
+    expect(line(c)).toBe(`Claude Code · ${label}`);
+    const menu = menuFor("claude", {}, rowFor("claude", c));
+    expect(menu.models[0]).toMatchObject({ id, name: label });
+    expect(menu.models.filter((m) => m.name === label)).toHaveLength(1);
+    const argv = argvFor({ agent: "claude", model: id }, { agent: "claude", argv: ["claude"] }).argv;
+    expect(argv.slice(argv.indexOf("--model"), argv.indexOf("--model") + 2)).toEqual(["--model", id]);
+  }
+});
+
+test("SF-129: a pinned Opus 5.5 1M keeps its 1M in the id, the label and the restart command", () => {
+  const c = current("claude", ["claude", "--model", "claude-opus-5-5[1m]"], { model: "claude-opus-5-5" }, {});
+  const id = rowFor("claude", c);
+  expect(id).toBe("claude-opus-5-5[1m]");
+  expect(menuFor("claude", {}, id).models[0]).toMatchObject({ id, name: "Opus 5.5 · 1M" });
+  const argv = argvFor({ agent: "claude", model: id }, { agent: "claude", argv: ["claude"] }).argv;
+  expect(argv.slice(argv.indexOf("--model"), argv.indexOf("--model") + 2)).toEqual(["--model", id]);
+  expect(rowFor("claude", { alias: "opus[1m]", model: "claude-opus-5-5" })).toBe("claude-opus-5-5[1m]");
 });

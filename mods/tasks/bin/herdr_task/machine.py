@@ -4,19 +4,15 @@ nothing installed: Herdr's sidebar sends it as `python3 -c <this file> [--limits
 `hc exec --on <machine>` and reads the JSON it prints, {"health": {...}, "limits": {...}}; and
 herdr-task's tick imports it to hold new tasks while its machine is too busy (hold_reason).
 
-Plan limits come only from each CLI's own usage source, each in its own short process that can
-write nothing real (bwrap on Linux, sandbox-exec on a Mac): Claude Code's `/usage` and Codex's
-`account/rateLimits/read`. Never through a running agent, never a guess: a CLI it can't read says
-why. Only percentages, reset times, the plan's name and the signed-in account come back."""
+Plan limits come only from what each CLI already left on the machine: Claude Code's status line
+numbers (kept by `herdr-task _statusline`) and Codex's session logs. No sign-in is read (no Keychain,
+no credentials file) and no request is made. Only percentages, reset times and the plan's name come
+back; a CLI with no numbers yet says why."""
 
 import json
 import os
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
-import threading
 import time
 
 HOME = os.path.expanduser("~")
@@ -32,6 +28,7 @@ ALERT = {"load": 1.5, "memory": 90, "disk": 90}
 # ---- health -------------------------------------------------------------------------------------
 
 def _run(argv, timeout=10):
+    import subprocess  # imported where used: the status line, which keeps the limits here, needs none (SF-134)
     try:
         return subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True,
                               timeout=timeout).stdout
@@ -103,6 +100,7 @@ def biggest(path, n=3, timeout=120):
     """What fills `path`'s disk under it: its n biggest folders, biggest first, each [folder, bytes,
     its biggest folder or None when none holds most of it]. du on that disk only (-x), two levels
     deep; None when du fails or takes longer than timeout seconds (a slow disk: no detail)."""
+    import subprocess
     try:
         r = subprocess.run(["du", "-x", "-k", "-d", "2", path], capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
@@ -158,15 +156,25 @@ def hold_reason(h, limits=None):
 
 
 # ---- plan limits --------------------------------------------------------------------------------
-# A read is {"state": "ok", "windows": [{name, used, resets_at?, resets?}], "plan"?, "account"?},
-# {"state": "signed-out" | "no-plan"} or {"state": "unknown", "why"}. A CLI not here is left out.
+# A read is {"state": "ok", "windows": [{name, used, resets_at?}], "plan"?, "at"?} or
+# {"state": "unknown", "why"}. A CLI not here is left out. `at` is when the numbers were true (ms).
+#
+# Both CLIs are read from what they already left on this machine, never from their sign-in: no
+# Keychain, no credentials file, no request of our own (SF-54). Claude Code hands its rate limits
+# to its status line on every turn; `herdr-task _statusline` (launch.own_argv puts it in front of
+# the person's own status line) keeps them in LIMITS_FILE. Codex writes its own into the session
+# logs under $CODEX_HOME/sessions.
 
-SOON = 3600 * 1000
-WEEK = 7 * 86400 * 1000
-DUE = {"state": "unknown", "why": "Its sign-in is due for renewal: the next agent here will do it"}
-MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+LIMITS_FILE = os.environ.get("SHEPHERDR_LIMITS_CACHE") or os.path.join(
+    os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "shepherdr", "claude-limits.json")
+CLAUDE_WINDOWS = (("five_hour", "5-hour"), ("seven_day", "Weekly"))
+NO_CLAUDE_YET = "No numbers yet: they come with the next turn of a Claude Code task agent here"
+NO_CODEX_YET = "No numbers yet: they come with the next turn of Codex here"
 PATHS = [os.path.join(HOME, ".local", "bin"), "/usr/local/bin", "/opt/homebrew/bin", os.path.join(HOME, ".npm-global", "bin"),
          os.path.join(HOME, ".bun", "bin"), os.path.join(HOME, ".claude", "local")]
+
+# Past this share of the 5-hour window, new tasks on that CLI wait and running ones stop between steps.
+PAUSE_AT = 90
 
 
 def now_ms():
@@ -174,118 +182,9 @@ def now_ms():
 
 
 def which(name):
-    """The CLI's real program: hc exec's PATH is short, and a mise wrapper can't start sealed."""
+    import shutil
     path = os.pathsep.join([os.environ.get("PATH", "")] + PATHS)
-    found = shutil.which(name, path=path)
-    if found and "/mise/" in found and ("/shims/" in found or "/command-wrappers/" in found):
-        mise = shutil.which("mise", path=path)
-        real = _run([mise, "which", name]).strip() if mise else ""
-        found = real if real and os.path.exists(real) else found
-    return found
-
-
-def _quiet(argv):
-    return (["nice", "-n", "19"] if shutil.which("nice") else []) + argv
-
-
-def _seal(argv, over=None):
-    """bwrap: the whole machine read-only, /tmp empty. `over`: (throwaway folder, the CLI's own
-    folder it stands in for, the real files kept visible in it)."""
-    extra = []
-    if over:
-        folder, home, kept = over
-        extra = ["--bind", folder, home] + [x for p in kept for x in ("--ro-bind", p, p)]
-    return ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--share-net",
-            "--die-with-parent"] + extra + ["--chdir", "/tmp", "--"] + argv
-
-
-MAC_PROFILE = """(version 1)
-(allow default)
-(deny file-write*)
-(deny user-preference-write)
-(deny process-exec (literal "/usr/bin/security"))
-(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
-(allow file-write* (subpath (param "OPEN")))
-(allow file-write-data (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty"))"""
-SANDBOX = "/usr/bin/sandbox-exec"
-
-
-def _mac_seal():
-    """A throwaway folder shown sealed by a real run first: (open folder, wrap, close), or None."""
-    folder = os.path.realpath(tempfile.mkdtemp(prefix="herdr-limits-"))
-    opened, shut = os.path.join(folder, "open"), os.path.join(folder, "shut")
-    os.mkdir(opened)
-    os.mkdir(shut)
-
-    def wrap(argv):
-        return [SANDBOX, "-p", MAC_PROFILE, "-DOPEN=" + opened, "--"] + argv
-
-    def close():
-        shutil.rmtree(folder, ignore_errors=True)
-    proof = '/usr/bin/touch "$1/proof" && ! /usr/bin/touch "$2/proof" 2>/dev/null && ! /usr/bin/security list-keychains >/dev/null 2>&1'
-    try:
-        code = subprocess.run(wrap(["/bin/sh", "-c", proof, "proof", opened, shut]), stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=10).returncode
-    except (OSError, subprocess.SubprocessError):
-        code = 1
-    if code == 0 and os.path.exists(os.path.join(opened, "proof")) and not os.path.exists(os.path.join(shut, "proof")):
-        return opened, wrap, close
-    close()
-    return None
-
-
-def _no_seal():
-    if MAC:
-        return None if os.path.exists(SANDBOX) else "Can't read it safely here: sandbox-exec is missing"
-    return None if shutil.which("bwrap") or os.path.exists("/usr/bin/bwrap") else "Can't read it safely here: bwrap is missing"
-
-
-def claude_reset(words, at):
-    """ "Nov 6, 11:59am (UTC)" or "3pm (UTC)": the next such moment (ms)."""
-    import calendar
-    m = re.match(r"^(?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at)? )?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?: \(UTC\))?$", words, re.I)
-    if not m:
-        return None
-    if m.group(1) and m.group(1) not in MONTHS:
-        return None
-    ampm = (m.group(6) or "").lower()
-    hour = int(m.group(4)) % (12 if ampm else 24) + (12 if ampm == "pm" else 0)
-    minute = int(m.group(5) or 0)
-    today = time.gmtime(at / 1000)
-    if not m.group(1):
-        t = calendar.timegm((today.tm_year, today.tm_mon, today.tm_mday, hour, minute, 0)) * 1000
-        return t + 86400000 if t + 60000 <= at else t
-
-    def on(year):
-        return calendar.timegm((year, MONTHS.index(m.group(1)) + 1, int(m.group(2)), hour, minute, 0)) * 1000
-    if m.group(3):
-        return on(int(m.group(3)))
-    return on(today.tm_year + 1) if on(today.tm_year) < at - 86400000 else on(today.tm_year)
-
-
-def parse_claude(text, at):
-    """What /usage printed: `Current week (all models): 10% used · resets Nov 6, 11:59am (UTC)`."""
-    windows = []
-    for line in text.split("\n"):
-        m = re.match(r"^(.+?): (\d+(?:\.\d+)?)% used(?: · resets (.+))?$", line.strip())
-        if not m:
-            continue
-        name = re.sub(r"^Current week\b", "Weekly", re.sub(r"^Current session\b", "5-hour", m.group(1)))[:60]
-        w = {"name": name, "used": float(m.group(2))}
-        if m.group(3):
-            r = claude_reset(m.group(3), at)
-            if r:
-                w["resets_at"] = r
-            else:
-                w["resets"] = m.group(3)[:60]
-        windows.append(w)
-    if windows:
-        return {"state": "ok", "windows": windows}
-    if re.search(r"not logged in|/login", text, re.I):
-        return {"state": "signed-out"}
-    if re.search(r"^Total cost:", text, re.M):
-        return {"state": "no-plan"}
-    return {"state": "unknown", "why": "Claude Code's answer had no limits in it"}
+    return shutil.which(name, path=path)
 
 
 def _json_file(path):
@@ -296,90 +195,85 @@ def _json_file(path):
         return None
 
 
-def _claude_due(login, at):
-    end = ((login or {}).get("claudeAiOauth") or {}).get("expiresAt")
-    return end is not None and not (end - SOON > at)
+def _number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float("inf")
 
 
-def _ask_claude(argv, env, cwd=None):
+SESSIONS = 50
+
+
+def save_claude(payload, path=None, at=None):
+    """Keeps the rate limits of one status line call (Claude Code's JSON). Several sessions write here,
+    and an idle one repeats old numbers, so per window: a later reset replaces, the same reset keeps the
+    higher use (within a window use only grows), an earlier reset is ignored. A window's "at" is when
+    its number was last true (SF-116): the same number again renews it only from a session that has had
+    a new API answer since its last call (a redraw of an idle one does not). True when it wrote."""
+    path, at = path or LIMITS_FILE, at or now_ms()
+    got = payload.get("rate_limits") if isinstance(payload, dict) else None
+    if not isinstance(got, dict):
+        return False
+    kept = _json_file(path)
+    kept = kept if isinstance(kept, dict) else {}
+    out, changed = dict(kept), False
+    # each session's API time so far, the latest SESSIONS: it grows with each answer, not with a redraw
+    seen = dict(kept["sessions"]) if isinstance(kept.get("sessions"), dict) else {}
+    sid, cost = payload.get("session_id"), payload.get("cost")
+    spent = cost.get("total_api_duration_ms") if isinstance(cost, dict) else None
+    known = isinstance(sid, str) and _number(spent)
+    answered = known and sid in seen and spent != seen[sid]  # unseen: it may have been idle for hours
+    if known and spent != seen.get(sid):
+        seen.pop(sid, None)
+        seen[sid] = spent
+        out["sessions"] = dict(list(seen.items())[-SESSIONS:])
+        changed = True
+    for key, _name in CLAUDE_WINDOWS:
+        w = got.get(key)
+        if not isinstance(w, dict) or not _number(w.get("used_percentage")) or not _number(w.get("resets_at")):
+            continue
+        new = {"used": float(w["used_percentage"]), "resets_at": int(w["resets_at"] * 1000), "at": at}
+        if new["resets_at"] <= at:
+            continue
+        old = kept.get(key)
+        if isinstance(old, dict) and _number(old.get("resets_at")) and _number(old.get("used")):
+            # the same window: its reset time may wobble by seconds between answers
+            same = abs(old["resets_at"] - new["resets_at"]) < 120000
+            if not same and new["resets_at"] < old["resets_at"]:
+                continue
+            if same and (new["used"] < old["used"] or (new["used"] == old["used"] and not answered)):
+                continue
+        out[key] = new
+        changed = True
+    if not changed:
+        return False
     try:
-        r = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           universal_newlines=True, env=env, cwd=cwd, timeout=60)
-    except subprocess.TimeoutExpired:
-        return {"state": "unknown", "why": "Claude Code took too long to answer"}
-    try:
-        result = json.loads(r.stdout).get("result")
-    except (ValueError, AttributeError):
-        result = None
-    if not isinstance(result, str):
-        return {"state": "unknown", "why": "Couldn't read Claude Code's answer"}
-    return parse_claude(result, now_ms())
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        # not tempfile: it brings shutil and random into every status line that keeps a new number (SF-134)
+        tmp = os.path.join(os.path.dirname(path), f".limits-{os.getpid()}")
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(out, f)
+        os.replace(tmp, path)
+    except OSError:
+        return False
+    return True
 
 
-def claude():
-    binary = which("claude")
-    if not binary:
+def claude(path=None, now=None):
+    """Each window with its own "at"; the read's is the oldest of the windows not refilled yet, so a fresh
+    5-hour number never covers an old weekly one (SF-116)."""
+    now = now or now_ms()
+    kept = _json_file(path or LIMITS_FILE)
+    windows = []
+    for key, name in CLAUDE_WINDOWS:
+        w = (kept or {}).get(key) if isinstance(kept, dict) else None
+        if isinstance(w, dict) and _number(w.get("used")) and _number(w.get("resets_at")):
+            windows.append({"name": name, "used": w["used"], "resets_at": int(w["resets_at"]),
+                            "at": int(w["at"]) if _number(w.get("at")) else 0})
+    if windows:
+        ages = [w["at"] for w in windows if w["resets_at"] > now] or [w["at"] for w in windows]
+        return {"state": "ok", "windows": windows, "at": min(ages)}
+    if not which("claude"):
         return None
-    missing = _no_seal()
-    if missing:
-        return {"state": "unknown", "why": missing}
-    config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")
-    if not os.path.isdir(config):
-        return {"state": "signed-out"}
-    login = _json_file(os.path.join(config, ".credentials.json"))
-    oauth = (login or {}).get("claudeAiOauth") or {}
-    extra = {}
-    if oauth.get("subscriptionType"):
-        extra["plan"] = str(oauth["subscriptionType"])[:30]
-    account = ((_json_file(os.path.join(HOME, ".claude.json")) or {}).get("oauthAccount") or {}).get("emailAddress")
-    if account:
-        extra["account"] = str(account)[:80]
-    command = _quiet([binary, "-p", "/usage", "--output-format", "json", "--no-session-persistence",
-                      "--setting-sources", "", "--strict-mcp-config"])
-    if not MAC:
-        if login is not None and _claude_due(login, now_ms()):
-            return DUE
-        got = _ask_claude(_seal(command), dict(os.environ, TZ="UTC", TMPDIR="/tmp"))
-        return dict(got, **extra) if got["state"] == "ok" else got
-    # A Mac keeps the login in the Keychain (and maybe the file): the CLI gets that login, without
-    # its way to renew, in a throwaway folder, and the Keychain stays out of reach.
-    keychain = None
-    user = os.environ.get("USER") or "claude-code-user"
-    try:
-        r = subprocess.run(["/usr/bin/security", "find-generic-password", "-a", user, "-w", "-s", "Claude Code-credentials"],
-                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           universal_newlines=True, timeout=5)
-        if r.returncode == 0:
-            keychain = json.loads(r.stdout.strip())
-        elif r.returncode != 44:
-            return {"state": "unknown", "why": "Couldn't check its sign-in in the Keychain, so it wasn't run"}
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return {"state": "unknown", "why": "Couldn't check its sign-in in the Keychain, so it wasn't run"}
-    held = keychain if keychain and keychain.get("claudeAiOauth") else login
-    if held is not None and _claude_due(held, now_ms()):
-        return DUE
-    seal = _mac_seal()
-    if not seal:
-        return {"state": "unknown", "why": "Can't read it safely here: the Mac seal wouldn't hold"}
-    opened, wrap, close = seal
-    try:
-        state, bin_dir = os.path.join(opened, "claude"), os.path.join(opened, "bin")
-        os.mkdir(state, 0o700)
-        os.mkdir(bin_dir, 0o700)
-        with open(os.path.join(bin_dir, "security"), "w") as f:
-            f.write("#!/bin/sh\nexit 44\n")
-        os.chmod(os.path.join(bin_dir, "security"), 0o700)
-        if held and held.get("claudeAiOauth"):
-            sealed = {k: v for k, v in held["claudeAiOauth"].items() if k != "refreshToken"}
-            fd = os.open(os.path.join(state, ".credentials.json"), os.O_WRONLY | os.O_CREAT, 0o600)
-            with os.fdopen(fd, "w") as f:
-                json.dump({"claudeAiOauth": sealed}, f)
-        env = dict(os.environ, CLAUDE_CONFIG_DIR=state, PATH=bin_dir + ":" + os.environ.get("PATH", ""), TZ="UTC", TMPDIR=opened)
-        env.pop("CLAUDE_SECURESTORAGE_CONFIG_DIR", None)
-        got = _ask_claude(wrap(command), env, cwd=opened)
-        return dict(got, **extra) if got["state"] == "ok" else got
-    finally:
-        close()
+    return {"state": "unknown", "why": NO_CLAUDE_YET}
 
 
 def _window_name(minutes):
@@ -387,7 +281,7 @@ def _window_name(minutes):
         return "5-hour"
     if minutes == 10080:
         return "Weekly"
-    if not isinstance(minutes, (int, float)) or minutes <= 0:
+    if not _number(minutes) or minutes <= 0:
         return "Limit"
     if minutes % 1440 == 0:
         return "%d-day" % (minutes // 1440)
@@ -396,148 +290,126 @@ def _window_name(minutes):
     return "%d-minute" % minutes
 
 
-def parse_codex(result):
-    """account/rateLimits/read's answer. A limit of its own (one model's) says so before its name."""
-    result = result or {}
-    snaps = list((result.get("rateLimitsByLimitId") or {}).values())
-    if not snaps and result.get("rateLimits"):
-        snaps = [result["rateLimits"]]
-    snaps.sort(key=lambda s: s.get("limitId") != "codex")
+def parse_codex(rate_limits, at):
+    """The rate_limits of one token_count line of a Codex session log, written at `at` (ms)."""
+    r = rate_limits if isinstance(rate_limits, dict) else {}
     windows = []
-    for s in snaps:
-        for w in (s.get("primary"), s.get("secondary")):
-            if not isinstance((w or {}).get("usedPercent"), (int, float)):
-                continue
-            named = s.get("limitName") if s.get("limitId") != "codex" and isinstance(s.get("limitName"), str) else ""
-            x = {"name": (named[:40] + " · " if named else "") + _window_name(w.get("windowDurationMins")), "used": w["usedPercent"]}
-            if isinstance(w.get("resetsAt"), (int, float)):
-                x["resets_at"] = int(w["resetsAt"] * 1000)
-            windows.append(x)
-    plan = next((s.get("planType") for s in snaps if isinstance(s.get("planType"), str) and s.get("planType") != "unknown"), None)
+    for w in (r.get("primary"), r.get("secondary")):
+        if not isinstance(w, dict) or not _number(w.get("used_percent")):
+            continue
+        x = {"name": _window_name(w.get("window_minutes")), "used": w["used_percent"]}
+        if _number(w.get("resets_at")):
+            x["resets_at"] = int(w["resets_at"] * 1000)
+        elif _number(w.get("resets_in_seconds")):
+            x["resets_at"] = int(at + w["resets_in_seconds"] * 1000)
+        windows.append(x)
     if not windows:
-        return {"state": "unknown", "why": "Codex reported no limits"}
-    return dict({"state": "ok", "windows": windows}, **({"plan": plan[:30]} if plan else {}))
-
-
-def _codex_due(auth, at):
-    import base64
-    try:
-        if not auth.get("tokens"):
-            return False
-        part = auth["tokens"]["access_token"].split(".")[1]
-        end = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))["exp"] * 1000
-        last = auth.get("last_refresh") or ""
-        import datetime
-        refreshed = datetime.datetime.strptime(last[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc).timestamp() * 1000
-        return not (end - SOON > at and at - refreshed < WEEK)
-    except Exception:
-        return True
-
-
-def _ask_codex(argv, env=None, cwd=None):
-    try:
-        p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                             universal_newlines=True, env=env, cwd=cwd)
-    except OSError:
-        return {"state": "unknown", "why": "Couldn't run it"}
-    timer = threading.Timer(30, p.kill)
-    timer.start()
-    try:
-        for m in ({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "herdr", "title": "Herdr", "version": "1"}}},
-                  {"method": "initialized"}, {"id": 2, "method": "account/read", "params": {"refreshToken": False}},
-                  {"id": 3, "method": "account/rateLimits/read"}):
-            p.stdin.write(json.dumps(m) + "\n")
-        p.stdin.flush()
-        extra = {}
-        for line in p.stdout:
-            try:
-                msg = json.loads(line)
-            except ValueError:
-                continue
-            if msg.get("id") == 2:
-                acct = (msg.get("result") or {}).get("account")
-                if msg.get("error") or not acct:
-                    return {"state": "signed-out"}
-                if acct.get("type") == "apiKey":
-                    return {"state": "no-plan"}
-                if acct.get("planType") and acct["planType"] != "unknown":
-                    extra["plan"] = str(acct["planType"])[:30]
-                if acct.get("email"):
-                    extra["account"] = str(acct["email"])[:80]
-            if msg.get("id") == 3:
-                if msg.get("error"):
-                    if re.search(r"auth|log ?in|sign", (msg["error"] or {}).get("message") or "", re.I):
-                        return {"state": "signed-out"}
-                    return {"state": "unknown", "why": "This Codex can't report its limits"}
-                got = parse_codex(msg.get("result"))
-                return dict(extra, **got) if got["state"] == "ok" else got
-        return {"state": "unknown", "why": "Codex took too long to answer" if not timer.is_alive() else "Codex stopped before answering"}
-    finally:
-        timer.cancel()
-        try:
-            p.kill()
-        except OSError:
-            pass
-
-
-def codex():
-    binary = which("codex")
-    if not binary:
         return None
-    missing = _no_seal()
-    if missing:
-        return {"state": "unknown", "why": missing}
-    home = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
-    if not os.path.isdir(home):
-        return {"state": "signed-out"}
-    login = os.path.join(home, "auth.json")
-    if os.path.exists(login) and _codex_due(_json_file(login) or {}, now_ms()):
-        return DUE
-    kept = [p for p in (login, os.path.join(home, "config.toml")) if os.path.exists(p)]
-    if not MAC:
-        # Codex won't start without its own databases, so it gets empty ones.
-        folder = tempfile.mkdtemp(prefix="herdr-limits-")
+    out = {"state": "ok", "windows": windows, "at": at}
+    if isinstance(r.get("plan_type"), str) and r["plan_type"] != "unknown":
+        out["plan"] = r["plan_type"][:30]
+    return out
+
+
+CODEX_TAIL = 512 * 1024   # bytes read off the end of a session log
+CODEX_LOGS = 8            # the newest logs looked into
+CODEX_DAYS = 60           # day folders looked through: a session stays in the folder of the day it began
+
+
+def _codex_logs(home):
+    """The most lately written session logs, newest first, from the last CODEX_DAYS days' folders that hold any
+    (SF-116: a session begun days ago and still working is in that day's folder)."""
+    found = []
+    days = 0
+    root = os.path.join(home, "sessions")
+
+    def down(path):
         try:
-            return _ask_codex(_seal(_quiet([binary, "app-server", "--disable", "plugins"]), (folder, home, kept)))
-        finally:
-            shutil.rmtree(folder, ignore_errors=True)
-    if not os.path.exists(login):
-        return {"state": "unknown", "why": "No Codex sign-in file here to check, so it wasn't run"}
-    seal = _mac_seal()
-    if not seal:
-        return {"state": "unknown", "why": "Can't read it safely here: the Mac seal wouldn't hold"}
-    opened, wrap, close = seal
+            return sorted(os.listdir(path), reverse=True)
+        except OSError:
+            return []
+    for y in down(root):
+        for mo in down(os.path.join(root, y)):
+            for d in down(os.path.join(root, y, mo)):
+                folder = os.path.join(root, y, mo, d)
+                logs = [os.path.join(folder, n) for n in down(folder) if n.endswith(".jsonl")]
+                for p in logs:
+                    try:
+                        found.append((os.stat(p).st_mtime, p))
+                    except OSError:
+                        pass
+                days += bool(logs)
+                if days >= CODEX_DAYS:
+                    return [p for _t, p in sorted(found, reverse=True)[:CODEX_LOGS]]
+    return [p for _t, p in sorted(found, reverse=True)[:CODEX_LOGS]]
+
+
+def _codex_read(path):
+    """The last rate limits in one session log, or None."""
+    import calendar
     try:
-        state = os.path.join(opened, "codex")
-        os.mkdir(state, 0o700)
-        for p in kept:
-            os.symlink(os.path.realpath(p), os.path.join(state, os.path.basename(p)))
-        env = dict(os.environ, CODEX_HOME=state, CODEX_SQLITE_HOME=state, TMPDIR=opened)
-        if os.path.exists("/etc/ssl/cert.pem"):
-            env["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
-        argv = _quiet([binary, "app-server", "--disable", "plugins", "-c", 'cli_auth_credentials_store="file"'])
-        return _ask_codex(wrap(argv), env, cwd=opened)
-    finally:
-        close()
+        with open(path, "rb") as f:
+            size = f.seek(0, 2)
+            f.seek(max(0, size - CODEX_TAIL))
+            lines = f.read().split(b"\n")
+        mtime = int(os.stat(path).st_mtime * 1000)
+    except OSError:
+        return None
+    for line in reversed(lines):
+        if b'"used_percent"' not in line:
+            continue
+        try:
+            d = json.loads(line)
+            p = d["payload"]
+            if p.get("type") != "token_count":
+                continue
+            r = p.get("rate_limits") or (p.get("info") or {}).get("rate_limits")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        try:
+            at = calendar.timegm(time.strptime(str(d.get("timestamp"))[:19], "%Y-%m-%dT%H:%M:%S")) * 1000
+        except ValueError:
+            at = mtime
+        got = parse_codex(r, at)
+        if got:
+            return got
+    return None
+
+
+def codex(home=None):
+    home = home or os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
+    best = None
+    for path in _codex_logs(home):
+        got = _codex_read(path)
+        if got and (best is None or got["at"] > best["at"]):
+            best = got
+    if best:
+        return best
+    if not which("codex"):
+        return None
+    return {"state": "unknown", "why": NO_CODEX_YET}
 
 
 def limits():
-    """{claude?, codex?}: each CLI here, read side by side."""
+    """{claude?, codex?}: each CLI here."""
     out = {}
-
-    def safely(key, read):
+    for key, read in (("claude", claude), ("codex", codex)):
         try:
             got = read()
         except Exception:
-            got = {"state": "unknown", "why": "Couldn't run it"}
+            got = {"state": "unknown", "why": "Couldn't read its numbers"}
         if got is not None:
-            out[key] = dict(got, at=now_ms())
-    jobs = [threading.Thread(target=safely, args=a) for a in (("claude", claude), ("codex", codex))]
-    for j in jobs:
-        j.start()
-    for j in jobs:
-        j.join()
+            out[key] = {"at": now_ms(), **got}
     return out
+
+
+def pause_until(read, at=None):
+    """When the CLI's 5-hour window resets (ms), if that window is PAUSE_AT percent used or more now; else None."""
+    at = at or now_ms()
+    for w in (read or {}).get("windows") or []:
+        if w.get("name") == "5-hour" and w["used"] >= PAUSE_AT and (w.get("resets_at") or 0) > at:
+            return w["resets_at"], w["used"]
+    return None
 
 
 def main(argv):

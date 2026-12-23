@@ -20,8 +20,11 @@ import shlex
 from .base import HOME, hc_json, now, run, SHELLS
 from .agents import agent_running, status_word
 from .sessions import session_of
+from . import clis
+from .sent import send
 from .settings import ASSISTANT_TEMPLATES, TEMPLATES
 from .launch import CLEAN_ENV
+from .guard import codex_no_login, guard_line
 
 LABEL = "herdr.resume"
 # Claude Code: "No conversation found with session ID: …". Codex: "ERROR: No saved session found with ID …"
@@ -46,9 +49,39 @@ CODEX_VALUE = {"-c", "--config", "-m", "--model", "-p", "--profile", "-s", "--sa
                "-C", "--cd", "--add-dir", "-i", "--image", "--enable", "--disable", "--local-provider", "--oss"}
 
 
+# pi's and opencode's flags that take a value (their --help, SF-125), so it isn't taken for a first message.
+PI_VALUE = {"--provider", "--model", "--api-key", "--system-prompt", "--append-system-prompt", "--mode", "--session", "--session-id",
+            "--fork", "--session-dir", "--name", "-n", "--models", "--tools", "-t", "--exclude-tools", "-xt", "--thinking",
+            "--extension", "-e", "--skill", "--prompt-template", "--theme", "--use-theme", "--export"}
+OPENCODE_VALUE = {"--model", "-m", "--agent", "--prompt", "-p", "--session", "-s", "--server", "--log-level", "--replay-limit"}
+
+
 def kind_of(word):
     b = os.path.basename(str(word))
-    return b if b in ("claude", "codex") else None
+    return b if b in ("claude", "codex", *clis.OTHERS) else None
+
+
+def other_base(kind, rest, first):
+    """base_argv's rest for pi or opencode: its flags and their values as they were, without the session it ran on
+    (resume names it again), a first message (opencode's --prompt; pi's words) and anything it only did once."""
+    out, i = [], 0
+    values = PI_VALUE if kind == "pi" else OPENCODE_VALUE
+    while i < len(rest):
+        a = str(rest[i])
+        if a in ("--session", "--session-id", "-s", "--prompt", "-p") and i + 1 < len(rest):
+            i += 2
+            continue
+        if re.match(r"^--(session|session-id|prompt)=", a) or a in ("--continue", "-c", "--resume", "-r", "--fork"):
+            i += 1
+            continue
+        if a in values and i + 1 < len(rest):
+            out += [a, str(rest[i + 1])]
+            i += 2
+            continue
+        if a.startswith("-") or (kind == "opencode" and i == 0 and a == "mini"):
+            out.append(a)
+        i += 1  # any other word: a first message (pi) or a folder (opencode)
+    return out
 
 
 def base_argv(argv):
@@ -59,6 +92,8 @@ def base_argv(argv):
     if at is None:
         return None, None
     kind, rest, out = kind_of(argv[at]), argv[at + 1:], [argv[at]]
+    if kind in clis.OTHERS:
+        return kind, out + other_base(kind, rest, True)
     i = 0
     while i < len(rest):
         a = rest[i]
@@ -88,12 +123,17 @@ def base_argv(argv):
         if a.startswith("-"):
             out.append(a)
         i += 1
+    # SF-104: never back through Codex's shared background server (core/agents.js noDaemon)
+    if kind == "codex" and "--no-daemon" not in out:
+        out.insert(1, "--no-daemon")
     return kind, out
 
 
 def resume_argv(kind, argv, session, message=None):
     """argv (base_argv's) resuming `session`, with a first message when given."""
     tail = [message] if message else []
+    if kind in clis.OTHERS:
+        return clis.with_message(clis.resume_argv(argv, session), message)
     if kind == "claude":
         return [*argv, "--resume", session, *tail]
     return [argv[0], "resume", *argv[1:], session, *tail]
@@ -135,6 +175,12 @@ def shell_line(shell, cwd, env, argv, direct=False):
     return line if os.path.basename(shell or "") == "fish" else f"{CLEAN_ENV} {line}"
 
 
+def guarded(shell, line):
+    """shell_line's words with the guard on (guard.py), after the clean-up, which stays first."""
+    clean = f"{CLEAN_ENV} " if line.startswith(f"{CLEAN_ENV} ") else ""
+    return clean + guard_line(shell) + line[len(clean):]
+
+
 def read_record(k):
     try:
         rec = json.loads(((k.get("labels") or {}).get(LABEL)) or "null")
@@ -165,6 +211,59 @@ def env_of(k):
     return {"HERDR_BROWSER_TASK": key} if key else {}
 
 
+def pick_argv(kind, argv, pick):
+    """argv with only its model, level and Fast as picked ('' the CLI's own); every other flag stays as it was
+    (core/live-switch.js patchArgv does the same)."""
+    argv = list(argv)
+    at = next((i for i, a in enumerate(argv) if kind_of(a)), None)
+    if at is None or kind in clis.OTHERS:
+        return argv  # pi's and opencode's model is picked at a start (settings.argv_for), never switched in place
+    rest, out, new, settings, i = argv[at + 1:], [], [], None, 0
+    while i < len(rest):
+        a, nxt = str(rest[i]), str(rest[i + 1]) if i + 1 < len(rest) else ""
+        if kind == "claude":
+            if a in ("--model", "--effort"):
+                i += 2
+                continue
+            if re.match(r"^--(model|effort)=", a):
+                i += 1
+                continue
+            if a == "--settings" and nxt:
+                settings = len(out) + 1
+                out += [a, nxt]
+                i += 2
+                continue
+        elif a in ("-m", "--model") or (a in ("-c", "--config") and re.match(r"^(model|model_reasoning_effort|service_tier)=", nxt)):
+            i += 2
+            continue
+        out.append(rest[i])
+        i += 1
+    model, effort, fast = pick.get("model"), pick.get("effort"), pick.get("fast")
+    if kind == "claude":
+        new += (["--model", model] if model else []) + (["--effort", effort] if effort else [])
+        if settings is None:
+            new += ["--settings", json.dumps({"fastMode": bool(fast)}, separators=(",", ":"))]
+        else:  # merged into its own (herdr-task's rules and hooks); a settings file's path stays as it is
+            try:
+                out[settings] = json.dumps({**json.loads(out[settings]), "fastMode": bool(fast)}, separators=(",", ":"))
+            except (ValueError, TypeError):
+                pass
+    else:
+        new += (["-m", model] if model else []) + (["-c", f'model_reasoning_effort="{effort}"'] if effort else [])
+        new += ["-c", f'service_tier="{"ultrafast" if fast == "ultrafast" else "fast" if fast else "default"}"']
+    return argv[:at + 1] + new + out
+
+
+def picked(k, kind, sid, argv):
+    """argv as a model switch made in place left it (the label core/live-switch.js keeps: the process still has the
+    flags it was started with), while the conversation is the one it was made in."""
+    try:
+        v = json.loads((k.get("labels") or {}).get("herdr.argv") or "null")
+        return pick_argv(kind, argv, v["pick"]) if v and v.get("session") == sid else argv
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return argv
+
+
 def record_of(k):
     """How to start the running agent in `k` again on its own session, or None."""
     fg = k.get("foreground") or {}
@@ -182,9 +281,14 @@ def record_of(k):
             argv[0] = kind
     if not kind:
         return None
-    sid, log = session_of(pid)
+    if kind in clis.OTHERS:
+        # no Claude Code / Codex session file: pi's own --session-id, opencode's from its session list
+        sid, log = clis.session_of_agent(kind, [*launch, *(fg.get("argv") or [])], fg.get("cwd") or k.get("cwd"))
+    else:
+        sid, log = session_of(pid)
     if not sid:
         return None
+    argv = picked(k, kind, sid, argv)
     return {"kind": kind, "session": sid, "log": log, "argv": argv, "cwd": fg.get("cwd") or k.get("cwd"),
             "pid": k.get("pid"), "working": status_word(k) in ("working", "blocked"), "shell": shell}
 
@@ -262,15 +366,17 @@ def plan(k, rec, running):
         rec = task_record(k, task) if task else None
     if rec and rec.get("session") and rec["session"] in running:
         return ("running", None, False)
-    if rec and rec.get("session") and rec.get("log") and os.path.isfile(rec["log"]):
+    if rec and rec.get("session") and ((rec.get("log") and os.path.isfile(rec["log"])) or rec.get("kind") in clis.OTHERS):
         return ("resume", resume_argv(rec["kind"], rec["argv"], rec["session"], CUT if rec.get("working") else None), not rec.get("shell"))
     # Its session is gone: a new one, with the handover (and an Assistant's role, its template's words).
     command, template = template_of() if assistant else (None, None)
     argv = (rec or {}).get("argv") or (shlex.split(command) if command else None)
     if not argv:
         return None
+    if kind_of(argv[0]) == "codex" and "--no-daemon" not in argv:      # SF-104: the template's command
+        argv = [argv[0], "--no-daemon", *argv[1:]]
     # Without a record, an Assistant starts as its template does: without the person's shell.
-    return ("fresh", [*argv, lost_message(task_ref(k), template)], not (rec or {}).get("shell"))
+    return ("fresh", clis.with_message(argv, lost_message(task_ref(k), template)), not (rec or {}).get("shell"))
 
 
 # #1080: a Working task's agent the core gave a plain shell that nothing here brings back (no record of its session, or
@@ -289,8 +395,11 @@ def worker_of(k):
 def needs_resume(k, rec):
     """NEEDS_RESUME when `k`, a Working task's worker the core gave a shell, gets nothing from plan(): never while
     what was typed there may still be starting."""
-    if not worker_of(k) or (task_of(k) or {}).get("state") != "running":
+    task = task_of(k) or {}
+    if not worker_of(k) or task.get("state") != "running":
         return None
+    if any(a.get("address") == k["address"] and now() - (a.get("at") or 0) < START_MS for a in task.get("agents") or []):
+        return None  # started moments ago: its shell is still on the way to it
     if rec and rec.get("pid") == k.get("pid"):
         # the same process: quit at its shell (no restart, nothing typed), or what was typed may still be starting
         if not rec.get("how") or now() - (rec.get("sent") or 0) < START_MS:
@@ -326,14 +435,19 @@ def revive_pass(report):
         rec = dict(rec or {}, pid=k.get("pid"), how=how, sent=now())
         if argv:
             shell = (k.get("argv") or [""])[0]
-            r = run(["hc", "send", k["address"], shell_line(shell, rec.get("cwd") or k.get("cwd"), env_of(k), argv, direct)],
-                    env=without_caller())
-            if r.returncode != 0:
-                report.setdefault("revive_failed", []).append({"terminal": k["address"], "why": (r.stderr or r.stdout).strip()})
+            task = bool((k.get("labels") or {}).get("herdr.task"))
+            # a task's agent comes back guarded, as launch started it (guard.py): what is typed has no launch wrapper
+            line = shell_line(shell, rec.get("cwd") or k.get("cwd"), env_of(k),
+                              codex_no_login(argv) if task else argv, direct)
+            if task:
+                line = guarded(shell, line)
+            # Marked as handled with the line itself: the next tick types nothing here again.
+            if not send(k["address"], line, "own", {LABEL: json.dumps(rec, separators=(",", ":"))}, without_caller(), run=run):
+                report.setdefault("revive_failed", []).append({"terminal": k["address"], "why": "hc didn't take the line"})
                 if worker_of(k):
                     report.setdefault("revive_needed", []).append({"task": k["labels"]["herdr.task"], "terminal": k["address"],
                                                                     "why": NEEDS_RESUME})
                 continue
-        # Marked as handled before anything else looks: the next tick types nothing here again.
-        write_record(k, rec)
+        else:
+            write_record(k, rec)
         report.setdefault("revived", []).append({"terminal": k["address"], "how": how, "session": rec.get("session")})

@@ -14,7 +14,8 @@
 // file goes stale (this copy reloaded or gone) ends by itself.
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { exec, hc, theme, terminals, appHome, home, shared, layout, readTextFile, writeTextFile } from "herdr";
+import { exec, hc, theme, terminals, appHome, home, shared, layout, props, readTextFile, writeTextFile } from "herdr";
+import { showTab } from "./task-dialog.js";
 import { shown, BROWSER } from "./taskwhere.js";
 import { dirs } from "./dirs.js";
 
@@ -59,6 +60,9 @@ async function pointView(addr, cx) {
 
 export default class TaskBrowser extends View {
   init(_props, cx) {
+    // In the task's dialog (task-dialog.js) the viewer is a block of the dialog itself: this copy starts it and hands it over.
+    this.dialog = props()?.dialog === true;
+    this.handed = false;
     this.key = null;        // the task whose viewer runs (or is starting)
     this.addr = null;       // the viewer's terminal
     this.state = "idle";    // idle | starting | live | error
@@ -69,7 +73,7 @@ export default class TaskBrowser extends View {
   }
 
   async close() {
-    if (this.addr) await hc(["kill", this.addr]).catch(() => {});
+    if (this.addr && !this.handed) await hc(["kill", this.addr]).catch(() => {});
   }
 
   // The shown task's key and worker, or why there's none here. From the shown worker itself
@@ -84,6 +88,7 @@ export default class TaskBrowser extends View {
 
   // Every 2 s, and at once when it shows: the viewer for the shown task, or none.
   tick(cx) {
+    if (this.handed) return;
     const tg = shown(BROWSER) ? this.target() : { why: null };
     if (!tg.key && this.state === "idle" && (tg.why ?? "") !== this.why) { this.why = tg.why ?? ""; cx.notify(); }
     if (this.busy) return;
@@ -115,6 +120,13 @@ export default class TaskBrowser extends View {
         const addr = JSON.parse(r.stdout || "{}")?.address;
         if (r.code !== 0 || !addr) throw new Error((r.stderr || r.stdout).trim().split("\n")[0] || "The live view didn't start.");
         this.addr = addr;
+        if (this.dialog) {
+          // closed or on another tab while it started: nothing to show it in
+          if (!shown(BROWSER) || this.target().key !== tg.key) throw new Error("");
+          this.handed = true;
+          showTab("browser", addr);
+          return;
+        }
         await pointView(addr, cx);
         this.state = "live";
         this.why = "";
@@ -140,7 +152,7 @@ export default class TaskBrowser extends View {
     cx.spawn(async (cx) => {
       try {
         if (addr) { await hc(["kill", addr]).catch(() => {}); hc(["rm", addr]).catch(() => {}); }
-        await pointView(null, cx);
+        if (!this.dialog) await pointView(null, cx);
       } catch {}
       this.busy = false;
       cx.notify();

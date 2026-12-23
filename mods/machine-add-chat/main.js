@@ -1,3 +1,4 @@
+// Changed from the Herdr app's machine-add mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // Add a machine: the hosts in ~/.ssh/config to pick from (or type one),
 // each added with one click (`hc machine add`). When the machine needs
 // something first (herdr-core installed there, a password, a new host

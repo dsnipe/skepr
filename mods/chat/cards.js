@@ -88,7 +88,9 @@ export class AskCards {
   state(ask) {
     let q = this.states.get(ask.id);
     if (!q) {
-      q = { step: 0, picks: ask.words.questions.map(() => new Set()), other: ask.words.questions.map(() => null), boxes: [] };
+      // cur: each question's option under the keyboard's cursor (shown once an arrow or Enter has brought it up: nav)
+      q = { step: 0, picks: ask.words.questions.map(() => new Set()), other: ask.words.questions.map(() => null), boxes: [],
+        cur: ask.words.questions.map((qq) => Math.max(0, qq.options.findIndex((o) => o.recommended))), nav: ask.words.questions.map(() => false) };
       this.states.set(ask.id, q);
     }
     return q;
@@ -164,17 +166,57 @@ export class AskCards {
       .on_key_down((e, cx) => { if (this.keyed) this.key(this.keyed, e, cx); });
   }
 
-  key(ask, e, cx) {
-    if (e.key === "escape") { cx.stop_propagation(); this.dismiss(ask, cx); cx.notify(); return; }
-    if (ask.words.kind !== "questions" || !ask.words.questions.length) return;
+  // A key meant for this card: true when it took it. fromBox: it came through the chat's message box (empty, so nothing
+  // being typed is taken): Esc then only leaves the box for the card (a second Esc dismisses it), never answers it.
+  // Only a questions card answers keys: the folder-trust dialog and permissions are answered with the buttons.
+  key(ask, e, cx, fromBox = false) {
+    if (ask.words.kind !== "questions" || !ask.words.questions.length) {
+      if (fromBox || e.key !== "escape") return false;
+    }
+    const m = e.modifiers ?? {};
+    if (m.control || m.alt || m.platform) return false;
+    // From the box only what the box doesn't use itself: Tab fills in its suggestion, Left and Right move its caret.
+    if (fromBox && !/^([1-9]|up|down|enter|escape)$/.test(e.key)) return false;
+    if (e.key === "escape") {
+      cx.stop_propagation();
+      if (fromBox) this.pressed(ask); else this.dismiss(ask, cx);
+      cx.notify();
+      return true;
+    }
     const w = ask.words, q = this.state(ask), n = w.questions.length;
     const last = n > 1 ? n : n - 1, step = Math.min(q.step, last);
     const k = e.key;
     if (k === "right" || k === "tab") { cx.stop_propagation(); this.go(ask, step + 1); }
     else if (k === "left") { cx.stop_propagation(); this.go(ask, step - 1); }
     else if (/^[1-9]$/.test(k) && step < n && Number(k) <= w.questions[step].options.length) { cx.stop_propagation(); this.pick(ask, step, Number(k) - 1); }
-    else return;
+    else if ((k === "up" || k === "down") && step < n && !m.shift) {
+      cx.stop_propagation();
+      const len = w.questions[step].options.length;
+      // the first arrow brings the cursor up where it is; the next ones move it
+      if (q.nav[step]) q.cur[step] = Math.max(0, Math.min(len - 1, q.cur[step] + (k === "down" ? 1 : -1)));
+      q.nav[step] = true;
+    }
+    else if (k === "enter" && !m.shift) { cx.stop_propagation(); this.enterKey(ask, step, cx); }
+    else return false;
     cx.notify();
+    return true;
+  }
+
+  // Enter sends: on the last look at the answers it submits; on a question already answered it submits (one question) or
+  // goes on to the next. A question not yet answered: the first Enter only shows the cursor (a stray Enter never picks),
+  // the next picks the option under it, and one plain question then goes off at once.
+  enterKey(ask, step, cx) {
+    const w = ask.words, q = this.state(ask), n = w.questions.length, many = n > 1;
+    if (step >= n) { if (this.done(ask, q)) this.submit(ask, cx); return; }
+    const qq = w.questions[step];
+    const had = Boolean(this.answerOf(ask, q, step));
+    if (had) {
+      if (!many) { if (this.done(ask, q)) this.submit(ask, cx); } else this.go(ask, step + 1);
+      return;
+    }
+    if (!q.nav[step]) { q.nav[step] = true; return; }
+    this.pick(ask, step, q.cur[step]);
+    if (!many && !qq.multi && !qq.options.some((o) => o.preview) && this.done(ask, q)) this.submit(ask, cx);
   }
 
   go(ask, k) {
@@ -184,6 +226,7 @@ export class AskCards {
 
   pick(ask, i, k) {
     const w = ask.words, q = this.state(ask), n = w.questions.length, qq = w.questions[i];
+    q.cur[i] = k;
     if (qq.multi) { if (q.picks[i].has(k)) q.picks[i].delete(k); else q.picks[i].add(k); }
     else {
       q.picks[i] = new Set([k]); q.other[i] = null;
@@ -235,7 +278,7 @@ export class AskCards {
       out.push({ key: `q${step}`, kind: "title", text: qq.text });
       if (qq.multi) out.push({ key: `multi${step}`, kind: "text", tone: "dim", gap: 2, text: "Pick any that apply." });
       qq.options.forEach((o, k) => out.push({ key: `q${step}-${k}`, kind: "option", gap: k ? 2 : 6, on: q.picks[step].has(k), multi: qq.multi,
-        label: o.name, desc: o.description, tag: o.recommended ? "Recommended" : null, fn: () => this.pick(ask, step, k) }));
+        label: o.name, desc: o.description, tag: o.recommended ? "Recommended" : null, cur: q.nav[step] && q.cur[step] === k, fn: () => this.pick(ask, step, k) }));
       // The picked option's preview (else the first one's), as Claude's prompt shows the one in focus (SHEP-139).
       const shown = !qq.multi && q.picks[step].size === 1 && qq.options[[...q.picks[step]][0]]?.preview ? [...q.picks[step]][0] : qq.options.findIndex((o) => o.preview);
       if (!qq.multi && shown >= 0) {

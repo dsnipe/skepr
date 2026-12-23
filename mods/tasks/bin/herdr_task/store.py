@@ -6,14 +6,17 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 from contextlib import contextmanager
 
-from .base import Fail, git, hc_json, HOME, LEGACY, MAX_RUNNING, now, run, STORE
+from .base import Fail, git, hc_json, HOME, LEGACY, MAX_RUNNING, now, run, STORE, TimedOut, title_line, waited, with_title_text
 from .settings import settings_for
 from .agents import agent_running
 from .sessions import session_of
 from .launch import retag_tabs
+from .copies import Damaged, is_task_list
+from . import copies
 
 
 # ---- where a folder's tasks live ------------------------------------------------------------
@@ -93,14 +96,12 @@ def store_path(folder):
         if moved:
             return os.path.basename(moved)[:-5], moved
     # Two folders can share a readable slug ("a-b/c", "a/b-c"): the second gets a hash.
-    if os.path.exists(p):
-        try:
-            with open(p) as f:
-                if json.load(f).get("folder") not in (None, folder):
-                    slug = f"{slug}-{hashlib.sha1(folder.encode()).hexdigest()[:6]}"
-                    p = os.path.join(STORE, slug + ".json")
-        except (OSError, ValueError):
-            pass
+    state, d = copies.look(p)
+    if state != "ok" and copies.had_list(p):
+        d = copies.last_copy_data(p)    # a damaged or lost list: whose it was, from its copy
+    if isinstance(d, dict) and d.get("folder") not in (None, folder):
+        slug = f"{slug}-{hashlib.sha1(folder.encode()).hexdigest()[:6]}"
+        p = os.path.join(STORE, slug + ".json")
     return slug, p
 
 
@@ -123,8 +124,10 @@ def auto_prefix(name):
 def prefixes_in_use(skip=None):
     """{prefix: folder} for every folder's tasks on this machine, but `skip` (a list's path)."""
     out = {}
-    for path in store_files():
-        d = read_list(path) if path != skip else None
+    good, problems = copies.scan(STORE)
+    # a damaged or lost list keeps its prefix: its last copy says which
+    for path in [p for p, _ in problems] + good:
+        d = (read_list(path) if path in good else copies.last_copy_data(path)) if path != skip else None
         if is_task_list(d) and d.get("prefix"):
             out[d["prefix"]] = d.get("folder")
     return out
@@ -144,6 +147,62 @@ def parse_ref(ref):
     raise Fail(f"{ref!r} isn't a task id; use one like HAT-4 or 4.")
 
 
+# A task's priority (SF-42), most urgent first; none: not set, kept as no field at all. The planner link maps these
+# 1:1 (itsaplan has the same set): another service's adapter maps its own words onto them. core/tasks.js has the same
+# list for the rows' marks (a test holds them together).
+PRIORITIES = ("urgent", "high", "medium", "low")
+
+
+def priority_of(task):
+    """A task's priority, "none" without one (an old list, or a word this version doesn't know)."""
+    p = task.get("priority")
+    return p if p in PRIORITIES else "none"
+
+
+def goal_name(text):
+    """A goal's name as kept (SF-62): one line, spaces collapsed; "" for none."""
+    return " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(text or "")).split())
+
+
+def queue_order(tasks):
+    """The queued tasks in the order the tick starts them (it skips those still waiting for another task, a slot
+    or room on the machine): the higher priority first, else as they joined the queue."""
+    rank = {p: i for i, p in enumerate((*PRIORITIES, "none"))}
+    return sorted((t for t in tasks if t.get("state") == "queued"),
+                  key=lambda t: (rank[priority_of(t)], t.get("queued_at") or 0, t.get("id") or 0))
+
+
+def number_queue(data):
+    """Writes each queued task's place in that order as its "position" (1 first; the Tasks panel's project view
+    reads it from the list, SF-40) and takes it off the others. Whether anything changed."""
+    tasks = data.get("tasks") or []
+    at = {id(t): n for n, t in enumerate(queue_order(tasks), 1)}
+    changed = False
+    for t in tasks:
+        n = at.get(id(t))
+        if t.get("position") != n:
+            changed = True
+            if n is None:
+                del t["position"]
+            else:
+                t["position"] = n
+    return changed
+
+
+def note_history(data):
+    """SF-101: what a task drops as it moves on, kept for `stats`: how often it needed attention or was sent back
+    (ready takes both marks off)."""
+    for t in data.get("tasks") or []:
+        if t.get("attention"):
+            if not t.get("attention_open"):
+                t["attention_open"], t["attentions"] = True, int(t.get("attentions") or 0) + 1
+        else:
+            t.pop("attention_open", None)
+        back = t.get("back") or {}
+        if back and not back.get("auto") and t.get("back_seen") != back.get("at"):
+            t["back_seen"], t["sent_back"] = back.get("at"), int(t.get("sent_back") or 0) + 1
+
+
 def open_lock(path):
     """(a list's lock file, writable): opened to write, else, where nothing can be written (a
     read-only sandbox: a Codex reviewer's, #841), to read (a shared lock still works on it), else
@@ -159,16 +218,40 @@ def open_lock(path):
         return None, False
 
 
+LOCK_WAIT = float(os.environ.get("HERDR_TASK_LOCK_WAIT") or 25)  # a change waits this long for a list (SF-135)
+LONG_WAIT = 600     # for what nobody would run again: a background record, the list taken back after slow work
+_busy = {}          # list lock -> when it was found held: a tick's later passes don't wait for it again
+_DEFAULT = object()
+
+
+@contextmanager
+def skipping(report=None):
+    """One list's turn in a pass over them all: a list that is busy, or whose program doesn't answer, is left for the
+    next round and the others go on (SF-135). Say it first: `with skipping(report), Store(...) as s`."""
+    try:
+        yield
+    except (Busy, TimedOut, Damaged) as e:
+        if report is None:
+            print(e, file=sys.stderr, flush=True)
+        else:
+            report.setdefault("skipped_lists", []).append(str(e))
+
+
+class Busy(Fail):
+    """Another herdr-task held the list too long."""
+
+
 class Store:
     """One folder's tasks, locked while open. `with Store(loc) as s: s.data[...]; s.dirty = True`.
     write: True (refused where nothing can be written), False (read only), or "try" (a read that
     saves what it learns when it can: show, list)."""
 
-    def __init__(self, loc, write=True, wait=None):
+    def __init__(self, loc, write=True, wait=_DEFAULT):
         self.loc, self.write, self.best_effort = loc, bool(write), write == "try"
         self.slug, self.path = store_path(loc["folder"])
         self.dirty = self.read_only = False
-        self.wait = wait  # seconds a change waits for the lock before it gives up (None: as long as it takes)
+        # seconds a change waits for the lock before it gives up (None: as long as it takes, only on purpose)
+        self.wait = LOCK_WAIT if wait is _DEFAULT else wait
 
     def __enter__(self):
         try:
@@ -190,13 +273,7 @@ class Store:
             self.lock = None
         elif self.lock:
             self.take_lock()
-        try:
-            with open(self.path) as f:
-                self.data = json.load(f)
-        except FileNotFoundError:
-            self.data = {}
-        except ValueError:
-            raise Fail(f"{self.path} isn't valid JSON. Fix it first.")
+        self.data = self.read_data()
         d = self.data
         d.setdefault("version", 1)
         if self.write and d.get("folder") not in (None, self.loc["folder"]) and os.path.exists(self.path):
@@ -226,6 +303,27 @@ class Store:
                 self.dirty = self.new_prefix = bool(d["tasks"]) or os.path.exists(self.path)
         return self
 
+    def read_data(self):
+        """The list's data; {} only for a folder that never had one. A damaged, unreadable or lost list raises
+        Damaged, and is never written over: a damaged one is set aside first (when this may write)."""
+        state, data = copies.look(self.path)
+        # a list short of its folder or name is filled in below, as long as it holds its tasks
+        if state == "ok" or (state == "other" and isinstance(data, dict) and isinstance(data.get("tasks"), list)):
+            return data
+        if state == "missing" and not copies.had_list(self.path):
+            return {}
+        try:
+            if state in ("damaged", "other") and self.lock and self.write:
+                try:
+                    copies.set_aside(self.path)
+                except OSError:
+                    pass    # refused all the same, so still not written over
+            raise Damaged(copies.describe(self.path, "lost" if state == "missing" else state))
+        finally:
+            if self.lock:
+                self.lock.close()
+                self.lock = None
+
     def take_lock(self):
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -236,32 +334,50 @@ class Store:
             self.lock.close()
             self.lock, self.write = None, False
             return
-        if self.wait is None:
+        try:
+            self.lock_within(self.wait)
+        except Busy:
+            self.lock.close()
+            self.lock = None
+            raise
+
+    def lock_within(self, wait):
+        """The lock, waited for at most `wait` s (None: however long), else Busy."""
+        if wait is None:
             fcntl.flock(self.lock, fcntl.LOCK_EX)
             return
-        end = time.time() + self.wait
+        since = time.monotonic()
+        seen = _busy.get(self.path)
+        # found held a moment ago (a tick's next pass): one look, not the whole wait again
+        end = since + (0 if seen and since - seen < 60 and wait <= LOCK_WAIT else wait)
         while True:
             try:
                 fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _busy.pop(self.path, None)
+                if time.monotonic() - since > 1:
+                    waited(since)
                 return
             except BlockingIOError:
-                if time.time() >= end:
-                    self.lock.close()
-                    self.lock = None
-                    raise Fail(f"The task list for {self.loc['name']} is busy: another herdr-task has held it for over "
-                               f"{self.wait:g} s (the scheduler, or a slow command), so nothing was changed. Try again in a minute.")
+                if time.monotonic() >= end:
+                    _busy[self.path] = time.monotonic()
+                    raise Busy(f"The task list for {self.loc['name']} is busy: another herdr-task has held it for over "
+                               f"{wait:g} s (the scheduler, or a slow command), so nothing was changed. Try again in a minute.")
                 time.sleep(0.2)
 
     def save(self):
         if self.write and self.dirty:
-            tmp = f"{self.path}.{os.getpid()}.tmp"
-            with open(tmp, "w") as f:
-                # compact (#1175: the panels read every list through one capped exec; indented, a busy list was
-                # a third spaces); ASCII-escaped still, since readers open it in the locale's encoding
-                json.dump(self.data, f, separators=(",", ":"))
-                f.write("\n")
-            os.replace(tmp, self.path)
+            number_queue(self.data)
+            note_history(self.data)
+            # compact (#1175: the panels read every list through one capped exec; indented, a busy list was
+            # a third spaces); ASCII-escaped still, since readers open it in the locale's encoding
+            text = json.dumps(self.data, separators=(",", ":")) + "\n"
+            try:
+                copies.write_whole(self.path, text.encode())
+            except OSError as e:
+                raise Fail(f"The task list for {self.loc['name']} was not saved: {copies.why_not_written(e)}. "
+                           f"{self.path} holds what it did before.")
             self.dirty = False
+            copies.take(self.path)
 
     @contextmanager
     def released(self):
@@ -278,13 +394,11 @@ class Store:
         try:
             yield
         finally:
-            fcntl.flock(self.lock, fcntl.LOCK_EX)
-            try:
-                with open(self.path) as f:
-                    fresh = json.load(f)
-            except (OSError, ValueError):
-                fresh = None
-            if isinstance(fresh, dict) and isinstance(fresh.get("tasks"), list):
+            # Longer than a change waits: what ran meanwhile (a push) is done and must be recorded.
+            self.lock_within(LONG_WAIT)
+            # damaged or lost meanwhile: set aside and said, never saved over
+            fresh = self.read_data()
+            if isinstance(fresh.get("tasks"), list):
                 mine = {t.get("id"): t for t in self.data.get("tasks") or []}
                 tasks = []
                 for t in fresh["tasks"]:
@@ -310,7 +424,10 @@ class Store:
                 self.lock.close()
         if kind is None and self.new_prefix:
             # A list that just got its prefix: its running tasks' tabs say it too.
-            retag_tabs(self)
+            try:
+                retag_tabs(self)
+            except TimedOut:
+                pass  # what was to be saved is; a tab keeps its old id
 
     def key(self, task):
         return f"{self.slug}#{task['id']}"
@@ -337,8 +454,9 @@ class Store:
 
     def new(self, title, prompt="", mode="here"):
         d = self.data
+        prompt, title = with_title_text(title, prompt), title_line(title)
         t = {"id": d["next"], "title": title, "prompt": prompt, "mode": mode, "state": "todo",
-             "created": now(), "agents": []}
+             "created": now(), "created_at": now(), "agents": []}
         d["next"] += 1
         d["tasks"].append(t)
         self.dirty = True
@@ -386,7 +504,7 @@ class Store:
             self.dirty = True
 
 
-def open_store(args, write=True, wait=None):
+def open_store(args, write=True, wait=_DEFAULT):
     """The list a command works on: --folder's, else the one whose prefix the id names (HAT-4
     from anywhere), else the current folder's."""
     folder = getattr(args, "folder", None)
@@ -398,20 +516,26 @@ def open_store(args, write=True, wait=None):
     return Store(locate(folder), write, wait)
 
 
-def is_task_list(d):
-    """THE rule for what in STORE is a folder's task list: a JSON object with a string "folder"
-    and a list "tasks". Everything else there (herdr-task's own .news.json, .seen.json, ...; some
-    are lists) is skipped. A list's slug can start with a dot (~/.config/x: .config-x.json), so
-    names can't tell them apart. The panels' copy of this rule: lib/tasklists.js."""
-    return isinstance(d, dict) and isinstance(d.get("folder"), str) and isinstance(d.get("tasks"), list)
+def lock_list(path, wait=LOCK_WAIT):
+    """A list's lock, held until the file returned is closed: what a change waits for, waited for at most `wait` s."""
+    lock = open(os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".lock"), "a")
+    end = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return lock
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                lock.close()
+                raise Busy(f"{path} is busy: another herdr-task holds it. Try again in a minute.")
+            time.sleep(0.2)
 
 
 def store_files(folder=None):
     """`folder`'s list path, or every task list in STORE (see is_task_list)."""
     if folder:
         return [store_path(locate(folder)["folder"])[1]]
-    names = sorted(f for f in os.listdir(STORE) if f.endswith(".json")) if os.path.isdir(STORE) else []
-    return [p for p in (os.path.join(STORE, f) for f in names) if is_task_list(read_list(p))]
+    return copies.scan(STORE)[0]
 
 
 def read_list(p):

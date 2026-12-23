@@ -5,7 +5,10 @@ import io
 import json
 import os
 import pwd
+import re
+import signal
 import subprocess
+import sys
 import time
 import zipfile
 
@@ -47,6 +50,51 @@ PR_EVERY = 60000
 
 class Fail(Exception):
     pass
+
+
+class TimedOut(Fail):
+    """A program gave no answer within its limit and was stopped. Never an empty answer: code that reads "no
+    terminals" or "not merged" from hc or git must not reach that conclusion from a hang."""
+
+
+def title_lines(title):
+    """A title as given -> (its line, the rest): the first line with words, without its markdown heading
+    marks ("# "), and the text after it. ("", "") for none."""
+    lines = str(title or "").splitlines()
+    for i, x in enumerate(lines):
+        head = " ".join(re.sub(r"^\s*#{1,6}(?=\s|$)", "", x).split())
+        if head:
+            return head, "\n".join(lines[i + 1:]).strip("\n").rstrip()
+    return "", ""
+
+
+def title_line(title, n=None):
+    """A title on one line, as every screen and message shows it (at most n characters, cut with "…")."""
+    s = title_lines(title)[0]
+    return s if not n or len(s) <= n else s[:n - 1].rstrip() + "…"
+
+
+def with_title_text(title, prompt):
+    """A brief that keeps what a title of several lines says beyond its first: with no brief, the whole
+    title is the brief (as the agent was given it); else the other lines go first, under "Title text"."""
+    rest, prompt = title_lines(title)[1], str(prompt or "")
+    # Kept already: the whole title is in the brief, or its "Title text" block is (a bare "in" would take a short
+    # line for one of the brief's own words and drop it).
+    if not rest.strip() or str(title).strip() in prompt or f"## Title text\n\n{rest}\n" in prompt + "\n":
+        return prompt
+    if not prompt.strip():
+        return str(title).strip()
+    return f"## Title text\n\n{rest}\n\n{prompt}"
+
+
+def retitle(task, title):
+    """A task's new title, one line of it, losing nothing: an old title of several lines, and the new
+    one's other lines, go to the brief."""
+    line = title_line(title)
+    if not line:
+        return
+    task["prompt"] = with_title_text(title, with_title_text(task.get("title"), task.get("prompt")))
+    task["title"] = line
 
 
 # Shepherdr's installer (bin/shepherdr) puts this file here while it replaces helpers or templates,
@@ -152,17 +200,240 @@ def guard(args):
                    "HC_SESSION and HC_SOCKET: changed ones can reach the real window and wipe its spaces.")
 
 
-def run(args, cwd=None, check=False, env=None):
+# ---- time limits (SF-135) ---------------------------------------------------------------------------
+# Nothing waits for ever: every program run() starts has a limit, chosen by limit_of() unless the caller states one
+# (timeout=, None for none, on purpose). Past it the program and everything it started are killed and TimedOut is
+# raised. A local hc call normally takes milliseconds (SF-138: 0.55 s at most in 11,544 at a load of 8 to 202), so its
+# 20 s and one question to the core (PROBE) also leave a change that waited for a lock time to answer within 30 (waited()).
+#
+# A limit says only that no answer came. What was asked may still happen (SF-138, measured on hc 0.1.23): a core that is
+# frozen carries out every send, run, label and kill it was given once it wakes, though their hc was killed long ago; a core
+# that is well holds a send behind a person's unfinished draft for a minute and more, and drops it once its hc is killed. So
+# before an hc call is stopped the core that does it (this machine's, and for vm/t3 vm's too) is asked whether it is there,
+# and the error says which it was: NotAsked, NotTaken, or a plain TimedOut (asked, no answer: it may be done yet). sent.py
+# and launch.py keep what that leaves open.
+def _seconds(name, default):
+    try:
+        return float(os.environ.get(name) or default)
+    except ValueError:
+        return default
+
+
+HC_LIMIT = _seconds("HERDR_TASK_HC_LIMIT", 20)
+PROBE = min(5, HC_LIMIT)  # the core's time to say it is there, before a local hc call past its limit is stopped
+RUN_LIMIT = 30
+START_LIMIT = 120      # hc run: an agent's start, its shell and CLI included
+GIT_LONG = 600         # the network, and hooks that run tests (pre-push, post-checkout)
+GH_CHANGE = 120        # a merge, a pull request or a comment made
+HUNG_FOR = 60          # once hc (or gh) didn't answer, its next calls here fail at once for this long
+BUDGET = 28            # what a change that waited for a lock still has, waiting included
+GIT_SLOW = {"push", "fetch", "pull", "clone", "ls-remote", "merge", "rebase", "worktree", "checkout", "commit", "reset", "clean",
+            "cherry-pick"}
+_hung = {}             # program -> (when it didn't answer, the words)
+_deadline = []         # [since, until] of the last lock wait here
+
+
+class NotAsked(TimedOut):
+    """hc didn't answer a moment ago, so this wasn't even asked: nothing happened, and nothing will."""
+
+
+class NotTaken(TimedOut):
+    """hc send was held (a person's unfinished draft) by a core that is well: nothing was typed, and nothing will be."""
+
+
+class MaybeStarted(TimedOut):
+    """hc run didn't answer: the agent may be running, or start yet. launch.settle_start() finds out."""
+
+
+def waited(since):
+    """A lock was waited for from `since` (time.monotonic()): hc calls after it get only what is left of BUDGET."""
+    _deadline[:] = [since, since + BUDGET]
+
+
+def _hc_verb(args):
+    return args[1] if len(args) > 1 else ""
+
+
+def limit_of(args):
+    """The limit in seconds for this command, or None: it may rightly take any time."""
+    name = os.path.basename(args[0])
+    if args[0] == sys.executable:
+        return None  # herdr-task itself (planner: add, start): its own calls are limited
+    if name == "hc":
+        verb = _hc_verb(args)
+        if verb == "exec":
+            # another machine: its own --timeout and a margin; without one, what runs there has its own limits
+            return int(args[args.index("--timeout") + 1]) + 30 if "--timeout" in args[:-1] else None
+        if verb == "run":
+            return START_LIMIT
+        if verb in ("wait", "attach") or args[1:3] == ["machine", "login"]:
+            return None
+        if verb == "file":
+            return START_LIMIT
+        limit = HC_LIMIT
+        now_ = time.monotonic()  # (near 0 at a process's start on some Pythons: never compared with a zero)
+        if _deadline and _deadline[0] <= now_ < _deadline[1]:
+            limit = min(limit, max(5, _deadline[1] - now_))
+        return limit
+    if name == "git":
+        rest = list(args[1:])
+        while rest and rest[0] in ("-C", "-c"):
+            rest = rest[2:]
+        return GIT_LONG if rest and rest[0] in GIT_SLOW else RUN_LIMIT
+    if name == os.path.basename(GH):
+        return GH_CHANGE if len(args) > 2 and args[2] in ("merge", "create", "edit", "comment") else RUN_LIMIT
+    return RUN_LIMIT
+
+
+def _group(args):
+    """Which calls fail at once after one of them hung: local hc (one server), gh (one service)."""
+    name = os.path.basename(args[0])
+    if name == "hc" and _hc_verb(args) not in ("exec", "run", "wait", "attach", "file"):
+        there = _machine(args)
+        return f"hc {there}" if there else "hc"
+    return "gh" if name == os.path.basename(GH) else None
+
+
+def _machine(args):
+    """The other machine whose core does what this hc call asks (`hc send vm/t3 …`), or None: this one's."""
+    if _hc_verb(args) not in ("send", "get", "read", "label", "kill", "rm", "keys"):
+        return None
+    address = next((a for a in args[2:] if not a.startswith("-")), "")
+    return address.split("/")[0] if "/" in address else None
+
+
+STATUS = ["hc", "server", "status", "--json"]
+
+
+def status_there(machine):
+    return ["hc", "exec", "--on", machine, "--timeout", "5", "--", *STATUS]
+
+
+def core_answers(machine=None):
+    """Whether this machine's herdr-core (or that one's, through this one) answers at all now (within PROBE)."""
+    try:
+        p = subprocess.Popen(status_there(machine) if machine else STATUS, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
+    except OSError:
+        return False
+    try:
+        p.communicate(timeout=PROBE)
+    except subprocess.TimeoutExpired:
+        kill_tree(p.pid)
+        p.communicate()
+        return False
+    return p.returncode == 0
+
+
+def hung():
+    """What didn't answer in this process lately (hc), or None."""
+    hit = _hung.get("hc")
+    return hit[1] if hit and time.monotonic() - hit[0] < HUNG_FOR else None
+
+
+def kill_tree(pid):
+    """SIGKILL to pid and everything it started (they would else keep its pipes and go on)."""
+    kids = {}
+    try:
+        out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             universal_newlines=True, timeout=10).stdout
+        for line in out.split("\n"):
+            p = line.split()
+            if len(p) == 2:
+                kids.setdefault(int(p[1]), []).append(int(p[0]))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    todo = [pid]
+    while todo:
+        p = todo.pop()
+        todo += kids.get(p, [])
+        try:
+            os.kill(p, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+_AUTO = object()
+
+
+def run(args, cwd=None, check=False, env=None, timeout=_AUTO, errors=None):
+    """errors: "replace" where the output may be cut inside a letter."""
     guard(args)
-    r = subprocess.run(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    limit = limit_of(args) if timeout is _AUTO else timeout
+    group = _group(args)
+    there = _machine(args) if group and group != "gh" else None
+    hit = _hung.get(group) or (there and _hung.get("hc"))
+    if hit and time.monotonic() - hit[0] < HUNG_FOR:
+        raise NotAsked(hit[1])
+    p = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, errors=errors)
+    core = (group or "").startswith("hc") or (os.path.basename(args[0]) == "hc" and _hc_verb(args) == "run")
+    here = well = False
+    send = core and _hc_verb(args) == "send"
+    try:
+        try:
+            out, err = p.communicate(timeout=limit)
+        except subprocess.TimeoutExpired:
+            here = core and core_answers()
+            well = here and (not there or core_answers(there))
+            if not well:
+                raise
+            # the core is well: a slow call gets a little more, a held send no more than a moment
+            out, err = p.communicate(timeout=0.1 if send else PROBE)
+    except subprocess.TimeoutExpired:
+        kill_tree(p.pid)
+        try:
+            p.communicate(timeout=5)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            pass
+        name = os.path.basename(args[0])
+        words = " ".join([name, *[a for a in args[1:4] if not a.startswith("-") and "\n" not in a and len(a) < 30][:2]])
+        if well and send and not there:
+            raise NotTaken(f"`{words}` waited {limit:.0f} s for a person's unfinished draft there and was stopped: nothing was typed.")
+        why = f"`{words}` didn't answer in {limit:.0f} s and was stopped. Try again in a minute."
+        if group and not (well and send):  # a draft in the way of one agent there says nothing of the next
+            _hung[group] = (time.monotonic(), why)
+        if core and not here:
+            _hung["hc"] = (time.monotonic(), why)
+        raise TimedOut(why)
+    except BaseException:
+        kill_tree(p.pid)
+        raise
+    r = subprocess.CompletedProcess(args, p.returncode, out, err)
     if check and r.returncode != 0:
         raise Fail((r.stderr or r.stdout).strip() or f"{args[0]} failed")
     return r
 
 
+def keep(s):
+    """The list on disk now, not only when it closes: what was just done, or is about to be, survives a pass cut short."""
+    s.dirty = True
+    getattr(s, "save", lambda: None)()
+
+
 def git(cwd, *args):
     r = run(["git", "-C", cwd, *args])
     return r.returncode == 0, r.stdout.strip(), r.stderr.strip()
+
+
+class Unreachable(TimedOut):
+    """hc answered, but not what was asked: mostly the link to another machine is down. That is not "nothing there"."""
+
+
+def no_answer(r):
+    """Whether this hc call failed for the link to another machine, or for no reason hc names: it says nothing of what was
+    asked about. (hc 0.1.23: exit 3 no such terminal, 4 no such machine, 5 "unavailable".)"""
+    return r.returncode not in (0, 3, 4)
+
+
+def terminal(address):
+    """What hc knows of this terminal, or None: there is none. Unreachable when hc can't say, as while the link to its
+    machine is down (hc_json() says None for both, which reads as "gone")."""
+    r = run(["hc", "get", address, "--json"])
+    if no_answer(r):
+        raise Unreachable(f"{address.split('/')[0]} can't be reached now." if "/" in address else f"hc can't say what {address} is now.")
+    try:
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except ValueError:
+        return None
 
 
 def hc_json(*args):
@@ -186,6 +457,12 @@ _OUTER = os.path.dirname(PACKAGE)
 ENTRY = _OUTER if os.path.isfile(_OUTER) else os.path.join(_OUTER, "herdr-task")
 
 
+def package_files():
+    """herdr_task's own .py files, its subpackages' too, as paths under PACKAGE."""
+    return sorted(os.path.relpath(os.path.join(d, f), PACKAGE).replace(os.sep, "/")
+                  for d, _, files in os.walk(PACKAGE) for f in files if f.endswith(".py"))
+
+
 def bundle():
     """This herdr-task as one runnable file (a zipapp), the same bytes for the same code."""
     if zipfile.is_zipfile(ENTRY):
@@ -197,8 +474,7 @@ def bundle():
     buf.write(b"#!/usr/bin/env python3\n")
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(zipfile.ZipInfo("__main__.py", (1980, 1, 1, 0, 0, 0)), entry, zipfile.ZIP_DEFLATED)
-        for name in sorted(os.listdir(PACKAGE)):
-            if name.endswith(".py"):
-                with open(os.path.join(PACKAGE, name), "rb") as f:
-                    z.writestr(zipfile.ZipInfo(f"herdr_task/{name}", (1980, 1, 1, 0, 0, 0)), f.read(), zipfile.ZIP_DEFLATED)
+        for name in package_files():
+            with open(os.path.join(PACKAGE, name), "rb") as f:
+                z.writestr(zipfile.ZipInfo(f"herdr_task/{name}", (1980, 1, 1, 0, 0, 0)), f.read(), zipfile.ZIP_DEFLATED)
     return buf.getvalue()

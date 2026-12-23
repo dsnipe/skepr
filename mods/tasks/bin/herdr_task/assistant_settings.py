@@ -120,6 +120,8 @@ def rows(space, d=None, auto=None):
              else "off (tasks work in the folder itself)", "off" if t.get("worktrees") is False else "on", [("tasks", "worktrees")]),
             ("max_running", "Tasks at once", f"{t.get('max_running') or MAX_RUNNING} per folder (more wait and start by themselves)",
              str(t.get("max_running") or MAX_RUNNING), [("tasks", "max_running")]),
+            ("overload", "Hold when overloaded", f"new tasks wait while the machine's load is over {t['overload']:g} a core" if t.get("overload")
+             else "off", "%g" % (t.get("overload") or 0), [("tasks", "overload")]),
             ("notes", "Task notes", (" and ".join(notes) + " notes set (every brief includes them)") if notes else "none",
              ",".join(notes) or "none", [("tasks", "start_notes"), ("tasks", "finish_notes")]),
             ("setup", "Before the agent starts", (f"{setup} (runs in each new worktree first; if it fails the task waits "
@@ -256,11 +258,9 @@ def settings_pass(report, quiet):
                 run(["hc", "label", addr, f"{LABEL}={digest(rs)}"])
                 continue
             text = notice(changed)
-        if not news_send(addr, text):
-            continue  # busy with the person: next time
-        run(["hc", "label", addr, f"{LABEL}={digest(rs)}"])
         on = next(r for r in rs if r["key"] == "reactions")["value"]
-        run(["hc", "label", addr, f"{reactions.LABEL}={on}"])
+        if not news_send(addr, text, how="own", labels={LABEL: digest(rs), reactions.LABEL: on}):
+            continue  # busy with the person: next time
         report.setdefault("settings", []).append({"to": addr, "changed": [r["key"] for r in changed]})
         if str(labels.get(READ)) == str(k.get("turn")) and addr not in quiet:
             quiet[addr] = {"turn": k.get("turn"), "at": now()}

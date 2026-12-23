@@ -1,0 +1,129 @@
+"""The tasks of a mirrored folder, on this machine or another (over herdr-task --on): what the pass reads and
+writes of them."""
+
+import json
+import sys
+import time
+
+from . import PlannerError
+from .. import base
+from ..base import Fail, run, retitle, title_line, with_title_text
+from ..archive import unarchive
+from ..link import PENDING
+from ..store import locate, Store
+
+ACT_TIMEOUT = 180  # a start or a resume on another machine launches an agent
+
+
+def rows_of(folder):
+    """A folder's tasks as the link needs them (also `herdr-task plan-tasks`, another machine's answer)."""
+    with Store(locate(folder), write=False) as s:
+        return [{"ref": s.ref(t), "state": t.get("state"), "title": title_line(t.get("title")),
+                 "prompt": with_title_text(t.get("title"), t.get("prompt")),
+                 "priority": t.get("priority") or "none", "planner": t.get("planner"), "summary": t.get("summary"), "space": t.get("space"),
+                 "goal": t.get("goal") or "",
+                 "pr": (t.get("pr") or {}).get("url"), "nothing": bool(t.get("nothing_to_merge")),
+                 # only its agent's own turn took it back from Ready: nothing was sent back (tick's settle_back())
+                 "auto_back": bool((t.get("back") or {}).get("auto"))}
+                for t in s.data["tasks"]]
+
+
+def apply(folder, ref, data):
+    """One task changed as the planner says (also `herdr-task plan-apply`). link: merged into its planner record;
+    ask: what the board asks of it, waiting for the person (None: no longer asked);
+    title, prompt, priority: a task not started yet takes them (prompt only over was_prompt, the one the link
+    wrote); goal: in any state, only over was_goal (a goal changed here since wins); log: a line kept on the task;
+    note: the words that need the person;
+    started_note: the same, only for a task already started (its live state decides, here)."""
+    with Store(locate(folder)) as s:
+        t = s.find(ref)
+        if "link" in data:
+            link = {**(t.get("planner") or {}), **data["link"]}
+            if "issue" in data["link"]:
+                link.pop("pending", None)
+            t["planner"] = link
+        if "ask" in data and t.get("planner"):
+            if data["ask"]:
+                t["planner"]["ask"] = data["ask"]
+                unarchive(s, t)  # a finished task asked to reopen is back where it is seen
+            else:
+                t["planner"].pop("ask", None)
+        if t.get("state") in ("todo", "scheduled", "queued"):
+            if data.get("prompt"):
+                if with_title_text(t.get("title"), t.get("prompt")).strip() == (data.get("was_prompt") or "").strip():
+                    t["prompt"] = data["prompt"]
+                else:  # edited here since: the person's words stay
+                    t["plan_note"] = {"text": data["started_note"], "at": base.now()}
+            if data.get("title"):
+                retitle(t, data["title"])  # after the brief: it may move an old title's lines there
+            if data.get("priority") == "none":
+                t.pop("priority", None)
+            elif data.get("priority"):
+                t["priority"] = data["priority"]
+        elif data.get("started_note"):
+            t["plan_note"] = {"text": data["started_note"], "at": base.now()}
+        if data.get("note"):
+            t["plan_note"] = {"text": data["note"], "at": base.now()}
+        if "goal" in data and (t.get("goal") or "") == data.get("was_goal", ""):
+            if data["goal"]:
+                t["goal"] = data["goal"]
+            else:
+                t.pop("goal", None)
+        if data.get("log"):
+            t.setdefault("plan_log", []).append({"at": base.now(), "text": data["log"]})
+        s.dirty = True
+
+
+def herdr_task(machine, argv, timeout=20):
+    """herdr-task run here (its own file) or on another machine; its --json answer."""
+    if machine:
+        from ..cli import remote_run
+        r = remote_run(machine, argv, timeout=timeout)
+        # an action that outlasts one wait there (link.action) still runs: its result is waited for again
+        deadline = time.monotonic() + timeout
+        while r.returncode == PENDING and time.monotonic() < deadline:
+            r = remote_run(machine, ["_job", json.loads(r.stdout)["pending"], "--json"])  # --json: its answer is read here
+        if r.returncode == PENDING:
+            raise PlannerError(f"herdr-task {argv[0]} on {machine}: still running there.", "running")
+    else:
+        r = run([sys.executable, base.ENTRY, *argv])
+    try:
+        d = json.loads(r.stdout)
+    except ValueError:
+        raise PlannerError(f"herdr-task {argv[0]} on {machine or 'this machine'}: {(r.stderr or r.stdout).strip()[:200]}", "machine")
+    if r.returncode != 0 or (isinstance(d, dict) and d.get("error")):
+        raise PlannerError(f"herdr-task {argv[0]} on {machine or 'this machine'}: {d.get('error') if isinstance(d, dict) else d}", "machine")
+    return d
+
+
+def rows(machine, folder):
+    try:
+        if not machine:
+            return rows_of(folder)
+        return herdr_task(machine, ["plan-tasks", f"--folder={folder}", "--json"])["tasks"]
+    except (Fail, OSError) as e:
+        raise PlannerError(str(e), "offline")
+
+
+def add(machine, folder, title, brief, priority, link, goal=""):
+    """A To do task for a delegation; never started."""
+    argv = ["add", f"--folder={folder}", f"--prompt={brief}", f"--priority={priority}", f"--plan-link={json.dumps(link)}",
+            *([f"--goal={goal}"] if goal else []), "--json", "--", title]
+    return herdr_task(machine, argv)["ref"]
+
+
+def act(machine, folder, argv):
+    """A command on one task (start, plan --confirm), run where it is; refused: a PlannerError with its words."""
+    try:
+        return herdr_task(machine, [*argv, f"--folder={folder}", "--json"], ACT_TIMEOUT)
+    except (Fail, OSError) as e:
+        raise PlannerError(str(e), "machine")
+
+
+def change(machine, folder, ref, data):
+    try:
+        if not machine:
+            return apply(folder, ref, data)
+        herdr_task(machine, ["plan-apply", ref, f"--folder={folder}", f"--data={json.dumps(data)}", "--json"])
+    except (Fail, OSError) as e:
+        raise PlannerError(str(e), "machine")  # the task's side, not the server's: only this task waits

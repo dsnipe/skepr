@@ -6,7 +6,7 @@ import re
 from .base import hc_json, now
 from .settings import settings_for
 from .agents import status_word
-from .store import locate, read_list, Store, store_files
+from .store import locate, read_list, Store, store_files, skipping
 
 
 # ---- archive --------------------------------------------------------------------------------
@@ -69,7 +69,7 @@ def archive_pass(report, folder=None):
             busy = busy_task_keys()
         if not any(due(t) or back(t) for t in tasks):
             continue
-        with Store(locate(d["folder"])) as s:
+        with skipping(report), Store(locate(d["folder"])) as s:
             for t in s.data["tasks"]:
                 if back(t):
                     unarchive(s, t)

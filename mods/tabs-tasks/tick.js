@@ -9,9 +9,11 @@ import { exec, appHome, run } from "herdr";
 import { terminals, spaces } from "./live.js";
 import { coordinatorTab } from "./coordinator.js";
 import { serviceRuns } from "./service.js";
-import { SH } from "./core/paths.js";
+import { SH, remoteMachines } from "./core/paths.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
+// A tick may take 2 minutes, then Herdr stops it and the next round runs (SF-135; exec's own default is 30 s).
+const LIMIT = { timeout: 120_000 };
 let running = false, soon = false, seen = null, rounds = 0;
 
 async function tick() {
@@ -21,15 +23,15 @@ async function tick() {
   try {
     // About once a minute: the automations scheduler (herdr-automations) runs where automations are.
     const ensure = rounds++ % 4 === 0;
-    await exec(CLI(), ["tick", "--json"]).catch(() => {});
-    if (ensure) await exec(CLI(), ["scheduler", "--ensure", "--json"]).catch(() => {});
+    await exec(CLI(), ["tick", "--json"], LIMIT).catch(() => {});
+    if (ensure) await exec(CLI(), ["scheduler", "--ensure", "--json"], LIMIT).catch(() => {});
     const r = await exec("sh", ["-c", SH + 'ls "$SHEP_TASKS/.remote" 2>/dev/null; true']).catch(() => null);
     // And each machine running an Assistant: its tick brings it back after a crash (herdr-task revive.py).
     const assisted = terminals().filter((k) => k.state === "live" && k.address.includes("/") && (k.labels?.["herdr.role"] === "coordinator" || k.labels?.["herdr.resume"]))
       .map((k) => k.address.split("/")[0]);
-    for (const machine of new Set([...(r?.stdout ?? "").split("\n").filter((x) => x && !x.endsWith(".secret")), ...assisted])) {
-      await exec(CLI(), ["--on", machine, "tick", "--json"]).catch(() => {});
-      if (ensure) await exec(CLI(), ["--on", machine, "scheduler", "--ensure", "--json"]).catch(() => {});
+    for (const machine of new Set([...remoteMachines((r?.stdout ?? "").split("\n")), ...assisted])) {
+      await exec(CLI(), ["--on", machine, "tick", "--json"], LIMIT).catch(() => {});
+      if (ensure) await exec(CLI(), ["--on", machine, "scheduler", "--ensure", "--json"], LIMIT).catch(() => {});
     }
   } finally {
     running = false;

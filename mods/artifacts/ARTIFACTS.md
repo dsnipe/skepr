@@ -64,13 +64,14 @@ Blocks, top to bottom (each may carry an `"id"`; the person's notes point at blo
 | `divider` | nothing |
 | `choice` | `question`, `options` [{ `label`, `description` }]: the person picks one |
 | `form` | `fields` [{ `name`, `label`, `kind` text, textarea, select or checkbox, `options`, `value` (optional: what it starts with and replies untouched; one of a select's options, true or false for a checkbox) }], `submit` |
-| `button` | `label`, `reply`: a press sends `reply` |
+| `button` | `label`, `reply` and/or `href` (https only), `quiet`: a press sends `reply`, opens `href`, or both |
+| `buttons` | `items`, 1 to 4 buttons, side by side |
 
 - **Pictures**: PNG, JPEG, GIF, WebP or SVG files in the folder, named in `src` (no paths up or
   out). Screenshots go in as they are, so take only what matters: one element with
   `herdr-browser screenshot '<css selector>' /abs/shot.png`, or a smaller viewport. To cut a PNG you have:
   `herdr-artifact crop in.png out.png --rect x,y,w,h` (needs nothing else installed; `--max 1600` shrinks it).
-- **Clips, sounds, PDFs** (SHEP-209): a `video` plays in place in the web app (controls; `autoplay` with `muted` and
+- **Clips, sounds, PDFs**: a `video` plays in place in the web app (controls; `autoplay` with `muted` and
   `loop` for a short clip that plays itself). **A short clip beats a GIF**: a GIF is big and can't stop or seek; a
   clip is smaller, has sound and controls, and plays on the phone. No poster given: its first frame is made at publish
   (with ffmpeg here) and the card shows it. A `.mov` or other clip no browser plays becomes an mp4 copy at publish

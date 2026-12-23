@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { place, queueReason, reportOf, estimated, order, ago, autoPrefix, refOf, taskKey, matches, busyAgain, secondLine, leftOf, ORDER, STATUS, WORKING_AGAIN, GRACE_MS, fromLine, autoWhere, inSpace, holdingItems } from "./tasks.js";
+import { PRIORITIES, priorityOf, priorityBars, place, queueReason, reportOf, estimated, order, ago, autoPrefix, refOf, taskKey, matches, busyAgain, secondLine, leftOf, ORDER, STATUS, WORKING_AGAIN, GRACE_MS, ASK_WAIT_MS, ASKED, fromLine, autoWhere, inSpace, holdingItems, checksStuck, CHECKS_STUCK } from "./tasks.js";
+import { kindOfNeeds, sectionOf, waitText } from "./waits.js";
 import { REASONS, fit } from "./needs.js";
 
 const NOW = 1_800_000_000_000;
@@ -14,8 +15,32 @@ describe("a task's status (as herdr-task's task_status)", () => {
     const idle = [{ address: "t1", status: "idle", since: NOW - 5000 }];
     expect(at(task, idle).section).toBe("working");
     const out = at({ ...task, review_out: NOW - 5000 }, idle);
-    expect([out.section, out.needs, out.why]).toEqual(["needs", "reply", "Out of review rounds"]);
+    expect([out.section, out.needs, out.why]).toEqual(["needs", "review", "Out of review rounds"]);
     expect(at({ ...task, review_out: NOW - 5000 }, [{ ...idle[0], status: "working" }]).section).toBe("working");
+  });
+  test("a herdr-task ask is its own wait: a question, or a review when it wants a round", () => {
+    const idle = [{ address: "t1", status: "idle" }];
+    const base = { id: 1, state: "running", started: NOW - 3600000 };
+    const person = at({ ...base, ask: { text: "Keep the old endpoint?", to: "person", at: NOW - 1000 } }, idle);
+    expect([person.section, person.needs, person.why]).toEqual(["needs", "question", "Keep the old endpoint?"]);
+    const round = at({ ...base, ask: { text: "One Major left", to: "person", want: "review-more", at: NOW - 1000 } }, idle);
+    expect(round.needs).toBe("review");
+  });
+  test("an ask to the Assistant waits quietly for 10 minutes, then it waits on you", () => {
+    const idle = [{ address: "t1", status: "idle" }];
+    const task = (ago) => ({ id: 1, state: "running", started: NOW - 3600000, ask: { text: "Which branch?", to: "assistant", at: NOW - ago } });
+    const young = at(task(ASK_WAIT_MS - 1000), idle);
+    expect([young.section, young.why, young.needs]).toEqual(["working", ASKED, null]);
+    const old = at(task(ASK_WAIT_MS + 1000), idle);
+    expect([old.section, old.needs, old.why]).toEqual(["needs", "question", "Which branch?"]);
+  });
+  test("an ask to the Assistant for one more review round waits on you at once (SF-75)", () => {
+    const idle = [{ address: "t1", status: "idle" }];
+    const task = { id: 1, state: "running", started: NOW - 3600000, ask: { text: "One Major left", to: "assistant", want: "review-more", at: NOW - 1000 } };
+    const round = at(task, idle);
+    expect([round.section, round.needs, round.why]).toEqual(["needs", "review", "One Major left"]);
+    // once a round is added the ask is gone
+    expect(at({ ...task, ask: undefined }, idle).needs).not.toBe("review");
   });
   test("todo, queued and done come from the record", () => {
     for (const s of ["todo", "queued", "done"]) expect(at({ id: 1, state: s }).section).toBe(s);
@@ -75,9 +100,20 @@ describe("a task's status (as herdr-task's task_status)", () => {
 test("why a queued task waits", () => {
   const l = list([{ id: 1, state: "running" }, { id: 2, state: "queued", after: [1] }, { id: 3, state: "queued" }], { config: { max_running: 1 } });
   expect(queueReason(l, l.tasks[1], 1)).toBe("after X-1");
-  expect(queueReason(l, l.tasks[2], 1)).toBe("Waits: 1 task is running here");
+  expect(queueReason(l, l.tasks[2], 1)).toBe("full · next");
   expect(queueReason(l, { id: 4, state: "queued", held: "vm-a's memory is 92% full" }, 0)).toBe("Waits: vm-a's memory is 92% full");
   expect(queueReason(l, { id: 4, state: "queued" }, 0)).toBe("Starts soon");
+});
+
+// SF-59: a slot wait says how many queued for a slot go first: not those held by another task
+test("a full list's queued task says how many are ahead of it", () => {
+  const q = (id, position, more = {}) => ({ id, state: "queued", position, ...more });
+  const l = list([{ id: 1, state: "running" }, q(2, 1, { after: [1] }), q(3, 2), q(4, 3), q(5, 4, { after_ext: [{ ref: "Y-1", state: "todo" }] }), q(6, 5), q(7, 0, { archived: 1 })], { config: { max_running: 1 } });
+  const says = (i) => queueReason(l, l.tasks[i], 1);
+  expect([says(2), says(3), says(5)]).toEqual(["full · next", "full · 1 ahead", "full · 2 ahead"]);
+  // no position written yet (an older herdr-task): as they joined the queue
+  const old = list([{ id: 1, state: "running" }, { id: 2, state: "queued", queued_at: 20 }, { id: 3, state: "queued", queued_at: 10 }], { config: { max_running: 1 } });
+  expect([queueReason(old, old.tasks[1], 1), queueReason(old, old.tasks[2], 1)]).toEqual(["full · 1 ahead", "full · next"]);
 });
 
 test("what the agent last said, with minutes from its very first estimate", () => {
@@ -247,5 +283,61 @@ describe("Needs-you items the task's own status has moved past (SHEP-195)", () =
     const done = at({ id: 3, state: "done" });
     const items = [item("check", { ref: "X-9" }), item("blocked", { terminal: "t1" }), item("provider")];
     expect(holdingItems(items, truthOf(done))).toHaveLength(3);
+  });
+});
+
+test("what the planner board asks needs the person, whatever the state, under a question's card (SF-66)", () => {
+  const ask = { kind: "accept", text: "Accept from the planner? M-1 was moved on the board." };
+  const task = { id: 1, state: "ready", ready_at: NOW, planner: { ask } };
+  for (const state of ["todo", "queued", "ready", "done"]) expect(at({ ...task, state })).toMatchObject({ section: "needs", needs: "board", why: ask.text });
+  expect(at({ ...task, state: "running" }, [{ address: "t1", status: "blocked" }]).needs).toBe("asks");
+  // answered: nothing is asked any more
+  expect(at({ ...task, planner: { ask: { ...ask, answer: "keep" } } }).section).toBe("ready");
+});
+
+// SF-42: the mark a row shows. Urgent is its own (a red square); the others are bars; no priority, no mark.
+test("priority marks", () => {
+  expect(PRIORITIES).toEqual(["urgent", "high", "medium", "low"]);
+  for (const p of PRIORITIES) expect(priorityOf(p)).toBe(p);
+  for (const p of [undefined, null, "", "none", "critical"]) expect(priorityOf(p)).toBeNull();
+  expect([priorityBars("high"), priorityBars("medium"), priorityBars("low")]).toEqual([3, 2, 1]);
+});
+
+test("the planner link's note needs the person, over a working agent, never over a question's card (SF-43)", () => {
+  const task = { id: 1, state: "running", started: NOW - 3600000, plan_note: { text: "MKT-1 was moved to Done by hand", at: NOW } };
+  expect(at(task, [{ address: "t1", status: "working" }])).toMatchObject({ section: "needs", needs: "planner", why: "MKT-1 was moved to Done by hand" });
+  expect(at(task, [{ address: "t1", status: "blocked" }]).needs).toBe("asks");
+  // a task not started: the issue moved by hand is the person's to see
+  expect(at({ ...task, state: "todo" })).toMatchObject({ section: "needs", needs: "planner" });
+  // ready wins, the note shown as its line
+  const ready = at({ ...task, state: "ready", ready_at: NOW }, []);
+  expect(ready.section).toBe("ready");
+  expect(secondLine(ready, null, null, NOW)).toBe("MKT-1 was moved to Done by hand");
+  expect(at({ ...task, state: "done" }).section).toBe("done");
+});
+
+describe("checks queued on GitHub that don't start (SF-71)", () => {
+  const WORDS = "Checks not starting on GitHub: lint, test queued for 25 min (runner namespace-profile-default).";
+  const task = { id: 1, state: "ready", attention: WORDS, attention_at: NOW - 60_000,
+    pr: { number: 386, url: "https://github.com/o/r/pull/386", wait: "Checks not starting" } };
+  test("the row says the short words and waits on the person, under Stuck", () => {
+    const p = at(task, [{ address: "t1", status: "idle" }]);
+    expect([p.section, p.needs, p.why]).toEqual(["needs", "attention", CHECKS_STUCK]);
+    const kind = kindOfNeeds(p.needs, p.why);
+    expect([sectionOf(kind), waitText(kind, NOW - 25 * 60000, NOW)]).toEqual(["stuck", "checks · 25 m"]);
+  });
+  test("its detail and checks page", () => {
+    expect(checksStuck(task)).toEqual({ detail: "lint, test queued for 25 min (runner namespace-profile-default).", url: "https://github.com/o/r/pull/386/checks", ready: true });
+  });
+  test("only a Ready one can still be accepted", () => {
+    expect(checksStuck({ ...task, state: "running" }).ready).toBe(false);
+  });
+  test("nothing for other problems, nor with no pull request's address", () => {
+    expect(checksStuck({ attention: "Checks failing: test.", pr: task.pr })).toBe(null);
+    expect(checksStuck({})).toBe(null);
+    expect(checksStuck({ attention: WORDS }).url).toBe(null);
+  });
+  test("still Working for the grace, saying the short words", () => {
+    expect(at({ ...task, attention_at: NOW - 5000 }, [{ address: "t1", status: "idle" }])).toMatchObject({ section: "working", why: "Checks not starting" });
   });
 });

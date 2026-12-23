@@ -16,7 +16,7 @@
 // choices (agent.js). A voice call (voice.ts, run beside the app) talks about this chat.
 // Hovering a message shows its actions in a small bar over its top corner: react, reply (quote),
 // copy, and rewind (the CLI's own) or fork.
-// As Shepherdr's chat (docs/chat.md): a CLI stopped on its own first screen (trust, theme, sign
+// As Shepherdr's chat: a CLI stopped on its own first screen (trust, theme, sign
 // in) shows it as a card to answer here (screens.js; a task worker's also in its Assistant's
 // chat); an agent whose resumed session is gone starts a new one by itself (lostSession());
 // /model opens the model picker instead of reaching the CLI; long replies fold with Show more;
@@ -28,21 +28,28 @@ import { focused, props, run, theme, home, hc, exec, shared, setShared, watchFol
 import { agents, panes, terminals, spaces, inRender } from "./live.js";
 import { chatPane, chatLabel } from "./core/spaces.js";
 import * as fs from "fs/promises";
-import { FIND, LOG, Conversation, records, resultText, summary, excerpt, names, pilotLine } from "./core/chat-log.js";
+import { FIND, LOG, HELPERS, Conversation, helperRows, records, resultText, summary, excerpt, names, pilotLine } from "./core/chat-log.js";
+import { TWIN, twinOf, twinWords, TWIN_ACT, TWIN_EVERY } from "./core/chat-twin.js";
+import { outputBox, tokens, family } from "./core/tool-view.js";
 import { BgJobs } from "./core/bg-jobs.js";
+import { planMeter, planMeterWords, planLook, planFeed, readWords } from "./core/machines.js";
 import { ChatReader } from "./core/chat-reader.js";
 import { preview } from "./core/recipe.js";
 import { words, howAnswered, codexOnScreen, codexSteps } from "./core/asks.js";
 // The rows' words and rules the web app's chat draws by too (core/chat-view.js).
-import { WORDS, clock, bgGroups, subagentsOf, subagentWord, senderName, briefLabel, firstUser, firstKeys, literal, fromName, sentTo, selfName, initialOf, newsWords, resolveArtifacts, unsigned, ownWords, fitThumbs, bandActs, bandOrder, imagesLine, questionsBelow, notSent, published, artifactLine, videoLine, mediaIn, elapsed, reportMsg, doingWords, LOST, lostMessage, shellWord, sessionStarted, sessionFailed } from "./core/chat-view.js";
+import { WORDS, clock, bgGroups, subagentsOf, subagentWord, senderName, briefLabel, firstUser, firstKeys, literal, fromName, sentTo, selfName, initialOf, newsWords, askAct, askWaits, resolveArtifacts, unsigned, ownWords, fitThumbs, bandActs, bandOrder, imagesLine, questionsBelow, notSent, published, artifactLine, videoLine, mediaIn, elapsed, reportMsg, doingWords, LOST, lostMessage, shellWord, sessionStarted, sessionFailed } from "./core/chat-view.js";
 // Sending the person's words, as the web app does (core/send.js).
-import { refusal, taskTag, messageBody, replyInstead, steerNow, reactionLine, mentionedIn, sendTyped, SETTLE, markSaid } from "./core/send.js";
+import { refusal, taskTag, messageBody, replyInstead, steerNow, reactionLine, mentionedIn, sendTyped, SETTLE, markSaid, watchDialog } from "./core/send.js";
 // hc whose send goes as the person, with no caller: never "Another agent" on another machine (SHEP-3, core/person.js).
 import { asPerson } from "./core/person.js";
 import { AskCards, linkCtl } from "./cards.js";
+import { answerAsk, answerRemote, REMOTE_LIST } from "./ask-answer.js";
+import { addRound } from "./review-round.js";
+import { readAll } from "./list-all.js";
 import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
 import { openViewer, noteChatArea } from "./artview.js";
+import { dialogOn, openDialog, openTaskDialog, showTab } from "./task-dialog.js";
 import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder } from "./keyholder.js";
 import { SecretCards } from "./secret-card.js";
 import * as secrets from "./secrets.js";
@@ -54,9 +61,10 @@ import { SH, TEMPLATES_SH } from "./core/paths.js";
 import { settle } from "./core/pending.js";
 import { dirsReady } from "./dirs.js";
 import * as agent from "./agent.js";
+import * as LS from "./core/live-switch.js";
 import { cleanCommand } from "./core/clean-env.js";
 import * as choices from "./settings.js";
-import { CHOICE_KEY, choiceOf, sameChoice, withChoice } from "./core/agents.js";
+import { CHOICE_KEY, choiceOf, contextFill, sameChoice, withChoice } from "./core/agents.js";
 import { Dictation, BUN_PATH, warmAudio } from "./dictate.js";
 
 // Writing down after Done this long says it's taking longer than usual (SHEP-63).
@@ -170,6 +178,8 @@ const SECTION_DOT = { needs: "need", need: "need", working: "work", work: "work"
 const TASK = 170, TASK_GAP = 6;
 // A Ready task's news line: its Review (opens the Accept card), this wide, at the line's right end.
 const ACCEPT = 64;
+// A worker's ask line's button zones (One more round, Send suggestion), this wide at the line's right end.
+const ASK_ZONE = { round: 128, suggest: 140 };
 // The picker's Frequently used before there is any history.
 const FREQUENT = ["👍", "👎", "❓", "✅", "👀", "🎉", "❤️", "🔥", "🙏"];
 const safe = (s) => String(s).replace(/[^\w.-]/g, "_");
@@ -180,28 +190,6 @@ const threadOf = (terminal) => Object.entries(threads()).find(([, v]) => v?.term
 // How a card's answer went, for its quiet line ("Allowed in the chat"); null for no decision
 // (the terminal asks instead).
 
-// An answer to a waiting hook (ask-hook.sh prints it as Claude's decision), the one way every
-// copy of a card delivers. First how it went (the hook's end/<id>), for the ask's other copies:
-// they read it once the request is gone.
-async function answerAsk(dir, id, text, how) {
-  if (how) await writeTextFile(`${dir}/end/${id}`, `${how}\n`, null).catch(() => {});
-  await writeTextFile(`${dir}/ans/${id}.json`, text, null).catch(() => {});
-}
-// Another machine's asks (SHEP-139), as the service reads and answers them (service/asks.ts):
-// each request there still waiting for this terminal ($1) whose hook lives, one line each ("req",
-// its id, its JSON), then how each id given after it ended ("end", its id, the hook's words).
-const ASKS_THERE = 'd="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/data/chat-asks"';
-const REMOTE_LIST = `${ASKS_THERE}; t=$1; shift
-for f in "$d/req/$t".*.json; do [ -f "$f" ] || continue; n=\${f##*/}; n=\${n%.json}; [ -f "$d/ans/$n.json" ] && continue
-  kill -0 "\${n##*.}" 2>/dev/null || continue; printf 'req\\t%s\\t' "$n"; tr '\\n\\t' '  ' < "$f"; echo; done
-for n in "$@"; do [ -f "$d/end/$n" ] && printf 'end\\t%s\\t%s\\n' "$n" "$(head -n 1 "$d/end/$n")"; done; exit 0`;
-// An answer there: how it went, then the answer ($3) in place at once.
-const REMOTE_ANSWER = `${ASKS_THERE}; mkdir -p "$d/ans" "$d/end"; [ -f "$d/req/$1.json" ] || exit 3
-[ -z "$2" ] || printf '%s\\n' "$2" > "$d/end/$1"
-printf '%s' "$3" > "$d/ans/$1.json.tmp" && mv "$d/ans/$1.json.tmp" "$d/ans/$1.json"`;
-async function answerRemote(machine, id, text, how) {
-  await exec("hc", ["exec", "--on", machine, "sh", "-c", REMOTE_ANSWER, "x", id, how ?? "", text]).catch(() => {});
-}
 // The person's words keep the line breaks they typed: markdown joins single lines, so each one
 // becomes a hard break (outside code fences, which keep theirs). A "<word>" they typed shows as
 // typed, not read as HTML and dropped (core/chat-view.js literal(), #591).
@@ -247,7 +235,7 @@ export default class Chat extends View {
     // and its body, a nested Chat for the task's worker, made with its own props ({ inner: true,
     // thread: true, terminal, ... }).
     if (props()?.panel === true && !_props?.inner) {
-      this.host = new PanelHost(Chat, props()?.head === true);
+      this.host = new PanelHost(Chat, props());
       // pane.go (mod.json "focusable") can land on the header too: it hands the keyboard on to the chat below it (the
       // body's nested Chat takes "focus" in its own loop). At most 5 s per wait, as the loop below.
       if (this.host.head) cx.spawn(async (cx) => {
@@ -281,7 +269,8 @@ export default class Chat extends View {
     this.taskKey = this.thread ? P?.key ?? null : null;
     // Its task's id (HERD-12), for the box's "Message HERD-12".
     this.taskRef = P?.task ?? null;
-    // Tells the Tasks panel threads can be asked for (shared "chat.threadreq").
+    // Shown in the task's dialog (close()). Back on screen, it sends its own held messages.
+    this.detaches = P?.detaches === true;    // Tells the Tasks panel threads can be asked for (shared "chat.threadreq").
     if (shared("chat.threads.v") !== 1) setShared("chat.threads.v", 1);
     if (!this.addr && this.role && this.slot) this.addr = this.slotAgent();
     this.machine = this.addr?.includes("/") ? this.addr.split("/")[0] : null;
@@ -291,6 +280,8 @@ export default class Chat extends View {
     this.reset();
     this.pending = [];
     this.opened = new Set();
+    // tools rows whose outputs show whole ("Show all"), not their first rows
+    this.outAll = new Set();
     this.results = new Map();
     this.pinned = true;
     this.width = 600;
@@ -315,6 +306,8 @@ export default class Chat extends View {
       // A big paste (over 8 KB or 200 lines) becomes a text file to send, not text in the box.
       const was = this.lastValue ?? "", now = this.box.value();
       this.lastValue = now;
+      // Typing over the suggested next message uses it up: it doesn't come back when the box is emptied again.
+      if (now.trim() && this.recall < 0) { const s = this.nextMessage(); if (s) this.suggestSpent = s.id; }
       if (now.length - was.length > 8192 || now.split("\n").length - was.split("\n").length > 200) {
         let a = 0;
         while (a < was.length && was[a] === now[a]) a++;
@@ -360,6 +353,7 @@ export default class Chat extends View {
           { keystroke: "tab", action: "chat_slash_take", context: `chat_slash > ${ctx}` },
           { keystroke: "escape", action: "chat_slash_close", context: `chat_slash > ${ctx}` },
           { keystroke: "escape", action: "chat_stop", context: `chat_stop > ${ctx}` },
+          { keystroke: "tab", action: "chat_suggest_take", context: `chat_suggest > ${ctx}` },
           { keystroke: "escape", action: "chat_find_close", context: `chat_find > ${ctx}` },
           { keystroke: "enter", action: "chat_find_next", context: `chat_find > ${ctx}` },
           { keystroke: "shift-enter", action: "chat_find_prev", context: `chat_find > ${ctx}` },
@@ -378,6 +372,8 @@ export default class Chat extends View {
     this.files = [];
     this.quote = null;
     this.queue = [];
+    this.switchWait = null;
+    this.switching = null;
     this.recall = -1;
     this.slashSel = 0;
     this.slashOff = null;
@@ -426,6 +422,8 @@ export default class Chat extends View {
     this.secretCards.onEnd = (ask, how) => this.secretEnded(ask, how);
     // Cards' controls by id: their drawn widths, for which one a press was on (strips.js hit()).
     this.cardW = new Map();
+    // A worker's ask line's button running (by task ref): One more round, or the suggested answer sent.
+    this.askBusy = new Set();
     this.readingAsks = new Set();
     this.answeredAsks = new Set();
     // Ready tasks being accepted from their live rows (by ref).
@@ -447,6 +445,14 @@ export default class Chat extends View {
     // "Show thinking" is gone: so is its stored setting.
     if (shared("chat.showThinking") != null) cx.timer.after(0, () => setShared("chat.showThinking", null));
     this.uses = {};
+    // Settings › Agents › Suggested next message, as the web app reads it (Everywhere's): off shows none.
+    const readSuggest = (cx) => cx.spawn(async (cx) => {
+      let on = true;
+      try { on = JSON.parse(await readTextFile((await dirsReady()).settings))?.everywhere?.agents?.suggestions !== false; } catch {}
+      if (on !== (this.suggestOn !== false)) { this.suggestOn = on; cx.notify(); }
+    });
+    readSuggest(cx);
+    cx.timer.every(10_000, readSuggest);
     cx.spawn(async (cx) => {
       try { this.uses = JSON.parse(await fs.readFile(`${appHome()}/data/chat-emoji-uses.json`, "utf8")) ?? {}; } catch {}
       cx.notify();
@@ -468,14 +474,15 @@ export default class Chat extends View {
       if (this.status() === "working" || rows.some((r) => Date.now() - (r.at ?? 0) < 61000) || (rows.length && ticks % 30 === 0)) cx.notify();
     });
     // An Assistant's chat keeps its tasks current for their news lines (newsLines()): herdr-task's own
-    // statuses, the same as the Tasks panel's and the news it sends.
-    cx.timer.every(8000, (cx) => {
+    // statuses, the same as the Tasks panel's and the news it sends. All chats share one read per machine
+    // (list-all.js), which answers from memory until it is 7.5 s old.
+    cx.timer.every(500, (cx) => {
       if (!this.assistant() || this.tasksLoading) return;
       this.tasksLoading = true;
       cx.spawn(async (cx) => {
-        const was = this.taskSig();
-        try { await this.loadSpaceTasks(); } finally { this.tasksLoading = false; }
-        if (this.taskSig() !== was) cx.notify();
+        let changed = false;
+        try { changed = await this.loadSpaceTasks(); } finally { this.tasksLoading = false; }
+        if (changed) cx.notify();
       });
     });
     // ... and its workers' start screens and lost sessions, as their own chats would (those are
@@ -596,6 +603,9 @@ export default class Chat extends View {
     this.start = null;
     this.end = 0;
     this.conv = null;
+    // The helpers its files name (core/chat-log.js HELPERS), and when they were last looked at.
+    this.helperList = [];
+    this.helpersAt = 0;
     // What the agent left running in the background (core/bg-jobs.js), the row opened, and the
     // last lines each printed (job id -> text, while open), the ones being stopped.
     this.bgJobs = new BgJobs();
@@ -604,19 +614,35 @@ export default class Chat extends View {
     this.jobStopping = new Set();
     this.anchor = null;
     this.loadingEarlier = false;
+    // The other live tab that writes this conversation too (core/chat-twin.js), when this one came second.
+    this.twin = null;
+    this.twinAt = 0;
+    this.twinKey = null;
   }
 
   // Closing (back to the terminal, or the pane goes): its flag goes, and a Codex agent's waiting
   // asks are released (Codex waits on the hook), so it asks in its terminal instead. Claude's stay
   // on the web's cards: its terminal shows its own prompt meanwhile. A call or a recording ends with it.
+  // A task's chat in its dialog is made again for every look at it (another tab, the dialog closed): that only detaches
+  // it. A Codex agent's ask stays waiting (Waits on you answers it). Held messages (Ctrl+Enter) are kept in its draft and
+  // go out once the chat shows again: nothing sends them meanwhile, so it says so.
   async close(cx) {
     if (this.host) return this.host.close(cx);
+    if (this.detaches) {
+      if ((this.queue.length || this.switchWait) && this.addr) {
+        await fs.writeFile(this.draftFile, JSON.stringify({ text: this.box.value(), files: this.files, quote: this.quote, queue: this.queue, switchWait: this.switchWait })).catch(() => {});
+        const n = this.queue.length;
+        if (n) toast({ title: n === 1 ? "1 held message is waiting" : `${n} held messages are waiting`, body: "Sent once this task's chat is open again." });
+        if (this.switchWait) toast({ title: "A model switch is waiting", body: "Made once this task's chat is open again." });
+      }
+    }
     this.box.release();
     this.findBox.release();
     this.scroll.release();
     this.dict.cancel();
     if (this.call) await this.hangup();
     if (!this.addr || this.machine) return;
+    if (this.detaches) return void await exec("sh", ["-c", 'rm -f "$1/open/$2"', "x", this.askDir, this.addr]);
     await exec("sh", ["-c", 'rm -f "$1/open/$2"; for f in "$1/req/$2".*.json; do [ -f "$f" ] && grep -q \'"turn_id"\' "$f" && : > "$1/ans/${f##*/}"; done; true', "x", this.askDir, this.addr]);
   }
 
@@ -631,6 +657,7 @@ export default class Chat extends View {
     this.files = Array.isArray(d.files) ? d.files : [];
     this.quote = d.quote ?? null;
     this.queue = Array.isArray(d.queue) ? d.queue : [];
+    this.switchWait = d.switchWait ?? null;
     cx.notify();
   }
 
@@ -640,9 +667,9 @@ export default class Chat extends View {
   }
 
   async saveDraft() {
-    const d = { text: this.box.value(), files: this.files, quote: this.quote, queue: this.queue };
+    const d = { text: this.box.value(), files: this.files, quote: this.quote, queue: this.queue, ...(this.switchWait ? { switchWait: this.switchWait } : {}) };
     this.markTyping(!!(d.text.trim() || d.files.length || d.quote));
-    const empty = !d.text.trim() && !d.files.length && !d.quote && !d.queue.length;
+    const empty = !d.text.trim() && !d.files.length && !d.quote && !d.queue.length && !d.switchWait;
     try {
       if (empty) { if (await fs.exists(this.draftFile)) await fs.unlink(this.draftFile); return; }
       await fs.mkdir(`${appHome()}/data/chat-drafts`, { recursive: true });
@@ -1178,15 +1205,20 @@ export default class Chat extends View {
     let path = f.stdout.trim().split("\n").pop() ?? "";
     // Not in its session yet (no report, no turn): perhaps on its own start screen, which
     // shows as a card under an empty chat.
-    if (!path && starting(t)) path = "pending";
+    // Through its daemon there is no log to find (core/chat-log.js FIND): said so, past its start screens.
+    if ((!path || path === "daemon") && starting(t)) path = "pending";
     // Codex opens its log with its first message: past those screens and idle, with no message yet, it has none
     // (core/chat-reader.js, the web's: the same rule).
     if (!path && kind === "codex" && t.state === "live" && !(t.turn > 1) && t.status?.state !== "blocked") path = "pending";
+    // no log of its own yet (a /clear, a new agent): whatever it shared before, it doesn't now
+    if (!path || path === "pending" || path === "daemon") { if (this.twin) cx.notify(); this.twin = null; this.twinKey = null; }
     if (path === "pending") {
       // A Claude Code that hasn't written its first line yet has no file: an empty chat.
-      if (this.phase === "finding") { this.kind = kind; this.conv = new Conversation(kind); this.start = 0; this.set("ready", cx); }
+      if (this.phase === "finding" || this.phase === "daemon") { this.kind = kind; this.conv = new Conversation(kind); this.start = 0; this.set("ready", cx); }
       return;
     }
+    // (also over a conversation already shown: it is an earlier agent's)
+    if (path === "daemon") { if (this.phase !== "daemon") { this.path = null; this.reset(); this.set("daemon", cx); } return; }
     if (!path) { if (this.phase !== "ready") this.set("none", cx); return; }
     if (path !== this.path || kind !== this.kind) {
       this.path = path;
@@ -1194,6 +1226,61 @@ export default class Chat extends View {
       this.reset();
       this.pinned = true;
     }
+    if (kind === "claude") cx.spawn(async (cx) => this.lookTwin(cx, pid));
+  }
+
+  // Whether another live tab writes this agent's conversation too, looked at every few seconds (never in render).
+  async lookTwin(cx, pid) {
+    const addr = this.addr, key = `${addr}|${pid}|${this.path}`;
+    if (this.twinKey === key && Date.now() - this.twinAt < TWIN_EVERY) return;
+    this.twinKey = key;
+    this.twinAt = Date.now();
+    const r = await exec("sh", ["-c", TWIN, "twin", "claude", String(pid)], { on: this.machine });
+    if (r.code !== 0 || this.twinKey !== key || this.addr !== addr) return;
+    const twin = twinOf(r.stdout, terminals(), addr);
+    if (twin?.where === this.twin?.where && twin?.address === this.twin?.address) return;
+    this.twin = twin;
+    cx.notify();
+  }
+
+  // The banner's one action: this terminal's agent ends and a new one starts in its place on a conversation of its
+  // own, with its flags. Only from the person's click.
+  startSession(cx) {
+    const mine = this.myPane();
+    if (this.restarting || !mine || !this.addr || !this.twin || this.kind !== "claude") return;
+    const addr = this.addr;
+    this.restarting = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const t = JSON.parse((await hc(["get", addr, "--json"])).stdout);
+        if (t?.state !== "live" || t.labels?.["herdr.task"] || !t.foreground?.pid || !t.foreground?.argv?.length) throw new Error("That agent isn't running here any more.");
+        // looked at again now, before anything ends: the banner may be seconds old
+        const look = await exec("sh", ["-c", TWIN, "twin", "claude", String(t.foreground.pid)], { on: this.machine });
+        if (look.code !== 0) throw new Error("Couldn't check this tab's conversation. Try again.");
+        this.twin = twinOf(look.stdout, terminals(), addr);
+        if (!this.twin) throw new Error("This tab has a conversation of its own now.");
+        const argv = agent.freshSessionArgv("claude", t.foreground.argv);
+        this.swapping = true;
+        const next = await agent.restart(t, { argv, fresh: true, base: argv }, mine);
+        this.follow_to(next);
+        this.note = { id: `note-${Date.now()}`, text: "Started a new session here." };
+        cx.timer.after(6000, (cx) => { this.note = null; cx.notify(); });
+      } catch (e) {
+        toast({ title: "The new session didn't start", body: plainError(e), level: "error" });
+      }
+      this.swapping = false;
+      this.restarting = false;
+      cx.notify();
+    });
+  }
+
+  twinBar(t) {
+    const act = !this.thread && !this.t?.labels?.["herdr.task"] && Boolean(this.myPane());
+    return h_flex().id("chat-twin").flex_none().mx(12).mt(8).px(12).py(7).gap(10).items_center().rounded(9)
+      .border_1().border_color(t.input).bg(t.hover)
+      .child(div().flex_1().min_w(0).text_size(12.5).text_color(t.muted).child(twinWords(this.twin.where)))
+      .when(act, (el) => el.child(this.button("chat-twin-new", this.restarting ? WORDS.restarting : TWIN_ACT, null, "secondary", t, (cx) => this.startSession(cx))));
   }
 
   // Shows another terminal from now on (the agent was restarted).
@@ -1218,6 +1305,7 @@ export default class Chat extends View {
   rebuild() {
     this.conv = new Conversation(this.kind);
     this.conv.feed(this.records);
+    this.conv.helperFiles?.(this.helperList ?? []);
     // A log read from its start (a new agent's first message makes it) may already hold
     // messages sent from here.
     this.settlePending();
@@ -1318,6 +1406,48 @@ export default class Chat extends View {
     });
   }
 
+  // How many output rows of an opened tools row wait behind Show all (an edit shows its diff, not its output).
+  longOut(x) {
+    let n = 0;
+    for (const s of x.steps) if (!s.diff) n += outputBox(this.results.get(s.id) ?? "").more;
+    return n;
+  }
+
+  // The height its diffs and outputs add to an opened tools row, before it is measured.
+  toolBoxes(x) {
+    let h = 0;
+    for (const s of x.steps) {
+      if (s.diff) h += 12 + (s.diff.rows.length + (s.diff.more ? 1 : 0)) * 17;
+      else if (s.think) h += 12 + s.think.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 80)), 0) * 18;
+      else { const o = this.results.get(s.id); if (o) { const b = outputBox(o); h += 12 + (this.outAll.has(x.id) ? b.rows.length + b.rest.length : b.rows.length) * 16; } }
+    }
+    return h;
+  }
+
+  // An edit's diff and a command's output, each in a box under its line: removed rows red, added green; an output's
+  // first rows, the rest behind Show all (a row under the tools row: toolmore).
+  toolBox(s, t, open) {
+    const mono = settings().font_family ?? "JetBrains Mono";
+    const box = () => v_flex().w_full().ml(2).mb(3).px(8).py(4).rounded(6).bg(t.surface).border_1().border_color(t.border).overflow_hidden().font_family(mono).text_size(11.5);
+    if (s.diff) {
+      const d = s.diff;
+      const color = (k) => (k === "+" ? green() : k === "-" ? red() : t.dim);
+      return box().children([
+        ...d.rows.map((r) => (r[0] === "@"
+          ? div().h(17).truncate().text_color(t.dim).child(r.length > 1 ? r.slice(1) : "⋯")
+          : div().h(17).truncate().text_color(color(r[0])).child(r[0] === " " ? "  " + r.slice(1) : r[0] + " " + r.slice(1))),
+        ),
+        ...(d.more ? [div().h(17).text_color(t.dim).child(`… ${d.more} more rows`)] : []),
+      ]);
+    }
+    if (s.think) return box().text_color(t.dim)
+      .children(s.think.split("\n").map((l) => div().w_full().italic().child(l || " ")));
+    const out = this.results.get(s.id);
+    if (!out) return null;
+    const b = outputBox(out);
+    return box().text_color(t.dim).children((open ? [...b.rows, ...b.rest] : b.rows).map((l) => div().h(16).truncate().child(l || " ")));
+  }
+
   // An opened tools row shows each call's output, read from the log only now.
   loadResults(row, cx) {
     const want = row.steps.filter((s) => s.out !== undefined && !this.results.has(s.id));
@@ -1369,6 +1499,7 @@ export default class Chat extends View {
           return;
         }
         await this.pull(cx);
+        await this.lookHelpers(cx);
         await this.lookJobs(cx);
         await this.flag();
         // Its own start screen, while it has no session (or a card is still open).
@@ -1385,6 +1516,7 @@ export default class Chat extends View {
           if (sent?.code !== 0) this.firstSend = text;
         }
         this.alerts(cx);
+        this.drainSwitch(cx);
         this.drainQueue(cx);
         // Dragged to the top with the scrollbar: no wheel said so.
         if (this.start && (this.range?.start ?? 9) <= 1) this.loadEarlier(cx);
@@ -1418,6 +1550,9 @@ export default class Chat extends View {
     this.pickedTasks = [];
     // Also while the agent asks in its terminal: the words answer it there (deliver()).
     if (!text && !this.files.length) return;
+    // Whatever goes (a picture alone too) answers the suggested next message.
+    const next = this.nextMessage();
+    if (next) this.suggestSpent = next.id;
     const msg = { id: `m${Date.now()}`, text, files: this.files, quote: this.quote };
     this.box.set_value("");
     // If the textarea still adds Enter's new line after this, take it out again.
@@ -1438,8 +1573,40 @@ export default class Chat extends View {
     cx.notify();
   }
 
+  // The suggested next message (SHEP-186, as web/plugins/chat/suggest.ts): { id, text } while the newest words are the
+  // agent's and end with one, and nothing of the person's or a question has come since. Else null.
+  nextMessage() {
+    if (this.suggestOn === false || this.call || this.asks.length || this.pending.length || this.queue.length || this.status() === "blocked" || this.sasks?.some((a) => !a.kept) || openCard(this.addr)) return null;
+    const items = this.conv?.items ?? [];
+    for (let i = items.length - 1; i >= 0; i--) {
+      const x = items[i];
+      // A question since, open or answered, ends it, as anything of the person's does (a picture alone too).
+      if (x.kind === "ask" || x.kind === "user") return null;
+      if (!["user", "agent", "error"].includes(x.kind) || !x.text) continue;
+      return x.kind === "agent" && x.suggest && x.id !== this.suggestSpent ? { id: x.id, text: x.suggest } : null;
+    }
+    return null;
+  }
+
+  // The one the box shows greyed out: only while it is empty.
+  ghost() {
+    return this.box.value().trim() || this.files.length ? null : this.nextMessage();
+  }
+
+  // Tab: the greyed suggestion into the box, to edit. False when none shows.
+  takeGhost(cx) {
+    const g = this.ghost();
+    if (!g) return false;
+    this.suggestSpent = g.id;
+    this.box.set_value(g.text);
+    this.box.focus();
+    this.saveSoon(cx);
+    return true;
+  }
+
   // Enter (the textarea's submit and the key both say so; once is enough): takes the chosen
-  // "/" command while the list shows, else sends (held with Ctrl).
+  // "/" command while the list shows, else sends (held with Ctrl). Ctrl+Enter in an empty box
+  // that shows a suggested next message sends that, now, as typing it and pressing Enter would.
   enter(cx, hold) {
     if (Date.now() - (this.enterAt ?? 0) < 120) return;
     this.enterAt = Date.now();
@@ -1449,12 +1616,18 @@ export default class Chat extends View {
       if (c.task || c.space) { this.pick(c, cx); const v = this.box.value(); cx.timer.after(30, () => this.box.set_value(v)); return; }
       if (this.box.value().trim() !== `/${c.name}`) { this.pick(c, cx); cx.timer.after(30, () => this.box.set_value(`/${c.name} `)); return; }
     }
+    const g = hold ? this.ghost() : null;
+    if (g) {
+      this.suggestSpent = g.id;
+      this.box.set_value(g.text);
+      return this.send(cx);
+    }
     this.send(cx, hold);
   }
 
   // A held message goes once the agent stops working (and isn't asking something).
   drainQueue(cx) {
-    if (!this.queue.length || this.phase !== "ready") return;
+    if (!this.queue.length || this.phase !== "ready" || this.switchWait || this.switching) return;
     const st = this.status();
     if (st === "working" || st === "blocked" || this.asks.length || openCard(this.addr) || this.pending.some((p) => !p.failed && !p.late)) return;
     const msg = this.queue.shift();
@@ -1472,6 +1645,8 @@ export default class Chat extends View {
     // The CLI shows its own start screen (a card here): typed words could pick one of its
     // choices, so they wait until it is answered (drainQueue()).
     if (openCard(this.addr)) { this.queue.push(msg); return; }
+    // A model switch is typing its commands: the words wait for it (drainQueue()).
+    if (this.switching) { this.queue.push(msg); return; }
     // A card asks (a question, a permission, a plan): the words answer it, as typing in the
     // CLI would (cards.js replyWith); the card's buttons still work too.
     if (this.asks.length && msg.text && !msg.files?.length) {
@@ -1486,6 +1661,8 @@ export default class Chat extends View {
       match: norm(msg.text).slice(0, 60) || null, msg };
     this.pending.push(p);
     const menu = msg.files.length ? null : slash.opensMenu(this.kind, msg.text);
+    // Another slash command may open a dialog too: the screen is watched briefly after it is sent.
+    const unknown = !menu && !msg.files.length && (this.kind === "claude" || this.kind === "codex") ? slash.unknownSlash(this.kind, msg.text) : null;
     if (menu) this.note = { id: `note-${msg.id}`, text: `/${menu} opens a menu in the terminal. Switching to it.` };
     cx.spawn(async (cx) => {
       let r;
@@ -1497,6 +1674,8 @@ export default class Chat extends View {
         markSaid(this.sendIo(cx), this.addr);
         r = await sendTyped(this.sendIo(cx), this.addr, this.kind, p.sent, SETTLE, !!msg.stuck);
         msg.stuck = !!r.stuck;
+        // the line they had half-typed in the terminal was lifted out of the way (SF-48): it comes back in this box
+        if (r.draft) this.giveBack(r.draft, cx);
         // Its own dialog is open in its terminal (a question or a permission with no card
         // here): the words answer it the "Reply instead…" way.
         if (r.code !== 0 && refusal(r).kind === "blocked" && (this.kind === "claude" || this.kind === "codex")) r = await this.replyInstead(p.sent, cx);
@@ -1518,6 +1697,16 @@ export default class Chat extends View {
         this.pending = this.pending.filter((x) => x !== p);
         this.note = null;
         this.toTerminal();
+        return;
+      }
+      // (a permission or a question the chat already shows as a card is not this: its card answers it)
+      if (unknown && await watchDialog(this.sendIo(cx), this.addr) && !this.asks.length && !openCard(this.addr)) {
+        // A dialog opened in the terminal: show it where it works, and say so quietly.
+        this.pending = this.pending.filter((x) => x !== p);
+        this.note = { id: `note-${msg.id}`, text: `/${unknown} opened a menu in the terminal. Switched to it.` };
+        cx.notify();
+        this.toTerminal();
+        cx.timer.after(30000, (cx) => { if (this.note?.id === `note-${msg.id}`) { this.note = null; cx.notify(); } });
         return;
       }
       // Not in the log after a while, with the agent no longer busy: say so, and keep it until it shows up.
@@ -1591,6 +1780,14 @@ export default class Chat extends View {
     if (this.status() !== "working") return;
     this.stopping = true;
     hc(["interrupt", this.addr]);
+    cx.notify();
+  }
+
+  // A line the person had half-typed in the agent's terminal, lifted out so the message didn't glue to it (core/send.js
+  // liftDraft): back in the chat's box, before what they typed here meanwhile (never typed back into the agent).
+  giveBack(draft, cx) {
+    const now = this.box.value().trim();
+    this.box.set_value(now ? `${draft}\n\n${now}` : draft);
     cx.notify();
   }
 
@@ -2043,13 +2240,18 @@ export default class Chat extends View {
 
   // Every folder's tasks on its machine (herdr-task list --all): a space's tasks can be in any
   // folder, not only where its Assistant runs.
-  async loadSpaceTasks() {
-    const r = await exec("herdr-task", [...(this.machine ? ["--on", this.machine] : []), "list", "--all", "--json"]).catch(() => null);
-    try { const d = JSON.parse(r?.stdout ?? "null"); if (Array.isArray(d)) this.spaceTasks = d.flatMap((g) => (g.tasks ?? []).map((x) => ({ ...x, folder: g.folder }))); } catch {}
+  // `after`: an action's time, to get a read that began then or later. True when what the news lines show changed.
+  async loadSpaceTasks(after = 0) {
+    const groups = await readAll(this.machine, { after });
+    if (!groups || groups === this.tasksFrom) return false;
+    const was = this.taskSig();
+    this.tasksFrom = groups;
+    this.spaceTasks = groups.flatMap((g) => (g.tasks ?? []).map((x) => ({ ...x, folder: g.folder })));
+    return this.taskSig() !== was;
   }
 
   taskSig() {
-    return (this.spaceTasks ?? []).map((x) => `${x.ref}:${x.status}:${x.why ?? ""}:${x.report?.text ?? ""}:${x.report?.left ?? ""}`).join("|");
+    return (this.spaceTasks ?? []).map((x) => `${x.ref}:${x.status}:${x.ask ? "q" : ""}:${x.why ?? ""}:${x.report?.text ?? ""}:${x.report?.left ?? ""}`).join("|");
   }
 
   // The lines: { inline: news item id → its row, extra: [{ at, row }] }. Herdr's news to the
@@ -2063,7 +2265,7 @@ export default class Chat extends View {
     // A space's tasks make hundreds of lines: the last render's, unless what they're made of
     // changed (HERD-94: a render past Herdr's 50 ms is stopped).
     const sig = [space, this.spaceTasks, items, items.length, items[items.length - 1]?.id, this.start,
-      (this.wasks ?? []).map((a) => a.ref).join(","), [...this.accepting].join(",")];
+      (this.wasks ?? []).map((a) => a.ref).join(","), [...this.accepting].join(","), [...this.askBusy].join(",")];
     if (this.newsMemo?.sig.every((v, i) => v === sig[i])) return this.newsMemo.out;
     const tasks = new Map();
     for (const x of this.spaceTasks ?? []) if ((x.space ?? x.queue?.space) === space && x.ref && !tasks.has(x.ref)) tasks.set(x.ref, x);
@@ -2076,8 +2278,8 @@ export default class Chat extends View {
       all.push({ id: `tn:${ref}:${event}:${at}`, at, ref, event, text: "", made: true });
     }
     all.sort((a, b) => a.at - b.at);
-    const last = new Map(), lastReady = new Map();
-    for (const e of all) { last.set(e.ref, e); if (e.event === "ready") lastReady.set(e.ref, e); }
+    const last = new Map(), lastReady = new Map(), lastAsk = new Map();
+    for (const e of all) { last.set(e.ref, e); if (e.event === "ready") lastReady.set(e.ref, e); if (e.event === "ask") lastAsk.set(e.ref, e); }
     this.needsAt = new Map();
     for (const e of all) if ((e.event === "needs-you" || e.event === "failed") && Number.isFinite(e.at)) this.needsAt.set(e.ref, [...(this.needsAt.get(e.ref) ?? []), e.at]);
     const order = [], ordered = new Set();
@@ -2086,11 +2288,16 @@ export default class Chat extends View {
       if (!ordered.has(e.ref)) { ordered.add(e.ref); order.push(e.ref); }
       const asks = (this.wasks ?? []).some((a) => a.ref === e.ref);
       // Needs you, still: its words in red, and its card open just under it.
-      const live = last.get(e.ref) === e && (e.event === "needs-you" || e.event === "failed") && (x?.status === "needs" || asks);
+      const live = e.event === "ask" ? askWaits(e, x, lastAsk) : last.get(e.ref) === e && (e.event === "needs-you" || e.event === "failed") && (x?.status === "needs" || asks);
       // Accept on the newest ready line while the task is still Ready.
       const accept = lastReady.get(e.ref) === e && x?.status === "ready" && !asks;
+      const words = newsWords(e, x);
+      // A worker's ask (<herdr-ask>) still waiting: the button for what it wants, else its suggested answer (SF-61's card).
+      const worker = (x?.live ?? []).find((a) => a.role === "worker")?.address ?? null;
+      let act = x?.folder ? askAct(words, live) : null;
+      if (act === "suggest" && (!worker || this.machine)) act = null;
       const row = { kind: "tasknews", id: e.id, ref: e.ref, task: x ?? null, taskId: x?.id ?? null, folder: x?.folder ?? null, title: x?.title ?? "",
-        ...newsWords(e, x), live, asks: live && asks, accept, busy: accept && this.accepting.has(e.ref) };
+        ...words, live, asks: live && asks && !words.ask, accept, act, worker, busy: accept ? this.accepting.has(e.ref) : Boolean(act) && this.askBusy.has(e.ref) };
       if (e.made) extra.push({ at: e.at, row }); else inline.set(e.id, row);
     }
     this.taskOrder = order;
@@ -2107,6 +2314,16 @@ export default class Chat extends View {
     const live = x?.live ?? [];
     const worker = (live.find((a) => a.role === "worker") ?? (live.some((a) => a.role) ? null : live[0]))?.address;
     if (worker) { this.openThread({ terminal: worker, task: taskRef(x), title: x.title }); return; }
+    if (x && dialogOn()) {
+      // No agent at work: its dialog all the same, on its last agent's conversation, or why there is none.
+      const last = x.agents?.[x.agents.length - 1];
+      const at = last?.address ? (this.machine && !String(last.address).includes("/") ? `${this.machine}/${last.address}` : last.address) : null;
+      openTaskDialog({ terminal: at, task: taskRef(x), title: x.title,
+        key: { machine: this.machine ?? null, folder: x.folder ?? null, slug: null, id: x.id },
+        log: at && last.log ? { path: last.log, kind: last.agent ?? null } : null,
+        note: at ? null : "This task hasn't started." });
+      return;
+    }
     run("layout.select", { stack: "panel-body", child: "tasks" });
     backToTasks();
     run("layout.show", { id: "panel" });
@@ -2181,7 +2398,8 @@ export default class Chat extends View {
         let t = null;
         try { t = JSON.parse(r.stdout || "null"); } catch {}
         if (!t || t.error) throw new Error("Its old terminal is gone. Start a new Assistant instead.");
-        const argv = agent.resumeArgv(kind, this.argv ?? t.argv ?? [kind], agent.sessionOf(kind, path));
+        const session = agent.sessionOf(kind, path);
+        const argv = agent.resumeArgv(kind, LS.pickedArgv(t.labels, session, kind, this.argv ?? t.argv ?? [kind]), session);
         this.swapping = true;
         const next = await agent.restart(t, { argv, resume: true, base: argv }, mine);
         this.endedAssistant = false;
@@ -2200,7 +2418,8 @@ export default class Chat extends View {
 
   // The agent ended: its pane would have closed, so this one does.
   closeSelf() {
-    if (this.inner) { backToTasks(); return; }
+    // In the task's dialog the chat stays to read; in the Tasks panel, back to the list.
+    if (this.inner) { if (!openDialog()) backToTasks(); return; }
     const mine = this.myPane() ?? this.lastPane;
     if (mine) run("pane.close", { pane: mine });
   }
@@ -2380,7 +2599,7 @@ export default class Chat extends View {
     const tab = panes().find((p) => p.pane === this.myPane())?.tab;
     const space = spaces().find((s) => s.tabs.some((x) => x.id === tab));
     const folder = this.t?.foreground?.cwd ?? this.t?.cwd ?? undefined;
-    const args = { space: space?.id, folder, argv: agent.forkArgv(this.kind, this.argv, session) };
+    const args = { space: space?.id, folder, argv: agent.forkArgv(this.kind, LS.pickedArgv(this.t?.labels, session, this.kind, this.argv), session) };
     // #1050: the task's agent still runs in that folder: a fork would be a second agent there, so ask first
     if (agent.liveTaskAgent(this.t, terminals())) {
       const ask = agent.FORK_LIVE;
@@ -2593,10 +2812,12 @@ export default class Chat extends View {
     const place = s ? (s.machine && !String(s.id).includes("/") ? `${s.machine}/${s.id}` : String(s.id)) : null;
     const tree = layout();
     const panel = find(tree, "panel"), thread = shared("tasks.thread");
-    const open = panel && !panel.hidden && find(tree, "panel-body")?.active === TASKS_STACK && find(tree, TASKS_STACK)?.active === THREAD && thread?.task;
+    const dialog = openDialog();
+    const open = dialog ? thread?.task : panel && !panel.hidden && find(tree, "panel-body")?.active === TASKS_STACK && find(tree, TASKS_STACK)?.active === THREAD && thread?.task;
     const m = open && String(thread.terminal ?? "").includes("/") ? String(thread.terminal).split("/")[0] : null;
     const TAB = { [THREAD_CHAT]: "chat", [THREAD_TERM]: "terminal", [THREAD_PR]: "pr", [THREAD_BROWSER]: "browser" };
-    const w = JSON.stringify({ place, task: open ? (m ? `${m}:${thread.task}` : String(thread.task)) : null, tab: open ? TAB[find(tree, THREAD_BODY)?.active] ?? "chat" : null });
+    const tab = dialog ? (dialog.tab === "term" ? "terminal" : dialog.tab) : TAB[find(tree, THREAD_BODY)?.active] ?? "chat";
+    const w = JSON.stringify({ place, task: open ? (m ? `${m}:${thread.task}` : String(thread.task)) : null, tab: open ? tab : null });
     if (w === this.callWhereWas) return;
     this.callWhereWas = w;
     fs.writeFile(`${this.callDir}/where.json`, w).catch(() => {});
@@ -2660,7 +2881,7 @@ export default class Chat extends View {
     if (nav.kind === "chat") {
       // the call's own chat: its pane; another chat: its space, or its task's chat in the Tasks panel
       if (nav.addr === this.addr) { const mine = this.myPane() ?? this.lastPane; if (!mine) return no("its pane isn't open"); this.revealPane(mine); return { ok: true }; }
-      if (/\/worker$/.test(nav.chat ?? "") && nav.addr) { openTaskThread(nav.addr, nav.chat.slice(0, -7).split(":").pop(), null); return { ok: true }; }
+      if (/\/worker$/.test(nav.chat ?? "") && nav.addr) { openTaskThread(nav.addr, nav.chat.slice(0, -7).split(":").pop(), null); showTab("chat", null, false); return { ok: true }; }
       if (String(nav.chat ?? "").startsWith("p:")) { const sp = spaceOf(nav.chat.slice(2).replace(":", "/")); if (!sp) return no("this window doesn't have that space"); run("space.select", { id: sp.id }); return { ok: true }; }
       return no("that chat isn't running");
     }
@@ -2678,7 +2899,8 @@ export default class Chat extends View {
       openTaskThread(nav.addr, nav.ref ?? String(nav.task).split(":").pop(), nav.title ?? null);
       // no Files or Changes tab (SHEP-143): the service sends those as pr or chat
       const child = { terminal: THREAD_TERM, pr: THREAD_PR, browser: THREAD_BROWSER }[nav.tab];
-      if (child) { if (nav.tab === "terminal") requestWorkerTerminal(nav.addr); run("layout.select", { stack: THREAD_BODY, child }); }
+      if (openDialog()) showTab(nav.tab === "terminal" ? "term" : child ? nav.tab : "chat", null, Boolean(child));
+      else if (child) { if (nav.tab === "terminal") requestWorkerTerminal(nav.addr); run("layout.select", { stack: THREAD_BODY, child }); }
       return { ok: true };
     }
     if (nav.kind === "tasks" || nav.kind === "needs") {
@@ -2796,7 +3018,7 @@ export default class Chat extends View {
         openOverlay({ mod: "chat-models", kind: "popup", frame: "none", width: W, height: H,
           at: at ? { x: Math.max(8, at.x - W + 90), y: Math.max(8, at.y - H - 10) } : "pointer",
           props: { pane: this.pickKey(), offline, width: W, height: H, select: name ? findModel(menus, name) : null,
-            current: { agent: c.agent, model: currentRow, effort: c.effort ?? null, fast: c.fast, perm: c.perm ?? null },
+            current: this.switchWait?.pick ?? { agent: c.agent, model: currentRow, effort: c.effort ?? null, fast: c.fast, perm: c.perm ?? null },
             menus, icons, permDefault: { claude: dflts.claude?.mode ?? "manual", codex: "auto" } } });
       } finally {
         this.picking = false;
@@ -2830,8 +3052,94 @@ export default class Chat extends View {
     return this.thread ? (this.addr ? `thread:${this.addr}` : null) : this.myPane();
   }
 
-  // Restarts the agent with what the picker chose; this chat follows the new one.
+  // What the picker chose. Another model, level or Fast goes in place (core/live-switch.js: the CLI's own commands,
+  // the same conversation), once the agent is free; another CLI or permission mode restarts it.
   applyPick(pick, cx) {
+    if (this.addr && LS.liveOK(this.runsOn(), pick)) {
+      // back to what runs: nothing to type, and a switch still waiting is dropped
+      if (!Object.keys(LS.liveChanges(this.runsOn(), pick)).length) { this.switchWait = null; this.saveSoon(cx); cx.notify(); return; }
+      this.switchWait = { addr: this.addr, pick };
+      this.drainSwitch(cx);
+      this.saveSoon(cx);
+      cx.notify();
+      return;
+    }
+    this.switchWait = null;
+    this.restartOn(pick, cx);
+  }
+
+  // What the agent runs on now, in the model menu's words (core/live-switch.js's `from`).
+  runsOn() {
+    const c = this.current();
+    return c ? { agent: c.agent, model: agent.rowFor(c.agent, c) ?? "", effort: c.effort ?? "", fast: c.fast, perm: c.perm ?? "" } : null;
+  }
+
+  // A switch waits, as a held message does, until the agent isn't working or asking anything.
+  drainSwitch(cx) {
+    const w = this.switchWait;
+    if (!w || this.switching || this.phase !== "ready") return;
+    if (w.addr !== this.addr) { this.switchWait = null; return; }
+    const st = this.status();
+    if (st === "working" || st === "blocked" || this.asks.length || openCard(this.addr) || this.pending.some((p) => !p.failed && !p.late)) return;
+    this.switchWait = null;
+    this.switching = w.pick;
+    cx.spawn(async (cx) => {
+      try {
+        const addr = this.addr, kind = this.kind, from = this.runsOn();
+        const names = Object.fromEntries(agent.menuFor(kind, this.dflt, from.model || null).models.map((m) => [m.id, m.name]));
+        await LS.switchLive(this.switchIo(cx, addr), kind, from, w.pick, { names });
+        this.pickCache = null;
+        const why = await this.keepPick(addr, w.pick).then(() => null, (e) => plainError(e));
+        this.note = { id: `note-${Date.now()}`, text: why ? `Switched. A resume may start on the old one: ${why}` : "Switched. The conversation continues." };
+        cx.timer.after(6000, (cx) => { this.note = null; cx.notify(); });
+      } catch (e) {
+        toast({ title: "It didn't switch", body: plainError(e), level: "error" });
+      }
+      this.switching = null;
+      this.saveSoon(cx);
+      cx.notify();
+    });
+  }
+
+  // Where core/live-switch.js runs: the agent's terminal and its machine's home.
+  switchIo(cx, addr) {
+    const on = this.machine;
+    return {
+      // a send returns once a turn starts or ~5 s pass, and a command starts none: its answer on screen is what
+      // counts, so each is waited for only as long as a refusal takes
+      send: async (text) => {
+        const r = await Promise.race([personHc(["send", addr, text]), cx.sleep(800).then(() => null)]);
+        if (r && r.code !== 0) throw new Error("It couldn't be reached to switch.");
+      },
+      keys: async (...keys) => { await hc(["keys", addr, ...keys]); },
+      screen: async () => (await hc(["read", addr, "--lines", "2000"])).stdout,
+      readFile: async (rel) => {
+        const r = await exec("sh", ["-c", 'cat "$HOME/$1"', "read", rel], { on });
+        if (r.code !== 0) throw new Error("no file");
+        return r.stdout;
+      },
+      writeFile: async (rel, text) => { await exec("sh", ["-c", 'printf %s "$2" > "$HOME/$1"', "write", rel, text], { on }); },
+      sleep: (ms) => cx.sleep(ms),
+    };
+  }
+
+  // What a later resume, fork or crash recovery starts on: kept on the terminal, and on a task's record of this
+  // very agent (a reviewer's chat never changes the worker's).
+  async keepPick(addr, pick) {
+    const t = JSON.parse((await hc(["get", addr, "--json"])).stdout);
+    const session = agent.sessionOf(this.kind, this.path);
+    if (session) await hc(["label", addr, `${LS.PICK_LABEL}=${LS.pickLabel(session, pick)}`]);
+    const k = this.thread ? this.taskKey : null;
+    const ref = k?.id != null ? String(k.id) : t.labels?.["herdr.task"];
+    if (!ref) return;
+    const folder = k?.folder ?? t.foreground?.cwd ?? t.cwd, on = k?.machine ?? this.machine;
+    const r = await exec(`${appHome()}/mods/tasks/bin/herdr-task`, [...(on ? ["--on", on] : []), "switch", ref, "--folder", folder,
+      "--record", "--terminal", addr.split("/").pop(), "--pick", LS.pickLabel(session, pick), "--json"]);
+    if (r.code !== 0) throw new Error(r.stderr?.trim().split("\n").pop() || "its task didn't take it");
+  }
+
+  // Restarts the agent with what the picker chose; this chat follows the new one.
+  restartOn(pick, cx) {
     if (this.thread) return this.switchTask(pick, cx);
     const mine = this.myPane();
     if (this.restarting || !mine || !this.t) return;
@@ -3089,7 +3397,12 @@ export default class Chat extends View {
           out.push({ kind: "band", id: `ab:${x.id}`, bar });
         }
         block(first, x.id);
-      } else if (x.kind !== "mark") out.push(x);
+      } else if (x.kind !== "mark") {
+        out.push(x);
+        // An opened tools row whose outputs run long: Show all, a row under it
+        const n = x.kind === "tools" && this.opened.has(x.id) ? this.longOut(x) : 0;
+        if (n) out.push({ kind: "toolmore", id: `${x.id}:m`, of: x.id, n, all: this.outAll.has(x.id) });
+      }
     }
     while (ti < tasks.length) { dated(tasks[ti].at); put(tasks[ti++]); }
     // Words that answered a card, shown at once, until the log has them right after their
@@ -3160,7 +3473,7 @@ export default class Chat extends View {
   // (tools, "Message from …", artifact lines) sitting tight together, a card. A band is always
   // ACT_ROW: BAND_IN of air, then the actions' row at its foot, shown or not.
   spaced(rows) {
-    const quiet = (r) => r.kind === "tools" || r.kind === "brief" || r.kind === "askend" || r.kind === "pilot" || r.kind === "tasknews" || (r.kind === "artifact" && (r.line || r.pending));
+    const quiet = (r) => r.kind === "tools" || r.kind === "toolmore" || r.kind === "brief" || r.kind === "askend" || r.kind === "pilot" || r.kind === "tasknews" || (r.kind === "artifact" && (r.line || r.pending));
     const of = (r) => r.blk ?? (quiet(r) ? "quiet" : r.id);
     // How far a row's words sit inside its edge once its outer room is gone (a reply line's
     // small text sits in an 18 px line; it only ever starts a block).
@@ -3227,7 +3540,8 @@ export default class Chat extends View {
     const found = q && String(x.text ?? x.code ?? "").toLowerCase().includes(q.toLowerCase()) ? `|f:${q}` : "";
     const open = (x.kind === "tools" || x.kind === "brief") && this.opened.has(x.id);
     const shown = open && x.steps ? x.steps.filter((s) => this.results.get(s.id) != null).length : 0;
-    return `${x.id}|${x.kind}${x.closed ? `.${x.closed}` : ""}|${open ? `o${x.steps?.length ?? 1}.${shown}` : ""}|${x.text?.length ?? x.code?.length ?? 0}|${x.from ? 1 : 0}${x.failed ? 1 : 0}${x.late ? 1 : 0}${x.waiting ? 1 : 0}${x.images ? 1 : 0}${x.files?.length ?? 0}|${x.paths?.length ?? 0}${x.paths?.every((p) => this.views[p]) ? "v" : ""}|${(x.pills ?? []).map((p) => p.emoji + (p.you ? 1 : 0) + (p.agent ? 1 : 0)).join("")}|${x.bar ? "b" : ""}${x.kind === "artifact" ? `|a${x.version ?? ""}${x.line ? "l" : ""}${x.pending ? "p" : ""}${x.peek ? `k${x.peek.paths.filter((p) => this.views[p]).length}.${x.peek.text.length}` : ""}` : ""}${x.kind === "tasknews" ? `|${x.accept ? "a" : ""}` : ""}${x.kind === "cardstrip" ? `|cs${x.sig}${x.first ? "F" : ""}${x.last ? "L" : ""}` : ""}|${x.clip ? `c${x.clip}` : ""}${x.open ? "o" : ""}${x.kind === "day" ? x.text : ""}|${x.top0 ? "T" : ""}${x.bot0 ? "B" : ""}${x.h ?? ""}${found}`;
+    const whole = x.kind === "tools" && this.outAll.has(x.id) ? "a" : "";
+    return `${x.id}|${x.kind}${x.closed ? `.${x.closed}` : ""}|${open ? `o${x.steps?.length ?? 1}.${shown}${whole}.${x.steps?.at(-1)?.think?.length ?? 0}` : ""}|${x.text?.length ?? x.code?.length ?? 0}|${x.from ? 1 : 0}${x.failed ? 1 : 0}${x.late ? 1 : 0}${x.waiting ? 1 : 0}${x.images ? 1 : 0}${x.files?.length ?? 0}|${x.paths?.length ?? 0}${x.paths?.every((p) => this.views[p]) ? "v" : ""}|${(x.pills ?? []).map((p) => p.emoji + (p.you ? 1 : 0) + (p.agent ? 1 : 0)).join("")}|${x.bar ? "b" : ""}${x.kind === "artifact" ? `|a${x.version ?? ""}${x.line ? "l" : ""}${x.pending ? "p" : ""}${x.peek ? `k${x.peek.paths.filter((p) => this.views[p]).length}.${x.peek.text.length}` : ""}` : ""}${x.kind === "tasknews" ? `|${x.accept ? "a" : ""}${x.act ?? ""}${x.busy ? "b" : ""}${x.live ? "l" : ""}` : ""}${x.kind === "cardstrip" ? `|cs${x.sig}${x.first ? "F" : ""}${x.last ? "L" : ""}` : ""}|${x.clip ? `c${x.clip}` : ""}${x.open ? "o" : ""}${x.kind === "day" ? x.text : ""}|${x.top0 ? "T" : ""}${x.bot0 ? "B" : ""}${x.h ?? ""}${found}`;
   }
 
   // A row's height before it is measured: bands and gaps are as tall as spaced() made them.
@@ -3252,9 +3566,10 @@ export default class Chat extends View {
       case "day": return 18;
       case "user": case "pending": return 30 + lines(x.text, w * 0.8 - 24) * 20 + (x.from ? 17 : 0) + ((x.images || x.files?.length) ? 20 : 0);
       case "agent": return 30 + (x.clip ?? lines(x.text, w * 0.8 - 24) * 21);
-      case "tools": return this.opened.has(x.id) ? 26 + x.steps.length * 19 : 20;
+      case "tools": return this.opened.has(x.id) ? 26 + x.steps.length * 19 + this.toolBoxes(x) : 20;
+      case "toolmore": return 22;
       case "artifact": return x.pending || x.line ? 20 : 62 + (x.peek?.paths?.some((p) => this.views[p]) ? fitThumbs(x.peek.paths.filter((p) => this.views[p]).map((p) => this.views[p]), PEEK_W - 22).h + 8 : 0) + (x.peek?.text ? 8 + Math.ceil((x.peek.text.length * 7) / (PEEK_W - 22)) * 18 : 0);
-      case "tasknews": return x.accept ? 26 : 20;
+      case "tasknews": return x.ask ? 24 + lines(x.text, w - 20) * 18 + (x.suggest ? lines(`${WORDS.suggestedAnswer} ${x.suggest}`, w - 20) * 18 : 0) : x.accept ? 26 : 20;
       case "cardstrip": {
         const s = x.s, edge = (x.first ? 10 : s.gap ?? 8) + (x.last ? 10 : 0);
         const h = s.kind === "title" || s.kind === "text" ? 18 * lines(s.text, w)
@@ -3412,7 +3727,15 @@ export default class Chat extends View {
       case "code": {
         // folded, only the lines that show and one under the fade (as shownLines())
         const all = x.code.split("\n");
-        const lines = v_flex().w_full().flex_none().children((x.clip ? all.slice(0, Math.ceil(x.clip / 19) + 1) : all).map((l) => div().min_h(19).child(l || " ")));
+        // coloured pieces (core/tool-view.js tokens) for a known language's short lines; a long line wraps plain
+        const colors = { kw: t.accent, str: green(), num: amber(), com: t.dim };
+        const fits = Math.floor((Math.min(this.width, COLUMN) - 36 - 24 - 24) / 7.8);
+        const lines = v_flex().w_full().flex_none().children((x.clip ? all.slice(0, Math.ceil(x.clip / 19) + 1) : all).map((l, i) => {
+          // (only a line that fits the column: coloured pieces don't wrap, so a longer one stays plain text and wraps)
+          const parts = i < 400 && l.length <= fits && family(x.lang) ? tokens(l, x.lang) : null;
+          if (!parts || parts.length < 2) return div().min_h(19).child(l || " ");
+          return h_flex().min_h(19).whitespace_nowrap().children(parts.map(([s, k]) => (k ? div().flex_none().text_color(colors[k]).child(s) : div().flex_none().child(s))));
+        }));
         return col(div().w_full().px(12).py(8).rounded_b(8).bg(t.surface).border_1().border_color(t.border).overflow_hidden()
           .font_family(settings().font_family ?? "JetBrains Mono").text_size(12.5).text_color(t.foreground)
           .child(x.clip ? this.clipped(t.surface, x.clip, lines) : lines), 18, 0).pb(x.bot0 ? 0 : 6);
@@ -3480,6 +3803,20 @@ export default class Chat extends View {
         const dot = (c) => div().size(8).flex_none().rounded(4).bg(c);
         const mark = x.mark === "ready" ? tick(green()) : x.mark === "done" ? tick(t.dim)
           : dot(x.mark === "started" ? amber() : x.mark === "needs" ? (x.live ? red() : t.dim) : t.dim);
+        // A worker's ask: the whole question wrapped under its line, the suggested answer on its own, and its button at the
+        // line's right end (found by where the press was, as Accept).
+        if (x.ask) return col(h_flex().w_full().rounded(RADIUS.card).cursor_pointer().text_size(TEXT.label).text_color(t.dim).hover((s) => s.bg(t.hover))
+          .child(v_flex().flex_1().min_w(0).px(6).py(QUIET_PY).gap(2)
+            .child(h_flex().w_full().gap(6).items_center()
+              .child(h_flex().w(14).h(14).flex_none().items_center().justify_center().child(mark))
+              .child(div().flex_none().font_medium().text_color(t.muted).child(x.ref))
+              .child(div().flex_none().text_color(x.live ? red() : t.muted).child(x.what)))
+            .when(Boolean(x.text), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(x.live ? t.foreground : t.muted).child(x.text)))
+            .when(Boolean(x.suggest), (el) => el.child(div().w_full().min_w(0).pl(20).text_color(t.dim).child(`${WORDS.suggestedAnswer} ${x.suggest}`))))
+          // The button's zone: the line's right end, its full height (a press is found by x alone, as Accept's).
+          .when(Boolean(x.act), (el) => el.child(div().w(ASK_ZONE[x.act]).flex_none().flex().items_center().justify_center().border_l(1).border_color(t.border)
+            .child(button(`ask-${x.act}`, x.busy ? "Sending…" : x.act === "round" ? WORDS.moreRound : WORDS.sendSuggested, { kind: "primary", size: "xs", disabled: Boolean(x.busy) })
+              .when(!x.busy, (el) => el.cursor_pointer().hover((s) => s.opacity(0.88)))))), 12, 0);
         return col(h_flex().w_full().px(6).py(QUIET_PY).gap(6).items_center().rounded(RADIUS.card).cursor_pointer()
           .text_size(TEXT.label).text_color(t.dim).hover((s) => s.bg(t.hover))
           .child(h_flex().w(14).h(14).flex_none().items_center().justify_center().child(mark))
@@ -3509,11 +3846,16 @@ export default class Chat extends View {
             .child(div().flex_1().min_w(0).truncate().child(summary(x.steps))))
           .when(open, (el) => el.child(v_flex().pl(18).pt(4).pb(2).gap(3).text_size(12).text_color(t.muted)
             .children(x.steps.flatMap((s) => {
-              const out = this.results.get(s.id);
-              return [...s.line.split("\n").map((line) => div().truncate().child(line)),
-                ...(out ? [v_flex().ml(2).mb(3).pl(8).border_l(1).border_color(t.border).text_size(11.5).text_color(t.dim)
-                  .children(out.split("\n").map((l) => div().truncate().child(l || " ")))] : [])];
+              const box = this.toolBox(s, t, this.outAll.has(x.id));
+              return [...s.line.split("\n").map((line) => div().truncate().child(line)), ...(box ? [box] : [])];
             })))), 12, 0);
+      }
+      case "toolmore": {
+        // Show all N more lines / Show less, under an opened tools row, in line with its calls (clickRow())
+        return col(h_flex().w_full().h(22).pl(24).child(h_flex().h(22).gap(4).items_center().cursor_pointer()
+          .text_size(12).font_medium().text_color(t.muted).hover((s) => s.text_color(t.foreground))
+          .child(x.all ? WORDS.showLess : `Show all (${x.n} more lines)`)
+          .child(svg(`mods/chat/chevron-${x.all ? "up" : "down"}.svg`).size(14).flex_none())), 12, 0);
       }
     }
     return div();
@@ -3535,7 +3877,8 @@ export default class Chat extends View {
     if (row.kind === "tools") {
       if (this.opened.has(key)) this.opened.delete(key);
       else { this.opened.add(key); this.loadResults(row, cx); }
-    } else if (row.kind === "codehead") this.copy(row.code, row.id, cx);
+    } else if (row.kind === "toolmore") { if (this.outAll.has(row.of)) this.outAll.delete(row.of); else this.outAll.add(row.of); }
+    else if (row.kind === "codehead") this.copy(row.code, row.id, cx);
     else if (row.kind === "queued" && this.kind === "claude" && !this.steering) this.sendQueuedNow(cx);
     else if (row.kind === "pending" && row.failed) { const p = this.pending.find((x) => x.id === row.id); if (p?.msg) this.retry(p, cx); }
     else if (row.kind === "artifact" && row.art) this.openArtifact(row);
@@ -3545,6 +3888,8 @@ export default class Chat extends View {
       const inner = Math.min(this.width, COLUMN + 24) - 24;
       const off = (this.width + inner) / 2 - 6 - (this.press?.x ?? -1);
       if (row.accept && off >= -2 && off <= (this.cardW.get("accept") ?? ACCEPT) + 2) this.acceptTask(row, cx);
+      // A worker's ask: its button's zone, at the row's right end.
+      else if (row.act && !row.busy && off + 6 >= -2 && off + 6 <= ASK_ZONE[row.act] + 2) this.askAction(row, cx);
       // Needs you with its card open just under it: the card takes the keys.
       else if (row.asks) { const a = (this.wasks ?? []).find((w) => w.ref === row.ref && !w.secret); if (a) this.workerCards.pressed(a); }
       else this.openTask(row.taskId, row.task);
@@ -3601,6 +3946,32 @@ export default class Chat extends View {
   // ---- what sits under the conversation -----------------------------------------------------
 
   // The Tasks panel's Accept (ui.js), drawn here without a handler: a news line is a list row.
+  // A worker's ask line's button: the Tasks card's own One more round (review-round.js), or its suggested answer
+  // sent to the worker as the person (the card's chip). The line turns calm once the task leaves Needs you.
+  askAction(row, cx) {
+    if (this.askBusy.has(row.ref)) return;
+    this.askBusy.add(row.ref);
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let error = null;
+      try {
+        if (row.act === "round") {
+          await addRound({ machine: this.machine, ref: row.ref, folder: row.folder });
+          // calm at once: the 8 s poll would leave the button pressable, and a second press is refused
+          await this.loadSpaceTasks(Date.now());
+        }
+        else {
+          const sent = await personHc(["send", row.worker, row.suggest]);
+          if (sent.code !== 0) error = "It didn't go through: open its chat.";
+          else exec("hc", ["label", row.worker, `herdr.said=${Date.now()}`]).catch(() => {});
+        }
+      } catch (e) { error = String(e?.message ?? e); }
+      this.askBusy.delete(row.ref);
+      if (error) toast({ title: `${row.ref} · ${row.act === "round" ? WORDS.moreRound : WORDS.sendSuggested}`, body: error, level: "alert" });
+      cx.notify();
+    });
+  }
+
   acceptButton(busy) {
     return button("accept-news", busy ? "Accepting…" : "Review", { kind: "primary", size: "xs", disabled: Boolean(busy) });
   }
@@ -3695,6 +4066,25 @@ export default class Chat extends View {
   // Runs a shell script on the agent's machine (core/bg-jobs.js: its first argument is $0).
   runThere(script, args) {
     return exec("sh", ["-c", script, ...args], { on: this.machine });
+  }
+
+  // Claude Code's helpers from the files beside the log (one started from a script is nowhere
+  // else), at most every 3 s on the log's own watch: never per render.
+  async lookHelpers(cx) {
+    if (this.ended) {
+      // its helpers ended with it, and nobody looks any more
+      if (this.helperList?.length) { this.helperList = []; this.conv?.helperFiles([]); cx.notify(); }
+      return;
+    }
+    if (this.kind !== "claude" || this.phase !== "ready" || !this.path || !this.conv || Date.now() - (this.helpersAt ?? 0) < 3000) return;
+    this.helpersAt = Date.now();
+    const path = this.path;
+    const r = await this.runThere(HELPERS, ["helpers", path, String(Math.floor(this.t?.created_ms ?? 0))]);
+    if (path !== this.path || !this.conv || r.code) return;
+    const was = JSON.stringify(this.conv.running().map((h) => h.desc));
+    this.helperList = helperRows(r.stdout);
+    this.conv.helperFiles(this.helperList);
+    if (JSON.stringify(this.conv.running().map((h) => h.desc)) !== was) cx.notify();
   }
 
   // A look at the agent's processes when one is due, and the open row's last lines again.
@@ -4124,15 +4514,68 @@ export default class Chat extends View {
     // Sized to its words, never cut: a narrow chat drops "· 1M" first.
     const model = String(c?.label ?? agent.modelName(c?.model) ?? "");
     const pick = [(this.width ?? 600) < 460 ? model.replace(/\s*·?\s*1M$/, "") : model, agent.levelName(c?.effort), agent.speedName(c?.fast)].filter(Boolean).join(" · ") || agent.NAMES[this.kind] || "Agent";
+    // a switch on its way says what comes (after the turn, while it waits for one)
+    const next = this.switching ?? this.switchWait?.pick;
+    const coming = next ? [agent.modelName(next.model), agent.levelName(next.effort), agent.speedName(next.fast)].filter(Boolean).join(" · ") : null;
     return [
       h_flex().id("chat-agent-pick").h(ROUND).pl(8).pr(5).gap(4).flex_none().items_center().rounded(6)
         .text_size(12).font_medium().text_color(t.muted)
         .when(open, (el) => el.cursor_pointer().hover((x) => x.bg(t.hover).text_color(t.foreground))
           .on_mouse_down("left", (e) => { this.pickAt = e.position; })
           .on_click((_e, cx) => { cx.stop_propagation(); this.openPicker(this.pickAt, cx); }))
-        .child(div().flex_none().whitespace_nowrap().child(pick))
+        .child(div().flex_none().whitespace_nowrap().child(coming ? `${pick} → ${coming}${this.switching ? "" : " after this turn"}` : pick))
         .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).flex_none()),
     ].filter(Boolean);
+  }
+
+  // How full the context window is, as a small ring by the model button (the web app's: web/plugins/chat/meters.tsx
+  // ContextRing); a press shows the percent and the tokens (no hover tooltips, SHEP-25). Pictures per 5%, as lib/dot.js's pies.
+  ringPart(t) {
+    const c = this.current();
+    const fill = contextFill(c);
+    if (!fill || (this.width ?? 600) < 360) return [];
+    const color = fill.level === "over" ? t.blocked : fill.level === "busy" ? t.working : t.muted;
+    const step = Math.round(fill.pct / 5) * 5;
+    return [h_flex().id("chat-context").h(ROUND).px(3).gap(4).flex_none().items_center().rounded(6).cursor_pointer()
+      .hover((x) => x.bg(t.hover)).accessibility_label(fill.words)
+      .on_click((_e, cx) => { cx.stop_propagation(); this.ringSaid = !this.ringSaid; cx.notify(); })
+      .child(svg(`mods/chat/ring/${step}.svg`).size(16).flex_none().text_color(color))
+      .when(Boolean(this.ringSaid), (el) => el.child(div().text_size(11).text_color(color).child(fill.said)))];
+  }
+
+  // The plan pill (SF-122, the designer's variant B), as the web app's (web/plugins/chat/meters.tsx PlanPill): a ring and
+  // the one period closest to its limit, percent used, from the sidebar's reads (shared "machines.stats"). Fresh, grey with a clock (stale) or "Plan" (from 24 h):
+  // number shows (core/machines.js planMeter): none otherwise. A press opens the detail line above the buttons.
+  planNow() {
+    const all = shared("machines.stats");
+    return planMeter(all && typeof all === "object" ? all[this.machine ?? ""] : null, this.kind);
+  }
+
+  planPart(t) {
+    const m = this.planNow();
+    if (!m || (this.width ?? 600) < 360) return [];
+    const look = planLook(m);
+    const color = look.tone === "over" ? t.blocked : look.tone === "busy" ? t.working : t.muted;
+    return [h_flex().id("chat-plan").h(ROUND).px(6).gap(4).flex_none().items_center().rounded(ROUND / 2).bg(t.hover).cursor_pointer()
+      .accessibility_label(planMeterWords(m))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.planOpen = !this.planOpen; cx.notify(); })
+      .child(svg(`mods/chat/ring/${look.icon}.svg`).size(16).flex_none().text_color(color))
+      .when(Boolean(look.word), (el) => el.child(div().text_size(11).font_medium().text_color(t.muted).child(look.word)))
+      .when(!look.word, (el) => el.child(div().text_size(11).text_color(t.dim).child(look.short))
+        .child(div().text_size(11).font_medium().text_color(color).child(look.pct)))];
+  }
+
+  // The detail a press on the pill opens: both fresh windows, how much is used and when each refills, how old the read is.
+  planDetail(t) {
+    const m = this.planNow();
+    if (!m || !this.planOpen || (this.width ?? 600) < 360) return null;
+    const color = (l) => (l === "over" ? t.blocked : l === "busy" ? t.working : t.foreground);
+    return v_flex().id("chat-plan-detail").px(12).pb(4).gap(2).text_size(11.5).text_color(t.muted)
+      .child(div().text_color(t.foreground).font_medium().child(`Plan usage · ${agent.NAMES[this.kind] ?? this.kind}`))
+      .child(div().child(readWords(m)))
+      .children(m.windows.map((w) => h_flex().gap(8).child(div().w(54).child(w.name))
+        .child(div().w(70).font_medium().text_color(color(w.level)).child(w.words || "")).child(div().min_w(0).truncate().child(w.refill))))
+      .child(div().child(planFeed(this.kind)));
   }
 
   // The live row a call and dictation share, 44 px, all on its midline: a round button on each
@@ -4234,19 +4677,21 @@ export default class Chat extends View {
     const empty = !this.box.value().trim() && !this.files.length;
     const can = ready && !empty;
     const list = this.focused || this.paneFocused ? this.suggestions() : [];
+    const ghost = ready && !list.length ? this.ghost() : null;
     const rec = this.dict.state;
     const recallable = !list.length && (!this.box.value() || this.recall >= 0);
     const take = (fn) => (_e, cx) => { fn(cx); cx.stop_propagation(); cx.notify(); };
     const sel = Math.min(this.slashSel, Math.max(0, list.length - 1));
     return div().flex_none().w_full().max_w(COLUMN + 28).mx_auto().px(14).pt(8).child(v_flex().id("chat-composer").w_full().rounded(10).border_1()
       // Esc stops a working agent while the box is empty and nothing is open over it.
-      .key_context([list.length ? "chat_slash" : recallable ? "chat_recall" : "chat_composer",
+      .key_context([list.length ? "chat_slash" : recallable ? "chat_recall" : "chat_composer", ghost ? "chat_suggest" : null,
         st === "working" && !list.length && !this.box.value().trim() && !this.quote ? "chat_stop" : null].filter(Boolean).join(" "))
       .on_action("chat_stop", take((cx) => this.stop(cx)))
       .on_action("chat_slash_up", take(() => { this.slashSel = (sel + list.length - 1) % list.length; }))
       .on_action("chat_slash_down", take(() => { this.slashSel = (sel + 1) % list.length; }))
       .on_action("chat_slash_take", take((cx) => this.pick(list[sel], cx)))
       .on_action("chat_slash_close", take(() => { this.slashOff = this.box.value().replace(/\n+$/, ""); }))
+      .on_action("chat_suggest_take", take((cx) => this.takeGhost(cx)))
       .on_action("chat_recall_up", take(() => this.recallStep(1)))
       .on_action("chat_recall_down", take(() => this.recallStep(-1)))
       .on_key_down((e, cx) => {
@@ -4258,6 +4703,9 @@ export default class Chat extends View {
           if (k === "tab") { cx.stop_propagation(); this.pick(list[sel], cx); return; }
           if (k === "escape") { this.slashOff = this.box.value().replace(/\n+$/, ""); cx.stop_propagation(); cx.notify(); return; }
         }
+        if (k === "tab" && !m.shift && ghost && this.takeGhost(cx)) { cx.stop_propagation(); cx.notify(); return; }
+        // A question card's keys while the box is empty (askKey()): digits, arrows, Enter, Esc.
+        if (this.askKey(e, cx)) return;
         // Up in an empty box: earlier messages; Down: back again.
         if ((k === "up" && (!this.box.value() || this.recall >= 0)) || (k === "down" && this.recall >= 0)) {
           if (this.recallStep(k === "up" ? 1 : -1)) { cx.stop_propagation(); cx.notify(); }
@@ -4288,16 +4736,23 @@ export default class Chat extends View {
             .on_size_change((size, cx) => { if (Math.abs((this.textH ?? 0) - size.height) > 0.1) { this.textH = size.height; this.sizeBox(); cx.notify(); } })))
         .child(Textarea.new(this.box).w_full().text_size(13).text_color(t.foreground)
           .when(Boolean(this.boxSpare && this.lineH), (el) => el.mb(-this.lineH)))
-        .when(!this.box.value().trim(), (el) => el.child(div().absolute().top(9).left(12).text_size(13).text_color(t.dim)
-          .child(this.asks.length || st === "blocked" ? WORDS.replyInstead : this.placeholder()))))
+        .when(!this.box.value().trim() && !ghost, (el) => el.child(div().absolute().top(9).left(12).text_size(13).text_color(t.dim)
+          .child(this.asks.length || st === "blocked" ? WORDS.replyInstead : this.placeholder())))
+        // The suggested next message, greyed out where the placeholder is, with the key that sends it.
+        .when(Boolean(ghost), (el) => el.child(h_flex().absolute().top(9).left(12).right(12).gap(8).text_size(13).text_color(t.dim)
+          .child(div().min_w(0).truncate().italic().child(ghost.text))
+          .child(div().flex_none().text_size(11.5).opacity(0.7).child("Ctrl+Enter")))))
       // While recording: the recording row. Else one row, on the right: what the agent runs on
       // (opens the picker), dictation, Send (or Call). Send never turns into Stop: while the
       // agent works it still sends (or queues) and calls; Stop is on the working line above.
       .when(rec !== "idle", (el) => el.child(this.recordingRow(t)))
+      .when(rec === "idle" && Boolean(this.addr), (el) => el.children([this.planDetail(t)].filter(Boolean)))
       .when(rec === "idle", (el) => el.child(h_flex().h(36).pl(6).pr(6).gap(4).items_center()
         // Attach on the left, as ChatGPT and Claude have it: the desktop's file picker.
         .child(this.round("chat-attach", "mods/chat/plus.svg", t, "ghost", (cx) => this.pickFiles(cx)))
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.blocked).child(rec === "idle" ? this.dict.error ?? this.pickError ?? "" : ""))
+        .children(this.addr ? this.planPart(t) : [])
+        .children(this.addr ? this.ringPart(t) : [])
         .when(Boolean(this.addr), (el) => el.children(this.pickParts(t, true)))
         .when(!this.addr && this.phase === "fresh" && Boolean(this.choice?.sel) && Boolean(cx), (el) => el.child(this.freshPick(t, cx)))
         .when(addonOn("voice"), (el) => el.child(this.round("chat-mic", "mods/chat/mic.svg", t, "ghost", (cx) => this.toggleDictation(cx))))
@@ -4319,7 +4774,7 @@ export default class Chat extends View {
     const mine = this.myPane();
     const parked = Boolean(k) && !panes().some((p) => p.terminal === this.addr);
     const looking = Boolean(mine) && focused()?.pane === mine && window()?.active;
-    if (parked && looking && st === "done") {
+    if (parked && looking && !this.thread && st === "done") {
       const seen = shared("chat.seen") ?? {};
       if (seen[this.addr] !== k.turn) setShared("chat.seen", { ...seen, [this.addr]: k.turn });
     }
@@ -4375,7 +4830,9 @@ export default class Chat extends View {
   // person's decision; Ctrl+K opens the same, artview.js). A "Published X v2" line opens v2; the
   // card, the latest.
   openArtifact(row) {
-    openViewer({ id: row.art, title: row.title, version: row.line && row.v ? row.v : row.version, latest: row.version, machine: this.machine ?? null }, this.paneArea());
+    // in the task's dialog, a modal over it
+    const dialog = this.inner && openDialog();
+    openViewer({ id: row.art, title: row.title, version: row.line && row.v ? row.v : row.version, latest: row.version, machine: this.machine ?? null, ...(dialog ? { modal: true } : {}) }, dialog ? null : this.paneArea());
   }
 
   myPane() {
@@ -4413,6 +4870,28 @@ export default class Chat extends View {
       this.refocusAt = Date.now();
       cx.timer.after(0, () => this.box.focus());
     }
+  }
+
+  // The one questions card the chat's keys can answer: the only one waiting here (this agent's own, Codex's, or a task
+  // worker's in an Assistant's chat); with several, a press on one gives it the keys (cards.js pressed()).
+  askCard() {
+    const all = [
+      ...this.asks.filter((a) => a.words?.kind === "questions").map((ask) => ({ owner: this.cards, ask })),
+      ...(this.codexAsk?.words?.kind === "questions" ? [{ owner: this.codexCards, ask: this.codexAsk }] : []),
+      ...(this.wasks ?? []).filter((a) => !a.secret && a.words?.kind === "questions").map((ask) => ({ owner: this.workerCards, ask })),
+    ];
+    return all.length === 1 ? all[0] : null;
+  }
+
+  // A key typed in the message box that is meant for the question card (SHEP-50): 1-9 pick, Up/Down move, Enter sends,
+  // Esc leaves the box for the card. Only with nothing typed or attached, so typing is never taken; the folder-trust
+  // dialog and other cards that aren't questions take no keys (cards.js key()).
+  askKey(e, cx) {
+    if (this.box.value() !== "" || this.files.length || this.call) return false;
+    // Esc clears a quoted reply first (the composer's own rule)
+    if (e.key === "escape" && this.quote) return false;
+    const c = this.askCard();
+    return Boolean(c) && c.owner.key(c.ask, e, cx, true);
   }
 
   // Whether a card's own box (Other…, a secret's) has the keyboard.
@@ -4517,7 +4996,7 @@ export default class Chat extends View {
     if (st === "working" && this.lastWorking !== "working") this.workingSince = Date.now();
     if (st !== "working") this.stopping = false;
     this.lastWorking = st;
-    const root = v_flex().id("chat").size_full().bg(t.background).text_color(t.foreground).text_size(13)
+    const root = v_flex().id("chat").size_full().bg(t.background).text_color(t.foreground).text_size(this.thread ? TEXT.body : 13)
       .on_size_change((size, cx) => {
         this.paneSize(size);
         if (this.pinned) this.stick = true;
@@ -4552,6 +5031,7 @@ export default class Chat extends View {
     const open = this.button("chat-open-terminal", WORDS.openTerminal,"mods/workspace-chrome/terminal.svg", "primary", t, () => this.toTerminal());
     if (this.phase === "unsupported") return root.child(this.notice(t, WORDS.unsupported, WORDS.unsupportedBody, [open]));
     if (this.phase === "none") return root.child(this.notice(t, WORDS.notFound, WORDS.notFoundBody, [open]));
+    if (this.phase === "daemon") return root.child(this.notice(t, WORDS.notFound, WORDS.daemonBody, [open]));
     if ((this.phase === "finding" && !starting) || this.phase === "ended") return root.child(this.notice(t, this.swapping ? WORDS.restarting : WORDS.opening, null));
 
     this.sizeBox();
@@ -4657,7 +5137,7 @@ export default class Chat extends View {
         .child(strips.measure(t, rows.filter((r) => r.kind === "cardstrip").map((r) => r.s), this.cardW, (cx) => cx.notify(), unzoom)
           .child(div().id("mw-accept").flex_none().on_size_change((size, cx) => { const w = unzoom(size.width); if (this.cardW.get("accept") !== w) { this.cardW.set("accept", w); cx.notify(); } })
             .child(this.acceptButton(false))))
-        .child(this.cards.sink("own")).child(this.workerCards.sink("worker"))
+        .child(this.cards.sink("own")).child(this.workerCards.sink("worker")).child(this.codexCards.sink("codex"))
         .when(!this.pinned, (el) => {
           // Scrolled up: a card waiting below what's shown is pointed to; else the newest.
           const below = rows.map((r, i) => (r.kind === "cardstrip" && r.first && i >= (this.range?.end ?? rows.length) ? i : -1)).filter((i) => i >= 0);
@@ -4676,6 +5156,7 @@ export default class Chat extends View {
         });
     return root
       .when(this.finding, (el) => el.child(this.findBar(t, rows)))
+      .when(Boolean(this.twin), (el) => el.child(this.twinBar(t)))
       .child(body)
       .when(Boolean(this.error), (el) => el.child(div().flex_none().px(18).py(4).text_size(12).text_color(t.blocked).truncate().child(this.error)))
       .child(this.statusLine(t, st) ?? div())
