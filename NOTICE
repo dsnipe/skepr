@@ -1,9 +1,63 @@
 Shepherdr
-Copyright (c) 2026 Elias Stravik. MIT licensed: see LICENSE.
+Copyright (c) 2026 Elias Stravik
+Copyright (c) 2026 Dmitry Tymchuk
+MIT licensed: see LICENSE. The parts listed below are other people's work and keep their own licences.
 
-Some of Shepherdr's mods began as copies of mods the Herdr app ships, and were then changed for Shepherdr:
-mods/machine-add-chat (from machine-add)
-and mods/toasts (from Herdr's toast). The Herdr app is licensed under the Apache License, Version 2.0; its license
-is in LICENSE-herdr. Those parts stay under that license.
 
-Some icons in the mods come from Lucide (https://lucide.dev, ISC license), as the Herdr app ships them.
+1. Origin
+
+This repository began as a fork of Shepherdr 3.1.46 by Elias Stravik (MIT). Shepherdr's copyright notice and
+licence are kept in LICENSE.
+
+
+2. Parts derived from the Herdr app (Apache License 2.0: LICENSE-herdr)
+
+The Herdr app (herdr-app, https://github.com/herdrdev/herdr-app) ships mods and a default layout. These parts began
+as copies of them or carry code from them, and were then changed. They stay under the Apache License 2.0.
+
+  mods/confirm-chat                (from the confirm mod)
+  mods/machine-add-chat            (from machine-add)
+  mods/menu-tasks                  (from menu)
+  mods/new-menu-tasks              (from new-menu)
+  mods/pane-chat                   (from pane)
+  mods/prompt-chat                 (from prompt)
+  mods/spaces-chat                 (from spaces)
+  mods/tabs-tasks                  (from tabs)
+  mods/toasts                      (from toast)
+  mods/workspace-chrome-shepherdr  (from workspace-chrome)
+  mods/workspace-status-chat       (from workspace-status)
+  core/machine-add.js and its copy in mods/machine-add-chat/core  (the SSH config reader, from machine-add)
+  service/worktrees.ts             (worktree listing, from the worktree mod)
+  layouts/ and keys.json           (from the default layout and keys)
+  icons in mods/ that the Herdr app also ships and that are not Lucide's
+
+A changed JavaScript or TypeScript file says so in its first lines. JSON files cannot hold a comment: a mod.json or
+layout with "cloned_from" names the part it was copied from, and was changed.
+
+
+3. mods/projects-sidebar (Apache License 2.0: mods/projects-sidebar/LICENSE)
+
+mods/projects-sidebar began as a copy of better-sidebar 0.1.15 from munza/herdr-mods
+(https://github.com/munza/herdr-mods), and was then changed: hence the mod's name, its project features and the
+mark in each file taken from it. The upstream NOTICE, as far as it concerns that mod:
+
+  Herdr Mods — Better Sidebar
+  Copyright 2026 Tawsif Aqib
+
+  Better Sidebar adapts code from Herdr Desktop's shipped spaces and agents mods.
+  Its bundled navigation and pull-request SVG icons are also adapted from Herdr Desktop.
+  Herdr Desktop is available at https://github.com/herdrdev/herdr-app and is licensed under the Apache License,
+  Version 2.0.
+
+
+4. Other material (full licence texts: THIRD-PARTY-NOTICES)
+
+  Lucide icons (https://lucide.dev), ISC, in mods/ and in web/ (drawn in web/src/ui.tsx); some of them derived from Feather, MIT
+  LobeHub agent icons, MIT (web/public/agents). The Claude and Codex marks belong to their owners.
+  QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT (service/vendor/qrcode.cjs)
+  Emoji names and search words from emojibase-data, MIT (lib/emoji-data.js and its copies,
+    web/plugins/reactions/emoji-data.ts)
+  Inter font, Copyright (c) 2016-2018 The Inter Project Authors, SIL Open Font License 1.1 (built into the web app and
+    the artifact viewer)
+  The npm packages built into the web app and the artifact viewer. elkjs is EPL-2.0 OR GPL-3.0-or-later, used
+    unchanged under EPL-2.0; its source is https://github.com/kieler/elkjs
