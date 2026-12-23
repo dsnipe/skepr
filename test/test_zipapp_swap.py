@@ -37,10 +37,11 @@ def zipapp(entry, prefix=b""):
     pkg = os.path.join(BIN, "herdr_task")
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("__main__.py", entry)
-        for name in sorted(os.listdir(pkg)):
-            if name.endswith(".py"):
-                with open(os.path.join(pkg, name), "rb") as f:
-                    z.writestr(f"herdr_task/{name}", f.read())
+        for d, _, files in os.walk(pkg):
+            for name in sorted(files):
+                if name.endswith(".py"):
+                    with open(os.path.join(d, name), "rb") as f:
+                        z.writestr(f"herdr_task/{os.path.relpath(f.name, pkg)}", f.read())
     return buf.getvalue()
 
 

@@ -16,6 +16,8 @@ sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
 sys.dont_write_bytecode = True
 from herdr_task import browsers  # noqa: E402
 
+CLOSE = browsers._close  # the real one: the tests' stand-in takes its place
+
 
 class BrowserPass(unittest.TestCase):
     def setUp(self):
@@ -30,7 +32,7 @@ class BrowserPass(unittest.TestCase):
                   mock.patch.object(browsers, "browser_path", lambda: "/fake/herdr-browser"),
                   mock.patch.object(browsers, "idle_ms", lambda: 10 * 60000),
                   mock.patch.object(browsers, "_live_sessions", lambda bp: {"herdr-shop-2"}),
-                  mock.patch.object(browsers, "_close", lambda bp, key: self.closed.append(key))):
+                  mock.patch.object(browsers, "_close", lambda bp, key, name: self.closed.append(key) or True)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -80,6 +82,24 @@ class BrowserPass(unittest.TestCase):
         browsers.browser_pass({})
         self.assertEqual(self.closed, [])
         self.assertIsNone(self.closed_note())
+
+    def test_one_that_does_not_close_is_left_alone_for_a_while(self):
+        """SF-138: every tick waited 30 s for it."""
+        self.task("work", 11)
+        slow = os.path.join(self.tmp, "slow")
+        with open(slow, "w") as f:
+            f.write(f"#!/bin/sh\necho x >> {self.tmp}/tries\nexec sleep 20\n")
+        os.chmod(slow, 0o755)
+        with mock.patch.object(browsers, "_close", CLOSE), mock.patch.object(browsers, "CLOSE_S", 1), \
+                mock.patch.object(browsers, "browser_path", lambda: slow):
+            browsers.browser_pass({})
+            browsers.browser_pass({})
+            self.assertIsNone(self.closed_note())
+            old = time.time() - 11 * 60
+            os.utime(os.path.join(self.root, "shop-2.stuck"), (old, old))
+            browsers.browser_pass({})
+        with open(os.path.join(self.tmp, "tries")) as f:
+            self.assertEqual(len(f.read().split()), 2)
 
 
 if __name__ == "__main__":

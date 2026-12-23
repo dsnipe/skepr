@@ -136,10 +136,10 @@ class Crop(unittest.TestCase):
         with open(p, "wb") as f:
             f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
                     + chunk(b"IDAT", zlib.compress(row * h)) + chunk(b"IEND", b""))
-        t = time.time()
+        t = time.process_time()      # its own work, not the machine's other work
         got = A.png_read(p)
         self.assertEqual((got[0], got[1], len(got[3])), (w, h, h))
-        self.assertLess(time.time() - t, 2.0)
+        self.assertLess(time.process_time() - t, 0.5)      # about 0.02 s; slicing off each row took 2.5
 
     def test_the_window_mark_up_cuts_and_outlines_without_imagemagick(self):
         shot, out = os.path.join(self.dir, "win.png"), os.path.join(self.dir, "spot.png")

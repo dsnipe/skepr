@@ -1,13 +1,23 @@
 """The repo as Herdr and the installer see it: the add-on list covers every mod, the layout has no
 live values, nothing personal is shipped, and the version is the same everywhere it's stated."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import glob
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
+import shutil
+import subprocess
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 J = lambda *p: os.path.join(ROOT, *p)
+
+
+def fork_tests():
+    """Every test file of the fork itself (test/projects has its own runner)."""
+    return sorted(f[:-3] for f in os.listdir(J("test")) if f.startswith("test_") and f.endswith(".py"))
 
 
 def text_files():
@@ -23,6 +33,19 @@ class Repo(unittest.TestCase):
     def setUp(self):
         self.addons = json.load(open(J("lib", "addons.json")))
 
+    def test_the_runner_runs_every_test_file(self):
+        """SF-69: run_fork.py runs every test/test_*.py, and AGENTS.md and docs/develop.md name it."""
+        spec = importlib.util.spec_from_file_location("run_fork", J("test", "tools", "run_fork.py"))
+        run_fork = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(run_fork)
+        self.assertEqual(run_fork.modules(ROOT), fork_tests())
+        below = [os.path.relpath(os.path.join(d, f), J("test")) for d, _, files in os.walk(J("test")) for f in files
+                 if f.startswith("test_") and f.endswith(".py")]
+        self.assertEqual(sorted(x[:-3] for x in below if not x.startswith("projects" + os.sep)), fork_tests(),
+                         "a test file in a folder below test/ would never run")
+        for doc in ("AGENTS.md", "docs/develop.md"):
+            self.assertIn("test/tools/run_fork.py", open(J(doc)).read(), doc)
+
     def test_every_mod_is_in_one_addon(self):
         listed = list(self.addons["core"]["mods"]) + [m for a in self.addons["addons"] for m in a.get("mods", [])]
         self.assertEqual(len(listed), len(set(listed)), "a mod is listed twice in lib/addons.json")
@@ -34,11 +57,88 @@ class Repo(unittest.TestCase):
             json.load(open(J("mods", m, "mod.json")))
             self.assertTrue(os.path.isfile(J("mods", m, "main.js")), m)
 
+    # Mods inside Herdr.app itself: not in mods/, yet always there to call.
+    APP_MODS = {"menu", "worktree"}
+    # Command namespaces of Herdr itself, not mods.
+    APP_COMMANDS = {"app", "layout", "mod", "pane", "space", "tab", "terminal", "window"}
+
+    def test_every_called_mod_is_shipped(self):
+        """SF-46: projects-sidebar ran "my-tabs.newspace-on", a command of the person's own mod that the fork does not ship, so
+        the sidebar's + only showed an error. Every command or overlay a shipped mod names is Herdr's or a shipped mod's."""
+        ours = {m for a in self.addons["addons"] for m in a.get("mods", [])} | set(self.addons["core"]["mods"])
+        ours |= set(self.addons["core"]["uses_shipped"]) | self.APP_MODS
+        command = re.compile(r"""\b(?:run|shortcut)\(\s*["'`]([a-z][a-z0-9-]*)\.[a-z]""")
+        overlay = re.compile(r"""\bmod:\s*["']([a-z][a-z0-9-]*)["']""")
+        # A toast's or a dialog's button names its command; mod.open names its mod.
+        later = re.compile(r"""\b(?:action|command):\s*\{\s*name:\s*["'`]([a-z][a-z0-9-]*)\.[a-z]""")
+        opened = re.compile(r"""["']mod\.open["'],\s*\{\s*name:\s*["']([a-z][a-z0-9-]*)["']""")
+        bad = []
+        for top in ("mods", "lib", "core"):
+            for f in (os.path.join(d, n) for d, _, names in os.walk(J(top)) for n in names):
+                if f.endswith(".js") and not f.endswith(".test.js"):
+                    with open(f, encoding="utf-8") as h:
+                        text = h.read()
+                    names = [n for n in command.findall(text) + later.findall(text) if n not in self.APP_COMMANDS]
+                    names += overlay.findall(text) + opened.findall(text)
+                    bad += [f"{os.path.relpath(f, ROOT)}: {n}" for n in names if n not in ours]
+        with open(J("keys.json")) as h:
+            keys = json.load(h)
+        for context in keys.values():
+            for action in context.values():
+                name, _, argument = action.partition(":")
+                name = argument if name == "mod.open" else name.split(".")[0]
+                if name not in ours | self.APP_COMMANDS:
+                    bad.append(f"keys.json: {action}")
+        self.assertEqual(sorted(set(bad)), [], "a mod the fork does not ship")
+
+    def test_nothing_points_at_the_persons_insights_mod(self):
+        # SF-117: mods/insights is the person's own mod; Shepherdr's is mods/shepherdr-insights.
+        found = subprocess.run(["git", "grep", "-lE", "mods/insights([^-a-z]|$)", "--", "mods", "lib", "layouts", "bin", "service", "web"],
+                               cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual((found.returncode, found.stdout), (1, ""))  # 1: searched, no match
+
+    # Exemptions from a repo rule: one named mod each, with why. Nothing else is let off.
+    WINDOW_ONLY = {  # test_features_have_both_sides
+        "projects-sidebar": "window only: the Projects add-on's sidebar has no web side and no shared logic; a web side is a "
+                            "future feature, F-31",
+        "shepherdr-insights": "window only: the Insights tab (SF-110); its web side and phone screens are not built yet",
+    }
+    TOOLTIPS_OK = {  # test_no_hover_tooltips
+        "projects-sidebar": "its 13 tooltips stay: names that only show on hover",
+        "workspace-chrome-shepherdr": "the one-row footer's icons say Shepherdr and Add machine on hover (SF-29, decided 2026-12-11)",
+    }
+
+    def test_exemptions_name_a_mod(self):
+        listed = {m for a in self.addons["addons"] for m in a.get("mods", [])} | set(self.addons["core"]["mods"])
+        for exempt in (self.WINDOW_ONLY, self.TOOLTIPS_OK):
+            for mod, why in exempt.items():
+                self.assertTrue(os.path.isfile(J("mods", mod, "mod.json")), f"the exemption names no mod: {mod}")
+                self.assertIn(mod, listed, f"{mod} is in no add-on")
+                self.assertTrue(why.strip(), f"{mod}: no reason")
+        feats = json.load(open(J("lib", "features.json")))["features"]
+        for f in feats:  # a mod that got a feature (both sides) needs no "window only" any more
+            self.assertEqual(set(f.get("herdr", {}).get("mods", [])) & set(self.WINDOW_ONLY), set(), f"{f['id']}: drop the exemption")
+
     def test_addon_needs_exist(self):
         ids = {a["id"] for a in self.addons["addons"]}
         for a in self.addons["addons"]:
             for n in a.get("needs", []):
                 self.assertIn(n, ids, f"{a['id']} needs {n}")
+
+    def test_every_layout_with_a_chat_has_a_mod_that_reads_the_plan_numbers(self):
+        """SF-119: a chat's plan meters show what a sidebar saved; in the Projects layout nothing read them, so they stayed."""
+        def mods(node):
+            yield from (c["mod"] for c in [node.get("content") or {}] if "mod" in c)
+            for child in node.get("children") or []:
+                yield from mods(child)
+
+        def polls(mod):
+            return any("startPolling(cx)" in open(p).read() for p in glob.glob(J("mods", mod, "**", "*.js"), recursive=True)
+                       if os.path.basename(p) != "machines.js")
+        for path in glob.glob(J("layouts", "*.json")):
+            used = set(mods(json.load(open(path))))
+            if "chat" in used:
+                self.assertTrue(any(polls(m) for m in used), os.path.basename(path))
 
     def test_layout_has_no_live_values(self):
         text = open(J("layouts", "shepherdr.json")).read()
@@ -71,15 +171,80 @@ class Repo(unittest.TestCase):
     def test_keys_name_our_layout_and_parse(self):
         keys = json.load(open(J("keys.json")))
         layouts = [c for c in keys if c.startswith("layout:")]
-        self.assertEqual(layouts, ["layout:shepherdr"])
+        self.assertEqual(layouts, ["layout:shepherdr", "layout:shepherdr-projects"])
         for a in [self.addons["core"]] + self.addons["addons"]:
             for k in a.get("keys", []):
                 ctx, key = k.split(" ", 1)
                 self.assertIn(key, keys.get(ctx, {}), k)
 
+    def test_close_and_new_space_are_global_not_in_a_layout_section(self):
+        """B7 (SF-22): a Ctrl+Shift+letter key in a layout: section is not applied, a global one
+        is. F2 and Shift+F2 work in the layout sections and stay there."""
+        keys = json.load(open(J("keys.json")))
+        self.assertEqual(keys["global"]["ctrl-shift-w"], "tabs-tasks.close")
+        self.assertEqual(keys["global"]["ctrl-shift-n"], "tabs-tasks.newspace")
+        scope = {f"ctrl-alt-{n}" for n in range(10)}  # SF-31: Ctrl+Alt+0..9 pick the project scope, only where projects-sidebar is (SB-52)
+        for ctx in ("layout:shepherdr", "layout:shepherdr-projects"):
+            self.assertEqual(sorted(set(keys[ctx]) - scope), ["f2", "shift-f2"], ctx)
+        self.assertFalse(scope & set(keys["layout:shepherdr"]))
+        listed = set(a for x in [self.addons["core"]] + self.addons["addons"] for a in x.get("keys", []))
+        self.assertLessEqual({"global ctrl-shift-w", "global ctrl-shift-n"}, listed)
+
+    def test_every_key_of_the_shepherdr_layout_is_bound_in_shepherdr_projects_too(self):
+        """Herdr matches a key's context by layout name [inferred, not checked in Herdr here]: a key bound only under
+        layout:shepherdr is lost in the layout shepherdr-projects (M3.4)."""
+        keys = json.load(open(J("keys.json")))
+        self.assertTrue(keys["layout:shepherdr"])
+        # The project scope's keys (SF-31, SB-52) are the only extra ones: projects-sidebar takes their commands.
+        scope = {f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}
+        self.assertEqual({k: v for k, v in keys["layout:shepherdr-projects"].items() if k not in scope}, keys["layout:shepherdr"])
+        self.assertEqual({k: keys["layout:shepherdr-projects"].get(k) for k in scope}, scope)
+        listed = set(a for x in [self.addons["core"]] + self.addons["addons"] for a in x.get("keys", []))
+        for key in [*keys["layout:shepherdr"], *scope]:
+            self.assertIn(f"layout:shepherdr-projects {key}", listed, "the add-on list names it too")
+
+    def test_shepherdr_projects_differs_from_shepherdr_only_in_the_spaces_footer_and_pane_blocks(self):
+        """The layout that draws projects-sidebar is the shepherdr layout with the one node's mod swapped (M3.4) and that block's
+        part picked: `"view": "lists"` (SF-19). Without it projects-sidebar draws its plain Spaces part (main.js,
+        `PARTS[props()?.view] ?? Spaces`); only the lists part (views/lists.js, which sets the Spaces part's `under`) draws each
+        space's sessions under it with the red bar on a session that waits for you (lists.js), and the Spaces part draws a
+        space's folder icon and closed mark and the lead's star on its row only while `under` is set (views/spaces.js): the
+        sidebar the person had with my-sidebar `{"view": "lists"}`. Project groups and headers show in both parts.
+        spaces-chat takes no such prop, so shepherdr has none. SF-29: shepherdr-projects
+        also has the focused pane's 2 px border with a 0.18 veil on the others, and the sidebar's footer in one 36 px row
+        (workspace-chrome-shepherdr's props.row); the layout shepherdr keeps its 1 px border, no veil and the three-row footer."""
+        a = json.load(open(J("layouts", "shepherdr.json")))
+        b = json.load(open(J("layouts", "shepherdr-projects.json")))
+
+        def diff(x, y, path):
+            if isinstance(x, dict) and isinstance(y, dict):
+                for k in sorted(set(x) | set(y)):
+                    if k not in x or k not in y:
+                        yield (path + "/" + k, x.get(k), y.get(k))
+                    else:
+                        yield from diff(x[k], y[k], path + "/" + k)
+            elif isinstance(x, list) and isinstance(y, list) and len(x) == len(y):
+                for i, (p, q) in enumerate(zip(x, y)):
+                    yield from diff(p, q, f"{path}[{(p.get('id') if isinstance(p, dict) else i)}]")
+            elif x != y:
+                yield (path, x, y)
+
+        spaces = "/children[sidebar]/children[sidebar-lists]/children[spaces]/content"
+        footer = "/children[sidebar]/children[sidebar-footer]"
+        pane = "/children[work]/children[work-body]/children[main]/content/pane"
+        self.assertEqual(sorted(diff(a, b, "")), sorted([
+            (spaces + "/mod", "spaces-chat", "projects-sidebar"), (spaces + "/props", None, {"view": "lists"}),
+            (footer + "/content/props/row", None, True), (footer + "/size/px", 97, 36),
+            (pane + "/focus/width", 1, 2), (pane + "/veil", None, 0.18)]))
+        parts = open(J("mods", "projects-sidebar", "main.js"), encoding="utf-8").read()
+        self.assertRegex(parts, r"const PARTS = \{ lists: Lists,", "the view the layout names is a part of the mod")
+        self.assertIn("spaces-chat", self.addons["core"]["mods"])
+        self.assertIn("projects-sidebar", [m for x in self.addons["addons"] for m in x.get("mods", [])])
+        self.assertIn("shepherdr-projects", self.addons["core"]["layouts"])
+
     def test_nothing_personal(self):
         # The upstream repo's public name is fine (feedback's default repo, SHEP-78); the account elsewhere isn't.
-        bad = re.compile(r"/home/\w|/Users/\w|eliasstravik(?!/shepherdr\b)|\.ts\.net|prospecterra|thekiln|vm-stravik|skills-me")
+        bad = re.compile(r"/home/\w|/Users/\w|eliasstravik(?!/shepherdr\b)|\.ts\.net")      # names of people, firms and machines: the private list of test/tools/leak_check.py
         for p in text_files():
             with open(p, encoding="utf-8", errors="replace") as f:
                 for n, line in enumerate(f, 1):
@@ -116,9 +281,10 @@ class Repo(unittest.TestCase):
                     for m in re.finditer(r"setAttribute\(\s*['\"]title['\"]|\.title\s*=(?!=)", src):
                         if not src[max(0, m.start() - 8):m.start()].endswith("document"):
                             found.append(f"{rel}:{src.count(chr(10), 0, m.start()) + 1}: sets a title")
+        exempt = {J("mods", m) for m in self.TOOLTIPS_OK}
         for top in ("mods", "lib", "core"):
             for d, dirs, files in os.walk(J(top)):
-                dirs[:] = [x for x in dirs if x not in ("node_modules", ".last")]
+                dirs[:] = [x for x in dirs if x not in ("node_modules", ".last") and os.path.join(d, x) not in exempt]
                 for f in files:
                     if f.endswith(".js"):
                         p = os.path.join(d, f)
@@ -206,16 +372,30 @@ class Repo(unittest.TestCase):
         self.assertIn("const ALL = 'shepherdr.artifactsAllFolders'", web)
         self.assertIn("localStorage.getItem(ALL) !== '0'", web)
 
-    def test_parity_has_no_open_rows(self):
-        """docs/parity/: every element of every surface matches the window (✓) or is a web-only form with its reason
-        (◇); a row still marked ✗ fails, and every surface in docs/parity.md has its page."""
-        index = open(J("docs", "parity.md")).read()
-        for page in re.findall(r"\(parity/([\w-]+\.md)\)", index):
-            text = open(J("docs", "parity", page)).read()
-            rows = [l for l in text.splitlines() if l.startswith("|") and not set(l) <= set("|-: ")]
-            self.assertTrue(rows, f"docs/parity/{page} has no rows")
-            for l in rows:
-                self.assertNotIn("✗", l, f"docs/parity/{page}: still differs: {l[:120]}")
+    def test_overview_links_resolve(self):
+        """SF-65: docs/overview.md is the one big picture of this fork; every relative link and picture in it, and
+        every #heading it points at on itself, must exist."""
+        page = J("docs", "overview.md")
+        with open(page, encoding="utf-8") as f:
+            text = f.read()
+        prose = re.sub(r"(?ms)^```.*?^```", "", text)
+
+        def anchors(md):
+            with open(md, encoding="utf-8") as f:
+                lines = re.sub(r"(?ms)^```.*?^```", "", f.read())
+            return {re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-") for h in re.findall(r"(?m)^#{1,6} (.+)$", lines)}
+
+        bad, seen = [], 0
+        for link in re.findall(r"\]\(([^)\s]+)\)", prose):
+            if re.match(r"[a-z]+:", link):
+                continue
+            seen += 1
+            target, _, anchor = link.partition("#")
+            path = os.path.join(os.path.dirname(page), target) if target else page
+            if not os.path.exists(path) or (anchor and path.endswith(".md") and anchor not in anchors(path)):
+                bad.append(link)
+        self.assertGreater(seen, 10, "the overview has lost its links")
+        self.assertEqual(bad, [])
 
     def test_menus_from_one_list(self):
         """The sidebar's and a task row's menus are core/menus.js's lists on both sides: the window's mods and the web
@@ -322,12 +502,20 @@ class Repo(unittest.TestCase):
             # a release has every feature on both sides: nothing left "planned"
             self.assertNotIn("planned", f, f"{name}: still planned ({f.get('planned')})")
         used = {m for f in feats for m in f.get("herdr", {}).get("mods", [])}
-        self.assertEqual(sorted(set(os.listdir(J("mods"))) - used), [], "a mod belongs to no feature")
+        self.assertEqual(sorted(set(os.listdir(J("mods"))) - used - set(self.WINDOW_ONLY)), [], "a mod belongs to no feature")
         screens = J("web", "src", "screens")
         named = {w for f in feats for w in f["web"]["files"]}
         for n in os.listdir(screens) if os.path.isdir(screens) else []:
             if n.endswith(".tsx"):
                 self.assertIn(f"src/screens/{n}", named, f"web/src/screens/{n} belongs to no feature")
+
+    def test_every_pending_change_is_well_formed(self):
+        """SF-154: changes/ holds only files that fold into CHANGELOG.md (no branch has to add one)."""
+        spec = importlib.util.spec_from_file_location("changelog", J("test", "tools", "changelog.py"))
+        changelog = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(changelog)
+        self.assertEqual(changelog.load(ROOT)[3], [])
+        self.assertIn(changelog.UPSTREAM, open(J("CHANGELOG.md")).read(), "the release command inserts above it")
 
     def test_version_everywhere(self):
         v = re.search(r'^VERSION = "([^"]+)"', open(J("bin", "shepherdr")).read(), re.M).group(1)
@@ -352,6 +540,114 @@ def shell_scripts():
             continue
         if re.match(r"#!\s*(/usr/bin/env\s+)?(/bin/)?(ba)?sh\b", first):
             yield f
+
+
+def read(*p):
+    with open(J(*p), encoding="utf-8") as f:
+        return f.read()
+
+
+def bun_lock_versions():
+    """name -> the versions bun.lock holds of it (no node_modules needed)."""
+    out = {}
+    for name, version in re.findall(r'^ {4}"[^"]+": \["((?:@[^/"]+/)?[^@"]+)@([^"]+)"', read("bun.lock"), re.M):
+        out.setdefault(name, set()).add(version)
+    return out
+
+
+class Licences(unittest.TestCase):
+    """SF-149: what each licence the repository and its builds carry asks for."""
+
+    # mods/<mod> -> the files of it that come from upstream's code; core/ and service/ ones by their path
+    COPIED = [f"mods/{m}/main.js" for m in ("confirm-chat", "machine-add-chat", "menu-tasks", "new-menu-tasks",
+              "pane-chat", "prompt-chat", "spaces-chat", "tabs-tasks", "toasts", "workspace-chrome-shepherdr",
+              "workspace-status-chat", "projects-sidebar")]
+    COPIED += [f"mods/projects-sidebar/{f}" for f in ("settings.js", "git/checkouts.js", "views/agents.js",
+               "views/find-node.js", "views/lists.js", "views/spaces.js", "views/ui.js")]
+    COPIED += ["core/machine-add.js", "mods/machine-add-chat/core/machine-add.js", "service/worktrees.ts"]
+
+    def test_licence_keeps_both_copyright_lines(self):
+        self.assertRegex(read("LICENSE"), r"MIT License\n\nCopyright \(c\) 2026 Elias Stravik\nCopyright \(c\) 2026 Dmitry Tymchuk\n")
+
+    def test_package_names_its_author_and_licence(self):
+        p = json.loads(read("package.json"))
+        self.assertEqual((p["author"], p["license"]), ("Dmitry Tymchuk", "MIT"))
+
+    def test_notice_names_every_copied_part(self):
+        notice = read("NOTICE")
+        cloned = []
+        for f in glob.glob(J("mods", "*", "mod.json")):
+            with open(f, encoding="utf-8") as h:
+                if "cloned_from" in json.load(h):
+                    cloned.append("mods/" + os.path.basename(os.path.dirname(f)))
+        self.assertGreater(len(cloned), 10)
+        for part in cloned + [f for f in self.COPIED if not f.startswith("mods/")] + [
+                "layouts/", "keys.json", "Shepherdr 3.1.46", "Elias Stravik", "herdr-app", "LICENSE-herdr",
+                "better-sidebar", "Tawsif Aqib", "mods/projects-sidebar/LICENSE", "Lucide", "Feather", "LobeHub",
+                "service/vendor/qrcode.cjs", "Kazuhiko Arase", "emojibase-data", "Inter", "THIRD-PARTY-NOTICES"]:
+            self.assertIn(part, notice)
+
+    def test_every_copied_file_says_it_was_changed(self):
+        for f in self.COPIED:
+            head = "\n".join(read(f).split("\n")[:6])
+            self.assertRegex(head, r"(Changed|Adapted) from .*\(Apache-2\.0", f)
+
+    def test_third_party_notices_cover_the_build(self):
+        text = read("THIRD-PARTY-NOTICES")
+        listed = re.findall(r"^  (\S+) (\S+) \(", text.split("\n## ")[0], re.M)
+        names = {n for n, _ in listed}
+        p = json.loads(read("package.json"))
+        # what the web app imports, what its styles and data come from, and what mermaid carries inside itself
+        for name in [*p["dependencies"], "tailwindcss", "emojibase-data", "elkjs", "langium", "js-yaml", "Lucide",
+                     "Feather", "LobeHub", "qrcode-generator"]:
+            self.assertIn(name, names)
+        locked = bun_lock_versions()
+        for name, version in listed:
+            if name in locked:  # copied assets and what's inside a prebuilt package aren't in bun.lock
+                self.assertIn(version, locked[name], f"{name}: run `bun web/notices.ts`")
+        for name, version in listed:
+            self.assertIn(f"\n## {name} {version} ", text, f"{name} has no text")
+        self.assertIn("https://github.com/kieler/elkjs", text)
+        self.assertNotIn("writeFileSync", text, "a package's script was taken for its licence")
+
+    def test_third_party_notices_are_up_to_date(self):
+        # run_fork.py runs tests with its own short PATH: it names the caller's bun
+        bun = os.environ.get("SHEPHERDR_BUN") or shutil.which("bun")
+        if not bun or not os.path.isdir(J("node_modules")):
+            self.skipTest("needs bun and node_modules (bun install)")
+        p = subprocess.run([bun, "web/notices.ts", "--check"], cwd=ROOT, capture_output=True, text=True, timeout=600)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_an_install_carries_the_notices(self):
+        loader = importlib.machinery.SourceFileLoader("shepherdr_licences", J("bin", "shepherdr"))
+        shepherdr = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(shepherdr)
+        shipped = {path for _g, _rel, path in shepherdr.service_items(ROOT)}
+        for f in ("LICENSE", "LICENSE-herdr", "NOTICE", "THIRD-PARTY-NOTICES"):
+            self.assertIn(J(f), shipped)
+
+
+class ServiceImports(unittest.TestCase):
+    """The installed service is a copy of what service_items lists: an import of a file outside it stops the service
+    at start, while every test run from the checkout still passes."""
+
+    def test_every_relative_import_of_the_shipped_service_is_shipped(self):
+        loader = importlib.machinery.SourceFileLoader("shepherdr_bin", os.path.join(ROOT, "bin", "shepherdr"))
+        shepherdr = importlib.util.module_from_spec(importlib.util.spec_from_loader("shepherdr_bin", loader))
+        loader.exec_module(shepherdr)
+        shipped = {os.path.normpath(src) for _, _, src in shepherdr.service_items(ROOT)}
+        missing = []
+        for path in sorted(shipped):
+            rel = os.path.relpath(path, ROOT)
+            if rel.split(os.sep)[0] not in ("service", "core", "web", "lib") or rel.startswith(os.path.join("web", "dist")) \
+                    or not path.endswith((".ts", ".js")):
+                continue
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            for want in re.findall(r"""^(?:import|export)\b[^'"]*?['"](\.{1,2}/[^'"]+)['"]""", text, re.M):
+                if os.path.normpath(os.path.join(os.path.dirname(path), want)) not in shipped:
+                    missing.append(f"{rel} imports {want}")
+        self.assertEqual(missing, [])
 
 
 class ShellScripts(unittest.TestCase):

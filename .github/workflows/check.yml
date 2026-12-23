@@ -1,81 +1,211 @@
-# Shepherdr 3.0's check on GitHub's runners, on every pull request to main and every push to main (a merge). A task
-# waits for its pull request's run before it merges. A branch with no pull request can still be checked by hand:
-# gh workflow run check.yml --ref <branch>.
-#
-# One lean job (GitHub bills by the minute): the shared lib copies, every mod's JavaScript parsed, the TypeScript
-# helpers built, the service and web app typechecked, tested and built, the Python compiled, the repo's own rules (test_repo), the installer against throwaway roots
-# (test_install: install, again, update, clash, adopt, uninstall, dry run) and herdr-task's commands.
-# herdr-app check needs Herdr's window runtime, which a runner doesn't have: mods are checked on a person's machine.
+# The full check, on every pull request to main and every push to main: what tasks.merge_check runs on a person's
+# machine (docs/develop.md, CI on GitHub), plus the leak check and the installer. "check" at the end is the one job a
+# branch rule requires.
+# Safe for a public repository: read-only token, no secrets, pull_request only (a stranger's pull request never runs
+# with write rights), actions pinned by commit.
+# The window mods' own check needs the desktop app's runtime, which a runner doesn't have: a person runs it.
 name: Check
 
 on:
-  # no paths-ignore here: a docs-only pull request must report a check too, or it could never merge
+  # no paths-ignore: a docs-only change can carry personal data, and must report a check too or it could never merge
   pull_request:
     branches: [main]
   push:
     branches: [main]
-    paths-ignore:
-      - '**/*.md'
-      - 'docs/**'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
-    name: check
-    runs-on: ubuntu-latest
+  leaks:
+    name: secrets and personal data
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+          fetch-depth: 0
+      - name: gitleaks, a pinned release
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      - name: the leak check's own tests, with this gitleaks
+        run: cd test && PATH="$RUNNER_TEMP:$PATH" python3 -m unittest test_leak_check
+      - name: leak check (files, new commits, pull request text)
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # no known earlier commit (a first push, a manual run): every commit since the upstream project's
+          range="$HEAD_SHA"
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then range="$BEFORE..$HEAD_SHA"; fi
+          python3 test/tools/leak_check.py --range "$range" --gitleaks "$RUNNER_TEMP/gitleaks" --event "$GITHUB_EVENT_PATH"
+
+  js:
+    name: JavaScript, service and web app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - uses: oven-sh/setup-bun@v2
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.2
+          bun-version: 1.4.4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - name: shared lib copies match lib/
         run: python3 bin/sync-shared --check
       - name: JavaScript parses
         run: |
-          fail=0
-          for f in $(find mods lib core -name '*.js' 2>/dev/null); do
-            node --input-type=module --check < "$f" || { echo "::error file=$f::doesn't parse"; fail=1; }
-          done
-          exit $fail
+          find mods lib core -name '*.js' -print0 | xargs -0 -P 6 -n 1 sh -c 'node --input-type=module --check < "$0" || { echo "node --check failed: $0"; exit 1; }'
       - name: TypeScript helpers build
         run: |
-          for f in $(find mods -name '*.ts'); do
-            bun build --no-bundle --target bun "$f" > /dev/null || exit 1
-          done
+          for f in $(find mods -name '*.ts'); do bun build --no-bundle --target bun "$f" > /dev/null || exit 1; done
       - name: JSON parses
         run: for f in keys.json layouts/*.json lib/addons.json lib/features.json $(find mods -name '*.json'); do python3 -m json.tool "$f" > /dev/null || exit 1; done
-      - name: service, shared core and web app (types, tests, build)
+      - name: shell scripts parse
+        run: sh test/tools/ci_shell.sh
+      - name: the Projects sidebar's node tests
+        run: node --test test/projects/sidebar/*.test.js
+      - name: web packages and generated files
         run: |
           bun install --frozen-lockfile
-          bun web/build-plugins.ts   # web/generated/ (not in git): the plugin list the app imports
+          bun web/build-plugins.ts
+      - name: bun tests
+        run: python3 test/tools/run_bun.py service core web
+      - name: types and web build
+        run: |
           bunx tsc --noEmit -p .
-          bun test service core web
           bun run build
-      - name: shell scripts parse
-        # every script under plain bash (macOS's bash 3.2 is what people run; #908), and one whose first line says sh
-        # also under sh (dash here). test_repo's test_each_parses checks the same list.
+
+  python:
+    name: Python tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: node and bun where the tests look
         run: |
-          for f in install.sh bin/herdr-browser guard/herdr-app $(find mods -name '*.sh'); do
-            bash -n "$f" || { echo "::error file=$f::doesn't parse under bash"; exit 1; }
-            case "$(head -1 "$f")" in *bash*) ;; *) sh -n "$f" || { echo "::error file=$f::doesn't parse under sh"; exit 1; } ;; esac
-          done
-      - name: tests (repo rules, installer, herdr-task)
-        run: python3 -m unittest discover -s test -v
-      - name: installer into a brand-new throwaway home (dry run, install, doctor, uninstall)
+          sudo ln -sf "$(command -v node)" /usr/bin/node
+          sudo ln -sf "$(command -v bun)" /usr/bin/bun
+      - name: web packages and generated files
         run: |
-          root=$(mktemp -d)
-          ./install.sh --root "$root" --dry-run --yes
-          ./install.sh --root "$root" --yes
-          python3 bin/shepherdr doctor --root "$root"
-          python3 bin/shepherdr uninstall --root "$root"
+          bun install --frozen-lockfile
+          bun web/build-plugins.ts
+      - name: tests (test/test_*.py)
+        run: /usr/bin/python3 test/tools/run_fork.py --known test/known-failures/linux-fork.txt
+
+  projects:
+    name: Projects tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: tests (test/projects)
+        run: /usr/bin/python3 test/projects/tools/run_parallel.py --known test/known-failures/linux-projects.txt
+      - name: spec and test plan agree
+        run: /usr/bin/python3 test/projects/tools/check_trace.py
+
+  installer:
+    name: installer into a throwaway root
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: dry run, install, doctor, uninstall
+        run: sh test/tools/ci_install.sh
+
+  macos:
+    # what Linux can't show: macOS's bash 3.2, its Python 3.9 and BSD tools, sandbox-exec
+    name: macOS
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - name: node and bun where the tests look
+        run: |
+          ln -sf "$(command -v node)" /opt/homebrew/bin/node
+          ln -sf "$(command -v bun)" /opt/homebrew/bin/bun
+      - name: shell scripts parse under macOS's bash
+        run: sh test/tools/ci_shell.sh
+      - name: web packages and generated files
+        run: |
+          bun install --frozen-lockfile
+          bun web/build-plugins.ts
+      - name: tests (test/test_*.py)
+        run: /usr/bin/python3 test/tools/run_fork.py --known test/known-failures/darwin-fork.txt
+
+  check:
+    name: check
+    needs: [leaks, js, python, projects, installer, macos]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: every job passed
+        env:
+          BAD: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        run: test "$BAD" = false

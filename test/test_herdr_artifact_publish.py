@@ -41,6 +41,7 @@ case "$FAKE_CHECK" in
   noconnect) echo 'herdr-app: isolated checker failed: checker job did not connect within 10 seconds' >&2; exit 1 ;;
   hang) sleep 30 & wait ;;
   slow) sleep 1.5; echo 'div'; exit 0 ;;
+  gated) while [ ! -e "$FAKE_LOG.go" ]; do sleep 0.05; done; echo 'div'; exit 0 ;;
   noconnect-once) if [ -f "$FAKE_LOG.once" ]; then echo 'div'; exit 0; fi; : > "$FAKE_LOG.once"
     echo 'herdr-app: isolated checker failed: checker job did not connect within 10 seconds' >&2; exit 1 ;;
   broken) echo 'TypeError: blocks is not iterable' >&2; exit 1 ;;
@@ -228,10 +229,19 @@ class Publish(unittest.TestCase):
             lock = os.path.join(A.STORE, "." + os.path.basename(s.path) + ".lock")
         held = open(lock, "a")
         fcntl.flock(held, fcntl.LOCK_EX)
-        threading.Timer(0.5, lambda: (fcntl.flock(held, fcntl.LOCK_UN), held.close())).start()
         err = io.StringIO()
+
+        def release():   # once it has said it waits, not after a fixed time: a loaded machine is slower to get here
+            end = time.time() + 30
+            while "Waiting for another" not in err.getvalue() and time.time() < end:
+                time.sleep(0.05)
+            fcntl.flock(held, fcntl.LOCK_UN)
+            held.close()
+        th = threading.Thread(target=release)
+        th.start()
         with mock.patch("sys.stderr", err):
             out = self.publish(d)
+        th.join()
         self.assertEqual(out["version"], 1)
         self.assertIn("Waiting for another herdr-artifact", err.getvalue())
 
@@ -247,26 +257,30 @@ class Publish(unittest.TestCase):
         held = open(self.lock_path(), "a")
         self.addCleanup(held.close)
         fcntl.flock(held, fcntl.LOCK_EX)
-        t = time.time()
-        with A.Store(A.locate(self.folder), write=False) as s:
+        took = []
+        with mock.patch.object(A.fcntl, "flock", lambda *a: took.append(a)), A.Store(A.locate(self.folder), write=False) as s:
             self.assertEqual(len(s.data["artifacts"]), 1)
-        self.assertLess(time.time() - t, 0.5)
+        self.assertEqual(took, [], "a read took a lock")
 
     def test_the_check_runs_without_the_lock(self):
         """#972: a publish's check (minutes under load) holds no lock: another publish in the folder saves meanwhile."""
-        os.environ["FAKE_CHECK"] = "slow"
+        os.environ["FAKE_CHECK"] = "gated"
         first = {}
         th = threading.Thread(target=lambda: first.update(self.publish(self.recipe("slow"), title="Slow")))
         th.start()  # the only thread that patches stdout
-        time.sleep(0.5)  # the first is in its check now
-        held = open(self.lock_path(), "a")
-        self.addCleanup(held.close)
-        t = time.time()
-        fcntl.flock(held, fcntl.LOCK_EX)  # what a second publish's save takes
-        waited = time.time() - t
-        fcntl.flock(held, fcntl.LOCK_UN)
-        th.join()
-        self.assertLess(waited, 0.5)
+        gate = self.log + ".go"      # the check goes on until this file is there
+        try:
+            end = time.time() + 60
+            while not (os.path.exists(self.log) and self.calls()) and time.time() < end:
+                time.sleep(0.05)
+            self.assertTrue(self.calls(), "the first publish never reached its check")
+            held = open(self.lock_path(), "a")
+            self.addCleanup(held.close)
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)  # what a second publish's save takes: fails if the check holds it
+            fcntl.flock(held, fcntl.LOCK_UN)
+        finally:
+            open(gate, "w").close()
+            th.join()
         self.assertEqual(first["version"], 1)
 
     def test_two_updates_at_once_both_keep_their_version(self):

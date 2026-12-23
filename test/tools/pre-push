@@ -1,0 +1,12 @@
+#!/bin/sh
+# git pre-push hook: refuses a push that carries a secret, personal data, one of your forbidden words or the private
+# history. Turn it on once per clone, for all its worktrees (docs/develop.md, The leak check):
+#   python3 test/tools/leak_check.py --install
+# It runs the copy of leak_check.py beside it, not the checked-out branch's.
+here=$(cd "$(dirname "$0")" && pwd) || exit 1
+top=$(git rev-parse --show-toplevel) || exit 1
+if [ ! -f "$here/leak_check.py" ]; then
+  echo "pre-push: no leak_check.py beside this hook, so nothing could be checked: run --install again" >&2
+  exit 1
+fi
+exec python3 "$here/leak_check.py" --root "$top" --pre-push "$1" --url "$2"

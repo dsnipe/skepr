@@ -15,6 +15,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "mods", "tasks", "bin")
 CI = os.environ.get("CI") == "true"
+sys.path.insert(0, BIN)   # for every class, run alone or not (test/tools/run_fork.py runs each in its own process)
 
 
 class HerdrTask(unittest.TestCase):
@@ -66,12 +67,14 @@ class HerdrTask(unittest.TestCase):
         self.assertIn("Not delivered to t3: a sandbox", str(e.exception))
         ok = subprocess.CompletedProcess([], 0, "{}", "")
         with mock.patch.object(machines.subprocess, "run", return_value=ok):
-            with mock.patch.object(machines, "tell", side_effect=lambda *a: time.sleep(5)), \
+            import threading
+            gate, answered = threading.Event(), []
+            self.addCleanup(gate.set)
+            with mock.patch.object(machines, "tell", side_effect=lambda *a: (gate.wait(60), answered.append(1), {"to": "t3", "can_reply": True})[-1]), \
                     mock.patch.dict(os.environ, {"HERDR_TASK_TELL_WAIT": "1"}):
-                t0 = time.time()
                 with self.assertRaises(Fail) as e:
                     machines.cmd_tell(args)
-                self.assertLess(time.time() - t0, 3)
+                self.assertEqual(answered, [], "it waited for Herdr's answer")
             self.assertIn("Not delivered to t3: no answer from Herdr in 1 s", str(e.exception))
             with mock.patch.object(machines, "tell", side_effect=Fail("couldn't deliver to t3")):
                 with self.assertRaises(Fail) as e:
@@ -508,7 +511,7 @@ class Autopilot(unittest.TestCase):
                 {"id": 6, "state": "ready", "space": "sp9"},
                 {"id": 7, "state": "queued", "after": [6], "space": "sp9"}]}, f)
         self.lists = [p]
-        a = {"folder": self.folder, "progress": {"text": "TG-3 queued behind it (Elias pace: one at a time).", "at": self.ap.now()}}
+        a = {"folder": self.folder, "progress": {"text": "TG-3 queued behind it (the usual pace: one at a time).", "at": self.ap.now()}}
         self.assertEqual(self.ap.waiting("sp1", a), ["TG-2 is Ready, waiting on the person's Accept; TG-3 and TG-4 wait behind it"])
         self.assertEqual(self.ap.waiting("sp9", {}), ["TG-6 is Ready, waiting on the person's Accept; TG-7 waits behind it"])
         m = self.ap.message("sp1", a, ["schedule"])
@@ -604,7 +607,7 @@ class Autopilot(unittest.TestCase):
         sent = []
         with mock.patch.object(self.ap, "hc_json", lambda *a: k), mock.patch.object(self.ap, "coordinator_in", lambda s: "t9"), \
                 mock.patch.object(self.ap, "typing", lambda *a: False), \
-                mock.patch.object(self.ap, "news_send", lambda to, m, check=True: sent.append(m) or True):
+                mock.patch.object(self.ap, "news_send", lambda to, m, **k: sent.append(m) or True):
             v = self.cmd("on", space="sp1")
             self.assertEqual((len(sent), v["inflight"]["reason"]), (1, "switched on"))
             self.assertIn('reason="switched on"', sent[0])
@@ -619,7 +622,7 @@ class Autopilot(unittest.TestCase):
         sent = []
         with mock.patch.object(self.ap, "hc_json", lambda *a: k), mock.patch.object(self.ap, "coordinator_in", lambda s: "t9"), \
                 mock.patch.object(self.ap, "typing", lambda *a: False), \
-                mock.patch.object(self.ap, "news_send", lambda to, m, check=True: sent.append(to) or True):
+                mock.patch.object(self.ap, "news_send", lambda to, m, **k: sent.append(to) or True):
             v = self.cmd("run-now", space="sp1")
         self.assertEqual(sent, ["t9"])
         self.assertEqual((v["inflight"]["reason"], v["inflight"]["turn"]), ("run now", 4))
@@ -634,7 +637,7 @@ class Autopilot(unittest.TestCase):
         k = {"state": "live", "foreground": {"name": "claude"}, "status": {"state": "idle"}, "created_ms": 111, "turn": 3, **k}
         with mock.patch.object(self.ap, "hc_json", lambda *a: k), mock.patch.object(self.ap, "coordinator_in", lambda s: "t9"), \
                 mock.patch.object(self.ap, "typing", lambda *a: False), \
-                mock.patch.object(self.ap, "news_send", lambda to, m, check=True: sent.append(m) or True), self.ap.state() as d:
+                mock.patch.object(self.ap, "news_send", lambda to, m, **k: sent.append(m) or True), self.ap.state() as d:
             a = d["spaces"]["sp1"]
             a.pop("inflight", None)
             a.pop("pending", None)
@@ -1321,6 +1324,24 @@ class BackToWork(unittest.TestCase):
         self.tick.facts(self.store, t, {"attention": []})
         self.assertNotIn("attention", t)
 
+    def test_ready_again_though_its_checks_sit_queued(self):
+        """SF-71: checks that don't start are nothing its agent can fix: a turn with nothing new leaves it Ready,
+        so it can still be accepted."""
+        wt = tempfile.mkdtemp()
+        stuck = "Checks not starting on GitHub: lint queued for 25 min."
+        t = self.ready(mode="worktree", worktree=wt, branch="b", head="abc")
+        p = self.mock.patch.object(self.tick, "git", lambda cwd, *a: (True, "abc" if a[0] == "rev-parse" else "", ""))
+        p.start()
+        self.addCleanup(p.stop)
+        worker = lambda st, turn: [dict(self.agent({"address": "t1", "status": st, "turn": turn, "role": "worker"}), agent="claude")]
+        t["attention"], t["attention_at"] = stuck, 1
+        self.live = worker("working", 5)
+        self.tick.tick_store(self.store, {"started": []})
+        self.assertEqual(t["state"], "running")
+        self.live = worker("idle", 6)
+        self.tick.tick_store(self.store, {"started": []})
+        self.assertEqual((t["state"], t["attention"]), ("ready", stuck))
+
     def test_ready_again_when_its_own_turn_changed_nothing(self):
         """SHEP-133: a background job's notice (or a question in its chat) wakes a Ready task's agent;
         it answers and goes quiet with nothing new. Ready again, not Needs you."""
@@ -1376,7 +1397,7 @@ class BackToWork(unittest.TestCase):
     def test_fix_takes_it_back_to_work(self):
         t = self.ready(mode="worktree", worktree="/w", branch="b", merge_requested=5)
         self.store.loc["folder"] = "/main"
-        with self.mock.patch.object(self.commands, "tell", lambda s, t, msg, args: ("t1", False)):
+        with self.mock.patch.object(self.commands, "tell", lambda s, t, msg, args, was: ("t1", False)):
             self.commands.cmd_fix(self.args(reason="Checks failing: test."))
         self.assertEqual(t["state"], "running")
         self.assertEqual(t["back"]["why"], "asked to fix: Checks failing: test.")
@@ -1391,7 +1412,7 @@ class BackToWork(unittest.TestCase):
                        pr={"number": 3, "repo": "o/r", "checked": 0, "news": {"text": "x", "at": 1, "since": 1}},
                        attention="Checks failing: check.", attention_head="a", attention_at=1)
         self.store.loc["folder"] = "/main"
-        with self.mock.patch.object(self.commands, "tell", lambda s, t, msg, args: ("t1", False)):
+        with self.mock.patch.object(self.commands, "tell", lambda s, t, msg, args, was: ("t1", False)):
             self.commands.cmd_fix(self.args(reason=None))
         self.assertEqual(t["state"], "running")
         self.live = [self.agent({"address": "t1", "status": "idle", "turn": 7, "role": "worker"})]
@@ -1476,12 +1497,10 @@ class BackToWork(unittest.TestCase):
         # resume: the new agent starts, the old terminal goes
         killed = []
         self.live = [dict(dead, status=None)]
-        with self.mock.patch.object(self.commands, "start_again", lambda *a, **k: ({"address": "t2"}, True)), \
-                self.mock.patch.object(self.commands, "agent_running", lambda k: False), \
-                self.mock.patch.object(self.commands, "stop_note", lambda *a, **k: None), \
-                self.mock.patch.object(self.commands, "run", lambda args, **k: killed.append(args)):
+        with self.mock.patch.object(self.commands, "start_again", lambda *a, **k: (killed.extend(k["retire"]), ({"address": "t2"}, True))[1]), \
+                self.mock.patch.object(self.commands, "agent_running", lambda k: False):
             self.commands.cmd_resume(self.args(space=None, agent=None, argv=None, parent=None))
-        self.assertEqual(killed, [["hc", "kill", "t1"]])
+        self.assertEqual(killed, ["t1"])  # launch ends it once the new one runs
 
     def test_a_background_jobs_later_change_is_working_again(self):
         """#1108: a Ready worker's turn ended with its own background job still running and nothing changed yet: the
@@ -2327,7 +2346,7 @@ class NoFalseNeedsYou(unittest.TestCase):
     def test_a_question_on_the_card_needs_you_while_it_reads_working(self):
         """#995: a worker sat on its AskUserQuestion card, the task Working (needs None) and then stalled. The card's
         request (ask-hook.sh's file) makes it Needs you, with the question as its reason; one a killed hook left
-        behind, older than the hook's 30 minutes, doesn't."""
+        behind, older than the hook's 8 hours (a 32-minute one still holds), doesn't."""
         req = os.path.join(self.agents.HOME, ".config", "herdr-app", "data", "chat-asks", "req")
         os.makedirs(req, exist_ok=True)
         self.addCleanup(lambda: [os.remove(os.path.join(req, n)) for n in os.listdir(req)])
@@ -2340,6 +2359,8 @@ class NoFalseNeedsYou(unittest.TestCase):
         self.assertTrue(self.agents.asking(working[0]))
         self.assertEqual(self.agents.ask_reason(self.task, "t1", self.agents.held_ask("t1")), "Scope or green?")
         os.utime(p, (self.clock / 1000 - 32 * 60, self.clock / 1000 - 32 * 60))
+        self.assertEqual(self.status(working)[:2], ("needs", "asks"))  # T6: still held after 30 minutes
+        os.utime(p, (self.clock / 1000 - 9 * 3600, self.clock / 1000 - 9 * 3600))
         self.assertEqual(self.status(working), ("working", None, None))
 
     def held(self, req, hook_pid=None, ago_s=60):
@@ -2503,6 +2524,138 @@ class NoFalseNeedsYou(unittest.TestCase):
         with open(self.log, "w") as f:
             f.write("\n".join(self.lines) + "\n")
         self.assertEqual(list(self.agents.background_jobs(self.log)[0]), ["b1"])
+
+
+class WaitsOnYou(unittest.TestCase):
+    """SF-36: a task's view lists every open wait on the person ("waits": kind, since, title, ask_id, address, questions);
+    news_pass stamps when it entered Needs you; ready keeps its first time; a new task has created_at. A real store folder
+    for the stamps, the ask's request a real file; hc is never run."""
+
+    setUp = OwnBackgroundWork.setUp
+    stamp, say, held = OwnBackgroundWork.stamp, OwnBackgroundWork.say, NoFalseNeedsYou.held
+
+    def view(self, live=None, task=None):
+        import herdr_task.output as output
+
+        class S:
+            write, loc, prefix = False, {"folder": "/f"}, "X"
+            key = ref = lambda self, t: "X-7"
+        with self.mock.patch.object(output, "waiting_for", lambda s, t: []), self.mock.patch.object(output, "waiting_ext", lambda t: []), \
+                self.mock.patch.object(output, "now", lambda: self.clock):
+            return output.view(S(), task or self.task, [dict(k, foreground={"name": "claude"}) for k in (self.idle if live is None else live)])
+
+    def test_a_question_on_its_card_lists_its_questions_and_options(self):
+        asked = self.held({"tool_name": "AskUserQuestion", "tool_input": {"questions": [
+            {"question": "Scope or green?", "header": "Plan", "options": [{"label": "Scope"}, {"label": "Green", "description": "x"}]}]}})
+        working = [dict(self.idle[0], status={"state": "working"})]
+        v = self.view(working)
+        self.assertEqual((v["status"], v["needs"]), ("needs", "asks"))
+        (w,) = v["waits"]
+        self.assertEqual((w["kind"], w["title"], w["address"], w["card"]), ("question", "Fix", "t1", True))
+        self.assertEqual(w["since"], 1799999000 * 1000)
+        self.assertEqual(w["ask_id"], f"t1.1799999000.{os.getpid()}")
+        self.assertEqual(w["questions"], [{"question": "Scope or green?", "header": "Plan", "options": ["Scope", "Green"]}])
+        self.assertEqual(w["why"], "Scope or green?")
+        self.assertIsInstance(asked, int)
+
+    def test_a_permission_and_a_plan_are_told_apart(self):
+        working = [dict(self.idle[0], status={"state": "working"})]
+        self.held({"tool_name": "Bash", "tool_input": {"command": "npm test"}})
+        self.assertEqual(self.view(working)["waits"][0]["kind"], "permission")
+        self.held({"tool_name": "ExitPlanMode", "tool_input": {"plan": "Do it"}})
+        self.assertEqual(self.view(working)["waits"][0]["kind"], "plan")
+
+    def test_a_question_whose_card_is_gone_still_waits_in_the_terminal(self):
+        blocked = [dict(self.idle[0], status={"state": "blocked"})]
+        self.task["needs_since"] = self.clock - 40 * 60_000
+        (w,) = self.view(blocked)["waits"]
+        self.assertEqual((w["kind"], w["card"], w["since"], w["address"]), ("question", False, self.clock - 40 * 60_000, "t1"))
+        self.assertNotIn("ask_id", w)
+        self.assertNotIn("questions", w)
+
+    def test_quiet_stopped_ready_and_working(self):
+        self.say(-300_000, "Which one do you want?")
+        (w,) = self.view()["waits"]
+        self.assertEqual((w["kind"], w["title"]), ("reply", "Fix"))
+        # SF-37: and what it last said, for the reply a row takes in place
+        self.assertEqual(w["text"], "Which one do you want?")
+        (w,) = self.view([])["waits"]
+        self.assertEqual(w["kind"], "stopped")
+        ready = dict(self.task, state="ready", ready_at=self.clock - 5000)
+        (w,) = self.view([], ready)["waits"]
+        self.assertEqual((w["kind"], w["since"]), ("ready", self.clock - 5000))
+        self.assertEqual(self.view([dict(self.idle[0], status={"state": "working"})])["waits"], [])
+
+    def test_the_stored_words_stay_a_string_in_the_file(self):
+        """news_pass keeps task["waits"] as words for the Tasks panel (core/tasks.js place()); only the view lists waits."""
+        t = dict(self.task, waits="Pick a colour")
+        self.assertEqual(t["waits"], "Pick a colour")
+        self.assertIsInstance(self.view([dict(self.idle[0], status={"state": "working"})], t)["waits"], list)
+
+    def test_news_stamps_when_it_entered_needs_you_and_clears_it(self):
+        import herdr_task.assistant_settings as assistant_settings
+        import herdr_task.news as news
+        import herdr_task.reactions as reactions
+        self.say(-300_000, "Which one do you want?")
+        store = Store([dict(self.task)])
+        store.loc["folder"] = self.dir
+        task = store.data["tasks"][0]
+        store.write = True
+        live = [dict(self.idle[0], status={"state": "idle"}, foreground={"name": "claude"})]
+        patches = [(news, "NEWS", os.path.join(self.dir, "news.json")), (news, "HELD", os.path.join(self.dir, "held.json")),
+                   (news, "store_files", lambda folder=None: ["/f.json"]),
+                   (news, "read_list", lambda p: {"folder": self.dir, "tasks": store.data["tasks"]}),
+                   (news, "locate", lambda f: store.loc), (news, "Store", lambda loc, write=True: store),
+                   (news, "live_agents", lambda key: live), (news, "detail", lambda k: k), (news, "now", lambda: self.clock),
+                   (news, "coordinator_in", lambda space: None), (news, "hc_json", lambda *a: {}),
+                   (assistant_settings, "settings_pass", lambda *a: None), (reactions, "reactions_pass", lambda *a: None)]
+        for mod, name, value in patches:
+            p = self.mock.patch.object(mod, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.clock = 1_800_000_000_000
+        news.news_pass({})
+        self.assertEqual((task.get("needs_since"), task.get("needs_kind")), (self.clock, "reply"))
+        # SF-39: the list carries "Tasks at once" for the panels, which don't read the settings
+        self.assertEqual(store.data["slots"], 3)
+        # it stays Needs you: the first time stays, the kind may change
+        self.clock += 600_000
+        news.news_pass({})
+        self.assertEqual(task["needs_since"], self.clock - 600_000)
+        # working again: both are cleared
+        live[0] = dict(live[0], status={"state": "working"})
+        news.news_pass({})
+        self.assertNotIn("needs_since", task)
+        self.assertNotIn("needs_kind", task)
+        # SF-39: a typed reply that stopped waiting is not "answered"; a question or permission is
+        self.assertNotIn("answered_at", task)
+        self.clock += 60_000
+        task.update(needs_since=self.clock, needs_kind="asks")
+        news.news_pass({})
+        self.assertEqual(task["answered_at"], self.clock)
+        # one whose agent went away was not answered
+        task.pop("answered_at")
+        task.update(needs_since=self.clock, needs_kind="asks")
+        live.clear()
+        news.news_pass({})
+        self.assertNotIn("answered_at", task)
+
+    def test_ready_keeps_its_first_time_and_a_new_task_its_creation(self):
+        from herdr_task import commands
+        store = Store([])
+        t = self.mock.patch.object  # noqa: F841
+        with self.mock.patch.object(commands, "now", lambda: 100):
+            t = {"id": 3, "title": "A", "state": "running", "agents": []}
+            store.data["tasks"] = [t]
+            commands.finalize(store, t)
+        with self.mock.patch.object(commands, "now", lambda: 900):
+            t["state"] = "running"
+            commands.finalize(store, t)
+        self.assertEqual((t["first_ready_at"], t["ready_at"]), (100, 900))
+        from herdr_task import store as st
+        with self.mock.patch.object(st, "now", lambda: 55):
+            made = st.Store.new(type("S", (), {"data": {"next": 1, "tasks": []}, "dirty": False})(), "A title")
+        self.assertEqual((made["created"], made["created_at"]), (55, 55))
 
 
 class WorkersOwnHelpers(OwnBackgroundWork):
@@ -2887,7 +3040,13 @@ class SetupBeforeTheAgent(unittest.TestCase):
         import herdr_task.commands as commands
         got = {}
         from unittest import mock
-        with mock.patch.object(commands, "launch", lambda s, t, argv, space, message=None, parent=None, setup=None: got.update(setup=setup) or {"address": "x"}), \
+
+        def launch(s, t, argv, space, message=None, parent=None, setup=None, **k):
+            got.update(setup=setup)
+            for k in ("setup_due", "setup_failed"):  # as started() does once the agent runs
+                t.pop(k, None)
+            return {"address": "x"}
+        with mock.patch.object(commands, "launch", launch), \
                 mock.patch.object(commands, "brief", lambda *a: "brief"), mock.patch.object(commands, "parent_for", lambda p, sp: None):
             commands.begin(self.store, t, ["claude"], space)
         return got["setup"]
@@ -2949,7 +3108,7 @@ class SetupBeforeTheAgent(unittest.TestCase):
             f.write("resolving\n\x1b[31merror: lockfile had changes\x1b[0m\n\n")
         t = self.task(state="running", agents=[{"address": "t1", "at": base.now()}], attention_at=1)
         args = __import__("argparse").Namespace(id="SHEP-1", folder=self.main, code=1, log=log)
-        with mock.patch.object(commands, "open_store", lambda a: self.store):
+        with mock.patch.object(commands, "open_store", lambda a, **kw: self.store):
             commands.cmd_setup_failed(args)
         self.assertEqual(t["setup_failed"]["code"], 1)
         self.assertIn("setup before the agent failed (exit 1): error: lockfile had changes. The agent didn't start.", t["attention"])
@@ -3715,7 +3874,7 @@ class PrLooks(unittest.TestCase):
         t["pr"]["checked"] = 0
         self.tick.facts(self.store, t, {"attention": []})
         v = {**dict(zip(("status", "needs", "why"), self.agents.task_status(t, self.live))), "own_work": False}
-        with unittest.mock.patch.object(self.news, "view", lambda s, t, live=None: v):
+        with unittest.mock.patch.object(self.news, "view", lambda s, t, live=None, hide=True: v):
             event = self.news.news_state(self.store, t, self.live)[1]
         return v["status"], v["why"], event
 
@@ -3828,6 +3987,318 @@ class PrWhileWorking(PrLooks):
             t["pr"] = {"number": 20, "url": "https://github.com/o/r/pull/20", "repo": "o/r"}
             self.tick.seen_pr(self.store, t)
             self.assertNotIn("pr_seen", t)
+
+
+class ChecksQueued(PrLooks):
+    """SF-71: checks that appear and sit queued on GitHub (no runner takes them) say "Checks not starting" after
+    20 min, not "Checks running" forever."""
+
+    MIN = 60_000
+    WORDS = "Checks not starting"
+
+    def gh_script(self):
+        jobs, runs = os.path.join(self.dir, "jobs.json"), os.path.join(self.dir, "runs.json")
+        return ("#!/usr/bin/env python3\nimport json, os, sys\n"
+                f"open({self.gh_log!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                "a = sys.argv[1:]\n"
+                "if a[:2] == ['pr', 'view']:\n"
+                f"    print(open({os.path.join(self.dir, 'view.json')!r}).read())\n"
+                "elif a[:2] == ['pr', 'merge']:\n    pass\n"
+                "elif a[0] == 'api' and '/jobs' in a[1]:\n"
+                f"    if not os.path.exists({jobs!r}): sys.exit(1)\n"
+                f"    print(open({jobs!r}).read())\n"
+                "elif a[0] == 'api' and '/actions/runs?' in a[1]:\n"
+                f"    print(open({runs!r}).read() if os.path.exists({runs!r}) else '[]')\n"
+                "elif a[0] == 'api':\n    print('[]')\n")
+
+    def put(self, name, value):
+        with open(os.path.join(self.dir, name), "w") as f:
+            json.dump(value, f)
+
+    @staticmethod
+    def check(name, status="QUEUED", run=5):
+        # GitHub gives a queued check a startedAt too (its queueing), so the status alone says it hasn't started
+        return {"__typename": "CheckRun", "name": name, "workflowName": "CI", "status": status,
+                "conclusion": "SUCCESS" if status == "COMPLETED" else "", "startedAt": "2026-12-14T17:00:00Z",
+                "detailsUrl": f"https://github.com/o/r/actions/runs/{run}/job/{len(name)}"}
+
+    def queued(self, *names, head="abc", running=0, merge_state=None, started=()):
+        rows = [self.check(n) for n in names] + [self.check(f"run{i}", "IN_PROGRESS") for i in range(running)]
+        rows += [self.check(n, "IN_PROGRESS", run=1) for n in started]  # a run of its own
+        self.put("view.json", {"state": "OPEN", "mergeable": "MERGEABLE", "headRefOid": head, "statusCheckRollup": rows,
+                               **({"mergeStateStatus": merge_state} if merge_state else {})})
+
+    def tick_at(self, t, minutes):
+        """The tick's look at the task, minutes after the last one; the report it made."""
+        self.clock[0] += minutes * self.MIN
+        t["pr"]["checked"] = 0
+        report = {"attention": [], "done": []}
+        self.tick.facts(self.store, t, report)
+        return report
+
+    def jobs_calls(self):
+        with open(self.gh_log) as f:
+            return [a for a in map(json.loads, f) if a[0] == "api" and "/jobs" in a[1]]
+
+    def ready(self, *names, **more):
+        t = self.said_ready(**more)
+        self.queued(*(names or ("lint", "test")))
+        self.tick_at(t, 1)
+        return t
+
+    def test_queued_for_19_minutes_is_still_checks_running(self):
+        t = self.ready()
+        report = self.tick_at(t, 19)
+        self.assertEqual((t.get("attention"), t["pr"]["wait"], report["attention"]), (None, "Checks running", []))
+
+    def test_queued_for_21_minutes_needs_you_with_the_names(self):
+        t = self.ready("lint", "test", "build", "e2e", "types")
+        self.put("jobs.json", {"jobs": [{"name": "lint", "status": "queued", "labels": ["namespace-profile-default"]}]})
+        report = self.tick_at(t, 21)
+        self.assertEqual(t["attention"], "Checks not starting on GitHub: lint, test, build + 2 more queued for 21 min "
+                                         "(runner namespace-profile-default).")
+        self.assertEqual((report["attention"], t["pr"]["wait"]), ([9], self.WORDS))
+        self.clock[0] += self.MIN
+        self.assertEqual(self.agents.task_status(t, self.live)[:2], ("needs", "attention"))
+        # said once: the next looks change nothing, and the runner's label is read once
+        since = t["attention_at"]
+        report = self.tick_at(t, 5)
+        self.assertEqual((report["attention"], t["attention_at"], len(self.jobs_calls())), ([], since, 1))
+        self.assertIn("queued for 27 min", t["attention"])
+
+    def test_a_jobs_call_that_fails_leaves_the_runner_out(self):
+        t = self.ready()
+        self.tick_at(t, 21)
+        self.assertEqual(t["attention"], "Checks not starting on GitHub: lint, test queued for 21 min.")
+        self.tick_at(t, 1)
+        self.assertEqual(len(self.jobs_calls()), 1)
+
+    def test_one_that_starts_clears_it(self):
+        t = self.ready()
+        self.tick_at(t, 21)
+        self.queued("test", started=["lint"])
+        report = self.tick_at(t, 1)
+        self.assertEqual((t.get("attention"), t["pr"]["wait"], report["attention"]), (None, "Checks running", []))
+        self.assertTrue(t["checks_started"])
+        # the one still queued gets its own 20 minutes from here
+        self.tick_at(t, 19)
+        self.assertIsNone(t.get("attention"))
+        self.tick_at(t, 2)
+        self.assertTrue(t["attention"].startswith(self.WORDS))
+
+    def test_a_new_head_resets_the_clock(self):
+        t = self.ready()
+        self.tick_at(t, 15)
+        self.queued("lint", "test", head="def")
+        self.tick_at(t, 6)
+        self.assertIsNone(t.get("attention"))
+        self.tick_at(t, 19)
+        self.assertIsNone(t.get("attention"))
+        self.tick_at(t, 2)
+        self.assertTrue(t["attention"].startswith(self.WORDS))
+        self.queued("lint", "test", head="ghi")
+        self.tick_at(t, 1)
+        self.assertEqual((t.get("attention"), t["pr"]["wait"]), (None, "Checks running"))
+
+    def test_some_running_while_others_stay_queued(self):
+        t = self.said_ready()
+        self.queued("lint", "test", running=3)
+        self.tick_at(t, 1)
+        self.tick_at(t, 21)
+        self.assertEqual(t["attention"], "Checks not starting on GitHub: lint, test (2 of 5) queued for 21 min.")
+
+    def test_a_queued_workflow_run_with_no_checks_of_its_own_counts(self):
+        t = self.said_ready()
+        self.queued()
+        self.put("runs.json", [{"id": 5, "name": "Deploy preview", "status": "queued"}])
+        self.tick_at(t, 1)
+        self.tick_at(t, 21)
+        self.assertEqual(t["attention"], "Checks not starting on GitHub: Deploy preview queued for 21 min.")
+
+    def test_a_working_task_with_a_pull_request_too(self):
+        t = self.ready()
+        t["state"] = "running"
+        self.assertEqual(self.tick_at(t, 21)["attention"], [9])
+
+    def test_a_check_first_seen_later_starting_does_not_clear_it(self):
+        t = self.ready()
+        self.tick_at(t, 10)
+        self.queued("lint", "test", "label")  # a later job, queued after the others
+        self.tick_at(t, 1)
+        self.tick_at(t, 11)
+        since = t["attention_at"]
+        self.queued("lint", "test", started=["label"])
+        self.tick_at(t, 1)
+        self.assertTrue(t["attention"].startswith(self.WORDS))
+        self.assertEqual((t["attention_at"], t.get("checks_started")), (since, None))
+
+    def run_queued(self):
+        t = self.said_ready()
+        self.queued()
+        self.put("runs.json", [{"id": 5, "name": "Deploy", "status": "queued"}])
+        self.tick_at(t, 1)
+        self.tick_at(t, 21)
+        self.assertEqual(t["attention"], "Checks not starting on GitHub: Deploy queued for 21 min.")
+        return t
+
+    def test_a_queued_runs_jobs_showing_queued_keep_its_clock(self):
+        t = self.run_queued()
+        self.queued("deploy (eu)")
+        self.tick_at(t, 1)
+        self.assertEqual((t["attention"], t.get("checks_started")),
+                         ("Checks not starting on GitHub: deploy (eu) queued for 22 min.", None))
+
+    def test_another_check_running_does_not_drop_the_queued_run(self):
+        t = self.run_queued()
+        self.queued(started=["labeler"])
+        self.tick_at(t, 1)
+        self.tick_at(t, 1)
+        self.assertIn("Deploy", t["attention"])
+        self.assertIsNone(t.get("checks_started"))
+
+    def test_a_failed_runs_call_keeps_the_queued_run(self):
+        t = self.run_queued()
+        self.put("runs.json", "boom")  # not a list: GitHub couldn't say
+        self.tick_at(t, 1)
+        self.assertIn("Deploy", t["attention"])
+        self.assertEqual((t["pr"]["wait"], t.get("checks_started")), (self.WORDS, None))
+
+    def test_the_queued_run_that_starts_clears_it(self):
+        t = self.run_queued()
+        self.put("runs.json", [{"id": 5, "name": "Deploy", "status": "in_progress"}])
+        self.tick_at(t, 1)
+        self.assertEqual((t.get("attention"), t["checks_started"]), (None, True))
+
+    def test_a_merge_github_refuses_for_another_reason_says_so(self):
+        t = self.ready()
+        self.tick_at(t, 21)
+        with unittest.mock.patch.object(self.commands, "gh", lambda *a, **k: (False, "", "Resource not accessible")):
+            said = self.commands.merge_now(self.store, t, accept=True)
+        self.assertIn("Resource not accessible", said)
+        self.queued("lint", "test", merge_state="BLOCKED")
+        with unittest.mock.patch.object(self.commands, "gh", lambda *a, **k: (False, "", "required status check")):
+            self.assertEqual(self.commands.merge_now(self.store, t, accept=True), self.commands.CHECKS_RUNNING)
+
+    def test_the_tick_never_merges_it_by_itself(self):
+        merged = []
+        for start in ("checks", "run"):
+            t = self.ready(auto_merge="checks") if start == "checks" else self.run_queued()
+            t["auto_merge"] = "checks"
+            if start == "checks":
+                self.tick_at(t, 21)
+            self.clock[0] += self.MIN
+            t["pr"]["checked"] = 0
+            with unittest.mock.patch.object(self.tick, "merge_now", lambda s, t: merged.append(t["id"])), \
+                    unittest.mock.patch.object(self.tick, "back_pass", lambda *a: None):
+                self.tick.tick_store(self.store, {"attention": [], "done": [], "started": []})
+        self.assertEqual(merged, [])
+
+    def test_checks_github_cannot_show_this_time_stay_stuck(self):
+        t = self.ready()
+        self.tick_at(t, 21)
+        self.put("view.json", {"state": "OPEN", "mergeable": "MERGEABLE", "headRefOid": "abc", "statusCheckRollup": [],
+                               "checks_unknown": True})
+        self.tick_at(t, 1)
+        self.assertEqual((t["attention"], t.get("checks_started"), t["pr"]["wait"]),
+                         ("Checks not starting on GitHub: lint, test queued for 22 min.", None, self.WORDS))
+
+    def view_partly_read(self, *rows):
+        """GitHub gave only part of the checks (a token with one of the two read permissions)."""
+        self.put("view.json", {"state": "OPEN", "mergeable": "MERGEABLE", "headRefOid": "abc", "checks_unknown": True,
+                               "statusCheckRollup": list(rows)})
+
+    def test_a_rerun_of_partly_read_checks_waits_its_own_20_minutes(self):
+        t = self.said_ready()
+        for status, minutes in (("QUEUED", 1), ("IN_PROGRESS", 5), ("QUEUED", 55)):
+            self.view_partly_read(self.check("lint", status))
+            self.tick_at(t, minutes)
+        self.assertIsNone(t.get("attention"))
+
+    def test_the_runner_label_is_read_once_a_run_is_known(self):
+        t = self.ready()
+        self.put("jobs.json", {"jobs": [{"name": "lint", "status": "queued", "labels": ["big-runner"]}]})
+        self.view_partly_read()
+        self.tick_at(t, 21)  # carried over unseen: no run to ask about
+        self.assertNotIn("runner", t["attention"])
+        self.queued("lint", "test")
+        self.tick_at(t, 1)
+        self.assertIn("(runner big-runner)", t["attention"])
+
+    def test_it_never_merges_by_itself_but_accept_still_can(self):
+        t = self.ready(auto_merge="checks")
+        merged = []
+        with unittest.mock.patch.object(self.tick, "merge_now", lambda s, t: merged.append(t["id"])):
+            self.tick_at(t, 21)
+            self.assertFalse(t.get("_pr_fresh"))
+        self.assertEqual(merged, [])
+        with unittest.mock.patch.object(self.commands, "update_main", lambda s, t: None), \
+                unittest.mock.patch.object(self.commands, "drop_branch", lambda s, t: None):
+            # GitHub says yes and leaves it open: its merge queue has it
+            self.assertEqual(self.commands.merge_now(self.store, t, accept=True), self.commands.IN_QUEUE)
+        with open(self.gh_log) as f:
+            self.assertTrue(any(a[:2] == ["pr", "merge"] for a in map(json.loads, f)))
+
+    def test_only_accept_tries_the_merge_while_checks_are_pending(self):
+        t = self.ready()
+        self.tick_at(t, 21)
+        self.assertEqual(self.commands.merge_now(self.store, t), self.commands.CHECKS_RUNNING)
+
+    def test_checks_started_is_news_only_after_they_were_told_stuck(self):
+        t = {"id": 3, "checks_started": True}
+        self.assertEqual(self.news.checks_started(t, True), True)
+        self.assertNotIn("checks_started", t)
+        self.assertEqual(self.news.checks_started({"id": 3, "checks_started": True}, False), False)
+        self.assertEqual(self.news.checks_started({"id": 3}, True), False)
+        line = self.news.news_line(self.store, {"id": 9, "title": "Login"}, {}, "checks-started")
+        ref = self.store.ref({"id": 9})
+        self.assertIn(f">{ref} checks started on GitHub (Login)<", line)
+
+    def test_the_assistant_hears_stuck_then_started(self):
+        from herdr_task.store import Store as RealStore, locate
+        t = self.ready()
+        self.tick_at(t, 21)
+        folder, news_file, sent = tempfile.mkdtemp(), os.path.join(self.dir, "news.json"), []
+        with RealStore(locate(folder), write=True) as s:
+            s.data["tasks"], slug = [t], s.slug
+            s.dirty = True
+        with open(news_file, "w") as f:
+            json.dump({"seen": {slug: {"_init": True, "9": {"status": "working"}}}}, f)
+
+        def news(minutes):
+            self.clock[0] += minutes * self.MIN
+            self.news.news_pass({}, folder=folder)
+            return [x for _, text in sent for x in re.findall(r'event="([\w-]+)"', text)]
+
+        def store(**more):
+            with RealStore(locate(folder), write=True) as s:
+                s.data["tasks"][0].update(more)
+                if "attention" not in more:
+                    s.data["tasks"][0].pop("attention", None)
+                s.dirty = True
+
+        import herdr_task.output as output
+        with unittest.mock.patch.object(self.news, "NEWS", news_file), \
+                unittest.mock.patch.object(output, "subagents", lambda key: []), \
+                unittest.mock.patch.object(self.news, "now", lambda: self.clock[0]), \
+                unittest.mock.patch.object(self.news, "live_agents", lambda key: self.live), \
+                unittest.mock.patch.object(self.news, "detail", lambda k: k), \
+                unittest.mock.patch.object(self.news, "coordinator_in", lambda space: "a1"), \
+                unittest.mock.patch.object(self.news, "hc_json", lambda *a: None), \
+                unittest.mock.patch.object(self.news, "news_read", lambda q: None), \
+                unittest.mock.patch.object(self.news, "held_pass", lambda r: None), \
+                unittest.mock.patch.object(self.news, "news_send", lambda to, text: sent.append((to, text)) or True):
+            news(1)
+            self.assertEqual(news(2), ["needs-you"])
+            self.assertIn("Checks not starting on GitHub", sent[0][1])
+            store(checks_started=True)
+            news(1)
+            self.assertEqual(news(2), ["needs-you", "checks-started"])
+
+    def test_the_words_are_short_only_while_stuck(self):
+        import herdr_task.github as github
+        v = {"state": "OPEN", "mergeable": "MERGEABLE", "statusCheckRollup": [self.check("lint")]}
+        self.assertEqual(github.pr_wait(v, 0), "Checks running")
+        self.assertEqual(github.pr_wait(v, 0, stuck=True), self.WORDS)
 
 
 class RequiredChecksOnly(PrLooks):
@@ -4029,7 +4500,7 @@ class Store:
     """Enough of herdr_task.store.Store for the commands, in memory."""
     def __init__(self, tasks):
         self.data, self.loc, self.dirty, self.write = {"tasks": tasks}, {"folder": "/f", "kind": "repo", "name": "f"}, False, True
-        self.prefix, self.slug = "SHEP", "f"
+        self.prefix, self.slug, self.read_only = "SHEP", "f", False
 
     def __enter__(self):
         return self
@@ -4045,6 +4516,9 @@ class Store:
 
     def key(self, t):
         return f"f#{t['id']}"
+
+    def max_running(self):
+        return 3
 
 
 class Scheduled(unittest.TestCase):
@@ -4095,8 +4569,11 @@ class Scheduled(unittest.TestCase):
                    mock.patch.object(tick, "worker_argv", lambda s, t, space, key=None: ["claude"]),
                    mock.patch.object(commands, "live_agents", lambda key: []),
                    mock.patch.object(queues, "live_agents", lambda key: []),
+                   mock.patch.object(tick, "live_agents", lambda key: []),
                    mock.patch.object(queues, "machine_hold", lambda: None),
                    mock.patch.object(tick, "machine_hold", lambda: None),
+                   mock.patch("herdr_task.overload.measure", lambda: (0.0, 8)),
+                   mock.patch("herdr_task.overload.FILE", os.path.join(self.tmp, "overload.json")),
                    mock.patch.object(tick, "now", later)]
         for p in patches:
             p.start()
@@ -4246,6 +4723,194 @@ class Scheduled(unittest.TestCase):
             self.add("Typo", at="fry 9:00")
 
 
+class QueueSaidPlainly(unittest.TestCase):
+    """SF-58: a start that queues says why; add --queue; list and show say what a task comes after; list --json's
+    start_waits. As Scheduled: a real task list and git repo, only starting an agent, hc and the clock faked."""
+
+    run_cmd, add, task, tick_at = Scheduled.run_cmd, Scheduled.add, Scheduled.task, Scheduled.tick_at
+
+    def setUp(self):
+        from unittest import mock
+        Scheduled.setUp(self)
+
+        def begin(s, t, argv, space, parent=None):  # a moment-old agent: it takes a slot, no hc asked
+            t["state"], t["started"] = "running", 1
+            t["agents"] = [{"at": int(time.time() * 1000), "address": "t9"}]
+            for k in ("queue", "queued_at", "held", "scheduled_for"):
+                t.pop(k, None)
+            s.dirty = True
+            self.started.append((s.ref(t), argv, space, parent))
+            return {"address": "t9", "agent": "claude"}
+
+        self.mock = mock
+        for p in (mock.patch.object(self.commands, "begin", begin), mock.patch.object(self.store_mod.Store, "max_running", lambda s: 2),
+                  mock.patch.object(self.commands, "worktrees_on", lambda s, space=None: False)):  # no real worktrees
+            p.start()
+            self.addCleanup(p.stop)
+
+    def start(self, ref, **kw):
+        return self.run_cmd(self.commands.cmd_start, id=ref, **kw)
+
+    def said(self, fn, **kw):
+        """What the command prints without --json."""
+        base = dict(folder=self.folder, json=False, id=None, title=None, prompt=None, prompt_file=None, here=False,
+                    worktree=False, after=None, space=None, at=None, in_=None, agent=None, argv=None, parent=None,
+                    now=False, base=None, start_notes=None, finish_notes=None, set=None, all=False, archived=False, queue=False)
+        out = self.io.StringIO()
+        with self.redirect(out):
+            fn(self.argparse.Namespace(**{**base, **kw}))
+        return out.getvalue().strip()
+
+    def rows(self):
+        """list --json's tasks by ref."""
+        return {v["ref"]: v for v in self.run_cmd(self.commands.cmd_list, all=False, archived=False)["tasks"]}
+
+    def test_the_command_line_takes_add_queue(self):
+        from herdr_task import cli
+        a = self.add("first")["ref"]
+        out = self.io.StringIO()
+        argv = ["herdr-task", "add", "second", "--after", a, "--queue", "--parent", "t1", "--folder", self.folder, "--json"]
+        with self.redirect(out), self.mock.patch.object(sys, "argv", argv):
+            rc = cli.main()
+        self.assertEqual(rc, 0, out.getvalue())
+        self.assertEqual(json.loads(out.getvalue())["why"], f"after {a}")
+
+    def test_start_held_by_another_queues_and_says_after(self):
+        a = self.add("first")["ref"]
+        b = self.add("second", after=a)["ref"]
+        self.assertEqual(self.said(self.commands.cmd_start, id=b), f"{b} queued: after {a}")
+        self.assertEqual(self.task(2)["state"], "queued")
+        c = self.add("third", after=a)["ref"]
+        v = self.start(c)
+        self.assertEqual((v["queued"], v["why"], v["reason"]), (True, f"after {a}", f"after {a}"))
+        self.assertEqual(self.started, [])
+
+    def test_start_with_slots_full_says_how_many_run(self):
+        refs = [self.add(f"t{i}")["ref"] for i in range(3)]
+        for r in refs[:2]:
+            v = self.start(r)
+            self.assertEqual((v["terminal"], v.get("queued"), v.get("why")), ("t9", None, None))  # a start says nothing new
+        self.assertEqual(self.said(self.commands.cmd_start, id=refs[2]), f"{refs[2]} queued: 2 tasks are running (2 at once)")
+
+    def test_add_queue_starts_now_when_nothing_holds_it(self):
+        v = self.add("go", queue=True, parent="t1")
+        self.assertEqual((v["state"], v["terminal"], v.get("queued")), ("running", "t9", None))
+        self.assertEqual(self.started, [(v["ref"], ["claude"], "sp1", "t1")])
+
+    def test_add_queue_after_another_waits_and_starts_by_itself(self):
+        a = self.add("first")["ref"]
+        v = self.add("second", after=a, queue=True)
+        self.assertEqual((v["state"], v["queued"], v["why"]), ("queued", True, f"after {a}"))
+        self.assertEqual(self.said(self.commands.cmd_add, title="third", after=a, queue=True), f"APP-3 queued: after {a}".replace("APP", a.split("-")[0]))
+
+    def test_add_queue_is_refused_with_a_time_and_adds_nothing(self):
+        for kw in (dict(at="tomorrow 9:00"), dict(in_="6h")):
+            with self.assertRaises(self.Fail):
+                self.add("later", queue=True, **kw)
+        self.assertEqual(self.rows(), {})
+
+    def test_add_queue_that_cannot_start_says_the_task_was_added(self):
+        with self.mock.patch.object(self.commands, "default_space", self.mock.Mock(side_effect=self.Fail("Which space?"))):
+            with self.assertRaises(self.Fail) as e:
+                self.add("go", queue=True)
+        ref = next(iter(self.rows()))
+        self.assertIn(f"{ref} was added", str(e.exception))
+        self.assertIn("Which space?", str(e.exception))
+
+    def test_add_queue_whose_start_cannot_run_hc_says_the_task_was_added(self):
+        with self.mock.patch.object(self.commands, "begin", self.mock.Mock(side_effect=OSError(2, "No such file", "hc"))):
+            with self.assertRaises(self.Fail) as e:
+                self.add("go", queue=True)
+        self.assertIn(f"{next(iter(self.rows()))} was added", str(e.exception))
+
+    def test_list_and_show_say_what_a_task_comes_after(self):
+        a = self.add("first")["ref"]
+        b = self.add("second", after=a, queue=True)["ref"]
+        c = self.add("third", after=a)["ref"]
+        for text in (self.said(self.commands.cmd_list), self.said(self.commands.cmd_show, id=b) + "\n" + self.said(self.commands.cmd_show, id=c)):
+            row = {x.split()[0]: x for x in text.splitlines() if x.startswith((b + " ", c + " "))}
+            self.assertEqual(" ".join(row[b].split()), f"{b} Queued · after {a} second")
+            self.assertEqual(" ".join(row[c].split()), f"{c} To do · after {a} (Start queues it) third")
+
+    def test_list_json_start_waits(self):
+        a = self.add("first")["ref"]
+        b = self.add("second", after=a)["ref"]
+        rows = self.rows()
+        self.assertEqual((rows[a]["start_waits"], rows[b]["start_waits"]), (None, f"after {a}"))
+        self.start(a)
+        self.start(self.add("third")["ref"])
+        asked = self.mock.Mock(return_value=[])
+        with self.mock.patch("herdr_task.queues.live_agents", asked):
+            d = self.add("fourth")["ref"]
+            rows = self.rows()
+        self.assertEqual(rows[d]["start_waits"], "2 tasks are running (2 at once)")
+        self.assertNotIn("start_waits", rows[a])  # only a To do has a Start to label
+        self.assertEqual(asked.call_count, 0)  # the running tasks' agents are asked once, by list itself
+
+    def test_list_json_new_start_says_what_a_new_task_would_wait_for(self):
+        """The new-task form's line (SF-67): the group's new_start and prefix, judged as a Start is."""
+        def group():
+            with self.mock.patch.object(self.commands, "machine_hold", lambda: None):  # this machine's own room aside
+                return self.run_cmd(self.commands.cmd_list, all=True, archived=False)[0]
+        a = self.add("first")["ref"]
+        g = group()
+        self.assertEqual((g["new_start"], g["prefix"]), ({"full": False, "hold": None}, a.split("-")[0]))
+        self.start(a)
+        self.start(self.add("second")["ref"])
+        self.assertEqual(group()["new_start"], {"full": True, "hold": None})
+
+    def test_the_forms_add_line_runs_through_the_command_line(self):
+        """lib/task-new.js addArgs: --name=value options, the title after --, so a title or brief may start with a dash."""
+        from herdr_task import cli
+        a = self.add("first")["ref"]
+        out = self.io.StringIO()
+        argv = ["herdr-task", "add", "--json", "--folder", self.folder, "--space=sp1", "--prompt=- one\n- two",
+                "--priority=high", "--goal=Faster", f"--after={a}", "--queue", "--", "-x is broken"]
+        with self.redirect(out), self.mock.patch.object(sys, "argv", argv):
+            rc = cli.main()
+        self.assertEqual(rc, 0, out.getvalue())
+        got = json.loads(out.getvalue())
+        self.assertEqual((got["title"], got["prompt"], got["priority"], got["goal"], got["why"]),
+                         ("-x is broken", "- one\n- two", "high", "Faster", f"after {a}"))
+
+    def test_list_show_and_the_scheduler_never_ask_another_machine_for_a_to_do(self):
+        from herdr_task import queues
+        a = self.add("first")["ref"]
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            t = s.find(1)
+            t["after_ext"] = [{"ref": "vm:HAT-2", "machine": "vm", "prefix": "HAT", "id": 2, "state": "running", "checked": 0}]
+            s.dirty = True
+        asked = self.mock.Mock(return_value="done")
+        with self.mock.patch.object(queues, "ext_state", asked):
+            self.assertEqual(self.rows()[a]["start_waits"], "after vm:HAT-2")
+            self.said(self.commands.cmd_show, id=a)
+            self.tick_at(int(time.time() * 1000))
+            self.assertEqual(asked.call_count, 0)  # asked under the list's lock, a sleeping machine would stall everyone
+            self.assertEqual(self.start(a)["terminal"], "t9")  # Start asks, and goes
+
+    def test_a_list_does_not_rewrite_the_file_for_another_folders_unchanged_task(self):
+        from herdr_task import queues
+        self.add("first")
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(1)["after_ext"] = [{"ref": "WEB-2", "machine": None, "prefix": "WEB", "id": 2, "state": "running", "checked": 0}]
+            s.dirty = True
+            path = s.path
+        with self.mock.patch.object(queues, "ext_state", self.mock.Mock(return_value="running")):
+            before = os.stat(path).st_mtime_ns
+            self.rows()
+            self.assertEqual(os.stat(path).st_mtime_ns, before)
+        with self.mock.patch.object(queues, "ext_state", self.mock.Mock(return_value="done")):
+            self.rows()
+            self.assertEqual(self.task(1)["after_ext"][0]["state"], "done")  # a change is still kept
+            self.assertNotIn("after", self.said(self.commands.cmd_show, id=self.task(1)["id"]).splitlines()[0])
+
+    def test_the_assistant_is_told_to_queue_instead_of_watching(self):
+        with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
+            text = f.read()
+        self.assertTrue('--after "$A" --queue' in text, "the example queues the task that waits")
+        self.assertTrue("never a shell loop or a watcher" in text)
+
+
 class FastOffIsSaid(unittest.TestCase):
     """SHEP-41: a worker with Fast off runs standard even when config.toml sets service_tier."""
 
@@ -4300,6 +4965,327 @@ class ReviewerFlags(unittest.TestCase):
         set_opts(t, argparse.Namespace(set=["reviewer-effort=high", "reviewer_model=default"]))
         self.assertEqual(t["reviewer_effort"], "high")
         self.assertNotIn("reviewer_model", t)
+
+
+class OverloadHold(unittest.TestCase):
+    """SF-137: while this machine is overloaded (the 5-minute load per core), queued tasks wait with why and start by
+    themselves, one at a time, once it calms down. The measure and the clock are injected."""
+
+    run_cmd, add, task, tick_at = Scheduled.run_cmd, Scheduled.add, Scheduled.task, Scheduled.tick_at
+    start, said, rows = QueueSaidPlainly.start, QueueSaidPlainly.said, QueueSaidPlainly.rows
+    T0 = 2_000_000_000_000
+    MIN = 60_000
+
+    def setUp(self):
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        import herdr_task.commands as commands
+        import herdr_task.tick as tick
+        import herdr_task.queues as queues
+        real = commands.begin  # the real one notes each start; only what it starts is faked
+        self.machine_hold = queues.machine_hold
+        QueueSaidPlainly.setUp(self)
+        fake = commands.begin
+        for p in (mock.patch.object(commands, "_begin", lambda s, t, argv, space, parent=None, was=None: fake(s, t, argv, space, parent)),
+                  mock.patch.object(commands, "begin", real),
+                  mock.patch.object(tick, "begin", real)):
+            p.start()
+            self.addCleanup(p.stop)
+        import herdr_task.overload as overload
+        import herdr_task.queues as queues
+        self.overload, self.load, self.clock, self.news, self.alerts = overload, 8.0, self.T0, [], []
+        self.settings = os.path.join(self.tmp, "settings.json")
+
+        def measure():
+            if self.load is None:
+                raise OSError("no load average here")
+            return self.load, 8
+
+        later = lambda: self.clock
+        for p in (mock.patch.object(overload, "measure", measure), mock.patch.object(overload, "now", later),
+                  mock.patch.object(overload, "FILE", os.path.join(self.tmp, "overload.json")),
+                  mock.patch.object(overload, "coordinator_in", lambda space: "t1" if space else None),
+                  mock.patch.object(overload, "news_send", lambda to, text: self.news.append((to, text)) or True),
+                  mock.patch.object(overload, "alert_person", lambda title, body: self.alerts.append(title) or True),
+                  mock.patch.object(overload, "machine_name", lambda: None),
+                  mock.patch.object(overload.sys, "platform", "darwin"),
+                  mock.patch.object(self.store_mod.Store, "max_running", lambda s: 10),
+                  mock.patch.object(queues, "machine_hold", lambda: None)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    WHY = "the Mac is overloaded (load 291)"
+
+    def test_the_machines_own_cpu_limit_does_not_hide_the_overload(self):
+        """Settings > Machines' CPU limit (on by default, far lower) holds too: the overload hold still says why, and the
+        starts stay one at a time however long that limit holds after it. The real machine_hold; only its sample is faked."""
+        import herdr_task.machine as machine
+        import herdr_task.queues as queues
+        import herdr_task.tick as tick
+        self.load = 291.0
+        busy = {"memory": 10, "load": 291.0, "cores": 8, "cpu": 3638, "disk": 10, "disks": []}
+        from unittest import mock
+        for mod, name, value in ((queues, "machine_hold", self.machine_hold), (tick, "machine_hold", self.machine_hold),
+                                 (machine, "sample", lambda: busy), (queues, "_hold", {}),
+                                 (queues, "HOLD_FILE", os.path.join(self.tmp, "machine-hold.json"))):
+            p = mock.patch.object(mod, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        v = self.add("go", queue=True)
+        self.assertEqual(v["why"], self.WHY)
+        self.tick_at(self.clock)
+        self.assertEqual(self.task(1)["held"], self.WHY)
+        self.assertEqual(self.rows()[v["ref"]]["reason"], self.WHY)
+        refs = [v["ref"]] + [self.add(f"t{i}", queue=True)["ref"] for i in range(2)]
+        self.load = 80.0  # the overload is over; the CPU limit (over 8 here) is not
+        for _ in range(40):  # ten minutes of 15 s ticks
+            self.clock += 15_000
+            queues._hold.clear()
+            self.assertEqual(self.tick_at(self.clock), [])
+        busy["load"] = 1.0
+        queues._hold.clear()
+        self.clock += 15_000
+        self.assertEqual(self.tick_at(self.clock), refs[:1])
+
+    def test_the_hold_names_the_machine_the_saved_limits_name(self):
+        import herdr_task.queues as queues
+        from unittest import mock
+        path = os.path.join(self.tmp, "machine-hold.json")
+        with open(path, "w") as f:
+            json.dump({"machine": "vm-demo", "limits": None}, f)
+        self.load = 291.0
+        with mock.patch.object(queues, "HOLD_FILE", path), mock.patch.object(queues, "_hold", {}):
+            self.assertEqual(self.add("go", queue=True)["why"], "vm-demo is overloaded (load 291)")
+
+    def test_below_the_level_a_start_goes(self):
+        self.load = 199.0  # 24.9 per core
+        v = self.add("go", queue=True)
+        self.assertEqual((v["state"], v.get("queued")), ("running", None))
+
+    def test_above_the_level_a_start_waits_and_says_why_and_how(self):
+        self.load = 291.0
+        v = self.add("go", queue=True)
+        self.assertEqual((v["state"], v["why"]), ("queued", self.WHY))
+        self.assertEqual(self.rows()[v["ref"]]["reason"], self.WHY)
+        row = next(x for x in self.said(self.commands.cmd_list).splitlines() if x.startswith(v["ref"] + " "))
+        self.assertEqual(" ".join(row.split()), f"{v['ref']} Queued go ({self.WHY})")
+        other = self.add("other")["ref"]
+        self.assertEqual(self.rows()[other]["start_waits"], self.WHY)
+        self.assertEqual(self.said(self.commands.cmd_start, id=other),
+                         f"{other} queued: {self.WHY}. It starts by itself once it calms down; herdr-task start {other} --now starts it anyway.")
+        self.assertEqual(self.tick_at(self.clock), [])
+        self.assertEqual(self.task(1)["held"], self.WHY)
+
+    def test_now_starts_anyway(self):
+        self.load = 291.0
+        a = self.add("go")["ref"]
+        self.assertEqual(self.start(a, now=True)["state"], "running")
+
+    def test_between_the_levels_it_stays_as_it_was(self):
+        self.load = 160.0  # 20 per core: under the hold level, over the let-go level
+        self.assertEqual(self.add("first", queue=True)["state"], "running")
+        self.load, self.clock = 291.0, self.clock + 5 * self.MIN
+        b = self.add("second", queue=True)["ref"]
+        self.load, self.clock = 160.0, self.clock + self.MIN
+        self.assertEqual(self.tick_at(self.clock), [])
+        self.assertIn("overloaded", self.task(2)["held"])
+        self.load, self.clock = 119.0, self.clock + self.MIN
+        self.assertEqual(self.tick_at(self.clock), [b])
+
+    def test_after_it_lets_go_they_start_one_at_a_time(self):
+        self.load = 291.0
+        refs = [self.add(f"t{i}", queue=True)["ref"] for i in range(3)]
+        self.load = 80.0
+        self.assertEqual(self.tick_at(self.clock), [refs[0]])
+        self.assertEqual(self.task(2)["held"], "the Mac was overloaded, queued tasks start one at a time")
+        started = []
+        for _ in range(24):  # six minutes of 15 s ticks
+            self.clock += 15_000
+            started += self.tick_at(self.clock)
+        self.assertEqual(started, refs[1:])
+        self.clock += 10 * self.MIN  # nothing waited since: starts are no longer spaced
+        self.assertEqual([self.add(f"u{i}", queue=True)["state"] for i in range(2)], ["running", "running"])
+
+    def test_a_task_set_for_a_time_waits_too(self):
+        self.load = 291.0
+        a = self.add("later", at="2099-01-01 09:00")["ref"]
+        self.clock = self.task(1)["scheduled_for"] + 1
+        self.assertEqual(self.tick_at(self.clock), [])
+        self.assertEqual((self.task(1)["state"], self.task(1)["held"]), ("queued", self.WHY), a)
+
+    def test_switched_off_nothing_is_held(self):
+        with open(self.settings, "w") as f:
+            json.dump({"everywhere": {"tasks": {"overload": 0}}}, f)
+        self.load = 900.0
+        self.assertEqual(self.add("go", queue=True)["state"], "running")
+
+    def test_the_level_is_a_setting(self):
+        with open(self.settings, "w") as f:
+            json.dump({"everywhere": {"tasks": {"overload": 40}}}, f)
+        self.load = 291.0  # 36 per core
+        self.assertEqual(self.add("go", queue=True)["state"], "running")
+
+    def test_a_load_that_cannot_be_read_holds_nothing(self):
+        self.load = 291.0
+        a = self.add("go", queue=True)["ref"]
+        self.load = None
+        self.assertEqual(self.tick_at(self.clock), [a])
+
+    def test_a_long_wait_is_told_once(self):
+        self.load = 291.0
+        a = self.add("go", queue=True)["ref"]
+        report = {}
+        for minute in range(0, 61):
+            self.clock = self.T0 + minute * self.MIN
+            self.tick_at(self.clock)
+            self.overload.tell_long_wait([(a, "sp1")], report)
+            self.assertEqual(len(self.news), 1 if minute >= 30 else 0, minute)
+        self.assertEqual(self.alerts, [])
+        self.assertEqual(self.news[0][0], "t1")
+        self.assertIn('event="overload"', self.news[0][1])
+        self.assertIn(a, self.news[0][1])
+
+    def test_an_old_hold_of_another_level_is_not_told(self):
+        self.overload.write({"levels": {"15": {"since": self.T0 - 24 * 60 * self.MIN, "seen": self.T0 - 23 * 60 * self.MIN, "holding": True}}})
+        self.load = 291.0
+        a = self.add("go", queue=True)["ref"]
+        self.overload.tell_long_wait([(a, "sp1")], {})
+        self.assertEqual((self.news, self.alerts), ([], []))
+
+    def test_a_space_without_an_assistant_reaches_the_person(self):
+        self.load = 291.0
+        a, b = self.add("one", queue=True)["ref"], self.add("two", queue=True)["ref"]
+        self.wait(31, [(a, "sp1"), (b, None)])
+        self.assertEqual((len(self.news), len(self.alerts)), (1, 1))
+        self.assertNotIn(b, self.news[0][1])
+
+    def test_the_persons_alert_goes_once_nothing_waits(self):
+        cleared = []
+        self.mock_patch("clear_alert", lambda: cleared.append(1))
+        self.load = 291.0
+        a = self.add("go", queue=True)["ref"]
+        self.wait(33, [(a, None)])
+        self.assertEqual(cleared, [])
+        self.wait(2, start=33)
+        self.assertEqual(cleared, [1])
+
+    def wait(self, minutes, waiting=(), start=0, complete=True):
+        """Ticks' tell_long_wait once a minute, with these (ref, space) held."""
+        for minute in range(start, start + minutes):
+            self.clock = self.T0 + minute * self.MIN
+            self.overload.tell_long_wait(list(waiting), {}, complete)
+
+    def test_another_space_hears_its_own_wait(self):
+        self.wait(31, [("APP-1", "sp1")])
+        self.wait(31, [("APP-1", "sp1"), ("APP-2", "sp2")], start=31)
+        self.assertEqual(len(self.news), 2)
+        self.assertNotIn("APP-1", self.news[1][1])
+
+    def test_a_new_wait_after_an_empty_queue_is_told_again_and_from_zero(self):
+        self.wait(31, [("APP-1", "sp1")])
+        self.wait(1, start=31)
+        self.wait(30, [("APP-2", "sp1")], start=32)
+        self.assertEqual(len(self.news), 1)
+        self.wait(1, [("APP-2", "sp1")], start=62)
+        self.assertEqual(len(self.news), 2)
+        self.assertIn("30 minutes", self.news[1][1])
+
+    def test_a_tick_that_skipped_a_list_forgets_nothing(self):
+        self.wait(31, [("APP-1", None)])
+        cleared = []
+        self.mock_patch("clear_alert", lambda: cleared.append(1))
+        self.wait(1, start=31, complete=False)
+        self.wait(1, [("APP-1", None)], start=32)
+        self.assertEqual((cleared, len(self.alerts)), ([], 1))
+
+    def test_a_busy_assistant_is_tried_again_before_the_person_is_told(self):
+        busy = [True]
+
+        def send(to, text):
+            if busy[0]:
+                return False
+            self.news.append((to, text))
+            return True
+        self.mock_patch("news_send", send)
+        self.wait(33, [("APP-1", "sp1")])
+        self.assertEqual((self.news, self.alerts), ([], []))
+        busy[0] = False
+        self.wait(1, [("APP-1", "sp1")], start=33)
+        self.assertEqual((len(self.news), self.alerts), (1, []))
+
+    def test_an_assistant_that_stays_busy_leaves_it_to_the_person(self):
+        self.mock_patch("news_send", lambda to, text: False)
+        self.wait(45, [("APP-1", "sp1")])
+        self.assertEqual(len(self.alerts), 1)
+
+    def test_the_tick_itself_tells_of_a_long_wait(self):
+        import herdr_task.tick as tick
+        from unittest import mock
+        self.load = 291.0
+        a = self.add("go", queue=True)["ref"]
+        quiet = ("revive_pass", "retry_pass", "archive_pass", "activity_tick", "news_pass", "end_done_pass", "memory_guard",
+                 "lost_logs_pass", "browser_pass", "planner_pass", "near_limit")
+        patches = [mock.patch.object(tick, n, lambda *x, **k: None) for n in quiet] + [
+            mock.patch.object(tick, "STORE", os.path.join(self.tmp, "tasks"))]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        for minute in range(0, 31):
+            self.clock = self.T0 + minute * self.MIN
+            self.run_cmd(tick.cmd_tick, folder=None)
+        self.assertEqual(len(self.news), 1)
+        self.assertIn(a, self.news[0][1])
+
+    def test_a_send_that_fails_later_does_not_repeat_the_first(self):
+        def send(to, text):
+            if to == "t2":
+                raise RuntimeError("hc didn't answer")
+            self.news.append((to, text))
+            return True
+        self.mock_patch("news_send", send)
+        self.mock_patch("coordinator_in", lambda space: "t1" if space == "sp1" else "t2")
+        for minute in range(0, 34):
+            self.clock = self.T0 + minute * self.MIN
+            try:
+                self.overload.tell_long_wait([("APP-1", "sp1"), ("APP-2", "sp2")], {})
+            except RuntimeError:
+                pass
+        self.assertEqual(len(self.news), 1)
+
+    def test_a_held_task_whose_agent_already_runs_is_taken_up(self):
+        import herdr_task.tick as tick
+        from unittest import mock
+        from herdr_task.base import MaybeStarted
+        a = self.add("go", here=True)["ref"]  # no worktree: only the mark says an agent may be there
+
+        def late(*x):
+            raise MaybeStarted("hc run didn't answer")
+        with mock.patch.object(self.commands, "_begin", late), self.assertRaises(MaybeStarted):
+            self.start(a)
+        self.load = 291.0
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(1).update(state="queued", queued_at=1, queue={"space": "sp1"})
+            s.dirty = True
+        live = [{"address": "t9", "labels": {}, "foreground": {"name": "claude"}}]
+        with mock.patch.object(tick, "live_agents", lambda key: live), mock.patch.object(tick, "detail", lambda k: k), \
+             mock.patch.object(tick, "track", lambda *x: None):
+            self.tick_at(self.clock)
+        self.assertEqual(self.task(1)["state"], "running", a)
+
+    def mock_patch(self, name, value):
+        from unittest import mock
+        p = mock.patch.object(self.overload, name, value)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_a_long_wait_with_no_assistant_tells_the_person(self):
+        self.load = 291.0
+        a = self.add("go", queue=True)["ref"]
+        for minute in range(0, 41):
+            self.clock = self.T0 + minute * self.MIN
+            self.tick_at(self.clock)
+            self.overload.tell_long_wait([(a, None)], {})
+        self.assertEqual((self.news, len(self.alerts)), ([], 1))
 
 
 class MachineHoldFollowsSettings(unittest.TestCase):
@@ -4398,6 +5384,345 @@ Pages occupied by compressor:               40000.
         self.assertEqual(round(used * 100 / total), 81)
 
 
+class KeptForStats(unittest.TestCase):
+    """SF-100: review findings by level, the task's tokens and every ready, kept on the task. A real throwaway
+    store (Scheduled's); hc and gh are never run; the session logs are made up."""
+
+    setUp_store = Scheduled.setUp
+    run_cmd, add, task = Scheduled.run_cmd, Scheduled.add, Scheduled.task
+
+    def setUp(self):
+        from unittest import mock
+        self.setUp_store()
+        import herdr_task.github as github
+        for target, name, value in ((self.commands, "review_limits", lambda *a: (True, 30)),
+                                    (github, "live_agents", lambda key: []), (github, "live_helpers", lambda key: []),
+                                    (github, "after_accept", lambda s, t: None), (github, "remove_worktree", lambda s, t: None)):
+            p = mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.github = github
+        self.add("Count it")
+        self.change(state="running", started=1, mode="here")
+
+    def change(self, **kw):
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            s.find(1).update(kw)
+            s.dirty = True
+
+    def ready(self):
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            self.commands.finalize(s, s.find(1))
+
+    def reviewed(self, **kw):
+        self.run_cmd(self.commands.cmd_reviewed, id="1", report="fine", commit=None, **kw)
+
+    def log(self, name, *lines):
+        path = os.path.join(self.tmp, name + ".jsonl")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write("".join(json.dumps(x) + "\n" for x in lines) + '{"type":"assistant","message":{"usage"')
+        return path
+
+    def reply(self, mid, n):
+        return {"type": "assistant", "message": {"id": mid, "usage": {
+            "input_tokens": n, "cache_creation_input_tokens": n * 2, "cache_read_input_tokens": n * 3,
+            "output_tokens": n * 4}}}
+
+    def agent(self, *logs, kind="claude"):
+        self.change(agents=[{"address": f"t{i}", "agent": kind, "log": p, "at": 1} for i, p in enumerate(logs)])
+
+    def test_findings_by_level(self):
+        self.reviewed()
+        self.reviewed(blockers=0, majors=2)
+        rounds = self.task(1)["reviews"]
+        self.assertNotIn("found", rounds[0])
+        self.assertEqual(rounds[1]["found"], {"blocker": 0, "major": 2})
+        shown = self.run_cmd(self.commands.cmd_show, id="1", evidence=False)
+        self.assertEqual(shown["review_rounds"]["found"], ["round 2: 0 blocker, 2 major"])
+        self.assertEqual(shown["reviews"][1]["found"], {"blocker": 0, "major": 2})
+
+    def test_a_count_is_a_whole_number(self):
+        from herdr_task import cli
+        for flag, bad in (("--blockers", "-1"), ("--majors", "1.5"), ("--minors", "many")):
+            with unittest.mock.patch.object(sys, "argv", ["herdr-task", "reviewed", "SF-1", flag, bad]), \
+                    self.redirect(self.io.StringIO()), unittest.mock.patch.object(sys, "stderr", self.io.StringIO()), \
+                    self.assertRaises(SystemExit):
+                cli.main()
+        self.assertEqual(cli.how_many("3"), 3)
+
+    def test_a_reply_split_over_lines_counts_once(self):
+        first = self.log("a", self.reply("m1", 10), self.reply("m1", 10), self.reply("m1", 10), self.reply("m2", 1))
+        resumed = self.log("b", self.reply("m2", 1), self.reply("m3", 100))
+        self.log("a/subagents/agent-1", self.reply("m4", 1000))
+        self.agent(first, resumed)
+        self.ready()
+        u = self.task(1)["usage"]
+        self.assertEqual([u[k] for k in ("input", "cache_write", "cache_read", "output", "turns", "logs")],
+                         [1111, 2222, 3333, 4444, 4, 3])
+        self.ready()  # replaced, never added
+        self.assertEqual(self.task(1)["usage"]["input"], 1111)
+
+    def test_codex_takes_the_last_total(self):
+        def total(i, cached, out):
+            return {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
+                "input_tokens": i, "cached_input_tokens": cached, "output_tokens": out}}}}
+        self.agent(self.log("r", total(100, 40, 5), total(300, 200, 9), total(300, 200, 9),
+                            {"type": "event_msg", "payload": {"type": "token_count", "info": None}}), kind="codex")
+        self.ready()
+        u = self.task(1)["usage"]
+        self.assertEqual([u[k] for k in ("input", "cache_write", "cache_read", "output", "turns", "logs")],
+                         [100, 0, 200, 9, 2, 1])
+
+    def said(self, mid, n, model, five=0, hour=0, **use):
+        return {"type": "assistant", "message": {"id": mid, "model": model, "usage": {
+            "input_tokens": n, "cache_creation_input_tokens": five + hour, "cache_read_input_tokens": n * 3,
+            "output_tokens": n * 4, "cache_creation": {"ephemeral_5m_input_tokens": five,
+                                                       "ephemeral_1h_input_tokens": hour}, **use}}}
+
+    def split(self, u):
+        return {(r["agent"], r["model"], r["speed"], r["tier"], r["geo"]):
+                [r[k] for k in ("input", "cache_write", "cache_write_5m", "cache_write_1h", "cache_read", "output", "turns")]
+                for r in u["by"]}
+
+    def test_the_split_by_model_and_agent_kind(self):
+        std = {"speed": "standard", "service_tier": "standard", "inference_geo": "global"}
+        main = self.log("a", self.said("m1", 10, "claude-opus-5-5", five=1, hour=2, **std),
+                        self.said("m1", 10, "claude-opus-5-5", five=1, hour=2, **std),
+                        self.said("m2", 1, "claude-opus-5-5", speed="fast", service_tier="standard", inference_geo="us"),
+                        self.said("s1", 0, "<synthetic>"),
+                        {**self.said("m3", 5, "claude-haiku-5-5"), "isSidechain": True})
+        self.log("a/subagents/agent-1", self.said("m4", 100, "claude-sonnet-5-5", five=7, **std),
+                 self.said("m1", 10, "claude-opus-5-5", five=1, hour=2, **std))  # repeated: stays the main agent's
+        self.log("a/subagents/workflows/wf_1/agent-2", self.said("m5", 2, "some-new-model"))  # a workflow's agent
+        self.agent(main)
+        self.ready()
+        u = self.task(1)["usage"]
+        self.assertEqual(self.split(u), {
+            ("main", "claude-opus-5-5", "standard", "standard", "global"): [10, 3, 1, 2, 30, 40, 1],
+            ("main", "claude-opus-5-5", "fast", "standard", "us"): [1, 0, 0, 0, 3, 4, 1],
+            ("subagent", "claude-haiku-5-5", None, None, None): [5, 0, 0, 0, 15, 20, 1],
+            ("subagent", "claude-sonnet-5-5", "standard", "standard", "global"): [100, 7, 7, 0, 300, 400, 1],
+            ("subagent", "some-new-model", None, None, None): [2, 0, 0, 0, 6, 8, 1]})
+        self.assertEqual([u[k] for k in ("input", "cache_write", "cache_read", "output", "turns")],
+                         [118, 10, 354, 472, 5])
+
+    def test_codex_splits_by_the_turns_model(self):
+        def turn(model):
+            return {"type": "turn_context", "payload": {"model": model}}
+
+        def total(i, cached, write, out):
+            return {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
+                "input_tokens": i, "cached_input_tokens": cached, "cache_write_input_tokens": write,
+                "output_tokens": out}}}}
+        tier = {"type": "event_msg", "payload": {"type": "thread_settings_applied",
+                                                 "thread_settings": {"service_tier": "priority"}}}
+        self.agent(self.log("r", turn("gpt-a"), total(100, 40, 10, 5), total(100, 40, 10, 5), tier, turn("gpt-b"),
+                            total(300, 200, 30, 9)), kind="codex")
+        self.ready()
+        u = self.task(1)["usage"]
+        self.assertEqual(self.split(u), {("main", "gpt-a", None, None, None): [50, 10, 0, 0, 40, 5, 1],
+                                         ("main", "gpt-b", None, "priority", None): [20, 20, 0, 0, 160, 4, 1]})
+        self.assertEqual([u[k] for k in ("input", "cache_write", "cache_read", "output", "turns")],
+                         [70, 30, 200, 9, 2])
+
+    def test_a_codex_total_that_falls_is_not_counted_again(self):
+        def total(i, write, out):
+            return {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
+                "input_tokens": i, "cache_write_input_tokens": write, "output_tokens": out}}}}
+        self.agent(self.log("r", total(1000, 100, 5), total(1200, 0, 9)), kind="codex")
+        self.ready()
+        u = self.task(1)["usage"]
+        self.assertEqual([u[k] for k in ("input", "cache_write", "output")], [1100, 100, 9])
+
+    def test_a_later_line_fills_what_the_first_lacked(self):
+        self.agent(self.log("a", self.said("m1", 1, "claude-opus-5-5"),
+                            self.said("m1", 1, "claude-opus-5-5", speed="fast")))
+        self.ready()
+        self.assertEqual(list(self.split(self.task(1)["usage"])), [("main", "claude-opus-5-5", "fast", None, None)])
+
+    def test_a_missing_log_fails_nothing(self):
+        self.agent(os.path.join(self.tmp, "gone.jsonl"))
+        self.ready()
+        t = self.task(1)
+        self.assertEqual((t["state"], t["usage"]["logs"], t["usage"]["input"]), ("ready", 0, 0))
+
+    def test_a_cleared_session_still_counts(self):
+        from herdr_task.sessions import note_session
+        self.agent(self.log("a", self.reply("m1", 10)))
+        self.ready()
+        rows = self.task(1)["agents"]
+        note_session(rows[0], "s2", self.log("b", self.reply("m2", 1)))
+        self.change(agents=rows)
+        self.ready()
+        u = self.task(1)["usage"]
+        self.assertEqual((u["input"], u["logs"]), (11, 2))
+
+    def test_a_ready_that_is_done_at_once_is_kept(self):
+        from unittest import mock
+        self.change(mode="worktree", worktree=self.folder, start="x", base="main", review_gate=False)
+        with mock.patch.object(self.commands, "already_merged", lambda s, t: {}), \
+                mock.patch.object(self.commands, "in_base", lambda s, t: False, create=True), \
+                mock.patch.object(self.commands, "merged_here", lambda s, t: False):
+            self.run_cmd(self.commands.cmd_ready, id="1", summary="Done now", details=None, proof=None,
+                         agents_md=None, pr=None, pr_title=None, pr_body=None, draft=False)
+        t = self.task(1)
+        self.assertEqual((t["state"], len(t["readies"])), ("done", 1))
+
+    def test_a_count_that_fails_fails_nothing(self):
+        from unittest import mock
+        with mock.patch.object(self.commands.tokens, "count", side_effect=RuntimeError("boom")):
+            self.ready()
+            with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+                self.github.finish(s, s.find(1))
+        t = self.task(1)
+        self.assertEqual(t["state"], "done")
+        self.assertNotIn("usage", t)
+
+    def hc(self, *reviewers, down=False):
+        """A fake hc for the reviewers' terminals: (address, its log or None for no herdr.resume label)."""
+        from unittest import mock
+        import herdr_task.tokens as tokens
+        asked = []
+
+        def fake(*args):
+            asked.append(args)
+            if down:
+                return None
+            if args[0] == "ls":
+                return {"terminals": [{"address": a, "state": "finished"} for a, _ in reviewers]}
+            log = dict(reviewers)[args[1]]
+            label = {"herdr.resume": json.dumps({"kind": "claude", "session": "s", "log": log})} if log else {}
+            return {"address": args[1], "labels": label}
+
+        p = mock.patch.object(tokens, "hc_json", fake)
+        p.start()
+        self.addCleanup(p.stop)
+        return asked
+
+    def test_reviewer_tokens_are_kept_apart(self):
+        self.agent(self.log("a", self.reply("m1", 10)))
+        first = self.log("r1", self.reply("x1", 100))
+        self.log("r1/subagents/agent-1", self.reply("x2", 1))
+        asked = self.hc(("t2", first))
+        self.reviewed()
+        self.assertEqual(self.task(1)["reviewer_logs"], {first: "t2"})
+        self.hc(("t2", first), ("t3", self.log("r2", self.reply("y1", 1000))))
+        self.reviewed()
+        self.ready()
+        self.ready()  # replaced, never added
+        t = self.task(1)
+        self.assertEqual(t["usage"]["input"], 10)
+        self.assertEqual([t["reviewer_usage"][k] for k in ("input", "output", "turns", "logs", "counted")],
+                         [1101, 4404, 3, 3, True])
+        self.assertIn("herdr.role=reviewer", asked[0])
+        self.assertIn("--all", asked[0])
+
+    def test_a_reviewer_that_cannot_be_read_leaves_them_uncounted(self):
+        log = self.log("r1", self.reply("x1", 100))
+        for reviewers, down, rounds in ((( ("t2", None),), False, 0), ((), False, 1), ((("t2", log),), False, 2),
+                                        ((), True, 0), ((("t2", log + ".gone"),), False, 0)):
+            self.change(reviews=[{"result": "report"}] * rounds, reviewer_logs={}, reviewer_unread=[], reviewer_usage={})
+            self.hc(*reviewers, down=down)
+            self.ready()
+            self.assertIs(self.task(1)["reviewer_usage"]["counted"], False, (reviewers, down, rounds))
+
+    def test_no_review_round_and_no_reviewer_counts_as_none(self):
+        self.hc()
+        self.ready()
+        u = self.task(1)["reviewer_usage"]
+        self.assertEqual((u["counted"], u["output"]), (True, 0))
+
+    def test_a_reviewer_record_seen_later_is_taken(self):
+        self.change(reviews=[{"result": "report"}])
+        self.hc(("t2", None))
+        self.ready()
+        self.assertFalse(self.task(1)["reviewer_usage"]["counted"])
+        self.hc(("t2", self.log("r1", self.reply("x1", 100))))
+        self.ready()
+        t = self.task(1)
+        self.assertEqual((t["reviewer_usage"]["counted"], t["reviewer_usage"]["input"], t.get("reviewer_unread")),
+                         (True, 100, []))
+
+    def test_aged_out_reviewer_logs_keep_the_sum(self):
+        path = self.log("r1", self.reply("x1", 10))
+        self.hc(("t2", path))
+        self.ready()
+        os.unlink(path)
+        self.hc()  # hc no longer lists it either
+        self.ready()
+        u = self.task(1)["reviewer_usage"]
+        self.assertEqual((u["input"], u["counted"]), (10, True))
+
+    def test_a_reopen_keeps_the_rounds_to_cover(self):
+        self.hc(("t2", self.log("r1", self.reply("x1", 100))))
+        self.reviewed()
+        self.ready()
+        self.run_cmd(lambda a: self.commands.cmd_state(a, "reopen"), id="1")
+        self.change(reviews=[{"result": "report"}])  # a second round whose reviewer hc no longer lists
+        self.ready()
+        self.assertIs(self.task(1)["reviewer_usage"]["counted"], False)
+
+    def test_a_spare_reviewer_never_covers_a_lost_round(self):
+        spare = (("t2", self.log("r1", self.reply("x1", 100))), ("t3", self.log("r2", self.reply("x2", 1))))
+        self.hc(*spare)
+        self.reviewed()
+        self.reviewed()  # the second round's own reviewer is gone
+        self.ready()
+        self.assertIs(self.task(1)["reviewer_usage"]["counted"], False)
+
+    def test_a_new_reviewer_beside_an_aged_out_one_is_not_covered(self):
+        old = self.log("r1", self.reply("x1", 1000))
+        self.hc(("t2", old))
+        self.ready()
+        os.unlink(old)
+        self.hc(("t3", self.log("r2", self.reply("x2", 1))))
+        self.ready()
+        u = self.task(1)["reviewer_usage"]
+        self.assertEqual((u["input"], u["counted"]), (1000, False))
+
+    def test_the_brief_asks_for_the_counts(self):
+        from herdr_task import templates
+        for name, words in (("worker", templates.WORKER_MD), ("reviewer", templates.REVIEWER_MD)):
+            with open(os.path.join(ROOT, "templates", name + ".md")) as f:
+                text = f.read()
+            for t in (text, words):
+                self.assertIn("--blockers N" if name == "worker" else "N blocker, N major, N minor", t)
+        with open(os.path.join(BIN, "herdr_task", "launch.py")) as f:
+            self.assertIn("--blockers <n> --majors <n> --minors <n>", f.read())
+
+    def test_aged_out_logs_keep_the_sum_at_the_end(self):
+        path = self.log("a", self.reply("m1", 10))
+        self.agent(path)
+        self.ready()
+        os.unlink(path)
+        self.run_cmd(lambda a: self.commands.cmd_state(a, "done"), id="1")
+        self.assertEqual(self.task(1)["usage"]["input"], 10)
+
+    def test_every_ready_is_kept_and_usage_taken_again_at_the_end(self):
+        path = self.log("a", self.reply("m1", 10))
+        self.agent(path)
+        self.ready()
+        first = self.task(1)["first_ready_at"]
+        self.reviewed()
+        for _ in range(3):
+            self.ready()
+        t = self.task(1)
+        self.assertEqual([r["round"] for r in t["readies"]], [0, 1, 1, 1])
+        self.assertEqual(t["first_ready_at"], first)
+        for _ in range(20):
+            self.ready()
+        self.assertEqual(len(self.task(1)["readies"]), 20)
+        self.log("a", self.reply("m1", 10), self.reply("m2", 1))
+        with self.store_mod.Store(self.store_mod.locate(self.folder)) as s:
+            self.github.finish(s, s.find(1))
+        t = self.task(1)
+        self.assertEqual((t["state"], t["usage"]["input"]), ("done", 11))
+        listed = self.run_cmd(self.commands.cmd_list, all=False, archived=False)["tasks"][0]
+        for k in ("usage", "readies", "reviews"):
+            self.assertIn(k, listed)
+
+
 class ReviewedNamesItsCommit(unittest.TestCase):
     """#797: `reviewed --commit <sha>` records a round on the commit it reviewed, fixes committed
     since; only a commit on the task's branch. A throwaway git repo; hc and gh are never run."""
@@ -4467,6 +5792,354 @@ class ReviewedNamesItsCommit(unittest.TestCase):
             with self.assertRaises(Exception):
                 self.reviewed(bad)
         self.assertNotIn("reviews", self.task)
+
+
+
+# The fake hc of AnswerAndReply: terminals from $FAKE_HC/terminals.json, every call logged, and `exec --on <machine>`
+# really runs its program here, on that machine's own app home.
+FAKE_HC = '''#!/usr/bin/env python3
+import json, os, subprocess, sys
+root, a = os.environ["FAKE_HC"], sys.argv[1:]
+with open(os.path.join(root, "hc.log"), "a") as f:
+    f.write(json.dumps(a) + "\\n")
+with open(os.path.join(root, "terminals.json")) as f:
+    terminals = json.load(f)
+if a[:2] == ["exec", "--on"] and os.environ.get("FAKE_HC_DOWN"):
+    print(json.dumps({"error": {"kind": "unavailable", "message": "link down"}}), file=sys.stderr)
+    sys.exit(5)
+if a[:1] == ["read"] and os.path.exists(os.path.join(root, "screen.txt")):
+    print(open(os.path.join(root, "screen.txt")).read())
+elif a[:1] == ["ls"]:
+    print(json.dumps({"terminals": terminals if "--label" in a else []}))
+elif a[:1] == ["get"]:
+    print(json.dumps(next((k for k in terminals if k["address"] == a[1]), None)))
+elif a[:2] == ["exec", "--on"]:
+    env = {**os.environ, "HERDR_APP_HOME": os.path.join(root, a[2] + "-app")}
+    sys.exit(subprocess.run(a[a.index("--") + 1:], env=env).returncode)
+'''
+
+NODE_ANSWER = """
+const A = await import(process.argv[1]);
+const [req, fn, arg] = JSON.parse(process.argv[2]);
+const w = A.words(req);
+const out = fn === "answers" ? A.answers(req, arg, A.annotationsOf(w, arg)) : fn === "dismiss" ? A.dismiss(w.kind)
+  : fn === "deny" ? A.deny(arg ?? undefined) : A[fn]();
+process.stdout.write(JSON.stringify([out, A.howAnswered({ words: w }, out, "by the Assistant, on the person's word")]));
+"""
+
+
+class AnswerAndReply(unittest.TestCase):
+    """SF-38: `herdr-task answer` and `reply` on a real throwaway store and chat-asks folder, herdr-task run as a
+    process with a fake hc first on PATH; each answer is byte for byte what core/asks.js builds (run in node)."""
+
+    QUESTION = {"tool_name": "AskUserQuestion", "cwd": "/x", "tool_input": {"questions": [
+        {"question": "Which endpoint — old or new?", "header": "API", "multiSelect": False, "options": [
+            {"label": "First endpoint (Recommended)", "description": "v1", "preview": "GET /v1\n\t\"a\" \\ b é 🚀"},
+            {"label": "Second endpoint", "description": "v2"}]}]}, "session_id": "s"}
+    MULTI = {"tool_name": "AskUserQuestion", "tool_input": {"questions": [
+        {"question": "Which checks?", "multiSelect": True, "options": [{"label": "Unit"}, {"label": "Types"}, {"label": "Lint"}]}],
+        "metadata": {"weight": 2.0}}}
+    TWO = {"tool_name": "AskUserQuestion", "tool_input": {"questions": [
+        {"question": "Colour?", "options": [{"label": "Red", "preview": "#f00"}, {"label": "Blue"}]},
+        {"question": "Size?", "options": [{"label": "S"}, {"label": "L"}]}]}}
+    BASH = {"tool_name": "Bash", "cwd": "/x", "tool_input": {"command": "npm test", "description": "Run the tests"}}
+    PLAN = {"tool_name": "ExitPlanMode", "tool_input": {"plan": "1. Do it\n2. Check it"}}
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.folder, self.store, self.app = (os.path.join(self.tmp, n) for n in ("answer-repo", "tasks", "app"))
+        for d in (self.folder, self.store, self.app, os.path.join(self.tmp, "bin")):
+            os.makedirs(d)
+        subprocess.run(["git", "init", "-q", self.folder], check=True)
+        hc = os.path.join(self.tmp, "bin", "hc")
+        with open(hc, "w") as f:
+            f.write(FAKE_HC.replace("/usr/bin/env python3", sys.executable))
+        os.chmod(hc, 0o755)
+        self.task = {"id": 1, "title": "Fix", "prompt": "", "mode": "here", "state": "running", "created": 1, "started": 1, "agents": []}
+        with open(os.path.join(self.store, os.path.realpath(self.folder).strip("/").replace("/", "-") + ".json"), "w") as f:
+            json.dump({"version": 1, "folder": os.path.realpath(self.folder), "kind": "repo", "name": "answer-repo", "prefix": "AR",
+                       "next": 2, "tasks": [self.task]}, f)
+        self.env = {**os.environ, "HERDR_TASK_STORE": self.store, "HERDR_TASK_SETTINGS": os.path.join(self.tmp, "settings.json"),
+                    "HERDR_APP_HOME": self.app, "FAKE_HC": self.tmp,
+                    "PATH": os.path.join(self.tmp, "bin") + os.pathsep + os.environ.get("PATH", "")}
+        self.env.pop("HC_TERMINAL_ID", None)
+        self.agent()
+        self.n = 0
+
+    def agent(self, status="blocked", address="t1", labels=None, more=()):
+        rows = [{"address": a, "state": "live", "status": {"state": status}, "agent": "claude", "foreground": {"name": "claude"},
+                 "labels": labels or {}} for a in (address, *more) if a]
+        with open(os.path.join(self.tmp, "terminals.json"), "w") as f:
+            json.dump(rows, f)
+
+    def ask(self, req, terminal="t1", app=None, at=None):
+        """A card's request as ask-hook.sh leaves it (its hook this process, alive); its id."""
+        self.n += 1
+        d = os.path.join(app or self.app, "data", "chat-asks", "req")
+        os.makedirs(d, exist_ok=True)
+        ask_id = f"{terminal}.{at or int(time.time()) - 60 + self.n}.{os.getpid()}"
+        with open(os.path.join(d, ask_id + ".json"), "w") as f:
+            json.dump(req, f)
+        return ask_id
+
+    def clear(self):
+        import shutil
+        shutil.rmtree(os.path.join(self.app, "data"), ignore_errors=True)
+
+    def read(self, sub, ask_id, app=None):
+        try:
+            with open(os.path.join(app or self.app, "data", "chat-asks", sub, ask_id + (".json" if sub == "ans" else "")), "rb") as f:
+                return f.read()
+        except FileNotFoundError:
+            return None
+
+    def run_task(self, *args, env=None):
+        # on this run's throwaway HOME herdr-task refuses hc (base.not_real): hc here is a fake, so let it
+        code = ("import sys, runpy; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]);"
+                "import herdr_task.base as base; base.not_real = lambda: None;"
+                "sys.argv = sys.argv[2:]; runpy.run_path(sys.argv[0], run_name='__main__')")
+        return subprocess.run([sys.executable, "-c", code, BIN, os.path.join(BIN, "herdr-task"), *args, "--folder", self.folder],
+                              capture_output=True, text=True, env=env or self.env, timeout=60)
+
+    def calls(self, verb):
+        try:
+            with open(os.path.join(self.tmp, "hc.log")) as f:
+                return [c for c in map(json.loads, f) if c[:1] == [verb]]
+        except FileNotFoundError:
+            return []
+
+    def js(self, req, fn, arg=None):
+        import shutil
+        node = shutil.which("node") or os.path.join(home_guard.REAL, ".local", "bin", "node")
+        if not os.path.exists(node):
+            self.skipTest("node isn't here to run core/asks.js")
+        out = subprocess.run([node, "--input-type=module", "-e", NODE_ANSWER, os.path.join(ROOT, "core", "asks.js"),
+                              json.dumps([req, fn, arg])], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        text, how = json.loads(out.stdout)
+        return text.encode(), (how + "\n").encode()
+
+    def test_every_answer_is_byte_for_byte_the_cards(self):
+        first, q = "First endpoint", "Which endpoint — old or new?"
+        cases = [
+            (self.QUESTION, ["--option", "First endpoint"], "answers", {q: first}),
+            (self.QUESTION, ["--option", "first endpoint (recommended)"], "answers", {q: first}),
+            (self.QUESTION, ["--other", " neither: a third one "], "answers", {q: "neither: a third one"}),
+            (self.MULTI, ["--option", "Lint", "--option", "Unit"], "answers", {"Which checks?": "Unit, Lint"}),
+            (self.TWO, ["--option", "Red", "--option", "L"], "answers", {"Colour?": "Red", "Size?": "L"}),
+            (self.TWO, ["--answers", '["Blue", "XL please"]'], "answers", {"Colour?": "Blue", "Size?": "XL please"}),
+            (self.TWO, ["--answers", '{"Size?": "S", "Colour?": "red"}'], "answers", {"Colour?": "Red", "Size?": "S"}),
+            (self.MULTI, ["--answers", '[["Types", "Lint"]]'], "answers", {"Which checks?": "Types, Lint"}),
+            (self.QUESTION, ["--dismiss"], "dismiss", None),
+            (self.QUESTION, ["--chat-about"], "chatAbout", None),
+            (self.BASH, ["--allow"], "allow", None),
+            (self.BASH, ["--deny"], "deny", None),
+            (self.BASH, ["--deny", "not on main — é"], "deny", "not on main — é"),
+            (self.BASH, ["--dismiss"], "dismiss", None),
+            (self.PLAN, ["--allow"], "allow", None),
+            (self.PLAN, ["--deny"], "deny", "The person didn't approve this plan yet. Ask them what to change."),
+            (self.PLAN, ["--dismiss"], "dismiss", None),
+        ]
+        for req, flags, fn, arg in cases:
+            with self.subTest(flags=flags, tool=req["tool_name"]):
+                self.clear()
+                ask_id = self.ask(req)
+                out = self.run_task("answer", "AR-1", *flags, *(["--ask", ask_id] if "--allow" in flags else []))
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertEqual(len(out.stdout.strip().split("\n")), 1, out.stdout)
+                self.assertIn("AR-1: ", out.stdout)
+                text, how = self.js(req, fn, arg)
+                self.assertEqual(self.read("ans", ask_id), text)
+                self.assertEqual(self.read("end", ask_id), how)
+        self.assertIn(b"by the Assistant, on the person's word", how)
+
+    def test_refusals_write_nothing(self):
+        ask_id = self.ask(self.QUESTION)
+        for flags, why in ((["--option", "Third endpoint"], "not one of the card's options"),
+                           (["--option", "First endpoint", "--option", "Second endpoint"], "takes one answer"),
+                           (["--allow"], "is a question, not a permission"), (["--deny", "no"], "is a question"),
+                           (["--answers", "[]"], "one answer for each"), (["--answers", "nope"], "isn't JSON"),
+                           (["--other", "  "], "needs words")):
+            with self.subTest(flags=flags):
+                out = self.run_task("answer", "AR-1", *flags)
+                self.assertEqual(out.returncode, 1, out.stdout)
+                self.assertIn(why, out.stderr)
+                self.assertIsNone(self.read("ans", ask_id))
+                self.assertIsNone(self.read("end", ask_id))
+        self.clear()
+        ask_id = self.ask(self.BASH)
+        for flags, why in ((["--option", "Yes"], "not an answer"), (["--chat-about"], "for a question card")):
+            out = self.run_task("answer", "AR-1", *flags)
+            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertIn(why, out.stderr)
+        self.clear()
+        ask_id = self.ask({"tool_name": "Bash", "tool_input": {"command": "x" * 3000}})
+        out = self.run_task("answer", "AR-1", "--ask", ask_id, "--allow")
+        self.assertEqual(out.returncode, 1, out.stdout)
+        self.assertIn("too long to show in full", out.stderr)
+        self.assertIsNone(self.read("ans", ask_id))
+
+    def test_gone_answered_and_cardless_waits_say_why(self):
+        ask_id = self.ask(self.BASH)
+        self.assertEqual(self.run_task("answer", "AR-1", "--ask", ask_id, "--allow").returncode, 0)
+        first = self.read("ans", ask_id)
+        # answered, its hook not yet through: never written over
+        again = self.run_task("answer", "AR-1", "--deny")
+        self.assertEqual(again.returncode, 1, again.stdout)
+        self.assertIn("answered already", again.stderr)
+        self.assertEqual(self.read("ans", ask_id), first)
+        self.assertIn(b"Allowed", self.read("end", ask_id))
+        # gone: its end line says how it went
+        self.clear()
+        os.makedirs(os.path.join(self.app, "data", "chat-asks", "end"))
+        with open(os.path.join(self.app, "data", "chat-asks", "end", "t1.5.9"), "w") as f:
+            f.write("Answered in the terminal\n")
+        gone = self.run_task("answer", "AR-1", "--ask", "t1.5.9", "--allow")
+        self.assertEqual(gone.returncode, 1, gone.stdout)
+        self.assertIn("Answered in the terminal", gone.stderr)
+        # blocked with no card: only the terminal
+        out = self.run_task("answer", "AR-1", "--allow")
+        self.assertEqual(out.returncode, 1, out.stdout)
+        self.assertIn("waits only in its agent's terminal", out.stderr)
+        self.agent("working")
+        out = self.run_task("answer", "AR-1", "--allow")
+        self.assertIn("waits on no card (it is working)", out.stderr)
+
+    def test_a_command_outside_the_sandbox_is_named_as_one(self):
+        self.ask({**self.BASH, "tool_input": {**self.BASH["tool_input"], "dangerouslyDisableSandbox": True}})
+        out = self.run_task("show", "AR-1", "--json")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        (w,) = json.loads(out.stdout)["waits"]
+        self.assertEqual(w["request"], "Run outside the sandbox: npm test")
+        self.assertIn("Run outside the sandbox: npm test", self.run_task("show", "AR-1").stdout)
+
+    def test_allow_names_the_card_the_person_heard_of(self):
+        first = self.ask(self.BASH)
+        out = self.run_task("answer", "AR-1", "--allow")
+        self.assertEqual(out.returncode, 1, out.stdout)
+        self.assertIn("--allow names its card", out.stderr)
+        self.assertIn(first, out.stderr)
+        self.assertIsNone(self.read("ans", first))
+        # the card changed between telling the person and passing their yes on: the new one is not allowed
+        self.clear()
+        other = self.ask({"tool_name": "Bash", "tool_input": {"command": "git push --force"}})
+        out = self.run_task("answer", "AR-1", "--ask", first, "--allow")
+        self.assertEqual(out.returncode, 1, out.stdout)
+        self.assertIn("no open card " + first, out.stderr)
+        self.assertIsNone(self.read("ans", other))
+
+    def test_words_that_are_no_option_say_so(self):
+        self.ask(self.TWO)
+        out = self.run_task("answer", "AR-1", "--answers", '["Blu", "S"]')
+        self.assertIn('"Blu (own words); S"', out.stdout, out.stderr)
+
+    def test_an_unreachable_machine_is_not_no_card(self):
+        self.agent(address="vm/t3")
+        there = os.path.join(self.tmp, "vm-app")
+        ask_id = self.ask(self.BASH, terminal="t3", app=there)
+        env = {**self.env, "FAKE_HC_DOWN": "1"}
+        for args in (("answer", "AR-1", "--ask", ask_id, "--allow"), ("answer", "AR-1", "--deny"), ("reply", "AR-1", "yes")):
+            out = self.run_task(*args, env=env)
+            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertIn("Can't read the cards on vm (its link is down): nothing was sent" if args[0] == "reply" else
+                          "Can't read the cards on vm", out.stderr)
+        self.assertIn("the cards on vm couldn't be read", self.run_task("show", "AR-1", env=env).stdout)
+        self.assertIsNone(self.read("ans", ask_id, there))
+        self.assertEqual(self.calls("send"), [])
+
+    def test_reply_never_types_into_the_trust_dialog(self):
+        self.agent(status=None)
+        with open(os.path.join(self.tmp, "screen.txt"), "w") as f:
+            f.write("Quick safety check: Is this a project you trust?\n 1. Yes, I trust this folder\n")
+        self.task.update(started=1)
+        out = self.run_task("reply", "AR-1", "yes")
+        self.assertEqual(out.returncode, 1, out.stdout)
+        self.assertIn("waits on a card or a dialog", out.stderr)
+        self.assertEqual(self.calls("send"), [])
+
+    def test_another_machines_task_refuses_a_worker(self):
+        self.agent(more=("t9",), labels={"herdr.task": "x#1"})
+        code = ("import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]);"
+                "import herdr_task.base as base; base.not_real = lambda: None;"
+                "from herdr_task.cli import remote; remote('vm', ['answer', 'AR-1', '--deny'])")
+        out = subprocess.run([sys.executable, "-c", code, BIN], capture_output=True, text=True,
+                             env={**self.env, "HC_TERMINAL_ID": "t9"}, timeout=60)
+        self.assertIn("never answers a card", out.stderr)
+        self.assertEqual(self.calls("exec"), [])
+
+    def test_a_tasks_own_agent_never_answers(self):
+        ask_id = self.ask(self.BASH)
+        self.agent(more=("t9",), labels={"herdr.task": "x#1"})
+        out = self.run_task("answer", "AR-1", "--allow", env={**self.env, "HC_TERMINAL_ID": "t9"})
+        self.assertEqual(out.returncode, 1, out.stdout)
+        self.assertIn("never answers a card", out.stderr)
+        self.assertIsNone(self.read("ans", ask_id))
+
+    def test_several_asks_are_listed_and_picked(self):
+        older, newer = self.ask(self.BASH), self.ask(self.TWO)
+        out = self.run_task("show", "AR-1", "--json")
+        self.assertEqual([(w["ask_id"], w["kind"]) for w in json.loads(out.stdout)["waits"]], [(older, "permission"), (newer, "question")], out.stderr)
+        text = self.run_task("show", "AR-1").stdout
+        for words in ("open waits", "permission (ask " + older + "): Run: npm test", "| npm test", "--allow", "Colour?",
+                      'options: "Red" | "Blue"', "--answers"):
+            self.assertIn(words, text)
+        out = self.run_task("answer", "AR-1", "--allow")
+        self.assertEqual(out.returncode, 1, out.stdout)
+        self.assertIn("2 open cards", out.stderr)
+        self.assertIn(older, out.stderr)
+        self.assertIn(newer, out.stderr)
+        self.assertIsNone(self.read("ans", older))
+        out = self.run_task("answer", "AR-1", "--ask", older, "--allow")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIsNone(self.read("ans", newer))
+        self.assertEqual(self.read("ans", older), self.js(self.BASH, "allow")[0])
+
+    def test_another_machines_card(self):
+        there = os.path.join(self.tmp, "vm-app")
+        self.agent(address="vm/t3")
+        ask_id = self.ask(self.QUESTION, terminal="t3", app=there)
+        out = self.run_task("show", "AR-1", "--json")
+        (w,) = json.loads(out.stdout)["waits"]
+        self.assertEqual((w["address"], w["ask_id"], w["card"]), ("vm/t3", ask_id, True), out.stderr)
+        out = self.run_task("answer", "AR-1", "--option", "Second endpoint")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        text, how = self.js(self.QUESTION, "answers", {"Which endpoint — old or new?": "Second endpoint"})
+        self.assertEqual(self.read("ans", ask_id, there), text)
+        self.assertEqual(self.read("end", ask_id, there), how)
+        self.assertIsNone(self.read("ans", ask_id))
+        self.assertTrue(all(c[1:3] == ["--on", "vm"] for c in self.calls("exec")))
+        again = self.run_task("answer", "AR-1", "--option", "Second endpoint")
+        self.assertEqual(again.returncode, 1, again.stdout)
+
+    def test_reply_goes_to_the_live_worker(self):
+        self.agent("idle")
+        out = self.run_task("reply", "AR-1", "Use the second endpoint")
+        self.assertEqual((out.returncode, out.stdout), (0, "AR-1: sent to its agent (t1).\n"), out.stderr)
+        self.assertEqual(self.calls("send"), [["send", "t1", "Use the second endpoint"]])
+        # the person is writing to it: held, not typed over their words
+        self.agent("idle", labels={"herdr.typing": str(int(time.time() * 1000))})
+        out = self.run_task("reply", "AR-1", "And one more")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("held for its agent (t1)", out.stdout)
+        self.assertEqual(len(self.calls("send")), 1)
+
+    def test_reply_is_refused(self):
+        self.agent(address=None)
+        out = self.run_task("reply", "AR-1", "hi")
+        self.assertEqual(out.returncode, 1, out.stdout)
+        self.assertIn("No agent is working on AR-1", out.stderr)
+        self.agent("blocked")
+        self.ask(self.BASH)
+        for status in ("blocked", "working"):  # #995: Codex reads working while its card waits
+            self.agent(status)
+            out = self.run_task("reply", "AR-1", "yes")
+            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertIn("waits on a card", out.stderr)
+        self.clear()
+        self.agent("blocked")  # a dialog of its own, no card
+        self.assertEqual(self.run_task("reply", "AR-1", "yes").returncode, 1)
+        self.assertEqual(self.run_task("reply", "AR-1", "  ").returncode, 1)
+        self.assertEqual(self.calls("send"), [])
 
 
 if __name__ == "__main__":
@@ -4618,6 +6291,20 @@ class Revive(unittest.TestCase):
         self.assertNotIn("HC_TERMINAL_ID", env)
         self.assertIn("PATH", env)
 
+    def test_a_model_switched_in_place_comes_back_after_a_crash(self):
+        """SF-95: the process keeps its old flags; the label the chat left says what it runs on now."""
+        self.assistant()
+        rules = json.dumps({"permissions": {"ask": ["Bash(herdr-secret run:*)"]}})
+        self.terms["t1"]["foreground"]["argv"] = self.terms["t1"]["argv"] = ["claude", "--model", "opus", "--settings", rules]
+        self.terms["t1"]["labels"]["herdr.argv"] = json.dumps({"session": "S1", "pick": {"model": "sonnet", "effort": "", "fast": False}})
+        self.tick()
+        self.crash("t1")
+        self.tick()
+        line = self.sent[0][1]
+        self.assertIn("claude --model sonnet --settings", line)
+        self.assertIn("herdr-secret run:*", line)  # its own rules stay
+        self.assertNotIn("opus", line)
+
     def test_a_working_agent_carries_on(self):
         self.assistant(status="working")
         self.tick()
@@ -4740,7 +6427,9 @@ class Revive(unittest.TestCase):
         self.tick()
         self.crash("t5")
         self.tick()
-        self.assertTrue(self.sent[0][1].startswith("""cd /wt && HERDR_BROWSER_TASK='dev#6' claude --settings '{"a":1}' --resume S1 'Herdr restarted"""), self.sent[0][1])
+        self.assertIn("""cd /wt && HERDR_BROWSER_TASK='dev#6' claude --settings '{"a":1}' --resume S1 'Herdr restarted""", self.sent[0][1])
+        self.assertTrue(self.sent[0][1].startswith("export PATH="), self.sent[0][1])  # guarded, as launch started it
+        self.assertIn("HERDR_GUARD_SESSION=", self.sent[0][1])
 
     def test_an_assistant_lost_before_any_record_starts_anew(self):
         """Lost before this change (or before its first record): a new Assistant, never a bare shell."""
@@ -4751,6 +6440,15 @@ class Revive(unittest.TestCase):
             self.tick()
         self.assertEqual(len(self.sent), 1)
         self.assertTrue(self.sent[0][1].startswith("cd /home/me && command claude '<restart>"), self.sent[0][1])
+
+    def test_a_codex_assistant_template_starts_with_no_daemon(self):
+        """SF-104: with no record, the Assistant starts from its template's command."""
+        self.assistant()
+        self.crash("t1")
+        with self.mock.patch.object(self.r, "template_of", lambda name="assistant": ("codex -m gpt-5", "---\ncommand: codex -m gpt-5\n---\nRole.")):
+            self.tick()
+            self.tick()
+        self.assertIn("codex --no-daemon -m gpt-5 '<restart>", self.sent[0][1])
 
     def test_other_terminals_are_left_alone(self):
         self.terms["t9"] = {"address": "t9", "state": "live", "pid": 9, "argv": ["/bin/bash"], "foreground": {"pid": 9, "name": "bash"}, "labels": {}}
@@ -4784,7 +6482,8 @@ class Revive(unittest.TestCase):
         self.crash("t5")
         with self.mock.patch("herdr_task.launch.own_argv", lambda argv, *_: argv):
             self.tick()
-        self.assertTrue(self.sent[0][1].startswith("cd /wt && HERDR_BROWSER_TASK='dev#6' claude --resume S1 'Herdr restarted"), self.sent)
+        self.assertIn("cd /wt && HERDR_BROWSER_TASK='dev#6' claude --resume S1 'Herdr restarted", self.sent[0][1])
+        self.assertTrue(self.sent[0][1].startswith("export PATH="), self.sent)
 
 
 class AutomationFromAnotherMachine(unittest.TestCase):
@@ -4845,7 +6544,7 @@ class AutomationFromAnotherMachine(unittest.TestCase):
                    mock.patch.object(au, "SEEN", os.path.join(self.a_store, ".seen.json")),
                    mock.patch.object(settings, "SETTINGS", os.path.join(self.tmp, "a-settings.json")),
                    mock.patch.object(au.subprocess, "run", run), mock.patch.object(au, "guard", lambda a: None),
-                   mock.patch.object(au, "begin", begin), mock.patch.object(au, "queue_reason", lambda s, t: None),
+                   mock.patch.object(au, "begin", begin), mock.patch.object(au, "queue_reason", lambda s, t, **k: None),
                    mock.patch.object(au, "worker_argv", lambda s, t, space: ["claude"]),
                    mock.patch.object(au, "ensure_scheduler", lambda quiet=False: {}),
                    mock.patch.object(au, "default_space", lambda: "sp1"),
@@ -5079,14 +6778,14 @@ class LostLogs(unittest.TestCase):
         class S:
             dirty = False
             loc = {"folder": self.folder}
-            def ref(self, t): return "ELIA-5"
+            def ref(self, t): return "ACME-5"
         return S()
 
     def test_an_ended_agent_without_a_session_gets_the_log_that_names_its_task(self):
         # the Home Assistant's own session in the same folder (started earlier), another task's run after, and its own
         self.claude_log("assistant", self.at - 3600000, "You are the coordinator of one space in Herdr")
-        self.claude_log("other", self.at + 5000, "Your task, ELIA-50:\nSomething else")
-        mine = self.claude_log("mine", self.at + 1500, [{"type": "text", "text": "You work on one Herdr task.\n\nYour task, ELIA-5:\nSay hi"}])
+        self.claude_log("other", self.at + 5000, "Your task, ACME-50:\nSomething else")
+        mine = self.claude_log("mine", self.at + 1500, [{"type": "text", "text": "You work on one Herdr task.\n\nYour task, ACME-5:\nSay hi"}])
         t = {"id": 5, "state": "done", "done_at": self.at + 14268, "ended_at": self.at + 81555,
              "agents": [{"address": "t1h", "agent": "claude", "argv": ["claude"], "at": self.at, "parent": "t13", "ended": self.at + 81555}]}
         self.assertTrue(self.tick.lost_log(t, t["agents"][0]))
@@ -5112,13 +6811,13 @@ class LostLogs(unittest.TestCase):
         with open(f, "w") as fh:
             fh.write(json.dumps({"timestamp": self.stamp(self.at + 800), "type": "session_meta", "payload": {"id": "x", "timestamp": self.stamp(self.at + 800), "cwd": self.folder}}) + "\n")
             fh.write(json.dumps({"timestamp": self.stamp(self.at + 900), "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<environment_context>…</environment_context>"}]}}) + "\n")
-            fh.write(json.dumps({"timestamp": self.stamp(self.at + 900), "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Your task, ELIA-5:\nSay hi"}]}}) + "\n")
+            fh.write(json.dumps({"timestamp": self.stamp(self.at + 900), "type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Your task, ACME-5:\nSay hi"}]}}) + "\n")
         t = {"id": 5, "state": "done", "agents": [{"address": "t1", "agent": "codex", "at": self.at, "ended": self.at + 60000}]}
         self.sessions.find_lost_logs(self.store(t), t)
         self.assertEqual(t["agents"][0]["log"], f)
 
     def test_no_log_left_is_looked_for_once_and_stays_none(self):
-        self.claude_log("before", self.at - 7200000, "Your task, ELIA-5:\nan older run")  # started long before this agent
+        self.claude_log("before", self.at - 7200000, "Your task, ACME-5:\nan older run")  # started long before this agent
         t = {"id": 5, "state": "done", "agents": [{"address": "t1", "agent": "claude", "at": self.at, "ended": self.at + 60000}]}
         self.sessions.find_lost_logs(self.store(t), t)
         self.assertNotIn("log", t["agents"][0])
@@ -5167,7 +6866,8 @@ class AgentReactions(unittest.TestCase):
             (reactions, "STATE", os.path.join(self.dir, ".reactions.json")),
             (reactions, "hc_json", hc_json), (aset, "hc_json", hc_json), (reactions, "run", run), (aset, "run", run),
             (reactions, "addon_off", lambda name: False),
-            (news, "news_send", lambda addr, text: self.sent.append((addr, text)) or True),
+            (news, "news_send", lambda addr, text, labels=None, **k: self.sent.append((addr, text)) or
+             [run(["hc", "label", addr, f"{k}={v}"]) for k, v in labels.items()]),
         ]:
             p = mock.patch.object(target, name, value)
             p.start()
@@ -5270,7 +6970,8 @@ class AssistantSettings(unittest.TestCase):
             (aset, "run", run), (aset.reactions, "run", run), (aset, "addon_off", lambda name: False),
             (aset, "coordinators", lambda: list(self.terminals)),
             (aset, "autopilot_of", lambda space, cfg: self.auto.get(space, (False, "every 60 minutes", ""))),
-            (news, "news_send", lambda addr, text: self.sent.append((addr, text)) or True),
+            (news, "news_send", lambda addr, text, labels=None, **k: self.sent.append((addr, text)) or
+             [run(["hc", "label", addr, f"{k}={v}"]) for k, v in labels.items()]),
         ]:
             p = mock.patch.object(target, name, value)
             p.start()
@@ -5318,13 +7019,13 @@ class AssistantSettings(unittest.TestCase):
         self.assertTrue(note.startswith("Your settings: "))
         for label, words in [("Review", "off"), ("Merge", "ask the person first"), ("Proof", "on"), ("Task agent", "claude"),
                              ("Base branch", "the folder's checked-out branch"), ("Worktrees", "on"), ("Tasks at once", "10 per folder"),
-                             ("Task notes", "none"), ("Before the agent starts", "none"), ("Autopilot", "off"), ("Reactions", "on"),
+                             ("Hold when overloaded", "new tasks wait while the machine's load is over 25 a core"), ("Task notes", "none"), ("Before the agent starts", "none"), ("Autopilot", "off"), ("Reactions", "on"),
                              ("Feedback offers", "on (offer once to file a Shepherdr problem as an issue on eliasstravik/shepherdr")]:
             self.assertTrue(self.line(note, label).startswith(f"- {label}: {words}"), self.line(note, label))
         # nothing differs from Herdr's default: no line says who set it
         self.assertNotIn("; set for", note)
         self.assertNotIn("; your setting", note)
-        self.assertEqual(len(note.split("\n")), 15)  # head, 13 lines (Suggested next message included), the Reactions guide
+        self.assertEqual(len(note.split("\n")), 16)  # head, 14 lines (Suggested next message included), the Reactions guide
         self.assertIn("- Suggested next message: on (end each reply", note)
 
     def test_the_block_for_a_space_with_its_own(self):
@@ -5354,7 +7055,7 @@ class AssistantSettings(unittest.TestCase):
         labels = self.terminals["t5"]["labels"]
         self.assertEqual(labels["herdr.reactions"], "off")
         self.assertEqual(sorted(self.aset.parse(labels["herdr.settings"])),
-                         sorted(["review", "merge", "proof", "agent", "base", "worktrees", "max_running", "notes", "setup", "autopilot", "reactions", "suggestions", "feedback"]))
+                         sorted(["review", "merge", "proof", "agent", "base", "worktrees", "max_running", "overload", "notes", "setup", "autopilot", "reactions", "suggestions", "feedback"]))
         # another space inherits Everywhere's, with its own merge
         self.assistant("t6", "sp2")
         other = self.aset.session_note("t6")
@@ -5449,7 +7150,7 @@ class AssistantSettings(unittest.TestCase):
         self.assistant()
         self.aset.session_note("t5")
         self.write({"everywhere": {"tasks": {"merge": "auto"}}})
-        with mock.patch.object(self.news, "news_send", lambda addr, text: False):
+        with mock.patch.object(self.news, "news_send", lambda addr, text, **k: False):
             self.aset.settings_pass({}, {})
         self.write({"everywhere": {"tasks": {"merge": "auto"}}})
         self.aset.settings_pass({}, {})
@@ -5548,10 +7249,10 @@ class Feedback(unittest.TestCase):
         return code, out.getvalue() + err.getvalue()
 
     def test_a_report_returns_at_once_and_reaches_the_assistant(self):
-        import time
-        t = time.time()
-        code, out = self.say("The Accept card shows an empty diff", "--details", "Goal: accept SHEP-7. Expected: its 3 files.")
-        self.assertLess(time.time() - t, 2)
+        from herdr_task import machines
+        with self.mock.patch.object(machines, "tell", side_effect=AssertionError("it waited on the Assistant")):
+            code, out = self.say("The Accept card shows an empty diff", "--details", "Goal: accept SHEP-7. Expected: its 3 files.")
+        self.assertEqual(self.gh, [], "a report asks GitHub nothing: it is only kept for the Assistant")
         self.assertEqual(code, 0)
         self.assertIn("Carry on", out)
         self.assertEqual(len(self.held), 1)
@@ -5846,7 +7547,7 @@ class CodexAsksOnTheCard(unittest.TestCase):
         from herdr_task import launch
         argv = launch.own_argv(["codex", "--sandbox", "workspace-write"])
         self.assertIn(f"timeout={launch.ASK_TIMEOUT}", argv[2])
-        self.assertEqual(launch.ASK_TIMEOUT, 1800)
+        self.assertEqual(launch.ASK_TIMEOUT, 30000)
 
     def test_a_codex_workers_proof_and_commits_never_ask(self):
         """#866: Codex's sandbox can't write Shepherdr's stores nor git's data, so a Codex worker runs its proof and
@@ -5983,6 +7684,142 @@ class CodexAsksOnTheCard(unittest.TestCase):
         mine = launch.own_argv(["claude", "--settings", json.dumps({"idleCompaction": True}), "go"])
         self.assertIs(json.loads(mine[2])["idleCompaction"], True)  # the person's own argv says otherwise: theirs
 
+class OwnCommandsLeaveTheSandbox(unittest.TestCase):
+    """SF-63: a worker's own commands run outside Claude Code's sandbox whatever the person's settings say, and its
+    brief tells it to write them in the form that does."""
+
+    def launch_module(self):
+        sys.path.insert(0, BIN)
+        from herdr_task import launch
+        return launch
+
+    def excluded(self, argv):
+        return json.loads(argv[argv.index("--settings") + 1])["sandbox"]["excludedCommands"]
+
+    def test_a_claude_workers_settings_exclude_its_own_commands(self):
+        from unittest import mock
+        L = self.launch_module()
+        which = {"herdr-artifact": "/u/bin/herdr-artifact", "herdr-secret": "/u/bin/herdr-secret", "hc": "/u/bin/hc"}
+        with mock.patch.object(L.shutil, "which", which.get), mock.patch.object(L, "own_path", lambda: "/u/bin/herdr-task"), \
+                mock.patch.object(L, "browser_path", lambda: "/u/bin/herdr-browser"):
+            got = self.excluded(L.own_argv(["claude", "go"]))
+        want = [f"{c} *" for name in ("herdr-task", "herdr-artifact", "herdr-browser", "herdr-secret", "hc")
+                for c in (name, f"/u/bin/{name}")]
+        self.assertEqual(sorted(got), sorted(want))
+
+    def test_a_given_sandbox_setting_is_kept_and_nothing_repeats(self):
+        L = self.launch_module()
+        mine = json.dumps({"sandbox": {"enabled": True, "excludedCommands": ["docker *", "hc *"]}})
+        argv = L.own_argv(["claude", "--settings", mine, "go"])
+        sandbox = json.loads(argv[argv.index("--settings") + 1])["sandbox"]
+        self.assertIs(sandbox["enabled"], True)
+        self.assertEqual(sandbox["excludedCommands"][:2], ["docker *", "hc *"])
+        self.assertEqual(sandbox["excludedCommands"].count("hc *"), 1)
+        self.assertIn("herdr-task *", sandbox["excludedCommands"])
+        self.assertEqual(self.excluded(L.own_argv(argv)), sandbox["excludedCommands"])  # resumed: not repeated
+        # no sandbox of its own: only the exclusions, never a sandbox switched on or off
+        self.assertEqual(list(json.loads(L.own_argv(["claude", "go"])[2])["sandbox"]), ["excludedCommands"])
+
+    def test_a_path_a_pattern_cant_say_is_left_to_the_bare_name(self):
+        from unittest import mock
+        L = self.launch_module()
+        with mock.patch.object(L.shutil, "which", lambda n: None), mock.patch.object(L, "browser_path", lambda: None), \
+                mock.patch.object(L, "own_path", lambda: "/a b/*/herdr-task"):
+            got = self.excluded(L.own_argv(["claude", "go"]))
+        self.assertEqual(got, [f"{n} *" for n in ("herdr-task", "herdr-artifact", "herdr-browser", "herdr-secret", "hc")])
+
+    def test_herdr_secret_run_and_env_ask_every_time(self):
+        """The person's choice: herdr-secret leaves the sandbox, but only ask and list run without a card. An ask rule,
+        not just a missing allow rule: in auto mode Claude Code would otherwise decide by itself."""
+        from unittest import mock
+        L = self.launch_module()
+        with mock.patch.object(L, "secret_path", lambda: "/u/bin/herdr-secret"):
+            argv = L.own_argv(["claude", "--settings", json.dumps({"permissions": {"ask": ["Bash(rm:*)"]}}), "go"])
+            perms = json.loads(argv[argv.index("--settings") + 1])["permissions"]
+            want = [f"Bash({p} {v}:*)" for p in ("herdr-secret", "/u/bin/herdr-secret") for v in ("run", "env")]
+            self.assertEqual(sorted(perms["ask"]), sorted(want + ["Bash(rm:*)"]))
+            for rule in want:
+                self.assertNotIn(rule, perms["allow"])
+            for v in ("ask", "list"):
+                self.assertIn(f"Bash(herdr-secret {v}:*)", perms["allow"])
+            self.assertIn("herdr-secret *", self.excluded(argv))
+            again = json.loads(L.own_argv(argv)[argv.index("--settings") + 1])["permissions"]
+            self.assertEqual(again["ask"], perms["ask"])  # resumed: not repeated
+            for c in ("herdr-secret ask X --why y", "herdr-secret list", "/u/bin/herdr-secret list"):
+                self.assertTrue(L.own_command("/x/herdr-task", c), c)
+            for c in ("herdr-secret run X -- id", "/u/bin/herdr-secret env X --file .env"):
+                self.assertFalse(L.own_command("/x/herdr-task", c), c)  # Claude's hook: to the card
+                self.assertTrue(L.own_command("/x/herdr-task", c, True), c)  # a Codex worker's: as before
+        with mock.patch.object(L, "secret_path", lambda: "/u/bin/herdr-secret"):
+            self.assertIn("run` and `env` ask the person each time", self.brief_line(["claude"]))
+            self.assertIn("these run without asking too", self.brief_line(["codex"]))
+
+    def test_the_ask_rule_stays_when_herdr_secret_is_not_seen(self):
+        """The exclusion is by the bare name whatever PATH says (not installed yet, a PATH without ~/.local/bin), so
+        the ask rule is too."""
+        from unittest import mock
+        L = self.launch_module()
+        for seen in (None, "/a b/herdr-secret"):
+            with mock.patch.object(L, "secret_path", lambda: seen):
+                argv = L.own_argv(["claude", "go"])
+            perms = json.loads(argv[argv.index("--settings") + 1])["permissions"]
+            self.assertIn("herdr-secret *", self.excluded(argv))
+            self.assertEqual(perms["ask"], ["Bash(herdr-secret run:*)", "Bash(herdr-secret env:*)"])
+
+    def test_a_reviewer_gets_none(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        L = self.launch_module()
+        ran = []
+
+        def run(argv, *a, **k):
+            ran.append(argv)
+            return subprocess.CompletedProcess(argv, 0, json.dumps({"address": "t9"}), "")
+        s = SimpleNamespace(key=lambda t: "dev#6", dirty=False)
+        with mock.patch.object(L, "run", run), mock.patch.object(L, "folder_for", lambda s, t: "/tmp"), \
+                mock.patch.object(L, "agent_name", lambda *a: "dev-6-review"), mock.patch.object(L, "coordinator_tab", lambda a: None):
+            L.launch(s, {"id": 6, "title": "fake", "agents": []}, ["claude", "go"], "sp1", role="reviewer")
+        self.assertNotIn("excludedCommands", " ".join(ran[0]))
+
+    def brief_line(self, argv=None):
+        from types import SimpleNamespace
+        from unittest import mock
+        L = self.launch_module()
+        s = SimpleNamespace(ref=lambda t: "SF-1", loc={"folder": "/repo"})
+        with mock.patch.object(L, "own_path", lambda: "/u/bin/herdr-task"), mock.patch.object(L, "review_limits", lambda s, t: (True, 2)):
+            return L.closing_line(s, {"mode": "worktree", "space": "sp1"}, argv=argv)
+
+    def test_the_brief_says_how_to_run_them(self):
+        text = self.brief_line(["claude"])
+        self.assertIn("Run each herdr-task, hc, herdr-artifact and git commit command as one plain command, never after cd "
+                      "or in a chain, and never quote the herdr-task path", text)
+        self.assertIn("No redirect to a file", text)
+        self.assertIn("herdr-browser and herdr-secret too", text)
+        self.assertIn('passed as "Read ./<file>"', text)
+        self.assertIn("A Codex reviewer's line has $VARs beside braces", text)
+        self.assertNotIn("write their values out", self.brief_line(["codex"]))
+        for quote in ("'", '"'):
+            self.assertNotIn(quote + "/u/bin/herdr-task", text)
+        self.assertIn("`/u/bin/herdr-task ready SF-1 ", text)
+
+    def test_the_worker_template_says_it_too(self):
+        with open(os.path.join(ROOT, "templates", "worker.md")) as f:
+            text = f.read()
+        self.assertIn("Run each herdr-task, hc, herdr-artifact and git commit command as one plain command, never after cd "
+                      "or in a chain, and never quote the herdr-task path", text)
+
+    def test_the_codex_line_names_herdr_tasks_own_verbs(self):
+        line = self.brief_line(["codex"]).split("Codex's sandbox", 1)[1]
+        for verb in ("ready", "reviewed", "status", "alert", "feedback", "tell-assistant"):
+            self.assertIn(verb, line)
+        self.assertIn("require_escalated", line)
+        for verb in ("show", "list", "where"):
+            self.assertNotIn(f"/{verb}", line)
+        L = self.launch_module()
+        for verb in ("ready", "status", "tell-assistant"):
+            self.assertTrue(L.own_command("/u/bin/herdr-task", f"/u/bin/herdr-task {verb} SF-1", True))
+
+
 class TaskFlow(unittest.TestCase):
     """SHEP-170's task flow fixes, in a throwaway git repo and store; hc and gh are never run."""
 
@@ -6048,6 +7885,30 @@ class TaskFlow(unittest.TestCase):
         self.commands.cmd_switch(self.args(space=None, agent="claude", argv=None, parent=None, keep=False))
         self.assertEqual(got, ["sp-a"])  # none given: the old agent's own space
 
+    def test_switch_record_keeps_the_pick_and_restarts_nothing(self):
+        """SF-95: model or level changed inside the running agent: its record takes it for a later resume, every
+        other flag kept. A reviewer's switch never touches the worker's record."""
+        worker = {"address": "t1", "agent": "claude", "argv": ["claude", "--effort", "high", "--verbose"], "at": 5, "session": "S1"}
+        self.task["agents"] = [worker]
+        self.task["reviewers"] = [{"address": "t2", "agent": "claude", "argv": ["claude", "--model", "sonnet"]}]
+        self.task["pick_at"] = 9
+        ran = []
+        self.patch(self.commands, "run", lambda argv, **k: ran.append(argv))
+        self.patch(self.commands, "launch", lambda *a, **k: ran.append("launch"))
+
+        def record(terminal, effort):
+            self.commands.cmd_switch(self.args(space=None, agent=None, argv=None, parent=None, keep=False, record=True,
+                                               terminal=terminal, pick=json.dumps({"pick": {"effort": effort, "fast": False}})))
+        record("t2", "low")
+        self.assertEqual(self.task["agents"][-1]["argv"], ["claude", "--effort", "high", "--verbose"])
+        self.assertIn("low", self.task["reviewers"][0]["argv"])
+        self.assertEqual(self.task["pick_at"], 9)
+        record("t1", "medium")
+        self.assertEqual(worker["argv"], ["claude", "--effort", "medium", "--settings", '{"fastMode":false}', "--verbose"])
+        self.assertNotIn("pick_at", self.task)  # newer than the earlier edit of the task's model
+        record("t7", "max")  # a helper with no record: nothing kept, nothing failed
+        self.assertEqual(ran, [])
+
     def switch_events(self, me=None):
         """cmd_switch with the old agent t1 mid-turn on session S1: what it ran, in order."""
         self.live = [{"address": "t1", "status": {"state": "working"}, "labels": {"herdr.task.space": "sp-a"}}]
@@ -6060,7 +7921,7 @@ class TaskFlow(unittest.TestCase):
         self.patch(self.commands, "parent_for", lambda parent, space: parent)
         self.patch(self.commands, "run", lambda argv, **k: events.append(("run", argv)))
 
-        def launch(s, t, argv, space, message=None, parent=None, resume=None, role=None):
+        def launch(s, t, argv, space, message=None, parent=None, resume=None, role=None, **k):
             events.append(("launch", resume, message))
             return {"address": "t2", "agent": "claude", "argv": argv}
         self.patch(self.commands, "launch", launch)
@@ -6108,7 +7969,7 @@ class TaskFlow(unittest.TestCase):
             for argv in (["claude", "--permission-mode", "bypassPermissions"], ["claude", "--dangerously-skip-permissions"]):
                 self.assertEqual(launch.resume_argv(argv, "S1", folder), argv + ["--resume", "S1"])
         # Codex's sandbox is in its argv already
-        self.assertEqual(launch.resume_argv(["codex", "-s", "read-only"], "S1"), ["codex", "resume", "-s", "read-only", "S1"])
+        self.assertEqual(launch.resume_argv(["codex", "-s", "read-only"], "S1"), ["codex", "resume", "--no-daemon", "-s", "read-only", "S1"])
 
     def test_a_dont_ask_default_never_starts_a_worker(self):
         """#1110: the person's defaultMode dontAsk started every worker (a switch's too) refusing each edit, command and
@@ -6325,7 +8186,7 @@ class TaskFlow(unittest.TestCase):
         self.patch(agents, "agent_log", lambda *a, **k: None)
         self.assertEqual(agents.task_status(self.task, live)[0], "working")  # its own line: on its own review
         self.task["review_out"] = t - 90000
-        self.assertEqual(agents.task_status(self.task, live)[:2], ("needs", "reply"))
+        self.assertEqual(agents.task_status(self.task, live)[:2], ("needs", "review"))
 
     def test_out_of_rounds_after_fixing_a_conflict_needs_you_at_once(self):
         """#1040: a conflict its agent fixed by merging the base, then ready refused for rounds: its fresh status
@@ -6339,7 +8200,7 @@ class TaskFlow(unittest.TestCase):
         self.patch(agents, "agent_log", lambda *a, **k: None)
         self.assertEqual(agents.task_status(self.task, live)[0], "working")  # on the conflict
         self.task["review_out"] = t - 5000
-        self.assertEqual(agents.task_status(self.task, live), ("needs", "reply", "Out of review rounds"))
+        self.assertEqual(agents.task_status(self.task, live), ("needs", "review", "Out of review rounds"))
         # still at it (its turn not ended yet): Working
         self.assertEqual(agents.task_status(self.task, [{**live[0], "status": {"state": "working"}}])[0], "working")
 
@@ -6653,7 +8514,7 @@ class TaskFlow(unittest.TestCase):
         self.assertEqual(a["set"], {"review": "off"})
         self.store.new = lambda title, prompt, mode: self.store.data["tasks"].append(
             {"id": 2, "title": title, "prompt": prompt, "mode": mode, "state": "todo", "agents": []}) or self.store.data["tasks"][-1]
-        for name, value in (("worker_argv", lambda s, t, space: ["claude"]), ("queue_reason", lambda s, t: None),
+        for name, value in (("worker_argv", lambda s, t, space: ["claude"]), ("queue_reason", lambda s, t, **k: None),
                             ("begin", lambda *a, **k: None)):
             self.patch(automations, name, value)
         t = automations.fire(self.store, a, "every")
@@ -6910,13 +8771,21 @@ class DoubleStart(unittest.TestCase):
         held = open(lock, "a")
         self.addCleanup(held.close)
         fcntl.flock(held, fcntl.LOCK_EX)
-        t = time.time()
-        self.assertEqual(self.task(1)["title"], "Busy")
-        shown = self.run_cmd(self.commands.cmd_show, id="1")
-        self.assertEqual(shown["title"], "Busy")
-        listed = self.run_cmd(self.commands.cmd_list, all=False, archived=False)
-        self.assertIn("Busy", json.dumps(listed))
-        self.assertLess(time.time() - t, 5)
+        took = []
+        real = fcntl.flock
+
+        def never_waits(f, how):
+            if not how & (fcntl.LOCK_NB | fcntl.LOCK_UN):
+                took.append(how)      # a waiting lock: the read would sit behind whoever holds the list
+                raise AssertionError("a read waits for the busy lock")
+            return real(f, how)
+        with mock.patch.object(fcntl, "flock", never_waits):
+            self.assertEqual(self.task(1)["title"], "Busy")
+            shown = self.run_cmd(self.commands.cmd_show, id="1")
+            self.assertEqual(shown["title"], "Busy")
+            listed = self.run_cmd(self.commands.cmd_list, all=False, archived=False)
+            self.assertIn("Busy", json.dumps(listed))
+        self.assertEqual(took, [], "a read waited for the busy lock")
         with mock.patch.object(self.commands, "STATUS_WAIT", 0.5), self.assertRaises(self.Fail) as e:
             self.run_cmd(self.commands.cmd_status, id="1", text="Working", done=None, left=None)
         self.assertIn("is busy", str(e.exception))
@@ -7256,7 +9125,7 @@ class CodexGuardianRollout(unittest.TestCase):
              "foreground": {"pid": pid, "argv": ["codex", "resume", self.OWN], "cwd": "/w"}}
         rec = self.revive.record_of(k)
         self.assertEqual((rec["session"], rec["log"]), (self.OWN, self.own))
-        self.assertEqual(self.revive.resume_argv(rec["kind"], rec["argv"], rec["session"]), ["codex", "resume", self.OWN])
+        self.assertEqual(self.revive.resume_argv(rec["kind"], rec["argv"], rec["session"]), ["codex", "resume", "--no-daemon", self.OWN])
 
     def test_a_rollout_with_no_meta_yet_still_counts(self):
         empty = os.path.join(os.path.dirname(self.own), f"rollout-2026-11-21T10-00-04-{self.OWN}.jsonl")
@@ -7347,12 +9216,19 @@ class ProcessTable(unittest.TestCase):
         tree = subprocess.Popen(["sh", "-c", "sh -c 'sleep 30 & wait' & sleep 30 & wait"], start_new_session=True)
         self.addCleanup(lambda: (os.killpg(tree.pid, signal.SIGKILL), tree.wait()))
         import time
-        time.sleep(0.3)
+        def under_now():
+            self.sessions._table["at"] = None
+            return self.sessions.kids(tree.pid)
+        end = time.time() + 30
+        while len(under_now()) < 3 and time.time() < end:   # the shells and sleeps take their time on a loaded machine
+            time.sleep(0.1)
+        self.sessions._table["at"] = None
         ran, reads = [], []
         real, real_run = self.sessions._read_table, self.sessions.run
         # #1108: logged, then run for real (macOS reads its table with ps: a stub returning None broke it there)
         with self.mock.patch.object(self.sessions, "run", lambda args, **kw: ran.append(args) or real_run(args, **kw)), \
-                self.mock.patch.object(self.sessions, "_read_table", lambda: reads.append(1) or real()):
+                self.mock.patch.object(self.sessions, "_read_table", lambda: reads.append(1) or real()), \
+                self.mock.patch.object(self.sessions, "TABLE_FOR", 3600):   # one pass, however slow the machine
             under = self.sessions.kids(tree.pid)
             for _ in range(20):   # a pass's other agents and session lookups share the same read
                 self.sessions.kids(tree.pid)
@@ -7941,6 +9817,859 @@ class Systemic(unittest.TestCase):
         self.assertEqual(self.merges, [])
         self.assertTrue(self.task["attention"].startswith("GitHub's merge queue removed it"))
 
+class MergeRun(unittest.TestCase):
+    """SF-76: herdr-task merge-run. A real throwaway repo, task list and settings file; the merge checks are shell
+    commands that write down what ran. hc is never run."""
+
+    def setUp(self):
+        import shutil
+        from unittest import mock
+        import herdr_task.github as github
+        import herdr_task.mergerun as mr
+        import herdr_task.settings as settings
+        import herdr_task.store as store
+        self.mr, self.store_mod, self.mock = mr, store, mock
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.main = os.path.join(self.tmp, "repo")
+        self.ran = os.path.join(self.tmp, "ran")
+        self.settings = os.path.join(self.tmp, "shepherdr.json")
+        for obj, name, value in ((store, "STORE", os.path.join(self.tmp, "tasks")), (mr, "DIR", os.path.join(self.tmp, "tasks", ".merge")),
+                                 (settings, "SETTINGS", self.settings), (github, "live_agents", lambda key: []),
+                                 (github, "live_helpers", lambda key: []), (github, "after_accept", lambda s, t: None),
+                                 (github, "stop_in", lambda folder: [])):
+            p = mock.patch.object(obj, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        os.makedirs(self.main)
+        self.git(self.main, "init", "-q", "-b", "main")
+        self.git(self.main, "config", "user.name", "t")
+        self.git(self.main, "config", "user.email", "t@example.com")
+        self.commit(self.main, "init", "base.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n")
+        self.loc = {"folder": self.main, "kind": "repo", "name": "repo", "common": os.path.join(self.main, ".git")}
+        self.tasks = {}
+        self.configure()
+        p = mock.patch.object(mr, "locate", lambda folder: self.loc)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def git(self, cwd, *a):
+        r = subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, f"git {a}: {r.stderr}")
+        return r.stdout.strip()
+
+    def commit(self, cwd, msg, name, text):
+        with open(os.path.join(cwd, name), "w") as f:
+            f.write(text)
+        self.git(cwd, "add", name)
+        self.git(cwd, "commit", "-q", "-m", msg)
+        return self.git(cwd, "rev-parse", "HEAD")
+
+    def configure(self, **tasks):
+        values = {"merge_check": f"echo full >> {self.ran}", "merge_check_light": f"echo light >> {self.ran}", **tasks}
+        with open(self.settings, "w") as f:
+            json.dump({"everywhere": {"tasks": values}}, f)
+
+    def task(self, n, name, text=None, accepted=None):
+        """An accepted task whose branch changes file `name`, as it said ready."""
+        wt = os.path.join(self.tmp, f"wt{n}")
+        start = self.git(self.main, "rev-parse", "main")
+        self.git(self.main, "worktree", "add", "-q", "-b", f"task/{n}", wt)
+        head = self.commit(wt, f"task {n}", name, text or f"work of {n}\n")
+        t = {"id": n, "title": f"Task {n}", "state": "ready", "mode": "worktree", "worktree": wt, "branch": f"task/{n}",
+             "base": "main", "start": start, "head": head, "merge_requested": 1, "accepted_at": accepted or n, "agents": []}
+        with self.store_mod.Store(self.loc) as s:
+            s.data["tasks"].append(t)
+            s.data["next"] = n + 1
+            s.dirty = True
+        return wt
+
+    def get(self, n):
+        with self.store_mod.Store(self.loc, write=False) as s:
+            return s.find(str(n))
+
+    def change(self, n, **fields):
+        with self.store_mod.Store(self.loc) as s:
+            s.find(str(n)).update(fields)
+            s.dirty = True
+
+    def data(self):
+        with self.store_mod.Store(self.loc, write=False) as s:
+            return s.data
+
+    def merge(self, n):
+        self.said = []
+        with open(os.path.join(self.tmp, "out.log"), "a") as out:
+            return self.mr.merge(self.main, str(n), out, self.said.append)
+
+    def checks(self):
+        if not os.path.exists(self.ran):
+            return []
+        with open(self.ran) as f:
+            return f.read().split()
+
+    def in_main(self, name):
+        return os.path.exists(os.path.join(self.main, name))
+
+    def runs(self):
+        path = os.path.join(self.mr.DIR, "runs.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f]
+
+    def test_each_check_run_is_recorded_with_its_times(self):
+        """SF-105: one line per run, for Insights: start, end, kind, pass or fail, the tasks."""
+        self.configure(merge_check_light="sleep 0.05")
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        self.assertEqual(self.merge(1)[0], 0)
+        [run] = self.runs()
+        self.assertEqual({k: run[k] for k in ("kind", "on", "passed", "tasks", "folder")},
+                         {"kind": "light", "on": "merge", "passed": True, "tasks": [self.ref(1)], "folder": self.main})
+        self.assertGreaterEqual(run["end"] - run["start"], 40)
+
+    def test_no_check_is_no_run(self):
+        self.task(1, "a.txt")
+        self.assertEqual(self.merge(1)[0], 0)
+        self.assertEqual(self.runs(), [])
+
+    def test_a_failed_batch_records_every_run(self):
+        self.configure(merge_check="test ! -e b.txt", merge_check_light="test ! -e b.txt")
+        self.task(1, "a.txt")
+        self.task(2, "b.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        self.assertEqual(self.merge(1)[0], 0)
+        self.assertEqual([(r["tasks"], r["passed"]) for r in self.runs()],
+                         [([self.ref(1), self.ref(2)], False), ([self.ref(1)], True), ([self.ref(2)], False)])
+
+    def test_a_check_that_could_not_run_is_no_run(self):
+        """A missing tool (127) or a run refused while another goes on says nothing about how long a check takes."""
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        for cmd in ("no-such-tool-sf105", "echo another test run is going on; exit 1"):
+            with self.subTest(cmd), self.mock.patch.object(self.mr, "BUSY_TRIES", 1), self.mock.patch.object(self.mr, "BUSY_WAIT_S", 0):
+                self.configure(merge_check=cmd, merge_rebase="full")
+                n = len(self.data()["tasks"]) + 1
+                self.task(n, f"{n}.txt")
+                self.commit(self.main, "elsewhere", f"other{n}.txt", "x\n")
+                self.assertEqual(self.merge(n)[0], 1)
+                self.assertEqual(self.runs(), [])
+
+    def test_a_record_that_cannot_be_written_does_not_stop_the_merge(self):
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        os.makedirs(os.path.join(self.mr.DIR, "runs.jsonl"))
+        self.assertEqual(self.merge(1)[0], 0)
+
+    def test_a_base_that_didnt_move_needs_no_check(self):
+        self.task(1, "a.txt")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), [])
+        self.assertTrue(self.in_main("a.txt"))
+        t = self.get(1)
+        self.assertEqual((t["state"], t["merged"], t["merge_ran"]["kind"]), ("done", True, "none"))
+        self.assertNotIn("main_check", self.data())
+
+    def test_a_clean_rebase_over_other_files_runs_the_light_check(self):
+        self.task(1, "a.txt")
+        before = self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["light"])
+        self.assertIn("light check (clean rebase", text)
+        self.assertTrue(self.in_main("a.txt") and self.in_main("other.txt"))
+        e = self.data()["main_check"]["main"]
+        self.assertEqual([(m["task"], m["kind"], m["before"]) for m in e["merges"]], [(f"{self.ref(1)}", "light", before)])
+
+    def ref(self, n):
+        with self.store_mod.Store(self.loc, write=False) as s:
+            return s.ref(s.find(str(n)))
+
+    def test_the_branch_moves_to_the_merged_commits(self):
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        with self.mock.patch.object(__import__("herdr_task.github", fromlist=["x"]), "mid_turn", lambda s, t: True):
+            self.assertEqual(self.merge(1)[0], 0)
+        self.assertEqual(self.git(self.main, "rev-parse", "task/1"), self.git(self.main, "rev-parse", "main"))
+        self.assertEqual(self.get(1)["own"], self.git(self.main, "rev-parse", "main"))
+
+    def test_the_same_file_on_both_sides_runs_the_full_check(self):
+        self.task(1, "base.txt", "ONE\ntwo\nthree\nfour\nfive\nsix\nseven\n")
+        self.commit(self.main, "elsewhere", "base.txt", "one\ntwo\nthree\nfour\nfive\nsix\nSEVEN\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["full"])
+        self.assertIn("touches files it touches: base.txt", text)
+        self.assertEqual(self.data()["main_check"]["main"], {"green": self.git(self.main, "rev-parse", "main")})
+
+    def shared_base(self):
+        """SF-86: a base with a core/ source and a copy each for two shared files, and lib/COPIES naming them."""
+        for rel, text in (("lib/COPIES", "# c\ncore/y.js: chat tasks\n\n\n\ncore/z.js: chat tasks\n"),
+                          *((p, "x\n") for f in "yz" for p in (f"core/{f}.js", f"mods/chat/core/{f}.js", f"mods/tasks/core/{f}.js"))):
+            os.makedirs(os.path.dirname(os.path.join(self.main, rel)), exist_ok=True)
+            with open(os.path.join(self.main, rel), "w") as f:
+                f.write(text)
+        self.git(self.main, "add", "-A")
+        self.git(self.main, "commit", "-q", "-m", "shared")
+
+    def touch(self, cwd, msg, files):
+        for rel, text in files.items():
+            with open(os.path.join(cwd, rel), "w") as f:
+                f.write(text)
+        self.git(cwd, "add", "-A")
+        self.git(cwd, "commit", "-q", "-m", msg)
+        return self.git(cwd, "rev-parse", "HEAD")
+
+    def test_overlap_only_on_sync_copies_runs_the_light_check(self):
+        """SF-86: lib/COPIES and the copies bin/sync-shared writes are not a shared touch: different sources stay light."""
+        self.shared_base()
+        wt = self.task(1, "a.txt")
+        head = self.touch(wt, "y", {"core/y.js": "y1\n", "mods/chat/core/y.js": "y1\n", "mods/tasks/core/y.js": "y1\n",
+                                    "lib/COPIES": "# c\ncore/y.js: chat tasks\n\n\n\ncore/z.js: chat tasks\n# y\n"})
+        self.change(1, head=head)
+        self.touch(self.main, "z", {"core/z.js": "z1\n", "mods/chat/core/z.js": "z1\n", "mods/tasks/core/z.js": "z1\n",
+                                    "lib/COPIES": "# c0\ncore/y.js: chat tasks\n\n\n\ncore/z.js: chat tasks\n"})
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["light"])
+        self.assertIn("lib/COPIES and the copies bin/sync-shared writes", text)
+
+    def test_overlap_on_a_core_source_stays_full_even_through_a_copy(self):
+        self.shared_base()
+        wt = self.task(1, "a.txt")
+        head = self.touch(wt, "y", {"mods/chat/core/y.js": "mine\n", "lib/COPIES": "# c\ncore/y.js: chat tasks\n\n\n\ncore/z.js: chat tasks\n# y\n"})
+        self.change(1, head=head)
+        self.touch(self.main, "y", {"core/y.js": "theirs\n"})
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["full"])
+        self.assertIn("touches files it touches: core/y.js", text)
+
+    def test_a_conflict_goes_back_to_the_agent(self):
+        wt = self.task(1, "base.txt", "mine\n")
+        main = self.commit(self.main, "elsewhere", "base.txt", "theirs\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 1)
+        self.assertIn("conflicts with the base", text)
+        self.assertIn("git rebase main", text)
+        self.assertEqual(self.checks(), [])
+        self.assertEqual(self.git(self.main, "rev-parse", "main"), main)
+        self.assertEqual(self.git(wt, "symbolic-ref", "--short", "HEAD"), "task/1")
+        self.assertEqual(self.get(1)["state"], "ready")
+
+    def test_commits_since_ready_run_the_full_check(self):
+        wt = self.task(1, "a.txt")
+        self.commit(wt, "more, after ready", "b.txt", "more\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["full"])
+        self.assertIn("commits since it said ready", text)
+
+    def test_an_agent_that_rebased_by_itself_gets_the_full_check(self):
+        wt = self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        self.git(wt, "rebase", "-q", "main")
+        self.assertEqual(self.merge(1)[0], 0)
+        self.assertEqual(self.checks(), ["full"])
+
+    def test_settings_full_runs_the_full_check(self):
+        self.configure(merge_rebase="full")
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["full"])
+        self.assertIn("Settings say a full check", text)
+
+    def test_a_repo_with_no_light_check_runs_the_full_one(self):
+        self.configure(merge_check_light="")
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["full"])
+        self.assertIn("no light check", text)
+
+    def test_the_repos_own_light_script_is_the_default(self):
+        self.configure(merge_check_light="")
+        os.makedirs(os.path.join(self.main, "test", "tools"))
+        with open(os.path.join(self.main, "test", "tools", "run_light.py"), "w") as f:
+            f.write(f"open({self.ran!r}, 'a').write('script\\n')\n")
+        self.git(self.main, "add", "test")
+        self.git(self.main, "commit", "-q", "-m", "light script")
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        self.assertEqual(self.merge(1)[0], 0)
+        self.assertEqual(self.checks(), ["script"])
+
+    def test_a_failing_check_merges_nothing(self):
+        self.configure(merge_check_light="echo broken here; exit 1")
+        wt = self.task(1, "a.txt")
+        main = self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 1)
+        self.assertIn("the light check failed", text)
+        self.assertIn("broken here", text)
+        self.assertEqual(self.git(self.main, "rev-parse", "main"), main)
+        self.assertEqual(self.git(wt, "symbolic-ref", "--short", "HEAD"), "task/1")
+        self.assertTrue(self.get(1)["merge_requested"])
+
+    def test_accepted_tasks_waiting_together_merge_with_one_check(self):
+        self.task(1, "a.txt")
+        self.task(2, "b.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        code, text = self.merge(2)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["light"])
+        self.assertTrue(self.in_main("a.txt") and self.in_main("b.txt"))
+        for n, other in ((1, 2), (2, 1)):
+            t = self.get(n)
+            self.assertEqual((t["state"], t["merge_ran"]["with"]), ("done", [self.ref(other)]))
+        self.assertEqual(len(self.data()["main_check"]["main"]["merges"]), 2)
+        # the other task's agent, running its own merge-run later, hears it is merged
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertIn("is merged and done", text)
+        self.assertEqual(self.checks(), ["light"])
+
+    def test_two_tasks_on_one_file_get_one_full_check(self):
+        self.task(1, "base.txt", "ONE\ntwo\nthree\nfour\nfive\nsix\nseven\n")
+        self.task(2, "base.txt", "one\ntwo\nthree\nfour\nfive\nsix\nSEVEN\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["full"])
+        with open(os.path.join(self.main, "base.txt")) as f:
+            self.assertEqual(f.read(), "ONE\ntwo\nthree\nfour\nfive\nsix\nSEVEN\n")
+
+    def test_one_that_conflicts_stays_behind(self):
+        self.task(1, "same.txt", "first\n")
+        self.task(2, "same.txt", "second\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.get(1)["state"], "done")
+        self.assertEqual(self.get(2)["state"], "ready")
+
+    def failing_on(self, name):
+        cmd = f"echo full >> {self.ran}; test ! -f {name} || {{ echo {name} breaks it; exit 1; }}"
+        self.configure(merge_check=cmd, merge_check_light=cmd.replace("echo full", "echo light"))
+
+    def test_a_failing_batch_is_tried_one_at_a_time(self):
+        self.failing_on("b.txt")
+        self.task(1, "a.txt")
+        self.task(2, "b.txt")
+        self.task(3, "c.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual([self.get(n)["state"] for n in (1, 2, 3)], ["done", "ready", "done"])
+        self.assertFalse(self.in_main("b.txt"))
+        self.assertTrue(self.in_main("a.txt") and self.in_main("c.txt"))
+        self.assertIn(f"{self.ref(2)} didn't merge (its check failed)", "\n".join(self.said))
+
+    def test_the_culprit_hears_its_own_failure(self):
+        self.failing_on("b.txt")
+        self.task(1, "a.txt")
+        self.task(2, "b.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        code, text = self.merge(2)
+        self.assertEqual(code, 1)
+        self.assertIn("b.txt breaks it", text)
+        self.assertEqual(self.get(1)["state"], "done")
+        self.assertEqual(self.get(2)["state"], "ready")
+
+    def test_a_task_that_changed_since_accept_is_not_taken_along(self):
+        self.task(1, "a.txt")
+        wt2 = self.task(2, "b.txt")
+        with open(os.path.join(wt2, "b.txt"), "a") as f:
+            f.write("uncommitted\n")
+        wt3 = self.task(3, "c.txt")
+        self.commit(wt3, "after accept", "d.txt", "unreviewed\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual([self.get(n)["state"] for n in (1, 2, 3)], ["done", "ready", "ready"])
+        self.assertFalse(self.in_main("b.txt") or self.in_main("c.txt") or self.in_main("d.txt"))
+
+    def test_a_task_with_new_files_not_added_yet_is_not_taken_along(self):
+        self.task(1, "a.txt")
+        wt2 = self.task(2, "b.txt")
+        with open(os.path.join(wt2, "notes.txt"), "w") as f:
+            f.write("not added yet\n")
+        self.assertEqual(self.merge(1)[0], 0)
+        self.assertEqual(self.get(2)["state"], "ready")
+        self.assertTrue(os.path.exists(os.path.join(wt2, "notes.txt")))
+
+    def test_new_files_in_its_own_worktree_keep_the_worktree(self):
+        wt = self.task(1, "a.txt")
+        with open(os.path.join(wt, "notes.txt"), "w") as f:
+            f.write("not added\n")
+        self.assertEqual(self.merge(1)[0], 0)
+        self.assertEqual(self.get(1)["state"], "done")
+        self.assertTrue(os.path.exists(os.path.join(wt, "notes.txt")))
+        # the tick's tidy, its agents long gone, leaves it too; once the file is dealt with, it goes
+        import herdr_task.github as github
+        with self.mock.patch.object(github, "hc_json", lambda *a: {"terminals": []}), self.store_mod.Store(self.loc) as s:
+            t = s.find("1")
+            self.assertFalse(github.tidy_done(s, t))
+            self.assertTrue(os.path.exists(os.path.join(wt, "notes.txt")))
+            os.unlink(os.path.join(wt, "notes.txt"))
+            t.pop("worktree_kept", None)
+            self.assertTrue(github.tidy_done(s, t))
+        self.assertFalse(os.path.isdir(wt))
+
+    def test_the_tick_cant_tidy_a_landed_task_before_the_batch_is_over(self):
+        """One at a time, task 1 is in main while task 2's check still runs: the tick sees it merged and finishes it."""
+        import herdr_task.github as github
+        self.failing_on("b.txt")
+        wt1 = self.task(1, "a.txt")
+        self.task(2, "b.txt")
+        with open(os.path.join(wt1, "notes.txt"), "w") as f:
+            f.write("not added\n")
+        real, ticked = self.mr.run_check, []
+
+        def check(*a):
+            if not ticked and self.in_main("a.txt"):
+                with self.store_mod.Store(self.loc) as s:
+                    t = s.find("1")
+                    self.assertTrue(github.merged_here(s, t))
+                    github.finish(s, t, even_if_busy=True)
+                ticked.append(os.path.exists(os.path.join(wt1, "notes.txt")))
+            return real(*a)
+        with self.mock.patch.object(self.mr, "run_check", check):
+            self.assertEqual(self.merge(1)[0], 0)
+        self.assertEqual(ticked, [True])
+        self.assertTrue(os.path.exists(os.path.join(wt1, "notes.txt")))
+
+    def test_commits_on_a_detached_head_count_as_unmerged(self):
+        wt = self.task(1, "a.txt")
+        t = {**self.get(1), "own": self.get(1)["head"], "merge_run": {"from": self.get(1)["head"]}}
+        self.assertFalse(self.mr.unmerged(self.main, t))
+        self.git(wt, "checkout", "-q", "--detach")
+        self.commit(wt, "off the branch", "x.txt", "x\n")
+        self.assertTrue(self.mr.unmerged(self.main, t))
+
+    def test_the_tip_it_merged_from_is_merged(self):
+        self.task(1, "a.txt")
+        head = self.get(1)["head"]
+        t = {**self.get(1), "own": "f" * 40, "merge_run": {"from": head}}
+        self.assertFalse(self.mr.unmerged(self.main, t))
+
+    def test_a_commit_made_in_its_worktree_while_the_check_runs_is_kept(self):
+        wt = self.task(1, "a.txt")
+        main = self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        real, late = self.mr.run_check, []
+
+        def check(*a):
+            late.append(self.commit(wt, "one more fix", "fix.txt", "fix\n"))
+            return real(*a)
+        with self.mock.patch.object(self.mr, "run_check", check):
+            code, text = self.merge(1)
+        self.assertEqual(code, 1)
+        self.assertIn("changed while the check ran", text)
+        self.assertEqual(self.git(self.main, "rev-parse", "main"), main)
+        self.assertEqual(self.git(wt, "rev-parse", "task/1"), late[0])
+        self.assertEqual(self.get(1)["state"], "ready")
+
+    def with_a_merge_commit(self):
+        """Task 1, whose branch merged main in and fixed something in the merge commit itself."""
+        wt = self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        self.git(wt, "merge", "-q", "--no-commit", "main")
+        with open(os.path.join(wt, "a.txt"), "w") as f:
+            f.write("fixed while merging\n")
+        self.git(wt, "add", "a.txt")
+        self.git(wt, "commit", "-q", "-m", "Merge main")
+        self.change(1, head=self.git(wt, "rev-parse", "HEAD"))
+        return wt
+
+    def test_a_merge_commit_on_the_base_as_it_is_lands_as_it_is(self):
+        self.with_a_merge_commit()
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.git(self.main, "show", "main:a.txt"), "fixed while merging")
+
+    def test_a_merge_commit_and_a_base_that_moved_goes_back_to_the_agent(self):
+        self.with_a_merge_commit()
+        main = self.commit(self.main, "later", "later.txt", "y\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 1)
+        self.assertIn("merge commits", text)
+        self.assertIn("git merge main", text)
+        self.assertEqual(self.git(self.main, "rev-parse", "main"), main)
+
+    def test_a_task_whose_check_failed_is_left_out_of_later_batches(self):
+        self.failing_on("b.txt")
+        self.task(1, "a.txt")
+        self.task(2, "b.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        self.assertEqual(self.merge(1)[0], 0)
+        os.unlink(self.ran)
+        self.task(3, "c.txt")
+        self.commit(self.main, "again", "more.txt", "z\n")
+        code, text = self.merge(3)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["light"])
+        self.assertIn(f"{self.ref(2)} waits too, but its check failed as it is", "\n".join(self.said))
+
+    def test_a_task_that_wasnt_accepted_is_not_taken_along(self):
+        self.task(1, "a.txt")
+        self.task(2, "b.txt")
+        with self.store_mod.Store(self.loc) as s:
+            s.find("2").pop("merge_requested")
+            s.dirty = True
+        self.assertEqual(self.merge(1)[0], 0)
+        self.assertFalse(self.in_main("b.txt"))
+
+    def test_a_task_taken_back_while_the_check_runs_is_left_out(self):
+        self.task(1, "a.txt")
+        wt2 = self.task(2, "b.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        real, calls = self.mr.run_check, []
+
+        def check(*a):
+            r = real(*a)
+            if not calls:
+                self.commit(wt2, "taken up again", "d.txt", "late\n")
+            calls.append(1)
+            return r
+        with self.mock.patch.object(self.mr, "run_check", check):
+            code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertTrue(self.in_main("a.txt"))
+        self.assertFalse(self.in_main("b.txt") or self.in_main("d.txt"))
+        self.assertEqual(len(calls), 2)
+
+    def test_a_base_that_moves_while_the_check_runs_is_checked_again(self):
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        real, calls = self.mr.run_check, []
+
+        def check(*a):
+            r = real(*a)
+            if not calls:
+                self.commit(self.main, "meanwhile", "late.txt", "y\n")
+            calls.append(1)
+            return r
+        with self.mock.patch.object(self.mr, "run_check", check):
+            code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["light", "light"])
+        self.assertTrue(self.in_main("a.txt") and self.in_main("late.txt"))
+
+    def test_uncommitted_work_in_the_main_folder_is_left_alone(self):
+        self.task(1, "a.txt")
+        with open(os.path.join(self.main, "a.txt"), "w") as f:
+            f.write("the person's own\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 1)
+        self.assertIn("tell the person", text)
+        with open(os.path.join(self.main, "a.txt")) as f:
+            self.assertEqual(f.read(), "the person's own\n")
+        self.assertEqual(self.get(1)["state"], "ready")
+
+    def test_a_base_not_checked_out_moves_too(self):
+        self.task(1, "a.txt")
+        self.git(self.main, "checkout", "-q", "-b", "elsewhere")
+        self.assertEqual(self.merge(1)[0], 0)
+        self.assertEqual(self.git(self.main, "show", "main:a.txt"), "work of 1")
+
+    def test_a_dirty_worktree_of_its_own_is_refused(self):
+        wt = self.task(1, "a.txt")
+        with open(os.path.join(wt, "a.txt"), "a") as f:
+            f.write("more\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 1)
+        self.assertIn("uncommitted changes. Commit them", text)
+
+    def test_the_spaces_setup_runs_before_the_check(self):
+        self.configure(setup="echo deps > deps.txt", merge_check_light=f"test -f deps.txt && echo light >> {self.ran}")
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["light"])
+
+    def test_a_failing_setup_is_not_the_branchs_failure(self):
+        self.configure(setup="echo no network; exit 7")
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        code, text = self.merge(1)
+        self.assertEqual(code, 1)
+        self.assertIn("setup command", text)
+        self.assertIn("no network", text)
+        self.assertNotIn("merge_failed", self.get(1))
+        self.assertFalse(self.in_main("a.txt"))
+
+    def test_without_a_merge_check_it_is_the_agents_own_merge(self):
+        self.configure(merge_check="")
+        self.task(1, "a.txt")
+        code, text = self.merge(1)
+        self.assertEqual(code, 1)
+        self.assertIn("no merge check set", text)
+        self.assertFalse(self.in_main("a.txt"))
+
+    def test_another_test_run_is_waited_out(self):
+        flag = os.path.join(self.tmp, "flag")
+        self.configure(merge_check=f"if [ -f {flag} ]; then echo full >> {self.ran}; else touch {flag}; echo 'another test run is going on (pid 1)'; exit 2; fi")
+        wt = self.task(1, "a.txt")
+        self.commit(wt, "after ready: full", "b.txt", "more\n")
+        with self.mock.patch.object(self.mr, "BUSY_WAIT_S", 0):
+            code, text = self.merge(1)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.checks(), ["full"])
+
+    # ---- the full check on main afterwards
+
+    def light_merged(self):
+        self.task(1, "a.txt")
+        self.before = self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        self.assertEqual(self.merge(1)[0], 0)
+        os.unlink(self.ran)
+
+    def pass_tick(self):
+        spawned, sent = [], []
+        import herdr_task.news as news
+        fake = lambda args: (spawned.append(args), types.SimpleNamespace(pid=os.getpid()))[1]
+        with self.mock.patch.object(self.mr, "spawn", fake), \
+                self.mock.patch.object(news, "coordinator_in", lambda space: "t9"), \
+                self.mock.patch.object(news, "news_send", lambda to, text: sent.append((to, text)) or True), \
+                self.store_mod.Store(self.loc) as s:
+            self.mr.main_check_pass(s, {})
+        return spawned, sent
+
+    def run_main_check(self):
+        self.mr.cmd_main_check(types.SimpleNamespace(folder=self.main, base="main"))
+
+    def test_the_full_check_on_main_is_a_run_of_its_own(self):
+        self.light_merged()
+        self.run_main_check()
+        self.assertEqual([(r["on"], r["kind"], r["passed"], r["tasks"]) for r in self.runs()],
+                         [("merge", "light", True, [self.ref(1)]), ("base", "full", True, [self.ref(1)])])
+
+    def test_the_tick_starts_the_full_check_once_no_merge_waits(self):
+        self.light_merged()
+        self.task(2, "b.txt")
+        self.change(2, merge_requested=self.mr.now())
+        self.assertEqual(self.pass_tick()[0], [])
+        with self.store_mod.Store(self.loc) as s:
+            s.find("2").pop("merge_requested")
+            s.dirty = True
+        self.assertEqual(self.pass_tick()[0], [["_main-check", "main", "--folder", self.main]])
+        self.assertEqual(self.pass_tick()[0], [], "never twice at once")
+
+    def test_the_main_check_gets_a_tasks_path_not_the_schedulers(self):
+        self.light_merged()
+        tools = os.path.join(self.tmp, "tools")
+        os.makedirs(tools)
+        tool = os.path.join(tools, "sf89tool")
+        with open(tool, "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(tool, 0o755)
+        self.configure(merge_check=f"sf89tool && echo full >> {self.ran}")
+        sched = "/usr/bin:/bin"
+        with self.mock.patch.dict(os.environ, {"PATH": sched}), self.mock.patch("herdr_task.machine.PATHS", [tools]):
+            self.run_main_check()
+        self.assertEqual(self.checks(), ["full"])
+        self.assertIn("green", self.data()["main_check"]["main"])
+
+    def test_a_check_that_cant_find_its_tool_is_no_verdict_on_main(self):
+        self.light_merged()
+        self.configure(merge_check="sf89-no-such-tool")
+        self.run_main_check()
+        e = self.data()["main_check"]["main"]
+        self.assertNotIn("failed", e)
+        self.assertEqual(len(e["merges"]), 1)
+        [(to, text)] = self.pass_tick()[1]
+        self.assertIn("could not start", text)
+        self.assertIn("sf89-no-such-tool", text)
+        self.assertNotIn("main fails the full merge check", text)
+
+    def test_a_green_main_clears_its_merges(self):
+        self.light_merged()
+        seen = os.path.join(self.tmp, "seen")
+        self.configure(merge_check=f"echo full >> {self.ran}; echo $HERDR_MERGE_BASE > {seen}; git rev-parse HEAD >> {seen}")
+        self.run_main_check()
+        self.assertEqual(self.checks(), ["full"])
+        with open(seen) as f:
+            self.assertEqual(f.read().split(), [self.before, self.git(self.main, "rev-parse", "main")])
+        e = self.data()["main_check"]["main"]
+        self.assertEqual((e["merges"], e["green"]), ([], self.git(self.main, "rev-parse", "main")))
+        self.assertEqual(self.pass_tick(), ([], []))
+        self.assertEqual(len(self.git(self.main, "worktree", "list").splitlines()), 1, "the check's own worktree is gone (and the merged task's)")
+
+    def test_a_red_main_is_news_naming_the_merges(self):
+        self.light_merged()
+        self.task(2, "c.txt")
+        self.commit(self.main, "again", "more.txt", "z\n")
+        self.assertEqual(self.merge(2)[0], 0)
+        self.configure(merge_check="echo nope; exit 1")
+        self.run_main_check()
+        spawned, sent = self.pass_tick()
+        self.assertEqual(spawned, [], "a red main waits until it moves")
+        [(to, text)] = sent
+        self.assertIn('event="main-check-failed"', text)
+        self.assertIn(self.ref(1), text)
+        self.assertIn(self.ref(2), text)
+        self.assertIn("main fails the full merge check", text)
+        self.assertEqual(self.pass_tick()[1], [], "told once")
+        self.assertEqual(len(self.data()["main_check"]["main"]["merges"]), 2, "kept until a green run")
+
+    def test_a_main_check_that_cant_start_is_news_even_after_an_older_notice(self):
+        self.light_merged()
+        with self.store_mod.Store(self.loc) as s:
+            s.data["main_check"]["main"]["notice"] = {"text": "older", "at": 1, "sent": 2}
+            s.dirty = True
+        real = self.mr.git
+        no_add = lambda cwd, *a: (False, "", "disk full") if a[:2] == ("worktree", "add") else real(cwd, *a)
+        with self.mock.patch.object(self.mr, "git", no_add):
+            self.run_main_check()
+        [(to, text)] = self.pass_tick()[1]
+        self.assertIn("could not start: disk full", text)
+
+    def test_a_setup_failure_is_no_verdict_on_main(self):
+        self.light_merged()
+        self.configure(setup="echo no network; exit 7")
+        self.run_main_check()
+        e = self.data()["main_check"]["main"]
+        self.assertNotIn("failed", e)
+        [(to, text)] = self.pass_tick()[1]
+        self.assertIn("could not start", text)
+        self.assertIn("no network", text)
+        self.assertNotIn("Find which one broke it", text)
+        self.assertEqual(self.checks(), [])
+
+    def test_a_setup_that_keeps_failing_is_told_once(self):
+        self.light_merged()
+        self.configure(setup="echo attempt $$ in $(pwd); exit 7")
+        self.run_main_check()
+        [(to, text)] = self.pass_tick()[1]
+        self.run_main_check()
+        self.assertEqual(self.pass_tick()[1], [], "other output, same commit and reason: no second message")
+
+    def test_a_check_that_never_ran_is_no_verdict(self):
+        self.light_merged()
+        self.configure(merge_check="echo 'a run_fork run of this repo is going on'; exit 2")
+        with self.mock.patch.object(self.mr, "BUSY_WAIT_S", 0), self.mock.patch.object(self.mr, "BUSY_TRIES", 2):
+            self.run_main_check()
+        e = self.data()["main_check"]["main"]
+        self.assertNotIn("failed", e)
+        self.assertNotIn("notice", e)
+        self.assertEqual(len(e["merges"]), 1)
+
+    def test_a_full_merge_after_a_light_one_does_not_call_main_green(self):
+        self.light_merged()
+        wt = self.task(2, "c.txt")
+        self.commit(wt, "after ready: full", "d.txt", "more\n")
+        self.assertEqual(self.merge(2)[0], 0)
+        self.assertEqual(self.checks(), ["full"])
+        e = self.data()["main_check"]["main"]
+        self.assertNotIn("green", e)
+        self.assertEqual([m["task"] for m in e["merges"]], [self.ref(1), self.ref(2)])
+
+    def test_a_task_stuck_waiting_doesnt_hold_the_full_check_up(self):
+        self.light_merged()
+        self.task(2, "b.txt")  # asked to merge long ago, and never did
+        self.assertEqual(self.pass_tick()[0], [["_main-check", "main", "--folder", self.main]])
+
+    def test_a_merge_that_is_running_holds_the_full_check_up(self):
+        self.light_merged()
+        with self.store_mod.Store(self.loc, write=False) as s:
+            slug = s.slug
+        held = self.mr.lock_file(slug, "merge")
+        self.addCleanup(held.close)
+        self.assertEqual(self.pass_tick()[0], [])
+
+    # ---- what it says
+
+    def test_the_done_news_and_show_say_which_check_ran(self):
+        import herdr_task.news as news
+        self.task(1, "a.txt")
+        self.commit(self.main, "elsewhere", "other.txt", "x\n")
+        self.assertEqual(self.merge(1)[0], 0)
+        with self.store_mod.Store(self.loc, write=False) as s:
+            line = news.news_line(s, s.find("1"), {}, "done")
+        self.assertIn(": merged (Task 1) · light check (clean rebase, and none of the 1 file that landed since", line)
+
+    # ---- the command around the job
+
+    def args(self, wait=30):
+        return types.SimpleNamespace(id="1", folder=self.main, wait=wait, json=False)
+
+    def run_cmd(self, spawn, wait=30):
+        import io
+        from contextlib import redirect_stdout
+        out = io.StringIO()
+        code = 0
+        with self.mock.patch.object(self.mr, "spawn", spawn), \
+                self.mock.patch.object(self.mr, "open_store", lambda args, write=True: self.store_mod.Store(self.loc, write)), redirect_stdout(out):
+            try:
+                self.mr.cmd_merge_run(self.args(wait))
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue()
+
+    def test_merge_run_waits_for_its_job_and_prints_the_result(self):
+        self.task(1, "a.txt")
+
+        def spawn(args):
+            import threading
+            t = threading.Timer(0.3, lambda: self.mr.cmd_merge_job(types.SimpleNamespace(id=args[1], folder=self.main)))
+            t.start()
+            self.addCleanup(t.join)
+            return types.SimpleNamespace(pid=os.getpid(), poll=lambda: None)
+        code, out = self.run_cmd(spawn)
+        self.assertEqual(code, 0, out)
+        self.assertIn("is merged into main and done: no check needed", out)
+
+    def test_merge_run_says_it_is_still_merging_and_doesnt_start_twice(self):
+        self.task(1, "a.txt")
+        spawned = []
+        spawn = lambda args: (spawned.append(args), types.SimpleNamespace(pid=os.getpid(), poll=lambda: None))[1]
+        for _ in range(2):
+            code, out = self.run_cmd(spawn, wait=0)
+            self.assertEqual(code, 3)
+            self.assertIn("still merging", out)
+        self.assertEqual(len(spawned), 1)
+
+
+class MergeCheck(unittest.TestCase):
+    """SF-69: a space's tasks.merge_check names the command a local merge runs before it lands; unset, the merge
+    message asks for the project's checks as before."""
+
+    def setUp(self):
+        import shutil
+        from unittest import mock
+        sys.path.insert(0, BIN)
+        import herdr_task.commands as commands
+        import herdr_task.settings as settings
+        self.commands = commands
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.main = os.path.join(self.tmp, "repo")
+        self.settings = os.path.join(self.tmp, "shepherdr.json")
+        self.store = Store([{"id": 4, "title": "Faster", "state": "ready", "mode": "worktree", "space": "sp1",
+                             "worktree": os.path.join(self.tmp, "wt"), "branch": "task/4-faster", "base": "main"}])
+        self.store.loc["folder"] = self.main
+        p = mock.patch.object(settings, "SETTINGS", self.settings)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def message(self):
+        return self.commands.local_merge_msg(self.store, self.store.data["tasks"][0])
+
+    def test_unset_asks_for_the_projects_checks(self):
+        self.assertIn("2. Run the project's checks (tests, build, lint) and fix what fails.\n", self.message())
+
+    def test_a_folders_check_hands_the_merge_to_merge_run(self):
+        with open(self.settings, "w") as f:
+            json.dump({"spaces": {"sp1": {"folder": self.main, "tasks": {"merge_check": "python3 test/tools/run_fork.py"}}}}, f)
+        msg = self.message()
+        self.assertIn(f" merge-run {self.store.ref(self.store.data['tasks'][0])} --folder {self.main}\n", msg)
+        self.assertIn("Don't rebase it yourself first.", msg)
+        self.assertNotIn("the project's checks", msg)
+        self.assertNotIn("--ff-only", msg)
+
+
 class AcceptCommand(unittest.TestCase):
     """#1102, SHEP-275: a space's "When a task is accepted" command (tasks.accept_command) runs once a
     task is done, in the background, in its repo, with the task named in env vars; a failure is kept on
@@ -7981,7 +10710,7 @@ class AcceptCommand(unittest.TestCase):
     def run_it(self):
         """What `herdr-task _after-accept` does in the background, on this test's store."""
         import herdr_task.store as store
-        with self.mock.patch.object(store, "Store", lambda loc: self.store), self.mock.patch.object(store, "locate", lambda f: self.store.loc):
+        with self.mock.patch.object(store, "Store", lambda loc, **kw: self.store), self.mock.patch.object(store, "locate", lambda f: self.store.loc):
             self.aa.cmd_after_accept(type("A", (), {"id": "4", "folder": self.main})())
         return self.task["after_accept"]
 
@@ -8493,6 +11222,15 @@ class ExtraFlags(unittest.TestCase):
         block = self.with_task(1, lambda s, t: self.settings.settings_block(s, t, "sp1"))
         self.assertIn("- Agent: claude, model sonnet, extra flags --advisor=opus (set by the assistant for this task)", block)
 
+    def test_a_resume_adds_no_daemon_to_a_plain_codex(self):
+        """SF-104: a Codex brought back never goes through its shared background server."""
+        from herdr_task import launch, revive
+        self.assertEqual(launch.resume_argv(["codex"], "abc", self.folder), ["codex", "resume", "--no-daemon", "abc"])
+        self.assertEqual(launch.resume_argv(["codex", "--no-daemon"], "abc", self.folder), ["codex", "resume", "--no-daemon", "abc"])
+        self.assertEqual(revive.base_argv(["codex", "-m", "gpt-5"])[1], ["codex", "--no-daemon", "-m", "gpt-5"])
+        self.assertEqual(revive.base_argv(["codex", "resume", "--no-daemon", "abc"])[1], ["codex", "--no-daemon"])
+        self.assertEqual(revive.base_argv(["claude"])[1], ["claude"])
+
     def test_refused_on_add_and_edit_with_the_reason(self):
         with self.assertRaises(self.Fail) as e:
             self.run_cmd(self.commands.cmd_add, title="Bad", flags="--model opus")
@@ -8560,7 +11298,7 @@ class HeldWhileOnAQuestion(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.state = {"state": "live", "status": {"app": "claude", "state": "blocked"}, "labels": {}}
         self.sent = []
-        for name, value in (("HELD", os.path.join(self.tmp, "held.json")), ("hc_json", lambda *a: self.state),
+        for name, value in (("HELD", os.path.join(self.tmp, "held.json")), ("terminal", lambda a: self.state),
                             ("typing", lambda *a, **k: None),
                             ("plain_send", lambda to, text: self.sent.append((to, text)) or True)):
             p = mock.patch.object(news, name, value)
@@ -8881,6 +11619,451 @@ class ReadyAndPrFlow(unittest.TestCase):
         self.patch(self.commands, "review_limits", lambda s, t: (True, 3))
         said = self.commands.review_refusal(self.store, self.task, wt)
         self.assertIn(f"git diff {first[:7]}..HEAD", said)
+
+
+class Stats(unittest.TestCase):
+    """SF-101: `herdr-task stats` on a throwaway store of hand-made tasks: no hc, no network."""
+
+    H = 3600000
+
+    def setUp(self):
+        from unittest import mock
+        import shutil
+        sys.path.insert(0, BIN)
+        import herdr_task.base as base
+        import herdr_task.stats as stats
+        import herdr_task.store as store
+        self.stats, self.store = stats, store
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.dir = os.path.join(self.root, "tasks")
+        os.makedirs(self.dir)
+        self.projects = os.path.join(self.root, "projects.json")
+        for mod in (base, stats, store):
+            p = mock.patch.object(mod, "STORE", self.dir)
+            p.start()
+            self.addCleanup(p.stop)
+        env = mock.patch.dict(os.environ, {"HERDR_TASK_STORE": self.dir, "HP_PROJECTS": self.projects})
+        env.start()
+        self.addCleanup(env.stop)
+        self.now = int(time.time() * 1000)
+
+    def task(self, i, days=1, work=1, wait=1, **more):
+        """A task done `days` ago: 1 h to start, `work` hours to ready, `wait` hours until accepted."""
+        done = self.now - days * 24 * self.H
+        ready = done - wait * self.H
+        started = ready - work * self.H
+        return {"id": i, "title": f"Task {i}", "prompt": "SECRET PROMPT", "state": "done", "created": started - self.H,
+                "started": started, "ready_at": ready, "first_ready_at": ready, "accepted_at": done, "done_at": done,
+                "agent": "claude", "model": "sonnet", "effort": "medium", "agents": [], **more}
+
+    def write(self, slug, tasks, prefix="A", space_folder=None):
+        folder = os.path.join("/work", slug)
+        with open(os.path.join(self.dir, slug + ".json"), "w") as f:
+            json.dump({"folder": folder, "name": slug, "prefix": prefix, "tasks": tasks}, f)
+        return folder
+
+    def week(self, by="project"):
+        return self.stats.grouped(self.stats.read_rows(), by, self.now - 7 * 24 * self.H, self.now + 1)
+
+    def test_medians_and_a_missing_time_is_left_out(self):
+        tasks = [self.task(i, work=w) for i, w in enumerate((1, 2, 3, 4), 1)]
+        tasks.append(self.task(5))
+        del tasks[-1]["started"]
+        self.write("app", tasks)
+        work = self.week()[1]["time"]["work"]
+        self.assertEqual(work, {"n": 4, "median": int(2.5 * self.H), "p75": int(3.25 * self.H), "p90": int(3.7 * self.H)})
+        self.assertEqual(self.week()[1]["done"], 5)
+
+    def test_p90_is_one_linear_rule_from_one_value_up(self):
+        """Position (n-1)*0.9 from zero, between the two ordered values there."""
+        for n, want in ((1, 10), (2, 19), (10, 91), (11, 100)):
+            values = [10 * k for k in range(n, 0, -1)]  # 10, 20, … in any order
+            self.assertEqual(self.stats.percentile(values, 0.9), want, n)
+            self.assertEqual(self.stats.spread(values)["p90"], want, n)
+
+    def test_p90_of_the_441st_and_442nd_is_shown_rounded_up(self):
+        m = 60000
+        values = [20 * m] * 441 + [22 * m] * 49  # the 441st is 20 min, the 442nd 22 min
+        p90 = self.stats.percentile(values, 0.9)
+        self.assertEqual(p90, int(20.2 * m))
+        self.assertEqual((self.stats.dur(p90, up=True), self.stats.dur(p90)), ("21 m", "20 m"))
+        self.assertEqual(self.stats.dur(21 * m, up=True), "21 m")  # a whole value stays
+        self.assertEqual(self.stats.dur(int(2.01 * self.H), up=True), "2.1 h")
+        self.assertIsNone(self.stats.spread([])["p90"])
+        self.assertEqual(self.stats.dur(None, up=True), "—")
+
+    def tz(self, name):
+        from unittest import mock
+        env = mock.patch.dict(os.environ, {"TZ": name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    @staticmethod
+    def utc(*when):
+        return int(datetime.datetime(*when, tzinfo=datetime.timezone.utc).timestamp() * 1000)
+
+    def test_day_evening_and_night_are_local_across_a_dst_change(self):
+        """Lisbon is UTC+0 before 2026-03-29 01:00Z and after 2026-10-25 01:00Z, UTC+1 between."""
+        self.tz("Europe/Lisbon")
+        part = self.stats.part_of_day
+        for when, want in (((2026, 3, 28, 7, 59), "night"), ((2026, 3, 28, 8, 0), "day"),
+                           ((2026, 3, 29, 6, 59), "night"), ((2026, 3, 29, 7, 0), "day"),
+                           ((2026, 3, 29, 18, 59), "day"), ((2026, 3, 29, 19, 0), "evening"),
+                           ((2026, 3, 29, 21, 59), "evening"), ((2026, 3, 29, 22, 0), "night"),
+                           ((2026, 10, 24, 7, 0), "day"), ((2026, 10, 25, 7, 59), "night"),
+                           ((2026, 10, 25, 8, 0), "day"), ((2026, 10, 25, 20, 0), "evening")):
+            self.assertEqual(part(self.utc(*when)), want, when)
+        self.assertEqual(self.stats.since_of("2026-03-29", self.now), self.utc(2026, 3, 29))
+        self.assertEqual(self.stats.since_of("2026-03-30", self.now), self.utc(2026, 3, 29, 23))
+        self.assertEqual(self.stats.week_of(self.utc(2026, 3, 29, 22, 59)), "2026-03-23")  # still Sunday there
+        self.assertEqual(self.stats.week_of(self.utc(2026, 3, 29, 23, 0)), "2026-03-30")
+
+    def test_waits_split_by_the_last_ready_and_say_the_zone(self):
+        self.tz("Europe/Lisbon")
+        tasks = []
+        for i, (hour, wait) in enumerate(((9, 1), (12, 2), (20, 3), (23, 4)), 1):
+            ready = self.utc(2026, 1, 10, hour)
+            t = self.task(i)
+            t.update(ready_at=ready, accepted_at=ready + wait * self.H, done_at=ready + wait * self.H)
+            tasks.append(t)
+        # readies[] has the last Ready: the wait is from it, and so is its part of the day
+        tasks[0].update(ready_at=self.utc(2026, 1, 10, 3),
+                        readies=[{"at": self.utc(2026, 1, 10, 3)}, {"at": self.utc(2026, 1, 10, 9)}])
+        self.write("app", tasks)
+        g = self.stats.grouped(self.stats.read_rows(), "project", self.utc(2026, 1, 9), self.utc(2026, 1, 12))[1]
+        self.assertEqual({k: (v["n"], v["median"]) for k, v in g["waits_by_time"].items()},
+                         {"day": (2, int(1.5 * self.H)), "evening": (1, 3 * self.H), "night": (1, 4 * self.H)})
+        self.assertEqual(g["time"]["waits"]["n"], 4)
+        out = json.loads(self.cli(since="2026-01-09"))
+        self.assertEqual(out["tz"], "Europe/Lisbon")
+        self.assertIn("(n-1)×q", out["percentiles"])
+        text = self.cli(since="2026-01-09", json=False)
+        for words in ("Times in Europe/Lisbon", "· evening", "(n-1)×q"):
+            self.assertIn(words, text)
+        md = json.dumps(self.stats.recipe(self.stats.read_rows(), self.utc(2026, 1, 9), self.utc(2026, 1, 12)),
+                        ensure_ascii=False)
+        for words in ("Times are in Europe/Lisbon", "when it said ready, Europe/Lisbon: day (08–20) 1.9 h (n=2)",
+                      "night (23–08)", "(n-1)×q"):
+            self.assertIn(words, md)
+
+    def test_a_ready_after_accept_keeps_the_wait_and_p90_shows_rounded_up(self):
+        self.tz("Europe/Lisbon")
+        m = 60000
+        tasks = []
+        # 11 waits: the one at position 9 is 20.2 min, so 9 in 10 is shown as 21
+        for i, wait in enumerate([10 * m] * 9 + [int(20.2 * m), 30 * m], 1):
+            ready = self.utc(2026, 1, 10, 12)
+            t = self.task(i)
+            t.update(ready_at=ready, accepted_at=ready + wait, done_at=ready + wait, readies=[{"at": ready}])
+            tasks.append(t)
+        late = tasks[0]["accepted_at"] + self.H  # ready again once its work is merged
+        tasks[0].update(ready_at=late, readies=tasks[0]["readies"] + [{"at": late}])
+        self.write("app", tasks)
+        since, until = self.utc(2026, 1, 9), self.utc(2026, 1, 12)
+        total = self.stats.grouped(self.stats.read_rows(), "project", since, until)[1]
+        self.assertEqual((total["time"]["waits"]["n"], total["time"]["waits"]["p90"]), (11, int(20.2 * m)))
+        self.assertRegex(self.stats.block("app", total), r"waits on you +11 +10 m +10 m +21 m")
+        doc = self.stats.recipe(self.stats.read_rows(), since, until)
+        self.assertIn("21 m for 9 in 10", doc["blocks"][0]["md"])
+        self.assertIn("day (08–20) 21 m (n=11)", doc["blocks"][0]["md"])
+        self.assertNotIn("evening", doc["blocks"][0]["md"])
+        line = next(b for b in doc["blocks"] if b["type"] == "chart" and b["kind"] == "line")
+        self.assertEqual(line["series"][1], {"name": "9 in 10", "values": [0.4]})
+
+    def test_since_cuts_done_by_done_at_and_waits_by_ready_at(self):
+        old_done = self.task(1, days=9)
+        ready_only = self.task(2, days=9)
+        ready_only.update(state="ready", done_at=None, accepted_at=None, ready_at=self.now - self.H)
+        waited = self.task(3, days=1, wait=8 * 24)   # ready before the window, done inside it
+        self.write("app", [old_done, ready_only, waited])
+        total = self.week()[1]
+        self.assertEqual((total["done"], total["time"]["lead"]["n"], total["time"]["waits"]["n"]), (1, 1, 0))
+        self.assertEqual(self.stats.since_of("30d", self.now), self.now - 30 * 24 * self.H)
+        with self.assertRaises(self.stats.Fail):
+            self.stats.since_of("lately", self.now)
+
+    def test_projects_join_and_a_folder_in_none_is_its_own_line(self):
+        self.write("one", [self.task(1, space="sp1")])
+        self.write("two", [self.task(1, space="vm/sp9")], "B")
+        self.write("three", [self.task(1)], "C")
+        self.write("lone", [self.task(1, space="spz")], "D")
+        with open(self.projects, "w") as f:
+            json.dump({"version": 1, "folders": {"sp9": "/work/three"},
+                       "projects": {"shop": {"title": "Shop", "members": ["sp1", "sp9"]}}}, f)
+        names = {g["name"]: g["done"] for g in self.week()[0]}
+        self.assertEqual(names, {"Shop": 3, "lone": 1})   # by space; three by its folder
+        self.assertEqual([r["ref"] for r in self.stats.read_rows(project="shop")].count("D-1"), 0)
+        self.assertEqual(len(self.stats.read_rows(project="shop")), 3)
+        os.unlink(self.projects)
+        self.assertEqual(sorted(g["name"] for g in self.week()[0]), ["lone", "one", "three", "two"])
+        self.assertTrue(self.week("folder")[0][0]["name"].startswith("/work/"))
+        for lead in ("sp1", "tab:sp1#Lead", "space:vm/sp1"):
+            with open(self.projects, "w") as f:
+                json.dump({"version": 1, "projects": {"shop": {"title": "Shop", "lead": lead}}}, f)
+            self.assertEqual({g["name"]: g["done"] for g in self.week()[0]}["Shop"], 1, lead)
+
+    def test_counts_with_and_without_usage_and_found(self):
+        reviews = [{"result": "report", "round": 1, "found": {"blocker": 1, "major": 2}},
+                   {"result": "report", "round": 2, "found": {"major": 0, "minor": 3}}]
+        usage = {"input": 1, "cache_write": 2, "cache_read": 3, "output": 4, "turns": 5, "logs": 1, "at": 1}
+        rich = self.task(1, reviews=reviews, usage=usage, review_rounds_added=1, sent_back=2, reopened_at=1, attentions=3,
+                         readies=[{"at": self.now - 30 * self.H, "round": 1}, {"at": self.now - 29 * self.H, "round": 2}])
+        rich["first_ready_at"] = self.now - 30 * self.H
+        never = self.task(2)
+        del never["ready_at"], never["first_ready_at"]
+        self.write("app", [rich, never])
+        g = self.week()[1]
+        self.assertEqual(self.stats.measure([], [], 1)["tokens"]["models"], [])
+        self.assertEqual(g["rounds"], {"0": 1, "2": 1})
+        self.assertEqual((g["rounds_added"], g["sent_back"], g["reopened"], g["attention"], g["never_ready"]), (1, 2, 1, 3, 1))
+        self.assertEqual(g["findings"], {"1": {"rounds": 1, "blocker": 1, "major": 2, "minor": 0},
+                                         "2": {"rounds": 1, "blocker": 0, "major": 0, "minor": 3}})
+        self.assertEqual(g["tokens"], {"n": 1, "input": 1, "cache_write": 2, "cache_read": 3, "output": 4, "turns": 5,
+                                       "split_n": 0, "models": []})
+        self.assertEqual(g["time"]["rework"]["median"], self.H)
+        self.assertIn("never ready 1", self.stats.block("app", g))
+        self.assertIn("—", self.stats.block("none", self.stats.measure([], [], 1)))
+
+    def test_the_split_and_exact_ids(self):
+        def part(agent, model, output, **more):
+            return {"agent": agent, "model": model, "speed": None, "tier": None, "geo": None, "input": 1,
+                    "cache_write": 2, "cache_write_5m": 2, "cache_write_1h": 0, "cache_read": 3, "output": output,
+                    "turns": 1, **more}
+        old = {"input": 1, "cache_write": 2, "cache_read": 3, "output": 4, "turns": 1}
+        by = [part("main", "claude-opus-5-5", 10), part("subagent", "claude-sonnet-5-5", 99),
+              part("main", "claude-haiku-5-5", 1)]
+        self.write("app", [self.task(1, usage={**old, "by": by}), self.task(2, usage=old),
+                           self.task(3, usage={**old, "by": [part("main", "claude-opus-5-5", 5),
+                                                             part("main", "claude-opus-5-5", 6, speed="fast")]})])
+        o = json.loads(self.cli(rows=True, by="model"))
+        tokens = o["total"]["tokens"]
+        self.assertEqual((tokens["n"], tokens["split_n"]), (3, 2))   # an old task still counts, without a split
+        self.assertEqual([(m["agent"], m["model"], m["speed"], m["output"], m["cache_write_5m"], m["turns"])
+                          for m in tokens["models"]],
+                         [("main", "claude-haiku-5-5", None, 1, 2, 1), ("main", "claude-opus-5-5", None, 15, 4, 2),
+                          ("main", "claude-opus-5-5", "fast", 6, 2, 1),
+                          ("subagent", "claude-sonnet-5-5", None, 99, 2, 1)])
+        self.assertEqual(o["groups"][0]["name"], "sonnet · medium")   # existing screens keep the family
+        rows = {r["ref"]: r for r in o["rows"]}
+        self.assertEqual([rows[f"A-{i}"]["model_id"] for i in (1, 2, 3)], ["claude-opus-5-5", None, "claude-opus-5-5"])
+        self.assertEqual(rows["A-1"]["tokens"]["models"], by)
+        self.assertNotIn("models", rows["A-2"]["tokens"])
+
+    def test_reviewer_tokens_stay_apart_and_missing_ones_are_said(self):
+        usage = {"input": 1, "cache_write": 2, "cache_read": 3, "output": 4, "turns": 5, "logs": 1, "at": 1}
+        mine = {**usage, "output": 100}
+        self.write("app", [self.task(1, usage=mine, reviewer_usage={**usage, "counted": True}),
+                           self.task(2, usage=mine, reviewer_usage={**usage, "counted": False}),
+                           self.task(3, usage=mine)])
+        out = json.loads(self.cli(rows=True))
+        g = out["total"]
+        self.assertEqual((g["tokens"]["output"], g["reviewer_tokens"]["output"], g["reviewer_tokens"]["n"]), (300, 4, 1))
+        self.assertIs(out["reviewers_counted"], False)
+        self.assertIn("2 of 3 done tasks", out["reviewers_note"])
+        rows = {r["ref"]: (r["reviewers_counted"], r["reviewer_tokens"] and r["reviewer_tokens"]["output"]) for r in out["rows"]}
+        self.assertEqual(rows, {"A-1": (True, 4), "A-2": (False, None), "A-3": (False, None)})
+        self.assertIn("reviewer tokens: output 4, context 6, on 1 task (not counted for 2 of 3 done)", self.cli(json=False))
+        self.write("app", [self.task(1, reviewer_usage={**usage, "counted": True})])
+        out = json.loads(self.cli())
+        self.assertIs(out["reviewers_counted"], True)
+        self.assertNotIn("reviewers_note", out)
+
+    def test_model_spellings_are_one_group(self):
+        self.write("app", [self.task(1), self.task(2, model="claude-sonnet-5-5"),
+                           self.task(3, model="anthropic/claude-sonnet-5-5"),
+                           self.task(4, model=None, agents=[{"argv": ["codex", "-m", "gpt-9"]}])])
+        self.assertEqual({g["name"]: g["done"] for g in self.week("model")[0]}, {"sonnet · medium": 3, "gpt-9 · medium": 1})
+        self.assertEqual([g["name"] for g in self.week("agent")[0]], ["claude"])
+
+    def cli(self, **more):
+        import argparse
+        import io
+        from contextlib import redirect_stdout
+        args = argparse.Namespace(since="7d", by="project", folder=None, project=None, json=True, rows=False,
+                                  artifact=False, artifact_id=None, here=True)
+        vars(args).update(more)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.stats.cmd_stats(args)
+        return out.getvalue()
+
+    def runs(self, *runs, raw=""):
+        os.makedirs(os.path.join(self.dir, ".merge"), exist_ok=True)
+        with open(os.path.join(self.dir, ".merge", "runs.jsonl"), "w") as f:
+            f.write(raw + "".join(json.dumps(r) + "\n" for r in runs))
+
+    def run_of(self, seconds, days=1, **more):
+        end = self.now - days * 24 * self.H
+        return {"start": end - seconds * 1000, "end": end, "kind": "full", "on": "merge", "passed": True,
+                "tasks": ["A-1"], "folder": "/work/app", "space": None, **more}
+
+    def test_merge_checks_are_the_runs_median_and_count_apart_from_the_tasks(self):
+        self.write("app", [self.task(1)])
+        self.runs(self.run_of(60, kind="light"), self.run_of(120, tasks=["A-1", "A-2"]),
+                  self.run_of(600, passed=False), self.run_of(9000, on="base"), self.run_of(9000, days=9))
+        out = json.loads(self.cli())
+        checks = out["total"]["checks"]
+        self.assertEqual((checks["n"], checks["median"], checks["failed"], checks["tasks"]), (3, 120000, 1, 2))
+        self.assertEqual((checks["light"]["n"], checks["full"]["n"], checks["base"]["n"]), (1, 2, 1))
+        self.assertEqual(out["total"]["done"], 1)
+        self.assertEqual(out["groups"][0]["checks"]["n"], 3)
+        self.assertEqual(out["checks_since"], self.run_of(9000, days=9)["start"])
+        self.assertNotIn("check_runs", out)
+        self.assertEqual(len(json.loads(self.cli(rows=True))["check_runs"]), 4)
+        self.assertIn("merge checks: 3 runs, median 2 m", self.cli(json=False))
+
+    def test_no_run_times_yet(self):
+        """No file (before SF-105), an empty window, or broken lines: words, never a number."""
+        self.write("app", [self.task(1)])
+        never, none = "no run times yet", "no runs before a merge in this time"
+        for runs, raw, note in ((None, "", never), ((), 'broken\n[1]\n{"start": 1}\n', never),
+                                ((self.run_of(60, days=9),), "", none), ((self.run_of(60, on="base"),), "", none)):
+            if runs is not None:
+                self.runs(*runs, raw=raw)
+            checks = json.loads(self.cli())["total"]["checks"]
+            self.assertEqual((checks["n"], checks["median"], checks["note"]), (0, None, note))
+            self.assertIn(f"merge checks: {note}", self.cli(json=False))
+
+    def test_one_group_by_agent_or_model_still_says_the_checks(self):
+        self.write("app", [self.task(1)])
+        self.runs(self.run_of(120))
+        for by in ("agent", "model"):
+            self.assertIn("merge checks: 1 run, median 2 m", self.cli(json=False, by=by))
+
+    def test_runs_follow_the_project_and_folder_filters(self):
+        self.write("app", [self.task(1, space="sp1")])
+        with open(self.projects, "w") as f:
+            json.dump({"version": 1, "projects": {"shop": {"title": "Shop", "members": ["sp1"]}}}, f)
+        self.runs(self.run_of(60, space="sp1"), self.run_of(60, folder="/work/other"))
+        self.assertEqual(json.loads(self.cli(project="shop"))["total"]["checks"]["n"], 1)
+        groups = {g["name"]: g["checks"]["n"] for g in json.loads(self.cli())["groups"]}
+        self.assertEqual(groups, {"Shop": 1, "other": 1})
+        self.assertEqual({g["name"] for g in json.loads(self.cli(by="week"))["groups"] if g["checks"]["n"]},
+                         {self.stats.week_of(self.now - 24 * self.H)})
+        self.assertNotIn("checks", json.loads(self.cli(by="model"))["groups"][0])
+
+    def test_json_keys_rows_and_asks(self):
+        self.write("app", [self.task(1)])
+        o = json.loads(self.cli(rows=True))
+        self.assertEqual(sorted(o), ["asks", "by", "check_runs", "checks_since", "complete", "groups", "machine", "machines",
+                                     "percentiles", "reviewers_counted", "reviewers_note", "rows", "since", "total", "tz", "until"])
+        group = ["attention", "done", "findings", "never_ready", "per_week", "reopened", "rounds", "rounds_added",
+                 "reviewer_tokens", "reviewers_counted", "sent_back", "time", "tokens", "waits_by_time"]
+        group.append("checks")
+        self.assertEqual(sorted(o["total"]), sorted(group))
+        self.assertEqual(sorted(o["groups"][0]), sorted(group + ["name"]))
+        self.assertEqual(sorted(o["total"]["time"]), ["lead", "queue", "rework", "waits", "work"])
+        self.assertEqual(sorted(o["rows"][0]), sorted([
+            "ref", "folder", "project", "machine", "agent", "model", "model_id", "effort", "created", "queued_at",
+            "started", "first_ready_at", "ready_at", "readies", "last_ready_at", "accepted_at", "done_at", "state", "rounds", "rounds_added",
+            "sent_back", "reopened", "attention", "findings", "tokens", "reviewer_tokens", "reviewers_counted", "title"]))
+        self.assertEqual(len(o["rows"]), 1)
+        self.assertNotIn("SECRET PROMPT", json.dumps(o))
+        self.assertEqual(o["asks"], {})
+
+    def test_asks_from_the_usage_log(self):
+        log = os.path.join(self.root, "service")
+        os.makedirs(log)
+        at = self.now - self.H
+        hour = str(datetime.datetime.fromtimestamp(at / 1000).hour)
+        rows = [{"at": at, "kind": "ask", "type": "permission", "ms": 1000, "from": "terminal"},
+                {"at": at, "kind": "ask", "type": "questions", "ms": 500}, {"at": at, "kind": "send"},
+                {"at": self.now - 40 * 24 * self.H, "kind": "ask", "type": "plan", "ms": 9}]
+        with open(os.path.join(log, "usage.1.jsonl"), "w") as f:
+            f.write(json.dumps(rows[0]) + "\nhalf a \"ask\" line\n")
+        with open(os.path.join(log, "usage.jsonl"), "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in rows[1:]))
+        got = self.stats.asks(self.now - 7 * 24 * self.H, self.now + 1)
+        self.assertEqual(got["by_type"], {"permission": {"count": 1, "ms": 1000}, "questions": {"count": 1, "ms": 500}})
+        self.assertEqual(got["by_hour"], {hour: {"count": 2, "ms": 1500}})
+        self.assertEqual(sum(v["count"] for v in got["by_weekday"].values()), 2)
+
+    def test_the_artifact_is_a_recipe_herdr_artifact_accepts(self):
+        import importlib.machinery
+        import importlib.util
+        path = os.path.join(ROOT, "mods", "artifacts", "bin", "herdr-artifact")
+        loader = importlib.machinery.SourceFileLoader("herdr_artifact_stats_under_test", path)
+        tool = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(tool)
+        usage = {"output": 5000, "input": 1}
+        for tasks in ([], [self.task(1, usage=usage, title="a [b](c) <d>"), self.task(2, days=20)]):
+            self.write("app", tasks)
+            doc = self.stats.recipe(self.stats.read_rows(), self.now - 7 * 24 * self.H, self.now)
+            with open(os.path.join(self.root, "recipe.json"), "w") as f:
+                json.dump(doc, f)
+            self.assertEqual(tool.recipe_problems(self.root, ["recipe.json"]), [])
+        charts = [b for b in doc["blocks"] if b["type"] == "chart"]
+        self.assertEqual([c["kind"] for c in charts], ["bar", "line", "bar", "bar"])
+        self.assertIn("Reviewer tokens: — (not counted for", json.dumps(doc, ensure_ascii=False))
+
+    def test_publishing_keeps_one_artifact(self):
+        from unittest import mock
+        calls = []
+
+        def run(argv, **kw):
+            calls.append(argv[1:3])
+            gone = argv[1] == "update" and argv[2] == "gone"
+            return subprocess.CompletedProcess(argv, 1 if gone else 0, json.dumps({"id": "ins-1", "version": 1}), "no such")
+
+        with mock.patch.object(self.stats.shutil, "which", lambda name: "/bin/herdr-artifact"), \
+                mock.patch.object(self.stats.subprocess, "run", run):
+            self.stats.publish({"recipe": 1, "blocks": []})
+            self.stats.publish({"recipe": 1, "blocks": []})
+            with open(os.path.join(self.dir, self.stats.MARK), "w") as f:
+                json.dump({"id": "gone"}, f)
+            self.stats.publish({"recipe": 1, "blocks": []})
+            with self.assertRaises(self.stats.Fail):
+                self.stats.publish({"recipe": 1, "blocks": []}, "gone")
+        self.assertEqual([c[0] for c in calls], ["publish", "update", "update", "publish", "update"])
+        self.assertEqual(self.store.store_files(), [])   # the kept id is no task list
+
+    def test_what_a_task_drops_is_kept(self):
+        t = {"id": 1, "state": "queued", "queued_at": 5, "attention": "x"}
+        self.store.note_history({"tasks": [t]})
+        self.store.note_history({"tasks": [t]})
+        del t["queued_at"], t["attention"]
+        t["back"] = {"at": 7, "why": "w"}
+        self.store.note_history({"tasks": [t]})
+        self.store.note_history({"tasks": [t]})
+        t.update(attention="y", back={"at": 8, "auto": True})
+        self.store.note_history({"tasks": [t]})
+        self.assertEqual((t["attentions"], t["sent_back"]), (2, 1))
+
+    def test_a_start_keeps_only_its_own_queue_wait(self):
+        from unittest import mock
+        import herdr_task.commands as commands
+
+        class Stop(Exception):
+            pass
+
+        for t, want in (({"queued_at": 5, "queued_from": 1}, 5), ({"queued_from": 1}, None)):
+            with mock.patch.object(commands, "folder_for", return_value=""), mock.patch.object(commands, "setup_for", side_effect=Stop), \
+                    mock.patch.object(commands, "worktrees_on", return_value=True), self.assertRaises(Stop):
+                commands.begin(None, t, [], None)
+            self.assertEqual(t.get("queued_from"), want)
+
+    def test_a_task_done_at_once_was_ready(self):
+        t = self.task(1, readies=[{"at": self.now - 25 * self.H, "round": 0}])
+        del t["ready_at"], t["first_ready_at"]
+        self.write("app", [t])
+        g = self.week()[1]
+        self.assertEqual((g["never_ready"], g["time"]["work"]["n"]), (0, 1))
+
+    def test_a_codex_effort_from_its_command_line(self):
+        t = {"agents": [{"argv": ["codex", "-c", 'model_reasoning_effort="high"']}]}
+        self.assertEqual(self.stats.pick(t, "effort", "--effort"), "high")
+
+    def test_the_artifact_takes_no_filter(self):
+        with self.assertRaises(self.stats.Fail):
+            self.cli(artifact=True, project="shop")
+
+    def test_a_thousand_tasks_in_two_seconds(self):
+        for n in range(10):
+            self.write(f"app{n}", [self.task(i, days=i % 50) for i in range(100)], f"P{n}")
+        t0 = time.process_time()      # its own work, not the machine's other work
+        self.cli(json=True, rows=True, since="90d")
+        self.assertLess(time.process_time() - t0, 2)
 
 
 class MergedWhileWaiting(unittest.TestCase):

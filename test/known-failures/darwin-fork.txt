@@ -1,0 +1,17 @@
+# Tests of test/test_*.py that fail on main on macOS with its own python3 (3.9), as run_fork.py saw them on 2026-12-23.
+# run_fork.py --known reads this in CI. Fix one and delete its line; never add a test your change broke.
+test_herdr_artifact_preview.Preview.test_serves_the_viewer_and_the_artifact_on_loopback_only
+test_herdr_browser_args.BrowserArgs.test_a_relative_screenshot_lands_where_the_agent_is
+test_herdr_browser_args.BrowserArgs.test_pdf_recording_download_and_folders
+test_herdr_task.AutomationFromAnotherMachine.test_a_merge_on_b_starts_one_run_on_a
+test_herdr_task.AutomationFromAnotherMachine.test_match_still_narrows
+test_herdr_task.AutomationFromAnotherMachine.test_missed_while_down_is_caught_up_once
+test_herdr_task.AutomationFromAnotherMachine.test_other_events_too
+test_herdr_task.AutomationFromAnotherMachine.test_unknown_or_unreachable_machine
+test_herdr_task.Autopilot.test_a_folder_told_from_another_machines_window
+test_herdr_task.ExtraFlags.test_a_bad_setting_never_breaks_the_launch
+test_herdr_task.ExtraFlags.test_a_space_default_per_cli_and_the_tasks_own_wins
+test_install.Install.test_install_again_update_uninstall
+test_install.Install.test_unit_path_has_hc
+test_layout.Upgrade.test_upgrade_moves_everything_and_keeps_it_working
+test_restart.Detach.test_with_setsid

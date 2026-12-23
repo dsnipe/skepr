@@ -1,0 +1,3 @@
+# Tests of test/test_*.py that fail on main on GitHub's Linux runner. run_fork.py --known reads this in CI.
+# Empty on purpose: nobody has run the tests on Linux yet. After the first run, list here only what fails on main and
+# is not worth fixing at once, one test id a line, with the reason after a #.

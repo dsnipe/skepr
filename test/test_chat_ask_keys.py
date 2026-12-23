@@ -1,0 +1,207 @@
+"""SHEP-50 / SF-50: a question card answered from the keyboard in the window's chat: 1-9 pick, Up/Down move a cursor,
+Enter sends, Esc leaves the message box for the card. Only with the box empty (typing is never taken), and only for a
+questions card (the folder-trust dialog and permissions take no keys). mods/chat/cards.js (the real AskCards) and
+main.js's askCard()/askKey() are run in node with the window's toolkit stubbed."""
+import home_guard  # noqa: F401  (first: every test on a throwaway home)
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+CARDS = read("mods", "chat", "cards.js")
+MAIN = read("mods", "chat", "main.js")
+ASKS = os.path.join(ROOT, "mods", "chat", "core", "asks.js")
+
+ASK = re.search(r"\n  askCard\(\) \{\n.*?\n  \}\n", MAIN, re.S)
+KEY = re.search(r"\n  askKey\(e, cx\) \{\n.*?\n  \}\n", MAIN, re.S)
+
+HARNESS = r"""
+%(cards)s
+const calls = [];
+const mk = (owner) => ({ reply: (ask, text) => calls.push({ reply: JSON.parse(text || "{}") }), toTerminal() {}, chatAbout() {} });
+const focus = { focus() { calls.push({ focus: true }); } };
+const cx = { stop_propagation() { calls.push({ stop: true }); }, notify() {} };
+const key = (k, m = {}) => ({ key: k, modifiers: m });
+const req = (qs) => ({ tool_name: "AskUserQuestion", tool_input: { questions: qs } });
+const Q = (text, labels, extra = {}) => ({ question: text, header: text.slice(0, 5), options: labels.map((l) => ({ label: l, description: "" })), ...extra });
+const cards = new AskCards(mk(), focus);
+const run = %(scenario)s;
+console.log(JSON.stringify(run({ AskCards, cards, words, key, req, Q, cx, calls, focus, askCard: %(askCard)s, askKey: %(askKey)s })));
+"""
+
+
+def node(scenario):
+    src = CARDS
+    src = re.sub(r'import \{ div \} from "gpui-kit";', "const div = () => ({});", src)
+    src = re.sub(r'import \{ InputState \} from "gpui-base";', "const InputState = { new: () => ({ value: () => '', release() {}, on() {}, focus() {} }) };", src)
+    src = src.replace('from "./core/asks.js"', 'from "%s"' % ASKS)
+    src = src.replace("export class", "class").replace("export const", "const")
+    src = "import { words, allow, deny, answer, answers, annotationsOf, chatAbout, dismiss, release } from '%s';\n" % ASKS + re.sub(r'import \{ allow.*?\n', "", src)
+    script = HARNESS % {"cards": src, "scenario": scenario, "askCard": "null", "askKey": "null"}
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "t.mjs")
+        with open(p, "w") as f:
+            f.write(script)
+        out = subprocess.run(["node", p], capture_output=True, text=True)
+        if out.returncode:
+            raise AssertionError(out.stderr)
+    return json.loads(out.stdout)
+
+
+class Keys(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if shutil.which("node") is None:
+            raise unittest.SkipTest("no node")
+
+    def test_digit_then_enter_sends_one_question(self):
+        r = node("""({ cards, words, req, Q, key, cx, calls }) => {
+          const ask = { id: "a", req: req([Q("Which?", ["A", "B", "C"])]) }; ask.words = words(ask.req);
+          cards.key(ask, key("2"), cx, true); const mid = calls.filter((c) => c.reply).length;
+          cards.key(ask, key("enter"), cx, true);
+          return { mid, replies: calls.filter((c) => c.reply).map((c) => c.reply.hookSpecificOutput.decision.updatedInput.answers) };
+        }""")
+        self.assertEqual(r["mid"], 0)
+        self.assertEqual(r["replies"], [{"Which?": "B"}])
+
+    def test_arrows_move_and_enter_picks_then_sends(self):
+        r = node("""({ cards, words, req, Q, key, cx, calls }) => {
+          const ask = { id: "a", req: req([Q("Which?", ["A", "B", "C"])]) }; ask.words = words(ask.req);
+          for (const k of ["enter", "down", "down", "up", "enter"]) cards.key(ask, key(k), cx, true);
+          return calls.filter((c) => c.reply).map((c) => c.reply.hookSpecificOutput.decision.updatedInput.answers);
+        }""")
+        # the first Enter only brings the cursor up (on A); down, down, up lands on B; Enter picks and sends
+        self.assertEqual(r, [{"Which?": "B"}])
+
+    def test_a_stray_enter_answers_nothing(self):
+        r = node("""({ cards, words, req, Q, key, cx, calls }) => {
+          const ask = { id: "a", req: req([Q("Which?", ["A", "B"])]) }; ask.words = words(ask.req);
+          cards.key(ask, key("enter"), cx, true);
+          return calls.filter((c) => c.reply).length;
+        }""")
+        self.assertEqual(r, 0)
+
+    def test_several_questions_go_on_and_enter_submits_at_the_end(self):
+        r = node("""({ cards, words, req, Q, key, cx, calls }) => {
+          const ask = { id: "a", req: req([Q("First?", ["A", "B"]), Q("Second?", ["C", "D"])]) }; ask.words = words(ask.req);
+          cards.key(ask, key("1"), cx, true); cards.key(ask, key("2"), cx, true);
+          const step = cards.state(ask).step; const early = calls.filter((c) => c.reply).length;
+          cards.key(ask, key("enter"), cx, true);
+          return { step, early, replies: calls.filter((c) => c.reply).map((c) => c.reply.hookSpecificOutput.decision.updatedInput.answers) };
+        }""")
+        self.assertEqual(r["step"], 2)
+        self.assertEqual(r["early"], 0)
+        self.assertEqual(r["replies"], [{"First?": "A", "Second?": "D"}])
+
+    def test_esc_from_the_box_leaves_it_for_the_card_and_a_second_dismisses(self):
+        r = node("""({ cards, words, req, Q, key, cx, calls }) => {
+          const ask = { id: "a", req: req([Q("Which?", ["A", "B"])]) }; ask.words = words(ask.req);
+          cards.key(ask, key("escape"), cx, true);
+          const first = { keyed: cards.keyed?.id, focus: calls.some((c) => c.focus), replies: calls.filter((c) => c.reply).length };
+          cards.key(ask, key("escape"), cx, false);
+          return { first, replies: calls.filter((c) => c.reply).length };
+        }""")
+        self.assertEqual(r["first"], {"keyed": "a", "focus": True, "replies": 0})
+        self.assertEqual(r["replies"], 1)
+
+    def test_modifier_keys_are_left_alone(self):
+        r = node("""({ cards, words, req, Q, key, cx, calls }) => {
+          const ask = { id: "a", req: req([Q("Which?", ["A", "B"])]) }; ask.words = words(ask.req);
+          return [cards.key(ask, key("1", { platform: true }), cx, true), cards.key(ask, key("enter", { control: true }), cx, true), calls.length];
+        }""")
+        self.assertEqual(r, [False, False, 0])
+
+    def test_a_permission_card_takes_no_keys_from_the_box(self):
+        r = node("""({ cards, words, key, cx, calls }) => {
+          const ask = { id: "p", req: { tool_name: "Bash", tool_input: { command: "ls" } } }; ask.words = words(ask.req);
+          return [cards.key(ask, key("1"), cx, true), cards.key(ask, key("enter"), cx, true), cards.key(ask, key("escape"), cx, true), calls.length];
+        }""")
+        self.assertEqual(r, [False, False, False, 0])
+
+    def test_from_the_box_only_the_keys_the_box_does_not_use(self):
+        # Tab fills in the box's suggested message, Left and Right move its caret: never taken from it
+        r = node("""({ cards, words, req, Q, key, cx, calls }) => {
+          const ask = { id: "a", req: req([Q("First?", ["A", "B"]), Q("Second?", ["C", "D"])]) }; ask.words = words(ask.req);
+          return [cards.key(ask, key("tab"), cx, true), cards.key(ask, key("left"), cx, true), cards.key(ask, key("right"), cx, true), calls.length,
+            cards.key(ask, key("right"), cx, false)];
+        }""")
+        self.assertEqual(r, [False, False, False, 0, True])
+
+    def test_multi_select_picks_then_enter_sends(self):
+        r = node("""({ cards, words, req, Q, key, cx, calls }) => {
+          const ask = { id: "m", req: req([Q("Which?", ["A", "B", "C"], { multiSelect: true })]) }; ask.words = words(ask.req);
+          cards.key(ask, key("1"), cx, true); cards.key(ask, key("3"), cx, true); cards.key(ask, key("enter"), cx, true);
+          return calls.filter((c) => c.reply).map((c) => c.reply.hookSpecificOutput.decision.updatedInput.answers);
+        }""")
+        self.assertEqual(r, [{"Which?": "A, C"}])
+
+
+class FromTheBox(unittest.TestCase):
+    """main.js askCard()/askKey(): the box's own words and attachments are never taken."""
+
+    @classmethod
+    def setUpClass(cls):
+        if ASK is None or KEY is None or shutil.which("node") is None:
+            raise unittest.SkipTest("askCard/askKey not found or no node")
+
+    def script(self, state, key="1"):
+        return "const o = { " + ASK.group(0).strip() + ",\n" + KEY.group(0).strip() + " };\n" + """
+const st = %s;
+const seen = [];
+const mkOwner = (n) => ({ key: (ask, e, cx, fromBox) => { seen.push([n, ask.id, fromBox]); return true; } });
+const self = { asks: st.asks.map((a) => ({ ...a })), cards: mkOwner("own"), codexCards: mkOwner("codex"), workerCards: mkOwner("worker"),
+  codexAsk: st.codex ?? null, wasks: st.wasks ?? [], box: { value: () => st.box }, files: st.files ?? [], call: null, quote: st.quote ?? null,
+  askCard: o.askCard };
+console.log(JSON.stringify({ took: o.askKey.call(self, { key: %s }, {}), seen }));
+""" % (json.dumps(state), json.dumps(key))
+
+    def run_script(self, script):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "k.mjs")
+            with open(p, "w") as f:
+                f.write(script)
+            out = subprocess.run(["node", p], capture_output=True, text=True, check=True).stdout
+        return json.loads(out)
+
+    def run_key(self, state):
+        return self.run_script(self.script(state))
+
+    Q = {"words": {"kind": "questions"}}
+
+    def test_empty_box_one_question_card_takes_the_key(self):
+        r = self.run_key({"box": "", "asks": [{"id": "a", **self.Q}]})
+        self.assertEqual(r, {"took": True, "seen": [["own", "a", True]]})
+
+    def test_words_in_the_box_are_never_taken(self):
+        self.assertEqual(self.run_key({"box": "hel", "asks": [{"id": "a", **self.Q}]}), {"took": False, "seen": []})
+
+    def test_an_attachment_counts_as_typing(self):
+        self.assertEqual(self.run_key({"box": "", "files": [{}], "asks": [{"id": "a", **self.Q}]}), {"took": False, "seen": []})
+
+    def test_a_permission_card_is_not_asked(self):
+        self.assertEqual(self.run_key({"box": "", "asks": [{"id": "p", "words": {"kind": "permission"}}]}), {"took": False, "seen": []})
+
+    def test_two_question_cards_wait_for_a_press(self):
+        r = self.run_key({"box": "", "asks": [{"id": "a", **self.Q}, {"id": "b", **self.Q}]})
+        self.assertEqual(r, {"took": False, "seen": []})
+
+    def test_esc_clears_a_quoted_reply_before_it_leaves_the_box(self):
+        script = self.script({"box": "", "quote": {"text": "hi"}, "asks": [{"id": "a", **self.Q}]}, "escape")
+        self.assertEqual(self.run_script(script), {"took": False, "seen": []})
+
+    def test_codex_question_card_takes_it(self):
+        r = self.run_key({"box": "", "asks": [], "codex": {"id": "cq", **self.Q}})
+        self.assertEqual(r, {"took": True, "seen": [["codex", "cq", True]]})
+
+
+if __name__ == "__main__":
+    unittest.main()

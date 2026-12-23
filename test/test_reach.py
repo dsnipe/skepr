@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -143,7 +144,9 @@ case "$1 $2" in
     echo "{\"machines\": [{\"name\": \"vm1\", \"id\": \"c-vm1\", \"state\": \"$s\"}, {\"name\": \"vm2\", \"id\": \"c-vm2\", \"state\": \"needs_login\"}]}"; exit 0 ;;
   "machine login")
     [ -t 0 ] || { echo '{"error": {"message": "logging in needs a terminal"}}'; exit 2; }
-    [ "$3" = vm1 ] && touch "$FAKE_LOG.up"; echo "logged in to $3: connected"; exit 0 ;;
+    [ "$3" = vm1 ] && touch "$FAKE_LOG.up"; echo "logged in to $3: connected"
+    # more than a terminal holds: a reader that never drains it leaves this stuck (on macOS one line is enough)
+    printf '%100000s\\n' x; exit 0 ;;
 esac
 case "$1" in
   ls) echo '{"terminals": []}'; exit 0 ;;
@@ -165,7 +168,10 @@ class Relink(unittest.TestCase):
         return [(l["to"], l["state"], l["ok"]) for l in d["graph"]["links"]]
 
     def test_refresh_makes_an_unreachable_link_try_again(self):
-        d = machines.reach(refresh=True)
+        t = time.monotonic()
+        with mock.patch.object(machines, "RELINK_S", 60):   # a login that only the timeout ends would show
+            d = machines.reach(refresh=True)
+        self.assertLess(time.monotonic() - t, 45, "the login ran into its timeout instead of ending")
         self.assertEqual(self.links(d), [("vm1", "connected", True), ("vm2", "needs_login", False)])
         logins = [c for c in self.calls("hc") if c.startswith("machine login")]
         self.assertEqual(logins, ["machine login vm1"], "only the unreachable link is retried; needs_login waits for a person")

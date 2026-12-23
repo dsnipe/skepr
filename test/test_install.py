@@ -63,6 +63,19 @@ class Install(unittest.TestCase):
     def p(self, *rel):
         return os.path.join(self.root, *rel)
 
+    def test_the_persons_own_insights_mod_does_not_block_the_install(self):
+        # SF-117: the person already has a mod called insights, so Shepherdr's is shepherdr-insights.
+        os.makedirs(self.p(APP, "mods", "insights"))
+        for name, text in (("main.js", "// my usage dashboard\n"), ("mod.json", '{"place": "none", "title": "Insights"}\n')):
+            with open(self.p(APP, "mods", "insights", name), "w") as f:
+                f.write(text)
+        mine = tree(self.p(APP, "mods", "insights"))
+        run("install", "--root", self.root, "--yes")
+        self.assertEqual(tree(self.p(APP, "mods", "insights")), mine)
+        self.assertTrue(os.path.isfile(self.p(APP, "mods", "shepherdr-insights", "main.js")))
+        run("uninstall", "--root", self.root)
+        self.assertEqual(tree(self.p(APP, "mods", "insights")), mine)
+
     def test_install_again_update_uninstall(self):
         os.makedirs(self.p(".codex"))
         out = run("install", "--root", self.root, "--yes").stdout
@@ -869,6 +882,284 @@ class LayoutBrandRow(unittest.TestCase):
         self.assertNotIn("the voice call button beside Search", again)
 
 
+class CloseAndNewSpaceKeysGlobal(unittest.TestCase):
+    """B7 (SF-22, cause 2): Ctrl+Shift+W and Ctrl+Shift+N moved from the layout sections to
+    global. An update adds them to global when free and keeps the person's own key there; the installer has no moved-key
+    mechanism, so the old layout entries stay (harmless: the same command) and uninstall still takes every one of ours out."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        os.makedirs(os.path.join(self.root, APP))
+        self.keys = os.path.join(self.root, APP, "keys.json")
+        self.rec = os.path.join(self.root, APP, "data/shepherdr/installed.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def as_before_the_move(self):
+        """Turns a fresh install into one made before SF-22: the two keys under both layout sections, not in global."""
+        keys, rec = json.load(open(self.keys)), json.load(open(self.rec))
+        for k in ("ctrl-shift-w", "ctrl-shift-n"):
+            value = keys["global"].pop(k)
+            del rec["keys"][f"global {k}"]
+            for ctx in ("layout:shepherdr", "layout:shepherdr-projects"):
+                keys[ctx][k] = value
+                rec["keys"][f"{ctx} {k}"] = {"value": value, "was": None, "added": True}
+        for path, d in ((self.keys, keys), (self.rec, rec)):
+            with open(path, "w") as f:
+                json.dump(d, f, indent=2)
+
+    def test_update_adds_them_to_global_keeps_the_old_layout_entries_and_uninstall_takes_all_out(self):
+        run("install", "--root", self.root, "--yes")
+        self.as_before_the_move()
+        run("update", "--root", self.root, "--source", ROOT, "--yes")
+        keys = json.load(open(self.keys))
+        self.assertEqual((keys["global"]["ctrl-shift-w"], keys["global"]["ctrl-shift-n"]), ("tabs-tasks.close", "tabs-tasks.newspace"))
+        self.assertEqual(keys["layout:shepherdr-projects"]["ctrl-shift-w"], "tabs-tasks.close", "an old entry stays")
+        self.assertEqual(keys["layout:shepherdr-projects"]["f2"], "tabs-tasks.rename-tab", "F2 stays in the layout section")
+        run("uninstall", "--root", self.root)
+        left = json.load(open(self.keys)) if os.path.exists(self.keys) else {}
+        for ctx in ("global", "layout:shepherdr", "layout:shepherdr-projects"):
+            self.assertNotIn("ctrl-shift-w", left.get(ctx, {}), ctx)
+            self.assertNotIn("ctrl-shift-n", left.get(ctx, {}), ctx)
+
+    def test_a_global_key_the_person_set_is_kept(self):
+        with open(self.keys, "w") as f:
+            json.dump({"global": {"ctrl-shift-n": "mine.new"}}, f)
+        out = run("install", "--root", self.root, "--yes").stdout
+        keys = json.load(open(self.keys))
+        self.assertEqual(keys["global"]["ctrl-shift-n"], "mine.new", "the person's key stays (no terminal to ask in)")
+        self.assertEqual(keys["global"]["ctrl-shift-w"], "tabs-tasks.close", "a free one is added")
+        self.assertIn("kept your key global ctrl-shift-n", out)
+        run("uninstall", "--root", self.root)
+        self.assertEqual(json.load(open(self.keys))["global"]["ctrl-shift-n"], "mine.new")
+
+
+class ProjectsLayout(unittest.TestCase):
+    """M3.4: the layout shepherdr-projects is installed with the others, its keys are merged, and a copy the person
+    changed stays on update."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        os.makedirs(os.path.join(self.root, APP))
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_installed_with_its_f_keys_the_two_global_keys_and_a_changed_copy_is_kept(self):
+        run("install", "--root", self.root, "--yes")
+        mine = os.path.join(self.root, APP, "layouts", "shepherdr-projects.json")
+        d = json.load(open(mine))
+        sidebar = d["children"][0]["children"][1]["children"][0]
+        self.assertEqual((sidebar["id"], sidebar["content"]["mod"]), ("spaces", "projects-sidebar"))
+        keys = json.load(open(os.path.join(self.root, APP, "keys.json")))
+        # The F keys as in shepherdr; Ctrl+Alt+0..9 (SF-31, the project scope, SB-52) only in this layout, where projects-sidebar is.
+        scope = {f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}
+        self.assertEqual({k: v for k, v in keys["layout:shepherdr-projects"].items() if k not in scope}, keys["layout:shepherdr"])
+        self.assertEqual(sorted(keys["layout:shepherdr-projects"]), sorted(["f2", "shift-f2", *scope]))
+        self.assertEqual({k: keys["layout:shepherdr-projects"][k] for k in scope}, scope)
+        self.assertFalse(set(scope) & set(keys["layout:shepherdr"]), "the layout without Projects is not changed")
+        # B7 (SF-22): Ctrl+Shift+W and Ctrl+Shift+N are global, as a layout: Ctrl+Shift+letter key isn't applied.
+        self.assertEqual((keys["global"]["ctrl-shift-w"], keys["global"]["ctrl-shift-n"]), ("tabs-tasks.close", "tabs-tasks.newspace"))
+        d["children"][0]["size"] = {"px": 333}
+        with open(mine, "w") as f:
+            f.write(json.dumps(d, indent=2) + "\n")
+        run("update", "--root", self.root, "--source", ROOT)
+        self.assertEqual(json.load(open(mine))["children"][0]["size"], {"px": 333}, "the person's size stays")
+        run("uninstall", "--root", self.root)
+        keys = json.load(open(os.path.join(self.root, APP, "keys.json"))) if os.path.exists(os.path.join(self.root, APP, "keys.json")) else {}
+        self.assertNotIn("layout:shepherdr-projects", keys)
+
+
+class ProjectsLayoutLists(unittest.TestCase):
+    """SF-19: shepherdr-projects draws projects-sidebar's lists view. A copy installed before, which the person's sizes made
+    their own (kept on update), gets "view": "lists" on its spaces block, and only that; a view of their own stays."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        os.makedirs(os.path.join(self.root, APP))
+        self.src = tempfile.mkdtemp(prefix="shepherdr-src-")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+        shutil.rmtree(self.src, ignore_errors=True)
+
+    @staticmethod
+    def spaces(d):
+        return d["children"][0]["children"][1]["children"][0]
+
+    def kept_copy(self, props):
+        """Install from a source whose shepherdr-projects has the given spaces props (None: none, as before SF-19), then resize it."""
+        old = os.path.join(self.src, "s")
+        shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
+        lay = os.path.join(old, "layouts", "shepherdr-projects.json")
+        d = json.load(open(lay))
+        if props is None:
+            self.spaces(d)["content"].pop("props", None)
+        else:
+            self.spaces(d)["content"]["props"] = props
+        with open(lay, "w") as f:
+            f.write(json.dumps(d, indent=2) + "\n")
+        run("install", "--root", self.root, "--yes", "--source", old)
+        mine = os.path.join(self.root, APP, "layouts", "shepherdr-projects.json")
+        d = json.load(open(mine))
+        d["children"][0]["size"] = {"px": 321}
+        with open(mine, "w") as f:
+            f.write(json.dumps(d, indent=2) + "\n")
+        return mine, d
+
+    def test_the_shipped_layout_names_the_lists_view(self):
+        d = json.load(open(os.path.join(ROOT, "layouts", "shepherdr-projects.json")))
+        self.assertEqual(self.spaces(d)["content"], {"mod": "projects-sidebar", "props": {"view": "lists"}})
+
+    def test_a_kept_copy_without_a_view_gets_lists_and_nothing_else(self):
+        mine, before = self.kept_copy(None)
+        up = run("update", "--root", self.root, "--source", ROOT).stdout
+        after = json.load(open(mine))
+        self.assertEqual(self.spaces(after)["content"], {"mod": "projects-sidebar", "props": {"view": "lists"}})
+        self.spaces(before)["content"]["props"] = {"view": "lists"}
+        self.assertEqual(after, before, "only the spaces block changed; the person's sidebar width stays")
+        self.assertIn("the sidebar shows each space's sessions under it", up)
+        self.assertTrue(os.path.exists(mine + ".new"))
+        again = run("update", "--root", self.root, "--source", ROOT).stdout
+        self.assertNotIn("the sidebar shows each space's sessions under it", again)
+        self.assertEqual(json.load(open(mine)), after)
+
+    def test_a_view_the_person_picked_stays(self):
+        mine, before = self.kept_copy({"view": "agents"})
+        up = run("update", "--root", self.root, "--source", ROOT).stdout
+        self.assertEqual(json.load(open(mine)), before)
+        self.assertNotIn("the sidebar shows each space's sessions under it", up)
+
+    def test_only_that_block_of_that_layout_and_mod(self):
+        from importlib.machinery import SourceFileLoader
+        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        block = lambda mod, **c: json.dumps({"children": [{"id": "spaces", "content": dict(mod=mod, **c)}]})
+        self.assertEqual(sh.move_layout_blocks(block("spaces-chat"), "shepherdr-projects"), (None, []))
+        self.assertEqual(sh.move_layout_blocks(block("projects-sidebar"), "shepherdr"), (None, []))
+        moved, said = sh.move_layout_blocks(block("projects-sidebar", props={"other": 1}), "shepherdr-projects")
+        self.assertEqual(json.loads(moved)["children"][0]["content"]["props"], {"other": 1, "view": "lists"})
+        self.assertEqual(len(said), 1)
+
+
+class ProjectsLayoutPaneAndFooter(unittest.TestCase):
+    """SF-29: shepherdr-projects ships the focused pane's 2 px border, a 0.18
+    veil on the other panes, and the sidebar's footer in one 36 px row. A copy installed before, which the person's sizes
+    made their own (kept on update), gets what it lacks and what still has the old shipped value (focus 1 px, footer
+    97 px); a value the person picked stays, and the layout shepherdr is left alone."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        os.makedirs(os.path.join(self.root, APP))
+        self.src = tempfile.mkdtemp(prefix="shepherdr-src-")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+        shutil.rmtree(self.src, ignore_errors=True)
+
+    @staticmethod
+    def pane(d):
+        return d["children"][1]["children"][1]["children"][0]["content"]["pane"]
+
+    @staticmethod
+    def footer(d):
+        return d["children"][0]["children"][2]
+
+    @classmethod
+    def before(cls, d):
+        """The shipped layout as it was before SF-29."""
+        p = cls.pane(d)
+        p["focus"]["width"] = 1
+        p.pop("veil", None)
+        f = cls.footer(d)
+        f["size"] = {"px": 97}
+        f["content"]["props"].pop("row", None)
+        return d
+
+    def kept_copy(self, change=lambda d: d):
+        """Install from a source whose shepherdr-projects is the one from before SF-29, then resize it (and change it)."""
+        old = os.path.join(self.src, "s")
+        shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
+        lay = os.path.join(old, "layouts", "shepherdr-projects.json")
+        d = self.before(json.load(open(lay)))
+        with open(lay, "w") as f:
+            f.write(json.dumps(d, indent=2) + "\n")
+        run("install", "--root", self.root, "--yes", "--source", old)
+        mine = os.path.join(self.root, APP, "layouts", "shepherdr-projects.json")
+        d = json.load(open(mine))
+        d["children"][0]["size"] = {"px": 321}
+        change(d)
+        with open(mine, "w") as f:
+            f.write(json.dumps(d, indent=2) + "\n")
+        return mine, d
+
+    def test_the_shipped_layouts(self):
+        d = json.load(open(os.path.join(ROOT, "layouts", "shepherdr-projects.json")))
+        self.assertEqual(self.pane(d)["focus"], {"width": 2, "color": "accent"})
+        self.assertEqual(self.pane(d)["veil"], 0.18)
+        self.assertEqual(self.footer(d)["size"], {"px": 36})
+        self.assertEqual(self.footer(d)["content"], {"mod": "workspace-chrome-shepherdr", "props": {"footer": True, "row": True}})
+        plain = json.load(open(os.path.join(ROOT, "layouts", "shepherdr.json")))
+        self.assertEqual(self.before(json.loads(json.dumps(plain))), plain, "the layout shepherdr keeps the look it had")
+
+    def test_a_kept_copy_gets_the_new_pane_and_footer_and_nothing_else(self):
+        mine, before = self.kept_copy()
+        up = run("update", "--root", self.root, "--source", ROOT).stdout
+        after = json.load(open(mine))
+        self.assertEqual(self.pane(after)["focus"], {"width": 2, "color": "accent"})
+        self.assertEqual(self.pane(after)["veil"], 0.18)
+        self.assertEqual(self.footer(after)["size"], {"px": 36})
+        self.assertIs(self.footer(after)["content"]["props"]["row"], True)
+        self.pane(before)["focus"]["width"] = 2
+        self.pane(before)["veil"] = 0.18
+        self.footer(before)["size"] = {"px": 36}
+        self.footer(before)["content"]["props"]["row"] = True
+        self.assertEqual(after, before, "only those settings changed; the person's sidebar width stays")
+        for why in ("the panes you are not in are dimmed a little", "the pane you are in has a 2 px border",
+                    "the sidebar's footer is one row"):
+            self.assertIn(why, up)
+        self.assertEqual(up.count("the sidebar's footer is one row"), 1, "said once for its two settings")
+        again = run("update", "--root", self.root, "--source", ROOT).stdout
+        self.assertNotIn("the sidebar's footer is one row", again)
+        self.assertEqual(json.load(open(mine)), after)
+
+    def test_values_the_person_picked_stay(self):
+        def mine(d):
+            self.pane(d)["focus"]["width"] = 3
+            self.pane(d)["veil"] = 0.4
+            self.footer(d)["size"] = {"px": 60}
+            self.footer(d)["content"]["props"]["row"] = False
+        path, before = self.kept_copy(mine)
+        up = run("update", "--root", self.root, "--source", ROOT).stdout
+        self.assertEqual(json.load(open(path)), before)
+        self.assertNotIn("the sidebar's footer is one row", up)
+        self.assertNotIn("2 px border", up)
+
+    def test_moves_only_those_blocks_of_that_layout(self):
+        from importlib.machinery import SourceFileLoader
+        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        main = {"id": "main", "content": {"tab": "active", "pane": {"focus": {"width": 1, "color": "accent"}}}}
+        foot = {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-shepherdr", "props": {"footer": True}}, "size": {"px": 97}}
+        text = json.dumps({"children": [main, foot]})
+        self.assertEqual(sh.move_layout_blocks(text, "shepherdr"), (None, []), "the layout shepherdr is not touched")
+        moved, said = sh.move_layout_blocks(text, "shepherdr-projects")
+        m, f = json.loads(moved)["children"]
+        self.assertEqual(m["content"]["pane"], {"focus": {"width": 2, "color": "accent"}, "veil": 0.18})
+        self.assertEqual(f, {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-shepherdr", "props": {"footer": True, "row": True}},
+                             "size": {"px": 36}})
+        # A tab block with a mod, or no pane, is left alone: no pane is made up.
+        other = json.dumps({"children": [{"id": "main", "content": {"tab": "active"}},
+                                         {"id": "main", "content": {"mod": "x", "pane": {"focus": {"width": 1}}}}]})
+        self.assertEqual(sh.move_layout_blocks(other, "shepherdr-projects"), (None, []))
+        # A value saved as a float is still the old shipped one; True is not the number 1.
+        fl = json.dumps({"children": [dict(main, content={"tab": "active", "pane": {"focus": {"width": True}}}), dict(foot, size={"px": 97.0})]})
+        m, f = json.loads(sh.move_layout_blocks(fl, "shepherdr-projects")[0])["children"]
+        self.assertEqual((m["content"]["pane"]["focus"]["width"], f["size"]["px"]), (True, 36))
+        # A footer the person turned back to three rows keeps its height.
+        three = json.dumps({"children": [dict(foot, content={"mod": "workspace-chrome-shepherdr", "props": {"footer": True, "row": False}})]})
+        self.assertEqual(sh.move_layout_blocks(three, "shepherdr-projects"), (None, []))
+
+
 class AudioTools(unittest.TestCase):
     def test_doctor_names_the_mic_and_speaker_tools_per_platform(self):
         """Linux names pw-record and pw-play; a Mac names Apple's command line tools (swiftc) instead."""
@@ -1065,6 +1356,610 @@ class AgentBrowser(unittest.TestCase):
         self.assertIn("agent-browser 0.41.1 for the task browser (Shepherdr's own copy)", sh("doctor", "--root", root).stdout)
         self.assertEqual(sh("uninstall", "--root", root).returncode, 0)
         self.assertFalse(os.path.exists(os.path.dirname(mine)), "uninstall takes Shepherdr's agent-browser away")
+
+
+# Our hooks beside Shepherdr's (SF-3; INS-17..20, INS-36, HK-4, HK-5)
+SESSION_NOTE = "sh '%s/mods/chat/session-note.sh'"
+HP_HOOK = "sh '%s/mods/projects-sidebar/hooks/hp-hook.sh' "
+FOREIGN = [{"matcher": "Bash", "hooks": [{"type": "command", "command": "sh /home/me/guard.sh", "timeout": 3, "mine": True}]}]
+
+
+def hooks_of(path):
+    return json.load(open(path))["hooks"]
+
+
+def cmds(path, event):
+    return [h["command"] for g in hooks_of(path)[event] for h in g["hooks"]]
+
+
+class ProjectsHooks(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="shepherdr-hp-")
+        self.app = os.path.join(os.path.realpath(self.root), APP)
+        os.makedirs(os.path.join(self.root, APP))
+        self.claude, self.codex = self.p(".claude/settings.json"), self.p(".codex/hooks.json")
+        self.start = {
+            ".claude/settings.json": {"model": "x", "hooks": {"PreToolUse": [dict(g, hooks=[dict(h) for h in g["hooks"]]) for g in FOREIGN],
+                                                              "Stop": [{"hooks": [{"type": "command", "command": "echo done"}]}]}},
+            ".codex/hooks.json": {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "sh /home/me/codex-start.sh"}]}]}}}
+        self.write_configs(self.start)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def p(self, *rel):
+        return os.path.join(self.root, *rel)
+
+    def write_configs(self, configs):
+        for rel, d in configs.items():
+            os.makedirs(os.path.dirname(self.p(rel)), exist_ok=True)
+            with open(self.p(rel), "w") as f:
+                json.dump(d, f, indent=2)
+                f.write("\n")
+
+    def ours(self, path):
+        return [(e, h["command"], h.get("timeout")) for e, gs in hooks_of(path).items() for g in gs for h in g["hooks"] if "hp-hook.sh" in h["command"]]
+
+    def install(self, *more):
+        return run("install", "--root", self.root, "--yes", *more)
+
+    def test_limits_are_read_from_hooklimits(self):
+        """INS-20: the six rows, their matchers and the timeouts of hooklimits.py (answer 12), no copy of them in bin/shepherdr."""
+        ns = {}
+        exec(open(os.path.join(ROOT, "mods/projects-sidebar/lib/hp/hooklimits.py")).read(), ns)
+        self.assertEqual(ns["TIMEOUT_S"], {"session-start": 15, "pre-tool-use": 10, "user-prompt-submit": 15})
+        self.install()
+        rows = {"Claude": json.load(open(self.claude))["hooks"], "Codex": json.load(open(self.codex))["hooks"]}
+        want = (("SessionStart", "session-start", 15), ("PreToolUse", "pre-tool-use", 10), ("UserPromptSubmit", "user-prompt-submit", 15))
+        matcher = {"Claude": {"SessionStart": "^(startup|resume|clear|compact)$", "PreToolUse": "Bash"}, "Codex": {}}
+        for agent, hooks in rows.items():
+            for event, arg, timeout in want:
+                [g] = [g for g in hooks[event] if any("hp-hook.sh" in h["command"] for h in g["hooks"])]
+                self.assertEqual(g["hooks"], [{"type": "command", "command": (HP_HOOK % self.app) + arg, "timeout": timeout}], (agent, event))
+                self.assertEqual(g.get("matcher"), matcher[agent].get(event), (agent, event))
+
+    def test_install_twice_adds_ours_once_and_leaves_the_rest(self):
+        """INS-17, INS-19: both configs, a second install and an update change nothing; foreign entries stay as they were."""
+        self.install()
+        first = {f: open(f).read() for f in (self.claude, self.codex)}
+        self.assertEqual(len(self.ours(self.claude)), 3)
+        self.assertEqual(len(self.ours(self.codex)), 3)
+        self.assertEqual(json.load(open(self.claude))["hooks"]["PreToolUse"][0], self.start[".claude/settings.json"]["hooks"]["PreToolUse"][0])
+        self.assertEqual(json.load(open(self.claude))["hooks"]["Stop"], self.start[".claude/settings.json"]["hooks"]["Stop"])
+        self.install()
+        run("update", "--root", self.root, "--yes")
+        self.assertEqual({f: open(f).read() for f in (self.claude, self.codex)}, first)
+
+    def test_ours_come_after_shepherdrs_on_a_fresh_install(self):
+        """HK-5: HOOKS is appended in order, so on a config without ours session-note.sh stands before hp-hook.sh (3.2 item 5)."""
+        self.install()
+        for path in (self.claude, self.codex):
+            c = cmds(path, "SessionStart")
+            note = [i for i, x in enumerate(c) if "session-note.sh" in x]
+            hp = [i for i, x in enumerate(c) if "hp-hook.sh" in x]
+            self.assertEqual((len(note), len(hp)), (1, 1), c)
+            self.assertLess(note[0], hp[0], c)
+        self.assertEqual(cmds(self.codex, "SessionStart")[0], "sh /home/me/codex-start.sh", "the person's own stays first")
+
+    def test_an_existing_order_is_kept(self):
+        """HK-5: an install never moves an entry it finds, ours standing before Shepherdr's included (3.2 item 5)."""
+        ours = {"hooks": [{"type": "command", "command": (HP_HOOK % self.app) + "session-start", "timeout": 15}]}
+        cfg = {"hooks": {"SessionStart": [ours]}}
+        self.write_configs({".codex/hooks.json": cfg})
+        self.install()
+        c = cmds(self.codex, "SessionStart")
+        self.assertEqual([("hp-hook" in x) for x in c], [True, False], c)
+        self.assertIn("session-note.sh", c[1])
+
+    def test_a_stale_timeout_is_fixed_in_place_ours_and_shepherdrs(self):
+        """INS-36, 3.2 item 4: only the timeout changes, in the entry it stands in; nothing else, nobody else's."""
+        self.install()
+        for path in (self.claude, self.codex):
+            d = json.load(open(path))
+            for gs in d["hooks"].values():
+                for g in gs:
+                    for h in g["hooks"]:
+                        if "hp-hook.sh' pre-tool-use" in h["command"]:
+                            h["timeout"] = 99
+                            h["extra"] = "kept"
+                        elif "session-note.sh" in h["command"]:
+                            h["timeout"] = 1
+                        elif "hp-hook.sh' session-start" in h["command"]:
+                            del h["timeout"]
+            with open(path, "w") as f:
+                json.dump(d, f, indent=2)
+        stale = {f: json.load(open(f)) for f in (self.claude, self.codex)}
+        self.install()
+        for path, before in stale.items():
+            after = json.load(open(path))
+            for gs in before["hooks"].values():
+                for g in gs:
+                    for h in g["hooks"]:
+                        if "hp-hook.sh' pre-tool-use" in h["command"]:
+                            h["timeout"] = 10
+                        elif "session-note.sh" in h["command"]:
+                            h["timeout"] = 10
+                        elif "hp-hook.sh' session-start" in h["command"]:
+                            h["timeout"] = 15
+            self.assertEqual(after, before, path)
+        self.assertEqual([h for g in hooks_of(self.claude)["PreToolUse"] for h in g["hooks"] if h.get("extra")][0]["extra"], "kept")
+
+    def test_the_question_card_hook_waits_hours_and_an_old_30_minute_one_is_raised_in_place(self):
+        """SF-36 T6: the PermissionRequest hook's timeout is 30000 s (ask-hook.sh itself waits 8 hours and ends first), where
+        it was 1800 and closed a question's card while the agent still waited; an install on top of the old value fixes only that."""
+        self.install()
+        asks = lambda path: [h for g in hooks_of(path)["PermissionRequest"] for h in g["hooks"] if "ask-hook.sh" in h["command"]]
+        for path in (self.claude, self.codex):
+            self.assertEqual([h["timeout"] for h in asks(path)], [30000], path)
+            d = json.load(open(path))
+            for g in d["hooks"]["PermissionRequest"]:
+                for h in g["hooks"]:
+                    if "ask-hook.sh" in h["command"]:
+                        h["timeout"] = 1800
+                        h["extra"] = "kept"
+            with open(path, "w") as f:
+                json.dump(d, f, indent=2)
+        self.install()
+        for path in (self.claude, self.codex):
+            (h,) = asks(path)
+            self.assertEqual((h["timeout"], h["extra"]), (30000, "kept"), path)
+
+    def test_a_stale_timeout_leaves_a_foreign_entry_alone(self):
+        """3.2 item 4: a foreign command, even in Shepherdr's folder or with ours' script name elsewhere, keeps its timeout."""
+        self.install()
+        d = json.load(open(self.claude))
+        foreign = {"hooks": [{"type": "command", "command": "sh '/elsewhere/mods/projects-sidebar/hooks/hp-hook.sh' pre-tool-use", "timeout": 77},
+                             {"type": "command", "command": "sh '/elsewhere/mods/chat/session-note.sh'", "timeout": 77}]}
+        d["hooks"]["PreToolUse"].append(foreign)
+        with open(self.claude, "w") as f:
+            json.dump(d, f, indent=2)
+        self.install()
+        self.assertEqual(hooks_of(self.claude)["PreToolUse"][-1], foreign)
+
+    def test_install_doctor_uninstall_is_clean(self):
+        """As CI's install job does it: whole, then everything of ours gone and everything foreign as it was (INS-17..19; the
+        fork rewrites with json.dumps, so compare parsed, and the bytes of what is left)."""
+        self.install()
+        d = run("doctor", "--root", self.root).stdout
+        self.assertIn("whole", d)
+        self.assertNotIn("hook missing", d)
+        # a hook of the person's in the same group as one of ours, and a group of ours that only they added a field to
+        d1 = json.load(open(self.claude))
+        d1["hooks"]["SessionStart"][-1]["hooks"].append({"type": "command", "command": "echo mine"})
+        with open(self.claude, "w") as f:
+            json.dump(d1, f, indent=2)
+        run("uninstall", "--root", self.root)
+        want = json.loads(json.dumps(self.start[".claude/settings.json"]))
+        want["hooks"]["SessionStart"] = [{"matcher": "^(startup|resume|clear|compact)$", "hooks": [{"type": "command", "command": "echo mine"}]}]
+        self.assertEqual(json.load(open(self.claude)), want)
+        self.assertEqual(open(self.claude).read(), json.dumps(want, indent=2) + "\n")
+        self.assertEqual(json.load(open(self.codex)), self.start[".codex/hooks.json"])
+        self.assertEqual(self.ours(self.claude) + self.ours(self.codex), [])
+
+    def test_uninstall_without_a_foreign_hook_restores_both_configs(self):
+        self.install()
+        run("uninstall", "--root", self.root)
+        for rel, d in self.start.items():
+            self.assertEqual(json.load(open(self.p(rel))), d, rel)
+
+    def test_uninstall_takes_only_what_the_install_recorded(self):
+        """3.2 item 3: a hp-hook.sh entry of the person's from another place, or one the record doesn't name, stays."""
+        self.install()
+        d = json.load(open(self.codex))
+        mine = {"hooks": [{"type": "command", "command": "sh '/home/me/mods/projects-sidebar/hooks/hp-hook.sh' session-start", "timeout": 5}]}
+        d["hooks"]["SessionStart"].append(mine)
+        with open(self.codex, "w") as f:
+            json.dump(d, f, indent=2)
+        run("uninstall", "--root", self.root)
+        self.assertEqual(hooks_of(self.codex)["SessionStart"], self.start[".codex/hooks.json"]["hooks"]["SessionStart"] + [mine])
+
+    def test_doctor_says_when_one_of_ours_is_gone(self):
+        self.install()
+        d = json.load(open(self.claude))
+        d["hooks"]["UserPromptSubmit"] = []
+        with open(self.claude, "w") as f:
+            json.dump(d, f)
+        out = run("doctor", "--root", self.root).stdout
+        self.assertIn("hook missing in .claude/settings.json (UserPromptSubmit)", out)
+
+    def test_a_config_is_backed_up_first_and_a_broken_or_absent_one_is_left_alone(self):
+        """INS-18, INS-19: the first write keeps the original in the backup folder; no agent directory, no config made; JSON that
+        isn't JSON is left as it is, said, and the other config still gets ours."""
+        shutil.rmtree(self.p(".codex"))
+        orig = open(self.claude, "rb").read()
+        out = self.install().stdout
+        self.assertFalse(os.path.exists(self.p(".codex")), "an agent that isn't installed gets no config")
+        [stamp] = os.listdir(self.p(APP, ".shepherdr-backup"))
+        self.assertEqual(open(self.p(APP, ".shepherdr-backup", stamp, ".claude/settings.json"), "rb").read(), orig)
+        run("uninstall", "--root", self.root)
+        os.makedirs(self.p(".codex"))
+        with open(self.p(".codex/hooks.json"), "w") as f:
+            f.write("{ not json")
+        out = self.install().stdout
+        self.assertEqual(open(self.p(".codex/hooks.json")).read(), "{ not json")
+        self.assertIn("isn't valid JSON, left alone", out)
+        self.assertEqual(len(self.ours(self.claude)), 3)
+
+    def test_the_hp_link(self):
+        """3.2 item 1: ~/.local/bin/hp is made, an existing file there is backed up, doctor checks it, uninstall removes it
+        and puts the person's file back."""
+        os.makedirs(self.p(".local/bin"))
+        with open(self.p(".local/bin/hp"), "w") as f:
+            f.write("#!/bin/sh\necho mine\n")
+        self.install()
+        link, dest = self.p(".local/bin/hp"), os.path.join(self.root, APP, "mods/projects-sidebar/bin/hp")
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(os.path.realpath(link), os.path.realpath(dest))
+        self.assertTrue(os.path.isfile(dest))
+        rec = json.load(open(self.p(APP, "data/shepherdr/installed.json")))
+        self.assertEqual(os.path.realpath(rec["links"]["hp"]), os.path.realpath(dest))
+        backup = rec["replaced"][".local/bin/hp"]
+        self.assertEqual(open(backup).read(), "#!/bin/sh\necho mine\n")
+        self.assertIn("whole", run("doctor", "--root", self.root).stdout)
+        os.remove(link)
+        d = run("doctor", "--root", self.root, ok=False)
+        self.assertEqual(d.returncode, 1)
+        self.assertIn("link .local/bin/hp doesn't lead to", d.stdout)
+        run("install", "--root", self.root, "--yes")
+        self.assertTrue(os.path.islink(link))
+        run("uninstall", "--root", self.root)
+        self.assertEqual(open(link).read(), "#!/bin/sh\necho mine\n")
+        self.assertFalse(os.path.islink(link))
+
+    def test_hp_is_not_linked_in_a_web_only_install(self):
+        """hp is a file of the window's mod: a web-only install has none, so no link that leads nowhere."""
+        run("install", "--web", "--root", self.root, "--yes")
+        self.assertFalse(os.path.lexists(self.p(".local/bin/hp")))
+        self.assertTrue(os.path.islink(self.p(".local/bin/herdr-task")))
+
+
+class DoctorProjectsNote(unittest.TestCase):
+    """M3.5 (DOC-24): `shepherdr doctor` asks the installed `hp doctor --json` when the
+    Projects add-on is installed and on, and says one "-" note, "projects: N FAIL, N WARN". hp's rows never make a ✗ line, never
+    change the exit code and never decide "whole". An hp that can't answer is a note too. A scratch root, a fake hp in it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = tempfile.mkdtemp(prefix="shepherdr-note-")
+        os.makedirs(os.path.join(cls.root, ".claude"))
+        with open(os.path.join(cls.root, ".claude", "settings.json"), "w") as f:
+            json.dump({"model": "x"}, f)
+        run("install", "--root", cls.root, "--yes")
+        cls.hp = os.path.join(cls.root, APP, "mods/projects-sidebar/bin/hp")
+        with open(cls.hp, "rb") as f:
+            cls.real_hp = f.read()
+        cls.fakes = tempfile.mkdtemp(prefix="shepherdr-note-fakes-")
+        for name in ("hc", "herdr-app"):      # the real hp's own outside calls: quick refusals, never the real ones
+            with open(os.path.join(cls.fakes, name), "w") as f:
+                f.write("#!/bin/sh\nexit 1\n")
+            os.chmod(os.path.join(cls.fakes, name), 0o755)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.root, ignore_errors=True)
+        shutil.rmtree(cls.fakes, ignore_errors=True)
+
+    def setUp(self):
+        self.log = os.path.join(self.fakes, "calls.log")
+        for p in (self.log, self.p(".config/shepherdr/settings.json"), self.p(".config/herdr-projects/projects.json")):
+            if os.path.exists(p):
+                os.remove(p)
+        self.put_hp(self.real_hp)
+
+    def p(self, *rel):
+        return os.path.join(self.root, *rel)
+
+    def put_hp(self, content, mode=0o755):
+        if os.path.exists(self.hp):
+            os.remove(self.hp)
+        with open(self.hp, "wb") as f:
+            f.write(content if isinstance(content, bytes) else content.encode())
+        os.chmod(self.hp, mode)
+
+    def fake(self, body, **kw):
+        """A hp that records its call (and what it was given) in $LOG, then does `body`."""
+        self.put_hp("#!/bin/sh\necho \"$* HOME=$HOME HP_HOME=$HP_HOME APP=${HERDR_APP_HOME-unset}\" >> \"$LOG\"\n" + body, **kw)
+
+    def rows(self, **levels):
+        rows = [{"code": "DOC-%s-%d" % (lvl, i), "level": lvl, "message": "m"} for lvl, n in levels.items() for i in range(n)]
+        return "echo '%s'\n" % json.dumps(rows)
+
+    def doctor(self, **env):
+        e = {**os.environ, "LOG": self.log, "HP_HC": os.path.join(self.fakes, "hc"), "HP_HERDR_APP": os.path.join(self.fakes, "herdr-app"), **env}
+        e.pop("HC_TERMINAL_ID", None)
+        return subprocess.run([sys.executable, SHEPHERDR, "doctor", "--root", self.root], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, env=e)
+
+    def calls(self):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log) as f:
+            return f.read().splitlines()
+
+    def test_counts_come_from_the_rows(self):
+        """The numbers are counted from hp's rows (FAIL and WARN only, INFO and OK never), and a FAIL makes hp exit 7: still whole."""
+        self.fake(self.rows(FAIL=2, WARN=3, INFO=4, OK=5) + "exit 7\n")
+        d = self.doctor()
+        self.assertEqual(d.returncode, 0, d.stdout)
+        self.assertIn("\n  - projects: 2 FAIL, 3 WARN\n", d.stdout)
+        self.assertNotIn("✗", d.stdout)
+        self.assertIn("✓ whole", d.stdout)
+        self.assertEqual(sum("projects:" in x for x in d.stdout.splitlines()), 1, "one note")
+        self.assertEqual([c.split(" HOME=")[0] for c in self.calls()], ["doctor --json"])
+
+    def test_a_clean_hp_says_so_in_the_same_note(self):
+        self.fake(self.rows(OK=3, INFO=1))
+        d = self.doctor()
+        self.assertIn("  - projects: 0 FAIL, 0 WARN\n", d.stdout)
+        self.assertIn("✓ whole", d.stdout)
+
+    def test_a_broken_projects_json_is_a_note_and_the_install_stays_whole(self):
+        """The real hp on the same root (its outside calls refused): a projects.json that isn't JSON adds a FAIL to the note and
+        changes nothing else: no ✗ line, exit 0, whole, as without the file."""
+        count = lambda out: [int(x) for x in re.search(r"projects: (\d+) FAIL, (\d+) WARN", out).groups()]
+        before = self.doctor()
+        self.assertEqual(before.returncode, 0, before.stdout)
+        os.makedirs(self.p(".config/herdr-projects"), exist_ok=True)
+        with open(self.p(".config/herdr-projects/projects.json"), "w") as f:
+            f.write("{ not json")
+        after = self.doctor()
+        self.assertEqual(after.returncode, before.returncode)
+        self.assertNotIn("✗", after.stdout)
+        self.assertIn("✓ whole", after.stdout)
+        self.assertEqual(count(after.stdout)[0], count(before.stdout)[0] + 1, (before.stdout, after.stdout))
+        self.assertNotIn("DOC-PROJECTS", after.stdout)          # hp's rows are never repeated: hp doctor says them
+
+    def test_the_switch_off_runs_nothing_and_says_nothing(self):
+        self.fake(self.rows(FAIL=1))
+        os.makedirs(self.p(".config/shepherdr"), exist_ok=True)
+        with open(self.p(".config/shepherdr/settings.json"), "w") as f:
+            json.dump({"everywhere": {"off": ["projects"]}}, f)
+        d = self.doctor()
+        self.assertEqual(d.returncode, 0, d.stdout)
+        self.assertEqual(self.calls(), [])
+        self.assertNotIn("projects:", d.stdout)
+        self.assertIn("✓ whole", d.stdout)
+        # another add-on off is not this one's switch
+        with open(self.p(".config/shepherdr/settings.json"), "w") as f:
+            json.dump({"everywhere": {"off": ["machines"]}}, f)
+        self.assertIn("projects: 1 FAIL, 0 WARN", self.doctor().stdout)
+
+    def test_an_hp_that_cannot_answer_is_a_note_never_a_failure(self):
+        cases = {
+            "a crash": ("echo 'Traceback: boom' >&2\nexit 3\n", {}, "it exited 3"),
+            "junk": ("echo 'not json at all'\n", {}, "its answer isn't JSON rows"),
+            "json, not rows": ("echo '{\"a\": 1}'\n", {}, "its answer isn't JSON rows"),
+            "no output": ("", {}, "its answer isn't JSON rows"),
+            "a hang": ("exec sleep 30\n", {"SHEPHERDR_HP_DOCTOR_LIMIT": "1"}, "no answer in 1 s"),
+        }
+        for what, (body, env, why) in cases.items():
+            with self.subTest(what):
+                self.fake(body)
+                d = self.doctor(**env)
+                self.assertEqual(d.returncode, 0, d.stdout)
+                self.assertIn(f"  - projects: hp doctor did not run ({why})", d.stdout)
+                self.assertNotIn("✗", d.stdout)
+                self.assertIn("✓ whole", d.stdout)
+        with self.subTest("not executable"):
+            self.fake(self.rows(FAIL=1), mode=0o644)
+            d = self.doctor()
+            self.assertIn("  - projects: hp doctor did not run (not executable)", d.stdout)
+            self.assertNotIn("✗", d.stdout)
+            self.assertEqual(d.returncode, 0, d.stdout)
+        with self.subTest("gone"):
+            os.remove(self.hp)
+            d = self.doctor()
+            self.assertIn("  - projects: hp doctor did not run (not found)", d.stdout)
+            # the missing file is the fork's own install check (a ✗ it always had), not the note's
+            self.assertEqual([x.strip() for x in d.stdout.splitlines() if "✗" in x], ["✗ missing: .config/herdr-app/mods/projects-sidebar/bin/hp"])
+
+    def test_hp_gets_the_scratch_roots_home_never_the_real_one(self):
+        """hp reads the real configs: it is run as the installed copy (not the PATH's), with HOME and HP_HOME of the root, and
+        HERDR_APP_HOME of the caller dropped for a scratch root."""
+        self.fake(self.rows(OK=1))
+        self.doctor(HERDR_APP_HOME="/nonexistent/real-app", HP_HOME="/nonexistent/real-home")
+        [call] = self.calls()
+        root = os.path.realpath(self.root)
+        self.assertEqual(call, f"doctor --json HOME={root} HP_HOME={root} APP=unset")
+
+
+FAKE_HC = """#!/bin/sh
+# records every call; `hc ls --label herdr.projects=loop` lists the loop (and a finished one), any other `hc ls` lists a decoy
+echo "$*" >> "$HC_LOG"
+case "$1" in
+  ls) case "$*" in
+        *herdr.projects=loop*) echo '{"terminals":[{"address":"t-loop","state":"live"},{"address":"t-old","state":"finished"}]}';;
+        *) echo '{"terminals":[{"address":"t-decoy","state":"live"}]}';;
+      esac;;
+  kill) echo '{}';;
+esac
+"""
+
+
+class NewsLoopOnUninstall(unittest.TestCase):
+    """INS-16 in the fork (M3.3): uninstall stops the news loop by its label, only for the real home or when HP_HC names an hc. A
+    --root run never stops a loop (its label is global to the machine); an update never stops one (the loop re-execs itself)."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="shepherdr-loop-")
+        self.bin = tempfile.mkdtemp(prefix="shepherdr-fakehc-")
+        self.log = os.path.join(self.bin, "calls.log")
+        self.hc = os.path.join(self.bin, "hc")
+        with open(self.hc, "w") as f:
+            f.write(FAKE_HC)
+        os.chmod(self.hc, 0o755)
+        open(self.log, "w").close()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.addCleanup(shutil.rmtree, self.bin, True)
+
+    def env(self, named):
+        env = {k: v for k, v in os.environ.items() if k != "HP_HC"}
+        env.update(HC_LOG=self.log, PATH=self.bin + os.pathsep + env.get("PATH", ""))      # a fake hc is first on PATH either way
+        if named:
+            env["HP_HC"] = self.hc
+        return env
+
+    def sh(self, *args, named=False):
+        args = (*args, "--no-build") if args[0] in ("install", "update") else args
+        p = subprocess.run([sys.executable, SHEPHERDR, *args, "--root", self.root, "--yes"] if args[0] != "uninstall" else
+                           [sys.executable, SHEPHERDR, *args, "--root", self.root],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL, env=self.env(named))
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return p
+
+    def calls(self):
+        with open(self.log) as f:
+            return f.read().splitlines()
+
+    def test_a_root_install_update_and_uninstall_never_stop_a_loop_without_a_named_hc(self):
+        self.sh("install")
+        self.sh("update")
+        done = self.sh("uninstall")
+        self.assertEqual([c for c in self.calls() if c.startswith("kill")], [])
+        self.assertEqual([c for c in self.calls() if "herdr.projects=loop" in c], [])      # not even asked
+        self.assertIn("the news loop was not touched", done.stdout)
+
+    def test_a_named_hc_makes_uninstall_stop_exactly_the_loop_by_its_label(self):
+        self.sh("install", named=True)
+        self.sh("update", named=True)
+        self.assertEqual([c for c in self.calls() if c.startswith("kill")], [], "an update never stops the loop")
+        done = self.sh("uninstall", named=True)
+        self.assertEqual([c for c in self.calls() if c.startswith("kill")], ["kill t-loop --json"])      # not the finished one, not the decoy
+        self.assertEqual([c for c in self.calls() if c.startswith("ls")], ["ls --label herdr.projects=loop --json"])
+        self.assertIn("stopped the news loop t-loop", done.stdout)
+
+    def test_a_dry_run_asks_and_stops_nothing(self):
+        self.sh("install", named=True)
+        before = self.calls()
+        self.sh("uninstall", "--dry-run", named=True)
+        self.assertEqual(self.calls(), before)
+
+    def test_the_real_home_stops_it_without_a_named_hc(self):
+        """The real home (here the throwaway HOME of home_guard) uses the hc on PATH."""
+        code = ("import importlib.machinery as m, importlib.util as u, os\n"
+                "l = m.SourceFileLoader('shep', %r); s = u.spec_from_loader('shep', l); mod = u.module_from_spec(s); l.exec_module(mod)\n"
+                "mod.stop_news_loop(os.path.realpath(mod.real_home()), {'projects-sidebar': {}})\n"
+                "mod.stop_news_loop(os.path.realpath(mod.real_home()), {'chat': {}})\n" % SHEPHERDR)
+        env = self.env(False)
+        env["HOME"] = self.root
+        p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual([c for c in self.calls() if c.startswith("kill")], ["kill t-loop --json"])      # once: no projects-sidebar, no call
+
+    def test_a_failing_hc_is_a_note_and_never_fails_the_uninstall(self):
+        self.sh("install", named=True)
+        with open(self.hc, "w") as f:
+            f.write("#!/bin/sh\necho nope >&2\nexit 3\n")
+        done = self.sh("uninstall", named=True)
+        self.assertIn("could not stop the news loop", done.stdout)
+
+
+class ProjectsInstalled(unittest.TestCase):
+    """What the old installer's tests proved of the install itself and nothing in the fork's tests did yet (M5.1b):
+    the Projects mod laid out whole (INS-32, INS-1), a broken record (INS-7, INS-8), the person's data kept (INS-13, INS-35), the
+    Codex note (INS-30), a missing tool (INS-4). One throwaway root each; the install is the fork's own (bin/shepherdr)."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="shepherdr-hpi-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+        os.makedirs(os.path.join(self.root, ".claude"))
+        os.makedirs(os.path.join(self.root, ".codex"))
+        self.app = os.path.join(self.root, APP)
+        self.mod = os.path.join(self.app, "mods", "projects-sidebar")
+
+    def p(self, *rel):
+        return os.path.join(self.root, *rel)
+
+    def test_ins32_the_mod_is_laid_out_whole_and_hp_runs_from_it(self):
+        out = run("install", "--root", self.root, "--yes").stdout
+        for rel in ("bin/hp", "hooks/hp-hook.sh", "lib/hp/cli.py", "lib/hp/doctor.py", "lib/hp/doctorbase.py", "lib/hp/doctordata.py", "lib/hp/doctorlive.py", "lib/hp/doctorhooks.py", "lib/hp/hooklimits.py", "prompts/lead.md", "prompts/member.md",
+                    "prompts/tab.md", "mod.json", "main.js"):
+            self.assertTrue(os.path.isfile(os.path.join(self.mod, rel)), rel)
+        self.assertTrue(os.access(os.path.join(self.mod, "bin", "hp"), os.X_OK))
+        self.assertFalse(os.path.exists(os.path.join(self.mod, "test")), "the node tests are not shipped")
+        for gone in ("install.sh", "addon.json", "projects.example.json", "lib/hp/installer.py", "lib/hp/hookconf.py"):
+            self.assertFalse(os.path.exists(os.path.join(self.mod, gone)), gone + " went with the old installer (M5.1b)")
+        found = [os.path.join(d, n) for d, ns, fs in os.walk(self.mod) for n in ns + fs if n in ("__pycache__", "node_modules") or n.endswith(".pyc")]
+        self.assertEqual(found, [])
+        self.assertEqual(os.path.realpath(self.p(".local/bin/hp")), os.path.realpath(os.path.join(self.mod, "bin", "hp")))
+        self.assertTrue(os.path.isfile(os.path.join(self.app, "data", "shepherdr", "installed.json")))
+        self.assertFalse(os.path.exists(self.p(".local/share/herdr-projects")), "nothing is written to the old DATA folder at install")
+        self.assertIn("files:", out)
+
+    def test_ins30_the_codex_trust_note(self):
+        out = run("install", "--root", self.root, "--yes").stdout
+        self.assertIn("Codex asks once to trust its new hook: say yes in its Hooks screen", out)
+
+    def test_ins7_ins8_a_broken_record_is_rebuilt_by_install_and_nothing_is_lost(self):
+        run("install", "--root", self.root, "--yes")
+        record = self.p(APP, "data", "shepherdr", "installed.json")
+        with open(os.path.join(self.mod, "bin", "hp"), "rb") as f:
+            before = f.read()
+        for garbage in ("", "garbage", "[]"):
+            with open(record, "w") as f:
+                f.write(garbage)
+            gone = run("update", "--root", self.root, "--yes", ok=False)
+            self.assertEqual(gone.returncode, 1, garbage)                       # an update needs a readable record
+            self.assertIn("isn't installed", gone.stderr)
+            again = run("install", "--root", self.root, "--yes").stdout
+            self.assertRegex(again, r"files: \d+ same\n", "the files were not touched")
+            with open(record) as f:
+                rec = json.load(f)
+            self.assertIn("projects-sidebar", rec["mods"])
+            self.assertEqual(sum(1 for r in rec["hooks"] if "hp-hook.sh" in r[2]), 6, "our six rows are in the rebuilt record, once")
+            self.assertIn("whole", run("doctor", "--root", self.root).stdout)
+        with open(os.path.join(self.mod, "bin", "hp"), "rb") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_ins13_ins35_install_update_and_uninstall_leave_the_persons_projects_data_alone(self):
+        data = {self.p(".config/herdr-projects/projects.json"): '{"version": 1, "projects": {}}\n',
+                self.p(".config/herdr-projects/sidebar.json"): "{ broken",
+                self.p(".config/herdr-projects/projects.json.bak-20261120T120000Z"): "old\n",
+                self.p(".local/share/herdr-projects/log/hp.log"): "a line\n",
+                self.p(".local/share/herdr-projects/state/news/star.json"): "{}\n"}
+        for path, text in data.items():
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+        stamps = {path: os.stat(path).st_mtime_ns for path in data}
+
+        def intact(step):
+            for path, text in data.items():
+                with open(path) as f:
+                    self.assertEqual(f.read(), text, (step, path))
+                self.assertEqual(os.stat(path).st_mtime_ns, stamps[path], (step, path))
+        run("install", "--root", self.root, "--yes")
+        intact("install")
+        run("update", "--root", self.root, "--yes")
+        run("update", "--root", self.root, "--yes")
+        intact("update")
+        run("uninstall", "--root", self.root)
+        intact("uninstall")
+        self.assertFalse(os.path.exists(self.mod), "the mod itself is gone")
+        self.assertFalse(os.path.lexists(self.p(".local/bin/hp")))
+        for rel in (".claude/settings.json", ".codex/hooks.json"):
+            if os.path.exists(self.p(rel)):
+                self.assertNotIn("hp-hook.sh", open(self.p(rel)).read(), rel)
+
+    def test_ins4_a_missing_hc_is_a_note_and_a_missing_git_stops_the_install(self):
+        """Weaker than INS-4: no code 1 for hc; the fork notes it and goes on. git and python are its refusals."""
+        env = {"HOME": self.root, "PATH": "/usr/bin:/bin"}
+        if shutil.which("hc", path=env["PATH"]):
+            self.skipTest("an hc sits in /usr/bin or /bin here")
+        done = subprocess.run([sys.executable, SHEPHERDR, "install", "--root", self.root, "--yes", "--no-build"], env=env,
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertRegex(done.stdout, r"hc \S+ or newer isn't on the PATH")
+        self.assertTrue(os.path.isfile(os.path.join(self.mod, "bin", "hp")))
+        empty = tempfile.mkdtemp(prefix="shepherdr-nopath-")
+        self.addCleanup(shutil.rmtree, empty, True)
+        other = tempfile.mkdtemp(prefix="shepherdr-hpi2-")
+        self.addCleanup(shutil.rmtree, other, True)
+        done = subprocess.run([sys.executable, SHEPHERDR, "install", "--root", other, "--yes", "--no-build"], env={"HOME": other, "PATH": empty},
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("git isn't on the PATH", done.stdout + done.stderr)
+        self.assertFalse(os.path.exists(os.path.join(other, APP, "mods")), "nothing was written")
 
 
 if __name__ == "__main__":

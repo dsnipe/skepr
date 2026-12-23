@@ -15,10 +15,12 @@ HOOK = os.path.join(ROOT, "mods", "chat", "ask-hook.sh")
 REQ = {"tool_name": "Bash", "tool_input": {"command": "touch made.txt"}, "cwd": "/tmp/x", "transcript_path": ""}
 ALLOW = json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}})
 
-# hc get <t> --json: the terminal as the test's state file says (status, argv)
+# hc get <t> --json: the terminal as the test's state file says (status, argv); each answer is kept in <state>.served
 FAKE_HC = """#!/bin/sh
 [ "$1" = get ] || exit 1
-cat "$FAKE_HC_STATE"
+s=$(cat "$FAKE_HC_STATE")
+printf '%s\\n' "$s" >> "$FAKE_HC_STATE.served"
+printf '%s\\n' "$s"
 """
 
 
@@ -44,6 +46,14 @@ class AskHook(unittest.TestCase):
             json.dump(t, f)
         os.replace(self.state + ".tmp", self.state)
 
+    def served(self):
+        """What the hook has read of the terminal, a line a look: it looks once each pass of its wait."""
+        try:
+            with open(self.state + ".served") as f:
+                return f.read().splitlines()
+        except FileNotFoundError:
+            return []
+
     def start(self, req=None, **env):
         e = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": self.tmp, "HERDR_APP_HOME": self.app,
              "HC_TERMINAL_ID": "t9", "FAKE_HC_STATE": self.state, **env}
@@ -53,12 +63,16 @@ class AskHook(unittest.TestCase):
         return p
 
     @staticmethod
-    def out(p, timeout=10):
-        p.wait(timeout=timeout)
+    def out(p, timeout=120):
+        try:
+            p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.kill()      # not left running, holding the output open
+            raise
         with p.stdout:
             return p.stdout.read()
 
-    def waiting(self, timeout=5):
+    def waiting(self, timeout=60):
         end = time.time() + timeout
         while time.time() < end:
             d = os.path.join(self.asks, "req")
@@ -67,6 +81,24 @@ class AskHook(unittest.TestCase):
                 return got[0][:-5]
             time.sleep(0.05)
         return None
+
+    def test_a_question_waits_far_longer_than_30_minutes_and_says_when_it_stops(self):
+        """SF-36 T6: the wait is HERDR_ASK_WAIT seconds (8 hours by default), not 30 minutes; at its end the card closes with
+        why, and the terminal is where it waits. The script says the default; a short wait is run for real."""
+        with open(HOOK) as f:
+            text = f.read()
+        self.assertIn('limit="${HERDR_ASK_WAIT:-28800}"', text)
+        self.assertNotIn("6000 ]; do", text)
+        self.assertIn('-lt 6000 ]; then sleep 0.3;', text)   # its looks are counted below, so the pause between them is read
+        p = self.start(HERDR_ASK_WAIT="2")
+        ask = self.waiting()
+        self.assertIsNotNone(ask)
+        self.assertEqual(self.out(p), b"")
+        # 2 s of looks 0.3 s apart (a second more by date's whole seconds), and the look at its start: load only makes fewer
+        self.assertLessEqual(len(self.served()), 12)
+        with open(os.path.join(self.asks, "end", ask)) as f:
+            self.assertEqual(f.read().strip(), "No answer here in 2 seconds; it waits in the terminal")
+        self.assertFalse(os.path.exists(os.path.join(self.asks, "req", ask + ".json")))
 
     def test_asks_the_chat_with_no_chat_showing_the_agent(self):
         # no data/chat-asks/open/<terminal>: before SHEP-91 it left this to the terminal at once
@@ -84,7 +116,9 @@ class AskHook(unittest.TestCase):
         p = self.start()
         ask = self.waiting()
         self.term({"state": "live", "status": "blocked", "argv": ["claude"]})
-        time.sleep(0.8)
+        end = time.time() + 60
+        while time.time() < end and not any("blocked" in s for s in self.served()):
+            time.sleep(0.05)   # until the hook has seen it, however slowly it looks
         self.term({"state": "live", "status": "working", "argv": ["claude"]})
         out = self.out(p)
         self.assertEqual(out, b"", "no decision from the hook: the terminal's answer stands")
@@ -153,12 +187,12 @@ class AskHook(unittest.TestCase):
     CODEX_REQ = {**REQ, "turn_id": "turn-1", "session_id": "s-1"}
 
     def test_codex_ask_nobody_shows_goes_back_to_its_terminal_fast(self):
-        t0 = time.time()
         p = self.start(req=self.CODEX_REQ, HERDR_ASK_SEEN_WAIT="1")
         ask = self.waiting()
         self.assertIsNotNone(ask, "it still asks the chat first")
-        self.assertEqual(self.out(p, timeout=10), b"", "no decision: Codex asks in its terminal")
-        self.assertLess(time.time() - t0, 8)
+        self.assertEqual(self.out(p), b"", "no decision: Codex asks in its terminal")
+        # seen waits 1 s: three looks and the one at its start. The default 20 s would be 67, however loaded the machine
+        self.assertLessEqual(len(self.served()), 6)
         with open(os.path.join(self.asks, "end", ask)) as f:
             self.assertIn("Codex asks in its terminal", f.read())
         self.assertFalse(os.path.exists(os.path.join(self.asks, "req", ask + ".json")), "its card closes")

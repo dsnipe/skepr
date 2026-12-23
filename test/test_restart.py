@@ -9,6 +9,12 @@ import tempfile
 import time
 import unittest
 
+# SF-116: what a restarted Claude Code starts with, feeding the plan meters (restart.sh's `meter=`).
+def meter():
+    with open(SCRIPT) as f:
+        return re.search(r"^meter='(.*)'$", f.read(), re.M).group(1)
+
+
 def read(p):
     with open(p) as f:
         return f.read()
@@ -73,6 +79,103 @@ class RemoteRestart(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertEqual(r.stderr.strip(), "vmb is offline. Try again once it's back.")
         self.assertEqual(r.stdout, "")
+
+
+class FreshSession(unittest.TestCase):
+    """HERDR_RESTART_FRESH (the chat's "Start a new session here"): the argv as it is, and no handoff pointing at the
+    old log, which is another agent's too."""
+
+    def restart(self, labels, extra='', ls='{"terminals":[]}', profile=None, argv=("claude", "--model", "sonnet"), env=None):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "bin"))
+        if profile:
+            profile = os.path.join(d, profile)
+            os.makedirs(os.path.join(d, "work-profile"))
+            if os.path.isdir("/proc/self"):
+                p = subprocess.Popen(["sleep", "30"], env={"CLAUDE_CONFIG_DIR": profile, "PATH": "/usr/bin:/bin"})
+                self.addCleanup(p.wait)
+                self.addCleanup(p.kill)
+                pid = p.pid
+                time.sleep(0.2)
+            else:
+                pid = 4242
+                with open(os.path.join(d, "bin", "ps"), "w") as f:
+                    f.write("#!/bin/sh\necho 'claude --continue HOME=/x CLAUDE_CONFIG_DIR=%s TERM=xterm'\n" % profile)
+                os.chmod(os.path.join(d, "bin", "ps"), 0o755)
+            extra += '"foreground":{"pid":%d},' % pid
+            self.profile = profile
+        os.makedirs(os.path.join(d, ".config", "herdr-core", "templates"))
+        command = (env or {}).get("TEMPLATE_COMMAND")
+        with open(os.path.join(d, ".config", "herdr-core", "templates", "assistant.md"), "w") as f:
+            f.write("---\nname: assistant\n" + (f"command: {command}\n" if command else "") + "---\nYou are the Assistant.\n")
+        hc = os.path.join(d, "bin", "hc")
+        with open(hc, "w") as f:
+            f.write(r"""#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_DIR/calls"
+case $1 in
+  get) echo '{"address":"t2","cwd":"/tmp",""" + extra + r""""labels":""" + json.dumps(labels) + r"""}' ;;
+  run) printf '%s\n' "$@" >"$FAKE_DIR/run-args"
+       cat "$HOME"/.config/herdr-core/templates/herdr-handoff-*.md >"$FAKE_DIR/message" 2>/dev/null
+       echo '{"address":"t9"}' ;;
+  ls) echo '""" + ls + r"""' ;;
+esac
+""")
+        os.chmod(hc, 0o755)
+        e = {"PATH": f"{d}/bin:/usr/bin:/bin:/opt/homebrew/bin", "HOME": d, "HERDR_APP_HOME": d, "FAKE_DIR": d,
+             "HERDR_RESTART_CHAT": "p7", "HERDR_RESTART_FRESH": "1", **(env or {})}
+        r = subprocess.run(["bash", SCRIPT, "t2", *([json.dumps(list(argv))] if argv else [])], env=e,
+                           capture_output=True, text=True, timeout=30)
+        if profile and not os.path.isdir(profile):
+            self.assertEqual(r.returncode, 1)
+            calls = read(os.path.join(d, "calls"))
+            self.assertNotIn("run ", calls)
+            self.assertNotIn("kill ", calls)
+            return r.stderr, ""
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "t9")
+        msg = os.path.join(d, "message")
+        return read(os.path.join(d, "run-args")), (read(msg) if os.path.exists(msg) else "")
+
+    def test_a_codex_brought_back_has_no_daemon(self):
+        """SF-104: resumed or started afresh, a Codex never goes through its shared background server."""
+        for env in ({}, {"HERDR_RESTART_RESUME": "1", "HERDR_RESTART_FRESH": ""}):
+            args, _ = self.restart({}, argv=("codex", "resume", "abc"), env=env)
+            self.assertIn("codex\nresume\nabc\n--no-daemon\n", args)
+            args, _ = self.restart({}, argv=("codex", "--no-daemon"), env=env)
+            self.assertEqual(args.count("--no-daemon"), 1)
+
+    def test_a_codex_assistant_from_its_template_has_no_daemon(self):
+        _, msg = self.restart({"herdr.role": "coordinator"}, argv=None, env={"TEMPLATE_COMMAND": "codex -m gpt-5"})
+        self.assertIn("exec codex --no-daemon -m gpt-5\n", msg)
+
+    def test_an_agent_starts_on_its_argv_with_no_message(self):
+        args, msg = self.restart({})
+        self.assertIn("claude\n--settings\n%s\n--model\nsonnet" % meter(), args)
+        self.assertNotIn("herdr-handoff", args)
+        self.assertEqual(msg, "")
+
+    def test_a_tab_on_its_own_claude_profile_stays_on_it(self):
+        args, _ = self.restart({}, profile="work-profile")
+        self.assertIn("env\nCLAUDE_CONFIG_DIR=%s\nclaude\n--settings\n%s\n--model\nsonnet" % (self.profile, meter()), args)
+
+    def test_a_profile_that_cannot_be_told_ends_nothing(self):
+        err, _ = self.restart({}, profile="not-there")
+        self.assertIn("which Claude profile", err)
+
+    def test_it_starts_in_the_folder_the_agent_works_in(self):
+        args, _ = self.restart({}, extra='"foreground":{"cwd":"/tmp/project"},')
+        self.assertIn("--cwd\n/tmp/project\n", args)
+
+    def test_an_assistant_still_hears_about_its_workers(self):
+        _, msg = self.restart({"herdr.role": "coordinator"}, ls='{"terminals":[{"address":"t5","parent":"t2"}]}')
+        self.assertIn("\n\nWorkers the previous coordinator started, still running: t5", msg)
+        self.assertNotIn("taking over", msg)
+
+    def test_an_assistant_gets_its_template_and_no_handoff(self):
+        args, msg = self.restart({"herdr.role": "coordinator"})
+        self.assertIn("herdr-handoff", args)
+        self.assertIn("You are the Assistant.", msg)
+        self.assertNotIn("taking over", msg)
 
 
 # A fake hc for an agent on this machine: `get` answers its record, `run` logs its arguments.
@@ -185,7 +288,7 @@ class Bash32(unittest.TestCase):
     def test_resume(self):
         r, args = self.restart({"HERDR_RESTART_RESUME": "1"})
         self.assertNotIn("command not found", r.stderr)
-        self.assertEqual(args[args.index("herdr-clean") + 1:][:3], ["claude", "--model", "a b"])
+        self.assertEqual(args[args.index("herdr-clean") + 1:][:5], ["claude", "--settings", meter(), "--model", "a b"])
 
     def test_handoff(self):
         r, args = self.restart({})
@@ -206,13 +309,16 @@ class Detach(unittest.TestCase):
             os.symlink(shutil.which(tool), os.path.join(d, "bin", tool))
         sh = os.path.join(d, "helper.sh")
         with open(sh, "w") as f:
-            f.write('sleep 0.5; printf "%s\\n" "$@" >"$OUT"\n')
+            f.write('while [ ! -e "$GATE" ]; do sleep 0.05; done; printf "%s\\n" "$@" >"$OUT"\n')   # goes on until the gate is there
         out = os.path.join(d, "out")
-        t = time.time()
-        r = subprocess.run(["bash", "-c", m.group(1), sh, "t2", "a b"], env={"PATH": f"{d}/bin", "HOME": d, "OUT": out},
+        gate = os.path.join(d, "gate")
+        self.addCleanup(lambda: open(gate, "w").close())      # ends the helper when the test fails before it does
+        # returning at all shows it didn't wait for the script, which can't end before the gate
+        r = subprocess.run(["bash", "-c", m.group(1), sh, "t2", "a b"], env={"PATH": f"{d}/bin", "HOME": d, "OUT": out, "GATE": gate},
                            capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertLess(time.time() - t, 0.5, "it returns at once, the script running on")
+        self.assertFalse(os.path.exists(out), "it returns at once, the script running on")
+        open(gate, "w").close()
         for _ in range(50):
             if os.path.exists(out) and read(out).endswith("\n"):
                 break
