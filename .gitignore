@@ -6,3 +6,9 @@ jsconfig.json
 node_modules/
 web/dist/
 web/generated/
+.DS_Store
+.superpowers/
+.serena/
+# private agent rules copied into a worktree, never committed
+CLAUDE.local.md
+AGENTS.override.md

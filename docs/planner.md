@@ -1,0 +1,183 @@
+# The planner link
+
+Shepherdr is the fast layer (the work); a shared planner is the slow one (backlog, priorities, who does what). The
+link mirrors chosen repos with a planner project. itsaplan (croffasia/itsaplan, checked against v1.15.0) is the one
+adapter today; `mods/tasks/bin/herdr_task/planner/` holds one interface, so another service can be added beside it.
+
+## Set it up
+
+1. In itsaplan, add one external **agent member** (say "Shepherdr") to the team, attach to it each project you will
+   mirror, and copy its API key: the one key serves them all. Leave its runner scope at "team", so that a colleague's
+   delegations reach it too.
+2. On the machine that runs the link (the hub), store both secrets in the macOS Keychain. Each value is typed at the
+   prompt; neither goes into Shepherdr settings, which travel to other machines.
+
+   ```bash
+   security add-generic-password -U -s shepherdr-planner -a itsaplan-api-key -w
+   security add-generic-password -U -s shepherdr-planner -a itsaplan-basic-auth -w   # user:password of the proxy
+   ```
+
+3. Point Shepherdr at the server and map each project to the repo that takes its tasks:
+
+   ```bash
+   herdr-task planner connect itsaplan --url https://plan.example.com
+   herdr-task planner project add itsaplan MKT --folder ~/dev/shop
+   herdr-task planner check      # reads only: reached, and which column each state goes to
+   ```
+
+   With `--me "<your name in the planner>"` on `planner connect`, a delegation made by anyone else is marked
+   "from your colleague" in the Plan window. Without it nobody is marked.
+
+Options of `project add`: `--machine <name>` (the repo is on another machine), `--new-tasks` (tasks added in that
+repo go to the plan too; off by default), `--review-column "In review"`. `planner project remove itsaplan MKT` stops
+mirroring it. `planner machine <name>` moves the link to another machine (`""`: the hub).
+
+## What moves
+
+- **In.** Delegating an issue to the agent member queues a run. Shepherdr claims it, adds a **To do** task in the
+  mapped repo (title, description and the issue URL as its brief, the issue's priority) and answers "Queued as
+  SF-41". itsaplan holds a delegation back before it can be claimed (the agent's delay, 2 minutes by default). It is never started: you start it (`list` and `show` tell the Assistant so). The same issue delegated again makes no second task. Other triggers
+  (mention, schedule, ...) get a short "seen".
+- **Out.** A task queued or working moves the issue to the first *started* column, ready to "In review", accepted to
+  the first *completed* column; sent back returns to the started column with a comment (not when only its agent's own
+  turn took it back from Ready: a message in its chat, a background job's notice). A short comment goes at ready
+  and at accept, redacted (no paths, secrets, e-mail addresses or names), with the pull request's link. Only changes
+  are sent. Writes wait in an outbox while the server is away.
+- **Goals.** A task may have a **goal**, a short name for the theme of work it serves (`herdr-task add --goal "Chat
+  improvements"`, `edit --goal ""` clears it). In itsaplan it is an **initiative** of the mirrored project. A delegated
+  issue with an initiative brings its title as the goal. A goal set here goes to the linked issue (`plan` too); an
+  initiative of that title is created (status active) when the project has none, said once in the task's log. A change on
+  either side follows to the other, before and after the start: a goal is not part of the brief. The latest change wins.
+- **Add to plan.** Tasks made in Shepherdr stay local. `herdr-task plan SF-41` creates the issue, linked;
+  `herdr-task plan SF-41 --unlink` drops the link and keeps both.
+
+## Moving a card asks for a step
+
+The column is Shepherdr's to set. A person's move on the board is read as a request, by the columns' `stateType`
+(never their names), and the link keeps driving the card afterwards.
+
+| Move | Task | What happens |
+|---|---|---|
+| backlog or to do → started | To do, Scheduled | It **starts** (`herdr-task start`): it queues when it must wait; the card stays |
+| review column → started | Ready | **Sent back** with the newest comment a person wrote on the card since the move; none within 2 minutes: Needs you, "say what to change" |
+| → completed | Ready | Needs you: **Accept** from the planner? (Accept / Keep in review) |
+| → canceled | not Done | Needs you: **Cancel** from the planner? (Cancel task / Keep) |
+| completed → any other | Done | Needs you: **Reopen** from the planner? (Reopen / Keep done) |
+| started → backlog or to do | queued, running | Needs you: **stop** it and put it back to To do? (Stop / Keep working) |
+| backlog ↔ to do | To do, Scheduled | Planning: nothing |
+| anything else | any | Moved back, with one short comment on what to do instead |
+
+- While a yes is waited for, the card stays where it was put, with the comment "Waiting for confirmation in
+  Shepherdr". Keep moves it back. Only the yes in Shepherdr (the card under the task in Waits on you, window or web,
+  or `herdr-task plan SF-41 --confirm` / `--keep`) changes anything: a misclick or a phone changes nothing by itself.
+  A button answers only the question it showed: if the card was moved again meanwhile, nothing happens and the new
+  question is said.
+- A **reopen** asked by dragging the card to backlog or to do puts the task in To do; otherwise it goes back to work.
+- **Cancel** ends the task's agents and takes the task off the list; its worktree and branch stay on disk. **Stop**
+  ends the agents and returns the task to To do, its worktree kept for the next start.
+- Only the column the card is in at the next look counts, however often it moved. A move made while the link's own
+  move still waits wins over it. A task that changes state in Shepherdr drops what the board asked once it no longer fits.
+- **Who moved it** is read from the issue's history. The agent member's own moves are never requests (moved back
+  quietly). A planner automation's move is moved back with a comment naming it. Where the history can't be read,
+  the move counts as a person's. The agent member's id is learned from a delegation, an issue the link creates, or
+  its first own move.
+- **Hands off:** a card with the label `shepherdr: hands off` is left alone: nothing is read as a request and nothing
+  is written to it. Take the label off and the card follows its task again.
+- **A read-only board** instead: `herdr-task planner project add itsaplan MKT --board readonly` moves every move
+  back (`--board requests` returns).
+- Anyone who can move cards in a mirrored project can start a task and send one back with their words: the two steps
+  that don't wait for you. Share the board with that in mind, or keep it read-only.
+
+## Issues made before the link
+
+- `herdr-task planner link MKT-4 SF-12` links an issue to a task: the card follows the task from then. With no task
+  it makes a To do of the issue, as a delegation does. An issue or task already linked is refused.
+  A To do made from an issue (here, by import or by delegation) leaves its card where it is until it starts.
+- `herdr-task planner import MKT --dry-run` lists the project's open issues with no task; without `--dry-run` each
+  becomes a To do. None is started. `--column backlog|unstarted|started` narrows it. Always the dry run first.
+- Both run on the link machine. Without them: delegate the issues to the agent member (in bulk, on the board).
+
+## The Plan window
+
+A dialog in the app (mod `plan`, part of the Tasks add-on: the planner link is part of herdr-task, not an
+add-on of its own). Open it with the "Plan" button in the Tasks header (a second click closes it; lit while open), `P`
+while Tasks has the keyboard, Tasks' ••• menu, `Ctrl+Shift+P` or "Plan" in the command palette. The button's number is
+the To do tasks in the current scope, in the plan or not (Tasks doesn't list them); none at 0.
+It follows the Tasks scope, and
+This space when on; a project's view has no button. In a narrow panel the word goes first, then the number. The window behind it is dimmed; Esc, ✕ or a click beside it closes it, and so do "Show in Tasks" and "open in Tasks". It does not come back after a restart.
+
+Tasks shows now and next (what runs, what waits on you, the queue). The Plan shows later and progress. A To do
+is not committed: nothing starts it.
+
+- **Header:** the scope menu (all projects or one), "Open the board" (the scope's project board, else the planner).
+- **Progress:** a card per project in scope (the scope menu's buckets and colours): "N done of M", a bar (done green,
+  working amber, queued grey, later empty), the counts, and "open in Tasks ›" (Tasks scoped to it). The period is this
+  week, from Monday 00:00 local: done is what was accepted since, M is that plus everything not done. A project with
+  nothing in the period and nothing open is left out.
+- **Later:** every To do and Scheduled task in scope, by priority, then due date, then id. A row ends with **Start** (it
+  would run now) or **Queue** with the reason before it ("after SF-48", "full · 2 ahead", the machine too busy): both
+  run `herdr-task start`, which queues what has to wait and starts it by itself later. What a Start would wait for is
+  `herdr-task list --json`'s `start_waits`. The pressed row leaves Later: it is in Tasks' Next. A Scheduled one says
+  when it starts and has no button. The first 12 rows show, then "N more" (remembered open).
+- **With a planner linked,** Later is two lists. **From the plan:** linked tasks (delegated, or added to the plan);
+  "from your colleague" is said, and while the planner's "blocked by" holds one it says "after MKT-4" and has no button
+  (a blocker in a project that isn't mirrored is named, and Start stays: its state isn't known here). **Only here:**
+  the tasks not linked; those of mirrored repos also keep "Add to plan".
+- **Footer:** the link's health; with no planner, "No planner linked: the plan is this list."
+
+- **Goals** (when they show, see below): Later is one list grouped by goal, and every live goal has a row, even one
+  whose tasks all work, wait in the queue or are done. The row has a square in its colour, its name, "N of M" (a
+  planner's goal counts its issues, plus the tasks not in the plan; one with no task says "No tasks yet"), a stacked bar
+  (done green, working amber, queued grey, later empty), the counts of the parts there are ("1 working · 1 ready · 2
+  later"), the target date and a chevron. Closed, its To do by priority sit under it, the first 5 and "N more"; a goal
+  with no To do is only its row. A click on the row (or the chevron) opens it: **At work** (running, ready, queued: read-only,
+  a click opens the row and "Show in Tasks" goes there), **Later** (Start, Queue) and "N done ›" folded last, with "Open in
+  itsaplan" for an initiative. Goals go by the initiative's priority and target date, then name; goals with nothing
+  open fold into one line "N finished goals ›" that opens the list of them; "No goal" is last, only with To do tasks.
+  A planner goal with no task here, and a goal whose tasks are all archived, have no row. From the plan and Only here
+  are not split then.
+
+**Settings › Tasks › Goals** is Auto (default), On or Off, for every screen: Auto shows goals once a task not archived
+has one; Off hides the grouping and the tags, and the goals stay on the tasks and in the planner. In Tasks a row then
+carries its goal as a small tag after its id, and the scope menu lists a project's goals under "All of <project>": one
+picked narrows Tasks to it.
+
+A click on a row shows its id, due date and last words, with "Show in Tasks" and "Open the issue". The window reads the
+task lists itself, what a Start would wait for from `herdr-task list --all --json` (only machines with a To do), and the
+rest from `herdr-task planner view` (the link's own state: no network). The board, drag and drop and other edits are not
+part of it.
+
+### On the web
+
+The web app has the same screen (web/plugins/plan), so the plan is on the phone too: the "Plan" button in the Tasks
+header (as the window's) or in its menu, `P` while the Tasks list has the keyboard, or `?plan` in the address (keep it
+as a link); Esc or Back closes it. On a desktop it covers the middle column, on a phone the whole screen, a row on two
+lines. Same sections, rows, order and words as the window (both use core/plan-view.js), with the same writes: Start,
+Queue and Add to plan. A phone's Tasks has no scope, so its progress cards have no "open in Tasks". Its scope is its own,
+kept in the browser. The service reads `herdr-task planner view` and the lists' `start_waits` only while a page has the
+screen open: every 60 s and when a task list changes.
+
+## Who owns what
+
+The planner owns title, description, priority, estimate, dates, labels, cycle and assignee. The initiative (a task's
+goal) is shared: the latest change wins. Shepherdr
+owns the state while a task is open, the pull request link and the status comments.
+
+- A title, description or priority changed there **before** the task starts changes that part of the task. A brief
+  written here (a task added to the plan from Shepherdr) is never replaced: a changed description is a note instead.
+  **After** the start any change is a note; the brief is never rewritten.
+- A note makes a task that is working, or not started, **Needs you**; a Ready task stays Ready and shows the note.
+  Starting the task, accepting it or `herdr-task plan SF-41 --seen` clears it.
+- An issue the planner keeps refusing to create (5 tries) is given up with a note; `plan` may be asked again.
+
+## How it runs
+
+One pass beside the tick's news, on the link machine only: it reads `/sync/rev` (cheap change counters), claims runs
+when the offer counter moves (and every 5 minutes; every 60 s while it reads "0", which is also how a key that may not
+read it answers), reads linked issues when the board counter moves (and every 5 minutes; a finished one only when the
+project's issue list says it changed), answers what waits on a send-back's comment, and sends the outbox.
+Another machine's repo is read and written over `herdr-task --on`. No webhooks: they cannot reach a laptop.
+
+`herdr-task planner status [--json]` shows health, last sync, the outbox, each project and a delegation that could
+not be added; `herdr-task show` a
+task's issue key and URL, as the web app does. State: `.planner.json` in the task store.

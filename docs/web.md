@@ -1,13 +1,13 @@
 # The web app
 
-Shepherdr 3.1 is also a web app: the same spaces, Assistants, tasks, cards, artifacts and settings as the Herdr window,
-on a phone, a tablet or another computer's browser, on the same data. Its look is 2.1's web app; what it does is
-3.0's.
+Shepherdr is also a web app: the same spaces, Assistants, tasks, cards, artifacts and settings as the Herdr window,
+on a phone, a tablet or another computer's browser, on the same data.
 
 ## Where it is
 
 `https://<this machine's tailnet name>/shepherdr/`, shared only on your tailnet with `tailscale serve` (never funnel,
-never the open internet); or the always-on machine you serve it from (below). Shepherdr settings → Web shows the link and a QR code for your phone. It needs Tailscale
+never the open internet); or the always-on machine you serve it from (below). Instead of the tailnet you can reach it
+through your own Cloudflare Tunnel, always behind Cloudflare Access ([Cloudflare](#cloudflare)). Shepherdr settings → Web shows the link and a QR code for your phone. It needs Tailscale
 running here; without it the service still runs, with no web app.
 
 Another HTTPS port: when something else on this machine already holds the tailnet's 443 (a reverse proxy, a container
@@ -18,8 +18,81 @@ publishing 443, a `tailscale serve --tcp 443` forward), `shepherdr web https-por
 tailscale's own reason, and name a free port when the one asked for is taken. A port is this machine's own: Serve from
 another machine uses that machine's.
 
-Who gets in: only the tailnet login that owns this machine (Tailscale's own identity header, checked against the
+Who gets in (over Tailscale): only the tailnet login that owns this machine (Tailscale's own identity header, checked against the
 connection it came on). A page from anywhere else can't change anything: writes need the app's own origin.
+
+## Remote access: Tailscale, Cloudflare or Off
+
+One setting per machine that serves the web app: Shepherdr settings → Web → Remote access, or
+`shepherdr web tailscale`, `shepherdr web cloudflare on`, `shepherdr web off`. Tailscale is the default and works as
+described above. One way at a time: the other stops being served and its open connections are cut, and both the screen and the
+command say so before or as it happens. This machine's own window and command line always work. `shepherdr web status` says which way is on and,
+for Cloudflare, the exact link. After Serve from moves the web app, the new machine's own setting applies.
+
+## Cloudflare
+
+For a phone that can't run Tailscale next to another VPN. **What the web app opens is as good as a shell on every
+connected machine** (live terminals, sending as you, accepting and merging, files), so it is only ever exposed behind
+Cloudflare Access, and Shepherdr checks Access's signature itself as well.
+
+Shepherdr installs and runs no `cloudflared` and asks for no Cloudflare key or API token. You need a domain whose DNS is
+on Cloudflare and a Zero Trust organisation (the free plan is enough). In this order:
+
+1. **Create the Access application first**, before the hostname exists, so it is never reachable unprotected. Zero
+   Trust → Access → Applications → Add → Self-hosted:
+   - domain `shep.<your-domain>`, the whole host, no path;
+   - login methods: One-time PIN (and Google if you like); turn every other one off;
+   - policy **Allow**, include **Emails** = your address only. Never "Everyone", a whole email domain or a service token;
+   - session duration 7 days (or 24 hours);
+   - cookies: HttpOnly on, Binding cookie on, SameSite Lax (Strict can loop).
+
+   Note the application's **AUD tag** and your **team name**. They are identifiers, not secrets.
+2. `brew install cloudflared`, then `cloudflared tunnel login` and `cloudflared tunnel create shepherdr`. The tunnel's
+   credentials file in `~/.cloudflared` is yours: never paste it anywhere.
+3. Write `~/.cloudflared/config.yml` (7788 is Shepherdr's port; `shepherdr doctor` says if yours differs):
+   ```yaml
+   tunnel: <tunnel-id>
+   credentials-file: /Users/<you>/.cloudflared/<tunnel-id>.json
+   ingress:
+     - hostname: shep.<your-domain>
+       service: http://127.0.0.1:7788
+       originRequest:
+         access:
+           required: true
+           teamName: <team>
+           audTag: [<aud tag>]
+     - service: http_status:404
+   ```
+   No `httpHostHeader`: Shepherdr must see the real hostname. Check it with `cloudflared tunnel ingress validate`.
+4. `cloudflared tunnel route dns shepherdr shep.<your-domain>`, then `cloudflared service install` (runs while you're
+   logged in and reads `~/.cloudflared/config.yml`). To run it from boot instead, move the config and credentials to
+   `/etc/cloudflared` and use `sudo cloudflared service install`. Until step 5 Shepherdr refuses everything that comes
+   through.
+5. Tell Shepherdr, on the machine the tunnel runs on (the one that serves the web app):
+   ```
+   shepherdr web cloudflare on --host shep.<your-domain> --team <team> --aud <aud tag> --email <you> --confirm "Access protects this hostname"
+   ```
+6. `shepherdr web check-access`: one request to your hostname, which must be answered by Access's login redirect.
+   Anything else prints FAIL. `shepherdr doctor` does the same, sends this machine's service a forged token (it must
+   refuse it) and reads `config.yml`. Neither can see who your policy lets in: check that in the dashboard.
+
+**On the phone.** Open `https://shep.<your-domain>/shepherdr/`, give your email, type the PIN from the mail. Add to Home
+Screen works; on iOS the home-screen app keeps its own sign-in, so it asks once more. When the session ends the app
+says "Signed out of Cloudflare": reload and sign in. Alerts belong to a link: turn them on again on the new one.
+Features that need to know which tailnet device you are on (a companion app, the glance feed's quieting of web alerts)
+don't work through Cloudflare.
+
+**What Shepherdr accepts.** Only a request that has all of: your hostname as its Host, that origin (for writes and
+sockets), a `Cf-Access-Jwt-Assertion` signed by your team's keys, not expired, for your AUD tag and your email, on a
+connection opened by a process named `cloudflared` run by you or root. Anything else is refused; the local token is never
+taken from anything that came through Cloudflare. Open sockets are closed when the sign-in ends or the setting changes.
+Each decision is one line in the service's log (`access: <email> <kind> ok|why`), without contents or tokens. Signed in
+through Cloudflare you can turn remote access off, but not change who gets in.
+
+**Turning it off.** `shepherdr web off` (or Settings → Web → Remote access → Off): the hostname is refused at once, even
+with the tunnel still up, and open connections are cut. Then stop the tunnel too: `cloudflared service uninstall` (with
+`sudo` if you installed it with `sudo`). From anywhere else, set the Access policy to Block or delete the DNS record,
+and Revoke existing tokens in the dashboard; a connection already open may stay until the tunnel stops.
 
 ## How it runs
 
@@ -32,11 +105,10 @@ connection it came on). A page from anywhere else can't change anything: writes 
   connected machine, and herdr-task's files. Shared choices (pins, sidebar sections, Notify, the Window switches)
   live in its shared document, which the window keeps in step (`lib/bridge.js`).
 - Background work runs once: the scheduler's tick, serving secrets to other machines and the ask flags go to the
-  service when the window's layout is 3.1 (the window sees it in `/api/health` and leaves them to it). An older
-  window keeps doing them itself.
+  service when the window's layout is 3.1 (the window sees it in `/api/health` and leaves them to it).
 - The logic both sides share is in `core/` (plain JavaScript): the mods get copies (`bin/sync-shared`), the service
-  imports it. `lib/features.json` lists every feature with its Herdr side, its web side and its shared logic; CI
-  checks both sides are there.
+  imports it. `lib/features.json` lists every feature with its Herdr side, its web side and its shared logic;
+  `test/test_repo.py` checks both sides are there.
 
 ## Native on both sides
 
@@ -51,28 +123,29 @@ connection it came on). A page from anywhere else can't change anything: writes 
   processing, the helper failing), the call goes on with the mic hushed while the agent speaks (`mods/chat/audio.ts`
   callAudio). Dictation writes the words while you speak (realtime Scribe: the page with a single-use token from
   `/api/dictate/live`, the window's `record.ts` with the key in memory), so Done lands them in about 0.2 s; the
-  recording is uploaded to `/api/dictate` only when the live words can't come. The voice agent has four Shepherdr tools (`core/voice.js` TOOLS), answered by the service with the web app's
+  recording is uploaded to `/api/dictate` only when the live words can't come. The voice agent has these Shepherdr tools: `look`, `open`, `send`, `screen`, `act`, `call_view` and `hang_up`
+  (`core/voice.js` TOOLS), answered by the service with the web app's
   reach (`service/voice-tools.ts`): `look` reads anything (the call's context, any chat or a search in it, spaces,
   machines, tasks, a task's summary and checks, Needs you, news, Autopilot, automations, settings, secret names,
   artifacts), `open` shows something in the app the call runs in: the very page or window that started it (the page gets
   a `nav` message on its call socket and answers `navved` with what it shows; the window's chat mod gets `nav/*.json`
   in the call folder and answers `navved/*.json`). The agent hears it's on screen only after that answer, else why
-  not (`navWords`). Spaces are found with their machine's names, the serving one's key too ("Mac mini Home" while it
+  not (`navWords`). Spaces are found with their machine's names, the serving one's key too ("server Home" while it
   calls itself This computer); several that fit make it ask which. `send` writes as the person to any chat, and `act` runs one of the web app's
   actions only after the person said yes out loud (`confirmed`). The window's call asks its own machine's service
   (`POST /api/voice/tool`, local token); without it only its own chat works. Both sides tell the call what the app shows
   (the page's `where` message, the window's `where.json`). The agent's spec carries a fingerprint (`SPEC`): an agent
   made from an older one is PATCHed on the next call (`ensureAgent`).
-  It speaks briefly (one or two short sentences), stays quiet through silence (`turn_timeout` -1; only 15 minutes
-  of silence or an hour-long call ends it) and ends the call itself with ElevenLabs' `end_call` after the person's
+  It speaks briefly (one or two short sentences), stays quiet through silence (`turn_timeout` -1; only 30 minutes
+  of silence or a two-hour call ends it) and ends the call itself with `hang_up`, only after the person's
   yes to "Are you sure you want to end the call?": the socket closes cleanly, so the page (an `ended` message) and the window let its "Bye."
   play out and close without an error.
-  A fifth tool, `screen` (SHEP-51, `core/screen.js`), is the fallback for what those four can't do: the app that
+  `screen` (`core/screen.js`) is the fallback for what `look`, `open`, `send` and `act` can't do: the app that
   started the call reads what it shows as numbered things, as a screen reader would (`e7 tab "Artifacts" selected`),
   and does one action on one (click, type, select, scroll, a key, back, close), then answers with its screen again.
-- ElevenLabs usage (SHEP-128): the serving machine's Plan usage (Settings › Machines) shows the plan's credits left
+- ElevenLabs usage: the serving machine's Plan usage (Settings › Machines) shows the plan's credits left
   beside Claude Code's and Codex's, read by its service with the voice key (`GET /v1/user/subscription`, core/voice.js
-  `readUsage`) as often as the plan limits (10 minutes; Refresh at most once a minute), as `limits.elevenlabs`, so a
+  `readUsage`) every 10 minutes (Refresh at most once a minute), as `limits.elevenlabs`, so a
   call's `look` sees it too. Hidden with no key or the Voice add-on off. A key without "User → Read" shows a hint to
   give it that. The API gives no voice-agent minutes: credits only.
   The page reads its own DOM (`web/plugins/voice/screen.ts`: roles, names, states; only the top modal dialog while one
@@ -83,21 +156,20 @@ connection it came on). A page from anywhere else can't change anything: writes 
   act first. `open` also shows the shown space's Artifacts, Files and Changes panels and its Assistant's terminal (a
   space named: that space first, then its panel), Tasks filtered by a state and words, and a Settings page by its
   spoken name.
-  SHEP-105: a call is with Shepherdr itself, not one chat. It starts from the voice button beside Search in the
-  sidebar's brand row (SHEP-135; on a call it turns into Mute and End in one outlined capsule, no card under it), or a
-  phone's voice button at the end of the bottom bar (on a call Full screen, Mute and End in the same capsule). A chat's box has no call button
-  (SHEP-108): its round button is always Send, grey until there is something to send; where neither brand row nor bar shows, the strip sits at the top.
-  SHEP-118: a web call opens full screen (always dark: Shepherdr, its clock, an orb that breathes while it listens,
+  A call is with Shepherdr itself, not one chat. It starts from the voice button beside Search in the
+  sidebar's brand row (on a call it turns into Mute and End in one outlined capsule, no card under it), or a
+  phone's voice button at the end of the bottom bar (on a call Full screen, Mute and End in the same capsule). A chat's box has no call button: its round button is always Send, grey until there is something to send; where neither brand row nor bar shows, the strip sits at the top.
+  A web call opens full screen (always dark: Shepherdr, its clock, an orb that breathes while it listens,
   swells with whoever speaks, swirls while it thinks or works and greys while muted; only Minimize, Mute and End).
-  Minimized, the bar and strip show Full screen, Mute and End; the brand row Mute and End (SHEP-135). Whatever
-  the voice opens or does on the page minimizes it, and its screen tool never reads it (`[data-call-screen]`). SHEP-124:
-  the agent's own `call_view` tool (full or minimized, a `{ kind: "call" }` nav) sets the view, never screen clicks; an
+  Minimized, the bar and strip show Full screen, Mute and End; the brand row Mute and End. Whatever
+  the voice opens or does on the page minimizes it, and its screen tool never reads it (`[data-call-screen]`).
+  The agent's own `call_view` tool (full or minimized, a `{ kind: "call" }` nav) sets the view, never screen clicks; an
   action that itself made the call full screen isn't minimized again (`stepsAside`). `/api/voice` takes
   no chat. What it hears (`service/voice-hear.ts`): the replies and status of every chat it sent to and of the one on
   screen, and anything new anywhere that needs the person (a question, a secret, a task Ready), queued until the
   person and the voice are both quiet, several said as one. The window's call asks `POST /api/voice/hear` for the same.
   What the voice opens gets an "Opened by voice" tag for a few seconds.
-- Keys: 3.0's keys work in the web app too (Settings → Keyboard shortcuts on a desktop).
+- Keys: the window's keys work in the web app too (Settings → Keyboard shortcuts on a desktop).
 
 ## Install
 
@@ -108,7 +180,7 @@ and on; the service keeps its background work either way.
 
 ## Serve from an always-on machine
 
-A laptop sleeps, and its web app with it. Serve it from a machine that stays on instead: a Mac mini, a cloud VM, any
+A laptop sleeps, and its web app with it. Serve it from a machine that stays on instead: an always-on desktop, a cloud VM, any
 machine linked over herdr-core (`hc machine add`, or Add machine in the sidebar). The Herdr window stays where it is.
 
 - **Shepherdr settings → Web → Serve from**, in the window or the web app: this computer and every linked machine, with
@@ -132,7 +204,7 @@ Settings → Web shows the new link and its QR code everywhere. It needs Python 
   its own settings file and role instructions merged with the host's every 5 s (each side's own changes go to the
   other, the host's when both changed one thing). Its window works as before on its own copy. While the host can't
   be reached, the window keeps its copy and catches up when it's back.
-- **Names** are each machine's own (the laptop calls the mini `mac-mini`, the mini calls the laptop `m3`): the shared
+- **Names** are each machine's own (the laptop calls the server `server`, the server calls the laptop `laptop`): the shared
   data is moved between them through herdr-core's machine ids (`core/host.js`).
 - **Which machine serves** is a herdr-core document on each machine, `shepherdr.host`: the newest record wins. A
   machine believes only its own record and the host's (a box it merely links, like a VM running agents, can't make
@@ -145,7 +217,7 @@ Settings → Web shows the new link and its QR code everywhere. It needs Python 
 
 | Work | Runs on |
 | --- | --- |
-| The task tick, the automations scheduler's check (herdr-task) | each machine with a Shepherdr service ticks its own; the host ticks the machines with none (VMs) that any service ran tasks on; another service ticks those only while the host can't be reached (herdr-task's lock keeps two ticks of one machine apart) |
+| The task tick, the automations scheduler's check (herdr-task) | each machine with a Shepherdr service ticks its own; the host ticks the machines with none (VMs) that any service ran tasks on; another service ticks those only while the host can't be reached (herdr-task's lock keeps two ticks of one machine apart). A tick gets 2 minutes, then it is stopped; `/api/health` and `shepherdr web status` say when the last one finished and whether it is overdue ([Develop](develop.md), Time limits) |
 | Autopilot wakes and automations | each machine's own scheduler (one per machine: herdr-task's lock); the tick above only checks it runs. A space's switch flipped from another machine is handed to herdr-task on the space's own machine, which keeps it and wakes it |
 | News, the memory guard, retries of cut turns | inside each machine's tick, so with it |
 | Push alerts to phones | the host only (the pages subscribe there) |

@@ -1,6 +1,6 @@
 # Upgrading
 
-## From 3.0.x
+## Updating
 
 ```bash
 git pull --ff-only
@@ -13,8 +13,13 @@ updates web only. `shepherdr doctor` says how this install updates. The web app 
 
 Only files Shepherdr put there and you haven't changed are replaced; yours stay, with the new copy beside them as
 `.new`. A mod file you changed that Shepherdr changed too is the exception: your copy could stop the new mod from
-loading, so Shepherdr's goes in and yours goes to the backup folder (the update says where). Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. Until
-`shepherdr doctor` passes, the sync to other machines waits (`a sync hold (`sync-hold` in `~/.local/state/shepherdr`)`).
+loading, so Shepherdr's goes in and yours goes to the backup folder (the update says where). A layout you (or Herdr, saving your sizes)
+changed is kept too, but a block Shepherdr moved to another mod, or gave a setting it now needs (the lists view of the
+Projects sidebar in `shepherdr-projects`; there also the panes' veil and the one-row sidebar footer), or a
+setting that still has the value an older Shepherdr shipped (the focused pane's 1 px border, the footer's 97 px), is
+changed in your copy in place, only those settings, and the update says so; a value you picked stays. That happens on every update while your copy
+differs, so a missing view comes back as lists: to keep the plain list there, set `"view": "spaces"`. Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. Until
+`shepherdr doctor` passes, the sync to other machines waits (a sync hold: `sync-hold` in `~/.local/state/shepherdr`).
 
 ## Shepherdr's data moves to its own folders (3.1.27)
 
@@ -48,32 +53,3 @@ say where everything is.
 - **When the links go:** never by themselves. Once every machine runs 3.1.27 or later (`herdr-task machines` lists
   them), `shepherdr migrate --cleanup-legacy --yes` removes the links and any `.pre-layout2` copies. Until then they
   stay.
-
-## From 2.1 or 2.0
-
-3.0 is a new build inside the Herdr app; 2.x was a web app (2.1) or a terminal-herdr plugin (2.0). Nothing carries
-over: 2.x's data in `~/.shepherdr` stays where it is, and 3.0 never reads or changes it. 2.1 lives on on the `v2.1`
-branch and 2.0 on `v2.0`, each with its own README; don't pull main into them or update them from main.
-
-To move to 3.0: install the Herdr app, then [Install](install.md). Stop 2.1 (`shepherdr stop` from your 2.1
-checkout) when you no longer want it; both can run side by side, but they're separate task lists.
-
-## Moving a machine that already runs these mods by hand
-
-A machine whose `~/.config/herdr-app` already holds these mods (they were built there before 3.0) is moved over
-like this, with nothing lost:
-
-1. Dry run: `./install.sh --root <scratch>` into a scratch folder that holds a fresh Herdr home, then compare it
-   with your Herdr folder file by file ([Develop](develop.md), parity check). Every difference must be intended.
-2. Make sure the helper and template hashes match the repo's, so the sync pushes nothing by surprise.
-3. Back up `~/.config/herdr-app` (whole), `~/.config/herdr-core`, `~/.herdr`, the `herdr*` items in `~/.local/bin`,
-   `~/.claude/settings.json`, `~/.codex/config.toml` and `~/.codex/hooks.json`.
-4. Close the window (agents keep running in herdr-core), move `~/.config/herdr-app` aside as
-   `~/.config/herdr-app.pre-3.0`, start Herdr once so it writes a fresh home, close it.
-5. `./install.sh --guard`, then bring back your state from `.pre-3.0`: `data/`, `shared.json`, `view.json`,
-   `seen.json`, `window.json`, `settings.json`, `keys.json`, `secrets/`. Set `"layout": "shepherdr"` in `shared.json`
-   (the layout was `main-tasks` before 3.0) and rename `layout:main-tasks` to `layout:shepherdr` in `keys.json`.
-6. Open the window, `shepherdr doctor`, and check: no errors in `herdr-app status`, the same tasks, chats and artifacts.
-
-Going back: close the window, move `~/.config/herdr-app` aside and `~/.config/herdr-app.pre-3.0` back, and restore
-the links, templates and CLI settings from the backup.

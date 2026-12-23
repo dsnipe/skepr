@@ -1,0 +1,250 @@
+# What this Shepherdr is
+
+> Kept current by each task: a change to what this page describes updates it in the same commit, pictures included
+> (how to make each picture again: [the last section](#how-the-pictures-are-made)).
+
+Shepherdr, developed from upstream 3.1.46, with the Projects add-on. You write what
+you want to a space's Assistant; it turns that into tasks; a separate agent does each task in its own copy of the code.
+By default **you only decide**: you answer questions, accept finished work and say when to install it.
+
+![The web app: spaces on the left, an Assistant's chat in the middle, Tasks on the right with what waits on you](overview/main.png)
+
+## Why it exists
+
+Watching many agent terminals does not scale. Here agents do the work in tasks, and what needs a person comes to one
+list, so your time goes to decisions. This Shepherdr is separate from upstream; the installed copy changes only through
+`install.sh`.
+
+## How the parts fit
+
+![You use the window or the web app; an Assistant turns words into tasks; workers and reviewers run in herdr-core](overview/parts.png)
+
+| Part | What it does | More |
+|---|---|---|
+| **Herdr window** | The desktop app. Shepherdr is a layout and mods inside it: spaces on the left, a chat in the middle, Tasks on the right. | [install](install.md) |
+| **Space** | A folder on a machine, with its own Assistant. | [add-ons](addons.md) |
+| **Assistant** (coordinator) | Turns what you write into tasks, watches them, tells you the news. It never writes code. | [assistant.md](../templates/assistant.md) |
+| **Task** and **worker** | One piece of work with its own agent (Claude Code or Codex; pi and opencode opt-in, [pi-opencode.md](pi-opencode.md)), in its own git worktree and branch. | [worker.md](../templates/worker.md) |
+| **Reviewer** | A second agent that only reads the change and reports findings; the worker fixes them. | [reviewer.md](../templates/reviewer.md) |
+| **herdr-task** | The command and scheduler behind tasks: add, queue, start, merge, automations. | [commands](../templates/assistant.md), [queue](waits.md#priority-and-the-queue) |
+| **herdr-core** (`hc`) | Keeps the agents running when the window closes and links your machines. | [web](web.md#how-it-runs) |
+
+Everything is an add-on you can list in [`lib/addons.json`](../lib/addons.json); some can be switched off in Shepherdr
+settings → Window → Add-ons ([which](addons.md)).
+
+## A task, from idea to installed
+
+![An idea goes to To do in Plan, is queued, worked on, reviewed, Ready, accepted and merged, then installed](overview/task-path.png)
+
+- **Add.** Ask an Assistant. It runs `herdr-task add`; with `--queue` it starts at once or waits. Starting a task that
+  has to wait queues it. Or add one by hand in the **New task** form: from Tasks it is Next (it starts when it can), or
+  For later (Plan keeps it); it can also ask the Assistant to write the brief.
+- **Queue.** A queued task waits for the tasks it comes after (`--after`), a free slot (10 tasks at once per folder by
+  default, "Tasks at once" in Settings) and room on the machine, which must not be overloaded ("Hold when overloaded"). A higher priority goes first.
+- **Work.** Each task has its own worktree, so your checkout is not touched while it works.
+- **Review.** Off until you turn it on in Settings. When on, a fresh agent reads the diff until nothing at the "must
+  fix" level is left, or the rounds run out.
+- **Ready.** The worker says what changed in plain words and adds a **proof** (an artifact: screenshots, command output,
+  and a list of what was not proven).
+- **Accept.** By default only you make a task done (the Merge setting can let Herdr merge on its own or after
+  checks). Accept merges it: a squash-merged pull request on GitHub; without one, a
+  fast-forward of the base branch, or the task's agent rebases, checks (a light check after a clean rebase) and merges. You can also send it back.
+- **Install.** Merging changes the repository, not your running Shepherdr. That happens only when you say so:
+
+```bash
+./install.sh
+shepherdr doctor
+```
+
+## Tasks and Plan: now and later
+
+The two screens split the work:
+
+| **Tasks** = now and next | **Plan** = later and progress |
+|---|---|
+| Waits on you (Answer, Accept, Stuck), what is working, the queue with "after X", done | To do by priority with **Start** or **Queue**, grouped by goal, progress per project this week |
+
+To do tasks are not in Tasks; a search there still finds them, under "Later · in Plan". Plan opens on the space you are
+in; its scope menu switches, for example to All projects (pictured).
+
+![The Plan: progress per project, and later work grouped by goal, with Start, Queue and Add to plan](overview/plan.png)
+
+A task may have a **goal**, the theme of work it serves ("Chat improvements"): ask the Assistant, or `herdr-task edit
+--goal`. Plan then groups later work by goal (every live goal a row with "N of M" and a bar of done, working and
+queued), a Tasks row carries the goal as a tag, and the scope menu narrows Tasks to one. Goals are optional: Settings › Tasks › Goals is Auto (shown once a task has one), On or Off.
+
+Click a task to open it in a dialog over the window and watch it: its chat or its terminal, then its pull request,
+artifacts and browser. ✕ or a click beside it closes it (Esc too, except over a terminal, which keeps Esc for the agent).
+Settings › Window › Open tasks in a dialog switches back to opening it inside the Tasks panel. If the dialog can't
+open, the task opens there too, so a click always shows it.
+
+In the window, Tasks has two views, switched at its header's right ([waits](waits.md#the-windows-two-views)). **Waits on
+you** stays one row under the header in both, open unless you close it, its requests right under it. The **projects overview** has a line per project at work, with a ring for its
+slots (green: taken; amber: full with work waiting for a slot); the **task list** keeps those rings in a strip, then
+Working (each row says what its worker is doing), Next in order and Done today. A project's line, a ring or the Next line
+opens the list on it; Esc goes back. On a change of view the rings glide between their lines and the strip (not with macOS's
+Reduce motion on).
+
+![The window's Tasks: the projects overview and the task list, Waits on you and its requests above both](overview/tasks-panel.png)
+
+In the web app, click a project's line in Tasks to see only it: what runs, then the queue in the order it will start.
+
+![A project's view: what waits, what is working, and the queue in order](overview/tasks-project.png)
+
+## Insights: how the work goes
+
+**Insights** is a tab beside Tasks in the window (not in the web app yet). Its first screen, **What to check**, shows up to
+two changes from the period before (more review rounds, slower merge checks, …), then Done out of ended tasks, the median
+lead time and the daytime wait, then the projects: **Activity** (tasks) or **Tokens**. Tokens are fresh tokens (input,
+output and cache writes) per ended task against the average of all of them; 1.3× and up is marked, from 10 tasks. There
+is no money anywhere. Where usage is missing or a machine did not answer, shares and ratios are a dash. The numbers are
+`herdr-task stats --insights`, for this machine and the linked ones; opened from Tasks or the Plan it takes their
+project. A project's row, a review or wait finding and the Done and daytime wait figures open a screen of their own: the
+project's shares and token types, review rounds beside the period before, waits by time of day, and tasks closed before
+Ready. **Show in Tasks** there lists those tasks in Tasks, without acting on any.
+
+## Waiting on you
+
+One list in three sections: Answer, Accept, Stuck. In each, tasks that hold up others come first, then the oldest. A question, permission or plan opens in its row and is
+answered there, with the same card as in the chat ([waits](waits.md)). A reply's row shows what the agent asked, with its
+suggested answer as a button. A worker asks with `herdr-task ask` (you, or its Assistant); a task out of review rounds
+has **One more round** on its card. A task whose pull request's checks stay queued on GitHub for 20 minutes waits under Stuck
+as **Checks not starting**, with **Open checks**.
+
+![A task's question opened in Tasks, with its choices](overview/task-card.png)
+
+## The planner link
+
+Shepherdr is the fast layer (the work); a shared planner is the slow one (backlog, priorities, who does what). Today the
+one adapter is itsaplan. Delegating an issue to the Shepherdr member there makes a **To do** task, never a started one;
+the task's state and short, redacted comments go back to the issue through an outbox. Title, description and priority
+belong to the planner; the state of an open task to Shepherdr; a goal is an initiative there, and a change on either
+side follows. The link syncs beside the scheduler's tick
+([planner](planner.md)). `herdr-task plan SF-41` adds a local task to the plan. Moving a card on the board asks for a
+step: a start and a send-back are done; accept, cancel, reopen and stop wait for your yes in Shepherdr.
+
+## Chat, web, phone, other machines
+
+The web app is the same spaces, chats, tasks and cards on a phone or another computer, shared only on your own tailnet (or, if you choose it, at your own hostname behind Cloudflare Access),
+never the open internet ([web](web.md)). Other machines added to herdr-core show up in the same sidebar; the web app can
+be served from one that stays on.
+
+![The phone: a chat, and Tasks with what waits on you](overview/phone.png)
+
+## Projects: several spaces, one lead
+
+The Projects add-on (`hp`) groups spaces into a **project**, for work that spans several repositories.
+
+- **Members** are spaces. A space belongs to one project. **Home** (optional) is a space that sees every project.
+- **The lead** is one voice over the project: a member space's Assistant, or your own session in a named tab. A project
+  may have no lead; then it is only a group in the sidebar, with no rules.
+- **Who may write to whom**: a member and its lead, plus exceptions you list in `projects.json` (`links`). By default
+  this is only **recorded**, not enforced (`enforcement: observe`; `hp enforcement` lists what would have been refused);
+  `block` refuses. It is a guard against mistakes, not a lock: an agent with a shell can get around it.
+- **Roles**: hooks tell each agent its role at start and after `/compact`, for Claude Code and Codex.
+- **News**: the lead gets a short digest when a member's task becomes ready, needs you, is done or fails (members on
+  this machine only; checked every 60 s).
+
+![The project model: a lead with members, a tab with a link, another project refused, home sees all](projects/diagrams/01-project-model.png)
+
+**The sidebar** (window only; the web app has no project groups) draws a project of two or more spaces
+as a group. The header row is the lead's row: star, state and waiting news. A click opens the lead; the chevron folds.
+This is a drawing, not a screenshot:
+
+![The sidebar with each project as a group under a header row](projects/diagrams/04-sidebar-stage1.png)
+
+**The project menu** (right click on the header, or "…"): open the lead, status, rename, colour, add or remove a space,
+make lead, repair, pause, new project, undo, delete. Changes show their plan first or offer an undo. A drawing:
+
+![The project menu and its dialogs](projects/diagrams/10-ui-project-menu.png)
+
+Optional looks, off by default, in `~/.config/herdr-projects/sidebar.json`: `flat_projects` (coloured regions),
+`project_scope` (project chips, Ctrl+Alt+1..9, needs `flat_projects`), `machine_tags`
+([the sidebar](../mods/projects-sidebar/README.md)).
+
+**Turn it on:** Projects is an add-on in Shepherdr settings → Window → Add-ons; the sidebar above comes with the layout
+`shepherdr-projects` (Ctrl+Shift+L picks a layout). Make the first project with the icon next to the sidebar's "+", or:
+
+```bash
+hp project new "Project A" --space web --space api
+hp project lead project-a --space web
+hp status
+```
+
+`hp project` prints its plan and writes only after a yes. More: the [spec](projects/09-spec.md) and its
+[pictures](projects/11-visuals.md).
+
+## What you can do
+
+| Job | What you do | How to open it |
+|---|---|---|
+| Set up work | Make a space for a folder. | Ctrl+Shift+N, or "+" in the sidebar |
+| Give work | Say what you want; the Assistant makes tasks. | the space's chat |
+| Add one task | Title, optional brief, where, priority; Next or For later. | **+** in Tasks or N; **New for later** in Plan |
+| Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
+| Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
+| Let it run | The Assistant works between your messages. | Autopilot switch in its header |
+| Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
+| Jump | Go to any space or task; list every key. | Ctrl+K · Ctrl+Shift+? |
+| Answer | Answer a question, permission or plan in place. | click the row under Waits on you |
+| Accept | Check the proof and merge. | **Review** on a Ready row |
+| See how work goes | What changed, and tasks and tokens per project. | the **Insights** button, or Insights in Tasks' ⋯ |
+| Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |
+| Share a plan | Put a task into the planner. | **Add to plan** in Plan |
+| Chat | Find in a chat, dictate, call (needs an ElevenLabs key). | Ctrl+F · Ctrl+Shift+D · Ctrl+Shift+Space |
+| Reply in one key | Send the agent's suggested next message, the grey text in an empty box. | Ctrl+Enter (Tab to edit it first) |
+| Read reports | Open an agent's artifact and mark it up. | the Artifacts button |
+| Give a secret | Type a key into a masked card; the agent only learns its name. | the card in the chat |
+| Phone | Use the web app on your tailnet, or through Cloudflare Access. | Shepherdr settings → Web (QR code) |
+| Other machines | Add one; its spaces and tasks appear. | **Add machine** in the sidebar |
+| Projects | See status, change members or the lead. | the project menu, `hp status` |
+| Update and check | Install what was merged, then check it. | `./install.sh`, `shepherdr doctor` |
+
+## Where to read more
+
+- [Install](install.md), [upgrading](upgrading.md) and [settings](settings.md)
+- [Add-ons](addons.md): every part and its switch
+- [Waits on you](waits.md): the Tasks panel, answering, priority and the queue
+- [The planner link](planner.md): the Plan window too
+- [The web app](web.md) and [the phone's glance feed](glance.md)
+- [Projects](projects/09-spec.md)
+- [Develop](develop.md): code layout and checks
+
+## How the pictures are made
+
+**Screenshots** (`overview/main.png`, `plan.png`, `task-card.png`, `tasks-project.png`, `phone.png`) are the web app fed
+with made-up data, never yours:
+
+```bash
+bun install && bun web/build-plugins.ts && bun run build
+bun docs/overview/make-pictures/stub.ts
+```
+
+Open `http://127.0.0.1:47613/` in a task's browser and save these raw screenshots in one folder. At 1280×800: the `web`
+space (`main.png`), its "Sign-in page" row opened (`card.png`), the "Project A" line clicked (`project.png`), and Plan
+with "All projects" picked in its scope menu (`plan.png`). At 390×844: the chat (`phone-chat.png`) and the Tasks tab (`phone-tasks.png`). Then cut them:
+
+```bash
+python3 docs/overview/make-pictures/crop.py <that folder>
+```
+
+**The window's Tasks** (`overview/tasks-panel.png`) is the mod's own code drawn with the bun tests' gpui stand-ins
+into HTML pages, with made-up data (no window runs it). Write the pages, screenshot each at 380×640 in a task's browser into
+one folder, then put them side by side:
+
+```bash
+bun install && bun web/build-plugins.ts
+(cd docs/overview/make-pictures && OUT=<folder> bun test ./tasks-panel.ts)
+python3 docs/overview/make-pictures/tasks-panel.py <folder>
+```
+
+`ALL=1` writes every width (320–480), light, the opened waits and many projects too.
+
+**The two diagrams** are SVG sources with a PNG beside each (nothing here draws mermaid):
+
+```bash
+rsvg-convert -z 2 docs/overview/parts.svg -o docs/overview/parts.png
+rsvg-convert -z 2 docs/overview/task-path.svg -o docs/overview/task-path.png
+```
+
+**The Projects pictures** are the drawings of [projects/11-visuals.md](projects/11-visuals.md); they are kept up there.

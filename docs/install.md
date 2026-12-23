@@ -10,7 +10,7 @@ place, never overwrites what you made yourself, and keeps a backup of anything i
 - python3 3.8 or newer, git, and Claude Code or Codex, installed and signed in.
 - bun (the service and the web app; the installer installs it from bun.sh when it's missing), and Tailscale for the
   web app.
-- Optional, per add-on: `gh` (pull requests), node (the task browser in the window), bun,
+- Optional, per add-on: `gh` (pull requests), node (the task browser in the window),
   `pw-record` and `pw-play` for dictation and voice calls in the window on Linux (on macOS, Apple's command line
   tools: `xcode-select --install`), an ElevenLabs key for voice calls and dictation. A restricted key needs
   "User → Read" (elevenlabs.io › Developers › API Keys) for its credits to show under Plan usage in Settings › Machines.
@@ -18,7 +18,7 @@ place, never overwrites what you made yourself, and keeps a backup of anything i
 ## Install
 
 ```bash
-git clone https://github.com/eliasstravik/shepherdr && cd shepherdr
+git clone <repository URL> shepherdr && cd shepherdr
 ./install.sh --dry-run      # what it would do; nothing is written
 ./install.sh                # do it
 shepherdr doctor            # check it
@@ -34,19 +34,21 @@ What goes where:
 
 | What | Where |
 |---|---|
-| The layout | `~/.config/herdr-app/layouts/shepherdr.json` |
-| 28 mods (the add-ons, [Add-ons](addons.md)) | `~/.config/herdr-app/mods/<name>/`, one swap per mod so Herdr reloads each once |
+| The layouts | `~/.config/herdr-app/layouts/shepherdr.json`, and `shepherdr-projects.json` (the same with the sidebar drawn by the Projects add-on's `projects-sidebar`, in its `lists` view: sessions under their spaces) |
+| 32 mods (the add-ons, [Add-ons](addons.md)) | `~/.config/herdr-app/mods/<name>/`, one swap per mod so Herdr reloads each once |
 | Shared modules, helpers | `~/.config/herdr-app/lib/`, `~/.config/herdr-app/bin/` |
 | Keys | merged into `~/.config/herdr-app/keys.json`: free keys added; a key you already use is asked about (kept without a terminal; `--keys ours` takes Shepherdr's) |
 | Role instructions | `~/.config/herdr-core/templates/{assistant,worker,reviewer}.md`; one you edited is kept, the new one goes beside it as `.new` |
-| Helpers on the PATH | links in `~/.local/bin`: `herdr-task`, `herdr-artifact`, `herdr-secret`, `herdr-browser`, `shepherdr` |
-| Question cards | hooks in `~/.claude/settings.json` (SessionStart, PermissionRequest) and `~/.codex/hooks.json` (SessionStart, PermissionRequest); `--no-hooks` leaves them out. Codex asks once to trust a new hook, and needs `hooks = true` in `~/.codex/config.toml` |
+| Helpers on the PATH | links in `~/.local/bin`: `herdr-task`, `herdr-artifact`, `herdr-secret`, `herdr-browser`, `shepherdr`, and `hp` (the Projects mod's; not in a web-only install) |
+| Question cards | hooks in `~/.claude/settings.json` (SessionStart, PermissionRequest) and `~/.codex/hooks.json` (SessionStart, PermissionRequest), and the Projects mod's `hp-hook.sh` (SessionStart, PreToolUse, UserPromptSubmit) in both, after Shepherdr's; `--no-hooks` leaves them out. Codex asks once to trust a new hook, and needs `hooks = true` in `~/.codex/config.toml` |
 | agent-browser (the task browser) | one already on the PATH when it's 0.41.1 up to 0.41.x, else Shepherdr's own copy in `~/.local/share/shepherdr/agent-browser/<version>/` and Chrome for Testing (`agent-browser install`, into `~/.agent-browser`). See [The task browser's agent-browser](#the-task-browsers-agent-browser) |
 | The guard (`--guard`, opt-in) | `~/.local/bin/herdr-app`: refuses to open a window with another HOME, `HERDR_APP_HOME` or core session (it can overwrite every machine's spaces); subcommands pass through |
 
 What it records: `~/.config/herdr-app/data/shepherdr/installed.json`, a sha256 per file it put there. Running it
 again changes only what changed; a file you edited since is kept (the new copy goes beside it as `.new`), except a
-mod file Shepherdr changed too: that one is replaced and yours goes to the backup folder.
+mod file Shepherdr changed too: that one is replaced and yours goes to the backup folder. In a kept layout, a block
+Shepherdr moved to another mod or gave a needed setting, or whose setting still has the value an older Shepherdr shipped
+(`LAYOUT_MOVES`, `LAYOUT_PROPS` in `bin/shepherdr`), is changed in place; a value you picked stays.
 
 What it retires: a file Shepherdr shipped before and no longer ships (or a mod `lib/addons.json` dropped) is removed on
 the next update, whether you edited it or not; a changed one is backed up first and the update says where. A one-file
@@ -60,6 +62,13 @@ each `✗` reason, and doctor keeps failing until they're fixed.
 
 What it refuses: a mod, layout, lib or bin file by the same name that it didn't install and that differs (your own
 mod called `chat`, say). Nothing is written then; it names each one. `--adopt` backs them up and takes them over.
+
+## Start Codex with --no-daemon
+
+Start Codex yourself as `codex --no-daemon` (to continue a conversation: `codex --no-daemon resume <id>`). Without it,
+Codex runs through one background server shared by all its terminals: the chat can't find the conversation, and hooks
+may act as the terminal that started the server. Shepherdr adds the flag to every Codex it starts, and
+`shepherdr doctor` names the ones that run without it.
 
 ## The task browser's agent-browser
 
@@ -80,6 +89,29 @@ herdr-browser --status     # what's here, as JSON (doctor's line comes from it)
 ```
 
 A failed try isn't repeated by every command: the next automatic one waits 10 minutes (`--install` tries at once).
+
+### What an agent's browser can reach (macOS)
+
+A task's agent runs `herdr-browser` outside its own sandbox, so on macOS `herdr-browser` puts one around the browser
+(`sandbox-exec`), whenever `$HERDR_BROWSER_TASK` is set or its terminal is labelled with a task:
+
+- It reads and writes files only in the task's folder (its worktree, else the task list's folder), that folder's Claude
+  scratch folder (`/private/tmp/claude-<uid>/<folder>`, `herdr-browser --name` prints both) and the browser's own
+  folders. That covers `file://` pages, frames, links, uploads, screenshots, PDFs, downloads and state files. A
+  screenshot or download with no path goes to the scratch folder.
+- It never writes `.claude`, `.git`, `.codex`, `.agents` or `.mcp.json`, which the agent's own sandbox protects.
+- A download or screenshot can't overwrite the agent's background task output (`<scratch>/<session>/tasks`).
+- It can also read your fonts (`~/Library/Fonts`) and the system: `/System`, `/usr`, `/bin`, `/sbin`, `/Library`, `/Applications`, `/opt/homebrew`,
+  `/private/etc`, `/private/var/db` (but not `var` or `etc` under `/usr/local` and `/opt/homebrew`). Everything else,
+  your home, other disks and temporary folders included, is refused.
+- It runs no other program (only Chrome and `ffmpeg`), and `connect`, `batch`, `chat`, `mcp`, `dashboard`, `--config`,
+  `--cdp` and `--provider` are refused: they would reach another browser.
+- The network is not limited.
+- Chrome runs with `--no-sandbox` (macOS doesn't nest sandboxes): the sandbox around it holds it instead.
+- Your own `herdr-browser` use is as before. While an agent's browser is open, your commands for that task go to that
+  same browser, so they have its limits; `close` it first. A browser you opened is closed when the agent next uses it.
+- **Linux is not covered**: there an agent's browser reads and writes anything you can.
+
 A scratch `--root` install downloads nothing (`SHEPHERDR_AGENT_BROWSER=1` asks it to, into that root).
 
 ## Without the Herdr window
@@ -88,13 +120,15 @@ herdr-core and the web app alone: no Herdr app, its spaces are the service's own
 (https://herdr.dev) and Tailscale, signed in, then:
 
 ```bash
-git clone https://github.com/eliasstravik/shepherdr && cd shepherdr
+git clone <repository URL> shepherdr && cd shepherdr
 ./install.sh --web          # the service, the web app, herdr-task and the helpers
 shepherdr doctor            # check it
 shepherdr web status        # where it's served: https://<this machine's tailnet name>/shepherdr/
 ```
 
-It shares itself on your tailnet only (`tailscale serve`, never Funnel). `shepherdr update` keeps it web only.
+It shares itself on your tailnet only (`tailscale serve`, never Funnel); to reach it through your own Cloudflare Tunnel
+and Access instead, see [Web › Cloudflare](web.md#cloudflare). `shepherdr update` keeps it web only, and keeps that
+choice.
 
 ## Options
 
@@ -104,7 +138,7 @@ It shares itself on your tailnet only (`tailscale serve`, never Funnel). `shephe
 ./install.sh --web    the web app alone, without the Herdr window
 shepherdr update      the same kind again (layout, or web only), from the checkout it was installed from (git pull it first)
 shepherdr uninstall   [--root DIR] [--dry-run]: takes out what it installed and puts back what it replaced
-shepherdr doctor      [--root DIR]: checks files, links, shared copies, herdr-task and the programs it needs, agent-browser, and says how to update
+shepherdr doctor      [--root DIR]: checks files, links, shared copies, herdr-task and the programs it needs, agent-browser, one note on `hp doctor` when Projects is on (`projects: N FAIL, N WARN`; never a ✗), and says how to update
 ```
 
 `--port N` moves the service off `127.0.0.1:7788`; `--https-port N` shares the web app on the tailnet's port N instead
@@ -118,7 +152,7 @@ Herdr there.
 
 Nothing to install by hand. herdr-task copies itself, `herdr-artifact`, `herdr-secret`, `herdr-browser` and the role
 instructions to every connected machine (`herdr-task machines sync --check` shows what it would do). While an install
-or update replaces one of those, `a sync hold (`sync-hold` in `~/.local/state/shepherdr`)` stops every copy to another machine until `shepherdr doctor`
+or update replaces one of those, a sync hold (`sync-hold` in `~/.local/state/shepherdr`) stops every copy to another machine until `shepherdr doctor`
 finds the install whole: the scheduler's sync, `herdr-task machines sync` (it says "held"), herdr-task's and
 herdr-artifact's own copy when they run a command there (the copy already there runs instead), and
 `herdr-secret install --on`. So a half-done copy never reaches every machine. Turning the Other machines add-on off stops the
@@ -138,8 +172,7 @@ Shepherdr only talks to what you set up yourself. In the background it contacts:
 - **Your devices' push services** (the browser's), when an alert goes to a device you turned alerts on for.
 - **This machine's own Tailscale**, to share the web app privately on your tailnet. Never your other peers.
 
-It never tries ssh to the hosts in your `~/.ssh/config`, nor your Tailscale peers, on its own (the reach map used to,
-every 5 minutes: GitHub #967). Only two things do, and only when you ask: **Add machine** reads your ssh config
+It never tries ssh to the hosts in your `~/.ssh/config`, nor your Tailscale peers, on its own. Only two things do, and only when you ask: **Add machine** reads your ssh config
 to list its hosts and connects to the one you pick, and **Find machines** (Settings › Machines, or `herdr-task machines
 find`) lists the hosts it would try, then tries each once (an ssh login in batch mode, no new host keys) when you press
 the button, at most once every 10 minutes. It says which have Herdr and aren't linked; it contacts none of them again
@@ -171,6 +204,37 @@ Herdr's own folders get only code: the mods, layout, `lib/`, `core/`, `bin/` and
 install record (`~/.config/herdr-app/data/shepherdr/installed.json`, a sha256 each), so an update rewrites exactly
 those and an uninstall removes exactly those. A Shepherdr from before 3.1.27 kept its data in `~/.herdr`: the first
 install or update moves it ([Upgrading](upgrading.md)).
+
+### A damaged or lost task list
+
+Each folder's tasks are one file in `tasks/`. A list that is empty, cut short, not a task list, not readable, or gone
+while it had copies is **not** treated as an empty one: `herdr-task list --all`, every tick, the Tasks panel and the web
+app name it, its tasks don't show, and the other lists work as before. Nothing writes over it: the first command that
+would change a damaged list moves it to `<list>.json.damaged-<time>` and refuses, and so does every one after until the
+list is brought back.
+
+herdr-task keeps copies of each list on this machine, in `tasks/.copies/<list>.json/` (folder 0700, files 0600: they
+hold every task's full text; nothing sends them anywhere). A copy is taken only when the list changed and the newest is
+at least an hour old, and the last 20 are kept. So they reach back 20 hours in which the list changed (several days,
+since quiet hours add none), and the newest may miss up to the last hour's changes. They are gzipped: for 15 MB of
+lists that all reach 20 copies, about 60 MB.
+
+```bash
+herdr-task restore-list                      # every list, its state and each copy's time (UTC)
+herdr-task restore-list <list>               # the newest good copy, for a damaged or lost list (name, task prefix or folder)
+herdr-task restore-list <list> --copy 2026-12-22T09   # an older one, by its UTC time as listed
+herdr-task restore-list <list> --replace     # over a good list: only with this, and today's is kept beside it
+herdr-task restore-list <list> --forget      # you deleted the list on purpose: stop reporting it
+```
+
+The restored list goes on numbering tasks after the highest id anything still names (the damaged file, task branches,
+agents, setup logs); a task added after the copy that left none of those behind can have its id given out again.
+Restoring keeps what was there as `<list>.json.damaged-<time>` or `.replaced-<time>`; delete those by hand once you
+don't need them. A copy is also a plain gzip file (`gunzip -c`).
+
+A save is flushed to disk before it replaces the list, and one that fails (a full disk, no permission) says so and
+leaves the list as it was. A half file left by a herdr-task that was killed mid-write is removed by the tick once it is
+an hour old.
 
 ## Uninstall
 

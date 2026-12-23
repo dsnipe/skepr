@@ -1,24 +1,32 @@
 # Develop
 
+Test tips, ways to try a change and known traps: [Testing](testing.md).
+
 ```text
 layouts/shepherdr.json   the layout (two live blocks shipped blank: tasks-thread-term, artifacts-view-body)
-mods/<name>/             the 28 mods, installed as they are (names fixed: data/<mod> state follows them)
+layouts/shepherdr-projects.json   the same with the sidebar drawn by the Projects add-on (mods/projects-sidebar, view lists)
+mods/<name>/             the 32 mods, installed as they are (names fixed: data/<mod> state follows them)
 lib/                     shared modules, one source each; bin/sync-shared copies them into the mods in lib/COPIES
 lib/addons.json          the add-ons: mods, blocks, keys, helpers, needs, web plugins (docs/addons.md)
-lib/features.json        every feature: its Herdr side, its web side and its shared logic (CI checks all three)
+lib/features.json        every feature: its Herdr side, its web side and its shared logic (test/test_repo.py checks all three)
 core/                    the logic the mods and the service share (plain JS; copied into mods by bin/sync-shared)
 service/                 the always-on service (Bun): the web app's API, background work, tailnet sharing (docs/web.md)
-web/                     the web app (React, Vite, Tailwind; 2.1's design): src/, plugins/, shared/
+web/                     the web app (React, Vite, Tailwind): src/, plugins/, shared/
 bin/shepherdr            the installer (install, update, uninstall, doctor); ./install.sh runs it
 bin/                     herdr-secret, herdr-browser, herdr-browser-view, sync-shared (installed to the app's bin/)
 mods/tasks/bin/          herdr-task (entry) and its herdr_task package
+mods/tasks/bin/herdr_task/planner/    the planner link (docs/planner.md): one interface, the itsaplan adapter, the pass
 mods/tasks/bin/herdr_task/layout.py   where Shepherdr's data lives, and the move there from ~/.herdr (the one source)
 core/paths.js, lib/dirs.js            the same paths for the service, the web app and the window's mods
 mods/artifacts/bin/      herdr-artifact
 templates/               assistant.md, worker.md, reviewer.md (herdr-core templates)
 guard/herdr-app          the window guard (--guard)
 keys.json                Shepherdr's keys, merged into the person's
+mods/projects-sidebar/   the Projects add-on's mod (docs/projects/): the window sidebar (main.js, views/, git/, icons/), `hp` (bin/hp with
+                         its Python in lib/hp/), the six hooks (hooks/hp-hook.sh), the prompts (prompts/) and its settings
 test/                    python tests: repo rules, the installer in throwaway roots, herdr-task
+test/projects/           the Projects tests (package `projects`: unit/, integration/, sidebar/ node tests, support/, tools/, fixtures/)
+docs/projects/           the Projects spec, visuals (diagrams/) and sidebar contract (09, 09a, 09b, 11, sidebar-contract)
 scripts/parity.py        a scratch install against this machine's live Herdr home, file by file
 RECIPE.md, preview.png   the herdr.dev listing (repo topic herdr-layout)
 ```
@@ -32,7 +40,160 @@ RECIPE.md, preview.png   the herdr.dev listing (repo topic herdr-layout)
   live terminal or artifact ids in the layout. `test/test_repo.py` checks.
 - Version: `VERSION` in `bin/shepherdr`, the top of `CHANGELOG.md`, `RECIPE.md` and the README say the same.
 
-## Where data lives (SHEP-141)
+## Licences and notices
+
+NOTICE lists what came from others; add to it when you copy code in, and mark a changed file in its first lines.
+THIRD-PARTY-NOTICES is written by `bun web/notices.ts`: run it after a change to the web app's packages (a build that
+meets an unlisted one fails). A package packed inside another's prebuilt files needs its text in `licenses/`.
+
+## Machines in the task store
+
+herdr-task keeps one mark per machine it ran on in `<tasks>/.remote/`, named after it, and sidecars beside it
+(`<machine>.secret`: which herdr-secret went there). Anything that lists that folder to reach the machines takes its
+names through `remoteMachines` (core/paths.js): the window's inbox (lib/inbox.js) and tick (mods/tabs-tasks/tick.js),
+and the service (service/host.ts, service/jobs.ts). A new sidecar goes into that rule. The inbox asks the machines at
+the same time and shows each machine's rows as it answers; still one read at a time, so the next read of every
+machine waits for the slowest one. Tests:
+`core/paths-machines.test.js`, `service/inbox-machines.test.ts`.
+
+## One read of all tasks
+
+In the window, the chats' news lines, the inbox's waiting list and Plan's "what a Start would wait for" read
+`herdr-task list --all --json` through `lib/list-all.js` (`readAll(machine)`): one read per machine at most every
+7.5 s; callers that ask while one runs get that one. (The new-task form, `mods/task-new`, reads it once on its own
+when it opens.)
+
+- herdr-app runs a module once per source file, so the copies of one mod share its memory and two mods don't. They meet
+  in `<app home>/data/list-all/` (`here.json`, `m-<machine>.json`: the last read with its start and end, mode 0600)
+  behind a lock per machine, held by the reader's `python3` script.
+- A chat asks every 500 ms and is answered from memory until the read is 7.5 s old, so a change shows within about 8 s plus the read itself, as before.
+  `readAll(machine, { after: Date.now() })` after an action never takes a read that started before it.
+- A failed read keeps the last good list and is not tried again for 7.5 s after it failed; each machine has its own lock and files.
+- A new window reader of the lists' statuses calls `readAll`, never `list --all` itself. The Tasks and Jump panels read
+  the raw files instead (`core/tasklists.js`), which have no computed `status`, `why` or `live`.
+- Tests: `service/list-all.test.ts`.
+
+## Quiet and the turn summary
+
+- `herdr_task/activity.py` reads a running task's session log each tick (no screen reading). No tool call or result for
+  3 minutes awake: the task keeps `quiet: {since, slept}`, and its Working row says "Quiet 3 m" (core `quietMins`).
+  The clock is sleep-aware: wall time that the awake clock (macOS CLOCK_UPTIME_RAW, stopped in sleep; not `time.monotonic()`, which counts from the process's start on some Pythons) did not see is `slept` and is taken off.
+  Every tick is a process of its own, so the wall and monotonic marks and each task's slept time are kept in
+  `.activity.state` beside the task lists. It sees only the sleep of the machine that runs herdr-task. A Ready or Done
+  task is read again only when its agent's log (its mtime and size, kept in `.activity.state`) changed since it was last read (the turn ends after `ready`).
+- A turn's end line (Claude Code's `turn_duration`, Codex's `task_complete`) makes the task keep
+  `turn: {at, ms, tools, errors}`; a task not at work says it in its header: "4 m 10 s, 12 tools, 1 error"
+  (core `turnWords`; window: mods/chat/panel.js, web: the task header), not while the task still runs (its agent may be
+  asking something). Choices: a tool call still waiting for its result (a long test run) counts as quiet, and a turn
+  longer than the 4 MB log tail counts the tools and errors of the part it can read. Tests: `test/test_activity.py`, `core/quiet.test.js`.
+
+## Time limits
+
+Nothing herdr-task runs waits for ever. `base.run()` (and so `hc_json()`, `git()`, `gh()`) gives every program a limit,
+kills it with everything it started when the limit passes, and raises `TimedOut`:
+
+| Command | Limit |
+| --- | --- |
+| a local `hc` call (ls, get, label, send, read, keys, kill, status, machine ls) | 20 s, then the core is asked whether it is there (5 s; for `vm/t3` that machine's too) |
+| `hc run`, `hc file write` | 120 s |
+| `hc exec` with `--timeout N` | N + 30 s; without one: none (what runs there has its own limits) |
+| `hc wait`, `hc attach`, `hc machine login`, herdr-task itself | none |
+| `git` push, fetch, pull, clone, ls-remote, merge, rebase, worktree, checkout, commit, reset, clean, cherry-pick | 10 min (network, hooks) |
+| `gh pr` / `issue` merge, create, edit, comment | 120 s |
+| everything else (`git`, `gh`, `herdr-app`, `ps`, `lsof`) | 30 s |
+
+**A limit says only that no answer came.** A frozen core carries out every send, run, label and kill it was given once it
+wakes, though their `hc` was killed long ago; a core that is well holds a send behind a person's unfinished draft for a
+minute and more, and drops it when its `hc` is killed. A tick can also be killed (its own 2 minutes) at any point. So
+nothing here may be recorded only after the fact. There are two places for it, and new code goes through them:
+
+- **What is typed: `sent.send()`** (`news_send`, `plain_send` and `send_or_hold` use it; never `run(["hc", "send", …])`).
+  A send without an answer is kept as a note (`.unsure.json` in the store) with the labels that belong to it, and counts as
+  said. The next round (`sent.settle()`) writes those labels, or holds the words again when they were never typed: the
+  core was restarted since, or a draft was in the way when it woke, or the link to another machine (`vm/t3`) broke with
+  them. The agent itself says which (`arrived()`: its session log back to the moment of the send, by that machine's own
+  clock; its screen). A look that can't say (a log not read back that far, a screen minutes later) is not "not there": a
+  restarted core or, here, a draft that was seen in the way decides then, and for another machine the line counts as said.
+  A link that breaks during the look says nothing at all: the note waits for the next round, 6 hours at most. A send held
+  behind a draft here raises `NotTaken` or says False: nothing was typed. For another machine only that look says it: when
+  the link breaks, `hc send` ends with an error though the line was typed. The note of a send stays until its sender has saved
+  that it went, so what a killed one had typed is not typed again by the next. A pass that sends saves at once and then calls
+  `sent.done(<address>)`: a note left longer would swallow the same words said again on purpose (a second "carry on").
+  Several processes may settle one note at once (the tick, the scheduler, any command that sends) and a look takes seconds,
+  so what a look found is written only while the note is as it was (`_put(…, was=…)`), and a line is held again under the
+  lock of the held lines and its note's id (`_hold()`).
+- **What is started: `launch()`, inside `attempt()`.** The start is on the task (`starting`, with what it changed) before
+  `hc run`, and the terminal carries its id (label `herdr.start`). `settle_start()` asks `hc` for that label before anything
+  else is done with the task: found, the agent is the task's; not found, the task is as it was and may start. A start
+  that fails puts back everything its command changed of the task (`attempt()`; a command that changes it earlier hands
+  over the copy, `as_found()`); a queued one leaves the queue and the task says why. The terminal it takes over from (a
+  backup, a resume) is on the task as `ending` until it is gone.
+- **A worktree being made** is `making`: one cut short is cleared away and made again, three times, then the task says so.
+  Files someone put there (an ignored one such as `.env` too; not a wholly ignored folder a hook installed) are moved aside (`<worktree>.unfinished`) and a branch with commits is kept. `setup_due` says
+  that "Before the agent starts" is still to run there; it goes once an agent started after it.
+
+`unfinished_pass()` settles all of it first in every tick and scheduler round.
+
+- **A timeout is never "no terminals".** `TimedOut` goes up through every caller: a command ends with the reason; a tick
+  skips what didn't answer and goes on. A finished task whose agents can't be asked keeps its worktree. `gh` timing out
+  reads as GitHub unreachable, never as "no pull request". A new caller must not turn `TimedOut` into an empty answer.
+- **A machine whose link is down says nothing of its terminals.** `hc` answers that at once with exit code 5, not with a
+  timeout (3 is "no such terminal", 4 "no such machine"), and `hc ls` leaves that machine's terminals out. Ask about one
+  terminal with `base.terminal()`, which raises `Unreachable` (a `TimedOut`) then; `hc_json("get", …)` gives None for both.
+  Lines held for an agent there wait until the machine answers.
+- **One hang never stops the rest.** A list (in the tick and the scheduler), a task's repository (a slow `git status`),
+  a space (news, autopilot) that doesn't answer is skipped until the next round. A busy list is skipped by every pass the
+  same way. The tick still exits 1 when `hc` itself hung, so the health answer says it is overdue.
+- **An automation's run** and what it heard are on disk in one file (`heard` in the list, until `.seen.json` has it), its
+  task queued, before that task starts.
+- Once a local `hc` call (or `gh`) has not answered, the next ones in that process fail at once for 60 s (`NotAsked`: it
+  wasn't even tried), so a tick ends after one wait, not one per task.
+- **A held task list:** a change waits 25 s, then fails with "is busy"; a read never waits. A tick skips a busy list.
+  What nobody would run again (after-accept, setup-failed, `_track`, merge-run, a reply that went) and taking the list back
+  after slow work (`Store.released()`) wait 10 min. A change that waited for the lock gives `hc` only what is left of 28 s.
+  A start still holds the list through `git worktree add` and its fetch: with a slow hook or remote, other changes to
+  that list fail after 25 s with "is busy" and are run again.
+- **The tick itself** (`service/jobs.ts`, `mods/tabs-tasks/tick.js`): 2 minutes, then killed; the next round runs. A queued
+  start whose `git worktree add` runs a checkout hook for over 2 minutes is killed with the tick (the scheduler's own
+  round has no such limit): start such a task with `herdr-task start`, or make the hook quicker. A browser that doesn't
+  close in 30 s is left alone for 10 minutes, and one other machine that doesn't answer ends that tick's asking. The
+  service's `/api/health` gives `tick: {last, overdue}` (overdue: none finished for 3 min); `shepherdr web status` and
+  `doctor` show it. The service does not restart itself.
+- Not covered: a process killed in the instant between `hc`'s answer to a send and its note types that line once more. A
+  line for another machine whose agent has no log and shows nothing is taken as said. `tell-assistant` to another machine
+  doesn't go through `send()`: when `hc` there hangs, it says the message may have arrived, and its sender looks.
+- Tests: `test/test_hang_points.py` runs each scenario once healthy, then once more for every outside call and every way
+  that call can fail (frozen, restarted, behind a draft, killed before or after, refused, a busy list, a half-made
+  worktree; for a second machine its core frozen or restarted, the link broken, down, or broken and then down), and compares
+  how it ends. No healthy pass may leave a note of what it sent, and every
+  pass that sends has a scenario; `HANG_POINTS=1` stops at all of them (9 minutes) and prints how many. A new pass or command that types or starts
+  something gets a scenario there. `test/test_time_limits.py` (`HERDR_TASK_HC_LIMIT`, `HERDR_TASK_LOCK_WAIT` shorten the
+  waits), `service/jobs-tick.test.ts`.
+
+## Usage limits and the pause
+
+- The plan numbers come from what each CLI already left on its machine, never from its sign-in (no Keychain, no
+  credentials file, no request of our own). Claude Code hands `rate_limits` to its status
+  line: a Claude task worker starts with `herdr-task _statusline --then <the person's own command>` as its status line
+  (`launch.own_argv`; their settings.json is not changed), which keeps them in `~/.cache/shepherdr/claude-limits.json`.
+  Assistants, chats and agent tabs Shepherdr starts feed it too: their command carries `_statusline --own` in
+  `--settings` (`core/agents.js METER_LINE`, `cleanCommand`, `mods/coordinator/restart.sh`), which runs the person's own
+  status line.
+  Codex writes its own into `$CODEX_HOME/sessions`. So the numbers are as old as the last turn there, and a Claude
+  session Shepherdr didn't start (a terminal, the desktop app) doesn't move them. Each window keeps when its number was last true
+  (the same number again counts only from a session with a new API answer): `planMeter` keeps a number up to 15 minutes old (`FRESH`) coloured, greys it with a clock until 24 h (`GONE`), then shows only "Plan"; a read that failed or a refilled period shows no number.
+- Shown in Plan usage (a machine's details). In a chat's box, one pill: a ring, 5h or 7d, percent used, for
+  the period closest to its limit; a press opens both periods and how old the read is (`core/machines.js planMeter`;
+  `planPart`, `PlanPill`). A stale number shows grey with a clock, and from 24 h only the word Plan; with no reading ever there is no pill.
+- In a chat's box, a ring for how full the agent's context window is (`core/agents.js contextFill`; `ringPart`,
+  `ContextRing`). Claude's log never says the window's size: it counts as 1M, except older model ids without `[1m]` (200k).
+- At 90% of the 5-hour window (`machine.PAUSE_AT`) new tasks on that CLI wait in the queue, and the tick asks its
+  working task agents to finish their step, commit and end their turn (`herdr_task/pause.py`). The task keeps
+  `limit_pause` and reads "Paused for the usage limit until 14:20"; a minute after the reset the agent is told to go on.
+  The weekly window never pauses anything. A working Codex takes messages only between turns, so it hears it late.
+- Tests: `test/test_usage_limits.py`, `core/tasks-pause.test.js`, `core/machines.test.js`.
+
+## Where data lives
 
 - Shepherdr's data is in its own folders ([Install](install.md), Where your data lives). Never write a `~/.herdr/...`
   path in new code: Python reads `layout.Where().path(kind)` (herdr-task: `base.WHERE`), the service `where()` from
@@ -45,38 +206,323 @@ RECIPE.md, preview.png   the herdr.dev listing (repo topic herdr-layout)
   `SHEPHERDR_NO_MIGRATE` is set; `test/test_layout.py` builds throwaway homes (`layout.migrate(home=..., env={})`).
   `shepherdr --root <scratch>` ignores `SHEPHERDR_HOME` and `XDG_*`.
 
+## herdr-task's bytecode
+
+- The entry (`mods/tasks/bin/herdr-task`) keeps `herdr_task`'s compiled modules in `bytecode/herdr-task` under
+  Shepherdr's cache folder (macOS: `~/Library/Caches/shepherdr`), never in the mod folder. The folder rule is a copy of
+  `layout.roots`, kept equal by `test/test_herdr_task_bytecode.py`. Unlike `bin/hp`, `sys.pycache_prefix` is set only
+  while one of those modules loads: the standard library keeps its own caches, so a cache that can't be written (an
+  agent's sandbox, a full disk) costs only what herdr-task cost before.
+- An entry is current by the source's size, modification and change time and file number (not Python's size and second
+  alone), so an update that keeps modification times still runs the new code. Each copy (installed, a branch's) has its
+  own entries by path. Entries of removed copies stay until the folder is deleted, which is always safe.
+- With `PYTHONPYCACHEPREFIX` set (the test runner) herdr-task leaves bytecode to Python as before: it reads that folder
+  and writes nothing. `PYTHONDONTWRITEBYTECODE` is honoured. The copy `--on` sends to another machine is one zipapp and
+  compiles from memory every run (a machine installed from source caches like this one).
+- `herdr-task _statusline` (`herdr_task/statusline.py`) runs before the command line is imported; keep it and
+  `machine.py`'s top imports light. `urllib` is imported only where a request is made.
+
+## Changelog
+
+A change a user notices adds one small file, `changes/<task id>.md`, in the same branch: one file a change, so tasks
+running side by side never conflict. The first line is the kind, then one to three plain sentences for a user: what they
+can do now, or what no longer goes wrong. No file names, internals or task talk.
+
+```
+fix
+A program that hangs no longer stops the task queue.
+```
+
+| Kind | For |
+|---|---|
+| `feature` | something new, and a behaviour that changed or was removed |
+| `faster` | an optimisation |
+| `fix` | a bug that reached an installed version |
+
+Only these go in. Not publishing work (rename, licences, cleaning personal data, CI, README, the public AGENTS.md, push
+checks), tests, refactoring, inner docs, or a bug that never reached an installed version: the done summary then says
+"no changelog entry: why". A rename is told in the release's intro, not as an entry.
+
+`changes/first-release.md` is the first release's summary against Shepherdr 3.1.46 (first line `summary`, an intro,
+then `###` areas with `-` items). Its `Speed` and `Fixes` areas also take the pending `faster` and `fix` entries.
+
+```bash
+python3 test/tools/changelog.py                  # check the files and show them as they will look
+python3 test/tools/changelog.py release 1.2.3    # fold them into CHANGELOG.md under that version, and remove them
+```
+
+The release command changes only `CHANGELOG.md` and `changes/`: it never bumps a version, commits or tags.
+
 ## Checks
 
 Quick, fine on any machine (seconds):
 
 ```bash
 bin/sync-shared --check
-python3 -m unittest discover -s test            # herdr-task's command test runs only on CI
-for f in $(find mods lib core -name '*.js'); do node --input-type=module --check < "$f"; done
-bun test service core web && bunx tsc --noEmit -p . && (cd web && bunx vite build)   # the service and the web app
+# the fork's Python tests (every test/test_*.py, in parallel; see "The fork's suite" below)
+python3 test/tools/run_fork.py
+find mods lib core -name '*.js' -print0 | xargs -0 -P 6 -n 1 sh -c 'node --input-type=module --check < "$0" || { echo "node --check failed: $0"; exit 1; }'
+python3 test/tools/run_bun.py service core web && bunx tsc --noEmit -p . && (cd web && bunx vite build)   # the service and the web app
 ```
+
+`run_bun.py` runs `bun test --parallel=4`. A failed run is run once more and that result
+counts; it says which happened, and the 1-minute load at the start and at the end.
+
+- The time limit of one test is 5 s on a calm machine and grows with the load per core (the larger of the 1- and 5-minute
+  load), at most 60 s. A hung test still fails.
+- The second run takes only the files that failed, each in its own process. bun's JUnit report names them; it leaves out a
+  file that could not be imported, so a test file found here and missing there runs again too. Everything runs again (one
+  file at a time) when that can't be trusted: no report, another number of files than bun ran, an error outside any test
+  that no left-out file accounts for, or more failures in bun's count than the report and those files hold.
+
+### Tests on a loaded machine
+
+A check must say whether the code is broken, not whether the Mac is busy, so no test judges by milliseconds of wall-clock
+time.
+
+- A speed guard counts the work: fields read, calls made, renders, runs (`service/tasks-panel-perf.test.ts`,
+  `tasks-render`, `tasks-archived`). Where counting can't say it, processor time (`time.process_time`, Python) with a wide
+  margin over today's figure. Show that the slow way, put back in a copy, fails it.
+- "It didn't wait" is shown by a fact, not a duration: the slow thing has not finished yet (a gate file or event the test
+  opens afterwards), no call was made, no waiting lock was taken. The hang outlasts the test's own limit.
+- A wait that ends early on success stretches with the load: `patience` (times a loop's count or a product's test limit) and
+  `testLimit(ms)` (a test's own limit) from `test/limit.ts`, `sat` (at most 4) for a limit the test sits out in full; a bare number there is below the run's limit on a busy machine.
+- A test that renders the window's Tasks view calls `unhurried(Tasks)` (`test/limit.ts`): the view goes by the clock while
+  it draws, and a slow render otherwise turns it lean and re-reads Herdr's lists.
+
+### The fork's suite (test/tools/run_fork.py)
+
+Not `discover -s test` (it also runs the Projects tests, minutes: see Projects below). The runner takes every
+`test/test_*.py`, gives each unit (a test class; single tests of the slowest ones) a throwaway HOME, a PATH without `hc`
+and `herdr-app` and the system `python3`, runs them in parallel and the timing-sensitive ones afterwards, one at a time.
+
+```bash
+python3 test/tools/run_fork.py --bg      # "running, log at …" at once; then:
+python3 test/tools/run_fork.py --wait    # up to 9 minutes: the result, or "still running" (exit 3: run it again)
+python3 test/tools/run_fork.py --times   # also print the slowest tests (all of them in <log>.times.csv)
+```
+
+- Exit 0 only when nothing fails that the base doesn't: "N new failures: …, M known". The base is where the branch left
+  `main` (`--base`); its result comes from the cache, else from a run on a `git archive` of it. A test the base run gave
+  no result for is never known. On `main` itself nothing is compared (it says so).
+- A clean tree's result is kept in `<common git dir>/herdr-checks/<tree>.json` and reused (`--again` runs anew). A dirty
+  tree is never kept. Results from a sandbox without terminals are kept apart from a plain shell's.
+- One suite of this repo at a time: it refuses while another run_fork, run_parallel or unittest run of this repo (any of its
+  worktrees; its folder from `lsof`, so an unreadable folder, as in a sandbox, doesn't block) goes on (`--force` overrides). Another project's test run is not waited for, and
+  merge-run's check does not wait for it either. `-j` is min(4, cores - 1); at a 1-minute load above 60 it starts with at most 2
+  workers instead of waiting (`-j 2` by hand for a machine you want to keep free).
+- Merges (`herdr-task merge-run`): a branch that overlaps what landed since only on `lib/COPIES` or the copies `bin/sync-shared`
+  writes (`mods/<mod>/<file>`, `mods/<mod>/core/<file>`) still gets the light check; a copy counts as its source, so an overlap
+  on `core/x.js` (or an edit of its copy) or on any real file stays a full check. The merge line says why it went light.
+- Warm bytecode: the runner and `run_light.py` set `PYTHONPYCACHEPREFIX` to `<common git dir>/herdr-checks/pycache` for
+  what they run, and first precompile there `herdr_task`, `test/`, `mods/projects-sidebar` and the standard library (a
+  few seconds once, then a fraction of one). Units only read it (`PYTHONDONTWRITEBYTECODE=1`), nothing is written in the
+  tree, and entries of folders that are gone (old worktrees, base copies) are dropped. It is safe to delete.
+- The command the runner replaces, still fine for one module (the variable reads the runner's cache):
+  `env HOME=<scratch> PATH=/usr/bin:/bin:/opt/homebrew/bin PYTHONPATH=<checkout>/test PYTHONPYCACHEPREFIX=<common git dir>/herdr-checks/pycache PYTHONDONTWRITEBYTECODE=1 python3 -m unittest <modules>`.
+- herdr-task's command test runs only where `CI` is set (it changes HOME).
 
 The web app against your live data: `bun service/main.ts` (stop the installed service first: it holds port 7788),
 then open the tailnet link. Never on a changed `HOME` or `HERDR_APP_HOME`.
 
-GitHub runs these and more on every pull request (`.github/workflows/check.yml`). `herdr-app check <mod folder>`
-needs the window's runtime and runs a mod's `init()` for real (it can reach the live app): only on a person's
-machine, and never for `shepherdr-settings` (its init pushes settings to other machines).
+`.github/workflows/check.yml` is the same check for GitHub's runners; it runs nowhere until the first push ([CI on GitHub](#ci-on-github)).
+`herdr-app check <mod folder>` needs the window's runtime and runs a mod's `init()` for real (it can reach the live app): only on a
+person's machine, and never for `shepherdr-settings` (its init pushes settings to other machines).
 
-## Parity check (a machine that runs these mods by hand)
+### Merging an accepted task
+
+Accept fast-forwards a task whose branch already holds `main`. Otherwise, in a folder with a merge check
+(`tasks.merge_check`, [Settings](settings.md)), its agent runs `herdr-task merge-run <task>`
+(`mods/tasks/bin/herdr_task/mergerun.py`), which:
+
+1. takes every accepted task waiting to merge in the folder, oldest Accept first (another task only as it was accepted:
+   clean, at the commit it said ready at), and rebases them one after another onto `main`; one that conflicts stays behind
+   for its own agent;
+2. runs one check on the result:
+
+   | What it finds | Check |
+   | --- | --- |
+   | `main` hasn't moved since the branch was tested | none |
+   | clean rebase, and nothing that landed before it touches a file it touches | light: `python3 test/tools/run_light.py`, seconds |
+   | the same file on both sides, commits since it said ready, or Settings say Full | full: the merge check |
+
+3. fast-forwards `main` to it and marks the tasks done. A batch whose check fails is tried again one task at a time, and a
+   task whose check failed stays out of other batches until its branch changes.
+
+It rebases and checks in a worktree of its own, so the task's worktree stays on its branch; new commits there stop the
+merge, and a worktree with anything that didn't merge is kept. A branch with merge commits is never rebased (that would
+drop what they changed): it lands as it is, or goes back to its agent to merge `main` in first. `merge-run` runs checks
+from the branch outside the agent's sandbox, so it is not one of the commands a worker runs without asking.
+
+The merge check is set per folder. This repository's own (also run `bash -n` on any script the task changed):
+
+```bash
+python3 test/tools/run_fork.py && python3 test/projects/tools/run_parallel.py && node --test test/projects/sidebar/*.test.js && bin/sync-shared --check && find mods lib core -name '*.js' -print0 | xargs -0 -P 6 -n 1 sh -c 'node --input-type=module --check < "$0" || { echo "node --check failed: $0"; exit 1; }' && bun install && bun web/build-plugins.ts && python3 test/tools/run_bun.py service core web && bunx tsc --noEmit -p . && (cd web && bunx vite build)
+```
+
+Each check run's start, end, kind and result are kept for `herdr-task stats` ([Insights](insights.md), Task metrics).
+
+`herdr-task show` and the done news say which check ran and why. After a light merge, the scheduler runs the full merge
+check on `main` once no merge waits (`HERDR_MERGE_BASE` names the last green `main`, which `run_fork.py` compares
+failures with); a failure is news to the space's Assistant with the merges since then. The check takes a while, so
+`merge-run` waits 9 minutes and, run again, keeps waiting for the same run.
+
+### Projects (docs/projects/)
+
+The Projects add-on's tests are their own tier: `test/projects` is a Python package (`projects`) that imports `home_guard` first, so
+all of it runs on a throwaway HOME. Until the first push to GitHub
+([CI on GitHub](#ci-on-github)) these commands are the check before a merge. Run **one suite at a time** and look at
+the load first (`uptime`): a second suite, or a load far above 30, makes the timing tests flake (a hook's 3 s limit,
+fake delays of 0.5 s; they run alone, in the runner's serial lane).
+
+```bash
+uptime                                                            # load first; no other test run (ps -axo command | grep -E 'unittest|run_parallel')
+python3 test/projects/tools/run_parallel.py --fast                # the edit loop: about 20 s
+python3 test/projects/tools/run_parallel.py                       # the full tier, before a merge: 2.5-3 min, "Ran N tests ... (discover finds N)"
+python3 test/projects/tools/run_parallel.py --real                # every hp and hook call a process, once per phase: about 4 min
+python3 test/projects/tools/run_parallel.py projects.integration.test_note   # a selector: a module, class or test
+python3 test/projects/tools/check_trace.py                        # every spec requirement has a test case in the test plan
+node --test test/projects/sidebar/*.test.js                       # the sidebar's node tests (node 22.7 or newer)
+bin/sync-shared --check
+TMPDIR=/tmp python3 test/projects/tools/run_parallel.py           # once with a short TMPDIR as well (the paths in a hook's text depend on it)
+```
+
+The fast tier leaves out the tests that wait for real or need a process (`test/projects/support/tiers.py`: `@full_only`, `@real_process`);
+the full tier is the one that counts, and must end with the same N for "Ran" and "discover finds". `python3 -m unittest discover -s test`
+also runs these tests, one process, several minutes: use the runner for them and `test/tools/run_fork.py` for the fork's own.
+Python tests of the fork itself are unchanged: the first block above.
+
+## CI on GitHub
+
+Ready, not running: there is no GitHub repository yet. `.github/workflows/check.yml` runs on every pull request to
+`main` and every push to `main`, in parallel jobs on standard runners (free for a public repository):
+
+| Job | Runs on | What |
+| --- | --- | --- |
+| `leaks` | Linux | `test/tools/leak_check.py` with a pinned gitleaks: files, new commits, pull request title and body |
+| `js` | Linux | sync-shared, JavaScript, TypeScript helpers, JSON and shell parse, sidebar node tests, bun tests, `tsc`, web build |
+| `python` | Linux | `run_fork.py` |
+| `projects` | Linux | `run_parallel.py`, `check_trace.py` |
+| `installer` | Linux | `test/tools/ci_install.sh`: dry run, install, doctor, uninstall into a throwaway root |
+| `macos` | macOS | `bash -n` with bash 3.2, `run_fork.py` with Python 3.9 |
+| `check` | Linux | passes only when every job above did: **the one a branch rule requires** |
+
+The `macos` job is there because the Mac no longer runs the full check for a pull request: Linux can't show bash 3.2,
+Python 3.9, BSD tools or `sandbox-exec`. Drop it if it proves slow; a public repository runs at most 5 macOS jobs at
+once.
+
+**Known failures.** `test/known-failures/` lists tests that already fail on `main`: `darwin-fork.txt` (the `macos`
+job), `linux-fork.txt` and `linux-projects.txt`. A listed test doesn't fail the run; any other failure does. The Linux
+lists are empty because the tests have never run on Linux: after the first run, fix or list what fails on `main`.
+`run_fork.py` names listed tests that didn't fail, so the lists shrink.
+
+**Linux, from reading the tests only** (no container ran on the Mac). The macOS-only test (`herdr-browser`'s
+`sandbox-exec` confinement) already skips there and says why. The library check and the tests that need
+`bwrap` or `/proc` run only on Linux, and `herdr-task`'s command test and the fresh-clone install only on CI, so the first
+run is their first on Linux; the library check needs `gcc`. The media tests skip without `ffmpeg`. The
+runner's Python is 3.12, not 3.9, so some macOS known failures may not happen there. Unknown until then: tests that
+assume macOS without saying so, and timing tests on a 4-core runner.
+
+### The leak check
+
+`leak_check.py` prints file, line and rule, never the value: CI logs are public. Its built-in rules (home paths, e-mail
+addresses, tailnet names, private IP addresses, commit e-mails) are safe to publish; invented test values are allowed in
+the script. Your own words (names of machines, servers, clients, projects) go in
+`~/.config/shepherdr-private/forbidden.txt`, one a line, outside the repository and never in CI.
+
+CI finds a leak only after it is public, so the check that protects is the one before a push. Turn it on once per clone,
+before the first push:
+
+```bash
+python3 test/tools/leak_check.py --install
+```
+
+It copies `leak_check.py` and the hook into the clone's hooks folder, which all its worktrees share, so a checked-out
+branch can't weaken the check: run it again after the script changes (the hook says when its copy differs). It replaces
+only a hook it wrote that nobody changed since, and refuses when `core.hooksPath` is set.
+
+Every push is checked for all the commits the remote lacks, a new branch and a tag included: gitleaks, then the rules, both
+in contents, file names, ref names, commit messages and tag messages, and the rules in authors, committers and taggers. Upstream's commits up to 3.1.46
+pass by their ids (some of its old annotated tags name a person's e-mail and are refused: don't push those). Refused
+outright: `--mirror`, `--all`, `--branches`, a shallow clone, and any branch or tag that holds the private history. It
+needs gitleaks, for everyone.
+
+| Clone | Told by | Words file |
+| --- | --- | --- |
+| The owner's | **any** of: a words file named, the folder `~/.config/shepherdr-private`, `git config leakcheck.private true` (`--install` records it), a commit of the private history | required |
+| A contributor's | none of those | not used: general rules only, and the hook says so |
+
+One mark is enough, so a wrong guess asks a contributor for a list (and refuses), never pushes without one. A fresh clone
+of the public repository on a new machine of the owner's carries none: put the folder there before `--install`.
+
+What still gets through:
+
+- `git push --no-verify` skips the whole check. So do `git send-pack`, another clone without the hook, an upload on
+  GitHub's site and its API.
+- A later `core.hooksPath`: git then reads another folder, and nothing says so.
+- Pictures, video and other binary files (only their names are read: look at them), and a pull request's title, body and
+  comments, which herdr-task writes from the task's title and from `ready`'s summary and details (CI reads the title and
+  body as they were when the run started, and never the comments).
+- What gitleaks is told to ignore by `.gitleaksignore`, `.gitleaks.toml` or a `gitleaks:allow` comment in the tree.
+- A copy of private work that shares no commit with the private history (a squash, cherry-picks): only the rules above
+  catch what it holds.
+
+A contributor whose commits carry an ordinary e-mail address turns `leaks` red: ask them for GitHub's noreply address.
+
+A pull request from a stranger can change the checker itself: read changes to `test/tools/` and `.github/` before you
+accept one.
+
+### GitHub settings (before the repository is public)
+
+- Settings › Actions › General › **Approval for running fork pull request workflows from contributors**: *Require
+  approval for all external contributors* (at least *first-time contributors*).
+- Same page, **Workflow permissions**: read repository contents; "Allow GitHub Actions to create and approve pull
+  requests" off.
+- Settings › Rules › Rulesets, on `main`: require a pull request and the status check `check`. Without a required check,
+  herdr-task waits for every check.
+- Code security: secret scanning and push protection on.
+- Your account, Settings › Emails: "Keep my email addresses private" and "Block command line pushes that expose my
+  email".
+
+### How tasks merge after the first push
+
+From herdr-task's pull request path (`commands.py` `finalize` and `merge_now`, `github.py`). No setting changes now.
+
+**Before it works:** make the GitHub repository the remote named `origin` (herdr-task pushes to `origin` when there is
+one) and set `git config user.email` to GitHub's noreply address.
+
+**Then:**
+
+1. `herdr-task ready` pushes the branch and opens the pull request at once. The task shows Working until the checks
+   pass and GitHub says it can merge; a red check goes back to the agent.
+2. Accept runs `gh pr merge --squash`. Nothing is rebased or checked on the Mac: `merge-run`, the light check and the
+   background check on `main` only run for a merge without a pull request.
+3. Settings: `tasks.merge_check` can stay as it is, as the fallback for a merge without a pull request (`gh` signed out,
+   no access). `tasks.merge_check_light` and *Merge check after a clean rebase* then have nothing to do. Agents still run
+   the quick checks above before `ready`.
+4. **Two runs per merge**, both on GitHub: the pull request's, and the push to `main`. The second catches two pull
+   requests that pass alone and fail together (or require branches to be up to date, and they queue). herdr-task watches
+   `main` for 3 hours after a merge and tells the space's Assistant if it goes red.
+
+**When GitHub is down.** `ready` can't open the pull request: the task says "Couldn't reach GitHub" and is not merged
+locally in its place; run `ready` again later. An open one can't be merged until GitHub answers. When only Actions is
+down, the checks sit queued ("Checks not starting") and the required check holds the merge: wait, or run the
+`merge_check` command by hand and merge with a ruleset bypass.
+
+## Comparing with your live install
+
+`scripts/parity.py` only reads. It lists every mod, lib, bin, layout, template, helper link and key that differs between
+a scratch install and your live `~/.config/herdr-app`:
 
 ```bash
 ./install.sh --root /tmp/shep-try --yes          # into a scratch root holding a fresh Herdr home
-python3 scripts/parity.py /tmp/shep-try          # every difference with the live ~/.config/herdr-app
+python3 scripts/parity.py /tmp/shep-try
 ```
 
 Never point `--root` at the real home for a try, and never start Herdr or herdr-task with a changed `HOME` or
 `HERDR_APP_HOME`: a window or scheduler on another home can overwrite every machine's spaces.
 
-## The herdr.dev listing (at release, with the person's yes)
+## The herdr.dev listing
 
-- The repo root is the listed layout folder: `layouts/shepherdr.json`, `mods/`, `RECIPE.md`, `preview.png`,
-  `keys.json`. herdr.dev reads the recipe's title and first paragraph.
-- Repo topics: add `herdr-layout` (the listing), keep `herdr` and `shepherdr`, and drop `herdr-plugin` (the
-  terminal-plugin card; `herdr-plugin.toml` is gone from main, 2.1 stays installable from `v2.1`).
-- Tag `v3.0.0` and the GitHub release only after the person says yes; patch bumps after that.
+The repo root is the listed layout folder: `layouts/shepherdr.json`, `mods/`, `RECIPE.md`, `preview.png`, `keys.json`.
+herdr.dev reads the recipe's title and first paragraph.

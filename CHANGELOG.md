@@ -1,5 +1,10 @@
 # Changelog
 
+What is new in each release. Changes waiting for the next one are one file each in `changes/`
+([how](docs/develop.md#changelog)).
+
+# Shepherdr up to 3.1.46, where this product began
+
 ## 3.1.46
 
 The rest of the 21 November triage: steadier task status, a smoother ready and pull request flow, fewer Codex hangs,

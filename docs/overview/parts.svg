@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 708" width="760" height="708" role="img" aria-label="How the parts fit: you use the Herdr window or the web app, a space Assistant turns words into tasks with herdr-task, workers and reviewers run in herdr-core, a project lead sits above several spaces, and a planner mirrors tasks">
+<title>How the parts fit: you use the Herdr window or the web app, a space Assistant turns words into tasks with herdr-task, workers and reviewers run in herdr-core, a project lead sits above several spaces, and a planner mirrors tasks</title>
+<style>text{font-family:Helvetica,Arial,sans-serif;fill:#14202b}.h{font-size:16px;font-weight:700}.s{font-size:13px;fill:#3d4b59}.l{font-size:12.5px;fill:#566574}</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#566574"/></marker></defs>
+<rect width="760" height="708" fill="#ffffff"/>
+<rect x="230" y="16" width="300" height="56" rx="12" fill="#dde8f7" stroke="#3b5b92" stroke-width="2"/>
+<text x="380" y="41.5" text-anchor="middle" class="h">You</text>
+<text x="380" y="60.5" text-anchor="middle" class="s">answer · accept · install</text>
+<rect x="70" y="112" width="290" height="66" rx="12" fill="#f1f4f7" stroke="#c9d1da" stroke-width="2"/>
+<text x="215" y="142.5" text-anchor="middle" class="h">Herdr window</text>
+<text x="215" y="161.5" text-anchor="middle" class="s">spaces, chats, Tasks, Plan</text>
+<rect x="400" y="112" width="290" height="66" rx="12" fill="#f1f4f7" stroke="#c9d1da" stroke-width="2"/>
+<text x="545" y="142.5" text-anchor="middle" class="h">Web app (phone, tablet)</text>
+<text x="545" y="161.5" text-anchor="middle" class="s">the same data, on your tailnet</text>
+<path d="M300 72L220 110" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<path d="M460 72L540 110" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<rect x="20" y="232" width="200" height="86" rx="12" fill="#d6f0ea" stroke="#0f766e" stroke-width="2"/>
+<text x="120" y="255.5" text-anchor="middle" class="h">Project's lead</text>
+<text x="120" y="274.5" text-anchor="middle" class="s">Projects add-on:</text>
+<text x="120" y="291.5" text-anchor="middle" class="s">one voice over</text>
+<text x="120" y="308.5" text-anchor="middle" class="s">several spaces</text>
+<rect x="280" y="232" width="230" height="86" rx="12" fill="#d6f0ea" stroke="#0f766e" stroke-width="2"/>
+<text x="395" y="255.5" text-anchor="middle" class="h">A space's Assistant</text>
+<text x="395" y="274.5" text-anchor="middle" class="s">turns your words</text>
+<text x="395" y="291.5" text-anchor="middle" class="s">into tasks</text>
+<text x="395" y="308.5" text-anchor="middle" class="s">never writes code</text>
+<path d="M215 178L340 230" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<path d="M545 178L450 230" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<path d="M222 262H278" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<path d="M278 296H222" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<text x="250" y="254" text-anchor="middle" class="l">asks</text>
+<text x="250" y="313" text-anchor="middle" class="l">answers</text>
+<rect x="280" y="372" width="230" height="76" rx="12" fill="#fbe9c6" stroke="#9a5b00" stroke-width="2"/>
+<text x="395" y="399" text-anchor="middle" class="h">herdr-task</text>
+<text x="395" y="418" text-anchor="middle" class="s">tasks, queue, worktrees,</text>
+<text x="395" y="435" text-anchor="middle" class="s">merge, automations</text>
+<rect x="560" y="372" width="180" height="76" rx="12" fill="#f1f4f7" stroke="#c9d1da" stroke-width="2"/>
+<text x="650" y="399" text-anchor="middle" class="h">Planner</text>
+<text x="650" y="418" text-anchor="middle" class="s">itsaplan: backlog,</text>
+<text x="650" y="435" text-anchor="middle" class="s">priorities, goals</text>
+<path d="M395 318V370" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<path d="M512 396H558" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<path d="M558 424H512" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<rect x="150" y="504" width="230" height="76" rx="12" fill="#fbe9c6" stroke="#9a5b00" stroke-width="2"/>
+<text x="265" y="531" text-anchor="middle" class="h">Worker, one per task</text>
+<text x="265" y="550" text-anchor="middle" class="s">Claude Code or Codex,</text>
+<text x="265" y="567" text-anchor="middle" class="s">own worktree and branch</text>
+<rect x="420" y="504" width="230" height="76" rx="12" fill="#fbe9c6" stroke="#9a5b00" stroke-width="2"/>
+<text x="535" y="531" text-anchor="middle" class="h">Reviewer</text>
+<text x="535" y="550" text-anchor="middle" class="s">a second agent that</text>
+<text x="535" y="567" text-anchor="middle" class="s">only reads</text>
+<path d="M350 448L280 502" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<path d="M420 504H382" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<rect x="20" y="636" width="720" height="56" rx="12" fill="#dde8f7" stroke="#3b5b92" stroke-width="2"/>
+<text x="380" y="661.5" text-anchor="middle" class="h">herdr-core (hc)</text>
+<text x="380" y="680.5" text-anchor="middle" class="s">keeps the agents running when the window closes; links your machines</text>
+<path d="M265 580V634" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<path d="M535 580V634" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+<text x="150" y="436" text-anchor="middle" class="l">questions, proofs,</text>
+<text x="150" y="452" text-anchor="middle" class="l">ready → Waits on you</text>
+<path d="M150 502V462" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
+</svg>

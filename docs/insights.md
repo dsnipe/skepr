@@ -37,6 +37,95 @@ What Shepherdr already keeps is read where it lives, not copied: tasks and their
 --json`), Autopilot's wakes (`~/.local/share/shepherdr/tasks/.autopilot.json`) and when you wrote to agents (their own logs). The
 Assistant's instructions (`templates/assistant.md`, Usage insights) say where each is.
 
+## Kept on each task
+
+Not the usage log above: herdr-task's own task list, always on, counts only (never a word of a log or file).
+`herdr-task show <id> --json` and `list --json` carry them.
+
+- **Findings by level:** each review round's `found` ({blocker, major, minor}), from `herdr-task reviewed --blockers N
+  --majors N --minors N`, when the worker gives them.
+- **Tokens:** `usage` = {input, cache_write, cache_read, output, turns, by, logs, at}, summed when the task says ready and
+  when it ends, from the session logs of its own agents, those left by a `/clear` included. The logs age out: a later
+  pass that finds fewer tokens keeps the sum it had. `turns` are model replies, `logs` how many files were read. A
+  Claude Code session's own subagents count (its workflows' agents too); Codex subagents and agents started as hc children do not (its reviewer's are kept apart, below).
+  Codex's cached input is under `cache_read` and what it wrote to the cache under `cache_write`, neither in `input`.
+- **Tokens by model:** `usage.by` is the same sums split per (`agent`: main or subagent, `model`: the exact id the
+  log has, `speed`, `tier`, `geo`): {input, cache_write, cache_write_5m, cache_write_1h, cache_read, output, turns}.
+  What a log does not say is null; `cache_write` less the 5m and 1h parts is of unknown lifetime (Codex). Claude
+  Code's `<synthetic>` notes are no model reply and count nowhere. No prices or money.
+- **Reviewers' tokens:** `reviewer_usage` = the same fields (`by` too) plus `counted`, never added into `usage`. A reviewer is
+  an hc child labelled `herdr.role=reviewer`; hc still lists it once ended, and its `herdr.resume` label names its exact
+  session log (kept in `reviewer_logs`, noted at each `reviewed` and at ready and done). `counted` is true only when
+  every reviewer hc lists has its log, each `reviewed` found a new one and there is at least one per review round (those
+  from before a reopen too); else (no label, hc
+  restarted or the terminal removed before it was noted, a reviewer asked twice in one terminal) the sum may fall short
+  and stats leave it out. Helpers labelled `helper` are not counted.
+- **Readies:** `readies` = [{at, round}], one per ready with the review rounds used then (the newest 20);
+  `first_ready_at` keeps the first.
+
+## Task metrics
+
+`herdr-task stats` says how your tasks go, on **this machine and the ones it links to**, by project (`--by folder|model|agent|week`), for the
+last 7 days (`--since 30d`, `90d` or a date; `--folder`, `--project` to narrow; `--by model` counts "sonnet" and "claude-sonnet-5-5" as one). It reads herdr-task's own lists
+(archived tasks too), `projects.json` for which project a space or folder belongs to, merge-run's check runs (below), and no agent's log.
+
+**Other machines:** it asks the machines this one links to over herdr-core (`hc machine ls`), never any other host, and
+never with the Other machines add-on off; a link that is down is not contacted. Each runs `stats --feed` on itself (as
+`herdr-task --on <machine>` does, so herdr-task is kept current there) and sends back its rows (titles, never prompts or
+messages), check runs and ask times. The rows are merged here and the medians taken over all of them; a task on two
+machines counts once, projects follow this machine's `projects.json` (its spaces written as `<machine>/<space>`, else
+folders), hours and weeks are this machine's time zone. `--here`: this machine alone, and so is `--folder` (a folder
+here). If a machine does not answer, the totals are marked incomplete and say which was left out.
+
+| Number | What it is |
+|---|---|
+| done | Tasks done in the window, and per week |
+| queue | Joined the queue to started |
+| work | Started to the first ready |
+| rework | First ready to the last one |
+| waits on you | The last ready to accepted, for tasks whose last ready is in the window; also split by when that ready was |
+| lead time | Created to done |
+
+**Merge checks** (checks before merge): `merge-run` appends one line per check run to `.merge/runs.jsonl` beside the
+task lists: start and end (the check itself, not the setup or a wait for another test run), light or full, passed or
+not, the tasks in it, folder and space. The full check on the base after light merges is kept apart (`base`). A check
+that never ran (a tool missing, another test run still going) is not a run: with none ever kept, stats says "no run times
+yet" (none in the window: "no runs before a merge in this time"). Runs are not tasks: one run can check several tasks, one task several
+runs.
+
+Times are n, median, 3 in 4 and 9 in 10; a task missing a time is left out of that number. **One percentile rule**
+(`stats.percentile`): linear between the ordered values at position (n-1)×q from zero, so with the 441st and 442nd of
+490 values at 20 and 22 minutes, 9 in 10 is 20.2 minutes, shown rounded up to 21. **One time zone**: that of the
+machine running stats, named in the output; waits are split into day [08:00, 20:00), evening [20:00, 23:00) and night
+[23:00, 08:00) by the local time of the last ready. Then: review rounds per
+task, rounds added, sent back, reopened, needed attention, ended without ever being ready, findings by level per
+round, tokens (output, and context read) and, apart, the reviewers' tokens (a task whose reviewers aren't all counted
+is said, never summed). A removed task is gone from the lists and counts nowhere. Findings and tokens are as under
+"Kept on each task" above.
+
+`--json` gives the same: `{machine, since, until, by, machines, complete, note?, tz, percentiles, groups: [group], total: group, asks}`
+(`machines`: `{name, here, answered, tasks, done, tokens}` for each that answered, `tasks` those done or ready in the
+window, `tokens` the done ones with token counts; `{name, here, answered: false, error}` for each that did not, and
+then `complete` is false; `tz` the zone name, `percentiles` the rule in words), a group being `{name,
+done, per_week, waits_by_time: {day, evening, night: {n, median, p75, p90}}, time: {queue, work, rework, waits, lead: {n, median, p75, p90}} (ms), rounds: {"0": tasks, …},
+rounds_added, sent_back, reopened, attention, never_ready, findings: {"round": {rounds, blocker, major, minor}},
+tokens: {n, input, cache_write, cache_read, output, turns, split_n, models}, reviewer_tokens: {the same},
+reviewers_counted}` (`models`: the `usage.by` rows summed over the tasks that have them, `split_n` of the `n`; older tasks
+are in the sums only). `reviewer_tokens.n` counts the done tasks whose reviewers are all in it; `reviewers_counted`
+(also at the top) is false when any done task's are not, with `reviewers_note` saying how many. A row has
+`reviewer_tokens` (null when not counted) and `reviewers_counted`. `total` also has `checks`, and so does each group except by model or
+agent: `{n, median, p75, p90, failed, tasks, light: {…}, full: {…}, base: {…}}` (`n` the runs before a merge, times in
+ms; `note` with no runs before a merge). `checks_since` is when the first run kept started, so a view knows whether an earlier period
+is covered; `--rows` adds `check_runs`, the window's raw runs. `asks` is the usage log's asks in the window (only
+`at`, `type` and `ms` read): `{by_type, by_hour, by_weekday: {key: {count, ms}}}`, or `{}` with no log. `--rows`
+adds `rows`, one per task in the window (ref, folder, project, machine, agent, model, model_id (the exact id that wrote most of the main agent's output), effort, the times, state,
+rounds, counts, findings, tokens, reviewer tokens, title; no prompt, no message), so a view can take its own medians (the merge of machines is done already).
+
+`herdr-task stats --artifact` (no `--folder` or `--project`) publishes these as one **Insights** artifact (done per week per project, waits per week,
+review rounds, tokens this week, what changed against the four weeks before, the tables), updated in place each time
+(`--id <id>` picks another). It shows counts, project names and task refs, and the titles of the 5 slowest tasks.
+Weekly only when you ask your Assistant: it sets up an automation.
+
 ## Size
 
 At 2 MB the log becomes `usage.1.jsonl` and a new one starts; the one before that goes. At most about 4 MB per

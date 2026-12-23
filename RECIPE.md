@@ -22,16 +22,16 @@ Left to right, on the theme's `canvas` background, no title bar:
   ("shop ~"), an Autopilot switch on an Assistant, and Chat | Terminal. Chat shows the agent's conversation as
   bubbles with question, permission and secret cards in the timeline, a box with attach, model choice, dictation and
   Send. Panes are 10px rounded with a 1px border, accent when focused, 8px apart.
-- **Side panel** (510px, 280–900): one of Files, Changes, Tasks or Artifacts. Tasks is one list grouped by status
-  (Needs you, Ready, Merging, Working, Queued, Scheduled, To do, Done), or by place, picked by one toggle under its search box; a working
-  task's dot fills like a pie with its % done, its second line is its ref, machine and space, and its third line, when
-  there is one, is what its agent is doing (at most 40 characters).
+- **Side panel** (510px, 280–900): one of Files, Changes, Tasks or Artifacts, with Insights beside Tasks. Tasks has a
+  projects overview and a task list, with Waits on you above both; To do tasks are in Plan (a dialog over the window).
+  A working task's dot fills like a pie with its % done, its second line is its ref, machine and space, and its third
+  line, when there is one, is what its agent is doing (at most 40 characters).
   A task opens in place: a 127px head (‹ Tasks, base branch, Pin, Accept; the task and its status line; the switcher)
   over its Chat, Terminal, Files, Changes, Pull request and Browser. Artifacts lists agents' reports and draft
   screens; one opens in place under a 42px head.
 - **Status bar** (28px): the machine, and Ctrl+Shift+P Commands.
-- Floating: a call's error note at the top center, toasts at the bottom right. A call going on shows as the Talk to
-  Shepherdr card at the top of the sidebar.
+- Floating: a call's error note at the top center, toasts at the bottom right. On a call, the brand row's voice button
+  turns into Mute and End.
 
 ## How it behaves
 
@@ -42,10 +42,10 @@ Left to right, on the theme's `canvas` background, no title bar:
   adds); you answer with a click, also from the Assistant's chat. Secrets are typed into a masked card and never
   shown.
 - Ctrl+K opens Jump (spaces, tasks, artifacts), Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+Shift+Space
-  calls the Assistant, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+Up/Down a space, Alt+Enter splits.
+  starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+Up/Down a space, Alt+Enter splits.
 - Shepherdr settings (the sidebar foot): Agents, Tasks, Autopilot, Notify, Secrets, Machines, Window and Web. Window
   holds the look switches and the add-on switches: Artifacts, Voice and dictation, Reactions, Task browser, Autopilot,
-  Other machines, Web and Usage insights can be turned off; the rest is always on in 3.1.46. Web shows the web app's link and Serve
+  Other machines, Projects, Web and Usage insights can be turned off; the rest is always on. Web shows the web app's link and Serve
   from, the machine that serves it.
 - The web app (`https://<this machine>/shepherdr/`, your tailnet only): the same spaces, Assistants, tasks, cards,
   artifacts and settings on a phone, a tablet or another browser, on the same data.
@@ -58,7 +58,7 @@ Left to right, on the theme's `canvas` background, no title bar:
   `tasks` stack (`tasks-list` tasks; `tasks-thread`: chat `{panel, head}`, then a stack of chat `{panel}`, a terminal
   block, task-pr, task-browser) and `artifacts` stack; `status` workspace-status-chat).
   Floating `chat-call` (top, center) and `toasts` (bottom, end).
-- 28 mods in `mods/` (lib/addons.json lists them by add-on), plus Herdr's shipped `files`, `changes` and
+- 32 mods in `mods/` (lib/addons.json lists them by add-on), plus Herdr's shipped `files`, `changes` and
   `workspace-chrome`. Shared modules have one source in `lib/` and are copied into each mod (`bin/sync-shared`).
 - Programs: `herdr-task` (mods/tasks/bin, Python: the tasks and their scheduler), `herdr-artifact`
   (mods/artifacts/bin), `herdr-secret` and `herdr-browser` (bin/), linked into `~/.local/bin`; the role instructions
@@ -67,7 +67,7 @@ Left to right, on the theme's `canvas` background, no title bar:
   `127.0.0.1:7788`, systemd or launchd) and shared with `tailscale serve`; `core/` holds the logic it shares with the
   mods. `./install.sh --web` installs it alone.
 - The mods run programs (`exec`: herdr-task, git, gh, hc, agent-browser, bun), read files outside their
-  folders (`~/.herdr`, the agents' logs, `~/.config/herdr-core/templates`) and reach the network through those
+  folders (`~/.local/share/shepherdr`, `~/.config/shepherdr`, the agents' logs, `~/.config/herdr-core/templates`) and reach the network through those
   programs (GitHub, ElevenLabs for voice and dictation).
 
 ## Watch out

@@ -1,0 +1,38 @@
+# Documentation
+
+Shepherdr is a set of mods, a web app and a task runner for [Herdr](https://herdr.dev) agents. Start with the overview.
+
+## Start here
+
+- [What Shepherdr is](overview.md): the parts and what each one is for, with pictures.
+- [Install](install.md): what it needs and how to set it up.
+- [Upgrading](upgrading.md): how to update or remove an install.
+
+## Use it
+
+- [Waits on you](waits.md): the one list of what needs an answer.
+- [Settings](settings.md): Everywhere, and a space's own.
+- [Add-ons](addons.md): the parts you can switch on and off.
+- [The web app](web.md): the same work from a browser or a phone.
+- [Usage insights](insights.md)
+
+## Connect other things
+
+- [Tasks on pi and opencode](pi-opencode.md)
+- [The planner link](planner.md)
+- [The glance feed](glance.md): for a phone or watch app.
+
+## Work on the code
+
+- [Develop](develop.md): layout, building and tests.
+- [Testing](testing.md): trying a change, test tips and traps.
+- [UI building blocks](../lib/UI.md): what the mods draw with.
+- [Artifacts](../mods/artifacts/ARTIFACTS.md): the pages agents show a person.
+
+## The Projects add-on
+
+- [Its README](../mods/projects-sidebar/README.md): what it does and how to use it.
+- [Specification](projects/09-spec.md), [hooks and the news loop](projects/09a-spec-hooks-news.md), [install, doctor, prompts and sidebar](projects/09b-spec-install-prompts-ui.md): the rules, each with an id that code and tests cite.
+- [Test plan](projects/10-test-plan.md): which test covers which rule.
+- [Visuals](projects/11-visuals.md): diagrams of the model, the messages and the sidebar.
+- [Sidebar contract](projects/sidebar-contract.md): what the sidebar may depend on.

@@ -1,9 +1,9 @@
 # The glance feed (phone and watch app)
 
-A small live feed for a phone app that keeps a link to Shepherdr all day (Shepherdr Wake on a Pixel and its watch:
-widgets, the lock screen card, the watch tile, notifications with buttons). The page socket (`/api/ws`) sends the whole
-snapshot (~720 KB) on every change, about 12.7 MB a minute: far too much for a phone. The glance doc is ~15 KB and goes
-out only when what the person sees changes, and calmly. Added in SHEP-246; the code is `service/glance.ts`.
+A small live feed for a phone app that keeps a link to Shepherdr all day (a companion app: widgets, lock screen card,
+watch tile, notifications with buttons). The page socket (`/api/ws`) sends the whole snapshot on every change: far too
+much for a phone. The glance doc is ~15 KB and goes out only when what the person sees changes, and calmly. The code is
+`service/glance.ts`.
 
 All three endpoints go through the web app's gate like the page's own writes: from the tailnet, the machine owner's
 login, on the machine's tailnet name, with `Origin: https://<name>[:port]` and `x-shepherdr: 1`. Only the machine that
@@ -33,7 +33,7 @@ A comment line `: ping` comes every 240 s. The stream has no idle cut on the ser
 `native=1`: this device shows Shepherdr's alerts itself. While such a stream from a device is open, and for 2 minutes
 after it closes (a reconnect), Shepherdr sends no web push to that device's browser subscriptions, so one alert never
 buzzes twice. If the native link stays down longer, web push takes over again. The device is the tailnet node the
-request comes from (the same id the wake word uses).
+request comes from.
 
 ## `POST /api/open {"url": "…"}`
 
@@ -45,7 +45,7 @@ phone then brings the browser forward with no new activity.
 
 ## Acting on an item
 
-Unchanged from the web push buttons (SHEP-243): `POST /api/action` with
+The same as the web push buttons: `POST /api/action` with
 
 - `{"type": "accept", "task": "<accept.task>"}`
 - `{"type": "answer", "chat": "<answer.chat>", "question": "<answer.question>", "choice": <i>, "fromAlert": true}`; free
@@ -71,23 +71,23 @@ Unchanged from the web push buttons (SHEP-243): `POST /api/action` with
   ],
   "items": [                       // in the groups' order (needs, ready, working, done today); 40 at most
     {
-      "key": "need:ELIA-53/worker:q1",   // one thing, stable while it lasts: a new key is a new alert
+      "key": "need:APP-53/worker:q1",    // one thing, stable while it lasts: a new key is a new alert
       "kind": "needs",                   // needs | working | ready | done
       "type": "need",                    // need | alert (herdr-task alert) | task
-      "tag": "ELIA-53",                  // one notification per tag: a newer one takes its place
-      "task": "ELIA-53",
-      "title": "ELIA-53 · Needs you",    // <= 30 characters (a watch line)
+      "tag": "APP-53",                   // one notification per tag: a newer one takes its place
+      "task": "APP-53",
+      "title": "APP-53 · Needs you",     // <= 30 characters (a watch line)
       "body": "Rerun CI on main?",       // <= 80 (two watch lines)
-      "name": "Watch voice: fix lag", "space": "Home", "machine": "Mac mini",
+      "name": "Fix sync lag", "space": "Home", "machine": "server",
       "line": "Designing the per-hop timing logs", "progress": 8, "left": "5h",
       "at": 1794937163410,               // its own time; absent when it has none
       "alert": true,                     // notify about it (needs, ready); a working or done row only lists
-      "url": "./?place=sp42&task=ELIA-53&focus=q1",   // relative to the web app's address; for POST /api/open
-      "accept": { "task": "ELIA-53" },                // a Ready task
-      "answer": { "chat": "ELIA-53/worker", "question": "q1",
+      "url": "./?place=sp42&task=APP-53&focus=q1",    // relative to the web app's address; for POST /api/open
+      "accept": { "task": "APP-53" },                 // a Ready task
+      "answer": { "chat": "APP-53/worker", "question": "q1",
                   "choices": [{ "i": 0, "label": "Yes" }, { "i": 1, "label": "No" }],
                   "other": true },        // the card takes free words: Reply answers it as "Other"
-      "reply":  { "chat": "ELIA-53/worker" }          // also on an agent's own alert that has a chat
+      "reply":  { "chat": "APP-53/worker" }           // also on an agent's own alert that has a chat
     }
   ],
   "unread": 2                      // Assistants' chats with a new message not yet read: a Chat badge, not Needs you
@@ -97,16 +97,16 @@ Unchanged from the web push buttons (SHEP-243): `POST /api/action` with
 ## What it lists: what the app shows
 
 The feed never says more than Shepherdr's own screens, so phone, watch and app agree. Needs you is one rule for every
-view (SHEP-250, `web/shared/needs-you.ts` `needsYou`): the web app's Tasks panel lists the same things under Needs you,
+view (`web/shared/needs-you.ts` `needsYou`): the web app's Tasks panel lists the same things under Needs you,
 in the same order, and its counts and badges count them.
 
-- Needs you lists only tasks (SHEP-255), oldest first, each once (its oldest card stands for it): a task's agent's
+- Needs you lists only tasks, oldest first, each once (its oldest card stands for it): a task's agent's
   card or wait (`type: "need"`), a task whose status says Needs you with no card (`type: "task"`), and a task's
   agent's own `herdr-task alert` while it stands (`type: "alert"`; a helper labelled `herdr.task` counts as its task's).
-- What is no task's is not in it, here or in the Tasks panel: an Assistant's card, a helper's alert of no task (the VM
+- What is no task's is not in it, here or in the Tasks panel: an Assistant's card, a helper's alert of no task (a
   sign-in helper's), a machine's memory alert, a failed automation (its row in Automations says so). Their toasts and
   web pushes still go as before.
-- An Assistant's new message is not a task, so it is not in Needs you (SHEP-253), here or in the Tasks panel: it
+- An Assistant's new message is not a task, so it is not in Needs you, here or in the Tasks panel: it
   belongs to Chat. `unread` counts the Assistants' chats with a new message not yet read (their space not muted, no
   card of their own waiting), for a Chat badge; its web push still goes as before.
 - A task in Needs you is in no other section: a working task with a standing alert is under needs (its alert item) and

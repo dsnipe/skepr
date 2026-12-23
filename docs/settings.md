@@ -24,9 +24,12 @@ drops the space's own, and it inherits again. A few settings are one for every s
 | Agents | Reviewer | Everywhere, space | The same |
 | Agents | Backup agent | Everywhere, space | A space whose work shouldn't move to the other CLI |
 | Agents | Reactions (every agent reacts with an emoji; on) | Everywhere, space | A space may want a plainer chat |
+| Agents | Feedback offers (an agent that hits a problem in Shepherdr itself offers to file it as a GitHub issue, only on your yes; on) | Everywhere, space | A space may not want the offers |
+| Agents | Feedback repo (`owner/name`; empty: upstream Shepherdr's) | Everywhere only | One place for every space's issues |
 | Agents | Instructions (assistant.md, worker.md, reviewer.md) | Everywhere only | Repo rules belong in the repo's AGENTS.md or CLAUDE.md, which every agent there reads |
 | Tasks | Merge, Review, Must fix, Proof | Everywhere, space | How much care a repo needs differs |
 | Tasks | Tasks at once | Everywhere, space | It counts per folder already |
+| Tasks | Hold when overloaded | Everywhere, space | It sits beside Tasks at once; the load is the machine's the folder is on |
 | Tasks | Archive Done after | Everywhere, space | Some repos keep done work in view longer |
 | Tasks | Worktrees | Everywhere, space | A folder that isn't a repo, or one that can't take worktrees |
 | Tasks | Base branch | Space only | A branch only means something in one repo |
@@ -57,19 +60,38 @@ task values a machine set before (the old machine scope) still apply there until
   with `coordinator`, `worker`, `reviewer`, `backup`, `tasks`, `automations`, `agents` (`{ reactions }`) and
   `autopilot` (`{ every, events, heartbeat }`). The window pushes each machine its share (Everywhere's and its spaces' by their
   ids there), and when the web app is served from another machine its service keeps the file in step with that host
-  (`service/sync.ts`). So a space on any machine, and the web on the Mac mini, see the same values. On a machine
-  still on an older Shepherdr the file is `~/.herdr/shepherdr.json`; pushes and syncs find it there.
-- `tasks.accept_command` (#1102): run by herdr-task itself (`after_accept.py`), once per task, as it becomes Done
+  (`service/sync.ts`). So a space on any machine, and the web on an always-on machine, see the same values.
+- `tasks.accept_command`: run by herdr-task itself (`after_accept.py`), once per task, as it becomes Done
   (accepted and merged, merged on GitHub, or nothing to merge), in the background with `/bin/sh -c` in the repo's main
   folder, at most 10 min. It gets `HERDR_TASK_ID` (SHEP-4), `HERDR_TASK_NUMBER`, `HERDR_TASK_TITLE`, `HERDR_TASK_BRANCH`,
   `HERDR_TASK_BASE`, `HERDR_TASK_WORKTREE` (which may already be removed) and `HERDR_TASK_FOLDER`. How it went is kept on
   the task (`after_accept`: running, ok or failed, its exit code and last lines; the whole output in
   `<tasks>/.after-accept/<list>-<n>.log`). A failure never undoes the Done: its row says "Cleanup failed", `herdr-task
   show` says why, and its space's Assistant is told once (news event `accept-failed`).
+- `tasks.merge_check` (a command, empty by default; no row in the window yet): the full check before a task's local merge
+  (Accept after `main` moved, or Settings' merge-at-once). Set it for one folder in that space's `tasks`; it must name every
+  check the merge needs, not one of them. Unset, the task's agent rebases, runs "the project's checks" and merges by hand.
+  Set, the agent runs `herdr-task merge-run <task>`, which merges it ([Develop](develop.md), Merging, which also has this
+  repository's own command).
+- `tasks.overload` (Tasks › Hold when overloaded; 25 by default, `0` off; Everywhere or a space): new tasks wait while
+  the machine the task would run on is overloaded (`herdr_task/overload.py`). The number is the 5-minute load average
+  per processor core (`os.getloadavg`, so no program runs for it): held above it, let go only under three fifths of it,
+  so on 8 cores held above 200 and let go under 120. A held task stays queued with "the Mac is overloaded (load 291)" (the
+  machine's name where it has one; the number is renewed every 5 minutes) and starts by itself, one every 3 minutes
+  after a hold. `herdr-task start <id> --now` starts it anyway. Only new starts wait: running tasks, reviews, merges and
+  agents brought back after a crash are never touched. A space whose tasks have waited 30 minutes for it has its
+  Assistant told once, until nothing of the space waits any more (the person gets an alert when its Assistant can't). A load that can't be read holds nothing. Memory
+  pressure and swap are not used. Machines' own start limits (memory, CPU, disk) still apply after this one.
+- `tasks.merge_rebase` (Tasks › Merge check after a clean rebase; `light` by default, or `full`; Everywhere or a space):
+  with a merge check set, `light` runs only a fast check when a task's branch rebases onto `main` without conflicts and
+  nothing that landed meanwhile touches a file it touches; the full check then runs on `main` in the background, and a
+  failure there is told to the space's Assistant. `full` runs `tasks.merge_check` before every merge that needs a check.
+- `tasks.merge_check_light` (a command, empty by default; no row in the window): the fast check. Unset, the repo's
+  `test/tools/run_light.py` if it has one; with neither, the full check runs.
 - `tasks.worktree_root` (in `everywhere`, a machine's or a space's `tasks`; no row in the window yet): the folder new
   task worktrees go in, e.g. a bigger disk (`~` allowed). Unset: `~/.local/share/shepherdr/worktrees`. A task keeps
   the worktree it has.
-- `tasks.setup` (Tasks › Before the agent starts, #1197): a shell command herdr-task runs in each new task worktree,
+- `tasks.setup` (Tasks › Before the agent starts): a shell command herdr-task runs in each new task worktree,
   in the agent's own terminal just before the agent (e.g. `bun install`, or linking the main folder's `node_modules`),
   so an agent that loads project code at startup finds it there. Its output shows in that terminal and is kept in
   `~/.local/share/shepherdr/tasks/.setup/<list>-<id>.log`. It fails: the agent isn't started, and the task shows Needs
@@ -104,7 +126,7 @@ bug report, 🧹 for a cleanup ask, 🫡 for a direct order, 🤌 for a nice det
 get none, never more than one, and never instead of an answer you need. Off, none reacts. The reactions show on your messages in every chat, the
 Assistant's, a task's and an agent tab's, in the window and on the web (`core/chat-log.js`).
 
-- **Kept as** `agents.reactions` at each level. SHEP-42 kept it as the Assistant's, `assistant.reactions`: it still
+- **Kept as** `agents.reactions` at each level. An older file's `assistant.reactions` still
   applies where a level has no `agents.reactions` (herdr-task, the window's chain), and the window and the web app
   move it there when they read the file (`upgradeReactions` in `core/settings.js`), so their next change writes it.
 - **How it's told.** The chat's SessionStart hook (`mods/chat/session-note.sh`) asks `herdr-task _session-note` for
@@ -130,7 +152,7 @@ then the space's own), without guessing (`herdr_task/assistant_settings.py`):
 
 - **At every start, resume, compaction and handoff** the chat's SessionStart hook (`mods/chat/session-note.sh`) asks
   `herdr-task _session-note` for a "Your settings" block, like the Settings block a worker's brief ends with: Review
-  (rounds, must fix, reviewer), Merge, Proof, Task agent, Base branch, Worktrees, Tasks at once, Task notes (start and
+  (rounds, must fix, reviewer), Merge, Proof, Task agent, Base branch, Worktrees, Tasks at once, Hold when overloaded, Task notes (start and
   finish notes set or not), Autopilot (on or off, schedule, direction) and Reactions, one line each. A line that differs
   from Herdr's default says who set it (*set for this space*, *your setting everywhere*). The terminal is labelled
   `herdr.settings` with a short hash of each line.
