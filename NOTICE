@@ -58,6 +58,8 @@ mark in each file taken from it. The upstream NOTICE, as far as it concerns that
   Emoji names and search words from emojibase-data, MIT (lib/emoji-data.js and its copies,
     web/plugins/reactions/emoji-data.ts)
   Inter font, Copyright (c) 2016-2018 The Inter Project Authors, SIL Open Font License 1.1 (built into the web app and
-    the artifact viewer)
+    the artifact viewer; a copy for the launch film in assets/film/fonts)
+  JetBrains Mono font, Copyright 2020 The JetBrains Mono Project Authors, SIL Open Font License 1.1 (the launch film's
+    copy in assets/film/fonts)
   The npm packages built into the web app and the artifact viewer. elkjs is EPL-2.0 OR GPL-3.0-or-later, used
     unchanged under EPL-2.0; its source is https://github.com/kieler/elkjs

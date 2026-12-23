@@ -1,11 +1,12 @@
 // One command: bun assets/film/build.js [day|night|stills t1,t2,…]  -> assets/skepr-launch[-night].mp4 and .webp
 // OUT=<folder> writes them there instead; stills go to OUT, else to .build/
-// Needs what this Mac has: bun, ffmpeg, img2webp and a Chromium (CHROME=<path>, else Playwright's headless shell).
+// Needs bun, ffmpeg, img2webp and a Chromium (CHROME=<path>, else Playwright's headless shell, else Google Chrome).
 import { mkdirSync, rmSync, writeFileSync, existsSync, readdirSync } from 'fs';
 import { homedir } from 'os';
 const ROOT = import.meta.dir, FPS = 30, [mode='all', arg=''] = process.argv.slice(2), OUT = process.env.OUT || ROOT+(mode === 'stills' ? '/.build' : '/..');
+if (!['all','day','night','stills'].includes(mode)) { console.error('usage: bun assets/film/build.js [day|night|stills t1,t2,…]'); process.exit(2); }
 const pw = homedir()+'/Library/Caches/ms-playwright';
-const CHROME = process.env.CHROME ?? (existsSync(pw) ? readdirSync(pw).filter(d => d.startsWith('chromium_headless_shell')).sort().map(d => pw+'/'+d+'/chrome-headless-shell-mac-arm64/chrome-headless-shell').at(-1) : null) ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME ?? (existsSync(pw) ? readdirSync(pw).filter(d => d.startsWith('chromium_headless_shell')).sort().map(d => pw+'/'+d+'/chrome-headless-shell-mac-arm64/chrome-headless-shell').filter(existsSync).at(-1) : null) ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const run = async (...a) => { const p = Bun.spawn(a, { stdout:'pipe', stderr:'pipe' }); const e = await new Response(p.stderr).text(); if (await p.exited) throw new Error(a[0]+': '+e.slice(-900)); };
 mkdirSync(OUT, { recursive:true }); mkdirSync(ROOT+'/.build', { recursive:true });
 const b = await Bun.build({ entrypoints:[import.meta.dir+'/film.js'], outdir:ROOT+'/.build', format:'iife' }); if (!b.success) throw new Error(b.logs.join('\n'));
