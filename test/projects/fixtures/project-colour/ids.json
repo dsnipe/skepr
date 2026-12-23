@@ -1,0 +1,80 @@
+{
+ "about": "FNV-1a 32 bit of the UTF-8 bytes of the project id, modulo 8 (project-colour.js, contract section 20); computed by an independent Python implementation",
+ "colours": {
+  "project-a": {
+   "hash": 672793496,
+   "index": 0,
+   "name": "olive"
+  },
+  "project-b": {
+   "hash": 723126353,
+   "index": 1,
+   "name": "teal"
+  },
+  "project-c": {
+   "hash": 706348734,
+   "index": 6,
+   "name": "pink"
+  },
+  "project-d": {
+   "hash": 756681591,
+   "index": 7,
+   "name": "copper"
+  },
+  "project-e": {
+   "hash": 739903972,
+   "index": 4,
+   "name": "indigo"
+  },
+  "project-f": {
+   "hash": 790236829,
+   "index": 5,
+   "name": "violet"
+  },
+  "project-g": {
+   "hash": 773459210,
+   "index": 2,
+   "name": "cyan"
+  },
+  "project-h": {
+   "hash": 555350163,
+   "index": 3,
+   "name": "blue"
+  },
+  "project-i": {
+   "hash": 538572544,
+   "index": 0,
+   "name": "olive"
+  },
+  "shop": {
+   "hash": 2823282857,
+   "index": 1,
+   "name": "teal"
+  },
+  "solo": {
+   "hash": 3915598666,
+   "index": 2,
+   "name": "cyan"
+  },
+  "a": {
+   "hash": 3826002220,
+   "index": 4,
+   "name": "indigo"
+  },
+  "Ünïcode-ŝpace-漢字": {
+   "hash": 4110056709,
+   "index": 5,
+   "name": "violet"
+  },
+  "🚀-rocket": {
+   "hash": 884279333,
+   "index": 5,
+   "name": "violet"
+  },
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": {
+   "hash": 3018110693,
+   "index": 5,
+   "name": "violet"
+  }
+ }
+}

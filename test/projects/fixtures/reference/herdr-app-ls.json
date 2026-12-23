@@ -1,0 +1,352 @@
+{
+ "command": "herdr-app ls",
+ "active_layout": "my-layout",
+ "spaces": [
+  {
+   "id": "sp4abb9f30ea9d19439397f2abf7a62c47",
+   "name": "Home",
+   "folder": "/Users/robin",
+   "machine": null,
+   "active": false,
+   "tabs": [
+    {
+     "id": "tbb218cd3a56dad999421a3bc77c081a74",
+     "name": "Herdr",
+     "active": false,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t1m1",
+       "pane": "pbf99ae90b4b962fd208d7e22b564dfc8",
+       "status": "idle",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": []
+      },
+      {
+       "terminal": "t1t5",
+       "pane": "pf3fdd3c828996f9e337410bd3046ab24",
+       "status": null,
+       "app": null,
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    },
+    {
+     "id": "tbd2e09d66a7e9bb0834f023dfa2d4ae82",
+     "name": "Home · Plugin Work",
+     "active": true,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t1m3",
+       "pane": "p8242ca22e29cb544c227025e8485d844",
+       "status": null,
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sp21d8c906a47eac49bd1ce8a5d87ad1e3",
+   "name": "apricot-site",
+   "folder": "/Users/robin/Code/Acme Vendors/apricot-site",
+   "machine": null,
+   "active": false,
+   "tabs": [
+    {
+     "id": "tb330c2d8bdfa4c5669d48c5fae9964419",
+     "name": "AP Site · Design Skill",
+     "active": false,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t212",
+       "pane": "pdd615ff315f6b997f75e520107486f6a",
+       "status": "idle",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    },
+    {
+     "id": "tbfa397a94a518ab7962e9686ae46a6e3b",
+     "name": "Coordinator",
+     "active": false,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t21t",
+       "pane": "pca95ad9a3d2e5905dd3a40ed984d91bf",
+       "status": "idle",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    },
+    {
+     "id": "tba2e6e356e561e9db900864b19e8934f3",
+     "name": "AP Site Assistant",
+     "active": true,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t18h",
+       "pane": "pf97ec0c267945dba8babf4464ae1690c",
+       "status": "idle",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": [
+        "t22h"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "spb757738aa67e5ea8971a86d16a2d7916",
+   "name": "Amber",
+   "folder": "/Users/robin/Code/Acme Vendors/Amber",
+   "machine": null,
+   "active": false,
+   "tabs": [
+    {
+     "id": "tb3f27bab67a7736955cac32ea082aa08e",
+     "name": "Amber Assistant",
+     "active": true,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t1v",
+       "pane": "p0561789965629a1f461d21025e680bff",
+       "status": "idle",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    },
+    {
+     "id": "tbad7d7d0ca2b57a7f3b8cf609944d5624",
+     "name": "Session Amber Audit",
+     "active": false,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t9f",
+       "pane": "p433b4574b5e75c03959d7b4de5177d44",
+       "status": "idle",
+       "app": "pi",
+       "name": null,
+       "sub_agents": []
+      },
+      {
+       "terminal": "t1w3",
+       "pane": "pac2169c93f1a589d6de42483773ba160",
+       "status": null,
+       "app": null,
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    },
+    {
+     "id": "tb05e29fc5f4031c2a04df1613d77d043c",
+     "name": "Notes Review",
+     "active": false,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t1w9",
+       "pane": "pff17e56b9e429d85e0730da4f59d025c",
+       "status": "idle",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "spa4fa50783d10bbccd99e428b2863d422",
+   "name": "apricot-infra",
+   "folder": "/Users/robin/Code/Acme Vendors/apricot-infra",
+   "machine": null,
+   "active": true,
+   "tabs": [
+    {
+     "id": "tb2e51f546ea84a6e0850afce36c6dabb3",
+     "name": "Infra Assistant",
+     "active": false,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t1cf",
+       "pane": "p8d14a6617ef5d1e507bbf2d493dc9b83",
+       "status": "idle",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": []
+      },
+      {
+       "terminal": "t1t0",
+       "pane": "p8d90df32588b91de91f4eed395144fb6",
+       "status": null,
+       "app": null,
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    },
+    {
+     "id": "tb6d7fcacd269e1f8ce58ffb76844337b4",
+     "name": "Deployer",
+     "active": true,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t1bn",
+       "pane": "p44c7f244db756cdab9216712b5115c90",
+       "status": "idle",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": []
+      },
+      {
+       "terminal": "t1fr",
+       "pane": "pf398753a33f171cfc817f839b48258d8",
+       "status": null,
+       "app": null,
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    },
+    {
+     "id": "tb2b5fcfacb17727cd9caa564d3f3e8d16",
+     "name": "MCP",
+     "active": false,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t19b",
+       "pane": "p92cc732f585ac4f6a38dd2a5353d5aff",
+       "status": "idle",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sp1b78c286fc2289d02b466daefb03377d",
+   "name": "herdr-projects",
+   "folder": "/Users/robin/Code/herdr-projects",
+   "machine": null,
+   "active": false,
+   "tabs": [
+    {
+     "id": "tbe3cf612b0916620dfe00609bd6efdb23",
+     "name": "Herdr Projects Assistant",
+     "active": true,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "t229",
+       "pane": "p3d3dec732f3babde74de5e5bb2db372e",
+       "status": "done",
+       "app": "claude-code",
+       "name": null,
+       "sub_agents": [
+        "t22s"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "box-east/spc32c2f70bd86e38ed47ade35f4a253a9",
+   "name": "demo-verify",
+   "folder": "/home/robin/demo-verify",
+   "machine": "box-east",
+   "active": false,
+   "tabs": [
+    {
+     "id": "box-east/tbc04a623d7476a53334f87a889736bca5",
+     "name": "1",
+     "active": true,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "box-east/t1",
+       "pane": "box-east/p52e3538f59fddf35b08f1b5158729fa7",
+       "status": null,
+       "app": null,
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    },
+    {
+     "id": "box-east/tbc1ccca563932fe2c6374f24587142b87",
+     "name": "2",
+     "active": false,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "box-east/t2",
+       "pane": "box-east/p2f4aaa74afe24afec4054a597b52dada",
+       "status": null,
+       "app": null,
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "box-east/spa31beb30eef6668a646e77d35b7a480b",
+   "name": "robin",
+   "folder": "",
+   "machine": "box-east",
+   "active": false,
+   "tabs": [
+    {
+     "id": "box-east/tb92c24e79b55124b9ab0fc77120a33198",
+     "name": "Assistant",
+     "active": true,
+     "settled": false,
+     "terminals": []
+    },
+    {
+     "id": "box-east/tbc3c9c3df966a0be5d7b069aeeefe0249",
+     "name": "2",
+     "active": false,
+     "settled": false,
+     "terminals": [
+      {
+       "terminal": "box-east/t4",
+       "pane": "box-east/pe6a7b713a7618bc2f91fc966cdf6a3cc",
+       "status": null,
+       "app": null,
+       "name": null,
+       "sub_agents": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

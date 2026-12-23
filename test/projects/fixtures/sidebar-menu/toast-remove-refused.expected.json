@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not remove shop-site from Shop",
+  "body": "shop-site leads Shop: name another lead first",
+  "level": "error",
+  "timeout": 12000
+ }
+}

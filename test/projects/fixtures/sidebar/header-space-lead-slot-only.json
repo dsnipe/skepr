@@ -1,0 +1,81 @@
+{
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spA",
+    "members": [
+     "spB"
+    ]
+   }
+  }
+ },
+ "inbox": {},
+ "window": {
+  "spaces": [
+   {
+    "id": "spB",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tB1",
+      "name": "Assistant"
+     }
+    ]
+   },
+   {
+    "id": "spA",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tA1",
+      "name": "Assistant"
+     },
+     {
+      "id": "tA2",
+      "name": "Coordinator"
+     },
+     {
+      "id": "tA3",
+      "name": "zsh"
+     }
+    ]
+   }
+  ],
+  "agents": [],
+  "terminals": [],
+  "panes": [
+   {
+    "pane": "pB1",
+    "tab": "tB1"
+   },
+   {
+    "pane": "pA1",
+    "tab": "tA1"
+   },
+   {
+    "pane": "pA2",
+    "tab": "tA2"
+   },
+   {
+    "pane": "pA3",
+    "tab": "tA3"
+   }
+  ],
+  "slots": {
+   "coord-x": {
+    "space": "spA",
+    "tab": "tA1",
+    "pane": "pA1"
+   },
+   "coord-y": {
+    "space": "spA",
+    "tab": "tA3",
+    "pane": "gone"
+   }
+  },
+  "tab": "tB1"
+ }
+}

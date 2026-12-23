@@ -1,0 +1,37 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spHome",
+    "mac-a/spA",
+    "mac-a/spX",
+    "mac-a/spB"
+  ],
+  "groups": [
+    {
+      "project": "team",
+      "title": "Team",
+      "icon": "\u2b50",
+      "lead": null,
+      "members": [
+        "mac-a/spA",
+        "mac-a/spB"
+      ]
+    }
+  ],
+  "ungrouped": [
+    "mac-a/spHome",
+    "mac-a/spX"
+  ],
+  "layout": [
+    {
+      "id": "mac-a/spHome"
+    },
+    {
+      "group": "team"
+    },
+    {
+      "id": "mac-a/spX"
+    }
+  ],
+  "marks": {}
+}

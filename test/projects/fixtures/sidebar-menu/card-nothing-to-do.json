@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "resume",
+ "result": {
+  "code": 0,
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: resume Shop\",\"  Shop is already active\"],\"diff\":[],\"changed\":false,\"written\":false,\"backup\":null,\"notes\":[]}",
+  "stderr": ""
+ }
+}

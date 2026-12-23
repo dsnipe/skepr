@@ -1,0 +1,6 @@
+herdr-projects: blocked. Assistant "Amber" may not message Assistant "herdr-projects".
+Why: leads talk to their own members; "Amber" has no link to another project.
+You can message: apricot-infra (t1cf), apricot-site (t18h).
+To open an exception: ask the person to add this to projects.apricot.links in ~/.config/herdr-projects/projects.json:
+  {"from": "space:spb757738aa67e5ea8971a86d16a2d7916", "to": "space:sp1b78c286fc2289d02b466daefb03377d"}
+This is a guard against mistakes, not a security boundary.

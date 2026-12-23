@@ -1,0 +1,62 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spInfra",
+    "mac-a/spHome",
+    "mac-a/spBlog",
+    "mac-a/spSite",
+    "mac-a/spAmber",
+    "mac-a/spNotes"
+  ],
+  "groups": [
+    {
+      "project": "alpha",
+      "title": "Alpha",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spSite",
+        "tab": null
+      },
+      "members": [
+        "mac-a/spAmber",
+        "mac-a/spInfra"
+      ]
+    },
+    {
+      "project": "tools",
+      "title": "tools",
+      "icon": "🔧",
+      "lead": {
+        "space": "mac-a/spBlog",
+        "tab": "Lead"
+      },
+      "members": [
+        "mac-a/spNotes"
+      ]
+    }
+  ],
+  "ungrouped": [
+    "mac-a/spHome"
+  ],
+  "layout": [
+    {
+      "group": "alpha"
+    },
+    {
+      "id": "mac-a/spHome"
+    },
+    {
+      "group": "tools"
+    }
+  ],
+  "marks": {
+    "mac-a/spSite": {
+      "tab": null,
+      "icon": "⭐"
+    },
+    "mac-a/spBlog": {
+      "tab": "Lead",
+      "icon": "🔧"
+    }
+  }
+}

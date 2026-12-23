@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "repair",
+ "result": {
+  "code": 6,
+  "stderr": "herdr-projects: herdr-app ls is not answering, so no space can be called closed: nothing was changed\n",
+  "stdout": ""
+ }
+}

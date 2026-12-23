@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "undo",
+ "project": null,
+ "result": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "hp project: nothing to undo: there is no backup of projects.json that differs from it in ~/.local/share/herdr-projects/backups\n"
+ }
+}

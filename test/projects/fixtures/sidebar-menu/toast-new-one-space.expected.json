@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Created Solo",
+  "body": "a project of one space does nothing yet; add a second space to see it in the sidebar",
+  "level": "success",
+  "timeout": 8000
+ }
+}

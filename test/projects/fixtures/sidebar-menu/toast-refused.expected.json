@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not resume Shop",
+  "body": "refused: you are the Assistant of shop-site, a space of project \"Shop\"; ask the person",
+  "level": "error",
+  "timeout": 12000
+ }
+}

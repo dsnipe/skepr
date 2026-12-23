@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "machine": "dev-personal-macbook-pro",
+  "projects": {
+    "apricot": {
+      "lead": "spb757738aa67e5ea8971a86d16a2d7916",
+      "members": ["box-east/spc32c2f70bd86e38ed47ade35f4a253a9"],
+      "links": [
+        { "from": "space:box-east/spc32c2f70bd86e38ed47ade35f4a253a9",
+          "to": "space:box-east/spa31beb30eef6668a646e77d35b7a480b", "bidirectional": true }
+      ]
+    }
+  }
+}

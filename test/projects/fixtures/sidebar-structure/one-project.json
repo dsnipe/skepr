@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "alpha": {
+      "title": "Alpha",
+      "lead": "spSite",
+      "members": [
+        "spInfra"
+      ]
+    }
+  }
+}

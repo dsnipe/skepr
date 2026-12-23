@@ -1,0 +1,23 @@
+# Claude Code 2.1.328, 2026-11-19. SessionStart hook output {"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"<N chars>"}}
+# measured with a throwaway project hook (script below); the delivered text is the transcript entry attachment/hook_additional_context.
+requested N   hook stdout   delivered
+ 9 500        10 031        inline, 9 948 chars, persisted=False
+10 500        11 021        replaced by "<persisted-output> Output too large (10.7KB). Full output saved to: <file>  Preview (first 2KB): ..." (2 488 chars inline)
+30 000        30 821        same, "Output too large (30KB)"; the model had to Read the file to see the rest
+# one run per size: delivered-text threshold is between 9 948 and ~10 940 characters (stdout includes ~80 chars of JSON wrapper); probably 10 000 of context text.
+# ---- hook-ss.py (throwaway) ----
+#!/usr/bin/env python3
+import sys,json,os
+inp=sys.stdin.read()
+open(os.path.join(os.path.dirname(__file__),'log','ss.log'),'a').write(inp+'\n')
+d=json.loads(inp)
+n=int(os.environ.get('HP_CTX_LEN','200'))
+pad=''
+blocks=[]
+i=0
+# markers every 1000 chars
+ctx='ROLE-BLOCK-START source=%s. '%d.get('source')
+while len(ctx)<n:
+    ctx+= '[MARK-%d]'%len(ctx)+('x'*(990-len('[MARK-%d]'%len(ctx))))
+    ctx=ctx[:len(ctx)]
+print(json.dumps({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":ctx+' ROLE-BLOCK-END'}}))

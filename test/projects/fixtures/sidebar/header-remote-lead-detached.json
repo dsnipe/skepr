@@ -1,0 +1,53 @@
+{
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "lead": "tab:vps/spR#Coordinator",
+    "members": [
+     "vps/spS"
+    ]
+   }
+  }
+ },
+ "inbox": {},
+ "window": {
+  "spaces": [
+   {
+    "id": "vps/spR",
+    "machine": "vps",
+    "tabs": [
+     {
+      "id": "vps/tR1",
+      "name": "Coordinator"
+     }
+    ]
+   },
+   {
+    "id": "vps/spS",
+    "machine": "vps",
+    "tabs": []
+   }
+  ],
+  "agents": [],
+  "terminals": [
+   {
+    "address": "vps/t2",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {
+     "herdr.tab": "tR1"
+    },
+    "status": "working"
+   }
+  ],
+  "panes": [],
+  "slots": {},
+  "tab": null
+ }
+}

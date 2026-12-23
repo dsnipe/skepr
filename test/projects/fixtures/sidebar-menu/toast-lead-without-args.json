@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "lead",
+ "project": "Shop",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes none\",\"  Shop will have: lead: none; members: x\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+ }
+}

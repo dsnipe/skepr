@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "new",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: new project \\\"Docs\\\"\"],\"diff\":[],\"changed\":false,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

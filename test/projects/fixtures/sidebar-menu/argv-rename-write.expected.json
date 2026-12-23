@@ -1,0 +1,11 @@
+{
+ "argv": [
+  "project",
+  "rename",
+  "--json",
+  "--yes",
+  "--",
+  "Shop",
+  "Store"
+ ]
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "alpha": {
+      "lead": "tab:spSite# Café ",
+      "members": [
+        "spInfra"
+      ]
+    }
+  }
+}

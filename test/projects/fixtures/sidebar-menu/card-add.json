@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "add",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: add notes to Shop\",\"  Shop will have: lead: none; members: shop-site, notes\"],\"diff\":[\"+n\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

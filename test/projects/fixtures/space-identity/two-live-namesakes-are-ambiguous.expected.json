@@ -1,0 +1,14 @@
+{
+  "mac-a/sp11111111": {
+    "state": "ambiguous",
+    "live": null,
+    "candidates": [
+      "mac-a/sp22222222",
+      "mac-a/sp33333333"
+    ],
+    "target": null,
+    "basis": null,
+    "reason": "several",
+    "holder": null
+  }
+}

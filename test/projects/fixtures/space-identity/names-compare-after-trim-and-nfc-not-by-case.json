@@ -1,0 +1,33 @@
+{
+  "local": "mac-a",
+  "complete": true,
+  "recorded": {
+    "mac-a/sp11111111": [
+      "shop"
+    ],
+    "mac-a/sp55555555": [
+      "shop"
+    ]
+  },
+  "names": {
+    "mac-a/sp11111111": " Café ",
+    "mac-a/sp55555555": "Café"
+  },
+  "folders": {
+    "mac-a/sp11111111": "/c",
+    "mac-a/sp55555555": "/c"
+  },
+  "live": [
+    [
+      "mac-a/sp22222222",
+      "Café",
+      "/c"
+    ],
+    [
+      "mac-a/sp33333333",
+      "CAFÉ",
+      "/d"
+    ]
+  ],
+  "holders": {}
+}

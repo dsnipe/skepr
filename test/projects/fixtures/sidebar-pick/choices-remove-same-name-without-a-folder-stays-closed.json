@@ -1,0 +1,54 @@
+{
+ "kind": "choices",
+ "mode": "remove",
+ "project": "shop",
+ "spaces": [
+  {
+   "id": "spLead2",
+   "name": "Web",
+   "folder": "/w/web"
+  },
+  {
+   "id": "spDocs2",
+   "name": "Docs",
+   "folder": "/w/docs"
+  },
+  {
+   "id": "spLogs2",
+   "name": "Logs",
+   "folder": "/w/logs"
+  },
+  {
+   "id": "spFree",
+   "name": "Notes",
+   "folder": "/w/notes"
+  }
+ ],
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spLead",
+    "members": [
+     "spDocs",
+     "spApi"
+    ]
+   },
+   "tools": {
+    "title": "Tools",
+    "members": [
+     "spLogs"
+    ]
+   }
+  },
+  "names": {
+   "spLead": "Web",
+   "spDocs": "Docs",
+   "spApi": "Api",
+   "spLogs": "Logs"
+  }
+ },
+ "machine": "mac-a"
+}

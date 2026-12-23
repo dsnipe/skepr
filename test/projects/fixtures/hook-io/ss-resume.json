@@ -1,0 +1,11 @@
+{
+ "session_id": "ecf5f173-a05c-4a13-b86c-6c00d26f6113",
+ "transcript_path": "<HOME>/.claude/projects/<proj>/ecf5f173-a05c-4a13-b86c-6c00d26f6113.jsonl",
+ "cwd": "<TESTDIR>",
+ "hook_event_name": "SessionStart",
+ "source": "resume",
+ "seconds_since_last_response": 5,
+ "context_tokens": 18001,
+ "prompt_cache_likely_expired": false,
+ "estimated_cache_write_usd": 0.0036
+}

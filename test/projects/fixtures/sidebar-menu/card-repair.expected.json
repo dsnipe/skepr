@@ -1,0 +1,15 @@
+{
+ "card": {
+  "title": "Repair Shop: 1 closed entry replaced by the space reopened",
+  "notes": [
+   "notes: the closed member becomes the open space of that name",
+   "Shop will have: lead: none; members: site, notes"
+  ],
+  "diff": [
+   "-spX",
+   "+spN"
+  ],
+  "apply": "Repair",
+  "error": null
+ }
+}

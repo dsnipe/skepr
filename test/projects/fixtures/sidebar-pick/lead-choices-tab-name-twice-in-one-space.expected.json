@@ -1,0 +1,76 @@
+{
+ "rows": [
+  {
+   "id": "space:spA",
+   "kind": "space",
+   "space": "shop-site",
+   "tab": null,
+   "label": "shop-site's Assistant",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "tab:spA#Main",
+   "kind": "tab",
+   "space": "shop-site",
+   "tab": "Main",
+   "label": "tab Main in shop-site",
+   "note": "another tab in this space has this name",
+   "pickable": false,
+   "current": false
+  },
+  {
+   "id": "tab:spA#Main",
+   "kind": "tab",
+   "space": "shop-site",
+   "tab": "Main",
+   "label": "tab Main in shop-site",
+   "note": "another tab in this space has this name",
+   "pickable": false,
+   "current": false
+  },
+  {
+   "id": "tab:spA#Docs",
+   "kind": "tab",
+   "space": "shop-site",
+   "tab": "Docs",
+   "label": "tab Docs in shop-site",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "space:spB",
+   "kind": "space",
+   "space": "shop-data",
+   "tab": null,
+   "label": "shop-data's Assistant",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "tab:spB#Main",
+   "kind": "tab",
+   "space": "shop-data",
+   "tab": "Main",
+   "label": "tab Main in shop-data",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "space:spC",
+   "kind": "space",
+   "space": "shop-ops",
+   "tab": null,
+   "label": "shop-ops's Assistant",
+   "note": null,
+   "pickable": true,
+   "current": false
+  }
+ ],
+ "current": null,
+ "empty": null
+}

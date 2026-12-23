@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "add",
+ "result": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "hp project: No space called \"nope\". Spaces not in a project: notes.\n"
+ }
+}

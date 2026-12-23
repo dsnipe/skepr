@@ -1,0 +1,21 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spA",
+    "mac-a/spZ"
+  ],
+  "groups": [],
+  "ungrouped": [
+    "mac-a/spA",
+    "mac-a/spZ"
+  ],
+  "layout": [
+    {
+      "id": "mac-a/spA"
+    },
+    {
+      "id": "mac-a/spZ"
+    }
+  ],
+  "marks": {}
+}

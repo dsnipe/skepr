@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "repair",
+ "project": "Shop",
+ "result": {
+  "code": 1,
+  "stderr": "hp project: refused: you are the Assistant of x, a space of project \"Shop\"; ask the person\n",
+  "stdout": ""
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not add a space to Shop",
+  "body": "nope",
+  "level": "error",
+  "timeout": 12000
+ }
+}

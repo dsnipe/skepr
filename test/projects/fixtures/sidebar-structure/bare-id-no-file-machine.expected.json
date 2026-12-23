@@ -1,0 +1,39 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "local-core/spSite",
+    "local-core/spInfra",
+    "local-core/spHome"
+  ],
+  "groups": [
+    {
+      "project": "alpha",
+      "title": "alpha",
+      "icon": "⭐",
+      "lead": {
+        "space": "local-core/spSite",
+        "tab": null
+      },
+      "members": [
+        "local-core/spInfra"
+      ]
+    }
+  ],
+  "ungrouped": [
+    "local-core/spHome"
+  ],
+  "layout": [
+    {
+      "group": "alpha"
+    },
+    {
+      "id": "local-core/spHome"
+    }
+  ],
+  "marks": {
+    "local-core/spSite": {
+      "tab": null,
+      "icon": "⭐"
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "ok": {
+    "lead": "tab:sp1#A"
+   },
+   "../../etc": {
+    "lead": "tab:sp2#A"
+   },
+   "Upper": {
+    "lead": "tab:sp3#A"
+   },
+   "a/b": {
+    "lead": "tab:sp4#A"
+   },
+   "bare": {
+    "lead": "sp5"
+   },
+   "none": {
+    "members": [
+     "sp6"
+    ]
+   },
+   "junk": 5,
+   "broken-tab": {
+    "lead": "tab:sp7"
+   },
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": {
+    "lead": "tab:sp8#A"
+   },
+   "paused": {
+    "lead": "tab:sp9#A",
+    "status": "paused"
+   }
+  }
+ },
+ "inbox": {
+  "ok": "{\"next\":2,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"}]}\n",
+  "../../etc": "{\"next\":2,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"}]}\n",
+  "Upper": "{\"next\":2,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"}]}\n",
+  "a/b": "{\"next\":2,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"}]}\n",
+  "bare": "{\"next\":2,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"}]}\n",
+  "none": "{\"next\":2,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"}]}\n",
+  "broken-tab": "{\"next\":2,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"}]}\n",
+  "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": "{\"next\":2,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"}]}\n",
+  "paused": "{\"next\":3,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"},{\"id\":2,\"ts\":\"2026-11-22T10:01:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">2</hp-news>\"}]}\n"
+ },
+ "window": {
+  "spaces": [],
+  "agents": [],
+  "terminals": [],
+  "panes": [],
+  "slots": {},
+  "tab": null
+ }
+}

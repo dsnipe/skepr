@@ -1,0 +1,33 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spSite",
+    "mac-a/spInfra"
+  ],
+  "groups": [
+    {
+      "project": "alpha",
+      "title": "alpha",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spSite",
+        "tab": "Café"
+      },
+      "members": [
+        "mac-a/spInfra"
+      ]
+    }
+  ],
+  "ungrouped": [],
+  "layout": [
+    {
+      "group": "alpha"
+    }
+  ],
+  "marks": {
+    "mac-a/spSite": {
+      "tab": "Café",
+      "icon": "⭐"
+    }
+  }
+}

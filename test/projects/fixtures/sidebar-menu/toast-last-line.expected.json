@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not pause Shop",
+  "body": "hc is not answering",
+  "level": "error",
+  "timeout": 12000
+ }
+}

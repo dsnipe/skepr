@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""herdr-projects command line. The logic lives in lib/hp; this file only finds it."""
+import os
+import sys
+
+
+def bytecode_folder(environ, argv):
+    """Where hp's bytecode lives: a folder of Shepherdr's cache folder, never the mod folder.
+    The cache folder is the one mods/tasks/bin/herdr_task/layout.py names (test_hp_bytecode compares the two): HP_HOME or --home
+    is a scratch home that ignores the variables, else SHEPHERDR_HOME/cache, else XDG_CACHE_HOME/shepherdr, else ~/.cache/shepherdr
+    (macOS: ~/Library/Caches/shepherdr)."""
+    home = environ.get("HP_HOME") or ""
+    for i, arg in enumerate(argv):
+        if arg == "--home" and i + 1 < len(argv):
+            home = argv[i + 1]
+        elif arg.startswith("--home="):
+            home = arg[len("--home="):]
+    absolute = lambda p: p if p and os.path.isabs(p) else None
+    one = None if home else absolute(environ.get("SHEPHERDR_HOME"))
+    xdg = None if home else absolute(environ.get("XDG_CACHE_HOME"))
+    if one:
+        cache = os.path.join(one, "cache")
+    elif xdg:
+        cache = os.path.join(xdg, "shepherdr")
+    else:
+        base = ("Library", "Caches") if sys.platform == "darwin" else (".cache",)
+        cache = os.path.join(home or os.path.expanduser("~"), *base, "shepherdr")
+    return os.path.join(cache, "bytecode", "hp")
+
+
+# before the first import of hp: hooks keep warm bytecode and the mod folder stays free of __pycache__; the first hook after an
+# update compiles, nothing precompiles at install. Every entry that imports hp comes through this file (the hook wrapper,
+# news --ensure and the loop itself).
+sys.pycache_prefix = bytecode_folder(os.environ, sys.argv[1:])
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
+
+from hp.cli import main  # noqa: E402
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

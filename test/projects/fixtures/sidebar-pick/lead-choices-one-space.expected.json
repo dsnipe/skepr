@@ -1,0 +1,16 @@
+{
+ "rows": [
+  {
+   "id": "space:spC",
+   "kind": "space",
+   "space": "shop-ops",
+   "tab": null,
+   "label": "shop-ops's Assistant",
+   "note": null,
+   "pickable": true,
+   "current": false
+  }
+ ],
+ "current": null,
+ "empty": null
+}

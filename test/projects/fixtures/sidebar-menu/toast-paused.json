@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "pause",
+ "project": "Shop",
+ "result": {
+  "code": 0,
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: pause Shop\",\"  the lead gets no news until it is resumed, and news that waits now is dropped; the rules and the roles stay as they are\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}",
+  "stderr": ""
+ }
+}

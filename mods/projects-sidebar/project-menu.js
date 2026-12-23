@@ -1,0 +1,306 @@
+// The project menu's pure half (docs/projects/sidebar-contract.md section 11): its entries, the words given to `hp`, and what hp's answer looks
+// like as a toast or a card. No herdr import, no file, no clock; nothing here throws. views/project-menu.js draws it and runs hp.
+// The menu changes projects ONLY by running `hp project` (Q-42), and every argument for that is made by hpWrite below.
+import { readRoot } from "./lead-icons.js";
+import { COLOUR_NAMES, projectColour } from "./project-colour.js";
+
+export const MOD = "projects-sidebar";
+export const BOX = "projects-sidebar.menu"; // shared: what the menu or a card asks the sidebar that stays to run
+const FRESH_MS = 10000; // a request older than this is not run any more
+const ROW = 31;
+const SEP = 9;
+const PAD = 5;
+const REASON_MAX = 200;
+const UNSURE = "Look at the project before you try again";
+const DELETE_BODY = "Click to undo, or later: hp project undo";
+const DELETE_TOAST_MS = 30000;
+const UNDO_BODY = "Undo the last change in the project menu puts it back";
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const texts = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
+const own = (table, key) => (typeof key === "string" && Object.hasOwn(table, key) ? table[key] : null);
+
+// "paused" or "active" (every other value, a missing project and an unreadable file too) of a project of projects.json.
+export function projectStatus(jsonText, slug) {
+  try {
+    const root = readRoot(jsonText);
+    return root && typeof slug === "string" && Object.hasOwn(root.projects, slug) && root.projects[slug]?.status === "paused" ? "paused" : "active";
+  } catch {
+    return "active";
+  }
+}
+
+// The entries: { id, label } or { sep: true }, and a disabled one has the reason in `disabled`.
+// given: { status: projectStatus(), open: headerModel().open, lead: leadEntry(), stale: closedEntries().length > 0 } (without `lead` there is no entry for the lead).
+// Repair… is offered only while the project names a space that was closed (PC-24, SB-28).
+export function menuItems(given) {
+  const { status, open, lead, stale } = isObject(given) ? given : {};
+  return [
+    ...(isObject(open) ? [{ id: "open", label: "Open the lead" }] : []),
+    { id: "status", label: "Show status" },
+    { sep: true },
+    { id: "rename", label: "Rename…" },
+    { id: "colour", label: "Colour…" },
+    { id: "add", label: "Add space…" },
+    { id: "remove", label: "Remove space…" },
+    ...(isObject(lead) ? [leadItem(lead)] : []),
+    ...(stale === true ? [{ id: "repair", label: "Repair…" }] : []),
+    { sep: true },
+    status === "paused" ? { id: "resume", label: "Resume" } : { id: "pause", label: "Pause" },
+    { sep: true },
+    { id: "new", label: "New project…" },
+    { id: "undo", label: "Undo the last change" },
+    { sep: true },
+    { id: "delete", label: "Delete project…" },
+  ];
+}
+// The entry of "Make lead…" / "Set lead…": the label leadEntry (project-pick.js) gave, and why it cannot be used when it cannot.
+function leadItem(lead) {
+  const label = typeof lead.label === "string" && lead.label !== "" ? lead.label : "Make lead…";
+  return typeof lead.disabled === "string" && lead.disabled !== "" ? { id: "lead", label, disabled: lead.disabled } : { id: "lead", label };
+}
+export const menuHeight = (items) => items.reduce((h, it) => h + (it.sep ? SEP : ROW), PAD * 2);
+export const MENU = { ROW, SEP, PAD, WIDTH: 210 };
+
+// The entries of "Colour…" (SF-32, SB-56): "Automatic" first (the hash colour, named), a separator, then the eight by name. Each entry is
+// { id, label, colour: <the palette name it draws>, current }; current marks the one in force (the pick, else Automatic). slug: the project's
+// id; picked: the name projects.json picks for it (pickedColour), or anything else for none.
+export function colourItems(slug, picked) {
+  const auto = projectColour(typeof slug === "string" && slug !== "" ? slug : "-")?.name ?? COLOUR_NAMES[0];
+  const pick = COLOUR_NAMES.includes(picked) ? picked : null;
+  return [
+    { id: "auto", label: `Automatic (${auto})`, colour: auto, current: pick === null },
+    { sep: true },
+    ...COLOUR_NAMES.map((name) => ({ id: name, label: name.slice(0, 1).toUpperCase() + name.slice(1), colour: name, current: name === pick })),
+  ];
+}
+
+// ---- the words given to hp ----------------------------------------------------------------------------------------------------------
+
+// What each action needs besides --json and the mode: does it name a project (for `new`, the name of the one to make), and what else does it
+// take? "title" the new title of a rename, "spaces" the names of the spaces of a new project, "space" the one to add or remove.
+const ACTIONS = {
+  pause: { project: true },
+  resume: { project: true },
+  undo: { project: false },
+  rename: { project: true, needs: "title" },
+  new: { project: true, needs: "spaces" },
+  add: { project: true, needs: "space" },
+  remove: { project: true, needs: "space" },
+  lead: { project: true, needs: "lead" },
+  repair: { project: true },
+  delete: { project: true },
+  colour: { project: true, needs: "colour" },
+};
+const HOW = { plan: "--dry-run", write: "--yes" };
+const ONE_LINE = /^[^\x00-\x1f\x7f]*$/;
+const isName = (v) => typeof v === "string" && v.trim() !== "" && ONE_LINE.test(v);
+
+// The one place that builds the arguments of `hp project`: projects and spaces by name, never by id. null: nothing the menu may run.
+//   args: { title } for rename, { spaces: [names] } for new, { space } for add and remove, for lead { kind: "space", space } (that space's Assistant),
+//   { kind: "tab", space, tab } or { kind: "none" }, { colour: <one of the eight names> | null } for colour (null: back to the automatic one,
+//   `hp project set <project> color --unset`; PC-10); anything else in it is ignored.
+export function hpWrite(action, project, how, args) {
+  const spec = own(ACTIONS, action);
+  const flag = own(HOW, how);
+  if (spec === null || !flag) return null;
+  if (!spec.project) return ["project", action, "--json", flag];
+  if (!isName(project)) return null;
+  const given = isObject(args) ? args : {};
+  // After "--" a title that starts with "-" stays a name; a space of a new project is one word with its option, so that it does too.
+  if (spec.needs === undefined) return ["project", action, "--json", flag, "--", project];
+  if (spec.needs === "spaces") {
+    if (!Array.isArray(given.spaces) || !given.spaces.length || !given.spaces.every(isName)) return null;
+    return ["project", action, "--json", flag, ...given.spaces.map((s) => `--space=${s}`), "--", project];
+  }
+  if (spec.needs === "colour") {
+    if (given.colour === null) return ["project", "set", "--json", flag, "--unset", "--", project, "color"];
+    return COLOUR_NAMES.includes(given.colour) ? ["project", "set", "--json", flag, "--", project, "color", given.colour] : null;
+  }
+  if (spec.needs === "lead") {
+    const words = leadWords(given);
+    return words === null ? null : ["project", action, "--json", flag, words, "--", project];
+  }
+  return isName(given[spec.needs]) ? ["project", action, "--json", flag, "--", project, given[spec.needs]] : null;
+}
+
+// The one option of `hp project lead` for a choice. "=" joins the name to its option, so that a name that starts with a dash stays a name.
+function leadWords(given) {
+  if (given.kind === "none") return "--none";
+  if (given.kind === "space") return isName(given.space) ? `--space=${given.space}` : null;
+  if (given.kind === "tab") return isName(given.space) && isName(given.tab) ? `--tab=${given.space}#${given.tab}` : null;
+  return null;
+}
+
+// Pause, Resume and a colour apply at once, with Undo in the toast; every other change shows its plan on a card first (Q-41).
+export const atOnce = (action) => action === "pause" || action === "resume" || action === "colour";
+
+// Reading: `hp status`.
+export const hpStatus = (project) => ["status", "--", String(project ?? "")];
+
+// The program and its arguments: the hp of this mod's own folder under the app home (CLI-1), never PATH and never DATA/bin/hp; HC_TERMINAL_ID is the terminal the window may have been started from,
+// not who clicks: without it hp takes the caller for the person (WHO-1).
+export const hpCall = (appHome, argv) => ["env", ["-u", "HC_TERMINAL_ID", `${appHome}/mods/${MOD}/bin/hp`, ...argv]];
+
+// The requests of BOX that may run now, in order.
+export function freshJobs(list, now) {
+  return (Array.isArray(list) ? list : []).filter(
+    (j) => isObject(j) && typeof j.at === "number" && now - j.at >= 0 && now - j.at <= FRESH_MS && hpWrite(j.action, j.project, "write", j.args) !== null,
+  );
+}
+
+// ---- hp's answers -------------------------------------------------------------------------------------------------------------------
+// result: exec's { code, stdout, stderr }; code -1 is "could not run or did not answer", its reason in stderr.
+
+const lines = (text) => (typeof text === "string" ? text.split("\n").filter((l) => l.trim() !== "") : []);
+const short = (text) => (text.length > REASON_MAX ? text.slice(0, REASON_MAX - 1) + "…" : text);
+
+// hp's own one line about a failure, without its prefix.
+function reason(result) {
+  const line = lines(result?.stderr).at(-1);
+  if (line) return short(line.trim().replace(/^(hp project|hp|herdr-projects): /, ""));
+  return `hp ended with code ${result?.code ?? "unknown"} and said nothing`;
+}
+
+// The JSON of `hp project … --json`, or null when it is not that.
+function answer(result) {
+  try {
+    const data = JSON.parse(result.stdout);
+    return isObject(data) && texts(data.plan) && data.plan.length && texts(data.diff) ? data : null;
+  } catch {
+    return null;
+  }
+}
+const headline = (data) => data.plan[0].replace(/^Plan: /, "");
+const notesOf = (data) => data.plan.slice(1).map((l) => l.trim());
+const capital = (text) => text.slice(0, 1).toUpperCase() + text.slice(1);
+
+// What the toast says of a lead change; without the choice the words stay general.
+function leadDone(name, args) {
+  if (args?.kind === "none") return `${name} has no lead now`;
+  if (args?.kind === "space" && isName(args.space)) return `${args.space}'s Assistant now leads ${name}`;
+  if (args?.kind === "tab" && isName(args.space) && isName(args.tab)) return `Tab ${args.tab} in ${args.space} now leads ${name}`;
+  return `The lead of ${name} changed`;
+}
+
+// The toast after a change. A click on it is Undo only after a Pause or a Resume that was written (Q-41).
+export function resultToast(action, project, result, args) {
+  const name = typeof project === "string" ? project : "the project";
+  const space = typeof args?.space === "string" ? args.space : "a space";
+  const what = {
+    pause: `pause ${name}`,
+    resume: `resume ${name}`,
+    undo: "undo the last change",
+    rename: `rename ${name}`,
+    new: `create ${name}`,
+    add: `add ${space} to ${name}`,
+    remove: `remove ${space} from ${name}`,
+    lead: `change the lead of ${name}`,
+    repair: `repair ${name}`,
+    delete: `delete ${name}`,
+    colour: `change the colour of ${name}`,
+  };
+  const doing = own(what, action) ?? "change the project";
+  const unsure = (why) => ({ title: `No answer while trying to ${doing}`, body: `${why}. ${UNSURE}`, level: "error", timeout: 12000 });
+  const failed = (why) => ({ title: `Could not ${doing}`, body: why, level: "error", timeout: 12000 });
+  if (!isObject(result) || result.code === -1) return unsure(isObject(result) && lines(result.stderr).length ? reason(result) : "hp did not answer");
+  if (result.code !== 0) return failed(reason(result));
+  const data = answer(result);
+  if (!data) return unsure("hp did not answer with JSON");
+  const notes = notesOf(data);
+  if (data.changed === false) return { title: notes[0] ?? capital(headline(data)), body: "Nothing was written", level: "info", timeout: 8000 };
+  if (data.written !== true) return failed("Nothing was written");
+  if (action === "undo") {
+    const done = headline(data).replace(/^undo: /, "").replace(/^undo the last change \((.*)\)$/s, "$1");
+    return { title: `Undone: ${done}`, body: "projects.json is as it was before that change", level: "success", timeout: 8000 };
+  }
+  const done = {
+    rename: `Renamed ${name} to ${args?.title}`,
+    new: `Created ${name}`,
+    add: `Added ${space} to ${name}`,
+    remove: `Removed ${space} from ${name}`,
+    lead: leadDone(name, args),
+    repair: `Repaired ${name}`,
+    delete: `Deleted ${name}`,
+  };
+  // A deleted project has no header, so no menu to hold "Undo the last change": the toast is the way back, for longer than the others (Q-51).
+  if (action === "delete") return { title: done.delete, body: DELETE_BODY, level: "success", timeout: DELETE_TOAST_MS, action: { name: `${MOD}.undo` } };
+  if (!atOnce(action)) {
+    // What hp said apart from its "X will have" line, which the card showed: a move, or that a project of one space does nothing yet.
+    const note = notes.find((n) => !/ will have: /.test(n)) ?? UNDO_BODY;
+    return { title: own(done, action) ?? "Done", body: note, level: "success", timeout: 8000 };
+  }
+  // A colour: hp's only note is its "will have" line, which says nothing of the colour.
+  if (action === "colour") {
+    const title = COLOUR_NAMES.includes(args?.colour) ? `${name} is ${args.colour} now` : `${name} has its automatic colour again`;
+    return { title, body: "Click to undo", level: "success", timeout: 12000, action: { name: `${MOD}.undo` } };
+  }
+  const title = action === "pause" ? `${name} is paused` : `${name} is active again`;
+  return { title, body: ["Click to undo", ...notes.slice(0, 1)].join(": "), level: "success", timeout: 12000, action: { name: `${MOD}.undo` } };
+}
+
+// The card's own line about who gets which prompt block, from the choice (hp's plan names the members, not the blocks). was: the label of the lead now.
+function roleNote(args) {
+  if (!isObject(args)) return null;
+  const was = typeof args.was === "string" && args.was !== "" ? `; ${args.was} is no longer the lead` : "";
+  if (args.kind === "none") return `Roles: no session gets a lead block, the spaces stay a group${was}`;
+  if (args.kind === "space" && isName(args.space)) return `Roles: ${args.space}'s Assistant gets the lead block (lead.md)${was}`;
+  if (args.kind === "tab" && isName(args.space) && isName(args.tab))
+    return `Roles: tab ${args.tab} in ${args.space} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member-lead-space.md)${was}`;
+  return null;
+}
+
+const DELETE_NOTES = [
+  'Roles: no session of its spaces gets a project role, rules or news any more; a session that had a role gets one "no longer in project" block on its next prompt',
+  "Lost: the project's entry in projects.json with its title, lead, members, links and settings (the changes are below)",
+  "Kept: every space, tab and session stays open as it is; the notes folder (notes_dir) is not touched",
+  'Undo: "Undo the last change" in a project\'s menu, or hp project undo, puts it back from the backup',
+];
+
+// The card that shows `hp project … --dry-run` before anything is written: its words are hp's. apply: the button's label, or null when
+// there is nothing to apply.
+export function planCard(action, result, args) {
+  const titles = {
+    pause: "Pause the project",
+    resume: "Resume the project",
+    undo: "Undo the last change",
+    rename: "Rename the project",
+    new: "New project",
+    add: "Add a space",
+    remove: "Remove a space",
+    lead: "Change the lead",
+    repair: "Repair the project",
+    delete: "Delete the project",
+    colour: "Change the colour",
+  };
+  const none = (error) => ({ title: own(titles, action) ?? "Change the project", notes: [], diff: [], apply: null, error });
+  if (!isObject(result)) return none("No answer from hp");
+  if (result.code === -1) return none(`No answer from hp: ${reason(result)}`);
+  if (result.code !== 0) return none(reason(result));
+  const data = answer(result);
+  if (!data) return none("hp did not answer with JSON");
+  const buttons = { pause: "Pause", resume: "Resume", undo: "Undo", rename: "Rename", new: "Create", add: "Add", remove: "Remove", repair: "Repair", delete: "Delete project", colour: "Change", lead: args?.kind === "none" ? "Remove lead" : "Make lead" };
+  const roles = action === "lead" && data.changed === true ? roleNote(args) : null;
+  const apply = data.changed === true ? own(buttons, action) : null;
+  const card = { title: capital(headline(data)), notes: [...notesOf(data), ...(roles ? [roles] : [])], diff: data.diff, apply, error: null };
+  // Delete: what is lost, which roles end, what stays and the way back, then a red button that only a click presses (views/project-menu.js).
+  if (action === "delete" && apply) return { ...card, notes: [...card.notes, ...DELETE_NOTES], danger: true };
+  return card;
+}
+
+// Is the plan `now` the one the person saw?
+export function samePlan(shown, now) {
+  if (!isObject(shown) || !isObject(now) || !shown.apply || !now.apply) return false;
+  const key = (c) => JSON.stringify([c.title, c.notes, c.diff, c.apply]);
+  return key(shown) === key(now);
+}
+
+// The card of `hp status <project>`: its lines as printed.
+export function statusCard(project, result) {
+  const title = `Status of ${typeof project === "string" ? project : "the project"}`;
+  const none = (error) => ({ title, lines: [], error });
+  if (!isObject(result)) return none("No answer from hp");
+  if (result.code === -1) return none(`No answer from hp: ${reason(result)}`);
+  if (result.code !== 0) return none(reason(result));
+  const text = typeof result.stdout === "string" ? result.stdout.trimEnd() : "";
+  return text.trim() ? { title, lines: text.split("\n"), error: null } : none("hp status said nothing");
+}

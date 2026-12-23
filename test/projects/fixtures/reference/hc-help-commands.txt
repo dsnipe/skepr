@@ -1,0 +1,91 @@
+# hc <command> --help (send run kill file exec ls)
+=========== hc send --help
+Paste text into a terminal and press Enter (waits for a person's unfinished draft)
+
+Usage: hc send [OPTIONS] <TERMINAL> <TEXT>
+
+Arguments:
+  <TERMINAL>  The terminal: `t7`, a name, or `machine/t7`
+  <TEXT>      Pasted, then submitted with Enter
+
+Options:
+      --force              Type even if the program is blocked (it may answer its dialog)
+      --json               JSON output even in a terminal
+      --if <STATUS>        Only type if the status is exactly this [possible values: idle, working]
+      --wait               Then wait for the turn this send started
+      --timeout <TIMEOUT>  With wait: seconds before it checks in (default: config, else 180)
+  -h, --help               Print help
+=========== hc run --help
+Start a program, or a template by name with its task: hc run reviewer "review src/x.rs"
+
+Usage: hc run [OPTIONS] [ARGV]...
+
+Arguments:
+  [ARGV]...  Program and arguments, or a template name and its task. With neither argv nor line: that machine's own shell
+
+Options:
+      --json               JSON output even in a terminal
+      --name <NAME>        Name, unique among live terminals: 1-32 of a-z 0-9 - _ 
+      --cwd <CWD>          Working directory (default: where hc runs; through the API, the core's; with --on, that machine's home)
+      --on <MACHINE>       Run it on another machine (see `hc machine ls`); its address is `machine/t7`
+      --label <K=V>        Labels, key=value (repeatable)
+      --parent <PARENT>    Parent terminal (default: the terminal it is started from)
+      --no-parent          No parent, even when started from a terminal
+      --no-notify          Don't type notes about it into its parent
+      --outlive-parent     Keep it running when its parent's program ends (by default it ends too)
+      --rm                 Remove it right after it exits (once a waiting parent has the exit code)
+      --keep               Replace lost programs with a shell in place, never re-run the original command
+      --bg                 Start it and come back at once (a server, several workers)
+      --timeout <TIMEOUT>  Seconds before a wait checks in, leaving it running (default: config `wait_timeout`, else 180)
+  -h, --help               Print help
+=========== hc kill --help
+End a terminal's program (hangup, then escalate)
+
+Usage: hc kill [OPTIONS] [TERMINAL]
+
+Arguments:
+  [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+=========== hc file --help
+Read, write or edit a file here or on a machine: an agent's hands there
+
+Usage: hc file [OPTIONS] <COMMAND>
+
+Commands:
+  read   Print a text file, or lines of it (--offset, --limit)
+  write  Write what is piped in as the file, making missing folders
+  edit   Replace exact text found once (--old X --new Y, repeatable); all or none
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+=========== hc exec --help
+Run one program without a terminal, here or on a machine: exactly what it wrote, and its exit code
+
+Usage: hc exec [OPTIONS] <ARGV>...
+
+Arguments:
+  <ARGV>...  Program and arguments, run as given (no shell)
+
+Options:
+      --json               JSON output even in a terminal
+      --on <MACHINE>       Run it on another machine (see `hc machine ls`)
+      --cwd <CWD>          Working directory (default: where hc runs; through the API, the core's; with --on, that machine's home)
+      --env <K=V>          Set on top of the core's environment, key=value (repeatable)
+      --timeout <TIMEOUT>  Seconds before it and everything it started are ended (default 60, at most 600)
+  -i, --stdin              Feed what is piped into hc to its stdin
+  -h, --help               Print help
+=========== hc ls --help
+List live terminals
+
+Usage: hc ls [OPTIONS]
+
+Options:
+      --all          Include finished terminals
+      --json         JSON output even in a terminal
+      --label <K=V>  Only terminals carrying all of these labels (repeatable)
+  -h, --help         Print help

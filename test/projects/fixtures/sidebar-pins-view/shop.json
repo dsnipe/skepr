@@ -1,0 +1,222 @@
+{
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spA",
+    "members": [
+     "spB",
+     "spC"
+    ]
+   },
+   "solo": {
+    "title": "Solo",
+    "lead": "spF",
+    "members": []
+   }
+  }
+ },
+ "inbox": {},
+ "window": {
+  "spaces": [
+   {
+    "id": "spA",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tA1",
+      "name": "Assistant"
+     }
+    ]
+   },
+   {
+    "id": "spB",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tB1",
+      "name": "Assistant"
+     },
+     {
+      "id": "tB2",
+      "name": "Work"
+     }
+    ]
+   },
+   {
+    "id": "spC",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tC1",
+      "name": "Assistant"
+     }
+    ]
+   },
+   {
+    "id": "spE",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tE1",
+      "name": "Assistant"
+     }
+    ]
+   },
+   {
+    "id": "spF",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tF1",
+      "name": "Assistant"
+     }
+    ]
+   }
+  ],
+  "agents": [
+   {
+    "address": "t1",
+    "space": "spA",
+    "tab": "tA1",
+    "pane": "pA1",
+    "status": "idle",
+    "focused": false
+   },
+   {
+    "address": "t2",
+    "space": "spB",
+    "tab": "tB1",
+    "pane": "pB1",
+    "status": "working",
+    "focused": false
+   },
+   {
+    "address": "t3",
+    "space": "spB",
+    "tab": "tB2",
+    "pane": "pB2",
+    "status": "idle",
+    "focused": false
+   },
+   {
+    "address": "t4",
+    "space": "spC",
+    "tab": "tC1",
+    "pane": "pC1",
+    "status": "idle",
+    "focused": false
+   },
+   {
+    "address": "t5",
+    "space": "spE",
+    "tab": "tE1",
+    "pane": "pE1",
+    "status": "idle",
+    "focused": false
+   },
+   {
+    "address": "t6",
+    "space": "spF",
+    "tab": "tF1",
+    "pane": "pF1",
+    "status": "idle",
+    "focused": false
+   }
+  ],
+  "terminals": [
+   {
+    "address": "t1",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {
+     "herdr.role": "coordinator"
+    }
+   },
+   {
+    "address": "t2",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {}
+   },
+   {
+    "address": "t3",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {}
+   },
+   {
+    "address": "t4",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {}
+   },
+   {
+    "address": "t5",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {}
+   },
+   {
+    "address": "t6",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {}
+   }
+  ],
+  "panes": [
+   {
+    "pane": "pA1",
+    "tab": "tA1"
+   },
+   {
+    "pane": "pB1",
+    "tab": "tB1"
+   },
+   {
+    "pane": "pB2",
+    "tab": "tB2"
+   },
+   {
+    "pane": "pC1",
+    "tab": "tC1"
+   },
+   {
+    "pane": "pE1",
+    "tab": "tE1"
+   },
+   {
+    "pane": "pF1",
+    "tab": "tF1"
+   }
+  ],
+  "slots": {},
+  "tab": "tC1"
+ }
+}

@@ -1,0 +1,6 @@
+You are: tab "Coordinator" in apricot-site (lead of project "apricot")
+You may message:
+  t1v    Amber          member     (builtin:member-lead)
+  t1cf   apricot-infra  member     (builtin:member-lead)
+  t18h   apricot-site   member     (builtin:member-lead)
+Replies are allowed to anyone who wrote to you recently and may be answered.

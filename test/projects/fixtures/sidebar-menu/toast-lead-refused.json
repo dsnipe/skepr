@@ -1,0 +1,15 @@
+{
+ "kind": "toast",
+ "action": "lead",
+ "project": "Shop",
+ "args": {
+  "kind": "tab",
+  "space": "shop-data",
+  "tab": "Gone"
+ },
+ "result": {
+  "code": 2,
+  "stderr": "hp project: refused: No tab called \"Gone\" in shop-data.\n",
+  "stdout": ""
+ }
+}

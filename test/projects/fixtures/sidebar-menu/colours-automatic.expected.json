@@ -1,0 +1,62 @@
+{
+ "items": [
+  {
+   "id": "auto",
+   "label": "Automatic (olive)",
+   "colour": "olive",
+   "current": true
+  },
+  {
+   "sep": true
+  },
+  {
+   "id": "olive",
+   "label": "Olive",
+   "colour": "olive",
+   "current": false
+  },
+  {
+   "id": "teal",
+   "label": "Teal",
+   "colour": "teal",
+   "current": false
+  },
+  {
+   "id": "cyan",
+   "label": "Cyan",
+   "colour": "cyan",
+   "current": false
+  },
+  {
+   "id": "blue",
+   "label": "Blue",
+   "colour": "blue",
+   "current": false
+  },
+  {
+   "id": "indigo",
+   "label": "Indigo",
+   "colour": "indigo",
+   "current": false
+  },
+  {
+   "id": "violet",
+   "label": "Violet",
+   "colour": "violet",
+   "current": false
+  },
+  {
+   "id": "pink",
+   "label": "Pink",
+   "colour": "pink",
+   "current": false
+  },
+  {
+   "id": "copper",
+   "label": "Copper",
+   "colour": "copper",
+   "current": false
+  }
+ ],
+ "height": 298
+}

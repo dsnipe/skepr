@@ -1,0 +1,8 @@
+space-home: home
+region shop: Shop ⭐
+  space-s1: s1 ⭐
+  space-s2: s2
+space-notes: notes
+space-vm-b/api: api vm-b
+space-vm-b/web: web vm-b
+machine-note-vm-c: vm-c · connecting

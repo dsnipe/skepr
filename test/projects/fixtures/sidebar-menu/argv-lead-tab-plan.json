@@ -1,0 +1,11 @@
+{
+ "kind": "argv",
+ "action": "lead",
+ "project": "Shop",
+ "how": "plan",
+ "args": {
+  "kind": "tab",
+  "space": "shop-data",
+  "tab": "Main"
+ }
+}

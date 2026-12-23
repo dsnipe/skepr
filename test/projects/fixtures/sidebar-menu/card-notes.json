@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "pause",
+ "result": {
+  "code": 0,
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: pause Shop\",\"  the lead gets no news until it is resumed\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}",
+  "stderr": ""
+ }
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "alpha": {
+      "lead": "tab:box-east/spc32#Coordinator",
+      "members": [
+        "spInfra"
+      ]
+    }
+  }
+}

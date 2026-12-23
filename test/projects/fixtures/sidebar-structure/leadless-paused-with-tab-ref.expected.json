@@ -1,0 +1,32 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spA",
+    "mac-a/spB",
+    "mac-a/spC"
+  ],
+  "groups": [
+    {
+      "project": "team",
+      "title": "team",
+      "icon": "\u2b50",
+      "lead": null,
+      "members": [
+        "mac-a/spA",
+        "mac-a/spC"
+      ]
+    }
+  ],
+  "ungrouped": [
+    "mac-a/spB"
+  ],
+  "layout": [
+    {
+      "group": "team"
+    },
+    {
+      "id": "mac-a/spB"
+    }
+  ],
+  "marks": {}
+}

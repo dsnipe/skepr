@@ -1,0 +1,23 @@
+{
+ "machine": "mac-a",
+ "headers": [
+  {
+   "project": "shop",
+   "title": "Shop",
+   "icon": "⭐",
+   "lead": "tab",
+   "state": "done",
+   "news": 0,
+   "open": {
+    "pane": "pA2"
+   },
+   "session": "t2",
+   "hide": [
+    "t2"
+   ],
+   "dim": [],
+   "focused": false
+  }
+ ],
+ "news": {}
+}

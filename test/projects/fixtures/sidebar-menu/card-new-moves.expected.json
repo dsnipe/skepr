@@ -1,0 +1,14 @@
+{
+ "card": {
+  "title": "New project \"Docs\" (id docs): spaces shop-site, notes; no lead",
+  "notes": [
+   "moves shop-site out of Shop",
+   "Docs will have: lead: none; members: shop-site, notes"
+  ],
+  "diff": [
+   "+x"
+  ],
+  "apply": "Create",
+  "error": null
+ }
+}

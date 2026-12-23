@@ -1,0 +1,43 @@
+{
+ "kind": "closed",
+ "project": "shop",
+ "machine": "mac-a",
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "members": [
+     "spDocs",
+     "spApi"
+    ]
+   }
+  },
+  "names": {
+   "spDocs": "Docs",
+   "spApi": "Api"
+  },
+  "folders": {
+   "spDocs": "/w/docs",
+   "spApi": "/w/api"
+  }
+ },
+ "spaces": [
+  {
+   "id": "spDocs2",
+   "name": "Docs",
+   "folder": "/w/docs"
+  },
+  {
+   "id": "spApi2",
+   "name": "Api",
+   "folder": "/w/api"
+  },
+  {
+   "id": "spApi3",
+   "name": "Api",
+   "folder": "/w/api"
+  }
+ ]
+}

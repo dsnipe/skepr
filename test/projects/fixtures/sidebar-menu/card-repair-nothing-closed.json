@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "repair",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: repair Shop\",\"  no closed space in Shop\"],\"diff\":[],\"changed\":false,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

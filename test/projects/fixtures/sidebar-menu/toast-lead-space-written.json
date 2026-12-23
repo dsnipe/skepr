@@ -1,0 +1,14 @@
+{
+ "kind": "toast",
+ "action": "lead",
+ "project": "Shop",
+ "args": {
+  "kind": "space",
+  "space": "shop-data"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes the Assistant of shop-data\",\"  shop-site stays in the project as a member\",\"  Shop will have: lead: the Assistant of shop-data; members: shop-site\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+ }
+}

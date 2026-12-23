@@ -1,0 +1,5 @@
+[hooks.state."{hooks}:session_start:0:0"]
+trusted_hash = "sha256:1111"
+
+[model]
+name = "x"

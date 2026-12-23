@@ -1,0 +1,14 @@
+{
+ "version": 1,
+ "machine": "mac-a",
+ "projects": {
+  "shop": {
+   "title": "Shop",
+   "lead": "spA",
+   "members": [
+    "spB",
+    "spClosed"
+   ]
+  }
+ }
+}

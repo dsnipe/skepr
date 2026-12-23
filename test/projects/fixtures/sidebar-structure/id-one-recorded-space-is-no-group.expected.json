@@ -1,0 +1,36 @@
+{
+  "machine": "mac-a",
+  "ids": [
+    "mac-a/spDocs2",
+    "mac-a/spOther"
+  ],
+  "window": {
+    "rows": [
+      [
+        "mac-a/spDocs2",
+        "Docs",
+        "/w/docs"
+      ],
+      [
+        "mac-a/spOther",
+        "Notes",
+        "/w/notes"
+      ]
+    ],
+    "complete": true
+  },
+  "groups": [],
+  "ungrouped": [
+    "mac-a/spDocs2",
+    "mac-a/spOther"
+  ],
+  "layout": [
+    {
+      "id": "mac-a/spDocs2"
+    },
+    {
+      "id": "mac-a/spOther"
+    }
+  ],
+  "marks": {}
+}

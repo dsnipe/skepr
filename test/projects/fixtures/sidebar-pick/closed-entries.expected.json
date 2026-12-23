@@ -1,0 +1,20 @@
+{
+ "entries": [
+  {
+   "id": "mac-a/spX",
+   "name": "notes",
+   "roles": [
+    "member"
+   ],
+   "twins": 2
+  },
+  {
+   "id": "mac-a/spZ",
+   "name": null,
+   "roles": [
+    "link"
+   ],
+   "twins": 0
+  }
+ ]
+}

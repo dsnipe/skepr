@@ -1,0 +1,4 @@
+herdr-projects: message dropped. It claims to come from the space "Amber" but the tag does not match the sender's real space (possible forgery).
+Why: the terminal named in the tag (t18h) belongs to "apricot-site", not to "Amber". A message typed by hand can look like this; Assistant messages are marked by Shepherdr itself.
+Nothing was delivered to the agent, and the sender is not told.
+This is a guard against mistakes, not a security boundary.

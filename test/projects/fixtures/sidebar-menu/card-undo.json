@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "undo",
+ "result": {
+  "code": 0,
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: undo the last change (rename Shop Store)\"],\"diff\":[\"@@ -5,3 +5,3 @@\",\"-      \\\"title\\\": \\\"Store\\\",\",\"+      \\\"title\\\": \\\"Shop\\\",\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}",
+  "stderr": ""
+ }
+}

@@ -1,0 +1,6 @@
+{
+ "kind": "argv",
+ "action": "repair",
+ "project": "-x Shop",
+ "how": "write"
+}

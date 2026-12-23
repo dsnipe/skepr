@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "team": {
+      "members": [
+        "spC",
+        "spA",
+        "spB"
+      ],
+      "icon": "🔥"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+ "machine": "mac-a",
+ "headers": [],
+ "news": {
+  "h-one": 1,
+  "i-fifty": 50,
+  "j-nudge": 2,
+  "k-bad-nudge": 2,
+  "s-next-not-number": 1
+ }
+}

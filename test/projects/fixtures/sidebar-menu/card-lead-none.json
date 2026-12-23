@@ -1,0 +1,13 @@
+{
+ "kind": "card",
+ "action": "lead",
+ "args": {
+  "kind": "none",
+  "was": "shop-site's Assistant"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes none\",\"  shop-site stays in the project as a member\",\"  Shop will have: lead: none; members: shop-site\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

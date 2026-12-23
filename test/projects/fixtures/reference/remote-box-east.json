@@ -1,0 +1,59 @@
+{
+ "machine_link_name": "box-east",
+ "machine_own_name": "east-agent",
+ "spaces": [
+  {
+   "id": "box-east/spc32c2f70bd86e38ed47ade35f4a253a9",
+   "name": "demo-verify"
+  },
+  {
+   "id": "box-east/spa31beb30eef6668a646e77d35b7a480b",
+   "name": "robin"
+  }
+ ],
+ "tabs": [
+  {
+   "id": "box-east/tbc04a623d7476a53334f87a889736bca5",
+   "name": "1"
+  },
+  {
+   "id": "box-east/tbc1ccca563932fe2c6374f24587142b87",
+   "name": "2"
+  },
+  {
+   "id": "box-east/tb92c24e79b55124b9ab0fc77120a33198",
+   "name": "Assistant"
+  },
+  {
+   "id": "box-east/tbc3c9c3df966a0be5d7b069aeeefe0249",
+   "name": "2"
+  }
+ ],
+ "terminal_labels_example": {
+  "address": "box-east/t1",
+  "labels": {
+   "herdr.seen": "13",
+   "herdr.space": "spc32c2f70bd86e38ed47ade35f4a253a9",
+   "herdr.tab": "tbc04a623d7476a53334f87a889736bca5",
+   "where": "demo-verify / 1"
+  }
+ },
+ "claude_hooks_summary": {
+  "SessionStart": [
+   "cmux-tui journal hook",
+   "herdr-agent-state.sh session (matcher ^(startup|resume|clear|compact|fork)$)",
+   "orca agent hook"
+  ],
+  "chat_hooks_installed": false,
+  "note": "no mods/chat/session-note.sh, no ask-hook.sh; only herdr-agent-state.sh in ~/.claude/hooks"
+ },
+ "codex_hooks_json": "cmux-tui hooks for PermissionRequest, PostCompact, PostToolUse, PreCompact, PreToolUse, SessionEnd, SessionStart, Stop, SubagentStart, SubagentStop, UserPromptSubmit; no Shepherdr hook",
+ "tools": {
+  "python3": "/usr/bin/python3 3.14.4",
+  "hc": "~/.local/bin/hc (not in PATH of 'hc exec --on' without a login shell; found with sh -lc)",
+  "herdr-task": "~/.local/bin/herdr-task exists, not in non-login PATH",
+  "herdr-app": "absent (~/.config/herdr-app does not exist)",
+  "shepherdr": "absent (~/.config/shepherdr, ~/.local/share/shepherdr do not exist)",
+  "other": "~/.herdr-projects and ~/.local/bin/herdr-projects exist (the unrelated board product)"
+ }
+}

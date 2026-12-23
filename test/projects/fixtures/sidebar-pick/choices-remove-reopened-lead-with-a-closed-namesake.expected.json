@@ -1,0 +1,20 @@
+{
+ "rows": [
+  {
+   "id": "spLead2",
+   "name": "Web",
+   "in": null,
+   "note": "the lead's space: name another lead first",
+   "pickable": false
+  },
+  {
+   "id": "mac-a/spOld",
+   "name": "Web",
+   "in": null,
+   "note": "an open space has this name",
+   "pickable": false,
+   "closed": true
+  }
+ ],
+ "empty": null
+}

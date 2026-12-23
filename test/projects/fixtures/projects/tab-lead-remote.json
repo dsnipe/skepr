@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "machine": "dev-personal-macbook-pro",
+  "projects": {
+    "apricot": {
+      "title": "Apricot",
+      "lead": "tab:box-east/spc32c2f70bd86e38ed47ade35f4a253a9#Coordinator",
+      "members": [
+        "spa4fa50783d10bbccd99e428b2863d422"
+      ]
+    }
+  }
+}

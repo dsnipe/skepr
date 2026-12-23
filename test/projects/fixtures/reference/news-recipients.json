@@ -1,0 +1,84 @@
+{
+ "method": "user-type entries of Claude session logs (~/.claude/projects/<folder>/*.jsonl) whose text carries <herdr-news task=\"PREFIX-n\"; counted by task prefix; no titles stored",
+ "assistants_news_by_task_prefix": {
+  "Amber": {
+   "news": {
+    "HAT": 4,
+    "AMBE": 7
+   },
+   "herdr-overview_lines": 1
+  },
+  "apricot-site": {
+   "news": {
+    "HAT": 4,
+    "OPS": 7,
+    "APR": 1
+   },
+   "herdr-overview_lines": 4
+  },
+  "apricot-infra": {
+   "news": {
+    "HAT": 7,
+    "OPS": 1
+   },
+   "herdr-overview_lines": 4
+  },
+  "herdr-projects": {
+   "news": {
+    "HP": 7
+   },
+   "herdr-overview_lines": 0
+  },
+  "Home (~)": {
+   "news": {
+    "HAT": 1,
+    "ROBI": 4
+   },
+   "herdr-overview_lines": 7
+  }
+ },
+ "tasks_by_starting_space": {
+  "log-relay": {
+   "<other or none>": 1
+  },
+  "apricot-site": {
+   "apricot-site": 4,
+   "<other or none>": 7
+  },
+  "task-progress": {},
+  "apricot-design": {
+   "<other or none>": 1
+  },
+  "Amber": {
+   "Amber": 4
+  },
+  "apricot-infra": {
+   "apricot-site": 7,
+   "apricot-infra": 1,
+   "<other or none>": 4
+  },
+  "herdr-projects": {
+   "herdr-projects": 7
+  },
+  "shepherdr": {},
+  "robin": {
+   "Home": 1
+  }
+ },
+ "prefix_owner": {
+  "AMBE": "Amber folder",
+  "APR": "apricot-site folder",
+  "OPS": "apricot-infra folder",
+  "HP": "herdr-projects folder",
+  "HAT/TEST/ROBI": "other folders or examples"
+ },
+ "infra_store_task_space_check": {
+  "OPS-1": "apricot-site",
+  "OPS-2": "none",
+  "OPS-3": "apricot-infra",
+  "OPS-5": "apricot-infra",
+  "OPS-6": "apricot-infra",
+  "OPS-4": "not in store"
+ },
+ "unexplained": "an Assistant received herdr-news for tasks of another space (unverified)"
+}

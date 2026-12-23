@@ -1,0 +1,29 @@
+{
+  "spaces-chat": {
+    "icons": {},
+    "machines": {},
+    "pinned": [],
+    "sections": [
+      {
+        "folded": false,
+        "id": "sec-mw20880c",
+        "machine": null,
+        "name": "Apricot",
+        "spaces": [
+          "sp21d8c906a47eac49bd1ce8a5d87ad1e3",
+          "spb757738aa67e5ea8971a86d16a2d7916",
+          "spa4fa50783d10bbccd99e428b2863d422"
+        ]
+      }
+    ]
+  },
+  "space.colors": {
+    "sp4abb9f30ea9d19439397f2abf7a62c47": "ansi6",
+    "sp21d8c906a47eac49bd1ce8a5d87ad1e3": "ansi3",
+    "spb757738aa67e5ea8971a86d16a2d7916": "ansi4",
+    "spa4fa50783d10bbccd99e428b2863d422": "ansi5",
+    "box-east/spc32c2f70bd86e38ed47ade35f4a253a9": "ansi2",
+    "box-east/spa31beb30eef6668a646e77d35b7a480b": "ansi1",
+    "sp240082c4c59b859a152d6740e49deb54": "ansi6"
+  }
+}

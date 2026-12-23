@@ -1,0 +1,22 @@
+{
+  "mac-a/sp11111111": {
+    "state": "reopened",
+    "live": "mac-a/sp22222222",
+    "candidates": [
+      "mac-a/sp22222222"
+    ],
+    "target": "mac-a/sp22222222",
+    "basis": "folder",
+    "reason": null,
+    "holder": null
+  },
+  "mac-a/sp44444444": {
+    "state": "closed",
+    "live": null,
+    "candidates": [],
+    "target": null,
+    "basis": null,
+    "reason": "none",
+    "holder": null
+  }
+}

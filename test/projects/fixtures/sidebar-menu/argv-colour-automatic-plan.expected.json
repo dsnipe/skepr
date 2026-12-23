@@ -1,0 +1,12 @@
+{
+ "argv": [
+  "project",
+  "set",
+  "--json",
+  "--dry-run",
+  "--unset",
+  "--",
+  "Shop",
+  "color"
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "kind": "argv",
+ "action": "remove",
+ "project": "Shop",
+ "how": "write",
+ "args": {
+  "space": null
+ }
+}

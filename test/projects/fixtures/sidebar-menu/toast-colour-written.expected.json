@@ -1,0 +1,11 @@
+{
+ "toast": {
+  "title": "Shop is violet now",
+  "body": "Click to undo",
+  "level": "success",
+  "timeout": 12000,
+  "action": {
+   "name": "projects-sidebar.undo"
+  }
+ }
+}

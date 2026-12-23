@@ -1,0 +1,9 @@
+{
+ "kind": "argv",
+ "action": "pause",
+ "project": "Shop",
+ "how": "write",
+ "args": {
+  "space": "notes"
+ }
+}

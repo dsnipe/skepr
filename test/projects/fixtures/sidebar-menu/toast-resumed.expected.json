@@ -1,0 +1,11 @@
+{
+ "toast": {
+  "title": "Shop is active again",
+  "body": "Click to undo: the lead gets news again, of what changes from now on",
+  "level": "success",
+  "timeout": 12000,
+  "action": {
+   "name": "projects-sidebar.undo"
+  }
+ }
+}

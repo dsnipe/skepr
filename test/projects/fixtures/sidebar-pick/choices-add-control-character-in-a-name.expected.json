@@ -1,0 +1,19 @@
+{
+ "rows": [
+  {
+   "id": "spN",
+   "name": "no\ntes",
+   "in": null,
+   "note": "the name has a control character",
+   "pickable": false
+  },
+  {
+   "id": "spF",
+   "name": "scratch",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

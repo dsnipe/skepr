@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 490" width="800" height="490" role="img" aria-label="Project model: home sees all, a project is a star around its lead (an Assistant or a tab), explicit links are exceptions, other projects are refused">
+<title>Project model and message rules</title>
+<style>
+text{font-family:Helvetica,Arial,sans-serif;font-size:13px;fill:#14202b}
+.m{font-family:Menlo,Consolas,monospace;font-size:11.5px}
+.mut{fill:#566574;font-size:12px}
+.box{fill:#f1f4f7;stroke:#c9d2da;stroke-width:1.3}
+.lead{fill:#d5efeb;stroke:#0f766e;stroke-width:1.5}
+.warn{fill:#fbe9c8;stroke:#9a5b00;stroke-width:1.5}
+.reply{fill:#dde7f6;stroke:#3b5a8c;stroke-width:1.5}
+.grp{fill:none;stroke:#c9d2da;stroke-width:1.4;stroke-dasharray:5 4}
+.ok{stroke:#0f766e;stroke-width:2;fill:none}
+.ex{stroke:#9a5b00;stroke-width:2;fill:none;stroke-dasharray:6 4}
+.no{stroke:#b4233a;stroke-width:2;fill:none;stroke-dasharray:2 5}
+.rd{stroke:#566574;stroke-width:1.5;fill:none}
+</style>
+<defs>
+<marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+<marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9a5b00"/></marker>
+<marker id="ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b4233a"/></marker>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#566574"/></marker>
+</defs>
+<rect width="800" height="490" fill="#ffffff"/>
+<rect class="reply" x="270" y="14" width="240" height="46" rx="10"/>
+<text x="390" y="35" text-anchor="middle" style="font-weight:600">Home space (optional)</text>
+<text x="390" y="52" text-anchor="middle" class="mut">sees every space; reads and asks</text>
+<rect class="grp" x="20" y="96" width="500" height="288" rx="14"/>
+<text x="34" y="118" class="mut">PROJECT A  (projects.json)</text>
+<rect class="lead" x="160" y="134" width="180" height="48" rx="10"/>
+<text x="250" y="155" text-anchor="middle" style="font-weight:600">Lead</text>
+<text x="250" y="172" text-anchor="middle" class="mut">an Assistant, or a tab</text>
+<rect class="box" x="40" y="236" width="160" height="44" rx="10"/>
+<text x="120" y="263" text-anchor="middle">Member 1</text>
+<rect class="box" x="300" y="236" width="170" height="44" rx="10"/>
+<text x="385" y="263" text-anchor="middle">Member 2</text>
+<rect class="warn" x="320" y="318" width="130" height="36" rx="9"/>
+<text x="385" y="341" text-anchor="middle" style="font-size:12.5px">tab: Deploy</text>
+<path class="ok" d="M215 182 L140 236" marker-end="url(#ao)" marker-start="url(#ao)"/>
+<path class="ok" d="M285 182 L365 236" marker-end="url(#ao)" marker-start="url(#ao)"/>
+<path class="ok" d="M385 318 L385 284" marker-end="url(#ao)"/>
+<path class="ex" d="M450 336 C 520 336 520 158 345 158" marker-end="url(#aw)"/>
+<text x="440" y="374" class="mut" style="fill:#9a5b00">tab → lead</text>
+<text x="377" y="306" text-anchor="end" class="mut" style="fill:#0f766e">tab → its own space's Assistant (default)</text>
+<path class="rd" d="M330 60 L270 134" marker-end="url(#ar)"/>
+<rect class="grp" x="570" y="96" width="210" height="140" rx="14"/>
+<text x="584" y="118" class="mut">PROJECT B</text>
+<rect class="lead" x="596" y="132" width="158" height="38" rx="10"/>
+<text x="675" y="156" text-anchor="middle" style="font-size:12.5px">Lead</text>
+<rect class="box" x="596" y="180" width="158" height="38" rx="10"/>
+<text x="675" y="204" text-anchor="middle" style="font-size:12.5px">Members</text>
+<path class="rd" d="M450 60 L650 96" marker-end="url(#ar)"/>
+<path class="no" d="M200 262 C 290 200 480 196 596 198" marker-end="url(#ad)"/>
+<g transform="translate(584 262)">
+<line x1="0" y1="8" x2="34" y2="8" class="ok"/><text x="44" y="12" class="mut" style="font-size:11.5px">default: lead ↔ member</text>
+<line x1="0" y1="32" x2="34" y2="32" class="ex"/><text x="44" y="36" class="mut" style="font-size:11.5px">explicit link (exception)</text>
+<line x1="0" y1="56" x2="34" y2="56" class="no"/><text x="44" y="60" class="mut" style="font-size:11.5px">refused across projects</text>
+<line x1="0" y1="80" x2="34" y2="80" class="rd"/><text x="44" y="84" class="mut" style="font-size:11.5px">home → everyone</text>
+</g>
+<text x="584" y="386" class="mut" style="font-size:11.5px;font-weight:600">The lead can be a tab</text>
+<text x="584" y="402" class="mut" style="font-size:11.5px">(the person's own session);</text>
+<text x="584" y="418" class="mut" style="font-size:11.5px">its space's Assistant is then</text>
+<text x="584" y="434" class="mut" style="font-size:11.5px">an ordinary member.</text>
+<text x="584" y="452" class="mut" style="font-size:11.5px;font-weight:600">A project needs no lead</text>
+<text x="584" y="468" class="mut" style="font-size:11.5px">at any size: without one it is</text>
+<text x="584" y="484" class="mut" style="font-size:11.5px">only a group, no rules.</text>
+</svg>

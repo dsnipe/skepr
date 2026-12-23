@@ -1,0 +1,33 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "box-east/spc32",
+    "mac-a/spInfra"
+  ],
+  "groups": [
+    {
+      "project": "alpha",
+      "title": "alpha",
+      "icon": "⭐",
+      "lead": {
+        "space": "box-east/spc32",
+        "tab": "Coordinator"
+      },
+      "members": [
+        "mac-a/spInfra"
+      ]
+    }
+  ],
+  "ungrouped": [],
+  "layout": [
+    {
+      "group": "alpha"
+    }
+  ],
+  "marks": {
+    "box-east/spc32": {
+      "tab": "Coordinator",
+      "icon": "⭐"
+    }
+  }
+}

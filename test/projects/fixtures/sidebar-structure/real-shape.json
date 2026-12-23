@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "apricot": {
+      "title": "Apricot",
+      "lead": "tab:spSite#Coordinator",
+      "members": [
+        "spInfra",
+        "spAmber"
+      ]
+    }
+  }
+}

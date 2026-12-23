@@ -1,0 +1,13 @@
+{
+ "kind": "card",
+ "action": "lead",
+ "args": {
+  "kind": "space",
+  "space": "shop-data"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes the Assistant of shop-data\",\"  Shop will have: lead: the Assistant of shop-data; members: shop-site\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

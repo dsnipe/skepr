@@ -1,0 +1,13 @@
+{
+ "kind": "toast",
+ "action": "colour",
+ "project": "Shop",
+ "args": {
+  "colour": "violet"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: set color of Shop to violet\",\"  Shop will have: lead: the Assistant of Amber; members: notes\"],\"diff\":[\"  @@ -9,3 +9,4 @@\",\"+      \\\"color\\\": \\\"violet\\\"\"],\"changed\":true,\"written\":true,\"backup\":\"/b\",\"notes\":[]}"
+ }
+}

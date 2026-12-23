@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 400" width="780" height="400" role="img" aria-label="The sidebar with one session pinned: in the Pinned group above every space its row carries the project's icon and title as a tag, and the space row inside the project's group shows a small pin mark saying one session is pinned above">
+<title>A pinned session keeps its project: a tag on its row, a mark on the space row</title>
+<style>
+text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
+.mut{fill:#566574;font-size:12px}
+.cap{fill:#566574;font-size:11px;letter-spacing:.06em;font-weight:700}
+.m{font-family:Menlo,Consolas,monospace;font-size:12px}
+.box{fill:#f1f4f7;stroke:#c9d2da;stroke-width:1.3}
+.ok{fill:#d5efeb;stroke:#0f766e;stroke-width:1.5}
+.note{fill:#fbe9c8;stroke:#9a5b00;stroke-width:1.5}
+.ui{fill:#e6e8eb;font-size:13.5px}
+.uim{fill:#8b929a;font-size:11.5px}
+.uic{fill:#7d858e;font-size:10.5px;letter-spacing:.05em}
+.arrow{stroke:#0f766e;stroke-width:2;fill:none}
+</style>
+<defs>
+<marker id="fo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+</defs>
+<rect width="780" height="400" fill="#e9edf1"/>
+
+<rect x="436" y="12" width="330" height="26" rx="13" class="note"/>
+<text x="601" y="29" text-anchor="middle" style="font-size:11.5px;font-weight:700;fill:#9a5b00">A DRAWING, NOT A SCREENSHOT · INVENTED NAMES</text>
+
+<text x="20" y="34" class="cap">HERDR WINDOW · PROJECTS-SIDEBAR</text>
+<rect x="12" y="46" width="300" height="340" rx="10" fill="#17191c" stroke="#2a2e33" stroke-width="1.2"/>
+
+<!-- Pinned group, above every space -->
+<text x="26" y="72" class="uic">PINNED</text>
+<line x1="24" y1="80" x2="300" y2="80" stroke="#2a2e33"/>
+<rect x="18" y="86" width="288" height="28" rx="7" fill="#212428"/>
+<text x="30" y="105" class="ui">Infra Assistant</text>
+<text x="140" y="105" style="font-size:12px;fill:#f2c200">★</text><text x="156" y="105" style="font-size:11.5px;fill:#8b929a">Shop</text>
+<text x="192" y="105" class="uim" style="font-size:11px">shop-infra</text>
+<text x="268" y="105" class="uim">14m</text>
+
+<!-- Home -->
+<text x="26" y="142" style="fill:#4cc3a0;font-size:15px">▭</text>
+<text x="50" y="142" class="ui" style="font-weight:600">Home</text>
+
+<!-- project group -->
+<rect x="18" y="154" width="288" height="24" rx="7" fill="#212428"/>
+<text x="26" y="171" class="uim" style="font-size:11px">▾</text>
+<text x="44" y="171" class="ui" style="font-weight:700;font-size:12.5px;fill:#c6ccd2">Shop</text>
+<text x="218" y="171" style="font-size:13px;fill:#f2c200">★</text>
+<text x="42" y="202" style="fill:#e0903f;font-size:15px">▭</text>
+<text x="66" y="202" class="ui" style="font-weight:600">shop-site</text>
+<text x="42" y="236" style="fill:#4a7fd0;font-size:15px">▭</text>
+<text x="66" y="236" class="ui" style="font-weight:600">shop-data</text>
+<text x="42" y="270" style="fill:#4a7fd0;font-size:15px">▭</text>
+<text x="66" y="270" class="ui" style="font-weight:600">shop-infra</text>
+<!-- the pin mark -->
+<svg x="150" y="257" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8b929a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+<text x="54" y="292" class="uim">▸</text><text x="72" y="292" class="ui">Deployer</text><text x="248" y="292" class="uim">5m</text>
+
+<!-- outside any project -->
+<text x="26" y="330" style="fill:#b86bd0;font-size:15px">▭</text>
+<text x="50" y="330" class="ui" style="font-weight:600">notes</text>
+
+<!-- callout: the tag -->
+<path class="arrow" d="M 308 100 C 326 96, 336 86, 352 82" marker-end="url(#fo)"/>
+<rect x="352" y="56" width="414" height="86" rx="10" class="ok"/>
+<text x="366" y="78" style="font-weight:700;fill:#0b5f58">The pinned session stays at the top</text>
+<text x="366" y="98" class="mut">Herdr pins sessions, not spaces: a pin means "at hand, at the top".</text>
+<text x="366" y="116" class="mut">Its row names the project (icon and title, cut to fit, never wrapped)</text>
+<text x="366" y="132" class="mut">so it is not lost from the project. No project: no tag.</text>
+
+<!-- callout: the mark -->
+<path class="arrow" d="M 168 264 C 250 250, 300 232, 352 226" marker-end="url(#fo)"/>
+<rect x="352" y="170" width="414" height="86" rx="10" class="ok"/>
+<text x="366" y="192" style="font-weight:700;fill:#0b5f58">The space row inside the project says so</text>
+<text x="366" y="212" class="mut">A small pin: "1 pinned above" (the tooltip), a number from two.</text>
+<text x="366" y="230" class="mut">Unpin and both go. The sessions that are not pinned stay under</text>
+<text x="366" y="246" class="mut">their space as before.</text>
+
+<!-- unchanged -->
+<rect x="352" y="272" width="414" height="100" rx="10" class="box"/>
+<text x="366" y="294" style="font-weight:700">Nothing else moves</text>
+<text x="366" y="314" class="mut">A pinned session of no project, a pinned lead (the header stands for it),</text>
+<text x="366" y="330" class="mut">a project's own header, a project without pins and the narrow rail:</text>
+<text x="366" y="346" class="mut">drawn exactly as before. A header is never pinned.</text>
+</svg>

@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Shop has no lead now",
+  "body": "shop-site stays in the project as a member",
+  "level": "success",
+  "timeout": 8000
+ }
+}

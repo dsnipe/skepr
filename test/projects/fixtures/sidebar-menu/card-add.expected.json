@@ -1,0 +1,13 @@
+{
+ "card": {
+  "title": "Add notes to Shop",
+  "notes": [
+   "Shop will have: lead: none; members: shop-site, notes"
+  ],
+  "diff": [
+   "+n"
+  ],
+  "apply": "Add",
+  "error": null
+ }
+}

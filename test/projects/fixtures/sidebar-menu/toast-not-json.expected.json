@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "No answer while trying to pause Shop",
+  "body": "hp did not answer with JSON. Look at the project before you try again",
+  "level": "error",
+  "timeout": 12000
+ }
+}

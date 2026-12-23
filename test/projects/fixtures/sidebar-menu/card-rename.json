@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "rename",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: rename Shop to \\\"Store\\\" (the id shop stays)\",\"  Store will have: lead: none; members: shop-site, shop-data\"],\"diff\":[\"@@ -6,3 +6,3 @@\",\"     \\\"shop\\\": {\",\"-      \\\"title\\\": \\\"Shop\\\",\",\"+      \\\"title\\\": \\\"Store\\\",\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

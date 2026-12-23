@@ -1,0 +1,11 @@
+{
+  "mac-b/spbbbbbbbb": {
+    "state": "unknown",
+    "live": null,
+    "candidates": [],
+    "target": null,
+    "basis": null,
+    "reason": "away",
+    "holder": null
+  }
+}

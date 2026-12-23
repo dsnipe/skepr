@@ -1,0 +1,16 @@
+{
+ "kind": "toast",
+ "action": "new",
+ "project": "Docs",
+ "args": {
+  "spaces": [
+   "notes",
+   "scratch"
+  ]
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: new project \\\"Docs\\\" (id docs): spaces notes, scratch; no lead\",\"  Docs will have: lead: none; members: notes, scratch\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+ }
+}

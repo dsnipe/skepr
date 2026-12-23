@@ -1,0 +1,9 @@
+{
+ "session_id": "ecf5f173-a05c-4a13-b86c-6c00d26f6113",
+ "transcript_path": "<HOME>/.claude/projects/<proj>/ecf5f173-a05c-4a13-b86c-6c00d26f6113.jsonl",
+ "cwd": "<TESTDIR>",
+ "prompt_id": "bddb8d32-b09e-451e-a839-01c25057ee1a",
+ "hook_event_name": "SessionStart",
+ "source": "compact",
+ "model": "claude-haiku-5-5"
+}

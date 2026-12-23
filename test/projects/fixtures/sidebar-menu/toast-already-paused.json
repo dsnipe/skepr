@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "pause",
+ "project": "Shop",
+ "result": {
+  "code": 0,
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: pause Shop\",\"  Shop is already paused\"],\"diff\":[],\"changed\":false,\"written\":false,\"backup\":null,\"notes\":[]}",
+  "stderr": ""
+ }
+}

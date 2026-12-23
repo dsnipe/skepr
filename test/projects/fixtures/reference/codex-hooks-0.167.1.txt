@@ -1,0 +1,23 @@
+# Codex CLI 0.167.1 (/Users/robin/.local/bin/codex). Static evidence only (no Codex session was started).
+# 1. ~/.codex/hooks.json on this machine already carries entries for these events (written by other tools: herdr-agent-state, Shepherdr session-note, Orca):
+#    SessionStart, PermissionRequest, UserPromptSubmit, PreToolUse, PostToolUse, SubagentStart, SubagentStop, Stop, Interrupt
+# 2. strings of the codex binary (hook engine):
+#    events: PreModelRequest PreToolUse PermissionRequest PostToolUse PreCompact PostCompact SessionStart SessionEnd UserPromptSubmit SubagentStart SubagentStop Stop Interrupt
+#    SessionStart sources: startup resume clear compact fork
+#    hook config fields: matcher hooks command commandWindows timeout async statusMessage additionalContextLimit agent
+#    input fields: session_id transcript_path cwd hook_event_name permission_mode agent_transcript_path last_assistant_message tool_name tool_input tool_use_id tool_response
+#    output wire: hookSpecificOutput{hookEventName,permissionDecision,permissionDecisionReason,additionalContext,updatedMCPToolOutput}; decision(approve|block|allow|deny)/reason; systemMessage
+#    PreToolUse: "permissionDecision:deny without a non-empty permissionDecisionReason" is rejected; continue:false, stopReason, suppressOutput are "unsupported" for PreToolUse
+#    UserPromptSubmit: "hook exited with code 2 but did not write a blocking reason to stderr" (exit 2 + stderr reason blocks); "hook returned invalid user prompt submit JSON output"
+#    "ignoring additionalContextLimit for <event> hook ...: this event cannot emit additionalContext"
+#    "<n> hooks need review before they can run"  (trust)
+# 3. trust state in ~/.codex/config.toml (hashes shortened; examples):
+[hooks.state."/Users/robin/.codex/hooks.json:session_start:0:0"]
+trusted_hash = "sha256:512b058f..."
+[hooks.state."/Users/robin/.codex/hooks.json:session_start:1:0"]
+trusted_hash = "sha256:36a08eaf..."
+[hooks.state."/Users/robin/.codex/hooks.json:permission_request:0:0"]
+trusted_hash = "sha256:9ae481d5..."
+# every hook entry of hooks.json (12) and config.toml (2) has such a table with trusted_hash: all are trusted today. 9 of the 14 tables also have enabled = true, 5 (incl. Shepherdr's session_start:1:0) do not.
+# doctor check: a [hooks.state."<file>:<event>:<i>:<j>"] table with trusted_hash exists for our entry.
+# key = <file>:<event snake_case>:<group index>:<hook index>

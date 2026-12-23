@@ -1,0 +1,40 @@
+{
+ "rows": [
+  {
+   "id": "spD",
+   "name": "tools-main",
+   "in": "Tools",
+   "note": "the lead's space of Tools",
+   "pickable": false
+  },
+  {
+   "id": "spE",
+   "name": "tools-ci",
+   "in": "Tools",
+   "note": "moves out of Tools",
+   "pickable": true
+  },
+  {
+   "id": "spF",
+   "name": "notes",
+   "in": null,
+   "note": null,
+   "pickable": true
+  },
+  {
+   "id": "spH",
+   "name": "home",
+   "in": null,
+   "note": "a home space",
+   "pickable": false
+  },
+  {
+   "id": "spI",
+   "name": "scratch",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "a": {
+      "lead": "tab:spSite",
+      "members": [
+        "spInfra",
+        "spAmber"
+      ]
+    },
+    "b": {
+      "lead": "tab:spBlog#",
+      "members": [
+        "spNotes"
+      ]
+    },
+    "c": {
+      "lead": "tab:#X",
+      "members": [
+        "spHome"
+      ]
+    }
+  }
+}

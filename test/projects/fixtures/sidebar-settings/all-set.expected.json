@@ -1,0 +1,10 @@
+{
+ "settings": {
+  "combined": false,
+  "flat_projects": true,
+  "machine_tags": true,
+  "project_scope": true,
+  "show_lead_tab_in_space": true
+ },
+ "problems": []
+}

@@ -1,0 +1,9 @@
+{
+ "kind": "argv",
+ "action": "colour",
+ "project": "Shop",
+ "how": "plan",
+ "args": {
+  "colour": "violet"
+ }
+}

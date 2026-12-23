@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "flavor": "x",
+  "projects": {
+    "apricot": {
+      "lead": "spb757738aa67e5ea8971a86d16a2d7916",
+      "members": [
+        "sp21d8c906a47eac49bd1ce8a5d87ad1e3",
+        "spa4fa50783d10bbccd99e428b2863d422"
+      ],
+      "shade": "red",
+      "links": [
+        {
+          "from": "space:sp21d8c906a47eac49bd1ce8a5d87ad1e3",
+          "to": "space:sp1b78c286fc2289d02b466daefb03377d",
+          "weight": 3
+        }
+      ]
+    }
+  },
+  "policy": {
+    "sparkle": true
+  }
+}

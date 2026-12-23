@@ -1,0 +1,9 @@
+{
+ "kind": "argv",
+ "action": "repair",
+ "project": "Shop",
+ "how": "plan",
+ "args": {
+  "space": "x"
+ }
+}

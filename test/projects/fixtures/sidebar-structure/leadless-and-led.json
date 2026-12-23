@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "team": {
+      "title": "Team",
+      "members": [
+        "spA",
+        "spB"
+      ]
+    },
+    "led": {
+      "title": "Led",
+      "lead": "spL",
+      "members": [
+        "spM"
+      ]
+    }
+  }
+}

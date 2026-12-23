@@ -1,0 +1,51 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spHome",
+    "mac-a/spSite",
+    "mac-a/spNotes",
+    "mac-a/spInfra",
+    "mac-a/spAmber",
+    "mac-a/spBlog"
+  ],
+  "groups": [
+    {
+      "project": "apricot",
+      "title": "Apricot",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spSite",
+        "tab": "Coordinator"
+      },
+      "members": [
+        "mac-a/spInfra",
+        "mac-a/spAmber"
+      ]
+    }
+  ],
+  "ungrouped": [
+    "mac-a/spHome",
+    "mac-a/spNotes",
+    "mac-a/spBlog"
+  ],
+  "layout": [
+    {
+      "id": "mac-a/spHome"
+    },
+    {
+      "group": "apricot"
+    },
+    {
+      "id": "mac-a/spNotes"
+    },
+    {
+      "id": "mac-a/spBlog"
+    }
+  ],
+  "marks": {
+    "mac-a/spSite": {
+      "tab": "Coordinator",
+      "icon": "⭐"
+    }
+  }
+}

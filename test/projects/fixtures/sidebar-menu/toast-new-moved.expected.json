@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Created Docs",
+  "body": "moves notes out of Shop",
+  "level": "success",
+  "timeout": 8000
+ }
+}

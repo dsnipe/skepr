@@ -1,0 +1,6 @@
+space-home: home
+project-shop: Shop ⭐
+space-notes: notes
+space-vm-b/api: api vm-b
+space-vm-b/web: web vm-b
+machine-new-vm-c: New space on vm-c

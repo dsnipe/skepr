@@ -1,0 +1,13 @@
+{
+ "version": 1,
+ "machine": "mac-a",
+ "projects": {
+  "docs": {
+   "title": "Docs",
+   "members": [
+    "spF",
+    "spG"
+   ]
+  }
+ }
+}

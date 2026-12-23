@@ -1,0 +1,15 @@
+{
+ "kind": "toast",
+ "action": "lead",
+ "project": "Shop",
+ "args": {
+  "kind": "tab",
+  "space": "shop-data",
+  "tab": "Main"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes the tab \\\"Main\\\" in shop-data\",\"  Shop will have: lead: the tab \\\"Main\\\" in shop-data; members: shop-site\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+ }
+}

@@ -1,0 +1,9 @@
+{
+ "card": {
+  "title": "Undo the last change",
+  "notes": [],
+  "diff": [],
+  "apply": null,
+  "error": "hp did not answer with JSON"
+ }
+}

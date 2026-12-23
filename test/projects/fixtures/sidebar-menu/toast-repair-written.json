@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "repair",
+ "project": "Shop",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: repair Shop: 1 closed entry replaced by the space reopened\",\"  notes: the closed member becomes the open space of that name\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+ }
+}

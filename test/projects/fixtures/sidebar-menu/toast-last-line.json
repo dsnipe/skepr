@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "pause",
+ "project": "Shop",
+ "result": {
+  "code": 6,
+  "stdout": "",
+  "stderr": "a warning first\nherdr-projects: hc is not answering\n\n"
+ }
+}

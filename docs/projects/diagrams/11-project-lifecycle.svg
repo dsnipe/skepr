@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 900 430" width="900" height="430" role="img" aria-label="Project lifecycle with hp project: new makes a group without a lead, add and remove change its spaces, lead sets a tab, a space or none, pause and resume stop and start the news, set changes settings, delete removes the entry. Every write prints a plan, writes only with yes, keeps a backup and a log line, and undo restores the newest backup. A member's Assistant and a task worker are refused.">
+<title>Project lifecycle: hp project</title>
+<style>
+text{font-family:Helvetica,Arial,sans-serif;font-size:13px;fill:#14202b}
+.mut{fill:#566574;font-size:12px}
+.cap{fill:#566574;font-size:11px;letter-spacing:.06em;font-weight:700}
+.h{font-weight:700;font-size:14px}
+.m{font-family:Menlo,Consolas,monospace;font-size:11.5px}
+.box{fill:#f1f4f7;stroke:#c9d2da;stroke-width:1.3}
+.ok{fill:#d5efeb;stroke:#0f766e;stroke-width:1.5}
+.note{fill:#fbe9c8;stroke:#9a5b00;stroke-width:1.5}
+.bad{fill:#f7dede;stroke:#a33a3a;stroke-width:1.3}
+.arrow{stroke:#0f766e;stroke-width:2;fill:none}
+.back{stroke:#9a5b00;stroke-width:2;fill:none;stroke-dasharray:6 4}
+</style>
+<defs>
+<marker id="fo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+<marker id="fb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9a5b00"/></marker>
+</defs>
+<rect width="900" height="430" fill="#e9edf1"/>
+<text x="20" y="30" class="h" style="font-size:17px">A project's life with hp project (names, never ids)</text>
+<rect x="640" y="12" width="240" height="24" rx="12" class="note"/><text x="760" y="28" text-anchor="middle" style="font-size:11px;font-weight:700;fill:#9a5b00">INVENTED NAMES</text>
+
+<text x="20" y="62" class="cap">1  THE STATES OF ONE PROJECT</text>
+<rect x="20" y="72" width="170" height="86" rx="10" class="box"/>
+<text x="34" y="94" class="h">hp project new</text>
+<text x="34" y="113" class="m">new "Shop" --space app</text>
+<text x="34" y="129" class="m">    --space api</text>
+<text x="34" y="148" class="mut" style="font-size:11px">a group, no lead</text>
+
+<rect x="250" y="72" width="190" height="86" rx="10" class="box"/>
+<text x="264" y="94" class="h">add / remove</text>
+<text x="264" y="113" class="m">add Shop db</text>
+<text x="264" y="129" class="m">remove Shop db</text>
+<text x="264" y="148" class="mut" style="font-size:11px">a space moves from another project</text>
+
+<rect x="500" y="72" width="230" height="86" rx="10" class="ok"/>
+<text x="514" y="94" class="h">lead</text>
+<text x="514" y="113" class="m">lead Shop --tab app#Main</text>
+<text x="514" y="129" class="m">lead Shop --space app | --none</text>
+<text x="514" y="148" class="mut" style="font-size:11px">a tab is the person's own session</text>
+
+<rect x="780" y="72" width="100" height="86" rx="10" class="box"/>
+<text x="794" y="94" class="h">delete</text>
+<text x="794" y="113" class="m">delete Shop</text>
+<text x="794" y="148" class="mut" style="font-size:11px">entry only</text>
+
+<path class="arrow" d="M190 115H246" marker-end="url(#fo)"/>
+<path class="arrow" d="M440 115H496" marker-end="url(#fo)"/>
+<path class="arrow" d="M730 115H776" marker-end="url(#fo)"/>
+<text x="20" y="178" class="mut">Also: rename (the title, never the id), pause | resume, set icon | status | notes_dir | policy.news_nudge | color, list, show (read-only).</text>
+
+<text x="20" y="214" class="cap">2  EVERY WRITE, THE SAME WAY</text>
+<rect x="20" y="224" width="140" height="64" rx="10" class="box"/>
+<text x="34" y="246" class="h">1  names</text>
+<text x="34" y="264" class="mut" style="font-size:11.5px">unknown or ambiguous:</text>
+<text x="34" y="279" class="mut" style="font-size:11.5px">candidates, no guess</text>
+<rect x="190" y="224" width="140" height="64" rx="10" class="box"/>
+<text x="204" y="246" class="h">2  validate</text>
+<text x="204" y="264" class="mut" style="font-size:11.5px">the result, before any</text>
+<text x="204" y="279" class="mut" style="font-size:11.5px">write; invalid: refused</text>
+<rect x="360" y="224" width="140" height="64" rx="10" class="box"/>
+<text x="374" y="246" class="h">3  plan</text>
+<text x="374" y="264" class="mut" style="font-size:11.5px">a short diff; writes</text>
+<text x="374" y="279" class="mut" style="font-size:11.5px">only with --yes</text>
+<rect x="530" y="224" width="170" height="64" rx="10" class="ok"/>
+<text x="544" y="246" class="h">4  write</text>
+<text x="544" y="264" class="mut" style="font-size:11.5px">atomic; backup (last 20);</text>
+<text x="544" y="279" class="mut" style="font-size:11.5px">one line in project.log</text>
+<rect x="730" y="224" width="150" height="64" rx="10" class="box"/>
+<text x="744" y="246" class="h">5  roles</text>
+<text x="744" y="264" class="mut" style="font-size:11.5px">refresh at each</text>
+<text x="744" y="279" class="mut" style="font-size:11.5px">session's next prompt</text>
+<path class="arrow" d="M160 256H186" marker-end="url(#fo)"/>
+<path class="arrow" d="M330 256H356" marker-end="url(#fo)"/>
+<path class="arrow" d="M500 256H526" marker-end="url(#fo)"/>
+<path class="arrow" d="M700 256H726" marker-end="url(#fo)"/>
+
+<rect x="530" y="318" width="170" height="40" rx="10" class="note"/>
+<text x="544" y="342" class="h">undo</text><text x="590" y="342" class="m">hp project undo</text>
+<path class="back" d="M615 318V292" marker-end="url(#fb)"/>
+<text x="624" y="308" class="mut" style="font-size:11px">newest backup, one step at a time</text>
+
+<text x="20" y="338" class="cap">3  WHO MAY WRITE</text>
+<rect x="20" y="348" width="250" height="62" rx="10" class="ok"/>
+<text x="34" y="370" class="h">allowed</text>
+<text x="34" y="388" class="mut" style="font-size:11.5px">the person, a plain tab, the lead,</text>
+<text x="34" y="402" class="mut" style="font-size:11.5px">a caller outside every project</text>
+<rect x="290" y="348" width="220" height="62" rx="10" class="bad"/>
+<text x="304" y="370" class="h">refused (exit 1)</text>
+<text x="304" y="388" class="mut" style="font-size:11.5px">a member space's Assistant,</text>
+<text x="304" y="402" class="mut" style="font-size:11.5px">a task worker: ask the person</text>
+<text x="530" y="392" class="mut" style="font-size:11px">A soft check, not a lock.</text>
+<text x="530" y="406" class="mut" style="font-size:11px">An unknown caller is let through, and logged.</text>
+</svg>

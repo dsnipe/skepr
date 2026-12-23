@@ -1,0 +1,57 @@
+{
+ "items": [
+  {
+   "id": "status",
+   "label": "Show status"
+  },
+  {
+   "sep": true
+  },
+  {
+   "id": "rename",
+   "label": "Rename…"
+  },
+  {
+   "id": "colour",
+   "label": "Colour…"
+  },
+  {
+   "id": "add",
+   "label": "Add space…"
+  },
+  {
+   "id": "remove",
+   "label": "Remove space…"
+  },
+  {
+   "id": "lead",
+   "label": "Make lead…"
+  },
+  {
+   "sep": true
+  },
+  {
+   "id": "pause",
+   "label": "Pause"
+  },
+  {
+   "sep": true
+  },
+  {
+   "id": "new",
+   "label": "New project…"
+  },
+  {
+   "id": "undo",
+   "label": "Undo the last change"
+  },
+  {
+   "sep": true
+  },
+  {
+   "id": "delete",
+   "label": "Delete project…"
+  }
+ ],
+ "height": 356
+}

@@ -1,0 +1,26 @@
+{
+ "rows": [
+  {
+   "id": "spA",
+   "name": "shop-site",
+   "in": null,
+   "note": "the lead's space: name another lead first",
+   "pickable": false
+  },
+  {
+   "id": "spB",
+   "name": "shop-data",
+   "in": null,
+   "note": null,
+   "pickable": true
+  },
+  {
+   "id": "spC",
+   "name": "shop-ops",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

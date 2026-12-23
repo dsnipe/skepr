@@ -1,0 +1,43 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spHome",
+    "mac-a/spA",
+    "mac-a/spB",
+    "mac-a/spC",
+    "mac-a/spD"
+  ],
+  "pins": [
+    {
+      "address": "t1",
+      "space": "mac-a/spB"
+    },
+    {
+      "address": "t2"
+    },
+    {
+      "space": "mac-a/spB"
+    },
+    null,
+    5,
+    "x",
+    {
+      "address": "",
+      "space": "mac-a/spB"
+    },
+    {
+      "address": "t1",
+      "space": "mac-a/spB"
+    }
+  ],
+  "tags": {
+    "t1": {
+      "project": "shop",
+      "title": "Shop",
+      "icon": "🛒"
+    }
+  },
+  "above": {
+    "mac-a/spB": 1
+  }
+}

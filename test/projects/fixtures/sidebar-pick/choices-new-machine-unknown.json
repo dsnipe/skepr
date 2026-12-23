@@ -1,0 +1,40 @@
+{
+ "kind": "choices",
+ "mode": "new",
+ "project": null,
+ "machine": null,
+ "spaces": [
+  {
+   "id": "spA",
+   "name": "shop-site"
+  },
+  {
+   "id": "spB",
+   "name": "shop-data"
+  }
+ ],
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spA",
+    "members": [
+     "spB",
+     "spC"
+    ]
+   },
+   "tools": {
+    "title": "Tools",
+    "lead": "tab:spD#Lead",
+    "members": [
+     "spE"
+    ]
+   }
+  },
+  "home": [
+   "spH"
+  ]
+ }
+}

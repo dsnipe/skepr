@@ -1,0 +1,2711 @@
+{
+ "commands": [
+  "allowed",
+  "doctor",
+  "enforcement",
+  "hook",
+  "news",
+  "note",
+  "peers",
+  "portfolio",
+  "project",
+  "resolve-caller",
+  "sidebar",
+  "status",
+  "validate"
+ ],
+ "parser": {
+  "arguments": [
+   {
+    "dest": "command",
+    "required": true,
+    "subcommands": [
+     "allowed",
+     "doctor",
+     "enforcement",
+     "hook",
+     "news",
+     "note",
+     "peers",
+     "portfolio",
+     "project",
+     "resolve-caller",
+     "sidebar",
+     "status",
+     "validate"
+    ]
+   }
+  ],
+  "commands": {
+   "allowed": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "explain",
+      "help": "print the rules checked",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--explain"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "strict",
+      "help": "exit 3 when the sender is unknown",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--strict"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "recipient",
+      "help": "same forms as FROM",
+      "kind": "_StoreAction",
+      "metavar": "TO",
+      "nargs": null,
+      "options": [],
+      "required": true
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "sender",
+      "help": "space:<id>, tab:<id>#<name>, a terminal address, or - for the caller",
+      "kind": "_StoreAction",
+      "metavar": "FROM",
+      "nargs": null,
+      "options": [],
+      "required": true
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp allowed"
+   },
+   "doctor": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "all",
+      "help": "also print the OK and INFO rows (the default prints FAIL and WARN only; --json always has all)",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--all"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "machine",
+      "help": "also check this linked machine (hp sync, step 8)",
+      "kind": "_StoreAction",
+      "metavar": "NAME",
+      "nargs": null,
+      "options": [
+       "--machine"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp doctor"
+   },
+   "enforcement": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "since",
+      "help": "only events from this day (YYYY-MM-DD) or time (UTC) on",
+      "kind": "_StoreAction",
+      "metavar": "DATE",
+      "nargs": null,
+      "options": [
+       "--since"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp enforcement"
+   },
+   "hook": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "event",
+      "help": "session-start | pre-tool-use | user-prompt-submit",
+      "kind": "_StoreAction",
+      "metavar": "EVENT",
+      "nargs": null,
+      "options": [],
+      "required": true
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp hook"
+   },
+   "news": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "ensure",
+      "help": "start the loop unless one runs",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--ensure"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "loop",
+      "help": "the loop itself (ends on SIGTERM)",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--loop"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "once",
+      "help": "one tick, for tests and manual checks",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--once"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [
+     [
+      "ensure",
+      "loop",
+      "once"
+     ]
+    ],
+    "prog": "hp news"
+   },
+   "note": {
+    "arguments": [
+     {
+      "choices": [
+       "claude",
+       "codex",
+       "text"
+      ],
+      "default": "text",
+      "dest": "format",
+      "help": null,
+      "kind": "_StoreAction",
+      "metavar": null,
+      "nargs": null,
+      "options": [
+       "--format"
+      ],
+      "required": false
+     },
+     {
+      "choices": [
+       "clear",
+       "compact",
+       "fork",
+       "resume",
+       "startup"
+      ],
+      "default": "startup",
+      "dest": "source",
+      "help": "what started the session (same block for all)",
+      "kind": "_StoreAction",
+      "metavar": null,
+      "nargs": null,
+      "options": [
+       "--source"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "target",
+      "help": "default: the caller",
+      "kind": "_StoreAction",
+      "metavar": "TERMINAL",
+      "nargs": "?",
+      "options": [],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp note"
+   },
+   "peers": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp peers"
+   },
+   "portfolio": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "publish",
+      "help": "publish the picture as the artifact 'Portfolio' (a new version each run)",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--publish"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "folder",
+      "help": "with --publish: the folder the artifact belongs to (default: where hp runs)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--folder"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "id",
+      "help": "with --publish: the artifact to add a version to (default: the one titled Portfolio)",
+      "kind": "_StoreAction",
+      "metavar": "ARTIFACT",
+      "nargs": null,
+      "options": [
+       "--id"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "out",
+      "help": "write recipe.json into DIR and publish nothing",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--out"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp portfolio"
+   },
+   "project": {
+    "arguments": [
+     {
+      "dest": "action",
+      "required": true,
+      "subcommands": [
+       "add",
+       "delete",
+       "lead",
+       "list",
+       "new",
+       "pause",
+       "remove",
+       "rename",
+       "repair",
+       "resume",
+       "set",
+       "show",
+       "undo"
+      ]
+     }
+    ],
+    "commands": {
+     "add": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "space",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "SPACE NAME",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project add"
+     },
+     "delete": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project delete"
+     },
+     "lead": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "none",
+        "help": "no lead: the spaces stay a group",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--none"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "lead_space",
+        "help": "the Assistant of this space",
+        "kind": "_StoreAction",
+        "metavar": "SPACE NAME",
+        "nargs": null,
+        "options": [
+         "--space"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "tab",
+        "help": "the person's own session: a tab, by names",
+        "kind": "_StoreAction",
+        "metavar": "SPACE#TAB",
+        "nargs": null,
+        "options": [
+         "--tab"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [
+       [
+        "lead_space",
+        "none",
+        "tab"
+       ]
+      ],
+      "prog": "hp project lead"
+     },
+     "list": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project list"
+     },
+     "new": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "id",
+        "help": "the project's id (default: made from the name; needed when the name has no a-z or 0-9)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--id"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "name",
+        "help": "the title; the id is made from it",
+        "kind": "_StoreAction",
+        "metavar": "NAME",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "spaces",
+        "help": "a space by name (repeat for more)",
+        "kind": "_AppendAction",
+        "metavar": "SPACE NAME",
+        "nargs": null,
+        "options": [
+         "--space"
+        ],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project new"
+     },
+     "pause": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project pause"
+     },
+     "remove": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "space",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "SPACE NAME",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project remove"
+     },
+     "rename": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "title",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "NEW TITLE",
+        "nargs": null,
+        "options": [],
+        "required": true
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project rename"
+     },
+     "repair": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "as_space",
+        "help": "the open space that takes its place",
+        "kind": "_StoreAction",
+        "metavar": "NAME",
+        "nargs": null,
+        "options": [
+         "--as"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": "its id or title (default: every project)",
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": "?",
+        "options": [],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "space",
+        "help": "the closed entry to replace, by the name recorded for it (with --as: a space that was renamed, moved or is ambiguous)",
+        "kind": "_StoreAction",
+        "metavar": "NAME",
+        "nargs": null,
+        "options": [
+         "--space"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project repair"
+     },
+     "resume": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project resume"
+     },
+     "set": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "unset",
+        "help": "remove the setting (back to its default)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--unset"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "key",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "KEY",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "value",
+        "help": null,
+        "kind": "_StoreAction",
+        "metavar": "VALUE",
+        "nargs": "?",
+        "options": [],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project set"
+     },
+     "show": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "project",
+        "help": "its id or title",
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": null,
+        "options": [],
+        "required": true
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project show"
+     },
+     "undo": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "dry_run",
+        "help": "print the plan, write nothing even with --yes",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--dry-run"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "yes",
+        "help": "write the change (without it: print the plan and stop; an interactive y also writes)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--yes"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp project undo"
+     }
+    },
+    "exclusive": [],
+    "prog": "hp project"
+   },
+   "resolve-caller": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp resolve-caller"
+   },
+   "sidebar": {
+    "arguments": [
+     {
+      "dest": "action",
+      "required": true,
+      "subcommands": [
+       "plan"
+      ]
+     }
+    ],
+    "commands": {
+     "plan": {
+      "arguments": [
+       {
+        "choices": null,
+        "default": false,
+        "dest": "json",
+        "help": "machine output (schema 1) on stdout",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "no_cache",
+        "help": "do not use the 10 s cache of hc ls / assistants",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--no-cache"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "home",
+        "help": "replaces $HOME for every path (same as HP_HOME)",
+        "kind": "_StoreAction",
+        "metavar": "DIR",
+        "nargs": null,
+        "options": [
+         "--home"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "projects",
+        "help": "projects.json (default: $HP_PROJECTS or CONF)",
+        "kind": "_StoreAction",
+        "metavar": "PATH",
+        "nargs": null,
+        "options": [
+         "--projects"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "terminal",
+        "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+        "kind": "_StoreAction",
+        "metavar": "ID",
+        "nargs": null,
+        "options": [
+         "--terminal"
+        ],
+        "required": false
+       }
+      ],
+      "commands": {},
+      "exclusive": [],
+      "prog": "hp sidebar plan"
+     }
+    },
+    "exclusive": [],
+    "prog": "hp sidebar"
+   },
+   "status": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "project",
+      "help": "a project id or title (default: every project)",
+      "kind": "_StoreAction",
+      "metavar": "PROJECT",
+      "nargs": "?",
+      "options": [],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp status"
+   },
+   "validate": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp validate"
+   }
+  },
+  "exclusive": [],
+  "prog": "hp"
+ }
+}

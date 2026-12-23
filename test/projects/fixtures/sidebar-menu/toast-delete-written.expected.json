@@ -1,0 +1,11 @@
+{
+ "toast": {
+  "title": "Deleted Shop",
+  "body": "Click to undo, or later: hp project undo",
+  "level": "success",
+  "timeout": 30000,
+  "action": {
+   "name": "projects-sidebar.undo"
+  }
+ }
+}

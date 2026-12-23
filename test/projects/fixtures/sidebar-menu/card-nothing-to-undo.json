@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "undo",
+ "result": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "hp project: nothing to undo: there is no backup\n"
+ }
+}

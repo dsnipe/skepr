@@ -1,0 +1,13 @@
+{
+ "kind": "toast",
+ "action": "rename",
+ "project": "Shop",
+ "args": {
+  "title": "Store"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: rename Shop to \\\"Store\\\" (the id shop stays)\",\"  Store will have: lead: none; members: shop-site, shop-data\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+ }
+}

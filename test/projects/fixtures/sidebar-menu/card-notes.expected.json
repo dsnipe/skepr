@@ -1,0 +1,13 @@
+{
+ "card": {
+  "title": "Pause Shop",
+  "notes": [
+   "the lead gets no news until it is resumed"
+  ],
+  "diff": [
+   "+x"
+  ],
+  "apply": "Pause",
+  "error": null
+ }
+}

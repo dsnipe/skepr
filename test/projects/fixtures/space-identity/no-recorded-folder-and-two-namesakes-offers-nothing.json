@@ -1,0 +1,26 @@
+{
+  "local": "mac-a",
+  "complete": true,
+  "recorded": {
+    "mac-a/sp11111111": [
+      "shop"
+    ]
+  },
+  "names": {
+    "mac-a/sp11111111": "Docs"
+  },
+  "folders": {},
+  "live": [
+    [
+      "mac-a/sp22222222",
+      "Docs",
+      "/a"
+    ],
+    [
+      "mac-a/sp33333333",
+      "Docs",
+      "/b"
+    ]
+  ],
+  "holders": {}
+}

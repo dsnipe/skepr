@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "shop": {
+      "title": "Shop",
+      "members": [
+        "far/spOne",
+        "far/spTwo"
+      ]
+    }
+  },
+  "names": {
+    "far/spOne": "One",
+    "far/spTwo": "Two"
+  },
+  "folders": {
+    "far/spOne": "/1",
+    "far/spTwo": "/2"
+  }
+}

@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "delete",
+ "project": "Shop",
+ "result": {
+  "code": -1,
+  "stdout": "",
+  "stderr": "timed out"
+ }
+}

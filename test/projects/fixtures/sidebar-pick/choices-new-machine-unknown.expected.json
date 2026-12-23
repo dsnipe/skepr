@@ -1,0 +1,19 @@
+{
+ "rows": [
+  {
+   "id": "spA",
+   "name": "shop-site",
+   "in": null,
+   "note": null,
+   "pickable": true
+  },
+  {
+   "id": "spB",
+   "name": "shop-data",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

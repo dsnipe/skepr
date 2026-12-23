@@ -1,0 +1,33 @@
+{
+ "kind": "closed",
+ "project": "nope",
+ "spaces": [
+  {
+   "id": "spA",
+   "name": "lead"
+  },
+  {
+   "id": "spB",
+   "name": "site"
+  }
+ ],
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "status": "active",
+    "lead": "tab:spA#Lead",
+    "members": [
+     "spB",
+     "spX"
+    ]
+   }
+  },
+  "names": {
+   "spX": "notes"
+  }
+ },
+ "machine": "mac-a"
+}

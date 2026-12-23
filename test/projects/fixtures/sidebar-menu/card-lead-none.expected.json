@@ -1,0 +1,15 @@
+{
+ "card": {
+  "title": "Shop: the lead becomes none",
+  "notes": [
+   "shop-site stays in the project as a member",
+   "Shop will have: lead: none; members: shop-site",
+   "Roles: no session gets a lead block, the spaces stay a group; shop-site's Assistant is no longer the lead"
+  ],
+  "diff": [
+   "+x"
+  ],
+  "apply": "Remove lead",
+  "error": null
+ }
+}

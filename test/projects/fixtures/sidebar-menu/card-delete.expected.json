@@ -1,0 +1,19 @@
+{
+ "card": {
+  "title": "Delete project Shop (its 2 spaces leave the project; nothing in the spaces changes)",
+  "notes": [
+   "Roles: no session of its spaces gets a project role, rules or news any more; a session that had a role gets one \"no longer in project\" block on its next prompt",
+   "Lost: the project's entry in projects.json with its title, lead, members, links and settings (the changes are below)",
+   "Kept: every space, tab and session stays open as it is; the notes folder (notes_dir) is not touched",
+   "Undo: \"Undo the last change\" in a project's menu, or hp project undo, puts it back from the backup"
+  ],
+  "diff": [
+   "@@ -4,11 +4,3 @@",
+   "-    \"apricot\": {",
+   "+  \"projects\": {}"
+  ],
+  "apply": "Delete project",
+  "danger": true,
+  "error": null
+ }
+}

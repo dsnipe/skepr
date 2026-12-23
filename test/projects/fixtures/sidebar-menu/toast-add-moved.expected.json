@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Added tools-ci to Shop",
+  "body": "moves tools-ci out of Tools",
+  "level": "success",
+  "timeout": 8000
+ }
+}

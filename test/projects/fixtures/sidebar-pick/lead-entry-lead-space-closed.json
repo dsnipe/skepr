@@ -1,0 +1,39 @@
+{
+ "kind": "lead-entry",
+ "project": "shop",
+ "machine": "mac-a",
+ "spaces": [
+  {
+   "id": "spB",
+   "name": "shop-data",
+   "tabs": [
+    {
+     "name": "Main"
+    }
+   ]
+  },
+  {
+   "id": "spC",
+   "name": "shop-ops",
+   "tabs": []
+  }
+ ],
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spA",
+    "members": [
+     "spB",
+     "spC"
+    ]
+   },
+   "tools": {
+    "title": "Tools",
+    "lead": "spD"
+   }
+  }
+ }
+}

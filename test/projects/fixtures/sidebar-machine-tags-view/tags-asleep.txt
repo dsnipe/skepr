@@ -1,0 +1,8 @@
+space-home: home
+region shop: Shop ⭐
+  space-s1: s1 ⭐
+  space-s2: s2
+space-notes: notes
+space-vm-b/api: api vm-b · asleep
+space-vm-b/web: web vm-b · asleep
+machine-note-vm-c: vm-c · asleep

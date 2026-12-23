@@ -1,0 +1,11 @@
+machine-local: This computer +
+space-home: home
+region shop: Shop ⭐
+  space-s1: s1 ⭐
+  space-s2: s2
+space-notes: notes
+machine-vm-b: vm-b +
+space-vm-b/api: api
+space-vm-b/web: web
+machine-vm-c: vm-c +
+machine-new-vm-c: New space there

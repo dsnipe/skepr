@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "projects": {
+    "alpha": {
+      "lead": "spSite",
+      "members": [
+        "spInfra"
+      ]
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "machine": "mac-a",
+  "ids": [
+    "mac-a/spLead",
+    "mac-a/spOther"
+  ],
+  "window": {
+    "rows": [
+      [
+        "mac-a/spLead",
+        "Web",
+        "/w/web"
+      ],
+      [
+        "mac-a/spOther",
+        "Notes",
+        "/w/notes"
+      ]
+    ],
+    "complete": true
+  },
+  "groups": [],
+  "ungrouped": [
+    "mac-a/spLead",
+    "mac-a/spOther"
+  ],
+  "layout": [
+    {
+      "id": "mac-a/spLead"
+    },
+    {
+      "id": "mac-a/spOther"
+    }
+  ],
+  "marks": {
+    "mac-a/spLead": {
+      "tab": null,
+      "icon": "⭐"
+    }
+  }
+}

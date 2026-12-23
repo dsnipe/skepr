@@ -1,0 +1,11 @@
+{
+  "mac-a/sp11111111": {
+    "state": "closed",
+    "live": null,
+    "candidates": [],
+    "target": null,
+    "basis": null,
+    "reason": "no-name",
+    "holder": null
+  }
+}

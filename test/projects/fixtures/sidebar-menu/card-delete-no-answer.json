@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "delete",
+ "result": {
+  "code": -1,
+  "stdout": "",
+  "stderr": "timed out"
+ }
+}

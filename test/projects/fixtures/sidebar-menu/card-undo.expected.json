@@ -1,0 +1,13 @@
+{
+ "card": {
+  "title": "Undo the last change (rename Shop Store)",
+  "notes": [],
+  "diff": [
+   "@@ -5,3 +5,3 @@",
+   "-      \"title\": \"Store\",",
+   "+      \"title\": \"Shop\","
+  ],
+  "apply": "Undo",
+  "error": null
+ }
+}

@@ -1,0 +1,66 @@
+{
+ "rows": [
+  {
+   "id": "space:spA",
+   "kind": "space",
+   "space": "shop-site",
+   "tab": null,
+   "label": "shop-site's Assistant",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "tab:spA#Main",
+   "kind": "tab",
+   "space": "shop-site",
+   "tab": "Main",
+   "label": "tab Main in shop-site",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "tab:spA#Bad\nTab",
+   "kind": "tab",
+   "space": "shop-site",
+   "tab": "Bad\nTab",
+   "label": "tab Bad\nTab in shop-site",
+   "note": "the name has a control character",
+   "pickable": false,
+   "current": false
+  },
+  {
+   "id": "space:spB",
+   "kind": "space",
+   "space": "shop\u0007data",
+   "tab": null,
+   "label": "shop\u0007data's Assistant",
+   "note": "the name has a control character",
+   "pickable": false,
+   "current": false
+  },
+  {
+   "id": "tab:spB#Main",
+   "kind": "tab",
+   "space": "shop\u0007data",
+   "tab": "Main",
+   "label": "tab Main in shop\u0007data",
+   "note": "the name has a control character",
+   "pickable": false,
+   "current": false
+  },
+  {
+   "id": "space:spC",
+   "kind": "space",
+   "space": "shop-ops",
+   "tab": null,
+   "label": "shop-ops's Assistant",
+   "note": null,
+   "pickable": true,
+   "current": false
+  }
+ ],
+ "current": null,
+ "empty": null
+}

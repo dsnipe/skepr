@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not delete Shop",
+  "body": "no project 'Shop' (the projects: none)",
+  "level": "error",
+  "timeout": 12000
+ }
+}

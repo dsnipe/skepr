@@ -1,0 +1,11 @@
+{
+ "card": {
+  "title": "Repair Shop",
+  "notes": [
+   "notes (closed) stays as it is: no open space is called \"notes\""
+  ],
+  "diff": [],
+  "apply": null,
+  "error": null
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "machine": "local-core",
+ "ids": [
+  "mac-a/spA",
+  "mac-a/spB",
+  "mac-a/spX"
+ ],
+ "order": [
+  "mac-a/spA",
+  "mac-a/spB",
+  "mac-a/spX",
+  "mac-b/spR2"
+ ],
+ "project": "shop",
+ "over": "mac-b/spR2",
+ "expected": null
+}

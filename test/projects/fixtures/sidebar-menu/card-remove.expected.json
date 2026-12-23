@@ -1,0 +1,13 @@
+{
+ "card": {
+  "title": "Remove notes from Shop",
+  "notes": [
+   "Shop will have: lead: none; members: shop-site"
+  ],
+  "diff": [
+   "-n"
+  ],
+  "apply": "Remove",
+  "error": null
+ }
+}

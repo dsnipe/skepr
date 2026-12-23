@@ -1,0 +1,14 @@
+{
+ "card": {
+  "title": "Shop: the lead becomes the tab \"Main\" in shop-data",
+  "notes": [
+   "Shop will have: lead: the tab \"Main\" in shop-data; members: shop-site",
+   "Roles: tab Main in shop-data gets the lead block of a person's own session (lead-tab.md) on its next prompt; shop-data's Assistant becomes a member (member-lead-space.md); tab Coordinator in shop-site is no longer the lead"
+  ],
+  "diff": [
+   "+x"
+  ],
+  "apply": "Make lead",
+  "error": null
+ }
+}

@@ -1,0 +1,50 @@
+{
+  "machine": "mac-a",
+  "ids": [
+    "far/spOne"
+  ],
+  "window": {
+    "rows": [
+      [
+        "far/spOne",
+        "One",
+        "/1"
+      ],
+      [
+        "mac-a/spLead",
+        "Web",
+        "/w/web"
+      ]
+    ],
+    "complete": true,
+    "machines": {
+      "far": true
+    }
+  },
+  "groups": [
+    {
+      "project": "shop",
+      "title": "Shop",
+      "icon": "⭐",
+      "lead": null,
+      "members": [
+        "far/spOne"
+      ],
+      "dead": [
+        {
+          "id": "far/spTwo",
+          "name": "Two",
+          "state": "closed",
+          "role": "member"
+        }
+      ]
+    }
+  ],
+  "ungrouped": [],
+  "layout": [
+    {
+      "group": "shop"
+    }
+  ],
+  "marks": {}
+}

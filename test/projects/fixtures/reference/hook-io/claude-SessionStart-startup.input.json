@@ -1,0 +1,7 @@
+{
+ "session_id": "a365ad51-40a9-4d03-93d7-452baf971dca",
+ "transcript_path": "<HOME>/.claude/projects/<proj>/a365ad51-40a9-4d03-93d7-452baf971dca.jsonl",
+ "cwd": "<TESTDIR>",
+ "hook_event_name": "SessionStart",
+ "source": "startup"
+}

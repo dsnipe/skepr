@@ -1,0 +1,37 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spHome",
+    "mac-a/spInfra",
+    "mac-a/spAmber"
+  ],
+  "groups": [
+    {
+      "project": "alpha",
+      "title": "alpha",
+      "icon": "⭐",
+      "lead": null,
+      "members": [
+        "mac-a/spInfra",
+        "mac-a/spAmber"
+      ]
+    }
+  ],
+  "ungrouped": [
+    "mac-a/spHome"
+  ],
+  "layout": [
+    {
+      "id": "mac-a/spHome"
+    },
+    {
+      "group": "alpha"
+    }
+  ],
+  "marks": {
+    "mac-a/spGone": {
+      "tab": "Coordinator",
+      "icon": "⭐"
+    }
+  }
+}

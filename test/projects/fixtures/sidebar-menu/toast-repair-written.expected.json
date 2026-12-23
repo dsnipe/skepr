@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Repaired Shop",
+  "body": "notes: the closed member becomes the open space of that name",
+  "level": "success",
+  "timeout": 8000
+ }
+}

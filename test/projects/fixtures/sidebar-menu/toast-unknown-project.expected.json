@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not pause Shop",
+  "body": "no project 'Shop' (the projects: tools)",
+  "level": "error",
+  "timeout": 12000
+ }
+}

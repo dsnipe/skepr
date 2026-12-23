@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 480" width="780" height="480" role="img" aria-label="The Herdr window's sidebar with each project drawn as a group: a header row that is the lead's row (star, state, waiting news), the lead space and the members indented under it, and a folded project showing a count; drawn by projects-sidebar (the Projects add-on's mod) from projects.json; the web app and stock sidebar use spaces-chat.icons, set once in the sidebar menu">
+<title>Spaces panel: the project's header is the lead's row</title>
+<style>
+text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
+.mut{fill:#566574;font-size:12px}
+.cap{fill:#566574;font-size:11px;letter-spacing:.06em;font-weight:700}
+.m{font-family:Menlo,Consolas,monospace;font-size:12px}
+.box{fill:#f1f4f7;stroke:#c9d2da;stroke-width:1.3}
+.ok{fill:#d5efeb;stroke:#0f766e;stroke-width:1.5}
+.note{fill:#fbe9c8;stroke:#9a5b00;stroke-width:1.5}
+.ui{fill:#e6e8eb;font-size:13.5px}
+.uim{fill:#8b929a;font-size:11.5px}
+.uic{fill:#7d858e;font-size:10.5px;letter-spacing:.05em}
+.arrow{stroke:#0f766e;stroke-width:2;fill:none}
+</style>
+<defs>
+<marker id="fo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+</defs>
+<rect width="780" height="480" fill="#e9edf1"/>
+
+<!-- note badge -->
+<rect x="436" y="12" width="330" height="26" rx="13" class="note"/>
+<text x="601" y="29" text-anchor="middle" style="font-size:11.5px;font-weight:700;fill:#9a5b00">A DRAWING, NOT A SCREENSHOT · INVENTED NAMES</text>
+
+<!-- the window's sidebar (dark, as in the real window) -->
+<text x="20" y="34" class="cap">HERDR WINDOW · PROJECTS-SIDEBAR</text>
+<rect x="12" y="46" width="300" height="420" rx="10" fill="#17191c" stroke="#2a2e33" stroke-width="1.2"/>
+<!-- tabs -->
+<rect x="24" y="58" width="74" height="26" rx="7" fill="#2b2f34"/>
+<text x="61" y="76" text-anchor="middle" class="ui" style="font-size:13px">Spaces</text>
+<text x="132" y="76" class="uim" style="font-size:13px">Agents</text>
+<text x="176" y="75" class="uim" style="font-size:11px">9</text>
+<svg x="258" y="62" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c6ccd2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><path d="M14 17.5h7"/><path d="M17.5 14v7"/></svg>
+<text x="288" y="76" class="ui" style="font-size:17px">+</text>
+<!-- machine header -->
+<text x="26" y="106" class="uic">THIS COMPUTER</text>
+<line x1="24" y1="114" x2="300" y2="114" stroke="#2a2e33"/>
+
+<!-- Home: no project, as before -->
+<text x="26" y="138" style="fill:#4cc3a0;font-size:15px">▭</text>
+<text x="50" y="138" class="ui" style="font-weight:600">Home</text>
+
+<!-- project header: open; it is the lead's row: star, state (working), two news -->
+<rect x="18" y="150" width="288" height="24" rx="7" fill="#212428"/>
+<text x="26" y="167" class="uim" style="font-size:11px">▾</text>
+<text x="44" y="167" class="ui" style="font-weight:700;font-size:12.5px;fill:#c6ccd2">Shop</text>
+<text x="218" y="167" style="font-size:13px;fill:#f2c200">★</text>
+<path d="M 251.5 157.5 A 4.5 4.5 0 1 1 246 161" stroke="#d9a441" stroke-width="2" fill="none"/>
+<rect x="272" y="154" width="20" height="16" rx="4" fill="none" stroke="#3a4046"/>
+<text x="282" y="166" text-anchor="middle" class="uim" style="font-size:11px;fill:#6fa8ff">2</text>
+
+<!-- lead space (no star on its folder row), indented -->
+<text x="42" y="198" style="fill:#e0903f;font-size:15px">▭</text>
+<text x="66" y="198" class="ui" style="font-weight:600">shop-site</text>
+<text x="54" y="220" class="uim">▸</text><text x="72" y="220" class="ui">Site Assistant</text><text x="248" y="220" class="uim">4m</text>
+
+<!-- members, indented, in the order of projects.json -->
+<text x="42" y="252" style="fill:#4a7fd0;font-size:15px">▭</text>
+<text x="66" y="252" class="ui" style="font-weight:600">shop-data</text>
+<text x="42" y="282" style="fill:#4a7fd0;font-size:15px">▭</text>
+<text x="66" y="282" class="ui" style="font-weight:600">shop-infra</text>
+<text x="54" y="304" class="uim">▸</text><text x="72" y="304" class="ui">Infra Assistant</text><text x="248" y="304" class="uim">14m</text>
+<text x="54" y="326" class="uim">▸</text><text x="72" y="326" class="ui">Deployer</text><text x="248" y="326" class="uim">5m</text>
+
+<!-- a second project, folded, with a session that waits for you -->
+<rect x="18" y="340" width="288" height="24" rx="7" fill="#2a1e20"/>
+<rect x="18" y="340" width="2" height="24" fill="#c95a5a"/>
+<text x="26" y="357" class="uim" style="font-size:11px">▸</text>
+<text x="44" y="357" class="ui" style="font-weight:700;font-size:12.5px;fill:#e0a0a0">Tools</text>
+<text x="218" y="357" style="font-size:13px;fill:#f2c200">★</text>
+<rect x="240" y="345" width="14" height="14" rx="4" fill="#4a2527"/><text x="247" y="356" text-anchor="middle" style="font-size:10.5px;font-weight:700;fill:#e07a7a">!</text>
+<text x="266" y="357" class="uim" style="font-size:11.5px;fill:#e0a0a0">3</text>
+<circle cx="290" cy="352.5" r="3.5" fill="#c95a5a"/>
+
+<!-- outside any project -->
+<text x="26" y="390" style="fill:#b86bd0;font-size:15px">▭</text>
+<text x="50" y="390" class="ui" style="font-weight:600">notes</text>
+<line x1="24" y1="428" x2="300" y2="428" stroke="#2a2e33"/>
+<text x="26" y="452" class="uim">⚙ Settings</text>
+
+<!-- callout: the group -->
+<path class="arrow" d="M 172 166 C 220 120, 300 104, 352 100" marker-end="url(#fo)"/>
+<rect x="352" y="76" width="414" height="86" rx="10" class="ok"/>
+<text x="366" y="98" style="font-weight:700;fill:#0b5f58">A project of two or more spaces is a group</text>
+<text x="366" y="118" class="mut">A header row (the title, or the id), the lead space first when there</text>
+<text x="366" y="136" class="mut">is a lead, then the members in the order of <tspan class="m">projects.json</tspan>, indented.</text>
+<text x="366" y="154" class="mut">No lead: still a group, no star. One space: no header.</text>
+
+<!-- callout: the header is the lead's row -->
+<path class="arrow" d="M 298 162 C 324 168, 334 186, 352 196" marker-end="url(#fo)"/>
+<rect x="352" y="170" width="414" height="82" rx="10" class="ok"/>
+<text x="366" y="191" style="font-weight:700;fill:#0b5f58">The header is the lead's row</text>
+<text x="366" y="210" class="mut">Star, the lead's state (as on an agent's row), news that waits for it.</text>
+<text x="366" y="227" class="mut">A click opens the lead. A tab lead's own row is taken out of its space</text>
+<text x="366" y="244" class="mut">(a setting shows it, dimmed); a space lead's rows stay.</text>
+
+<!-- folding -->
+<path class="arrow" d="M 308 352 C 330 330, 330 300, 352 290" marker-end="url(#fo)"/>
+<rect x="352" y="260" width="414" height="56" rx="10" class="ok"/>
+<text x="366" y="280" style="font-weight:700;fill:#0b5f58">The chevron folds it (no lead: the whole header does)</text>
+<text x="366" y="301" class="mut">Folded: the number of spaces, red when the lead or a session waits.</text>
+
+<!-- outsiders and fallback -->
+<rect x="352" y="322" width="414" height="64" rx="10" class="box"/>
+<text x="366" y="344" style="font-weight:700">Home and spaces of no project: as before</text>
+<text x="366" y="364" class="mut"><tspan class="m">projects.json</tspan> is the only source, re-read every 5 s, never written.</text>
+<text x="366" y="380" class="mut">Any problem with the file: a flat list, exactly as before.</text>
+
+<!-- web / stock channel -->
+<rect x="352" y="396" width="414" height="76" rx="10" class="box"/>
+<text x="366" y="416" style="font-weight:700">Web app and stock sidebar</text>
+<text x="366" y="434" class="mut">They draw the icon of the lead <tspan style="font-weight:700">space</tspan> from <tspan class="m">spaces-chat.icons</tspan>,</text>
+<text x="366" y="450" class="mut">set once in the sidebar menu (<tspan class="m">hp sidebar plan</tspan> prints it).</text>
+<text x="366" y="466" class="mut">The layout shepherdr-projects names the mod.</text>
+</svg>

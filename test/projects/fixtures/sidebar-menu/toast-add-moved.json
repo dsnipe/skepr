@@ -1,0 +1,13 @@
+{
+ "kind": "toast",
+ "action": "add",
+ "project": "Shop",
+ "args": {
+  "space": "tools-ci"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: add tools-ci to Shop\",\"  moves tools-ci out of Tools\",\"  Shop will have: lead: none; members: shop-site, tools-ci\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+ }
+}

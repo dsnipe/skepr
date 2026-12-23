@@ -1,0 +1,13 @@
+{
+ "kind": "card",
+ "action": "lead",
+ "args": {
+  "kind": "space",
+  "space": "x"
+ },
+ "result": {
+  "code": 2,
+  "stderr": "hp project: refused: tools-main is in Tools: add it to Shop first\n",
+  "stdout": ""
+ }
+}

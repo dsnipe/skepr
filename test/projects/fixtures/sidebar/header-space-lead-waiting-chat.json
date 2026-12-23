@@ -1,0 +1,98 @@
+{
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spA",
+    "members": [
+     "spB"
+    ]
+   }
+  }
+ },
+ "inbox": {},
+ "window": {
+  "spaces": [
+   {
+    "id": "spB",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tB1",
+      "name": "Assistant"
+     }
+    ]
+   },
+   {
+    "id": "spA",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tA1",
+      "name": "Assistant"
+     },
+     {
+      "id": "tA2",
+      "name": "Coordinator"
+     },
+     {
+      "id": "tA3",
+      "name": "zsh"
+     }
+    ]
+   }
+  ],
+  "agents": [],
+  "terminals": [
+   {
+    "address": "t1",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {
+     "herdr.coordinator.tab": "tA1"
+    },
+    "status": "blocked",
+    "template": "assistant"
+   },
+   {
+    "address": "t2",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {
+     "herdr.tab": "tA2"
+    },
+    "status": "working"
+   }
+  ],
+  "panes": [
+   {
+    "pane": "pB1",
+    "tab": "tB1"
+   },
+   {
+    "pane": "pA1",
+    "tab": "tA1"
+   },
+   {
+    "pane": "pA2",
+    "tab": "tA2"
+   },
+   {
+    "pane": "pA3",
+    "tab": "tA3"
+   }
+  ],
+  "slots": {},
+  "tab": "tB1"
+ }
+}

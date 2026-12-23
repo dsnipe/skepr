@@ -1,0 +1,21 @@
+{
+ "kind": "choices",
+ "mode": "new",
+ "project": null,
+ "machine": "mac-a",
+ "spaces": [
+  {
+   "id": "spF",
+   "name": "notes"
+  },
+  {
+   "id": "spH",
+   "name": "home"
+  },
+  {
+   "id": "spI",
+   "name": "scratch"
+  }
+ ],
+ "projects": null
+}

@@ -1,0 +1,23 @@
+{
+ "kind": "menu",
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "status": "active",
+    "lead": "spA",
+    "members": [
+     "spB"
+    ]
+   }
+  }
+ },
+ "project": "shop",
+ "open": null,
+ "lead": {
+  "label": "Make lead…",
+  "disabled": "The lead's space is not in this window"
+ }
+}

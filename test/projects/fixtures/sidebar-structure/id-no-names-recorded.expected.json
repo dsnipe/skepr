@@ -1,0 +1,48 @@
+{
+  "machine": "mac-a",
+  "ids": [
+    "mac-a/spLead"
+  ],
+  "window": {
+    "rows": [
+      [
+        "mac-a/spLead",
+        "Web",
+        "/w/web"
+      ]
+    ],
+    "complete": true
+  },
+  "groups": [
+    {
+      "project": "shop",
+      "title": "Shop",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spLead",
+        "tab": null
+      },
+      "members": [],
+      "dead": [
+        {
+          "id": "mac-a/spDocs",
+          "name": null,
+          "state": "closed",
+          "role": "member"
+        }
+      ]
+    }
+  ],
+  "ungrouped": [],
+  "layout": [
+    {
+      "group": "shop"
+    }
+  ],
+  "marks": {
+    "mac-a/spLead": {
+      "tab": null,
+      "icon": "⭐"
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+ "commands": [
+  "herdr-app status (layout)",
+  "shared.json key layout",
+  "~/.config/herdr-app/layouts/my-layout.json"
+ ],
+ "active_layout": "my-layout",
+ "layout_file": "~/.config/herdr-app/layouts/my-layout.json",
+ "sidebar_mod": {
+  "mod": "my-sidebar",
+  "props": {
+   "view": "lists"
+  }
+ },
+ "mods_in_layout": [
+  "artifacts",
+  "changes",
+  "chat",
+  "chat-call",
+  "files",
+  "my-sidebar",
+  "my-tabs",
+  "pane-chat",
+  "resources",
+  "page-review",
+  "skill-tool",
+  "tab-badge",
+  "tab-namer",
+  "task-artifacts",
+  "task-browser",
+  "task-pr",
+  "tasks",
+  "toasts",
+  "workspace-chrome-shepherdr",
+  "workspace-status-chat"
+ ],
+ "spaces_chat_in_layout": false,
+ "sidebar_reads_shared_keys": [
+  "space.colors",
+  "coordinator.slots",
+  "better-sidebar.space-parents",
+  "agents.sort",
+  "sidebar.width",
+  "mod-icons"
+ ],
+ "sidebar_ignores": [
+  "spaces-chat.sections",
+  "spaces-chat.icons"
+ ],
+ "shared_spaces_chat_now": {
+  "icons": {
+   "sp1b78c286fc2289d02b466daefb03377d": "🔧"
+  },
+  "machines": {},
+  "pinned": [],
+  "sections": [
+   {
+    "folded": false,
+    "id": "sec-mw20880c",
+    "machine": null,
+    "name": "Apricot",
+    "spaces": [
+     "sp21d8c906a47eac49bd1ce8a5d87ad1e3",
+     "spb757738aa67e5ea8971a86d16a2d7916",
+     "spa4fa50783d10bbccd99e428b2863d422"
+    ]
+   }
+  ]
+ },
+ "screenshot_evidence": "herdr-app shot: sidebar shows spaces flat with folder icons; no Apricot section heading; the herdr-projects space (icons[...]='wrench emoji') shows a folder, not the emoji"
+}

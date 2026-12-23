@@ -1,0 +1,114 @@
+{
+ "command": "ps eww -p <foreground pid> (only PATH and HC_/HERDR_ variable NAMES kept)",
+ "agents": {
+  "t1bn": {
+   "role": "Deployer agent",
+   "PATH": [
+    "/Users/robin/.local/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin"
+   ],
+   "hc_herdr_var_names": [
+    "HC_SCOPE",
+    "HC_TERMINAL_ID",
+    "HC_TERMINAL_SOCKET"
+   ]
+  },
+  "t1cf": {
+   "role": "Infra Assistant",
+   "PATH": [
+    "/Users/robin/.local/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin"
+   ],
+   "hc_herdr_var_names": [
+    "HC_SCOPE",
+    "HC_TERMINAL_ID",
+    "HC_TERMINAL_SOCKET"
+   ]
+  },
+  "t1v": {
+   "role": "Amber Assistant",
+   "PATH": [
+    "/Users/robin/.local/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin"
+   ],
+   "hc_herdr_var_names": [
+    "HC_SCOPE",
+    "HC_TERMINAL_ID",
+    "HC_TERMINAL_SOCKET"
+   ]
+  },
+  "t18h": {
+   "role": "AP Site Assistant",
+   "PATH": [
+    "/Users/robin/.local/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin"
+   ],
+   "hc_herdr_var_names": [
+    "HC_SCOPE",
+    "HC_TERMINAL_ID",
+    "HC_TERMINAL_SOCKET"
+   ]
+  },
+  "t1m1": {
+   "role": "Home agent",
+   "PATH": [
+    "/Users/robin/.local/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin"
+   ],
+   "hc_herdr_var_names": [
+    "HC_SCOPE",
+    "HC_TERMINAL_ID",
+    "HC_TERMINAL_SOCKET"
+   ]
+  },
+  "t22s": {
+   "role": "task worker (HP-2)",
+   "PATH": [
+    "/Users/robin/.local/bin",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin"
+   ],
+   "hc_herdr_var_names": [
+    "HC_SCOPE",
+    "HC_TERMINAL_ID",
+    "HC_TERMINAL_SOCKET",
+    "HERDR_BROWSER_TASK"
+   ]
+  }
+ },
+ "note": "which herdr-task, hc: in ~/.local/bin for every agent.",
+ "which": {
+  "herdr-task": "/Users/robin/.local/bin/herdr-task",
+  "hc": "/Users/robin/.local/bin/hc",
+  "hp": "not found"
+ }
+}

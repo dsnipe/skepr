@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not pause Shop",
+  "body": "hp ended with code 127 and said nothing",
+  "level": "error",
+  "timeout": 12000
+ }
+}

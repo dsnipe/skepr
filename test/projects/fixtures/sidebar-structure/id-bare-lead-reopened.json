@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "shop": {
+      "title": "Shop",
+      "lead": "spLead",
+      "members": [
+        "spDocs"
+      ]
+    }
+  },
+  "names": {
+    "mac-a/spLead": "Web",
+    "mac-a/spDocs": "Docs",
+    "mac-a/spApi": "Api"
+  },
+  "folders": {
+    "mac-a/spLead": "/w/web",
+    "mac-a/spDocs": "/w/docs",
+    "mac-a/spApi": "/w/api"
+  }
+}

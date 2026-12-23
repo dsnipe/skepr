@@ -1,0 +1,64 @@
+{
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "tab:spA#Coordinator",
+    "members": [
+     "spB",
+     "spC"
+    ]
+   }
+  }
+ },
+ "inbox": {},
+ "window": {
+  "spaces": [
+   {
+    "id": "spB",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tB1",
+      "name": "Assistant"
+     }
+    ]
+   },
+   {
+    "id": "spA",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tA1",
+      "name": "Assistant"
+     },
+     {
+      "id": "tA2",
+      "name": "Coordinator"
+     },
+     {
+      "id": "tA3",
+      "name": "zsh"
+     }
+    ]
+   },
+   {
+    "id": "spC",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tC1",
+      "name": "Assistant"
+     }
+    ]
+   }
+  ],
+  "agents": "x",
+  "terminals": null,
+  "panes": 5,
+  "slots": [],
+  "tab": {}
+ }
+}

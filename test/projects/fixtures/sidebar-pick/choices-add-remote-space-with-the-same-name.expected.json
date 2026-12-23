@@ -1,0 +1,19 @@
+{
+ "rows": [
+  {
+   "id": "spN",
+   "name": "notes",
+   "in": null,
+   "note": "another space has this name",
+   "pickable": false
+  },
+  {
+   "id": "spF",
+   "name": "scratch",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

@@ -1,0 +1,14 @@
+{
+ "card": {
+  "title": "Shop: the lead becomes the Assistant of shop-data",
+  "notes": [
+   "Shop will have: lead: the Assistant of shop-data; members: shop-site",
+   "Roles: shop-data's Assistant gets the lead block (lead.md)"
+  ],
+  "diff": [
+   "+x"
+  ],
+  "apply": "Make lead",
+  "error": null
+ }
+}

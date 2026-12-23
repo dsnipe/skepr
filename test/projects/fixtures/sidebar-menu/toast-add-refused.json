@@ -1,0 +1,13 @@
+{
+ "kind": "toast",
+ "action": "add",
+ "project": "Shop",
+ "args": {
+  "space": "home"
+ },
+ "result": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "hp project: home is a home space (the home list of projects.json): it cannot be in a project\n"
+ }
+}

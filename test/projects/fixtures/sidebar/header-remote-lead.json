@@ -1,0 +1,68 @@
+{
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "lead": "tab:vps/spR#Coordinator",
+    "icon": "🔧",
+    "members": [
+     "vps/spS",
+     "spB"
+    ]
+   }
+  }
+ },
+ "inbox": {
+  "shop": "{\"next\":6,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"},{\"id\":2,\"ts\":\"2026-11-22T10:01:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">2</hp-news>\"},{\"id\":3,\"ts\":\"2026-11-22T10:02:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">3</hp-news>\"},{\"id\":4,\"ts\":\"2026-11-22T10:03:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">4</hp-news>\"},{\"id\":5,\"ts\":\"2026-11-22T10:04:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">5</hp-news>\"}]}\n"
+ },
+ "window": {
+  "spaces": [
+   {
+    "id": "vps/spR",
+    "machine": "vps",
+    "tabs": [
+     {
+      "id": "vps/tR1",
+      "name": " Coordinator "
+     }
+    ]
+   },
+   {
+    "id": "vps/spS",
+    "machine": "vps",
+    "tabs": []
+   }
+  ],
+  "agents": [
+   {
+    "address": "vps/t2",
+    "space": "vps/spR",
+    "tab": "vps/tR1",
+    "pane": "vps/pR1",
+    "status": "idle",
+    "focused": false
+   }
+  ],
+  "terminals": [
+   {
+    "address": "vps/t2",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {}
+   }
+  ],
+  "panes": [
+   {
+    "pane": "vps/pR1",
+    "tab": "vps/tR1"
+   }
+  ],
+  "slots": {},
+  "tab": null
+ }
+}

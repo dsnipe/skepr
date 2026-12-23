@@ -1,0 +1,39 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spSite",
+    "mac-a/spInfra",
+    "mac-a/spHome"
+  ],
+  "groups": [
+    {
+      "project": "old",
+      "title": "old",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spSite",
+        "tab": null
+      },
+      "members": [
+        "mac-a/spInfra"
+      ]
+    }
+  ],
+  "ungrouped": [
+    "mac-a/spHome"
+  ],
+  "layout": [
+    {
+      "group": "old"
+    },
+    {
+      "id": "mac-a/spHome"
+    }
+  ],
+  "marks": {
+    "mac-a/spSite": {
+      "tab": null,
+      "icon": "⭐"
+    }
+  }
+}

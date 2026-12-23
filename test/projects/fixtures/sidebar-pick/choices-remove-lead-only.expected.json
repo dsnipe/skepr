@@ -1,0 +1,19 @@
+{
+ "rows": [
+  {
+   "id": "spD",
+   "name": "tools-main",
+   "in": null,
+   "note": "the lead's space: name another lead first",
+   "pickable": false
+  },
+  {
+   "id": "spE",
+   "name": "tools-ci",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

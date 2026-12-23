@@ -1,0 +1,24 @@
+{
+  "mac-a/sp11111111": {
+    "state": "ambiguous",
+    "live": null,
+    "candidates": [
+      "mac-a/sp22222222"
+    ],
+    "target": null,
+    "basis": null,
+    "reason": "shared",
+    "holder": null
+  },
+  "mac-a/sp55555555": {
+    "state": "ambiguous",
+    "live": null,
+    "candidates": [
+      "mac-a/sp22222222"
+    ],
+    "target": null,
+    "basis": null,
+    "reason": "shared",
+    "holder": null
+  }
+}

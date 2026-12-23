@@ -1,0 +1,19 @@
+{
+ "kind": "menu",
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "status": "active",
+    "lead": "tab:spA#Lead",
+    "members": [
+     "spB"
+    ]
+   }
+  }
+ },
+ "project": "shop",
+ "open": null
+}

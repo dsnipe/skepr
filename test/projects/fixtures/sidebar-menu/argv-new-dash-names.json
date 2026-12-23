@@ -1,0 +1,12 @@
+{
+ "kind": "argv",
+ "action": "new",
+ "project": "-Docs",
+ "how": "plan",
+ "args": {
+  "spaces": [
+   "-x",
+   "--yes"
+  ]
+ }
+}

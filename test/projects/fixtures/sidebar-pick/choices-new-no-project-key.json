@@ -1,0 +1,35 @@
+{
+ "kind": "choices",
+ "mode": "new",
+ "machine": "mac-a",
+ "spaces": [
+  {
+   "id": "spF",
+   "name": "notes"
+  }
+ ],
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spA",
+    "members": [
+     "spB",
+     "spC"
+    ]
+   },
+   "tools": {
+    "title": "Tools",
+    "lead": "tab:spD#Lead",
+    "members": [
+     "spE"
+    ]
+   }
+  },
+  "home": [
+   "spH"
+  ]
+ }
+}

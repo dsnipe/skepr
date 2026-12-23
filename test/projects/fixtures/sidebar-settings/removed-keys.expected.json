@@ -1,0 +1,13 @@
+{
+ "settings": {
+  "combined": false,
+  "flat_projects": false,
+  "machine_tags": false,
+  "project_scope": false,
+  "show_lead_tab_in_space": false
+ },
+ "problems": [
+  "pull_request_status is not a setting",
+  "git is not a setting"
+ ]
+}

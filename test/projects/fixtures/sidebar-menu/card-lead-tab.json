@@ -1,0 +1,15 @@
+{
+ "kind": "card",
+ "action": "lead",
+ "args": {
+  "kind": "tab",
+  "space": "shop-data",
+  "tab": "Main",
+  "was": "tab Coordinator in shop-site"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes the tab \\\"Main\\\" in shop-data\",\"  Shop will have: lead: the tab \\\"Main\\\" in shop-data; members: shop-site\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

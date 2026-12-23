@@ -1,0 +1,48 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spA",
+    "mac-a/spL",
+    "mac-a/spB",
+    "mac-a/spM"
+  ],
+  "groups": [
+    {
+      "project": "team",
+      "title": "Team",
+      "icon": "\u2b50",
+      "lead": null,
+      "members": [
+        "mac-a/spA",
+        "mac-a/spB"
+      ]
+    },
+    {
+      "project": "led",
+      "title": "Led",
+      "icon": "\u2b50",
+      "lead": {
+        "space": "mac-a/spL",
+        "tab": null
+      },
+      "members": [
+        "mac-a/spM"
+      ]
+    }
+  ],
+  "ungrouped": [],
+  "layout": [
+    {
+      "group": "team"
+    },
+    {
+      "group": "led"
+    }
+  ],
+  "marks": {
+    "mac-a/spL": {
+      "tab": null,
+      "icon": "\u2b50"
+    }
+  }
+}

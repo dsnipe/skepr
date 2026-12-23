@@ -1,0 +1,10 @@
+space-home: home
+region shop: Shop ⭐
+  space-s1: s1 ⭐
+  space-s2: s2
+space-notes: notes
+region shop: Shop vm-b
+  space-vm-b/api: api vm-b
+  space-vm-b/web: web vm-b
+space-vm-b/misc: misc vm-b
+machine-new-vm-c: New space on vm-c

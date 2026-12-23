@@ -1,0 +1,350 @@
+{
+ "about": "SF-32, PJ-45, SB-55: the colours picked by hand in a projects.json text and the colour each id then gets (computed by lib/hp/schema.py: COLORS, auto_color); run by test/projects/sidebar/project-colour.test.js and test/projects/unit/test_project_color.py",
+ "cases": [
+  {
+   "name": "picked-and-not",
+   "projects": "{\n  \"version\": 1,\n  \"machine\": \"mac-a\",\n  \"projects\": {\n    \"shop\": {\n      \"title\": \"Shop\",\n      \"lead\": \"spa1\",\n      \"members\": [\n        \"spb2\"\n      ],\n      \"color\": \"violet\"\n    },\n    \"docs\": {\n      \"title\": \"Docs\",\n      \"members\": [\n        \"spc3\"\n      ]\n    },\n    \"ops\": {\n      \"title\": \"Ops\",\n      \"members\": [\n        \"spd4\"\n      ],\n      \"color\": \"Violet\"\n    },\n    \"lab\": {\n      \"title\": \"Lab\",\n      \"members\": [\n        \"spe5\"\n      ],\n      \"color\": \"magenta\"\n    },\n    \"web\": {\n      \"title\": \"Web\",\n      \"members\": [\n        \"spf6\"\n      ],\n      \"color\": 5\n    },\n    \"api\": {\n      \"title\": \"Api\",\n      \"members\": [\n        \"sp07\"\n      ],\n      \"color\": \"copper\"\n    },\n    \"hub\": {\n      \"title\": \"Hub\",\n      \"members\": [\n        \"sp08\"\n      ],\n      \"color\": \"teal\"\n    }\n  }\n}",
+   "picked": {
+    "shop": "violet",
+    "api": "copper",
+    "hub": "teal"
+   },
+   "colours": {
+    "shop": {
+     "name": "violet",
+     "index": 5,
+     "picked": true
+    },
+    "docs": {
+     "name": "cyan",
+     "index": 2,
+     "picked": false
+    },
+    "ops": {
+     "name": "blue",
+     "index": 3,
+     "picked": false
+    },
+    "lab": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    },
+    "web": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "api": {
+     "name": "copper",
+     "index": 7,
+     "picked": true
+    },
+    "hub": {
+     "name": "teal",
+     "index": 1,
+     "picked": true
+    }
+   }
+  },
+  {
+   "name": "valid-picks",
+   "projects": "{\n  \"version\": 1,\n  \"machine\": \"mac-a\",\n  \"projects\": {\n    \"shop\": {\n      \"title\": \"Shop\",\n      \"lead\": \"spa1\",\n      \"members\": [\n        \"spb2\"\n      ],\n      \"color\": \"violet\"\n    },\n    \"docs\": {\n      \"title\": \"Docs\",\n      \"members\": [\n        \"spc3\"\n      ]\n    },\n    \"api\": {\n      \"title\": \"Api\",\n      \"members\": [\n        \"sp07\"\n      ],\n      \"color\": \"copper\"\n    }\n  }\n}",
+   "picked": {
+    "shop": "violet",
+    "api": "copper"
+   },
+   "colours": {
+    "shop": {
+     "name": "violet",
+     "index": 5,
+     "picked": true
+    },
+    "docs": {
+     "name": "cyan",
+     "index": 2,
+     "picked": false
+    },
+    "ops": {
+     "name": "blue",
+     "index": 3,
+     "picked": false
+    },
+    "lab": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    },
+    "web": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "api": {
+     "name": "copper",
+     "index": 7,
+     "picked": true
+    },
+    "hub": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    }
+   }
+  },
+  {
+   "name": "no-pick",
+   "projects": "{\"version\": 1, \"projects\": {\"shop\": {\"title\": \"Shop\"}}}",
+   "picked": {},
+   "colours": {
+    "shop": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "docs": {
+     "name": "cyan",
+     "index": 2,
+     "picked": false
+    },
+    "ops": {
+     "name": "blue",
+     "index": 3,
+     "picked": false
+    },
+    "lab": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    },
+    "web": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "api": {
+     "name": "copper",
+     "index": 7,
+     "picked": false
+    },
+    "hub": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    }
+   }
+  },
+  {
+   "name": "broken-syntax",
+   "projects": "{\"version\": 1, \"projects\": {\"shop\": {\"color\": \"violet\"}",
+   "picked": {},
+   "colours": {
+    "shop": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "docs": {
+     "name": "cyan",
+     "index": 2,
+     "picked": false
+    },
+    "ops": {
+     "name": "blue",
+     "index": 3,
+     "picked": false
+    },
+    "lab": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    },
+    "web": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "api": {
+     "name": "copper",
+     "index": 7,
+     "picked": false
+    },
+    "hub": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    }
+   }
+  },
+  {
+   "name": "version-2",
+   "projects": "{\"version\": 2, \"projects\": {\"shop\": {\"color\": \"violet\"}}}",
+   "picked": {},
+   "colours": {
+    "shop": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "docs": {
+     "name": "cyan",
+     "index": 2,
+     "picked": false
+    },
+    "ops": {
+     "name": "blue",
+     "index": 3,
+     "picked": false
+    },
+    "lab": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    },
+    "web": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "api": {
+     "name": "copper",
+     "index": 7,
+     "picked": false
+    },
+    "hub": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    }
+   }
+  },
+  {
+   "name": "projects-not-object",
+   "projects": "{\"version\": 1, \"projects\": [\"shop\"]}",
+   "picked": {},
+   "colours": {
+    "shop": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "docs": {
+     "name": "cyan",
+     "index": 2,
+     "picked": false
+    },
+    "ops": {
+     "name": "blue",
+     "index": 3,
+     "picked": false
+    },
+    "lab": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    },
+    "web": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "api": {
+     "name": "copper",
+     "index": 7,
+     "picked": false
+    },
+    "hub": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    }
+   }
+  },
+  {
+   "name": "project-not-object",
+   "projects": "{\"version\": 1, \"projects\": {\"shop\": \"violet\", \"docs\": null, \"api\": {\"color\": \"blue\"}}}",
+   "picked": {
+    "api": "blue"
+   },
+   "colours": {
+    "shop": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "docs": {
+     "name": "cyan",
+     "index": 2,
+     "picked": false
+    },
+    "ops": {
+     "name": "blue",
+     "index": 3,
+     "picked": false
+    },
+    "lab": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    },
+    "web": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "api": {
+     "name": "blue",
+     "index": 3,
+     "picked": true
+    },
+    "hub": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    }
+   }
+  },
+  {
+   "name": "empty-file",
+   "projects": "",
+   "picked": {},
+   "colours": {
+    "shop": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "docs": {
+     "name": "cyan",
+     "index": 2,
+     "picked": false
+    },
+    "ops": {
+     "name": "blue",
+     "index": 3,
+     "picked": false
+    },
+    "lab": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    },
+    "web": {
+     "name": "teal",
+     "index": 1,
+     "picked": false
+    },
+    "api": {
+     "name": "copper",
+     "index": 7,
+     "picked": false
+    },
+    "hub": {
+     "name": "indigo",
+     "index": 4,
+     "picked": false
+    }
+   }
+  }
+ ]
+}

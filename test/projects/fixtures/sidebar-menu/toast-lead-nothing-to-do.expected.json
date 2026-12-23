@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "that is already the lead",
+  "body": "Nothing was written",
+  "level": "info",
+  "timeout": 8000
+ }
+}

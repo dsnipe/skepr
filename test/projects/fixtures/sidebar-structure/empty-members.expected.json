@@ -1,0 +1,26 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spHome",
+    "mac-a/spSite"
+  ],
+  "groups": [],
+  "ungrouped": [
+    "mac-a/spHome",
+    "mac-a/spSite"
+  ],
+  "layout": [
+    {
+      "id": "mac-a/spHome"
+    },
+    {
+      "id": "mac-a/spSite"
+    }
+  ],
+  "marks": {
+    "mac-a/spSite": {
+      "tab": null,
+      "icon": "⭐"
+    }
+  }
+}

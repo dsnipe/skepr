@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "delete",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"delete Shop\",\"plan\":[\"Plan: delete project Shop (its 2 spaces leave the project; nothing in the spaces changes)\"],\"diff\":[\"@@ -4,11 +4,3 @@\",\"-    \\\"apricot\\\": {\",\"+  \\\"projects\\\": {}\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

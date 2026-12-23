@@ -1,0 +1,14 @@
+{
+ "kind": "card",
+ "action": "lead",
+ "args": {
+  "kind": "space",
+  "space": "shop-site",
+  "was": "shop-site's Assistant"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes the Assistant of shop-site\",\"  that is already the lead\"],\"diff\":[],\"changed\":false,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

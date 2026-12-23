@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not change the lead of Shop",
+  "body": "refused: No tab called \"Gone\" in shop-data.",
+  "level": "error",
+  "timeout": 12000
+ }
+}

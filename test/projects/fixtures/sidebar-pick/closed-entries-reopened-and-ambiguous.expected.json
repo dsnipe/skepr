@@ -1,0 +1,20 @@
+{
+ "entries": [
+  {
+   "id": "mac-a/spDocs",
+   "name": "Docs",
+   "roles": [
+    "member"
+   ],
+   "twins": 1
+  },
+  {
+   "id": "mac-a/spApi",
+   "name": "Api",
+   "roles": [
+    "member"
+   ],
+   "twins": 2
+  }
+ ]
+}

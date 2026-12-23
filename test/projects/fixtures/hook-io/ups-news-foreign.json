@@ -1,0 +1,9 @@
+{
+ "session_id": "ac97a3d9-b5bd-47fd-b549-92bb43e56f3a",
+ "transcript_path": "<HOME>/.claude/projects/<proj>/ac97a3d9-b5bd-47fd-b549-92bb43e56f3a.jsonl",
+ "cwd": "<TESTDIR>",
+ "prompt_id": "70c3985c-41c8-4308-bbde-d82bc77f3fa5",
+ "permission_mode": "default",
+ "hook_event_name": "UserPromptSubmit",
+ "prompt": "<herdr-news>\nINF-12 needs-you \"needs a go to rotate certificates\"\n</herdr-news>"
+}

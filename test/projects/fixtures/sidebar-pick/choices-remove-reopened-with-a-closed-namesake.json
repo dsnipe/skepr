@@ -1,0 +1,34 @@
+{
+ "kind": "choices",
+ "mode": "remove",
+ "project": "shop",
+ "spaces": [
+  {
+   "id": "spDocs2",
+   "name": "Docs",
+   "folder": "/w/docs"
+  }
+ ],
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "members": [
+     "spDocs",
+     "spOld"
+    ]
+   }
+  },
+  "names": {
+   "spDocs": "Docs",
+   "spOld": "Docs"
+  },
+  "folders": {
+   "spDocs": "/w/docs",
+   "spOld": "/w/old"
+  }
+ },
+ "machine": "mac-a"
+}

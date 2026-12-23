@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "team": {
+      "status": "paused",
+      "members": [
+        "spA",
+        "tab:spB#X",
+        "spC"
+      ]
+    }
+  }
+}

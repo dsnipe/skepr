@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "machine": "dev-personal-macbook-pro",
+  "projects": {
+    "apricot": {
+      "title": "Apricot",
+      "lead": "spb757738aa67e5ea8971a86d16a2d7916",
+      "members": ["sp21d8c906a47eac49bd1ce8a5d87ad1e3", "spa4fa50783d10bbccd99e428b2863d422"]
+    }
+  },
+  "home": ["sp240082c4c59b859a152d6740e49deb54"],
+  "names": {
+    "spb757738aa67e5ea8971a86d16a2d7916": "Amber",
+    "sp21d8c906a47eac49bd1ce8a5d87ad1e3": "apricot-site",
+    "spa4fa50783d10bbccd99e428b2863d422": "apricot-infra",
+    "sp240082c4c59b859a152d6740e49deb54": "Log Relay"
+  }
+}

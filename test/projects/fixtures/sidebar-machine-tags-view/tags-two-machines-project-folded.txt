@@ -1,0 +1,6 @@
+space-home: home
+region shop (folded): Shop ⭐ 2
+space-notes: notes
+region shop (folded): Shop vm-b 2
+space-vm-b/misc: misc vm-b
+machine-new-vm-c: New space on vm-c

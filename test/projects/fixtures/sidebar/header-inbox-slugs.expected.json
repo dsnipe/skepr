@@ -1,0 +1,8 @@
+{
+ "machine": "mac-a",
+ "headers": [],
+ "news": {
+  "ok": 1,
+  "paused": 2
+ }
+}

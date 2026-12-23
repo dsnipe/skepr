@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "alpha": {
+      "title": "Alpha",
+      "lead": "spSite",
+      "members": [
+        "spAmber",
+        "spInfra"
+      ]
+    },
+    "tools": {
+      "lead": "tab:spBlog#Lead",
+      "icon": "🔧",
+      "members": [
+        "spNotes"
+      ]
+    }
+  }
+}

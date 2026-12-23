@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "rename",
+ "result": {
+  "code": -1,
+  "stdout": "",
+  "stderr": "timed out"
+ }
+}

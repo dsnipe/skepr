@@ -1,0 +1,54 @@
+{
+ "command": "herdr-task assistants --json",
+ "note": "Home (Log Relay) Assistant is not running at capture time; the Home tab 'Herdr' is a plain agent without coordinator labels",
+ "assistants": [
+  {
+   "target": "t1v",
+   "machine": "dev-personal-macbook-pro",
+   "route": null,
+   "how": [],
+   "address": "t1v",
+   "space": "spb757738aa67e5ea8971a86d16a2d7916",
+   "space_name": "Amber",
+   "folder": "/Users/robin/Code/Acme Vendors/Amber",
+   "template": null,
+   "name": null
+  },
+  {
+   "target": "t18h",
+   "machine": "dev-personal-macbook-pro",
+   "route": null,
+   "how": [],
+   "address": "t18h",
+   "space": "sp21d8c906a47eac49bd1ce8a5d87ad1e3",
+   "space_name": "apricot-site",
+   "folder": "/Users/robin/Code/Acme Vendors/apricot-site",
+   "template": null,
+   "name": null
+  },
+  {
+   "target": "t1cf",
+   "machine": "dev-personal-macbook-pro",
+   "route": null,
+   "how": [],
+   "address": "t1cf",
+   "space": "spa4fa50783d10bbccd99e428b2863d422",
+   "space_name": "apricot-infra",
+   "folder": "/Users/robin/Code/Acme Vendors/apricot-infra",
+   "template": "herdr-assistant-mwdn4lzv",
+   "name": null
+  },
+  {
+   "target": "t229",
+   "machine": "dev-personal-macbook-pro",
+   "route": null,
+   "how": [],
+   "address": "t229",
+   "space": "sp1b78c286fc2289d02b466daefb03377d",
+   "space_name": "herdr-projects",
+   "folder": "/Users/robin/Code/herdr-projects",
+   "template": "herdr-assistant-mwng7eku",
+   "name": null
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "alpha": {
+      "lead": "tab:spGone#Coordinator",
+      "members": [
+        "spInfra",
+        "spAmber"
+      ]
+    }
+  }
+}

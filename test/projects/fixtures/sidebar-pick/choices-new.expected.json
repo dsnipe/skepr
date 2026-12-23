@@ -1,0 +1,61 @@
+{
+ "rows": [
+  {
+   "id": "spA",
+   "name": "shop-site",
+   "in": "Shop",
+   "note": "the lead's space of Shop",
+   "pickable": false
+  },
+  {
+   "id": "spB",
+   "name": "shop-data",
+   "in": "Shop",
+   "note": "moves out of Shop",
+   "pickable": true
+  },
+  {
+   "id": "spC",
+   "name": "shop-ops",
+   "in": "Shop",
+   "note": "moves out of Shop",
+   "pickable": true
+  },
+  {
+   "id": "spD",
+   "name": "tools-main",
+   "in": "Tools",
+   "note": "the lead's space of Tools",
+   "pickable": false
+  },
+  {
+   "id": "spE",
+   "name": "tools-ci",
+   "in": "Tools",
+   "note": "moves out of Tools",
+   "pickable": true
+  },
+  {
+   "id": "spF",
+   "name": "notes",
+   "in": null,
+   "note": null,
+   "pickable": true
+  },
+  {
+   "id": "spH",
+   "name": "home",
+   "in": null,
+   "note": "a home space",
+   "pickable": false
+  },
+  {
+   "id": "spI",
+   "name": "scratch",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

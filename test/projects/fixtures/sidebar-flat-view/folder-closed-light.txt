@@ -1,0 +1,67 @@
+v_flex#project-region-shop flex_none mt(3) mb(3) rounded(9) pb(3) bg("#18181b08") border_l(2) border_color("#00897b")
+  h_flex#project-shop h(24) flex_none px(8) gap(7) items_center rounded(8) text_size(11) text_color("#8b8b95") cursor_pointer hover(ƒ) tooltip("Shop\nOpen the lead") on_click(ƒ) on_mouse_down("right", ƒ) on_mouse_down("left", ƒ) on_mouse_move(ƒ) on_mouse_up("left", ƒ) on_hover(ƒ)
+    div#project-fold-shop flex_none p(3) rounded(4) cursor_pointer hover(ƒ) tooltip("Close") on_mouse_down("left", ƒ) on_mouse_up("left", ƒ) on_click(ƒ)
+      svg:mods/projects-sidebar/icons/chevron-down.svg size(11) flex_none
+    div#project-square-shop flex_none size(9) rounded(3) bg("#00897b")
+    div flex_1 min_w(0) truncate font_medium
+      "Shop"
+    div flex_none
+      "⭐"
+    h_flex w(14) flex_none items_center justify_center
+      div size(7) mx(3) flex_none rounded(4) border(1.5) border_color("#8b8b95")
+  v_flex#space-spA relative px(8) h(30) flex_none justify_center rounded(8) hover(ƒ) on_mouse_down("right", ƒ) on_mouse_down("left", ƒ) on_mouse_move(ƒ) on_mouse_up("left", ƒ)
+    h_flex gap(9) items_center
+      h_flex#folder-spA size(20) flex_none items_center justify_center rounded(5) cursor_pointer hover(ƒ) tooltip("Close") on_mouse_down("left", ƒ) on_mouse_up("left", ƒ) on_click(ƒ)
+        svg:mods/projects-sidebar/icons/folder-open.svg size(17) flex_none text_color("#22a99a")
+      div min_w(0) max_w(150) truncate tooltip("spA") text_color("#18181b")
+        "spA"
+      div flex_none
+        "⭐"
+      div flex_1 min_w(0)
+  h_flex
+    div relative w(24) flex_none self_stretch
+      div absolute left(17.5) top(0) border_color("#c6c6cd") h(15) w(7) border_l(1.5) border_b(1.5) rounded_bl(6)
+    h_flex flex_1 min_w(0) rounded(8)
+      h_flex#ag-t1 …
+  v_flex#space-spB relative px(8) h(30) flex_none justify_center rounded(8) hover(ƒ) on_mouse_down("right", ƒ) on_mouse_down("left", ƒ) on_mouse_move(ƒ) on_mouse_up("left", ƒ)
+    h_flex gap(9) items_center
+      h_flex#folder-spB size(20) flex_none items_center justify_center rounded(5) cursor_pointer hover(ƒ) tooltip("Open") on_mouse_down("left", ƒ) on_mouse_up("left", ƒ) on_click(ƒ)
+        svg:mods/projects-sidebar/icons/folder.svg size(17) flex_none text_color("#22a99a")
+      div min_w(0) max_w(150) truncate tooltip("spB") text_color("#18181b")
+        "spB"
+      div flex_1 min_w(0)
+      h_flex flex_none gap(4) items_center
+        div flex_none size(7) rounded_full bg("#d6951f")
+        div text_size(11) text_color("#8b8b95")
+          "2"
+  v_flex#space-spC relative px(8) h(30) flex_none justify_center rounded(8) hover(ƒ) on_mouse_down("right", ƒ) on_mouse_down("left", ƒ) on_mouse_move(ƒ) on_mouse_up("left", ƒ)
+    h_flex gap(9) items_center
+      h_flex#folder-spC size(20) flex_none items_center justify_center rounded(5) cursor_pointer hover(ƒ) tooltip("Close") on_mouse_down("left", ƒ) on_mouse_up("left", ƒ) on_click(ƒ)
+        svg:mods/projects-sidebar/icons/folder-open.svg size(17) flex_none text_color("#22a99a")
+      div min_w(0) max_w(150) truncate tooltip("spC") text_color("#18181b")
+        "spC"
+      div flex_1 min_w(0)
+  h_flex
+    div relative w(24) flex_none self_stretch
+      div absolute left(17.5) top(0) border_color("#c6c6cd") h(15) w(7) border_l(1.5) border_b(1.5) rounded_bl(6)
+    h_flex flex_1 min_w(0) rounded(8)
+      h_flex#ag-t4 …
+
+v_flex#space-spE relative px(8) h(30) flex_none justify_center rounded(8) hover(ƒ) on_mouse_down("right", ƒ) on_mouse_down("left", ƒ) on_mouse_move(ƒ) on_mouse_up("left", ƒ)
+  h_flex gap(9) items_center
+    h_flex#folder-spE size(20) flex_none items_center justify_center rounded(5) cursor_pointer hover(ƒ) tooltip("Close") on_mouse_down("left", ƒ) on_mouse_up("left", ƒ) on_click(ƒ)
+      svg:mods/projects-sidebar/icons/folder-open.svg size(17) flex_none text_color("#22a99a")
+    div min_w(0) max_w(150) truncate tooltip("spE") text_color("#18181b")
+      "spE"
+    div flex_1 min_w(0)
+
+v_flex#space-spF relative px(8) h(30) flex_none justify_center rounded(8) hover(ƒ) on_mouse_down("right", ƒ) on_mouse_down("left", ƒ) on_mouse_move(ƒ) on_mouse_up("left", ƒ)
+  h_flex gap(9) items_center
+    h_flex#folder-spF size(20) flex_none items_center justify_center rounded(5) cursor_pointer hover(ƒ) tooltip("Close") on_mouse_down("left", ƒ) on_mouse_up("left", ƒ) on_click(ƒ)
+      svg:mods/projects-sidebar/icons/folder-open.svg size(17) flex_none text_color("#22a99a")
+    div min_w(0) max_w(150) truncate tooltip("spF") text_color("#18181b")
+      "spF"
+    div flex_none
+      "⭐"
+    div flex_1 min_w(0)
+    div#solo-square-spF flex_none size(9) rounded(3) bg("#0081a5") tooltip("Project Solo")

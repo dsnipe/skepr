@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "pause",
+ "project": "Shop",
+ "result": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "hp project: no project 'Shop' (the projects: tools)\n"
+ }
+}

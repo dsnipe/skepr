@@ -1,0 +1,26 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spHome",
+    "mac-a/spA",
+    "mac-a/spB",
+    "mac-a/spC",
+    "mac-a/spD"
+  ],
+  "pins": [
+    {
+      "address": "t1",
+      "space": "mac-a/spC"
+    }
+  ],
+  "tags": {
+    "t1": {
+      "project": "tools",
+      "title": "Tools",
+      "icon": "⭐"
+    }
+  },
+  "above": {
+    "mac-a/spC": 1
+  }
+}

@@ -1,0 +1,6 @@
+[hooks.state."{hooks}:session_start:1:0"]
+trusted_hash = "sha256:aaaa"
+[hooks.state."{hooks}:pre_tool_use:0:0"]
+trusted_hash = "sha256:bbbb"
+[hooks.state."{hooks}:user_prompt_submit:0:0"]
+trusted_hash = "sha256:cccc"

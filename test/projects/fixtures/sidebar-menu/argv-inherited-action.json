@@ -1,0 +1,6 @@
+{
+ "kind": "argv",
+ "action": "toString",
+ "project": "Shop",
+ "how": "write"
+}

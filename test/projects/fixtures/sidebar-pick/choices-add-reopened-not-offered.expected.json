@@ -1,0 +1,19 @@
+{
+ "rows": [
+  {
+   "id": "spLogs2",
+   "name": "Logs",
+   "in": "Tools",
+   "note": "reopened space of Tools: it will read closed there",
+   "pickable": true
+  },
+  {
+   "id": "spFree",
+   "name": "Notes",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

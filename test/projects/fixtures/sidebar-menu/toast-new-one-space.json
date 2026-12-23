@@ -1,0 +1,15 @@
+{
+ "kind": "toast",
+ "action": "new",
+ "project": "Solo",
+ "args": {
+  "spaces": [
+   "notes"
+  ]
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: new project \\\"Solo\\\" (id solo): spaces notes; no lead\",\"  a project of one space does nothing yet; add a second space to see it in the sidebar\",\"  Solo will have: lead: none; members: notes\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+ }
+}

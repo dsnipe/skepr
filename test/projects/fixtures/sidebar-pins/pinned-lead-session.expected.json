@@ -1,0 +1,32 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spHome",
+    "mac-a/spA",
+    "mac-a/spB",
+    "mac-a/spC",
+    "mac-a/spD"
+  ],
+  "pins": [
+    {
+      "address": "t1",
+      "space": "mac-a/spA",
+      "lead": true
+    },
+    {
+      "address": "t2",
+      "space": "mac-a/spB"
+    }
+  ],
+  "tags": {
+    "t1": null,
+    "t2": {
+      "project": "shop",
+      "title": "Shop",
+      "icon": "🛒"
+    }
+  },
+  "above": {
+    "mac-a/spB": 1
+  }
+}

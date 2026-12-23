@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="Resolving a project's space at read time: a recorded id is used when it is live; when its machine's list cannot be read, is empty or the machine is not connected the space is unknown; otherwise the live spaces with the same name and the recorded folder that nothing else in the file names are counted: one is reopened, none is closed, several is ambiguous (the person picks one with hp project repair --as). Nothing is written by a read; the new id is written only by Repair or another hp project change with the plan card. One Python module and one JavaScript twin share golden fixtures.">
+<title>Resolving a project's space after a close and reopen</title>
+<style>
+text{font-family:Helvetica,Arial,sans-serif;font-size:13px;fill:#14202b}
+.mut{fill:#566574;font-size:12px}
+.cap{fill:#566574;font-size:11px;letter-spacing:.06em;font-weight:700}
+.h{font-weight:700;font-size:14px}
+.m{font-family:Menlo,Consolas,monospace;font-size:11.5px}
+.box{fill:#f1f4f7;stroke:#c9d2da;stroke-width:1.3}
+.q{fill:#ffffff;stroke:#566574;stroke-width:1.5}
+.ok{fill:#d5efeb;stroke:#0f766e;stroke-width:1.5}
+.note{fill:#fbe9c8;stroke:#9a5b00;stroke-width:1.5}
+.bad{fill:#f7dede;stroke:#a33a3a;stroke-width:1.3}
+.unk{fill:#e7e9ee;stroke:#7a8794;stroke-width:1.3;stroke-dasharray:5 3}
+.arrow{stroke:#0f766e;stroke-width:2;fill:none}
+.no{stroke:#9a5b00;stroke-width:2;fill:none}
+</style>
+<defs>
+<marker id="fo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker>
+<marker id="fb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9a5b00"/></marker>
+</defs>
+<rect x="0" y="0" width="900" height="520" fill="#ffffff"/>
+<text x="24" y="30" class="h">Resolving a project's space at read time</text>
+<text x="24" y="48" class="mut">A read writes nothing. The new id reaches projects.json only through Repair or another hp project change, plan card first.</text>
+
+<!-- start -->
+<rect x="24" y="70" width="250" height="58" rx="8" class="box"/>
+<text x="38" y="92" class="h">A recorded space id R</text>
+<text x="38" y="112" class="mut">lead, members, links, home of Project A</text>
+
+<!-- q1 -->
+<rect x="324" y="70" width="250" height="58" rx="8" class="q"/>
+<text x="338" y="92" class="h">Is R in its machine's</text>
+<text x="338" y="112" class="h">list of open spaces?</text>
+<path d="M274 99 L318 99" class="arrow" marker-end="url(#fo)"/>
+
+<rect x="624" y="70" width="252" height="58" rx="8" class="ok"/>
+<text x="638" y="92" class="h">live: use R</text>
+<text x="638" y="112" class="mut">as today, nothing extra to look up</text>
+<path d="M574 99 L618 99" class="arrow" marker-end="url(#fo)"/>
+<text x="584" y="91" class="mut">yes</text>
+
+<!-- q2 -->
+<rect x="324" y="166" width="250" height="74" rx="8" class="q"/>
+<text x="338" y="188" class="h">Can that list be trusted?</text>
+<text x="338" y="207" class="mut">it answered, it is not empty, the</text>
+<text x="338" y="223" class="mut">machine is connected and loaded</text>
+<path d="M449 128 L449 160" class="no" marker-end="url(#fb)"/>
+<text x="457" y="150" class="mut">no</text>
+
+<rect x="624" y="166" width="252" height="74" rx="8" class="unk"/>
+<text x="638" y="188" class="h">unknown</text>
+<text x="638" y="207" class="mut">"cannot tell" or "away"; never closed;</text>
+<text x="638" y="223" class="mut">nothing is sent, nothing is matched</text>
+<path d="M574 203 L618 203" class="no" marker-end="url(#fb)"/>
+<text x="584" y="195" class="mut">no</text>
+
+<!-- q3 -->
+<rect x="324" y="278" width="250" height="90" rx="8" class="q"/>
+<text x="338" y="300" class="h">Count the open spaces with</text>
+<text x="338" y="319" class="mut">the same name as recorded for R</text>
+<text x="338" y="335" class="mut">AND the folder recorded for R,</text>
+<text x="338" y="351" class="mut">that the file names nowhere else</text>
+<path d="M449 240 L449 272" class="arrow" marker-end="url(#fo)"/>
+<text x="457" y="262" class="mut">yes</text>
+
+<!-- outcomes -->
+<rect x="24" y="410" width="270" height="84" rx="8" class="ok"/>
+<text x="38" y="432" class="h">exactly one: reopened as C</text>
+<text x="38" y="451" class="mut">roles, rules and the group use C now;</text>
+<text x="38" y="467" class="mut">news only after two loop ticks agree;</text>
+<text x="38" y="483" class="mut">"not written yet: Repair"</text>
+
+<rect x="314" y="410" width="270" height="84" rx="8" class="note"/>
+<text x="328" y="432" class="h">none: closed</text>
+<text x="328" y="451" class="mut">stays in the file and in the group as</text>
+<text x="328" y="467" class="mut">a dim row; Repair... shows the plan,</text>
+<text x="328" y="483" class="mut">Remove space... drops it</text>
+
+<rect x="604" y="410" width="272" height="84" rx="8" class="bad"/>
+<text x="618" y="432" class="h">two or more: ambiguous</text>
+<text x="618" y="451" class="mut">never routed to any of them;</text>
+<text x="618" y="467" class="mut">a dim row; the person picks one:</text>
+<text x="618" y="483" class="mut">hp project repair ... --as</text>
+
+<path d="M380 368 L160 404" class="arrow" marker-end="url(#fo)"/>
+<path d="M449 368 L449 404" class="no" marker-end="url(#fb)"/>
+<path d="M518 368 L738 404" class="no" marker-end="url(#fb)"/>
+
+<!-- side notes -->
+<rect x="24" y="166" width="270" height="208" rx="8" class="box"/>
+<text x="38" y="188" class="cap">ONE RULE, TWO TWINS</text>
+<text x="38" y="210" class="m">identity.py</text>
+<text x="38" y="226" class="mut">hooks, news loop, hp project,</text>
+<text x="38" y="242" class="mut">hp status, hp doctor</text>
+<text x="38" y="266" class="m">space-identity.js</text>
+<text x="38" y="282" class="mut">the projects sidebar</text>
+<text x="38" y="306" class="mut">the same golden fixtures for both</text>
+<text x="38" y="330" class="cap">NO FOLDER RECORDED</text>
+<text x="38" y="350" class="mut">no match; a name-only guess only</text>
+<text x="38" y="364" class="mut">in the repair plan, to confirm</text>
+
+<rect x="624" y="278" width="252" height="90" rx="8" class="box"/>
+<text x="638" y="300" class="cap">WHY THERE IS NO SHORTCUT</text>
+<text x="638" y="320" class="mut">a reopened space gets a new id;</text>
+<text x="638" y="336" class="mut">a space has no label or key of its</text>
+<text x="638" y="352" class="mut">own that survives the close</text>
+</svg>

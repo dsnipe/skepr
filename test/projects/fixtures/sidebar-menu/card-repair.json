@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "repair",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: repair Shop: 1 closed entry replaced by the space reopened\",\"  notes: the closed member becomes the open space of that name\",\"  Shop will have: lead: none; members: site, notes\"],\"diff\":[\"-spX\",\"+spN\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

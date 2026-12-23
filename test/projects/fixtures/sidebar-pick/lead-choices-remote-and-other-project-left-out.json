@@ -1,0 +1,83 @@
+{
+ "kind": "lead-choices",
+ "project": "shop",
+ "machine": "mac-a",
+ "spaces": [
+  {
+   "id": "spA",
+   "name": "shop-site",
+   "tabs": [
+    {
+     "name": "Main"
+    },
+    {
+     "name": "Coordinator"
+    },
+    {
+     "name": ""
+    }
+   ]
+  },
+  {
+   "id": "spB",
+   "name": "shop-data",
+   "tabs": [
+    {
+     "name": "Main"
+    }
+   ]
+  },
+  {
+   "id": "spC",
+   "name": "shop-ops",
+   "tabs": []
+  },
+  {
+   "id": "spD",
+   "name": "tools-main",
+   "tabs": [
+    {
+     "name": "Lead"
+    }
+   ]
+  },
+  {
+   "id": "spA",
+   "name": "far-site",
+   "tabs": [
+    {
+     "name": "Main"
+    }
+   ],
+   "machine": "far"
+  },
+  {
+   "id": "spZ",
+   "name": "far-space",
+   "tabs": [
+    {
+     "name": "Main"
+    }
+   ],
+   "machine": "far"
+  }
+ ],
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spA",
+    "members": [
+     "spB",
+     "far/spZ"
+    ]
+   },
+   "tools": {
+    "title": "Tools",
+    "lead": "spD"
+   }
+  }
+ }
+}

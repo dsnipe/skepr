@@ -1,0 +1,9 @@
+{
+ "card": {
+  "title": "Undo the last change",
+  "notes": [],
+  "diff": [],
+  "apply": null,
+  "error": "nothing to undo: there is no backup"
+ }
+}

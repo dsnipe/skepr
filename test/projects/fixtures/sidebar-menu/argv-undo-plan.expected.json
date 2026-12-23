@@ -1,0 +1,8 @@
+{
+ "argv": [
+  "project",
+  "undo",
+  "--json",
+  "--dry-run"
+ ]
+}

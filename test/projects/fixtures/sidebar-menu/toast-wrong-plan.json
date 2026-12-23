@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "undo",
+ "project": null,
+ "result": {
+  "code": 0,
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[{}],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}",
+  "stderr": ""
+ }
+}

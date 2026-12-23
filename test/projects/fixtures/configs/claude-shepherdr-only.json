@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "^(startup|resume|clear|compact)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '{app}/mods/chat/session-note.sh'",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '{app}/mods/chat/ask-hook.sh'",
+            "timeout": 1800
+          }
+        ]
+      }
+    ]
+  }
+}

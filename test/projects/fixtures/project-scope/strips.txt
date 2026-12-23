@@ -1,0 +1,12 @@
+268 px, 2 projects, All (198 of 252 px):                [All]  Project A  Project B
+268 px, 2 projects, Project A picked (198 of 252 px):   All  [Project A]  Project B
+268 px, 5 projects, All (166 of 252 px):                [All]  oA  oB(1)  oC  oD  oE
+268 px, 5 projects, Project A picked (225 of 252 px):   All  [Project A]  oB(1)  oC  oD  oE
+268 px, 12 projects, All (248 of 252 px):               [All]  oB(1)  oK(2)  oA  oE  oF  oC  +6 ▾
+268 px, 12 projects, Project A picked (235 of 252 px):  All  [Project A]  oB(1)  oK(2)  +9 ▾
+391 px, 2 projects, All (198 of 375 px):                [All]  Project A  Project B
+391 px, 2 projects, Project A picked (198 of 375 px):   All  [Project A]  Project B
+391 px, 5 projects, All (166 of 375 px):                [All]  oA  oB(1)  oC  oD  oE
+391 px, 5 projects, Project A picked (225 of 375 px):   All  [Project A]  oB(1)  oC  oD  oE
+391 px, 12 projects, All (348 of 375 px):               [All]  oA  oB(1)  oC  oD  oE  oF  oG  oH  oI  oJ  oK(2)  oL
+391 px, 12 projects, Project A picked (355 of 375 px):  All  [Project A]  oB(1)  oK(2)  oE  oF  oC  oD  oG  +4 ▾

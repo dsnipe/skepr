@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "remove",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: remove notes from Shop\",\"  Shop will have: lead: none; members: shop-site\"],\"diff\":[\"-n\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

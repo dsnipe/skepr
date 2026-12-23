@@ -1,0 +1,36 @@
+{
+ "kind": "menu",
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "status": "active",
+    "lead": "tab:spA#Lead",
+    "members": [
+     "spB",
+     "far/spX"
+    ]
+   }
+  },
+  "names": {
+   "spX": "notes"
+  }
+ },
+ "project": "shop",
+ "open": {
+  "pane": "pA2"
+ },
+ "spaces": [
+  {
+   "id": "spA",
+   "name": "lead"
+  },
+  {
+   "id": "spB",
+   "name": "site"
+  }
+ ],
+ "machine": "mac-a"
+}

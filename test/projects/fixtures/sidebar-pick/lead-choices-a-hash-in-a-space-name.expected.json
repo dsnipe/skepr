@@ -1,0 +1,66 @@
+{
+ "rows": [
+  {
+   "id": "space:spA",
+   "kind": "space",
+   "space": "shop#site",
+   "tab": null,
+   "label": "shop#site's Assistant",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "tab:spA#Main",
+   "kind": "tab",
+   "space": "shop#site",
+   "tab": "Main",
+   "label": "tab Main in shop#site",
+   "note": "a # in the space's name would be read as the end of another space's name",
+   "pickable": false,
+   "current": false
+  },
+  {
+   "id": "space:spB",
+   "kind": "space",
+   "space": "shop",
+   "tab": null,
+   "label": "shop's Assistant",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "tab:spB#Main",
+   "kind": "tab",
+   "space": "shop",
+   "tab": "Main",
+   "label": "tab Main in shop",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "space:spC",
+   "kind": "space",
+   "space": "ops#team",
+   "tab": null,
+   "label": "ops#team's Assistant",
+   "note": null,
+   "pickable": true,
+   "current": false
+  },
+  {
+   "id": "tab:spC#Main",
+   "kind": "tab",
+   "space": "ops#team",
+   "tab": "Main",
+   "label": "tab Main in ops#team",
+   "note": null,
+   "pickable": true,
+   "current": false
+  }
+ ],
+ "current": null,
+ "empty": null
+}

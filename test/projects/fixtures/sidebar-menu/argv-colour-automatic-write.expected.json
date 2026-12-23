@@ -1,0 +1,12 @@
+{
+ "argv": [
+  "project",
+  "set",
+  "--json",
+  "--yes",
+  "--unset",
+  "--",
+  "Shop",
+  "color"
+ ]
+}

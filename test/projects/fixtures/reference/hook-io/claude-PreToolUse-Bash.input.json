@@ -1,0 +1,16 @@
+{
+ "session_id": "d983903b-b68f-4db4-ac58-378e6e8e0bf9",
+ "transcript_path": "<HOME>/.claude/projects/<proj>/d983903b-b68f-4db4-ac58-378e6e8e0bf9.jsonl",
+ "cwd": "<TESTDIR>",
+ "prompt_id": "701d5fb0-b18d-49f4-84b1-57a574fab2c6",
+ "permission_mode": "default",
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "PreToolUse",
+ "tool_name": "Bash",
+ "tool_input": {
+  "command": "echo DENYEXIT2-attempt"
+ },
+ "tool_use_id": "toolu_01BaqfnYMJaAJub7cm68rHhe"
+}

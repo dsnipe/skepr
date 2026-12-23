@@ -1,0 +1,36 @@
+$ hp doctor 
+exit 7
+FAIL DOC-PROJECTS ~/.config/herdr-projects/projects.json: projects.json is broken: E-SYNTAX $ not valid JSON: Expecting property name enclosed in double quotes (line 1, column 3). Rules are NOT applied until it is fixed. Restore it from projects.json.bak-<UTC> (cp) and run: <BASE>/home/.config/herdr-app/mods/projects-sidebar/bin/hp validate
+1 FAIL, 0 WARN, 14 INFO, 9 OK; --all shows the rest
+
+$ hp doctor --all
+exit 7
+INFO DOC-CODEX-EVENTS Codex: the events are registered, but their run-time behavior is not yet proven in a live Codex run (open item O-1); Claude Code is the tested agent
+INFO DOC-CODEX-TRUST ~/.codex/config.toml is missing or unreadable: cannot tell whether Codex trusts our hook. Open Codex's Hooks screen and trust the hook
+FAIL DOC-PROJECTS ~/.config/herdr-projects/projects.json: projects.json is broken: E-SYNTAX $ not valid JSON: Expecting property name enclosed in double quotes (line 1, column 3). Rules are NOT applied until it is fixed. Restore it from projects.json.bak-<UTC> (cp) and run: <BASE>/home/.config/herdr-app/mods/projects-sidebar/bin/hp validate
+INFO DOC-NAMES skipped: no usable projects.json
+INFO DOC-LABELS skipped: not run inside a Herdr terminal (HC_TERMINAL_ID is empty)
+OK DOC-OFF not disabled (everywhere.off does not name projects)
+INFO DOC-NEWS-SCOPE who receives <herdr-news> (the starting space's Assistant) is observed but unverified for other Assistants (open item O-8)
+INFO DOC-PATH neither hp nor herdr-projects is on the agents' PATH: prompts use the absolute path <BASE>/home/.config/herdr-app/mods/projects-sidebar/bin/hp
+OK DOC-NEWS no usable projects.json: nothing to deliver
+OK DOC-UNKNOWN no unknown callers since the last install or update
+INFO DOC-SYNC no sync record: copying the rules to other machines (hp sync) arrives in step 8
+INFO DOC-SIDEBAR the active layout is unknown (herdr-app status did not answer): the lead icon was not checked
+OK DOC-LEAD-TAB no usable projects.json: no lead tab to look for
+OK DOC-NOTES-DIR no usable projects.json: no notes folder to look for
+INFO DOC-NUDGE no usable projects.json: no nudge to send
+OK DOC-LEADLESS no usable projects.json: no project to look at
+OK DOC-MEMBER-ASSISTANT no usable projects.json: no member to look at
+INFO DOC-ENFORCE no usable projects.json: no rules to enforce or to observe
+OK DOC-SIDEBAR-SETTINGS no ~/.config/herdr-projects/sidebar.json: the sidebar uses its defaults
+INFO DOC-HOOK-PYTHON hooks run on <BASE>/py-shim/python3 (3.15.0)
+OK DOC-HOOK-TIMEOUT the hook timeouts are the expected ones (session start 15 s, send check 10 s, prompt 15 s)
+INFO DOC-HOOK-SLOW no slow hook runs in the last 24 h
+INFO DOC-STALE-SPACE skipped: no usable projects.json
+INFO DOC-SPACE-FOLDERS skipped: no usable projects.json
+1 FAIL, 0 WARN, 14 INFO, 9 OK
+
+$ hp doctor --json
+exit 7
+[{"code": "DOC-CODEX-EVENTS", "level": "INFO", "message": "Codex: the events are registered, but their run-time behavior is not yet proven in a live Codex run (open item O-1); Claude Code is the tested agent"}, {"code": "DOC-CODEX-TRUST", "level": "INFO", "message": "~/.codex/config.toml is missing or unreadable: cannot tell whether Codex trusts our hook. Open Codex's Hooks screen and trust the hook"}, {"code": "DOC-PROJECTS", "level": "FAIL", "message": "~/.config/herdr-projects/projects.json: projects.json is broken: E-SYNTAX $ not valid JSON: Expecting property name enclosed in double quotes (line 1, column 3). Rules are NOT applied until it is fixed. Restore it from projects.json.bak-<UTC> (cp) and run: <BASE>/home/.config/herdr-app/mods/projects-sidebar/bin/hp validate"}, {"code": "DOC-NAMES", "level": "INFO", "message": "skipped: no usable projects.json"}, {"code": "DOC-LABELS", "level": "INFO", "message": "skipped: not run inside a Herdr terminal (HC_TERMINAL_ID is empty)"}, {"code": "DOC-OFF", "level": "OK", "message": "not disabled (everywhere.off does not name projects)"}, {"code": "DOC-NEWS-SCOPE", "level": "INFO", "message": "who receives <herdr-news> (the starting space's Assistant) is observed but unverified for other Assistants (open item O-8)"}, {"code": "DOC-PATH", "level": "INFO", "message": "neither hp nor herdr-projects is on the agents' PATH: prompts use the absolute path <BASE>/home/.config/herdr-app/mods/projects-sidebar/bin/hp"}, {"code": "DOC-NEWS", "level": "OK", "message": "no usable projects.json: nothing to deliver"}, {"code": "DOC-UNKNOWN", "level": "OK", "message": "no unknown callers since the last install or update"}, {"code": "DOC-SYNC", "level": "INFO", "message": "no sync record: copying the rules to other machines (hp sync) arrives in step 8"}, {"code": "DOC-SIDEBAR", "level": "INFO", "message": "the active layout is unknown (herdr-app status did not answer): the lead icon was not checked"}, {"code": "DOC-LEAD-TAB", "level": "OK", "message": "no usable projects.json: no lead tab to look for"}, {"code": "DOC-NOTES-DIR", "level": "OK", "message": "no usable projects.json: no notes folder to look for"}, {"code": "DOC-NUDGE", "level": "INFO", "message": "no usable projects.json: no nudge to send"}, {"code": "DOC-LEADLESS", "level": "OK", "message": "no usable projects.json: no project to look at"}, {"code": "DOC-MEMBER-ASSISTANT", "level": "OK", "message": "no usable projects.json: no member to look at"}, {"code": "DOC-ENFORCE", "level": "INFO", "message": "no usable projects.json: no rules to enforce or to observe"}, {"code": "DOC-SIDEBAR-SETTINGS", "level": "OK", "message": "no ~/.config/herdr-projects/sidebar.json: the sidebar uses its defaults"}, {"code": "DOC-HOOK-PYTHON", "level": "INFO", "message": "hooks run on <BASE>/py-shim/python3 (3.15.0)"}, {"code": "DOC-HOOK-TIMEOUT", "level": "OK", "message": "the hook timeouts are the expected ones (session start 15 s, send check 10 s, prompt 15 s)"}, {"code": "DOC-HOOK-SLOW", "level": "INFO", "message": "no slow hook runs in the last 24 h"}, {"code": "DOC-STALE-SPACE", "level": "INFO", "message": "skipped: no usable projects.json"}, {"code": "DOC-SPACE-FOLDERS", "level": "INFO", "message": "skipped: no usable projects.json"}]

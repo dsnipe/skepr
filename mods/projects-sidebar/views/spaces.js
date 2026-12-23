@@ -1,0 +1,1691 @@
+// Adapted from better-sidebar in munza/herdr-mods (Apache-2.0, ../LICENSE), then changed: see NOTICE.
+// The spaces list: nested worktrees and the projects as groups.
+// Repository facts follow each space's first terminal.
+import { div } from "gpui-kit";
+import { v_flex, h_flex, Input, InputState, Popover } from "gpui-base";
+import {
+  spaces,
+  agents,
+  terminals,
+  focused,
+  machines,
+  panes,
+  run,
+  openOverlay,
+  hc,
+  theme,
+  shared,
+  setShared,
+  window,
+  layout,
+  readTextFile,
+  appHome,
+  home,
+  settings as appSettings,
+} from "herdr";
+import { on } from "../addons.js";
+import { startPolling } from "../machines.js";
+import { leadMarks, leadKey } from "../lead-icons.js";
+import { projectDrop } from "../project-drag.js";
+import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, groupSummary, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces } from "../project-groups.js";
+import { headerModel, inboxCount, inboxSlugs } from "../project-header.js";
+import { projectStatus } from "../project-menu.js";
+import { closedEntries, leadEntry } from "../project-pick.js";
+import { MenuRunner, openLead, openProjectMenu } from "./project-menu.js";
+import { openNewProject, openPlan } from "./project-dialogs.js";
+import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
+import { DEFAULTS, readSettings } from "../settings.js";
+import { colourHex, pickedColour, regionFill } from "../project-colour.js";
+import { stripChips, scopeOf, picked, keyTarget, touchRecent, parseRecent, scopePlan, lineText, menuProjects, ringLetters, SIZES as SCOPE } from "../project-scope.js";
+import { findNode } from "./find-node.js";
+import { TEXT, Icon, IconButton, Badge, Rail, Chip, Ring, CountPill, MenuLabel } from "./ui.js";
+import { Agents } from "./agents.js";
+
+const rowHeight = ({ tree }) => (tree ? 28 : 30);
+// The Projects add-on's switch (SB-50). Off, the sidebar knows no project. Asked at each draw, so a flip shows at once.
+const projectsOn = () => on("projects");
+const REOPENED_HINT = "reopened, not saved yet"; // projects.json still has the old id: hp project repair writes the new one
+// The window's theme is dark unless Herdr's settings say `dark: false` (as every mod's ui.js reads it): the project colours differ.
+const darkTheme = () => {
+  try {
+    return appSettings()?.dark !== false;
+  } catch {
+    return true;
+  }
+};
+
+// How soon a place whose git could not be asked is asked again, while it is in view.
+const GIT_RETRY_MS = 15000;
+// What a stored color name looks like on an avatar (the same in every mod
+// that draws space avatars): one strong color per hue, light and dark alike.
+const AVATAR_COLORS = {
+  ansi6: "#22a99a",
+  ansi3: "#e3814f",
+  ansi4: "#5b8def",
+  ansi5: "#8b7cf6",
+  ansi2: "#3fae6a",
+  ansi1: "#d9649a",
+};
+
+// A space speaks up only when something in it needs you.
+function glyph(status) {
+  return status === "blocked" || status === "done" ? "●" : "·";
+}
+
+function tone(t, status) {
+  return t[status] ?? t.unknown;
+}
+
+// New space: the New space dialog (mods/newspace) asks where, then makes the space. The tab bar (tabs-tasks)
+// opens it: it knows how tall to make it. `machine` null: this computer.
+function newSpace(machine) {
+  setShared("newspace.on", { machine: machine ?? null, at: Date.now() });
+  run("tabs-tasks.newspace-on");
+}
+
+export class Spaces {
+  // ── Lifecycle and refresh scheduling ──────────────────────────────────────
+
+  init(_props, cx) {
+    this.settings = DEFAULTS; // sidebar.json over the defaults, read with projects.json (readLeads)
+    this.settingsProblems = "";
+    // Repository caches are keyed by [machine, folder], so equal paths on
+    // different machines cannot share Git state. null means not a repo.
+    this.git = Object.create(null);
+    this.checked = {}; // Checkout key -> last Git read time.
+    this.unsure = new Set(); // Transient failures, eligible for retry.
+    this.pending = new Set(); // Deduplicated queue for the single Git reader.
+
+    this.busy = {}; // pane -> an agent working or a program in front of its shell
+    this.ready = {}; // machine -> its layout was readable at the last look
+    this.at = {}; // Space ID -> checkout key at the previous refresh.
+    // Spaces made while this runs wait (at most a moment) for their git, so a
+    // worktree appears under its repo instead of jumping there.
+    this.shown = new Set(spaces().map((s) => s.id));
+    this.born = {};
+    this.pressed = null;
+    this.over = null;
+    // A project's header being dragged (SB-40..43): { project, machine, over: canonical id of the row under the pointer, moved, models: { machine: the rows for the drop } }.
+    this.dragProject = null;
+    this.suppressClick = false; // the release that ended a drag is not a click on the header
+    this.machines = [];
+    // Spaces closed like folders (lists view): their sessions hide, a count and a dot stay.
+    this.closed = new Set();
+    try {
+      this.closed = new Set(JSON.parse(localStorage.getItem("spaces.closed") ?? "[]"));
+    } catch {
+      /* Ignore invalid saved UI state. */
+    }
+    this.tagged = false; // machine_tags is in force for the last drawing (SB-57)
+    this.folded = new Set();
+    try {
+      this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
+    } catch {
+      /* Ignore invalid saved UI state. */
+    }
+    this.refreshMachines(cx);
+    cx.timer.every(15000, (cx) => this.refreshMachines(cx));
+    // Each machine's health and plan limits (machines.js), read every 45 s / 2 min: the chats' plan meters show these
+    // numbers, and in this layout no other sidebar reads them (SF-119).
+    startPolling(cx);
+    // What projects.json said when last read; the views ask `leads` and `projectsText`, which are empty while the add-on is off.
+    this.file = { leads: {}, text: "" }; // leads: canonical lead space id -> { tab, icon }; text: "" = nothing usable, no groups
+    this.news = {}; // project slug -> digests that wait in its tab lead's inbox (contract section 9)
+    this.headLeads = new Map(); // lead space id -> its header's model, for the headers of the current draw that stand for a lead
+    this.aliases = {}; // open canonical id -> the recorded one it was reopened as, for the current draw (space-identity.js)
+    this.projectFolded = [];
+    try {
+      this.projectFolded = parseFolded(localStorage.getItem("projects.folded"));
+    } catch {
+      /* Ignore invalid saved UI state. */
+    }
+    // The project scope (project_scope, SB-52): the picked project's slug, kept per window like the lists' tab; what the person opened or
+    // closed for the moment under it (reset at every change of scope); the projects used most recently, for the strip's rings.
+    this.scopeSaved = null;
+    this.recent = [];
+    try {
+      this.scopeSaved = localStorage.getItem("lists.scope") || null;
+      this.recent = parseRecent(localStorage.getItem("lists.scope.recent"));
+    } catch {
+      /* Ignore invalid saved UI state. */
+    }
+    this.moment = { flipped: [], line: false };
+    this.moreOpen = false; // the "+N" menu
+    this.moreFocus = cx.focus_handle?.() ?? null;
+    this.moreFilter = null;
+    this.readLeads(cx);
+    cx.timer.every(5000, (cx) => this.readLeads(cx));
+    this.hovered = null; // the project whose header the pointer is on: it shows the menu's "…"
+    new MenuRunner(
+      (cx) => this.readLeads(cx),
+      (name, cx) => this.scopeKey(name, cx),
+    ).start(cx);
+    // A git call, on another machine a process there: only when its answer could have changed (see `due`).
+    cx.timer.every(250, (cx) => this.checkNew(cx));
+  }
+
+  // The person's settings, ~/.config/herdr-projects/sidebar.json: a missing or broken file is the defaults, told in the
+  // console once (`hp doctor` tells the person). Never throws.
+  async readSettingsFile() {
+    let read;
+    try {
+      read = readSettings(await readTextFile(`${appHome().replace(/\/[^/]+\/?$/, "")}/herdr-projects/sidebar.json`));
+    } catch {
+      read = { settings: DEFAULTS, problems: ["it could not be read"] };
+    }
+    const told = read.problems.join("; ");
+    if (told && told !== this.settingsProblems) console.warn(`projects-sidebar: sidebar.json: ${told}`);
+    this.settingsProblems = told;
+    return read.settings;
+  }
+
+  checkNew(cx) {
+    const now = Date.now();
+    const sp = spaces();
+    this.updateColors(sp);
+    for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
+    const ps = panes();
+    this.publishParents(sp, ps);
+    const due = this.due(now, sp, ps);
+    if (due.size) this.refreshGit(due, cx);
+    if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
+  }
+
+  // Places whose repository could have changed: new ones (a new space, a cd), one that
+  // got a branch, where a command or an agent's turn just ended, those on a machine that
+  // is back, and the ones whose git could not be asked.
+  due(now, spaceList, paneList) {
+    const places = Object.create(null);
+    for (const space of spaceList) places[space.id] = checkoutKey(space, paneList);
+    const used = new Set(Object.values(places).filter((key) => JSON.parse(key)[1]));
+    const due = new Set([...used].filter((key) => !(key in this.git)));
+
+    this.addNewRepos(due, now, spaceList, paneList, places);
+    this.addRevisited(due, places, used);
+    this.addFinishedWork(due, spaceList, paneList, places, used);
+    this.addReconnected(due, used);
+    this.addRetries(due, now, used);
+    return due;
+  }
+
+  // Branch names arrive live from Herdr: one for a place read as "not a repository"
+  // means it has become one.
+  addNewRepos(due, now, spaceList, paneList, places) {
+    for (const space of spaceList) {
+      const key = places[space.id];
+      const folder = spaceFolder(space, paneList);
+      const tabIDs = new Set((space.tabs ?? []).map((tab) => tab.id));
+      const branch = paneList.find((pane) => tabIDs.has(pane.tab) && pane.cwd === folder)?.branch;
+      const stale = branch && !this.unsure.has(key) && this.git[key] === null;
+      if (stale && now - (this.checked[key] ?? 0) > 1000) due.add(key);
+    }
+  }
+
+  // A space that is new at a folder, or back at one, gets a fresh read: what is kept for
+  // it may be from another repository that had this path.
+  addRevisited(due, places, used) {
+    for (const [id, key] of Object.entries(places)) {
+      if (this.at[id] !== key && used.has(key)) due.add(key);
+    }
+    this.at = places;
+  }
+
+  // A completed command may have changed the repository, and its sibling worktrees with it.
+  addFinishedWork(due, spaceList, paneList, places, used) {
+    const spaceByTab = {};
+    for (const space of spaceList) {
+      for (const tab of space.tabs ?? []) spaceByTab[tab.id] = space;
+    }
+    const busy = {};
+    for (const pane of paneList) {
+      if (!pane.terminal || !spaceByTab[pane.tab]) continue;
+      busy[pane.pane] = pane.status === "working" || !(pane.program?.shell || pane.program?.agent);
+      if (this.busy[pane.pane] && !busy[pane.pane]) {
+        const key = places[spaceByTab[pane.tab].id];
+        this.sameRepo(key, used).forEach((k) => due.add(k));
+      }
+    }
+    this.busy = busy;
+  }
+
+  addReconnected(due, used) {
+    for (const machine of machines()) {
+      const ready = machine.layout === "ready";
+      if (ready && this.ready[machine.name] === false) {
+        for (const key of used) if (JSON.parse(key)[0] === machine.name) due.add(key);
+      }
+      this.ready[machine.name] = ready;
+    }
+  }
+
+  addRetries(due, now, used) {
+    if (!window().active) return;
+    for (const key of used) {
+      const shown = this.tagged || !this.folded.has(JSON.parse(key)[0]);
+      if (this.unsure.has(key) && shown && now - (this.checked[key] ?? 0) > GIT_RETRY_MS) due.add(key);
+    }
+  }
+
+  // `key` and the other places in its repo.
+  sameRepo(key, keys) {
+    const repo = this.git[key]?.repo;
+    return [key, ...(repo ? [...keys].filter((k) => this.git[k]?.repo === repo) : [])];
+  }
+
+  refreshMachines(cx) {
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["machine", "ls", "--json"]);
+        if (r.code === 0)
+          this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary);
+      } catch {
+        // Keep the last machine list if core is temporarily unavailable.
+      }
+      cx.notify();
+    });
+  }
+
+  // The project lead icons: ~/.config/herdr-projects/projects.json, read at most once per
+  // 5 s (see lead-icons.js). Any failure leaves {} and the sidebar draws as before. With it, the lead inboxes of the projects
+  // whose lead is a tab (project-header.js): a missing or unreadable one is no news. And the settings (sidebar.json).
+  readLeads(cx) {
+    if (this.readingLeads) return;
+    this.readingLeads = true;
+    cx.spawn(async (cx) => {
+      let icons = {};
+      let text = "";
+      const news = {};
+      try {
+        if (!this.coreName) {
+          const r = await hc(["server", "status", "--json"]);
+          if (r.code === 0) this.coreName = JSON.parse(r.stdout).core?.name ?? null;
+        }
+        const dir = appHome().replace(/\/[^/]+\/?$/, ""); // ~/.config
+        text = await readTextFile(`${dir}/herdr-projects/projects.json`);
+        icons = leadMarks(text, this.coreName ?? "");
+      } catch {
+        /* Unreadable: no icons, no groups. */
+        text = "";
+      }
+      for (const slug of inboxSlugs(text, this.coreName ?? "")) {
+        try {
+          const path = `${home()}/.local/share/herdr-projects/state/news/lead-inbox/${slug}.json`;
+          const count = inboxCount(await readTextFile(path));
+          if (count) news[slug] = count;
+        } catch {
+          /* Unreadable: no badge. */
+        }
+      }
+      const settings = await this.readSettingsFile();
+      this.readingLeads = false;
+      if (typeof text !== "string") text = "";
+      if (JSON.stringify([icons, news, settings]) !== JSON.stringify([this.file.leads, this.news, this.settings]) || text !== this.file.text) {
+        this.news = news;
+        this.settings = settings;
+        this.file = { leads: icons, text };
+        cx.notify();
+      }
+    });
+  }
+
+  // Where the project leads are marked, and the text of projects.json the groups are built from (read only).
+  get leads() {
+    return projectsOn() ? this.file.leads : {};
+  }
+
+  get projectsText() {
+    return projectsOn() ? this.file.text : "";
+  }
+
+  // The lead mark of a space: a local id is qualified with this machine's core name. A space that was closed and opened again
+  // has the mark of the id the file still records.
+  leadMark(w) {
+    const key = leadKey(w.id, this.coreName);
+    return this.leads?.[key] ?? this.leads?.[this.aliases[key]];
+  }
+
+  // The open spaces and the machines as the identity rule needs them (contract section 18), and their text to tell a change by.
+  // From what the window already holds: no call leaves it. This machine's list counts only once its layout has been read.
+  openWindow() {
+    const recorded = this.recordedIds();
+    // A new space is drawn a moment after it is made (see `ordered`). Until then it does not stand in for a closed one, or its
+    // project would lose both; a space the file names under its own id is open all the same.
+    const open = spaces().filter((w) => this.shown.has(w.id) || recorded.has(leadKey(w.id, this.coreName)));
+    const layouts = machines();
+    const own = layouts.find((m) => m.name === null)?.layout;
+    const seen = {
+      rows: open.map((w) => [leadKey(w.id, this.coreName), w.name, w.folder]).filter(([id]) => id),
+      complete: own !== "loading" && own !== "unavailable" && open.some((w) => !w.machine),
+      machines: Object.fromEntries(layouts.filter((m) => m.name).map((m) => [m.name, m.layout === "ready"])),
+    };
+    return { seen, text: JSON.stringify([this.coreName ?? "", seen]) };
+  }
+
+  // The ids projects.json records, read again only when the file changes.
+  recordedIds() {
+    if (this.recordedCache?.file !== this.projectsText || this.recordedCache.core !== this.coreName)
+      this.recordedCache = { file: this.projectsText, core: this.coreName, ids: recordedSpaces(this.projectsText, this.coreName ?? "") };
+    return this.recordedCache.ids;
+  }
+
+  // { open id: recorded id }, worked out again only when the file or the open spaces change.
+  readAliases(window) {
+    if (!this.projectsText) return {};
+    if (this.aliasCache?.file !== this.projectsText || this.aliasCache.window !== window.text)
+      this.aliasCache = { file: this.projectsText, window: window.text, aliases: windowAliases(this.projectsText, this.coreName ?? "", window.seen) };
+    return this.aliasCache.aliases;
+  }
+
+  // Reopened and not written: a space the file records under its own id is saved, even when an old id stands for it too.
+  isReopened(w) {
+    const key = leadKey(w.id, this.coreName);
+    return Boolean(this.aliases[key]) && !this.recordedIds().has(key);
+  }
+
+  // The icon on a space's own row. A bare-space lead marks that row. A tab lead marks the row of its tab instead (leadTabIcon);
+  // the space row carries it only when that tab has no row of its own (closed space, tab without an AI session, plain
+  // view), and no one when the space has no tab of that name (the project has no lead until it exists). A header that stands
+  // for a tab lead carries the icon alone.
+  leadIcon(w) {
+    const m = this.leadMark(w);
+    if (!m) return undefined;
+    if (m.tab === null) return m.icon;
+    if (this.headLeads.has(w.id)) return undefined;
+    if (!leadTabs(w.tabs, m.tab).length) return undefined;
+    const own = this.under && !this.closed.has(w.id) && this.tabRowShown?.(w, m.tab);
+    return own ? undefined : m.icon;
+  }
+
+  // The icon for one tab's row, when that tab is its space's lead tab and no header stands for it.
+  leadTabIcon(w, tab) {
+    if (this.headLeads.has(w.id)) return undefined;
+    const m = this.leadMark(w);
+    return m?.tab && leadTabs([tab], m.tab).length ? m.icon : undefined;
+  }
+
+  // One look at a time, each place once however often it was asked for meanwhile.
+  refreshGit(keys, cx) {
+    for (const k of keys) this.pending.add(k);
+    if (this.refreshing) return;
+    this.refreshing = true;
+    cx.spawn(async (cx) => {
+      while (this.pending.size) {
+        const keys = [...this.pending];
+        this.pending.clear();
+        for (const key of keys) await this.check(key);
+      }
+      this.refreshing = false;
+      cx.notify();
+    });
+  }
+
+  // ── Read-only Git metadata ──────────────────────────────
+
+  // One place's git. A failure to ask (the machine is away) keeps what it showed.
+  async check(key) {
+    const [on, cwd] = JSON.parse(key);
+    this.checked[key] = Date.now();
+    this.unsure.delete(key);
+    try {
+      const info = await readCheckout(cwd, on);
+      this.git[key] = info;
+    } catch {
+      this.git[key] ??= null;
+      this.unsure.add(key);
+    }
+  }
+
+  // ── Space navigation and worktree/machine grouping ────────────────────────
+
+  // Tells the agents block, a separate copy, which main space each space belongs
+  // to: the repository's open main checkout, else the repository's folder name.
+  publishParents(sp, ps) {
+    const known = sp.map((w) => ({ w, g: this.git[checkoutKey(w, ps)] })).filter((r) => r.g);
+    const parents = {};
+    for (const { w, g } of known) {
+      const main = known.find((r) => r.g.repo === g.repo && !r.g.linked);
+      const folder = JSON.parse(g.repo)[1]
+        .replace(/\/\.git\/?$/, "")
+        .split("/")
+        .pop();
+      parents[w.id] = { key: g.repo, label: main?.w.name || folder };
+    }
+    const text = JSON.stringify(parents);
+    if (text === this.parentsText) return;
+    this.parentsText = text;
+    setShared("projects-sidebar.space-parents", parents);
+  }
+
+  menu(w) {
+    // A popup is as tall as its items; height is only the most.
+    openOverlay({
+      mod: "menu",
+      kind: "popup",
+      width: 200,
+      height: 260,
+      props: { tab: "space", target: { id: w.id } },
+    });
+  }
+
+  // Spaces in order, each worktree space moved under its main checkout's.
+  ordered() {
+    const sp = spaces();
+    const ps = panes();
+    const ready = (w) =>
+      this.shown.has(w.id) ||
+      checkoutKey(w, ps) in this.git ||
+      Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
+    for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
+    const list = sp
+      .map((w, i) => ({ w, i, g: this.git[checkoutKey(w, ps)] ?? null }))
+      .filter((r) => this.shown.has(r.w.id));
+    const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
+    const nested = (r) => r.g?.linked && mains.has(r.g.repo);
+    const out = [];
+    const placed = new Set(); // repos whose worktrees are listed (under the first of its spaces)
+    for (const r of list) {
+      if (nested(r)) continue;
+      const first = r.g && !r.g.linked && !placed.has(r.g.repo);
+      const kids = first ? list.filter((k) => nested(k) && k.g.repo === r.g.repo) : [];
+      out.push({ ...r, tree: null, kids: kids.length });
+      if (!first) continue;
+      placed.add(r.g.repo);
+      kids.forEach((k, n) => out.push({ ...k, tree: n === kids.length - 1 ? "└─" : "├─" }));
+    }
+    return out;
+  }
+
+  // The rows, under a header per machine once one isn't this computer.
+  grouped(t, collapsed) {
+    const rows = this.ordered();
+    this.headLeads = new Map();
+    this.window = this.openWindow();
+    this.aliases = this.readAliases(this.window);
+    // `under`, set by the lists view, adds rows beneath a space: its agents.
+    const draw = (r) => (collapsed ? [this.compact(r, t)] : [this.row(r, t), ...(this.closed.has(r.w.id) ? [] : (this.under?.(r) ?? []))]);
+    const remote = [
+      ...new Set([
+        ...rows.map((r) => r.w.machine).filter(Boolean),
+        ...this.machines.map((m) => m.name),
+      ]),
+    ].sort();
+    this.tagged = false;
+    if (!remote.length) {
+      return this.machineLoading(null) && !rows.length
+        ? [this.loadingRow(null, t, collapsed)]
+        : this.projectRows(rows, draw, t, collapsed);
+    }
+    this.tagged = this.settings.machine_tags === true;
+    if (this.tagged) return this.taggedRows(rows, remote, draw, t, collapsed);
+    return [null, ...remote].flatMap((m) => {
+      const head = this.machineHeader(m, t, collapsed);
+      if (this.folded.has(m)) return [head];
+      const mine = rows.filter((r) => (r.w.machine ?? null) === m);
+      if (mine.length) return [head, ...this.projectRows(mine, draw, t, collapsed)];
+      const placeholder = this.machineLoading(m)
+        ? this.loadingRow(m, t, collapsed)
+        : this.newSpaceRow(m, t, collapsed);
+      return [head, placeholder];
+    });
+  }
+
+  // With machine_tags (SB-57), two or more machines: no header per machine; this computer's rows first, then each machine's in name
+  // order (each machine's own projects, as before), a space of another machine tagged by rowTitle. The person's folded machines do
+  // not apply (kept in the store). A machine with no open space is one dim line at the end, so it does not vanish; on the rail
+  // only this computer's own placeholder is drawn.
+  taggedRows(rows, remote, draw, t, collapsed) {
+    const notes = [];
+    const out = [null, ...remote].flatMap((m) => {
+      const mine = rows.filter((r) => (r.w.machine ?? null) === m);
+      if (mine.length) return this.projectRows(mine, draw, t, collapsed);
+      if (m === null) return [this.machineLoading(null) ? this.loadingRow(null, t, collapsed) : this.newSpaceRow(null, t, collapsed, "New space")];
+      if (!collapsed) notes.push(this.machineNote(m, t));
+      return [];
+    });
+    return [...out, ...notes];
+  }
+
+  // The state of a machine that is not this computer, in words ("asleep", "connecting"), or null while it is connected.
+  machineAway(m) {
+    const machine = this.machines.find((k) => k.name === m);
+    if (!m || machine?.state === "connected") return null;
+    return String(machine?.state ?? "asleep").replace(/_/g, " "); // as the old header: not in the list (yet) is not connected
+  }
+
+  // The dim line of a machine with no open space: away, loading, or "New space on <machine>" to make one there.
+  machineNote(m, t) {
+    const away = this.machineAway(m);
+    if (away || this.machineLoading(m))
+      return h_flex().id(`machine-note-${m}`).h(28).flex_none().px(8).items_center().text_size(TEXT.small).text_color(t.dim).truncate().child(`${m} · ${away ?? "Loading…"}`);
+    return this.newSpaceRow(m, t, false, `New space on ${m}`);
+  }
+
+  // Stage 2: the rows with each project's spaces gathered under a header, the lead first, the members indented.
+  // The structure comes from projects.json alone (project-groups.js); with anything unusable, or in the narrow rail,
+  // the rows are drawn exactly as before. With the setting `flat_projects` (SB-51) a group is a region instead: one shade
+  // above the sidebar, a 2 px edge in the project's colour (project-colour.js), the header its 24 px label, the spaces flush;
+  // the space of a project that is not a group carries the colour as a small square (soloRows, read by rowTitle).
+  projectRows(list, draw, t, collapsed) {
+    this.soloRows = {};
+    const flat = () => list.flatMap(draw);
+    if (collapsed && this.scopeOn()) return this.railRows(list, t);
+    if (collapsed || !this.projectsText) return flat();
+    const structure = this.structureFor(list);
+    const regions = this.settings.flat_projects === true;
+    // Under a project scope a machine with no project of its own still folds its spaces into the dashed line (SB-52).
+    const scoped = Boolean(structure) && this.scopeOn() && this.scope() !== null;
+    if (!structure || !(scoped || structure.groups.length || (regions && Object.keys(structure.solo).length))) return flat();
+    const { blocks, groups, layout } = structure;
+    const dark = regions && darkTheme();
+    if (regions) this.soloRows = Object.fromEntries(Object.entries(structure.solo).map(([id, p]) => [id, { ...p, colour: colourHex(p.project, dark, this.projectsText) }]));
+    const byId = new Map(blocks.map((b) => [b.id, b]));
+    const byProject = new Map(groups.map((g) => [g.project, g]));
+    const data = this.windowData();
+    // A project's drag is off under a scope (its rows are not in the file's order there): no drop line.
+    const drop = this.scopeOn() && this.scope() ? null : this.projectDropFor(blocks, groups, layout, list[0]?.w.machine ?? null);
+    const out = [];
+    // Under a project scope (SB-52) the items come in the scope's order, the others folded; without one, as they are.
+    const scope = this.scopeOn() ? this.scope() : null;
+    const plan = scopePlan(layout, structure.solo, scope, this.moment);
+    const hidden = (id) => {
+      for (const r of byId.get(id)?.rows ?? []) this.hiddenWaiting?.(r.w);
+    };
+    plan.forEach((entry) => {
+      if (entry.line) {
+        out.push(this.scopeLine(entry.line.map((id) => byId.get(id)), entry.open, t, list[0]?.w.machine ?? null));
+        if (!entry.open) entry.line.forEach(hidden);
+        return;
+      }
+      const { item } = entry;
+      const k = layout.indexOf(item);
+      const chunk = [];
+      if (item.id !== undefined) chunk.push(...byId.get(item.id).rows.flatMap(draw));
+      else {
+        const g = byProject.get(item.group);
+        const inside = [g.lead?.space, ...g.members].filter(Boolean);
+        const folded = entry.folded ?? this.projectFolded.includes(g.project);
+        if (folded && scope) inside.forEach(hidden);
+        const blocksInside = inside.map((id) => byId.get(id));
+        const gone = goneSummary(g);
+        const edge = regions ? colourHex(g.project, dark, this.projectsText) : null;
+        const indented = (el) => (regions ? el : h_flex().child(div().w(14).flex_none()).child(el.flex_1().min_w(0)));
+        // Under a scope the chevron opens or closes the project for the moment; the person's own folds stay as they are.
+        const flip = scope ? (cx) => this.flipForNow(g.project, cx) : null;
+        const rows = [this.projectHeader(g, blocksInside, folded, t, data, gone, edge, flip)];
+        if (!folded) {
+          for (const id of inside) for (const el of byId.get(id).rows.flatMap(draw)) rows.push(indented(el));
+          for (const row of gone.rows) rows.push(indented(this.goneRow(g, row, blocksInside[0], t)));
+        }
+        chunk.push(...(regions ? [this.region(g, rows, folded, edge, t)] : rows));
+      }
+      // The drop line of a project drag: above or below the whole item the pointer is over.
+      if (drop?.item === k) out.push(this.dropWrap(chunk, drop.side, k, t));
+      else out.push(...chunk);
+    });
+    return out;
+  }
+
+  // The rows' blocks and the project structure of one list of rows (one machine's), or null when a row has no canonical id.
+  // The structure is kept while the file's text, the ids and the open spaces stay the same.
+  structureFor(list, window = this.window ?? this.openWindow()) {
+    const blocks = indexSpaceRows(list, (r) => leadKey(r.w.id, this.coreName));
+    if (blocks.some((b) => !b.id)) return null;
+    const key = JSON.stringify(blocks.map((b) => b.id));
+    if (this.structuresText !== this.projectsText || this.structuresWindow !== window.text || !this.structures) {
+      this.structures = new Map();
+      this.structuresText = this.projectsText;
+      this.structuresWindow = window.text;
+    }
+    if (!this.structures.has(key)) {
+      if (this.structures.size > 16) this.structures.clear();
+      const ids = blocks.map((b) => b.id);
+      this.structures.set(key, { ...projectGroups(this.projectsText, this.coreName ?? "", ids, window.seen), solo: soloProjects(this.projectsText, this.coreName ?? "", ids, window.seen) });
+    }
+    return { blocks, ...this.structures.get(key) };
+  }
+
+  windowData() {
+    return { agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots"), tab: focused()?.tab, seen: shared("chat.seen") };
+  }
+
+  // Pinned sessions and their projects (sidebar contract section 13): { tags: { address: tag | null }, above: { space id: count } }.
+  // The lists view says which sessions are pinned (`pinnedSessions`, set on every render of the combined view); with none, in the
+  // narrow rail or without a usable projects.json it is empty. The session a project's header stands for is not counted (SB-26).
+  pinInfo() {
+    const empty = { tags: {}, above: {} };
+    const pins = this.pinnedSessions;
+    if (!pins?.length || !this.projectsText) return empty;
+    if (this.pinCache) return this.pinCache;
+    const machines = new Map();
+    for (const r of this.ordered()) machines.set(r.w.machine ?? null, [...(machines.get(r.w.machine ?? null) ?? []), r]);
+    const data = this.windowData();
+    const groups = [];
+    const leads = new Set();
+    const window = this.openWindow(); // asked while the rows are being made, so not the last draw's
+    for (const list of machines.values()) {
+      const structure = this.structureFor(list, window);
+      if (!structure) continue;
+      const byId = new Map(structure.blocks.map((b) => [b.id, b]));
+      for (const g of structure.groups) {
+        groups.push(g);
+        const space = byId.get(g.lead?.space)?.rows[0]?.w;
+        const session = headerModel({ group: g, space, data, news: 0, showLeadTab: this.settings.show_lead_tab_in_space }).session;
+        if (session) leads.add(session);
+      }
+    }
+    this.pinCache = pinMarks(groups, pins.map((p) => ({ address: p.address, space: leadKey(p.space, this.coreName), lead: leads.has(p.address) })));
+    return this.pinCache;
+  }
+
+  // On a project's space row: a pin and, from two, how many of its sessions are pinned above.
+  pinMark(w, t) {
+    const n = this.pinInfo().above[leadKey(w.id, this.coreName)] ?? 0;
+    if (n < 1) return null;
+    return h_flex()
+      .id(`pin-mark-${w.id}`)
+      .flex_none()
+      .gap(2)
+      .items_center()
+      .text_size(TEXT.caption)
+      .text_color(t.dim)
+      .tooltip(`${n} pinned above`)
+      .child(Icon("pin", 11))
+      .when(n > 1, (el) => el.child(String(n)));
+  }
+
+  // Repair… is offered while a recorded space is not open under its recorded id: this machine's by the file and the window
+  // (closedEntries, link ends too), and whatever the group itself shows, which includes a connected machine's.
+  needsRepair(g) {
+    return closedEntries(this.projectsText, g.project, spaces(), this.coreName).length > 0 || goneSummary(g).rows.length > 0 || Boolean(g.reopened);
+  }
+
+  // A recorded space of a project that is not open (closed, or two open ones could be it): a dim row under the project's spaces.
+  // A click opens the Repair… card, as the menu's entry does; nothing is written by the sidebar. During a project drag it
+  // stands for its group, like the header: a row of the group's first space.
+  goneRow(g, row, first, t) {
+    return h_flex()
+      .id(`gone-${g.project}-${row.id}`)
+      .h(26)
+      .flex_none()
+      .px(8)
+      .rounded(8)
+      .items_center()
+      .text_size(TEXT.small)
+      .text_color(t.dim)
+      .opacity(0.7)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .tooltip(`${row.label}\nRepair…`)
+      .on_click(() => openPlan("repair", { project: g.title }))
+      .on_mouse_down("left", () => {
+        // A press here is a fresh press, as on the header's buttons: a drag left over from a release outside the window ends.
+        this.dragProject = null;
+        this.pressed = null;
+        this.over = null;
+      })
+      .on_mouse_move((_e, cx) => this.overProject(first?.id, first?.rows[0]?.w, g.project, cx))
+      .on_mouse_up("left", (_e, cx) => this.finishProjectDrag(cx))
+      .child(div().flex_1().min_w(0).truncate().child(row.label));
+  }
+
+  // The project's header: its title, folded or open like a space folder. Folded, it shows how many spaces are inside and
+  // keeps the highlight of a session that waits for you. With a lead in the window it is also the lead's row
+  // (project-header.js): the star, the state of the lead's session, the news that waits for it; a click opens the lead and
+  // only the chevron folds.
+  // `edge`: the project's colour in the flat look (SB-51): the header is the region's 24 px label, with a square in that colour.
+  projectHeader(g, inside, folded, t, data, gone, edge = null, flip = null) {
+    const w = inside.find((b) => b.id === g.lead?.space)?.rows[0]?.w;
+    const lead = headerModel({ group: g, space: w, data, news: this.news[g.project], showLeadTab: this.settings.show_lead_tab_in_space });
+    if (lead.icon) this.headLeads.set(w.id, lead);
+    // Is this header the only row the lead has here? Then it is the one lit, and the one the next-agent keys stop at.
+    // (Not when it is pinned, nor in the plain view, where the agents are listed below.)
+    const only = Boolean(this.under && lead.session) && !this.pinnedLead?.(lead.session) && (folded || lead.hide.length > 0);
+    if (only) this.leadRowShown?.(lead.session);
+    const sum = groupSummary(
+      inside.map((b) => b.id),
+      (id) => inside.find((b) => b.id === id)?.rows[0]?.w.status,
+      (id) => inside.find((b) => b.id === id)?.rows.reduce((n, r) => n + (this.summary?.(r.w)?.blocked ?? 0), 0),
+    );
+    const need = t.blocked ?? t.ansi1;
+    const waits = this.scopeOn() ? inside.reduce((n, b) => n + b.rows.reduce((m, r) => m + this.waitingIn(r.w), 0), 0) : 0;
+    const waiting = (folded && (sum.blocked > 0 || waits > 0)) || lead.state === "blocked";
+    const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
+    const fold = flip ?? ((cx) => {
+      this.projectFolded = toggleFolded(this.projectFolded, g.project);
+      try {
+        localStorage.setItem("projects.folded", JSON.stringify(this.projectFolded));
+      } catch {
+        /* The fold still works for this session. */
+      }
+      cx.notify();
+    });
+    const lit = only && lead.focused;
+    const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName }), stale: this.needsRepair(g), colour: pickedColour(this.projectsText, g.project) });
+    const chevron = Icon(`chevron-${folded ? "right" : "down"}`, 11);
+    return h_flex()
+      .id(`project-${g.project}`)
+      .h(edge ? 24 : 26)
+      .flex_none()
+      .px(8)
+      .gap(7)
+      .items_center()
+      .rounded(8)
+      .text_size(TEXT.caption)
+      .text_color(waiting ? need : lit ? t.foreground : t.dim)
+      .cursor_pointer()
+      .when(lit, (el) => el.bg(t.selected))
+      .when(waiting, (el) => el.bg(tint(need, 0.07)).border_l(2).border_color(tint(need, 0.6)))
+      .when(!waiting && !lit, (el) => el.hover((s) => s.bg(t.hover)))
+      .tooltip(lead.open ? `${g.title}\nOpen the lead` : g.title)
+      .when(this.dragProject?.moved && this.dragProject.project === g.project && this.dragProject.machine === (inside[0]?.rows[0]?.w.machine ?? null), (el) => el.opacity(0.5))
+      .on_click((_e, cx) => {
+        if (this.suppressClick || this.dragProject?.moved) {
+          this.suppressClick = false;
+          return;
+        }
+        if (lead.open) openLead(lead.open);
+        else fold(cx);
+      })
+      .on_mouse_down("right", menu)
+      .on_mouse_down("left", () => {
+        this.suppressClick = false;
+        this.pressed = null;
+        this.over = null;
+        if (flip) return; // under a project scope a label is not dragged (SB-52)
+        this.dragProject = { project: g.project, machine: inside[0]?.rows[0]?.w.machine ?? null, over: null, moved: false, models: {} };
+      })
+      .on_mouse_move((_e, cx) => this.overProject(inside[0]?.id, inside[0]?.rows[0]?.w, g.project, cx))
+      .on_mouse_up("left", (_e, cx) => this.finishProjectDrag(cx))
+      .on_hover((over, cx) => {
+        if (over) this.hovered = g.project;
+        else if (this.hovered === g.project) this.hovered = null;
+        cx.notify();
+      })
+      .child(lead.open ? this.foldButton(g, folded, chevron, fold, t) : chevron)
+      .when(Boolean(edge), (el) => el.child(this.colourSquare(`project-square-${g.project}`, edge)))
+      .child(div().flex_1().min_w(0).truncate().font_medium().child(g.title))
+      // A project on two machines is a group on each (the header of the machine told them apart): the label of the other machine's has its tag.
+      .when(Boolean(this.machineTag(inside[0]?.rows[0]?.w.machine ?? null)), (el) => el.child(this.tagElement(`project-tag-${g.project}-${inside[0].rows[0].w.machine}`, this.machineTag(inside[0].rows[0].w.machine), t)))
+      .when(Boolean(lead.icon), (el) => el.child(div().flex_none().child(lead.icon)))
+      .when(Boolean(lead.state), (el) => el.child(Agents.prototype.statusCell(t, { status: lead.state }, true)))
+      .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.dim).child(gone.lead)))
+      .when(lead.news > 0, (el) => el.child(Badge(lead.news).text_color(t.accent).tooltip(`${lead.news} news waiting for the lead`)))
+      .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).tooltip(gone.text).child(gone.text)))
+      .when(folded && !gone.text, (el) => el.child(div().flex_none().child(String(sum.count))))
+      .when(folded && waiting && !this.scopeOn(), (el) => el.child(div().flex_none().size(7).rounded_full().bg(need)))
+      // With the project scope (SB-52) a folded label keeps the red count its chip has, counted the same way.
+      .when(folded && this.scopeOn() && waits > 0, (el) => el.child(CountPill(waits, need)))
+      .when(this.hovered === g.project, (el) => el.child(this.menuButton(g, menu, t)));
+  }
+
+  // The pointer is over a row (or another project's header) during a project drag: only a row of the dragged project's own machine counts
+  // (Herdr moves spaces within a machine), and any move off the header itself makes it a drag, not a click.
+  overProject(key, w, own, cx) {
+    const drag = this.dragProject;
+    if (!drag) return;
+    const over = key && (w?.machine ?? null) === drag.machine ? key : null;
+    const moved = drag.moved || own !== drag.project;
+    if (drag.over === over && drag.moved === moved) return;
+    drag.over = over;
+    drag.moved = moved;
+    cx.notify();
+  }
+
+  // The project drag ends: the plan drawn as the drop line is run as Herdr's own space.move steps, one after the other. Nothing else is written.
+  async finishProjectDrag(cx) {
+    const drag = this.dragProject;
+    this.dragProject = null;
+    if (!drag) return;
+    this.suppressClick = drag.moved;
+    cx.notify();
+    try {
+      const model = drag.models[drag.machine];
+      const drop = drag.moved && drag.over && model ? projectDrop({ ...model, project: drag.project, over: drag.over }) : null;
+      if (!drop?.steps.length) return;
+      const raw = new Map(spaces().map((w) => [leadKey(w.id, this.coreName), w.id]));
+      for (const step of drop.steps) {
+        const id = raw.get(step.id);
+        if (!id) return; // the window changed under the drag: stop, the order stays as far as it got
+        await run("space.move", { id, index: step.index });
+      }
+    } catch (error) {
+      console.warn("projects-sidebar: moving the project failed: " + (error?.message ?? error));
+    }
+  }
+
+  // While a header is dragged: the plan for the row under the pointer, from the rows of this machine (kept for the drop).
+  // A project on two machines is a group on each, so the model is kept per machine and the drop uses the dragged header's own.
+  projectDropFor(blocks, groups, layout, machine) {
+    const drag = this.dragProject;
+    if (!drag || !groups.some((g) => g.project === drag.project)) return null;
+    drag.models[machine] = {
+      order: spaces().map((w) => leadKey(w.id, this.coreName)),
+      layout,
+      groups,
+      blocks: Object.fromEntries(blocks.map((b) => [b.id, b.rows.map((r) => leadKey(r.w.id, this.coreName))])),
+    };
+    return drag.moved && drag.over && machine === drag.machine ? projectDrop({ ...drag.models[machine], project: drag.project, over: drag.over }) : null;
+  }
+
+  dropWrap(chunk, side, k, t) {
+    const line = div()
+      .id("project-drop-line")
+      .absolute()
+      .left(0)
+      .right(0)
+      .h(2)
+      .bg(t.accent)
+      .when(side === "after", (el) => el.bottom(0))
+      .when(side === "before", (el) => el.top(0));
+    return v_flex().id(`project-drop-${k}`).relative().flex_none().children(chunk).child(line);
+  }
+
+  // The "…" of a header the pointer is on: the menu a right click opens, without the header's own click.
+  menuButton(g, menu, t) {
+    return div()
+      .id(`project-more-${g.project}`)
+      .flex_none()
+      .px(5)
+      .rounded(4)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.raised).text_color(t.foreground))
+      .tooltip("Project menu")
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.dragProject = null; // a press on a button is a fresh press: a drag left over from a release outside the window ends here
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        cx.stop_propagation();
+        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over this button still ends
+      })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        menu();
+      })
+      .child("…");
+  }
+
+  // The chevron of a header whose click opens the lead: it alone folds (as a space's folder icon does).
+  foldButton(g, folded, chevron, fold, t) {
+    return div()
+      .id(`project-fold-${g.project}`)
+      .flex_none()
+      .p(3)
+      .rounded(4)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(folded ? "Open" : "Close")
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.dragProject = null; // a press on a button is a fresh press: a drag left over from a release outside the window ends here
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        cx.stop_propagation();
+        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over this button still ends
+      })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        fold(cx);
+      })
+      .child(chevron);
+  }
+
+  machineLoading(m) {
+    const layout = machines().find((k) => k.name === m)?.layout;
+    return (
+      layout === "loading" ||
+      (!layout && this.machines.some((k) => k.name === m && k.state === "connected")) ||
+      spaces().some((s) => (s.machine ?? null) === m && !this.shown.has(s.id))
+    );
+  }
+
+  loadingRow(m, t, collapsed) {
+    return div()
+      .id(`machine-loading-${m ?? "local"}`)
+      .h(28)
+      .flex_none()
+      .px(8)
+      .text_size(TEXT.small)
+      .text_color(t.dim)
+      .child(collapsed ? "…" : "Loading…");
+  }
+
+  newSpaceRow(m, t, collapsed, label = "New space there") {
+    return h_flex()
+      .id(`machine-new-${m ?? "local"}`)
+      .h(28)
+      .flex_none()
+      .px(8)
+      .gap(7)
+      .items_center()
+      .rounded(7)
+      .text_size(TEXT.small)
+      .text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click(() => newSpace(m))
+      .child(Icon("plus", 12))
+      .when(!collapsed, (el) => el.child(label));
+  }
+
+  machineHeader(m, t, collapsed) {
+    const machine = this.machines.find((k) => k.name === m);
+    const connected = !m || machine?.state === "connected";
+    const head = h_flex()
+      .id(`machine-${m ?? "local"}`)
+      .h(26)
+      .flex_none()
+      .px(collapsed ? 2 : 8)
+      .gap(7)
+      .items_center()
+      .text_size(TEXT.caption)
+      .text_color(t.dim)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => {
+        if (!this.folded.delete(m)) this.folded.add(m);
+        localStorage.setItem("machines.folded", JSON.stringify([...this.folded]));
+        cx.notify();
+      })
+      .child(Icon(m ? "server" : "monitor", 13));
+    if (collapsed) return head;
+    return head
+      .child(
+        div()
+          .flex_1()
+          .truncate()
+          .child(m ?? "This computer"),
+      )
+      .when(!connected, (el) =>
+        el.child(
+          div()
+            .flex_none()
+            .child((machine?.state ?? "asleep").replace(/_/g, " ")),
+        ),
+      )
+      .when(connected, (el) => el.child(this.machineAddButton(m, t)))
+      .child(
+        div()
+          .size(6)
+          .rounded(3)
+          .flex_none()
+          .bg(connected ? t.ansi2 : t.dim),
+      )
+      .child(Icon(`chevron-${this.folded.has(m) ? "right" : "down"}`, 11));
+  }
+
+  machineAddButton(m, t) {
+    return div()
+      .id(`machine-add-${m ?? "local"}`)
+      .flex_none()
+      .px(4)
+      .rounded(4)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        newSpace(m);
+      })
+      .child("+");
+  }
+
+  // ── Expanded/compact rows and sidebar rendering ──────────────────────────
+
+  row({ w, i, tree }, t) {
+    // One row is lit: under the lists view, the focused agent beneath takes it.
+    const lit = w.active && !this.quiet?.(w);
+    const row = v_flex()
+      .relative()
+      .id(`space-${w.id}`)
+      .px(8)
+      .h(rowHeight({ tree }))
+      .flex_none()
+      .justify_center()
+      .rounded(8)
+      .when(lit, (el) => el.bg(t.selected))
+      .when(!lit, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(this.pressed === i && this.over !== i, (el) => el.opacity(0.5))
+      .on_mouse_down("right", () => this.menu(w))
+      .when(this.isReopened(w), (el) => el.tooltip(`${w.name}\n${REOPENED_HINT}`))
+      .child(this.rowTitle(w, tree, t));
+    if (this.pressed !== null && this.over === i && this.pressed !== i)
+      row.child(this.dropLine(i, t));
+    const dragged = this.withDragging(row, w, i);
+    // Nested under the lists view, a worktree hangs from its main space's line.
+    if (!(tree && this.under)) return dragged;
+    return h_flex().child(Rail(tree.startsWith("└") ? "└" : "├", 14)).child(dragged.flex_1().min_w(0));
+  }
+
+  // Where the dragged space would land.
+  dropLine(i, t) {
+    return div()
+      .absolute()
+      .left(0)
+      .right(0)
+      .h(2)
+      .bg(t.accent)
+      .when(this.pressed < i, (line) => line.bottom(0))
+      .when(this.pressed > i, (line) => line.top(0));
+  }
+
+  // Press to select or start a drag; spaces only move within their machine.
+  withDragging(row, w, i) {
+    return row
+      .on_mouse_down("left", () => {
+        this.dragProject = null;
+        this.pressed = i;
+        this.over = i;
+      })
+      .on_mouse_move((_e, cx) => {
+        if (this.dragProject) return this.overProject(leadKey(w.id, this.coreName), w, null, cx);
+        // Under a project scope the rows are not in Herdr's order: a space is not dragged then (SB-52); a click still selects it.
+        if (this.scopeOn() && this.scope()) return;
+        const source = spaces()[this.pressed];
+        const over = source && (source.machine ?? null) === (w.machine ?? null) ? i : null;
+        if (this.pressed !== null && this.over !== over) {
+          this.over = over;
+          cx.notify();
+        }
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        if (this.dragProject) return this.finishProjectDrag(cx);
+        const from = this.pressed;
+        const over = this.over;
+        this.pressed = null;
+        this.over = null;
+        if (from !== null && over === i && from !== i)
+          run("space.move", { id: spaces()[from].id, index: i + 1 });
+        else if (from === i) run("space.select", { id: w.id });
+        cx.notify();
+      });
+  }
+
+  // The tag of a space of another machine (or of a project's label or dashed line, which the header no longer tells apart) under
+  // machine_tags with two or more machines: { name, state }, else null. A worktree row (tree) hangs from its main space and has none.
+  machineTag(machine, tree = null) {
+    if (!this.tagged || !machine || tree) return null;
+    return { name: machine, state: this.machineAway(machine) };
+  }
+
+  // The tag as an element: the machine's name (cut first), then the reason when it is away: "vm-2 · asleep"; 11 px, dim.
+  tagElement(id, tag, t) {
+    return h_flex()
+      .id(id)
+      .flex_none()
+      .min_w(0)
+      .max_w(96)
+      .gap(3)
+      .text_size(TEXT.caption)
+      .text_color(t.dim)
+      .child(div().min_w(0).truncate().child(tag.name))
+      .when(Boolean(tag.state), (el) => el.child(div().flex_none().child(`· ${tag.state}`)));
+  }
+
+  rowTitle(w, tree, t) {
+    const tag = this.machineTag(w.machine, tree);
+    const away = this.tagged && w.machine ? this.machineAway(w.machine) : null; // a worktree row of an asleep machine is dim too
+    return h_flex()
+      .gap(9)
+      .items_center()
+      .when(Boolean(tree), (el) => el.when(!this.under, (e) => e.pl(22)).child(Icon("branch", 13).text_color(t.dim)))
+      .when(!tree, (el) => el.child(this.under ? this.folder(w, t) : this.avatar(w, t)))
+      .child(
+        div().min_w(0).max_w(tag ? 104 : 150).truncate().tooltip(this.isReopened(w) ? `${w.name}\n${REOPENED_HINT}` : w.name).text_color(away ? t.dim : t.foreground).child(w.name),
+      )
+      // machine_tags (SB-57): the machine's name after a space of another machine, dim, 11 px; away: "vm-2 · asleep".
+      .when(Boolean(tag), (el) => el.child(this.tagElement(`machine-tag-${w.id}`, tag, t)))
+      .when(Boolean(this.under && this.leadIcon(w)), (el) => el.child(div().flex_none().child(this.leadIcon(w))))
+      .when(Boolean(this.under && !tree), (el) => {
+        const mark = this.pinMark(w, t);
+        return mark ? el.child(mark) : el;
+      })
+      .child(div().flex_1().min_w(0)) // pushes what follows to the right
+      .when(this.under && this.closed.has(w.id), (el) => el.child(this.closedMark(w, t)))
+      .when(Boolean(this.soloOf(w)), (el) => el.child(this.colourSquare(`solo-square-${w.id}`, this.soloOf(w).colour, `Project ${this.soloOf(w).title}`)));
+  }
+
+  // The project of one space this row is the space of, in the flat look (SB-51): { project, title, colour }, else undefined.
+  soloOf(w) {
+    return this.soloRows?.[leadKey(w.id, this.coreName)];
+  }
+
+  // A 9 px square in a project's colour: on a region's label, and at the right of the space row of a project of one space.
+  colourSquare(id, colour, tip) {
+    return div()
+      .id(id)
+      .flex_none()
+      .size(9)
+      .rounded(3)
+      .bg(colour)
+      .when(Boolean(tip), (el) => el.tooltip(tip));
+  }
+
+  // A project in the flat look (SB-51): its label and, open, its rows in one region, one shade above the sidebar, with a 2 px
+  // edge in the project's colour. Folded, only the label.
+  region(g, rows, folded, edge, t) {
+    const fill = regionFill(t.foreground);
+    return v_flex()
+      .id(`project-region-${g.project}`)
+      .flex_none()
+      .mt(3)
+      .mb(3)
+      .rounded(9)
+      .when(!folded, (el) => el.pb(3))
+      .when(Boolean(fill), (el) => el.bg(fill))
+      .border_l(2)
+      .border_color(edge)
+      .children(rows);
+  }
+
+  // The space as a folder in its colour; a click opens or closes it, the row still selects the space.
+  folder(w, t) {
+    const color = (shared("space.colors") ?? {})[w.id] ?? "ansi6";
+    const fill = color.startsWith("#") ? color : (AVATAR_COLORS[color] ?? t[color]);
+    const shut = this.closed.has(w.id);
+    return h_flex()
+      .id(`folder-${w.id}`)
+      .size(20)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(5)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .tooltip(shut ? "Open" : "Close")
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.dragProject = null; // a press on a button is a fresh press: a drag left over from a release outside the window ends here
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        cx.stop_propagation();
+        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over this button still ends
+      })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (!this.closed.delete(w.id)) this.closed.add(w.id);
+        localStorage.setItem("spaces.closed", JSON.stringify([...this.closed]));
+        cx.notify();
+      })
+      .child(Icon(shut ? "folder" : "folder-open", 17).text_color(fill));
+  }
+
+  // On a closed space: how many sessions are inside, and a dot when one needs you (red) or has finished (green).
+  closedMark(w, t) {
+    const sum = this.summary?.(w);
+    if (!sum || !sum.total) return div();
+    const color = sum.blocked ? (t.blocked ?? t.ansi1) : sum.done ? (t.done ?? t.ansi2) : sum.working ? (t.working ?? t.ansi3) : t.dim;
+    return h_flex()
+      .flex_none()
+      .gap(4)
+      .items_center()
+      .child(div().flex_none().size(7).rounded_full().bg(color))
+      .child(div().text_size(TEXT.caption).text_color(sum.blocked ? color : t.dim).child(String(sum.total)));
+  }
+
+  avatar(w, t) {
+    const color = (shared("space.colors") ?? {})[w.id] ?? "ansi6";
+    const fill = color.startsWith("#") ? color : (AVATAR_COLORS[color] ?? t[color]);
+    return h_flex()
+      .size(18)
+      .flex_none()
+      .rounded(5)
+      .bg(fill)
+      .items_center()
+      .justify_center()
+      .text_size(TEXT.avatar)
+      .font_bold()
+      .text_color("#ffffff")
+      .child(this.leadIcon(w) ?? [...w.name][0]?.toUpperCase() ?? "?");
+  }
+
+  // `colour`: the project's colour on the number's left edge, in the rail with the project scope (SB-52).
+  compact({ w, i }, t, colour = null) {
+    return h_flex()
+      .id(`space-${w.id}`)
+      .h(26)
+      .flex_none()
+      .justify_center()
+      .gap(4)
+      .when(Boolean(colour), (el) => el.border_l(3).border_color(colour))
+      .when(w.active, (el) => el.bg(t.raised))
+      .hover((s) => s.bg(t.hover))
+      .on_click(() => run("space.select", { id: w.id }))
+      .child(
+        div()
+          .text_color(w.active ? t.foreground : t.muted)
+          .child(String(i + 1)),
+      )
+      .child(div().text_color(tone(t, w.status)).child(glyph(w.status)));
+  }
+
+  // Share avatar colors with Herdr's own space menus. Do this during data
+  // synchronization, never render: setShared itself schedules a redraw.
+  updateColors(sp) {
+    const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
+    const ids = new Set(sp.map((p) => p.id));
+    const kept = Object.fromEntries(
+      Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)),
+    );
+    let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
+    for (const p of sp) {
+      if (kept[p.id] || p.name === "~") continue;
+      const uses = (c) => Object.values(kept).filter((v) => v === c).length;
+      kept[p.id] = palette.reduce((best, c) => (uses(c) < uses(best) ? c : best));
+      changed = true;
+    }
+    if (changed) setShared("space.colors", kept);
+  }
+
+  collapsed() {
+    return (this.width ?? findNode(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+  }
+
+  render() {
+    const t = theme();
+    const collapsed = this.collapsed();
+    this.scopeCache = null;
+    return v_flex()
+      .id("better-sidebar-root")
+      .size_full()
+      .min_h(0)
+      .bg(t.chrome)
+      .text_size(TEXT.body)
+      .on_size_change((size, cx) => this.resized(size, cx))
+      .child(this.header(t, collapsed))
+      .child(this.body(t, collapsed));
+  }
+
+  resized(size, cx) {
+    const was = this.width;
+    const wasCollapsed = (this.width ?? Infinity) < 160;
+    this.width = size.width;
+    // The strip's chips go by what fits (SB-52): a new width can change them.
+    if (wasCollapsed !== this.width < 160 || (this.scopeOn() && Math.round(was ?? 0) !== Math.round(this.width))) cx.notify();
+  }
+
+  newSpaceButton() {
+    return IconButton({
+      id: "space-new",
+      icon: "plus",
+      label: "New space",
+      iconSize: 14,
+      muted: true,
+      onClick: () => newSpace(null),
+    });
+  }
+
+  // The first project (Q-47): an icon left of the "+" opens the same New project dialog as the project menu. The narrow rail has room for
+  // the "+" only.
+  newProjectButton() {
+    return IconButton({
+      id: "project-new",
+      icon: "project-plus",
+      label: "New project…",
+      iconSize: 14,
+      muted: true,
+      onClick: () => openNewProject(this.coreName ?? null),
+    });
+  }
+
+  newButtons(collapsed) {
+    return h_flex()
+      .flex_none()
+      .gap(2)
+      .items_center()
+      .when(!collapsed && projectsOn(), (el) => el.child(this.newProjectButton()))
+      .child(this.newSpaceButton());
+  }
+
+  header(t, collapsed) {
+    return h_flex()
+      .h(31)
+      .pl(16)
+      .pr(10)
+      .items_center()
+      .justify_between()
+      .text_size(TEXT.label)
+      .text_color(t.dim)
+      .when(!collapsed, (el) => el.child("Spaces"))
+      .child(this.newButtons(collapsed));
+  }
+
+  body(t, collapsed) {
+    return v_flex()
+      .id("spaces-list")
+      .flex_1()
+      .min_h(0)
+      .px(8)
+      .pb(14)
+      .overflow_y_scrollbar()
+      .mode("always")
+      .on_mouse_up("left", (_e, cx) => {
+        this.pressed = null;
+        if (this.dragProject) {
+          // Released over nothing that takes a drop: the drag is cancelled, and it was not a click either.
+          this.suppressClick = this.dragProject.moved;
+          this.dragProject = null;
+        }
+        cx.notify();
+      })
+      .children(this.above?.() ?? [])
+      .children(collapsed && this.scopeOn() ? this.railAvatars(t) : [])
+      .children(this.grouped(t, collapsed));
+  }
+
+  // ── The project scope (project_scope, SB-52; contract section 21) ─────────────────────────────────────────────────────────
+  // On only with flat_projects too: the scope is variant A of "V1 with a thin project filter",
+  // built on V1's regions. Off, the add-on switched off or no usable projects.json: nothing of it is drawn and no key does anything.
+  scopeOn() {
+    return projectsOn() && this.settings.flat_projects === true && this.settings.project_scope === true && Boolean(this.projectsText);
+  }
+
+  // The picked project, or null for All: the saved one while it still has a chip.
+  scope() {
+    return scopeOf(this.scopeSaved, this.scopeProjects());
+  }
+
+  // Every project with a chip, in the sidebar's order (each machine's, this computer first): [{ project, title, blocked, spaces }],
+  // spaces: its open spaces' rows. blocked: its sessions that wait for you, counted as the folded label counts them. A project of
+  // two or more spaces and one of one space alike (section 2.5). Kept for one draw.
+  scopeProjects() {
+    if (this.scopeCache) return this.scopeCache;
+    const out = new Map();
+    const window = this.openWindow();
+    const machines = new Map();
+    for (const r of this.ordered()) machines.set(r.w.machine ?? null, [...(machines.get(r.w.machine ?? null) ?? []), r]);
+    const order = [null, ...[...machines.keys()].filter(Boolean).sort()];
+    for (const m of order) {
+      const list = machines.get(m);
+      if (!list) continue;
+      const structure = this.structureFor(list, window);
+      if (!structure) continue;
+      const byId = new Map(structure.blocks.map((b) => [b.id, b]));
+      const byProject = new Map(structure.groups.map((g) => [g.project, g]));
+      const add = (project, title, ids) => {
+        const p = out.get(project) ?? { project, title, blocked: 0, spaces: [] };
+        for (const id of ids) for (const r of byId.get(id)?.rows ?? []) {
+          p.spaces.push(r.w);
+          p.blocked += this.waitingIn(r.w);
+        }
+        out.set(project, p);
+      };
+      for (const item of structure.layout) {
+        if (item.group !== undefined) {
+          const g = byProject.get(item.group);
+          add(g.project, g.title, [g.lead?.space, ...g.members].filter(Boolean));
+        } else if (structure.solo[item.id]) add(structure.solo[item.id].project, structure.solo[item.id].title, [item.id]);
+      }
+    }
+    this.scopeCache = [...out.values()];
+    return this.scopeCache;
+  }
+
+  // How many sessions of a space wait for you: the lists view's count (its rows), else the agents that say so.
+  waitingIn(w) {
+    if (this.waitingOf) return this.waitingOf(w);
+    return agents().filter((a) => a.space === w.id && a.status === "blocked").length;
+  }
+
+  // A pick: a chip, a ring, the "+N" menu, a rail avatar or Ctrl+Alt+0..9. Picking the picked project again goes back to All.
+  pickScope(project, cx) {
+    const next = picked(this.scope(), project);
+    this.scopeSaved = next;
+    this.moment = { flipped: [], line: false };
+    this.moreOpen = false;
+    if (next) this.recent = touchRecent(this.recent, next);
+    try {
+      localStorage.setItem("lists.scope", next ?? "");
+      if (next) localStorage.setItem("lists.scope.recent", JSON.stringify(this.recent));
+    } catch {
+      /* The scope still holds for this session. */
+    }
+    cx?.notify();
+  }
+
+  // Ctrl+Alt+0..Ctrl+Alt+9 (keys.json, "projects-sidebar.scope-<n>"): 0 is All, n the n-th project in the sidebar's order.
+  scopeKey(name, cx) {
+    const n = String(name ?? "").match(/^scope-([0-9])$/)?.[1];
+    if (n === undefined || !this.scopeOn()) return;
+    const target = keyTarget(Number(n), this.scopeProjects());
+    if (target !== undefined) this.pickScope(target, cx);
+  }
+
+  // The chevron of a project's label under a scope: open or close it for the moment.
+  flipForNow(project, cx) {
+    const flipped = this.moment.flipped.includes(project) ? this.moment.flipped.filter((p) => p !== project) : [...this.moment.flipped, project];
+    this.moment = { ...this.moment, flipped };
+    cx.notify();
+  }
+
+  // The project whose space is shown is the one used last (the person's answer, 2026-12-11): the rings follow it. Saved only on a change.
+  noteUse(projects) {
+    const used = projects.find((p) => p.spaces.some((w) => w.active))?.project;
+    if (!used || this.recent[0] === used) return;
+    this.recent = touchRecent(this.recent, used);
+    try {
+      localStorage.setItem("lists.scope.recent", JSON.stringify(this.recent));
+    } catch {
+      /* Kept for this session. */
+    }
+  }
+
+  // The strip under the tabs (section 2.3): 26 px, chips 20 px, never wrapping, never scrolling sideways. null when off or with
+  // no project to pick.
+  scopeStrip(t) {
+    if (!this.scopeOn()) return null;
+    const projects = this.scopeProjects();
+    if (!projects.length) return null;
+    this.noteUse(projects);
+    const dark = darkTheme();
+    const colour = (slug) => colourHex(slug, dark, this.projectsText);
+    const width = Number.isFinite(this.width) ? this.width : (findNode(layout(), "sidebar")?.size?.px ?? 391);
+    const chips = stripChips({ projects, scope: this.scope(), width, recent: this.recent });
+    const need = t.blocked ?? t.ansi1;
+    const keyOf = (slug) => {
+      const n = projects.findIndex((p) => p.project === slug) + 1;
+      return n >= 1 && n <= 9 ? `\nCtrl+Alt+${n}` : "";
+    };
+    return h_flex()
+      .id("scope-strip")
+      .h(SCOPE.strip)
+      .flex_none()
+      .px(SCOPE.sides)
+      .gap(SCOPE.gap)
+      .items_center()
+      .overflow_hidden()
+      .children(
+        chips.map((c) => {
+          if (c.kind === "all")
+            return Chip({ id: "scope-chip-all", label: "All", picked: c.picked, tip: "All projects\nCtrl+Alt+0", need, onClick: (cx) => this.pickScope(null, cx) });
+          if (c.kind === "named")
+            return Chip({ id: `scope-chip-${c.project}`, label: c.name, colour: colour(c.project), count: c.count, picked: c.picked, tip: c.title + keyOf(c.project), need, onClick: (cx) => this.pickScope(c.project, cx) });
+          if (c.kind === "ring")
+            return Ring({ id: `scope-ring-${c.project}`, letter: c.letter, colour: colour(c.project), count: c.count, picked: c.picked, tip: c.title + keyOf(c.project), need, onClick: (cx) => this.pickScope(c.project, cx) });
+          return this.moreMenu(c, projects, colour, t);
+        }),
+      );
+  }
+
+  // "+N ▾": a menu of every project with a filter field (section 2.3).
+  moreMenu(chip, projects, colour, t) {
+    const scope = this.scope();
+    const filter = this.moreFilter?.value?.() ?? "";
+    const rows = menuProjects(projects, filter).map((p) =>
+      h_flex()
+        .id(`scope-menu-${p.project}`)
+        .h(28)
+        .flex_none()
+        .px(8)
+        .gap(8)
+        .items_center()
+        .rounded(7)
+        .cursor_pointer()
+        .text_size(TEXT.small)
+        .hover((s) => s.bg(t.hover))
+        .when(p.project === scope, (el) => el.bg(t.selected))
+        .on_click((_e, cx) => this.pickScope(p.project, cx))
+        .child(div().flex_none().size(7).rounded_full().bg(colour(p.project)))
+        .child(div().flex_1().min_w(0).truncate().child(p.title))
+        .when(p.blocked > 0, (el) => el.child(CountPill(p.blocked, t.blocked ?? t.ansi1))),
+    );
+    const trigger = h_flex()
+      .id("scope-more")
+      .h(SCOPE.chip)
+      .flex_none()
+      .px(8)
+      .gap(3)
+      .items_center()
+      .rounded(10)
+      .cursor_pointer()
+      .text_size(TEXT.caption)
+      .font_medium()
+      .text_color(t.muted)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(`${chip.count} more projects`)
+      .child(`+${chip.count}`)
+      .child(Icon("chevron-down", 10));
+    const body = v_flex()
+      .id("scope-more-body")
+      .w(240)
+      .max_h(360)
+      .p(5)
+      .gap(1)
+      .rounded(7)
+      .border_1()
+      .border_color(t.border)
+      .bg(t.popover)
+      .text_color(t.foreground)
+      .when(Boolean(this.moreFocus), (el) => el.track_focus(this.moreFocus))
+      .on_key_down((event, cx) => {
+        if (event.key !== "escape") return;
+        cx.stop_propagation();
+        this.moreOpen = false;
+        cx.notify();
+      })
+      .child(MenuLabel("Projects"))
+      .when(Boolean(this.moreFilter), (el) => el.child(Input.new(this.moreFilter).h(28).flex_none().mx(3).mb(3).px(8).rounded(7).border_1().border_color(t.input).text_size(TEXT.small)))
+      .child(v_flex().id("scope-more-list").min_h(0).overflow_y_scrollbar().children(rows));
+    return Popover.new("scope-more-menu")
+      .open(this.moreOpen)
+      .anchor("top_left")
+      .when(Boolean(this.moreFocus), (el) => el.track_focus(this.moreFocus))
+      .on_open_change((open, cx) => {
+        this.moreOpen = open;
+        if (open) {
+          this.moreFilter = InputState.new({ placeholder: "Filter projects" });
+          this.moreFilter.on("change", (_e, cx) => cx.notify());
+          // Enter picks the project when the filter leaves only one.
+          this.moreFilter.on("submit", (_e, cx) => {
+            const left = menuProjects(this.scopeProjects(), this.moreFilter?.value?.() ?? "");
+            if (left.length === 1) this.pickScope(left[0].project, cx);
+          });
+          // Asked for again after a moment, as the dialogs do: the opening click may still hold the keyboard.
+          const focus = () => {
+            if (this.moreOpen) this.moreFilter?.focus?.();
+          };
+          focus();
+          cx.timer?.after?.(120, focus);
+          cx.timer?.after?.(300, focus);
+        }
+        cx.notify();
+      })
+      .trigger(trigger)
+      .when(this.moreOpen, (el) => el.content(body));
+  }
+
+  // The dashed line under a scope (section 2.2): the spaces of no project and of the one-space projects not picked, folded into one
+  // line with their names and the red count of what waits in them; a click opens them for the moment, another folds them again.
+  scopeLine(blocks, open, t, machine = null) {
+    const rows = blocks.flatMap((b) => b?.rows ?? []);
+    const waits = rows.reduce((n, r) => n + this.waitingIn(r.w), 0);
+    const title = this.scopeProjects().find((p) => p.project === this.scope())?.title ?? "";
+    const words = lineText(title, blocks.map((b) => b?.rows[0]?.w.name).filter(Boolean));
+    const need = t.blocked ?? t.ansi1;
+    return h_flex()
+      .id(machine ? `scope-line-${machine}` : "scope-line")
+      .h(24)
+      .mt(4)
+      .mb(4)
+      .flex_none()
+      .px(8)
+      .gap(6)
+      .items_center()
+      .rounded(7)
+      .border_1()
+      .border_dashed()
+      .border_color(t.input)
+      .text_size(TEXT.caption)
+      .text_color(t.muted)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .tooltip(open ? "Fold them again" : "Show them for now")
+      .on_click((_e, cx) => {
+        this.moment = { ...this.moment, line: !open }; // one moment for every machine's line
+        cx.notify();
+      })
+      .child(Icon(`chevron-${open ? "down" : "right"}`, 11).text_color(t.dim))
+      .child(div().flex_1().min_w(0).truncate().child(words))
+      .when(Boolean(this.machineTag(machine)), (el) => el.child(this.tagElement(`scope-line-tag-${machine}`, this.machineTag(machine), t)))
+      .when(waits > 0, (el) => el.child(CountPill(waits, need)));
+  }
+
+  // The rail's top (section 2.6): "All" and one 30 px avatar per project (a letter, a 3 px underline in its colour, its red count, a
+  // pill on the picked one), then a line. Its click picks, as a chip does.
+  railAvatars(t) {
+    const projects = this.scopeProjects();
+    if (!projects.length) return [];
+    const scope = this.scope();
+    const dark = darkTheme();
+    const letters = ringLetters(projects);
+    const need = t.blocked ?? t.ansi1;
+    const avatar = (id, letter, colour, count, on, tip, slug) =>
+      h_flex()
+        .id(id)
+        .h(34)
+        .flex_none()
+        .justify_center()
+        .items_center()
+        .relative()
+        .cursor_pointer()
+        .tooltip(tip)
+        .on_click((_e, cx) => this.pickScope(slug, cx))
+        // the pill: the picked one's mark at the rail's left
+        .when(on, (el) => el.child(div().absolute().left(0).top(9).w(3).h(16).rounded(2).bg(t.foreground)))
+        .child(
+          h_flex()
+            .size(30)
+            .flex_none()
+            .rounded(9)
+            .justify_center()
+            .items_center()
+            .bg(on ? t.selected : t.raised)
+            .when(Boolean(colour), (el) => el.border_b(3).border_color(colour))
+            .hover((s) => s.bg(t.hover))
+            .text_size(TEXT.small)
+            .font_semibold()
+            .text_color(on ? t.foreground : t.muted)
+            .child(letter),
+        )
+        .when(count > 0, (el) => el.child(div().absolute().right(10).top(0).child(CountPill(count, need))));
+    return [
+      avatar("scope-avatar-all", "All", null, 0, scope === null, "All projects\nCtrl+Alt+0", null),
+      ...projects.map((p, i) => avatar(`scope-avatar-${p.project}`, letters[p.project], colourHex(p.project, dark, this.projectsText), p.blocked, p.project === scope, p.title + (i < 9 ? `\nCtrl+Alt+${i + 1}` : ""), p.project)),
+      div().id("scope-rail-line").h(1).mt(4).mb(4).mx(8).flex_none().bg(t.border),
+    ];
+  }
+
+  // The rail's space numbers with the project scope (section 2.6): a project's spaces carry its colour on their left edge; scoped, only
+  // the picked project's numbers are listed.
+  railRows(list, t) {
+    const structure = this.structureFor(list);
+    if (!structure) return list.map((r) => this.compact(r, t));
+    const dark = darkTheme();
+    const projectOf = new Map();
+    for (const g of structure.groups) for (const id of [g.lead?.space, ...g.members].filter(Boolean)) projectOf.set(id, g.project);
+    for (const [id, p] of Object.entries(structure.solo)) projectOf.set(id, p.project);
+    const scope = this.scope();
+    return structure.blocks.flatMap((b) => {
+      const project = projectOf.get(b.id) ?? null;
+      if (scope && project !== scope) return [];
+      return b.rows.map((r) => this.compact(r, t, project ? colourHex(project, dark, this.projectsText) : null));
+    });
+  }
+}

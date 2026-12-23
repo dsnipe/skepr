@@ -1,0 +1,35 @@
+{
+ "rows": [
+  {
+   "id": "spA",
+   "name": "lead",
+   "in": null,
+   "note": "the lead's space: name another lead first",
+   "pickable": false
+  },
+  {
+   "id": "spB",
+   "name": "site",
+   "in": null,
+   "note": null,
+   "pickable": true
+  },
+  {
+   "id": "mac-a/spX",
+   "name": "notes",
+   "in": null,
+   "note": "another closed entry has this name",
+   "pickable": false,
+   "closed": true
+  },
+  {
+   "id": "mac-a/spY",
+   "name": "notes",
+   "in": null,
+   "note": "another closed entry has this name",
+   "pickable": false,
+   "closed": true
+  }
+ ],
+ "empty": null
+}

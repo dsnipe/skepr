@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1934" width="980" height="1934" role="img" aria-label="The project menu on the header row: the menu's entries (Repair… only while a space of the project was closed), the status card, the toast of a pause with Undo, the plan card of an undo, the Rename dialog, the space picker, the New project dialog with the icon that opens it, the lead picker with its plan card, the red card that deletes a project with the toast that undoes it, and Colour… with its eight swatches, applied at once with Undo, and the region drawn in the picked colour">
+<title>The project menu: what is built (steps U1 to U5 and the first-project icon)</title>
+<style>
+text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
+.mut{fill:#566574;font-size:12px}
+.cap{fill:#566574;font-size:11px;letter-spacing:.06em;font-weight:700}
+.box{fill:#f1f4f7;stroke:#c9d2da;stroke-width:1.3}
+.ok{fill:#d5efeb;stroke:#0f766e;stroke-width:1.5}
+.note{fill:#fbe9c8;stroke:#9a5b00;stroke-width:1.5}
+.ui{fill:#e6e8eb;font-size:13px}
+.uim{fill:#8b929a;font-size:11.5px}
+.m{font-family:Menlo,Consolas,monospace;font-size:11.5px}
+.arrow{stroke:#0f766e;stroke-width:2;fill:none}
+</style>
+<defs><marker id="fo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker></defs>
+<rect width="980" height="1934" fill="#e9edf1"/>
+<rect x="700" y="12" width="266" height="26" rx="13" class="note"/>
+<text x="833" y="29" text-anchor="middle" style="font-size:11.5px;font-weight:700;fill:#9a5b00">A DRAWING · INVENTED NAMES</text>
+<text x="20" y="34" class="cap">THE PROJECT MENU ON THE HEADER ROW</text>
+
+<text x="20" y="66" style="font-weight:700">1. The menu</text>
+<text x="20" y="84" class="mut">right click the header, or “…” while the pointer is on it</text>
+<rect x="12" y="96" width="306" height="36" rx="8" fill="#17191c"/>
+<g transform="translate(-6,28)"><rect x="24" y="74" width="288" height="24" rx="7" fill="#212428"/><text x="32" y="91" class="uim" style="font-size:11px">▾</text><text x="50" y="91" class="ui" style="font-weight:700;font-size:12.5px;fill:#c6ccd2">Shop</text><text x="206" y="91" style="font-size:13px;fill:#f2c200">★</text><path d="M 236 82 A 4.5 4.5 0 1 1 230.5 85.5" stroke="#d9a441" stroke-width="2" fill="none"/><rect x="250" y="78" width="20" height="16" rx="4" fill="none" stroke="#3a4046"/><text x="260" y="90" text-anchor="middle" class="uim" style="font-size:11px;fill:#6fa8ff">2</text></g>
+<text x="292" y="119" text-anchor="end" class="ui">…</text>
+<rect x="60" y="140" width="212" height="387" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<rect x="66" y="146" width="200" height="29" rx="6" fill="#343a41"/><text x="76" y="165" class="ui">Open the lead</text>
+<text x="76" y="196" class="ui">Show status</text>
+<line x1="70" y1="211" x2="262" y2="211" stroke="#3a4046"/>
+<text x="76" y="236" class="ui">Rename…</text>
+<text x="76" y="267" class="ui">Colour…</text>
+<text x="76" y="298" class="ui">Add space…</text>
+<text x="76" y="329" class="ui">Remove space…</text>
+<text x="76" y="360" class="ui">Make lead…</text>
+<line x1="70" y1="375" x2="262" y2="375" stroke="#3a4046"/>
+<text x="76" y="400" class="ui">Pause</text>
+<line x1="70" y1="415" x2="262" y2="415" stroke="#3a4046"/>
+<text x="76" y="440" class="ui">New project…</text>
+<text x="76" y="471" class="ui">Undo the last change</text>
+<line x1="70" y1="486" x2="262" y2="486" stroke="#3a4046"/>
+<text x="76" y="511" class="ui" style="fill:#e07a7a">Delete project…</text>
+<text x="20" y="546" class="mut">A paused project says Resume; no lead says Set lead…</text>
+<text x="20" y="562" class="mut">and has no first entry. Repair… (after Make lead…) shows</text>
+<text x="20" y="578" class="mut">while a space was closed. A click opens the lead.</text>
+
+<text x="352" y="66" style="font-weight:700">2. Show status</text>
+<text x="352" y="84" class="mut">what hp status prints, read only</text>
+<rect x="344" y="96" width="298" height="196" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="360" y="126" class="ui" style="font-size:15px;font-weight:700">Status of Shop</text>
+<text x="360" y="154" class="uim m">Project shop "Shop" (active)</text>
+<text x="360" y="172" class="uim m">  Lead: the tab "Main" in app</text>
+<text x="360" y="190" class="uim m">  News: nothing waiting</text>
+<text x="360" y="208" class="uim m">  app  needs-you 1, ready 0</text>
+<text x="360" y="226" class="uim m">  api  needs-you 0, ready 2</text>
+<rect x="548" y="250" width="78" height="28" rx="8" fill="#e6e8eb" stroke="#3a4046"/><text x="587" y="269" text-anchor="middle" style="font-size:12.5px;fill:#17191c">Close</text>
+
+<text x="676" y="66" style="font-weight:700">3. Pause, Resume: at once</text>
+<text x="676" y="84" class="mut">one hp project call; the toast is the Undo</text>
+<rect x="668" y="96" width="298" height="50" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<circle cx="686" cy="121" r="4" fill="#3fae6a"/><text x="702" y="117" class="ui" style="font-weight:700">Shop is paused</text><text x="702" y="135" class="uim">Click to undo: the lead gets no news until…</text>
+<text x="676" y="172" class="mut">News that waits is dropped by a pause; an undo</text>
+<text x="676" y="189" class="mut">does not bring it back.</text>
+<rect x="668" y="208" width="298" height="50" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<circle cx="686" cy="233" r="4" fill="#c95a5a"/><text x="702" y="229" class="ui" style="font-weight:700">Could not pause Shop</text><text x="702" y="247" class="uim">hp's own one line; nothing was written</text>
+
+<text x="352" y="348" style="font-weight:700">4. Every other change: the plan first</text>
+<text x="352" y="366" class="mut">hp project … --dry-run, as printed</text>
+<rect x="344" y="378" width="430" height="196" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="362" y="408" class="ui" style="font-size:15px;font-weight:700">Undo the last change (pause Shop)</text>
+<text x="362" y="434" class="uim">Changes to projects.json</text>
+<text x="362" y="456" class="m" style="fill:#e07a7a">-      "status": "paused",</text>
+<text x="362" y="474" class="m" style="fill:#7fc99a">+      "status": "active",</text>
+<text x="362" y="502" class="uim">A backup is kept.</text>
+<rect x="590" y="532" width="82" height="28" rx="8" fill="#2b2f34" stroke="#3a4046"/><text x="631" y="551" text-anchor="middle" style="font-size:12.5px;fill:#e6e8eb">Cancel</text><rect x="680" y="532" width="82" height="28" rx="8" fill="#e6e8eb" stroke="#3a4046"/><text x="721" y="551" text-anchor="middle" style="font-size:12.5px;fill:#17191c">Undo</text>
+<text x="790" y="412" class="mut">Only its button, or Enter,</text>
+<text x="790" y="429" class="mut">writes. The plan is asked</text>
+<text x="790" y="446" class="mut">for again then: a plan</text>
+<text x="790" y="463" class="mut">that has changed is</text>
+<text x="790" y="480" class="mut">shown, not written.</text>
+
+<path class="arrow" d="M 272 192 C 300 188, 312 180, 340 176" marker-end="url(#fo)"/>
+<path class="arrow" d="M 272 462 C 310 462, 326 463, 341 464" marker-end="url(#fo)"/>
+<path class="arrow" d="M 668 122 C 658 122, 655 130, 655 150 L 655 375" marker-end="url(#fo)"/>
+
+
+<text x="20" y="602" style="font-weight:700">5. Rename…</text>
+<text x="20" y="620" class="mut">a name, then the plan card of 4</text>
+<rect x="12" y="662" width="300" height="206" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="28" y="692" class="ui" style="font-size:15px;font-weight:700">Rename Shop</text>
+<text x="28" y="716" class="uim">New name</text>
+<rect x="28" y="724" width="268" height="34" rx="9" fill="#17191c" stroke="#3a4046"/><rect x="36" y="731" width="40" height="20" rx="3" fill="#2f4b73"/><text x="40" y="746" class="ui">Store</text>
+<rect x="132" y="822" width="78" height="30" rx="8" fill="#2b2f34" stroke="#3a4046"/><text x="171" y="842" text-anchor="middle" style="font-size:12.5px;fill:#e6e8eb">Cancel</text><rect x="218" y="822" width="78" height="30" rx="8" fill="#e6e8eb" stroke="#3a4046"/><text x="257" y="842" text-anchor="middle" style="font-size:12.5px;fill:#17191c">Continue</text>
+<text x="28" y="780" class="uim" style="fill:#e07a7a">That is the name already</text>
+
+<text x="336" y="602" style="font-weight:700">6. Add space…, Remove space…</text>
+<text x="336" y="620" class="mut">a picker by name; a move is said</text>
+<rect x="330" y="662" width="300" height="206" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="346" y="692" class="ui" style="font-size:15px;font-weight:700">Add a space to Shop</text>
+<rect x="346" y="702" width="268" height="30" rx="9" fill="#17191c" stroke="#3a4046"/><text x="358" y="722" class="uim">Filter spaces</text>
+<rect x="342" y="738" width="276" height="26" rx="6" fill="#343a41"/><text x="352" y="756" class="ui" style="font-size:12.5px">notes</text>
+<text x="352" y="782" class="ui" style="font-size:12.5px">scratch</text><text x="606" y="782" text-anchor="end" class="uim">moves out of Tools</text>
+<text x="352" y="808" class="ui" style="font-size:12.5px;fill:#8b929a">tools-main</text><text x="606" y="808" text-anchor="end" class="uim">the lead's space of Tools</text>
+<rect x="540" y="838" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="579" y="853" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text>
+
+<text x="654" y="602" style="font-weight:700">7. New project…, and the icon that opens it</text>
+<text x="654" y="620" class="mut">the first project has no header row to click</text>
+<rect x="648" y="626" width="300" height="30" rx="8" fill="#17191c"/>
+<text x="662" y="646" class="uim" style="font-size:11.5px">Spaces</text>
+<rect x="878" y="630" width="22" height="22" rx="6" fill="#2b2f34"/><svg x="882" y="634" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c6ccd2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><path d="M14 17.5h7"/><path d="M17.5 14v7"/></svg>
+<text x="921" y="647" class="uim" style="font-size:16px">+</text>
+<rect x="648" y="662" width="300" height="206" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="664" y="690" class="ui" style="font-size:15px;font-weight:700">New project</text>
+<rect x="664" y="698" width="268" height="28" rx="9" fill="#17191c" stroke="#3a4046"/><text x="676" y="717" class="ui" style="font-size:12.5px">Docs</text>
+<text x="664" y="744" class="uim">Spaces (2 chosen)</text>
+<rect x="660" y="750" width="276" height="22" rx="6" fill="#343a41"/><text x="672" y="766" class="ui" style="font-size:12px">✓ notes</text>
+<rect x="660" y="773" width="276" height="22" rx="6" fill="#343a41"/><text x="672" y="789" class="ui" style="font-size:12px">✓ scratch</text><text x="928" y="789" text-anchor="end" class="uim" style="font-size:11px">moves out of Tools</text>
+<text x="664" y="816" class="uim" style="font-size:11px">The new project has no lead.</text><text x="664" y="830" class="uim" style="font-size:11px">A lead can be named later.</text>
+<rect x="772" y="838" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="811" y="853" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text><rect x="856" y="838" width="78" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="895" y="853" text-anchor="middle" style="font-size:12px;fill:#17191c">Continue</text>
+
+<text x="20" y="906" style="font-weight:700">8. Make lead… / Set lead…</text>
+<text x="20" y="924" class="mut">the project's spaces, each with its named tabs</text>
+<rect x="12" y="936" width="300" height="250" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="28" y="964" class="ui" style="font-size:15px;font-weight:700">Make a lead for Shop</text>
+<rect x="28" y="974" width="268" height="28" rx="9" fill="#17191c" stroke="#3a4046"/><text x="40" y="993" class="uim">Filter</text>
+<text x="34" y="1026" class="ui" style="font-size:12.5px">shop-site's Assistant</text><text x="296" y="1026" text-anchor="end" class="uim">the lead now</text>
+<text x="34" y="1050" class="ui" style="font-size:12.5px;fill:#8b929a">tab Main in shop-site</text>
+<text x="34" y="1074" class="ui" style="font-size:12.5px;fill:#8b929a">tab Coordinator in shop-site</text>
+<rect x="24" y="1082" width="276" height="22" rx="6" fill="#343a41"/><text x="34" y="1098" class="ui" style="font-size:12.5px">shop-data's Assistant</text>
+<text x="34" y="1122" class="ui" style="font-size:12.5px">tab Main in shop-data</text>
+<text x="34" y="1146" class="ui" style="font-size:12.5px">No lead</text><text x="296" y="1146" text-anchor="end" class="uim">the spaces stay a group</text>
+<rect x="222" y="1154" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="261" y="1169" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text>
+
+<text x="336" y="906" style="font-weight:700">9. Its plan card</text>
+<text x="336" y="924" class="mut">hp's plan, then who gets which block</text>
+<rect x="330" y="936" width="300" height="250" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="346" y="962" class="ui" style="font-size:13px;font-weight:700">Shop: the lead becomes the tab</text><text x="346" y="979" class="ui" style="font-size:13px;font-weight:700">"Main" in shop-data</text>
+<text x="346" y="1004" class="uim">shop-site stays in the project as a member</text>
+<text x="346" y="1022" class="uim">Shop will have: lead: the tab "Main" in</text><text x="346" y="1037" class="uim">shop-data; members: shop-site</text>
+<text x="346" y="1060" class="uim" style="fill:#d9a441">Roles: tab Main in shop-data gets the lead</text><text x="346" y="1075" class="uim" style="fill:#d9a441">block of a person's own session (lead-tab.md);</text><text x="346" y="1090" class="uim" style="fill:#d9a441">shop-data's Assistant becomes a member;</text><text x="346" y="1105" class="uim" style="fill:#d9a441">shop-site's Assistant is no longer the lead</text>
+<text x="346" y="1130" class="uim">Changes to projects.json: … A backup is kept.</text>
+<rect x="454" y="1154" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="493" y="1169" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text><rect x="540" y="1154" width="82" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="581" y="1169" text-anchor="middle" style="font-size:12px;fill:#17191c">Make lead</text>
+
+<text x="654" y="906" style="font-weight:700">10. A lead this window cannot show</text>
+<text x="654" y="924" class="mut">a closed space, a tab that is gone, another machine</text>
+<rect x="648" y="936" width="300" height="50" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="664" y="966" class="ui" style="font-size:12.5px;fill:#8b929a">Make lead…</text><text x="934" y="966" text-anchor="end" class="uim">dim entry</text>
+<rect x="648" y="1002" width="300" height="50" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<circle cx="666" cy="1027" r="4" fill="#6fa8ff"/><text x="682" y="1023" class="ui" style="font-weight:700">Make lead… is not available</text><text x="682" y="1041" class="uim">The lead's tab is not in this window</text>
+<text x="654" y="1080" class="mut">A click closes the menu and says why. No empty</text><text x="654" y="1097" class="mut">dialog opens. Repairing a gone lead is hp project</text><text x="654" y="1114" class="mut">repair, not this entry.</text>
+
+<text x="20" y="1206" style="font-weight:700">11. Delete project…</text>
+<text x="20" y="1224" class="mut">the red card: a click only, Enter does nothing</text>
+<rect x="12" y="1236" width="300" height="276" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="28" y="1262" class="ui" style="font-size:13px;font-weight:700">Delete project Shop (its 2 spaces</text>
+<text x="28" y="1279" class="ui" style="font-size:13px;font-weight:700">leave the project; nothing in the spaces</text>
+<text x="28" y="1296" class="ui" style="font-size:13px;font-weight:700">changes)</text>
+<text x="28" y="1320" class="uim" style="fill:#d9a441">Roles: no session of its spaces gets a project</text>
+<text x="28" y="1335" class="uim" style="fill:#d9a441">role, rules or news any more; a session that had</text>
+<text x="28" y="1350" class="uim" style="fill:#d9a441">a role gets one “no longer in project” block</text>
+<text x="28" y="1374" class="uim">Lost: the project's entry in projects.json with its</text>
+<text x="28" y="1389" class="uim">title, lead, members, links and settings</text>
+<text x="28" y="1413" class="uim">Kept: every space, tab and session stays open;</text>
+<text x="28" y="1428" class="uim">the notes folder (notes_dir) is not touched</text>
+<text x="28" y="1452" class="uim">Undo: “Undo the last change” in a project's menu,</text>
+<text x="28" y="1467" class="uim">or hp project undo, puts it back from the backup</text>
+<rect x="132" y="1480" width="78" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="171" y="1495" text-anchor="middle" style="font-size:12px;fill:#17191c">Cancel</text><rect x="218" y="1480" width="86" height="22" rx="6" fill="#c95a5a" stroke="#c95a5a"/><text x="261" y="1495" text-anchor="middle" style="font-size:12px;fill:#ffffff">Delete project</text>
+<text x="336" y="1206" style="font-weight:700">12. The way back</text>
+<text x="336" y="1224" class="mut">the project's header is gone, so the toast is the button</text>
+<rect x="330" y="1236" width="300" height="50" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<circle cx="348" cy="1261" r="4" fill="#3fae6a"/><text x="364" y="1257" class="ui" style="font-weight:700">Deleted Shop</text><text x="364" y="1275" class="uim">Click to undo, or later: hp project undo</text>
+<text x="336" y="1312" class="mut">A click on the toast opens the Undo card of 4:</text>
+<text x="336" y="1329" class="mut">the plan first, nothing is written by the click.</text>
+<text x="336" y="1352" class="mut">The toast stays 30 s. Later, another project's</text>
+<text x="336" y="1369" class="mut">menu has Undo the last change; so has the command</text>
+<text x="336" y="1386" class="mut">hp project undo.</text>
+<text x="654" y="1206" style="font-weight:700">13. The last project</text>
+<text x="654" y="1224" class="mut">no group is left; the way into a new one stays</text>
+<text x="654" y="1252" class="mut">With no project the Spaces list has no header and</text>
+<text x="654" y="1269" class="mut">no menu. The icon next to the + opens New project…</text>
+<text x="654" y="1286" class="mut">(7), so the first project is made the same way.</text>
+<text x="654" y="1316" class="mut">Nothing in the spaces is closed or changed: the</text>
+<text x="654" y="1333" class="mut">sessions go on, without a project role.</text>
+
+
+<text x="20" y="1556" style="font-weight:700">14. Colour…</text>
+<text x="20" y="1574" class="mut">Automatic and the eight; the one in force has ✓</text>
+<rect x="60" y="1590" width="212" height="262" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<rect x="74" y="1603" width="12" height="12" rx="3" fill="#31c3b5"/><text x="94" y="1614" class="ui">Automatic (teal)</text><text x="252" y="1614" class="uim">✓</text>
+<line x1="70" y1="1628" x2="262" y2="1628" stroke="#3a4046"/>
+<rect x="74" y="1641" width="12" height="12" rx="3" fill="#a8b455"/><text x="94" y="1652" class="ui">Olive</text>
+<rect x="74" y="1667" width="12" height="12" rx="3" fill="#31c3b5"/><text x="94" y="1678" class="ui">Teal</text>
+<rect x="74" y="1693" width="12" height="12" rx="3" fill="#39bcdf"/><text x="94" y="1704" class="ui">Cyan</text>
+<rect x="74" y="1719" width="12" height="12" rx="3" fill="#75aef5"/><text x="94" y="1730" class="ui">Blue</text>
+<rect x="74" y="1745" width="12" height="12" rx="3" fill="#9ca2f5"/><text x="94" y="1756" class="ui">Indigo</text>
+<rect x="66" y="1765" width="200" height="24" rx="6" fill="#343a41"/><rect x="74" y="1771" width="12" height="12" rx="3" fill="#c096e5"/><text x="94" y="1782" class="ui">Violet</text>
+<rect x="74" y="1797" width="12" height="12" rx="3" fill="#e08bbc"/><text x="94" y="1808" class="ui">Pink</text>
+<rect x="74" y="1823" width="12" height="12" rx="3" fill="#e79363"/><text x="94" y="1834" class="ui">Copper</text>
+
+<text x="336" y="1556" style="font-weight:700">15. At once, with Undo (like Pause)</text>
+<text x="336" y="1574" class="mut">one hp project set Shop color violet; no card</text>
+<rect x="344" y="1590" width="298" height="50" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<circle cx="362" cy="1615" r="4" fill="#3fae6a"/><text x="378" y="1611" class="ui" style="font-weight:700">Shop is violet now</text><text x="378" y="1629" class="uim">Click to undo</text>
+<text x="336" y="1666" class="mut">Automatic runs hp project set Shop color --unset:</text>
+<text x="336" y="1682" class="mut">the colour of the hash again ("Shop has its automatic</text>
+<text x="336" y="1698" class="mut">colour again"). A click on the toast opens the Undo</text>
+<text x="336" y="1714" class="mut">card of 4. The colour in force does nothing; an hp that</text>
+<text x="336" y="1730" class="mut">does not know color says so on a red toast.</text>
+<text x="654" y="1556" style="font-weight:700">16. The region in its colour</text>
+<text x="654" y="1574" class="mut">flat look: edge and square; a pick wins over the hash</text>
+<rect x="662" y="1590" width="296" height="74" rx="9" fill="#1d1d21"/><rect x="662" y="1590" width="2" height="74" fill="#31c3b5"/>
+<text x="676" y="1601" class="uim" style="font-size:11px">▾</text><rect x="690" y="1593" width="9" height="9" rx="3" fill="#31c3b5"/><text x="706" y="1603" class="ui" style="font-weight:700;font-size:12.5px;fill:#c6ccd2">Shop</text><text x="920" y="1603" style="font-size:13px;fill:#f2c200">★</text>
+<text x="676" y="1628" class="ui" style="font-size:12.5px">app</text><text x="676" y="1652" class="ui" style="font-size:12.5px">api</text>
+<text x="662" y="1682" class="mut">before: automatic (teal, from the project's id)</text>
+<rect x="662" y="1700" width="296" height="74" rx="9" fill="#1d1d21"/><rect x="662" y="1700" width="2" height="74" fill="#c096e5"/>
+<text x="676" y="1711" class="uim" style="font-size:11px">▾</text><rect x="690" y="1703" width="9" height="9" rx="3" fill="#c096e5"/><text x="706" y="1713" class="ui" style="font-weight:700;font-size:12.5px;fill:#c6ccd2">Shop</text><text x="920" y="1713" style="font-size:13px;fill:#f2c200">★</text>
+<text x="676" y="1738" class="ui" style="font-size:12.5px">app</text><text x="676" y="1762" class="ui" style="font-size:12.5px">api</text>
+<text x="662" y="1792" class="mut">after: violet, picked (projects.json "color")</text>
+
+<rect x="12" y="1866" width="954" height="52" rx="10" class="box"/>
+<text x="26" y="1888" class="mut">Every write is an hp project command run by the sidebar that stays, by the project's name: the menu never writes a file. hp's rules, backup, log and undo apply.</text>
+<text x="26" y="1906" class="mut">Continue in 5-7, a click in 8 and the red button in 11 run the plan card; 3 and 14 apply at once.</text>
+</svg>

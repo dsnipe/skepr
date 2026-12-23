@@ -1,0 +1,5 @@
+<herdr-projects-news project="apricot" from="2026-11-19T12:00:00Z" to="2026-11-19T12:02:00Z" count="3">
+apricot-site: APS-78 ready "CI: local PR check"
+apricot-site: APS-79 needs-you: needs a go to screenshot the menu "Screenshot the menu"
+apricot-infra: INF-12 done "Rotate certificates"
+</herdr-projects-news>

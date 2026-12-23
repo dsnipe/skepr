@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "undo",
+ "project": null,
+ "result": {
+  "code": 0,
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: undo: restore the backup 20261122T100000Z-001\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}",
+  "stderr": ""
+ }
+}

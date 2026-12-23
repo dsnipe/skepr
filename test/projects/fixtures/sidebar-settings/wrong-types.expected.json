@@ -1,0 +1,15 @@
+{
+ "settings": {
+  "combined": true,
+  "flat_projects": false,
+  "machine_tags": false,
+  "project_scope": false,
+  "show_lead_tab_in_space": false
+ },
+ "problems": [
+  "show_lead_tab_in_space must be true or false",
+  "combined must be true or false",
+  "flat_projects must be true or false",
+  "project_scope must be true or false"
+ ]
+}

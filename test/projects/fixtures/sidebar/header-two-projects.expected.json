@@ -1,0 +1,40 @@
+{
+ "machine": "mac-a",
+ "headers": [
+  {
+   "project": "shop",
+   "title": "Shop",
+   "icon": "⭐",
+   "lead": "tab",
+   "state": "working",
+   "news": 1,
+   "open": {
+    "pane": "pA2"
+   },
+   "session": "t2",
+   "hide": [
+    "t2"
+   ],
+   "dim": [],
+   "focused": false
+  },
+  {
+   "project": "tools",
+   "title": "Tools",
+   "icon": "⭐",
+   "lead": "space",
+   "state": "idle",
+   "news": 0,
+   "open": {
+    "pane": "pC1"
+   },
+   "session": "t8",
+   "hide": [],
+   "dim": [],
+   "focused": false
+  }
+ ],
+ "news": {
+  "shop": 1
+ }
+}

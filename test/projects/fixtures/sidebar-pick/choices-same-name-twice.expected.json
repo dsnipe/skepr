@@ -1,0 +1,26 @@
+{
+ "rows": [
+  {
+   "id": "spF",
+   "name": "Docs",
+   "in": null,
+   "note": "another space has this name",
+   "pickable": false
+  },
+  {
+   "id": "spI",
+   "name": "docs",
+   "in": null,
+   "note": "another space has this name",
+   "pickable": false
+  },
+  {
+   "id": "spB",
+   "name": "shop-data",
+   "in": "Shop",
+   "note": "moves out of Shop",
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

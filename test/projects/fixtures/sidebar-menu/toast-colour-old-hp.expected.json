@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not change the colour of Shop",
+  "body": "unknown setting 'color': hp project set changes notes_dir, icon, status, policy.news_nudge",
+  "level": "error",
+  "timeout": 12000
+ }
+}

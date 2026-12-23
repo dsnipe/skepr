@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "new",
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: new project \\\"Docs\\\" (id docs): spaces shop-site, notes; no lead\",\"  moves shop-site out of Shop\",\"  Docs will have: lead: none; members: shop-site, notes\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

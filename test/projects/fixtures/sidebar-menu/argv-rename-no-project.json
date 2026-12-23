@@ -1,0 +1,9 @@
+{
+ "kind": "argv",
+ "action": "rename",
+ "project": null,
+ "how": "plan",
+ "args": {
+  "title": "Store"
+ }
+}

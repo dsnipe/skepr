@@ -1,0 +1,35 @@
+{
+  "machine": "local-core",
+  "ids": [
+    "mac-a/spSite",
+    "mac-a/spInfra",
+    "mac-a/spAmber"
+  ],
+  "groups": [
+    {
+      "project": "alpha",
+      "title": "alpha",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spSite",
+        "tab": null
+      },
+      "members": [
+        "mac-a/spInfra",
+        "mac-a/spAmber"
+      ]
+    }
+  ],
+  "ungrouped": [],
+  "layout": [
+    {
+      "group": "alpha"
+    }
+  ],
+  "marks": {
+    "mac-a/spSite": {
+      "tab": null,
+      "icon": "⭐"
+    }
+  }
+}

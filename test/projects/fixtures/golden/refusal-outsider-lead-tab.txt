@@ -1,0 +1,5 @@
+herdr-projects: blocked. Assistant "herdr-projects" may not message Tab "Coordinator" (apricot-site).
+Why: "herdr-projects" is not part of any project, and that tab belongs to project "apricot".
+You can message: Log Relay (t1y6).
+To open an exception: ask the person to add the sender to a project or to `home` in ~/.config/herdr-projects/projects.json
+This is a guard against mistakes, not a security boundary.

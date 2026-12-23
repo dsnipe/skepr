@@ -1,0 +1,9 @@
+{
+ "card": {
+  "title": "Delete the project",
+  "notes": [],
+  "diff": [],
+  "apply": null,
+  "error": "no project 'Shop' (the projects: none)"
+ }
+}

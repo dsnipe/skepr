@@ -1,0 +1,26 @@
+{
+ "rows": [
+  {
+   "id": "spF",
+   "name": "notes",
+   "in": null,
+   "note": null,
+   "pickable": true
+  },
+  {
+   "id": "spH",
+   "name": "home",
+   "in": null,
+   "note": null,
+   "pickable": true
+  },
+  {
+   "id": "spI",
+   "name": "scratch",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "empty": null
+}

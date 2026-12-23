@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "machine": "dev-personal-macbook-pro",
+  "projects": {
+    "apricot": {
+      "members": [
+        "sp21d8c906a47eac49bd1ce8a5d87ad1e3"
+      ]
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+ "card": {
+  "title": "Change the lead",
+  "notes": [],
+  "diff": [],
+  "apply": null,
+  "error": "refused: tools-main is in Tools: add it to Shop first"
+ }
+}

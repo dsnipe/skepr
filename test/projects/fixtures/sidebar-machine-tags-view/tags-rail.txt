@@ -1,0 +1,9 @@
+scope-avatar-all: All
+scope-avatar-shop: S
+scope-rail-line: 
+space-home: 1 ·
+space-s1: 2 ·
+space-s2: 3 ·
+space-notes: 4 ·
+space-vm-b/api: 5 ·
+space-vm-b/web: 6 ·

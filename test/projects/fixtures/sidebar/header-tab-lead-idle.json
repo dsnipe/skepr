@@ -1,0 +1,136 @@
+{
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "tab:spA#Coordinator",
+    "members": [
+     "spB",
+     "spC"
+    ]
+   }
+  }
+ },
+ "inbox": {
+  "shop": null
+ },
+ "window": {
+  "spaces": [
+   {
+    "id": "spB",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tB1",
+      "name": "Assistant"
+     }
+    ]
+   },
+   {
+    "id": "spA",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tA1",
+      "name": "Assistant"
+     },
+     {
+      "id": "tA2",
+      "name": "Coordinator"
+     },
+     {
+      "id": "tA3",
+      "name": "zsh"
+     }
+    ]
+   },
+   {
+    "id": "spC",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tC1",
+      "name": "Assistant"
+     }
+    ]
+   }
+  ],
+  "agents": [
+   {
+    "address": "t2",
+    "space": "spA",
+    "tab": "tA2",
+    "pane": "pA2",
+    "status": "idle",
+    "focused": true
+   }
+  ],
+  "terminals": [
+   {
+    "address": "t1",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {
+     "herdr.role": "coordinator"
+    }
+   },
+   {
+    "address": "t2",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {}
+   },
+   {
+    "address": "t5",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {
+     "herdr.role": "coordinator"
+    }
+   },
+   {
+    "address": "t9",
+    "state": "live",
+    "program": {
+     "key": "shell",
+     "agent": false
+    },
+    "labels": {}
+   }
+  ],
+  "panes": [
+   {
+    "pane": "pB1",
+    "tab": "tB1"
+   },
+   {
+    "pane": "pA1",
+    "tab": "tA1"
+   },
+   {
+    "pane": "pA2",
+    "tab": "tA2"
+   },
+   {
+    "pane": "pA3",
+    "tab": "tA3"
+   }
+  ],
+  "slots": {},
+  "tab": "tA2"
+ }
+}

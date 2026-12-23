@@ -1,0 +1,73 @@
+{
+  "machine": "mac-a",
+  "ids": [
+    "mac-a/spLead",
+    "mac-a/spDocs2",
+    "mac-a/spApi"
+  ],
+  "window": {
+    "rows": [
+      [
+        "mac-a/spLead",
+        "Web",
+        "/w/web"
+      ],
+      [
+        "mac-a/spDocs2",
+        "Docs",
+        "/w/docs"
+      ],
+      [
+        "mac-a/spApi",
+        "Api",
+        "/w/api"
+      ]
+    ],
+    "complete": true
+  },
+  "groups": [
+    {
+      "project": "shop",
+      "title": "Shop",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spLead",
+        "tab": null
+      },
+      "members": [],
+      "dead": [
+        {
+          "id": "mac-a/spDocs",
+          "name": "Docs",
+          "state": "closed",
+          "role": "member"
+        }
+      ]
+    },
+    {
+      "project": "tools",
+      "title": "Tools",
+      "icon": "⭐",
+      "lead": null,
+      "members": [
+        "mac-a/spDocs2",
+        "mac-a/spApi"
+      ]
+    }
+  ],
+  "ungrouped": [],
+  "layout": [
+    {
+      "group": "shop"
+    },
+    {
+      "group": "tools"
+    }
+  ],
+  "marks": {
+    "mac-a/spLead": {
+      "tab": null,
+      "icon": "⭐"
+    }
+  }
+}

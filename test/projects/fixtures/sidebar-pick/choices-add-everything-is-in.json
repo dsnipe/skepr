@@ -1,0 +1,44 @@
+{
+ "kind": "choices",
+ "mode": "add",
+ "project": "shop",
+ "machine": "mac-a",
+ "spaces": [
+  {
+   "id": "spA",
+   "name": "shop-site"
+  },
+  {
+   "id": "spB",
+   "name": "shop-data"
+  },
+  {
+   "id": "spC",
+   "name": "shop-ops"
+  }
+ ],
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spA",
+    "members": [
+     "spB",
+     "spC"
+    ]
+   },
+   "tools": {
+    "title": "Tools",
+    "lead": "tab:spD#Lead",
+    "members": [
+     "spE"
+    ]
+   }
+  },
+  "home": [
+   "spH"
+  ]
+ }
+}

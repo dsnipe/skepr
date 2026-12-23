@@ -1,0 +1,31 @@
+{
+  "local": "mac-a",
+  "complete": true,
+  "recorded": {
+    "mac-b/spbbbbbbbb": [
+      "shop"
+    ]
+  },
+  "names": {
+    "mac-b/spbbbbbbbb": "Edge"
+  },
+  "folders": {
+    "mac-b/spbbbbbbbb": "/e"
+  },
+  "holders": {},
+  "machines": {
+    "mac-b": true
+  },
+  "live": [
+    [
+      "mac-a/sp22222222",
+      "Edge",
+      "/e"
+    ],
+    [
+      "mac-b/sp55555555",
+      "Other",
+      "/o"
+    ]
+  ]
+}

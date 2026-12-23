@@ -1,0 +1,9 @@
+{
+ "kind": "status",
+ "project": "Shop",
+ "result": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "hp: no project 'Shop' (the projects: tools)\n"
+ }
+}

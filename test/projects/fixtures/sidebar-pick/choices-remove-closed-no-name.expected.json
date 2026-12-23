@@ -1,0 +1,27 @@
+{
+ "rows": [
+  {
+   "id": "spA",
+   "name": "lead",
+   "in": null,
+   "note": "the lead's space: name another lead first",
+   "pickable": false
+  },
+  {
+   "id": "spB",
+   "name": "site",
+   "in": null,
+   "note": null,
+   "pickable": true
+  },
+  {
+   "id": "mac-a/spX",
+   "name": "spX",
+   "in": null,
+   "note": null,
+   "pickable": true,
+   "closed": true
+  }
+ ],
+ "empty": null
+}

@@ -1,0 +1,13 @@
+{
+ "kind": "toast",
+ "action": "remove",
+ "project": "Shop",
+ "args": {
+  "space": "notes"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: remove notes from Shop\",\"  Shop will have: lead: none; members: shop-site\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+ }
+}

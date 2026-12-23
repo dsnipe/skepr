@@ -1,0 +1,34 @@
+{
+ "command": "herdr-task machines reach --json (machines only)",
+ "from": "dev-personal-macbook-pro",
+ "machines": [
+  {
+   "route": null,
+   "core": {
+    "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "name": "dev-personal-macbook-pro"
+   },
+   "host": "Dev-Personal-MacBook-Pro.local",
+   "os": "Darwin"
+  },
+  {
+   "route": "box-east",
+   "core": {
+    "id": "f9e8d7c6b5a493827160f5e4d3c2b1a0",
+    "name": "east-agent"
+   },
+   "host": "east-agent",
+   "os": "Linux"
+  }
+ ],
+ "links": [
+  {
+   "how": "herdr-core",
+   "to": "box-east",
+   "id": "f9e8d7c6b5a493827160f5e4d3c2b1a0",
+   "target": "box-east",
+   "state": "connected",
+   "ok": true
+  }
+ ]
+}

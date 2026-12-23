@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "pause",
+ "project": "Shop",
+ "result": {
+  "code": 127,
+  "stdout": "",
+  "stderr": ""
+ }
+}

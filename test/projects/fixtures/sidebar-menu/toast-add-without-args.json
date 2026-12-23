@@ -1,0 +1,10 @@
+{
+ "kind": "toast",
+ "action": "add",
+ "project": "Shop",
+ "result": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "hp project: nope\n"
+ }
+}

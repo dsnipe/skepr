@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "Could not undo the last change",
+  "body": "nothing to undo: there is no backup of projects.json that differs from it in ~/.local/share/herdr-projects/backups",
+  "level": "error",
+  "timeout": 12000
+ }
+}

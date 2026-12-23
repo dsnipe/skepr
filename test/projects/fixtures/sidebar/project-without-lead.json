@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "broken": {
+      "members": [
+        "sp21d8c906a47eac49bd1ce8a5d87ad1e3"
+      ]
+    },
+    "apricot": {
+      "lead": "spb757738aa67e5ea8971a86d16a2d7916",
+      "members": []
+    },
+    "notobject": 7
+  }
+}

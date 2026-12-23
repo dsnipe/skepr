@@ -1,0 +1,27 @@
+{
+ "kind": "filter",
+ "rows": [
+  {
+   "id": "spE",
+   "name": "tools-ci",
+   "in": "Tools",
+   "note": "moves out of Tools",
+   "pickable": true
+  },
+  {
+   "id": "spF",
+   "name": "notes",
+   "in": null,
+   "note": null,
+   "pickable": true
+  },
+  {
+   "id": "spI",
+   "name": "scratch Pad",
+   "in": null,
+   "note": null,
+   "pickable": true
+  }
+ ],
+ "query": "  "
+}

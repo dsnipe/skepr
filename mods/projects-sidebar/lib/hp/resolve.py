@@ -1,0 +1,450 @@
+"""`hp resolve-caller`: reduce a terminal to an Actor (docs/projects/09-spec.md 4.2, 4.3)."""
+import unicodedata
+
+from hp import identity
+from hp.actor import Actor
+from hp.adapter import ExternalError, NotFound
+
+
+def _split_address(address):
+    machine, sep, _ = address.rpartition("/")
+    return machine if sep else None
+
+
+def _normalized(name):
+    return unicodedata.normalize("NFC", name.strip()) if name else name
+
+
+def _bare(identifier):
+    return identifier.rpartition("/")[2]
+
+
+class Resolver:
+    def __init__(self, adapter, local_machine, model, pwd=None):
+        self.adapter = adapter
+        self._local_machine = local_machine
+        self.model = model
+        self.pwd = pwd
+        self.with_assistants = False      # HP-40: the news loop also counts the Assistants directory as the window (a hook never does: it is slow)
+        self.cached_directory = False     # a hook: the Assistants directory is the cached reach map's (no subprocess, WHO-19); everything else asks `machines.directory()` (what `herdr-task assistants` listed), by import (M5.5)
+        self._memo = {}
+
+    # -- lazily fetched, memoized, failure-tolerant views of the outside world --
+    def _fetch(self, key, fetch):
+        """Call `fetch` once per resolver; a failure is remembered too (hc/herdr calls are slow)."""
+        if key not in self._memo:
+            try:
+                self._memo[key] = (fetch(), None)
+            except ExternalError as e:
+                self._memo[key] = (None, e)
+        return self._memo[key]
+
+    def _once(self, key, fetch):
+        return self._fetch(key, fetch)[0]
+
+    def local_machine(self):
+        if "local" not in self._memo:
+            self._memo["local"] = self._local_machine()
+        return self._memo["local"]
+
+    def _directory(self):
+        return self.adapter.assistants_cached if self.cached_directory else self.adapter.assistants
+
+    def unsure(self):
+        """A call this resolver made was cut (it timed out, or the run's deadline cut it) or the Assistants directory could not be read (no reach
+        map, WHO-22): what was built without the answer is a guess (an Assistant read as a tab), so a role refresh calls it undecided (HK-RR-13)."""
+        for key, entry in self._memo.items():
+            if isinstance(entry, tuple) and len(entry) == 2 and isinstance(entry[1], ExternalError):
+                if key == "assistants" or getattr(entry[1], "result", None) in ("timeout", "deadline"):
+                    return True
+        return False
+
+    def _assistants(self):
+        return self._once("assistants", self._directory()) or []
+
+    def _hc_ls(self):
+        data = self._once("hc_ls", self.adapter.hc_ls)
+        return (data or {}).get("terminals", []) if isinstance(data, dict) else []
+
+    def _app(self):
+        """herdr-app ls as indexes, or None when it is unavailable (WHO-14)."""
+        if "app" not in self._memo:
+            data = self._once("app_ls", self.adapter.herdr_app_ls)
+            self._memo["app"] = self._index_app(data) if isinstance(data, dict) else None
+        return self._memo["app"]
+
+    def _index_app(self, data):
+        spaces, tabs, terminals = {}, {}, {}
+        for space in data.get("spaces", []):
+            mkey = space.get("machine")
+            sid = _bare(space["id"])
+            spaces[(mkey, sid)] = {"name": space.get("name"), "folder": space.get("folder")}
+            for tab in space.get("tabs", []):
+                tid = _bare(tab["id"])
+                tabs[(mkey, tid)] = {"name": tab.get("name"), "space": sid}
+                for term in tab.get("terminals", []):
+                    terminals[term["terminal"]] = (mkey, sid, tid)
+                    tabs[(mkey, tid)].setdefault("terminals", []).append((term.get("app") is None, term["terminal"]))
+        return {"spaces": spaces, "tabs": tabs, "terminals": terminals}
+
+    def _mkey(self, machine):
+        return None if machine == self.local_machine() else machine
+
+    def _canon(self, machine, space_id):
+        return "%s/%s" % (machine, space_id)
+
+    def _space_name(self, machine, space_id):
+        app = self._app()
+        if app and (self._mkey(machine), space_id) in app["spaces"]:
+            return app["spaces"][(self._mkey(machine), space_id)]["name"]
+        for a in self._assistants():
+            if a.get("space") == space_id:
+                return a.get("space_name")
+        return None
+
+    def _in_assistants(self, space_id):
+        return any(a.get("space") == space_id for a in self._assistants())
+
+    def _is_assistant_terminal(self, address):
+        return any(address in (a.get("address"), a.get("target")) for a in self._assistants())
+
+    # -- building actors --
+    def _finish(self, actor):
+        if actor.kind == "unknown":
+            actor.role, actor.project = "unknown", None
+        elif self.model is not None and actor.space:
+            if actor.kind == "tab":            # the lead tab of a tab-led project is the lead (WHO-16)
+                actor.role, actor.project = self.model.role_of_tab(actor.space, actor.tab)
+            else:
+                actor.role, actor.project = self.model.role_of(actor.space)
+        return actor
+
+    def _person(self):
+        return Actor("person", source="override")
+
+    def _actor(self, address, machine, space_id, kind, tab=None, source="labels", confidence="high"):
+        canonical, name = self._canon(machine, space_id), self._space_name(machine, space_id)
+        alias, undecided = self._alias(canonical, name)
+        actor = Actor(kind, terminal=address, machine=machine, space=alias or canonical, space_name=name, tab=tab, source=source,
+                      confidence="low" if undecided else confidence, live_space=canonical if alias else None)
+        return self._finish(actor)
+
+    # -- what a recorded space id is now (HP-40, WHO-18..WHO-20) --
+    def _recorded(self):
+        """(recorded, holders) of the file (identity.model_inputs): {id: projects naming it} and {id: projects holding it}."""
+        if "recorded" not in self._memo:
+            self._memo["recorded"] = identity.model_inputs(self.model) if self.model is not None else ({}, {})
+        return self._memo["recorded"]
+
+    def _rows(self):
+        """([(canonical id, name, folder)], complete, also) of the window, from `herdr-app ls` (no call of its own: the answer is the one `_app`
+        already holds). complete: it lists a space of this machine. also: with `with_assistants` (the news loop), the ids of spaces only the
+        Assistants directory shows; they count as open and are never candidates (it is slow and lags behind the window, PJ-44)."""
+        app = self._app()
+        local = self.local_machine()
+        rows = [("%s/%s" % (mkey or local, sid), s.get("name") or "", s.get("folder")) for (mkey, sid), s in app["spaces"].items()] if app else []
+        complete = any(r[0].rpartition("/")[0] == local for r in rows)
+        also = []
+        if self.with_assistants:             # a space with a running Assistant is open, whatever `herdr-app ls` says; never a candidate, never makes the list complete
+            have = {r[0] for r in rows}
+            also = sorted({"%s/%s" % (a.get("machine") or local, a["space"]) for a in self._assistants() if a.get("space")} - have)
+        return sorted(rows), complete, also
+
+    def _machines(self):
+        """{machine name: connected?} from `hc ls` (cached 10 s like every `hc ls`), or None when it cannot be read."""
+        data = self._once("hc_ls", self.adapter.hc_ls)
+        machines = data.get("machines") if isinstance(data, dict) else None
+        if not isinstance(machines, list):
+            return None
+        return {m["name"]: m.get("state") == "connected" for m in machines if isinstance(m, dict) and isinstance(m.get("name"), str)}
+
+    def machines_for(self, ids):
+        """{machine: connected?} when one of the ids `ids` is on another machine (`hc ls` is asked then and never otherwise), else None."""
+        try:
+            local = self.local_machine()
+        except ExternalError:
+            return None
+        return self._machines() if any(i.rpartition("/")[0] != local for i in ids) else None
+
+    def identity(self):
+        """{recorded id: identity.Resolution} for every id the file names (PJ-44), once per resolver. The machine list is asked only when
+        an id of another machine is named. Raises ExternalError when the local machine's name is unknown."""
+        if "identity" not in self._memo:
+            recorded, holders = self._recorded()
+            rows, complete, also = self._rows()
+            local = self.local_machine()
+            machines = self._machines() if any(rid.rpartition("/")[0] != local for rid in recorded) else None
+            self._memo["identity"] = identity.resolve(recorded, self.model.names, self.model.folders, rows, local, complete, holders, machines, also)
+        return self._memo["identity"]
+
+    def _alias(self, canonical, name):
+        """(recorded id, undecided) for a terminal whose live space is `canonical` (called `name`): the recorded id that space was reopened
+        as, else None. The cost gate (WHO-19): a live id the file names (case 1) and a name no recorded id has (case 2) look at nothing;
+        only a name some recorded id has (case 3) runs the rule, on the window list the actor already needed. `undecided`: such an id
+        cannot be judged now (the list did not answer: cannot tell), so the caller is not identified (WHO-11, HK-RR-13)."""
+        if self.model is None:
+            return None, False
+        recorded, holders = self._recorded()
+        wanted = identity.norm(name)
+        if canonical in recorded or canonical in holders or not wanted:
+            return None, False
+        machine = canonical.rpartition("/")[0]
+        same = [rid for rid in recorded if rid.rpartition("/")[0] == machine and identity.norm(self.model.names.get(rid)) == wanted]
+        if not same:
+            return None, False
+        try:
+            found = self.identity()
+        except ExternalError:
+            return None, True
+        for rid in same:
+            if found[rid].state == "reopened" and found[rid].live == canonical:
+                return rid, False
+        return None, any(found[rid].state == "unknown" and found[rid].reason == "cannot-tell" for rid in same)
+
+    def recorded_of(self, canonical, name):
+        """The recorded id a live space stands for (the one it was reopened as), else `canonical` itself."""
+        return self._alias(canonical, name)[0] or canonical
+
+    def live_of(self, recorded):
+        """The live space a recorded id stands for: itself when it is open, the space it was reopened as, else itself (closed, ambiguous,
+        away, cannot tell, or an id the file does not name)."""
+        if self.model is None:
+            return recorded
+        ids, holders = self._recorded()
+        if recorded not in ids and recorded not in holders:
+            return recorded
+        try:
+            machine, _, space_id = recorded.rpartition("/")
+            app = self._app()
+            if app and (self._mkey(machine), space_id) in app["spaces"]:
+                return recorded                  # plainly open: nothing to judge, and no machine list to ask for (WHO-19)
+            res = self.identity().get(recorded)
+        except ExternalError:
+            return recorded
+        return res.live if res and res.state == "reopened" else recorded
+
+    def resolve(self, terminal, hp_as=None):
+        """Terminal (when given) wins over HP_AS; neither means a person (WHO-2)."""
+        if terminal:
+            return self._by_terminal(terminal)
+        if hp_as:
+            machine, _, space_id = hp_as.rpartition("/")
+            actor = self._actor(None, machine or self.local_machine(), space_id, "assistant", source="override")
+            return Resolution(actor)
+        return Resolution(self._person())
+
+    def _by_terminal(self, address):
+        machine = _split_address(address) or self.local_machine()
+        try:
+            labels = self.adapter.hc_get(address).get("labels") or {}
+        except NotFound:
+            labels = {}
+        if labels.get("herdr.task.space"):
+            return Resolution(self._worker(address, machine, _bare(labels["herdr.task.space"])))
+        if labels.get("herdr.space") and labels.get("herdr.tab"):
+            return Resolution(self._placed(address, machine, labels))
+        if any(k.startswith("herdr.chat") for k in labels):
+            found = self._by_app_terminal(address, machine)
+            if found:
+                return Resolution(found)
+        return self._by_where_or_cwd(address, machine)
+
+    def _worker(self, address, machine, space_id):
+        confidence = "high" if self._in_assistants(space_id) else "medium"
+        return self._actor(address, machine, space_id, "worker", confidence=confidence)
+
+    def _placed(self, address, machine, labels):
+        space_id, tab_id = _bare(labels["herdr.space"]), _bare(labels["herdr.tab"])
+        is_assistant = labels.get("herdr.role") == "coordinator" or self._is_assistant_terminal(address)
+        name = self._tab_name_from_app(machine, tab_id)
+        if is_assistant:
+            confidence = "high" if self._in_assistants(space_id) else "medium"
+            return self._actor(address, machine, space_id, "assistant", tab=name, confidence=confidence)
+        if name:
+            return self._actor(address, machine, space_id, "tab", tab=name)
+        where = self._where(address)
+        if where and where[1]:
+            return self._actor(address, machine, space_id, "tab", tab=where[1], source="hc-ls", confidence="medium")
+        return self._actor(address, machine, space_id, "tab", confidence="low")
+
+    def _tab_name_from_app(self, machine, tab_id):
+        app = self._app()
+        entry = app and app["tabs"].get((self._mkey(machine), tab_id))
+        return entry["name"] if entry else None
+
+    def _by_app_terminal(self, address, machine):
+        app = self._app()
+        found = app and app["terminals"].get(address)
+        if not found:
+            return None
+        _mkey, space_id, tab_id = found
+        kind = "assistant" if self._is_assistant_terminal(address) else "tab"
+        return self._actor(address, machine, space_id, kind, tab=self._tab_name_from_app(machine, tab_id),
+                           source="herdr-app")
+
+    def _where(self, address):
+        for entry in self._hc_ls():
+            if entry.get("address") == address and entry.get("where"):
+                space, _, tab = entry["where"].partition(" / ")
+                return space, tab
+        return None
+
+    def _spaces_named(self, machine, name):
+        """Distinct space ids on `machine` whose name is `name` (herdr-app ls, then assistants)."""
+        found = set()
+        app = self._app()
+        if app:
+            found |= {sid for (mkey, sid), s in app["spaces"].items() if mkey == self._mkey(machine) and s["name"] == name}
+        found |= {a["space"] for a in self._assistants() if a.get("space_name") == name}
+        return sorted(found)
+
+    def _by_where_or_cwd(self, address, machine):
+        where = self._where(address)
+        if where and where[1]:
+            ids = self._spaces_named(machine, where[0])
+            kind = "assistant" if self._is_assistant_terminal(address) else "tab"
+            cands = [self._actor(address, machine, sid, kind, tab=where[1], source="hc-ls", confidence="medium")
+                     for sid in ids]
+            if len(cands) == 1:
+                return Resolution(cands[0])
+            if cands:
+                return self._ambiguous(address, machine, cands, "hc-ls")
+        return self._by_cwd(address, machine)
+
+    def _ambiguous(self, address, machine, candidates, source):
+        actor = Actor("unknown", terminal=address, machine=machine, source=source, confidence="low",
+                      ambiguous=True, candidates=sorted(candidates, key=lambda c: c.space))
+        return Resolution(self._finish(actor), actor.candidates)
+
+    def _by_cwd(self, address, machine):
+        cwd = next((e.get("cwd") for e in self._hc_ls() if e.get("address") == address), None) or self.pwd
+        best, ids = -1, set()
+        for sid, folder in self._folders(machine):
+            if cwd and folder and (cwd == folder or cwd.startswith(folder.rstrip("/") + "/")):
+                if len(folder) > best:
+                    best, ids = len(folder), {sid}
+                elif len(folder) == best:
+                    ids.add(sid)
+        cands = [self._actor(address, machine, sid, "unknown", source="cwd", confidence="low") for sid in sorted(ids)]
+        if len(cands) == 1:
+            return Resolution(cands[0])
+        if cands:
+            return self._ambiguous(address, machine, cands, "cwd")
+        return Resolution(self._finish(Actor("unknown", terminal=address, machine=machine, source="cwd", confidence="low")))
+
+    def assistants(self):
+        """The Assistants directory; unlike the internal lookups this raises when it is unavailable."""
+        data, error = self._fetch("assistants", self._directory())
+        if error:
+            raise error
+        return data
+
+    def spaces(self):
+        """[(canonical id, name, folder)] of every space Herdr lists now (herdr-app ls, then the Assistants directory), sorted;
+        raises the first error when neither answers (hp project, PC-2)."""
+        app, app_error = self._fetch("app_ls", self.adapter.herdr_app_ls)
+        assistants, assistants_error = self._fetch("assistants", self._directory())
+        if app_error and assistants_error:
+            raise app_error
+        local, rows = self.local_machine(), {}
+        for space in (app or {}).get("spaces", []) if isinstance(app, dict) else []:
+            canonical = "%s/%s" % (space.get("machine") or local, _bare(space["id"]))
+            rows[canonical] = (canonical, space.get("name") or "", space.get("folder"))
+        for a in assistants or []:
+            if a.get("space"):
+                canonical = self._canon(local, a["space"])
+                rows.setdefault(canonical, (canonical, a.get("space_name") or "", a.get("folder")))
+        return sorted(rows.values())
+
+    def spaces_complete(self):
+        """True when `herdr-app ls` answered **and lists at least one space**: only then is a space that spaces() does not list known to be
+        closed (PC-24, PJ-44). An empty list (a window that is still loading) is no list to judge by; the Assistants directory alone
+        never counts (it lags behind the window)."""
+        app = self._once("app_ls", self.adapter.herdr_app_ls)
+        if not isinstance(app, dict):
+            return False
+        try:
+            local = self.local_machine()
+        except ExternalError:
+            return False
+        return any(isinstance(s, dict) and (s.get("machine") or local) == local for s in app.get("spaces") or [])      # this machine's own spaces: it may still be loading while a remote one is listed
+
+    def space_name_of(self, canonical):
+        machine, _, space_id = self.live_of(canonical).rpartition("/")
+        return self._space_name(machine, space_id)
+
+    def terminals_of(self, actor):
+        """Terminal addresses an actor stands for, agents first (rule 8 and `peers`)."""
+        if actor.terminal:
+            return [actor.terminal]
+        machine, _, space_id = self.live_of(actor.space).rpartition("/")
+        if actor.kind == "assistant":
+            return sorted(a["address"] for a in self._assistants() if a.get("space") == space_id)
+        app = self._app()
+        if actor.kind != "tab" or not app:
+            return []
+        found = []
+        for (mkey, _tab_id), tab in app["tabs"].items():
+            if mkey == self._mkey(machine) and tab["space"] == space_id and _normalized(tab["name"]) == _normalized(actor.tab):
+                found += tab.get("terminals", [])
+        return [address for _shell, address in sorted(found)]
+
+    def agent_terminals_of(self, space, tab):
+        """The agent terminals (not plain shells) of the tab named `tab` in the canonical `space`, sorted; empty when
+        `herdr-app ls` is unavailable or has no such tab (CLI-24)."""
+        machine, _, space_id = self.live_of(space).rpartition("/")
+        app = self._app()
+        if not app:
+            return []
+        found = []
+        for (mkey, _tab_id), entry in app["tabs"].items():
+            if mkey == self._mkey(machine) and entry["space"] == space_id and _normalized(entry["name"]) == _normalized(tab):
+                found += [address for shell, address in entry.get("terminals", []) if not shell]
+        return sorted(found)
+
+    def lead_tab_state(self, space, tab):
+        """Why the lead tab `tab` of `space` has no agent terminal, as (state, shells): "ok" (it has one), "no-window" (`herdr-app ls` did not
+        answer), "no-space" (no such space is open here), "no-tab" (the space has no tab of that name), "no-agent" (the tab is open but holds only
+        plain shells, no agent session; `shells` are their addresses)."""
+        app = self._app()
+        if not app:
+            return "no-window", []
+        machine, _, space_id = self.live_of(space).rpartition("/")
+        if (self._mkey(machine), space_id) not in app["spaces"]:
+            return "no-space", []
+        agents, shells, seen = [], [], False
+        for (mkey, _tab_id), entry in app["tabs"].items():
+            if mkey == self._mkey(machine) and entry["space"] == space_id and _normalized(entry["name"]) == _normalized(tab):
+                seen = True
+                for shell, address in entry.get("terminals", []):
+                    (shells if shell else agents).append(address)
+        if agents:
+            return "ok", []
+        return ("no-agent", sorted(shells)) if seen else ("no-tab", [])
+
+    def tabs_of_space(self, canonical):
+        """[(tab name, [(is_plain_shell, terminal address)])] of a space, or None when `herdr-app ls` is unavailable (DOC-13)."""
+        app = self._app()
+        if not app:
+            return None
+        machine, _, space_id = self.live_of(canonical).rpartition("/")
+        return sorted((t["name"] or "", sorted(t.get("terminals", []))) for (mkey, _tid), t in app["tabs"].items()
+                      if mkey == self._mkey(machine) and t["space"] == space_id)
+
+    def folders_of(self, canonical):
+        """The folders of a space (from the Assistants directory and `herdr-app ls`), sorted; empty when unknown."""
+        machine, _, space_id = self.live_of(canonical).rpartition("/")
+        return sorted({folder for sid, folder in self._folders(machine) if sid == space_id and folder})
+
+    def _folders(self, machine):
+        folders = {(a["space"], a.get("folder")) for a in self._assistants() if a.get("space")}
+        app = self._app()
+        if app:
+            folders |= {(sid, s["folder"]) for (mkey, sid), s in app["spaces"].items() if mkey == self._mkey(machine)}
+        return sorted(folders, key=lambda f: (f[0], f[1] or ""))
+
+
+class Resolution:
+    def __init__(self, actor, candidates=None):
+        self.actor = actor
+        self.candidates = candidates or []

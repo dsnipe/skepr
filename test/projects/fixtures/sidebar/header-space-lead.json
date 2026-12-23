@@ -1,0 +1,133 @@
+{
+ "projects": {
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+   "shop": {
+    "title": "Shop",
+    "lead": "spA",
+    "members": [
+     "spB"
+    ]
+   }
+  }
+ },
+ "inbox": {
+  "shop": "{\"next\":5,\"digests\":[{\"id\":1,\"ts\":\"2026-11-22T10:00:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">1</hp-news>\"},{\"id\":2,\"ts\":\"2026-11-22T10:01:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">2</hp-news>\"},{\"id\":3,\"ts\":\"2026-11-22T10:02:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">3</hp-news>\"},{\"id\":4,\"ts\":\"2026-11-22T10:03:00Z\",\"text\":\"<hp-news project=\\\"shop\\\" count=\\\"1\\\">4</hp-news>\"}]}\n"
+ },
+ "window": {
+  "spaces": [
+   {
+    "id": "spB",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tB1",
+      "name": "Assistant"
+     }
+    ]
+   },
+   {
+    "id": "spA",
+    "machine": null,
+    "tabs": [
+     {
+      "id": "tA1",
+      "name": "Assistant"
+     },
+     {
+      "id": "tA2",
+      "name": "Coordinator"
+     },
+     {
+      "id": "tA3",
+      "name": "zsh"
+     }
+    ]
+   }
+  ],
+  "agents": [
+   {
+    "address": "t2",
+    "space": "spA",
+    "tab": "tA2",
+    "pane": "pA2",
+    "status": "blocked",
+    "focused": false
+   },
+   {
+    "address": "t1",
+    "space": "spA",
+    "tab": "tA1",
+    "pane": "pA1",
+    "status": "working",
+    "focused": false
+   }
+  ],
+  "terminals": [
+   {
+    "address": "t1",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {
+     "herdr.role": "coordinator"
+    }
+   },
+   {
+    "address": "t2",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {}
+   },
+   {
+    "address": "t5",
+    "state": "live",
+    "program": {
+     "key": "claude",
+     "name": "Claude Code",
+     "agent": true
+    },
+    "labels": {
+     "herdr.role": "coordinator"
+    }
+   },
+   {
+    "address": "t9",
+    "state": "live",
+    "program": {
+     "key": "shell",
+     "agent": false
+    },
+    "labels": {}
+   }
+  ],
+  "panes": [
+   {
+    "pane": "pB1",
+    "tab": "tB1"
+   },
+   {
+    "pane": "pA1",
+    "tab": "tA1"
+   },
+   {
+    "pane": "pA2",
+    "tab": "tA2"
+   },
+   {
+    "pane": "pA3",
+    "tab": "tA3"
+   }
+  ],
+  "slots": {},
+  "tab": "tB1"
+ }
+}

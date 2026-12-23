@@ -1,0 +1,11 @@
+{
+ "argv": [
+  "project",
+  "add",
+  "--json",
+  "--dry-run",
+  "--",
+  "Shop",
+  "notes"
+ ]
+}

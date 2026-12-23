@@ -1,0 +1,14 @@
+{
+ "kind": "toast",
+ "action": "lead",
+ "project": "Shop",
+ "args": {
+  "kind": "space",
+  "space": "shop-site"
+ },
+ "result": {
+  "code": 0,
+  "stderr": "",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes the Assistant of shop-site\",\"  that is already the lead\"],\"diff\":[],\"changed\":false,\"written\":false,\"backup\":null,\"notes\":[]}"
+ }
+}

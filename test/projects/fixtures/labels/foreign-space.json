@@ -1,0 +1,9 @@
+{
+  "labels": {
+    "herdr.space": "sp99999999999999999999999999999999",
+    "herdr.tab": "tb99999999999999999999999999999999",
+    "herdr.role": "coordinator",
+    "herdr.coordinator.space": "sp99999999999999999999999999999999",
+    "herdr.coordinator.tab": "tb99999999999999999999999999999999"
+  }
+}

@@ -1,0 +1,16 @@
+{
+ "card": {
+  "title": "Rename Shop to \"Store\" (the id shop stays)",
+  "notes": [
+   "Store will have: lead: none; members: shop-site, shop-data"
+  ],
+  "diff": [
+   "@@ -6,3 +6,3 @@",
+   "     \"shop\": {",
+   "-      \"title\": \"Shop\",",
+   "+      \"title\": \"Store\","
+  ],
+  "apply": "Rename",
+  "error": null
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "status": {
+  "title": "Status of Shop",
+  "lines": [
+   "Project shop \"Shop\" (active)",
+   "  Lead: none yet",
+   "  shop-site  needs-you 1, ready 0",
+   "      AB-1       needs-you A task"
+  ],
+  "error": null
+ }
+}

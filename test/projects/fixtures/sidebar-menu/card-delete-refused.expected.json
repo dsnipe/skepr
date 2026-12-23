@@ -1,0 +1,9 @@
+{
+ "card": {
+  "title": "Delete the project",
+  "notes": [],
+  "diff": [],
+  "apply": null,
+  "error": "refused: you are the Assistant of apricot-infra, a space of project \"Shop\"; project changes are the person's: ask the person to run this (or to confirm it in their own session)"
+ }
+}

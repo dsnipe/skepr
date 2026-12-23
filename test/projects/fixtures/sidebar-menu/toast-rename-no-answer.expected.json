@@ -1,0 +1,8 @@
+{
+ "toast": {
+  "title": "No answer while trying to rename Shop",
+  "body": "timed out after 10000 ms. Look at the project before you try again",
+  "level": "error",
+  "timeout": 12000
+ }
+}

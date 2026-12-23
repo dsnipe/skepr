@@ -1,0 +1,25 @@
+{
+ "machine": "mac-a",
+ "headers": [
+  {
+   "project": "shop",
+   "title": "shop",
+   "icon": "🔧",
+   "lead": "tab",
+   "state": "idle",
+   "news": 5,
+   "open": {
+    "pane": "vps/pR1"
+   },
+   "session": "vps/t2",
+   "hide": [
+    "vps/t2"
+   ],
+   "dim": [],
+   "focused": false
+  }
+ ],
+ "news": {
+  "shop": 5
+ }
+}

@@ -1,0 +1,13 @@
+{
+  "mac-b/spbbbbbbbb": {
+    "state": "reopened",
+    "live": "mac-b/sp44444444",
+    "candidates": [
+      "mac-b/sp44444444"
+    ],
+    "target": "mac-b/sp44444444",
+    "basis": "folder",
+    "reason": null,
+    "holder": null
+  }
+}

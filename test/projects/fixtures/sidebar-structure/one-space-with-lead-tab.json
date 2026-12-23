@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "solo": {
+      "lead": "tab:spSite#Coordinator",
+      "members": []
+    }
+  }
+}

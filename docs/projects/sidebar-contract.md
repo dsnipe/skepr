@@ -1,0 +1,494 @@
+# Sidebar contract: what the sidebar mod may depend on
+
+Spec: 09b section 9.1 (SB-1, SB-7). The lead icon is ⭐ unless `projects.<slug>.icon` says otherwise; the consumer is `mods/projects-sidebar/lead-icons.js`.
+
+The window of the person draws the lead's icon in `projects-sidebar` (in a layout that names it: `shepherdr-projects`, shipped with Shepherdr) from `~/.config/herdr-projects/projects.json`. This page is the whole interface between the data (`projects.json`, `hp`) and the mod: the fields the mod may read, one pure function, the fallback and the golden fixtures both sides run. Nothing else in `projects.json` is part of the contract and the mod must not depend on it.
+
+## 1. What the mod reads
+
+| Field | Use |
+|---|---|
+| `version` | must be the number `1`; anything else (a string, `true`, `2`, missing) means nothing is drawn |
+| `machine` | the file's machine name: qualifies a bare space id (optional) |
+| `projects.<slug>.lead` | the space that gets the icon (a string; a project without a usable `lead` is skipped) |
+| `projects.<slug>.icon` | the icon (a non-empty string); absent, empty or not a string means `⭐` |
+| `projects.<slug>.color` | the colour picked by hand, one of the eight names exactly; anything else is no pick (the hash colour) |
+
+Not read by `leadIcons` (section 8 reads `title`, `members` and the tab form): `status` (a paused project **keeps** its icon), `members`, `links`, `home`, `names`, `policy`, and every other key. Members, home spaces and spaces outside the projects are never marked.
+
+## 2. The helper
+
+```js
+leadIcons(jsonText, machine)  // -> { "<canonical lead id>": "<icon>", ... }
+```
+
+A pure function: no file, no clock, no network, nothing written. `jsonText` is the text of the file (the caller reads it with `readTextFile`), `machine` is the **local core name** of the machine the window runs on (a string).
+
+1. If `jsonText` is not a string, is longer than **1048576 UTF-16 code units** (1 MiB; what `.length` of a JavaScript string counts, so an icon outside the Basic Multilingual Plane such as 🔧 counts 2), is empty or only whitespace, or is not valid JSON in the sense of `JSON.parse` (`NaN`, `Infinity` and `-Infinity` are **not** JSON) → `{}`. Integers of thousands of digits are outside the contract.
+2. If the root is not an object, or `version` is not the number `1` (`1.0` is `1`; `true` and `"1"` are not), or `projects` is not an object → `{}`.
+3. For every entry of `projects` in file order: skip it unless it is an object whose `lead` is a non-empty string; canonicalise the lead (section 3); the icon is `icon` when it is a non-empty string, else `⭐`; set `result[canonical lead] = icon`.
+4. Return the result. Whatever goes wrong in steps 1-3, the answer is `{}`: the function **never throws**.
+
+Two projects naming the same lead are rejected by `hp validate` and are **not covered** by the contract (the fixtures have no such case; the result is then whichever the implementation meets last).
+
+## 3. Canonical ids
+
+A lead `l` becomes `<machine>/<space id>` (PJ-5):
+
+- `l` contains a `/` → already canonical, kept as it is (`box-east/spc32c2…` stays, a remote lead matches the remote row);
+- otherwise (a bare id) → `<m>/<l>` where `m` is the file's `machine` when that is a non-empty string, else the `machine` argument; if both are empty the project is skipped (no guessing).
+
+The mod matches a sidebar row by the same canonical id: a local space `<local core name>/<space id>`, a remote one `<machine>/<space id>`.
+
+## 4. The fallback (ACC-9d)
+
+A missing file, an empty one, broken JSON, a `version` other than 1, a root that is not an object, a `projects` that is not an object, a file larger than 1 MiB, a failed read (`readTextFile` throws or the remote is unreachable): the mod calls `leadIcons` with whatever it has, or not at all, gets `{}` and **draws exactly what it draws today**. It never throws, never writes anything (not `shared.json`, not `projects.json`), re-reads at most once every 5 s (SB-7).
+
+## 5. Golden fixtures
+
+Folder `test/projects/fixtures/sidebar/`. A case is a pair:
+
+- `<case>.json`: the text of a `projects.json`, **as is** (it may be empty or broken on purpose; read it as text, do not parse it in the runner);
+- `<case>.expected.json`: `{"machine": "<the machine argument>", "icons": {"<canonical lead id>": "<icon>"}}`, plain JSON.
+
+A runner finds every `*.expected.json` whose name does not start with `header-` (those are section 9), reads the `<case>.json` next to it as text and checks `leadIcons(text, expected.machine)` deep-equals `expected.icons` (key order does not matter). The machine argument is `local-core` in every case but `no-machine-anywhere` (empty) and most files name `mac-a`, so a result that uses the wrong one is caught. One case is not a file: a text over 1 MiB (for example a valid one-project file followed by spaces up to 1048577 UTF-16 code units) must give `{}`, and one of exactly 1048576 must still work; a text of astral characters (2 units each) is over the limit at half as many characters. Build them in the test.
+
+| Case | What it holds |
+|---|---|
+| `already-canonical-lead` | the lead is already `<machine>/<id>`: stays as written |
+| `bare-id-file-machine` | bare id, the file names `machine`: the file wins over the argument |
+| `bare-id-no-file-machine` | bare id, no `machine` in the file: the argument is used |
+| `broken-syntax` | JSON cut in the middle |
+| `version-float` | `version` is `1.0`: that is the number 1, the file is used |
+| `version-true` | `version` is `true`: not 1 |
+| `lead-not-string` | a lead that is an array, a number or empty is skipped, a valid one next to it stays |
+| `icon-not-string` | an `icon` that is a number gives the star |
+| `no-machine-anywhere` | no `machine` in the file and an empty machine argument: a bare lead is skipped, a remote one stays (the CLI cannot be asked for an empty machine, so only the helpers run this case) |
+| `nan-in-ignored-field` | `NaN` in a field the mod does not read: still not JSON, so `{}` |
+| `custom-icon` | `icon` overrides the star |
+| `empty-file` | a file of 0 bytes |
+| `empty-icon-is-default` | an empty `icon` gives the star (the mod does not run the full validator) |
+| `lead-is-link-end` | the lead is also an end of a link (links are not read) |
+| `no-projects` | no `projects` key |
+| `one-project` | one project, a bare lead id, the file names its machine |
+| `paused` | `status: paused` keeps the icon |
+| `project-without-lead` | a project without `lead` and a project that is not an object are skipped, the others stay |
+| `projects-not-object` | `projects` is an array |
+| `remote-lead` | a remote lead `box-east/spc…` next to a local one |
+| `root-array` | the root is an array |
+| `two-projects` | two projects, one with a custom icon |
+| `v2` | `version` 2 |
+| `version-missing` | no `version` |
+| `version-string` | `version` is the string `"1"` |
+| `whitespace-only` | only whitespace |
+
+In this repository the same files run through the Python twin `mods/projects-sidebar/lib/hp/sidebar.py` (`test/projects/unit/test_sidebar.py`) and through `hp sidebar plan --json` (`test/projects/integration/test_sidebar.py`: the `leads` field equals `icons`; T-SB-01). The mod's runner is the `node` test `test/projects/sidebar/lead-icons.test.js` (T-SB-08, T-SB-09), which reads the fixtures by the relative path `../fixtures/sidebar`; the Python suite runs it when `node` is on PATH and skips it with a message otherwise (T-SB-13). If the contract changes, the fixtures change first and the mod follows, in the same commit.
+
+## 6. What `hp doctor` checks
+
+`hp doctor` (`DOC-SIDEBAR`) compares `spaces-chat.icons` with `projects.json`.
+
+## 7. What the mod does
+
+## 8. A tab as the lead, and the project as a group (spec SB-2, SB-3, SB-9, SB-10)
+
+`projects.<slug>.lead` is a bare space id (the form of sections 1-7) **or** the tab endpoint `"tab:<space id>#<tab name>"` (PJ-32); a project needs no lead, at any size (PJ-37). The mod knows both, and groups a project's spaces. Pure code: `parseLead`, `leadIcons`, `leadMarks` in `mods/projects-sidebar/lead-icons.js`, `projectGroups`, `leadTabs` and the folding helpers in `mods/projects-sidebar/project-groups.js` (no `herdr` import); twins in `mods/projects-sidebar/lib/hp/sidebar.py`: `lead_icons`, `lead_marks`, `project_groups`.
+
+### 8.1 The lead value and the mark
+
+`parseLead(lead, fileMachine, machine)` -> `{ space, tab }` or `null`. A bare id is a space (`tab` is `null`, canonicalised as in section 3). `tab:<space>#<name>`: the text after `tab:` is cut at the first `#`; the space part is canonicalised like a bare id (a `/` in it keeps it); the name is trimmed and NFC-normalised; **no `#`, an empty space or an empty name is `null`** (the project then has no lead: no mark, but it can still be a group through its members). A lead that is not a non-empty string is `null`.
+
+- `leadIcons(jsonText, machine)` is as in section 2 but keyed by the **lead space** for both forms (a tab lead gives the space that holds the tab; `hp sidebar plan --json` `leads` is the same map).
+- `leadMarks(jsonText, machine)` -> `{ "<canonical lead space id>": { tab: <name> | null, icon } }`, same checks and fallback (`{}`), for every project with a usable lead whatever its status and whatever the window holds. **A bare lead marks its space's row; a tab lead marks the row of that tab** (`hp sidebar plan --json` `marks`).
+- A project **without** a usable `lead` (a project with no lead yet, any size, PJ-37, SB-10, SB-11) has no mark. A one-space project **with** a lead keeps its mark and has no header; a lead-less project of two or more spaces is a group with `lead: null` (golden fixtures `leadless-*`).
+
+### 8.2 What the view does with a tab mark (not pure: it needs the window's tabs)
+
+`leadTabs(tabs, name)` returns the tabs of a space whose `name` equals the lead tab's name (trimmed, NFC, case-sensitive; **every** match). In `projects-sidebar` (a tab's row exists only for a tab that holds an AI session or an Assistant/chat tab, the mod's inherited rule):
+
+1. the lead space has such a tab and the tab has a row under its space: **the icon goes on that row** (the `Coordinator` row), not on the space row; **every** session row of every tab of that name gets it (a lead tab with two agents shows two icons);
+2. the space has such a tab but it has **no row of its own** (it holds no AI session, or the space is closed, or the plain list is shown, or its agent is pinned): **the icon goes on the lead space's row** instead (in the plain list that row's avatar slot; the narrow rail shows no icons at all), a visible fallback and never a silent miss;
+3. the space has **no tab of that name** (or is not in the window): **no icon anywhere**: the project has no lead until the tab exists (`hp doctor` says the same, DOC-LEAD-TAB). This is the contract's choice, not an observation of the window.
+
+Points 1 and 2 hold only where **no header stands for the lead** (a project that is not a group in the window, the narrow rail): where the group's header is drawn and the lead tab exists, the header carries the icon and neither the tab's row nor the space's row does (section 9).
+
+### 8.3 The group
+
+```js
+projectGroups(jsonText, machine, ids)  // -> { groups, ungrouped, layout }
+```
+
+`ids` are the **canonical ids of the window's space rows** in drawing order (the caller builds them with `leadKey`; a row that cannot get one makes the caller draw flat). Fields read besides section 1: `title` (a non-empty string, else the slug) and `members` (a list; entries that are not non-empty strings, or start with `tab:`, are skipped; a `members` that is not a list is empty). Not read: `status`, `links`, `home`, `names`, `policy`, `notes_dir`, `color` (section 20 reads it), and the `spaces-chat` sections (SB-3: nothing here reads `shared.json`).
+
+1. The text is checked as in section 2 steps 1-2; unusable -> **the fallback**: `{ groups: [], ungrouped: <ids>, layout: <every id, in order> }`.
+2. For every project in file order: its **spaces** are the lead space (when the lead is usable) and then its members in file order, canonicalised as in section 3, kept only when they are **in `ids`**, **not yet taken by an earlier project** (the first project wins; `hp validate` forbids two, but nothing throws) and not repeated.
+3. (With a `window` argument, the spaces counted are the recorded ones: section 18; without one the rule is this.) A project with **fewer than two** such spaces is **not a group**: no header, its spaces stay ungrouped where they were (PJ-37, SB-10). Otherwise `groups` gets `{ project: <slug>, title, icon, lead: { space, tab } | null, members: [<ids>] }`: `lead` is `null` when the lead space is not in the window or the project has no usable lead (its members are still grouped); `members` are the other spaces in file order (the lead space's own Assistant is not a member entry: it is the lead space's ordinary row). `icon` is the project's icon (default ⭐); the view draws it on the header when the header stands for the lead (section 9) and, for a bare-space lead, on its space row as well (8.1).
+4. `ungrouped` is every other id, in its original order.
+5. `layout` is the order to draw: every id in `ids` order, a group's spaces replaced (once) by `{ group: <slug> }` where the group's first space stood, the others by `{ id }`.
+
+Order caveat (not covered by the fixtures): the projects are walked in the order the language gives them. Python keeps the file's order; JavaScript puts integer-like slugs ("2026") first. Only "first project wins" for a space named twice (forbidden by `hp validate`) and the order of the groups can differ, and only for such slugs. Likewise `trim` removes a slightly different set of exotic whitespace characters in JS and Python.
+
+Never throws, never writes. A non-list `ids` counts as empty; entries that are not non-empty strings are dropped.
+
+**What the view does with it** (`views/spaces.js`): the rows are cut into blocks (a row and the worktree rows hanging from it move together; `indexSpaceRows`), the block ids go in, and the layout is drawn: a plain block as before, a group as the header row (section 9) and then the lead space's block and the members' blocks, each one step in. The structure is worked out per machine section, so a project spanning machines shows, in each section, the spaces that are there (a header in each when two or more are there). Folding: `parseFolded`, `toggleFolded` (a list of slugs, saved under `projects.folded`) and `groupSummary` are pure; a folded group draws only its header, with the number of spaces, the waiting highlight and the lead's state (section 9). The narrow rail and every fallback draw the rows exactly as before.
+
+### 8.4 Golden fixtures
+
+- `test/projects/fixtures/sidebar/tab-lead` and `tab-lead-malformed` (the pair format of section 5): `leadIcons` / `lead_icons` / `hp sidebar plan --json` `leads` give the lead **space**.
+- Folder `test/projects/fixtures/sidebar-structure/` (a sibling folder, because the section 5 runners take every `*.expected.json` of `sidebar/` as an icons case, except `header-*`, section 9): `<case>.json` is a `projects.json` as it is, `<case>.expected.json` is `{ machine, ids, groups, ungrouped, layout, marks }`. The node test `test/projects/sidebar/project-groups.test.js` and `test/projects/unit/test_sidebar_structure.py` check `projectGroups` / `project_groups` and `leadMarks` / `lead_marks` against every pair; `hp sidebar plan --json` prints `marks` and `structure` (computed with every space the file names taken as present: the CLI cannot see the window; `test/projects/integration/test_sidebar_structure.py` checks that every golden group is in it and `marks` are equal). Cases: `one-project` (bare lead), `real-shape` (tab lead + two members), `two-projects`, `paused`, `remote-member`, `tab-lead-remote`, `member-missing`, `lead-missing`, `only-one-space-left`, `space-in-two-projects`, `space-in-two-projects-second-left-alone`, `empty-members`, `one-space-with-lead-tab`, `one-space-no-lead`, `nothing-in-window`, `bare-id-no-file-machine`, `tolerant-members`, `skipped-projects`, `window-ids-junk`, `tab-name-normalised`, `tab-lead-malformed` and the bad inputs (`broken-syntax`, `empty-file`, `whitespace-only`, `version-2`, `version-true`, `root-array`, `projects-not-object`, `no-projects`, `nan-in-field`). The size limit is built in the tests. Whether a lead tab exists in the window and has a row (8.2) is view logic and is not in the fixtures; `leadTabs` is tested on its own.
+
+If the contract changes, the fixtures change first and both sides follow in the same commit.
+
+## 9. The header row is the lead's row, and the news that waits for it (spec SB-2, SB-9, SB-12, SB-13, SB-14)
+
+The person's choice (variant A): the group's header row (8.3) stands for the project's lead. Pure code: `mods/projects-sidebar/project-header.js` (no `herdr` import, nothing throws or writes): `headerModel`, `windowSessions`, `inboxSlugs`, `inboxCount`. The view only draws what `headerModel` returns.
+
+### 9.1 The header model
+
+```js
+headerModel({ group, space, data, news, showLeadTab })
+// -> { project, title, icon, lead, state, news, open, session, hide, dim, focused }
+```
+
+`group` is one entry of `projectGroups().groups`, `space` the lead space's `SpaceInfo` (or nothing when it is not in the window), `data` the window as Herdr reports it: `{ agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots"), tab: focused()?.tab }`, `news` the count of 9.2, `showLeadTab` the setting `show_lead_tab_in_space` (section 10) (only `true` turns it on).
+
+`windowSessions(space, data)` lists a space's AI sessions as the rows under it do: the agents of a tab in pane order, or, for a tab without any, the detached session tied to it (`detachedByTab`, section 23: the label `herdr.chat`, `herdr.coordinator.tab` or `herdr.tab`; a settled tab counts too, unlike in the lists). **The lead's session** is the first one, in tab order, that
+
+- for a tab lead: sits in a tab of that name (`leadTabs`) and is not an Assistant (WHO-16);
+- for a bare-space lead: is an Assistant (live, label `herdr.role=coordinator` or template `assistant`/`coordinator`).
+
+| Field | Value |
+|---|---|
+| `icon` | the group's icon; `null` when there is no lead to stand for: no usable lead, its space not in the window, or (a tab lead) no tab of that name in it |
+| `lead` | the kind of the group's lead, `"tab"` or `"space"`; `null` when `group.lead` is `null`: no usable lead, or its space is not among the group's spaces here (not in the window, or in another machine's section). A lead tab that is not found is still `"tab"` |
+| `state` | the session's `working`, `blocked`, `done` or `idle`, word for word (a session without a pane, parked behind its chat, reads `idle` instead of `done` once the chat has shown that turn: `detachedStatus`, shared `chat.seen`); **anything else is `null` and nothing is drawn** (an unknown word, no session, a terminal that is not live): never a guessed one. `done` is kept because the lead's own row showed it: its green dot would be lost with the row |
+| `news` | the number of 9.2 when `lead` is `"tab"`, also when the tab itself is not found; else 0: the badge is only on the header that holds the lead's space |
+| `open` | what a click opens: `{pane}` (`pane.focus`) for a session in a pane; else `{space, tab}` (`space.select`, `tab.select`) for a detached session or a lead tab without one; for a bare-space lead without an Assistant session its chat slot's tab, else `{space}`; **`null`: a click folds**, as on a header without a lead |
+| `session` | the address of the lead's session, or `null` |
+| `hide` | the addresses whose row under the lead space is not drawn: a tab lead's session and nothing else; empty without a session and with the setting on |
+| `dim` | with the setting on, that session: its row is drawn, dimmed, without an icon |
+| `focused` | that session has the focus: the header is the lit row when the lead has no other row here (combined view, not pinned, hidden or folded) |
+
+A second session in a lead tab (or a second tab of that name) keeps its own row: the header can open only one, and nothing is hidden that it cannot open. A bare-space lead hides nothing and its space row keeps its icon.
+
+**What the view does with it** (`projectHeader`, `views/spaces.js`; `rowsOf`, `views/lists.js`): left to right the chevron, the title, the icon, the state (the agent rows' own mark), the news badge, and folded the number of spaces. `blocked` gives the header the waiting row's bar, tint and colour, open or folded. With `open` the chevron alone folds. The lead takes its place in the next-agent order at the header when that is its only row (as for `focused`). Pins, the Agents tab, the narrow rail and every fallback of section 4 are as before.
+
+### 9.2 The lead inbox: the second file the mod reads
+
+`~/.local/share/herdr-projects/state/news/lead-inbox/<slug>.json` on this machine (NEWS-21, `mods/projects-sidebar/lib/hp/leadinbox.py`), read with `readTextFile`, together with `projects.json` (so at most every 5 s) and never written:
+
+```json
+{"next": 3, "digests": [{"id": 1, "ts": "2026-11-22T10:00:00Z", "text": "<hp-news …>…</hp-news>"}], "nudge": {"count": 1, "last": "2026-11-22T10:20:00Z"}}
+```
+
+- `inboxSlugs(jsonText, machine)` -> the projects whose lead is a usable **tab** and whose slug is a safe file name (`^[a-z0-9][a-z0-9-]{0,39}$`, what hp accepts); no other file is ever asked for.
+- `inboxCount(text)` -> the number of `digests`. **0, which is "no badge"**, for a missing or unreadable file, a text over 1 MiB, broken JSON, `digests` that is not a list, or **any** entry that is not `{id: whole number, ts: string, text: string}`, or a first `ts` that is not `YYYY-MM-DDTHH:MM:SSZ`: the same reading as the lead's hook (one wrong entry makes the file "no data"). `next` and `nudge` are not read. Not covered: other spellings of the time and numbers written as `1.0`, which hp never writes.
+
+The Python twins are `sidebar.inbox_slugs` and `sidebar.inbox_count` (the latter counts what `leadinbox.parse` reads); `hp sidebar plan --json` prints them as `news`: `{slug: count}`, only counts above 0. The header model has no twin: the CLI cannot see the window.
+
+### 9.3 Golden fixtures
+
+`test/projects/fixtures/sidebar/header-*.json` with `.expected.json`: a case is `{ projects, inbox: {slug: text or null}, window: { spaces, agents, terminals, panes, slots, tab }, show_lead_tab_in_space? }`, the window in the shapes of `herdr.d.ts`; expected is `{ machine, headers: [the model of every group, in order], news: {slug: count} }`. `test/projects/sidebar/project-header.test.js` runs all of it; `test/projects/unit/test_sidebar_header.py` and `test/projects/integration/test_sidebar_header.py` run `news` (and check the count against `LeadInbox` itself). `test/projects/sidebar/header-view.test.js` draws the real views from the same cases on stand-ins for `herdr` and `gpui` (`test/projects/sidebar/fake/`): what a click runs, which rows are there, how many stars. Cases: a tab lead working, blocked, idle, done, with an unreadable state, detached, ended, with two sessions, with none, with the Assistant in the tab, not found, shown by the setting; the lead space not in the window; a bare-space lead with a pane, a chat, only a slot, no Assistant; no lead; a one-space project; a remote lead in a pane and detached; two projects; junk window data; the inbox shapes and the slugs.
+
+If the contract changes, the fixtures change first and both sides follow in the same commit.
+
+## 10. The settings file (spec SB-19, DOC-17, INS-35)
+
+`~/.config/herdr-projects/sidebar.json` (next to `projects.json`: the folder beside Herdr's app folder), a file of the person's: read by the mod with `readTextFile` at the same moments as `projects.json` (at most every 5 s), judged by `hp doctor`, written by neither and never by the installer. One JSON object, every key optional:
+
+```json
+{"show_lead_tab_in_space": false, "combined": true, "flat_projects": false, "machine_tags": false, "project_scope": false}
+```
+
+| Key | Kind | Default | What it does |
+|---|---|---|---|
+| `show_lead_tab_in_space` | `true` / `false` | `false` | a tab lead's row under its space too, dimmed (9.1) |
+| `combined` | `true` / `false` | `true` | in a block showing both lists: Spaces and Agents under tabs; `false`: spaces above agents |
+| `flat_projects` | `true` / `false` | `false` | a group is drawn as a region in the project's colour with its spaces flush, a one-space project's row gets a square in its colour (SB-51, section 20) |
+| `machine_tags` | `true` / `false` | `false` | with two or more machines: a dim tag with the machine's name after a space of another machine, no machine header row (SB-57, section 22); one machine only: nothing changes |
+| `project_scope` | `true` / `false` | `false` | with `flat_projects` also `true`: the strip of project chips above the spaces, a pick folds the other projects (SB-52, section 21); alone it does nothing |
+
+`readSettings(text) -> { settings, problems }` (`mods/projects-sidebar/settings.js`, pure; its keys are `DEFAULTS`) and its twin `sidebar.read_settings(text)` (its keys are `sidebar.SETTINGS`; both twins know the same keys and defaults, checked by `test_sidebar_settings.py`, so `hp doctor` never calls a key of the mod "not a setting"):
+
+- `null` (no file): the defaults, no problem;
+- empty, not JSON, not an object, over 1 MiB (UTF-16 units): the defaults and one problem;
+- an unknown key (a name every object inherits too), or a value of the wrong kind: that key keeps its default, the others apply, one problem each, with the key's name;
+- never throws; the result never shares the defaults.
+
+The mod writes a new problem once to the console and draws with what it has; `hp doctor` shows one WARN row (DOC-17). Golden fixtures: `test/projects/fixtures/sidebar-settings/*.json` (`{"text": …}`) with `.expected.json` (`{"settings": …, "problems": […]}`), run by `test/projects/sidebar/settings.test.js` and `test/projects/unit/test_sidebar_settings.py`.
+
+## 11. The project menu (spec SB-16, SB-17, SB-18)
+
+Pure code: `mods/projects-sidebar/project-menu.js` (no `herdr` import, nothing throws). The view is `views/project-menu.js`: the popup, the status card and the plan card are this mod opened again (`main.js` `view`: `project-menu`, `project-status`, `project-plan`), and `MenuRunner` is started by the sidebar's own copy (`views/spaces.js` `init`).
+
+| Function | Gives |
+|---|---|
+| `projectStatus(jsonText, slug)` | `"paused"`, else `"active"` (any other value, no such project, an unusable file) |
+| `menuItems({status, open})`, `menuHeight(items)` | the entries, in order: `open` (only with something to open: 9.1), `status`, a separator, `rename` ("Rename…"), `colour` ("Colour…", 31 px more), `add` ("Add space…"), `remove` ("Remove space…"), a separator, `pause` or `resume`, a separator, `new` ("New project…"), `undo`; and the popup's height (285 with every entry; Delete project… adds 40 px, section 16) |
+| `hpWrite(action, project, how, args)` | **the only place that builds the words of `hp project`**: `["project", action, "--json", "--dry-run" or "--yes", "--", title]` for `pause` and `resume`, without the title for `undo`; `[…, "--", title, newTitle]` for `rename` (`args.title`), `[…, "--", title, space]` for `add` and `remove` (`args.space`) and `[…, "--space=<name>", …, "--", name]` for `new` (`args.spaces`, a list; `project` is the new project's name); `how` is `"plan"` or `"write"`; a name that is missing, not text, blank or with a control character, an empty list, or any other action is `null` and nothing runs; `colour` builds `["project", "set", "--json", <flag>, "--", title, "color", <name>]` for `args.colour` one of the eight names and `["project", "set", "--json", <flag>, "--unset", "--", title, "color"]` for `args.colour: null` (another name, another type or no `args`: `null`) |
+| `atOnce(action)` | does it apply without the card? only `pause`, `resume` and `colour` |
+| `colourItems(slug, picked)` | (SB-56): the entries of the Colour… popup: `{ id: "auto", label: "Automatic (<the hash colour of slug>)", colour, current }`, a separator, then `{ id: <name>, label: "Olive" …, colour: <name>, current }` for the eight; `current` is the pick (`picked`, one of the eight), else Automatic; `menuHeight` of it is 298 |
+| `hpStatus(project)`, `hpCall(appHome, argv)` | `["status", "--", title]`; the program: `env -u HC_TERMINAL_ID <appHome>/mods/projects-sidebar/bin/hp …` (`hpCall(appHome, argv)`, the mod's own folder) |
+| `freshJobs(list, now)` | the requests of the shared value `projects-sidebar.menu` that may run: `{action, project, args?, at}` (every change but Pause and Resume also `shown`, the card the person saw), at most 10 s old, of a known action whose words `hpWrite` can build |
+| `resultToast(action, project, result, args)` | the toast (a written `rename`, `new`, `add` or `remove`: green, one line, "Renamed Shop to Store", "Created Docs", "Added notes to Shop", "Removed notes from Shop", the body the first note of hp's plan that is not its "will have" line, else "Undo the last change in the project menu puts it back"); `action: {name: "projects-sidebar.undo"}` only after a pause or a resume that was written; a written `colour`: "Shop is violet now" or "Shop has its automatic colour again", body "Click to undo", with that action too, and a failure "Could not change the colour of Shop" |
+| `planCard(action, result)`, `samePlan(shown, now)` | the card of a plan: title, notes and diff as hp printed them, `apply` (the button: Pause, Resume, Undo, Rename, Create, Add, Remove; or `null`), `error`; is it still the plan that was shown? |
+| `statusCard(project, result)` | the card of `hp status`: its lines as printed, or the error |
+
+A `result` is what `exec` gives (`{code, stdout, stderr}`); `code: -1` is "could not be run, or no answer in time". From hp the menu reads: the exit code, the **last line of stderr** of a failure (without `hp project: `, `hp: `, `herdr-projects: `; at most 200 characters), and of `hp project … --json` the fields `plan` (strings, the first starting with `Plan: `), `diff` (strings), `changed`, `written` (PC-11). Nothing else.
+
+**The flow.** Rename…, Add space…, Remove space… and New project… open a dialog (section 12) that only chooses names and then opens the plan card of the change, with `project` and `args` in its props; the card's button leaves the request, as for an undo. An entry that writes at once leaves a request and runs the command `projects-sidebar.menu`; the sidebar's copy takes the requests (the shared value becomes `[]`, so a second sidebar finds none), runs them one after another and shows one toast each. An undo (the entry, or a click on the toast: the command `projects-sidebar.undo`) opens the plan card, which runs the dry run; its button leaves the request with the card that was shown; the runner asks for the plan again and writes only when `samePlan`, else it opens the card again with "The plan changed while the card was open: look again".
+
+**Golden fixtures.** `test/projects/fixtures/sidebar-menu/*.json` with `.expected.json`, by `kind`: `menu`, `argv`, `status-argv`, `toast`, `card`, `status` and, `colours` (`colourItems`). `test/projects/sidebar/project-menu.test.js` runs all of them; `test/projects/integration/test_sidebar_menu.py` runs every `argv` and `status-argv` on the real `hp` (the invented space names of the `new`, `add` and `remove` goldens are mapped to the fake Herdr's real ones) and clicks the real views with the real `hp` behind them (`test/projects/support/menu_e2e.mjs`). A case of kind `argv` and `toast` may carry `args`; `card` and `toast` cases of the four new actions are there too. `test/projects/sidebar/menu-view.test.js` draws the views on stand-ins with a scripted hp.
+
+## 12. The pickers, the typed names and the first-project icon (spec SB-20..SB-24)
+
+Pure code: `mods/projects-sidebar/project-pick.js` (no `herdr` import, nothing throws, nothing it is given is changed). The views are `views/project-dialogs.js` (the dialogs `project-rename`, `project-pick` (Add and Remove), `project-new`, and the plan card's opener) and, for the icon, `views/spaces.js` `newProjectButton` / `newButtons`. The dialogs choose names only: the plan card (section 11) and `hpWrite` do the rest.
+
+| Function | Gives |
+|---|---|
+| `spaceChoices({mode, project, spaces, projectsText, machine})` | `{rows, empty}`: `mode` is `"new"`, `"add"` or `"remove"` (anything else: `{rows: [], empty: "Nothing to choose"}`); `project` the slug (Add, Remove); `spaces` the window's `spaces()`; `projectsText` the text of `projects.json` or `null`; `machine` this machine's core name. A **row** is `{id, name, in, note, pickable}`: `name` is what `hp` is given (trimmed, NFC), `in` the title of the other project that holds the space (or `null`), `note` the reason it moves or cannot be taken, `pickable` whether a click may take it. Window order. |
+| `filterChoices(rows, query)` | the rows whose name or `in` holds every word of the query (any letter case); no query keeps them all; not rows: `[]` |
+| `checkName(text, current)` | `{name, problem}`: `name` trimmed and NFC, `null` with a problem: `"Type a name"` (not text or blank), `"Use one line of text"` (a control character, a line break inside), `"That is the name already"` (equal to `current` after the same clean-up; a change of letter case is a change) |
+| `checkNew(text, chosen)` | `{name, spaces, problem}`: `checkName`'s problem first, else `"Choose at least one space"`; `spaces` the non-empty names of `chosen`; `name` `null` with any problem |
+
+**Which spaces, and what the row says** (`spaceChoices`). Only spaces of this machine (`machine` unset) with a non-blank name are offered. Who holds a space is read as the groups of section 8 do (`canonical`, `parseLead`): the first project that names it as its lead (a space lead, or the space of a tab lead) or as a member holds it; a `home` space is held by none and is marked. `add`: the project's own spaces are left out; `remove`: only the project's own are offered; `new`: every space. Notes, in this order of precedence: two or more spaces with the same name (ignoring case and edges; **spaces of other machines count**, as hp lists them all) → `"another space has this name"`, not pickable (hp: ambiguous, PC-2); a name with a control character → `"the name has a control character"`, not pickable (`hpWrite` refuses it); `remove` and the project's lead space → `"the lead's space: name another lead first"`, not pickable (PC-6); a home space → `"a home space"`, not pickable (PC-5); the lead's space of **another** project → `"the lead's space of <title>"`, not pickable (PC-5); a member of another project → `"moves out of <title>"`, pickable (PC-5; the card repeats it from hp's own plan). `empty` (only with no rows): `add` or `remove` with no file (`projectsText` `null`) → `"There is no projects.json yet"`, an unusable one → `"projects.json could not be read"`, an unknown project → `"No such project"` (a name every object inherits is no project); this machine's name not known (`machine` unset or empty: the sidebar has not heard it from Herdr yet; the icon can be clicked before) → `"This machine's name is not known yet"`, since no space of the window could be matched to the file; `new` never needs the file (a missing or broken one, or an unknown machine name, means no notes: hp makes the file or refuses, and its plan says what moves); no spaces → `"There are no spaces in this window"`; `add` with every space already in the project → `"Every space is in this project already"`; `remove` with none of the project's spaces in the window → `"This project has no space in this window"`.
+
+**The first-project icon.** `views/spaces.js` `newButtons(collapsed)` is the pair at the right of the Spaces header (and of the tab bar of the combined view, `views/lists.js`): an `IconButton` `project-new` (icon `icons/project-plus.svg`, tooltip and accessibility label "New project…") **left of** the `space-new` "+", the icon only when the sidebar is not the narrow rail (`collapsed`). A click opens the dialog `project-new` with `machine` = this machine's core name, and nothing else runs. The menu's popup props carry the same `machine`.
+
+**Golden fixtures.** `test/projects/fixtures/sidebar-pick/*.json` with `.expected.json`, by `kind`: `choices` (`mode`, `project`, `machine`, `spaces`, `projects` as an object, a string or `null`), `filter` (`rows`, `query`; expected `ids`), `name` (`text`, `current`) and `new` (`text`, `chosen`). `test/projects/sidebar/project-pick.test.js` runs all of them. There is no Python twin: the CLI never offers spaces for a picker. `test/projects/sidebar/menu-view.test.js` draws the dialogs and the icon on the stand-ins; `test/projects/integration/test_sidebar_menu.py` clicks them with the real `hp` behind them.
+
+## 13. Pinned sessions keep their project (spec SB-25, SB-26, SB-27)
+
+Herdr has no pinned *space*: only a session (terminal) is pinned, and the mod keeps the list of pinned addresses in its own store (`views/agents.js` `pins`). The combined Spaces view draws the pinned sessions in the Pinned group above every space. Pure code: `mods/projects-sidebar/project-groups.js` (no `herdr` import, nothing throws, nothing it is given is changed).
+
+| Function | Gives |
+|---|---|
+| `pinMarks(groups, pins)` | `{ tags, above }`. `groups` is `projectGroups(...).groups` (section 8); `pins` is `[{ address, space, lead? }]`, `space` the session's canonical space id, `lead: true` the session a project's header stands for (section 9, `session`). `tags` maps each pinned `address` to `{ project, title, icon }` of the group that holds its space (the lead space or a member), or to `null` (not in a group, or `lead: true`); `title` is the id when the project has none, `icon` `⭐` when it has none. `above` maps a canonical space id to the number of its pinned sessions, only for a tagged session. An entry that is not an object, or has no text `address` or `space`, is ignored; an address seen twice counts once; anything unusable gives `{ tags: {}, above: {} }` |
+| `pinTagText(tag)` | the text of the tag: `<icon> <title>`, the title cut to 16 characters (by code point, not by UTF-16 unit; a combining mark or a joined emoji can be cut inside) with `…` as its 16th |
+
+**The views.** `views/spaces.js` `pinInfo()` builds `groups` from every machine's rows (the same `structureFor` as the group drawing, so a tag and a mark never disagree with the groups drawn), finds each group's header session with `headerModel` and calls `pinMarks`; `views/lists.js` says which sessions are pinned (`pinnedSessions`) on every render of the combined view and gives the Pinned group's rows `pinTag`; `views/agents.js` `agentName` draws the tag (id `pin-tag-<address>`, never wrapping, the tooltip `Project <title>`) between the session's name and its space's name; `views/spaces.js` `pinMark` draws the mark (id `pin-mark-<space id>`) after a group space's name. Narrow rail, Agents tab, no `projects.json`, a broken one: no `pinnedSessions`, an empty result, nothing is drawn. A pinned detached session (section 23) is drawn in the Pinned group and not again under its space.
+
+**Golden fixtures.** `test/projects/fixtures/sidebar-pins/<case>.json` (the text of a `projects.json`) with `<case>.expected.json` (`machine`, `ids`, `pins`, `tags`, `above`); `test/projects/sidebar/pin-marks.test.js` runs them with `projectGroups` and `pinMarks`. JS only: `hp sidebar plan` does not draw pins, so Python has no half of this section. The views are run on stand-ins from `test/projects/fixtures/sidebar-pins-view/shop.json` by `test/projects/sidebar/pin-view.test.js`.
+
+## 14. Closed spaces: Repair… and the closed rows of Remove space… (spec SB-28, SB-29, PC-24..PC-27)
+
+A space that is closed and opened again has a new id, so a project can name an id the window no longer has. The mod never decides what to do about it; it only shows the entry and runs `hp project repair`.
+
+**`closedEntries(projectsText, project, spaces, machine)`** (`project-pick.js`, pure, never throws) returns `[{ id, name, roles, twins }]` in the order lead, members, links. `id` is canonical (`<machine>/<id>`); only ids of this machine count (another machine's window is not ours to judge); an id is closed when no space of `spaces` (the window's, the ones without a `machine`) has it. Nothing is returned while `machine` is not known, the window has no space at all, the file is unusable or the project is unknown. `name` is the name recorded for the id in `names` (trimmed, NFC; a bare id and a prefixed one are the same key), `null` when none; `roles` is some of `lead`, `member`, `link`; `twins` is how many open spaces of the window have that name (1 is the one `hp project repair` would put in its place). It is the same rule as `mods/projects-sidebar/lib/hp/stale.py`; hp has the last word (the plan card shows what it will do, and `hp` also judges the folder and the other projects, which the mod does not know).
+
+**The menu.** `menuItems({ status, open, stale })` adds `{ id: "repair", label: "Repair…" }` after Remove space… when `stale === true`; `views/spaces.js` passes `closedEntries(...).length > 0`. The popup is 31 px taller (316; 40 more with Delete project…, section 16). The entry opens the plan card of `hp project repair --json --dry-run -- <title>` (`hpWrite("repair", title, "plan")`; `args` are ignored), its button runs the same with `--yes` after the same-plan check of section 11. Titles and words: card "Repair the project" (hp's headline when it answers), button "Repair", toast "Repaired <title>". A plan that replaces nothing has no button.
+
+**The picker.** `spaceChoices({ mode: "remove", … })` adds rows after the window's, one for each closed **lead or member** entry (not a link-only id): `{ id: <canonical id>, name: <recorded name, or the id without its machine>, in: null, note, pickable, closed: true }`. The view draws `<name> (closed)`. `note`/`pickable`: a closed lead "the lead's space: name another lead first" (not pickable); two closed entries with one name "another closed entry has this name" (not pickable); a closed entry whose name a pickable open row has "an open space has this name" (not pickable). A click goes to the plan card of `remove` with `args.space` = `name`; `hp project remove` takes a closed entry by that name (PC-26). Rows of the other modes never have `closed`.
+
+**Golden fixtures.** `test/projects/fixtures/sidebar-menu/`: `menu-stale*` (the entry and the height; not offered for another machine's id, an empty window, an unknown machine), `argv-repair-*`, `card-repair*`, `toast-repair-*`; `test/projects/fixtures/sidebar-pick/`: `choices-remove-closed*`, `choices-add-closed-not-offered` and a new `kind`, `closed` (`project`, `machine`, `spaces`, `projects`; expected `entries`), `closed-entries*`. The argv goldens of `repair` also run on the real `hp` (`test/projects/integration/test_sidebar_menu.py`, class `Words`).
+
+## 15. Make lead… (spec SB-30..SB-33)
+
+Pure code in `project-pick.js` (`leadChoices`, `leadEntry`) and `project-menu.js` (`menuItems`, `hpWrite`, `resultToast`, `planCard`); the dialog is `views/project-dialogs.js` `LeadDialog` (the overlay `project-lead`, props `{ view, project (slug), title, machine }`, opened by `openLeadPick`). Nothing throws and nothing it is given is changed.
+
+| Function | Gives |
+|---|---|
+| `leadEntry({project, spaces, projectsText, machine})` | `{label, disabled}`: `label` is `"Set lead…"` for a project with no lead, else `"Make lead…"`; `disabled` is `null` or the reason, in this order: no file → `"There is no projects.json yet"`, unusable → `"projects.json could not be read"`, an unknown project → `"No such project"`, `machine` not text → `"This machine's name is not known yet"`, a lead whose space is on another machine (its canonical id does not start with `<machine>/`) → `"The lead is on another machine"`, a lead whose space is not among this machine's named spaces of the window → `"The lead's space is not in this window"`, a tab lead whose tab is not among the space's tab names → `"The lead's tab is not in this window"`, none of the project's spaces in the window → `"This project has no space in this window"`. Junk gives the first. |
+| `leadChoices({project, spaces, projectsText, machine})` | `{rows, current, empty}`: the project's spaces (its lead's space and its members that are not `tab:` refs) that this machine's window holds and names, in window order, each as a `space` row followed by one `tab` row per **named** tab (name trimmed, NFC); a last `none` row only when the project has a lead. `current`: the label of the lead now (`"<space>'s Assistant"` or `"tab <name> in <space>"`) or `null`. `empty`: the same reasons as `leadEntry`, or `null`. |
+| row | `{id, kind, space, tab, label, note, pickable, current}`: `id` is `space:<id>`, `tab:<id>#<name>` or `none`; `space` and `tab` the names hp is given (`null` for `none`, `tab` `null` for `space`); `label` `"<space>'s Assistant"`, `"tab <name> in <space>"` or `"No lead"`; `note` and `pickable` as in section 12: `"the lead now"` (not pickable, `current` true), `"another space has this name"` (the space and its tabs, ignoring case and counted over **every** space of the window, remote ones too, as hp's `Spaces.find` does; `spaceChoices` counts the same way), `"the name has a control character"` (the space, its tabs; or the tab; also in `spaceChoices`: `hpWrite` refuses such a name), `"another tab in this space has this name"` (both tabs), `"a # in the space's name would be read as the end of another space's name"` (the tabs of a space whose name has a `#` after the name of exactly one other space: hp's `find_tab_lead` would stop at the shorter name; a name two spaces share is skipped by hp), and for `none` `"the spaces stay a group"` (pickable). `filterChoices` matches the words against `label` when a row has one. |
+
+`menuItems({status, open, lead})`: `lead` is the `leadEntry` answer; **without** an object there is **no** entry. The entry is `{id: "lead", label}` and, when unavailable, `{id: "lead", label, disabled: "<reason>"}` (a `disabled` that is not non-empty text, or a `label` that is not, falls back to enabled and "Make lead…"); it follows `remove` in the same group (before Repair…, when that is offered, SB-28), so the popup is 31 px taller than before (316 with "Open the lead", 285 without; 347 with Repair… too; all 40 more with Delete project…, section 16: 356, 325, 387). The sidebar computes `lead` when it opens the menu (`views/spaces.js`) and puts it in the popup's props; choosing a disabled entry closes the popup and shows a toast `{title: "<label> is not available", body: reason, level: "info", timeout: 8000}`.
+
+`hpWrite("lead", project, how, args)`: `args` is `{kind: "space", space}` → `["project","lead","--json",<how>,"--space=<space>","--","<project>"]`, `{kind: "tab", space, tab}` → `"--tab=<space>#<tab>"`, `{kind: "none"}` → `"--none"`; anything else (no `args`, not an object, an unknown or missing `kind`, a name that is not one line of text) gives `null`. Other keys of `args` (`was`) are ignored. `resultToast("lead", …, args)`: written → `"<space>'s Assistant now leads <project>"` / `"Tab <tab> in <space> now leads <project>"` / `"<project> has no lead now"` (without usable `args`: `"The lead of <project> changed"`), body the first of hp's notes that is not its "will have" line, else the undo hint; nothing to do, refused and no answer as for the other actions ("change the lead of <project>"). `planCard("lead", result, args)`: title `"Change the lead"` when hp has no plan; the button `"Make lead"` (`"Remove lead"` for `none`); when hp says the plan changes something, one more note after hp's: **`Roles: …`** (`"<space>'s Assistant gets the lead block (lead.md)"`; `"tab <tab> in <space> gets the lead block of a person's own session (lead-tab.md) on its next prompt; <space>'s Assistant becomes a member (member-lead-space.md)"`; `"no session gets a lead block, the spaces stay a group"`), each followed by `"; <args.was> is no longer the lead"` when `args.was` is text. `samePlan` compares the notes with it, so a lead that changed while the card was open shows the card again.
+
+**Golden fixtures.** `test/projects/fixtures/sidebar-pick/lead-choices-*` (kind `lead-choices`) and `lead-entry-*` (kind `lead-entry`; both take `project`, `machine`, `spaces` with `tabs`, `projects`), `test/projects/fixtures/sidebar-menu/menu-lead-*` (kind `menu` with `lead`), `argv-lead-*`, `toast-lead-*` and `card-lead-*` (with `args`). The `argv` goldens also run on the real `hp` (T-SB-40).
+
+## 16. Delete project… (spec SB-34..SB-38)
+
+Pure code in `project-menu.js` (`menuItems`, `hpWrite`, `resultToast`, `planCard`); the view is `views/project-menu.js` (`PlanCard`) and `button(…, danger)` in `views/project-dialogs.js`. Nothing throws and nothing it is given is changed.
+
+| Function | Gives |
+|---|---|
+| `menuItems(…)` | the entries of section 11, 15 and 14, then **a separator and `{ id: "delete", label: "Delete project…" }`**, always (even for a paused project, with or without a lead); `menuHeight` is **40 more** (a separator 9, a row 31): 356 with "Open the lead", 325 without it, 387 with Repair… too |
+| `hpWrite("delete", project, how)` | `["project","delete","--json","--dry-run"|"--yes","--",<project>]`; `args` is ignored; a project that is not one line of text gives `null` (a title that starts with "-" stays a name after "--") |
+| `planCard("delete", result)` | as for every action (title from hp's first plan line, hp's notes, the diff, `apply`: **"Delete project"**), and, **when hp says the plan changes something**, `danger: true` and four notes after hp's own, fixed text, in this order: `Roles: …` ("a session that had a role gets one … block": only a terminal that had a role block does), `Lost: …`, `Kept: …`, `Undo: …` (the exact words are in the goldens `card-delete*`). Without a plan (a refusal, no such project, no answer, "nothing to do") the card has no `apply`, no `danger` and hp's one line as `error`; its title is "Delete the project". The `danger` key exists **only** on this card |
+| `resultToast("delete", project, result)` | written: `{title: "Deleted <project>", body: "Click to undo, or later: hp project undo", level: "success", timeout: 30000, action: {name: "projects-sidebar.undo"}}`; nothing to do, refused, failed and no answer as for the other actions ("delete <project>") |
+
+`danger` is read only by the view: the card's button is drawn red (`t.blocked ?? t.ansi1`, white text), Cancel gets the lit look, and **`Enter` does nothing on a card with `danger`** (`PlanCard.enter`); the button's click runs `press`, which leaves the request `{action: "delete", project, shown: <card>}` once. The runner (`MenuRunner.one`) asks hp for the plan again and writes only when `samePlan`. The dialog of a delete card is 520 x 500.
+
+**Golden fixtures.** `test/projects/fixtures/sidebar-menu/argv-delete-*`, `card-delete*`, `toast-delete-*`, and the `menu-*` cases (their `items` and `height` have the new entry). The `argv` goldens run on the real `hp` (T-SB-46); `card-delete-refused` carries the stderr of the real guard and a test compares it with the real hp's.
+
+## 17. Dragging a project's header (spec SB-40..SB-43)
+
+A project is not a thing Herdr knows: section 8 draws a project's spaces gathered under a header where its first space stands in Herdr's list. So a project's place **is** the order of its spaces, and dragging the header moves those spaces with Herdr's own `space.move {id, index}` (the command a space drag runs; `index` is the 1-based place the space ends in, counted in the window's whole list of spaces). Nothing is written to `projects.json` and `hp` is not run. Pure code: `mods/projects-sidebar/project-drag.js` (no `herdr` import, nothing throws, nothing it is given is changed).
+
+| Function | Gives |
+|---|---|
+| `planMoves(order, group, anchor, side)` | `{ final, steps }` or `null`. `order`: every space id in Herdr's order (no duplicate); `group`: the ids to gather; `anchor`: an id outside the group; `side`: `"before"` or `"after"`. `final` is the order with the group directly beside the anchor in the order it had; `steps` are the fewest `{ id, index }` that give it, to be run one after the other (the longest run already in the right order stays; on a tie the group's own spaces are the ones that move; each moved space goes directly after its predecessor in `final`). No step when nothing changes. |
+| `projectDrop({ order, layout, groups, blocks, project, over })` | `{ steps, final, item, side }` or `null`. `layout`, `groups`: `projectGroups(...)` of one machine's rows (section 8); `blocks`: `{ <block id>: [ids of its rows] }` (a row and the worktree rows that hang from it); `over`: any space id of the row under the pointer. |
+
+**The drop rule.** The row under the pointer belongs to one item of `layout` (a plain block, or a project: its header and its rows). A drop **never lands inside an item**: the project goes before the item when the item stands above the project in `layout`, after it when below (the same rule as the drop line of a space drag, which is drawn on the side the drag came from). The gap is the one beside that item in `layout` without the project. In Herdr's order the project's spaces are put **directly after the last space of the item above the gap that still stands before the first row of the item below the gap** (a worktree hangs from its main row and its own place does not count; with no item above, directly before the first row of the first item). So after the steps `projectGroups` gives the old layout with the project in that gap, whatever order the other items' spaces have. A drop on the project itself (its header or one of its rows) gives `item: null` and no step; an `over` that is not in `layout` (another machine's row, an unknown id) gives `null`. The project's spaces are those `projectGroups` lists, that is the **live** ones: a closed member is not in the window and is not moved.
+
+**Machines.** Each machine's rows have their own `layout` and so their own header; the view only takes rows of the dragged header's own machine as targets (Herdr moves spaces within a machine), and the other machines' spaces are in `order` but never move. The `index` follows the space drag's own convention (the place in the window's whole list); whether Herdr counts a remote machine's spaces in it is not checked here (L-37.2 looks at it with two machines).
+
+**The view** (`views/spaces.js`): a left press on a header starts `dragProject`; the pointer over any other row (or another project's header) of the same machine sets the target and draws the accent line (`project-drop-line`, in a wrapper `project-drop-<n>` around the whole item) above or below it; the release over a row or a header runs `projectDrop` again on the rows of that moment and runs its steps one after the other (the first failure stops them); a release over nothing cancels. A press that never leaves the header stays a click (SB-16). The chevron and the "…" stop the press and start no drag; a release over one of them (or over a header's chevron, whatever header) ends the drag as a drop on that header. The rows for the drop are kept per machine (a project on two machines is a group on each, with the same slug) and the drop uses the dragged header's own machine's.
+
+**Golden fixtures.** `test/projects/fixtures/sidebar-drag/<case>.json` (the text of a `projects.json`) with `<case>.expected.json` (`machine`, `ids` the rows in drawn order, `order` every space in Herdr's order, optional `trees` for worktree blocks, `project`, `over`, `expected`: `{ side, item, final, steps }` or `null`); `test/projects/sidebar/project-drag.test.js` runs them with `projectGroups` and `projectDrop`. JS only: `hp sidebar plan` does not draw drags. The view is run on stand-ins by `test/projects/sidebar/project-drag-view.test.js`.
+
+## 18. Closed and reopened spaces in the group (spec SB-44..SB-49)
+
+The mod works out what each recorded id means **itself**, from `projects.json` and the window; it runs no `hp` for it.
+
+### 18.1 The rule
+
+`space-identity.js` (pure) is the twin of `mods/projects-sidebar/lib/hp/identity.py` (PJ-44). `resolve({recorded, names, folders, live, local, complete, holders, machines, openIds})` gives `{<recorded id>: {state, live, candidates, target, basis, reason, holder}}`, the keys and values of the Python `Resolution.to_dict()`; `norm` and `aliases` (`{open id: recorded id}` for reopened ones) are twins too. **An exception to the twin rule:** `identity.word` (the word a person reads for a state, used by `hp` through `stale.py`) has no JavaScript twin: the window never shows that word; `test/projects/unit/test_identity.py` (T-ID-22) still tests the Python one. `fileInputs(root, machine)` builds `recorded`, `holders`, `names` and `folders` from the parsed file (leads, members that are not `tab:` refs, link ends; a lead or member holds; `home` is recorded and held as `""`); `sidebar.file_inputs` is its twin. Goldens: `test/projects/fixtures/space-identity/`, one format for both runners. `norm` strips the characters Python's `strip()` strips, not JavaScript's `trim()`.
+
+### 18.2 The window
+
+`{rows: [[<canonical id>, <name>, <folder>]], complete: <bool>, machines?: {<remote machine>: <connected>}}`. The view builds it from `spaces()` and `machines()` (no call leaves the window): `complete` is true when the layout of this machine (`name: null`) is neither `loading` nor `unavailable` and a space of this machine is listed; a remote machine is connected when its layout is `ready`. A space the sidebar has not drawn yet (`ordered()` holds a new one back for at most 1.5 s) is left out unless the file records it under that id. A window that is not an object with a list `rows` is no window; a row without a text id is dropped; a name or folder that is not text is empty.
+
+### 18.3 The group
+
+`projectGroups(jsonText, machine, ids, window)` (twin: `project_groups`). Without a window: section 8.3 as it was. With one, for every project in file order, the recorded spaces (lead, then members) are resolved:
+
+- live or reopened: the **open** id is the recorded one or its match; it is kept when it is in `ids` and not taken by an earlier project, once;
+- closed, ambiguous or unknown: the recorded id is kept as a **dead** entry when its machine is the machine of one of `ids` (the section being drawn) and it is not taken.
+
+A group needs one kept open space and two kept entries in all. `groups[]` has the fields of 8.3 (`lead` and `members` are **open** ids) and, only when not empty, `dead: [{id, name, state, role}]` (`id` recorded; `name` recorded, trimmed and NFC, or `null`; `role` `lead` or `member`) and `reopened: {<open id>: <recorded id>}`. Dead ids are taken like open ones (the first project wins); `layout` and `ungrouped` speak of `ids` only.
+
+`goneSummary(group)` -> `{rows: [{id, label}], text, lead}`: `rows` the closed and ambiguous entries, `label` `"<name or id without machine> · <state>"`; `text` `"N spaces, M closed[, K ambiguous]"` (a part with 0 is left out; N = open + all dead, unknown included) or `null` without a row; `lead` `"lead closed"` / `"lead ambiguous"` or `null`. `windowAliases(jsonText, machine, window)` -> `{open id: recorded id}` for the whole file; `recordedSpaces(jsonText, machine)` -> the `Set` of recorded ids. None throws.
+
+### 18.4 What the view does
+
+- **Dim rows** (`views/spaces.js` `goneRow`): after the group's open rows, indented like them, id `gone-<slug>-<recorded id>`, dim; not drawn when folded; a click runs `openPlan("repair", {project: <title>})` (section 14's card). During a project drag the row stands for its group, like the header.
+- **Header**: `goneSummary().lead` after the state mark's place; `text` in place of the folded number. A dead lead gives `lead: null`, so section 9's model is that of a project without a lead.
+- **Reopened rows**: the tooltip `"<name>\nreopened, not saved yet"` on the row and its name, wherever the space is drawn (the narrow rail has no names), except on a space the file records under its own id. `leadMark` looks a row's own id up and then the recorded id it was reopened as.
+- **Pins** (section 13) use the groups, so they follow open ids with no change. **Drag** (section 17) sees open ids only.
+- **Pickers** (sections 12, 14): `spaceChoices` treats an open space reopened from an entry **of this project** as held by it: `remove` lists it as an ordinary row (a lead with its note) and leaves its recorded id out of the `(closed)` rows; `add` does not offer it. When another closed entry has the same name, the row and that entry cannot be taken ("another closed entry has this name", "an open space has this name"). One reopened from **another** project's entry has in `add` and `new` `in: <title>` and `note: "reopened space of <title>: it will read closed there"` and can be taken. A reopened `home` id changes nothing. `leadChoices` and `leadEntry` are unchanged.
+- **Repair…**: the menu's `stale` is true when `closedEntries` (unchanged: this machine, link ends too) is not empty, or the group has a `goneSummary` row or a `reopened` entry (which includes a connected machine's section).
+- **Cost**: the aliases and each section's structure are kept while the file's text and the window (ids, names, folders, machines) stay the same.
+
+### 18.5 `hp sidebar plan --json`
+
+`spaces: {<recorded id>: {state, live}}` from `Resolver.identity()` on the model `hp` loads (SB-48); `{}` when there is none. `structure` stays the structure with every named space present.
+
+**Goldens.** `test/projects/fixtures/sidebar-structure/id-*`: `<case>.expected.json` has one more input, `window`; both runners pass it; the CLI's `structure` test skips them (it has no window). `test/projects/fixtures/sidebar-pick/choices-remove-reopened`, `choices-remove-reopened-with-a-closed-namesake`, `choices-remove-reopened-lead-with-a-closed-namesake`, `choices-new-reopened-says-whose`, `choices-add-reopened-not-offered`, `choices-remove-same-name-without-a-folder-stays-closed`, `closed-entries-reopened-and-ambiguous`.
+
+## 19. The add-on switched off (spec SB-50)
+
+The mod imports its copy of `lib/addons.js` (`addons.js`, listed in `lib/COPIES`; never edit the copy) and asks `on("projects")` at each draw. While it is false, `views/spaces.js` gives the rest of the views empty lead marks and an empty file text, so everything built from `projects.json` is absent (section 8: "drawn exactly as before"), and the New project icon (section 12) is left out. The mod's own saved state (folded projects) is kept for when the switch is on again.
+
+## 20. The flat look and the project colour (spec SB-51)
+
+**The colour** (`mods/projects-sidebar/project-colour.js`, pure: no `herdr` import, nothing throws):
+
+```js
+fnv1a(text)              // -> FNV-1a 32 bit of the UTF-8 bytes of text (a lone surrogate counts as U+FFFD), an unsigned integer
+projectColour(id, text) // -> { index, name, hue, dark, light, picked } | null; the pick of `text` (a projects.json text, optional) wins,
+                         //    else index = fnv1a(id) % 8; null when id is not a non-empty string
+colourHex(id, dark, text) // -> "#rrggbb" of that colour in the dark (true) or light theme, or null
+pickedColours(text)      // -> { <slug>: <name> } (frozen): every project whose `color` is one of the eight names exactly (PJ-45); {} for an
+                         //    unusable file (section 2's checks); the last text's answer is kept, so a view may ask on every draw
+pickedColour(text, id)   // -> that project's picked name, or null
+COLOUR_NAMES             // the eight names, in index order (hp's schema.COLORS is the same list)
+regionFill(foreground)   // -> foreground + "08" (3 % over the chrome) for a "#rrggbb", else null (no fill: the region keeps its edge)
+COLOURS                  // the eight, in index order, frozen
+```
+
+| Index | Name | Hue | Dark (L 0.74, C 0.12) | Light (L 0.55, C 0.13) |
+|---|---|---|---|---|
+| 0 | olive | 115° | `#a8b455` | `#707900` |
+| 1 | teal | 185° | `#31c3b5` | `#00897b` |
+| 2 | cyan | 220° | `#39bcdf` | `#0081a5` |
+| 3 | blue | 255° | `#75aef5` | `#3772bb` |
+| 4 | indigo | 280° | `#9ca2f5` | `#6466bb` |
+| 5 | violet | 308° | `#c096e5` | `#875aab` |
+| 6 | pink | 345° | `#e08bbc` | `#a54f83` |
+| 7 | copper | 50° | `#e79363` | `#ac571d` |
+
+The id is the project's slug in `projects.json`; the hash is over its UTF-8 bytes, so the web app or another machine gets the same colour from the same id, with no state. Contrast (WCAG 1.4.11, 3 : 1): dark 7.3 to 8.2 : 1 on the chrome `#17171a`; light 4.0 to 4.8 : 1 on the chrome `#f6f6f7` and 3.7 to 4.5 : 1 on the region `#eeeef1`. Golden: `test/projects/fixtures/project-colour/ids.json` (`{ colours: { <id>: { hash, index, name } } }`, computed by a separate Python implementation; the example ids `project-a`..`project-h` get eight different colours), run by `test/projects/sidebar/project-colour.test.js`.
+
+**A colour picked by hand** (spec PJ-45, SB-55, SB-56). `projects.<slug>.color`, one of the eight names, wins over the hash: every caller that draws a project's colour passes the `projects.json` text as the third argument of `colourHex` (`views/spaces.js`: the region's edge, the label's square, the one-space square; the chips of the scope strip take it from the same function). The hash stays the automatic colour; nothing writes a colour but `hp project set <project> color <name>` and the menu's Colour… (section 11), which runs it. Golden: `test/projects/fixtures/project-colour/picked.json` (`{ cases: [{ name, projects: <text>, picked, colours: { <id>: { name, index, picked } } }] }`, computed by `mods/projects-sidebar/lib/hp/schema.py` `COLORS` / `auto_color`), run by `project-colour.test.js` and `test/projects/unit/test_project_color.py`; the latter also checks `auto_color` on `ids.json` and that `COLORS` is the palette of `project-colour.js`. The web app's Tasks view draws the picked colour too.
+
+**The projects that are not a group** (`project-groups.js`):
+
+```js
+soloProjects(jsonText, machine, ids, window)  // -> { <canonical id>: { project, title } }
+```
+
+The open spaces of the projects that section 8.3 / 18 leave ungrouped (fewer than two recorded spaces, with or without a lead), each with the first such project in the file's order that has it; a space a group took is never listed. Same arguments and identity rule as `projectGroups`; `{}` for anything unusable; never throws. `projectGroups`' own result is unchanged.
+
+**What the view does** (`views/spaces.js`), only while `flat_projects` is `true` (section 10), not in the narrow rail and not while the add-on is off (section 19):
+
+- `projectRows`: a group's rows (its header, then the space blocks and the dim closed rows of 18.4) go into one `v_flex` `project-region-<slug>`: `mt(3) mb(3) rounded(9)`, `pb(3)` unless folded, `bg(regionFill(theme.foreground))` when there is one, `border_l(2) border_color(<colour>)`. The rows are not wrapped in the 14 px indent; the session rows drawn under a space (`under`) keep their own. A project drag's drop line (section 17) wraps the region as it wrapped the rows.
+- `projectHeader(…, edge)`: `h(24)` instead of 26, and `project-square-<slug>` (9 px, radius 3, the colour) between the chevron and the title. Everything else of sections 9, 11, 13, 17 and 18 is unchanged.
+- `rowTitle`: a row whose canonical id `soloProjects` names gets `solo-square-<space id>` (9 px, radius 3, the colour, tooltip "Project <title>") as its last child. With no group in a machine's rows but such a project, the rows are still drawn through `projectRows` so the square shows.
+- The theme is dark unless Herdr's `settings().dark` is `false` (as every mod's `ui.js` reads it).
+
+Golden renderings of the region (open, folded, a space folded shut by its folder icon, a recorded member that is closed with its dim row, a pinned session, colours picked by hand; dark and light): `test/projects/fixtures/sidebar-flat-view/<case>-<theme>.txt`, drawn by `test/projects/sidebar/flat-view.test.js` on the stand-ins (`UPDATE_GOLDEN=1` writes them again after a deliberate change; a missing golden fails).
+
+## 21. The project scope: the chip strip (spec SB-52)
+
+On only while `project_scope` **and** `flat_projects` are `true` (section 10), the add-on is on (section 19) and `projects.json` is usable; else nothing of this section is drawn and the keys do nothing.
+
+**The pure part** (`mods/projects-sidebar/project-scope.js`; no import, no file, no clock, never throws):
+
+```js
+stripChips({ projects, scope, width, recent })   // -> [{ kind: "all", picked }, { kind: "named" | "ring", project, title, name | letter, count, picked }, …, { kind: "more", count, hidden }]
+scopePlan(layout, solo, scope, moment)          // -> [{ item, folded? }, …, { line: [block ids], open }, …]
+scopeOf(saved, projects)  picked(current, project)  keyTarget(n, projects)  ringLetters(projects)  touchRecent(recent, project)
+parseRecent(text)  menuProjects(projects, filter)  lineText(title, names)  chipName(title)  namedWidth(title, count)  ringWidth(count)
+```
+
+- `projects`: `[{ project, title, blocked }]` in the sidebar's order (each machine's, this computer first); `blocked`: its sessions that wait.
+- Sizes (`SIZES`): strip 26, sides 8, gap 4, chip 20, "All" 32, ring 20 (+14 with a count), "+N ▾" 40, a named chip 28 + 5.67 a character
+  (+18 with a count); usable width = the sidebar's width − 16. Rules in SB-52: names; else rings but the picked; else rings by priority
+  (waiting, recent, order) and "+N", a waiting one never hidden; in a strip too narrow for the picked chip's name beside the waiting rings
+  and "+N", the picked chip is a ring too (drawn as picked).
+- `scopePlan`: no scope: the layout as it is (the person's own folds). A scope: the picked group or one-space block first (a group open,
+  unless flipped for the moment), every other group folded (unless flipped), then one line of the other blocks, open only for the
+  moment (`moment = { flipped: [slugs], line }`, reset at every change of scope).
+- `ringLetters`: per project the first of its word starts, then its other letters, that is not another project's first; upper case.
+
+**The view** (`views/spaces.js`, `views/lists.js`, `views/ui.js`):
+
+- `lists.js`: the strip (`scope-strip`) after the tab bar on the Spaces tab, or after the spaces' header with `combined: false`; none on
+  the Agents tab or the rail. It sets `spaces.waitingOf(w)` (a space's waiting rows) and `spaces.hiddenWaiting(w)` (adds a folded-away
+  space's waiting sessions to the next-agent order).
+- Ids: `scope-chip-all`, `scope-chip-<slug>`, `scope-ring-<slug>`, `scope-more` (in a popover `scope-more-menu` with `scope-more-list` and
+  rows `scope-menu-<slug>`; Enter in its filter picks the project when only one is left), `scope-line`, `scope-avatar-all`, `scope-avatar-<slug>`, `scope-rail-line`. Tooltips: the full title and
+  "Ctrl+Alt+n" for the first nine.
+- `projectRows` draws a machine's items in `scopePlan`'s order (also a machine with no project: all its spaces go into the line); a project drag is off
+  under a scope (no drop line, a label press starts none), and so is a space row's drag (a click still selects the space); a folded label shows `CountPill(<waiting>)` (the chip's number) instead of the 7 px
+  red dot while the scope setting is on; `resized` redraws on any width change then (the chips go by what fits); a scope-folded label's chevron calls `flipForNow`; the line is `scopeLine`.
+  `compact(r, t, colour)` puts `border_l(3)` in the project's colour on a rail number; `railAvatars` and `railRows` draw the rail.
+- State in `localStorage`: `lists.scope` (the slug, `""` for All) and `lists.scope.recent` (a JSON list, at most 20); the person's own folds
+  stay in `projects.folded`, untouched by the scope.
+- Commands: `projects-sidebar.scope-0` … `scope-9` through the mod's `nextCommand()` loop (`MenuRunner`'s `onOther`); `keys.json` binds
+  `ctrl-alt-0` … `ctrl-alt-9` to them in `layout:shepherdr-projects` only (listed in `lib/addons.json` under the add-on `projects`), whether the
+  setting is on or not; off, the command does nothing. `core/keys.js` names them for the Keybinds list ("Show every project", "Show only
+  project n", group Spaces).
+
+Goldens: `test/projects/fixtures/project-scope/strips.txt` (the pure strips) and `test/projects/fixtures/sidebar-scope-view/strips.txt` (the strips as
+the view draws them), 2, 5 and 12 projects, 268 and 391 px, nothing picked and Project A picked; `UPDATE_GOLDEN=1` writes them again.
+
+## 22. Machines as a small tag (spec SB-57)
+
+On only while `machine_tags` is `true` (section 10) and the sidebar knows another machine than this computer (a space of it is open, or `hc machine ls` lists it); with one machine nothing of this section is drawn. It works with `flat_projects` and `project_scope` on or off; nothing else is switched on by it.
+
+- **No header row.** The 26 px row of a machine (its icon, name, state, "+", dot and chevron) is not drawn, on this computer and on the others, in the wide sidebar and on the 76 px rail (the rail draws avatars and numbers only). The rows keep their order: this computer's first, then each other machine's in name order, each machine's projects, regions and dashed line as before (a project on two machines is a group on each).
+- **The tag.** After the name of a space of another machine (not a worktree row under its main space, on the same machine): the machine's name as it is in `hc machine ls`, 11 px (`TEXT.caption`), dim, at most 96 px, the name cut with "…" before the reason; element id `machine-tag-<space id>`. The space's name is cut at 104 px instead of 150 px to make room. A space of this computer has no tag. **The same tag stands after a project's label and after the dashed line of a scope when they are another machine's** (a project on two machines is a group on each, and the header no longer tells them apart; ids `project-tag-<project>-<machine>`, `scope-line-tag-<machine>`).
+- **A machine that is not connected** (asleep, connecting, … and one `hc machine ls` does not list, as the old header judged it): its spaces keep a dim look, a worktree row too: the name is dim and the tag says why, "vm-2 · asleep".
+- **Gone with the header:** the fold (`machines.folded` in the mod store is not read while tags are on, and is not written or cleared, so it applies again when the setting is off) and the "+" (a space on another machine is made through New space, whose Machine choice is there with two or more machines). This sidebar's header never had a menu; the machine's rename and order menu belongs to spaces-chat, which the layout `shepherdr-projects` does not load, so nothing is lost here.
+- **A machine with no open space** is one 28 px dim line after all the rows (nothing on the rail): "vm-2 · asleep" (or its other state), "vm-2 · Loading…", or, when it is connected and empty, "+ New space on vm-2" (a click opens New space aimed at it, as the old "New space there" did). This computer's own placeholder stays where it was ("Loading…", "+ New space").
+- **Not changed:** the web app, the layout `shepherdr` (no Projects), the brand block, Search, voice, the chip strip, colours, the "Needs you" block.
+
+Golden: `test/projects/fixtures/sidebar-machine-tags-view/<case>.txt` (the list's rows as words, one per case: tags with flat and scope, flat only, plain, off with flat and scope, off plain, asleep, connecting, the rail); `UPDATE_GOLDEN=1` writes them again.
+
+## 23. Which sessions the lists show (spec SB-58)
+
+Herdr's `agents()` holds only agents in a terminal pane. A chat session (an Assistant's too) and a task worker have no pane, so both lists also read `terminals()`.
+
+| Function (`project-header.js`, pure) | Gives |
+|---|---|
+| `detachedByTab(terminals, panes)` | tab id -> the detached agent tied to it: the pane that shows its chat (label `herdr.chat`), else the label `herdr.coordinator.tab` or `herdr.tab` (with the machine's prefix); only an agent program without a `parent`; a live one wins over a finished one |
+| `tabSessions(tab, mine, paneAt, detached)` | the rows of one tab: its `agents()` in pane order as `{ a }`, or, without any and unless the tab is settled, the detached one as `{ term }` |
+
+**The Agents tab** (`views/agents.js` `sessions`) walks every space's tabs with `tabSessions`, keeps a detached one only while it is `live`, and gives it the shape of an `agents()` entry (`pane: null`, status by `detachedStatus`). Under each entry stand its live child agents, from an index by `parent` built once per render (another machine's bare parent is read as that machine's terminal: always for a task's terminal, else when that terminal is in the list); a terminal that is itself an entry is not repeated as a child. A live terminal with the label `herdr.task` that no entry holds (its parent is not listed; a reviewer or helper too) is an entry: under the space of `herdr.task.space`, else in the last group "Other task workers" of the grouped sorts; without a tab its click runs `terminal.peek`. The badge is the number of entries plus the task workers (label `herdr.task`, role not `reviewer` or `helper`) under them. `setAgentOrder` gets only the addresses of `agents()`.
+
+The view is run on stand-ins by `test/projects/sidebar/agents-tab.test.js`.

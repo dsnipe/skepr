@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "undo",
+ "result": {
+  "code": 0,
+  "stdout": "oops",
+  "stderr": ""
+ }
+}

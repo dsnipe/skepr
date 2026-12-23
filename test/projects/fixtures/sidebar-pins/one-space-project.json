@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "shop": {
+      "title": "Shop",
+      "icon": "🛒",
+      "lead": "spA",
+      "members": [
+        "spB",
+        "spC"
+      ]
+    },
+    "solo": {
+      "title": "Solo",
+      "lead": "spD",
+      "members": []
+    }
+  }
+}

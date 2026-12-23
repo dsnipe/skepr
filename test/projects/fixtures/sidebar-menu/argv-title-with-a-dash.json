@@ -1,0 +1,6 @@
+{
+ "kind": "argv",
+ "action": "pause",
+ "project": "--yes -x",
+ "how": "plan"
+}

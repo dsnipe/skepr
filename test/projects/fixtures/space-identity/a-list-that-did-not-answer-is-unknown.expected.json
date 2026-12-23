@@ -1,0 +1,11 @@
+{
+  "mac-a/sp11111111": {
+    "state": "unknown",
+    "live": null,
+    "candidates": [],
+    "target": null,
+    "basis": null,
+    "reason": "cannot-tell",
+    "holder": null
+  }
+}

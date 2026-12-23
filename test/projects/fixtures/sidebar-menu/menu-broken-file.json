@@ -1,0 +1,8 @@
+{
+ "kind": "menu",
+ "projects": "{",
+ "project": "shop",
+ "open": {
+  "pane": "pA2"
+ }
+}

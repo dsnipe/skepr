@@ -1,0 +1,9 @@
+{
+ "kind": "status",
+ "project": "Shop",
+ "result": {
+  "code": 0,
+  "stdout": "Project shop \"Shop\" (active)\n  Lead: none yet\n  shop-site  needs-you 1, ready 0\n      AB-1       needs-you A task\n\n",
+  "stderr": ""
+ }
+}

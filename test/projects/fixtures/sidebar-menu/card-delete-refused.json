@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "delete",
+ "result": {
+  "code": 1,
+  "stdout": "",
+  "stderr": "hp project: refused: you are the Assistant of apricot-infra, a space of project \"Shop\"; project changes are the person's: ask the person to run this (or to confirm it in their own session)\n"
+ }
+}

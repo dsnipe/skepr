@@ -1,0 +1,6 @@
+herdr-projects: message dropped. It claims to come from Assistant "herdr-projects" but the project rules do not let it message Assistant "Amber".
+Why: leads talk to their own members; "herdr-projects" has no link to another project.
+Nothing was delivered to the agent, and the sender is not told.
+To allow it: ask the person to add this to projects.herdr.links in ~/.config/herdr-projects/projects.json:
+  {"from": "space:sp1b78c286fc2289d02b466daefb03377d", "to": "space:spb757738aa67e5ea8971a86d16a2d7916"}
+This is a guard against mistakes, not a security boundary.

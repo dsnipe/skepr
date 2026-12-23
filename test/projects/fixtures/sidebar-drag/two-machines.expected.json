@@ -1,0 +1,38 @@
+{
+ "machine": "local-core",
+ "ids": [
+  "mac-a/spA",
+  "mac-a/spB",
+  "mac-a/spX"
+ ],
+ "order": [
+  "mac-a/spA",
+  "mac-b/spR1",
+  "mac-a/spB",
+  "mac-a/spX",
+  "mac-b/spR2"
+ ],
+ "project": "shop",
+ "over": "mac-a/spX",
+ "expected": {
+  "side": "after",
+  "item": 1,
+  "final": [
+   "mac-b/spR1",
+   "mac-a/spX",
+   "mac-a/spA",
+   "mac-a/spB",
+   "mac-b/spR2"
+  ],
+  "steps": [
+   {
+    "id": "mac-a/spA",
+    "index": 4
+   },
+   {
+    "id": "mac-a/spB",
+    "index": 4
+   }
+  ]
+ }
+}

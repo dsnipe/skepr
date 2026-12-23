@@ -1,0 +1,13 @@
+{
+ "kind": "toast",
+ "action": "remove",
+ "project": "Shop",
+ "args": {
+  "space": "shop-site"
+ },
+ "result": {
+  "code": 2,
+  "stdout": "",
+  "stderr": "hp project: shop-site leads Shop: name another lead first\n"
+ }
+}

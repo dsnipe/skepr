@@ -1,0 +1,3 @@
+{"type":"user","message":{"role":"user","content":"<hp-role v=\"1\" project=\"demo\" role=\"lead\" sha=\"deadbeef\">pre-compact block</hp-role>"}}
+{"type":"system","subtype":"compact_boundary"}
+{"type":"user","message":{"role":"user","content":"summary of the earlier conversation"}}

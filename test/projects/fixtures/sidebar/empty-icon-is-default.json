@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "machine": "mac-a",
+  "projects": {
+    "apricot": {
+      "icon": "",
+      "lead": "spb757738aa67e5ea8971a86d16a2d7916",
+      "members": []
+    }
+  }
+}
