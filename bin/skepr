@@ -854,6 +854,9 @@ def install_service(r, rec, home):
     port = rec.get("port") or DEFAULT_PORT
     if old and not ok:
         stop_service()
+        if sys.platform == "darwin" and not managed:   # launchd would start it at the next login, beside the old one
+            os.remove(r.p(rel))
+            rec["files"].pop(rel, None)
         back = was_service(r.root, start=True)
         r.notes.append(f"the new service didn't answer ({why}), so " + ("the one from before the rename runs again"
                        if back else f"the one from before was put back, but it didn't start either ({WAS_AGENT})")
@@ -870,8 +873,9 @@ def install_service(r, rec, home):
 # ---- the record ---------------------------------------------------------------------------------
 
 def load_record(root):
-    """The window install's record: this version's, else the one from before the rename (record_was)."""
-    return json_file(os.path.join(root, RECORD)) or json_file(os.path.join(root, WAS_RECORD))
+    """The window install's record: this version's, else the one from before the rename (not its marker: marker_set)."""
+    was = json_file(os.path.join(root, WAS_RECORD))
+    return json_file(os.path.join(root, RECORD)) or (was if was and "files" in was else None)
 
 
 def load_web_record(root):
@@ -914,7 +918,11 @@ def rename_paths(rec, web):
 def rename_keep(r, rec, web):
     """The whole copy rename_undo goes back to: made beside, then named, so a half-made one is never used."""
     top = r.p(f"{APP}/.skepr-backup")
-    dest = os.path.join(top, f"before-skepr-{r.stamp}")
+    dest = first = os.path.join(top, f"before-skepr-{r.stamp}")
+    n = 1
+    while os.path.lexists(dest):   # a run that stopped within this second
+        n += 1
+        dest = f"{first}-{n}"
     tmp = dest + ".partial"
     for n in os.listdir(top) if os.path.isdir(top) else []:
         if n.endswith(".partial"):
@@ -943,6 +951,8 @@ def rename_begin(r, rec, home, puts, web=False):
     when the run stopped half way). -> (the record to go on with, the new layouts that are the person's own: kept, not
     Skepr's put in)."""
     if rec.get("renaming"):
+        if not r.dry:
+            rename_copies(r, rec)
         return rec, set(rec["renaming"].get("layouts", []))
     if home and calls_on(r.root):
         raise Stop("a voice call is on, and taking this over starts Skepr's service again: end the call, then run this again")
@@ -953,31 +963,42 @@ def rename_begin(r, rec, home, puts, web=False):
     for rel in [f"{APP}/layouts/{n}.json" for n in WAS_LAYOUTS]:
         was[rel] = out.get("files", {}).pop(rel, None)
     out.get("links", {}).pop(WAS, None)
-    mine = {}
+    mine = set()
     for old, new in WAS_LAYOUTS.items():
         rel, to = f"{APP}/layouts/{old}.json", f"{APP}/layouts/{new}.json"
         text = read(r.p(rel))
         if text is not None and was.get(rel) and fsha(rel, text) != was[rel] and not os.path.lexists(r.p(to)):
-            mine[to] = named(text.decode()).encode()
+            mine.add(to)
             out["files"][to] = was[rel]   # what Skepr shipped: theirs differs from it, so every update keeps it
     if r.dry:
-        return out, set(mine)
+        return out, mine
     out["renaming"] = {"snapshot": rename_keep(r, rec, web), "files": was, "links": rec.get("links", {}), "source": rec.get("source"),
                        "layouts": sorted(mine), "at": r.stamp, "puts": sorted(set(puts) - set(rec.get("files", {})))}
+    # the record first: a run that finds one of the copies below without it would take it for someone else's file
+    atomic_write(r.p(WEB_RECORD if web else RECORD), (json.dumps(out, indent=2, sort_keys=True) + "\n").encode())
+    rename_copies(r, out)
+    return out, mine
+
+
+def rename_copies(r, rec):
+    """The person's layouts, their sizes and the mods' data under the new names, each once: a run that goes on after a
+    stop makes what is missing, and never writes over one that is there (Herdr may have changed it since)."""
     # Herdr keeps a layout's sizes and choices beside it (layouts/.state/<name>.json): the new names start with the
     # person's. Written before the layout itself, which Herdr sees at once.
     for old, new in WAS_LAYOUTS.items():
         text, to = read(r.p(f"{APP}/layouts/.state/{old}.json")), r.p(f"{APP}/layouts/.state/{new}.json")
         if text is not None and not os.path.lexists(to):
             atomic_write(to, named(text.decode()).encode(), 0o644)
-    for to, text in mine.items():
-        atomic_write(r.p(to), text, 0o644)
+    for old, new in WAS_LAYOUTS.items():
+        text, to = read(r.p(f"{APP}/layouts/{old}.json")), f"{APP}/layouts/{new}.json"
+        if to in rec["renaming"]["layouts"] and text is not None and not os.path.lexists(r.p(to)):
+            atomic_write(r.p(to), named(text.decode()).encode(), 0o644)
     for old, new in WAS_MODS.items():
         a, z = r.p(f"{APP}/data/{old}"), r.p(f"{APP}/data/{new}")
         if os.path.isdir(a) and not os.path.lexists(z) and walk_files(a):
-            shutil.copytree(a, z, symlinks=True)
-    atomic_write(r.p(WEB_RECORD if web else RECORD), (json.dumps(out, indent=2, sort_keys=True) + "\n").encode())
-    return out, set(mine)
+            shutil.rmtree(z + ".partial", ignore_errors=True)
+            shutil.copytree(a, z + ".partial", symlinks=True)
+            os.rename(z + ".partial", z)
 
 
 def rename_keys(r, rec):
@@ -1064,14 +1085,35 @@ def rename_finish(r, rec, web=False):
     for d in (where_for(r.root).before["cache"], r.p(f".cache/{WAS}")):
         if not where_for(r.root).same:
             shutil.rmtree(d, ignore_errors=True)   # a cache: made again under the new name
-    old = r.p(WAS_WEB_RECORD if web else WAS_RECORD)
-    if os.path.lexists(old):
-        os.remove(old)
-    if not web:
-        prune(os.path.dirname(old))
+    if web and os.path.lexists(r.p(WAS_WEB_RECORD)):
+        os.remove(r.p(WAS_WEB_RECORD))
+    marker_set(r)
     rec["renamed"] = {k: ren[k] for k in ("snapshot", "at", "puts") if k in ren}
     r.notes.append(f"what the install from before the rename had put in place is kept in {short(ren['snapshot'])}: "
                    "`skepr migrate --rollback` goes back to it, data and program")
+
+
+def marker_set(r):
+    """A machine still on the version before the rename puts its own web-only install on another one when its Serve from
+    says so, unless this file is there (its INSTALL_THERE): it would take over the helpers and start its service beside
+    ours. So the place of the old record says what is here now, on a web-only machine too."""
+    atomic_write(r.p(WAS_RECORD), (json.dumps({"renamed_to": "skepr", "note": "Skepr is installed here. This file keeps an "
+                 "older Shepherdr on another machine from installing itself over it; `skepr migrate --cleanup-legacy` removes it."},
+                 indent=2) + "\n").encode())
+
+
+def marker_gone(root):
+    """-> the marker's path when it was there."""
+    p = os.path.join(root, WAS_RECORD)
+    if "renamed_to" not in (json_file(p) or {}):
+        return None
+    os.remove(p)
+    for d in (os.path.dirname(p), os.path.join(root, APP, "data"), os.path.join(root, APP)):   # a web-only machine had none
+        try:
+            os.rmdir(d)
+        except OSError:
+            break
+    return p
 
 
 # What only the person can do after the rename (docs/upgrading.md says it at length).
@@ -1143,6 +1185,11 @@ def rename_undo(root, home, rec, web):
         inside = rel.startswith(f"{APP}/mods/")
         if not inside and rel not in back and os.path.lexists(r.p(rel)):
             r.backup(rel, move=True) if rel.startswith(f"{APP}/layouts/") else os.remove(r.p(rel))
+    if web:
+        marker_gone(root)
+    for new in WAS_MODS.values():   # a later take-over starts from what is under the old name then
+        shutil.rmtree(r.p(f"{APP}/data/{new}.partial"), ignore_errors=True)
+        r.backup(f"{APP}/data/{new}", move=True)
     for new in WAS_LAYOUTS.values():
         for p in (f"{APP}/layouts/.state/{new}.json", f"{APP}/layouts/{new}.json.new"):
             r.backup(p, move=True)
@@ -1593,7 +1640,7 @@ def browser_helper(root):
 def browser_env(root):
     if os.path.realpath(root) == os.path.realpath(real_home()):
         return dict(os.environ)
-    drop = ("SKEPR_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")
+    drop = ("SKEPR_HOME", "SHEPHERDR_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")
     return {**{k: v for k, v in os.environ.items() if k not in drop}, "HOME": root}
 
 
@@ -1802,7 +1849,7 @@ def cmd_install(a, update=False):
     bad, notes = check_tools(home)
     if bad and not a.force:
         raise Stop("can't install yet:\n  " + "\n  ".join(bad) + "\n(--force installs anyway)")
-    if not os.path.isdir(r.p(APP)):
+    if not os.path.isdir(r.p(APP)) or (home and os.listdir(r.p(APP)) == ["data"]):   # only marker_set's: no Herdr there yet
         if home:
             raise Stop(f"{r.p(APP)} isn't there: open Herdr once first, so it writes its home")
         r.notes.append(f"{r.p(APP)} didn't exist: made (a scratch root)")
@@ -2091,6 +2138,7 @@ def cmd_uninstall_web(a, root):
     if root == os.path.realpath(real_home()) and not a.dry_run:
         restore_share(root)
     if not a.dry_run:
+        marker_gone(root)
         os.remove(r.p(WEB_RECORD))
         for d, _, _ in sorted(os.walk(r.p(SHARE)), reverse=True):
             try:
@@ -2314,12 +2362,18 @@ def github_checks_check(root):
     return out
 
 
-def rename_check(rec):
-    """An install from before the rename, not taken over yet or stopped half way: not whole."""
+def rename_check(rec, root=None):
+    """An install from before the rename, not taken over yet or stopped half way, or one put in beside this one since:
+    not whole."""
     if rec.get("renaming"):
         return ["the rename to Skepr isn't finished: run ./install.sh in Skepr's folder again"]
     if WAS in rec.get("links", {}):
         return ["this install is from before the rename (Shepherdr): run ./install.sh in Skepr's folder"]
+    rel = WAS_PLIST if sys.platform == "darwin" else WAS_UNIT
+    if root and rec and os.path.lexists(os.path.join(root, rel)):
+        off = f"launchctl bootout gui/$(id -u)/{WAS_AGENT}" if sys.platform == "darwin" else f"systemctl --user disable --now {WAS}"
+        return [f"an older Shepherdr was installed beside Skepr, and its service starts too: `{off}; rm ~/{rel}`, then run "
+                "./install.sh in Skepr's folder again"]
     return []
 
 
@@ -2384,7 +2438,7 @@ def cmd_doctor(a):
             c_bad, c_notes = cloudflare_checks(root)
             s_bad, s_notes = s_bad + c_bad, s_notes + c_notes
         d_bad, d_notes = data_check(root)
-        bad += d_bad + rename_check(rec)
+        bad += d_bad + rename_check(rec, root)
         s_notes = d_notes + s_notes
         if home and has_unit(root):
             up, why = service_answers(root)
@@ -2403,7 +2457,7 @@ def cmd_doctor(a):
         raise Stop(f"Skepr isn't installed under {root}")
     r = Run(root, True)
     bad, warn = install_checks(r, rec)
-    bad += [x for x in rename_check(rec) if x not in bad]
+    bad += [x for x in rename_check(rec, root) if x not in bad]
     if rec.get("old_layouts") and (json_file(r.p(f"{APP}/shared.json")) or {}).get("layout") in WAS_LAYOUTS:
         warn.append("Herdr still shows the layout from before the rename: pick Skepr's (Ctrl+Shift+L); your sizes are in it")
     t_bad, t_notes = check_tools(home)
@@ -2607,6 +2661,7 @@ def cmd_uninstall(a):
                 os.remove(p)
             except FileNotFoundError:
                 pass
+        marker_gone(root)
         os.remove(r.p(RECORD))
         # the agent-browser Skepr installed for the task browser (not data: nothing of the person's is in it)
         shutil.rmtree(os.path.join(where_for(root).roots["data"], "agent-browser"), ignore_errors=True)
@@ -2678,7 +2733,7 @@ INSTALL_THERE = r"""set -e
 export PATH="$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 command -v python3 >/dev/null || { echo "python3 isn't installed there" >&2; exit 3; }
 command -v hc >/dev/null || { echo "herdr-core (hc) isn't installed there" >&2; exit 3; }
-if [ -f "$HOME/.config/herdr-app/data/skepr/installed.json" ] || [ -f "$HOME/.config/herdr-app/data/shepherdr/installed.json" ]; then
+if [ -f "$HOME/.config/herdr-app/data/skepr/installed.json" ] || grep -qs '"files"' "$HOME/.config/herdr-app/data/shepherdr/installed.json"; then
   echo "Skepr's whole layout is installed there: update it there (./install.sh), then move again" >&2; exit 5; fi
 if ! command -v bun >/dev/null; then
   echo "installing Bun (bun.sh) there"
@@ -3104,6 +3159,7 @@ def cmd_migrate(a):
                        "and other machines on an older one that read this one, would no longer find the data. Update every "
                        "machine first (`herdr-task machines` lists them), then run it again with --yes")
         gone = L.cleanup_legacy(home=root, env=env)
+        gone += [p for p in [marker_gone(root)] if p]
         if rec and rec.get("renamed"):
             snap = rec.pop("renamed")["snapshot"]
             if os.path.isdir(snap):

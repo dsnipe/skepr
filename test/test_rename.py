@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sh = SourceFileLoader("skepr_rename", os.path.join(ROOT, "bin", "skepr")).load_module()
 APP, WAS = sh.APP, sh.WAS
 MAC = sys.platform == "darwin"
+INSIGHTS = next((old, new) for old, new in sh.WAS_MODS.items() if "insights" in old)
 TEXT = (".py", ".js", ".ts", ".tsx", ".json", ".md", ".sh", ".html", ".css", ".service", ".plist", ".webmanifest", ".txt", "")
 # what the new name's files say, back to what they said before (the installed copies only have to look the part)
 BACK = [("SKEPR", "SHEPHERDR"), ("Skepr", "Shepherdr"), ("skepr", "shepherdr")]
@@ -113,6 +114,7 @@ def old_install(root, web=False):
     write(lay, json.dumps(d, indent=2))
     write(p(APP, "layouts/.state/shepherdr-projects.json"), json.dumps({"nodes": {"panel": {"size": {"px": 409}}}, "file": d}))
     write(p(APP, "shared.json"), '{"layout": "shepherdr-projects"}')
+    write(p(APP, f"data/{INSIGHTS[0]}/seen.json"), '{"seen": 1}')
     keys = json.load(open(p(APP, "keys.json")))
     keys["layout:shepherdr"]["f2"] = "mine.rename"
     keys["global"]["ctrl-k"] = "mine.open"
@@ -257,12 +259,20 @@ class Old(unittest.TestCase):
         rec = json.load(open(self.p(sh.WEB_RECORD if self.WEB else sh.RECORD)))
         self.assertNotIn("renaming", rec)
         self.assertEqual(self.machine.running, {"skepr"})
-        for rel in (sh.WAS_WEB_RECORD, sh.WAS_RECORD, sh.WAS_UNIT, sh.WAS_PLIST, f"{sh.WAS_SHARE}/service", f"{sh.WAS_SHARE}/web", ".local/bin/shepherdr",
+        self.assertIsNone(sh.json_file(self.p(sh.WAS_RECORD)).get("files"), "the old record's place holds only the marker")
+        for rel in (sh.WAS_WEB_RECORD, sh.WAS_UNIT, sh.WAS_PLIST, f"{sh.WAS_SHARE}/service", f"{sh.WAS_SHARE}/web", ".local/bin/shepherdr",
                     *(f"{APP}/mods/{m}" for m in sh.WAS_MODS)):
             self.assertFalse(os.path.lexists(self.p(rel)), rel)
         self.assertTrue(os.path.isfile(os.path.realpath(self.p(".local/bin/skepr"))))
         self.assertTrue(os.path.isfile(os.path.realpath(self.p(".local/bin/herdr-task"))))
         return rec
+
+    def older_machine_stays_out(self):
+        """What Serve from on a 3.1.46 machine asks here before it installs its own, and what this version asks."""
+        there = lambda test: subprocess.run(["sh", "-c", test], env={"HOME": self.root, "PATH": os.defpath}).returncode == 0
+        self.assertTrue(there('[ -f "$HOME/.config/herdr-app/data/shepherdr/installed.json" ]'))
+        ours = re.search(r"^if (.*skepr/installed\.json.*); then$", sh.INSTALL_THERE, re.M).group(1)
+        self.assertEqual(there(ours), not self.WEB, "a web-only machine still takes an update from a Skepr one")
 
     def is_shepherdr(self, note=""):
         """Every file of the old install is back to the byte, and only leftovers named here are more than it was."""
@@ -340,6 +350,8 @@ class TakeOver(Old):
         out, _ = self.install()
         self.assertIn("NOT DONE", out)
         self.assertEqual(self.machine.running, {WAS}, "the old service runs again")
+        if MAC:
+            self.assertFalse(os.path.lexists(self.p(sh.PLIST)), "nor does the new one start beside it at the next login")
         self.data_reads()
         for rel in (sh.WAS_PLIST if MAC else sh.WAS_UNIT, f"{sh.WAS_SHARE}/service/main.ts", ".local/bin/shepherdr"):
             self.assertTrue(os.path.lexists(self.p(rel)), "what the old service needs is all there: " + rel)
@@ -349,16 +361,30 @@ class TakeOver(Old):
 
     def test_undone_to_the_byte(self):
         self.install()
+        self.assertEqual(json.load(open(self.p(APP, f"data/{INSIGHTS[1]}/seen.json"))), {"seen": 1})
         out, _ = self.skepr("migrate", "--rollback")
         self.assertIn("Back to the install from before the rename", out)
         self.is_shepherdr()
+        write(self.p(APP, f"data/{INSIGHTS[0]}/seen.json"), '{"seen": 2}')
         self.install()
         self.is_skepr()
+        self.assertEqual(json.load(open(self.p(APP, f"data/{INSIGHTS[1]}/seen.json"))), {"seen": 2}, "what changed in between comes along")
+
+    def test_an_older_machine_does_not_install_over_it(self):
+        self.install()
+        self.older_machine_stays_out()
+
+    def test_an_older_copy_beside_it_is_said(self):
+        self.install()
+        rec = json.load(open(self.p(sh.RECORD)))
+        self.assertEqual(sh.rename_check(rec, self.root), [])
+        write(self.p(sh.WAS_PLIST if MAC else sh.WAS_UNIT), "")
+        self.assertIn("older Shepherdr", sh.rename_check(rec, self.root)[0])
 
     def test_a_scratch_root_starts_nothing(self):
         self.install(home=False)
         self.assertEqual(self.machine.said, [])
-        self.assertFalse(os.path.lexists(self.p(sh.WAS_RECORD)))
+        self.assertIn("renamed_to", json.load(open(self.p(sh.WAS_RECORD))))
         self.assertTrue(os.path.isfile(self.p(sh.RECORD)))
 
     def test_cleanup_takes_the_way_back_with_it(self):
@@ -367,6 +393,7 @@ class TakeOver(Old):
         self.assertTrue(os.path.isdir(snap))
         self.skepr("migrate", "--cleanup-legacy", "--yes")
         self.assertFalse(os.path.exists(snap))
+        self.assertFalse(os.path.exists(os.path.dirname(self.p(sh.WAS_RECORD))), "the marker for older machines too")
         self.assertTrue(os.path.isfile(self.p(".local/share/shepherdr/worktrees/shop-site/task-1/cart.txt")), "a task's worktree stays")
 
 
@@ -391,6 +418,47 @@ class Stopped(Old):
         self.assertEqual(json.load(open(self.p(APP, "layouts/skepr-projects.json")))["children"][0]["size"], {"px": 311})
         self.skepr("migrate", "--rollback")
         self.is_shepherdr("undone after all those stops")
+
+    def test_stopped_at_every_write_of_its_first_step(self):
+        real = {"write": sh.atomic_write, "tree": shutil.copytree, "rename": os.rename}
+        items = sh.source_items(ROOT, self.root)[2]
+        keep = sh.rename_keep   # its own copy is made beside and named last: counted from its end
+        for nth in range(1, 12):
+            self.again()
+            seen = {"n": None}
+
+            def kept(*a):
+                dest = keep(*a)
+                seen["n"] = 0
+                return dest
+
+            def dying(f):
+                def g(*a, **k):
+                    if seen["n"] is not None:
+                        seen["n"] += 1
+                        if seen["n"] == nth:
+                            raise PowerCut()
+                    return f(*a, **k)
+                return g
+            r = sh.Run(self.root, False)
+            through = False
+            with mock.patch.object(sh, "atomic_write", dying(real["write"])), mock.patch.object(shutil, "copytree", dying(real["tree"])), \
+                    mock.patch.object(os, "rename", dying(real["rename"])), \
+                    mock.patch.object(sh, "rename_keep", kept), contextlib.redirect_stdout(io.StringIO()):
+                with contextlib.suppress(PowerCut):
+                    sh.rename_begin(r, sh.load_record(self.root), False, [])
+                    through = True
+            rec = sh.load_record(self.root)
+            self.assertEqual(sh.plan_files(r, rec, items, False)[1], [], f"the next run takes nothing for someone else's (stopped at {nth})")
+            with contextlib.redirect_stdout(io.StringIO()):
+                _, own = sh.rename_begin(sh.Run(self.root, False), rec, False, [])
+            self.assertEqual(own, {f"{APP}/layouts/skepr-projects.json"}, nth)
+            self.assertEqual(json.load(open(self.p(APP, "layouts/skepr-projects.json")))["children"][0]["size"], {"px": 311}, nth)
+            self.assertEqual(json.load(open(self.p(APP, "layouts/.state/skepr-projects.json")))["nodes"]["panel"]["size"], {"px": 409}, nth)
+            self.assertEqual(json.load(open(self.p(APP, f"data/{INSIGHTS[1]}/seen.json"))), {"seen": 1}, nth)
+            if through:
+                break
+        self.assertTrue(through and nth == 6, f"the record, the sizes, the layout, the data and its name: {nth}")
 
     def test_stopped_then_undone(self):
         for stop in (("apply_mod", 9), ("rename_keys", 1), ("was_service", 1), ("rename_finish", 1), ("save_record", 1)):
@@ -423,6 +491,7 @@ class WebOnly(Old):
     def test_taken_over_again_and_undone(self):
         self.install()
         self.is_skepr()
+        self.older_machine_stays_out()
         first = tree(self.root)
         self.install()
         self.assertEqual([k for k, v in tree(self.root).items() if first.get(k) != v and not k.endswith("installed.json")], [])

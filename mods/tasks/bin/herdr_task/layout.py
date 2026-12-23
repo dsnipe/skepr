@@ -49,8 +49,6 @@ Standalone on purpose (no other herdr_task module): the herdr-task entry runs it
 bin/skepr imports it from the source it installs.
 """
 
-import ctypes
-import ctypes.util
 import errno
 import fcntl
 import hashlib
@@ -388,11 +386,12 @@ def _own_loop(p):
 def _exchange(a, b):
     """a and b change places in one step (macOS renamex_np, Linux renameat2). False: this system or disk can't."""
     try:
+        import ctypes.util   # only here: every hook imports this module, and few runs move anything
         libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
         if sys.platform == "darwin":
             return libc.renamex_np(os.fsencode(a), os.fsencode(b), 2) == 0                  # RENAME_SWAP
         return libc.renameat2(-100, os.fsencode(a), -100, os.fsencode(b), 2) == 0            # AT_FDCWD, RENAME_EXCHANGE
-    except (AttributeError, OSError, TypeError):
+    except (ImportError, AttributeError, OSError, TypeError):
         return False
 
 
