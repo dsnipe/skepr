@@ -953,7 +953,7 @@ SIDECHAIN = re.compile(r'"isSidechain":\s*true')
 FG_MAX_MS = 15 * 60000
 # Only lines with one of these are parsed: a log's screenshots are megabytes of lines that aren't.
 BG_HINTS = ("<task-notification>", "task_id", "backgroundTaskId", "timeoutMs", "isAsync", "in background with ID",
-            "Monitor started", "Async agent launched", "session_id", "session ID",
+            "Monitor started", "Async agent launched", "session_id", "session ID", "No task found with ID",
             # Codex (SHEP-207): a poll's result without its session id, a wait on a code-mode cell
             "exit_code", "Process exited", "cell_id", "cell ID", "exec_command", "Unknown process id",
             # Codex 0.163+: its own word that a command ended (#1093)
@@ -962,6 +962,7 @@ BG_MAX_MS = 3 * 3600_000  # a background job started longer ago than this no lon
 BG_STARTED = re.compile(r"Command running in background with ID: (\w+)|Monitor started \(task (\w+)|Async agent launched[\s\S]*?agentId: (\w+)")
 BG_ENDED = re.compile(r"<task-id>(\w+)</task-id>(?:(?!</task-notification>)[\s\S])*?<status>(\w+)</status>")
 CODEX_RUNNING = re.compile(r"Process running with session ID (\d+)")
+BG_GONE = re.compile(r"(?:<tool_use_error>)?No task found with ID: (\w+)")  # a TaskStop's answer
 CODEX_GONE = re.compile(r"Unknown process id:? (\d+)", re.I)
 # Codex 0.163+ code mode (SHEP-207): a script starts commands and polls them with tools.exec_command /
 # tools.write_stdin, all inside one exec call. Its output says "Script running with cell ID N" while
@@ -1044,6 +1045,7 @@ def _bg_scan(lines, seen):
     running, calls, ended = seen["running"], seen["calls"], seen["ended"]
     cells = seen.setdefault("cells", {})  # Codex code-mode cell id -> the session ids its wait polls
     opened = seen.setdefault("open", {})
+    done = seen.setdefault("done", {})  # jobs seen to end: {id: ms}, a start line logged later adds none back
     for raw in lines:
         # Claude Code keeps a copy of each request it sends (api-request-blob): every call and
         # result so far again, never news of one.
@@ -1068,10 +1070,12 @@ def _bg_scan(lines, seen):
             if "<task-notification>" in raw and (d.get("type") in ("queue-operation", "attachment") or from_person(d) is not None):
                 for m in BG_ENDED.finditer(raw):
                     running.pop(m.group(1), None)
+                    done[m.group(1)] = at
                     ended = max(ended, at)
             r = d.get("toolUseResult")
             if isinstance(r, dict) and r.get("task_id") and "stopped" in str(r.get("message") or "").lower():
                 running.pop(str(r["task_id"]), None)
+                done[str(r["task_id"])] = at
                 ended = max(ended, at)
             if d.get("type") == "user" and '"tool_result"' in raw and not d.get("isSidechain"):
                 ids = []
@@ -1080,10 +1084,18 @@ def _bg_scan(lines, seen):
                            or (r.get("agentId") if r.get("isAsync") else None)]
                 for c in (d.get("message") or {}).get("content") or []:
                     if isinstance(c, dict) and c.get("type") == "tool_result":
-                        m = BG_STARTED.match(_text(c.get("content")).strip())
+                        text = _text(c.get("content")).strip()
+                        m = BG_STARTED.match(text)
                         ids += [next(g for g in m.groups() if g)] if m else []
+                        gone = BG_GONE.match(text) if c.get("is_error") else None
+                        if gone:  # the job is gone, though no notice said so
+                            running.pop(gone.group(1), None)
+                            done[gone.group(1)] = at
+                            ended = max(ended, at)
+                # SF-144: a call inside a REPL script is logged when the script ends, its job maybe over by then
                 for i in filter(None, ids):
-                    running.setdefault(str(i), at)
+                    if str(i) not in done:
+                        running.setdefault(str(i), at)
             # Codex: a process left running has a session id until an output says it exited.
             p = d.get("payload") or {}
             # #1093 #1143: Codex says itself when a command ended, whatever polled it (a batch, an id no
@@ -1093,7 +1105,7 @@ def _bg_scan(lines, seen):
                     and item.get("status") in ("completed", "failed", "declined"):
                 if running.pop("codex:" + str(item["process_id"]), None) is not None:
                     ended = max(ended, at)
-                seen.setdefault("done", {})["codex:" + str(item["process_id"])] = at
+                done["codex:" + str(item["process_id"])] = at
                 continue
             if d.get("type") == "response_item" and p.get("type") in ("function_call", "custom_tool_call"):
                 calls[p.get("call_id")] = str(p.get("arguments") or p.get("input") or "")
@@ -1102,7 +1114,7 @@ def _bg_scan(lines, seen):
                 cell = CODEX_CELL_ARG.search(call)  # a wait on a code-mode cell: the sessions it polls
                 polled = cells.get(cell.group(1), []) if cell else _codex_polled(call)
                 before = set(running)
-                if _codex_output(p.get("output"), polled, cells, running, at, seen.get("done")):
+                if _codex_output(p.get("output"), polled, cells, running, at, done):
                     ended = max(ended, at)
                 if any(k not in before for k in running):  # what each started job runs, for ready to name it (#1093)
                     what, cmds = seen.setdefault("what", {}), _codex_cmds(call)

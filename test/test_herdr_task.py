@@ -2066,6 +2066,54 @@ class OwnBackgroundWork(unittest.TestCase):
                                                                        "content": "Monitor started (task m1, expires in 15m)"}]}})
         self.assertEqual(self.status(), ("working", None, None))
 
+    def end_then_start(self, kind):
+        """SF-144: a call inside a REPL script is logged when the script ends, so a job that ended
+        meanwhile has its end notice before its start line. kind: (the start's lines, its job id)."""
+        import copy
+        start, job = {
+            "bash": ({"toolUseResult": {"stdout": "", "backgroundTaskId": "b1"},
+                      "content": "Command running in background with ID: b1. Output is being written to: /tmp/x"}, "b1"),
+            "monitor": ({"toolUseResult": {"taskId": "m1", "timeoutMs": 900000, "persistent": False},
+                         "content": "Monitor started (task m1, expires in 15m)"}, "m1"),
+            "agent": ({"toolUseResult": {"isAsync": True, "status": "async_launched", "agentId": "a1"},
+                       "content": "Async agent launched successfully.\nagentId: a1"}, "a1"),
+        }[kind]
+        start = copy.deepcopy(start)
+        self.finished(-300_000, job)
+        self.stamp(-10_000, {"type": "user", "toolUseResult": start["toolUseResult"], "message": {"role": "user", "content": [
+            {"tool_use_id": "toolu_9", "type": "tool_result", "content": start["content"]}]}})
+
+    def test_a_job_whose_end_is_logged_before_its_start_is_not_running(self):
+        for kind in ("bash", "monitor", "agent"):
+            with self.subTest(kind):
+                del self.lines[1:]
+                self.end_then_start(kind)
+                self.assertEqual(self.agents.background_jobs(self.log)[0], {})
+
+    def test_an_end_read_before_its_start_is_remembered(self):
+        """The log is read in pieces: the end in one, the start in the next."""
+        self.finished(-300_000)
+        self.assertEqual(self.agents.background_jobs(self.log)[0], {})
+        with open(self.log, "a") as f:
+            f.write(json.dumps({"type": "user", "timestamp": "2027-01-15T07:59:50Z", "toolUseResult": {"stdout": "", "backgroundTaskId": "b1"},
+                                "message": {"role": "user", "content": [{"tool_use_id": "toolu_9", "type": "tool_result", "content": ""}]}}) + "\n")
+        self.assertEqual(self.agents.background_jobs(self.log)[0], {})
+
+    def test_a_task_stop_that_finds_no_task_ends_the_job(self):
+        self.background(-300_000)
+        self.assertEqual(list(self.agents.background_jobs(self.log)[0]), ["b1"])
+        self.stamp(-100_000, {"type": "user", "toolUseResult": "Error: No task found with ID: b1", "message": {"role": "user", "content": [
+            {"tool_use_id": "toolu_8", "type": "tool_result", "is_error": True, "content": "No task found with ID: b1"}]}})
+        jobs, ended = self.agents.background_jobs(self.log)
+        self.assertEqual((jobs, bool(ended)), ({}, True))
+
+    def test_a_job_started_beside_an_ended_one_still_counts(self):
+        self.finished(-300_000, "old")
+        self.background(-200_000, "new")
+        self.say(-100_000, "Watching the checks.")
+        self.assertEqual(list(self.agents.background_jobs(self.log)[0]), ["new"])
+        self.assertEqual(self.status(), ("working", None, None))
+
     def test_a_plain_question_needs_you_once_nothing_runs(self):
         """SHEP-148: a plain question with its own work still running is no ask yet (asking for real
         is its question tool or a permission: blocked); once nothing runs, it is."""

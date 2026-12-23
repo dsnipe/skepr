@@ -881,6 +881,8 @@ export class Conversation {
   // A call that left a job running in the background (its result named the task): a shell started
   // so, or one moved there mid-run, gets its task id.
   backgrounded(id, task) {
+    // SF-144: a call inside a REPL script is logged when the script ends: its job's end note may have come first.
+    if (this.endedTasks.has(task)) { this.bg = this.bg.filter((j) => j.id !== id); return; }
     const j = this.bg.find((x) => x.id === id);
     if (j) { j.task = task; return; }
     const s = this.calls.get(id);
@@ -1002,7 +1004,7 @@ export class Conversation {
           // A helper that answered (not one launched to run on its own) is done.
           const h = this.helpers.get(id);
           if (h && !async) h.done = true;
-          if (h && task) h.task = task;
+          if (h && task) { h.task = task; if (this.endedTasks.has(task)) h.done = true; }
           this.done(id, r.off);
         }
         continue;
