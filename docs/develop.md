@@ -402,7 +402,7 @@ A task merges here without waiting for it: the commands above are the check befo
 | --- | --- | --- |
 | `leaks` | Linux | `test/tools/leak_check.py` with a pinned gitleaks: files, new commits, pull request title and body |
 | `js` | Linux | sync-shared, JavaScript, TypeScript helpers, JSON and shell parse, sidebar node tests, bun tests, `tsc`, web build |
-| `python` | Linux, twice | `run_fork.py -j 2 --shard 1/2` and `2/2`: half the tests each |
+| `python` | Linux, twice | `run_fork.py --shard 1/2` and `2/2`: half the tests each, one per core at once |
 | `projects` | Linux | `run_parallel.py`, `check_trace.py` |
 | `installer` | Linux | `test/tools/ci_install.sh`: dry run, install, doctor, uninstall into a throwaway root |
 | `macos` | macOS | `bash -n` with bash 3.2, `run_fork.py` with Python 3.9 |
@@ -420,7 +420,7 @@ fail, so the lists shrink.
 **How long it takes.** The first run (2026-12-23): `macos` 7 min 20 s, `projects` 3 min 23 s, `js` 1 min 13 s,
 `installer` 29 s, and `python` 18 min as one job with one test at a time (1070 s for 1781 tests). The tests spend most
 of their time starting processes, so `python` is split in two runners. Expected for each half: 5 to 10 minutes (half
-of 1070 s, less whatever two at once on two cores saves); not measured yet. A shard takes every second test by name,
+of 1070 s, less whatever running them side by side saves); not measured yet. A shard takes every second test by name,
 needs `--known`, and keeps no result. The limit stays 20 minutes.
 
 **Linux differs from the Mac.** No container runs here, so these show only on the runner:

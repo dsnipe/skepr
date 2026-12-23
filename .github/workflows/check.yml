@@ -97,8 +97,8 @@ jobs:
           bun run build
 
   python:
-    # in two halves: one runner took 18 of the 20 minutes. Its two cores run two tests at once (the runner's own
-    # default, cores - 1, is one)
+    # in two halves: one runner took 18 of the 20 minutes. As many tests at once as it has cores (the runner's own
+    # default, cores - 1, is one at a time on 2 cores)
     name: Python tests (${{ matrix.shard }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -130,7 +130,7 @@ jobs:
           bun install --frozen-lockfile
           bun web/build-plugins.ts
       - name: tests (test/test_*.py)
-        run: /usr/bin/python3 test/tools/run_fork.py -j 2 --shard ${{ matrix.shard }}/2 --known test/known-failures/linux-fork.txt
+        run: /usr/bin/python3 test/tools/run_fork.py -j "$(nproc)" --shard ${{ matrix.shard }}/2 --known test/known-failures/linux-fork.txt
 
   projects:
     name: Projects tests

@@ -94,6 +94,13 @@ class Plan(unittest.TestCase):
             self.assertEqual(run_fork.unit_of(cls + ".test_a"), cls + ".test_a")
 
 
+class Shards(unittest.TestCase):
+    def test_the_parts_cover_every_test_once(self):
+        ids = ["test_b.B.y", "test_a.A.x", "test_a.A.z", "test_c.C.w", "test_a.A.y"]
+        parts = [run_fork.shard_of(ids, (k, 3)) for k in (1, 2, 3)]
+        self.assertEqual(sorted(t for p in parts for t in p), sorted(ids))
+
+
 class Runner(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -253,7 +260,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.run_fork("--known", listed + ".none")[0], 1)
 
-    def test_shards_cover_every_test_once_and_are_not_kept(self):
+    def test_each_shard_runs_its_part_and_is_not_kept(self):
         listed = os.path.join(self.tmp, "known.txt")
         with open(listed, "w") as f:
             f.write("test_a.A.test_base_fails\n")
