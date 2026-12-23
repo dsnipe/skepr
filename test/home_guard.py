@@ -26,10 +26,11 @@ REAL = os.path.realpath(_real_home())
 # The person's Herdr and Skepr state: data, settings, the synced question hook, chat cards, agents' own configs.
 REAL_DIRS = [os.path.join(REAL, p) for p in (
     ".herdr", ".config/herdr-app", ".config/herdr-core", ".config/skepr", ".local/share/herdr",
-    ".local/share/skepr", ".local/state/herdr-core", ".local/state/skepr", ".cache/skepr", ".claude", ".codex")]
+    ".local/share/skepr", ".local/state/herdr-core", ".local/state/skepr", ".cache/skepr", ".claude", ".codex",
+    ".config/shepherdr", ".local/share/shepherdr", ".local/state/shepherdr", ".cache/shepherdr")]   # its folders before the rename
 # What the person's environment points at its own terminal, chat and agent with.
 DROP = ("HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE", "HC_SOCKET", "HC_SESSION", "HERDR_BROWSER_TASK",
-        "HERDR_ASK_CHAINED", "HERDR_APP_HOME", "SKEPR_HOME", "SKEPR_DATA", "HERDR_TASK_STORE",
+        "HERDR_ASK_CHAINED", "HERDR_APP_HOME", "SKEPR_HOME", "SKEPR_DATA", "SHEPHERDR_HOME", "HERDR_TASK_STORE",
         "HERDR_TASK_SETTINGS", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME",
         "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN")
 

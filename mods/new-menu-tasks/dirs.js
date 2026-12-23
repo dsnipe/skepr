@@ -1,8 +1,8 @@
 // Where Skepr keeps its data on this computer, for the window's mods (core/paths.js; the move:
 // mods/tasks/bin/herdr_task/layout.py): ~/.local/share/skepr/tasks, ~/.config/skepr/settings.json, ... once
 // this computer's data moved there, else where it was. A mod has no environment of its own, so the first use asks a
-// shell once (SKEPR_HOME, XDG_*, the LAYOUT files); until it answers, dirs() gives Skepr's folders: the installer moves
-// the data before it puts the mods in, so that is right but for a rolled back or custom place.
+// shell once (SKEPR_HOME, XDG_*, the LAYOUT files); until it answers, dirs() gives Skepr's usual folders, which is right but
+// for a custom place, a rollback, or the minute in which an install is taking over from before.
 //   dirs().tasks, dirs().settings, dirs().artifacts, ...     now (sync)
 //   await dirsReady()                                          the answer, then dirs() is exact
 // On another machine: put SH (core/paths.js) first in the script and use $SHEP_TASKS, $SHEP_SETTINGS, ...

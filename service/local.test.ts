@@ -7,11 +7,11 @@ import { join } from "node:path";
 import { fakeHerdr } from "./fake-herdr";
 
 const HOME = mkdtempSync(join(tmpdir(), "skepr-local-"));
-const DATA = join(HOME, ".herdr", "shepherdr");
+const DATA = join(HOME, ".local", "state", "skepr", "service");
 const shared = new Map<string, unknown>([["notify", { on: true }]]);
 mock.module("herdr", () => fakeHerdr({
   home: () => HOME,
-  // the shell lib/dirs.js asks for Skepr's folders: no answer, so the old ~/.herdr paths (as before a move)
+  // the shell lib/dirs.js asks for Skepr's folders: no answer, so the usual ones
   exec: async () => ({ code: 1, stdout: "", stderr: "" }),
   readTextFile: async (p: string) => Bun.file(p).text(),
   shared: (k: string) => shared.get(k),

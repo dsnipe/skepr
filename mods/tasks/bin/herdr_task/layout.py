@@ -735,7 +735,11 @@ def _backup(w, j):
     for n in os.listdir(top):
         if n.endswith(".partial"):
             shutil.rmtree(os.path.join(top, n), ignore_errors=True)
-    dest = os.path.join(top, time.strftime("%Y%m%d-%H%M%S"))
+    dest = at = os.path.join(top, time.strftime("%Y%m%d-%H%M%S"))
+    n = 1
+    while os.path.lexists(dest):   # moved, rolled back and moved again within a second
+        n += 1
+        dest = f"{at}-{n}"
     tmp = dest + ".partial"
     os.makedirs(tmp, mode=0o700)
     n = 0
@@ -972,8 +976,17 @@ def rollback(home=None, env=None, mac=None, wait=30):
         with open(os.path.join(w.old_dir, ROLLBACK), "w") as f:
             f.write(f"rolled back at {time.strftime('%Y-%m-%d %H:%M:%S')}: `skepr migrate` moves the data again\n")
         _fsync_dir(w.old_dir)
+        done = _journal(w).get("kinds", {})
         for k in KINDS:
             old, new = w.old(k), w.new(k)
+            if _own_loop(new):
+                os.remove(new)      # an undo that stopped just after this kind went back (_swap_out)
+                out["moved"][k] = "back"
+                continue
+            if done.get(k) is None and _links_to(old, new) and _empty(new):
+                os.remove(old)      # it wasn't there before the move, and still holds nothing
+                os.rmdir(new)
+                continue
             if os.path.islink(new) and os.path.realpath(new) == os.path.realpath(old):
                 os.remove(new)  # was kept on the other disk
                 out["moved"][k] = "unlinked"

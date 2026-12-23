@@ -243,8 +243,7 @@ class Repo(unittest.TestCase):
         self.assertIn("skepr-projects", self.addons["core"]["layouts"])
 
     def test_nothing_personal(self):
-        # The upstream repo's public name is fine (feedback's default repo, SHEP-78); the account elsewhere isn't.
-        bad = re.compile(r"/home/\w|/Users/\w|eliasstravik(?!/skepr\b)|\.ts\.net")      # names of people, firms and machines: the private list of test/tools/leak_check.py
+        bad = re.compile(r"/home/\w|/Users/\w|eliasstravik|\.ts\.net")      # names of people, firms and machines: the private list of test/tools/leak_check.py
         for p in text_files():
             with open(p, encoding="utf-8", errors="replace") as f:
                 for n, line in enumerate(f, 1):
@@ -555,6 +554,78 @@ def bun_lock_versions():
     return out
 
 
+class TheNameBefore(unittest.TestCase):
+    """SF-156: the product is Skepr. Its name before stays only where it is true: what it began as, and the names an
+    install, a machine or a page from before the rename still goes by. A new one anywhere else fails here."""
+
+    WORD = re.compile(r"shepherdr", re.I)
+    # Names that are kept, wherever they are read: herdr-core's shared documents and git's id (an older machine reads the
+    # same ones), the oldest data paths, the variable that still names a root, the header an older page sends.
+    KEPT = re.compile(r"shepherdr\.(host|node|web|secrets|id)\b|\.herdr/shepherdr(\.json)?|SHEPHERDR_(HOME|NO_MIGRATE)|x-shepherdr"
+                      r"|\.config/shepherdr-private")
+    # Where it is written for a reason. A folder ends with "/".
+    ALLOWED = {
+        "what it began as": ("AGENTS.md", "NOTICE", "CHANGELOG.md", "changes/first-release.md", "test/tools/changelog.py", "test/test_changelog.py"),
+        "the landing page, its own task": ("README.md", "assets/"),
+        "taking over an install from before": ("bin/skepr", "bin/shepherdr", "docs/upgrading.md", "docs/install.md", "docs/README.md", "test/test_rename.py", "test/test_install.py"),
+        "where its data was": ("mods/tasks/bin/herdr_task/layout.py", "core/paths.js", "service/paths.ts", "bin/herdr-browser", "bin/herdr-browser-view",
+                               "bin/herdr-secret", "mods/artifacts/bin/herdr-artifact", "mods/projects-sidebar/lib/hp/note.py",
+                               "mods/tasks/bin/herdr_task/addons.py", "mods/tasks/bin/herdr_task/feedback.py", "service/jobs.ts",
+                               "test/home_guard.py", "test/preload.ts", "test/test_layout.py", "test/test_herdr_artifact_show.py",
+                               "core/usage.test.js", "service/sock-path.test.ts", "service/settings-guard.test.ts"),
+        "the shared document's name": ("core/host.js", "lib/bridge.js", "mods/tabs-tasks/bridge.js", "service/store.ts", "service/serve-from.ts", "service/host.test.ts"),
+        "what an older copy or page says": ("mods/tasks/bin/herdr_task/agents.py", "mods/tasks/bin/herdr_task/github.py", "mods/tasks/bin/herdr_task/guard.py",
+                                            "mods/tasks/bin/herdr_task/planner/board.py", "mods/tasks/bin/herdr_task/planner/config.py", "service/main.ts",
+                                            "service/secrets-move.ts", "service/tailscale.ts", "web/index.html", "web/plugins/alerts/worker.ts",
+                                            "web/plugins/artifacts/client.tsx", "web/shared/alerts.ts", "web/shared/brief.ts"),
+        "this test, and a private folder's name": ("test/test_repo.py", "test/test_leak_check.py"),
+    }
+
+    def allowed(self, f):
+        # a mod's copy of a shared module says what its source says
+        source = re.sub(r"^mods/[^/]+/(?=(core|lib)/)", "", f)
+        if not os.path.isfile(J(source)) or f.startswith("lib/.last/"):
+            source = os.path.relpath(f, "lib/.last") if f.startswith("lib/.last/") else f
+        names = [n for group in self.ALLOWED.values() for n in group]
+        return any(x == n or (n.endswith("/") and x.startswith(n)) for x in (f, source) for n in names)
+
+    def tracked(self):
+        r = subprocess.run(["git", "-C", ROOT, "ls-files", "-z"], capture_output=True, text=True)
+        if r.returncode:
+            self.skipTest("not a git checkout")
+        return [f for f in r.stdout.split("\0") if f and os.path.isfile(J(f))]
+
+    def test_it_is_written_only_where_it_is_true(self):
+        bad = []
+        for f in self.tracked():
+            if self.allowed(f):
+                continue
+            if self.WORD.search(f):
+                bad.append(f"{f} (its name)")
+            try:
+                lines = read(f).split("\n")
+            except UnicodeDecodeError:
+                continue
+            bad += [f"{f}:{i}: {line.strip()[:120]}" for i, line in enumerate(lines, 1) if self.WORD.search(self.KEPT.sub("", line))]
+        self.assertEqual(bad, [], "the product is called Skepr. If the old name is really meant, add the file to ALLOWED, with why")
+
+    def test_the_allowed_list_holds_nothing_stale(self):
+        stale = [n for group in self.ALLOWED.values() for n in group if not n.endswith("/") and not self.WORD.search(read(n))]
+        self.assertEqual(stale, [])
+
+    def test_one_address_and_never_upstreams(self):
+        repo = re.search(r'^  repo: "([^"]+)"', read("core/settings.js"), re.M).group(1)
+        self.assertEqual(repo, "dsnipe/skepr")
+        self.assertIn(f'"feedback_repo": "{repo}"', read("mods/tasks/bin/herdr_task/settings.py"))
+        for f in self.tracked():
+            if f in ("README.md", "CHANGELOG.md", "test/test_repo.py"):   # the landing page is its own task; upstream's changelog stays its own
+                continue
+            try:
+                self.assertNotRegex(read(f), r"eliasstravik/", f)
+            except UnicodeDecodeError:
+                continue
+
+
 class Licences(unittest.TestCase):
     """SF-149: what each licence the repository and its builds carry asks for."""
 
@@ -582,7 +653,7 @@ class Licences(unittest.TestCase):
                     cloned.append("mods/" + os.path.basename(os.path.dirname(f)))
         self.assertGreater(len(cloned), 10)
         for part in cloned + [f for f in self.COPIED if not f.startswith("mods/")] + [
-                "layouts/", "keys.json", "Skepr 3.1.46", "Elias Stravik", "herdr-app", "LICENSE-herdr",
+                "layouts/", "keys.json", "Shepherdr 3.1.46", "Elias Stravik", "herdr-app", "LICENSE-herdr",
                 "better-sidebar", "Tawsif Aqib", "mods/projects-sidebar/LICENSE", "Lucide", "Feather", "LobeHub",
                 "service/vendor/qrcode.cjs", "Kazuhiko Arase", "emojibase-data", "Inter", "THIRD-PARTY-NOTICES"]:
             self.assertIn(part, notice)

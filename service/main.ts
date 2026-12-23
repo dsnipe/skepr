@@ -10,7 +10,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, rmSync, watchFile } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { randomBytes } from "node:crypto";
-import { DATA, SOCK, TOKEN, PORT, HOME, appHome, ensureData, settingsFile, where } from "./paths.ts";
+import { DATA, SOCK, TOKEN, PORT, HOME, appHome, ensureData, settingsFile, where, MOUNT } from "./paths.ts";
 import { holdLock } from "./lock.ts";
 import { accessGate, gate, localCaller, wayIn, type Gate, type Pass } from "./auth.ts";
 import { AccessTokens, cloudflareLink, cloudflareValues, readRemote, remoteText, writeRemote, REMOTE_FILE } from "./access.ts";

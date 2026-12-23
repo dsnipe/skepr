@@ -134,7 +134,7 @@ test("order, words and keys", () => {
   expect(ago(NOW - 3 * 60_000, true, NOW)).toBe("3m ago");
   expect(ago(NOW, true, NOW)).toBe("just now");
   expect(autoPrefix("/x/herdr-app-ttt")).toBe("HAT");
-  expect(autoPrefix("/x/skepr")).toBe("SHEP");
+  expect(autoPrefix("/x/skepr")).toBe("SKEP");
   expect(refOf({ prefix: "SHEP" }, { id: 7 })).toBe("SHEP-7");
   expect(taskKey({ machine: null, folder: "/f" }, { id: 7 })).toBe(":/f#7");
   expect(matches("ship web", "SHEP-7", "Ship the Web client")).toBe(true);

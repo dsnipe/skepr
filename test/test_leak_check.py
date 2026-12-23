@@ -215,7 +215,7 @@ class Repo(unittest.TestCase):
         found = subprocess.run(["git", "-C", ROOT, "log", "-1", "--format=%s", leak.UPSTREAM], capture_output=True, text=True)
         if found.returncode:
             self.skipTest("this checkout has no upstream history (a shallow clone)")
-        self.assertIn("Release Skepr 3.1.46", found.stdout)
+        self.assertIn("Release Shepherdr 3.1.46", found.stdout)
 
     @unittest.skipUnless(shutil.which("gitleaks"), "needs gitleaks")
     def test_gitleaks_that_could_not_read_the_history_is_never_clean(self):

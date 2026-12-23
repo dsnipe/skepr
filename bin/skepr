@@ -938,8 +938,10 @@ def rename_keep(r, rec, web):
     return dest
 
 
-def rename_begin(r, rec, home, web=False):
-    """Step 1. -> (the record to go on with, the new layouts that are the person's own: kept, not Skepr's put in)."""
+def rename_begin(r, rec, home, puts, web=False):
+    """Step 1. puts: the files this run puts in place, noted before the first one goes in (rename_undo takes them away also
+    when the run stopped half way). -> (the record to go on with, the new layouts that are the person's own: kept, not
+    Skepr's put in)."""
     if rec.get("renaming"):
         return rec, set(rec["renaming"].get("layouts", []))
     if home and calls_on(r.root):
@@ -961,7 +963,7 @@ def rename_begin(r, rec, home, web=False):
     if r.dry:
         return out, set(mine)
     out["renaming"] = {"snapshot": rename_keep(r, rec, web), "files": was, "links": rec.get("links", {}), "source": rec.get("source"),
-                       "layouts": sorted(mine), "at": r.stamp}
+                       "layouts": sorted(mine), "at": r.stamp, "puts": sorted(set(puts) - set(rec.get("files", {})))}
     # Herdr keeps a layout's sizes and choices beside it (layouts/.state/<name>.json): the new names start with the
     # person's. Written before the layout itself, which Herdr sees at once.
     for old, new in WAS_LAYOUTS.items():
@@ -1067,7 +1069,7 @@ def rename_finish(r, rec, web=False):
         os.remove(old)
     if not web:
         prune(os.path.dirname(old))
-    rec["renamed"] = {"snapshot": ren["snapshot"], "at": ren["at"]}
+    rec["renamed"] = {k: ren[k] for k in ("snapshot", "at", "puts") if k in ren}
     r.notes.append(f"what the install from before the rename had put in place is kept in {short(ren['snapshot'])}: "
                    "`skepr migrate --rollback` goes back to it, data and program")
 
@@ -1102,7 +1104,8 @@ def rename_undo(root, home, rec, web):
     """`skepr migrate --rollback` on an install that was taken over: the data back (layout.py), then the program as it
     was, from the copy of step 1. Can be run again when it stopped half way: the new record goes last."""
     r = Run(root, False)
-    snap = (rec.get("renamed") or rec.get("renaming"))["snapshot"]
+    ren = rec.get("renamed") or rec.get("renaming")
+    snap = ren["snapshot"]
     kept = json_file(os.path.join(snap, "paths.json"))
     if not kept:
         raise Stop(f"the copy from before the rename isn't there any more ({snap}), so only the data can go back: add --data-only")
@@ -1132,22 +1135,27 @@ def rename_undo(root, home, rec, web):
         os.replace(tmp, to)
     # what only the new install has
     back = set(kept["paths"])
-    for m in rec.get("mods", {}):
+    ours = dict.fromkeys([*rec.get("files", {}), *ren.get("puts", []), UNIT, PLIST])
+    for m in dict.fromkeys([*rec.get("mods", {}), *(rel[len(f"{APP}/mods/"):].split("/")[0] for rel in ours if rel.startswith(f"{APP}/mods/"))]):
         if f"{APP}/mods/{m}" not in back and os.path.isdir(r.p(f"{APP}/mods/{m}")):
             r.backup(f"{APP}/mods/{m}", move=True)
-    for rel in [*rec.get("files", {}), UNIT, PLIST]:
+    for rel in ours:
         inside = rel.startswith(f"{APP}/mods/")
         if not inside and rel not in back and os.path.lexists(r.p(rel)):
             r.backup(rel, move=True) if rel.startswith(f"{APP}/layouts/") else os.remove(r.p(rel))
     for new in WAS_LAYOUTS.values():
         for p in (f"{APP}/layouts/.state/{new}.json", f"{APP}/layouts/{new}.json.new"):
             r.backup(p, move=True)
-    for name, dest in rec.get("links", {}).items():
+    for name, target in LINKS.items():
         p = r.p(f"{BIN}/{name}")
-        if f"{BIN}/{name}" not in back and os.path.islink(p) and os.readlink(p) == dest:
+        if f"{BIN}/{name}" not in back and os.path.islink(p) and os.readlink(p) == r.p(f"{SHARE if web else APP}/{target}"):
             os.remove(p)
-    for top in sorted({rel[len(SHARE) + 1:].split("/")[0] for rel in rec.get("files", {}) if rel.startswith(SHARE + "/")}):
+    for top in sorted({rel[len(SHARE) + 1:].split("/")[0] for rel in ours if rel.startswith(SHARE + "/")}):
         prune(r.p(f"{SHARE}/{top}"))
+    trees = r.p(f"{SHARE}/worktrees")
+    if os.path.isdir(trees) and os.listdir(trees) == ["package.json"]:   # fence_worktrees' own; a task's worktree stays
+        shutil.rmtree(trees)
+    prune(r.p(SHARE))
     started = was_service(root, start=True) if home else None
     for p in hold_paths(root):
         if os.path.exists(p):
@@ -1371,7 +1379,8 @@ def retire_mod(r, mod, old_files, changed):
     except OSError as e:
         raise Stop(f"can't remove {top} (Skepr no longer ships it): {e.strerror}. Fix that and run the update again.")
     where = f" (your changes are in {os.path.join(r.backup_dir, top)})" if kept else ""
-    r.notes.append(f"removed mod {mod}: Skepr no longer ships it{where}")
+    if kept or mod not in WAS_MODS:   # a renamed one is said once, by the line about the rename
+        r.notes.append(f"removed mod {mod}: Skepr no longer ships it{where}" if mod not in WAS_MODS else f"the mod {mod} is {WAS_MODS[mod]} now{where}")
 
 
 def apply_mod(r, mod, acts, rec, gone):
@@ -1806,7 +1815,7 @@ def cmd_install(a, update=False):
         raise Stop(f"these are someone else's (not installed by Skepr, and different):\n  {shown}\n"
                    "Nothing was changed. Rename your own mods, or run with --adopt to back these up and take them over.")
     if taking:
-        rec, own = rename_begin(r, rec, home)
+        rec, own = rename_begin(r, rec, home, [x[1] for x in actions])
         actions = [(g, rel, "keep" if rel in own else how, data, mode) for g, rel, how, data, mode in actions]
     old_files = (rec or {}).get("files", {})
 
@@ -1986,7 +1995,7 @@ def cmd_install_web(a, update=False):
     say(f"Skepr {VERSION} web-only {'update' if update else 'install'} from {src}\n  into {root}{' (dry run: nothing is written)' if a.dry_run else ''}")
     build_web(r, src, home, a)
     if taking:
-        rec, _ = rename_begin(r, rec, home, web=True)
+        rec, _ = rename_begin(r, rec, home, [rel for _g, rel, _p in web_items(src, root)], web=True)
     files = dict(rec.get("files", {}))
     n = 0
     for _g, rel, path in web_items(src, root):

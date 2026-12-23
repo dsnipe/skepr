@@ -5,6 +5,7 @@ the mixed-version tests are two throwaway homes, one moved and one not, with the
 really runs against the other.
 """
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import contextlib
 import errno
 import json
 import os
@@ -54,6 +55,11 @@ def write(p, text, mode=None):
         os.chmod(p, mode)
 
 
+def no_exchange():
+    """An older system (or another disk): two paths can't change places in one step, so the move renames, then links."""
+    return mock.patch.object(L, "_exchange", lambda a, b: False)
+
+
 def snapshot(top):
     """{relative path: content or link target} of everything under top (links not followed)."""
     out = {}
@@ -71,7 +77,7 @@ def snapshot(top):
 
 
 def realistic(home):
-    """A Skepr 3.1.26 home: task lists (one with a live worktree task, one finished), artifacts with files, a
+    """A Shepherdr 3.1.26 home (all in ~/.herdr): task lists (one with a live worktree task, one finished), artifacts with files, a
     vault and its remote mark, settings (global and per space), a task browser's profile, the service's files with
     its socket, the tools stamp, cli-check and machine-hold, plus a real repo with a live and a finished worktree in
     ~/.herdr/worktrees. Returns {name: path} of what tests look at."""
@@ -99,16 +105,16 @@ def realistic(home):
     write(os.path.join(h, "artifacts", "files", "plan-1a2b", "v2", "index.html"), "<h1>plan</h1>\n")
     write(os.path.join(h, "artifacts", "notes", "shot-1.png"), "png")
     write(os.path.join(h, "vault.json"), json.dumps({"version": 1, "secrets": [{"name": "API_KEY", "scope": "everywhere", "value": "fake-value"}]}), 0o600)
-    write(os.path.join(h, "skepr.json"), json.dumps({"version": 1, "everywhere": {"tasks": {"merge": "ask"}},
+    write(os.path.join(h, "shepherdr.json"), json.dumps({"version": 1, "everywhere": {"tasks": {"merge": "ask"}},
                                                          "spaces": {"sp1": {"tasks": {"review_rounds": 2}}}}))
     write(os.path.join(h, "model-picks.json"), json.dumps({"claude": {"pin": "opus"}}))
     write(os.path.join(h, "browser", "dev-shop-2", "Default", "Cookies"), "signed in")
     write(os.path.join(h, "browser", "dev-shop-2.task"), "dev-shop#2\n")
-    write(os.path.join(h, "skepr", "service.json"), json.dumps({"port": 7788, "id": "svc-1"}))
-    write(os.path.join(h, "skepr", "token"), "local-token\n", 0o600)
-    write(os.path.join(h, "skepr", "usage.jsonl"), '{"kind":"view"}\n')
+    write(os.path.join(h, "shepherdr", "service.json"), json.dumps({"port": 7788, "id": "svc-1"}))
+    write(os.path.join(h, "shepherdr", "token"), "local-token\n", 0o600)
+    write(os.path.join(h, "shepherdr", "usage.jsonl"), '{"kind":"view"}\n')
     sock, here = socket.socket(socket.AF_UNIX), os.getcwd()
-    os.chdir(os.path.join(h, "skepr"))   # bound by a short name: a long home's path passes the socket limit
+    os.chdir(os.path.join(h, "shepherdr"))   # bound by a short name: a long home's path passes the socket limit
     try:
         sock.bind("service.sock")   # the live service's socket (its file moves with the folder)
     finally:
@@ -123,9 +129,27 @@ def realistic(home):
     return {"repo": repo, "live": live, "done": done, "herdr": h}
 
 
+def as_shepherdr(home):
+    """The realistic home as Shepherdr 3.1.46 has it (layout 2): the data in the `shepherdr` folders, links to it in
+    ~/.herdr, one live worktree in the newer root and the rest in ~/.herdr/worktrees, its own agent-browser."""
+    x = realistic(home)
+    w = L.Where(home=home, env={}, mac=False)
+    for k in L.KINDS:
+        if os.path.lexists(w.oldest(k)):
+            os.makedirs(os.path.dirname(w.mid(k)), exist_ok=True)
+            os.rename(w.oldest(k), w.mid(k))
+            os.symlink(w.mid(k), w.oldest(k))
+    write(os.path.join(w.before["data"], "LAYOUT"), "2\n")
+    write(os.path.join(w.before["data"], "agent-browser", "bin", "agent-browser"), "#!/bin/sh\n", 0o755)
+    x["newer"] = os.path.join(w.before["data"], "worktrees", "shop", "task-3-pay")
+    git(x["repo"], "worktree", "add", "-q", "-b", "task/3-pay", x["newer"])
+    write(os.path.join(x["newer"], "pay.txt"), "also in progress\n")
+    return x
+
+
 class Home(unittest.TestCase):
     def setUp(self):
-        self.home = tempfile.mkdtemp(prefix="shep-layout-")
+        self.home = os.path.realpath(tempfile.mkdtemp(prefix="shep-layout-"))
         self.addCleanup(shutil.rmtree, self.home, True)
         # the throwaway home's folders: never the person's (no SKEPR_HOME or XDG_* from this shell)
         self.env = {}
@@ -147,14 +171,16 @@ class Fresh(Home):
         self.assertEqual(w.path("settings"), os.path.join(self.home, ".config/skepr/settings.json"))
         self.assertTrue(os.path.isdir(w.path("tasks")))
         self.assertTrue(os.path.isfile(os.path.join(self.home, ".cache/skepr/CACHEDIR.TAG")))
-        # the old paths lead to the new ones (an older Skepr on another machine reads them over herdr-core)
-        for k in L.KINDS:
-            self.assertEqual(os.path.realpath(w.old(k)), os.path.realpath(w.new(k)), k)
+        # nothing under the names from before: there is nobody here who knows them
+        for p in (".herdr", ".config/shepherdr", ".local/share/shepherdr", ".local/state/shepherdr"):
+            self.assertFalse(os.path.lexists(os.path.join(self.home, p)), p)
+        L.heal(w)
+        self.assertFalse(os.path.lexists(os.path.join(self.home, ".herdr")), "healing makes no links either")
         self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(w.path("vault"))).st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(os.stat(w.path("browser")).st_mode), 0o700)
 
     def test_layout_newer_stops(self):
-        write(os.path.join(self.home, ".local/share/skepr/LAYOUT"), "3\n")
+        write(os.path.join(self.home, ".local/share/skepr/LAYOUT"), "4\n")
         res = self.migrate()
         self.assertEqual(res["state"], "newer")
         self.assertFalse(os.path.exists(os.path.join(self.home, ".herdr")))
@@ -227,7 +253,7 @@ class Upgrade(Home):
             if n["c"] > 3:
                 raise KeyboardInterrupt("power cut")
             return real(a, b)
-        with mock.patch.object(L.os, "rename", dies):
+        with no_exchange(), mock.patch.object(L.os, "rename", dies):
             with self.assertRaises(KeyboardInterrupt):
                 self.migrate()
         self.assertFalse(self.w().migrated, "LAYOUT is written last: readers stay on the old paths")
@@ -264,7 +290,7 @@ class Upgrade(Home):
             if a == w.old("tasks") + ".shep-link":
                 raise KeyboardInterrupt("power cut")
             return real(a, b)
-        with mock.patch.object(L.os, "replace", dies):
+        with no_exchange(), mock.patch.object(L.os, "replace", dies):
             with self.assertRaises(KeyboardInterrupt):
                 self.migrate()
         self.assertFalse(os.path.lexists(w.old("tasks")))
@@ -279,7 +305,7 @@ class Upgrade(Home):
     def test_another_disk_a_write_between_the_check_and_the_swap(self):
         # an older writer saves settings in the old copy after it was checked: the change reaches the new place
         real = os.rename
-        lst = os.path.join(self.x["herdr"], "skepr.json")
+        lst = os.path.join(self.x["herdr"], "shepherdr.json")
 
         def cross(a, b):
             if a.startswith(self.x["herdr"] + "/") and not a.endswith(".shep-link") and not b.startswith(self.x["herdr"] + "/"):
@@ -290,14 +316,14 @@ class Upgrade(Home):
                 write(lst, json.dumps(d))
                 os.utime(lst, (os.stat(lst).st_atime, os.stat(lst).st_mtime + 5))
             return real(a, b)
-        with mock.patch.object(L.os, "rename", cross):
+        with no_exchange(), mock.patch.object(L.os, "rename", cross):
             self.assertEqual(self.migrate()["state"], "migrated")
         self.assertEqual(json.load(open(self.w().path("settings")))["everywhere"]["tasks"]["merge"], "saved just now")
 
     def test_another_disk_a_crash_before_the_catch_up(self):
         # a settings save in the old copy after its check, then the power goes right after the swap: the next run catches up
         real_rename, real_catch = os.rename, L._catch_up
-        lst = os.path.join(self.x["herdr"], "skepr.json")
+        lst = os.path.join(self.x["herdr"], "shepherdr.json")
 
         def cross(a, b):
             if a.startswith(self.x["herdr"] + "/") and not a.endswith(".shep-link") and not b.startswith(self.x["herdr"] + "/"):
@@ -311,17 +337,17 @@ class Upgrade(Home):
 
         def dies(backup, new):
             raise KeyboardInterrupt("power cut")
-        with mock.patch.object(L.os, "rename", cross), mock.patch.object(L, "_catch_up", dies):
+        with no_exchange(), mock.patch.object(L.os, "rename", cross), mock.patch.object(L, "_catch_up", dies):
             with self.assertRaises(KeyboardInterrupt):
                 self.migrate()
-        with mock.patch.object(L.os, "rename", cross):
+        with no_exchange(), mock.patch.object(L.os, "rename", cross):
             self.assertEqual(self.migrate()["state"], "migrated")
         self.assertEqual(json.load(open(self.w().path("settings")))["everywhere"]["tasks"]["merge"], "saved just now")
 
     def test_another_disk_a_crash_between_the_swap_and_its_link(self):
         # the old copy renamed to its backup, then the power goes before the link is in place
         real_rename, real_replace = os.rename, os.replace
-        lst = os.path.join(self.x["herdr"], "skepr.json")
+        lst = os.path.join(self.x["herdr"], "shepherdr.json")
         tmp_link = lst + ".shep-link"
 
         def cross(a, b):
@@ -338,10 +364,10 @@ class Upgrade(Home):
             if a == tmp_link and os.path.lexists(lst + L.BACKUP):
                 raise KeyboardInterrupt("power cut")
             return real_replace(a, b)
-        with mock.patch.object(L.os, "rename", cross), mock.patch.object(L.os, "replace", dies):
+        with no_exchange(), mock.patch.object(L.os, "rename", cross), mock.patch.object(L.os, "replace", dies):
             with self.assertRaises(KeyboardInterrupt):
                 self.migrate()
-        with mock.patch.object(L.os, "rename", cross):
+        with no_exchange(), mock.patch.object(L.os, "rename", cross):
             self.assertEqual(self.migrate()["state"], "migrated")
         self.assertEqual(json.load(open(self.w().path("settings")))["everywhere"]["tasks"]["merge"], "saved just now")
 
@@ -388,7 +414,7 @@ class Upgrade(Home):
             if a.startswith(self.x["herdr"] + "/") and not a.endswith(".shep-link") and not b.startswith(self.x["herdr"] + "/"):
                 raise OSError(errno.EXDEV, "Invalid cross-device link")
             return real(a, b)
-        with mock.patch.object(L.os, "rename", cross):
+        with no_exchange(), mock.patch.object(L.os, "rename", cross):
             res = self.migrate()
         self.assertEqual(res["state"], "migrated")
         self.assertEqual(res["moved"]["tasks"], "kept")
@@ -403,7 +429,7 @@ class Upgrade(Home):
         self.assertEqual(json.load(open(os.path.join(w.path("tasks"), "dev-shop.json")))["prefix"], "SHOP")
         self.assertEqual(stat.S_IMODE(os.stat(w.path("vault")).st_mode), 0o600)
         # and a second run, crossing again, changes nothing
-        with mock.patch.object(L.os, "rename", cross):
+        with no_exchange(), mock.patch.object(L.os, "rename", cross):
             self.assertEqual(self.migrate()["moved"], {})
 
     def test_rollback_and_move_again(self):
@@ -462,6 +488,279 @@ class Upgrade(Home):
             self.assertEqual(res["state"], "refused")
             self.assertEqual(snapshot(self.x["herdr"]), self.before)
             self.assertEqual(self.migrate(force=True)["state"], "migrated")
+
+
+class PowerCut(BaseException):
+    pass
+
+
+@contextlib.contextmanager
+def dies_at(n):
+    """Every change the move makes to the disk is counted; at the nth the process "dies" just before it. Yields the
+    count, so a run that got through says how many steps there are."""
+    seen = {"n": 0}
+
+    def counted(real):
+        def f(*a, **k):
+            seen["n"] += 1
+            if seen["n"] == n:
+                raise PowerCut()
+            return real(*a, **k)
+        return f
+    with contextlib.ExitStack() as stack:
+        for name in ("rename", "replace", "symlink", "remove", "rmdir", "makedirs"):
+            stack.enter_context(mock.patch.object(L.os, name, counted(getattr(os, name))))
+        stack.enter_context(mock.patch.object(L, "_exchange", counted(L._exchange)))
+        yield seen
+
+
+class FromShepherdr(Home):
+    """From a real-looking home of 3.1.46 to Skepr's folders."""
+
+    def setUp(self):
+        super().setUp()
+        self.x = as_shepherdr(self.home)
+        for name, quick in (("_fs_type", lambda p: None), ("_fsync_dir", lambda d: None)):   # asked at every one of hundreds of runs
+            p = mock.patch.object(L, name, quick)
+            p.start()
+            self.addCleanup(p.stop)
+        self.was = L.Where(home=self.home, env={}, mac=False)
+        self.files = self.contents()
+
+    def contents(self, w=None):
+        """{kind/rel: bytes} of all the data, read at the `shepherdr` paths, plus what an even older reader sees."""
+        out = {}
+        for k in L.KINDS:
+            for how, top in (("shepherdr", self.was.mid(k)), ("herdr", self.was.oldest(k))):
+                if os.path.isfile(top):
+                    out[f"{how}:{k}"] = open(top, "rb").read()
+                for d, _dirs, files in os.walk(top):
+                    for n in files:
+                        p = os.path.join(d, n)
+                        if os.path.isfile(p):
+                            out[f"{how}:{k}/{os.path.relpath(p, top)}"] = open(p, "rb").read()
+        return out
+
+    def master(self):
+        """A copy of this home to start each stop from, without the repo and its worktrees (nothing here touches them)."""
+        for p in (self.x["repo"], self.x["live"], self.x["done"], self.x["newer"]):
+            shutil.rmtree(p)
+        os.remove(os.path.join(self.was.path("service"), "service.sock"))
+        to = self.home + "-master"
+        shutil.copytree(self.home, to, symlinks=True)
+        self.addCleanup(shutil.rmtree, to, True)
+        return to
+
+    def worktrees_whole(self):
+        listed = git(self.x["repo"], "worktree", "list", "--porcelain")
+        for k in ("live", "newer", "done"):
+            self.assertIn(f"worktree {self.x[k]}\n", listed + "\n")
+        self.assertNotIn("prunable", listed)
+        self.assertEqual(open(os.path.join(self.x["live"], "cart.txt")).read(), "work in progress, not committed\n")
+        self.assertEqual(open(os.path.join(self.x["newer"], "pay.txt")).read(), "also in progress\n")
+
+    def test_before_the_move_the_shepherdr_folders_are_used(self):
+        w = self.w()
+        self.assertEqual((w.level(), w.migrated), (2, False))
+        self.assertEqual(w.path("tasks"), os.path.join(self.home, ".local/share/shepherdr/tasks"))
+        self.assertEqual(w.worktrees(), os.path.join(self.home, ".local/share/shepherdr/worktrees"))
+
+    def test_moves_everything(self):
+        res = self.migrate()
+        self.assertEqual(res["state"], "migrated")
+        w = self.w()
+        self.assertEqual((w.level(), w.layout()), (3, 3))
+        for k in L.KINDS:
+            if os.path.lexists(w.new(k)):
+                self.assertFalse(os.path.islink(w.new(k)), k)
+                self.assertTrue(os.path.islink(w.mid(k)), k)
+                if os.path.lexists(w.oldest(k)):
+                    self.assertEqual(os.readlink(w.oldest(k)), w.new(k), "straight there, so it outlives the shepherdr folders")
+        self.assertEqual(self.contents(), self.files, "every old path reads the same as before")
+        self.assertEqual(json.load(open(w.path("settings"))), json.loads(self.files["shepherdr:settings"]))
+        self.assertEqual(stat.S_IMODE(os.stat(w.path("vault")).st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(w.path("vault"))).st_mode), 0o700)
+        self.assertTrue(os.access(os.path.join(w.next["data"], "agent-browser/bin/agent-browser"), os.X_OK), "not fetched again")
+        self.worktrees_whole()
+        self.assertEqual(w.worktrees(), os.path.join(self.home, ".local/share/skepr/worktrees"), "a new task's goes here")
+        self.assertIn(os.path.dirname(os.path.dirname(self.x["newer"])), w.worktree_roots())
+        # what a 3.1.46 on this or another machine asks: is that home on layout 2? It is, for it
+        self.assertEqual(open(os.path.join(self.home, ".local/share/shepherdr/LAYOUT")).read(), "2\n")
+
+    def test_the_backup_holds_what_cannot_be_made_again(self):
+        b = self.migrate()["backup"]
+        self.assertTrue(b.startswith(os.path.join(self.home, ".local/state/skepr/before-skepr/")))
+        self.assertEqual(open(os.path.join(b, "tasks/dev-shop.json"), "rb").read(), self.files["shepherdr:tasks/dev-shop.json"])
+        self.assertEqual(open(os.path.join(b, "settings.json"), "rb").read(), self.files["shepherdr:settings"])
+        self.assertTrue(os.path.isfile(os.path.join(b, "secrets-vault.json")))
+        for d, _dirs, files in os.walk(b):
+            self.assertEqual(stat.S_IMODE(os.stat(d).st_mode), 0o700, d)
+            for n in files:
+                self.assertEqual(stat.S_IMODE(os.stat(os.path.join(d, n)).st_mode), 0o600, n)
+
+    def test_run_again_changes_nothing(self):
+        self.migrate()
+        after = snapshot(self.home)
+        res = self.migrate()
+        self.assertEqual((res["state"], res["moved"]), ("done", {}))
+        self.assertEqual(snapshot(self.home), after)
+
+    def test_a_program_writing_meanwhile_loses_nothing(self):
+        # an open 3.1.46 window or a running agent's herdr-task saves through the old paths after the move
+        self.migrate()
+        p = os.path.join(self.was.mid("tasks"), "dev-shop.json")
+        write(p + ".tmp", '{"saved": "by the old one"}')
+        os.replace(p + ".tmp", p)
+        s = self.was.mid("settings")
+        write(s + ".tmp", '{"v": "saved over the link"}')
+        os.replace(s + ".tmp", s)
+        os.utime(s, None)
+        w = self.w()
+        self.assertEqual(L.heal(w), ["settings"])
+        self.assertEqual(json.load(open(w.path("settings"))), {"v": "saved over the link"})
+        self.assertEqual(json.load(open(os.path.join(w.path("tasks"), "dev-shop.json"))), {"saved": "by the old one"})
+        self.assertTrue(os.path.islink(s))
+
+    def test_stopped_at_every_step_and_finished_by_the_next_run(self):
+        self.every_step(exchange=True)
+
+    def test_stopped_at_every_step_on_a_system_that_cannot_swap_two_paths(self):
+        self.every_step(exchange=False)
+
+    def every_step(self, exchange):
+        """The move stopped before each of its steps in turn, on its own copy of the home; then run again."""
+        master = self.master()
+        n = 0
+        while True:
+            n += 1
+            shutil.rmtree(self.home)
+            shutil.copytree(master, self.home, symlinks=True)
+            with contextlib.ExitStack() as stack:
+                if not exchange:
+                    stack.enter_context(no_exchange())
+                with dies_at(n):
+                    try:
+                        self.migrate()
+                        break
+                    except PowerCut:
+                        pass
+                with self.subTest(step=n):
+                    if exchange:
+                        # nobody else noticed: old programs and this version read everything where they look for it
+                        self.assertEqual(self.contents(), self.files)
+                    w = self.w()
+                    if not w.migrated and exchange:
+                        self.assertEqual(open(os.path.join(w.path("tasks"), "dev-shop.json"), "rb").read(), self.files["shepherdr:tasks/dev-shop.json"])
+                    self.assertIn(self.migrate()["state"], ("migrated", "done"))
+                    self.assertEqual(self.contents(), self.files)
+                    self.assertTrue(self.w().migrated)
+                    self.assertFalse([p for p in snapshot(self.home) if p.endswith((".shep-link", ".partial", ".tmp"))])
+                    self.assertFalse([p for p in snapshot(self.home) if ".aside-" in p or "taken-in/" in p], "nothing was taken for a stranger's")
+        self.assertGreater(n, 30, "the steps were really counted")
+
+    def test_undone_to_the_byte(self):
+        before = {k: v for k, v in snapshot(self.home).items() if not k.startswith("dev/")}
+        self.migrate()
+        res = L.rollback(home=self.home, env=self.env, mac=False)
+        self.assertEqual((res["state"], res["to"]), ("rolled-back", os.path.join(self.home, ".local/share/shepherdr")))
+        after = snapshot(self.home)
+        self.assertEqual({k: after.get(k) for k in before}, before)
+        extra = {k for k in after if k not in before and not k.startswith("dev/")}
+        self.assertFalse([k for k in extra if not k.startswith((".local/share/skepr", ".local/state/skepr", ".config/skepr", ".cache"))
+                          and k != ".local/share/shepherdr/.layout-rollback"], "nothing else is left over")
+        self.assertEqual(self.w().level(), 2)
+        self.worktrees_whole()
+        self.assertEqual(self.migrate()["state"], "rolled-back", "it stays back until the person says")
+        self.assertEqual(self.migrate(again=True)["state"], "migrated")
+        self.assertEqual(self.contents(), self.files)
+
+    def test_undoing_stopped_at_every_step_is_finished_by_the_next_run(self):
+        self.migrate()
+        master = self.master()
+        for exchange in (True, False):
+            n = 0
+            while True:
+                n += 1
+                shutil.rmtree(self.home)
+                shutil.copytree(master, self.home, symlinks=True)
+                with contextlib.ExitStack() as stack:
+                    if not exchange:
+                        stack.enter_context(no_exchange())
+                    with dies_at(n):
+                        try:
+                            L.rollback(home=self.home, env=self.env, mac=False)
+                            break
+                        except PowerCut:
+                            pass
+                    with self.subTest(step=n, exchange=exchange):
+                        L.rollback(home=self.home, env=self.env, mac=False)
+                        self.assertEqual(self.contents(), self.files)
+                        self.assertEqual(self.w().level(), 2)
+                        self.assertFalse(any(os.path.lexists(self.was.new(k)) for k in L.KINDS))
+            self.assertGreater(n, 15)
+
+    def test_what_was_added_after_the_move_comes_back_too(self):
+        self.migrate()
+        write(os.path.join(self.w().path("tasks"), "dev-new.json"), "{}")
+        L.rollback(home=self.home, env=self.env, mac=False)
+        self.assertEqual(open(os.path.join(self.was.mid("tasks"), "dev-new.json")).read(), "{}")
+
+    def test_cleanup_takes_the_old_names_but_not_a_worktree(self):
+        b = self.migrate()["backup"]
+        L.cleanup_legacy(home=self.home, env=self.env, mac=False)
+        self.assertFalse(os.path.exists(b))
+        self.assertFalse(os.path.lexists(os.path.join(self.home, ".config/shepherdr")))
+        self.assertFalse(os.path.lexists(os.path.join(self.home, ".local/state/shepherdr")))
+        self.assertEqual(os.listdir(os.path.join(self.home, ".local/share/shepherdr")), ["worktrees"])
+        self.worktrees_whole()
+        w = self.w()
+        L.heal(w)
+        self.assertFalse(os.path.lexists(w.mid("tasks")), "the links don't come back")
+        self.assertTrue(os.path.isfile(os.path.join(w.path("tasks"), "dev-shop.json")))
+
+    def test_only_shepherdr_home_is_set(self):
+        # that variable names one root for everything: it stays the root, nothing moves
+        one = os.path.join(self.home, "one")
+        shutil.rmtree(self.home)
+        os.makedirs(self.home)
+        realistic(self.home)
+        self.env = {"SHEPHERDR_HOME": one}
+        self.migrate()
+        w = self.w()
+        self.assertTrue(w.migrated)
+        self.assertEqual(w.path("tasks"), os.path.join(one, "data/tasks"))
+        self.assertEqual(open(os.path.join(one, "data/LAYOUT")).read(), "2\n", "an older copy still knows it")
+        self.assertEqual(self.migrate()["state"], "done")
+
+    def test_shell_python_and_js_agree_at_each_stage(self):
+        def says():
+            env = {"HOME": self.home, "PATH": os.environ["PATH"]}
+            sh = subprocess.run(["sh", "-c", L.SH + 'printf "%s\\n%s\\n%s" "$SHEP_TASKS" "$SHEP_SETTINGS" "$SHEP_VAULT"'], env=env,
+                                capture_output=True, text=True).stdout.split("\n")
+            py = subprocess.run([sys.executable, "-c", "import os\n" + L.PY + 'print(SHEP(".herdr/tasks")); print(SHEP(".herdr/shepherdr.json")); '
+                                 'print(SHEP(".herdr/vault.json"))'], env=env, capture_output=True, text=True).stdout.split()
+            self.assertEqual(sh, py)
+            w = self.w()
+            self.assertEqual(sh, [w.path("tasks"), w.path("settings"), w.path("vault")])
+            return sh[0]
+        self.assertEqual(says(), os.path.join(self.home, ".local/share/shepherdr/tasks"))
+        self.migrate()
+        self.assertEqual(says(), os.path.join(self.home, ".local/share/skepr/tasks"))
+        L.rollback(home=self.home, env=self.env, mac=False)
+        self.assertEqual(says(), os.path.join(self.home, ".local/share/shepherdr/tasks"))
+
+    def test_a_copy_in_a_git_checkout_never_moves_the_data(self):
+        # trying a branch's herdr-task: the installed one's data stays where it is
+        with mock.patch.dict(os.environ, {"HOME": self.home}):
+            for v in ("HERDR_TASK_STORE", "SKEPR_NO_MIGRATE", "SHEPHERDR_NO_MIGRATE", "HERDR_TASK_SETTINGS", "SKEPR_HOME", "SHEPHERDR_HOME",
+                      "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
+                os.environ.pop(v, None)
+            with mock.patch.object(L, "_checkout", lambda: True):
+                L.ensure()
+                self.assertEqual(self.w().level(), 2)
+            with mock.patch.object(L, "_checkout", lambda: False), mock.patch.object(L, "shared_disk", lambda w: None):
+                L.ensure()
+                self.assertEqual(self.w().level(), 3)
 
 
 class CustomRoots(Home):

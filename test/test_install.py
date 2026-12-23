@@ -41,7 +41,7 @@ def tree(top):
 
 
 # Skepr's own data (layout.py): an install makes its folders and the old paths' links; uninstall leaves the data.
-DATA_PLACES = (".config/skepr/", ".local/share/skepr/", ".local/state/skepr/", ".cache/skepr/", ".herdr/")
+DATA_PLACES = (".config/skepr/", ".local/share/skepr/", ".local/state/skepr/", ".cache/skepr/", "Library/Caches/skepr/", ".herdr/")
 
 
 class Install(unittest.TestCase):
@@ -164,28 +164,29 @@ class Install(unittest.TestCase):
         os.makedirs(os.path.join(h, "tasks"))
         with open(os.path.join(h, "tasks", "dev-shop.json"), "w") as f:
             json.dump({"folder": "/x", "tasks": [], "prefix": "SHOP"}, f)
-        with open(os.path.join(h, "skepr.json"), "w") as f:
+        with open(os.path.join(h, "shepherdr.json"), "w") as f:
             json.dump({"version": 1, "everywhere": {}}, f)
         os.makedirs(os.path.join(h, "worktrees", "shop", "task-1"))
         dry = run("install", "--root", self.root, "--yes", "--dry-run").stdout
         self.assertIn("data: would move", dry)
         self.assertFalse(os.path.exists(self.p(".local/share/skepr/tasks")))
         out = run("install", "--root", self.root, "--yes").stdout
-        self.assertIn("Skepr's data moved to its own folders", out)
+        self.assertIn("Skepr's data is in its own folders", out)
+        self.assertIn("link there; nothing to do", out)
         self.assertTrue(os.path.isfile(self.p(".local/share/skepr/tasks/dev-shop.json")))
         self.assertTrue(os.path.isfile(self.p(".config/skepr/settings.json")))
         self.assertTrue(os.path.islink(os.path.join(h, "tasks")))
         self.assertTrue(os.path.isdir(os.path.join(h, "worktrees", "shop", "task-1")), "worktrees stay")
         where = run("where", "--root", self.root).stdout
-        self.assertIn("layout 2", where)
+        self.assertIn("layout 3", where)
         self.assertIn(self.p(".local/share/skepr/tasks"), where)
         doc = run("doctor", "--root", self.root, ok=False).stdout
-        self.assertIn("data: Skepr's own folders (layout 2)", doc)
+        self.assertIn("data: Skepr's own folders (layout 3)", doc)
         self.assertIn("worktrees: 1 still in", doc)
-        self.assertNotIn("Skepr's data moved", run("update", "--root", self.root, "--yes").stdout)
+        self.assertNotIn("Skepr's data is in", run("update", "--root", self.root, "--yes").stdout)
         # rollback, then the next update leaves it on ~/.herdr until `skepr migrate`
         back = run("migrate", "--root", self.root, "--rollback").stdout
-        self.assertIn("back in ~/.herdr", back)
+        self.assertRegex(back, r"back in \S*/\.herdr:")
         self.assertFalse(os.path.islink(os.path.join(h, "tasks")))
         self.assertIn("rolled back", run("doctor", "--root", self.root, ok=False).stdout)
         self.assertTrue(os.path.isdir(os.path.join(h, "tasks")) and not os.path.islink(os.path.join(h, "tasks")))

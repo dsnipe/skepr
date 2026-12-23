@@ -172,10 +172,10 @@ test("the overview's last line: Next first, then blocked and done today", () => 
 });
 
 test("short labels: a short name stays, a long one takes its task prefix or initials, each unique", () => {
-  const items = [{ key: "p:sf", label: "Skepr", prefix: "SF" }, { key: "p:at", label: "Atlas", prefix: "AT" },
+  const items = [{ key: "p:sf", label: "Storefront", prefix: "SF" }, { key: "p:at", label: "Atlas", prefix: "AT" },
     { key: "p:st", label: "Studio", prefix: "ST" }, { key: "s:x", label: "Data pipeline", prefix: null }, { key: "s:y", label: "Data platform", prefix: null }];
   expect([...shortLabels(items, true).values()]).toEqual(["SF", "Atlas", "Studio", "DP", "DP2"]);
-  expect([...shortLabels(items, false).values()]).toEqual(["Skepr", "Atlas", "Studio", "Data pipeline", "Data platform"]);
+  expect([...shortLabels(items, false).values()]).toEqual(["Storefront", "Atlas", "Studio", "Data pipeline", "Data platform"]);
   expect(shortLabels([{ key: "a", label: "Monorepo", prefix: "TOOLONG" }], true).get("a")).toBe("Mono");
 });
 
