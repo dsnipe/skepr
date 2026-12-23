@@ -1,4 +1,4 @@
-// New spaces from the web, and spaces without a Herdr window. With the window (Shepherdr's layout installed), a space
+// New spaces from the web, and spaces without a Herdr window. With the window (Skepr's layout installed), a space
 // is the window's: it makes it (herdr-app do space.new), names it as New space does, and gives it its Assistant (new
 // spaces get one). A web-only install has no window: its spaces are the service's own list (the shared document's
 // "spaces"), each with an Assistant started here from the assistant template, labelled as the window labels one.
@@ -18,9 +18,9 @@ import { argvFor, NAMES } from "../core/agents.js";
 export const withWindow = () => existsSync(join(process.env.HERDR_APP_HOME || join(HOME, ".config", "herdr-app"), "mods", "spaces-chat"));
 
 async function run(cmd: string[]) {
-  // the window's herdr-app: SHEPHERDR_HERDR_APP in tests (as service/actions.ts)
-  if (cmd[0] === "herdr-app" && process.env.SHEPHERDR_HERDR_APP) cmd = [process.env.SHEPHERDR_HERDR_APP, ...cmd.slice(1)];
-  if (cmd[0] === "hc" && process.env.SHEPHERDR_HC) cmd = [process.env.SHEPHERDR_HC, ...cmd.slice(1)];
+  // the window's herdr-app: SKEPR_HERDR_APP in tests (as service/actions.ts)
+  if (cmd[0] === "herdr-app" && process.env.SKEPR_HERDR_APP) cmd = [process.env.SKEPR_HERDR_APP, ...cmd.slice(1)];
+  if (cmd[0] === "hc" && process.env.SKEPR_HC) cmd = [process.env.SKEPR_HC, ...cmd.slice(1)];
   const p = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   return { code: await p.exited, out, err };
@@ -66,7 +66,7 @@ export async function newSpaceInfo(hub: Hub, machine: string | null, at: string 
  *  one-off copy, removed by done() once it has started, whose command first clears a parent Claude Code session's
  *  markers the holder may carry (SHEP-86, core/clean-env.js), then execs it: hc runs a template's command under sh -c,
  *  and where sh is dash (Debian, Ubuntu) the shell would stay the terminal's program, so no chat would know its CLI.
- *  pick: the agent Shepherdr settings choose for it ({ agent, model, effort, fast, perm }, as the window's chat starts
+ *  pick: the agent Skepr settings choose for it ({ agent, model, effort, fast, perm }, as the window's chat starts
  *  it): its command in place of the template's own (#1051: the web started the stock `claude`), unless that agent
  *  isn't installed there (then the template's own, as the window). Neither installed: refused in plain words, never a
  *  start that ends at once ("exec: claude: not found") and leaves the chat on Starting.
@@ -87,7 +87,7 @@ export async function execTemplate(hub: Hub, name: string, machine: string | nul
     }
   }
   const one = `herdr-${name}-${Date.now().toString(36)}`;
-  const file = `---\nname: ${one}\ndescription: A one-off ${name} start that execs its command (Shepherdr's service), removed after use.\ncommand: ${cleanCommand(cmd)}\n---\n${src.slice(head[0].length)}`;
+  const file = `---\nname: ${one}\ndescription: A one-off ${name} start that execs its command (Skepr's service), removed after use.\ncommand: ${cleanCommand(cmd)}\n---\n${src.slice(head[0].length)}`;
   const w = await exec(hub, ["sh", "-c", DIR + 'printf "%s" "$2" > "$dir/$1.md"', "x", one, file], machine).catch(() => null);
   if (w?.code !== 0) return plain;
   return { name: one, words: src.slice(head[0].length).trim(), done: () => void exec(hub, ["sh", "-c", DIR + 'rm -f "$dir/$1.md"', "x", one], machine).catch(() => null) };

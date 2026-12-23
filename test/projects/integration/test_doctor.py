@@ -14,12 +14,12 @@ from projects.support.install_env import Base, tree_hash
 CODES = ("DOC-CODEX-EVENTS", "DOC-CODEX-TRUST", "DOC-PROJECTS", "DOC-NAMES", "DOC-LABELS", "DOC-OFF", "DOC-NEWS-SCOPE", "DOC-PATH", "DOC-NEWS",
          "DOC-UNKNOWN", "DOC-SYNC", "DOC-SIDEBAR", "DOC-LEAD-TAB", "DOC-NOTES-DIR", "DOC-NUDGE", "DOC-LEADLESS", "DOC-MEMBER-ASSISTANT",
          "DOC-ENFORCE", "DOC-SIDEBAR-SETTINGS", "DOC-HOOK-PYTHON", "DOC-HOOK-TIMEOUT", "DOC-HOOK-SLOW", "DOC-STALE-SPACE", "DOC-SPACE-FOLDERS")
-RETIRED = ("DOC-FILES", "DOC-INSTALLED", "DOC-HOOKS-OURS", "DOC-HOOKS-SHEPHERDR", "DOC-HOOK-ORDER", "DOC-ASSISTANTS", "DOC-TAG", "DOC-LINK",
-           "DOC-SHEPHERDR-VER", "DOC-PYTHON", "DOC-BYTECODE")        # the checks the installer does not make
+RETIRED = ("DOC-FILES", "DOC-INSTALLED", "DOC-HOOKS-OURS", "DOC-HOOKS-SKEPR", "DOC-HOOK-ORDER", "DOC-ASSISTANTS", "DOC-TAG", "DOC-LINK",
+           "DOC-SKEPR-VER", "DOC-PYTHON", "DOC-BYTECODE")        # the checks the installer does not make
 
 
 class DoctorCase(ForkTree, Base):
-    """A home that looks installed by the fork's installer (fork_tree writes what `shepherdr install` leaves of the Projects add-on, without
+    """A home that looks installed by the fork's installer (fork_tree writes what `skepr install` leaves of the Projects add-on, without
     running it; test_fork_tree compares it with a real one) and `hp doctor` run directly from the installed mod. There is no
     DATA/installed.json, no copy of hp under DATA and no example file any more (M5.1b)."""
 
@@ -121,7 +121,7 @@ class Switch(DoctorCase):
     def test_t_doc_04_off_is_informational_and_names_the_switch(self):
         self.assertEqual(self.check("DOC-OFF")[0]["level"], "OK")
         for name, says in (("projects", "disabled by the user"), ("herdr-projects", "not disabled")):       # GEN-8: only the id
-            self.write(self.p(".config/shepherdr/settings.json"), json.dumps({"everywhere": {"off": [name]}}))
+            self.write(self.p(".config/skepr/settings.json"), json.dumps({"everywhere": {"off": [name]}}))
             c, done = self.check("DOC-OFF")
             self.assertEqual(c["level"], "OK")
             self.assertIn(says, c["message"], name)
@@ -137,7 +137,7 @@ class Hooks(DoctorCase):
         self.assertEqual(self.level("DOC-CODEX-EVENTS"), "INFO")
 
     def test_a_codex_config_without_our_entries_has_no_codex_half(self):
-        self.clear_fork_tree()                                          # the fork's uninstall: Shepherdr's own entries stay, ours go
+        self.clear_fork_tree()                                          # the fork's uninstall: Skepr's own entries stay, ours go
         self.assertEqual(self.level("DOC-CODEX-TRUST"), "INFO")
         self.assertEqual(self.level("DOC-CODEX-EVENTS"), "INFO")
 
@@ -157,7 +157,7 @@ class CodexTrust(DoctorCase):
         c, done = self.check("DOC-CODEX-TRUST")
         self.assertEqual(c["level"], "WARN")
         self.assertIn("open Codex's Hooks screen and trust the hook", c["message"])
-        self.assertIn("shepherdr cannot do this for you", c["message"])
+        self.assertIn("skepr cannot do this for you", c["message"])
 
     def test_t_ins_25_trusted_entries_are_ok_with_or_without_enabled(self):
         for name in ("codex-config-trusted.toml", "codex-config-trusted-without-enabled.toml"):
@@ -274,7 +274,7 @@ class News(DoctorCase):
         self.assertEqual(c["level"], "OK", c["message"])
 
     def test_held_digests_of_the_last_24_hours_are_an_info(self):
-        """NEWS-10 (Q-O11): a digest Shepherdr accepted as held is counted; one can be lost if Shepherdr restarts."""
+        """NEWS-10 (Q-O11): a digest Skepr accepted as held is counted; one can be lost if Skepr restarts."""
         self.healthy_news()
         slug = next(iter(fixtures.project_data("star")["projects"]))
         path = os.path.join(self.data, "state", "news", slug + ".json")
@@ -285,7 +285,7 @@ class News(DoctorCase):
         c, done = self.check("DOC-NEWS")
         self.assertEqual(c["level"], "INFO", c["message"])
         self.assertIn("1 digest(s) in the last 24 h", c["message"])
-        self.assertIn("lost if Shepherdr restarts", c["message"])
+        self.assertIn("lost if Skepr restarts", c["message"])
 
     def test_an_old_heartbeat_is_a_dead_loop_fail(self):
         self.heartbeat("2026-11-20T11:00:00Z")
@@ -378,7 +378,7 @@ class SidebarSettings(DoctorCase):
 
 class Sidebar(DoctorCase):
     """DOC-SIDEBAR (SB-6, T-SB-05): read-only; which channel draws the lead icon (no layout part since M3.4, no mod part since M5.1b:
-    the fork records the mod and `shepherdr doctor` checks it)."""
+    the fork records the mod and `skepr doctor` checks it)."""
 
     def layout(self, name, mods, app=None):
         app = app or self.app
@@ -399,16 +399,16 @@ class Sidebar(DoctorCase):
         self.assertIn("layout is unknown", c["message"])
 
     def test_t_sb_05_a_layout_that_names_our_mod_is_only_information_about_the_web_channel(self):
-        self.layout("shepherdr-projects", ["chat", "projects-sidebar"])
+        self.layout("skepr-projects", ["chat", "projects-sidebar"])
         self.icons({})
         c = self.sidebar()
         self.assertEqual(c["level"], "INFO")                # the web/stock channel is only information in this layout
-        self.assertNotIn("draws the lead icon", c["message"])     # no layout part (M3.4): the layout is Shepherdr's, not checked here
+        self.assertNotIn("draws the lead icon", c["message"])     # no layout part (M3.4): the layout is Skepr's, not checked here
         self.assertNotIn("not drawn", c["message"])
 
     def test_t_sb_05_no_layout_part_and_no_hint_to_the_removed_command(self):
         """M3.4: hp sidebar layout is gone, so the check never tells the person to run it, whichever layout is active."""
-        for name, mods in (("my-layout", ["chat", "my-sidebar"]), ("shepherdr-projects", ["projects-sidebar"]), ("shepherdr", ["spaces-chat"])):
+        for name, mods in (("my-layout", ["chat", "my-sidebar"]), ("skepr-projects", ["projects-sidebar"]), ("skepr", ["spaces-chat"])):
             self.layout(name, mods)
             c = self.sidebar()
             self.assertNotIn("sidebar layout", c["message"])
@@ -416,8 +416,8 @@ class Sidebar(DoctorCase):
             self.assertNotIn("draws the lead icon", c["message"])
 
     def test_t_sb_05_the_mod_is_not_judged_here_any_more(self):
-        """M5.1b: a missing or changed mod file is the fork's to say (`shepherdr doctor`), so DOC-SIDEBAR neither warns nor names the mod."""
-        self.layout("shepherdr-projects", ["projects-sidebar"])
+        """M5.1b: a missing or changed mod file is the fork's to say (`skepr doctor`), so DOC-SIDEBAR neither warns nor names the mod."""
+        self.layout("skepr-projects", ["projects-sidebar"])
         self.assertTrue(os.path.isfile(os.path.join(self.mod, "lead-icons.js")))
         os.unlink(os.path.join(self.mod, "lead-icons.js"))
         self.write(os.path.join(self.mod, "views", "spaces.js"), "// changed by hand\n")

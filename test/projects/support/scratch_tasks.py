@@ -1,6 +1,6 @@
 """A `herdr_task` package of a test's own (M5.5): put its folder in the call's PYTHONPATH (it comes before the stand-in's and the
-checkout's) and hp imports it. Two uses: a Shepherdr that is broken or older (the test says what `news` is), and a mix of the real
-Shepherdr's modules with the stand-in's (`real`: which modules are the checkout's own, the others stay the stand-in's)."""
+checkout's) and hp imports it. Two uses: a Skepr that is broken or older (the test says what `news` is), and a mix of the real
+Skepr's modules with the stand-in's (`real`: which modules are the checkout's own, the others stay the stand-in's)."""
 import os
 import shutil
 

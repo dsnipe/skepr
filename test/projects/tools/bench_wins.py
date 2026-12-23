@@ -26,7 +26,7 @@ sys.path.insert(0, HERE)
 import bench_hooks as bh  # noqa: E402
 
 LAZY = {"doctor": "doctor", "news": "news", "newsloop": "newsloop", "nudge": "nudge", "status_view": "status as status_view",
-        "members_view": "members as members_view", "herdrapp": "herdrapp", "shepherdr": "shepherdr", "sidebar": "sidebar",
+        "members_view": "members as members_view", "herdrapp": "herdrapp", "skepr": "skepr", "sidebar": "sidebar",
         "projectcmd": "projectcmd"}
 FORKS_OLD = 'HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd) || exit 0'
 FORKS_NEW = "HERE=$" "{0%/*}"       # no subshell and no dirname process (the hook is always started by its full path)
@@ -70,8 +70,8 @@ def lazy_imports(cli_path):
                     k += 1
             k += 1
         lines[k:k] = ["    from hp import %s" % ", ".join(LAZY[n] for n in sorted(needed[j]))]
-    drop = set(["from hp import " + v for v in LAZY.values()] + ["from hp import herdrapp, shepherdr, sidebar",
-                                                                  "from hp import herdrapp, projectcmd, shepherdr, sidebar"])
+    drop = set(["from hp import " + v for v in LAZY.values()] + ["from hp import herdrapp, skepr, sidebar",
+                                                                  "from hp import herdrapp, projectcmd, skepr, sidebar"])
     head = [l for l in lines[:start] if l not in drop]
     with open(cli_path, "w", encoding="utf-8") as f:
         f.write("\n".join(head + lines[start:]))

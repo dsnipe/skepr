@@ -50,7 +50,7 @@ export const READS = { claude: "Claude Code", codex: "Codex", elevenlabs: "Eleve
 export const OLD = 15 * 60000;
 export const leftOf = (w) => Math.max(0, Math.round(100 - w.used));
 export const liveWindow = (w, now) => !w.resets_at || w.resets_at > now;
-// Plan left: amber at a quarter, red at a tenth (Shepherdr's).
+// Plan left: amber at a quarter, red at a tenth (Skepr's).
 export const planLevelOf = (pct) => (pct <= 10 ? "over" : pct <= 25 ? "busy" : "ok");
 
 // Each installed agent CLI: { cli, name, read, pct (least left now), level }. One without a
@@ -143,7 +143,7 @@ export function planLook(m) {
     : { icon: `${step}`, tone: m.level, short: m.shown.short, pct: `${m.shown.used}%` };
 }
 export const readWords = (m) => m.updated;
-export const planFeed = (cli) => `Updates when ${READS[cli] === "Codex" ? "Codex" : "Claude"} replies in Shepherdr.`;
+export const planFeed = (cli) => `Updates when ${READS[cli] === "Codex" ? "Codex" : "Claude"} replies in Skepr.`;
 
 // 2m, 3h 10m, 5d 4h
 export function span(ms) {

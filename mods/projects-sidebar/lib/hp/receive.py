@@ -15,7 +15,7 @@ _NAME = re.compile(r"[^\s=<>/\"']+")
 _UNQUOTED = re.compile(r"[^\s>]*")
 _TERMINAL = re.compile(r"[A-Za-z0-9._-]+")
 
-# attrs: the first value of each attribute; repeated: names given more than once (Shepherdr never does that);
+# attrs: the first value of each attribute; repeated: names given more than once (Skepr never does that);
 # complete: the header ended with `>`.
 Tag = namedtuple("Tag", "attrs repeated complete")
 

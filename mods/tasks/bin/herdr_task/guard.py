@@ -6,10 +6,10 @@ back, and the stop took down the live core with every Assistant and task agent i
 task agents run in herdr-core's "default" session, the Herdr window's own.
 
 So every task agent starts with a folder of small stand-ins first on its PATH (guard_argv): hc, herdr-core,
-systemctl, launchctl, pkill, killall and shepherdr. Each runs the real one, except for what would stop, restart, replace or
+systemctl, launchctl, pkill, killall and skepr. Each runs the real one, except for what would stop, restart, replace or
 reconfigure the live session: `hc server stop|restart` aimed at a protected session, `hc update`, systemctl
-or launchctl stopping or restarting herdr-core's, Herdr's or Shepherdr's units, pkill/killall naming herdr-core or Shepherdr, and
-`shepherdr install|update|uninstall|migrate|web|secrets` on the real home. Those are refused with why and how to do it
+or launchctl stopping or restarting herdr-core's, Herdr's or Skepr's units, pkill/killall naming herdr-core or Skepr, and
+`skepr install|update|uninstall|migrate|web|secrets` on the real home. Those are refused with why and how to do it
 right (a throwaway session named on the same command). Protected sessions: the one the task runs in
 (HERDR_GUARD_SESSION, set at launch) and "default". The person does those from their own terminal; nothing inside a
 task's terminal can say yes for them.
@@ -23,21 +23,22 @@ import os
 
 import shlex
 
-GUARDED = ("hc", "herdr-core", "systemctl", "launchctl", "pkill", "killall", "shepherdr")
+GUARDED = ("hc", "herdr-core", "systemctl", "launchctl", "pkill", "killall", "skepr",
+           "shepherdr")   # its name before: a machine not updated yet still has that command
 
 # One POSIX sh script for every name: it looks at $0's name, then runs the next one of that name on PATH after its
 # own folder. Exit 77 when it refuses.
 SCRIPT = r'''#!/bin/sh
-# Shepherdr's guard (SHEP-323): a task's agent can't take down the session it runs in. Written by herdr-task
+# Skepr's guard (SHEP-323): a task's agent can't take down the session it runs in. Written by herdr-task
 # (herdr_task/guard.py); edits here are overwritten.
 me=${0##*/}
 here=$(cd "${0%/*}" 2>/dev/null && pwd -P)
 own=${HERDR_GUARD_SESSION:-default}
 
 refuse() {
-  echo "Shepherdr refused: $1" >&2
+  echo "Skepr refused: $1" >&2
   echo "A task's terminal can't stop, restart, update or reconfigure the live session it runs in ($own), nor" >&2
-  echo "Shepherdr's own services. Tests use a throwaway session named on the same command, every time:" >&2
+  echo "Skepr's own services. Tests use a throwaway session named on the same command, every time:" >&2
   echo "  HC_SESSION=<throwaway> hc server stop     (an export from an earlier shell call is gone)" >&2
   echo "If the person wants the live one changed, they do it from their own terminal." >&2
   exit 77
@@ -87,10 +88,10 @@ systemctl_check() {
       stop|restart|try-restart|reload-or-restart|try-reload-or-restart|kill|disable|mask|isolate|reload|edit|revert|link|set-property)
         [ -z "$verb" ] && verb=$a ;;
       -*) ;;
-      hc-serve*|hc-hold*|hc-shutdown*|herdr-core*|shepherdr*|herdr-*) hit=$a ;;
+      hc-serve*|hc-hold*|hc-shutdown*|herdr-core*|skepr*|shepherdr*|herdr-*) hit=$a ;;
     esac
   done
-  [ -n "$verb" ] && [ -n "$hit" ] && refuse "\`systemctl $verb $hit\` would touch the live herdr-core or Shepherdr"
+  [ -n "$verb" ] && [ -n "$hit" ] && refuse "\`systemctl $verb $hit\` would touch the live herdr-core or Skepr"
   return 0
 }
 
@@ -102,7 +103,7 @@ launchctl_check() {
       -*) ;;
       *)
         if [ -z "$verb" ]; then verb=$a
-        else case "${a##*/}" in *shepherdr*|*herdr*|*hc-serve*|*hc-hold*) hit=$a ;; esac; fi ;;
+        else case "${a##*/}" in *skepr*|*shepherdr*|*herdr*|*hc-serve*|*hc-hold*) hit=$a ;; esac; fi ;;
     esac
   done
   case "$verb" in
@@ -110,21 +111,21 @@ launchctl_check() {
     kickstart) [ -n "$force" ] || return 0 ;;
     *) return 0 ;;
   esac
-  [ -n "$hit" ] && refuse "\`launchctl $verb $hit\` would touch the live herdr-core, Herdr or Shepherdr"
+  [ -n "$hit" ] && refuse "\`launchctl $verb $hit\` would touch the live herdr-core, Herdr or Skepr"
   return 0
 }
 
 kill_check() {
   for a in "$@"; do
     case "$a" in
-      hc|*herdr-core*|*shepherdr*|*hc-serve*|*hc-hold*|*"service/main.ts"*)
-        refuse "\`$me $a\` would end the live herdr-core or Shepherdr" ;;
+      hc|*herdr-core*|*skepr*|*shepherdr*|*hc-serve*|*hc-hold*|*"service/main.ts"*)
+        refuse "\`$me $a\` would end the live herdr-core or Skepr" ;;
     esac
   done
   return 0
 }
 
-shepherdr_check() {
+skepr_check() {
   cmd= root= dry=
   for a in "$@"; do
     case "$a" in
@@ -138,10 +139,10 @@ shepherdr_check() {
   case "$cmd" in
     install|update|uninstall|migrate)
       if [ -z "$root$dry" ]; then
-        refuse "\`shepherdr $cmd\` would change the live install (use --root <scratch> for a try)"
+        refuse "\`skepr $cmd\` would change the live install (use --root <scratch> for a try)"
       fi ;;
     web|secrets)
-      case " $* " in *" status "*|*" where "*) ;; *) refuse "\`shepherdr $cmd\` would reconfigure the live Shepherdr" ;; esac ;;
+      case " $* " in *" status "*|*" where "*) ;; *) refuse "\`skepr $cmd\` would reconfigure the live Skepr" ;; esac ;;
   esac
   return 0
 }
@@ -151,7 +152,7 @@ case "$me" in
   systemctl) systemctl_check "$@" ;;
   launchctl) launchctl_check "$@" ;;
   pkill|killall) kill_check "$@" ;;
-  shepherdr) shepherdr_check "$@" ;;
+  skepr|shepherdr) skepr_check "$@" ;;
 esac
 
 # the real one: the first of that name on PATH that isn't in this folder

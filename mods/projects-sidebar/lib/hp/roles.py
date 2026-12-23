@@ -26,7 +26,7 @@ _SHA = re.compile(r'^<hp-role [^>]*\bsha="([0-9a-f]{8})"')
 def state_key(projects_path, prompts_dir):
     """What a terminal was judged against: the first 16 characters of the sha256 of the projects.json bytes and of every prompt
     (`*.md`, name and bytes) in the prompts folder, or None when projects.json cannot be read. A changed prompt changes the
-    block's text and so its sha, which is why the prompts are part of the key (a `shepherdr update` reaches running sessions)."""
+    block's text and so its sha, which is why the prompts are part of the key (a `skepr update` reaches running sessions)."""
     try:
         with open(projects_path, "rb") as f:
             digest = hashlib.sha256(f.read())

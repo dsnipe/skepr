@@ -31,7 +31,7 @@ class NotNow(Exception):
 
 
 class SendFailed(Exception):
-    """The digest was not delivered (unavailable, unknown, timeout); the events stay pending. A digest Shepherdr
+    """The digest was not delivered (unavailable, unknown, timeout); the events stay pending. A digest Skepr
     accepted as held is not a failure (Q-O11): `send` returns True for it."""
 
 
@@ -119,7 +119,7 @@ class State:
     def __init__(self, snapshot, folders, pending, sent, last_sent, attempts, next_try, held=None):
         self.snapshot, self.folders, self.pending, self.sent = snapshot, folders, pending, sent
         self.last_sent, self.attempts, self.next_try = last_sent, attempts, next_try
-        self.held = held or []      # when digests were accepted as held by Shepherdr (kept 24 h, for doctor)
+        self.held = held or []      # when digests were accepted as held by Skepr (kept 24 h, for doctor)
 
     @classmethod
     def new(cls):
@@ -269,9 +269,9 @@ def tick_project(slug, store, listing, folders, lead_space, send, now, gap_s, lo
     state.sent.update({"%s|%s" % (e["key"], e["word"]): stamp(now) for e in events})
     state.pending, state.last_sent, state.attempts, state.next_try = [], stamp(now), 0, None
     state.held = [h for h in state.held if parse_time(h) >= now - HELD_WINDOW]
-    if held:                                   # Q-O11: Shepherdr accepted it and delivers it itself
+    if held:                                   # Q-O11: Skepr accepted it and delivers it itself
         state.held.append(stamp(now))
-        log("news: %s: digest of %d event(s) accepted as held by Shepherdr; it delivers them itself" % (slug, len(events)))
+        log("news: %s: digest of %d event(s) accepted as held by Skepr; it delivers them itself" % (slug, len(events)))
     store.save(slug, state)
     return Outcome("sent", len(events))
 

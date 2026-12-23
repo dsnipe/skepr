@@ -1,6 +1,6 @@
 """How long the agent host lets our hooks run, and how much of that a run may use itself (HP-30, Q-45; docs/projects/09a HK-TO-1..3).
 
-One place for the numbers, with no imports, so that both Shepherdr's installer (the `timeout` it writes into the agents' hook configs)
+One place for the numbers, with no imports, so that both Skepr's installer (the `timeout` it writes into the agents' hook configs)
 and the hook run (its own deadline) read the same table, and a hook run does not load more than this for it (HK-PERF-1).
 """
 

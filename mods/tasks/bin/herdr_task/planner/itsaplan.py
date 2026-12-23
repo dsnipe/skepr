@@ -41,7 +41,7 @@ class Itsaplan(Planner):
 
     def __init__(self, url, api_key, basic="", timeout=TIMEOUT):
         self.root = check_url(url)
-        self.headers = {"x-api-key": api_key, "User-Agent": "shepherdr-planner", "Accept": "application/json"}
+        self.headers = {"x-api-key": api_key, "User-Agent": "skepr-planner", "Accept": "application/json"}
         if basic:
             self.headers["Authorization"] = "Basic " + base64.b64encode(basic.encode()).decode()
         self.timeout = timeout

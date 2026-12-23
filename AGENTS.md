@@ -1,4 +1,4 @@
-# Working on Shepherdr
+# Working on Skepr
 
 A team of agents on top of the [Herdr](https://herdr.dev) app: mods, a layout, an always-on service and a web app.
 Began as a fork of Shepherdr 3.1.46 (see [NOTICE](NOTICE)). Keep `LICENSE`, `LICENSE-herdr`, `NOTICE` and their notices.

@@ -178,16 +178,16 @@ export function firstWhenIdle(hub: Hub, addr: string, text: string, every = 2000
 async function run(cmd: string[]) {
   // a program that isn't there (herdr-app on a web-only install) fails as any other: its code, not a throw
   let p: ReturnType<typeof Bun.spawn<"ignore", "pipe", "pipe">>;
-  // the window's herdr-app: SHEPHERDR_HERDR_APP in tests (as SHEPHERDR_HC for hc)
-  if (cmd[0] === "herdr-app" && process.env.SHEPHERDR_HERDR_APP) cmd = [process.env.SHEPHERDR_HERDR_APP, ...cmd.slice(1)];
-  if (cmd[0] === "herdr-task" && process.env.SHEPHERDR_HERDR_TASK) cmd = [process.env.SHEPHERDR_HERDR_TASK, ...cmd.slice(1)];
+  // the window's herdr-app: SKEPR_HERDR_APP in tests (as SKEPR_HC for hc)
+  if (cmd[0] === "herdr-app" && process.env.SKEPR_HERDR_APP) cmd = [process.env.SKEPR_HERDR_APP, ...cmd.slice(1)];
+  if (cmd[0] === "herdr-task" && process.env.SKEPR_HERDR_TASK) cmd = [process.env.SKEPR_HERDR_TASK, ...cmd.slice(1)];
   try { p = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", stdin: "ignore" }); }
   catch (e) { return { code: 127, stdout: "", stderr: String(e) }; }
   const [stdout, stderr] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   return { code: await p.exited, stdout, stderr };
 }
 
-export const hc = (args: string[]) => run([process.env.SHEPHERDR_HC || "hc", ...args]);
+export const hc = (args: string[]) => run([process.env.SKEPR_HC || "hc", ...args]);
 export const herdrTask = (args: string[]) => run(["herdr-task", ...args]);
 
 /** Settings › Machines › Find machines (#967): what it would try (go false: contacts nothing), or one run now, as
@@ -480,7 +480,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     if (b.mode === "count") return { ok: true, workers };
     const tab = t.labels?.["herdr.coordinator.tab"];
     const script = join(appHome(), "mods", "coordinator", "close.sh");
-    if (!tab || !existsSync(script)) throw new Error("Closing an Assistant needs Shepherdr's window layout installed.");
+    if (!tab || !existsSync(script)) throw new Error("Closing an Assistant needs Skepr's window layout installed.");
     const r = await run(["bash", script, tab, a!, b.mode === "stop" ? "stop" : "keep"]);
     if (r.code !== 0) throw new Error("It didn't close: the Herdr window needs to be open.");
     return { ok: true };
@@ -525,7 +525,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     const known = await knownAgents(hub, compat, sp.machine ?? null);
     if (b.type === "tab-agents") return { ok: true, agents: known.map(({ kind, name, installed }) => ({ kind, name, installed })) };
     const a = typeof b.kind === "string" ? known.find((x) => x.kind === b.kind && x.installed && x.run?.length) : null;
-    if (b.kind != null && !a) throw new Error("Not an agent Shepherdr knows.");
+    if (b.kind != null && !a) throw new Error("Not an agent Skepr knows.");
     const r = await run(["herdr-app", "do", "tab.new", "--space", sp.id, "--folder", sp.folder || "~", ...(a ? ["--name", a.name, "--argv", JSON.stringify(launchArgv(a.run))] : [])]);
     if (r.code !== 0) throw new Error("A new tab opens in the Herdr window: it needs the window open.");
     return { ok: true };
@@ -552,7 +552,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     const assistant = t.labels?.["herdr.role"] === "coordinator" && !t.labels?.["herdr.agent"];
     const argv = to?.run ?? (assistant ? null : now?.run ?? null);
     const script = layoutScript("restart.sh");
-    if (!script) throw new Error("This install can't restart agents: update Shepherdr on that machine.");
+    if (!script) throw new Error("This install can't restart agents: update Skepr on that machine.");
     const r = await run(["bash", script, a, ...(argv ? [JSON.stringify(argv)] : [])]);
     if (r.code !== 0) throw new Error("It didn't restart: the Herdr window needs to be open.");
     return { ok: true };

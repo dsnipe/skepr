@@ -741,7 +741,7 @@ class AMergingWorkersQuestionStays(Base):
 
     def test_herdrs_own_nudges_are_no_answer_but_its_work_after_one_is(self):
         for nudge in ("Your last turn was cut off by the model's provider (overloaded). Carry on.",
-                      "Shepherdr: the usage limit has reset. Continue your task where you stopped."):
+                      "Skepr: the usage limit has reset. Continue your task where you stopped."):
             self.question(person(nudge, self.asked + 1000), said("I still need your answer.", self.asked + 2000))
             self.assertEqual(self.show()["needs"], "reply", nudge)
             self.question(person(nudge, self.asked + 1000), bash("git rebase main", self.asked + 2000), said("Rebased.", self.asked + 3000))
@@ -764,7 +764,7 @@ class AMergingWorkersQuestionStays(Base):
         self.put(ask=ask)
         self.write(*refused)
         self.assertEqual(self.show()["needs"], "question")
-        self.write(person("Shepherdr: the usage limit has reset. Continue your task where you stopped.", self.asked + 1000))
+        self.write(person("Skepr: the usage limit has reset. Continue your task where you stopped.", self.asked + 1000))
         self.assertEqual(self.show()["needs"], "question")
         old = '<hc from="t9"><herdr-answer task="AR-1" from="person" via="assistant" id="old111">Yes</herdr-answer></hc>'
         self.put(ask=ask, relayed=[{"id": "old111", "at": self.asked - 90_000, "text": "Yes"}])
@@ -793,7 +793,7 @@ class AMergingWorkersQuestionStays(Base):
         self.assertIsNone(self.show()["needs"])
 
     def test_a_switch_nudge_and_a_meta_line_are_no_answer(self):
-        nudge = "Shepherdr restarted you on another model. Carry on."
+        nudge = "Skepr restarted you on another model. Carry on."
         self.question(person(nudge, self.asked + 1000), said("I still need your answer.", self.asked + 2000))
         self.assertEqual(self.show()["needs"], "reply")
         self.question(person('<hc from="t9">merge</hc>', self.asked + 1000), bash("git log", self.asked + 2000),

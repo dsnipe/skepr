@@ -14,7 +14,7 @@ export interface Outgoing {
   reply?: ReplyQuote & { id: string }
   /** when Send (or Retry) was tapped, by this screen's clock */
   at: number
-  /** Shepherdr 3: held on purpose (Ctrl+Enter, or a long press on Send): it goes once the agent stops working */
+  /** Skepr 3: held on purpose (Ctrl+Enter, or a long press on Send): it goes once the agent stops working */
   hold?: boolean
   /** sending: on its way; sent: in (or waiting for the agent), until it comes back; failed: it didn't go through */
   state: 'sending' | 'sent' | 'failed'
@@ -75,7 +75,7 @@ const SLACK = 5000
 const sameFile = (a: string | undefined, b: string) => a === b || (!!a && a.split('/').pop() === b.split('/').pop())
 
 /** what this chat now shows of the pending ones. One that came back from the agent's log goes: by its id, or (from a
- *  machine on an older Shepherdr, or after its restart) by the very same message of yours: its words and files, new
+ *  machine on an older Skepr, or after its restart) by the very same message of yours: its words and files, new
  *  since you sent it, and read after it went in. One the chat shows waiting for the agent stays, hidden behind it, so
  *  nothing blinks while it goes in. */
 export function settle(out: Outgoing[], chat: Chat, now = Date.now()): Outgoing[] {
@@ -189,7 +189,7 @@ export function expire(out: Outgoing[], now: number, working: (chat: string) => 
       changed = true
       return { ...o, state: 'failed' as const, error, lost }
     }
-    if (o.state === 'sending' && now - o.at > KEEP_SENDING) return fail("Couldn't reach Shepherdr.")
+    if (o.state === 'sending' && now - o.at > KEEP_SENDING) return fail("Couldn't reach Skepr.")
     if (o.state === 'sent' && !o.waiting && now - (o.wentAt ?? o.at) > KEEP_BUSY) return fail("It didn't show up in the chat.", true)
     if (o.state === 'sent' && !o.waiting && working(o.chat)) {
       // noted now and then, not on every tick: it is saved with the rest
@@ -262,8 +262,8 @@ export function keyOf(m: Message) {
 /** why it didn't go through, in a few words */
 export function reasonOf(e: unknown): string {
   const err = e as Error
-  if (err?.name === 'TimeoutError' || err?.name === 'AbortError') return 'No answer from Shepherdr.'
-  if (err instanceof TypeError) return "Can't reach Shepherdr."
+  if (err?.name === 'TimeoutError' || err?.name === 'AbortError') return 'No answer from Skepr.'
+  if (err instanceof TypeError) return "Can't reach Skepr."
   let msg = err?.message ?? ''
   try {
     msg = (JSON.parse(msg) as { error?: string }).error ?? msg
@@ -275,8 +275,8 @@ export function reasonOf(e: unknown): string {
 }
 
 // .2: once, every screen drops what it kept under the old name (ones with pictures that never matched, SHEP-22)
-const STORE = 'shepherdr.outbox.2'
-const OLD = ['shepherdr.outbox']
+const STORE = 'skepr.outbox.2'
+const OLD = ['skepr.outbox']
 
 export function loadOutbox(): Outgoing[] {
   try {

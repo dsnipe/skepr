@@ -259,7 +259,7 @@ class FailOpenTests(NoteCase):
 
     def test_gen8_the_add_on_can_be_switched_off(self):
         for off in (["projects"], ["x", "projects"]):
-            path = os.path.join(self.home, ".config", "shepherdr", "settings.json")
+            path = os.path.join(self.home, ".config", "skepr", "settings.json")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as f:
                 json.dump({"version": 1, "everywhere": {"off": off}}, f)

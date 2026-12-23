@@ -111,5 +111,5 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="366" y="416" style="font-weight:700">Web app and stock sidebar</text>
 <text x="366" y="434" class="mut">They draw the icon of the lead <tspan style="font-weight:700">space</tspan> from <tspan class="m">spaces-chat.icons</tspan>,</text>
 <text x="366" y="450" class="mut">set once in the sidebar menu (<tspan class="m">hp sidebar plan</tspan> prints it).</text>
-<text x="366" y="466" class="mut">The layout shepherdr-projects names the mod.</text>
+<text x="366" y="466" class="mut">The layout skepr-projects names the mod.</text>
 </svg>

@@ -1,6 +1,6 @@
 """The one place that talks to hc, herdr-app and herdr-task (CLI-5).
 
-Tests replace the executables through HP_HC / HP_HERDR_APP. Shepherdr's own tools are not run any more:
+Tests replace the executables through HP_HC / HP_HERDR_APP. Skepr's own tools are not run any more:
 the news loop, `hp status` and `hp doctor` call herdr_task by import (`tasks_module`), each call under a thread and a time limit
 (`Adapter._imported`: a subprocess could be killed at its timeout, an import cannot); a hook reads only `herdr_task.directory`.
 `assistants` and `hc ls` are cached for CACHE_TTL_S seconds (hooks run often).
@@ -24,7 +24,7 @@ ASSISTANTS_TIMEOUT_S = 15
 # tick is held back that long at most, and a late delivery after that is possible, so the timeout message says it may have been delivered (the digest is then sent again on a later tick)
 SEND_TIMEOUT_S = 60
 # `list --all` (commands.list_groups(); the news loop's one call per tick, 3.3 MB live as `herdr-task list --all --json`) is 0.4-1 s normally but passed 15 s three
-# times in a row on 2026-11-21 (once right after a Shepherdr restart), so it has its own limit; a failure is a retry on the next tick
+# times in a row on 2026-11-21 (once right after a Skepr restart), so it has its own limit; a failure is a retry on the next tick
 TASK_LIST_TIMEOUT_S = 30
 # `hp status` asks once per folder, all at the same time; a folder that does not answer in this time is "unknown" (CLI-26)
 STATUS_TASK_TIMEOUT_S = 8
@@ -53,7 +53,7 @@ _IMPORT_LOCK = threading.Lock()
 
 def tasks_module(name):
     """`herdr_task.<name>`, imported when it is needed: before that nothing is added to sys.path or imported (a hook imports only
-    `directory`: HK-PERF-1). Raises ImportError when herdr_task is not beside hp or has no such module (an older Shepherdr)."""
+    `directory`: HK-PERF-1). Raises ImportError when herdr_task is not beside hp or has no such module (an older Skepr)."""
     with _IMPORT_LOCK:           # `hp status` asks from several threads: a first import of a module full of cross imports is done by one at a time
         path = tasks_bin()
         if path is not None and path not in sys.path:
@@ -165,7 +165,7 @@ class Adapter:
         try:
             try:
                 loaded = tasks_module(module)
-            except Exception as e:               # not there (an older Shepherdr), or broken: the call is not made
+            except Exception as e:               # not there (an older Skepr), or broken: the call is not made
                 result = "error"
                 raise ExternalError("%s: herdr_task.%s is not available: %s: %s" % (label, module, type(e).__name__, e))
             worker = threading.Thread(target=run, daemon=True)
@@ -234,7 +234,7 @@ class Adapter:
         return data
 
     def assistants_cached(self):
-        """The Assistants directory a hook sees: the reach map Shepherdr's scheduler keeps, read from its file, never a
+        """The Assistants directory a hook sees: the reach map Skepr's scheduler keeps, read from its file, never a
         subprocess and never a probe. It can be behind by the scheduler's refresh interval (5 minutes) and older when no scheduler runs: a
         new Assistant may be missing, a closed or moved one still listed (WHO-19); its age is not checked. Raises ExternalError when there
         is no usable map (a fresh machine, a corrupt file, no herdr_task beside hp): the directory is then unknown, as when the call failed."""
@@ -302,7 +302,7 @@ class Adapter:
         return self._imported("list --folder", "commands", read, self.status_timeout)
 
     def tell_assistant(self, target, text):
-        """Send `text` to an Assistant. True when Shepherdr held the message back because the person is typing to it.
+        """Send `text` to an Assistant. True when Skepr held the message back because the person is typing to it.
         Raises ExternalError when it was not sent (no such Assistant, not reachable, timed out)."""
         def send(machines):
             try:

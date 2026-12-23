@@ -1,4 +1,4 @@
-// Shepherdr's background work that doesn't hang on what a window shows, run here once for every client:
+// Skepr's background work that doesn't hang on what a window shows, run here once for every client:
 // - the task tick (herdr-task tick: queued tasks start, merged ones are done) every 15 s and 2 s after a task's agent
 //   changes, and about once a minute the automations scheduler's check, here and on other machines with tasks: every
 //   service ticks its own machine; the machine that serves the web app (Serve from, service/host.ts tickOn) ticks the
@@ -52,13 +52,13 @@ export async function runLimited(cmd: string[], limitMs: number): Promise<{ ok: 
   }
 }
 
-/** Whether the window installed here leaves this work to the service: no Shepherdr window at all, or one whose tab bar
+/** Whether the window installed here leaves this work to the service: no Skepr window at all, or one whose tab bar
  *  asks first. */
 export function windowLeavesIt() {
-  if (process.env.SHEPHERDR_JOBS === "off") return false;
-  if (process.env.SHEPHERDR_JOBS === "on") return true;
-  // no Shepherdr layout installed here (no Herdr at all, or Herdr's own mods only): no window here does it
-  if (!existsSync(join(appHome(), "data", "shepherdr", "installed.json"))) return true;
+  if (process.env.SKEPR_JOBS === "off") return false;
+  if (process.env.SKEPR_JOBS === "on") return true;
+  // no Skepr layout installed here (no Herdr at all, or Herdr's own mods only): no window here does it
+  if (!["skepr", "shepherdr"].some((name) => existsSync(join(appHome(), "data", name, "installed.json")))) return true;
   return existsSync(join(appHome(), "mods", "tabs-tasks", "service.js"));
 }
 

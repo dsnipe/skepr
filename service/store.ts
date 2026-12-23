@@ -1,5 +1,5 @@
-// Shepherdr's shared data (pins, sidebar sections and icons, Notify, switches, artifact answers): one herdr-core
-// document, "shepherdr", on the machine that serves the web app (Serve from: service/host.ts). Here when this machine
+// Skepr's shared data (pins, sidebar sections and icons, Notify, switches, artifact answers): one herdr-core
+// document, "skepr", on the machine that serves the web app (Serve from: service/host.ts). Here when this machine
 // serves; else the host's, read and written through herdr-core's link and moved between the two machines' names
 // (core/host.js), so everything above this sees it in this machine's words. Writes are versioned, so two writers never
 // undo each other: a write that lost the race reads the new version and applies its change again. Every write is a
@@ -36,7 +36,7 @@ export class Store {
   private at(): string | null {
     if (!this.remote()) return null;
     const name = this.host!.hubName();
-    if (typeof name !== "string" || !this.host!.reachable()) throw Object.assign(new Error("The machine that serves Shepherdr can't be reached now."), { kind: "unreachable" });
+    if (typeof name !== "string" || !this.host!.reachable()) throw Object.assign(new Error("The machine that serves Skepr can't be reached now."), { kind: "unreachable" });
     return name;
   }
 

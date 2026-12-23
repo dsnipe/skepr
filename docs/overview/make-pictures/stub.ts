@@ -31,7 +31,7 @@ const q = { id: 'q1', title: 'Which sign-in options should the page offer?', kin
   { label: 'Google sign-in only', description: 'Least work; leaves out people without an account.' }], other: true }
 const needs = [{ id: 'q1', chat: 'WEB-12/worker', place: WEB, task: 'WEB-12', at: now - 35 * min, question: q }]
 const projects = JSON.stringify({ version: 1, machine: 'dev', projects: { 'project-a': { title: 'Project A', lead: WEB, members: [API] }, 'project-b': { title: 'Project B', members: [DOCS] } } })
-const snapshot = { planGoals: { via: null, view: null }, name: 'Shepherdr', host: 'dev', user: 'you', places, machines: [{ id: 'm:dev', machine: 'dev', name: 'This computer', status: 'idle', here: true }], tasks, projects, automations: {}, artifacts: [], asks: {}, needs, settings: [], last: {}, read: { '*': now }, demo: false }
+const snapshot = { planGoals: { via: null, view: null }, name: 'Skepr', host: 'dev', user: 'you', places, machines: [{ id: 'm:dev', machine: 'dev', name: 'This computer', status: 'idle', here: true }], tasks, projects, automations: {}, artifacts: [], asks: {}, needs, settings: [], last: {}, read: { '*': now }, demo: false }
 const msg = (mid, who, text, ago, extra = {}) => ({ id: mid, who, text, at: now - ago * min, ...extra })
 const webChat = { key: 'p:' + WEB, cli: 'claude', top: true, agent: { kind: 'claude', words: 'Opus 5.5 · High' }, messages: [
   msg('1', 'you', 'The product search feels slow. Make it show results while I type, and add a sign-in page.', 70),

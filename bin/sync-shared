@@ -4,7 +4,7 @@
 A mod can only import files inside its own folder (Herdr refuses symlinks and ../ paths that
 resolve outside it), so a module several mods use is copied into each. lib/<file> is the source;
 lib/COPIES names the mods that carry a copy. Edit lib/<file>, never a copy, then run this.
-A name core/<file> is the shared core (Shepherdr 3.1: the logic the web app and the service use too): its
+A name core/<file> is the shared core (Skepr 3.1: the logic the web app and the service use too): its
 source is core/<file> beside lib/, and each mod's copy is mods/<mod>/core/<file>.
 
   bin/sync-shared                 copy every lib file into its mods
@@ -17,7 +17,7 @@ the change into lib/<file>). A fresh checkout or worktree has no lib/.last: what
 committed of the source stands in for it (a copy equal to that is ours, not hand-edited).
 
 The helpers that go to other machines as one file each (herdr-secret, herdr-artifact) carry a block of
-Shepherdr's paths between "# ---- SHEP:" and "# ---- end SHEP ----": the source is
+Skepr's paths between "# ---- SHEP:" and "# ---- end SHEP ----": the source is
 mods/tasks/bin/herdr_task/layout.py's PY, written in here too.
 """
 import hashlib, json, os, shutil, subprocess, sys
@@ -64,7 +64,7 @@ def committed(names):
 
 
 def ours():
-    """The mods Shepherdr installs (lib/addons.json), or None when it can't be read (then every mod counts). A mod
+    """The mods Skepr installs (lib/addons.json), or None when it can't be read (then every mod counts). A mod
     another layout put beside them may carry its own copies of these files: those aren't ours to list (GitHub #1179)."""
     try:
         with open(os.path.join(LIB, "addons.json")) as f:
@@ -183,7 +183,7 @@ def main(argv):
                 if own is None or mod in own:
                     bad.append(f"mods/{mod}/{name} looks like a copy of lib/{name}: add {mod} to lib/COPIES")
                 else:
-                    notes.append(f"mods/{mod}/{name} looks like a copy of lib/{name}; {mod} isn't one of Shepherdr's mods, so it's left alone")
+                    notes.append(f"mods/{mod}/{name} looks like a copy of lib/{name}; {mod} isn't one of Skepr's mods, so it's left alone")
 
     b2, m2 = shep_blocks(check)
     bad += b2

@@ -10,8 +10,8 @@ test("a new Codex tab starts with --no-daemon, a Claude one feeding the meters",
   const dir = mkdtempSync(join(tmpdir(), "shep-tab-new-")), log = join(dir, "calls"), app = join(dir, "herdr-app");
   writeFileSync(app, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n`);
   chmodSync(app, 0o755);
-  const was = process.env.SHEPHERDR_HERDR_APP;
-  process.env.SHEPHERDR_HERDR_APP = app;
+  const was = process.env.SKEPR_HERDR_APP;
+  process.env.SKEPR_HERDR_APP = app;
   try {
     const stats = { "": { agents: [{ key: "codex", name: "Codex", run: ["codex"] }, { key: "claude", name: "Claude Code", run: ["claude"] }] } };
     const compat: any = { spaceOf: () => ({ id: "sp1", folder: "/tmp", machine: null }), shared: { value: () => stats } };
@@ -20,6 +20,6 @@ test("a new Codex tab starts with --no-daemon, a Claude one feeding the meters",
     expect(lines[0]).toEndWith(`--argv ["codex","--no-daemon"]`);
     expect(lines[1]).toEndWith(`--argv ${JSON.stringify(launchArgv(["claude"]))}`);
   } finally {
-    if (was === undefined) delete process.env.SHEPHERDR_HERDR_APP; else process.env.SHEPHERDR_HERDR_APP = was;
+    if (was === undefined) delete process.env.SKEPR_HERDR_APP; else process.env.SKEPR_HERDR_APP = was;
   }
 });

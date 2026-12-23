@@ -72,7 +72,7 @@ class TimeoutRow(DoctorCase):
         self.assertEqual(len(rows), 1)
         row = rows[0]
         self.assertEqual(row["level"], "WARN")
-        for word in ("UserPromptSubmit", "PreToolUse", "5 s", "15 s", "10 s", "shepherdr update", ".claude/settings.json", ".codex/hooks.json"):
+        for word in ("UserPromptSubmit", "PreToolUse", "5 s", "15 s", "10 s", "skepr update", ".claude/settings.json", ".codex/hooks.json"):
             self.assertIn(word, row["message"])
         self.assertIn("DOC-HOOK-TIMEOUT", self.doctor().stdout)                                            # the quiet doctor shows a WARN
 
@@ -80,7 +80,7 @@ class TimeoutRow(DoctorCase):
         self.set_timeout(self.claude, "SessionStart", None)
         self.assertEqual(self.level("DOC-HOOK-TIMEOUT"), "WARN")
 
-    # T-TO-23 (the row clears after `shepherdr update`) runs the real update: test_fork_tree.RealInstall
+    # T-TO-23 (the row clears after `skepr update`) runs the real update: test_fork_tree.RealInstall
 
     def test_doc18_two_configs_that_do_not_parse_leave_nothing_to_judge(self):         # T-TO-26
         self.write(self.claude, "{ not json")

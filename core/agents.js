@@ -164,7 +164,7 @@ export const speedFor = (m, fast) => (fast === "ultrafast" ? (m?.ultrafast ? "ul
 // { [space id]: { agent, model, effort, fast, perm, at } }. The window's chat keeps it there when its model button's
 // pick changes (mods/chat freshPick), the web's model menu too (service/actions.ts), and each follows the other.
 // Whoever starts the Assistant (the window's chat, or the service for a first message from the web) starts it on
-// that and forgets it. None kept: what Shepherdr settings say for the space's Assistant.
+// that and forgets it. None kept: what Skepr settings say for the space's Assistant.
 export const CHOICE_KEY = "coordinator.choice";
 // A space's choice as { agent, model, effort, fast, perm }, or null when none (or none that names an agent) is kept.
 export function choiceOf(all, space) {
@@ -361,7 +361,7 @@ function kept(kind, argv) {
 }
 
 // The extra flags a task's agent was started with (#1222: herdr-task's flags.py keeps them one word each,
-// --advisor=opus, or a bare --verbose), for the line under the box: none of what Shepherdr sets itself, a flag's
+// --advisor=opus, or a bare --verbose), for the line under the box: none of what Skepr sets itself, a flag's
 // separate value or a first message.
 const OWN_BARE = new Set(["--dangerously-skip-permissions", "--continue", "--fork-session", "--no-daemon", "--dangerously-bypass-approvals-and-sandbox", "--last"]);
 export function extraFlags(kind, argv) {
@@ -384,7 +384,7 @@ export function freshArgv(kind, argv) {
   return s?.resumed ? launchArgv(s.out) : null;
 }
 
-// SF-116: the plan meters read what Claude Code hands its status line, so every Claude Code command Shepherdr builds gets
+// SF-116: the plan meters read what Claude Code hands its status line, so every Claude Code command Skepr builds gets
 // this one, in its --settings (the person's settings.json stays as it is): `herdr-task _statusline --own` keeps the limits
 // and runs their own status line. The same text is in mods/coordinator/restart.sh (core/meter-feed.test.js).
 export const METER_LINE = { type: "command", command: 'h="$HOME/.local/bin/herdr-task"; if [ -x "$h" ]; then "$h" _statusline --own; fi' };

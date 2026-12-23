@@ -1,5 +1,5 @@
 // @ts-nocheck: fake snapshots, subscriptions and a fake push service
-// SHEP-246: the glance feed for the phone's and watch's own app (Shepherdr Wake): the doc, its calm stream, quiet web push
+// SHEP-246: the glance feed for the phone's and watch's own app (Skepr Wake): the doc, its calm stream, quiet web push
 // on a device whose app shows its own alerts, and POST /api/open's go to that device's page.
 import { afterAll, afterEach, beforeAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 const dir = mkdtempSync(join(tmpdir(), "glance-"));
-process.env.SHEPHERDR_DATA = dir;
+process.env.SKEPR_DATA = dir;
 const { Push, alertsOf } = await import("./push.ts");
 const { GlanceFeed, glanceOf, buttonChoices, openUrlOk, CALM_MS, NATIVE_GRACE_MS } = await import("./glance.ts");
 const { Live } = await import("./live.ts");
@@ -305,7 +305,7 @@ test("open: only the asking device's page on screen gets go; none yet, its first
   expect(later.sent).toEqual([{ type: "go", url: "./?place=sp1&task=HERD-5&focus=q1" }]);
 });
 
-test("open: only a Shepherdr alert link", () => {
+test("open: only a Skepr alert link", () => {
   for (const ok of ["./?place=sp1", "./?place=sp1&task=HERD-5&focus=q1", "./#accept=HERD-4", "./#accept=m3%3AHERD-4"]) expect(openUrlOk(ok)).toBe(true);
   for (const bad of ["https://evil.test/", "/?place=sp1", "./?task=HERD-5", "./?place=sp1&next=https://x", "javascript:alert(1)", "./#accept=", "./#settings", 5, null])
     expect(openUrlOk(bad)).toBe(false);
@@ -313,11 +313,11 @@ test("open: only a Shepherdr alert link", () => {
 
 /* ---------- the gate ---------- */
 
-test("the glance feed is checked as a write: origin and x-shepherdr from the tailnet", () => {
+test("the glance feed is checked as a write: origin and x-skepr from the tailnet", () => {
   const g = { owner: "me@example.test", dns: "box.tailnet.example", port: 7788, token: "t" };
   const req = (h: Record<string, string>) => new Request("http://127.0.0.1:7788/api/glance?stream=1&native=1", { headers: { host: g.dns, "tailscale-user-login": g.owner, ...h } });
   expect(gate(req({}), g, false, true, true)).toMatchObject({ ok: false, why: "wrong origin" });
-  expect(gate(req({ origin: `https://${g.dns}` }), g, false, true, true)).toMatchObject({ ok: false, why: "missing x-shepherdr" });
-  expect(gate(req({ origin: `https://${g.dns}`, "x-shepherdr": "1" }), g, false, true, true)).toMatchObject({ ok: true, via: "tailnet" });
-  expect(gate(req({ origin: `https://${g.dns}`, "x-shepherdr": "1", "tailscale-user-login": "other@example.test" }), g, false, true, true)).toMatchObject({ ok: false });
+  expect(gate(req({ origin: `https://${g.dns}` }), g, false, true, true)).toMatchObject({ ok: false, why: "missing x-skepr" });
+  expect(gate(req({ origin: `https://${g.dns}`, "x-skepr": "1" }), g, false, true, true)).toMatchObject({ ok: true, via: "tailnet" });
+  expect(gate(req({ origin: `https://${g.dns}`, "x-skepr": "1", "tailscale-user-login": "other@example.test" }), g, false, true, true)).toMatchObject({ ok: false });
 });

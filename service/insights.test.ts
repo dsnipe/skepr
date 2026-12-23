@@ -1,4 +1,4 @@
-// SF-110: the Insights panel (mods/shepherdr-insights) drawn by its own code with made-up numbers: what it says in each state,
+// SF-110: the Insights panel (mods/skepr-insights) drawn by its own code with made-up numbers: what it says in each state,
 // what a narrow panel leaves out, what the person can click, and opening it with a project picked (lib/insights-open.js).
 // No window runs here: gpui and herdr are stand-ins.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
@@ -7,7 +7,7 @@ import { byId, built, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 import { sample, AT, HOUR } from "./insights-sample";
 
 let shared: Record<string, any> = {};
-let shown = { hidden: false, active: "shepherdr-insights" };
+let shown = { hidden: false, active: "skepr-insights" };
 let ran: [string, any][] = [];
 let execs: string[][] = [];
 let answer: () => any = () => ({ code: 0, stdout: JSON.stringify(sample()), stderr: "" });
@@ -27,10 +27,10 @@ let drawing = false;
 class Handle { scroll_to_item() {} static new() { if (drawing) throw new Error("ScrollHandle.new() cannot run during render"); return new Handle(); } }
 mock.module("gpui-base", () => fakeGpuiBase({ ScrollHandle: Handle }));
 
-const { default: Insights } = await import("../mods/shepherdr-insights/main.js");
-const { home, sources, dur, tokens, times } = await import("../mods/shepherdr-insights/model.js");
+const { default: Insights } = await import("../mods/skepr-insights/main.js");
+const { home, sources, dur, tokens, times } = await import("../mods/skepr-insights/model.js");
 const { openInsights } = await import("../lib/insights-open.js");
-const detail = await import("../mods/shepherdr-insights/detail.js");
+const detail = await import("../mods/skepr-insights/detail.js");
 
 const spawned: any[] = [];
 const later: any[] = [];
@@ -56,7 +56,7 @@ const called = (e: any, name: string) => e.calls.some(([n]: [string]) => n === n
 
 beforeEach(async () => {
   shared = {}; ran = []; execs = []; closed = []; spawned.length = 0; built.length = 0; later.length = 0; focused = [];
-  shown = { hidden: false, active: "shepherdr-insights" };
+  shown = { hidden: false, active: "skepr-insights" };
   answer = () => ({ code: 0, stdout: JSON.stringify(sample()), stderr: "" });
   panel = new (Insights as any)();
   panel.init({}, cx);
@@ -67,7 +67,7 @@ describe("the home screen", () => {
     const all = textOf(await draw());
     expect(execs).toEqual([["stats", "--insights", "30", "--json"]]);
     for (const words of ["Insights", "What to check", "Compare", "Nov 19 – Dec 18", "Atlas review rounds", "1.0 →", "2.1",
-      "Shepherdr merge checks", "18m →", "7m", "641", "of 660 ended", "1h 15m", "was 1h 21m", "≤ 21m", "9 in 10 tasks",
+      "Skepr merge checks", "18m →", "7m", "641", "of 660 ended", "1h 15m", "was 1h 21m", "≤ 21m", "9 in 10 tasks",
       "Projects", "vs 184k avg.", "51.2M", "163k", "0.9×", "290k", "1.6×", "Atlas · 25% of tasks, 39% of fresh tokens",
       "Avg. 184k per task", "Token breakdown ›", "91 overnight", "19 · 3%, was 4%", "This Mac + Mac mini · Updated just now"])
       expect(all).toContain(words);
@@ -113,10 +113,10 @@ describe("the home screen", () => {
     click("insights-pick-atlas");
     const all = textOf(await draw());
     expect(byId("insights-row-atlas")).toBeDefined();
-    expect(byId("insights-row-shepherdr")).toBeUndefined();
+    expect(byId("insights-row-skepr")).toBeUndefined();
     expect(all).toContain("Atlas · 25% of tasks, 39% of fresh tokens");
     expect(all).toContain("Atlas review rounds");
-    expect(all).not.toContain("Shepherdr merge checks");
+    expect(all).not.toContain("Skepr merge checks");
   });
 
   test("an empty period offers a longer one and every project", async () => {
@@ -160,7 +160,7 @@ describe("the home screen", () => {
     panel.tick(cx);
     await flush();
     expect(execs).toHaveLength(1);
-    shown = { hidden: false, active: "shepherdr-insights" };
+    shown = { hidden: false, active: "skepr-insights" };
     panel.tick(cx);
     await flush();
     expect(execs).toHaveLength(2);
@@ -176,11 +176,11 @@ describe("the note under the table", () => {
     expect(view.note!).toMatchObject({ title: "Atlas · Usage missing for 22 tasks", sub: "No overall average or shares", link: "Coverage" });
     expect(view.header).toBe("vs avg.");
     expect(view.rows!.map((r: any) => [r.name, r.fresh, r.ratioText, r.share]))
-      .toEqual([["Shepherdr", "51.2M", "—", "—"], ["Atlas", "—", "—", "—"], ["Studio", "16.2M", "—", "—"], ["Relay", "6.2M", "—", "—"]]);
+      .toEqual([["Skepr", "51.2M", "—", "—"], ["Atlas", "—", "—", "—"], ["Studio", "16.2M", "—", "—"], ["Relay", "6.2M", "—", "—"]]);
   });
 
   test("no usage at all says so and offers Activity, without switching", () => {
-    const none = Object.fromEntries(["shepherdr", "atlas", "studio", "relay"].map((k) => [k, { usage_n: 0, fresh: 0 }]));
+    const none = Object.fromEntries(["skepr", "atlas", "studio", "relay"].map((k) => [k, { usage_n: 0, fresh: 0 }]));
     expect(say(none).note!).toMatchObject({ title: "No token usage recorded", link: "Activity", to: "activity" });
   });
 
@@ -240,8 +240,8 @@ describe("opening it", () => {
     shared["tasks.scope"] = "p:atlas::goal::launch";
     openInsights();
     expect(opened()).toBe("atlas");
-    expect(ran).toEqual([["layout.select", { stack: "panel-body", child: "shepherdr-insights" }], ["layout.show", { id: "panel" }]]);
-    shown = { hidden: false, active: "shepherdr-insights" };
+    expect(ran).toEqual([["layout.select", { stack: "panel-body", child: "skepr-insights" }], ["layout.show", { id: "panel" }]]);
+    shown = { hidden: false, active: "skepr-insights" };
     await draw();
     expect(panel.state().project).toBe("atlas");
     shared["plan.shown"] = "plan-1";

@@ -15,7 +15,7 @@ from projects.support.sandbox import SandboxTestCase
 
 LIB = os.path.join(fixtures.MOD, "lib")
 OTHER_COMMANDS = ["hp.doctor", "hp.status", "hp.members", "hp.news", "hp.newsloop", "hp.nudge", "hp.sidebar", "hp.herdrapp",
-                  "hp.shepherdr", "hp.hookevents", "hp.projectcmd"]
+                  "hp.skepr", "hp.hookevents", "hp.projectcmd"]
 PROBE = """
 import io, json, os, sys
 sys.path.insert(0, %r)

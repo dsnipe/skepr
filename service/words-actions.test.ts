@@ -16,9 +16,9 @@ case "$*" in
   *) echo '{"why":"Out of review rounds","waits":[{"kind":"review","rounds":{"used":3,"of":3}}]}';;
 esac
 `, { mode: 0o755 });
-const was = process.env.SHEPHERDR_HERDR_TASK;
-process.env.SHEPHERDR_HERDR_TASK = fake;
-afterAll(() => { if (was === undefined) delete process.env.SHEPHERDR_HERDR_TASK; else process.env.SHEPHERDR_HERDR_TASK = was; rmSync(dir, { recursive: true, force: true }); });
+const was = process.env.SKEPR_HERDR_TASK;
+process.env.SKEPR_HERDR_TASK = fake;
+afterAll(() => { if (was === undefined) delete process.env.SKEPR_HERDR_TASK; else process.env.SKEPR_HERDR_TASK = was; rmSync(dir, { recursive: true, force: true }); });
 beforeEach(() => { rmSync(ran, { force: true }); rmSync(join(dir, "no"), { force: true }); });
 
 const compat: any = { taskOf: () => ({ ref: "SF-7", folder: "/f", machine: "m1" }) };

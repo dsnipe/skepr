@@ -27,7 +27,7 @@ No other sizes. Use the names, not the numbers, so a change here reaches everyon
 
 ## Colors
 
-`red()` needs you and alerts, `green()` ready, `amber()` working: Shepherdr's own, light and
+`red()` needs you and alerts, `green()` ready, `amber()` working: Skepr's own, light and
 dark, the same as the task dots (`dot.js` uses them). `onStatus()` is text on one of them
 (white in light, black in dark). Everything else comes from `theme()`; never write hex in a mod.
 
@@ -51,7 +51,7 @@ dark, the same as the task dots (`dot.js` uses them). `onStatus()` is text on on
 - `clickable(el, onClick, { radius })`: pointer + rounded 8 hover + click for a whole row (`el`
   needs an id).
 - `countBadge(need, ready, line)`: the red / green / split count badge (Tasks, tabs, spaces).
-- `openSettings({ space?, section? })`: Shepherdr's settings window (mods/shepherdr-settings, the foot's Shepherdr); with
+- `openSettings({ space?, section? })`: Skepr's settings window (mods/skepr-settings, the foot's Skepr); with
   `space`, that space's own settings. Never open it with your own size.
 - `toast({ title, body, level, action, timeout })`: every toast to the person goes through it; `toastWho(terminal, task)`
   names who it is from.
@@ -67,5 +67,5 @@ dark, the same as the task dots (`dot.js` uses them). `onStatus()` is text on on
 - Labels are capitalized and sentence case; short labels have no period, full sentences do.
 - No emojis in chrome. Icons are line SVGs.
 - Size controls to their words: never truncate a short label.
-- No tooltips: nothing pops up on hover, except in `projects-sidebar` and `workspace-chrome-shepherdr`
+- No tooltips: nothing pops up on hover, except in `projects-sidebar` and `workspace-chrome-skepr`
   (`test/test_repo.py` checks). What people need shows as words; an icon-only control on the web keeps an `aria-label`.

@@ -360,7 +360,7 @@ class Silent(RefreshCase):
     def test_rr7_the_add_on_switched_off_adds_nothing(self):
         self.start()
         self.retitle()
-        settings = os.path.join(self.home, ".config", "shepherdr", "settings.json")
+        settings = os.path.join(self.home, ".config", "skepr", "settings.json")
         os.makedirs(os.path.dirname(settings))
         with open(settings, "w") as f:
             json.dump({"everywhere": {"off": ["projects"]}}, f)

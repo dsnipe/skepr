@@ -5,7 +5,7 @@ before it:
                programs (hc, herdr-app, git) only in the real environment.
   directory    The Assistants directory read from the cached reach map: no probe, no program, imports only layout
                (a hook of Projects reads it; machines imports its reader and row builders back).
-  settings     The person's settings (~/.config/shepherdr/settings.json and per-folder), the agent each task
+  settings     The person's settings (~/.config/skepr/settings.json and per-folder), the agent each task
                runs, and the Settings block a task's brief ends with.
   templates    The instructions agents start with: ~/.config/herdr-core/templates, and the built-in
                ones.

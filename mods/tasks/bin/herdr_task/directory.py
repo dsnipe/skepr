@@ -16,7 +16,7 @@ REACH_FILE = ".reach.json"      # in the task store: the reach map, written by m
 
 
 def store(home=None, env=None):
-    """The task store (base.STORE for the real home): HERDR_TASK_STORE, else Shepherdr's tasks folder. `home` and `env` are
+    """The task store (base.STORE for the real home): HERDR_TASK_STORE, else Skepr's tasks folder. `home` and `env` are
     layout.Where's: a scratch home passes env={} so the real folders are never reached."""
     env = os.environ if env is None else env
     return env.get("HERDR_TASK_STORE") or layout.Where(home=home, env=env).path("tasks")

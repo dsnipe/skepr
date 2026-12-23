@@ -5,10 +5,10 @@ import sys
 
 
 def bytecode_folder(environ, argv):
-    """Where hp's bytecode lives: a folder of Shepherdr's cache folder, never the mod folder.
+    """Where hp's bytecode lives: a folder of Skepr's cache folder, never the mod folder.
     The cache folder is the one mods/tasks/bin/herdr_task/layout.py names (test_hp_bytecode compares the two): HP_HOME or --home
-    is a scratch home that ignores the variables, else SHEPHERDR_HOME/cache, else XDG_CACHE_HOME/shepherdr, else ~/.cache/shepherdr
-    (macOS: ~/Library/Caches/shepherdr)."""
+    is a scratch home that ignores the variables, else SKEPR_HOME/cache (or SHEPHERDR_HOME's), else XDG_CACHE_HOME/skepr, else ~/.cache/skepr
+    (macOS: ~/Library/Caches/skepr)."""
     home = environ.get("HP_HOME") or ""
     for i, arg in enumerate(argv):
         if arg == "--home" and i + 1 < len(argv):
@@ -16,15 +16,15 @@ def bytecode_folder(environ, argv):
         elif arg.startswith("--home="):
             home = arg[len("--home="):]
     absolute = lambda p: p if p and os.path.isabs(p) else None
-    one = None if home else absolute(environ.get("SHEPHERDR_HOME"))
+    one = None if home else absolute(environ.get("SKEPR_HOME")) or absolute(environ.get("SHEPHERDR_HOME"))
     xdg = None if home else absolute(environ.get("XDG_CACHE_HOME"))
     if one:
         cache = os.path.join(one, "cache")
     elif xdg:
-        cache = os.path.join(xdg, "shepherdr")
+        cache = os.path.join(xdg, "skepr")
     else:
         base = ("Library", "Caches") if sys.platform == "darwin" else (".cache",)
-        cache = os.path.join(home or os.path.expanduser("~"), *base, "shepherdr")
+        cache = os.path.join(home or os.path.expanduser("~"), *base, "skepr")
     return os.path.join(cache, "bytecode", "hp")
 
 

@@ -1,4 +1,4 @@
-"""A throwaway ROOT shaped like a home with Shepherdr and the fork's Projects mod installed in it.
+"""A throwaway ROOT shaped like a home with Skepr and the fork's Projects mod installed in it.
 
 Nothing here touches the real home: every path is under a temporary directory, the tools are the fakes. The tree itself is written
 by fork_tree.py (ForkTree); `hp doctor` is run on it directly (hp_doctor). The old installer and its repository shape are gone.
@@ -24,7 +24,7 @@ def sha(data):
 
 
 def config_fixture(name, root):
-    """test/projects/fixtures/configs/<name> with {app} (Shepherdr's herdr-app) and {hooks} (the codex hooks.json) filled in."""
+    """test/projects/fixtures/configs/<name> with {app} (Skepr's herdr-app) and {hooks} (the codex hooks.json) filled in."""
     with open(os.path.join(fixtures.FIX, "configs", name), encoding="utf-8") as f:
         text = f.read()
     return text.replace("{app}", os.path.join(root, ".config", "herdr-app")).replace(
@@ -92,8 +92,8 @@ class InstallCase(unittest.TestCase):
         return os.path.join(self.app, "mods", "projects-sidebar")
 
     @property
-    def shepherdr(self):
-        return self.p(".local/share/shepherdr")
+    def skepr(self):
+        return self.p(".local/share/skepr")
 
     def read(self, path):
         with open(path, "rb") as f:
@@ -143,7 +143,7 @@ class InstallCase(unittest.TestCase):
         return installed if os.path.exists(installed) else os.path.join(fixtures.MOD, "bin", "hp")
 
     def hp_doctor(self, *args, root=True, env=None, timeout=120, home=None):
-        """`hp doctor --home ROOT ARGS`: the installed mod's bin/hp (as the person runs it, and as `shepherdr doctor` does) on the sandbox env.
+        """`hp doctor --home ROOT ARGS`: the installed mod's bin/hp (as the person runs it, and as `skepr doctor` does) on the sandbox env.
         home: another throwaway root than self.root (test_fork_tree runs the fork's real installer into one)."""
         home = home or self.root
         env = dict(env if env is not None else self.env())
@@ -175,7 +175,7 @@ class InstallCase(unittest.TestCase):
 class Base(InstallCase):
     """InstallCase with the two agent configs of a fixture (both) and ok()."""
 
-    def both(self, claude="claude-shepherdr-only.json", codex="codex-shepherdr-only.json"):
+    def both(self, claude="claude-skepr-only.json", codex="codex-skepr-only.json"):
         self.put_config(self.claude, claude)
         self.put_config(self.codex, codex)
 

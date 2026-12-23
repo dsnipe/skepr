@@ -7,13 +7,13 @@ import clsx from 'clsx'
 import { setPushEndpoint, useSnap } from '@client/kernel.ts'
 import { Ghost, Primary, Small } from '@client/ui.tsx'
 import { Switch, card, heading, rowLook } from '@client/Settings.tsx'
-import { registerWorker } from './worker.ts'
+import { dropOldWorker, registerWorker } from './worker.ts'
 import { DEFAULT_TOPICS, PUSH_TOPICS, deviceState, type DeviceState, type PushTopic } from '@shared/alerts.ts'
 
 type Server = { on: boolean; topics: PushTopic[]; muted: string[]; devices: number }
 
 const post = (path: string, body: unknown) =>
-  fetch(`api/push/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-shepherdr': '1' }, body: JSON.stringify(body) }).then(async (r) => {
+  fetch(`api/push/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-skepr': '1' }, body: JSON.stringify(body) }).then(async (r) => {
     const j = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(j.error ?? 'That did not work. Try again.')
     return j
@@ -45,10 +45,10 @@ async function readNow(): Promise<{ state: DeviceState; endpoint: string | null;
 }
 
 const WORDS: Record<DeviceState, { title: string; about: string }> = {
-  on: { title: 'On', about: 'This device gets alerts while Shepherdr is not on its screen.' },
+  on: { title: 'On', about: 'This device gets alerts while Skepr is not on its screen.' },
   off: { title: 'Off', about: 'This device gets no alerts.' },
-  blocked: { title: 'Blocked', about: "This device's settings block Shepherdr's alerts. On an iPhone: Settings › Notifications › Shepherdr › Allow Notifications. In a browser: the site's settings beside its address." },
-  install: { title: 'Add to Home Screen first', about: 'An iPhone sends alerts only to the app on its Home Screen: tap Share, then Add to Home Screen, and open Shepherdr from there.' },
+  blocked: { title: 'Blocked', about: "This device's settings block Skepr's alerts. On an iPhone: Settings › Notifications › Skepr › Allow Notifications. In a browser: the site's settings beside its address." },
+  install: { title: 'Add to Home Screen first', about: 'An iPhone sends alerts only to the app on its Home Screen: tap Share, then Add to Home Screen, and open Skepr from there.' },
   unsupported: { title: 'Not here', about: 'This browser has no push alerts.' },
 }
 
@@ -91,6 +91,7 @@ export function DeviceAlerts({ phone }: { phone: boolean }) {
       const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }))
       await post('subscribe', { sub, device: navigator.userAgent })
       setPushEndpoint(sub.endpoint)
+      await dropOldWorker().catch(() => undefined)
     })
 
   const turnOff = () =>

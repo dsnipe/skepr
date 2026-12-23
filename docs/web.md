@@ -1,20 +1,20 @@
 # The web app
 
-Shepherdr is also a web app: the same spaces, Assistants, tasks, cards, artifacts and settings as the Herdr window,
+Skepr is also a web app: the same spaces, Assistants, tasks, cards, artifacts and settings as the Herdr window,
 on a phone, a tablet or another computer's browser, on the same data.
 
 ## Where it is
 
-`https://<this machine's tailnet name>/shepherdr/`, shared only on your tailnet with `tailscale serve` (never funnel,
+`https://<this machine's tailnet name>/skepr/`, shared only on your tailnet with `tailscale serve` (never funnel,
 never the open internet); or the always-on machine you serve it from (below). Instead of the tailnet you can reach it
-through your own Cloudflare Tunnel, always behind Cloudflare Access ([Cloudflare](#cloudflare)). Shepherdr settings → Web shows the link and a QR code for your phone. It needs Tailscale
+through your own Cloudflare Tunnel, always behind Cloudflare Access ([Cloudflare](#cloudflare)). Skepr settings → Web shows the link and a QR code for your phone. It needs Tailscale
 running here; without it the service still runs, with no web app.
 
 Another HTTPS port: when something else on this machine already holds the tailnet's 443 (a reverse proxy, a container
-publishing 443, a `tailscale serve --tcp 443` forward), `shepherdr web https-port 8443` moves it to
-`https://<this machine's tailnet name>:8443/shepherdr/` within seconds, and every link Shepherdr gives follows
-(`./install.sh --https-port 8443` sets it at install; updates keep it; `shepherdr web https-port 443` goes back, and
-`shepherdr web https-port` alone says the one now). When sharing fails, Settings → Web and `shepherdr doctor` say
+publishing 443, a `tailscale serve --tcp 443` forward), `skepr web https-port 8443` moves it to
+`https://<this machine's tailnet name>:8443/skepr/` within seconds, and every link Skepr gives follows
+(`./install.sh --https-port 8443` sets it at install; updates keep it; `skepr web https-port 443` goes back, and
+`skepr web https-port` alone says the one now). When sharing fails, Settings → Web and `skepr doctor` say
 tailscale's own reason, and name a free port when the one asked for is taken. A port is this machine's own: Serve from
 another machine uses that machine's.
 
@@ -23,19 +23,19 @@ connection it came on). A page from anywhere else can't change anything: writes 
 
 ## Remote access: Tailscale, Cloudflare or Off
 
-One setting per machine that serves the web app: Shepherdr settings → Web → Remote access, or
-`shepherdr web tailscale`, `shepherdr web cloudflare on`, `shepherdr web off`. Tailscale is the default and works as
+One setting per machine that serves the web app: Skepr settings → Web → Remote access, or
+`skepr web tailscale`, `skepr web cloudflare on`, `skepr web off`. Tailscale is the default and works as
 described above. One way at a time: the other stops being served and its open connections are cut, and both the screen and the
-command say so before or as it happens. This machine's own window and command line always work. `shepherdr web status` says which way is on and,
+command say so before or as it happens. This machine's own window and command line always work. `skepr web status` says which way is on and,
 for Cloudflare, the exact link. After Serve from moves the web app, the new machine's own setting applies.
 
 ## Cloudflare
 
 For a phone that can't run Tailscale next to another VPN. **What the web app opens is as good as a shell on every
 connected machine** (live terminals, sending as you, accepting and merging, files), so it is only ever exposed behind
-Cloudflare Access, and Shepherdr checks Access's signature itself as well.
+Cloudflare Access, and Skepr checks Access's signature itself as well.
 
-Shepherdr installs and runs no `cloudflared` and asks for no Cloudflare key or API token. You need a domain whose DNS is
+Skepr installs and runs no `cloudflared` and asks for no Cloudflare key or API token. You need a domain whose DNS is
 on Cloudflare and a Zero Trust organisation (the free plan is enough). In this order:
 
 1. **Create the Access application first**, before the hostname exists, so it is never reachable unprotected. Zero
@@ -47,9 +47,9 @@ on Cloudflare and a Zero Trust organisation (the free plan is enough). In this o
    - cookies: HttpOnly on, Binding cookie on, SameSite Lax (Strict can loop).
 
    Note the application's **AUD tag** and your **team name**. They are identifiers, not secrets.
-2. `brew install cloudflared`, then `cloudflared tunnel login` and `cloudflared tunnel create shepherdr`. The tunnel's
+2. `brew install cloudflared`, then `cloudflared tunnel login` and `cloudflared tunnel create skepr`. The tunnel's
    credentials file in `~/.cloudflared` is yours: never paste it anywhere.
-3. Write `~/.cloudflared/config.yml` (7788 is Shepherdr's port; `shepherdr doctor` says if yours differs):
+3. Write `~/.cloudflared/config.yml` (7788 is Skepr's port; `skepr doctor` says if yours differs):
    ```yaml
    tunnel: <tunnel-id>
    credentials-file: /Users/<you>/.cloudflared/<tunnel-id>.json
@@ -63,43 +63,43 @@ on Cloudflare and a Zero Trust organisation (the free plan is enough). In this o
            audTag: [<aud tag>]
      - service: http_status:404
    ```
-   No `httpHostHeader`: Shepherdr must see the real hostname. Check it with `cloudflared tunnel ingress validate`.
-4. `cloudflared tunnel route dns shepherdr shep.<your-domain>`, then `cloudflared service install` (runs while you're
+   No `httpHostHeader`: Skepr must see the real hostname. Check it with `cloudflared tunnel ingress validate`.
+4. `cloudflared tunnel route dns skepr shep.<your-domain>`, then `cloudflared service install` (runs while you're
    logged in and reads `~/.cloudflared/config.yml`). To run it from boot instead, move the config and credentials to
-   `/etc/cloudflared` and use `sudo cloudflared service install`. Until step 5 Shepherdr refuses everything that comes
+   `/etc/cloudflared` and use `sudo cloudflared service install`. Until step 5 Skepr refuses everything that comes
    through.
-5. Tell Shepherdr, on the machine the tunnel runs on (the one that serves the web app):
+5. Tell Skepr, on the machine the tunnel runs on (the one that serves the web app):
    ```
-   shepherdr web cloudflare on --host shep.<your-domain> --team <team> --aud <aud tag> --email <you> --confirm "Access protects this hostname"
+   skepr web cloudflare on --host shep.<your-domain> --team <team> --aud <aud tag> --email <you> --confirm "Access protects this hostname"
    ```
-6. `shepherdr web check-access`: one request to your hostname, which must be answered by Access's login redirect.
-   Anything else prints FAIL. `shepherdr doctor` does the same, sends this machine's service a forged token (it must
+6. `skepr web check-access`: one request to your hostname, which must be answered by Access's login redirect.
+   Anything else prints FAIL. `skepr doctor` does the same, sends this machine's service a forged token (it must
    refuse it) and reads `config.yml`. Neither can see who your policy lets in: check that in the dashboard.
 
-**On the phone.** Open `https://shep.<your-domain>/shepherdr/`, give your email, type the PIN from the mail. Add to Home
+**On the phone.** Open `https://shep.<your-domain>/skepr/`, give your email, type the PIN from the mail. Add to Home
 Screen works; on iOS the home-screen app keeps its own sign-in, so it asks once more. When the session ends the app
 says "Signed out of Cloudflare": reload and sign in. Alerts belong to a link: turn them on again on the new one.
 Features that need to know which tailnet device you are on (a companion app, the glance feed's quieting of web alerts)
 don't work through Cloudflare.
 
-**What Shepherdr accepts.** Only a request that has all of: your hostname as its Host, that origin (for writes and
+**What Skepr accepts.** Only a request that has all of: your hostname as its Host, that origin (for writes and
 sockets), a `Cf-Access-Jwt-Assertion` signed by your team's keys, not expired, for your AUD tag and your email, on a
 connection opened by a process named `cloudflared` run by you or root. Anything else is refused; the local token is never
 taken from anything that came through Cloudflare. Open sockets are closed when the sign-in ends or the setting changes.
 Each decision is one line in the service's log (`access: <email> <kind> ok|why`), without contents or tokens. Signed in
 through Cloudflare you can turn remote access off, but not change who gets in.
 
-**Turning it off.** `shepherdr web off` (or Settings → Web → Remote access → Off): the hostname is refused at once, even
+**Turning it off.** `skepr web off` (or Settings → Web → Remote access → Off): the hostname is refused at once, even
 with the tunnel still up, and open connections are cut. Then stop the tunnel too: `cloudflared service uninstall` (with
 `sudo` if you installed it with `sudo`). From anywhere else, set the Access policy to Block or delete the DNS record,
 and Revoke existing tokens in the dashboard; a connection already open may stay until the tunnel stops.
 
 ## How it runs
 
-- One always-on service, `~/.local/share/shepherdr/service/main.ts` on Bun, kept running by `systemctl --user`
-  (`shepherdr.service`) or launchd (`dev.shepherdr.service`). It listens on `127.0.0.1:7788` only
+- One always-on service, `~/.local/share/skepr/service/main.ts` on Bun, kept running by `systemctl --user`
+  (`skepr.service`) or launchd (`dev.skepr.service`). It listens on `127.0.0.1:7788` only
   (another port: `./install.sh --port <n>`, kept for updates). Once the port is its own, it writes the port and a fresh
-  id into `~/.local/state/shepherdr/service/service.json`; the window (`lib/local.js`), the CLI and a voice call read the port there
+  id into `~/.local/state/skepr/service/service.json`; the window (`lib/local.js`), the CLI and a voice call read the port there
   and send the token or the shared state only when `/api/health` answers that id, never to another app on the port.
 - It reads what the window reads, through herdr-core (`hc`): the spaces, Assistants, chats and task lists of every
   connected machine, and herdr-task's files. Shared choices (pins, sidebar sections, Notify, the Window switches)
@@ -123,7 +123,7 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
   processing, the helper failing), the call goes on with the mic hushed while the agent speaks (`mods/chat/audio.ts`
   callAudio). Dictation writes the words while you speak (realtime Scribe: the page with a single-use token from
   `/api/dictate/live`, the window's `record.ts` with the key in memory), so Done lands them in about 0.2 s; the
-  recording is uploaded to `/api/dictate` only when the live words can't come. The voice agent has these Shepherdr tools: `look`, `open`, `send`, `screen`, `act`, `call_view` and `hang_up`
+  recording is uploaded to `/api/dictate` only when the live words can't come. The voice agent has these Skepr tools: `look`, `open`, `send`, `screen`, `act`, `call_view` and `hang_up`
   (`core/voice.js` TOOLS), answered by the service with the web app's
   reach (`service/voice-tools.ts`): `look` reads anything (the call's context, any chat or a search in it, spaces,
   machines, tasks, a task's summary and checks, Needs you, news, Autopilot, automations, settings, secret names,
@@ -156,10 +156,10 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
   act first. `open` also shows the shown space's Artifacts, Files and Changes panels and its Assistant's terminal (a
   space named: that space first, then its panel), Tasks filtered by a state and words, and a Settings page by its
   spoken name.
-  A call is with Shepherdr itself, not one chat. It starts from the voice button beside Search in the
+  A call is with Skepr itself, not one chat. It starts from the voice button beside Search in the
   sidebar's brand row (on a call it turns into Mute and End in one outlined capsule, no card under it), or a
   phone's voice button at the end of the bottom bar (on a call Full screen, Mute and End in the same capsule). A chat's box has no call button: its round button is always Send, grey until there is something to send; where neither brand row nor bar shows, the strip sits at the top.
-  A web call opens full screen (always dark: Shepherdr, its clock, an orb that breathes while it listens,
+  A web call opens full screen (always dark: Skepr, its clock, an orb that breathes while it listens,
   swells with whoever speaks, swirls while it thinks or works and greys while muted; only Minimize, Mute and End).
   Minimized, the bar and strip show Full screen, Mute and End; the brand row Mute and End. Whatever
   the voice opens or does on the page minimizes it, and its screen tool never reads it (`[data-call-screen]`).
@@ -175,7 +175,7 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
 
 `./install.sh` installs the window's layout and the web app. `./install.sh --web` installs the web app alone (no
 Herdr window): its spaces are the service's own. Either builds the web app from a fresh clone (with Bun, installed
-from bun.sh if it's missing), and `shepherdr update` updates the same kind. Shepherdr settings → Window → Add-ons → Web turns the web app off
+from bun.sh if it's missing), and `skepr update` updates the same kind. Skepr settings → Window → Add-ons → Web turns the web app off
 and on; the service keeps its background work either way.
 
 ## Serve from an always-on machine
@@ -183,22 +183,22 @@ and on; the service keeps its background work either way.
 A laptop sleeps, and its web app with it. Serve it from a machine that stays on instead: an always-on desktop, a cloud VM, any
 machine linked over herdr-core (`hc machine add`, or Add machine in the sidebar). The Herdr window stays where it is.
 
-- **Shepherdr settings → Web → Serve from**, in the window or the web app: this computer and every linked machine, with
+- **Skepr settings → Web → Serve from**, in the window or the web app: this computer and every linked machine, with
   its system and Offline when it is. Pick one and confirm; to move it back, pick This computer.
-- Or from a terminal: `shepherdr web serve-from <machine>` (`here` moves it back), `shepherdr web status`. Its
-  `/shepherdr` already shared to something else there: `--take-link` sets that aside, and moving away puts it back.
+- Or from a terminal: `skepr web serve-from <machine>` (`here` moves it back), `skepr web status`. Its
+  `/skepr` already shared to something else there: `--take-link` sets that aside, and moving away puts it back.
 
-What a move does, in order: installs Shepherdr's web service on that machine over the link, or brings it up to date
-(`~/.local/share/shepherdr`, under launchd on macOS or a systemd user unit on Linux; Bun from bun.sh when it has
-none; what it replaces is backed up and `shepherdr uninstall` there puts it back), copies the pins, sidebar, Notify,
+What a move does, in order: installs Skepr's web service on that machine over the link, or brings it up to date
+(`~/.local/share/skepr`, under launchd on macOS or a systemd user unit on Linux; Bun from bun.sh when it has
+none; what it replaces is backed up and `skepr uninstall` there puts it back), copies the pins, sidebar, Notify,
 settings and role instructions over, then tells every machine. The new one shares
-`https://<its tailnet name>/shepherdr/` (127.0.0.1 only, never Funnel), the old one stops sharing its link, and
+`https://<its tailnet name>/skepr/` (127.0.0.1 only, never Funnel), the old one stops sharing its link, and
 Settings → Web shows the new link and its QR code everywhere. It needs Python 3.8+, herdr-core and Tailscale there.
 
 ### One truth, wherever it is served
 
-- **The host** (the machine serving the web app) holds the shared data: the `shepherdr` document (pins, the sidebar's
-  sections and icons, Notify, the Window switches), `~/.config/shepherdr/settings.json` and the role instructions. Chosen
+- **The host** (the machine serving the web app) holds the shared data: the `skepr` document (pins, the sidebar's
+  sections and icons, Notify, the Window switches), `~/.config/skepr/settings.json` and the role instructions. Chosen
   because it is the one that stays on: a pin made on the phone lands there with the window's machine asleep.
 - **Every other machine's service** reads and writes the shared document there, through herdr-core's link, and keeps
   its own settings file and role instructions merged with the host's every 5 s (each side's own changes go to the
@@ -217,14 +217,14 @@ Settings → Web shows the new link and its QR code everywhere. It needs Python 
 
 | Work | Runs on |
 | --- | --- |
-| The task tick, the automations scheduler's check (herdr-task) | each machine with a Shepherdr service ticks its own; the host ticks the machines with none (VMs) that any service ran tasks on; another service ticks those only while the host can't be reached (herdr-task's lock keeps two ticks of one machine apart). A tick gets 2 minutes, then it is stopped; `/api/health` and `shepherdr web status` say when the last one finished and whether it is overdue ([Develop](develop.md), Time limits) |
+| The task tick, the automations scheduler's check (herdr-task) | each machine with a Skepr service ticks its own; the host ticks the machines with none (VMs) that any service ran tasks on; another service ticks those only while the host can't be reached (herdr-task's lock keeps two ticks of one machine apart). A tick gets 2 minutes, then it is stopped; `/api/health` and `skepr web status` say when the last one finished and whether it is overdue ([Develop](develop.md), Time limits) |
 | Autopilot wakes and automations | each machine's own scheduler (one per machine: herdr-task's lock); the tick above only checks it runs. A space's switch flipped from another machine is handed to herdr-task on the space's own machine, which keeps it and wakes it |
 | News, the memory guard, retries of cut turns | inside each machine's tick, so with it |
 | Push alerts to phones | the host only (the pages subscribe there) |
 | The phone and watch app's glance feed ([glance.md](glance.md)) | the host only |
 | A web page's question cards (the ask flag; the cards read and answered there) | the host, on the agent's machine through the link |
 | Serving secrets to another machine's agents | the machine holding the vault (herdr-secret refuses elsewhere) |
-| Sharing `/shepherdr` on the tailnet | the host only |
+| Sharing `/skepr` on the tailnet | the host only |
 
 Phones subscribed to the old link's alerts subscribe again on the new one (a push subscription belongs to its
 address). The window's machine shows the host's link; the service there answers its own window only.

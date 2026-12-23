@@ -506,7 +506,7 @@ def load_text(text, default_machine):
     version = data.get("version")
     if _is_int(version) and version > SUPPORTED_VERSION:
         message = ("projects.json is version %d, this herdr-projects understands %d. "
-                   "Update Shepherdr (shepherdr update)" % (version, SUPPORTED_VERSION))
+                   "Update Skepr (skepr update)" % (version, SUPPORTED_VERSION))
         return LoadResult("unsupported", [], None, message)
     v = _Validator(data, default_machine)
     projects, home, policy, names = v.run()

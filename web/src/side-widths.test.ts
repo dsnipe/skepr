@@ -42,7 +42,7 @@ describe('a width per side panel on the web', () => {
   })
 
   test('a saved store from before (no per-panel widths) loads as Tasks', () => {
-    mem.set('shepherdr.sidebars', JSON.stringify({ left: 260, right: 420, open: true, panel: 560 }))
+    mem.set('skepr.sidebars', JSON.stringify({ left: 260, right: 420, open: true, panel: 560 }))
     const sb = loadSidebars()
     expect(sb.rightFor).toBe('tasks')
     expect(sb.sides).toEqual({})
@@ -50,7 +50,7 @@ describe('a width per side panel on the web', () => {
   })
 
   test('bad stored widths are dropped, the rest kept within the column span', () => {
-    mem.set('shepherdr.sidebars', JSON.stringify({ right: 400, rightFor: 'tasks', sides: { files: 'x', changes: 10, artifacts: 371 } }))
+    mem.set('skepr.sidebars', JSON.stringify({ right: 400, rightFor: 'tasks', sides: { files: 'x', changes: 10, artifacts: 371 } }))
     expect(loadSidebars().sides).toEqual({ changes: 320, artifacts: 371 })
   })
 })

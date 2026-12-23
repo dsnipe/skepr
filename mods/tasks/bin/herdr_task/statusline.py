@@ -9,7 +9,7 @@ import sys
 def statusline(args):
     """A Claude worker's status line (own_statusline): keeps the usage limits Claude Code hands it (SF-54), then
     runs the person's own status line command (`--then <command>`; `--own`: the one their settings name for the
-    payload's folder, for the chats Shepherdr starts, SF-116) on the same input and prints what it prints."""
+    payload's folder, for the chats Skepr starts, SF-116) on the same input and prints what it prints."""
     data = sys.stdin.buffer.read()
     payload = None
     try:

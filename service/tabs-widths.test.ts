@@ -7,7 +7,7 @@ import { fakeHerdr } from "./fake-herdr";
 const store = new Map<string, string>();
 const resizes: { id: string; px: number }[] = [];
 const files: Record<string, string> = {};
-let layoutNow: string | null = "shepherdr-projects";
+let layoutNow: string | null = "skepr-projects";
 const reads: string[] = [];
 const writes: string[] = [];
 mock.module("herdr", () => fakeHerdr({
@@ -39,7 +39,7 @@ beforeEach(() => {
   (globalThis as any).localStorage = localStorage;
   store.clear(); resizes.length = 0; reads.length = 0; writes.length = 0;
   for (const k of Object.keys(files)) delete files[k];
-  px = 336; shown = "tasks"; layoutNow = "shepherdr-projects";
+  px = 336; shown = "tasks"; layoutNow = "skepr-projects";
 });
 
 describe("a width per side panel", () => {
@@ -94,7 +94,7 @@ describe("a width per side panel", () => {
     shown = "tasks"; look(w); land(); look(w);
     expect(saved()).toEqual({ tasks: 336, files: 420 });
     // the same mod, another layout: Herdr draws it at that layout's own saved 285, Tasks shown
-    layoutNow = "shepherdr"; px = 285; look(w);
+    layoutNow = "skepr"; px = 285; look(w);
     expect(resizes.at(-1)).toEqual({ id: "panel", px: 336 });
     land(); look(w);
     shown = "files"; look(w); expect(resizes.at(-1)).toEqual({ id: "panel", px: 420 });

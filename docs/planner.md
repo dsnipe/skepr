@@ -1,23 +1,23 @@
 # The planner link
 
-Shepherdr is the fast layer (the work); a shared planner is the slow one (backlog, priorities, who does what). The
+Skepr is the fast layer (the work); a shared planner is the slow one (backlog, priorities, who does what). The
 link mirrors chosen repos with a planner project. itsaplan (croffasia/itsaplan, checked against v1.15.0) is the one
 adapter today; `mods/tasks/bin/herdr_task/planner/` holds one interface, so another service can be added beside it.
 
 ## Set it up
 
-1. In itsaplan, add one external **agent member** (say "Shepherdr") to the team, attach to it each project you will
+1. In itsaplan, add one external **agent member** (say "Skepr") to the team, attach to it each project you will
    mirror, and copy its API key: the one key serves them all. Leave its runner scope at "team", so that a colleague's
    delegations reach it too.
 2. On the machine that runs the link (the hub), store both secrets in the macOS Keychain. Each value is typed at the
-   prompt; neither goes into Shepherdr settings, which travel to other machines.
+   prompt; neither goes into Skepr settings, which travel to other machines.
 
    ```bash
-   security add-generic-password -U -s shepherdr-planner -a itsaplan-api-key -w
-   security add-generic-password -U -s shepherdr-planner -a itsaplan-basic-auth -w   # user:password of the proxy
+   security add-generic-password -U -s skepr-planner -a itsaplan-api-key -w
+   security add-generic-password -U -s skepr-planner -a itsaplan-basic-auth -w   # user:password of the proxy
    ```
 
-3. Point Shepherdr at the server and map each project to the repo that takes its tasks:
+3. Point Skepr at the server and map each project to the repo that takes its tasks:
 
    ```bash
    herdr-task planner connect itsaplan --url https://plan.example.com
@@ -34,7 +34,7 @@ mirroring it. `planner machine <name>` moves the link to another machine (`""`: 
 
 ## What moves
 
-- **In.** Delegating an issue to the agent member queues a run. Shepherdr claims it, adds a **To do** task in the
+- **In.** Delegating an issue to the agent member queues a run. Skepr claims it, adds a **To do** task in the
   mapped repo (title, description and the issue URL as its brief, the issue's priority) and answers "Queued as
   SF-41". itsaplan holds a delegation back before it can be claimed (the agent's delay, 2 minutes by default). It is never started: you start it (`list` and `show` tell the Assistant so). The same issue delegated again makes no second task. Other triggers
   (mention, schedule, ...) get a short "seen".
@@ -48,12 +48,12 @@ mirroring it. `planner machine <name>` moves the link to another machine (`""`: 
   issue with an initiative brings its title as the goal. A goal set here goes to the linked issue (`plan` too); an
   initiative of that title is created (status active) when the project has none, said once in the task's log. A change on
   either side follows to the other, before and after the start: a goal is not part of the brief. The latest change wins.
-- **Add to plan.** Tasks made in Shepherdr stay local. `herdr-task plan SF-41` creates the issue, linked;
+- **Add to plan.** Tasks made in Skepr stay local. `herdr-task plan SF-41` creates the issue, linked;
   `herdr-task plan SF-41 --unlink` drops the link and keeps both.
 
 ## Moving a card asks for a step
 
-The column is Shepherdr's to set. A person's move on the board is read as a request, by the columns' `stateType`
+The column is Skepr's to set. A person's move on the board is read as a request, by the columns' `stateType`
 (never their names), and the link keeps driving the card afterwards.
 
 | Move | Task | What happens |
@@ -68,7 +68,7 @@ The column is Shepherdr's to set. A person's move on the board is read as a requ
 | anything else | any | Moved back, with one short comment on what to do instead |
 
 - While a yes is waited for, the card stays where it was put, with the comment "Waiting for confirmation in
-  Shepherdr". Keep moves it back. Only the yes in Shepherdr (the card under the task in Waits on you, window or web,
+  Skepr". Keep moves it back. Only the yes in Skepr (the card under the task in Waits on you, window or web,
   or `herdr-task plan SF-41 --confirm` / `--keep`) changes anything: a misclick or a phone changes nothing by itself.
   A button answers only the question it showed: if the card was moved again meanwhile, nothing happens and the new
   question is said.
@@ -76,12 +76,12 @@ The column is Shepherdr's to set. A person's move on the board is read as a requ
 - **Cancel** ends the task's agents and takes the task off the list; its worktree and branch stay on disk. **Stop**
   ends the agents and returns the task to To do, its worktree kept for the next start.
 - Only the column the card is in at the next look counts, however often it moved. A move made while the link's own
-  move still waits wins over it. A task that changes state in Shepherdr drops what the board asked once it no longer fits.
+  move still waits wins over it. A task that changes state in Skepr drops what the board asked once it no longer fits.
 - **Who moved it** is read from the issue's history. The agent member's own moves are never requests (moved back
   quietly). A planner automation's move is moved back with a comment naming it. Where the history can't be read,
   the move counts as a person's. The agent member's id is learned from a delegation, an issue the link creates, or
   its first own move.
-- **Hands off:** a card with the label `shepherdr: hands off` is left alone: nothing is read as a request and nothing
+- **Hands off:** a card with the label `skepr: hands off` is left alone: nothing is read as a request and nothing
   is written to it. Take the label off and the card follows its task again.
 - **A read-only board** instead: `herdr-task planner project add itsaplan MKT --board readonly` moves every move
   back (`--board requests` returns).
@@ -160,11 +160,11 @@ screen open: every 60 s and when a task list changes.
 ## Who owns what
 
 The planner owns title, description, priority, estimate, dates, labels, cycle and assignee. The initiative (a task's
-goal) is shared: the latest change wins. Shepherdr
+goal) is shared: the latest change wins. Skepr
 owns the state while a task is open, the pull request link and the status comments.
 
 - A title, description or priority changed there **before** the task starts changes that part of the task. A brief
-  written here (a task added to the plan from Shepherdr) is never replaced: a changed description is a note instead.
+  written here (a task added to the plan from Skepr) is never replaced: a changed description is a note instead.
   **After** the start any change is a note; the brief is never rewritten.
 - A note makes a task that is working, or not started, **Needs you**; a Ready task stays Ready and shows the note.
   Starting the task, accepting it or `herdr-task plan SF-41 --seen` clears it.

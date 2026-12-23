@@ -12,7 +12,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API_KEY, BASIC = "itp_test_key", "person:hunter2"
-AGENT = ("agent-1", "Shepherdr")  # the key's own user
+AGENT = ("agent-1", "Skepr")  # the key's own user
 SAM = ("u-sam", "Sam Doe")
 
 # (method, route) -> (query or body fields it takes, the ones it requires)

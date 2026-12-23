@@ -14,4 +14,4 @@ read them; they change only when a tool changes its output.
 - `agent-env.json`: PATH and the `HC_*`/`HERDR_*` variable names of a running agent.
 - `hook-io/`: Claude Code 2.1.328 hook inputs and outputs, and how much `additionalContext` it keeps;
   `codex-hooks-0.167.1.txt`: Codex 0.167.1's hooks and hook trust.
-- `news-recipients.json`, `shepherdr-settings.json`, `hc-help-commands.txt`.
+- `news-recipients.json`, `skepr-settings.json`, `hc-help-commands.txt`.

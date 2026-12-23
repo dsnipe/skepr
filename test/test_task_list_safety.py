@@ -33,7 +33,7 @@ class Lists(unittest.TestCase):
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(os.path.join(fake, "hc"), 0o755)
         self.env = {**os.environ, "HERDR_TASK_STORE": self.store, "PATH": fake + ":/usr/bin:/bin",
-                    "HERDR_TASK_SETTINGS": os.path.join(self.tmp, "settings.json"), "SHEPHERDR_NO_MIGRATE": "1"}
+                    "HERDR_TASK_SETTINGS": os.path.join(self.tmp, "settings.json"), "SKEPR_NO_MIGRATE": "1"}
         self.app, self.web = self.project("app"), self.project("web")
 
     def project(self, name):

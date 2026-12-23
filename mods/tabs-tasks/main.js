@@ -40,7 +40,7 @@ export default class Tabs extends View {
     this.widths = new PanelWidths();
     this.widths.importOld();
     cx.timer.every(700, () => { const l = layout(); this.widths.sync(find(l, "panel"), find(l, "panel-body")); });
-    // Shepherdr's service, which does the background work while it runs (lib/service.js).
+    // Skepr's service, which does the background work while it runs (lib/service.js).
     watchService(cx);
     // The person's pins, sidebar sections, icons and Notify, in step with the web app (lib/bridge.js).
     startBridge(cx);
@@ -50,7 +50,7 @@ export default class Tabs extends View {
     startInbox(cx);
     // Usage insights (lib/usage.js, the insights add-on): the space and tab shown, and the time on each.
     watchViews(cx);
-    // The add-ons switched off (lib/addons.js): Everywhere's "off" in ~/.config/shepherdr/settings.json, as
+    // The add-ons switched off (lib/addons.js): Everywhere's "off" in ~/.config/skepr/settings.json, as
     // the settings window last saved it (or pushed it here), into shared state the mods read.
     dirsReady().then((d) => readTextFile(d.settings)).then((s) => {
       const list = JSON.parse(s ?? "{}")?.everywhere?.off;
@@ -156,7 +156,7 @@ export default class Tabs extends View {
     const button = (id, label, action) => div().id(id).size(H.sm).flex_none().flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
     // What needs the person, per tab (the Inbox's items), and Tasks' Ready: a red and a green
-    // count on the tab. Shepherdr settings' "Red counts" off (shared "counts.red" false): none
+    // count on the tab. Skepr settings' "Red counts" off (shared "counts.red" false): none
     // here, nor on Tasks.
     const counts = shared("counts.red") !== false, greens = shared("counts.green") !== false;
     const needs = counts ? countsByTab() : new Map(), readies = greens ? readyByTab() : new Map();
@@ -191,7 +191,7 @@ export default class Tabs extends View {
     const panel = find(root, "panel"), body = find(root, "panel-body");
     // Tasks and Artifacts are offered (Artifacts unless its add-on is off), beside whichever of
     // Files and Changes are on.
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "tasks", "shepherdr-insights", ...(addonOn("artifacts") ? ["artifacts"] : [])];
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "tasks", "skepr-insights", ...(addonOn("artifacts") ? ["artifacts"] : [])];
     this.syncPanel(space, panel, body, enabled);
     this.widths.sync(panel, body);
     // The side panels' buttons, one style for all: icon first; the label when the bar has room
@@ -223,7 +223,7 @@ export default class Tabs extends View {
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .child(panelButton("tasks", "Tasks", "mods/tasks/tasks.svg", [counts ? inboxCount() : 0, greens ? readyCount() : 0]))
-      .child(panelButton("shepherdr-insights", "Insights", "mods/shepherdr-insights/insights.svg", [0, 0], openInsights))
+      .child(panelButton("skepr-insights", "Insights", "mods/skepr-insights/insights.svg", [0, 0], openInsights))
       .when(enabled.includes("artifacts"), el => el.child(panelButton("artifacts", "Artifacts", "mods/artifacts/artifacts.svg")))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-tasks/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-tasks/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))

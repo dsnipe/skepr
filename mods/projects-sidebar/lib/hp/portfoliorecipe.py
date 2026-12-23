@@ -1,4 +1,4 @@
-"""The portfolio as a Shepherdr recipe (`herdr-artifact guide`): data of hp.portfolio.collect in, recipe.json's content out.
+"""The portfolio as a Skepr recipe (`herdr-artifact guide`): data of hp.portfolio.collect in, recipe.json's content out.
 
 Few blocks on purpose (big recipes are slow to draw in the window): a summary line, one stats row, one table with a row per project, and
 one text block of Markdown lists for what waits. No picture, nothing the person must press. Pure: no clock, no files.

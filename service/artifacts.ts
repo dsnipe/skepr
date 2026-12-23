@@ -3,7 +3,7 @@
 // on the web (web/src/screens/Recipe.tsx); an older GPUI-only one says to open it in the window. A note or an answer
 // from the web goes to the agent that keeps it with herdr-artifact note, as the window's Mark up sends it.
 // Another machine's artifacts are read there as the window's chat and Jump read them (every registry in its
-// ~/.local/share/shepherdr/artifacts, through herdr-core's machine.exec), each marked with its machine; their files come from there
+// ~/.local/share/skepr/artifacts, through herdr-core's machine.exec), each marked with its machine; their files come from there
 // too, and a note to one goes through `herdr-artifact --on <machine>`, as the window's Artifacts panel reaches it.
 import { existsSync, watch, readFileSync, statSync } from "node:fs";
 import { join, extname, normalize } from "node:path";

@@ -199,8 +199,8 @@ class StatusLine(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.cache = os.path.join(self.tmp, "limits.json")
-        self.env = {**os.environ, "SHEPHERDR_LIMITS_CACHE": self.cache, "HERDR_TASK_STORE": os.path.join(self.tmp, "store"),
-                    "SHEPHERDR_NO_MIGRATE": "1"}
+        self.env = {**os.environ, "SKEPR_LIMITS_CACHE": self.cache, "HERDR_TASK_STORE": os.path.join(self.tmp, "store"),
+                    "SKEPR_NO_MIGRATE": "1"}
 
     def run_line(self, stdin, *args):
         return subprocess.run([sys.executable, os.path.join(BIN, "herdr-task"), "_statusline", *args], input=stdin, env=self.env,
@@ -218,7 +218,7 @@ class StatusLine(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (0, "fine\n"))
 
     def own(self, sent, user=None, project=None):
-        """`_statusline --own` (chats Shepherdr starts) with the person's and the folder's settings as given."""
+        """`_statusline --own` (chats Skepr starts) with the person's and the folder's settings as given."""
         home, folder = os.path.join(self.tmp, "home"), os.path.join(self.tmp, "repo")
         for path, command in ((os.path.join(home, "settings.json"), user), (os.path.join(folder, ".claude", "settings.json"), project)):
             os.makedirs(os.path.dirname(path), exist_ok=True)

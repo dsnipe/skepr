@@ -94,7 +94,7 @@ describe("the gate", () => {
   test("the owner reads, writes with the page's origin and header, and opens a socket", async () => {
     expect(await run(await req())).toMatchObject({ ok: true, via: "cloudflare", who: c.email });
     expect((await run(await req({ host: "shep.example.com:443" }))).ok).toBe(true);
-    expect((await run(await req({ method: "POST", headers: { ...origin, "x-shepherdr": "1" } }))).ok).toBe(true);
+    expect((await run(await req({ method: "POST", headers: { ...origin, "x-skepr": "1" } }))).ok).toBe(true);
     expect((await run(await req({ headers: origin }), { socket: true })).ok).toBe(true);
   });
   test("another host, another origin or no header are refused", async () => {
@@ -102,11 +102,11 @@ describe("the gate", () => {
     expect(await run(await req({ host: "shep.example.com:8443" }))).toMatchObject({ ok: false, status: 421 });
     expect(await run(await req({ host: "127.0.0.1:7788" }))).toMatchObject({ ok: false, status: 421 });
     for (const headers of [{}, { origin: "https://evil.example.com" }, { origin: "http://shep.example.com" }] as Record<string, string>[]) {
-      expect(await run(await req({ method: "POST", headers: { ...headers, "x-shepherdr": "1" } }))).toMatchObject({ ok: false, why: "wrong origin" });
+      expect(await run(await req({ method: "POST", headers: { ...headers, "x-skepr": "1" } }))).toMatchObject({ ok: false, why: "wrong origin" });
       expect(await run(await req({ headers }), { socket: true })).toMatchObject({ ok: false, why: "wrong origin" });
     }
     expect(await run(await req({ headers: { origin: "https://evil.example.com" } }))).toMatchObject({ ok: false, why: "wrong origin" });
-    expect(await run(await req({ method: "POST", headers: origin }))).toMatchObject({ ok: false, why: "missing x-shepherdr" });
+    expect(await run(await req({ method: "POST", headers: origin }))).toMatchObject({ ok: false, why: "missing x-skepr" });
     expect(await run(await req(), { asWrite: true })).toMatchObject({ ok: false });
     expect(await run(await req({ headers: { "sec-fetch-site": "cross-site" } }))).toMatchObject({ ok: false, why: "cross-site" });
     expect(await run(await req({ method: "OPTIONS" }))).toMatchObject({ ok: false });

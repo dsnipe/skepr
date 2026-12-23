@@ -1,5 +1,5 @@
-// Shepherdr settings' rows as data: each row's key in ~/.config/shepherdr/settings.json, its words and its choices, and every
-// title, line and button word the window's Settings say (mods/shepherdr-settings), so the window, the service and the
+// Skepr settings' rows as data: each row's key in ~/.config/skepr/settings.json, its words and its choices, and every
+// title, line and button word the window's Settings say (mods/skepr-settings), so the window, the service and the
 // web app's Settings say the same. herdr-task reads the file (herdr_task/settings.py: settings_for); its defaults are
 // DEFAULTS there and here.
 // Shared core: the source is core/settings.js; bin/sync-shared copies it into the mods in lib/COPIES.
@@ -106,16 +106,16 @@ export function upgradeReactions(cfg) {
   }
   return cfg;
 }
-// Feedback offers (herdr-task's feedback.py, SHEP-78): an agent that hits a problem in Shepherdr itself offers once to
+// Feedback offers (herdr-task's feedback.py, SHEP-78): an agent that hits a problem in Skepr itself offers once to
 // file it as a GitHub issue, filed only on your yes. Kept as agents.feedback (on unless turned off) and, Everywhere's
-// only, agents.feedback_repo (the repo it files to; empty: upstream Shepherdr's).
+// only, agents.feedback_repo (the repo it files to; empty: Skepr's own, FEEDBACK.repo).
 export const FEEDBACK = {
   title: "Feedback offers",
-  about: "When Shepherdr itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes.",
+  about: "When Skepr itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes.",
   repoTitle: "Feedback repo",
-  repoAbout: "Where feedback issues go, as owner/name. Empty: Shepherdr's own repo.",
-  repo: "eliasstravik/shepherdr",
-  bad: "Write it as owner/name, like eliasstravik/shepherdr.",
+  repoAbout: "Where feedback issues go, as owner/name. Empty: Skepr's own repo.",
+  repo: "dsnipe/skepr",
+  bad: "Write it as owner/name, like dsnipe/skepr.",
 };
 // owner/name from what was typed (owner/name or a github.com link), "" for empty, null when it isn't one.
 export function feedbackRepo(v) {
@@ -124,7 +124,7 @@ export function feedbackRepo(v) {
   return /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(s) ? s : null;
 }
 export const BACKUP = { title: "Backup agent", about: "The other CLI takes over a task once when its agent can't go on." };
-// The machines where the other CLI can't take over (herdr-task's check, ~/.local/state/shepherdr/cli-check.json's machines: this
+// The machines where the other CLI can't take over (herdr-task's check, ~/.local/state/skepr/cli-check.json's machines: this
 // computer is ""), in one line. m: the scope's machine ("local" or its name), null for Everywhere (every machine).
 export function backupProblem(checks, m, cli) {
   const here = Object.entries(checks ?? {}).filter(([k]) => m === null || k === (m === LOCAL ? "" : m));
@@ -232,7 +232,7 @@ export const BRANCH = {
   pattern: "task/{n}-{slug}",
 };
 // Extra flags (tasks.claude_flags, tasks.codex_flags, #1222): a CLI's own launch flags for a space's task agents, such
-// as --advisor opus. herdr-task checks them (`herdr-task flags`, flags.py: real flags only, none Shepherdr sets) and
+// as --advisor opus. herdr-task checks them (`herdr-task flags`, flags.py: real flags only, none Skepr sets) and
 // keeps them one word each (--advisor=opus); a task's own (--flags, --set flags=) replace them.
 export const FLAGS = {
   rows: [["claude", "Claude Code flags"], ["codex", "Codex flags"]],
@@ -275,7 +275,7 @@ export const SECRETS = {
   keptNote: (name, where) => `Kept ${name} for ${where}.`,
   removedNote: (name, where) => `Removed ${name} from ${where}.`,
   pasteNew: (name) => `Paste the new value for ${name}.`,
-  // Kept on: the machine whose vault every machine's agents and voice calls use (shepherdr secrets move-to)
+  // Kept on: the machine whose vault every machine's agents and voice calls use (skepr secrets move-to)
   keptOn: "Kept on", keptHere: "This computer", thisOne: "this computer",
   keptAbout: "Every machine's agents and voice calls get them from there. Pick an always-on machine.",
   // nobody picked one: they follow Serve from (core/secrets.js followTo)
@@ -314,7 +314,7 @@ export const OLD_NAMES = { coordinator: "Assistant", worker: "Workers", reviewer
   automations: "Run automations", merge: "Merge", merge_rebase: "Merge check after a clean rebase", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",
   max_running: "Tasks at once", overload: "Hold when overloaded", archive_after: "Archive Done after", worktrees: "Worktrees",
   setup: "Before the agent starts", start_notes: "When a task starts", finish_notes: "When a task finishes", accept_command: "When a task is accepted", base: "Base branch", branch: "Branch names", agents: "Reactions" };
-// Home Assistant's line: on or off, and what herdr-task's home round last found there (~/.local/share/shepherdr/tasks/.home.json).
+// Home Assistant's line: on or off, and what herdr-task's home round last found there (~/.local/share/skepr/tasks/.home.json).
 export function homeAbout(on, st) {
   return !on ? "Off: nobody watches its disk, load and processes."
     : st?.assistant ? "Its home space's Assistant watches its disk, load and processes."
@@ -363,7 +363,7 @@ export function addonAbout(about, now, stop) {
 }
 
 // ---- Web -------------------------------------------------------------------------------------------------------
-export const WEB = { title: "Shepherdr on the web", link: "Link", copy: "Copy", copied: "Copied", phone: "Open it on your phone" };
+export const WEB = { title: "Skepr on the web", link: "Link", copy: "Copy", copied: "Copied", phone: "Open it on your phone" };
 // Remote access (docs/web.md): how this machine's web app is reached from outside. One setting on the machine that
 // serves it, kept in the service's remote-access.json (service/access.ts); the web app's and the window's rows read these.
 export const REMOTE = {
@@ -380,21 +380,21 @@ export const REMOTE = {
   stops: (from, to, host) => [
     from === "tailscale" && to !== "tailscale" ? "The Tailscale link stops being served: a page open on it loses the connection, and alerts turned on there open a dead link." : "",
     from === "cloudflare" && to !== "cloudflare" ? `${host} stops being accepted at once, and open pages on it are cut off. Also stop the tunnel on this machine (cloudflared service uninstall).` : "",
-    to === "cloudflare" && from !== "cloudflare" ? "Shepherdr runs no tunnel and can't see Access: set up both first, the Access application before the hostname's DNS record." : "",
+    to === "cloudflare" && from !== "cloudflare" ? "Skepr runs no tunnel and can't see Access: set up both first, the Access application before the hostname's DNS record." : "",
     to === "tailscale" && from !== "tailscale" ? "The web app is shared on your tailnet again." : "",
   ].filter(Boolean).join(" "),
   warning: "Without Cloudflare Access in front, anyone on the internet reaches this web app's sign-in check, which is then all that guards a shell on your machines.",
   fields: [["host", "Hostname", "shep.example.com"], ["team", "Team name", "yourteam"], ["aud", "AUD tag", "from the Access application"], ["email", "Your email", "the one the policy allows"]],
   confirmLabel: 'Type "Access protects this hostname" once Access is set up',
   verb: "Apply",
-  served: (host) => `On, at ${host} behind Cloudflare Access. Shepherdr can't see Access from here: run shepherdr web check-access.`,
-  command: "Set it up with: shepherdr web cloudflare on --host … --team … --aud … --email …",
+  served: (host) => `On, at ${host} behind Cloudflare Access. Skepr can't see Access from here: run skepr web check-access.`,
+  command: "Set it up with: skepr web cloudflare on --host … --team … --aud … --email …",
 };
 
 // The Web page's state line: off (the Web add-on), not read yet, no service, or what the service last said (web.json).
 // Served from another machine (Serve from, core/host.js): says which; a move under way says that first.
 export const webState = (off, loaded, w) => (off ? "Off. Turn it on under Window › Add-ons." : !loaded ? "Reading…"
-  : !w ? "Shepherdr's service isn't running here." : w.serve?.moving ? SERVE.moving(w.serve.moving)
+  : !w ? "Skepr's service isn't running here." : w.serve?.moving ? SERVE.moving(w.serve.moving)
   : w.serve?.host && !w.serve.reachable ? SERVE.unreachable(w.serve.host) : w.why ? w.why
   : w.serve?.host ? SERVE.elsewhere(w.serve.host) : w.remote?.mode === "cloudflare" ? REMOTE.served(w.remote.host) : "On, private to your tailnet.");
 

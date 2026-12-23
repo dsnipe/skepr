@@ -1,8 +1,8 @@
-// Where Shepherdr keeps its data on this computer, for the window's mods (core/paths.js; the move:
-// mods/tasks/bin/herdr_task/layout.py): ~/.local/share/shepherdr/tasks, ~/.config/shepherdr/settings.json, ... once
-// this computer's data moved there, else the old ~/.herdr paths. A mod has no environment of its own, so the first use
-// asks a shell once (SHEPHERDR_HOME, XDG_*, the LAYOUT file); until it answers, dirs() gives the old paths, which link
-// to the new ones once moved, so a read is right either way.
+// Where Skepr keeps its data on this computer, for the window's mods (core/paths.js; the move:
+// mods/tasks/bin/herdr_task/layout.py): ~/.local/share/skepr/tasks, ~/.config/skepr/settings.json, ... once
+// this computer's data moved there, else where it was. A mod has no environment of its own, so the first use asks a
+// shell once (SKEPR_HOME, XDG_*, the LAYOUT files); until it answers, dirs() gives Skepr's folders: the installer moves
+// the data before it puts the mods in, so that is right but for a rolled back or custom place.
 //   dirs().tasks, dirs().settings, dirs().artifacts, ...     now (sync)
 //   await dirsReady()                                          the answer, then dirs() is exact
 // On another machine: put SH (core/paths.js) first in the script and use $SHEP_TASKS, $SHEP_SETTINGS, ...
@@ -17,7 +17,7 @@ let at = 0;
 
 const fallback = () => {
   const h = home();
-  return pathsFrom(h, { config: `${h}/.config/shepherdr`, data: `${h}/.local/share/shepherdr`, state: `${h}/.local/state/shepherdr` }, false);
+  return pathsFrom(h, { config: `${h}/.config/skepr`, data: `${h}/.local/share/skepr`, state: `${h}/.local/state/skepr` }, true);
 };
 
 /** Asks this computer's shell once (again after `again`, e.g. once the data moved). */
@@ -34,7 +34,7 @@ export function dirsReady(again = false) {
 
 dirsReady();   // asked at once, so the window's first writes already go to the exact place
 
-/** This computer's paths now: exact once dirsReady() answered, else the old ones (which still lead there). */
+/** This computer's paths now: exact once dirsReady() answered, else Skepr's usual folders. */
 export function dirs() {
   if (!known && !asking) dirsReady();
   // asked again every 10 s, so a move (or a rollback) while the window runs is followed; until then the old paths

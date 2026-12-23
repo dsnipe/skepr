@@ -138,7 +138,7 @@ export class Agents {
   }
 
   /** An Assistant that hasn't started (SHEP-263): what its first message starts it on, as the window's chat says it
-   *  on its model button before then. pick: the choice kept for its space, else Shepherdr settings' Assistant
+   *  on its model button before then. pick: the choice kept for its space, else Skepr settings' Assistant
    *  ({ agent, model, effort, fast, perm }), else null: the CLI's own. sel is that with what the machine offers;
    *  words the button's ("GPT-6.2 Sol · High · Ultrafast"). Until the machine's CLIs were read, the pick as it is. */
   fresh(machine: string | null, pick: any) {
@@ -181,7 +181,7 @@ export class Agents {
 
   /** whether another machine answers now (hc machine ls: connected) */
   private async reachable(machine: string) {
-    const r = await run([process.env.SHEPHERDR_HC || "hc", "machine", "ls", "--json"]).catch(() => null);
+    const r = await run([process.env.SKEPR_HC || "hc", "machine", "ls", "--json"]).catch(() => null);
     try { return (JSON.parse(r?.out ?? "{}").machines ?? []).some((m: any) => m.name === machine.split("/")[0] && m.state === "connected"); } catch { return true; }
   }
 
@@ -285,7 +285,7 @@ export class Agents {
 
   private async typeSwitch(addr: string, reader: any, pick: { kind: string; model?: string; effort?: string; speed?: string; perm?: string }) {
     const { machine, kind, dflt, from, to } = await this.fromTo(addr, reader, pick);
-    const hc = (args: string[]) => run([process.env.SHEPHERDR_HC || "hc", ...args]);
+    const hc = (args: string[]) => run([process.env.SKEPR_HC || "hc", ...args]);
     // a send returns once a turn starts or ~5 s pass, and a command starts none: its answer on screen is what counts,
     // so each is waited for only as long as a refusal takes (it comes at once), not for the rest
     const io = {
@@ -317,7 +317,7 @@ export class Agents {
   /** What a later resume, fork or crash recovery starts on: kept on the terminal, and on a task's record of this very
    *  agent (a reviewer's chat never changes the worker's). */
   private async keep(addr: string, reader: any, pick: { kind: string; model?: string; effort?: string; speed?: string }, kind: string) {
-    const hc = process.env.SHEPHERDR_HC || "hc";
+    const hc = process.env.SKEPR_HC || "hc";
     let t: any = this.hub.terminals.get(addr);
     const got = await run([hc, "get", addr, "--json"]);
     try { t = { ...t, ...JSON.parse(got.out) }; } catch {}
@@ -327,7 +327,7 @@ export class Agents {
     const task = t.labels?.["herdr.task"];
     if (!task) return;
     const machine = addr.includes("/") ? addr.split("/")[0] : null;
-    const r = await run([process.env.SHEPHERDR_HERDR_TASK || "herdr-task", ...(machine ? ["--on", machine] : []), "switch", task,
+    const r = await run([process.env.SKEPR_HERDR_TASK || "herdr-task", ...(machine ? ["--on", machine] : []), "switch", task,
       "--folder", t.foreground?.cwd ?? t.cwd, "--record", "--terminal", addr.split("/").pop()!, "--pick", kept, "--json"]);
     if (r.code !== 0) throw new Error((r.err || r.out).trim() || "herdr-task switch --record failed");
   }
@@ -346,13 +346,13 @@ export class Agents {
       let out: any = {};
       try { out = JSON.parse(r.out || "{}"); } catch {}
       if (r.code !== 0 || !out.terminal) throw new Error((r.err || r.out).trim() || "herdr-task switch failed");
-      if (pane) await run([process.env.SHEPHERDR_HC || "hc", "label", out.terminal, `herdr.chat=${chatLabel(pane)}`, `herdr.chat.origin=${t.labels?.["herdr.chat.origin"] || addr}`]);
+      if (pane) await run([process.env.SKEPR_HC || "hc", "label", out.terminal, `herdr.chat=${chatLabel(pane)}`, `herdr.chat.origin=${t.labels?.["herdr.chat.origin"] || addr}`]);
       await run(["herdr-app", "do", "terminal.park", "--terminal", out.terminal]);
       this.used(pick);
       return out.terminal as string;
     }
     const script = layoutScript("restart.sh");
-    if (!script) throw new Error("This install can't restart an Assistant: update Shepherdr on that machine.");
+    if (!script) throw new Error("This install can't restart an Assistant: update Skepr on that machine.");
     const p = Bun.spawn(["bash", script, addr, JSON.stringify(built.argv)], { stdout: "pipe", stderr: "pipe", stdin: "ignore",
       env: { ...process.env, HERDR_RESTART_CHAT: pane, ...(built.resume ? { HERDR_RESTART_RESUME: "1" } : {}) } });
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
@@ -368,7 +368,7 @@ export class Agents {
     let t: any = this.hub.terminals.get(addr);
     if (!t || t.state !== "live" || !reader) throw new Error("That agent isn't running.");
     // asked for now: the live list may lack the program it runs (chats.ts withForeground), and with it the flags
-    const got = await run([process.env.SHEPHERDR_HC || "hc", "get", addr, "--json"]);
+    const got = await run([process.env.SKEPR_HC || "hc", "get", addr, "--json"]);
     try { t = { ...t, ...JSON.parse(got.out) }; } catch {}
     if (got.code !== 0 || !t.foreground?.pid || !t.foreground?.argv?.length) throw new Error("Couldn't check this tab's agent. Try again.");
     if (t.labels?.["herdr.task"]) throw new Error("A task's agent keeps its own session.");
@@ -376,7 +376,7 @@ export class Agents {
     if (!(await reader.probeTwin([...this.hub.terminals.values()], t.foreground.pid))) throw new Error("Couldn't check this tab's conversation. Try again.");
     if (!reader.twin) throw new Error("This tab has a conversation of its own now.");
     const script = layoutScript("restart.sh");
-    if (!script) throw new Error("This install can't restart agents: update Shepherdr on that machine.");
+    if (!script) throw new Error("This install can't restart agents: update Skepr on that machine.");
     const argv = freshSessionArgv("claude", t.foreground.argv);
     const p = Bun.spawn(["bash", script, addr, JSON.stringify(argv)], { stdout: "pipe", stderr: "pipe", stdin: "ignore",
       env: { ...process.env, HERDR_RESTART_CHAT: t.labels?.["herdr.chat"] ?? "", HERDR_RESTART_FRESH: "1" } });

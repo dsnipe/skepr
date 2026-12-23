@@ -7,16 +7,16 @@ import { join } from "node:path";
 import { sockPath } from "./paths.ts";
 
 const base = mkdtempSync(join(tmpdir(), "s-"));
-afterAll(() => { rmSync(base, { recursive: true, force: true }); rmSync("/tmp/shepherdr-999999", { recursive: true, force: true }); });
+afterAll(() => { rmSync(base, { recursive: true, force: true }); rmSync("/tmp/skepr-999999", { recursive: true, force: true }); });
 const uid = process.getuid!();
-const long = `/h/${"x".repeat(64)}/.local/state/shepherdr/service`;
+const long = `/h/${"x".repeat(64)}/.local/state/skepr/service`;
 
 test("a short state folder keeps the socket there", () => {
-  expect(sockPath("/h/u/.local/state/shepherdr/service", uid, {})).toBe("/h/u/.local/state/shepherdr/service/service.sock");
+  expect(sockPath("/h/u/.local/state/skepr/service", uid, {})).toBe("/h/u/.local/state/skepr/service/service.sock");
 });
 
 test("a long one uses the user's runtime folder first", () => {
-  expect(sockPath(long, uid, { XDG_RUNTIME_DIR: `/run/user/${uid}` })).toBe(`/run/user/${uid}/shepherdr-service.sock`);
+  expect(sockPath(long, uid, { XDG_RUNTIME_DIR: `/run/user/${uid}` })).toBe(`/run/user/${uid}/skepr-service.sock`);
 });
 
 test("then the old short path, when it still leads to the same folder", () => {

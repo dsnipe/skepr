@@ -1,9 +1,9 @@
-# What this Shepherdr is
+# What this Skepr is
 
 > Kept current by each task: a change to what this page describes updates it in the same commit, pictures included
 > (how to make each picture again: [the last section](#how-the-pictures-are-made)).
 
-Shepherdr, developed from upstream 3.1.46, with the Projects add-on. You write what
+Skepr, developed from upstream 3.1.46, with the Projects add-on. You write what
 you want to a space's Assistant; it turns that into tasks; a separate agent does each task in its own copy of the code.
 By default **you only decide**: you answer questions, accept finished work and say when to install it.
 
@@ -12,7 +12,7 @@ By default **you only decide**: you answer questions, accept finished work and s
 ## Why it exists
 
 Watching many agent terminals does not scale. Here agents do the work in tasks, and what needs a person comes to one
-list, so your time goes to decisions. This Shepherdr is separate from upstream; the installed copy changes only through
+list, so your time goes to decisions. This Skepr is separate from upstream; the installed copy changes only through
 `install.sh`.
 
 ## How the parts fit
@@ -21,7 +21,7 @@ list, so your time goes to decisions. This Shepherdr is separate from upstream; 
 
 | Part | What it does | More |
 |---|---|---|
-| **Herdr window** | The desktop app. Shepherdr is a layout and mods inside it: spaces on the left, a chat in the middle, Tasks on the right. | [install](install.md) |
+| **Herdr window** | The desktop app. Skepr is a layout and mods inside it: spaces on the left, a chat in the middle, Tasks on the right. | [install](install.md) |
 | **Space** | A folder on a machine, with its own Assistant. | [add-ons](addons.md) |
 | **Assistant** (coordinator) | Turns what you write into tasks, watches them, tells you the news. It never writes code. | [assistant.md](../templates/assistant.md) |
 | **Task** and **worker** | One piece of work with its own agent (Claude Code or Codex; pi and opencode opt-in, [pi-opencode.md](pi-opencode.md)), in its own git worktree and branch. | [worker.md](../templates/worker.md) |
@@ -29,7 +29,7 @@ list, so your time goes to decisions. This Shepherdr is separate from upstream; 
 | **herdr-task** | The command and scheduler behind tasks: add, queue, start, merge, automations. | [commands](../templates/assistant.md), [queue](waits.md#priority-and-the-queue) |
 | **herdr-core** (`hc`) | Keeps the agents running when the window closes and links your machines. | [web](web.md#how-it-runs) |
 
-Everything is an add-on you can list in [`lib/addons.json`](../lib/addons.json); some can be switched off in Shepherdr
+Everything is an add-on you can list in [`lib/addons.json`](../lib/addons.json); some can be switched off in Skepr
 settings → Window → Add-ons ([which](addons.md)).
 
 ## A task, from idea to installed
@@ -49,11 +49,11 @@ settings → Window → Add-ons ([which](addons.md)).
 - **Accept.** By default only you make a task done (the Merge setting can let Herdr merge on its own or after
   checks). Accept merges it: a squash-merged pull request on GitHub; without one, a
   fast-forward of the base branch, or the task's agent rebases, checks (a light check after a clean rebase) and merges. You can also send it back.
-- **Install.** Merging changes the repository, not your running Shepherdr. That happens only when you say so:
+- **Install.** Merging changes the repository, not your running Skepr. That happens only when you say so:
 
 ```bash
 ./install.sh
-shepherdr doctor
+skepr doctor
 ```
 
 ## Tasks and Plan: now and later
@@ -115,13 +115,13 @@ as **Checks not starting**, with **Open checks**.
 
 ## The planner link
 
-Shepherdr is the fast layer (the work); a shared planner is the slow one (backlog, priorities, who does what). Today the
-one adapter is itsaplan. Delegating an issue to the Shepherdr member there makes a **To do** task, never a started one;
+Skepr is the fast layer (the work); a shared planner is the slow one (backlog, priorities, who does what). Today the
+one adapter is itsaplan. Delegating an issue to the Skepr member there makes a **To do** task, never a started one;
 the task's state and short, redacted comments go back to the issue through an outbox. Title, description and priority
-belong to the planner; the state of an open task to Shepherdr; a goal is an initiative there, and a change on either
+belong to the planner; the state of an open task to Skepr; a goal is an initiative there, and a change on either
 side follows. The link syncs beside the scheduler's tick
 ([planner](planner.md)). `herdr-task plan SF-41` adds a local task to the plan. Moving a card on the board asks for a
-step: a start and a send-back are done; accept, cancel, reopen and stop wait for your yes in Shepherdr.
+step: a start and a send-back are done; accept, cancel, reopen and stop wait for your yes in Skepr.
 
 ## Chat, web, phone, other machines
 
@@ -162,8 +162,8 @@ Optional looks, off by default, in `~/.config/herdr-projects/sidebar.json`: `fla
 `project_scope` (project chips, Ctrl+Alt+1..9, needs `flat_projects`), `machine_tags`
 ([the sidebar](../mods/projects-sidebar/README.md)).
 
-**Turn it on:** Projects is an add-on in Shepherdr settings → Window → Add-ons; the sidebar above comes with the layout
-`shepherdr-projects` (Ctrl+Shift+L picks a layout). Make the first project with the icon next to the sidebar's "+", or:
+**Turn it on:** Projects is an add-on in Skepr settings → Window → Add-ons; the sidebar above comes with the layout
+`skepr-projects` (Ctrl+Shift+L picks a layout). Make the first project with the icon next to the sidebar's "+", or:
 
 ```bash
 hp project new "Project A" --space web --space api
@@ -195,10 +195,10 @@ hp status
 | Reply in one key | Send the agent's suggested next message, the grey text in an empty box. | Ctrl+Enter (Tab to edit it first) |
 | Read reports | Open an agent's artifact and mark it up. | the Artifacts button |
 | Give a secret | Type a key into a masked card; the agent only learns its name. | the card in the chat |
-| Phone | Use the web app on your tailnet, or through Cloudflare Access. | Shepherdr settings → Web (QR code) |
+| Phone | Use the web app on your tailnet, or through Cloudflare Access. | Skepr settings → Web (QR code) |
 | Other machines | Add one; its spaces and tasks appear. | **Add machine** in the sidebar |
 | Projects | See status, change members or the lead. | the project menu, `hp status` |
-| Update and check | Install what was merged, then check it. | `./install.sh`, `shepherdr doctor` |
+| Update and check | Install what was merged, then check it. | `./install.sh`, `skepr doctor` |
 
 ## Where to read more
 

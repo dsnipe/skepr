@@ -40,7 +40,7 @@ test("the page marks a done tab's chat once per reply, only while it is shown", 
 });
 
 test("a read of a finished agent that is no Assistant labels it; a working one is left alone", async () => {
-  process.env.SHEPHERDR_HC = join(dir, "hc");
+  process.env.SKEPR_HC = join(dir, "hc");
   const hub = (state: string) => ({ terminals: new Map([["t5", { address: "t5", turn: 4, status: { state }, labels: {} }]]) }) as any;
   writeFileSync(calls, "");
   await act(hub("working"), { type: "read", addr: "t5" }, new Compat());

@@ -1,12 +1,12 @@
-// The Shepherdr service: one per machine, always on (user systemd / launchd). It does Shepherdr's background work
+// The Skepr service: one per machine, always on (user systemd / launchd). It does Skepr's background work
 // and serves the web app with its live updates, on 127.0.0.1 only; the tailnet reaches it through
-// tailscale serve --set-path /shepherdr (never funnel).
+// tailscale serve --set-path /skepr (never funnel).
 //
 //   bun service/main.ts            run it (systemd and launchd run exactly this)
-//   SHEPHERDR_PORT=7788            the port on 127.0.0.1
-//   SHEPHERDR_WEB=on|off           serve the web app and share it on the tailnet (default on)
+//   SKEPR_PORT=7788            the port on 127.0.0.1
+//   SKEPR_WEB=on|off           serve the web app and share it on the tailnet (default on)
 // Serve from (service/host.ts): one machine serves the web app and holds the shared data; on the others the service
-// reads and writes it there, keeps their settings in step (service/sync.ts) and doesn't share /shepherdr.
+// reads and writes it there, keeps their settings in step (service/sync.ts) and doesn't share /skepr.
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, rmSync, watchFile } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -103,20 +103,20 @@ function reachOf(machine: string | null) {
 }
 
 const ROOT = join(import.meta.dir, "..");
-const WEB = process.env.SHEPHERDR_WEB_DIR || join(ROOT, "web", "dist");
+const WEB = process.env.SKEPR_WEB_DIR || join(ROOT, "web", "dist");
 export const VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version as string;
 
 ensureData();
 const release = await holdLock(SOCK);
 if (!release) {
-  console.log("Shepherdr's service is already running.");
+  console.log("Skepr's service is already running.");
   process.exit(0);
 }
 
 if (!existsSync(TOKEN)) writeFileSync(TOKEN, randomBytes(24).toString("hex") + "\n", { mode: 0o600 });
 const token = readFileSync(TOKEN, "utf8").trim();
 // This start's id (GitHub #635): written with the port into service.json once the port is ours, and answered by health
-// to this machine's callers only, so the window (lib/local.js), the CLI and a call know it is Shepherdr's own service
+// to this machine's callers only, so the window (lib/local.js), the CLI and a call know it is Skepr's own service
 // on that port, never another app holding it, before they send the token or the shared state.
 const SERVICE_ID = randomBytes(16).toString("hex");
 const SERVICE_FILE = join(DATA, "service.json");
@@ -225,19 +225,19 @@ setInterval(() => void refreshSecrets(), 30_000);
 const home = new SecretsHome(hub);
 home.on(() => { void refreshSecrets(); });
 void home.start();
-// Settings › Secrets › Kept on: a move this service started (shepherdr secrets move-to), until it ends
+// Settings › Secrets › Kept on: a move this service started (skepr secrets move-to), until it ends
 let secretsMoving: { to: string; at: number; error?: string } | null = null;
 async function moveSecrets(machine: string | null) {
   const target = machine ?? home.me?.name ?? "here";
   secretsMoving = { to: target, at: Date.now() };
   model.rebuild();
-  const cli = [join(HOME, ".local", "bin", "shepherdr"), join(ROOT, "bin", "shepherdr")].find(existsSync) ?? "shepherdr";
+  const cli = [join(HOME, ".local", "bin", "skepr"), join(ROOT, "bin", "skepr")].find(existsSync) ?? "skepr";
   try {
     const p = Bun.spawn([cli, "secrets", "move-to", machine ?? "here", "--json"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
     let r: any = null;
     try { r = JSON.parse(out.trim().split("\n").pop() ?? ""); } catch {}
-    if ((await p.exited) !== 0 || r?.ok === false) throw new Error(r?.error || err.trim().split("\n").pop()?.replace(/^shepherdr: /, "") || "The move didn't finish.");
+    if ((await p.exited) !== 0 || r?.ok === false) throw new Error(r?.error || err.trim().split("\n").pop()?.replace(/^(skepr|shepherdr): /, "") || "The move didn't finish.");
     secretsMoving = null;
   } catch (err) {
     secretsMoving = { to: target, at: Date.now(), error: (err as Error).message };
@@ -248,7 +248,7 @@ async function moveSecrets(machine: string | null) {
 }
 // Secrets follow Serve from unless the person picked a machine (core/secrets.js followTo): kept elsewhere (where they
 // were before, or Serve from moved), the machine serving the web app moves them to itself the same safe way as Kept on
-// (shepherdr secrets move-to: a backup, a verified copy, rollback), once the machine that keeps them is on; a failed
+// (skepr secrets move-to: a backup, a verified copy, rollback), once the machine that keeps them is on; a failed
 // try waits ten minutes and says why in Settings › Secrets.
 let followTried = 0;
 setInterval(() => {
@@ -387,20 +387,20 @@ model.onBuild = (b) => {
 };
 model.start();
 
-// The Web add-on (Shepherdr settings > Window > Add-ons, Everywhere's "off" in ~/.config/shepherdr/settings.json): off, the web
-// app stops and /shepherdr is no longer shared; the service keeps its background work.
-const APP_DATA = join(process.env.HERDR_APP_HOME || join(HOME, ".config", "herdr-app"), "data", "shepherdr");
+// The Web add-on (Skepr settings > Window > Add-ons, Everywhere's "off" in ~/.config/skepr/settings.json): off, the web
+// app stops and /skepr is no longer shared; the service keeps its background work.
+const APP_DATA = join(process.env.HERDR_APP_HOME || join(HOME, ".config", "herdr-app"), "data", "skepr");
 /** where files from a page's message box are kept (the window keeps pasted ones there too) */
 const ATTACH = join(process.env.HERDR_APP_HOME || join(HOME, ".config", "herdr-app"), "data", "chat-attach");
 function webOn() {
-  if (process.env.SHEPHERDR_WEB === "off") return false;
+  if (process.env.SKEPR_WEB === "off") return false;
   try { return !(JSON.parse(readFileSync(settingsFile(), "utf8"))?.everywhere?.off ?? []).includes("web"); } catch { return true; }
 }
 
-// Tailscale can come up after the service: look again now and then, and keep /shepherdr shared while web is on. What
-// the window's Shepherdr settings > Web shows goes into ~/.local/state/shepherdr/service/web.json (the link, its QR code).
+// Tailscale can come up after the service: look again now and then, and keep /skepr shared while web is on. What
+// the window's Skepr settings > Web shows goes into ~/.local/state/skepr/service/web.json (the link, its QR code).
 let wasOn: boolean | null = null, wasServing = true;
-// Serve from: a move this service started (shepherdr web serve-from), until it ends; what went wrong, for a while
+// Serve from: a move this service started (skepr web serve-from), until it ends; what went wrong, for a while
 let moving: { to: string; at: number; error?: string } | null = null;
 // one look at a time: a share started before remote access changed never lands after the unshare
 let looking: Promise<void> = Promise.resolve();
@@ -425,7 +425,7 @@ async function look() {
     else why = shareWhy = await share(me.dns, PORT, hp);
   } else if (me && (!on || !serving || !tailscale) && (wasOn !== false || (wasServing && !serving))) {
     await unshare(me.dns, PORT);
-    // moved away: what the move here set aside is shared again (shepherdr web serve-from --take-link)
+    // moved away: what the move here set aside is shared again (skepr web serve-from --take-link)
     if (!serving) await restoreShare(join(DATA, "replaced-share.json"));
   }
   if (!serving && !link) why = host.reachable() ? "The machine serving the web app hasn't said its link yet." : "The machine serving the web app can't be reached now.";
@@ -450,17 +450,17 @@ function serveNow() {
   return { rows, host: by ? (by.here ? null : by.name) : null, reachable: host.reachable(), moving: moving && !moving.error ? moving.to : null, error: moving?.error ?? null };
 }
 
-/** Moves the web app to a machine (null: this one): the installer does it (bin/shepherdr web serve-from). */
+/** Moves the web app to a machine (null: this one): the installer does it (bin/skepr web serve-from). */
 async function serveFrom(machine: string | null) {
   if (moving && !moving.error) throw new Error(`Already moving it to ${moving.to}.`);
   const target = machine ?? host.me?.name ?? "here";
   moving = { to: target, at: Date.now() };
   void tailnet();
-  const cli = [join(HOME, ".local", "bin", "shepherdr"), join(ROOT, "bin", "shepherdr")].find(existsSync) ?? "shepherdr";
+  const cli = [join(HOME, ".local", "bin", "skepr"), join(ROOT, "bin", "skepr")].find(existsSync) ?? "skepr";
   try {
     const p = Bun.spawn([cli, "web", "serve-from", machine ?? "here", "--json"], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
-    if ((await p.exited) !== 0) throw new Error(err.trim().split("\n").pop()?.replace(/^shepherdr: /, "") || "The move didn't finish.");
+    if ((await p.exited) !== 0) throw new Error(err.trim().split("\n").pop()?.replace(/^(skepr|shepherdr): /, "") || "The move didn't finish.");
     moving = null;
     void out;
   } catch (err) {
@@ -473,7 +473,7 @@ async function serveFrom(machine: string | null) {
 host.on(() => { void tailnet(); model.rebuild(); });
 // a change of settings may turn the web app on or off
 settings.on(() => { void tailnet(); });
-// shepherdr web https-port changed the port: move the share and the links within seconds, not at the next minute
+// skepr web https-port changed the port: move the share and the links within seconds, not at the next minute
 watchFile(HTTPS_PORT_FILE, { interval: 2000 }, () => { if (httpsPort() !== hp) void tailnet(); });
 await tailnet();
 setInterval(tailnet, 60_000);
@@ -745,7 +745,7 @@ async function doAction(body: any): Promise<Response> {
   }
   if (body?.type === "limits-check") { await machines.checkNow(); return json({ ok: true }); }
   if (body?.type === "secrets-move") {
-    // Settings › Secrets › Kept on: the vault moves (shepherdr secrets move-to); the page sees it as it goes
+    // Settings › Secrets › Kept on: the vault moves (skepr secrets move-to); the page sees it as it goes
     const m = HCORE.pickedMachine(body.machine, home.me?.name);
     if (m !== null && !home.machines.has(m)) return json({ ok: false, error: "That machine isn't linked." });
     if (secretsMoving && !secretsMoving.error) return json({ ok: false, error: `Already moving them to ${secretsMoving.to}.` });
@@ -791,10 +791,10 @@ const server = Bun.serve<{ who: string }>({
   idleTimeout: 180,
   async fetch(req, srv) {
     const url = new URL(req.url);
-    const path = url.pathname.startsWith("/shepherdr/") ? url.pathname.slice(10) : url.pathname;
+    const path = url.pathname.startsWith(`${MOUNT}/`) ? url.pathname.slice(MOUNT.length) : url.pathname;
     const socket = path === "/api/ws" || path === "/api/terminal" || path === "/api/browser" || path === "/api/voice";
     const viaTailnet = req.headers.has("tailscale-user-login");
-    // the glance feed (SHEP-246) is read by the phone's own app: checked as a write (its origin, x-shepherdr: 1)
+    // the glance feed (SHEP-246) is read by the phone's own app: checked as a write (its origin, x-skepr: 1)
     const native = path === "/api/glance" && url.searchParams.get("native") === "1";
     const remote = readRemote(), way = wayIn(req, remote);
     if (typeof way !== "string") {
@@ -807,7 +807,7 @@ const server = Bun.serve<{ who: string }>({
     if (way === "cloudflare") {
       if (!webOn()) {
         sayAccess({ ok: false, status: 404, why: "the web app is off" }, path);
-        return new Response("Shepherdr's web app is off.", { status: 404 });
+        return new Response("Skepr's web app is off.", { status: 404 });
       }
       const pass = await accessGate(req, remote as Required<typeof remote>, { socket, asWrite: path === "/api/glance", tokens, peer: () => cloudflaredPeer(srv.requestIP(req)?.port, PORT) });
       sayAccess(pass, path);
@@ -815,21 +815,21 @@ const server = Bun.serve<{ who: string }>({
       cloud = pass;
       if (!host.serving()) {
         const there = host.hostLink();
-        return there ? Response.redirect(there, 302) : new Response("Shepherdr's web app is served from another machine now.", { status: 404 });
+        return there ? Response.redirect(there, 302) : new Response("Skepr's web app is served from another machine now.", { status: 404 });
       }
     }
     // the window asks this (lib/service.js): while jobs is true it leaves its background work to the service
-    if (path === "/api/health") return json({ ok: true, app: "shepherdr", ...(localCaller(req, PORT) ? { id: SERVICE_ID, calls: callsOn() } : {}), version: VERSION, core: hub.up, jobs: jobs.on && hub.up, serving: host.serving(), host: host.hubName() ?? null, reachable: host.reachable(),
+    if (path === "/api/health") return json({ ok: true, app: "skepr", ...(localCaller(req, PORT) ? { id: SERVICE_ID, calls: callsOn() } : {}), version: VERSION, core: hub.up, jobs: jobs.on && hub.up, serving: host.serving(), host: host.hubName() ?? null, reachable: host.reachable(),
       // the other machines this service ticks (Serve from: the host the ones with no service of their own)
       ticks: jobs.on ? host.tickOn() : [],
       // the last finished tick here, and whether it is overdue (SF-135)
       tick: jobs.on ? jobs.lastTick() : null });
     // the Web add-on switched off: nothing for the tailnet (this machine's own callers still get the API)
-    if (req.headers.has("tailscale-user-login") && !webOn()) return new Response("Shepherdr's web app is off (Shepherdr settings › Window › Add-ons).", { status: 404 });
+    if (req.headers.has("tailscale-user-login") && !webOn()) return new Response("Skepr's web app is off (Skepr settings › Window › Add-ons).", { status: 404 });
     // another machine serves it now (Serve from): a page that still comes here goes there
     if (req.headers.has("tailscale-user-login") && !host.serving()) {
       const there = host.hostLink();
-      return there ? Response.redirect(there, 302) : new Response("Shepherdr's web app is served from another machine now.", { status: 404 });
+      return there ? Response.redirect(there, 302) : new Response("Skepr's web app is served from another machine now.", { status: 404 });
     }
     const pass = cloud ?? gate(req, g, socket, viaTailnet && trustedPeer(srv.requestIP(req)?.port, PORT), path === "/api/glance");
     if (!pass.ok) {
@@ -850,14 +850,14 @@ const server = Bun.serve<{ who: string }>({
       return srv.upgrade(req, { data: { who: pass.who, came, ends: pass.via === "cloudflare" ? pass.exp : null, term } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
     if (path === "/api/voice") {
-      // a voice call with Shepherdr (the Voice add-on, SHEP-105): from anywhere; chat, the chat whose call button
+      // a voice call with Skepr (the Voice add-on, SHEP-105): from anywhere; chat, the chat whose call button
       // started it (its "here" while the screen shows no chat), if it is running
       if (offList().includes("voice")) return new Response("no calls here", { status: 404 });
       const asked = (url.searchParams.get("chat") ?? "").slice(0, 300), addr = asked ? compat.addrOf(asked) : null;
       const key = addr && !addr.startsWith("log:") ? asked : null;
       // SHEP-102: a page whose socket dropped (a locked phone) comes back to its call with the call's id
       const resume = (url.searchParams.get("resume") ?? "").slice(0, 64);
-      // the device it is on: Shepherdr Wake takes a call over from its own device's page only (SHEP-251)
+      // the device it is on: Skepr Wake takes a call over from its own device's page only (SHEP-251)
       const from = await deviceFrom(req, pass.via);
       return srv.upgrade(req, { data: { who: pass.who, came, ends: pass.via === "cloudflare" ? pass.exp : null, from, voice: { key, resume } } as any }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
@@ -1039,16 +1039,16 @@ const server = Bun.serve<{ who: string }>({
       return glance.stream(from, native, end.signal, way === "cloudflare" ? 30_000 : 0);
     }
     if (path === "/api/open" && req.method === "POST") {
-      // a tap on the phone app's alert (SHEP-246): the Shepherdr page already open on that device goes there in place, as
+      // a tap on the phone app's alert (SHEP-246): the Skepr page already open on that device goes there in place, as
       // the wake does (SHEP-240), so the phone never makes Chrome build the page again. shown: false, held 15 s.
       const b = await req.json().catch(() => null);
-      if (!openUrlOk(b?.url)) return json({ error: "Not a Shepherdr link: ./?place=… or ./#accept=…" }, 400);
+      if (!openUrlOk(b?.url)) return json({ error: "Not a Skepr link: ./?place=… or ./#accept=…" }, 400);
       const from = await deviceFrom(req, pass.via);
       if (!from) return json({ error: "only from a device on the tailnet" }, 400);
       return json({ ok: true, shown: live.go(from, b.url) });
     }
     if (path === "/api/voice/wake" && req.method === "POST") {
-      // a wake word heard on a phone (Shepherdr Wake, SHEP-240): its Shepherdr page already open starts a call, as
+      // a wake word heard on a phone (Skepr Wake, SHEP-240): its Skepr page already open starts a call, as
       // ?voice=1 would, without the phone opening a second page. shown: false, it waits 15 s for that page to show up.
       if (offList().includes("voice")) return json({ error: "voice is off" }, 409);
       const from = await deviceFrom(req, pass.via);
@@ -1056,7 +1056,7 @@ const server = Bun.serve<{ who: string }>({
       return json({ ok: true, shown: live.voiceWake(from) });
     }
     if (path === "/api/voice/handoff" && req.method === "POST") {
-      // SHEP-251: the phone locks during a call on its page (Shepherdr Wake): the page lets go, the call holds, and
+      // SHEP-251: the phone locks during a call on its page (Skepr Wake): the page lets go, the call holds, and
       // Wake comes back to it by its id (/api/voice?resume=<id>), as a page after a dropped socket does
       if (offList().includes("voice")) return json({ error: "voice is off" }, 409);
       const from = await deviceFrom(req, pass.via);
@@ -1132,12 +1132,12 @@ const server = Bun.serve<{ who: string }>({
   },
 });
 
-console.log(`Shepherdr ${VERSION} on http://127.0.0.1:${server.port} (data ${DATA})${me && webOn() ? `, ${ownLink()}` : ""}`);
+console.log(`Skepr ${VERSION} on http://127.0.0.1:${server.port} (data ${DATA})${me && webOn() ? `, ${ownLink()}` : ""}`);
 
 // the port is ours now: say where and this start's id (only this user can read it)
 writeFileSync(SERVICE_FILE, JSON.stringify({ port: server.port, id: SERVICE_ID, pid: process.pid, version: VERSION }) + "\n", { mode: 0o600 });
 
-// SHEP-173: an update while a call is on (bin/shepherdr) leaves this file instead of restarting the service, which
+// SHEP-173: an update while a call is on (bin/skepr) leaves this file instead of restarting the service, which
 // would cut the call: the service starts again on the new code by itself once no call is on (launchd's KeepAlive,
 // systemd's Restart=always bring it back).
 const RESTART_WHEN_FREE = join(DATA, "restart-when-free");

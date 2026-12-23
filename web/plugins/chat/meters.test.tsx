@@ -49,7 +49,7 @@ describe('plan pill by age', () => {
     expect(h).toContain('5-hour')
     expect(h).toContain('Weekly')
     expect(h).toContain('Refills')
-    expect(h).toContain('Updates when Claude replies in Shepherdr.')
+    expect(h).toContain('Updates when Claude replies in Skepr.')
     expect(h).not.toContain('$')
   })
 })

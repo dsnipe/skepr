@@ -1,4 +1,4 @@
-// The Plan screen (SF-56): what the plan gives Shepherdr to do, as the window's Plan (mods/plan), so the person sees it
+// The Plan screen (SF-56): what the plan gives Skepr to do, as the window's Plan (mods/plan), so the person sees it
 // on the phone too. Opened by "Plan" in the Tasks panel's menu, P while the Tasks list has the keyboard, or ?plan in the
 // address; Esc or Back closes it. The server reads `herdr-task planner view` only while a page has it open.
 // Its own plugin (not part of tasks): a screen of its own with its own scope, keys and data.
@@ -14,9 +14,9 @@ import { PlanFrame } from './view.tsx'
 import { isAdded, openNewTask, useAdded } from '../tasks/new.tsx'
 import { FIRST, GOAL_FIRST } from '@core/plan-view.js'
 
-const OPEN = 'shepherdr.plan.open'
-const MORE = 'shepherdr.plan.more'
-const GOAL = 'shepherdr.plan.goal'
+const OPEN = 'skepr.plan.open'
+const MORE = 'skepr.plan.more'
+const GOAL = 'skepr.plan.goal'
 const readMore = (): Partial<Record<string, boolean>> => { try { return JSON.parse(read(MORE) || '{}') || {} } catch { return {} } }
 /** how long after herdr-task said ok the snapshot has to show the change */
 const SHOWS_BY = 10_000

@@ -157,7 +157,7 @@ class FileStateTests(unittest.TestCase):
         res = load("v2")
         self.assertEqual(res.status, "unsupported")
         self.assertEqual(res.message, "projects.json is version 2, this herdr-projects understands 1. "
-                                      "Update Shepherdr (shepherdr update)")
+                                      "Update Skepr (skepr update)")
         self.assertIsNone(res.model)
 
 

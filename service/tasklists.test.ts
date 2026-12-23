@@ -18,7 +18,7 @@ test.failing("READ_LISTS sends each list compact and every list still parses, Cy
   writeFileSync(join(tasks, "x-a.json"), raw);
   writeFileSync(join(tasks, "x-b.json"), JSON.stringify({ version: 1, folder: "/x/b", tasks: [{ id: 1, title: "b", state: "todo" }] }, null, 2));
   writeFileSync(join(tasks, "x-c.json"), "{ not json");
-  const r = Bun.spawnSync(["sh", "-c", READ_LISTS], { env: { ...process.env, SHEPHERDR_HOME: root } });
+  const r = Bun.spawnSync(["sh", "-c", READ_LISTS], { env: { ...process.env, SKEPR_HOME: root } });
   const out = r.stdout.toString("utf8");
   const lists = taskLists(out);
   expect(lists.map((l: any) => [l.slug, l.tasks.length])).toEqual([["x-a", 40], ["x-b", 1]]);

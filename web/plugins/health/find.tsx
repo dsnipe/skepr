@@ -1,4 +1,4 @@
-// Settings › Machines › Find machines (#967): Shepherdr contacts only the machines you linked. Finding others (the hosts in
+// Settings › Machines › Find machines (#967): Skepr contacts only the machines you linked. Finding others (the hosts in
 // this computer's ssh config and its online Tailscale peers) happens only here, when you press the button: it lists what
 // it will try first, tries each once (an ssh login in batch mode, no new host keys), at most once every 10 minutes, and
 // says which have herdr-core and aren't linked yet. Nothing it finds is contacted again unless you link it.
@@ -10,9 +10,9 @@ import { card, heading, rowLook } from '@client/Settings.tsx'
 import { left, nextLook, retryRead, settle, type Got, type Host } from './find-state.ts'
 
 const call = (go: boolean): Promise<Got> =>
-  fetch('api/machines/find', go ? { method: 'POST', headers: { 'x-shepherdr': '1' } } : undefined)
+  fetch('api/machines/find', go ? { method: 'POST', headers: { 'x-skepr': '1' } } : undefined)
     .then((r) => r.json())
-    .catch(() => ({ hosts: [], last: null, wait_ms: 0, error: "Couldn't reach Shepherdr. Try again." }))
+    .catch(() => ({ hosts: [], last: null, wait_ms: 0, error: "Couldn't reach Skepr. Try again." }))
 
 const mins = (ms: number) => Math.max(1, Math.ceil(ms / 60000))
 
@@ -52,7 +52,7 @@ export function FindMachines({ phone }: { phone: boolean }) {
       <div className={phone ? card : undefined}>
         <div className={clsx(rowLook(phone), 'flex-col items-stretch! gap-2 pb-3!')}>
           <Small className="text-pretty">
-            Shepherdr only contacts machines you linked. To find others, it can try to log in once to each host below, from
+            Skepr only contacts machines you linked. To find others, it can try to log in once to each host below, from
             this computer&apos;s ssh config and Tailscale. It runs only when you press the button, at most every 10 minutes.
           </Small>
           {!got ? (

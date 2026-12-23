@@ -24,7 +24,7 @@ drops the space's own, and it inherits again. A few settings are one for every s
 | Agents | Reviewer | Everywhere, space | The same |
 | Agents | Backup agent | Everywhere, space | A space whose work shouldn't move to the other CLI |
 | Agents | Reactions (every agent reacts with an emoji; on) | Everywhere, space | A space may want a plainer chat |
-| Agents | Feedback offers (an agent that hits a problem in Shepherdr itself offers to file it as a GitHub issue, only on your yes; on) | Everywhere, space | A space may not want the offers |
+| Agents | Feedback offers (an agent that hits a problem in Skepr itself offers to file it as a GitHub issue, only on your yes; on) | Everywhere, space | A space may not want the offers |
 | Agents | Feedback repo (`owner/name`; empty: upstream Shepherdr's) | Everywhere only | One place for every space's issues |
 | Agents | Instructions (assistant.md, worker.md, reviewer.md) | Everywhere only | Repo rules belong in the repo's AGENTS.md or CLAUDE.md, which every agent there reads |
 | Tasks | Merge, Review, Must fix, Proof | Everywhere, space | How much care a repo needs differs |
@@ -56,7 +56,7 @@ task values a machine set before (the old machine scope) still apply there until
 
 ## Where they're kept, and how they travel
 
-- `~/.config/shepherdr/settings.json`: `everywhere` and `spaces[<space id>]` (another machine's space as `<machine>/<id>`), each
+- `~/.config/skepr/settings.json`: `everywhere` and `spaces[<space id>]` (another machine's space as `<machine>/<id>`), each
   with `coordinator`, `worker`, `reviewer`, `backup`, `tasks`, `automations`, `agents` (`{ reactions }`) and
   `autopilot` (`{ every, events, heartbeat }`). The window pushes each machine its share (Everywhere's and its spaces' by their
   ids there), and when the web app is served from another machine its service keeps the file in step with that host
@@ -89,31 +89,31 @@ task values a machine set before (the old machine scope) still apply there until
 - `tasks.merge_check_light` (a command, empty by default; no row in the window): the fast check. Unset, the repo's
   `test/tools/run_light.py` if it has one; with neither, the full check runs.
 - `tasks.worktree_root` (in `everywhere`, a machine's or a space's `tasks`; no row in the window yet): the folder new
-  task worktrees go in, e.g. a bigger disk (`~` allowed). Unset: `~/.local/share/shepherdr/worktrees`. A task keeps
+  task worktrees go in, e.g. a bigger disk (`~` allowed). Unset: `~/.local/share/skepr/worktrees`. A task keeps
   the worktree it has.
 - `tasks.setup` (Tasks › Before the agent starts): a shell command herdr-task runs in each new task worktree,
   in the agent's own terminal just before the agent (e.g. `bun install`, or linking the main folder's `node_modules`),
   so an agent that loads project code at startup finds it there. Its output shows in that terminal and is kept in
-  `~/.local/share/shepherdr/tasks/.setup/<list>-<id>.log`. It fails: the agent isn't started, and the task shows Needs
+  `~/.local/share/skepr/tasks/.setup/<list>-<id>.log`. It fails: the agent isn't started, and the task shows Needs
   you with the exit code, the output's last line and the log (`herdr-task _setup-failed`); starting it again runs the
   setup again. It never runs for a task working in the folder itself, nor again in a worktree whose setup passed.
-- Secrets live in one vault, `~/.local/share/shepherdr/secrets/vault.json` on the machine that keeps them (Secrets › Kept on). Which one:
+- Secrets live in one vault, `~/.local/share/skepr/secrets/vault.json` on the machine that keeps them (Secrets › Kept on). Which one:
   herdr-core document `shepherdr.secrets` = `{ id, at, by }` on every machine, handed on by each service as
   `shepherdr.host` is (`core/secrets.js`). `herdr-secret` on any other machine passes `set`, `rm` and `names` there
   over herdr-core (the value on stdin, scopes renamed into that machine's words); that machine's service answers every
   agent's request even with no window open, and voice calls read the ElevenLabs key from there into memory only.
-  `shepherdr secrets move-to <machine>` moves the vault (a backup on both sides; `move-to here --restore` on the old
+  `skepr secrets move-to <machine>` moves the vault (a backup on both sides; `move-to here --restore` on the old
   one rolls back when the other is gone). By default the secrets follow Serve from (Kept on says "Same as Serve from:
   <machine>"): with no machine picked, each service names where the secrets are now (the machine whose vault has
   some, else the one serving the web app: `autoKeeper`, a record with `auto: true`) and hands it on, so voice calls
   and agents work with no setup; then the machine serving the web app moves them to itself with `move-to` (backup,
   verified copy, rollback), and does so again when Serve from moves. Picking another machine in Kept on stops the
   following; picking the Serve from machine starts it again. Voice calls with no record yet ask each linked machine
-  for the key. No record and nothing to decide yet: the machine without `~/.local/share/shepherdr/secrets/remote` keeps them.
+  for the key. No record and nothing to decide yet: the machine without `~/.local/share/skepr/secrets/remote` keeps them.
 - Notify is in the shared document (`notify`), kept in step the same way.
 - herdr-task reads the effective value: `settings_for()` for agents and tasks (the Settings block every brief ends
   with names who set each line), `autopilot.resolve()` for Autopilot (`herdr-task autopilot show` lists which parts are
-  the space's own). Autopilot's schedule and events from before Settings kept them (`~/.local/share/shepherdr/tasks/.autopilot.json`
+  the space's own). Autopilot's schedule and events from before Settings kept them (`~/.local/share/skepr/tasks/.autopilot.json`
   `everywhere`) and its heartbeat file (`~/.config/herdr-core/autopilot/everywhere.md`) are what Everywhere inherits
   until it's set.
 

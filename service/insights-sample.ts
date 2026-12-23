@@ -34,7 +34,7 @@ function tasks() {
 
 const PROJECTS: [string, number, number, number, number, number][] = [
   // slug, ended, accepted, fresh tokens, closed before Ready, ready overnight
-  ["Shepherdr", 314, 307, 51182000, 7, 40],
+  ["Skepr", 314, 307, 51182000, 7, 40],
   ["Atlas", 164, 158, 47560000, 6, 30],
   ["Studio", 112, 109, 16240000, 3, 13],
   ["Relay", 70, 67, 6230000, 3, 8],
@@ -68,11 +68,11 @@ export function sample(changed: Record<string, Record<string, number>> = {}) {
   return {
     days: 30, since: AT - 30 * 24 * HOUR, until: AT, at: AT, from: "2026-11-19", to: "2026-12-18", tz: "Europe/Lisbon",
     machines: [{ name: "here", here: true, answered: true }, { name: "Mac mini", here: false, answered: true }],
-    tasks: tasks(), night: Array.from({ length: 91 }, (_, i) => ({ ref: `SH-${4000 + i}`, folder: "/w/shepherdr", machine: null, project: i < 30 ? "Atlas" : "Shepherdr" })),
+    tasks: tasks(), night: Array.from({ length: 91 }, (_, i) => ({ ref: `SH-${4000 + i}`, folder: "/w/skepr", machine: null, project: i < 30 ? "Atlas" : "Skepr" })),
     complete: true, note: null as string | null, total, projects,
     findings: [
       { kind: "rounds", project: "Atlas", slug: "atlas", before: 1.0, after: 2.1, n_before: 144, n_after: 164, worse: true, size: 1.1 },
-      { kind: "checks", project: "Shepherdr", slug: "shepherdr", before: 18 * M, after: 7 * M, n_before: 139, n_after: 144, worse: false, size: 0.6, run_kind: "full" },
+      { kind: "checks", project: "Skepr", slug: "skepr", before: 18 * M, after: 7 * M, n_before: 139, n_after: 144, worse: false, size: 0.6, run_kind: "full" },
     ] as any[],
   };
 }

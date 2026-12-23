@@ -22,7 +22,7 @@ import { SignedOut, watchSignIn } from './signedout.tsx'
 const topBar = 'shrink-0 bg-bubble px-4 py-1.5 text-center text-[0.8125rem] text-fg2 phone:text-[0.9375rem] [[data-device=phone]>&:first-child]:pt-[calc(env(safe-area-inset-top)+6px)]'
 const barButton = 'relative font-medium text-fg underline after:absolute after:-inset-x-1.5 after:-inset-y-2.5'
 
-/** Lost the link to Shepherdr (no tailnet): say so at the top; the screen keeps what it last showed. */
+/** Lost the link to Skepr (no tailnet): say so at the top; the screen keeps what it last showed. */
 function Offline() {
   const offline = useUI((u) => u.offline)
   const restarting = useStore((s) => s.update?.state === 'restarting')
@@ -30,18 +30,18 @@ function Offline() {
   if (restarting)
     return (
       <div role="status" data-topbar className={topBar}>
-        Shepherdr is updating. Back in a moment.
+        Skepr is updating. Back in a moment.
       </div>
     )
   const at = new Date(offline).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   return (
     <div role="status" data-topbar className={topBar}>
-      Can't reach Shepherdr since {at}. Showing what it showed last; trying again.
+      Can't reach Skepr since {at}. Showing what it showed last; trying again.
     </div>
   )
 }
 
-/** Shepherdr couldn't update itself to a new commit: it keeps running the last version and says why. */
+/** Skepr couldn't update itself to a new commit: it keeps running the last version and says why. */
 function UpdateFailed() {
   const update = useStore((s) => s.update)
   const [open, setOpen] = useState(false)
@@ -89,7 +89,7 @@ function PluginTrouble() {
 
 registry.views.settings = Settings
 registry.topBars.push(Offline, UpdateFailed, PluginTrouble)
-// Shepherdr 3's Accept card, over everything
+// Skepr 3's Accept card, over everything
 registry.overlays.push(AcceptCard, WorktreeDialog, AddMachineDialog, RoleSheet, ServeFromDialog, RemoteAccessDialog, SignedOut)
 // the sidebar foot's Add machine, as 3.0's
 registry.sideFoot.push({ order: 90, View: AddMachineButton })
@@ -108,7 +108,7 @@ const loaded = await Promise.all(
 // the add-ons switched off in Settings › Window: their plugins are left out (a change later reloads the page)
 watchSignIn()
 const off: string[] = await fetch('api/me').then((r) => r.json()).then((m) => m.off ?? [], () => []).catch(() => [])
-Object.assign(window, { shepherdrOff: off })
+Object.assign(window, { skeprOff: off })
 installPlugins(loaded.filter((p: ClientPlugin | null): p is ClientPlugin => p !== null && !off.includes(p.name)), enabled.filter((n: string) => !off.includes(n)), user)
 connect()
 watchViewport((keyboard) => setUI({ keyboard }))

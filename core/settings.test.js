@@ -7,7 +7,7 @@ const ROOT = join(import.meta.dir, "..");
 const read = (f) => readFileSync(join(ROOT, f), "utf8");
 // Every file that shows Settings: the window's mod, the service that builds the web's rows, and the web's pages
 // (Autopilot's page has its own words, core/autopilot.js).
-const MOD = readdirSync(join(ROOT, "mods/shepherdr-settings")).filter((f) => f.endsWith(".js") && f !== "autopilot-section.js").map((f) => `mods/shepherdr-settings/${f}`);
+const MOD = readdirSync(join(ROOT, "mods/skepr-settings")).filter((f) => f.endsWith(".js") && f !== "autopilot-section.js").map((f) => `mods/skepr-settings/${f}`);
 const SHOWN = [...MOD, "service/settings.ts", "service/window.ts", "service/compat.ts", "web/src/Settings.tsx", "web/src/screens/Role.tsx"];
 
 // The words each side used to write out for itself: now only core/settings.js has them.
@@ -25,8 +25,8 @@ test("the window's mod, the service and the web read Settings' words from core/s
     for (const w of WORDS) expect({ file: f, has: src.includes(w) ? w : null }).toEqual({ file: f, has: null });
   }
   // and each of them reads core/settings.js
-  for (const f of ["mods/shepherdr-settings/main.js", "mods/shepherdr-settings/layout.js", "mods/shepherdr-settings/machines-section.js",
-    "mods/shepherdr-settings/secrets-section.js", "mods/shepherdr-settings/web-section.js", "mods/shepherdr-settings/base-branch.js", "lib/settings.js"])
+  for (const f of ["mods/skepr-settings/main.js", "mods/skepr-settings/layout.js", "mods/skepr-settings/machines-section.js",
+    "mods/skepr-settings/secrets-section.js", "mods/skepr-settings/web-section.js", "mods/skepr-settings/base-branch.js", "lib/settings.js"])
     expect(read(f)).toContain('from "./core/settings.js"');
   for (const f of ["service/settings.ts", "service/window.ts", "service/compat.ts"]) expect(read(f)).toContain('from "../core/settings.js"');
   for (const f of ["web/src/Settings.tsx", "web/src/screens/Role.tsx"]) expect(read(f)).toContain("from '@core/settings.js'");
@@ -82,11 +82,11 @@ test("Reactions are on by default, in the core, the window's chain and herdr-tas
   expect(S.DEFAULTS.assistant).toBeUndefined();
   // lib/coordinator.js needs the window's runtime: its defaults and its chain, as written
   const lib = read("lib/coordinator.js");
-  expect(lib).toMatch(/SHEPHERDR_DEFAULTS = \{[^;]*agents: \{ reactions: true, suggestions: true, feedback: true, feedback_repo: "" \}/);
+  expect(lib).toMatch(/SKEPR_DEFAULTS = \{[^;]*agents: \{ reactions: true, suggestions: true, feedback: true, feedback_repo: "" \}/);
   expect(lib).toContain('for (const k of ["tasks", "automations", "agents"])');
   // SHEP-42's key still counts in the window's chain where a layer has no agents'
   expect(lib).toContain('typeof l.obj.assistant?.reactions === "boolean" ? { reactions: l.obj.assistant.reactions, ...l.obj.agents }');
-  expect(read("mods/tasks/bin/herdr_task/settings.py")).toContain('"agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "eliasstravik/shepherdr"}');
+  expect(read("mods/tasks/bin/herdr_task/settings.py")).toContain('"agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "dsnipe/skepr"}');
   expect(S.REACTIONS.title).toBe("Reactions");
 });
 
@@ -113,12 +113,12 @@ test("an old star_prompt is dropped and the file still loads", () => {
 // SHEP-78: Feedback offers on by default; the repo as owner/name, a github.com link made one, anything else refused.
 test("Feedback offers and the repo they file to", () => {
   expect(S.DEFAULTS.agents.feedback).toBe(true);
-  expect(S.FEEDBACK.repo).toBe("eliasstravik/shepherdr");
+  expect(S.FEEDBACK.repo).toBe("dsnipe/skepr");
   expect(S.feedbackRepo(" acme/shep ")).toBe("acme/shep");
   expect(S.feedbackRepo("https://github.com/acme/shep.git")).toBe("acme/shep");
   expect(S.feedbackRepo("")).toBe("");
   expect(S.feedbackRepo("not a repo")).toBeNull();
-  expect(read("mods/shepherdr-settings/main.js")).toContain("feedbackRow(this, t)");
+  expect(read("mods/skepr-settings/main.js")).toContain("feedbackRow(this, t)");
 });
 
 // SHEP-263: what an Assistant's chat starts on before its first message, the window's and the web's alike

@@ -300,8 +300,8 @@ class FailOpenTests(ReceiveCase):
         self.assertPassed(self.run_hook(self.stray, terminal=None))
 
     def test_gen8_switched_off_everywhere_nothing_is_applied(self):
-        os.makedirs(os.path.join(self.home, ".config", "shepherdr"))
-        with open(os.path.join(self.home, ".config", "shepherdr", "settings.json"), "w", encoding="utf-8") as f:
+        os.makedirs(os.path.join(self.home, ".config", "skepr"))
+        with open(os.path.join(self.home, ".config", "skepr", "settings.json"), "w", encoding="utf-8") as f:
             json.dump({"everywhere": {"off": ["projects"]}}, f)
         self.assertPassed(self.run_hook(self.stray))
         self.assertEqual(self.calls(), [])

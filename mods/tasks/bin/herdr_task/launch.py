@@ -31,7 +31,7 @@ from .ask import exclude
 
 
 # ---- an agent's own herdr-task commands never ask -------------------------------------------
-# As Shepherdr: at each launch the agent is allowed exactly this herdr-task's path, verb by verb,
+# As Skepr: at each launch the agent is allowed exactly this herdr-task's path, verb by verb,
 # without touching the person's CLI settings: Claude Code in the --settings it gets at launch,
 # Codex through a PermissionRequest hook given with -c (`herdr-task _allow` answers it, and hands
 # anything else to the chat's card: ask_card).
@@ -52,7 +52,7 @@ ARTIFACT = ["guide", "new", "publish", "update", "show", "list", "link", "previe
 # (the main checkout's .git) too, so a Codex worker's `git add`/`git commit` run escalated. Only
 # these, as one plain command with no git options before the verb (-c, -C, --git-dir...).
 GIT = ["add", "commit"]
-# A Claude worker's own commands run outside Claude Code's sandbox (SF-63): the sandbox can't write Shepherdr's stores
+# A Claude worker's own commands run outside Claude Code's sandbox (SF-63): the sandbox can't write Skepr's stores
 # nor reach Herdr. excludedCommands only matches a command made of these alone, each written by the bare name or the
 # unquoted full path, with no redirect to a file, `&`, $(…) or backticks (even inside single quotes), no VAR=x or env
 # in front (real Claude Code 2.1.346): closing_line tells the worker so.
@@ -131,7 +131,7 @@ def artifact_path():
 def own_argv(argv, folder=None):
     """An agent's argv with its own herdr-task commands allowed and its asks on the chat's card
     (Claude Code and Codex). SHEP-139: a Claude worker gets the card's hook in its --settings too,
-    so a machine whose ~/.claude/settings.json lacks Shepherdr's hook (one that only runs tasks)
+    so a machine whose ~/.claude/settings.json lacks Skepr's hook (one that only runs tasks)
     still asks on the card; ask-hook.sh's own copy steps aside for it."""
     path, out = own_path(), list(argv)
     k = agent_key(out)
@@ -189,7 +189,7 @@ def own_argv(argv, folder=None):
         # hook_hash, config fingerprint.rs version_for_toml), so no other hook is trusted by it.
         ident = {"event_name": "permission_request", "hooks": [{"async": False, "command": hook, "timeout": ASK_TIMEOUT, "type": "command"}]}
         state = {"/<session-flags>/config.toml:permission_request:0:0": codex_hook_hash(ident)}
-        # #977: Shepherdr's own hooks in ~/.codex/hooks.json (the chat's question card) trusted for
+        # #977: Skepr's own hooks in ~/.codex/hooks.json (the chat's question card) trusted for
         # this launch too, else a new or updated one stops the worker at "Hooks need review" with
         # nobody at its keys. Only ours, exactly as written there: the person's own stay theirs.
         state.update(own_codex_hooks())
@@ -208,14 +208,14 @@ def codex_hook_hash(ident):
     return hashlib.sha256(json.dumps(ident, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
-# Shepherdr's own chat hooks as the installer writes them in Codex's hooks.json (bin/shepherdr).
+# Skepr's own chat hooks as the installer writes them in Codex's hooks.json (bin/skepr).
 OWN_HOOK = re.compile(r"sh '[^'\n]*/mods/chat/(session-note|ask-hook)\.sh'")
 # Codex's event names in hooks.state keys, from hooks.json's.
 CODEX_EVENTS = {"SessionStart": "session_start", "PermissionRequest": "permission_request"}
 
 
 def own_codex_hooks():
-    """{hooks.state key: hash} for Shepherdr's own hooks in Codex's hooks.json (the installer's
+    """{hooks.state key: hash} for Skepr's own hooks in Codex's hooks.json (the installer's
     session-note.sh and ask-hook.sh), as Codex keys and hashes them; {} when there are none or
     one has a shape whose hash we can't be sure of (it then asks, as before)."""
     path = os.path.join(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"), "hooks.json")
@@ -252,7 +252,7 @@ UNQUOTE = re.compile(r"""'([^']*)'|"((?:[^"\\]|\\.)*)\"""")
 
 def own_command(path, text, sandboxed=False):
     """Whether a shell command is exactly one of this herdr-task's own verbs: one simple command,
-    nothing that expands, redirects or chains (as Shepherdr's ownCommand). sandboxed (a Codex
+    nothing that expands, redirects or chains (as Skepr's ownCommand). sandboxed (a Codex
     worker's): herdr-artifact's proof verbs and git add/commit too."""
     if not isinstance(text, str):
         return False
@@ -705,7 +705,7 @@ def closing_line(s, task, parent=None, argv=None):
              f"`--want review-more` once your review rounds are used). Never `hc send` your Assistant.")
     from .feedback import feedback_on
     if feedback_on(task.get("space")):
-        text += (f" A problem in Shepherdr itself, not this task's code: `{ht} feedback \"<one line>\" --details \"<goal, what was "
+        text += (f" A problem in Skepr itself, not this task's code: `{ht} feedback \"<one line>\" --details \"<goal, what was "
                  f"tried, what went wrong, expected, suggested fix>\"` returns at once and your Assistant offers the person to file "
                  f"it; carry on.")
     text += (f" Your herdr-task command is {ht}: write that full path each time (never the bare name), as one plain command; "
@@ -882,7 +882,7 @@ def set_branch(s, t, name):
 
 
 def branch_for(s, task):
-    """A task's branch: its own (--branch), else its folder's pattern (Shepherdr settings > Tasks >
+    """A task's branch: its own (--branch), else its folder's pattern (Skepr settings > Tasks >
     Branch names: {n} its number, {key} its id, {slug} its title's words), else task/{n}-{slug}."""
     if task.get("branch"):
         return task["branch"]
@@ -906,7 +906,7 @@ def folder_for(s, task):
     main = s.loc["folder"]
     unmake(s, task)
     branch = branch_for(s, task)
-    # New worktrees under Shepherdr's data (Settings > Tasks > Worktree folder: another root, a bigger disk);
+    # New worktrees under Skepr's data (Settings > Tasks > Worktree folder: another root, a bigger disk);
     # a task that has one keeps it wherever it is (git keeps its absolute path).
     root = os.path.expanduser(str(settings_for(s, task.get("space"))["tasks"].get("worktree_root") or "").strip()) or WORKTREES
     path = os.path.join(root, os.path.basename(main), re.sub(r"[^A-Za-z0-9._-]+", "-", branch).strip("-"))
@@ -1029,12 +1029,12 @@ def unmake(s, task):
                    "minutes). Start it again once that is fixed.")
 
 
-NODE_FENCE = b'{"private": true, "description": "Shepherdr: keeps task worktrees off the package.json of a folder above"}\n'
+NODE_FENCE = b'{"private": true, "description": "Skepr: keeps task worktrees off the package.json of a folder above"}\n'
 
 
 def fence_node(root):
     """GitHub #1132: Node takes a script's module type (and a hook's require()) from the nearest package.json above
-    it, and Shepherdr's own (type: module) sits above its default worktrees folder: a repo with none of its own
+    it, and Skepr's own (type: module) sits above its default worktrees folder: a repo with none of its own
     would run as ESM in a worktree. A plain one at the worktrees root stops that search there. Only written when a
     package.json above the root would otherwise be found; a person's own file there stays as it is."""
     here = os.path.join(root, "package.json")

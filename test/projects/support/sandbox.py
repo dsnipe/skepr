@@ -31,7 +31,7 @@ class SandboxTestCase(unittest.TestCase):
 
     def _remove_tmp(self):
         """Remove the sandbox, again and again while a process the test started (a detached `hp news --ensure`, its warm bytecode
-        under HOME/.../shepherdr/bytecode) is still writing into it: a single rmtree then fails with "Directory not empty"."""
+        under HOME/.../skepr/bytecode) is still writing into it: a single rmtree then fails with "Directory not empty"."""
         for _ in range(50):
             shutil.rmtree(self._tmp.name, ignore_errors=True)
             if not os.path.exists(self._tmp.name):

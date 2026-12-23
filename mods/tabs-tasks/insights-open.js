@@ -1,4 +1,4 @@
-// Opens Insights (mods/shepherdr-insights), the panel beside Tasks: from the tab strip, the Tasks menu and the palette. With a
+// Opens Insights (mods/skepr-insights), the panel beside Tasks: from the tab strip, the Tasks menu and the palette. With a
 // project picked where it is opened from (the Plan, else the Tasks panel while it shows; "plan.showing" is what the Plan shows), Insights takes that one:
 // shared "insights.open" = { project: its slug or "", at }.
 // Shared: the source is lib/insights-open.js; bin/sync-shared copies it into each mod in lib/COPIES.
@@ -23,6 +23,6 @@ export function openInsights() {
   const project = projectIn(plan ? shared("plan.showing") : tasks ? shared("tasks.scope") : null);
   if (plan) closeOverlay(plan); // the Plan is a dialog over the window: the panel is behind it
   setShared("insights.open", { project, at: Date.now() });
-  run("layout.select", { stack: "panel-body", child: "shepherdr-insights" });
+  run("layout.select", { stack: "panel-body", child: "skepr-insights" });
   run("layout.show", { id: "panel" });
 }

@@ -4,8 +4,8 @@
 # sign-ins stay with the task:
 #   session  herdr-<task>               (agent-browser --session; a <task> over 32 characters is cut to its
 #            last 20 and a hash of the task's key: herdr-<tail>-<8 hex>, as agent-browser's socket path is short)
-#   profile  ~/.local/state/shepherdr/browser/<task>    (a Chrome profile folder: cookies and sign-ins kept;
-#            ~/.herdr/browser/<task> on a machine whose Shepherdr data hasn't moved to its own folders yet)
+#   profile  ~/.local/state/skepr/browser/<task>    (a Chrome profile folder: cookies and sign-ins kept;
+#            ~/.herdr/browser/<task> on a machine whose Skepr data hasn't moved to its own folders yet)
 # <task> is the task's herdr.task key (<slug>#<id>) made safe for a name: ".config-herdr-app#57"
 # is "config-herdr-app-57". Which task: --task <key>, else $HERDR_BROWSER_TASK (herdr-task gives
 # its workers that), else the herdr.task label of the terminal it runs in ($HC_TERMINAL_ID).
@@ -26,13 +26,13 @@
 # person's own use (neither of those) is as before. Not on Linux: there an agent's browser is not confined.
 # Python here runs with -I: without it a module planted in the caller's folder would run outside the sandbox.
 #
-# agent-browser itself (SHEP-156): any 0.41.x from the pin on, found on the PATH, or Shepherdr's own copy in
-# ~/.local/share/shepherdr/agent-browser/<pin>/ (preferred once there). When there's none, an agent's first command
+# agent-browser itself (SHEP-156): any 0.41.x from the pin on, found on the PATH, or Skepr's own copy in
+# ~/.local/share/skepr/agent-browser/<pin>/ (preferred once there). When there's none, an agent's first command
 # installs it there: agent-browser's own release binary for this machine, checked against the pin's checksum (no
 # npm, no sudo), and Chrome for Testing with `agent-browser install` when no Chrome is found. Install and update run
 # --install too. A failed try isn't repeated for 10 minutes, except by --install.
 # --install  makes sure a working agent-browser and Chrome are here (installs them), and says what it found
-# --status   what's here, as JSON, installing nothing (shepherdr doctor)
+# --status   what's here, as JSON, installing nothing (skepr doctor)
 # --bin      the agent-browser it runs, installing nothing (herdr-task's tick)
 
 PIN=0.41.1
@@ -47,13 +47,19 @@ sha_for() {
     linux-musl-x64) echo 951c795e21fddab1d4091ad2ca4f0e69f1eea6534288e6a251598df11ca8e9af ;;
   esac
 }
-# Shepherdr's state folder once this machine's data moved there (herdr_task/layout.py), else the old ~/.herdr/browser
-if [ -n "${SHEPHERDR_HOME:-}" ]; then shep_data="$SHEPHERDR_HOME/data"; shep_state="$SHEPHERDR_HOME/state"
-else shep_data="${XDG_DATA_HOME:-$HOME/.local/share}/shepherdr"; shep_state="${XDG_STATE_HOME:-$HOME/.local/state}/shepherdr"; fi
-if [ "$(cut -c1 "$shep_data/LAYOUT" 2>/dev/null)" = 2 ] && [ ! -e "$HOME/.herdr/.layout-rollback" ]; then root="$shep_state/browser"
-else root="$HOME/.herdr/browser"; fi
-# Shepherdr's own agent-browser (always in its data folder, whatever the layout)
-abdir="$shep_data/agent-browser"
+# Where this machine's browsers are (the rule is herdr_task/layout.py's, as in its SH): Skepr's state folder once its
+# data moved there, else the shepherdr one (LAYOUT 2), else ~/.herdr/browser. Skepr's own agent-browser: in the data
+# folder of the same place (never in ~/.herdr).
+if [ -n "${SKEPR_HOME:-}" ]; then shep_data="$SKEPR_HOME/data"; shep_state="$SKEPR_HOME/state"
+elif [ -n "${SHEPHERDR_HOME:-}" ]; then shep_data="$SHEPHERDR_HOME/data"; shep_state="$SHEPHERDR_HOME/state"
+else shep_data="${XDG_DATA_HOME:-$HOME/.local/share}/skepr"; shep_state="${XDG_STATE_HOME:-$HOME/.local/state}/skepr"; fi
+if [ -n "${SHEPHERDR_HOME:-}" ]; then was_data="$SHEPHERDR_HOME/data"; was_state="$SHEPHERDR_HOME/state"
+else was_data="${XDG_DATA_HOME:-$HOME/.local/share}/shepherdr"; was_state="${XDG_STATE_HOME:-$HOME/.local/state}/shepherdr"; fi
+root="$HOME/.herdr/browser"; abdir="$shep_data/agent-browser"
+if [ ! -e "$HOME/.herdr/.layout-rollback" ]; then
+  if [ "$(cut -c1 "$shep_data/LAYOUT" 2>/dev/null)" = 3 ] && [ ! -e "$was_data/.layout-rollback" ]; then root="$shep_state/browser"
+  elif [ "$(cut -c1 "$was_data/LAYOUT" 2>/dev/null)" = 2 ]; then root="$was_state/browser"; abdir="$was_data/agent-browser"; fi
+fi
 mine="$abdir/$PIN/agent-browser"
 # the one command that fixes it, as the person can type it
 if [ "$(command -v herdr-browser 2>/dev/null)" ]; then fix="herdr-browser --install"; else fix="$0 --install"; fi
@@ -79,10 +85,10 @@ version_of() {
   echo "$_ver"
 }
 
-# Which agent-browser: $HERDR_BROWSER_BIN, else Shepherdr's own, else the PATH's. Sets bin, ver, from.
+# Which agent-browser: $HERDR_BROWSER_BIN, else Skepr's own, else the PATH's. Sets bin, ver, from.
 pick() {
   if [ -n "${HERDR_BROWSER_BIN:-}" ]; then bin=$HERDR_BROWSER_BIN; from=env
-  elif [ -x "$mine" ]; then bin=$mine; from=shepherdr
+  elif [ -x "$mine" ]; then bin=$mine; from=skepr
   else bin=$(command -v agent-browser 2>/dev/null); from=path; fi
   ver=
   if [ -n "$bin" ]; then ver=$(version_of "$bin"); else from=; fi
@@ -167,7 +173,7 @@ ensure() {
   pick
   _ok=0
   if ! usable; then
-    echo "herdr-browser: installing agent-browser $PIN for Shepherdr into $abdir (once)…" >&2
+    echo "herdr-browser: installing agent-browser $PIN for Skepr into $abdir (once)…" >&2
     install_mine || _ok=1
     [ "$_ok" = 0 ] && pick
   fi
@@ -180,10 +186,10 @@ ensure() {
 # What's wrong, and the one command that fixes it.
 problem() {
   if [ -z "$bin" ]; then _what="agent-browser isn't installed here"
-  else _what="Shepherdr runs agent-browser $PIN (or a newer ${PIN%.*}.x); this machine has ${ver:-an unknown version} ($bin)"; fi
+  else _what="Skepr runs agent-browser $PIN (or a newer ${PIN%.*}.x); this machine has ${ver:-an unknown version} ($bin)"; fi
   # The apostrophe sits outside ${...}: bash (3.2 on macOS too) reads one inside a double-quoted ${...} as a quote
   _why=
-  if [ -n "$why" ]; then _why=", and Shepherdr couldn't install it: $why"; fi
+  if [ -n "$why" ]; then _why=", and Skepr couldn't install it: $why"; fi
   echo "herdr-browser: $_what$_why. Fix it: $fix"
 }
 

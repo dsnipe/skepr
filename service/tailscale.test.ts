@@ -18,9 +18,9 @@ describe("the web app's tailnet HTTPS port", () => {
     }
   });
   test("links carry the port only when it isn't 443", () => {
-    expect(webLink("box.tailnet.example")).toBe("https://box.tailnet.example/shepherdr/");
-    expect(webLink("box.tailnet.example", 443)).toBe("https://box.tailnet.example/shepherdr/");
-    expect(webLink("box.tailnet.example", 8443)).toBe("https://box.tailnet.example:8443/shepherdr/");
+    expect(webLink("box.tailnet.example")).toBe("https://box.tailnet.example/skepr/");
+    expect(webLink("box.tailnet.example", 443)).toBe("https://box.tailnet.example/skepr/");
+    expect(webLink("box.tailnet.example", 8443)).toBe("https://box.tailnet.example:8443/skepr/");
     expect(webOrigin("box.tailnet.example", 8443)).toBe("https://box.tailnet.example:8443");
   });
 });
@@ -37,14 +37,14 @@ describe("why sharing can't work (GitHub #754)", () => {
     const why = shareProblem(forward, 443);
     expect(why).toContain("Port 443");
     expect(why).toContain("TCP forward to 127.0.0.1:9000");
-    expect(why).toContain("`shepherdr web https-port 8443`");
+    expect(why).toContain("`skepr web https-port 8443`");
     expect(freePort({ TCP: { "443": {}, "8443": {} } }, 443)).toBe(9443);
     expect(freePort({}, 8443)).toBe(9443);
   });
   test("passes tailscale's own words through", () => {
     expect(shareProblem({}, 443, "error: serve config denied\n\nmore detail\n")).toBe("tailscale serve failed: error: serve config denied more detail");
     expect(shareProblem({}, 443, "")).toBe("tailscale serve failed");
-    expect(shareProblem({}, 443, "port 443 is already in use")).toContain("`shepherdr web https-port 8443`");
+    expect(shareProblem({}, 443, "port 443 is already in use")).toContain("`skepr web https-port 8443`");
   });
 });
 
@@ -103,7 +103,7 @@ esac
     writeFileSync(script, `import * as ts from ${JSON.stringify(join(import.meta.dir, "tailscale.ts"))};
 const said = await Promise.all([ts.share("box.example", 7788), ts.share("box.example", 7788), ts.share("box.example", 7788)]);
 console.log(JSON.stringify(said));`);
-    const p = Bun.spawn([process.execPath, script], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SHEPHERDR_TEST_SERVE_WAIT: String(700 * sat) }, stdout: "pipe", stderr: "pipe" });
+    const p = Bun.spawn([process.execPath, script], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SKEPR_TEST_SERVE_WAIT: String(700 * sat) }, stdout: "pipe", stderr: "pipe" });
     const out = await new Response(p.stdout).text();
     await p.exited;
     const said = JSON.parse(out.trim().split("\n").pop()!);

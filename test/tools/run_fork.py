@@ -185,9 +185,9 @@ _scratch = set()   # this run's temporary folders, which stop() removes
 def child_env(root, home, cache):
     # DONTWRITE: units only read the warm cache, so their temporary copies of the code never fill it
     # the caller's bun, by its path: it usually sits in ~/.bun/bin, which neither this PATH nor the new HOME reaches
-    bun = os.environ.get("SHEPHERDR_BUN") or shutil.which("bun") or ""
+    bun = os.environ.get("SKEPR_BUN") or shutil.which("bun") or ""
     return dict(os.environ, HOME=home, PATH=PATH, PYTHONPATH=os.path.join(root, "test"), PYTHONDONTWRITEBYTECODE="1",
-                PYTHONPYCACHEPREFIX=cache, SHEPHERDR_BUN=bun)
+                PYTHONPYCACHEPREFIX=cache, SKEPR_BUN=bun)
 
 
 # ---- the warm bytecode cache ----

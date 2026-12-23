@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { checkFlags } from "./flags.ts";
 
-// this branch's own herdr-task, moving nothing (SHEPHERDR_NO_MIGRATE); only its `flags` check runs
-process.env.SHEPHERDR_NO_MIGRATE = "1";
+// this branch's own herdr-task, moving nothing (SKEPR_NO_MIGRATE); only its `flags` check runs
+process.env.SKEPR_NO_MIGRATE = "1";
 const BIN = join(import.meta.dir, "..", "mods", "tasks", "bin", "herdr-task");
 
 test("#1222: Settings › Tasks' extra flags are checked by herdr-task and kept as its list", async () => {

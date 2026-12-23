@@ -1,4 +1,4 @@
-"""herdr-task keeps its compiled bytecode in Shepherdr's cache folder, never in the mod folder (SF-134), and its
+"""herdr-task keeps its compiled bytecode in Skepr's cache folder, never in the mod folder (SF-134), and its
 status line loads only what it uses."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 
@@ -18,8 +18,8 @@ BIN = os.path.join(ROOT, "mods", "tasks", "bin")
 sys.path.insert(0, BIN)
 from herdr_task import layout  # noqa: E402
 
-ENVS = ({}, {"SHEPHERDR_HOME": "/s/all"}, {"XDG_CACHE_HOME": "/s/xdg"}, {"SHEPHERDR_HOME": "rel", "XDG_CACHE_HOME": "rel"},
-        {"SHEPHERDR_HOME": "/s/all", "XDG_CACHE_HOME": "/s/xdg"})
+ENVS = ({}, {"SKEPR_HOME": "/s/all"}, {"XDG_CACHE_HOME": "/s/xdg"}, {"SKEPR_HOME": "rel", "XDG_CACHE_HOME": "rel"},
+        {"SKEPR_HOME": "/s/all", "XDG_CACHE_HOME": "/s/xdg"})
 
 
 def function(path, until):
@@ -49,9 +49,9 @@ class Run(unittest.TestCase):
         self.home = os.path.join(self.tmp, "home")
         os.makedirs(self.home)
         self.bin = self.copy("installed")
-        self.cache = os.path.join(self.tmp, "cache", "shepherdr", "bytecode", "herdr-task")
+        self.cache = os.path.join(self.tmp, "cache", "skepr", "bytecode", "herdr-task")
         self.env = {"HOME": self.home, "PATH": "/usr/bin:/bin", "XDG_CACHE_HOME": os.path.join(self.tmp, "cache"),
-                    "HERDR_TASK_STORE": os.path.join(self.tmp, "store"), "SHEPHERDR_NO_MIGRATE": "1"}
+                    "HERDR_TASK_STORE": os.path.join(self.tmp, "store"), "SKEPR_NO_MIGRATE": "1"}
 
     def clean(self):
         for d, _, _ in os.walk(self.tmp):
@@ -187,9 +187,9 @@ class Run(unittest.TestCase):
 
     def test_the_status_line_loads_only_what_it_uses(self):
         sent = json.dumps({"rate_limits": {"five_hour": {"used_percentage": 7, "resets_at": 4_000_000_000}}})
-        self.env["SHEPHERDR_LIMITS_CACHE"] = os.path.join(self.tmp, "limits.json")
+        self.env["SKEPR_LIMITS_CACHE"] = os.path.join(self.tmp, "limits.json")
         got = self.imported("_statusline", stdin=sent)
-        self.assertTrue(os.path.exists(self.env["SHEPHERDR_LIMITS_CACHE"]))
+        self.assertTrue(os.path.exists(self.env["SKEPR_LIMITS_CACHE"]))
         self.assertEqual({n for n in got if n.startswith("herdr_task")},
                          {"herdr_task", "herdr_task.statusline", "herdr_task.machine"})
         self.assertEqual(got & {"argparse", "subprocess", "hashlib", "zipfile", "shutil"}, set())

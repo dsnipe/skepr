@@ -1,12 +1,12 @@
 # The glance feed (phone and watch app)
 
-A small live feed for a phone app that keeps a link to Shepherdr all day (a companion app: widgets, lock screen card,
+A small live feed for a phone app that keeps a link to Skepr all day (a companion app: widgets, lock screen card,
 watch tile, notifications with buttons). The page socket (`/api/ws`) sends the whole snapshot on every change: far too
 much for a phone. The glance doc is ~15 KB and goes out only when what the person sees changes, and calmly. The code is
 `service/glance.ts`.
 
 All three endpoints go through the web app's gate like the page's own writes: from the tailnet, the machine owner's
-login, on the machine's tailnet name, with `Origin: https://<name>[:port]` and `x-shepherdr: 1`. Only the machine that
+login, on the machine's tailnet name, with `Origin: https://<name>[:port]` and `x-skepr: 1`. Only the machine that
 serves the web app answers (another one redirects there).
 
 ## `GET /api/glance`
@@ -30,14 +30,14 @@ and again each time it changes, calmly:
 
 A comment line `: ping` comes every 240 s. The stream has no idle cut on the service's side.
 
-`native=1`: this device shows Shepherdr's alerts itself. While such a stream from a device is open, and for 2 minutes
-after it closes (a reconnect), Shepherdr sends no web push to that device's browser subscriptions, so one alert never
+`native=1`: this device shows Skepr's alerts itself. While such a stream from a device is open, and for 2 minutes
+after it closes (a reconnect), Skepr sends no web push to that device's browser subscriptions, so one alert never
 buzzes twice. If the native link stays down longer, web push takes over again. The device is the tailnet node the
 request comes from.
 
 ## `POST /api/open {"url": "…"}`
 
-Opens an item in the Shepherdr page already open on the asking device, in place, as a tap on that alert would, without
+Opens an item in the Skepr page already open on the asking device, in place, as a tap on that alert would, without
 the browser rebuilding the page. `url` is an item's `url`: `./?place=…[&task=…][&focus=…]` or `./#accept=<task>`;
 anything else is 400. The device's page on screen used last goes there; with none on screen yet, the first page of that
 device that shows up within 15 s does. Answer: `{"ok": true, "shown": true|false}` (false: held for that page). The
@@ -96,7 +96,7 @@ The same as the web push buttons: `POST /api/action` with
 
 ## What it lists: what the app shows
 
-The feed never says more than Shepherdr's own screens, so phone, watch and app agree. Needs you is one rule for every
+The feed never says more than Skepr's own screens, so phone, watch and app agree. Needs you is one rule for every
 view (`web/shared/needs-you.ts` `needsYou`): the web app's Tasks panel lists the same things under Needs you,
 in the same order, and its counts and badges count them.
 
@@ -123,5 +123,5 @@ in the same order, and its counts and badges count them.
   count 0.
 
 Titles and bodies are the web push's own words (`service/push.ts` `alertsOf`), so a native notification says exactly
-what a web push would. `answer.choices` follows Shepherdr's button rules: never on a plan, a form, a merge, a pick of
+what a web push would. `answer.choices` follows Skepr's button rules: never on a plan, a form, a merge, a pick of
 several or a terminal menu, never a choice that needs a note or grants for good; three at most (labels <= 24).

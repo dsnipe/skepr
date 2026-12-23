@@ -1,6 +1,6 @@
 // The web app's Plan screen, the service's side (SF-56): `planner view` read here and from the link machine, only while
 // a page has the screen open; plan-start and plan-add; what the event carries. herdr-task is a stand-in script
-// (SHEPHERDR_HERDR_TASK: Bun.spawn ignores a PATH changed in a test), and once the branch's own, on throwaway settings.
+// (SKEPR_HERDR_TASK: Bun.spawn ignores a PATH changed in a test), and once the branch's own, on throwaway settings.
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,15 +25,15 @@ case "$*" in
   *) cat '${file("act.json")}'; grep -q '"error"' '${file("act.json")}' && exit 1 ; exit 0 ;;
 esac`);
 const ran = () => (existsSync(file("log")) ? readFileSync(file("log"), "utf8").split("\n").filter(Boolean) : []);
-const was = process.env.SHEPHERDR_HERDR_TASK;
+const was = process.env.SKEPR_HERDR_TASK;
 afterAll(() => {
-  if (was === undefined) delete process.env.SHEPHERDR_HERDR_TASK;
-  else process.env.SHEPHERDR_HERDR_TASK = was;
+  if (was === undefined) delete process.env.SKEPR_HERDR_TASK;
+  else process.env.SKEPR_HERDR_TASK = was;
   rmSync(DIR, { recursive: true, force: true });
 });
 const view = (more = {}) => ({ configured: true, runs_here: true, machine: "", here: "", root: "https://p", projects: [], goals: [], issues: {}, ...more });
 beforeEach(() => {
-  process.env.SHEPHERDR_HERDR_TASK = fake;
+  process.env.SKEPR_HERDR_TASK = fake;
   rmSync(file("log"), { force: true });
   say("here.json", view());
   say("there.json", view({ here: "vm", machine: "vm" }));
@@ -117,7 +117,7 @@ describe("the Plan's view", () => {
     const bin = join(import.meta.dir, "..", "mods", "tasks", "bin", "herdr-task");
     writeFileSync(file("settings.json"), JSON.stringify({ planner: { machine: "", itsaplan: { url: "https://plan.example.com", api_key: "SECRET-1", password: "SECRET-2" },
       projects: [{ service: "itsaplan", project: "MKT", folder: DIR, machine: "" }] } }));
-    process.env.SHEPHERDR_HERDR_TASK = script("real", `export HERDR_TASK_SETTINGS='${file("settings.json")}' HERDR_TASK_STORE='${file("store")}' SHEPHERDR_NO_MIGRATE=1\nexec '${bin}' "$@"`);
+    process.env.SKEPR_HERDR_TASK = script("real", `export HERDR_TASK_SETTINGS='${file("settings.json")}' HERDR_TASK_STORE='${file("store")}' SKEPR_NO_MIGRATE=1\nexec '${bin}' "$@"`);
     const feed = new PlanFeed(herdrTask, () => []);
     const p = page();
     feed.watch(p, true);

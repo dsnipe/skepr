@@ -20,7 +20,7 @@ def found(target):
 
 
 class FindAssistantsTests(unittest.TestCase):
-    """The addressee is resolved the way Shepherdr's `_find` does it (machines.py:900-908)."""
+    """The addressee is resolved the way Skepr's `_find` does it (machines.py:900-908)."""
 
     def test_pt07_by_target_space_route_space_and_name(self):
         self.assertEqual(found("t1v"), ["t1v"])

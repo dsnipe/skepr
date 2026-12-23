@@ -1,6 +1,6 @@
 """hp.hookevents: what the kept doctor checks know of our hook entries.
 
-The table is the one of hooklimits (T-TO-02) and the one bin/shepherdr writes its six rows from (test/test_install.py, ProjectsHooks).
+The table is the one of hooklimits (T-TO-02) and the one bin/skepr writes its six rows from (test/test_install.py, ProjectsHooks).
 """
 import json
 import unittest

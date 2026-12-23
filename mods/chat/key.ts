@@ -5,15 +5,12 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { envLines, voiceKey } from "./core/voice.js";
-import { roots, pathsFrom, isMigrated, LEGACY, ROLLBACK } from "./core/paths.js";
+import { pathsHere } from "./core/paths.js";
 
-/** Shepherdr's paths on this machine (core/paths.js): the new ones once its data moved, else the old ~/.herdr ones. */
+/** Skepr's paths on this machine (core/paths.js): the new ones once its data moved, else where it was. */
 export function shepPaths() {
-  const home = process.env.HOME ?? "";
-  const r = roots(home, process.env, process.platform === "darwin");
-  let layout = "";
-  try { layout = readFileSync(join(r.data, "LAYOUT"), "utf8"); } catch {}
-  return pathsFrom(home, r, isMigrated(layout, existsSync(join(home, LEGACY, ROLLBACK))));
+  return pathsHere(process.env.HOME ?? "", process.env, process.platform === "darwin",
+    (p) => { try { return readFileSync(p, "utf8"); } catch { return ""; } }, existsSync);
 }
 
 export const HOME = process.env.HERDR_APP_HOME || join(process.env.HOME ?? "", ".config/herdr-app");

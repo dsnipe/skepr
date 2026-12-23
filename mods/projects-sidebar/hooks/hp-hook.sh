@@ -1,6 +1,6 @@
 #!/bin/sh
 # herdr-projects hook entry point (docs/projects/09a 5.0, HK-0). Usage: hp-hook.sh <event>, the hook JSON on stdin.
-# Thin on purpose: all JSON is built in Python (bash 3.2 here-docs are a trap, see Shepherdr's session-note.sh).
+# Thin on purpose: all JSON is built in Python (bash 3.2 here-docs are a trap, see Skepr's session-note.sh).
 # Silent (empty output, exit 0) outside Herdr, without python3 and for events we do not handle: fail-open (GEN-6).
 case "$1" in
   session-start|pre-tool-use|user-prompt-submit) ;;

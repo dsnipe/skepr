@@ -1,5 +1,5 @@
 // The web app's new-task form, the service's side (SF-67): task-lists reads herdr-task's lists here and on the machines with
-// a space; task-add runs one herdr-task add on the folder's machine. herdr-task is a stand-in script (SHEPHERDR_HERDR_TASK).
+// a space; task-add runs one herdr-task add on the folder's machine. herdr-task is a stand-in script (SKEPR_HERDR_TASK).
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,12 +21,12 @@ case "$*" in
 esac`);
 const fakeHc = script("hc", `cat '${file("machines.json")}'`);
 const ran = () => (existsSync(file("log")) ? readFileSync(file("log"), "utf8").split("\n").filter(Boolean) : []);
-const was = process.env.SHEPHERDR_HERDR_TASK, wasHc = process.env.SHEPHERDR_HC;
+const was = process.env.SKEPR_HERDR_TASK, wasHc = process.env.SKEPR_HC;
 afterAll(() => {
-  if (was === undefined) delete process.env.SHEPHERDR_HERDR_TASK;
-  else process.env.SHEPHERDR_HERDR_TASK = was;
-  if (wasHc === undefined) delete process.env.SHEPHERDR_HC;
-  else process.env.SHEPHERDR_HC = wasHc;
+  if (was === undefined) delete process.env.SKEPR_HERDR_TASK;
+  else process.env.SKEPR_HERDR_TASK = was;
+  if (wasHc === undefined) delete process.env.SKEPR_HC;
+  else process.env.SKEPR_HC = wasHc;
   rmSync(DIR, { recursive: true, force: true });
 });
 
@@ -37,8 +37,8 @@ const go = (type: string, more: Record<string, unknown> = {}) => act({} as any, 
 const add = (more: Record<string, unknown> = {}) => go("task-add", { folder: "/w/shop", machine: null, space: "sp1", title: "Fix the cart", ...more });
 
 beforeEach(() => {
-  process.env.SHEPHERDR_HERDR_TASK = fake;
-  process.env.SHEPHERDR_HC = fakeHc;
+  process.env.SKEPR_HERDR_TASK = fake;
+  process.env.SKEPR_HC = fakeHc;
   say("machines.json", { machines: [{ name: "vm", state: "connected" }] });
   rmSync(file("log"), { force: true });
   say("here.json", [group("/w/shop")]);

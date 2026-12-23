@@ -92,7 +92,7 @@ class Repo(unittest.TestCase):
         self.assertEqual(sorted(set(bad)), [], "a mod the fork does not ship")
 
     def test_nothing_points_at_the_persons_insights_mod(self):
-        # SF-117: mods/insights is the person's own mod; Shepherdr's is mods/shepherdr-insights.
+        # SF-117: mods/insights is the person's own mod; Skepr's is mods/skepr-insights.
         found = subprocess.run(["git", "grep", "-lE", "mods/insights([^-a-z]|$)", "--", "mods", "lib", "layouts", "bin", "service", "web"],
                                cwd=ROOT, capture_output=True, text=True)
         self.assertEqual((found.returncode, found.stdout), (1, ""))  # 1: searched, no match
@@ -101,11 +101,11 @@ class Repo(unittest.TestCase):
     WINDOW_ONLY = {  # test_features_have_both_sides
         "projects-sidebar": "window only: the Projects add-on's sidebar has no web side and no shared logic; a web side is a "
                             "future feature, F-31",
-        "shepherdr-insights": "window only: the Insights tab (SF-110); its web side and phone screens are not built yet",
+        "skepr-insights": "window only: the Insights tab (SF-110); its web side and phone screens are not built yet",
     }
     TOOLTIPS_OK = {  # test_no_hover_tooltips
         "projects-sidebar": "its 13 tooltips stay: names that only show on hover",
-        "workspace-chrome-shepherdr": "the one-row footer's icons say Shepherdr and Add machine on hover (SF-29, decided 2026-12-11)",
+        "workspace-chrome-skepr": "the one-row footer's icons say Skepr and Add machine on hover (SF-29, decided 2026-12-11)",
     }
 
     def test_exemptions_name_a_mod(self):
@@ -141,7 +141,7 @@ class Repo(unittest.TestCase):
                 self.assertTrue(any(polls(m) for m in used), os.path.basename(path))
 
     def test_layout_has_no_live_values(self):
-        text = open(J("layouts", "shepherdr.json")).read()
+        text = open(J("layouts", "skepr.json")).read()
         d = json.loads(text)
         self.assertNotRegex(text, r'"terminal":\s*"t\w+"')
         self.assertNotIn("art-", text)
@@ -161,7 +161,7 @@ class Repo(unittest.TestCase):
             for k in kids:
                 yield from walk(k)
 
-        d = json.load(open(J("layouts", "shepherdr.json")))
+        d = json.load(open(J("layouts", "skepr.json")))
         found = list(walk(d))
         self.assertTrue(found)
         for node, child in found:
@@ -171,7 +171,7 @@ class Repo(unittest.TestCase):
     def test_keys_name_our_layout_and_parse(self):
         keys = json.load(open(J("keys.json")))
         layouts = [c for c in keys if c.startswith("layout:")]
-        self.assertEqual(layouts, ["layout:shepherdr", "layout:shepherdr-projects"])
+        self.assertEqual(layouts, ["layout:skepr", "layout:skepr-projects"])
         for a in [self.addons["core"]] + self.addons["addons"]:
             for k in a.get("keys", []):
                 ctx, key = k.split(" ", 1)
@@ -184,37 +184,37 @@ class Repo(unittest.TestCase):
         self.assertEqual(keys["global"]["ctrl-shift-w"], "tabs-tasks.close")
         self.assertEqual(keys["global"]["ctrl-shift-n"], "tabs-tasks.newspace")
         scope = {f"ctrl-alt-{n}" for n in range(10)}  # SF-31: Ctrl+Alt+0..9 pick the project scope, only where projects-sidebar is (SB-52)
-        for ctx in ("layout:shepherdr", "layout:shepherdr-projects"):
+        for ctx in ("layout:skepr", "layout:skepr-projects"):
             self.assertEqual(sorted(set(keys[ctx]) - scope), ["f2", "shift-f2"], ctx)
-        self.assertFalse(scope & set(keys["layout:shepherdr"]))
+        self.assertFalse(scope & set(keys["layout:skepr"]))
         listed = set(a for x in [self.addons["core"]] + self.addons["addons"] for a in x.get("keys", []))
         self.assertLessEqual({"global ctrl-shift-w", "global ctrl-shift-n"}, listed)
 
-    def test_every_key_of_the_shepherdr_layout_is_bound_in_shepherdr_projects_too(self):
+    def test_every_key_of_the_skepr_layout_is_bound_in_skepr_projects_too(self):
         """Herdr matches a key's context by layout name [inferred, not checked in Herdr here]: a key bound only under
-        layout:shepherdr is lost in the layout shepherdr-projects (M3.4)."""
+        layout:skepr is lost in the layout skepr-projects (M3.4)."""
         keys = json.load(open(J("keys.json")))
-        self.assertTrue(keys["layout:shepherdr"])
+        self.assertTrue(keys["layout:skepr"])
         # The project scope's keys (SF-31, SB-52) are the only extra ones: projects-sidebar takes their commands.
         scope = {f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}
-        self.assertEqual({k: v for k, v in keys["layout:shepherdr-projects"].items() if k not in scope}, keys["layout:shepherdr"])
-        self.assertEqual({k: keys["layout:shepherdr-projects"].get(k) for k in scope}, scope)
+        self.assertEqual({k: v for k, v in keys["layout:skepr-projects"].items() if k not in scope}, keys["layout:skepr"])
+        self.assertEqual({k: keys["layout:skepr-projects"].get(k) for k in scope}, scope)
         listed = set(a for x in [self.addons["core"]] + self.addons["addons"] for a in x.get("keys", []))
-        for key in [*keys["layout:shepherdr"], *scope]:
-            self.assertIn(f"layout:shepherdr-projects {key}", listed, "the add-on list names it too")
+        for key in [*keys["layout:skepr"], *scope]:
+            self.assertIn(f"layout:skepr-projects {key}", listed, "the add-on list names it too")
 
-    def test_shepherdr_projects_differs_from_shepherdr_only_in_the_spaces_footer_and_pane_blocks(self):
-        """The layout that draws projects-sidebar is the shepherdr layout with the one node's mod swapped (M3.4) and that block's
+    def test_skepr_projects_differs_from_skepr_only_in_the_spaces_footer_and_pane_blocks(self):
+        """The layout that draws projects-sidebar is the skepr layout with the one node's mod swapped (M3.4) and that block's
         part picked: `"view": "lists"` (SF-19). Without it projects-sidebar draws its plain Spaces part (main.js,
         `PARTS[props()?.view] ?? Spaces`); only the lists part (views/lists.js, which sets the Spaces part's `under`) draws each
         space's sessions under it with the red bar on a session that waits for you (lists.js), and the Spaces part draws a
         space's folder icon and closed mark and the lead's star on its row only while `under` is set (views/spaces.js): the
         sidebar the person had with my-sidebar `{"view": "lists"}`. Project groups and headers show in both parts.
-        spaces-chat takes no such prop, so shepherdr has none. SF-29: shepherdr-projects
+        spaces-chat takes no such prop, so skepr has none. SF-29: skepr-projects
         also has the focused pane's 2 px border with a 0.18 veil on the others, and the sidebar's footer in one 36 px row
-        (workspace-chrome-shepherdr's props.row); the layout shepherdr keeps its 1 px border, no veil and the three-row footer."""
-        a = json.load(open(J("layouts", "shepherdr.json")))
-        b = json.load(open(J("layouts", "shepherdr-projects.json")))
+        (workspace-chrome-skepr's props.row); the layout skepr keeps its 1 px border, no veil and the three-row footer."""
+        a = json.load(open(J("layouts", "skepr.json")))
+        b = json.load(open(J("layouts", "skepr-projects.json")))
 
         def diff(x, y, path):
             if isinstance(x, dict) and isinstance(y, dict):
@@ -240,11 +240,11 @@ class Repo(unittest.TestCase):
         self.assertRegex(parts, r"const PARTS = \{ lists: Lists,", "the view the layout names is a part of the mod")
         self.assertIn("spaces-chat", self.addons["core"]["mods"])
         self.assertIn("projects-sidebar", [m for x in self.addons["addons"] for m in x.get("mods", [])])
-        self.assertIn("shepherdr-projects", self.addons["core"]["layouts"])
+        self.assertIn("skepr-projects", self.addons["core"]["layouts"])
 
     def test_nothing_personal(self):
         # The upstream repo's public name is fine (feedback's default repo, SHEP-78); the account elsewhere isn't.
-        bad = re.compile(r"/home/\w|/Users/\w|eliasstravik(?!/shepherdr\b)|\.ts\.net")      # names of people, firms and machines: the private list of test/tools/leak_check.py
+        bad = re.compile(r"/home/\w|/Users/\w|eliasstravik(?!/skepr\b)|\.ts\.net")      # names of people, firms and machines: the private list of test/tools/leak_check.py
         for p in text_files():
             with open(p, encoding="utf-8", errors="replace") as f:
                 for n, line in enumerate(f, 1):
@@ -332,7 +332,7 @@ class Repo(unittest.TestCase):
         """Settings › Autopilot (Everywhere's and a space's own) takes its words, picks and rule from core/autopilot.js on
         both sides: the window's section and header, and the web app's service, never their own copies."""
         uses = {
-            J("mods", "shepherdr-settings", "autopilot-section.js"): ["AP.ROWS", "AP.PRESETS", "AP.EVENTS", "AP.ABOUT", "AP.SAVED", "AP.FIELDS"],
+            J("mods", "skepr-settings", "autopilot-section.js"): ["AP.ROWS", "AP.PRESETS", "AP.EVENTS", "AP.ABOUT", "AP.SAVED", "AP.FIELDS"],
             J("mods", "pane-chat", "autopilot.js"): ["pilotFor", "headerDetail"],
             J("service", "settings.ts"): ["AP.ROWS", "AP.PRESETS", "AP.EVENTS", "AP.ABOUT", "AP.levelOf", "AP.FIELDS"],
             J("service", "compat.ts"): ["AP.blankBeat"],
@@ -364,12 +364,12 @@ class Repo(unittest.TestCase):
 
     def test_artifacts_open_on_all(self):
         """The Artifacts panel opens on All (every folder), like Tasks, in the window and the web; a saved web choice
-        lives under a new key, so one saved under the old default ('shepherdr.artifactsAll') starts over on All."""
+        lives under a new key, so one saved under the old default ('skepr.artifactsAll') starts over on All."""
         win = open(J("mods", "artifacts", "main.js"), encoding="utf-8").read()
         self.assertIn("this.all = true;", win)
         self.assertNotIn("this.all = false;", win)
         web = open(J("web", "plugins", "artifacts", "client.tsx"), encoding="utf-8").read()
-        self.assertIn("const ALL = 'shepherdr.artifactsAllFolders'", web)
+        self.assertIn("const ALL = 'skepr.artifactsAllFolders'", web)
         self.assertIn("localStorage.getItem(ALL) !== '0'", web)
 
     def test_overview_links_resolve(self):
@@ -426,11 +426,11 @@ class Repo(unittest.TestCase):
         self.assertIn("{ order: 12, View: StatusMark }, { order: 14, View: AutopilotHeader }", text)
 
     def test_voice_call_is_a_button_beside_search(self):
-        """SHEP-135: no "Talk to Shepherdr" row at the top of the sidebar: a call starts from a voice button in the
+        """SHEP-135: no "Talk to Skepr" row at the top of the sidebar: a call starts from a voice button in the
         brand row, before Search, in the web app and the window alike; the window's asks spaces-chat to start it."""
         for f in ("web/plugins/voice/client.tsx", "web/src/App.tsx", "mods/spaces-chat/main.js",
-                  "mods/workspace-chrome-shepherdr/main.js"):
-            self.assertNotIn("Talk to Shepherdr", open(J(f)).read(), f)
+                  "mods/workspace-chrome-skepr/main.js"):
+            self.assertNotIn("Talk to Skepr", open(J(f)).read(), f)
         voice = open(J("web", "plugins", "voice", "client.tsx")).read()
         self.assertIn("reg.sideHead.push(VoiceButton)", voice)
         # on a call the button turns into Mute and End in one capsule, the call's one place: no card under it
@@ -444,15 +444,15 @@ class Repo(unittest.TestCase):
         app = open(J("web", "src", "App.tsx")).read()
         brand = app[app.index("export function Brand("):app.index("function SearchButton(")]
         self.assertLess(brand.index("registry.sideHead"), brand.index("<SearchButton />"))
-        chrome = open(J("mods", "workspace-chrome-shepherdr", "main.js")).read()
+        chrome = open(J("mods", "workspace-chrome-skepr", "main.js")).read()
         self.assertLess(chrome.index('this.button("voice"'), chrome.index('this.button("search"'))
         self.assertIn('setShared("voice.startreq"', chrome)
         self.assertIn('shared("voice.startreq")', open(J("mods", "spaces-chat", "main.js")).read())
         self.assertIn('callControls(t, call)', chrome)
         self.assertIn('setShared("chat.callreq"', chrome)
         for icon in ("mic.svg", "mic-off.svg", "phone-x.svg"):
-            self.assertTrue(os.path.exists(J("mods", "workspace-chrome-shepherdr", icon)), icon)
-        self.assertTrue(os.path.exists(J("mods", "workspace-chrome-shepherdr", "audio-lines.svg")))
+            self.assertTrue(os.path.exists(J("mods", "workspace-chrome-skepr", icon)), icon)
+        self.assertTrue(os.path.exists(J("mods", "workspace-chrome-skepr", "audio-lines.svg")))
 
     def test_tab_bar_from_one_list(self):
         """The tab bar's + menu, a tab's menu, Switch agent, a tab's name and the window header's End agent are
@@ -518,7 +518,7 @@ class Repo(unittest.TestCase):
         self.assertIn(changelog.UPSTREAM, open(J("CHANGELOG.md")).read(), "the release command inserts above it")
 
     def test_version_everywhere(self):
-        v = re.search(r'^VERSION = "([^"]+)"', open(J("bin", "shepherdr")).read(), re.M).group(1)
+        v = re.search(r'^VERSION = "([^"]+)"', open(J("bin", "skepr")).read(), re.M).group(1)
         self.assertEqual(v, "3.1.46")
         self.assertRegex(open(J("CHANGELOG.md")).read(), rf"(?m)^## {re.escape(v)}\b", "CHANGELOG's newest entry")
         self.assertIn(v, open(J("RECIPE.md")).read())
@@ -560,7 +560,7 @@ class Licences(unittest.TestCase):
 
     # mods/<mod> -> the files of it that come from upstream's code; core/ and service/ ones by their path
     COPIED = [f"mods/{m}/main.js" for m in ("confirm-chat", "machine-add-chat", "menu-tasks", "new-menu-tasks",
-              "pane-chat", "prompt-chat", "spaces-chat", "tabs-tasks", "toasts", "workspace-chrome-shepherdr",
+              "pane-chat", "prompt-chat", "spaces-chat", "tabs-tasks", "toasts", "workspace-chrome-skepr",
               "workspace-status-chat", "projects-sidebar")]
     COPIED += [f"mods/projects-sidebar/{f}" for f in ("settings.js", "git/checkouts.js", "views/agents.js",
                "views/find-node.js", "views/lists.js", "views/spaces.js", "views/ui.js")]
@@ -582,7 +582,7 @@ class Licences(unittest.TestCase):
                     cloned.append("mods/" + os.path.basename(os.path.dirname(f)))
         self.assertGreater(len(cloned), 10)
         for part in cloned + [f for f in self.COPIED if not f.startswith("mods/")] + [
-                "layouts/", "keys.json", "Shepherdr 3.1.46", "Elias Stravik", "herdr-app", "LICENSE-herdr",
+                "layouts/", "keys.json", "Skepr 3.1.46", "Elias Stravik", "herdr-app", "LICENSE-herdr",
                 "better-sidebar", "Tawsif Aqib", "mods/projects-sidebar/LICENSE", "Lucide", "Feather", "LobeHub",
                 "service/vendor/qrcode.cjs", "Kazuhiko Arase", "emojibase-data", "Inter", "THIRD-PARTY-NOTICES"]:
             self.assertIn(part, notice)
@@ -612,17 +612,17 @@ class Licences(unittest.TestCase):
 
     def test_third_party_notices_are_up_to_date(self):
         # run_fork.py runs tests with its own short PATH: it names the caller's bun
-        bun = os.environ.get("SHEPHERDR_BUN") or shutil.which("bun")
+        bun = os.environ.get("SKEPR_BUN") or shutil.which("bun")
         if not bun or not os.path.isdir(J("node_modules")):
             self.skipTest("needs bun and node_modules (bun install)")
         p = subprocess.run([bun, "web/notices.ts", "--check"], cwd=ROOT, capture_output=True, text=True, timeout=600)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
     def test_an_install_carries_the_notices(self):
-        loader = importlib.machinery.SourceFileLoader("shepherdr_licences", J("bin", "shepherdr"))
-        shepherdr = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-        loader.exec_module(shepherdr)
-        shipped = {path for _g, _rel, path in shepherdr.service_items(ROOT)}
+        loader = importlib.machinery.SourceFileLoader("skepr_licences", J("bin", "skepr"))
+        skepr = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+        loader.exec_module(skepr)
+        shipped = {path for _g, _rel, path in skepr.service_items(ROOT)}
         for f in ("LICENSE", "LICENSE-herdr", "NOTICE", "THIRD-PARTY-NOTICES"):
             self.assertIn(J(f), shipped)
 
@@ -632,10 +632,10 @@ class ServiceImports(unittest.TestCase):
     at start, while every test run from the checkout still passes."""
 
     def test_every_relative_import_of_the_shipped_service_is_shipped(self):
-        loader = importlib.machinery.SourceFileLoader("shepherdr_bin", os.path.join(ROOT, "bin", "shepherdr"))
-        shepherdr = importlib.util.module_from_spec(importlib.util.spec_from_loader("shepherdr_bin", loader))
-        loader.exec_module(shepherdr)
-        shipped = {os.path.normpath(src) for _, _, src in shepherdr.service_items(ROOT)}
+        loader = importlib.machinery.SourceFileLoader("skepr_bin", os.path.join(ROOT, "bin", "skepr"))
+        skepr = importlib.util.module_from_spec(importlib.util.spec_from_loader("skepr_bin", loader))
+        loader.exec_module(skepr)
+        shipped = {os.path.normpath(src) for _, _, src in skepr.service_items(ROOT)}
         missing = []
         for path in sorted(shipped):
             rel = os.path.relpath(path, ROOT)
@@ -776,7 +776,7 @@ class TestsOnAThrowawayHome(unittest.TestCase):
                 self.assertTrue(isinstance(first, ast.Import) and first.names[0].name == "home_guard",
                                 f"test/{f}: `import home_guard` must be its first statement")
         preload = open(J("test", "preload.ts")).read()
-        self.assertIn("SHEPHERDR_HC", preload)
+        self.assertIn("SKEPR_HC", preload)
         self.assertIn("HC_TERMINAL_SOCKET", preload)
 
     def test_the_run_is_on_a_throwaway_home(self):

@@ -1,7 +1,7 @@
 // Who may use the service. These ways in, nothing else:
 // - through tailscale serve: Tailscale's login header must be the machine owner's, on the machine's own name, on a
 //   connection tailscaled (or the owner) opened (peer.ts: another user here can't just send the header);
-// - on this machine (the Herdr window, the CLI): the token in ~/.local/state/shepherdr/service/token, on 127.0.0.1;
+// - on this machine (the Herdr window, the CLI): the token in ~/.local/state/skepr/service/token, on 127.0.0.1;
 // - in place of Tailscale, when remote access is Cloudflare: a token Cloudflare Access signed (accessGate below).
 // Writes and sockets also need the page's own origin, and writes a header no plain form or link can send.
 // The service listens on 127.0.0.1 only, so the tailnet reaches it through tailscale serve alone.
@@ -27,12 +27,15 @@ function pageLink(req: Request, socket: boolean) {
   const h = req.headers;
   if (socket || req.method !== "GET") return false;
   if (h.get("sec-fetch-mode") !== "navigate" || h.get("sec-fetch-dest") !== "document") return false;
-  const path = new URL(req.url).pathname.replace(/^\/shepherdr(?=\/)/, "");
+  const path = new URL(req.url).pathname.replace(/^\/skepr(?=\/)/, "");
   return !/^\/api(\/|$)/.test(path);
 }
 
+/** Our own page's mark on a write. x-shepherdr: the name before the rename (a window or an app not updated yet). */
+const marked = (h: Headers) => h.get("x-skepr") === "1" || h.get("x-shepherdr") === "1";
+
 // asWrite: a GET checked as a write (the glance feed, SHEP-246: its stream with native=1 quiets that device's web push):
-// the origin and x-shepherdr: 1
+// the origin and x-skepr: 1
 export function gate(req: Request, g: Gate, socket = false, peerTrusted = false, asWrite = false): Pass {
   const h = req.headers;
   const host = (h.get("host") ?? "").toLowerCase();
@@ -52,7 +55,7 @@ export function gate(req: Request, g: Gate, socket = false, peerTrusted = false,
     if (write) {
       const origin = h.get("origin");
       if (origin !== (hp === 443 ? `https://${g.dns}` : `https://${g.dns}:${hp}`)) return { ok: false, status: 403, why: "wrong origin" };
-      if (!socket && h.get("x-shepherdr") !== "1") return { ok: false, status: 403, why: "missing x-shepherdr" };
+      if (!socket && !marked(h)) return { ok: false, status: 403, why: "missing x-skepr" };
     }
     return { ok: true, who: login, via: "tailnet" };
   }
@@ -91,7 +94,7 @@ export async function accessGate(req: Request, c: Cloudflare, o: { socket?: bool
   const write = o.socket || o.asWrite || !READS.has(req.method);
   const origin = h.get("origin");
   if (origin !== `https://${c.host}` && (write || origin !== null)) return no(403, "wrong origin");
-  if (write && !o.socket && h.get("x-shepherdr") !== "1") return no(403, "missing x-shepherdr");
+  if (write && !o.socket && !marked(h)) return no(403, "missing x-skepr");
   const token = h.get("cf-access-jwt-assertion");
   if (!token) return no(403, "no Cloudflare Access token");
   const t = await o.tokens.check(token, c);

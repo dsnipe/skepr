@@ -122,7 +122,7 @@ class OnceCase(NewsCase):
         self.assertEqual(self.tells()[0]["text"].splitlines()[1:], self.tells()[1]["text"].splitlines()[1:])
 
     def test_held_is_sent_once_and_never_repeated(self):
-        """T-NEWS-26 (NEWS-10, Q-O11, O-13): Shepherdr holds the digest and delivers it itself; every later --once is quiet."""
+        """T-NEWS-26 (NEWS-10, Q-O11, O-13): Skepr holds the digest and delivers it itself; every later --once is quiet."""
         self.once(t(-2))
         self.use_tasks("ready-added")
         self.use_tell("held")
@@ -135,12 +135,12 @@ class OnceCase(NewsCase):
         for minutes in (1, 2, 10, 20):
             self.once(t(minutes))
         self.assertEqual(len(self.tells()), 1)
-        self.assertIn("accepted as held by Shepherdr", self.log_text())
+        self.assertIn("accepted as held by Skepr", self.log_text())
         self.assertNotIn("not delivered", self.log_text())
 
     def test_failed_send_modes_keep_the_events_and_back_off(self):
         """T-NEWS-07 (NEWS-10, ACC-6c): unavailable and not found are 'not sent' (held is sent: Q-O11)."""
-        for mode in ("unavailable", "not found", "typing", "no answer"):      # Shepherdr 3.1.46's failure shapes (its "sandbox" one is tell-assistant's own check: the loop is no sandbox)
+        for mode in ("unavailable", "not found", "typing", "no answer"):      # Skepr 3.1.46's failure shapes (its "sandbox" one is tell-assistant's own check: the loop is no sandbox)
             with self.subTest(mode):
                 shutil.rmtree(self.news_dir, ignore_errors=True)
                 self.sc.pop("tell", None)
@@ -264,8 +264,8 @@ class OnceCase(NewsCase):
         done = self.once(t(0))
         self.assertEqual((done.returncode, self.calls()), (0, []))
         self.put_projects("star")
-        os.makedirs(os.path.join(self.home, ".config", "shepherdr"))
-        with open(os.path.join(self.home, ".config", "shepherdr", "settings.json"), "w") as f:
+        os.makedirs(os.path.join(self.home, ".config", "skepr"))
+        with open(os.path.join(self.home, ".config", "skepr", "settings.json"), "w") as f:
             json.dump({"everywhere": {"off": ["projects"]}}, f)
         done = self.once(t(0))
         self.assertEqual((done.returncode, self.calls()), (0, []))
@@ -461,8 +461,8 @@ class EnsureCase(NewsCase):
 
     def test_disabled_addon_starts_nothing(self):
         """GEN-8."""
-        os.makedirs(os.path.join(self.home, ".config", "shepherdr"))
-        with open(os.path.join(self.home, ".config", "shepherdr", "settings.json"), "w") as f:
+        os.makedirs(os.path.join(self.home, ".config", "skepr"))
+        with open(os.path.join(self.home, ".config", "skepr", "settings.json"), "w") as f:
             json.dump({"everywhere": {"off": ["projects"]}}, f)
         self.assertEqual(self.ensure().returncode, 0)
         self.assertEqual(self.calls(), [])

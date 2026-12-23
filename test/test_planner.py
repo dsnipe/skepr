@@ -74,7 +74,7 @@ class Link(unittest.TestCase):
         self.repo = self.make_repo("shop")
         self.settings = os.path.join(self.tmp, "settings.json")
         self.env = {**os.environ, "PATH": fakes + os.pathsep + os.environ["PATH"], "HERDR_TASK_STORE": os.path.join(self.tmp, "store"),
-                    "HERDR_TASK_SETTINGS": self.settings, "SHEPHERDR_NO_MIGRATE": "1", "FAKE_HC": self.tmp,
+                    "HERDR_TASK_SETTINGS": self.settings, "SKEPR_NO_MIGRATE": "1", "FAKE_HC": self.tmp,
                     "HERDR_APP_HOME": os.path.join(self.tmp, "app"), "TEST_ENTRY": wrapper}
         self.env.pop("HC_TERMINAL_ID", None)
         self.run_cli("planner", "connect", "itsaplan", "--url", self.server.url)
@@ -179,7 +179,7 @@ class Link(unittest.TestCase):
         self.sync()
         self.assertEqual(self.tasks(), {})
         self.assertEqual([r[1]["output"] for r in self.server.results],
-                         ["Seen by Shepherdr; it takes only delegations.", "Seen by Shepherdr; this project is not set up there."])
+                         ["Seen by Skepr; it takes only delegations.", "Seen by Skepr; this project is not set up there."])
 
     def test_offers_are_asked_for_when_their_mark_moves(self):
         claims = lambda: sum(1 for m, p, _ in self.server.calls if p == "/api/agent-runs/claim")
@@ -619,8 +619,8 @@ class Link(unittest.TestCase):
 # ---- the board as a control surface (SF-66): a person's move is a request -------------------------
 
 BACKLOG, TODO, PROGRESS, REVIEW, DONE, CANCELED = 1, 2, 3, 4, 5, 6
-NOT_A_STEP = "Shepherdr sets this column: use Accept in Shepherdr, or move it to In Progress to start."
-WAITING = "Waiting for confirmation in Shepherdr."
+NOT_A_STEP = "Skepr sets this column: use Accept in Skepr, or move it to In Progress to start."
+WAITING = "Waiting for confirmation in Skepr."
 
 
 class Board(Link):
@@ -808,7 +808,7 @@ class Board(Link):
         i, ref = self.linked("running")
         self.drag(i, DONE, by=(None, "Close finished parents"), source="automation")
         self.assertEqual((self.server.column(i), self.asked(ref)), ("In Progress", None))
-        self.assertEqual(self.server.said(i), ["Moved back: Close finished parents is an automation, and Shepherdr sets "
+        self.assertEqual(self.server.said(i), ["Moved back: Close finished parents is an automation, and Skepr sets "
                                                "this column."])
 
     def test_where_the_history_cannot_be_read_a_move_is_a_persons(self):
@@ -840,10 +840,10 @@ class Board(Link):
         self.drag(i, REVIEW)  # put back by hand
         self.assertEqual((self.asked(ref), self.server.column(i), self.task(ref)["status"]), (None, "In review", "ready"))
 
-    def test_a_task_that_moved_on_in_shepherdr_drops_what_the_board_asked(self):
+    def test_a_task_that_moved_on_in_skepr_drops_what_the_board_asked(self):
         i, ref = self.linked("ready")
         self.drag(i, CANCELED)
-        self.set(ref, state="running")  # sent back in Shepherdr
+        self.set(ref, state="running")  # sent back in Skepr
         self.sync()
         self.assertEqual((self.asked(ref), self.server.column(i)), (None, "In Progress"))
 
@@ -877,13 +877,13 @@ class Board(Link):
         self.sync()
         self.drag(i, TODO)
         self.assertEqual(self.asked(ref)["kind"], "stop")
-        self.set(ref, state="todo")  # reopened or stopped in Shepherdr
+        self.set(ref, state="todo")  # reopened or stopped in Skepr
         self.sync()
         self.assertEqual((self.asked(ref), self.server.column(i)), (None, "Todo"))
 
     def test_hands_off_stops_the_link_for_a_card_and_taking_it_off_resumes(self):
         i, ref = self.linked("running")
-        self.server.label(i, "shepherdr: hands off")
+        self.server.label(i, "skepr: hands off")
         self.drag(i, CANCELED)
         self.set(ref, state="ready", summary="Done it")
         self.sync()

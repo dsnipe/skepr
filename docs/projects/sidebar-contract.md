@@ -2,7 +2,7 @@
 
 Spec: 09b section 9.1 (SB-1, SB-7). The lead icon is ⭐ unless `projects.<slug>.icon` says otherwise; the consumer is `mods/projects-sidebar/lead-icons.js`.
 
-The window of the person draws the lead's icon in `projects-sidebar` (in a layout that names it: `shepherdr-projects`, shipped with Shepherdr) from `~/.config/herdr-projects/projects.json`. This page is the whole interface between the data (`projects.json`, `hp`) and the mod: the fields the mod may read, one pure function, the fallback and the golden fixtures both sides run. Nothing else in `projects.json` is part of the contract and the mod must not depend on it.
+The window of the person draws the lead's icon in `projects-sidebar` (in a layout that names it: `skepr-projects`, shipped with Skepr) from `~/.config/herdr-projects/projects.json`. This page is the whole interface between the data (`projects.json`, `hp`) and the mod: the fields the mod may read, one pure function, the fallback and the golden fixtures both sides run. Nothing else in `projects.json` is part of the contract and the mod must not depend on it.
 
 ## 1. What the mod reads
 
@@ -460,7 +460,7 @@ parseRecent(text)  menuProjects(projects, filter)  lineText(title, names)  chipN
 - State in `localStorage`: `lists.scope` (the slug, `""` for All) and `lists.scope.recent` (a JSON list, at most 20); the person's own folds
   stay in `projects.folded`, untouched by the scope.
 - Commands: `projects-sidebar.scope-0` … `scope-9` through the mod's `nextCommand()` loop (`MenuRunner`'s `onOther`); `keys.json` binds
-  `ctrl-alt-0` … `ctrl-alt-9` to them in `layout:shepherdr-projects` only (listed in `lib/addons.json` under the add-on `projects`), whether the
+  `ctrl-alt-0` … `ctrl-alt-9` to them in `layout:skepr-projects` only (listed in `lib/addons.json` under the add-on `projects`), whether the
   setting is on or not; off, the command does nothing. `core/keys.js` names them for the Keybinds list ("Show every project", "Show only
   project n", group Spaces).
 
@@ -474,9 +474,9 @@ On only while `machine_tags` is `true` (section 10) and the sidebar knows anothe
 - **No header row.** The 26 px row of a machine (its icon, name, state, "+", dot and chevron) is not drawn, on this computer and on the others, in the wide sidebar and on the 76 px rail (the rail draws avatars and numbers only). The rows keep their order: this computer's first, then each other machine's in name order, each machine's projects, regions and dashed line as before (a project on two machines is a group on each).
 - **The tag.** After the name of a space of another machine (not a worktree row under its main space, on the same machine): the machine's name as it is in `hc machine ls`, 11 px (`TEXT.caption`), dim, at most 96 px, the name cut with "…" before the reason; element id `machine-tag-<space id>`. The space's name is cut at 104 px instead of 150 px to make room. A space of this computer has no tag. **The same tag stands after a project's label and after the dashed line of a scope when they are another machine's** (a project on two machines is a group on each, and the header no longer tells them apart; ids `project-tag-<project>-<machine>`, `scope-line-tag-<machine>`).
 - **A machine that is not connected** (asleep, connecting, … and one `hc machine ls` does not list, as the old header judged it): its spaces keep a dim look, a worktree row too: the name is dim and the tag says why, "vm-2 · asleep".
-- **Gone with the header:** the fold (`machines.folded` in the mod store is not read while tags are on, and is not written or cleared, so it applies again when the setting is off) and the "+" (a space on another machine is made through New space, whose Machine choice is there with two or more machines). This sidebar's header never had a menu; the machine's rename and order menu belongs to spaces-chat, which the layout `shepherdr-projects` does not load, so nothing is lost here.
+- **Gone with the header:** the fold (`machines.folded` in the mod store is not read while tags are on, and is not written or cleared, so it applies again when the setting is off) and the "+" (a space on another machine is made through New space, whose Machine choice is there with two or more machines). This sidebar's header never had a menu; the machine's rename and order menu belongs to spaces-chat, which the layout `skepr-projects` does not load, so nothing is lost here.
 - **A machine with no open space** is one 28 px dim line after all the rows (nothing on the rail): "vm-2 · asleep" (or its other state), "vm-2 · Loading…", or, when it is connected and empty, "+ New space on vm-2" (a click opens New space aimed at it, as the old "New space there" did). This computer's own placeholder stays where it was ("Loading…", "+ New space").
-- **Not changed:** the web app, the layout `shepherdr` (no Projects), the brand block, Search, voice, the chip strip, colours, the "Needs you" block.
+- **Not changed:** the web app, the layout `skepr` (no Projects), the brand block, Search, voice, the chip strip, colours, the "Needs you" block.
 
 Golden: `test/projects/fixtures/sidebar-machine-tags-view/<case>.txt` (the list's rows as words, one per case: tags with flat and scope, flat only, plain, off with flat and scope, off plain, asleep, connecting, the rail); `UPDATE_GOLDEN=1` writes them again.
 

@@ -226,8 +226,8 @@ class InjectionTests(InjectionCase):
         self.assertEqual(self.prompt(terminal="t1cf"), "")
 
     def test_gen8_a_disabled_add_on_delivers_nothing(self):                                       # T-LT-129
-        os.makedirs(os.path.join(self.home, ".config", "shepherdr"))
-        with open(os.path.join(self.home, ".config", "shepherdr", "settings.json"), "w") as f:
+        os.makedirs(os.path.join(self.home, ".config", "skepr"))
+        with open(os.path.join(self.home, ".config", "skepr", "settings.json"), "w") as f:
             json.dump({"everywhere": {"off": ["projects"]}}, f)
         self.box.append("apricot", self.digest(), NOON)
         self.assertEqual(self.prompt(), "")

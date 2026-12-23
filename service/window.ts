@@ -1,13 +1,13 @@
 // Settings › Window from the web, as 3.0's: the window's look switches (shared keys the window reads; lib/bridge.js
 // brings a change made here to it) and the add-ons' switches. An add-on's off is kept where the window keeps it:
-// Everywhere's "off" in ~/.config/shepherdr/settings.json (herdr-task, other machines) and shared "addons.off" (the window's
+// Everywhere's "off" in ~/.config/skepr/settings.json (herdr-task, other machines) and shared "addons.off" (the window's
 // mods). The web app leaves an off add-on's plugins out (lib/addons.json's "web") and its pages with them.
 import { readFileSync } from "node:fs";
 import { readSettings, writeSettings } from "./settings.ts";
 import { join } from "node:path";
 import { HOME } from "./paths.ts";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
-// the switches' words and an add-on's line: core/settings.js, the window's own (mods/shepherdr-settings/layout.js)
+// the switches' words and an add-on's line: core/settings.js, the window's own (mods/skepr-settings/layout.js)
 import * as C from "../core/settings.js";
 
 const { SWITCHES: CORE_SWITCHES, ADDONS, SECTIONS, INSIGHTS, addonAbout } = C as any;

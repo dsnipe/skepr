@@ -13,7 +13,7 @@ FORGED_TAG_MARK = "<herdr-assistant"
 
 
 def find_assistants(rows, target):
-    """The `herdr-task assistants` rows that `target` names, resolved like Shepherdr's `_find` (HK-PT-5).
+    """The `herdr-task assistants` rows that `target` names, resolved like Skepr's `_find` (HK-PT-5).
 
     Accepts a chat mention `[#shop](space:vm-demo/sp1)`, `space:<id>`, `#<name>`, a terminal address, a space
     id, `<route>/<space id>`, then (only if nothing matched) the space name or `<route>/<space name>`.

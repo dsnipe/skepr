@@ -47,13 +47,13 @@
   "chat_hooks_installed": false,
   "note": "no mods/chat/session-note.sh, no ask-hook.sh; only herdr-agent-state.sh in ~/.claude/hooks"
  },
- "codex_hooks_json": "cmux-tui hooks for PermissionRequest, PostCompact, PostToolUse, PreCompact, PreToolUse, SessionEnd, SessionStart, Stop, SubagentStart, SubagentStop, UserPromptSubmit; no Shepherdr hook",
+ "codex_hooks_json": "cmux-tui hooks for PermissionRequest, PostCompact, PostToolUse, PreCompact, PreToolUse, SessionEnd, SessionStart, Stop, SubagentStart, SubagentStop, UserPromptSubmit; no Skepr hook",
  "tools": {
   "python3": "/usr/bin/python3 3.14.4",
   "hc": "~/.local/bin/hc (not in PATH of 'hc exec --on' without a login shell; found with sh -lc)",
   "herdr-task": "~/.local/bin/herdr-task exists, not in non-login PATH",
   "herdr-app": "absent (~/.config/herdr-app does not exist)",
-  "shepherdr": "absent (~/.config/shepherdr, ~/.local/share/shepherdr do not exist)",
+  "skepr": "absent (~/.config/skepr, ~/.local/share/skepr do not exist)",
   "other": "~/.herdr-projects and ~/.local/bin/herdr-projects exist (the unrelated board product)"
  }
 }

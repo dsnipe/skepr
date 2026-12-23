@@ -1,16 +1,16 @@
 """Herdr's app folder and the active layout's name, as far as `hp` needs them (read-only; DOC-SIDEBAR, DOC-SIDEBAR-SETTINGS).
 
-The layout that draws projects-sidebar is shipped by Shepherdr (layouts/shepherdr-projects.json); `hp` writes no layout.
+The layout that draws projects-sidebar is shipped by Skepr (layouts/skepr-projects.json); `hp` writes no layout.
 """
 import json
 import subprocess
 
-from hp import shepherdr
+from hp import skepr
 
 
 def app_home(environ, root):
     """The Herdr app folder: HERDR_APP_HOME when set, else under the root."""
-    return environ.get("HERDR_APP_HOME") or shepherdr.app(root)
+    return environ.get("HERDR_APP_HOME") or skepr.app(root)
 
 
 def active_layout(environ):

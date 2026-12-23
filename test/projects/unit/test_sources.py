@@ -30,7 +30,7 @@ class SourceScanTests(unittest.TestCase):
                 for name in names:
                     top = name.split(".")[0]
                     with self.subTest(path=os.path.basename(path), module=name):
-                        # the one sibling that is not stdlib: Shepherdr's herdr_task.directory, imported lazily by the adapter (GEN-5)
+                        # the one sibling that is not stdlib: Skepr's herdr_task.directory, imported lazily by the adapter (GEN-5)
                         self.assertTrue(top == "hp" or is_stdlib(top) or (top == "herdr_task" and os.path.basename(path) == "adapter.py"), name)
 
     def test_ng01_no_task_result_commands_in_the_sources(self):
@@ -39,8 +39,8 @@ class SourceScanTests(unittest.TestCase):
             with open(path, encoding="utf-8") as f:
                 self.assertIsNone(pattern.search(f.read()), path)
 
-    def test_gen01_our_texts_never_use_the_shepherdr_word_for_our_role(self):
-        # Allowed: the label key prefix `herdr.coordinator` and the label value "coordinator" that Shepherdr writes.
+    def test_gen01_our_texts_never_use_the_skepr_word_for_our_role(self):
+        # Allowed: the label key prefix `herdr.coordinator` and the label value "coordinator" that Skepr writes.
         allowed = re.compile(r'herdr\.coordinator|"coordinator"')
         for path in PY_FILES:
             with open(path, encoding="utf-8") as f:

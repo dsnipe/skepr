@@ -3,26 +3,36 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <title>Shepherdr</title>
+    <title>Skepr</title>
     <meta name="description" content="Your agents, tasks and chats from a phone, tablet or desktop." />
     <meta name="theme-color" content="#ffffff" />
     <script>
       /* the appearance picked on this device (src/theme.ts), on the page before the first paint: no flash of the other */
       (function () {
+        /* what this device kept under the app's name before the rename (shepherdr.*), once, before anything reads it */
+        try {
+          if (!localStorage.getItem('skepr.named')) {
+            Object.keys(localStorage).forEach(function (k) {
+              var to = k.replace(/^shepherdr(?=[.:])/, 'skepr')
+              if (to !== k && localStorage.getItem(to) === null) localStorage.setItem(to, localStorage.getItem(k))
+            })
+            localStorage.setItem('skepr.named', '1')
+          }
+        } catch (e) {}
         var a = null
-        try { a = localStorage.getItem('shepherdr.appearance') } catch (e) {}
+        try { a = localStorage.getItem('skepr.appearance') } catch (e) {}
         var dark = a === 'dark' || (a !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.dataset.theme = dark ? 'dark' : 'light'
         document.querySelector('meta[name=theme-color]').content = dark ? '#0b0b0d' : '#ffffff'
       })()
       /* a link's #part (#accept=SHEP-7), kept before the app's own address takes the bar */
-      window.shepherdrLink = location.hash
+      window.skeprLink = location.hash
     </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Shepherdr" />
-    <!-- relative: under any path (/shepherdr/); with the login cookie: a browser fetches a manifest without one unless
+    <meta name="apple-mobile-web-app-title" content="Skepr" />
+    <!-- relative: under any path (/skepr/); with the login cookie: a browser fetches a manifest without one unless
          told, and a login gate in front (Cloudflare Access, Authelia…) then answers with its sign-in page, so the app
          can't be added to the home screen (GitHub #494) -->
     <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials" />

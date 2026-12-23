@@ -1,4 +1,4 @@
-"""Bytecode without an install step (M3.3): bin/hp sets sys.pycache_prefix to a folder of Shepherdr's
+"""Bytecode without an install step (M3.3): bin/hp sets sys.pycache_prefix to a folder of Skepr's
 cache folder before its first import, so hooks keep warm bytecode and the mod folder stays free of __pycache__."""
 import os
 import shutil
@@ -36,14 +36,14 @@ class Folder(unittest.TestCase):
     def test_t_bc_01_it_is_the_cache_folder_of_the_layout_in_every_case(self):             # INS-37
         layout, folder = self.layout(), bytecode_folder()
         home = "/scratch/home"
-        for env in ({}, {"SHEPHERDR_HOME": "/s/all"}, {"XDG_CACHE_HOME": "/s/xdg"}, {"SHEPHERDR_HOME": "rel", "XDG_CACHE_HOME": "rel"},
-                    {"SHEPHERDR_HOME": "/s/all", "XDG_CACHE_HOME": "/s/xdg"}):
+        for env in ({}, {"SKEPR_HOME": "/s/all"}, {"XDG_CACHE_HOME": "/s/xdg"}, {"SKEPR_HOME": "rel", "XDG_CACHE_HOME": "rel"},
+                    {"SKEPR_HOME": "/s/all", "XDG_CACHE_HOME": "/s/xdg"}):
             want = layout.roots(home=os.path.expanduser("~"), env=env)["cache"]
             self.assertEqual(folder(env, []), os.path.join(want, "bytecode", "hp"), env)
         # a scratch home (HP_HOME, --home) is a root that ignores the variables, as an installer --root does
         scratch = layout.roots(home=home, env={})["cache"]
-        for environ, argv in (({"HP_HOME": home, "SHEPHERDR_HOME": "/s/all", "XDG_CACHE_HOME": "/s/xdg"}, []),
-                              ({"SHEPHERDR_HOME": "/s/all"}, ["news", "--home", home]),
+        for environ, argv in (({"HP_HOME": home, "SKEPR_HOME": "/s/all", "XDG_CACHE_HOME": "/s/xdg"}, []),
+                              ({"SKEPR_HOME": "/s/all"}, ["news", "--home", home]),
                               ({"XDG_CACHE_HOME": "/s/xdg"}, ["--home=" + home])):
             self.assertEqual(folder(environ, argv), os.path.join(scratch, "bytecode", "hp"), (environ, argv))
 
@@ -75,7 +75,7 @@ class Warm(SandboxTestCase):
         self.assertTrue(all(p.startswith(self.cache + os.sep) for p in cached))
         return cached
 
-    def test_t_bc_02_a_hook_run_leaves_its_caches_in_shepherdrs_cache_folder_not_in_the_mod(self):    # INS-37, INS-34
+    def test_t_bc_02_a_hook_run_leaves_its_caches_in_skeprs_cache_folder_not_in_the_mod(self):    # INS-37, INS-34
         hook = os.path.join(self.mod, "hooks", "hp-hook.sh")
         done = subprocess.run(["sh", hook, "user-prompt-submit"], env=self.env("t1v"), input="{}", capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)

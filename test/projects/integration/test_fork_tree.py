@@ -1,9 +1,9 @@
 """The setup the doctor tests use (test/projects/support/fork_tree.py) against the fork's real installer, once.
 
-The doctor tests write the tree `shepherdr install` leaves of the Projects add-on themselves, because an install takes seconds. These tests run the
-real installer (bin/shepherdr, on a throwaway --root, with --no-build) and compare: the same mod files, the same hook entries in the configs, the
+The doctor tests write the tree `skepr install` leaves of the Projects add-on themselves, because an install takes seconds. These tests run the
+real installer (bin/skepr, on a throwaway --root, with --no-build) and compare: the same mod files, the same hook entries in the configs, the
 same keys in the record, the same answer from `hp doctor`. And they run what the doctor tests only imitate: a stale timeout, then
-`shepherdr update` (T-TO-23, DOC-18). Throwaway roots only: the real home is never named.
+`skepr update` (T-TO-23, DOC-18). Throwaway roots only: the real home is never named.
 """
 import json
 import os
@@ -16,20 +16,20 @@ from projects.support import fixtures
 from projects.support.fork_tree import RECORD
 from projects.support.install_env import config_fixture, our_hooks, tree_hash
 
-SHEPHERDR = os.path.join(fixtures.CHECKOUT, "bin", "shepherdr")
+SKEPR = os.path.join(fixtures.CHECKOUT, "bin", "skepr")
 
 
 class RealInstall(DoctorCase):
     def setUp(self):
         super().setUp()
         self.real = os.path.join(self.base, "real")
-        for name, fixture in ((".claude/settings.json", "claude-shepherdr-only.json"), (".codex/hooks.json", "codex-shepherdr-only.json")):
+        for name, fixture in ((".claude/settings.json", "claude-skepr-only.json"), (".codex/hooks.json", "codex-skepr-only.json")):
             self.write(os.path.join(self.real, name), config_fixture(fixture, self.real))
         self.write(os.path.join(self.real, ".config", "herdr-projects", "projects.json"), fixtures.project_text("star"))
-        self.shepherdr("install")
+        self.skepr("install")
 
-    def shepherdr(self, command, *args):
-        done = subprocess.run([sys.executable, SHEPHERDR, command, "--root", self.real, "--yes", "--no-build", *args], env=self.env(HOME=self.real),
+    def skepr(self, command, *args):
+        done = subprocess.run([sys.executable, SKEPR, command, "--root", self.real, "--yes", "--no-build", *args], env=self.env(HOME=self.real),
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return done.stdout
@@ -43,7 +43,7 @@ class RealInstall(DoctorCase):
         self.assertEqual(sorted(set(ours) ^ set(theirs)), [])
         self.assertEqual({k: v for k, v in ours.items() if ours[k] != theirs[k]}, {})
 
-    def test_our_hook_entries_are_the_same_and_stand_behind_shepherdrs(self):
+    def test_our_hook_entries_are_the_same_and_stand_behind_skeprs(self):
         for rel in (".claude/settings.json", ".codex/hooks.json"):
             mine = json.loads(self.rel(self.read_text(self.p(rel)), self.root))
             real = json.loads(self.rel(self.read_text(os.path.join(self.real, rel)), self.real))
@@ -51,7 +51,7 @@ class RealInstall(DoctorCase):
             for event, groups in mine["hooks"].items():
                 ours_only = [g for g in groups if "hp-hook.sh" in json.dumps(g)]
                 if not ours_only:
-                    continue                                                     # an event that holds Shepherdr's entries only
+                    continue                                                     # an event that holds Skepr's entries only
                 self.assertEqual(ours_only, [g for g in real["hooks"][event] if "hp-hook.sh" in json.dumps(g)], (rel, event))
                 self.assertEqual(groups.index(ours_only[0]), real["hooks"][event].index(ours_only[0]), (rel, event, "the same place"))
 
@@ -78,7 +78,7 @@ class RealInstall(DoctorCase):
         self.assertEqual(levels["mine"], levels["real"])
         self.assertEqual({k: v for k, v in levels["real"].items() if v in ("WARN", "FAIL")}, {})
 
-    def test_doc18_the_timeout_row_warns_for_a_stale_timeout_and_clears_after_shepherdr_update(self):       # T-TO-23
+    def test_doc18_the_timeout_row_warns_for_a_stale_timeout_and_clears_after_skepr_update(self):       # T-TO-23
         configs = [os.path.join(self.real, ".claude", "settings.json"), os.path.join(self.real, ".codex", "hooks.json")]
         for path in configs:
             data = self.read_json(path)
@@ -90,8 +90,8 @@ class RealInstall(DoctorCase):
             self.write(path, json.dumps(data, indent=2) + "\n")
         rows = {c["code"]: c for c in json.loads(self.hp_doctor("--json", home=self.real).stdout)}
         self.assertEqual(rows["DOC-HOOK-TIMEOUT"]["level"], "WARN")
-        self.assertIn("shepherdr update", rows["DOC-HOOK-TIMEOUT"]["message"])
-        self.shepherdr("update")
+        self.assertIn("skepr update", rows["DOC-HOOK-TIMEOUT"]["message"])
+        self.skepr("update")
         rows = {c["code"]: c for c in json.loads(self.hp_doctor("--json", home=self.real).stdout)}
         self.assertEqual(rows["DOC-HOOK-TIMEOUT"]["level"], "OK")
         for path in configs:
@@ -103,7 +103,7 @@ class RealInstall(DoctorCase):
         before = self.read_json(os.path.join(self.real, RECORD))["at"]
         import time
         time.sleep(1.1)
-        self.assertRegex(self.shepherdr("update"), r"files: \d+ same\n")
+        self.assertRegex(self.skepr("update"), r"files: \d+ same\n")
         self.assertNotEqual(self.read_json(os.path.join(self.real, RECORD))["at"], before)           # not > : the stamps are local time (a clock set back)
 
 

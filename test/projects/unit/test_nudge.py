@@ -1,4 +1,4 @@
-"""HP-18: the quiet nudge for an idle lead tab, the pure decision and the call of Shepherdr's own delivery
+"""HP-18: the quiet nudge for an idle lead tab, the pure decision and the call of Skepr's own delivery
 (docs/projects/09a 6.7, NEWS-26..NEWS-30)."""
 import itertools
 import os
@@ -108,7 +108,7 @@ class Sending(unittest.TestCase):
             self.assertEqual(nudge.send("t21t", "hello"), "sent")
         self.assertEqual(seen, [("t21t", "hello", "news")])
 
-    def test_news28_send_returns_held_when_shepherdr_holds_the_message(self):               # T-NUDGE-11
+    def test_news28_send_returns_held_when_skepr_holds_the_message(self):               # T-NUDGE-11
         with self.news(lambda *a: "held"):
             self.assertEqual(nudge.send("t21t", "x"), "held")
 

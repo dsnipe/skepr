@@ -14,7 +14,7 @@ def directory(refresh=False, max_age=30000):
 
 
 def tell(target, text, sender=None):
-    """The answers of Shepherdr 3.1.46's `tell-assistant`: the scenario's "tell" is ok, held, or a refusal."""
+    """The answers of Skepr 3.1.46's `tell-assistant`: the scenario's "tell" is ok, held, or a refusal."""
     record("herdr-task tell-assistant %s %s" % (target, text))
     calls = os.environ.get("HP_FAKE_CALLS")
     if calls:

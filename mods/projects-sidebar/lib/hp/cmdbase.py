@@ -67,7 +67,7 @@ class Context:
 
     def directory_place(self, args, environ):
         """Where a hook reads the Assistants directory's reach map: this account's own folders, or under a scratch home (HP_HOME, --home)
-        only HERDR_TASK_STORE counts, as the fork installer's scratch roots ignore XDG_* and SHEPHERDR_HOME."""
+        only HERDR_TASK_STORE counts, as the fork installer's scratch roots ignore XDG_* and SKEPR_HOME."""
         if not (args.home or environ.get("HP_HOME")):
             return {"directory_env": environ}
         return {"directory_home": self.home, "directory_env": {k: environ[k] for k in ("HERDR_TASK_STORE",) if environ.get(k)}}
@@ -192,7 +192,7 @@ def hp_name(environ):
 
 
 def space_namer(model, resolver):
-    """A function: canonical space id -> its display name (the file's `names`, then Shepherdr's, then the bare id)."""
+    """A function: canonical space id -> its display name (the file's `names`, then Skepr's, then the bare id)."""
     return lambda space: model.names.get(space) or resolver.space_name_of(space) or space.rpartition("/")[2]
 
 

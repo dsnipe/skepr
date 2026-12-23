@@ -89,7 +89,7 @@ how() {
 }
 armed=0
 
-# Up to 8 hours (HERDR_ASK_WAIT, in seconds), a question stays answerable from Shepherdr for as long as its agent waits for
+# Up to 8 hours (HERDR_ASK_WAIT, in seconds), a question stays answerable from Skepr for as long as its agent waits for
 # it (SF-36: the old 30 minutes closed the card while Claude's own prompt still waited, and the task read "Question for you"
 # with nothing to answer it on). The hook's timeout in settings.json is longer (30000 s), so this ends it first, with its reason.
 # After the first half hour it looks at the terminal every 3 seconds, not every 0.3: nobody is reading that fast any more.
@@ -103,7 +103,7 @@ while [ $(( $(date +%s) - began )) -lt "$limit" ]; do
     done_
   fi
   if [ "$unseen" -ge 0 ] && [ ! -f "$seen" ] && [ "$i" -ge "$unseen" ]; then
-    ended "No Shepherdr window or web page showed this card, so Codex asks in its terminal"
+    ended "No Skepr window or web page showed this card, so Codex asks in its terminal"
   fi
   if [ "$watch" = 1 ]; then
     case "$(status)" in

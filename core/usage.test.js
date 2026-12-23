@@ -27,7 +27,7 @@ test("lines: one JSON object per line; a time from the future is now", () => {
 });
 
 test("the window's append: creates the folder, appends, and turns a full log into the one old file", () => {
-  const d = join(mkdtempSync(join(tmpdir(), "usage-")), "shepherdr");
+  const d = join(mkdtempSync(join(tmpdir(), "usage-")), "skepr");
   const run = (text, cap = CAP) => Bun.spawnSync(["sh", "-c", APPEND, "usage", d, text, String(cap)]);
   run('{"a":1}\n');
   run('{"a":2}\n');

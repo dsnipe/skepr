@@ -1,12 +1,12 @@
 # Projects Sidebar
 
-Shepherdr's Projects sidebar (add-on `projects`). Started as a copy of Better Sidebar 0.1.15 (Apache-2.0, see LICENSE).
+Skepr's Projects sidebar (add-on `projects`). Started as a copy of Better Sidebar 0.1.15 (Apache-2.0, see LICENSE).
 
 ## Install, switch on, switch off
 
-- **Install:** Shepherdr's installer (`shepherdr install`, or `update`) copies this folder to `~/.config/herdr-app/mods/projects-sidebar/` with every other mod, writes the hook entries into the agents' configs and links `hp` into `~/.local/bin`. It lists every file with its sha in `.config/herdr-app/data/shepherdr/installed.json`. `shepherdr uninstall` removes exactly those files.
-- **Switch on:** installing the mod does not change your window. Shepherdr ships the layout `shepherdr-projects` (the `shepherdr` layout with the sidebar drawn by this mod, `"view": "lists"`); switch to it with `herdr-app do layout.switch '{"name":"shepherdr-projects"}'`.
-- **Switch off:** switch back with `herdr-app do layout.switch '{"name":"shepherdr"}'`.
+- **Install:** Skepr's installer (`skepr install`, or `update`) copies this folder to `~/.config/herdr-app/mods/projects-sidebar/` with every other mod, writes the hook entries into the agents' configs and links `hp` into `~/.local/bin`. It lists every file with its sha in `.config/herdr-app/data/skepr/installed.json`. `skepr uninstall` removes exactly those files.
+- **Switch on:** installing the mod does not change your window. Skepr ships the layout `skepr-projects` (the `skepr` layout with the sidebar drawn by this mod, `"view": "lists"`); switch to it with `herdr-app do layout.switch '{"name":"skepr-projects"}'`.
+- **Switch off:** switch back with `herdr-app do layout.switch '{"name":"skepr"}'`.
 
 ## What it is
 

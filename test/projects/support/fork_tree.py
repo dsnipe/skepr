@@ -1,8 +1,8 @@
-"""A home that looks installed by the fork's installer (bin/shepherdr), written without running it.
+"""A home that looks installed by the fork's installer (bin/skepr), written without running it.
 
-What the doctor tests need is what `shepherdr install` leaves of the Projects add-on: the mod folder under the Herdr app folder (bin/hp, lib, hooks,
-prompts and the sidebar files), our six rows in the Claude and Codex configs behind Shepherdr's own, and the fork's record
-(`.config/herdr-app/data/shepherdr/installed.json`: `at`, `mods`, `files`, `hooks`). Running the real installer for every test would take seconds each;
+What the doctor tests need is what `skepr install` leaves of the Projects add-on: the mod folder under the Herdr app folder (bin/hp, lib, hooks,
+prompts and the sidebar files), our six rows in the Claude and Codex configs behind Skepr's own, and the fork's record
+(`.config/herdr-app/data/skepr/installed.json`: `at`, `mods`, `files`, `hooks`). Running the real installer for every test would take seconds each;
 test_fork_tree.py compares this setup with a real one, once. No DATA/installed.json, no copy of hp under DATA, no example file: those were
 the old installer's.
 
@@ -23,11 +23,11 @@ CLAUDE = (("SessionStart", "^(startup|resume|clear|compact)$", "session-start"),
           ("UserPromptSubmit", None, "user-prompt-submit"))
 CODEX = (("SessionStart", None, "session-start"), ("PreToolUse", None, "pre-tool-use"), ("UserPromptSubmit", None, "user-prompt-submit"))
 AGENTS = {"claude": (".claude", ".claude/settings.json", CLAUDE), "codex": (".codex", ".codex/hooks.json", CODEX)}
-RECORD = ".config/herdr-app/data/shepherdr/installed.json"
+RECORD = ".config/herdr-app/data/skepr/installed.json"
 
 
 def stamp_of(utc_text):
-    """The fork's `at` for a moment given as 2026-11-20T12:00:00Z: local time, YYYYMMDD-HHMMSS (bin/shepherdr Run.stamp)."""
+    """The fork's `at` for a moment given as 2026-11-20T12:00:00Z: local time, YYYYMMDD-HHMMSS (bin/skepr Run.stamp)."""
     moment = datetime.strptime(utc_text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     return moment.astimezone().strftime("%Y%m%d-%H%M%S")
 
@@ -64,7 +64,7 @@ class ForkTree:
         self.write(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
 
     def _hooks(self, script):
-        """Append our six rows after whatever the configs hold (Shepherdr's own entries stand first, HK-5), as add_hooks does."""
+        """Append our six rows after whatever the configs hold (Skepr's own entries stand first, HK-5), as add_hooks does."""
         rows = []
         for agent, (directory, rel, events) in AGENTS.items():
             if not os.path.isdir(os.path.join(self.root, directory)):
@@ -81,7 +81,7 @@ class ForkTree:
         return rows
 
     def clear_fork_tree(self):
-        """Take the tree away: the mod folder, the record and our entries in the configs (what `shepherdr uninstall` leaves)."""
+        """Take the tree away: the mod folder, the record and our entries in the configs (what `skepr uninstall` leaves)."""
         shutil.rmtree(self.mod, ignore_errors=True)
         try:
             os.unlink(os.path.join(self.root, RECORD))

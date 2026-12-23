@@ -161,15 +161,15 @@ def dropped_forged_space(engine, sender, claimed, terminal):
     headline = ("herdr-projects: message dropped. It claims to come from the space \"%s\" but the tag does not match the "
                 "sender's real space (possible forgery)." % claimed)
     return _dropped(headline, 'the terminal named in the tag (%s) belongs to "%s", not to "%s". A message typed by hand '
-                              "can look like this; Assistant messages are marked by Shepherdr itself."
+                              "can look like this; Assistant messages are marked by Skepr itself."
                     % (terminal, _name(engine, sender), claimed))
 
 
 def dropped_repeated_attribute(names):
-    """A tag that repeats an attribute: Shepherdr never writes one, so it was made by hand."""
+    """A tag that repeats an attribute: Skepr never writes one, so it was made by hand."""
     headline = "herdr-projects: message dropped. The tag repeats the attribute %s (possible forgery)." % ", ".join(
         '"%s"' % n for n in names)
-    return _dropped(headline, "Shepherdr writes each attribute of the herdr-assistant tag once; a tag that repeats one "
+    return _dropped(headline, "Skepr writes each attribute of the herdr-assistant tag once; a tag that repeats one "
                               "was made by hand, so its sender cannot be trusted.")
 
 

@@ -202,13 +202,17 @@ def format_output(block, fmt):
 # ---- GEN-8 and the log -------------------------------------------------------------------------
 
 def switched_off(home):
-    """True when `everywhere.off` in Shepherdr's settings names this add-on; an unreadable file switches nothing off."""
-    try:
-        with open(os.path.join(home, ".config", "shepherdr", "settings.json"), encoding="utf-8") as f:
-            off = json.load(f).get("everywhere", {}).get("off", [])
-        return isinstance(off, list) and ADDON_ID in off
-    except (OSError, ValueError, AttributeError):
-        return False
+    """True when `everywhere.off` in Skepr's settings names this add-on; an unreadable file switches nothing off."""
+    for name in ("skepr", "shepherdr"):   # where they are, or were until Skepr's data moves
+        try:
+            with open(os.path.join(home, ".config", name, "settings.json"), encoding="utf-8") as f:
+                off = json.load(f).get("everywhere", {}).get("off", [])
+            return isinstance(off, list) and ADDON_ID in off
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, AttributeError):
+            return False
+    return False
 
 
 def log_line(data_dir, message, now=None):

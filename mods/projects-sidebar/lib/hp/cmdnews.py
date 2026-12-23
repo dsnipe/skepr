@@ -94,7 +94,7 @@ def lead_reach(resolver, namer, slug, project, idata, now, interval_s, log):
 def nudge_lead(ctx, resolver, slug, project, inbox, log):
     """The quiet nudge for an idle lead tab (HP-18, NEWS-26..NEWS-30): returns "sent", "held", "failed" or the reason nothing
     was sent (nudge.decide). The attempt is recorded before anything is typed (the cooldown then holds for a failure too), and
-    a person who is typing is Shepherdr's business: it holds the prompt (NEWS-28)."""
+    a person who is typing is Skepr's business: it holds the prompt (NEWS-28)."""
     from hp import nudge
     state = inbox.nudge_state(slug, ctx.now)
 
@@ -123,7 +123,7 @@ def nudge_lead(ctx, resolver, slug, project, inbox, log):
         log("news: %s: nudge to %s not sent: %s (the news waits for the next prompt)" % (slug, verdict.address, e))
         return "failed"
     log("news: %s: nudged the lead tab %s (%d digest(s) waiting)%s" % (
-        slug, verdict.address, state["count"], ", held by Shepherdr while the person is typing" if result == "held" else ""))
+        slug, verdict.address, state["count"], ", held by Skepr while the person is typing" if result == "held" else ""))
     return result
 
 
@@ -206,7 +206,7 @@ def news_tick(ctx, store, nudges=None):
                 held = ctx.adapter.tell_assistant(target, text)
             except ExternalError as e:
                 raise news.SendFailed(str(e))
-            return held         # True: Shepherdr accepted it and delivers it itself (Q-O11), not a failure
+            return held         # True: Skepr accepted it and delivers it itself (Q-O11), not a failure
 
         def send_to_inbox(text, slug=slug):
             try:

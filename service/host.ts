@@ -74,12 +74,12 @@ export class Host {
       remotes: this.remotes().map((n) => links[n]).filter(Boolean), at: Date.now() };
   }
 
-  /** The machines this one's herdr-task has run tasks on (~/.local/share/shepherdr/tasks/.remote/<name>). */
+  /** The machines this one's herdr-task has run tasks on (~/.local/share/skepr/tasks/.remote/<name>). */
   remotes(): string[] {
     try { return remoteMachines(readdirSync(join(where().tasks, ".remote"))); } catch { return []; }
   }
 
-  /** Machines with a Shepherdr service of their own, by name here: each does its own machine's work. */
+  /** Machines with a Skepr service of their own, by name here: each does its own machine's work. */
   participants(): Set<string> {
     const out = new Set<string>();
     for (const [name, m] of this.machines) if (m.id && this.nodes.has(m.id)) out.add(name);

@@ -7,5 +7,5 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 "$top/install.sh" --root "$root" --dry-run --yes
 "$top/install.sh" --root "$root" --yes
-python3 "$top/bin/shepherdr" doctor --root "$root"
-python3 "$top/bin/shepherdr" uninstall --root "$root"
+python3 "$top/bin/skepr" doctor --root "$root"
+python3 "$top/bin/skepr" uninstall --root "$root"

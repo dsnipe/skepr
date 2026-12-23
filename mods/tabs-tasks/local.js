@@ -1,6 +1,6 @@
-// This machine's Shepherdr service, found and checked before the window talks to it (GitHub #635). The service writes
-// where it listens and a fresh id each start into its service.json (~/.local/state/shepherdr/service; service/main.ts); its health answers
-// that id to this machine's callers. So the port is never written in here (SHEPHERDR_PORT, `install --port` move it),
+// This machine's Skepr service, found and checked before the window talks to it (GitHub #635). The service writes
+// where it listens and a fresh id each start into its service.json (~/.local/state/skepr/service; service/main.ts); its health answers
+// that id to this machine's callers. So the port is never written in here (SKEPR_PORT, `install --port` move it),
 // and another app on that port (the service didn't start) never gets the token or the shared state.
 // Shared: the source is lib/local.js; bin/sync-shared copies it into each mod in lib/COPIES.
 // Edit lib/local.js, never a mod's copy, then run bin/sync-shared.
@@ -16,7 +16,7 @@ export async function serviceFile() {
   return f && Number.isInteger(f.port) && f.port > 0 && typeof f.id === "string" && f.id ? f : null;
 }
 
-/** The service's health and the address to call it on, only when it is really Shepherdr's service answering:
+/** The service's health and the address to call it on, only when it is really Skepr's service answering:
  *  { base, health } or null. With cx, gives up after 1.5 s. */
 export async function localService(cx) {
   const f = await serviceFile();

@@ -3,8 +3,8 @@
 Test tips, ways to try a change and known traps: [Testing](testing.md).
 
 ```text
-layouts/shepherdr.json   the layout (two live blocks shipped blank: tasks-thread-term, artifacts-view-body)
-layouts/shepherdr-projects.json   the same with the sidebar drawn by the Projects add-on (mods/projects-sidebar, view lists)
+layouts/skepr.json   the layout (two live blocks shipped blank: tasks-thread-term, artifacts-view-body)
+layouts/skepr-projects.json   the same with the sidebar drawn by the Projects add-on (mods/projects-sidebar, view lists)
 mods/<name>/             the 32 mods, installed as they are (names fixed: data/<mod> state follows them)
 lib/                     shared modules, one source each; bin/sync-shared copies them into the mods in lib/COPIES
 lib/addons.json          the add-ons: mods, blocks, keys, helpers, needs, web plugins (docs/addons.md)
@@ -12,16 +12,16 @@ lib/features.json        every feature: its Herdr side, its web side and its sha
 core/                    the logic the mods and the service share (plain JS; copied into mods by bin/sync-shared)
 service/                 the always-on service (Bun): the web app's API, background work, tailnet sharing (docs/web.md)
 web/                     the web app (React, Vite, Tailwind): src/, plugins/, shared/
-bin/shepherdr            the installer (install, update, uninstall, doctor); ./install.sh runs it
+bin/skepr            the installer (install, update, uninstall, doctor); ./install.sh runs it
 bin/                     herdr-secret, herdr-browser, herdr-browser-view, sync-shared (installed to the app's bin/)
 mods/tasks/bin/          herdr-task (entry) and its herdr_task package
 mods/tasks/bin/herdr_task/planner/    the planner link (docs/planner.md): one interface, the itsaplan adapter, the pass
-mods/tasks/bin/herdr_task/layout.py   where Shepherdr's data lives, and the move there from ~/.herdr (the one source)
+mods/tasks/bin/herdr_task/layout.py   where Skepr's data lives, and the move there from ~/.herdr (the one source)
 core/paths.js, lib/dirs.js            the same paths for the service, the web app and the window's mods
 mods/artifacts/bin/      herdr-artifact
 templates/               assistant.md, worker.md, reviewer.md (herdr-core templates)
 guard/herdr-app          the window guard (--guard)
-keys.json                Shepherdr's keys, merged into the person's
+keys.json                Skepr's keys, merged into the person's
 mods/projects-sidebar/   the Projects add-on's mod (docs/projects/): the window sidebar (main.js, views/, git/, icons/), `hp` (bin/hp with
                          its Python in lib/hp/), the six hooks (hooks/hp-hook.sh), the prompts (prompts/) and its settings
 test/                    python tests: repo rules, the installer in throwaway roots, herdr-task
@@ -38,7 +38,7 @@ RECIPE.md, preview.png   the herdr.dev listing (repo topic herdr-layout)
   with `main.js`, and list it in `lib/COPIES` for each shared module it imports.
 - Nothing personal: no absolute home paths (use `home()`, `appHome()`, `$HOME`), no machine or account names, no
   live terminal or artifact ids in the layout. `test/test_repo.py` checks.
-- Version: `VERSION` in `bin/shepherdr`, the top of `CHANGELOG.md`, `RECIPE.md` and the README say the same.
+- Version: `VERSION` in `bin/skepr`, the top of `CHANGELOG.md`, `RECIPE.md` and the README say the same.
 
 ## Licences and notices
 
@@ -157,7 +157,7 @@ nothing here may be recorded only after the fact. There are two places for it, a
   start whose `git worktree add` runs a checkout hook for over 2 minutes is killed with the tick (the scheduler's own
   round has no such limit): start such a task with `herdr-task start`, or make the hook quicker. A browser that doesn't
   close in 30 s is left alone for 10 minutes, and one other machine that doesn't answer ends that tick's asking. The
-  service's `/api/health` gives `tick: {last, overdue}` (overdue: none finished for 3 min); `shepherdr web status` and
+  service's `/api/health` gives `tick: {last, overdue}` (overdue: none finished for 3 min); `skepr web status` and
   `doctor` show it. The service does not restart itself.
 - Not covered: a process killed in the instant between `hc`'s answer to a send and its note types that line once more. A
   line for another machine whose agent has no log and shows nothing is taken as said. `tell-assistant` to another machine
@@ -175,12 +175,12 @@ nothing here may be recorded only after the fact. There are two places for it, a
 - The plan numbers come from what each CLI already left on its machine, never from its sign-in (no Keychain, no
   credentials file, no request of our own). Claude Code hands `rate_limits` to its status
   line: a Claude task worker starts with `herdr-task _statusline --then <the person's own command>` as its status line
-  (`launch.own_argv`; their settings.json is not changed), which keeps them in `~/.cache/shepherdr/claude-limits.json`.
-  Assistants, chats and agent tabs Shepherdr starts feed it too: their command carries `_statusline --own` in
+  (`launch.own_argv`; their settings.json is not changed), which keeps them in `~/.cache/skepr/claude-limits.json`.
+  Assistants, chats and agent tabs Skepr starts feed it too: their command carries `_statusline --own` in
   `--settings` (`core/agents.js METER_LINE`, `cleanCommand`, `mods/coordinator/restart.sh`), which runs the person's own
   status line.
   Codex writes its own into `$CODEX_HOME/sessions`. So the numbers are as old as the last turn there, and a Claude
-  session Shepherdr didn't start (a terminal, the desktop app) doesn't move them. Each window keeps when its number was last true
+  session Skepr didn't start (a terminal, the desktop app) doesn't move them. Each window keeps when its number was last true
   (the same number again counts only from a session with a new API answer): `planMeter` keeps a number up to 15 minutes old (`FRESH`) coloured, greys it with a clock until 24 h (`GONE`), then shows only "Plan"; a read that failed or a refilled period shows no number.
 - Shown in Plan usage (a machine's details). In a chat's box, one pill: a ring, 5h or 7d, percent used, for
   the period closest to its limit; a press opens both periods and how old the read is (`core/machines.js planMeter`;
@@ -195,7 +195,7 @@ nothing here may be recorded only after the fact. There are two places for it, a
 
 ## Where data lives
 
-- Shepherdr's data is in its own folders ([Install](install.md), Where your data lives). Never write a `~/.herdr/...`
+- Skepr's data is in its own folders ([Install](install.md), Where your data lives). Never write a `~/.herdr/...`
   path in new code: Python reads `layout.Where().path(kind)` (herdr-task: `base.WHERE`), the service `where()` from
   `service/paths.ts`, a mod `dirs()` from `lib/dirs.js`, a one-file helper (herdr-secret, herdr-artifact) its SHEP
   block (`bin/sync-shared` writes it from `layout.py`). A script run on another machine starts with `SH` (core/paths.js
@@ -203,13 +203,13 @@ nothing here may be recorded only after the fact. There are two places for it, a
 - A new kind of data: add it to `KINDS` in `layout.py` and `core/paths.js` (test/test_layout.py checks they agree),
   then `bin/sync-shared`.
 - Tests never touch the real folders: herdr-task moves nothing when `HERDR_TASK_STORE`, `HERDR_TASK_SETTINGS` or
-  `SHEPHERDR_NO_MIGRATE` is set; `test/test_layout.py` builds throwaway homes (`layout.migrate(home=..., env={})`).
-  `shepherdr --root <scratch>` ignores `SHEPHERDR_HOME` and `XDG_*`.
+  `SKEPR_NO_MIGRATE` is set; `test/test_layout.py` builds throwaway homes (`layout.migrate(home=..., env={})`).
+  `skepr --root <scratch>` ignores `SKEPR_HOME` and `XDG_*`.
 
 ## herdr-task's bytecode
 
 - The entry (`mods/tasks/bin/herdr-task`) keeps `herdr_task`'s compiled modules in `bytecode/herdr-task` under
-  Shepherdr's cache folder (macOS: `~/Library/Caches/shepherdr`), never in the mod folder. The folder rule is a copy of
+  Skepr's cache folder (macOS: `~/Library/Caches/skepr`), never in the mod folder. The folder rule is a copy of
   `layout.roots`, kept equal by `test/test_herdr_task_bytecode.py`. Unlike `bin/hp`, `sys.pycache_prefix` is set only
   while one of those modules loads: the standard library keeps its own caches, so a cache that can't be written (an
   agent's sandbox, a full disk) costs only what herdr-task cost before.
@@ -243,7 +243,7 @@ Only these go in. Not publishing work (rename, licences, cleaning personal data,
 checks), tests, refactoring, inner docs, or a bug that never reached an installed version: the done summary then says
 "no changelog entry: why". A rename is told in the release's intro, not as an entry.
 
-`changes/first-release.md` is the first release's summary against Shepherdr 3.1.46 (first line `summary`, an intro,
+`changes/first-release.md` is the first release's summary against Skepr 3.1.46 (first line `summary`, an intro,
 then `###` areas with `-` items). Its `Speed` and `Fixes` areas also take the pending `faster` and `fix` entries.
 
 ```bash
@@ -327,7 +327,7 @@ then open the tailnet link. Never on a changed `HOME` or `HERDR_APP_HOME`.
 
 `.github/workflows/check.yml` is the same check for GitHub's runners; it runs nowhere until the first push ([CI on GitHub](#ci-on-github)).
 `herdr-app check <mod folder>` needs the window's runtime and runs a mod's `init()` for real (it can reach the live app): only on a
-person's machine, and never for `shepherdr-settings` (its init pushes settings to other machines).
+person's machine, and never for `skepr-settings` (its init pushes settings to other machines).
 
 ### Merging an accepted task
 
@@ -524,5 +524,5 @@ Never point `--root` at the real home for a try, and never start Herdr or herdr-
 
 ## The herdr.dev listing
 
-The repo root is the listed layout folder: `layouts/shepherdr.json`, `mods/`, `RECIPE.md`, `preview.png`, `keys.json`.
+The repo root is the listed layout folder: `layouts/skepr.json`, `mods/`, `RECIPE.md`, `preview.png`, `keys.json`.
 herdr.dev reads the recipe's title and first paragraph.

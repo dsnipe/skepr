@@ -218,20 +218,22 @@ def pr_note(task, repo, summary):
         task["pr_note"] = {"number": number, "id": int(m.group(1)) if m else None, "said": summary}
 
 
-# #1208: Shepherdr's part of a pull request's description, between these marks: a later ready rewrites only that part,
+# #1208: Skepr's part of a pull request's description, between these marks: a later ready rewrites only that part,
 # and keeps what a person or an agent added around it (gh pr edit).
-MARK_START, MARK_END = "<!-- shepherdr -->", "<!-- /shepherdr -->"
+MARK_START, MARK_END = "<!-- skepr -->", "<!-- /skepr -->"
+OLD_MARKS = ("<!-- shepherdr -->", "<!-- /shepherdr -->")   # a pull request opened before the rename: its part gets the new ones
 OWN_SECTIONS = {"Summary", "Details", "Proof"}
 
 
 def described(s, task, body, want):
-    """The description a ready makes of the one there now (body), or None to leave it as it is: Shepherdr's marked part
+    """The description a ready makes of the one there now (body), or None to leave it as it is: Skepr's marked part
     replaced; an older unmarked one of Herdr's ("Task: SHEP-n" first) only while it holds nothing but its own sections;
     anything else is a person's or an agent's."""
     body = body or ""
-    a, b = body.find(MARK_START), body.find(MARK_END)
+    start, end = (MARK_START, MARK_END) if MARK_START in body else OLD_MARKS
+    a, b = body.find(start), body.find(end)
     if a >= 0 and b > a:
-        new = body[:a] + want + body[b + len(MARK_END):]
+        new = body[:a] + want + body[b + len(end):]
     elif body.strip().splitlines()[:1] == [f"Task: {s.ref(task)}"] and \
             all(h in OWN_SECTIONS for h in re.findall(r"^## (.+?)\s*$", body, flags=re.M)):
         new = want
@@ -280,7 +282,7 @@ def pr_title(s, task):
 
 def pr_body(s, task, summary=None):
     """Short: the task's ref, what ready said (summary), the details and its proof's title. Never the
-    brief: that stays with the task in Shepherdr. Between its marks (#1208), so a later ready keeps what was added around
+    brief: that stays with the task in Skepr. Between its marks (#1208), so a later ready keeps what was added around
     it. Its agent's own (--pr-body, #1087) instead, as written, when given."""
     if task.get("pr_body"):
         return task["pr_body"]
@@ -291,7 +293,7 @@ def pr_body(s, task, summary=None):
         lines += ["", "## Details", "", task["details"].strip()]
     proof = (task.get("proof") or {}).get("title")
     if proof:
-        lines += ["", "## Proof", "", f"Shepherdr's proof artifact: {proof}"]
+        lines += ["", "## Proof", "", f"Skepr's proof artifact: {proof}"]
     return "\n".join(lines + [MARK_END])
 
 
@@ -497,7 +499,7 @@ def check_rows(repo, sha):
 
 
 def note_checks(s, task, v):
-    """Remembers on the folder's task list whether its GitHub checks could be read (`shepherdr doctor` warns while
+    """Remembers on the folder's task list whether its GitHub checks could be read (`skepr doctor` warns while
     they can't), and on the task's pull request (the Accept card says so)."""
     pr = task.get("pr") or {}
     if v.get("checks_unknown"):
@@ -946,7 +948,7 @@ MAIN_WATCH_MS = 3 * 3600000  # how long main is watched after a task merges thro
 
 def watch_main(s, task, sha=None):
     """A task just merged through its pull request: its base branch on GitHub is watched for a few
-    hours (ghnews.main_pass), so the Assistant hears once if it goes red (as Shepherdr)."""
+    hours (ghnews.main_pass), so the Assistant hears once if it goes red (as Skepr)."""
     if not task.get("pr"):
         return
     base = task.get("base") or "main"

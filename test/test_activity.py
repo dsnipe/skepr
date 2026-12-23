@@ -186,7 +186,7 @@ class Tick(unittest.TestCase):
         os.makedirs(self.store)
         os.makedirs(self.repo)
         subprocess.run(["git", "init", "-q", self.repo], check=True)
-        self.env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "HERDR_TASK_STORE": self.store, "SHEPHERDR_NO_MIGRATE": "1"}
+        self.env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "HERDR_TASK_STORE": self.store, "SKEPR_NO_MIGRATE": "1"}
         self.log = os.path.join(self.dir.name, "a.jsonl")
         sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
         os.environ["HERDR_TASK_STORE"] = self.store

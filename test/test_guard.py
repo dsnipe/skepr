@@ -1,7 +1,7 @@
 """A task's agent can't take down the session it runs in (SHEP-323, herdr_task/guard.py).
 
 SHEP-321's agent ran `export HC_SESSION=shep321try` in one shell call and a bare `hc server stop` in the next; the
-export was gone, the terminal's own HC_SESSION=shepherdr was back, and the live core went down with every agent.
+export was gone, the terminal's own HC_SESSION=skepr was back, and the live core went down with every agent.
 In this fork task agents run in herdr-core's "default" session, the Herdr window's own. These run the guard's stand-ins with fake commands behind them;
 Nothing here runs a real hc."""
 import home_guard  # noqa: F401  (first: a throwaway HOME, the agent's own terminal dropped)
@@ -91,17 +91,17 @@ class Refuses(Stand):
         self.assertEqual(self.call("HC_SESSION=try HC_SOCKET=/tmp/try.sock hc server stop").returncode, 0)
 
     def test_launchd(self):
-        refused = ("launchctl bootout gui/501/dev.shepherdr.service", "launchctl kickstart -k gui/501/dev.shepherdr.service",
-                   "launchctl unload /h/Library/LaunchAgents/dev.shepherdr.service.plist", "launchctl stop dev.shepherdr.service",
-                   "launchctl kill TERM gui/501/application.dev.herdr.app.1.2", "launchctl disable gui/501/dev.shepherdr.service",
-                   "launchctl remove dev.shepherdr.service")
+        refused = ("launchctl bootout gui/501/dev.skepr.service", "launchctl kickstart -k gui/501/dev.skepr.service",
+                   "launchctl unload /h/Library/LaunchAgents/dev.skepr.service.plist", "launchctl stop dev.skepr.service",
+                   "launchctl kill TERM gui/501/application.dev.herdr.app.1.2", "launchctl disable gui/501/dev.skepr.service",
+                   "launchctl remove dev.skepr.service")
         for line in refused:
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 77)
         self.assertEqual(self.ran(), [])
-        for line in ("launchctl list", "launchctl print gui/501/dev.shepherdr.service", "launchctl kickstart gui/501/com.example.x",
-                     "launchctl bootout gui/501/com.example.mine", "launchctl unload /h/shepherdr/worktrees/x/com.example.plist",
-                     "launchctl kickstart gui/501/dev.shepherdr.service"):
+        for line in ("launchctl list", "launchctl print gui/501/dev.skepr.service", "launchctl kickstart gui/501/com.example.x",
+                     "launchctl bootout gui/501/com.example.mine", "launchctl unload /h/skepr/worktrees/x/com.example.plist",
+                     "launchctl kickstart gui/501/dev.skepr.service"):
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 0, line)
 
@@ -113,25 +113,25 @@ class Refuses(Stand):
         self.assertEqual(len(self.ran()), 8)
 
     def test_services_and_processes(self):
-        refused = ("systemctl --user stop hc-serve-02a62dc5.service", "systemctl --user restart shepherdr.service",
+        refused = ("systemctl --user stop hc-serve-02a62dc5.service", "systemctl --user restart skepr.service",
                    "systemctl --user kill hc-hold-9a76bbbf.service", "pkill -f herdr-core", "pkill hc",
                    "killall herdr-core", "pkill -f 'bun service/main.ts'")
         for line in refused:
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 77)
         self.assertEqual(self.ran(), [])
-        for line in ("systemctl --user status shepherdr.service", "systemctl --user list-units", "pkill -f 'vite preview'",
+        for line in ("systemctl --user status skepr.service", "systemctl --user list-units", "pkill -f 'vite preview'",
                      "systemctl --user stop my-own.service"):
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 0)
 
     def test_installer_on_the_live_home(self):
-        for line in ("shepherdr update", "shepherdr install --yes", "shepherdr uninstall", "shepherdr migrate --rollback",
-                     "shepherdr web serve-from vm", "shepherdr secrets move-to vm"):
+        for line in ("skepr update", "skepr install --yes", "skepr uninstall", "skepr migrate --rollback",
+                     "skepr web serve-from vm", "skepr secrets move-to vm"):
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 77)
-        for line in ("shepherdr install --root /tmp/x", "shepherdr update --dry-run", "shepherdr doctor", "shepherdr version",
-                     "shepherdr web status", "shepherdr where"):
+        for line in ("skepr install --root /tmp/x", "skepr update --dry-run", "skepr doctor", "skepr version",
+                     "skepr web status", "skepr where"):
             with self.subTest(line):
                 self.assertEqual(self.call(line).returncode, 0)
 

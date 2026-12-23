@@ -108,7 +108,7 @@ def check_news(env):
         return warn("DOC-NEWS", "the news loop is alive (last tick %d s ago), but %s" % (report["age_s"], inbox_text))
     parts = []
     if held:
-        parts.append("%d digest(s) in the last 24 h were accepted as held by Shepherdr, and one can be lost if Shepherdr restarts before "
+        parts.append("%d digest(s) in the last 24 h were accepted as held by Skepr, and one can be lost if Skepr restarts before "
                      "it delivers it" % held)
     if inbox_text:
         parts.append(inbox_text)
@@ -158,14 +158,14 @@ def check_nudge(env):
     on = [p for p in tabbed if p.news_nudge]
     if not on:
         return info("DOC-NUDGE", "the news nudge is switched off (policy.news_nudge is false) for %s" % ", ".join(sorted(p.slug for p in tabbed)))
-    return info("DOC-NUDGE", "an idle lead tab (%s) gets one quiet nudge when digests wait: sent through Shepherdr's own delivery (herdr_task.news.send_or_hold, imported by the loop), which holds it while the person types"
+    return info("DOC-NUDGE", "an idle lead tab (%s) gets one quiet nudge when digests wait: sent through Skepr's own delivery (herdr_task.news.send_or_hold, imported by the loop), which holds it while the person types"
                 % ", ".join(sorted(p.slug for p in on)))
 
 
 def installed_since(env):
-    """When Shepherdr was last installed or updated here: the `at` of its record (bin/shepherdr, `.config/herdr-app/data/shepherdr/installed.json`,
+    """When Skepr was last installed or updated here: the `at` of its record (bin/skepr, `.config/herdr-app/data/skepr/installed.json`,
     local time as `YYYYMMDD-HHMMSS`), or None (DOC-11). Every run of install or update writes it, a run that changes nothing too."""
-    path = env.home_path(".config/herdr-app/data/shepherdr/installed.json")
+    path = env.home_path(".config/herdr-app/data/skepr/installed.json")
     try:
         with open(path, encoding="utf-8") as f:
             return datetime.strptime(json.load(f)["at"], "%Y%m%d-%H%M%S").astimezone()

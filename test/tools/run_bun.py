@@ -5,7 +5,7 @@
 
 * The time limit of one test is bun's 5 s when the machine is calm, and grows with the load per core (the larger of the
   1- and 5-minute load, taken at the start of each run), at most 60 s: a real hang still fails. The tests get it as
-  SHEPHERDR_TEST_TIMEOUT (ms) and stretch their own waits by it (test/limit.ts).
+  SKEPR_TEST_TIMEOUT (ms) and stretch their own waits by it (test/limit.ts).
 * A failed parallel run is run once more, one file at a time, and that run's result counts: a test that waits can fail
   only because others run beside it. Only the files that failed are run again, each in its own process. Which failed
   comes from bun's JUnit report, which leaves out a file that could not be imported: so the report is held against the
@@ -62,7 +62,7 @@ def test_files(paths, root="."):
 
 def run(args, limit):
     """(exit code, output): `bun test args`, its output printed as it comes."""
-    env = dict(os.environ, SHEPHERDR_TEST_TIMEOUT=str(limit))
+    env = dict(os.environ, SKEPR_TEST_TIMEOUT=str(limit))
     p = subprocess.Popen(["bun", "test", "--timeout", str(limit)] + args, env=env, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, universal_newlines=True, errors="replace")
     said = []

@@ -1,5 +1,5 @@
 // Settings in step with the machine that serves the web app (Serve from, core/host.js). The host holds the truth:
-// the settings file (~/.config/shepherdr/settings.json) and the role instructions (~/.config/herdr-core/templates/*.md). This machine's window and
+// the settings file (~/.config/skepr/settings.json) and the role instructions (~/.config/herdr-core/templates/*.md). This machine's window and
 // herdr-task go on reading and writing their own copies here, so every 5 s, while the host can be reached, this
 // service merges the two: each side's own changes since they were last the same go to the other (the host's when both
 // changed one). The file is moved between the two machines' names (core/host.js relocateSettings); what they were
@@ -45,7 +45,7 @@ export class Sync {
   /** A file on the host (its home), or null when there is none; throws when it can't be read now. */
   private async read(on: string, rel: string): Promise<string | null> {
     if (rel === REL) {
-      // the settings file wherever the host keeps it (its Shepherdr folders, or ~/.herdr on an older one)
+      // the settings file wherever the host keeps it (its Skepr folders, or ~/.herdr on an older one)
       const r = await this.hub.call<{ code: number; stdout: string; stderr: string }>("machine.exec", { on, argv: ["sh", "-c", SH + '[ -e "$SHEP_SETTINGS" ] || exit 3; cat "$SHEP_SETTINGS"'], timeout: 20 }, 25_000);
       if (r.code === 3) return null;
       if (r.code !== 0) throw new Error("couldn't read the settings there");

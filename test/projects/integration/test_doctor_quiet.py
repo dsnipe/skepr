@@ -125,7 +125,7 @@ class UnknownSinceInstall(DoctorCase):
 
     def test_doc11_no_record_means_no_line_and_the_old_24_hour_window_applies(self):          # T-DQ-16
         self.put([self.row("2026-11-20T12:10:00Z"), self.row("2026-11-18T12:00:00Z")])
-        record = os.path.join(self.root, ".config", "herdr-app", "data", "shepherdr", "installed.json")
+        record = os.path.join(self.root, ".config", "herdr-app", "data", "skepr", "installed.json")
         for broken in (None, "garbage", '{"at": "soon"}', '{"version": "3.1.46"}'):          # missing, unreadable, no moment, no `at`
             if broken is None:
                 os.unlink(record)

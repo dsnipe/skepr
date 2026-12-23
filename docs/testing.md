@@ -1,6 +1,6 @@
 # Testing and trying a change
 
-What helps when you test Shepherdr and try a change, and the traps. The commands to run before a change is ready are in
+What helps when you test Skepr and try a change, and the traps. The commands to run before a change is ready are in
 [Develop](develop.md), Checks.
 
 ## Rules
@@ -8,7 +8,7 @@ What helps when you test Shepherdr and try a change, and the traps. The commands
 - Tests and tries use throwaway homes and roots. Never run herdr-app or herdr-task with a changed `HOME` or
   `HERDR_APP_HOME`, never start a second herdr-app window, and never install into the real `~/.config/herdr-app` for a
   try: use `./install.sh --root <scratch>`. A window or scheduler on another home can overwrite every machine's spaces.
-- `herdr-app check <mod folder>` runs a mod's `init()` for real: never for `shepherdr-settings` (its init pushes settings
+- `herdr-app check <mod folder>` runs a mod's `init()` for real: never for `skepr-settings` (its init pushes settings
   to other machines).
 - `herdr-task --on <machine>` copies its bundle there, and a machine that drives others copies it on: running a branch's
   herdr-task against other machines spreads that branch to all of them until the next update. Prefer local tests.
@@ -25,7 +25,7 @@ What helps when you test Shepherdr and try a change, and the traps. The commands
   Run one class from `test/`: `cd test && python3 -m unittest test_herdr_task.ClassName` (from the repository root the
   module import fails).
 - Installer tests run from `test/`: `cd test && python3 -m unittest test_install`. To run an older installer copy for a
-  before-check, export `SHEPHERDR_HANDED_OVER=1` (else it hands over to the source's `bin/shepherdr`), and use a full
+  before-check, export `SKEPR_HANDED_OVER=1` (else it hands over to the source's `bin/skepr`), and use a full
   `git archive` of the tree, since `herdr_task` lives beside `bin/`.
 - Before-checks against `main`: `git archive main | tar -x -C <scratch>`, copy the branch's new tests in and run them
   there (a git worktree of `main` fails while `main` is checked out elsewhere). Patch new names with
@@ -46,10 +46,10 @@ What helps when you test Shepherdr and try a change, and the traps. The commands
 - Read-only sandbox check: `chmod 555` a scratch folder and run herdr-task with `HERDR_TASK_STORE=<dir>`; a read must
   not need the lock file to be writable.
 - A real herdr-task CLI run with `HERDR_TASK_STORE=<tmp>`, a fake `gh` via `HERDR_TASK_GH` and a fake `hc` still makes
-  worktrees under the real `~/.local/share/shepherdr/worktrees/<repository folder name>`: give the scratch repository a
+  worktrees under the real `~/.local/share/skepr/worktrees/<repository folder name>`: give the scratch repository a
   unique name and remove that folder after.
 - A real start in worktree mode without touching anyone's tasks: `env -i` with `HERDR_TASK_STORE`,
-  `HERDR_TASK_SETTINGS` (`tasks.worktree_root` to scratch), `SHEPHERDR_NO_MIGRATE=1` and a fake `hc` exporting
+  `HERDR_TASK_SETTINGS` (`tasks.worktree_root` to scratch), `SKEPR_NO_MIGRATE=1` and a fake `hc` exporting
   `HC_SESSION`; `start --argv '["sh","-c","..."]'` stands in for the agent.
 - herdr-task's `typing()` reads a worker's session log from its `herdr.resume` label: fake it with a temporary JSONL and
   patch `news.screen_raw` (see ReadyAndPrFlow).
@@ -69,14 +69,14 @@ What helps when you test Shepherdr and try a change, and the traps. The commands
   `sudo sysctl user.max_user_namespaces=0`, then restore the old value).
 - Shell scripts: `bash -n` is the real check. Dash misses bash-only parse errors that macOS's bash 3.2 hits.
 - busybox `sh` has its own `lsof` applet that ignores a fake `lsof` on PATH: test macOS `lsof` paths under bash.
-- Tests that run `shepherdr doctor` with Projects on call the installed `hp doctor`: give it `HP_HC` and `HP_HERDR_APP`
+- Tests that run `skepr doctor` with Projects on call the installed `hp doctor`: give it `HP_HC` and `HP_HERDR_APP`
   fakes (see `test_install.DoctorProjectsNote`; herdr_task is imported, not run), or the real `hc` is asked and the run
   takes 20 s or more.
 
 ## Projects tests
 
 - A test that starts a real process gives the child a `HOME` (`SandboxTestCase.env` does; a direct `subprocess` call
-  needs its own): `home_guard` fails a child without one. `bin/shepherdr` can be imported with `SourceFileLoader`.
+  needs its own): `home_guard` fails a child without one. `bin/skepr` can be imported with `SourceFileLoader`.
 - The suite sets `HP_BIN` (a stand-in `hp` path of a known length, so block sizes don't depend on the temporary folder);
   `test_hp_path.py` removes it to test the real default.
 - Before ready: the full tier and `check_trace.py` ([Develop](develop.md), Projects), never two suites at once, and a run
@@ -90,8 +90,8 @@ What helps when you test Shepherdr and try a change, and the traps. The commands
   an agent's sandbox.
 - Run `python3 test/tools/run_bun.py service core web` from the repository root: `bun test` from `service/` alone skips
   bunfig's preload and fails falsely. Tests with local port servers need the sandbox off.
-- `Bun.spawn` ignores a PATH changed inside a test: point the service at fakes with `SHEPHERDR_HERDR_APP` and
-  `SHEPHERDR_HC`.
+- `Bun.spawn` ignores a PATH changed inside a test: point the service at fakes with `SKEPR_HERDR_APP` and
+  `SKEPR_HC`.
 - Window-mod render tests: `mock.module` for gpui-kit and gpui-base, herdr through `service/fake-herdr.ts` (bun's mocks
   are per process, so every herdr stand-in needs every name); see `service/spaces-sidebar.test.ts`. A method that needs
   `cx.spawn`'s result: give the stub `cx` a spawn that keeps the promise.
@@ -103,7 +103,7 @@ What helps when you test Shepherdr and try a change, and the traps. The commands
   that tree's herdr-task with a scratch `HERDR_TASK_STORE` and a fake `hc`.
 - bun's `fs.watch` on macOS is not listening yet when it returns, and another `watch()` deafens it briefly: back a watcher
   with a slow check, and in tests write until it is heard.
-- ShepherdrSettings menus go through `mods/shepherdr-settings/over.js`.
+- SkeprSettings menus go through `mods/skepr-settings/over.js`.
 - Mark up (`mods/artifacts/markup.js`) imports must be listed in `MARKUP_HELPERS` in `mods/artifacts/bin/herdr-artifact`
   so each published artifact carries them (`test_every_installed_import_resolves`).
 - After changing a `core/*.js`, run `bin/sync-shared` before `test_sync_shared` and `test_install`. In a worktree it can
@@ -115,8 +115,8 @@ What helps when you test Shepherdr and try a change, and the traps. The commands
 - Start a throwaway core from `env -i` with `HC_SESSION=<name>`, or its agents inherit `CLAUDE_CODE_CHILD_SESSION` (no
   transcripts) and other `CLAUDE_*` variables; unset `HC_TERMINAL_SOCKET` too.
 - Service code against it: the Hub ignores `HC_SESSION`, so pass `new Hub(<wrapper script that exports HC_SESSION and
-  execs hc>)` and set `SHEPHERDR_HC` to the wrapper.
-- A real service on it: `HOME=<scratch home>` (with `~/.local/share/shepherdr/LAYOUT` copied), `SHEPHERDR_HC=<wrapper>`
+  execs hc>)` and set `SKEPR_HC` to the wrapper.
+- A real service on it: `HOME=<scratch home>` (with `~/.local/share/skepr/LAYOUT` copied), `SKEPR_HC=<wrapper>`
   (without it the service attaches to the real core), and fake herdr-task, herdr-app and tailscale first on PATH.
 - Two cores on one machine: `herdr-task --on <it>` installs its bundle into the real `~/.local/bin/herdr-task` unless
   `$HERDR_TASK_STORE/.remote/<machine>` already says `source`; write that first.
@@ -156,7 +156,7 @@ The window's mods can only be syntax-checked on a machine with no herdr-app wind
   - A stub chat message can carry any Message field (brief, activity, news) to show quiet rows; a question card is a message with a `question` field (kind `Question`, `other`
     true).
   - Open a viewer with `?artifact=<id>`, a task with `?task=<id>`. localStorage
-    `shepherdr.lists = {pinned:true,chips:[],at:null}` opens the task in the middle column.
+    `skepr.lists = {pinned:true,chips:[],at:null}` opens the task in the middle column.
   - A Waits-on-you row offers Answer only when `snapshot.needs` has
     `{id:'attention', chat:'<ref>/worker', task:'<ref>'}` for it.
   - Pinned lists and the sidebar keep state across loads: set localStorage, then reload, or use a new port.

@@ -6,7 +6,7 @@ import { patience, sat, testLimit } from "../test/limit";
 
 // SF-135: a tick that hangs is killed, with all it started; the next round runs; health says when the last one finished.
 process.env.HERDR_APP_HOME = mkdtempSync(join(tmpdir(), "shep-tick-home-"));
-process.env.SHEPHERDR_JOBS = "on";
+process.env.SKEPR_JOBS = "on";
 const { Jobs, runLimited } = await import("./jobs.ts");
 
 /** A stand-in herdr-task: hangs (with a child of its own) while the file `hang` is there. */

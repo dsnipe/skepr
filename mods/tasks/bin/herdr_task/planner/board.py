@@ -1,20 +1,21 @@
-"""A person's move on the board is a request (SF-66): Shepherdr carries it out, then the link keeps driving the card.
+"""A person's move on the board is a request (SF-66): Skepr carries it out, then the link keeps driving the card.
 
-The column is Shepherdr's to set. A move is read by the columns' stateType (never their names) against the task's
+The column is Skepr's to set. A move is read by the columns' stateType (never their names) against the task's
 state: a start and a send-back are done at once; accept, cancel, reopen and stop are only asked, on the task, for the
-person to confirm in Shepherdr; anything else is moved back. The agent member's own moves are never requests."""
+person to confirm in Skepr; anything else is moved back. The agent member's own moves are never requests."""
 
 from . import column_for, PlannerError, tasks
 from ..base import now
 
-HANDS_OFF = "shepherdr: hands off"  # the label that stops the link for a card; taking it off resumes
-# the task states each question still fits; a task changed to another in Shepherdr drops it
+HANDS_OFF = "skepr: hands off"  # the label that stops the link for a card; taking it off resumes
+HANDS_OFF_TOO = (HANDS_OFF, "shepherdr: hands off")  # a board that has the label's name from before keeps it
+# the task states each question still fits; a task changed to another in Skepr drops it
 FITS = {"accept": ("ready",), "sendback": ("ready",), "stop": ("queued", "running"), "reopen": ("done",),
         "cancel": ("todo", "scheduled", "queued", "running", "ready")}
 SAY_MS = 120000   # a send-back waits this long for its comment before asking what to change
 CONFIRM = ("accept", "cancel", "reopen", "stop")
-WAITING = "Waiting for confirmation in Shepherdr."
-NOT_A_STEP = "Shepherdr sets this column: use Accept in Shepherdr, or move it to In Progress to start."
+WAITING = "Waiting for confirmation in Skepr."
+NOT_A_STEP = "Skepr sets this column: use Accept in Skepr, or move it to In Progress to start."
 ASKS = {"accept": "Accept from the planner?", "cancel": "Cancel from the planner?", "reopen": "Reopen from the planner?",
         "stop": "Stop it and put it back to To do?", "sendback": "Sent back from the planner: say what to change."}
 
@@ -163,7 +164,7 @@ def moved(l, info, key, entry, item, was, phases):
     if by == "automation":
         clear_request(l, entry)
         return move_back(l, key, entry, goes, f"Moved back: {name or 'a planner automation'} is an automation, and "
-                                              "Shepherdr sets this column.")
+                                              "Skepr sets this column.")
     if m.get("board") == "readonly":
         clear_request(l, entry)
         return move_back(l, key, entry, goes, NOT_A_STEP)
@@ -208,7 +209,7 @@ def back_to_new(l, key, entry):
 
 
 def settle(l, phases):
-    """What became of the requests that wait: a send-back's comment arrived, or the person answered in Shepherdr."""
+    """What became of the requests that wait: a send-back's comment arrived, or the person answered in Skepr."""
     for key, entry in list(l.st["issues"].items()):
         req = entry.get("request")
         if not req or not l.mine(key) or entry.get("off"):

@@ -296,8 +296,8 @@ class FailOpenTests(PreToolCase):
     def test_gen8_everywhere_off_silences_the_hook(self):
         self.put_projects("two-projects")
         self.extra_assistants(OTHER_PROJECT_ROW)
-        os.makedirs(os.path.join(self.home, ".config", "shepherdr"))
-        with open(os.path.join(self.home, ".config", "shepherdr", "settings.json"), "w") as f:
+        os.makedirs(os.path.join(self.home, ".config", "skepr"))
+        with open(os.path.join(self.home, ".config", "skepr", "settings.json"), "w") as f:
             json.dump({"everywhere": {"off": ["projects"]}}, f)
         self.assertAllowed(self.run_hook("herdr-task tell-assistant herdr-projects hi"))
         self.assertEqual(self.calls(), [])

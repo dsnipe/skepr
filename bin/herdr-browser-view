@@ -33,15 +33,20 @@ const name = task.replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^
 const session = name.length <= 32 ? `herdr-${name}`
   : `herdr-${name.slice(-20).replace(/^-+/, "")}-${require("crypto").createHash("sha256").update(task).digest("hex").slice(0, 8)}`;
 const HOME = process.env.HOME;
-// Shepherdr's state folder once this machine's data moved there (herdr_task/layout.py), else the old ~/.herdr/browser
+// Where this machine's browsers are, as in bin/herdr-browser (the rule: herdr_task/layout.py): Skepr's state folder
+// once its data moved there, else the shepherdr one (LAYOUT 2), else ~/.herdr/browser
 const ROOT = (() => {
   const env = process.env, abs = (p) => (p && p.startsWith("/") ? p : null);
-  const one = abs(env.SHEPHERDR_HOME);
-  const data = one ? `${one}/data` : `${abs(env.XDG_DATA_HOME) ?? `${HOME}/.local/share`}/shepherdr`;
-  const state = one ? `${one}/state` : `${abs(env.XDG_STATE_HOME) ?? `${HOME}/.local/state`}/shepherdr`;
-  let layout = "";
-  try { layout = fs.readFileSync(`${data}/LAYOUT`, "utf8"); } catch {}
-  return layout.trim().startsWith("2") && !fs.existsSync(path.join(HOME, ".herdr", ".layout-rollback")) ? `${state}/browser` : path.join(HOME, ".herdr", "browser");
+  const at = (one, name) => (one ? { data: `${one}/data`, state: `${one}/state` }
+    : { data: `${abs(env.XDG_DATA_HOME) ?? `${HOME}/.local/share`}/${name}`, state: `${abs(env.XDG_STATE_HOME) ?? `${HOME}/.local/state`}/${name}` });
+  const number = (dir) => { try { return fs.readFileSync(`${dir}/LAYOUT`, "utf8").trim()[0]; } catch { return ""; } };
+  const back = (dir) => fs.existsSync(path.join(dir, ".layout-rollback"));
+  const now = at(abs(env.SKEPR_HOME) ?? abs(env.SHEPHERDR_HOME), "skepr"), was = at(abs(env.SHEPHERDR_HOME), "shepherdr");
+  if (!back(path.join(HOME, ".herdr"))) {
+    if (number(now.data) === "3" && !back(was.data)) return `${now.state}/browser`;
+    if (number(was.data) === "2") return `${was.state}/browser`;
+  }
+  return path.join(HOME, ".herdr", "browser");
 })();
 const BIN = path.join(HOME, ".config", "herdr-app", "bin", "herdr-browser");
 const file = (ext) => path.join(ROOT, name + ext);

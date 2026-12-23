@@ -15,9 +15,9 @@ const screen = join(dir, "screen"), calls = join(dir, "calls");
 const script = (name: string, body: string) => { const p = join(dir, name); writeFileSync(p, `#!/bin/sh\n${body}\n`); chmodSync(p, 0o755); return p; };
 const hc = script("hc", `[ "$1" = read ] && exec cat "${screen}"\n[ "$1" = get ] && { echo '{}'; exit 0; }\necho "hc $*" >> "${calls}"`);
 const task = script("herdr-task", `echo "herdr-task $*" >> "${calls}"`);
-const was = { hc: process.env.SHEPHERDR_HC, task: process.env.SHEPHERDR_HERDR_TASK };
-process.env.SHEPHERDR_HC = hc;
-process.env.SHEPHERDR_HERDR_TASK = task;
+const was = { hc: process.env.SKEPR_HC, task: process.env.SKEPR_HERDR_TASK };
+process.env.SKEPR_HC = hc;
+process.env.SKEPR_HERDR_TASK = task;
 const spies = [
   spyOn(model, "sh").mockImplementation((async () => ({ code: 1, stdout: "", stderr: "" })) as any),
   spyOn(Agents.prototype as any, "defaults").mockImplementation(async () => null),
@@ -25,8 +25,8 @@ const spies = [
   spyOn(Agents.prototype, "restart").mockImplementation(async () => "t9"),
 ];
 afterAll(() => {
-  if (was.hc === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = was.hc;
-  if (was.task === undefined) delete process.env.SHEPHERDR_HERDR_TASK; else process.env.SHEPHERDR_HERDR_TASK = was.task;
+  if (was.hc === undefined) delete process.env.SKEPR_HC; else process.env.SKEPR_HC = was.hc;
+  if (was.task === undefined) delete process.env.SKEPR_HERDR_TASK; else process.env.SKEPR_HERDR_TASK = was.task;
   spies.forEach((s) => s.mockRestore());
   rmSync(dir, { recursive: true, force: true });
 });

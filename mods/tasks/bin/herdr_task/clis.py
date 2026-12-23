@@ -6,7 +6,7 @@ Neither CLI reports its status to hc, and neither keeps a Claude Code or Codex s
 - their session is named at launch (pi: --session-id <uuid>) or asked of the CLI afterwards (opencode: its session list
   of the task's folder), then resumed with --session.
 
-Neither CLI is made read-only or sandboxed by Shepherdr: pi has no permission system at all, and opencode's --auto
+Neither CLI is made read-only or sandboxed by Skepr: pi has no permission system at all, and opencode's --auto
 approves everything its own config doesn't deny. Both stay opt-in (only a task, a space or Settings that names them
 runs one), and a reviewer is only allowed where the CLI can be limited to reading (pi, with a tool allow-list)."""
 

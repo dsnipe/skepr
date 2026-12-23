@@ -1,7 +1,7 @@
 """HP-18: the quiet nudge for an idle lead tab, through `hp news --once` against the fakes (docs/projects/09a 6.7, NEWS-26..NEWS-30).
 
-Shepherdr's `herdr_task.news` is the stand-in of test/projects/support/fake_tasks (hp imports it, M5.5): nothing is ever typed into a real
-terminal. The real `send_or_hold` on the fork's own seams is test_shepherdr_imports.py.
+Skepr's `herdr_task.news` is the stand-in of test/projects/support/fake_tasks (hp imports it, M5.5): nothing is ever typed into a real
+terminal. The real `send_or_hold` on the fork's own seams is test_skepr_imports.py.
 """
 import json
 import os
@@ -187,8 +187,8 @@ class WhoGetsNone(NudgeCase):
 
     def test_news29_the_add_on_switched_off_does_nothing(self):                               # T-NUDGE-54
         self.put()
-        os.makedirs(os.path.join(self.home, ".config", "shepherdr"))
-        with open(os.path.join(self.home, ".config", "shepherdr", "settings.json"), "w") as f:
+        os.makedirs(os.path.join(self.home, ".config", "skepr"))
+        with open(os.path.join(self.home, ".config", "skepr", "settings.json"), "w") as f:
             json.dump({"everywhere": {"off": ["projects"]}}, f)
         self.tick()
         self.assertEqual(self.nudged(), [])
@@ -202,18 +202,18 @@ class WhoGetsNone(NudgeCase):
         self.assertEqual(self.state_of()["nudges"], 0)
 
 
-class WhenShepherdrSaysNo(NudgeCase):
+class WhenSkeprSaysNo(NudgeCase):
 
     def test_news28_held_while_the_person_types_counts_as_sent_and_is_not_repeated(self):     # T-NUDGE-60
         self.mode = "held"
         self.put()
         done = self.tick()
         self.assertIn("apricot: nudge held", done.stdout)
-        self.assertEqual(len(self.nudged()), 1)                  # Shepherdr was asked once and keeps it itself
+        self.assertEqual(len(self.nudged()), 1)                  # Skepr was asked once and keeps it itself
         self.assertEqual(self.state_of()["nudges"], 1)
         self.tick(minutes=2)
         self.assertEqual(len(self.nudged()), 1)
-        self.assertIn("held by Shepherdr", self.log_text())
+        self.assertIn("held by Skepr", self.log_text())
 
     def test_news28_a_refusal_is_a_failure_with_the_cooldown_and_no_retry_storm(self):        # T-NUDGE-61
         self.mode = "refused"
@@ -228,7 +228,7 @@ class WhenShepherdrSaysNo(NudgeCase):
         self.assertEqual(len(self.box.load("apricot")), 1)       # the news still waits for the next prompt
         self.assertIn("not sent", self.log_text())
 
-    def test_news28_an_exception_inside_shepherdr_is_only_a_failed_nudge(self):               # T-NUDGE-62
+    def test_news28_an_exception_inside_skepr_is_only_a_failed_nudge(self):               # T-NUDGE-62
         self.mode = "raise"
         self.put()
         done = self.tick()
@@ -250,9 +250,9 @@ class WhenShepherdrSaysNo(NudgeCase):
     def scratch(self, **kw):
         return os.path.join(scratch_tasks.write(os.path.join(self.home, "scratch-tasks"), **kw))
 
-    def test_news28_no_shepherdr_module_means_no_nudge_and_one_log_line(self):                # T-NUDGE-64
+    def test_news28_no_skepr_module_means_no_nudge_and_one_log_line(self):                # T-NUDGE-64
         self.put()
-        done = self.tick(PYTHONPATH=self.scratch(news="raise ImportError('this Shepherdr has no news module')\n"))
+        done = self.tick(PYTHONPATH=self.scratch(news="raise ImportError('this Skepr has no news module')\n"))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("apricot: nudge failed", done.stdout)
         self.assertIn("cannot be imported", self.log_text())

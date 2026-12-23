@@ -1,6 +1,6 @@
 // How long a test may wait on a loaded machine. test/tools/run_bun.py gives bun a time limit per test that grows with the
-// load and names it in SHEPHERDR_TEST_TIMEOUT (ms); unset (bun test by hand) is a calm machine.
-const given = Number(process.env.SHEPHERDR_TEST_TIMEOUT) || 0;
+// load and names it in SKEPR_TEST_TIMEOUT (ms); unset (bun test by hand) is a calm machine.
+const given = Number(process.env.SKEPR_TEST_TIMEOUT) || 0;
 
 /** How many times longer than calm a wait may take: 1 to 12. */
 export const patience = Math.max(1, given / 5000);

@@ -27,7 +27,7 @@
 <text x="300" y="682.5" text-anchor="middle" class="s">your decision; then Done</text>
 <rect x="150" y="736" width="300" height="60" rx="12" fill="#d6f0ea" stroke="#0f766e" stroke-width="2"/>
 <text x="300" y="763.5" text-anchor="middle" class="h">Install + doctor</text>
-<text x="300" y="782.5" text-anchor="middle" class="s">./install.sh, shepherdr doctor: on your word</text>
+<text x="300" y="782.5" text-anchor="middle" class="s">./install.sh, skepr doctor: on your word</text>
 <path d="M300 80V118" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
 <path d="M300 180V218" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>
 <path d="M300 280V318" fill="none" stroke="#566574" stroke-width="2" marker-end="url(#a)"/>

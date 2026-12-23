@@ -2,8 +2,8 @@
 
 A lead tab is the person's own session: the digests wait in its lead inbox until a prompt arrives (NEWS-20). When the tab is idle
 and has been so for a while, the loop sends it ONE short plain prompt; the tab's UserPromptSubmit hook then adds the digests to it.
-The decision is a pure function (`decide`); what is typed, and when the person is typing, is Shepherdr's own code (`send`,
-`herdr_task.news.send_or_hold`, imported from the sibling mod): we never scrape a screen ourselves and never edit a Shepherdr file.
+The decision is a pure function (`decide`); what is typed, and when the person is typing, is Skepr's own code (`send`,
+`herdr_task.news.send_or_hold`, imported from the sibling mod): we never scrape a screen ourselves and never edit a Skepr file.
 """
 import threading
 from collections import namedtuple
@@ -13,7 +13,7 @@ from hp.adapter import tasks_module
 GRACE_S = 90               # the oldest digest must be this old: a burst becomes one nudge (NEWS-27)
 COOLDOWN_S = 600           # between two nudges to one tab
 MAX_PER_BATCH = 3          # nudges for the digests that wait now; after that, quiet until something is delivered
-SEND_TIMEOUT_S = 45        # a hung Shepherdr call must not stop the loop (its heartbeat)
+SEND_TIMEOUT_S = 45        # a hung Skepr call must not stop the loop (its heartbeat)
 IDLE_WORDS = ("done", "idle")
 TEXT = "hp: project news is waiting ({count}). Read it, and tell me only what changes the plan."
 
@@ -21,7 +21,7 @@ Decision = namedtuple("Decision", "send reason address")      # reason: "send" o
 
 
 class Unavailable(Exception):
-    """Shepherdr's delivery cannot be used for the nudge (not importable, refused it, raised, hung)."""
+    """Skepr's delivery cannot be used for the nudge (not importable, refused it, raised, hung)."""
 
 
 def text(count):
@@ -65,15 +65,15 @@ def decide(*, lead_is_tab, active, switched_off, policy_on, count, oldest_age_s,
 
 
 def send(address, message, timeout=SEND_TIMEOUT_S):
-    """Hand `message` to Shepherdr's own delivery (`herdr_task.news.send_or_hold`, imported here): it types it now (no one is writing to the
-    tab) or keeps it until they stop. Returns "sent" or "held"; raises Unavailable when Shepherdr cannot be imported, refused it, raised,
+    """Hand `message` to Skepr's own delivery (`herdr_task.news.send_or_hold`, imported here): it types it now (no one is writing to the
+    tab) or keeps it until they stop. Returns "sent" or "held"; raises Unavailable when Skepr cannot be imported, refused it, raised,
     or hung. `how` is "news": the text arrives bare, as the person's own words, not wrapped in `<hc from=...>` as a plain `hc send` from
     the loop's terminal would be. The call runs in a thread that is given up on after `timeout`."""
     box = {}
     try:
         news = tasks_module("news")      # here, outside the limit: a cold import is work, not a wait
     except Exception as e:               # a missing module, a syntax error, an import that fails inside it: all "cannot be imported"
-        raise Unavailable("Shepherdr's news module cannot be imported (%s: %s)" % (type(e).__name__, e))
+        raise Unavailable("Skepr's news module cannot be imported (%s: %s)" % (type(e).__name__, e))
 
     def call():
         try:
@@ -85,9 +85,9 @@ def send(address, message, timeout=SEND_TIMEOUT_S):
     worker.start()
     worker.join(timeout)
     if worker.is_alive():
-        raise Unavailable("Shepherdr did not answer in %d s" % timeout)
+        raise Unavailable("Skepr did not answer in %d s" % timeout)
     if "error" in box:
-        raise Unavailable("Shepherdr's send failed (%s: %s)" % (type(box["error"]).__name__, box["error"]))
+        raise Unavailable("Skepr's send failed (%s: %s)" % (type(box["error"]).__name__, box["error"]))
     if box.get("result") not in ("sent", "held"):
-        raise Unavailable("Shepherdr could not deliver it (hc refused)")
+        raise Unavailable("Skepr could not deliver it (hc refused)")
     return box["result"]

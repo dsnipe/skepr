@@ -37,7 +37,7 @@ from .directory import nodes, route_text
 # What a machine needs to run tasks: herdr-task (one zipapp), herdr-artifact (with its guide and
 # markup), herdr-secret (a remote copy: it asks the main machine), herdr-browser once it exists,
 # and the role templates. Each goes to the same place under that machine's home as here
-# (~/.local/bin/..., ~/.config/herdr-core/templates/...). A stamp there (tools.json in Shepherdr's data;
+# (~/.local/bin/..., ~/.config/herdr-core/templates/...). A stamp there (tools.json in Skepr's data;
 # STAMP names its old place, which SHEP turns into wherever it is on that machine)
 # records what was installed (each file's sha256 and its source's time), so a machine that is
 # current is skipped, an older copy never replaces a newer one, and a template someone changed
@@ -45,8 +45,8 @@ from .directory import nodes, route_text
 
 ROLES = ("assistant", "worker", "reviewer")
 ARTIFACT_HOME = ".local/share/herdr/artifacts"
-# The installed web app's artifact viewer in one file (bin/shepherdr installs web/dist there), synced beside herdr-artifact
-VIEWER_BUILT = os.path.join(".local", "share", "shepherdr", "web", "dist", "artifact-viewer.html")
+# The installed web app's artifact viewer in one file (bin/skepr installs web/dist there), synced beside herdr-artifact
+VIEWER_BUILT = os.path.join(".local", "share", "skepr", "web", "dist", "artifact-viewer.html")
 STAMP = ".herdr/tools.json"
 MACHINES = os.path.join(STORE, ".machines.json")
 SYNC_DEBOUNCE_MS = 30000        # files changed here: wait until they stay put this long
@@ -183,7 +183,7 @@ def P(r):
         return os.path.join(X, r[len(".config/"):])
     return os.path.join(H, r)
 ''' + layout.PY + r'''
-# Shepherdr's own files (the stamp, the secrets' marks) where they are on that machine: its own
+# Skepr's own files (the stamp, the secrets' marks) where they are on that machine: its own
 # folders once its data moved there, else ~/.herdr (SHEP: herdr_task/layout.py).
 def sha(p):
     try:
@@ -407,7 +407,7 @@ def sync(names=None, op="install", force=False):
 
     def one(name):
         if held:
-            out[name] = {"machine": name, "state": "held", "details": [f"{held} (shepherdr doctor lets it go)"], "version": m["version"]}
+            out[name] = {"machine": name, "state": "held", "details": [f"{held} (skepr doctor lets it go)"], "version": m["version"]}
             return
         out[name] = sync_machine(name, m, op, force) if links[name].get("state") == "connected" else \
             {"machine": name, "state": "unreachable", "details": [f"herdr-core link {links[name].get('state')}"], "version": m["version"]}

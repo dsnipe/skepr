@@ -1,4 +1,4 @@
-"""`shepherdr doctor`'s two Codex rows (SF-104): a live Codex in a Herdr terminal that runs without --no-daemon, and
+"""`skepr doctor`'s two Codex rows (SF-104): a live Codex in a Herdr terminal that runs without --no-daemon, and
 Codex's background server carrying a terminal's identity. ps and hc are fakes on PATH."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import os
@@ -9,7 +9,7 @@ from importlib.machinery import SourceFileLoader
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sh = SourceFileLoader("shepherdr_cli_codex", os.path.join(ROOT, "bin", "shepherdr")).load_module()
+sh = SourceFileLoader("skepr_cli_codex", os.path.join(ROOT, "bin", "skepr")).load_module()
 
 BIN = "/Users/x/.codex/bin/codex"
 DAEMON = f"{BIN} app-server --listen unix:// --analytics-default-enabled --managed-daemon"
@@ -19,7 +19,7 @@ SID = "0199aaaa-bbbb-7ccc-8ddd-eeeeeeeeeeee"
 
 class CodexDaemon(unittest.TestCase):
     def setUp(self):
-        self.d = tempfile.mkdtemp(prefix="shepherdr-codex-")
+        self.d = tempfile.mkdtemp(prefix="skepr-codex-")
         self.addCleanup(shutil.rmtree, self.d, True)
         os.makedirs(os.path.join(self.d, "env"))
         self.tool("ps", 'case "$*" in\n  *-axww*) cat "$D/table" ;;\n  *) for p; do :; done; cat "$D/env/$p" 2>/dev/null ;;\nesac\n')

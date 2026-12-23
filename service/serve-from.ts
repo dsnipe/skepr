@@ -1,15 +1,15 @@
-// shepherdr web serve-from <machine|here> [--take-link] [--json]: moves the web app to a machine (bin/shepherdr runs
+// skepr web serve-from <machine|here> [--take-link] [--json]: moves the web app to a machine (bin/skepr runs
 // this with Bun; Settings › Web's Serve from runs that). In order:
-//   1. Shepherdr's web service there, installed or brought up to date (shepherdr web install-on, over herdr-core's link),
+//   1. Skepr's web service there, installed or brought up to date (skepr web install-on, over herdr-core's link),
 //      and running (its node record says so);
-//   2. with --take-link, /shepherdr on that machine's tailnet name shared to something else is set aside (kept in
+//   2. with --take-link, /skepr on that machine's tailnet name shared to something else is set aside (kept in
 //      replaced-share.json in the service's folder there; moving away again puts it back);
 //   3. the shared document, the settings file and the role instructions copied from the machine serving now, in the
 //      new one's words (core/host.js);
 //   4. the host record, newer, written here and on every machine linked from here; each service follows it: the new
-//      host shares /shepherdr, the old one stops, the others read and write their shared data there;
+//      host shares /skepr, the old one stops, the others read and write their shared data there;
 //   5. the new link, once the new host says it.
-// shepherdr web status [--json]: which machine serves it now and its link.
+// skepr web status [--json]: which machine serves it now and its link.
 import { CoreClient } from "./hc/client.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,9 +26,9 @@ const args = process.argv.slice(2);
 const json = args.includes("--json"), take = args.includes("--take-link");
 const [cmd, target] = args.filter((a) => !a.startsWith("--"));
 const say = (s: string) => { if (!json) console.log(s); };
-const fail = (s: string): never => { if (json) console.log(JSON.stringify({ ok: false, error: s })); else console.error(`shepherdr: ${s}`); process.exit(1); };
+const fail = (s: string): never => { if (json) console.log(JSON.stringify({ ok: false, error: s })); else console.error(`skepr: ${s}`); process.exit(1); };
 
-const c = await CoreClient.endpoint({ binary: process.env.SHEPHERDR_HC || "hc" }).catch((e) => fail(`herdr-core isn't answering here: ${(e as Error).message}`));
+const c = await CoreClient.endpoint({ binary: process.env.SKEPR_HC || "hc" }).catch((e) => fail(`herdr-core isn't answering here: ${(e as Error).message}`));
 const call = <T = any>(method: string, params: Record<string, unknown> = {}, timeout = 20_000) => c.call<T>(method, params, timeout);
 const at = (on: string | null) => (on ? { on } : {});
 const getDoc = (name: string, on: string | null) => call<{ value: any; version: number }>("doc.get", { name, ...at(on) });
@@ -45,7 +45,7 @@ async function exec(argv: string[], on: string | null, input?: string, timeout =
   const text = (b: string) => Buffer.from(b ?? "", "base64").toString("utf8");
   return { code: r.code, stdout: text(r.stdout), stderr: text(r.stderr) };
 }
-// The settings file on a machine, wherever it keeps it (its Shepherdr folders, or ~/.herdr on an older one: core/paths.js SH).
+// The settings file on a machine, wherever it keeps it (its Skepr folders, or ~/.herdr on an older one: core/paths.js SH).
 async function readSettingsOn(on: string | null): Promise<string | null> {
   const r = await exec(["sh", "-c", SH + '[ -e "$SHEP_SETTINGS" ] || exit 3; cat "$SHEP_SETTINGS"'], on);
   if (r.code === 3) return null;
@@ -77,10 +77,10 @@ if (cmd === "status") {
   const link = from === undefined ? null : await linkOf(from as string | null);
   // this machine's own remote access setting (the Python CLI says it in words before this)
   if (json) console.log(JSON.stringify({ ok: true, host: from ?? null, here: from === null, link, remote: readRemote() }));
-  else say(`Shepherdr's web app is served from ${where}${link ? `: ${link}` : ""}.`);
+  else say(`Skepr's web app is served from ${where}${link ? `: ${link}` : ""}.`);
   process.exit(0);
 }
-if (cmd !== "serve-from" || !target) fail("usage: shepherdr web serve-from <machine|here> [--take-link] [--json] | shepherdr web status");
+if (cmd !== "serve-from" || !target) fail("usage: skepr web serve-from <machine|here> [--take-link] [--json] | skepr web status");
 
 const to: string | null = target === "here" || target === me.name ? null : target;
 if (to !== null && !links[to]) fail(`${to} isn't a machine linked from here (hc machine ls).`);
@@ -95,13 +95,13 @@ if (from && !connected.includes(from)) say(`${from} (serving now) is offline: it
 const BUILD = buildId();
 let there = await node(to);
 if (!there || there.version !== VERSION || (there.build && there.build !== BUILD) || (!there.build && to !== null)) {
-  say(`Installing Shepherdr's web service on ${to ?? "this computer"}…`);
-  const cli = process.env.SHEPHERDR_CLI || "shepherdr";
+  say(`Installing Skepr's web service on ${to ?? "this computer"}…`);
+  const cli = process.env.SKEPR_CLI || "skepr";
   const p = Bun.spawn([cli, "web", "install-on", to ?? "here"], { stdout: json ? "pipe" : "inherit", stderr: "pipe", stdin: "ignore" });
   const err = await new Response(p.stderr).text();
-  if ((await p.exited) !== 0) fail(err.trim().split("\n").pop()?.replace(/^shepherdr: /, "") || `couldn't install it on ${to}`);
+  if ((await p.exited) !== 0) fail(err.trim().split("\n").pop()?.replace(/^(skepr|shepherdr): /, "") || `couldn't install it on ${to}`);
   for (let i = 0; i < 60 && !(there?.build === BUILD); i++) { await Bun.sleep(2000); there = await node(to); }
-  if (there?.build !== BUILD) fail(`Shepherdr's web service on ${to ?? "this computer"} hasn't started again: \`shepherdr doctor\` there says why.`);
+  if (there?.build !== BUILD) fail(`Skepr's web service on ${to ?? "this computer"} hasn't started again: \`skepr doctor\` there says why.`);
 }
 
 // ---- 2. the link there --------------------------------------------------------------------------------------------
@@ -113,23 +113,23 @@ s = json.load(sys.stdin)
 try: port = int(json.load(open(os.path.join(os.environ["SHEP_SERVICE"], "service.json")))["port"])
 except Exception: port = 7788
 for hp, web in (s.get("Web") or {}).items():
-    h = (web.get("Handlers") or {}).get("/shepherdr")
+    h = (web.get("Handlers") or {}).get("/skepr")
     if h and h.get("Proxy") and not h["Proxy"].endswith(f":{port}"):
         print(hp.rsplit(":", 1)[1], h["Proxy"])
 ' > "$f.tmp" || true
 if [ -s "$f.tmp" ]; then read port proxy < "$f.tmp"; printf '{"port":"%s","proxy":"%s","at":%s}\\n' "$port" "$proxy" "$(date +%s)" > "$f"
-  tailscale serve --https="$port" --set-path /shepherdr off >/dev/null; echo "took $proxy"; fi
+  tailscale serve --https="$port" --set-path /skepr off >/dev/null; echo "took $proxy"; fi
 rm -f "$f.tmp"`;
 if (take) {
   const r = await exec(["sh", "-c", `PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/Applications/Tailscale.app/Contents/MacOS:$PATH"; ${TAKE}`], to);
-  if (r.code !== 0) fail(`couldn't set aside /shepherdr on ${to ?? "this computer"}: ${r.stderr.trim()}`);
-  if (r.stdout.trim()) say(`/shepherdr on ${to ?? "this computer"} was shared to ${r.stdout.trim().slice(5)}: set aside (moving away puts it back).`);
+  if (r.code !== 0) fail(`couldn't set aside /skepr on ${to ?? "this computer"}: ${r.stderr.trim()}`);
+  if (r.stdout.trim()) say(`/skepr on ${to ?? "this computer"} was shared to ${r.stdout.trim().slice(5)}: set aside (moving away puts it back).`);
 }
 
 // ---- 3. the shared data, in the new host's words ------------------------------------------------------------------
 if ((record?.id ?? me.id) !== toId && (was === null || connected.includes(was))) {
   const src = await namesOf(was), dst = to === null ? { id: me.id, links } : there;
-  if (!src || !dst) fail("couldn't read both machines' names (is Shepherdr's service running on both?)");
+  if (!src || !dst) fail("couldn't read both machines' names (is Skepr's service running on both?)");
   const move = renamer(src, dst);
   const doc = (await getDoc("shepherdr", was)).value;
   if (doc && typeof doc === "object") await setDoc("shepherdr", relocateDoc(doc, move), to);
@@ -164,6 +164,6 @@ for (let i = 0; i < 45 && !link; i++) {
   else await Bun.sleep(2000);
 }
 if (json) console.log(JSON.stringify({ ok: true, host: to, link }));
-else say(link ? `Shepherdr's web app is served from ${to ?? "this computer"}: ${link}` : `Moved to ${to ?? "this computer"}; its link comes once Tailscale shares it there (\`shepherdr web status\`).`);
+else say(link ? `Skepr's web app is served from ${to ?? "this computer"}: ${link}` : `Moved to ${to ?? "this computer"}; its link comes once Tailscale shares it there (\`skepr web status\`).`);
 c.close();
 process.exit(0);

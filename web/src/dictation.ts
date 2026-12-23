@@ -40,7 +40,7 @@ export function heard(status: number, body: string): { text: string } | { error:
   }
   if (r && typeof r.error === 'string' && r.error) return { error: r.error }
   if (status >= 200 && status < 300 && r && typeof r.text === 'string') return { text: r.text }
-  return { error: status ? `Shepherdr couldn't write it down (error ${status}).` : "Shepherdr couldn't be reached." }
+  return { error: status ? `Skepr couldn't write it down (error ${status}).` : "Skepr couldn't be reached." }
 }
 
 /** why the microphone didn't start, in plain words */
@@ -52,7 +52,7 @@ export function micError(e: unknown): string {
 }
 
 /** the audio worklet that hands the page the microphone's samples (for the live words), as a module from a blob */
-const TAP = `registerProcessor('shepherdr-tap', class extends AudioWorkletProcessor {
+const TAP = `registerProcessor('skepr-tap', class extends AudioWorkletProcessor {
   process(inputs) { const c = inputs[0] && inputs[0][0]; if (c) this.port.postMessage(c.slice(0)); return true }
 })`
 let tapUrl: string | null = null
@@ -99,7 +99,7 @@ export function liveSession(token: Promise<string | null>, make: (url: string) =
 /** a single-use token for the live words (null: not now; the recording is uploaded at Done instead) */
 async function liveTokenFor(): Promise<string | null> {
   try {
-    const r = await fetch('api/dictate/live', { method: 'POST', headers: { 'x-shepherdr': '1' } })
+    const r = await fetch('api/dictate/live', { method: 'POST', headers: { 'x-skepr': '1' } })
     const j = await r.json().catch(() => null)
     return r.ok && typeof j?.token === 'string' ? j.token : null
   } catch {
@@ -107,7 +107,7 @@ async function liveTokenFor(): Promise<string | null> {
   }
 }
 
-/** Starts listening. `end` gets what was heard when it finishes, or null when cancelled; `fail` why it didn't work. Shepherdr 3: the phone records,
+/** Starts listening. `end` gets what was heard when it finishes, or null when cancelled; `fail` why it didn't work. Skepr 3: the phone records,
  *  the service has ElevenLabs write it down (the window's dictation, the same words on every phone browser).
  *  `timing` (tests, the proof) hears each step after Done: 'live' or 'upload' and how many ms Done to words took. */
 export function dictate(end: (text: string | null) => void, fail: (why: string) => void = () => undefined,
@@ -155,7 +155,7 @@ export function dictate(end: (text: string | null) => void, fail: (why: string) 
     if (!audio.size) return { error: 'Nothing was recorded.' }
     upload = new AbortController()
     try {
-      const x = await fetch('api/dictate', { method: 'POST', body: audio, signal: upload.signal, headers: { 'x-shepherdr': '1', 'content-type': audio.type } })
+      const x = await fetch('api/dictate', { method: 'POST', body: audio, signal: upload.signal, headers: { 'x-skepr': '1', 'content-type': audio.type } })
       return heard(x.status, await x.text())
     } catch {
       return heard(0, '')
@@ -210,7 +210,7 @@ export function dictate(end: (text: string | null) => void, fail: (why: string) 
           const c = ctx
           await c.audioWorklet.addModule(tapUrl)
           if (state !== 'on' || ctx !== c) return
-          const tap = new AudioWorkletNode(c, 'shepherdr-tap')
+          const tap = new AudioWorkletNode(c, 'skepr-tap')
           const down = to16k(c.sampleRate)
           tap.port.onmessage = (e) => {
             if (state !== 'on') return

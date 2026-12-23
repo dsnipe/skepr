@@ -1,4 +1,4 @@
-// SF-116: every Claude Code command Shepherdr builds feeds the plan meters through its status line.
+// SF-116: every Claude Code command Skepr builds feeds the plan meters through its status line.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { argvFor, forkArgv, freshArgv, launchArgv, METER_LINE, resumeArgv } from "./agents.js";

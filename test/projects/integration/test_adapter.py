@@ -37,8 +37,8 @@ class AdapterTests(SandboxTestCase):
         self.assertEqual(a.herdr_app_ls()["spaces"][0]["name"], "Home")
         self.assertEqual([x["address"] for x in a.assistants()], ["t1v", "t18h", "t1cf", "t1y6"])
 
-    def test_tell_assistant_shapes_of_shepherdr_3146(self):
-        """HP-11: machines.tell() returns {held} or refuses with a why -> ExternalError that carries the why (the stand-in raises what Shepherdr 3.1.46's
+    def test_tell_assistant_shapes_of_skepr_3146(self):
+        """HP-11: machines.tell() returns {held} or refuses with a why -> ExternalError that carries the why (the stand-in raises what Skepr 3.1.46's
         `tell-assistant` printed after "Not delivered to T: "; its sandbox check is the CLI's, not tell()'s, so the loop does not make it)."""
         a = self.make()
         self.assertFalse(a.tell_assistant("t1v", "hello"))

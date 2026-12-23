@@ -14,7 +14,7 @@ class NudgeDoctor(TabDoctorCase):
         self.assertIn("holds it while the person types", c["message"])
 
     def test_doc8_the_check_needs_no_path_and_no_import(self):                                    # T-NUDGE-71
-        """M5.5: the nudge is an import, so there is no file of Shepherdr's to look for: with no herdr_task news module at all the check is
+        """M5.5: the nudge is an import, so there is no file of Skepr's to look for: with no herdr_task news module at all the check is
         the same INFO (a failed import is the loop's, 'nudge failed' in its log: T-NUDGE-64)."""
         broken = scratch_tasks.write(os.path.join(self.base, "scratch-tasks"), news="raise SystemExit('SENTINEL-NEWS-WAS-IMPORTED')\n")
         c, done = self.check("DOC-NUDGE", env=self.env(PYTHONPATH=broken))

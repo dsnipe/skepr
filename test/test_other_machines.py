@@ -76,7 +76,7 @@ class WindowsMachine(unittest.TestCase):
 
 
 class TemplatesFollowXdg(unittest.TestCase):
-    """#1182: herdr-core reads its templates from $XDG_CONFIG_HOME/herdr-core/templates; Shepherdr writes them there."""
+    """#1182: herdr-core reads its templates from $XDG_CONFIG_HOME/herdr-core/templates; Skepr writes them there."""
 
     def test_sync_installs_templates_under_xdg_config_home(self):
         home = scratch(self)
@@ -113,12 +113,12 @@ class TemplatesFollowXdg(unittest.TestCase):
             self.skipTest("no bun")
         r = subprocess.run([BUN, "-e", 'import * as P from "./core/paths.js"; console.log(JSON.stringify({sh: P.TEMPLATES_SH, '
                             'a: P.templatesDir("/h", {XDG_CONFIG_HOME: "/x/cfg"}), b: P.templatesDir("/h", {}), '
-                            'c: P.paths("/h", {XDG_CONFIG_HOME: "/x/cfg", SHEPHERDR_HOME: "/s"}).templates, print: P.SH_PRINT}))'],
+                            'c: P.paths("/h", {XDG_CONFIG_HOME: "/x/cfg", SKEPR_HOME: "/s"}).templates, print: P.SH_PRINT}))'],
                            cwd=ROOT, capture_output=True, text=True)
         js = json.loads(r.stdout)
         self.assertEqual(js["a"], "/x/cfg/herdr-core/templates")
         self.assertEqual(js["b"], "/h/.config/herdr-core/templates")
-        self.assertEqual(js["c"], "/x/cfg/herdr-core/templates")  # SHEPHERDR_HOME moves Shepherdr's, not Herdr's
+        self.assertEqual(js["c"], "/x/cfg/herdr-core/templates")  # SKEPR_HOME moves Skepr's, not Herdr's
         for xdg, want in (("/x/cfg/", "/x/cfg/herdr-core/templates"), ("", "/h/.config/herdr-core/templates"), ("rel", "/h/.config/herdr-core/templates")):
             out = subprocess.run(["sh", "-c", js["sh"] + 'printf %s "$SHEP_TEMPLATES"'], env={"HOME": "/h", "XDG_CONFIG_HOME": xdg, "PATH": "/usr/bin:/bin"},
                                  capture_output=True, text=True)
@@ -130,7 +130,7 @@ class TemplatesFollowXdg(unittest.TestCase):
 
     def test_no_fixed_template_folder_left(self):
         """Every place that reads or writes the templates resolves the folder (the old fixed path only as a name)."""
-        for rel in ("mods/chat/main.js", "mods/coordinator/main.js", "mods/coordinator/restart.sh", "mods/shepherdr-settings/main.js",
+        for rel in ("mods/chat/main.js", "mods/coordinator/main.js", "mods/coordinator/restart.sh", "mods/skepr-settings/main.js",
                     "service/spaces.ts", "service/serve-from.ts", "mods/tasks/bin/herdr_task/revive.py"):
             with open(os.path.join(ROOT, rel)) as f:
                 text = f.read()
@@ -142,8 +142,8 @@ class TemplatesFollowXdg(unittest.TestCase):
     def test_installer_puts_templates_under_xdg_for_the_real_home_only(self):
         import importlib.machinery
         import importlib.util
-        loader = importlib.machinery.SourceFileLoader("shepherdr_bin", os.path.join(ROOT, "bin", "shepherdr"))
-        spec = importlib.util.spec_from_loader("shepherdr_bin", loader)
+        loader = importlib.machinery.SourceFileLoader("skepr_bin", os.path.join(ROOT, "bin", "skepr"))
+        spec = importlib.util.spec_from_loader("skepr_bin", loader)
         sh = importlib.util.module_from_spec(spec)
         loader.exec_module(sh)
         home = sh.real_home()
@@ -257,8 +257,8 @@ class AddonOffSays(unittest.TestCase):
     def test_doctor_names_an_off_addon(self):
         import importlib.machinery
         import importlib.util
-        loader = importlib.machinery.SourceFileLoader("shepherdr_bin2", os.path.join(ROOT, "bin", "shepherdr"))
-        spec = importlib.util.spec_from_loader("shepherdr_bin2", loader)
+        loader = importlib.machinery.SourceFileLoader("skepr_bin2", os.path.join(ROOT, "bin", "skepr"))
+        spec = importlib.util.spec_from_loader("skepr_bin2", loader)
         sh = importlib.util.module_from_spec(spec)
         loader.exec_module(sh)
         root = scratch(self)

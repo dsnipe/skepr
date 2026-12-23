@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Executable fake of hc / herdr-app, driven by fixtures.
 
-Installed under two names (symlinks). Shepherdr's own herdr-task is not run by hp any more (M5.5): its answers (the Assistants, the task
+Installed under two names (symlinks). Skepr's own herdr-task is not run by hp any more (M5.5): its answers (the Assistants, the task
 lists, `tell`) come from the stand-in package test/projects/support/fake_tasks/herdr_task, from the same scenario. Behavior can be
 changed with a JSON scenario file named in HP_FAKE_SCENARIO:
   {"data": {"hc_ls": {...}, "herdr_app_ls": {...}},

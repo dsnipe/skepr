@@ -8,14 +8,14 @@ import { join } from "node:path";
 import { testLimit } from "../test/limit";
 
 const terms = [
-  { address: "t1", state: "live", where: "shepherdr-fork / Assistant Shepherdr Fork" },
-  { address: "t2", state: "live", where: "shepherdr-fork / Research" },
+  { address: "t1", state: "live", where: "skepr-fork / Assistant Skepr Fork" },
+  { address: "t2", state: "live", where: "skepr-fork / Research" },
   { address: "vmb/t2", state: "live", where: "far / Far" },
 ];
 const out = (self, ...twins) => [["self", ...self], ...twins.map((x) => ["twin", ...x])].map((l) => l.join(" ")).join("\n") + "\n";
 
 test("the later terminal is flagged, with the earlier one's tab name", () => {
-  expect(twinOf(out([200, 2000, "t2"], [100, 1000, "t1"]), terms, "t2")).toEqual({ address: "t1", where: "Assistant Shepherdr Fork" });
+  expect(twinOf(out([200, 2000, "t2"], [100, 1000, "t1"]), terms, "t2")).toEqual({ address: "t1", where: "Assistant Skepr Fork" });
 });
 
 test("the earlier terminal stays quiet, the Assistant too", () => {

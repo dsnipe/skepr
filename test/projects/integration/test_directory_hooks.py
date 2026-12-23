@@ -1,4 +1,4 @@
-"""M5.3 (WHO-22): a hook reads the Assistants directory from the reach map Shepherdr's scheduler keeps, from a file: no
+"""M5.3 (WHO-22): a hook reads the Assistants directory from the reach map Skepr's scheduler keeps, from a file: no
 `herdr-task assistants`, no probe. What it sees can be behind by the scheduler's refresh interval (a new Assistant missing, a closed one
 still listed); with no map it knows nothing (unknown, confidence medium)."""
 import json

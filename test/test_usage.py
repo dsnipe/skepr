@@ -11,7 +11,7 @@ NETWORK = [r"\bXMLHttpRequest\b", r"\bWebSocket\b", r"\bsendBeacon\b", r"\bEvent
            r"\bcurl\b", r"\bwget\b", r"\bnc\b", r"\bssh\b"]
 # what each may import: local files and node's file system only
 IMPORTS = {"herdr", "node:fs", "node:path", "./addons.js", "./core/usage.js", "./paths.ts", "../core/usage.js", "./window.ts",
-           "./paths.js", "./dirs.js", "./core/paths.js"}  # Shepherdr's folders (core/paths.js, lib/dirs.js): paths only
+           "./paths.js", "./dirs.js", "./core/paths.js"}  # Skepr's folders (core/paths.js, lib/dirs.js): paths only
 TELEMETRY = ["posthog", "segment", "sentry", "mixpanel", "amplitude", "analytics", "telemetry", "datadog", "plausible", "heap"]
 
 
@@ -48,7 +48,7 @@ class UsageIsLocal(unittest.TestCase):
     def test_the_addon_says_its_promise(self):
         a = next(x for x in json.load(open(J("lib", "addons.json")))["addons"] if x["id"] == "insights")
         self.assertTrue(a["switch"])
-        self.assertIn("never sent to Shepherdr's makers", a["about"])
+        self.assertIn("never sent to Skepr's makers", a["about"])
         self.assertIn("never your words", a["about"])
         self.assertIn("Usage insights", open(J("templates", "assistant.md")).read())
 

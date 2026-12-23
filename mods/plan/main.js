@@ -1,4 +1,4 @@
-// The Plan window (SF-44): what the plan gives Shepherdr to do, in a dialog over the work (lib/plan-open.js:
+// The Plan window (SF-44): what the plan gives Skepr to do, in a dialog over the work (lib/plan-open.js:
 // P in Tasks, Tasks' ••• menu, Ctrl+Shift+P, the command palette). Each project's progress this week and what is later:
 // every To do (Start, or Queue when a Start would wait). With a planner: From the plan and Only here (with "Add to
 // plan"). With goals (SF-62, shared "tasks.goals") Later is one list grouped by goal. What runs is in Tasks. The board itself stays in the planner ("Open the board"). The rows are

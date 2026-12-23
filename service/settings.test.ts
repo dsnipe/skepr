@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // a throwaway settings file, never ~/.herdr/shepherdr.json
-const file = join(mkdtempSync(join(tmpdir(), "shep-settings-")), "shepherdr.json");
+const file = join(mkdtempSync(join(tmpdir(), "shep-settings-")), "skepr.json");
 writeFileSync(file, JSON.stringify({ everywhere: { machine: { start_load: 2 } }, spaces: { sp1: { folder: "/x" } } }));
 process.env.HERDR_TASK_SETTINGS = file;
 const { Settings } = await import("./settings.ts");
@@ -14,7 +14,7 @@ const CORE: any = await import("../core/settings.js");
 test("the Tasks rows say the window's words, and a change keeps the rest of the file", () => {
   const s = new Settings();
   s.start();
-  const tasks = s.sections("https://box/shepherdr/").find((x) => x.name === "Tasks" && x.level === "all")!;
+  const tasks = s.sections("https://box/skepr/").find((x) => x.name === "Tasks" && x.level === "all")!;
   expect(tasks.rows.find((r) => r.key === "tasks.merge")).toMatchObject({ value: "On Accept", options: ["On Accept", "After checks pass", "Right away"] });
   s.set("tasks.merge", "After checks pass");
   s.set("tasks.max_running", "40");
@@ -213,8 +213,8 @@ test("Agents and Tasks say the window's words: the model button, Other CLI, Must
   expect(tasks.rows[tasks.rows.findIndex((r) => r.key === "tasks.max_running") + 1]).toMatchObject({ key: "tasks.overload", label: "Hold when overloaded",
     options: ["Off", "15× cores", "25× cores", "35× cores"], hint: C.ABOUT["tasks.overload"] });
   expect(tasks.rows.find((r) => r.key === "tasks.max_running")).toMatchObject({ hint: C.ABOUT["tasks.max_running"], steps: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] });
-  const web = s.sections({ on: true, link: "https://box/shepherdr/", why: null }).find((x) => x.name === "Web")!;
-  expect(web.rows.map((r) => r.label)).toEqual(["Shepherdr on the web", "Link"]);
+  const web = s.sections({ on: true, link: "https://box/skepr/", why: null }).find((x) => x.name === "Web")!;
+  expect(web.rows.map((r) => r.label)).toEqual(["Skepr on the web", "Link"]);
   expect(web.rows[0].hint).toBe("On, private to your tailnet.");
 });
 
@@ -270,7 +270,7 @@ test("Feedback offers and its repo", () => {
   const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
   const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows;
   expect(row("all").find((r) => r.key === "agents.feedback")).toMatchObject({ label: "Feedback offers", value: "on", options: ["on", "off"] });
-  expect(row("all").find((r) => r.key === "agents.feedback_repo")).toMatchObject({ label: "Feedback repo", value: "", text: true, placeholder: "eliasstravik/shepherdr" });
+  expect(row("all").find((r) => r.key === "agents.feedback_repo")).toMatchObject({ label: "Feedback repo", value: "", text: true, placeholder: "dsnipe/skepr" });
   expect(row("sp7").find((r) => r.key === "agents.feedback_repo")).toBeUndefined();
   s.set("agents.feedback", "off", "sp7", sp);
   s.set("agents.feedback_repo", "https://github.com/acme/shep", "all");
@@ -321,11 +321,11 @@ test("Web: Remote access on the serving machine, the link by the mode", () => {
   const s = new Settings();
   const web = (w: any) => s.sections({ on: true, why: null, ...w }, [], [], "box").find((x) => x.name === "Web")!;
   const cf = { mode: "cloudflare", host: "shep.example.com", team: "t", aud: "a".repeat(64), email: "me@example.com" };
-  const on = web({ link: "https://shep.example.com/shepherdr/", remote: cf });
+  const on = web({ link: "https://shep.example.com/skepr/", remote: cf });
   expect(on.rows.find((r) => r.key === "web.remote")).toMatchObject({ value: "Cloudflare", options: ["Tailscale", "Cloudflare", "Off"], remote: cf });
-  expect(on.rows.find((r) => r.key === "web.link")!.copy).toBe("https://shep.example.com/shepherdr/");
+  expect(on.rows.find((r) => r.key === "web.link")!.copy).toBe("https://shep.example.com/skepr/");
   expect(on.rows[0].hint).toContain("behind Cloudflare Access");
-  expect(web({ link: "https://box.tailnet.example/shepherdr/", remote: { mode: "tailscale" } }).rows[0].hint).toBe("On, private to your tailnet.");
+  expect(web({ link: "https://box.tailnet.example/skepr/", remote: { mode: "tailscale" } }).rows[0].hint).toBe("On, private to your tailnet.");
   const off = web({ link: null, why: "Remote access is off.", remote: { mode: "off" } });
   expect(off.rows.find((r) => r.key === "web.link")).toBeUndefined();
   expect(off.rows.find((r) => r.key === "web.remote")!.value).toBe("Off");

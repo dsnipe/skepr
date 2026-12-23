@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SHEPHERDR = os.path.join(ROOT, "bin", "shepherdr")
+SKEPR = os.path.join(ROOT, "bin", "skepr")
 APP = ".config/herdr-app"
 CI = os.environ.get("CI") == "true"
 
@@ -20,16 +20,16 @@ def run(*args, ok=True, build=False):
     # the web app is built by its own test (a fresh clone); the others install this checkout's as it is
     if args and args[0] in ("install", "update") and not build:
         args = (*args, "--no-build")
-    p = subprocess.run([sys.executable, SHEPHERDR, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    p = subprocess.run([sys.executable, SKEPR, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if ok and p.returncode != 0:
-        raise AssertionError(f"shepherdr {' '.join(args)} failed:\n{p.stdout}\n{p.stderr}")
+        raise AssertionError(f"skepr {' '.join(args)} failed:\n{p.stdout}\n{p.stderr}")
     return p
 
 
 def tree(top):
     out = {}
     for d, dirs, files in os.walk(top):
-        dirs[:] = [x for x in dirs if x != ".shepherdr-backup"]
+        dirs[:] = [x for x in dirs if x != ".skepr-backup"]
         for f in files + [x for x in dirs if os.path.islink(os.path.join(d, x))]:
             p = os.path.join(d, f)
             if os.path.islink(p):
@@ -40,13 +40,13 @@ def tree(top):
     return out
 
 
-# Shepherdr's own data (layout.py): an install makes its folders and the old paths' links; uninstall leaves the data.
-DATA_PLACES = (".config/shepherdr/", ".local/share/shepherdr/", ".local/state/shepherdr/", ".cache/shepherdr/", ".herdr/")
+# Skepr's own data (layout.py): an install makes its folders and the old paths' links; uninstall leaves the data.
+DATA_PLACES = (".config/skepr/", ".local/share/skepr/", ".local/state/skepr/", ".cache/skepr/", ".herdr/")
 
 
 class Install(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        self.root = tempfile.mkdtemp(prefix="skepr-test-")
         os.makedirs(os.path.join(self.root, APP, "mods", "changes"))
         with open(os.path.join(self.root, APP, "mods", "changes", "main.js"), "w") as f:
             f.write("// Herdr's own mod\n")
@@ -64,7 +64,7 @@ class Install(unittest.TestCase):
         return os.path.join(self.root, *rel)
 
     def test_the_persons_own_insights_mod_does_not_block_the_install(self):
-        # SF-117: the person already has a mod called insights, so Shepherdr's is shepherdr-insights.
+        # SF-117: the person already has a mod called insights, so Skepr's is skepr-insights.
         os.makedirs(self.p(APP, "mods", "insights"))
         for name, text in (("main.js", "// my usage dashboard\n"), ("mod.json", '{"place": "none", "title": "Insights"}\n')):
             with open(self.p(APP, "mods", "insights", name), "w") as f:
@@ -72,7 +72,7 @@ class Install(unittest.TestCase):
         mine = tree(self.p(APP, "mods", "insights"))
         run("install", "--root", self.root, "--yes")
         self.assertEqual(tree(self.p(APP, "mods", "insights")), mine)
-        self.assertTrue(os.path.isfile(self.p(APP, "mods", "shepherdr-insights", "main.js")))
+        self.assertTrue(os.path.isfile(self.p(APP, "mods", "skepr-insights", "main.js")))
         run("uninstall", "--root", self.root)
         self.assertEqual(tree(self.p(APP, "mods", "insights")), mine)
 
@@ -80,16 +80,16 @@ class Install(unittest.TestCase):
         os.makedirs(self.p(".codex"))
         out = run("install", "--root", self.root, "--yes").stdout
         self.assertRegex(out, r"files: \d+ new\n")
-        rec = json.load(open(self.p(APP, "data/shepherdr/installed.json")))
+        rec = json.load(open(self.p(APP, "data/skepr/installed.json")))
         self.assertEqual(rec["version"], "3.1.46")
         self.assertTrue(os.path.isfile(self.p(APP, "mods/tasks/bin/herdr-task")))
-        self.assertTrue(os.path.isfile(self.p(APP, "layouts/shepherdr.json")))
+        self.assertTrue(os.path.isfile(self.p(APP, "layouts/skepr.json")))
         self.assertEqual(os.path.realpath(self.p(".local/bin/herdr-task")), os.path.realpath(self.p(APP, "mods/tasks/bin/herdr-task")))
         # A key the person uses is kept (no terminal to ask in); free ones are added.
         keys = json.load(open(self.p(APP, "keys.json")))
         self.assertEqual(keys["global"]["ctrl-k"], "mine.open")
         self.assertEqual(keys["global"]["alt-1"], "space.select:1")
-        self.assertEqual(keys["layout:shepherdr"]["f2"], "tabs-tasks.rename-tab")
+        self.assertEqual(keys["layout:skepr"]["f2"], "tabs-tasks.rename-tab")
         hooks = json.load(open(self.p(".claude/settings.json")))
         self.assertEqual(hooks["model"], "x")
         self.assertIn("ask-hook.sh", json.dumps(hooks["hooks"]["PermissionRequest"]))
@@ -107,8 +107,8 @@ class Install(unittest.TestCase):
         self.assertRegex(again, r"files: \d+ same\n", "a second run changes nothing")
         self.assertFalse(os.path.exists(self.p(".herdr/sync-hold")))
 
-        # A file the person changed: a template is kept with the new one beside it; a mod file Shepherdr didn't
-        # change is kept as it is; one Shepherdr changed too is replaced (theirs could break the new mod, #766), theirs
+        # A file the person changed: a template is kept with the new one beside it; a mod file Skepr didn't
+        # change is kept as it is; one Skepr changed too is replaced (theirs could break the new mod, #766), theirs
         # to the backup folder, said.
         mine = self.p(APP, "mods/toasts/main.js")
         with open(mine, "a") as f:
@@ -119,7 +119,7 @@ class Install(unittest.TestCase):
         tpl = self.p(".config/herdr-core/templates/worker.md")
         with open(tpl, "a") as f:
             f.write("mine\n")
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        src = tempfile.mkdtemp(prefix="skepr-src-")
         try:
             shutil.copytree(ROOT, os.path.join(src, "s"), ignore=shutil.ignore_patterns(".git"))
             s = os.path.join(src, "s")
@@ -130,12 +130,12 @@ class Install(unittest.TestCase):
                 f.write("release\n")
             up = run("update", "--root", self.root, "--source", s).stdout
             self.assertIn("1 replace", up)
-            self.assertTrue(open(mine).read().endswith("// release\n"), "Shepherdr's changed mod file goes in")
+            self.assertTrue(open(mine).read().endswith("// release\n"), "Skepr's changed mod file goes in")
             self.assertFalse(os.path.exists(mine + ".new"))
             backup = re.search(r"yours is kept as (\S+)", up).group(1)
             self.assertTrue(open(backup).read().endswith("// mine\n"), "the person's copy is in the backup")
-            self.assertIn("Shepherdr changed .config/herdr-app/mods/toasts/main.js since you edited it", up)
-            self.assertTrue(open(same).read().endswith("// mine too\n"), "a mod file Shepherdr didn't change stays the person's")
+            self.assertIn("Skepr changed .config/herdr-app/mods/toasts/main.js since you edited it", up)
+            self.assertTrue(open(same).read().endswith("// mine too\n"), "a mod file Skepr didn't change stays the person's")
             self.assertFalse(os.path.exists(same + ".new"))
             self.assertTrue(open(tpl).read().endswith("mine\n"))
             self.assertTrue(open(tpl + ".new").read().endswith("release\n"))
@@ -157,33 +157,33 @@ class Install(unittest.TestCase):
                 self.assertEqual(after[k], v, k)
         self.assertFalse(os.path.lexists(self.p(".local/bin/herdr-task")))
 
-    def test_install_moves_the_data_into_shepherdrs_own_folders(self):
-        """SHEP-141: an install over a 3.1.26 home moves ~/.herdr's Shepherdr data into its own folders in one go, says
+    def test_install_moves_the_data_into_skeprs_own_folders(self):
+        """SHEP-141: an install over a 3.1.26 home moves ~/.herdr's Skepr data into its own folders in one go, says
         so in one line, leaves links at the old paths, and doctor and where say where it all is. Again: nothing more."""
         h = self.p(".herdr")
         os.makedirs(os.path.join(h, "tasks"))
         with open(os.path.join(h, "tasks", "dev-shop.json"), "w") as f:
             json.dump({"folder": "/x", "tasks": [], "prefix": "SHOP"}, f)
-        with open(os.path.join(h, "shepherdr.json"), "w") as f:
+        with open(os.path.join(h, "skepr.json"), "w") as f:
             json.dump({"version": 1, "everywhere": {}}, f)
         os.makedirs(os.path.join(h, "worktrees", "shop", "task-1"))
         dry = run("install", "--root", self.root, "--yes", "--dry-run").stdout
         self.assertIn("data: would move", dry)
-        self.assertFalse(os.path.exists(self.p(".local/share/shepherdr/tasks")))
+        self.assertFalse(os.path.exists(self.p(".local/share/skepr/tasks")))
         out = run("install", "--root", self.root, "--yes").stdout
-        self.assertIn("Shepherdr's data moved to its own folders", out)
-        self.assertTrue(os.path.isfile(self.p(".local/share/shepherdr/tasks/dev-shop.json")))
-        self.assertTrue(os.path.isfile(self.p(".config/shepherdr/settings.json")))
+        self.assertIn("Skepr's data moved to its own folders", out)
+        self.assertTrue(os.path.isfile(self.p(".local/share/skepr/tasks/dev-shop.json")))
+        self.assertTrue(os.path.isfile(self.p(".config/skepr/settings.json")))
         self.assertTrue(os.path.islink(os.path.join(h, "tasks")))
         self.assertTrue(os.path.isdir(os.path.join(h, "worktrees", "shop", "task-1")), "worktrees stay")
         where = run("where", "--root", self.root).stdout
         self.assertIn("layout 2", where)
-        self.assertIn(self.p(".local/share/shepherdr/tasks"), where)
+        self.assertIn(self.p(".local/share/skepr/tasks"), where)
         doc = run("doctor", "--root", self.root, ok=False).stdout
-        self.assertIn("data: Shepherdr's own folders (layout 2)", doc)
+        self.assertIn("data: Skepr's own folders (layout 2)", doc)
         self.assertIn("worktrees: 1 still in", doc)
-        self.assertNotIn("Shepherdr's data moved", run("update", "--root", self.root, "--yes").stdout)
-        # rollback, then the next update leaves it on ~/.herdr until `shepherdr migrate`
+        self.assertNotIn("Skepr's data moved", run("update", "--root", self.root, "--yes").stdout)
+        # rollback, then the next update leaves it on ~/.herdr until `skepr migrate`
         back = run("migrate", "--root", self.root, "--rollback").stdout
         self.assertIn("back in ~/.herdr", back)
         self.assertFalse(os.path.islink(os.path.join(h, "tasks")))
@@ -193,15 +193,15 @@ class Install(unittest.TestCase):
         self.assertTrue(os.path.islink(os.path.join(h, "tasks")))
 
     def test_service_unit_and_files(self):
-        """The service and the shared core land in .local/share/shepherdr; a scratch root gets the unit file only
+        """The service and the shared core land in .local/share/skepr; a scratch root gets the unit file only
         (nothing is started), and uninstall takes both away."""
         out = run("install", "--root", self.root, "--yes").stdout
         if "needs bun" in out:
             self.skipTest("bun isn't installed here")
-        self.assertTrue(os.path.isfile(self.p(".local/share/shepherdr/service/main.ts")))
-        self.assertFalse(any(f.endswith(".test.ts") for f in os.listdir(self.p(".local/share/shepherdr/service"))))
+        self.assertTrue(os.path.isfile(self.p(".local/share/skepr/service/main.ts")))
+        self.assertFalse(any(f.endswith(".test.ts") for f in os.listdir(self.p(".local/share/skepr/service"))))
         # every relative import the installed service runs resolves inside what was installed (bun can start it)
-        share = self.p(".local/share/shepherdr")
+        share = self.p(".local/share/skepr")
         for d, _, files in os.walk(share):
             # the built page, and the helpers' files kept beside it (herdr-artifact's, run by Herdr, never by bun)
             if "/web/dist" in d or "/mods/" in d:
@@ -211,27 +211,27 @@ class Install(unittest.TestCase):
                     continue
                 for m in re.finditer(r'^import (?!type )[^;]*?from ["\'](\.{1,2}/[^"\']+)["\']', open(os.path.join(d, f)).read(), re.M):
                     self.assertTrue(os.path.isfile(os.path.normpath(os.path.join(d, m.group(1)))), f"{os.path.relpath(os.path.join(d, f), share)} imports {m.group(1)}, not installed")
-        unit = self.p("Library/LaunchAgents/dev.shepherdr.service.plist") if sys.platform == "darwin" else self.p(".config/systemd/user/shepherdr.service")
+        unit = self.p("Library/LaunchAgents/dev.skepr.service.plist") if sys.platform == "darwin" else self.p(".config/systemd/user/skepr.service")
         text = open(unit).read()
-        self.assertIn(self.p(".local/share/shepherdr/service/main.ts"), text)
+        self.assertIn(self.p(".local/share/skepr/service/main.ts"), text)
         self.assertNotIn("funnel", text)
         run("uninstall", "--root", self.root)
         self.assertFalse(os.path.exists(unit))
-        self.assertFalse(os.path.exists(self.p(".local/share/shepherdr/service/main.ts")))
+        self.assertFalse(os.path.exists(self.p(".local/share/skepr/service/main.ts")))
 
     def test_port(self):
         """install --port (GitHub #635): the unit starts the service on it, the record keeps it for updates, 7788 puts the
         default back; a port out of range is refused."""
-        unit = self.p("Library/LaunchAgents/dev.shepherdr.service.plist") if sys.platform == "darwin" else self.p(".config/systemd/user/shepherdr.service")
+        unit = self.p("Library/LaunchAgents/dev.skepr.service.plist") if sys.platform == "darwin" else self.p(".config/systemd/user/skepr.service")
         out = run("install", "--root", self.root, "--yes", "--port", "7795").stdout
         if "needs bun" in out:
             self.skipTest("bun isn't installed here")
         self.assertIn("7795", open(unit).read())
-        self.assertIn("SHEPHERDR_PORT", open(unit).read())
+        self.assertIn("SKEPR_PORT", open(unit).read())
         run("update", "--root", self.root, "--yes", "--source", ROOT)
         self.assertIn("7795", open(unit).read(), "an update keeps the port")
         run("install", "--root", self.root, "--yes", "--port", "7788")
-        self.assertNotIn("SHEPHERDR_PORT", open(unit).read())
+        self.assertNotIn("SKEPR_PORT", open(unit).read())
         p = run("install", "--root", self.root, "--yes", "--port", "80", ok=False)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("1024", p.stdout + p.stderr)
@@ -240,7 +240,7 @@ class Install(unittest.TestCase):
         """install --https-port (GitHub #778): kept in the service's folder, which updates leave alone; 443 puts the
         default back; a port out of range is refused."""
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
         self.assertEqual(sh.https_port(self.root), 443, "an install that never set one stays on 443")
         out = run("install", "--root", self.root, "--yes", "--https-port", "8443").stdout
         if "needs bun" in out:
@@ -256,11 +256,11 @@ class Install(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("65535", p.stdout + p.stderr)
 
-    def test_update_retires_what_shepherdr_no_longer_ships(self):
+    def test_update_retires_what_skepr_no_longer_ships(self):
         """#895: an older release shipped a mod and a helper that the next one drops. The update removes the mod's folder
         (its shared copy of lib/ui.js too, which doctor rejects) and the helper; what the person changed in them is in
         the backup, and said. Doctor passes and the record forgets them."""
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        src = tempfile.mkdtemp(prefix="skepr-src-")
         try:
             old = os.path.join(src, "old")
             shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
@@ -291,17 +291,17 @@ class Install(unittest.TestCase):
             up = run("update", "--root", self.root, "--yes").stdout
             self.assertFalse(os.path.exists(self.p(APP, "mods/retired-tool")), "the retired mod's folder is gone")
             self.assertFalse(os.path.exists(self.p(APP, "bin/old-tool")), "the retired helper is gone")
-            self.assertFalse(os.path.exists(self.p(".local/share/shepherdr/bin/old-tool")), "and its copy under the app's own folder")
-            self.assertIn("removed mod retired-tool: Shepherdr no longer ships it", up)
-            self.assertIn("removed .config/herdr-app/bin/old-tool: Shepherdr no longer ships it", up)
+            self.assertFalse(os.path.exists(self.p(".local/share/skepr/bin/old-tool")), "and its copy under the app's own folder")
+            self.assertIn("removed mod retired-tool: Skepr no longer ships it", up)
+            self.assertIn("removed .config/herdr-app/bin/old-tool: Skepr no longer ships it", up)
             backup = re.search(r"removed \.config/herdr-app/mods/retired-tool/main\.js: .*your changed copy is in (\S+)", up).group(1)
             with open(backup) as f:
                 self.assertTrue(f.read().endswith("// mine\n"), "the person's change is in the backup")
-            self.assertFalse(os.path.exists(os.path.join(os.path.dirname(backup), "ui.js")), "Shepherdr's unchanged copy isn't backed up")
+            self.assertFalse(os.path.exists(os.path.join(os.path.dirname(backup), "ui.js")), "Skepr's unchanged copy isn't backed up")
             backup_tool = re.search(r"your changed copy is in (\S+)", re.search(r"removed \.config/herdr-app/bin/old-tool:.*", up).group(0)).group(1)
             with open(backup_tool) as f:
                 self.assertTrue(f.read().endswith("echo mine\n"))
-            rec = json.load(open(self.p(APP, "data/shepherdr/installed.json")))
+            rec = json.load(open(self.p(APP, "data/skepr/installed.json")))
             self.assertFalse([k for k in rec["files"] if "retired-tool" in k or k.endswith("old-tool")], "the record forgets them")
             self.assertNotIn("retired-tool", rec["mods"])
             d = run("doctor", "--root", self.root).stdout
@@ -312,7 +312,7 @@ class Install(unittest.TestCase):
 
     def test_update_replaces_an_old_helper_copy_doctor_rejects(self):
         """#905: an older helper without the SHEP block that doctor rejects is an old copy, not the person's edit: it is
-        backed up and Shepherdr's goes in, so doctor passes (and later updates aren't stuck on it)."""
+        backed up and Skepr's goes in, so doctor passes (and later updates aren't stuck on it)."""
         helpers = {"bin/herdr-secret": f"{APP}/bin/herdr-secret", "mods/artifacts/bin/herdr-artifact": f"{APP}/mods/artifacts/bin/herdr-artifact"}
         run("install", "--root", self.root, "--yes")
         for src_rel, dst in helpers.items():
@@ -328,7 +328,7 @@ class Install(unittest.TestCase):
         for src_rel, dst in helpers.items():
             with open(self.p(dst), "rb") as f, open(os.path.join(ROOT, src_rel), "rb") as g:
                 self.assertEqual(f.read(), g.read(), dst)
-            self.assertIn(f"replaced {dst}: an older Shepherdr's copy", up)
+            self.assertIn(f"replaced {dst}: an older Skepr's copy", up)
         backup = re.search(r"replaced .*?kept as (\S+?)\.?$", up, re.M).group(1)
         self.assertTrue(os.path.isfile(backup))
         d = run("doctor", "--root", self.root).stdout
@@ -349,24 +349,24 @@ class Install(unittest.TestCase):
         """doctor (GitHub #754): when tailscale serve refused the share, it's broken (not a note), in tailscale's own
         words with another port to use; a custom port is named."""
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
         web = sh.service_file(self.root, "web.json")
         os.makedirs(os.path.dirname(web), exist_ok=True)
-        why = "Port 443 on this machine's tailnet name is taken (a TCP forward to 127.0.0.1:9000). Pick another port: `shepherdr web https-port 8443`."
+        why = "Port 443 on this machine's tailnet name is taken (a TCP forward to 127.0.0.1:9000). Pick another port: `skepr web https-port 8443`."
         with open(web, "w") as f:
-            json.dump({"on": True, "link": "https://box.tailnet.example/shepherdr/", "why": why, "share_error": why, "https_port": 443,
+            json.dump({"on": True, "link": "https://box.tailnet.example/skepr/", "why": why, "share_error": why, "https_port": 443,
                        "serve": {"host": None, "reachable": True}}, f)
         bad, notes = sh.serve_check(self.root)
         self.assertEqual(len(bad), 1)
         self.assertIn("TCP forward to 127.0.0.1:9000", bad[0])
-        self.assertIn("shepherdr web https-port 8443", bad[0])
+        self.assertIn("skepr web https-port 8443", bad[0])
         self.assertFalse(any("taken" in n for n in notes), "said once, as broken")
         with open(web, "w") as f:
-            json.dump({"on": True, "link": "https://box.tailnet.example:8443/shepherdr/", "why": None, "share_error": None, "https_port": 8443,
+            json.dump({"on": True, "link": "https://box.tailnet.example:8443/skepr/", "why": None, "share_error": None, "https_port": 8443,
                        "serve": {"host": None, "reachable": True}}, f)
         bad, notes = sh.serve_check(self.root)
         self.assertEqual(bad, [])
-        self.assertIn("https://box.tailnet.example:8443/shepherdr/", " ".join(notes))
+        self.assertIn("https://box.tailnet.example:8443/skepr/", " ".join(notes))
         self.assertIn("port 8443", " ".join(notes))
 
     def test_doctor_warns_when_github_checks_cant_be_read(self):
@@ -374,7 +374,7 @@ class Install(unittest.TestCase):
         permissions to add; one it can read, or a list without tasks, gets none."""
         from importlib.machinery import SourceFileLoader
         from unittest import mock
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
         folder = sh.where_for(self.root).path("tasks")
         os.makedirs(folder, exist_ok=True)
         for slug, repo, tasks in (("a", "o/locked", [{"id": 1}]), ("b", "o/open", [{"id": 1}]), ("c", "o/empty", [])):
@@ -395,10 +395,10 @@ class Install(unittest.TestCase):
     def test_worktrees_folder_gets_a_plain_package_json(self):
         """#1132: our package.json (type: module) sits above the task worktrees: an install puts a plain one in that
         folder so a worktree's repo with none of its own runs as CommonJS, as in its main checkout."""
-        wt = self.p(".local/share/shepherdr/worktrees")
+        wt = self.p(".local/share/skepr/worktrees")
         os.makedirs(os.path.join(wt, "repo", "task-1"))
         run("install", "--root", self.root, "--yes")
-        if not os.path.isfile(self.p(".local/share/shepherdr/package.json")):
+        if not os.path.isfile(self.p(".local/share/skepr/package.json")):
             self.skipTest("no service installed here")
         with open(os.path.join(wt, "package.json")) as f:
             self.assertNotIn("type", json.load(f))
@@ -409,12 +409,12 @@ class Install(unittest.TestCase):
             self.assertEqual(json.load(f), {"mine": 1})
 
     def test_service_answers(self):
-        """doctor and install trust only Shepherdr's own service on its port: the id it wrote in service.json, not
+        """doctor and install trust only Skepr's own service on its port: the id it wrote in service.json, not
         another app answering health there (GitHub #635)."""
         import threading
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
 
         def server(body):
             class H(BaseHTTPRequestHandler):
@@ -451,8 +451,8 @@ class Install(unittest.TestCase):
         """GitHub #1214: herdr-artifact preview looks beside itself first; the built viewer is installed there with the
         artifacts mod, so a machine without the Web add-on (or a sync) still previews. Not built: nothing to ship."""
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        src = tempfile.mkdtemp(prefix="skepr-src-")
         try:
             for top in ("lib", "mods", "core", "templates", "bin"):
                 shutil.copytree(os.path.join(ROOT, top), os.path.join(src, top), ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
@@ -472,12 +472,12 @@ class Install(unittest.TestCase):
             shutil.rmtree(src, ignore_errors=True)
 
     def test_web_only(self):
-        """install --web: the service, the web app, herdr-task and the helpers under .local/share/shepherdr, linked from
+        """install --web: the service, the web app, herdr-task and the helpers under .local/share/skepr, linked from
         .local/bin; nothing in herdr-app; herdr-task runs from there; uninstall takes it all back out."""
-        root = tempfile.mkdtemp(prefix="shepherdr-web-")
+        root = tempfile.mkdtemp(prefix="skepr-web-")
         try:
             run("install", "--web", "--root", root, "--yes", "--force")
-            share = os.path.join(root, ".local/share/shepherdr")
+            share = os.path.join(root, ".local/share/skepr")
             self.assertFalse(os.path.exists(os.path.join(root, APP)))
             self.assertTrue(os.path.isfile(os.path.join(share, "service/main.ts")))
             self.assertEqual(os.path.realpath(os.path.join(root, ".local/bin/herdr-task")), os.path.realpath(os.path.join(share, "mods/tasks/bin/herdr-task")))
@@ -498,23 +498,23 @@ class Install(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
     def test_web_pack_installs_another_machine(self):
-        """Serve from: what `shepherdr web install-on` sends (pack) installs web-only from itself, the installed folder
+        """Serve from: what `skepr web install-on` sends (pack) installs web-only from itself, the installed folder
         is a whole source to send on again, and uninstall puts back the helper it replaced."""
         if not os.path.isfile(os.path.join(ROOT, "web", "dist", "index.html")):
             self.skipTest("the web app isn't built in this checkout")
         import io
         import tarfile
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
-        root, src = tempfile.mkdtemp(prefix="shepherdr-there-"), tempfile.mkdtemp(prefix="shepherdr-src-")
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        root, src = tempfile.mkdtemp(prefix="skepr-there-"), tempfile.mkdtemp(prefix="skepr-src-")
         try:
             tarfile.open(fileobj=io.BytesIO(sh.pack(ROOT))).extractall(src)
             os.makedirs(os.path.join(root, ".local/bin"))
             with open(os.path.join(root, ".local/bin/herdr-task"), "w") as f:
                 f.write("#!/bin/sh\necho the old one\n")
             run("install", "--web", "--root", root, "--source", src, "--yes", "--force")
-            share = os.path.join(root, ".local/share/shepherdr")
-            for f in ("install.sh", "bin/shepherdr", "templates/worker.md", "web/dist/index.html", "service/serve-from.ts", "core/host.js",
+            share = os.path.join(root, ".local/share/skepr")
+            for f in ("install.sh", "bin/skepr", "templates/worker.md", "web/dist/index.html", "service/serve-from.ts", "core/host.js",
                       "mods/artifacts/ARTIFACTS.md"):
                 self.assertTrue(os.path.isfile(os.path.join(share, f)), f)
             names = lambda b: sorted(tarfile.open(fileobj=io.BytesIO(b)).getnames())
@@ -530,8 +530,8 @@ class Install(unittest.TestCase):
         service under them. A call on: the unit stays, nothing restarts, and the service is told to start again once
         the call ends (restart-when-free). No call: it restarts as before."""
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
-        root = tempfile.mkdtemp(prefix="shepherdr-call-")
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        root = tempfile.mkdtemp(prefix="skepr-call-")
         ran = []
         saved = (sh.bun_path, sh.has_unit, sh.calls_on, sh.subprocess.run, sh.service_answers)
         try:
@@ -563,10 +563,10 @@ class Install(unittest.TestCase):
         """GitHub #1048: a Nix home-manager unit is a link into /nix/store. An update leaves it a link (no file written,
         none recorded, so uninstall never takes it), restarts the service without enabling it, and says so."""
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
         if sys.platform == "darwin":
             self.skipTest("a systemd unit")
-        root = tempfile.mkdtemp(prefix="shepherdr-nix-")
+        root = tempfile.mkdtemp(prefix="skepr-nix-")
         ran = []
         saved = (sh.bun_path, sh.calls_on, sh.subprocess.run, sh.service_answers)
         try:
@@ -574,7 +574,7 @@ class Install(unittest.TestCase):
             sh.calls_on = lambda r: 0
             sh.service_answers = lambda r: (True, 7788)
             sh.subprocess.run = lambda argv, **k: ran.append(argv) or subprocess.CompletedProcess(argv, 0, b"", b"")
-            store = os.path.join(root, "store-unit.service")   # stands in for /nix/store/<hash>-shepherdr.service
+            store = os.path.join(root, "store-unit.service")   # stands in for /nix/store/<hash>-skepr.service
             with open(store, "w") as f:
                 f.write("[Service]\nExecStart=nix's own\n")
             unit = os.path.join(root, sh.UNIT)
@@ -586,15 +586,15 @@ class Install(unittest.TestCase):
             self.assertEqual(open(store).read(), "[Service]\nExecStart=nix's own\n")
             self.assertNotIn(sh.UNIT, rec["files"])
             self.assertTrue(any("links to " + store in n and "left as it is" in n for n in r.notes), r.notes)
-            self.assertIn(["systemctl", "--user", "restart", "shepherdr.service"], ran)
-            self.assertNotIn(["systemctl", "--user", "enable", "shepherdr.service"], ran)
+            self.assertIn(["systemctl", "--user", "restart", "skepr.service"], ran)
+            self.assertNotIn(["systemctl", "--user", "enable", "skepr.service"], ran)
             # a plain unit (ours) is still written and recorded as before
             os.remove(unit)
             r, rec, ran[:] = sh.Run(root, False), {}, []
             sh.install_service(r, rec, True)
             self.assertFalse(os.path.islink(unit))
             self.assertIn(sh.UNIT, rec["files"])
-            self.assertIn(["systemctl", "--user", "enable", "shepherdr.service"], ran)
+            self.assertIn(["systemctl", "--user", "enable", "skepr.service"], ran)
         finally:
             sh.bun_path, sh.calls_on, sh.subprocess.run, sh.service_answers = saved
             shutil.rmtree(root, ignore_errors=True)
@@ -603,8 +603,8 @@ class Install(unittest.TestCase):
         """GitHub #1048: the unit's PATH holds the folder hc was found in, wherever that is (a Nix profile, not
         ~/.local/bin); a tool linked into the Nix store goes on by its profile's folder, which outlives an upgrade."""
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
-        tmp = tempfile.mkdtemp(prefix="shepherdr-path-")
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        tmp = tempfile.mkdtemp(prefix="skepr-path-")
         old = os.environ["PATH"]
         try:
             prof = os.path.join(tmp, "profile", "bin")
@@ -627,18 +627,18 @@ class Install(unittest.TestCase):
         import io
         import tarfile
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
-        root, src = tempfile.mkdtemp(prefix="shepherdr-web-"), tempfile.mkdtemp(prefix="shepherdr-src-")
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        root, src = tempfile.mkdtemp(prefix="skepr-web-"), tempfile.mkdtemp(prefix="skepr-src-")
         try:
             run("install", "--web", "--root", root, "--yes", "--force")
-            share = os.path.join(root, ".local/share/shepherdr")
+            share = os.path.join(root, ".local/share/skepr")
             os.remove(os.path.join(share, "service/main.ts"))
             out = run("update", "--root", root, "--yes", "--force").stdout
             self.assertIn("web-only update", out)
             self.assertTrue(os.path.isfile(os.path.join(share, "service/main.ts")))
             self.assertFalse(os.path.exists(os.path.join(root, APP)), "a web-only update doesn't install the layout")
             self.assertIn("to update:", run("doctor", "--root", root).stdout)
-            self.assertIn("shepherdr update", run("doctor", "--root", root).stdout)
+            self.assertIn("skepr update", run("doctor", "--root", root).stdout)
             # installed from a copy that's gone since: no update from the installed folder itself
             tarfile.open(fileobj=io.BytesIO(sh.pack(ROOT))).extractall(src)
             run("install", "--web", "--root", root, "--source", src, "--yes", "--force")
@@ -654,8 +654,8 @@ class Install(unittest.TestCase):
     def test_web_only_update_retires_what_it_no_longer_ships(self):
         """The web-only install retires its files the same way: a template an older release shipped goes, and a changed
         one is backed up and said; the record forgets it."""
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
-        root = tempfile.mkdtemp(prefix="shepherdr-web-")
+        src = tempfile.mkdtemp(prefix="skepr-src-")
+        root = tempfile.mkdtemp(prefix="skepr-web-")
         try:
             old = os.path.join(src, "old")
             shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
@@ -668,10 +668,10 @@ class Install(unittest.TestCase):
                 f.write("mine\n")
             up = run("update", "--web", "--root", root, "--yes", "--force", "--source", ROOT).stdout
             self.assertFalse(os.path.exists(tpl))
-            backup = re.search(r"templates/retired\.md: Shepherdr no longer ships it; your changed copy is in (\S+)", up).group(1)
+            backup = re.search(r"templates/retired\.md: Skepr no longer ships it; your changed copy is in (\S+)", up).group(1)
             with open(backup) as f:
                 self.assertTrue(f.read().endswith("mine\n"))
-            rec = json.load(open(os.path.join(root, ".local/share/shepherdr/installed.json")))
+            rec = json.load(open(os.path.join(root, ".local/share/skepr/installed.json")))
             self.assertNotIn(".config/herdr-core/templates/retired.md", rec["files"])
             self.assertIn("service/main.ts", " ".join(rec["files"]))
         finally:
@@ -679,17 +679,17 @@ class Install(unittest.TestCase):
             shutil.rmtree(root, ignore_errors=True)
 
     def test_update_runs_the_new_installer(self):
-        """`shepherdr update` is the installed (old) copy: after a release it hands over to the source's installer, so
+        """`skepr update` is the installed (old) copy: after a release it hands over to the source's installer, so
         one run records the new version (SHEP-28 had to run it twice)."""
-        src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        src = tempfile.mkdtemp(prefix="skepr-src-")
         try:
             s = os.path.join(src, "s")
             shutil.copytree(ROOT, s, ignore=shutil.ignore_patterns(".git", "node_modules"))
             run("install", "--root", self.root, "--source", s, "--yes")
-            installed = self.p(APP, "bin/shepherdr")
+            installed = self.p(APP, "bin/skepr")
             self.assertTrue(os.path.isfile(installed))
             # the release: a new version in the source, the installed copy still the old one
-            new = os.path.join(s, "bin/shepherdr")
+            new = os.path.join(s, "bin/skepr")
             with open(new) as f:
                 text = f.read()
             with open(new, "w") as f:
@@ -697,8 +697,8 @@ class Install(unittest.TestCase):
             p = subprocess.run([sys.executable, installed, "update", "--root", self.root, "--yes", "--no-build"],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-            self.assertIn("Shepherdr 9.9.9 update", p.stdout)
-            self.assertEqual(json.load(open(self.p(APP, "data/shepherdr/installed.json")))["version"], "9.9.9")
+            self.assertIn("Skepr 9.9.9 update", p.stdout)
+            self.assertEqual(json.load(open(self.p(APP, "data/skepr/installed.json")))["version"], "9.9.9")
             # now the same installer: it runs itself
             p = subprocess.run([sys.executable, installed, "update", "--root", self.root, "--yes", "--no-build"],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
@@ -716,8 +716,8 @@ class Install(unittest.TestCase):
         """When the installer builds the web app: missing, or older than anything it's built from (not its outputs);
         a source without web/src (an installed folder) never."""
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
-        src = tempfile.mkdtemp(prefix="shepherdr-stale-")
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        src = tempfile.mkdtemp(prefix="skepr-stale-")
         try:
             def put(rel, t):
                 os.makedirs(os.path.dirname(os.path.join(src, rel)), exist_ok=True)
@@ -740,8 +740,8 @@ class Install(unittest.TestCase):
         finally:
             shutil.rmtree(src, ignore_errors=True)
 
-    @unittest.skipUnless(CI or os.environ.get("SHEPHERDR_FRESH_CLONE") == "1",
-                         "on CI (or SHEPHERDR_FRESH_CLONE=1): it downloads the web app's packages and builds it")
+    @unittest.skipUnless(CI or os.environ.get("SKEPR_FRESH_CLONE") == "1",
+                         "on CI (or SKEPR_FRESH_CLONE=1): it downloads the web app's packages and builds it")
     def test_fresh_clone_builds_the_web_app(self):
         """A fresh clone (what git has, no web/dist, no node_modules) installs into a scratch root with a working page:
         the installer builds the web app, and every file the page loads is there."""
@@ -750,7 +750,7 @@ class Install(unittest.TestCase):
         from functools import partial
         from html.parser import HTMLParser
         from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-        clone, root = tempfile.mkdtemp(prefix="shepherdr-clone-"), tempfile.mkdtemp(prefix="shepherdr-root-")
+        clone, root = tempfile.mkdtemp(prefix="skepr-clone-"), tempfile.mkdtemp(prefix="skepr-root-")
         try:
             # a clone's files: what git tracks, and what it would (new files not committed yet), never what it ignores
             names = subprocess.run(["git", "-C", ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -765,7 +765,7 @@ class Install(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
             self.assertIn("the web app isn't built: building it", p.stdout)
             self.assertNotIn("serves no page", p.stdout)
-            dist = os.path.join(root, ".local/share/shepherdr/web/dist")
+            dist = os.path.join(root, ".local/share/skepr/web/dist")
 
             class Refs(HTMLParser):
                 found = []
@@ -811,20 +811,20 @@ class Install(unittest.TestCase):
         self.assertIn("mods/jump/main.js", p.stderr)
         self.assertFalse(os.path.exists(self.p(APP, "mods/tasks")), "nothing is written on a clash")
         run("install", "--root", self.root, "--yes", "--adopt")
-        backups = os.listdir(self.p(APP, ".shepherdr-backup"))
+        backups = os.listdir(self.p(APP, ".skepr-backup"))
         self.assertEqual(len(backups), 1)
-        saved = self.p(APP, ".shepherdr-backup", backups[0], APP, "mods/jump/main.js")
+        saved = self.p(APP, ".skepr-backup", backups[0], APP, "mods/jump/main.js")
         self.assertEqual(open(saved).read(), "// someone's own jump\n")
         run("uninstall", "--root", self.root)
         self.assertEqual(open(self.p(APP, "mods/jump/main.js")).read(), "// someone's own jump\n")
 
     def test_fresh_root(self):
         # A brand-new home: no Herdr folder, no mods/, no .local/bin yet.
-        root = tempfile.mkdtemp(prefix="shepherdr-fresh-")
+        root = tempfile.mkdtemp(prefix="skepr-fresh-")
         try:
             run("install", "--root", root, "--yes")
             self.assertTrue(os.path.isfile(os.path.join(root, APP, "mods/tasks/mod.json")))
-            self.assertTrue(os.path.islink(os.path.join(root, ".local/bin/shepherdr")))
+            self.assertTrue(os.path.islink(os.path.join(root, ".local/bin/skepr")))
             self.assertIn("whole", run("doctor", "--root", root).stdout)
             run("uninstall", "--root", root)
             self.assertFalse(os.path.exists(os.path.join(root, APP, "mods/tasks")))
@@ -837,13 +837,13 @@ class Install(unittest.TestCase):
 
 
 class LayoutBrandRow(unittest.TestCase):
-    """#1032: the sidebar's top row (layout block "brand") is Shepherdr's own, with the voice call button beside Search.
+    """#1032: the sidebar's top row (layout block "brand") is Skepr's own, with the voice call button beside Search.
     A layout from before, which the person's sizes made their own (kept on update), gets only that block changed."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        self.root = tempfile.mkdtemp(prefix="skepr-test-")
         os.makedirs(os.path.join(self.root, APP))
-        self.src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        self.src = tempfile.mkdtemp(prefix="skepr-src-")
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -853,27 +853,27 @@ class LayoutBrandRow(unittest.TestCase):
     def brand(d):
         return next(c for c in d["children"][0]["children"] if c["id"] == "brand")
 
-    def test_the_shipped_layout_uses_shepherdrs_brand_row(self):
-        d = json.load(open(os.path.join(ROOT, "layouts", "shepherdr.json")))
-        self.assertEqual(self.brand(d)["content"]["mod"], "workspace-chrome-shepherdr")
+    def test_the_shipped_layout_uses_skeprs_brand_row(self):
+        d = json.load(open(os.path.join(ROOT, "layouts", "skepr.json")))
+        self.assertEqual(self.brand(d)["content"]["mod"], "workspace-chrome-skepr")
 
     def test_an_older_layout_the_person_resized_gets_only_its_brand_row_moved(self):
         old = os.path.join(self.src, "s")
         shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
-        lay = os.path.join(old, "layouts", "shepherdr.json")
+        lay = os.path.join(old, "layouts", "skepr.json")
         d = json.load(open(lay))
         self.brand(d)["content"]["mod"] = "workspace-chrome"
         with open(lay, "w") as f:
             f.write(json.dumps(d, indent=2) + "\n")
         run("install", "--root", self.root, "--yes", "--source", old)
-        mine = os.path.join(self.root, APP, "layouts", "shepherdr.json")
+        mine = os.path.join(self.root, APP, "layouts", "skepr.json")
         d = json.load(open(mine))
         d["children"][0]["size"] = {"px": 312}
         with open(mine, "w") as f:
             f.write(json.dumps(d, indent=2) + "\n")
         up = run("update", "--root", self.root, "--source", ROOT).stdout
         d = json.load(open(mine))
-        self.assertEqual(self.brand(d)["content"]["mod"], "workspace-chrome-shepherdr")
+        self.assertEqual(self.brand(d)["content"]["mod"], "workspace-chrome-skepr")
         self.assertEqual(d["children"][0]["size"], {"px": 312}, "the person's sidebar width stays")
         self.assertIn("the voice call button beside Search", up)
         self.assertTrue(os.path.exists(mine + ".new"))
@@ -888,10 +888,10 @@ class CloseAndNewSpaceKeysGlobal(unittest.TestCase):
     mechanism, so the old layout entries stay (harmless: the same command) and uninstall still takes every one of ours out."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        self.root = tempfile.mkdtemp(prefix="skepr-test-")
         os.makedirs(os.path.join(self.root, APP))
         self.keys = os.path.join(self.root, APP, "keys.json")
-        self.rec = os.path.join(self.root, APP, "data/shepherdr/installed.json")
+        self.rec = os.path.join(self.root, APP, "data/skepr/installed.json")
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -902,7 +902,7 @@ class CloseAndNewSpaceKeysGlobal(unittest.TestCase):
         for k in ("ctrl-shift-w", "ctrl-shift-n"):
             value = keys["global"].pop(k)
             del rec["keys"][f"global {k}"]
-            for ctx in ("layout:shepherdr", "layout:shepherdr-projects"):
+            for ctx in ("layout:skepr", "layout:skepr-projects"):
                 keys[ctx][k] = value
                 rec["keys"][f"{ctx} {k}"] = {"value": value, "was": None, "added": True}
         for path, d in ((self.keys, keys), (self.rec, rec)):
@@ -915,11 +915,11 @@ class CloseAndNewSpaceKeysGlobal(unittest.TestCase):
         run("update", "--root", self.root, "--source", ROOT, "--yes")
         keys = json.load(open(self.keys))
         self.assertEqual((keys["global"]["ctrl-shift-w"], keys["global"]["ctrl-shift-n"]), ("tabs-tasks.close", "tabs-tasks.newspace"))
-        self.assertEqual(keys["layout:shepherdr-projects"]["ctrl-shift-w"], "tabs-tasks.close", "an old entry stays")
-        self.assertEqual(keys["layout:shepherdr-projects"]["f2"], "tabs-tasks.rename-tab", "F2 stays in the layout section")
+        self.assertEqual(keys["layout:skepr-projects"]["ctrl-shift-w"], "tabs-tasks.close", "an old entry stays")
+        self.assertEqual(keys["layout:skepr-projects"]["f2"], "tabs-tasks.rename-tab", "F2 stays in the layout section")
         run("uninstall", "--root", self.root)
         left = json.load(open(self.keys)) if os.path.exists(self.keys) else {}
-        for ctx in ("global", "layout:shepherdr", "layout:shepherdr-projects"):
+        for ctx in ("global", "layout:skepr", "layout:skepr-projects"):
             self.assertNotIn("ctrl-shift-w", left.get(ctx, {}), ctx)
             self.assertNotIn("ctrl-shift-n", left.get(ctx, {}), ctx)
 
@@ -936,11 +936,11 @@ class CloseAndNewSpaceKeysGlobal(unittest.TestCase):
 
 
 class ProjectsLayout(unittest.TestCase):
-    """M3.4: the layout shepherdr-projects is installed with the others, its keys are merged, and a copy the person
+    """M3.4: the layout skepr-projects is installed with the others, its keys are merged, and a copy the person
     changed stays on update."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        self.root = tempfile.mkdtemp(prefix="skepr-test-")
         os.makedirs(os.path.join(self.root, APP))
 
     def tearDown(self):
@@ -948,17 +948,17 @@ class ProjectsLayout(unittest.TestCase):
 
     def test_installed_with_its_f_keys_the_two_global_keys_and_a_changed_copy_is_kept(self):
         run("install", "--root", self.root, "--yes")
-        mine = os.path.join(self.root, APP, "layouts", "shepherdr-projects.json")
+        mine = os.path.join(self.root, APP, "layouts", "skepr-projects.json")
         d = json.load(open(mine))
         sidebar = d["children"][0]["children"][1]["children"][0]
         self.assertEqual((sidebar["id"], sidebar["content"]["mod"]), ("spaces", "projects-sidebar"))
         keys = json.load(open(os.path.join(self.root, APP, "keys.json")))
-        # The F keys as in shepherdr; Ctrl+Alt+0..9 (SF-31, the project scope, SB-52) only in this layout, where projects-sidebar is.
+        # The F keys as in skepr; Ctrl+Alt+0..9 (SF-31, the project scope, SB-52) only in this layout, where projects-sidebar is.
         scope = {f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}
-        self.assertEqual({k: v for k, v in keys["layout:shepherdr-projects"].items() if k not in scope}, keys["layout:shepherdr"])
-        self.assertEqual(sorted(keys["layout:shepherdr-projects"]), sorted(["f2", "shift-f2", *scope]))
-        self.assertEqual({k: keys["layout:shepherdr-projects"][k] for k in scope}, scope)
-        self.assertFalse(set(scope) & set(keys["layout:shepherdr"]), "the layout without Projects is not changed")
+        self.assertEqual({k: v for k, v in keys["layout:skepr-projects"].items() if k not in scope}, keys["layout:skepr"])
+        self.assertEqual(sorted(keys["layout:skepr-projects"]), sorted(["f2", "shift-f2", *scope]))
+        self.assertEqual({k: keys["layout:skepr-projects"][k] for k in scope}, scope)
+        self.assertFalse(set(scope) & set(keys["layout:skepr"]), "the layout without Projects is not changed")
         # B7 (SF-22): Ctrl+Shift+W and Ctrl+Shift+N are global, as a layout: Ctrl+Shift+letter key isn't applied.
         self.assertEqual((keys["global"]["ctrl-shift-w"], keys["global"]["ctrl-shift-n"]), ("tabs-tasks.close", "tabs-tasks.newspace"))
         d["children"][0]["size"] = {"px": 333}
@@ -968,17 +968,17 @@ class ProjectsLayout(unittest.TestCase):
         self.assertEqual(json.load(open(mine))["children"][0]["size"], {"px": 333}, "the person's size stays")
         run("uninstall", "--root", self.root)
         keys = json.load(open(os.path.join(self.root, APP, "keys.json"))) if os.path.exists(os.path.join(self.root, APP, "keys.json")) else {}
-        self.assertNotIn("layout:shepherdr-projects", keys)
+        self.assertNotIn("layout:skepr-projects", keys)
 
 
 class ProjectsLayoutLists(unittest.TestCase):
-    """SF-19: shepherdr-projects draws projects-sidebar's lists view. A copy installed before, which the person's sizes made
+    """SF-19: skepr-projects draws projects-sidebar's lists view. A copy installed before, which the person's sizes made
     their own (kept on update), gets "view": "lists" on its spaces block, and only that; a view of their own stays."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        self.root = tempfile.mkdtemp(prefix="skepr-test-")
         os.makedirs(os.path.join(self.root, APP))
-        self.src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        self.src = tempfile.mkdtemp(prefix="skepr-src-")
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -989,10 +989,10 @@ class ProjectsLayoutLists(unittest.TestCase):
         return d["children"][0]["children"][1]["children"][0]
 
     def kept_copy(self, props):
-        """Install from a source whose shepherdr-projects has the given spaces props (None: none, as before SF-19), then resize it."""
+        """Install from a source whose skepr-projects has the given spaces props (None: none, as before SF-19), then resize it."""
         old = os.path.join(self.src, "s")
         shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
-        lay = os.path.join(old, "layouts", "shepherdr-projects.json")
+        lay = os.path.join(old, "layouts", "skepr-projects.json")
         d = json.load(open(lay))
         if props is None:
             self.spaces(d)["content"].pop("props", None)
@@ -1001,7 +1001,7 @@ class ProjectsLayoutLists(unittest.TestCase):
         with open(lay, "w") as f:
             f.write(json.dumps(d, indent=2) + "\n")
         run("install", "--root", self.root, "--yes", "--source", old)
-        mine = os.path.join(self.root, APP, "layouts", "shepherdr-projects.json")
+        mine = os.path.join(self.root, APP, "layouts", "skepr-projects.json")
         d = json.load(open(mine))
         d["children"][0]["size"] = {"px": 321}
         with open(mine, "w") as f:
@@ -1009,7 +1009,7 @@ class ProjectsLayoutLists(unittest.TestCase):
         return mine, d
 
     def test_the_shipped_layout_names_the_lists_view(self):
-        d = json.load(open(os.path.join(ROOT, "layouts", "shepherdr-projects.json")))
+        d = json.load(open(os.path.join(ROOT, "layouts", "skepr-projects.json")))
         self.assertEqual(self.spaces(d)["content"], {"mod": "projects-sidebar", "props": {"view": "lists"}})
 
     def test_a_kept_copy_without_a_view_gets_lists_and_nothing_else(self):
@@ -1033,25 +1033,25 @@ class ProjectsLayoutLists(unittest.TestCase):
 
     def test_only_that_block_of_that_layout_and_mod(self):
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
         block = lambda mod, **c: json.dumps({"children": [{"id": "spaces", "content": dict(mod=mod, **c)}]})
-        self.assertEqual(sh.move_layout_blocks(block("spaces-chat"), "shepherdr-projects"), (None, []))
-        self.assertEqual(sh.move_layout_blocks(block("projects-sidebar"), "shepherdr"), (None, []))
-        moved, said = sh.move_layout_blocks(block("projects-sidebar", props={"other": 1}), "shepherdr-projects")
+        self.assertEqual(sh.move_layout_blocks(block("spaces-chat"), "skepr-projects"), (None, []))
+        self.assertEqual(sh.move_layout_blocks(block("projects-sidebar"), "skepr"), (None, []))
+        moved, said = sh.move_layout_blocks(block("projects-sidebar", props={"other": 1}), "skepr-projects")
         self.assertEqual(json.loads(moved)["children"][0]["content"]["props"], {"other": 1, "view": "lists"})
         self.assertEqual(len(said), 1)
 
 
 class ProjectsLayoutPaneAndFooter(unittest.TestCase):
-    """SF-29: shepherdr-projects ships the focused pane's 2 px border, a 0.18
+    """SF-29: skepr-projects ships the focused pane's 2 px border, a 0.18
     veil on the other panes, and the sidebar's footer in one 36 px row. A copy installed before, which the person's sizes
     made their own (kept on update), gets what it lacks and what still has the old shipped value (focus 1 px, footer
-    97 px); a value the person picked stays, and the layout shepherdr is left alone."""
+    97 px); a value the person picked stays, and the layout skepr is left alone."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-test-")
+        self.root = tempfile.mkdtemp(prefix="skepr-test-")
         os.makedirs(os.path.join(self.root, APP))
-        self.src = tempfile.mkdtemp(prefix="shepherdr-src-")
+        self.src = tempfile.mkdtemp(prefix="skepr-src-")
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -1077,15 +1077,15 @@ class ProjectsLayoutPaneAndFooter(unittest.TestCase):
         return d
 
     def kept_copy(self, change=lambda d: d):
-        """Install from a source whose shepherdr-projects is the one from before SF-29, then resize it (and change it)."""
+        """Install from a source whose skepr-projects is the one from before SF-29, then resize it (and change it)."""
         old = os.path.join(self.src, "s")
         shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
-        lay = os.path.join(old, "layouts", "shepherdr-projects.json")
+        lay = os.path.join(old, "layouts", "skepr-projects.json")
         d = self.before(json.load(open(lay)))
         with open(lay, "w") as f:
             f.write(json.dumps(d, indent=2) + "\n")
         run("install", "--root", self.root, "--yes", "--source", old)
-        mine = os.path.join(self.root, APP, "layouts", "shepherdr-projects.json")
+        mine = os.path.join(self.root, APP, "layouts", "skepr-projects.json")
         d = json.load(open(mine))
         d["children"][0]["size"] = {"px": 321}
         change(d)
@@ -1094,13 +1094,13 @@ class ProjectsLayoutPaneAndFooter(unittest.TestCase):
         return mine, d
 
     def test_the_shipped_layouts(self):
-        d = json.load(open(os.path.join(ROOT, "layouts", "shepherdr-projects.json")))
+        d = json.load(open(os.path.join(ROOT, "layouts", "skepr-projects.json")))
         self.assertEqual(self.pane(d)["focus"], {"width": 2, "color": "accent"})
         self.assertEqual(self.pane(d)["veil"], 0.18)
         self.assertEqual(self.footer(d)["size"], {"px": 36})
-        self.assertEqual(self.footer(d)["content"], {"mod": "workspace-chrome-shepherdr", "props": {"footer": True, "row": True}})
-        plain = json.load(open(os.path.join(ROOT, "layouts", "shepherdr.json")))
-        self.assertEqual(self.before(json.loads(json.dumps(plain))), plain, "the layout shepherdr keeps the look it had")
+        self.assertEqual(self.footer(d)["content"], {"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": True}})
+        plain = json.load(open(os.path.join(ROOT, "layouts", "skepr.json")))
+        self.assertEqual(self.before(json.loads(json.dumps(plain))), plain, "the layout skepr keeps the look it had")
 
     def test_a_kept_copy_gets_the_new_pane_and_footer_and_nothing_else(self):
         mine, before = self.kept_copy()
@@ -1137,27 +1137,27 @@ class ProjectsLayoutPaneAndFooter(unittest.TestCase):
 
     def test_moves_only_those_blocks_of_that_layout(self):
         from importlib.machinery import SourceFileLoader
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
         main = {"id": "main", "content": {"tab": "active", "pane": {"focus": {"width": 1, "color": "accent"}}}}
-        foot = {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-shepherdr", "props": {"footer": True}}, "size": {"px": 97}}
+        foot = {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-skepr", "props": {"footer": True}}, "size": {"px": 97}}
         text = json.dumps({"children": [main, foot]})
-        self.assertEqual(sh.move_layout_blocks(text, "shepherdr"), (None, []), "the layout shepherdr is not touched")
-        moved, said = sh.move_layout_blocks(text, "shepherdr-projects")
+        self.assertEqual(sh.move_layout_blocks(text, "skepr"), (None, []), "the layout skepr is not touched")
+        moved, said = sh.move_layout_blocks(text, "skepr-projects")
         m, f = json.loads(moved)["children"]
         self.assertEqual(m["content"]["pane"], {"focus": {"width": 2, "color": "accent"}, "veil": 0.18})
-        self.assertEqual(f, {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-shepherdr", "props": {"footer": True, "row": True}},
+        self.assertEqual(f, {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": True}},
                              "size": {"px": 36}})
         # A tab block with a mod, or no pane, is left alone: no pane is made up.
         other = json.dumps({"children": [{"id": "main", "content": {"tab": "active"}},
                                          {"id": "main", "content": {"mod": "x", "pane": {"focus": {"width": 1}}}}]})
-        self.assertEqual(sh.move_layout_blocks(other, "shepherdr-projects"), (None, []))
+        self.assertEqual(sh.move_layout_blocks(other, "skepr-projects"), (None, []))
         # A value saved as a float is still the old shipped one; True is not the number 1.
         fl = json.dumps({"children": [dict(main, content={"tab": "active", "pane": {"focus": {"width": True}}}), dict(foot, size={"px": 97.0})]})
-        m, f = json.loads(sh.move_layout_blocks(fl, "shepherdr-projects")[0])["children"]
+        m, f = json.loads(sh.move_layout_blocks(fl, "skepr-projects")[0])["children"]
         self.assertEqual((m["content"]["pane"]["focus"]["width"], f["size"]["px"]), (True, 36))
         # A footer the person turned back to three rows keeps its height.
-        three = json.dumps({"children": [dict(foot, content={"mod": "workspace-chrome-shepherdr", "props": {"footer": True, "row": False}})]})
-        self.assertEqual(sh.move_layout_blocks(three, "shepherdr-projects"), (None, []))
+        three = json.dumps({"children": [dict(foot, content={"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": False}})]})
+        self.assertEqual(sh.move_layout_blocks(three, "skepr-projects"), (None, []))
 
 
 class AudioTools(unittest.TestCase):
@@ -1165,7 +1165,7 @@ class AudioTools(unittest.TestCase):
         """Linux names pw-record and pw-play; a Mac names Apple's command line tools (swiftc) instead."""
         from importlib.machinery import SourceFileLoader
         from unittest import mock
-        sh = SourceFileLoader("shepherdr_cli", SHEPHERDR).load_module()
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
         for platform, want, not_want in (("linux", ["pw-record", "pw-play"], "swiftc"), ("darwin", ["swiftc"], "pw-record")):
             with mock.patch.object(sh.sys, "platform", platform), mock.patch.object(sh.shutil, "which", lambda n: None):
                 notes = "\n".join(sh.check_tools(False)[1])
@@ -1187,11 +1187,11 @@ PLATFORMS = ("darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "linux-mu
 
 
 class AgentBrowser(unittest.TestCase):
-    """herdr-browser finds a usable agent-browser (0.41.1 up to 0.41.x) or installs Shepherdr's own (SHEP-156): the
+    """herdr-browser finds a usable agent-browser (0.41.1 up to 0.41.x) or installs Skepr's own (SHEP-156): the
     release's binary, checked against the pin's checksum, from a local folder standing in for GitHub."""
 
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="shepherdr-ab-")
+        self.tmp = tempfile.mkdtemp(prefix="skepr-ab-")
         self.home = os.path.join(self.tmp, "home")
         self.rel = os.path.join(self.tmp, "release")
         os.makedirs(self.home)
@@ -1201,7 +1201,7 @@ class AgentBrowser(unittest.TestCase):
                 f.write(FAKE_RELEASE)
         import hashlib
         self.sha = hashlib.sha256(FAKE_RELEASE.encode()).hexdigest()
-        self.mine = os.path.join(self.home, ".local/share/shepherdr/agent-browser/0.41.1/agent-browser")
+        self.mine = os.path.join(self.home, ".local/share/skepr/agent-browser/0.41.1/agent-browser")
         self.hb = os.path.join(ROOT, "bin", "herdr-browser")
 
     def tearDown(self):
@@ -1233,7 +1233,7 @@ class AgentBrowser(unittest.TestCase):
         self.assertTrue(os.access(self.mine, os.X_OK))
         self.assertTrue(os.path.exists(os.path.join(self.home, "chrome")), "Chrome: agent-browser install ran")
         st = self.status()
-        self.assertEqual((st["ok"], st["from"], st["version"]), (True, "shepherdr", "0.41.1"))
+        self.assertEqual((st["ok"], st["from"], st["version"]), (True, "skepr", "0.41.1"))
         # next time: no install
         p = self.hbr("--task", "a#1", "snapshot")
         self.assertNotIn("installing", p.stderr)
@@ -1281,7 +1281,7 @@ class AgentBrowser(unittest.TestCase):
         p = self.hbr("--task", "a#1", "open", "x", path=old)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("mine ", p.stdout)
-        self.assertEqual(self.status(path=old)["from"], "shepherdr")
+        self.assertEqual(self.status(path=old)["from"], "skepr")
 
     def test_compatible_newer_is_used_as_it_is(self):
         for v, ok in (("0.41.1", True), ("0.41.2", True), ("0.41.12", True), ("0.41.3-beta.1", True), ("0.41.0", False),
@@ -1324,7 +1324,7 @@ class AgentBrowser(unittest.TestCase):
         self.assertIn("couldn't download Chrome (Chrome CDN unreachable)", p.stderr)
 
     def test_a_new_pin_replaces_the_old_copy(self):
-        old = os.path.join(self.home, ".local/share/shepherdr/agent-browser/0.40.9")
+        old = os.path.join(self.home, ".local/share/skepr/agent-browser/0.40.9")
         os.makedirs(old)
         with open(os.path.join(old, "agent-browser"), "w") as f:
             f.write("#!/bin/sh\necho agent-browser 0.40.9\n")
@@ -1341,24 +1341,24 @@ class AgentBrowser(unittest.TestCase):
         path = ":".join(d for d in os.environ["PATH"].split(":") if not os.path.exists(os.path.join(d, "agent-browser")))
         env = {**os.environ, "PATH": path, "HERDR_BROWSER_URL": "file://" + self.rel,
                "HERDR_BROWSER_SHA256": self.sha}
-        env.pop("SHEPHERDR_AGENT_BROWSER", None)
-        sh = lambda *a, **e: subprocess.run([sys.executable, SHEPHERDR, *a], capture_output=True, text=True,
+        env.pop("SKEPR_AGENT_BROWSER", None)
+        sh = lambda *a, **e: subprocess.run([sys.executable, SKEPR, *a], capture_output=True, text=True,
                                             stdin=subprocess.DEVNULL, env={**env, **e})
         p = sh("install", "--root", root, "--yes", "--no-build")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-        mine = os.path.join(root, ".local/share/shepherdr/agent-browser/0.41.1/agent-browser")
+        mine = os.path.join(root, ".local/share/skepr/agent-browser/0.41.1/agent-browser")
         self.assertFalse(os.path.exists(mine), "a scratch root downloads nothing unless asked")
         self.assertIn("the task browser: agent-browser isn't installed here. Fix it: ", sh("doctor", "--root", root).stdout)
-        p = sh("update", "--root", root, "--yes", "--no-build", SHEPHERDR_AGENT_BROWSER="1")
+        p = sh("update", "--root", root, "--yes", "--no-build", SKEPR_AGENT_BROWSER="1")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("agent-browser 0.41.1 is ready", p.stdout)
         self.assertTrue(os.path.exists(mine))
-        self.assertIn("agent-browser 0.41.1 for the task browser (Shepherdr's own copy)", sh("doctor", "--root", root).stdout)
+        self.assertIn("agent-browser 0.41.1 for the task browser (Skepr's own copy)", sh("doctor", "--root", root).stdout)
         self.assertEqual(sh("uninstall", "--root", root).returncode, 0)
-        self.assertFalse(os.path.exists(os.path.dirname(mine)), "uninstall takes Shepherdr's agent-browser away")
+        self.assertFalse(os.path.exists(os.path.dirname(mine)), "uninstall takes Skepr's agent-browser away")
 
 
-# Our hooks beside Shepherdr's (SF-3; INS-17..20, INS-36, HK-4, HK-5)
+# Our hooks beside Skepr's (SF-3; INS-17..20, INS-36, HK-4, HK-5)
 SESSION_NOTE = "sh '%s/mods/chat/session-note.sh'"
 HP_HOOK = "sh '%s/mods/projects-sidebar/hooks/hp-hook.sh' "
 FOREIGN = [{"matcher": "Bash", "hooks": [{"type": "command", "command": "sh /home/me/guard.sh", "timeout": 3, "mine": True}]}]
@@ -1374,7 +1374,7 @@ def cmds(path, event):
 
 class ProjectsHooks(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-hp-")
+        self.root = tempfile.mkdtemp(prefix="skepr-hp-")
         self.app = os.path.join(os.path.realpath(self.root), APP)
         os.makedirs(os.path.join(self.root, APP))
         self.claude, self.codex = self.p(".claude/settings.json"), self.p(".codex/hooks.json")
@@ -1404,7 +1404,7 @@ class ProjectsHooks(unittest.TestCase):
         return run("install", "--root", self.root, "--yes", *more)
 
     def test_limits_are_read_from_hooklimits(self):
-        """INS-20: the six rows, their matchers and the timeouts of hooklimits.py (answer 12), no copy of them in bin/shepherdr."""
+        """INS-20: the six rows, their matchers and the timeouts of hooklimits.py (answer 12), no copy of them in bin/skepr."""
         ns = {}
         exec(open(os.path.join(ROOT, "mods/projects-sidebar/lib/hp/hooklimits.py")).read(), ns)
         self.assertEqual(ns["TIMEOUT_S"], {"session-start": 15, "pre-tool-use": 10, "user-prompt-submit": 15})
@@ -1430,7 +1430,7 @@ class ProjectsHooks(unittest.TestCase):
         run("update", "--root", self.root, "--yes")
         self.assertEqual({f: open(f).read() for f in (self.claude, self.codex)}, first)
 
-    def test_ours_come_after_shepherdrs_on_a_fresh_install(self):
+    def test_ours_come_after_skeprs_on_a_fresh_install(self):
         """HK-5: HOOKS is appended in order, so on a config without ours session-note.sh stands before hp-hook.sh (3.2 item 5)."""
         self.install()
         for path in (self.claude, self.codex):
@@ -1442,7 +1442,7 @@ class ProjectsHooks(unittest.TestCase):
         self.assertEqual(cmds(self.codex, "SessionStart")[0], "sh /home/me/codex-start.sh", "the person's own stays first")
 
     def test_an_existing_order_is_kept(self):
-        """HK-5: an install never moves an entry it finds, ours standing before Shepherdr's included (3.2 item 5)."""
+        """HK-5: an install never moves an entry it finds, ours standing before Skepr's included (3.2 item 5)."""
         ours = {"hooks": [{"type": "command", "command": (HP_HOOK % self.app) + "session-start", "timeout": 15}]}
         cfg = {"hooks": {"SessionStart": [ours]}}
         self.write_configs({".codex/hooks.json": cfg})
@@ -1451,7 +1451,7 @@ class ProjectsHooks(unittest.TestCase):
         self.assertEqual([("hp-hook" in x) for x in c], [True, False], c)
         self.assertIn("session-note.sh", c[1])
 
-    def test_a_stale_timeout_is_fixed_in_place_ours_and_shepherdrs(self):
+    def test_a_stale_timeout_is_fixed_in_place_ours_and_skeprs(self):
         """INS-36, 3.2 item 4: only the timeout changes, in the entry it stands in; nothing else, nobody else's."""
         self.install()
         for path in (self.claude, self.codex):
@@ -1505,7 +1505,7 @@ class ProjectsHooks(unittest.TestCase):
             self.assertEqual((h["timeout"], h["extra"]), (30000, "kept"), path)
 
     def test_a_stale_timeout_leaves_a_foreign_entry_alone(self):
-        """3.2 item 4: a foreign command, even in Shepherdr's folder or with ours' script name elsewhere, keeps its timeout."""
+        """3.2 item 4: a foreign command, even in Skepr's folder or with ours' script name elsewhere, keeps its timeout."""
         self.install()
         d = json.load(open(self.claude))
         foreign = {"hooks": [{"type": "command", "command": "sh '/elsewhere/mods/projects-sidebar/hooks/hp-hook.sh' pre-tool-use", "timeout": 77},
@@ -1569,8 +1569,8 @@ class ProjectsHooks(unittest.TestCase):
         orig = open(self.claude, "rb").read()
         out = self.install().stdout
         self.assertFalse(os.path.exists(self.p(".codex")), "an agent that isn't installed gets no config")
-        [stamp] = os.listdir(self.p(APP, ".shepherdr-backup"))
-        self.assertEqual(open(self.p(APP, ".shepherdr-backup", stamp, ".claude/settings.json"), "rb").read(), orig)
+        [stamp] = os.listdir(self.p(APP, ".skepr-backup"))
+        self.assertEqual(open(self.p(APP, ".skepr-backup", stamp, ".claude/settings.json"), "rb").read(), orig)
         run("uninstall", "--root", self.root)
         os.makedirs(self.p(".codex"))
         with open(self.p(".codex/hooks.json"), "w") as f:
@@ -1591,7 +1591,7 @@ class ProjectsHooks(unittest.TestCase):
         self.assertTrue(os.path.islink(link))
         self.assertEqual(os.path.realpath(link), os.path.realpath(dest))
         self.assertTrue(os.path.isfile(dest))
-        rec = json.load(open(self.p(APP, "data/shepherdr/installed.json")))
+        rec = json.load(open(self.p(APP, "data/skepr/installed.json")))
         self.assertEqual(os.path.realpath(rec["links"]["hp"]), os.path.realpath(dest))
         backup = rec["replaced"][".local/bin/hp"]
         self.assertEqual(open(backup).read(), "#!/bin/sh\necho mine\n")
@@ -1614,13 +1614,13 @@ class ProjectsHooks(unittest.TestCase):
 
 
 class DoctorProjectsNote(unittest.TestCase):
-    """M3.5 (DOC-24): `shepherdr doctor` asks the installed `hp doctor --json` when the
+    """M3.5 (DOC-24): `skepr doctor` asks the installed `hp doctor --json` when the
     Projects add-on is installed and on, and says one "-" note, "projects: N FAIL, N WARN". hp's rows never make a ✗ line, never
     change the exit code and never decide "whole". An hp that can't answer is a note too. A scratch root, a fake hp in it."""
 
     @classmethod
     def setUpClass(cls):
-        cls.root = tempfile.mkdtemp(prefix="shepherdr-note-")
+        cls.root = tempfile.mkdtemp(prefix="skepr-note-")
         os.makedirs(os.path.join(cls.root, ".claude"))
         with open(os.path.join(cls.root, ".claude", "settings.json"), "w") as f:
             json.dump({"model": "x"}, f)
@@ -1628,7 +1628,7 @@ class DoctorProjectsNote(unittest.TestCase):
         cls.hp = os.path.join(cls.root, APP, "mods/projects-sidebar/bin/hp")
         with open(cls.hp, "rb") as f:
             cls.real_hp = f.read()
-        cls.fakes = tempfile.mkdtemp(prefix="shepherdr-note-fakes-")
+        cls.fakes = tempfile.mkdtemp(prefix="skepr-note-fakes-")
         for name in ("hc", "herdr-app"):      # the real hp's own outside calls: quick refusals, never the real ones
             with open(os.path.join(cls.fakes, name), "w") as f:
                 f.write("#!/bin/sh\nexit 1\n")
@@ -1641,7 +1641,7 @@ class DoctorProjectsNote(unittest.TestCase):
 
     def setUp(self):
         self.log = os.path.join(self.fakes, "calls.log")
-        for p in (self.log, self.p(".config/shepherdr/settings.json"), self.p(".config/herdr-projects/projects.json")):
+        for p in (self.log, self.p(".config/skepr/settings.json"), self.p(".config/herdr-projects/projects.json")):
             if os.path.exists(p):
                 os.remove(p)
         self.put_hp(self.real_hp)
@@ -1667,7 +1667,7 @@ class DoctorProjectsNote(unittest.TestCase):
     def doctor(self, **env):
         e = {**os.environ, "LOG": self.log, "HP_HC": os.path.join(self.fakes, "hc"), "HP_HERDR_APP": os.path.join(self.fakes, "herdr-app"), **env}
         e.pop("HC_TERMINAL_ID", None)
-        return subprocess.run([sys.executable, SHEPHERDR, "doctor", "--root", self.root], capture_output=True, text=True,
+        return subprocess.run([sys.executable, SKEPR, "doctor", "--root", self.root], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, env=e)
 
     def calls(self):
@@ -1711,8 +1711,8 @@ class DoctorProjectsNote(unittest.TestCase):
 
     def test_the_switch_off_runs_nothing_and_says_nothing(self):
         self.fake(self.rows(FAIL=1))
-        os.makedirs(self.p(".config/shepherdr"), exist_ok=True)
-        with open(self.p(".config/shepherdr/settings.json"), "w") as f:
+        os.makedirs(self.p(".config/skepr"), exist_ok=True)
+        with open(self.p(".config/skepr/settings.json"), "w") as f:
             json.dump({"everywhere": {"off": ["projects"]}}, f)
         d = self.doctor()
         self.assertEqual(d.returncode, 0, d.stdout)
@@ -1720,7 +1720,7 @@ class DoctorProjectsNote(unittest.TestCase):
         self.assertNotIn("projects:", d.stdout)
         self.assertIn("✓ whole", d.stdout)
         # another add-on off is not this one's switch
-        with open(self.p(".config/shepherdr/settings.json"), "w") as f:
+        with open(self.p(".config/skepr/settings.json"), "w") as f:
             json.dump({"everywhere": {"off": ["machines"]}}, f)
         self.assertIn("projects: 1 FAIL, 0 WARN", self.doctor().stdout)
 
@@ -1730,7 +1730,7 @@ class DoctorProjectsNote(unittest.TestCase):
             "junk": ("echo 'not json at all'\n", {}, "its answer isn't JSON rows"),
             "json, not rows": ("echo '{\"a\": 1}'\n", {}, "its answer isn't JSON rows"),
             "no output": ("", {}, "its answer isn't JSON rows"),
-            "a hang": ("exec sleep 30\n", {"SHEPHERDR_HP_DOCTOR_LIMIT": "1"}, "no answer in 1 s"),
+            "a hang": ("exec sleep 30\n", {"SKEPR_HP_DOCTOR_LIMIT": "1"}, "no answer in 1 s"),
         }
         for what, (body, env, why) in cases.items():
             with self.subTest(what):
@@ -1781,8 +1781,8 @@ class NewsLoopOnUninstall(unittest.TestCase):
     --root run never stops a loop (its label is global to the machine); an update never stops one (the loop re-execs itself)."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-loop-")
-        self.bin = tempfile.mkdtemp(prefix="shepherdr-fakehc-")
+        self.root = tempfile.mkdtemp(prefix="skepr-loop-")
+        self.bin = tempfile.mkdtemp(prefix="skepr-fakehc-")
         self.log = os.path.join(self.bin, "calls.log")
         self.hc = os.path.join(self.bin, "hc")
         with open(self.hc, "w") as f:
@@ -1801,8 +1801,8 @@ class NewsLoopOnUninstall(unittest.TestCase):
 
     def sh(self, *args, named=False):
         args = (*args, "--no-build") if args[0] in ("install", "update") else args
-        p = subprocess.run([sys.executable, SHEPHERDR, *args, "--root", self.root, "--yes"] if args[0] != "uninstall" else
-                           [sys.executable, SHEPHERDR, *args, "--root", self.root],
+        p = subprocess.run([sys.executable, SKEPR, *args, "--root", self.root, "--yes"] if args[0] != "uninstall" else
+                           [sys.executable, SKEPR, *args, "--root", self.root],
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, env=self.env(named))
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         return p
@@ -1839,7 +1839,7 @@ class NewsLoopOnUninstall(unittest.TestCase):
         code = ("import importlib.machinery as m, importlib.util as u, os\n"
                 "l = m.SourceFileLoader('shep', %r); s = u.spec_from_loader('shep', l); mod = u.module_from_spec(s); l.exec_module(mod)\n"
                 "mod.stop_news_loop(os.path.realpath(mod.real_home()), {'projects-sidebar': {}})\n"
-                "mod.stop_news_loop(os.path.realpath(mod.real_home()), {'chat': {}})\n" % SHEPHERDR)
+                "mod.stop_news_loop(os.path.realpath(mod.real_home()), {'chat': {}})\n" % SKEPR)
         env = self.env(False)
         env["HOME"] = self.root
         p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
@@ -1857,10 +1857,10 @@ class NewsLoopOnUninstall(unittest.TestCase):
 class ProjectsInstalled(unittest.TestCase):
     """What the old installer's tests proved of the install itself and nothing in the fork's tests did yet (M5.1b):
     the Projects mod laid out whole (INS-32, INS-1), a broken record (INS-7, INS-8), the person's data kept (INS-13, INS-35), the
-    Codex note (INS-30), a missing tool (INS-4). One throwaway root each; the install is the fork's own (bin/shepherdr)."""
+    Codex note (INS-30), a missing tool (INS-4). One throwaway root each; the install is the fork's own (bin/skepr)."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-hpi-")
+        self.root = tempfile.mkdtemp(prefix="skepr-hpi-")
         self.addCleanup(shutil.rmtree, self.root, True)
         os.makedirs(os.path.join(self.root, ".claude"))
         os.makedirs(os.path.join(self.root, ".codex"))
@@ -1882,7 +1882,7 @@ class ProjectsInstalled(unittest.TestCase):
         found = [os.path.join(d, n) for d, ns, fs in os.walk(self.mod) for n in ns + fs if n in ("__pycache__", "node_modules") or n.endswith(".pyc")]
         self.assertEqual(found, [])
         self.assertEqual(os.path.realpath(self.p(".local/bin/hp")), os.path.realpath(os.path.join(self.mod, "bin", "hp")))
-        self.assertTrue(os.path.isfile(os.path.join(self.app, "data", "shepherdr", "installed.json")))
+        self.assertTrue(os.path.isfile(os.path.join(self.app, "data", "skepr", "installed.json")))
         self.assertFalse(os.path.exists(self.p(".local/share/herdr-projects")), "nothing is written to the old DATA folder at install")
         self.assertIn("files:", out)
 
@@ -1892,7 +1892,7 @@ class ProjectsInstalled(unittest.TestCase):
 
     def test_ins7_ins8_a_broken_record_is_rebuilt_by_install_and_nothing_is_lost(self):
         run("install", "--root", self.root, "--yes")
-        record = self.p(APP, "data", "shepherdr", "installed.json")
+        record = self.p(APP, "data", "skepr", "installed.json")
         with open(os.path.join(self.mod, "bin", "hp"), "rb") as f:
             before = f.read()
         for garbage in ("", "garbage", "[]"):
@@ -1946,16 +1946,16 @@ class ProjectsInstalled(unittest.TestCase):
         env = {"HOME": self.root, "PATH": "/usr/bin:/bin"}
         if shutil.which("hc", path=env["PATH"]):
             self.skipTest("an hc sits in /usr/bin or /bin here")
-        done = subprocess.run([sys.executable, SHEPHERDR, "install", "--root", self.root, "--yes", "--no-build"], env=env,
+        done = subprocess.run([sys.executable, SKEPR, "install", "--root", self.root, "--yes", "--no-build"], env=env,
                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertRegex(done.stdout, r"hc \S+ or newer isn't on the PATH")
         self.assertTrue(os.path.isfile(os.path.join(self.mod, "bin", "hp")))
-        empty = tempfile.mkdtemp(prefix="shepherdr-nopath-")
+        empty = tempfile.mkdtemp(prefix="skepr-nopath-")
         self.addCleanup(shutil.rmtree, empty, True)
-        other = tempfile.mkdtemp(prefix="shepherdr-hpi2-")
+        other = tempfile.mkdtemp(prefix="skepr-hpi2-")
         self.addCleanup(shutil.rmtree, other, True)
-        done = subprocess.run([sys.executable, SHEPHERDR, "install", "--root", other, "--yes", "--no-build"], env={"HOME": other, "PATH": empty},
+        done = subprocess.run([sys.executable, SKEPR, "install", "--root", other, "--yes", "--no-build"], env={"HOME": other, "PATH": empty},
                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("git isn't on the PATH", done.stdout + done.stderr)

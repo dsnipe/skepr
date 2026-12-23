@@ -3,7 +3,7 @@
 This file is the runner and the report (`run`, the CHECKS table that fixes the order of the rows, `render`, `exit_code`). The checks are in
 doctordata.py (the person's data), doctorlive.py (the running parts) and doctorhooks.py (hooks and Python); the rows and `Env` in doctorbase.py (M5.2).
 
-The install itself (files, links, the hook entries, versions) is the fork's: `shepherdr doctor` checks it.
+The install itself (files, links, the hook entries, versions) is the fork's: `skepr doctor` checks it.
 
 Each check returns one `Check` (OK | INFO | WARN | FAIL, a code of the table, a message that names the command to run).
 Nothing here writes a file (DOC-3). INFO never changes the exit code (CLI-19: 0 all OK, 1 a warning, 7 a failure).

@@ -1,10 +1,10 @@
 # Documentation
 
-Shepherdr is a set of mods, a web app and a task runner for [Herdr](https://herdr.dev) agents. Start with the overview.
+Skepr is a set of mods, a web app and a task runner for [Herdr](https://herdr.dev) agents. Start with the overview.
 
 ## Start here
 
-- [What Shepherdr is](overview.md): the parts and what each one is for, with pictures.
+- [What Skepr is](overview.md): the parts and what each one is for, with pictures.
 - [Install](install.md): what it needs and how to set it up.
 - [Upgrading](upgrading.md): how to update or remove an install.
 

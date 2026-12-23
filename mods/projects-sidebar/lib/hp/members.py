@@ -1,7 +1,7 @@
 """Members whose Assistant is not running (docs/projects/09b DOC-13, docs/projects/09 CLI-28): read-only, from the Assistants directory (`machines.directory()`, what `herdr-task assistants --json` listed)
 and `herdr-app ls`.
 
-Shepherdr lists an Assistant only while its own session runs. When one exits and a plain `claude` is started by hand in the same
+Skepr lists an Assistant only while its own session runs. When one exits and a plain `claude` is started by hand in the same
 tab, the space has no Assistant: `tell-assistant` cannot reach it and `hp peers` leaves it out, silently. This says so.
 """
 from hp.adapter import ExternalError

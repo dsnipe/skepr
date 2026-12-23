@@ -3,7 +3,7 @@
 
 A task is a name and a prompt that belongs to one folder: the repo root when the folder is in
 git (a linked worktree counts as its main repo), else the folder itself. Each folder's tasks are
-one JSON file on the machine where the folder lives, ~/.local/share/shepherdr/tasks/<slug>.json, never inside a
+one JSON file on the machine where the folder lives, ~/.local/share/skepr/tasks/<slug>.json, never inside a
 repo. Every write takes the file's lock and replaces it atomically, so the Tasks panel, agents and
 coordinators never clash.
 
@@ -26,17 +26,17 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 
 def bytecode_folder(environ):
-    """Where herdr-task's bytecode lives: beside hp's in Shepherdr's cache folder. The rule is layout.roots' (a copy,
+    """Where herdr-task's bytecode lives: beside hp's in Skepr's cache folder. The rule is layout.roots' (a copy,
     as layout.py is itself compiled through it; test_herdr_task_bytecode keeps them equal)."""
     absolute = lambda p: p if p and os.path.isabs(p) else None
-    one, xdg = absolute(environ.get("SHEPHERDR_HOME")), absolute(environ.get("XDG_CACHE_HOME"))
+    one, xdg = absolute(environ.get("SKEPR_HOME")) or absolute(environ.get("SHEPHERDR_HOME")), absolute(environ.get("XDG_CACHE_HOME"))
     if one:
         cache = os.path.join(one, "cache")
     elif xdg:
-        cache = os.path.join(xdg, "shepherdr")
+        cache = os.path.join(xdg, "skepr")
     else:
         base = ("Library", "Caches") if sys.platform == "darwin" else (".cache",)
-        cache = os.path.join(os.path.expanduser("~"), *base, "shepherdr")
+        cache = os.path.join(os.path.expanduser("~"), *base, "skepr")
     return os.path.join(cache, "bytecode", "herdr-task")
 
 
@@ -158,11 +158,11 @@ if __name__ == "__main__" and sys.argv[1:2] == ["_statusline"]:
     from herdr_task.statusline import statusline
     sys.exit(statusline(sys.argv[2:]))
 
-# Shepherdr's data in its own folders: moved there once, before anything reads a path (herdr_task/layout.py).
+# Skepr's data in its own folders: moved there once, before anything reads a path (herdr_task/layout.py).
 from herdr_task import layout  # noqa: E402
 
 if layout.ensure() == "newer":
-    sys.exit("herdr-task: this machine's Shepherdr data is on a newer layout than this herdr-task knows: update Shepherdr.")
+    sys.exit("herdr-task: this machine's Skepr data is on a newer layout than this herdr-task knows: update Skepr.")
 
 from herdr_task.cli import main  # noqa: E402
 

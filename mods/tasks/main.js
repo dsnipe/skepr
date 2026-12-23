@@ -6,7 +6,7 @@
 // theirs, read live.
 // Every list on every machine: this computer's, and each connected machine's (read now and then).
 // Grouped For you, by space or by status (shared "tasks.group", from the header's ⋯: mods/tasks-menu;
-// core/tasks.js groupBy). For you (the default, SHEP-98, as Shepherdr's): what needs the person on
+// core/tasks.js groupBy). For you (the default, SHEP-98, as Skepr's): what needs the person on
 // top (everything that needs them, inbox.js, then Ready, flat, each row saying its space), Pinned,
 // then each space's other work in status order under its name (a click opens the space), Done
 // hidden behind its count at the end. The machine is never a group: a space's heading says it only
@@ -71,7 +71,7 @@ const ANSWERABLE = new Set(["question", "permission", "plan", "reply", "review",
 const ANSWERED_MS = 30000;
 // Task ids in monospace, small and dim at the start of a row's second line (Herdr ships JetBrains Mono).
 const ID_FONT = "JetBrains Mono", ID_SIZE = TEXT.id;
-// Every list in ~/.local/share/shepherdr/tasks on a machine is read with READ_PANEL and kept by panelLists (one
+// Every list in ~/.local/share/skepr/tasks on a machine is read with READ_PANEL and kept by panelLists (one
 // rule with herdr-task's: tasklists.js).
 // Pinned tasks, as Pinned spaces (mods/spaces-chat): a view choice, never a change to the task.
 // Shared "tasks.pinned" = ["<machine, empty here>:<folder>#<id>"] (shared.json: survives
@@ -194,7 +194,7 @@ export default class Tasks extends View {
     this.prefixes = new Map(); // another folder's list (not loaded here): "<machine> <slug>" -> its prefix (null: none found)
     // A toast asks for Needs you (shared "tasks.show"): only asks made from now on.
     this.shownAt = shared("tasks.show")?.at ?? 0;
-    // The search field (Shepherdr's "Filter tasks"): filters as you type, Done and archived tasks
+    // The search field (Skepr's "Filter tasks"): filters as you type, Done and archived tasks
     // too. Esc clears it; F gets to it while the list holds the keyboard.
     this.query = InputState.new({ placeholder: "Filter tasks" });
     this.query.on("change", (_e, cx) => cx.notify());
@@ -228,7 +228,7 @@ export default class Tasks extends View {
         cx.notify();
       }
     });
-    // This computer's lists, read again whenever ~/.local/share/shepherdr/tasks changes; every other machine's
+    // This computer's lists, read again whenever ~/.local/share/skepr/tasks changes; every other machine's
     // (their files can't be watched) now and then.
     cx.spawn(async (cx) => this.load(cx, null));
     this.watch(cx);
@@ -264,7 +264,7 @@ export default class Tasks extends View {
     });
   }
 
-  // ~/.local/share/shepherdr/tasks here changes: read again. One watch for the panel's life.
+  // ~/.local/share/skepr/tasks here changes: read again. One watch for the panel's life.
   watch(cx) {
     if (this.watching) return;
     this.watching = true;
@@ -498,7 +498,7 @@ export default class Tasks extends View {
     if (this.pick && this.pick.was !== this.pickState()) this.pick = null;
     this.goalsOn = goalsShow(shared("tasks.goals"), this.lists.flatMap((l) => l.tasks));
     this.wantView(cx);
-    // Shepherdr settings' "Status filters" off (shared "tasks.filters" false): no row, all shown (This space too).
+    // Skepr settings' "Status filters" off (shared "tasks.filters" false): no row, all shown (This space too).
     const filters = shared("tasks.filters") !== false;
     // This space: the shown space's only; not for Ctrl+K's jump while its words are still in the search field.
     const here = this.here && filters && !(this.jumpQ && this.query.value() === this.jumpQ) ? spaces().find((s) => s.active) ?? null : null;
@@ -615,7 +615,7 @@ export default class Tasks extends View {
     // What rows say of where they are: their space, never their machine (SHEP-98: a quiet detail);
     // by space, nothing (the headings say it). For you's space rows sit under their heading (bare).
     this.names = filter === "all" && by === "space" ? { machine: false, space: false } : { machine: false, space: true };
-    // Shepherdr settings' "Where on task rows" off (shared "tasks.place" false): rows say none.
+    // Skepr settings' "Where on task rows" off (shared "tasks.place" false): rows say none.
     if (shared("tasks.place") === false) this.names = { machine: false, space: false };
     // A status's rows, made only when shown (by status, or its chip).
     const rowsOf = { needs: needRows, automations: autos.map(([l, a]) => this.autoRow(l, a, placed, t)) };
@@ -985,7 +985,7 @@ export default class Tasks extends View {
       x.name, space, machineName(x.machine ?? machineOf(x.terminal)));
   }
 
-  // The search field, as Shepherdr's FilterBox: a magnifier, the box, and at its end F (its key)
+  // The search field, as Skepr's FilterBox: a magnifier, the box, and at its end F (its key)
   // while empty, or an X that clears it.
   searchField(t) {
     const q = this.query.value();
@@ -1149,7 +1149,7 @@ export default class Tasks extends View {
   }
 
   // At the very bottom of the list, once it has archived tasks: "Archived", how many, and a
-  // chevron; it opens them (Shepherdr's ArchivedLink). A button that opens a view, not a task.
+  // chevron; it opens them (Skepr's ArchivedLink). A button that opens a view, not a task.
   archivedLink(n, t) {
     return div().flex_none().pt(6).border_t(1).border_color(t.border)
       .child(h_flex().id("task-archived").h(32).px(8).gap(10).items_center().rounded(RADIUS.card).cursor_pointer()
@@ -1233,7 +1233,7 @@ export default class Tasks extends View {
     return v_flex().flex_none().gap(1)
       // a step of room over each group, so groups read as sections (as the web's)
       .pt(6)
-      // As Shepherdr's: the whole heading is the button; the chevron in the rows' icon column
+      // As Skepr's: the whole heading is the button; the chevron in the rows' icon column
       // (brighter on hover), the label small, its count right by it ("Ready 2"), not across the panel.
       .child(h_flex().id(`head-${key}`).h(28).px(8).gap(12).items_center().rounded(RADIUS.card).text_size(TEXT.label)
         .when(!open, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
@@ -1301,7 +1301,7 @@ export default class Tasks extends View {
       .children(inside());
   }
 
-  // For you: a space's name over its other work (Shepherdr's SpaceHeading): its emoji (else #) where
+  // For you: a space's name over its other work (Skepr's SpaceHeading): its emoji (else #) where
   // the rows' dots are, its name, its machine quieter (note), its count. A click opens the space
   // (its chat); a list no space works in is just its name.
   spaceGroup(list, rows, t, note) {
@@ -1675,7 +1675,7 @@ export default class Tasks extends View {
         sub: section === "scheduled" ? startsAt(task.scheduled_for) : null } }, t);
   }
 
-  // A row's status mark: the design kit's (v5/, SF-102) where it has one, else Shepherdr's task dot (dot.js). A Working
+  // A row's status mark: the design kit's (v5/, SF-102) where it has one, else Skepr's task dot (dot.js). A Working
   // row with a % done keeps dot.js's pie, which shows it; the kit's working mark is for one with none.
   glyph(p, w) {
     if (p.section === "needs") return needDot();
@@ -2266,7 +2266,7 @@ export default class Tasks extends View {
     const { list, task, live, section } = p;
     const shown = this.frame ? (this.frame.agents ??= new Map(agents().map((a) => [a.address, a]))) : new Map(agents().map((a) => [a.address, a]));
     const focused = live.some((a) => shown.get(a.address)?.focused);
-    // The second line, as Shepherdr's: Working, what its agent says it's doing (herdr-task status),
+    // The second line, as Skepr's: Working, what its agent says it's doing (herdr-task status),
     // its time left short under the glyph, or a provider retry's line while Herdr waits; Needs you,
     // why; Queued, what it waits for ("after HERD-3"); Merging, why it waits. The id leads it.
     const w = reportOf(task, section, live);
@@ -2382,7 +2382,7 @@ export default class Tasks extends View {
       props: { ref: refOf(p.list, p.task), folder: p.list.folder, machine: p.list.machine ?? null, title: p.task.title } });
   }
 
-  // One row (as Shepherdr's web Tasks list), three parts with one job each:
+  // One row (as Skepr's web Tasks list), three parts with one job each:
   // - the glyph, level with the title, and under it, level with the second line, the time left
   //   ("2h", "<1m": short, in the working color, centred on the glyph; wider than it, it overflows
   //   evenly, so the column and the titles never move);
@@ -2486,7 +2486,7 @@ function accepting(key) {
   return typeof at === "number" && Date.now() - at < 600000;
 }
 
-// Needs you's mark, whatever is needed: Shepherdr's red dot. What is needed shows in the row's words only.
+// Needs you's mark, whatever is needed: Skepr's red dot. What is needed shows in the row's words only.
 // The kit's dot, 8px, in the 14px box every mark has.
 const needDot = () => div().size(14).flex_none().flex().items_center().justify_center()
   .child(svg("mods/tasks/v5/dot.svg").size(8).flex_none().text_color(red()));

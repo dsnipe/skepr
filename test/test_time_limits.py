@@ -91,7 +91,7 @@ class Sandbox(unittest.TestCase):
         self.answer([])
         self.env = {**os.environ, "HERDR_TASK_STORE": self.tasks, "PATH": fakebin + os.pathsep + os.environ.get("PATH", ""),
                     "HERDR_TASK_SETTINGS": os.path.join(self.tmp, "settings.json"), "HC_TERMINAL_ID": "",
-                    "SHEPHERDR_NO_MIGRATE": "1", "FAKE_HC_LOG": self.log, "FAKE_HC_PIDS": self.pids,
+                    "SKEPR_NO_MIGRATE": "1", "FAKE_HC_LOG": self.log, "FAKE_HC_PIDS": self.pids,
                     "FAKE_HC_LS": self.ls_file, "FAKE_HC_GET": self.get_file, "FAKE_HC_HANG": "",
                     "HERDR_TASK_HC_LIMIT": "3", "HERDR_TASK_LOCK_WAIT": "3"}
         self.addCleanup(self.sweep)
@@ -214,12 +214,12 @@ def states(self):
 
 
 class TickInHealth(unittest.TestCase):
-    """`shepherdr web status` and doctor say when the service's tick is overdue."""
+    """`skepr web status` and doctor say when the service's tick is overdue."""
 
     def test_the_words(self):
         import importlib.util
         from importlib.machinery import SourceFileLoader
-        loader = SourceFileLoader("shepherdr_bin", os.path.join(ROOT, "bin", "shepherdr"))
+        loader = SourceFileLoader("skepr_bin", os.path.join(ROOT, "bin", "skepr"))
         sh = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
         loader.exec_module(sh)
         self.assertIsNone(sh.tick_words({"tick": None}))

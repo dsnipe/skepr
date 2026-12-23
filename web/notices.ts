@@ -11,7 +11,7 @@ import type { Plugin } from 'vite'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const FILE = join(ROOT, 'THIRD-PARTY-NOTICES')
-const GENERATING = 'SHEPHERDR_NOTICES_GENERATING'
+const GENERATING = 'SKEPR_NOTICES_GENERATING'
 
 const ALLOWED = ['MIT', 'ISC', 'Apache-2.0', 'BSD-3-Clause', 'BSD-2-Clause', '0BSD', 'OFL-1.1', '(MPL-2.0 OR Apache-2.0)', 'EPL-2.0 OR GPL-3.0-or-later']
 /** a package.json with no licence field, checked by hand against the licence file beside it */

@@ -18,7 +18,7 @@ describe('Find machines (#1108)', () => {
   })
 
   test('a failed first read can be tried again; a later failure keeps what was there', () => {
-    const failed = settle(null, { hosts: [], last: null, wait_ms: 0, error: "Couldn't reach Shepherdr." }, 5)
+    const failed = settle(null, { hosts: [], last: null, wait_ms: 0, error: "Couldn't reach Skepr." }, 5)
     expect(retryRead(failed)).toBe(true)
     const good = settle(failed, answer(0), 6)
     expect(retryRead(good)).toBe(false)

@@ -1,5 +1,5 @@
 // Remote access over Cloudflare (docs/web.md, Cloudflare): which way the web app is reached from outside, and the check
-// of the token Cloudflare Access puts on every request it lets through (Cf-Access-Jwt-Assertion). Shepherdr runs no
+// of the token Cloudflare Access puts on every request it lets through (Cf-Access-Jwt-Assertion). Skepr runs no
 // cloudflared and holds no Cloudflare secret: the hostname, team, AUD tag and owner email kept here are all public
 // identifiers. Anything unreadable or doubtful refuses.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ export type Remote = { mode: Mode; problem?: string } & Partial<Cloudflare>;
 
 const strip = (v: unknown) => String(v ?? "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
 
-/** The four Cloudflare values as they are kept, or why one isn't usable. Kept in step with bin/shepherdr's cloud_values. */
+/** The four Cloudflare values as they are kept, or why one isn't usable. Kept in step with bin/skepr's cloud_values. */
 export function cloudflareValues(v: any): Cloudflare | { error: string } {
   const host = strip(v?.host).toLowerCase();
   const team = strip(v?.team).toLowerCase().replace(/\.cloudflareaccess\.com$/, "");
@@ -51,7 +51,7 @@ export function writeRemote(next: Remote, file = REMOTE_FILE) {
   renameSync(`${file}.tmp`, file);
 }
 
-export const cloudflareLink = (host: string) => `https://${host}/shepherdr/`;
+export const cloudflareLink = (host: string) => `https://${host}/skepr/`;
 
 // ---- the token --------------------------------------------------------------------------------------------------
 export type Checked = { ok: true; email: string; exp: number } | { ok: false; why: string; email?: string };

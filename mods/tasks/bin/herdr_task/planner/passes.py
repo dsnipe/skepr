@@ -333,18 +333,18 @@ def take(l, infos, offer):
     """One offer. A delegation of an issue in a mapped project adds its To do (once) and answers at once; anything
     else gets a short "seen". An add that fails is left unanswered: the planner hands it out again."""
     if offer["trigger"] != "delegation" or not offer.get("issue"):
-        l.client.acknowledge(offer["run"], True, "Seen by Shepherdr; it takes only delegations.")
+        l.client.acknowledge(offer["run"], True, "Seen by Skepr; it takes only delegations.")
         return
     try:
         item = l.client.fetch(offer["issue"])
     except PlannerError as e:
         if e.kind != "missing":
             raise
-        l.client.acknowledge(offer["run"], True, "Seen by Shepherdr; that issue is gone.")
+        l.client.acknowledge(offer["run"], True, "Seen by Skepr; that issue is gone.")
         return
     at = next(((i, m) for i, m in enumerate(l.maps) if infos.get(m["project"], {}).get("id") == item["project"]), None)
     if not at:
-        l.client.acknowledge(offer["run"], True, "Seen by Shepherdr; this project is not set up there.")
+        l.client.acknowledge(offer["run"], True, "Seen by Skepr; this project is not set up there.")
         return
     i, m = at
     if item["delegate"]:
@@ -495,7 +495,7 @@ def hands_off(l, info, project, item):
         fresh = {**l.client.project(project), "at": now()}
         info.update(fresh)
         names = {x["id"]: x["name"] for x in info["labels"]}
-    return any(str(names.get(i, "")).strip().lower() == board.HANDS_OFF for i in item["labels"])
+    return any(str(names.get(i, "")).strip().lower() in board.HANDS_OFF_TOO for i in item["labels"])
 
 
 def observe(l, info, key, entry, item):

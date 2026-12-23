@@ -1,6 +1,6 @@
-// Jump (Ctrl+K, as Shepherdr's ⌘K): one box that finds a space, a task, an artifact or a machine and
+// Jump (Ctrl+K, as Skepr's ⌘K): one box that finds a space, a task, an artifact or a machine and
 // goes there. Opened with mod.open:jump (again closes it), a popup at the top of the window.
-// Type to filter: every word typed must be in the item somewhere, any case (Shepherdr's
+// Type to filter: every word typed must be in the item somewhere, any case (Skepr's
 // matches()). Tasks by id, title, status line, summary and where they ran, Done and archived
 // ones too (archived only once something is typed); artifacts by title, the task that made them
 // and their folder; spaces by name, folder and machine. Each group newest first, so with nothing
@@ -14,7 +14,7 @@
 //             panel, when the keyboard was there), as a card there opens it (artview.js); else
 //             (a terminal, or its place not known yet) the Artifacts sidebar, else the whole window
 // Ctrl+Shift+K opens this too: it's the one switcher.
-// Tasks and artifacts are read from every machine's ~/.local/share/shepherdr/tasks and ~/.local/share/shepherdr/artifacts once
+// Tasks and artifacts are read from every machine's ~/.local/share/skepr/tasks and ~/.local/share/skepr/artifacts once
 // as it opens, as the Tasks and Artifacts panels read them.
 
 import { div, svg } from "gpui-kit";
@@ -35,7 +35,7 @@ import { showInSidebar, hasSidebarView } from "./artifact-sidebar.js";
 import { TEXT, RADIUS } from "./ui.js";
 
 // Our layout with the Tasks panel, for a task picked where the shown one has none.
-const TASKS_LAYOUT = "shepherdr";
+const TASKS_LAYOUT = "skepr";
 
 const KINDS = ["space", "task", "artifact", "machine"];
 const GROUP = { space: "Spaces", task: "Tasks", artifact: "Artifacts", machine: "Machines" };

@@ -1,4 +1,4 @@
-"""The planner's settings (Shepherdr settings' "planner", which other machines get a copy of; no secrets) and the
+"""The planner's settings (Skepr settings' "planner", which other machines get a copy of; no secrets) and the
 secrets, which live only in the macOS Keychain.
 
   "planner": {"machine": "",                       the machine that runs the link ("": the hub)
@@ -16,7 +16,8 @@ from .itsaplan import check_url, Itsaplan
 from ..base import Fail
 from ..settings import read_settings, SETTINGS
 
-KEYCHAIN = "shepherdr-planner"
+KEYCHAIN = "skepr-planner"
+KEYCHAIN_BEFORE = "shepherdr-planner"   # the name before: still read, so a stored key goes on working
 
 
 def load(d=None):
@@ -55,12 +56,15 @@ def mirrored(folder, c=None):
 
 def secret(service, what):
     """A secret from the Keychain (account "<service>-<what>"), or "" when there is none. Never printed."""
-    try:
-        r = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN, "-a", f"{service}-{what}", "-w"],
-                           capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return r.stdout.rstrip("\n") if r.returncode == 0 else ""
+    for name in (KEYCHAIN, KEYCHAIN_BEFORE):
+        try:
+            r = subprocess.run(["security", "find-generic-password", "-s", name, "-a", f"{service}-{what}", "-w"],
+                               capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        if r.returncode == 0:
+            return r.stdout.rstrip("\n")
+    return ""
 
 
 def how_to_store(service):
@@ -94,7 +98,7 @@ def write(change):
     except (OSError, ValueError) as e:
         raise Fail(f"Couldn't read {SETTINGS}: {e}")
     if d.get("pushed_from"):
-        raise Fail("This machine's Shepherdr settings are a copy from the machine whose window sets them: change the planner there.")
+        raise Fail("This machine's Skepr settings are a copy from the machine whose window sets them: change the planner there.")
     c = dict(d.get("planner") or {})
     change(c)
     d["planner"] = c

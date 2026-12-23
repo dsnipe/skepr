@@ -53,14 +53,14 @@ def check_codex_trust(env):
                 untrusted.append(hookevents.snake(event))
     if untrusted:
         return warn("DOC-CODEX-TRUST", "Codex has not been told to trust our hook (%s): open Codex's Hooks screen and trust the hook "
-                    "(shepherdr cannot do this for you)" % ", ".join(sorted(untrusted)))
+                    "(skepr cannot do this for you)" % ", ".join(sorted(untrusted)))
     return ok("DOC-CODEX-TRUST", "Codex trusts our hook entries")
 
 
 def check_hook_timeout(env):
     """DOC-18 (HP-30, Q-45): the timeouts of our hook entries in each agent config (Claude, Codex) are the ones this version expects, so
-    that an old install does not keep cutting hooks at 5 s. One row; the fix is `shepherdr update`, which replaces them in place
-    (INS-36, bin/shepherdr add_hooks). Another tool's entries are never judged; nothing of ours in a config is nothing to judge."""
+    that an old install does not keep cutting hooks at 5 s. One row; the fix is `skepr update`, which replaces them in place
+    (INS-36, bin/skepr add_hooks). Another tool's entries are never judged; nothing of ours in a config is nothing to judge."""
     differing, judged = [], 0
     for agent, path, shown in env.config_files():
         data, problem = env.read_config(agent)
@@ -79,11 +79,11 @@ def check_hook_timeout(env):
         if parts:
             differing.append("%s: %s" % (shown, ", ".join(parts)))
     if differing:
-        return warn("DOC-HOOK-TIMEOUT", "our hook timeouts are not the expected ones, so the host may cut a hook early: %s. Run: shepherdr update"
+        return warn("DOC-HOOK-TIMEOUT", "our hook timeouts are not the expected ones, so the host may cut a hook early: %s. Run: skepr update"
                     % "; ".join(differing))
     if not judged:
         return info("DOC-HOOK-TIMEOUT", "no hook entry of ours was found in a readable Claude or Codex config, so there is no timeout to judge "
-                    "(shepherdr doctor says what is missing)")
+                    "(skepr doctor says what is missing)")
     return ok("DOC-HOOK-TIMEOUT", "the hook timeouts are the expected ones (%s)" % ", ".join(
         "%s %s s" % (e, t) for e, t in (("session start", hooklimits.TIMEOUT_S["session-start"]), ("send check", hooklimits.TIMEOUT_S["pre-tool-use"]),
                                          ("prompt", hooklimits.TIMEOUT_S["user-prompt-submit"]))))

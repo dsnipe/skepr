@@ -17,7 +17,7 @@ const LIMIT = { timeout: 120_000 };
 let running = false, soon = false, seen = null, rounds = 0;
 
 async function tick() {
-  // Shepherdr's service ticks while it runs (lib/service.js).
+  // Skepr's service ticks while it runs (lib/service.js).
   if (running || serviceRuns()) return;
   running = true;
   try {

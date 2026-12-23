@@ -56,7 +56,7 @@ class Sender:
             raise news.SendFailed(self.failures.pop(0))
         if self.held:
             self.held -= 1
-            return True         # Shepherdr accepted the digest and holds it (O-11)
+            return True         # Skepr accepted the digest and holds it (O-11)
 
 
 class NewsCase(unittest.TestCase):
@@ -388,7 +388,7 @@ class Ticks(NewsCase):
 
 
 class HeldIsSent(NewsCase):
-    """Q-O11 (NEWS-10): a digest Shepherdr accepted as held is sent: no retry, no second digest."""
+    """Q-O11 (NEWS-10): a digest Skepr accepted as held is sent: no retry, no second digest."""
 
     def test_held_marks_sent_and_is_not_repeated(self):
         self.baseline()
@@ -408,7 +408,7 @@ class HeldIsSent(NewsCase):
         self.tick(listing("ready-added"), 0)
         lines = [m for m in self.logs if "accepted as held" in m]
         self.assertEqual(len(lines), 1)
-        self.assertIn("digest of 1 event(s) accepted as held by Shepherdr; it delivers them itself", lines[0])
+        self.assertIn("digest of 1 event(s) accepted as held by Skepr; it delivers them itself", lines[0])
         self.assertEqual(news.health(self.store, ["apricot"], at(60), 60)["projects"]["apricot"]["held_24h"], 1)
         self.assertEqual(news.health(self.store, ["apricot"], at(25 * 3600), 60)["projects"]["apricot"]["held_24h"], 0)
 

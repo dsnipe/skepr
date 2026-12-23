@@ -15,7 +15,7 @@
 // merge, else done). The task's record is read from its list file (its herdr.task label).
 // Beside the chat and terminal the body stack holds the task's Pull request (mods/task-pr), its
 // Artifacts (mods/task-artifacts) and its Browser (mods/task-browser: a live viewer in a terminal
-// block of its own), picked in the header's second row, as Shepherdr's
+// block of its own), picked in the header's second row, as Skepr's
 // task side panel. All are one switcher (only one shows at a time), the main chat's header switch
 // (ui.js segmented); Pull request only once the task has one. They show the task the header
 // publishes (shared "tasks.thread.where", from its record: lib/taskwhere.js).
@@ -492,7 +492,7 @@ export class PanelHost {
     ];
     // Three rows on one left edge (EDGE): a slim bar (‹ Tasks; base, Accept), the task (its
     // dot, id and title, and under them what its agent is doing), then the switcher.
-    // Their height is the "tasks-thread-head" block's size in layouts/shepherdr.json (127): keep them in step.
+    // Their height is the "tasks-thread-head" block's size in layouts/skepr.json (127): keep them in step.
     return v_flex().id("thread-head-rows").size_full().pt(8).pb(12).gap(12).bg(t.background).border_b(1).border_color(t.border)
       .child(v_flex().flex_none().gap(8)
         .child(this.barRow(t, st, addr))

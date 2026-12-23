@@ -4,16 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { failedOf, forgetAll, noteFailed, once } from "./send-once.ts";
 
-const was = process.env.SHEPHERDR_DATA;
-beforeAll(() => { process.env.SHEPHERDR_DATA = mkdtempSync(join(tmpdir(), "send-once-")); forgetAll(); });
-afterAll(() => { if (was === undefined) delete process.env.SHEPHERDR_DATA; else process.env.SHEPHERDR_DATA = was; forgetAll(); });
+const was = process.env.SKEPR_DATA;
+beforeAll(() => { process.env.SKEPR_DATA = mkdtempSync(join(tmpdir(), "send-once-")); forgetAll(); });
+afterAll(() => { if (was === undefined) delete process.env.SKEPR_DATA; else process.env.SKEPR_DATA = was; forgetAll(); });
 
 // SF-48: a half-typed line given back in an answer is never written to disk
 test("the answer's given-back line stays in memory only", async () => {
   const { readFileSync } = await import("node:fs");
   const answer = await once("c-draft", async () => ({ ok: true, at: 2, draft: "half a secret" }));
   expect((answer as { draft: string }).draft).toBe("half a secret");
-  const disk = readFileSync(join(process.env.SHEPHERDR_DATA!, "sent.json"), "utf8");
+  const disk = readFileSync(join(process.env.SKEPR_DATA!, "sent.json"), "utf8");
   expect(disk).toContain("c-draft");
   expect(disk).not.toContain("half a secret");
 });

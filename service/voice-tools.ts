@@ -10,7 +10,7 @@ import { planRows, windowWords, whyWords, healthWords } from "../core/machines.j
 import { SOURCES, scrub, render, at, search, segments, type SourceArgs } from "./voice-data.ts";
 
 /** Where a call comes from: its app, the chat it started from (if any), and what that app shows now (sent by the page or
- *  the window). SHEP-105: a call is with Shepherdr itself, not that chat: "here" is what the screen shows. */
+ *  the window). SHEP-105: a call is with Skepr itself, not that chat: "here" is what the screen shows. */
 export type Where = {
   client: "web" | "window";
   /** phone, tablet or desktop (web) */
@@ -18,7 +18,7 @@ export type Where = {
   /** the machine whose window it is (window), or the one serving the web app */
   machine?: string | null;
   /** the chat the call was started from, by its call button (its key: p:<space> for an Assistant, <task>/worker for a
-   *  task's agent); none from the sidebar's Shepherdr row or the phone's voice button. Only "here" while the screen
+   *  task's agent); none from the sidebar's Skepr row or the phone's voice button. Only "here" while the screen
    *  shows no chat. */
   call?: string | null;
   /** what the app shows now: a space (place id), a task, the task's tab, an artifact open, Settings */
@@ -29,7 +29,7 @@ export type Where = {
   settings?: boolean;
   /** the web call fills the screen (SHEP-118), else it is minimized */
   full?: boolean;
-  /** SHEP-251: the phone is locked (Shepherdr Wake runs the call); SHEP-261: it can do all an unlocked one can */
+  /** SHEP-251: the phone is locked (Skepr Wake runs the call); SHEP-261: it can do all an unlocked one can */
   locked?: boolean;
   /** SHEP-251: the phone's screen is on */
   screen?: boolean;
@@ -162,7 +162,7 @@ export function findTask(snap: Snapshot, id: unknown, where: Where): Task | null
 }
 
 /** every name a machine goes by: its name, its own name, its key ("sams-mac-mini"), and "this computer" for the one
- *  Shepherdr serves from (the Mac mini that serves calls itself "This computer", but the person says "the Mac mini") */
+ *  Skepr serves from (the Mac mini that serves calls itself "This computer", but the person says "the Mac mini") */
 export function machineAliases(m: Snapshot["machines"][number]) {
   const out = [m.name, m.ownName ?? "", m.machine, ...(m.here ? ["this computer", "this machine"] : [])].filter(Boolean);
   return [...new Set(out)];
@@ -299,7 +299,7 @@ function taskLine(snap: Snapshot, t: Task, withPlace = true) {
 /** Where the call is and what the app shows, in words (look here, and the call's opening). */
 export function lookHere(snap: Snapshot, where: Where) {
   const from = where.client === "web" ? `the web app${where.device ? ` on a ${where.device}` : ""}` : `the Herdr window${where.machine ? ` on ${where.machine}` : ""}`;
-  const out = [`The call runs in ${from}. It is with Shepherdr, not one agent.`];
+  const out = [`The call runs in ${from}. It is with Skepr, not one agent.`];
   const shows: string[] = [];
   if (where.settings) shows.push("Settings");
   const t = where.task ? snap.tasks.find((x) => x.id === where.task) : null;
@@ -362,7 +362,7 @@ function lookMachines(snap: Snapshot) {
     const sp = snap.places.filter((p) => p.machine === m.machine).length;
     const work = snap.tasks.filter((t) => !t.archived && t.status === "work" && snap.places.find((p) => p.id === t.place)?.machine === m.machine).length;
     const plans = planWords((m as any).stats);
-    return `${machineSaid(snap, m.machine)}${m.here ? " (where Shepherdr serves from)" : ""}: ${m.status === "off" ? `offline${m.unreachableSince ? ` since ${m.unreachableSince}` : ""}` : m.connecting ? "connecting" : "online"}, ${sp} space${sp === 1 ? "" : "s"}, ${work} task${work === 1 ? "" : "s"} working.${plans ? ` ${plans}` : ""}`;
+    return `${machineSaid(snap, m.machine)}${m.here ? " (where Skepr serves from)" : ""}: ${m.status === "off" ? `offline${m.unreachableSince ? ` since ${m.unreachableSince}` : ""}` : m.connecting ? "connecting" : "online"}, ${sp} space${sp === 1 ? "" : "s"}, ${work} task${work === 1 ? "" : "s"} working.${plans ? ` ${plans}` : ""}`;
   }).join("\n") || "No machines.");
 }
 
@@ -606,7 +606,7 @@ export async function voiceTool(name: string, params: any, where: Where, io: Voi
   // the oldest calls' tools, from an agent made before (send_to_agent, read_chat): as send and look at the chat
   if (name === "send_to_agent") return voiceTool("send", { text: p.text }, where, io);
   if (name === "read_chat") return voiceTool("look", { what: "chat" }, where, io);
-  if (!snap) return fail("Shepherdr is still starting: try again in a moment.");
+  if (!snap) return fail("Skepr is still starting: try again in a moment.");
   try {
     if (name === "look") {
       switch (String(p.what ?? "")) {
@@ -772,7 +772,7 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
       case "rename_space":
         if (!value) return fail("What should it be called?");
         ask = `Rename ${sp.name} to ${value}?`; body = { type: "rename", id: sp.id, name: value }; said = `Renamed it ${value}.`; break;
-      case "remove_space": ask = `Remove ${sp.name} from Shepherdr? Its folder and code stay on disk.`; body = { type: "space-remove", place: sp.id }; said = `Removed ${sp.name}.`; break;
+      case "remove_space": ask = `Remove ${sp.name} from Skepr? Its folder and code stay on disk.`; body = { type: "space-remove", place: sp.id }; said = `Removed ${sp.name}.`; break;
     }
   } else if (action === "setting") {
     const sp = id ? findSpace(snap, id, where) : null;

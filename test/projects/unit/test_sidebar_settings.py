@@ -56,7 +56,7 @@ class OneTruth(unittest.TestCase):
             return f.read()
 
     def test_t_sb_25_mod_json_and_its_schema_hold_no_settings(self):
-        """mod.json is code that shepherdr update overwrites; a setting there would be lost (Q-43)."""
+        """mod.json is code that skepr update overwrites; a setting there would be lost (Q-43)."""
         self.assertNotIn("settings", json.loads(self.mod("mod.json")))
         self.assertNotIn("settings", json.loads(self.mod("mod.schema.json"))["properties"])
 

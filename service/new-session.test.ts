@@ -10,11 +10,11 @@ const dir = mkdtempSync(join(tmpdir(), "new-session-"));
 const out = join(dir, "called");
 writeFileSync(join(dir, "restart.sh"), `printf '%s\\n' "$1" "$2" "$HERDR_RESTART_FRESH" > "${out}"\necho t9\n`);
 // a fake hc: what `hc get` says the terminal runs now
-const hc = join(dir, "hc"), was = process.env.SHEPHERDR_HC;
-const runs = (foreground: unknown) => { writeFileSync(hc, `#!/bin/sh\necho '${JSON.stringify({ foreground })}'\n`); chmodSync(hc, 0o755); process.env.SHEPHERDR_HC = hc; };
+const hc = join(dir, "hc"), was = process.env.SKEPR_HC;
+const runs = (foreground: unknown) => { writeFileSync(hc, `#!/bin/sh\necho '${JSON.stringify({ foreground })}'\n`); chmodSync(hc, 0o755); process.env.SKEPR_HC = hc; };
 const spy = spyOn(scripts, "layoutScript").mockImplementation(() => join(dir, "restart.sh"));
 afterEach(() => rmSync(out, { force: true }));
-afterAll(() => { if (was === undefined) delete process.env.SHEPHERDR_HC; else process.env.SHEPHERDR_HC = was; spy.mockRestore(); rmSync(dir, { recursive: true, force: true }); });
+afterAll(() => { if (was === undefined) delete process.env.SKEPR_HC; else process.env.SKEPR_HC = was; spy.mockRestore(); rmSync(dir, { recursive: true, force: true }); });
 
 const agents = (labels: Record<string, string> = {}) => {
   runs({ pid: 42, argv: ["claude", "--continue", "--model", "sonnet"] });

@@ -1,4 +1,4 @@
-// The window's Insights panel (mods/shepherdr-insights) drawn by its own code with made-up numbers (service/insights-sample.ts), as
+// The window's Insights panel (mods/skepr-insights) drawn by its own code with made-up numbers (service/insights-sample.ts), as
 // plain HTML pages for screenshots: every state at 320, 340, 620 and 900 px, dark and light. The gpui and herdr stand-ins
 // are the bun tests'; flex layout maps to CSS, so fonts and a few pixels differ from the window. Nothing real is read.
 // bun test ./docs/overview/make-pictures/insights.ts   (OUT=<folder>, default ./insights-pages)
@@ -22,14 +22,14 @@ mock.module("herdr", () => fakeHerdr({
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
-const { default: Insights } = await import(ROOT + "/mods/shepherdr-insights/main.js");
+const { default: Insights } = await import(ROOT + "/mods/skepr-insights/main.js");
 
 const spawned: any[] = [];
 const cx: any = { spawn: (f: any) => spawned.push(f), notify: () => {}, stop_propagation: () => {}, focus_handle: () => ({ focus: () => {} }),
   timer: { every: () => {}, after: () => {} } };
 const flush = async () => { while (spawned.length) await spawned.shift()!(cx); };
 
-const none = Object.fromEntries(["shepherdr", "atlas", "studio", "relay"].map((k) => [k, { usage_n: 0, fresh: 0 }]));
+const none = Object.fromEntries(["skepr", "atlas", "studio", "relay"].map((k) => [k, { usage_n: 0, fresh: 0 }]));
 // each state: the numbers, and what the person had picked
 const STATES: Record<string, { numbers: () => any; pick?: Record<string, unknown> }> = {
   tokens: { numbers: () => sample() },
@@ -37,7 +37,7 @@ const STATES: Record<string, { numbers: () => any; pick?: Record<string, unknown
   missing: { numbers: () => sample({ atlas: { usage_n: 142 } }) },
   "no-usage": { numbers: () => sample(none) },
   small: { numbers: () => sample({ relay: { ended: 3, accepted: 3, usage_n: 3, fresh: 1230000 } }) },
-  several: { numbers: () => sample({ shepherdr: { fresh: 37100000 }, relay: { fresh: 19200000 } }) },
+  several: { numbers: () => sample({ skepr: { fresh: 37100000 }, relay: { fresh: 19200000 } }) },
   calm: { numbers: () => ({ ...sample({ atlas: { fresh: 164 * 184000 } }), findings: [] }) },
   empty: { numbers: () => sample({ relay: { ended: 0, accepted: 0, usage_n: 0, fresh: 0 } }), pick: { project: "relay" } },
   // the drill-downs (SF-111): the route the home screen's rows, findings and numbers open

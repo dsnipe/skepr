@@ -4,8 +4,8 @@ The planner is the slow layer (backlog, priorities, who does what), herdr-task t
 folders the person maps are mirrored (config.py). One machine runs the link: passes.planner_pass, beside the tick's
 news_pass, reads the planner's cheap change marks, takes delegations as To do tasks, and pushes each linked task's
 status through an outbox that survives the server being away. The planner owns title, description, priority and the
-rest of an issue; Shepherdr owns the state while a task is open. A person's move on the board asks for a step
-(board.py): a start and a send-back are done, anything that can't be undone waits for the person in Shepherdr.
+rest of an issue; Skepr owns the state while a task is open. A person's move on the board asks for a step
+(board.py): a start and a send-back are done, anything that can't be undone waits for the person in Skepr.
 
 An adapter is a Planner subclass in its own module, listed in SERVICES. It speaks plain dicts:
 

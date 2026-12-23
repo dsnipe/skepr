@@ -1,4 +1,4 @@
-"""Remote access (shepherdr web tailscale | off | cloudflare | check-access, and doctor's part): a fake hostname, a
+"""Remote access (skepr web tailscale | off | cloudflare | check-access, and doctor's part): a fake hostname, a
 throwaway home, and no network beyond a stub on 127.0.0.1."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import contextlib
@@ -15,7 +15,7 @@ from importlib.util import module_from_spec, spec_from_loader
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-loader = SourceFileLoader("shepherdr_remote", os.path.join(ROOT, "bin", "shepherdr"))
+loader = SourceFileLoader("skepr_remote", os.path.join(ROOT, "bin", "skepr"))
 S = module_from_spec(spec_from_loader(loader.name, loader))
 loader.exec_module(S)
 CF = ["--host", "https://Shep.Example.com/", "--team", "MyTeam.cloudflareaccess.com", "--aud", "a" * 64,
@@ -26,7 +26,7 @@ LOGIN = "https://myteam.cloudflareaccess.com/cdn-cgi/access/login/shep.example.c
 
 class Remote(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="shepherdr-remote-")
+        self.root = tempfile.mkdtemp(prefix="skepr-remote-")
         self.patch = mock.patch.object(S, "real_home", lambda: self.root)
         self.patch.start()
 
@@ -64,10 +64,10 @@ class Remote(unittest.TestCase):
     def test_on_says_what_stops_and_status_shows_the_link(self):
         out = self.on()
         self.assertIn("The Tailscale link stops being served", out)
-        self.assertIn("https://shep.example.com/shepherdr/", out)
+        self.assertIn("https://shep.example.com/skepr/", out)
         self.assertEqual(self.kept(), {"mode": "cloudflare", "host": "shep.example.com", "team": "myteam",
                                        "aud": "a" * 64, "email": "me@example.com"})
-        self.assertIn("Remote access: Cloudflare, https://shep.example.com/shepherdr/",
+        self.assertIn("Remote access: Cloudflare, https://shep.example.com/skepr/",
                       self.run_cli("cloudflare", "status")[1])
         self.assertEqual(os.stat(S.service_file(self.root, S.REMOTE_FILE)).st_mode & 0o777, 0o600)
 
@@ -120,7 +120,7 @@ class Remote(unittest.TestCase):
                 return status, location, ""
             return get
         self.assertTrue(S.check_access(cfg, answer(302, LOGIN))[0])
-        self.assertEqual(asked, ["https://shep.example.com/shepherdr/api/health"])
+        self.assertEqual(asked, ["https://shep.example.com/skepr/api/health"])
         ok, words = S.check_access(cfg, answer(200))
         self.assertFalse(ok)
         self.assertIn("FAIL", words)

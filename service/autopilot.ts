@@ -1,5 +1,5 @@
 // Autopilot from the web, as the window's Settings › Autopilot: Everywhere's heartbeat, schedule and events, and a
-// space's own, kept in Shepherdr settings with the rest (service/settings.ts writes them); herdr-task checks a schedule's
+// space's own, kept in Skepr settings with the rest (service/settings.ts writes them); herdr-task checks a schedule's
 // words first, and wakes the spaces switched on in their Assistant's header (service/actions.ts mode). Its refusal is
 // said as herdr-task says it.
 import * as APc from "../core/autopilot.js";
@@ -22,7 +22,7 @@ export async function checkEvery(words: string) {
   catch (err) {
     if (!/invalid choice/.test((err as Error).message)) throw err;
     if ((APc as any).presetOf(v) !== null) return v;
-    throw new Error("herdr-task here is older than this page: update Shepherdr to save your own schedule's words.");
+    throw new Error("herdr-task here is older than this page: update Skepr to save your own schedule's words.");
   }
 }
 

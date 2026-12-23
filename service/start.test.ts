@@ -23,8 +23,8 @@ test("the service starts and serves with a non-empty settings file", async () =>
   free.stop(true);
   const service = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts")], {
     env: {
-      HOME: root, PATH: `${bin}:/usr/bin:/bin`, TMPDIR: root, SHEPHERDR_DATA: data, SHEPHERDR_PORT: String(port),
-      SHEPHERDR_HC: join(bin, "hc"), HERDR_TASK_SETTINGS: settings, HERDR_APP_HOME: join(root, "app"),
+      HOME: root, PATH: `${bin}:/usr/bin:/bin`, TMPDIR: root, SKEPR_DATA: data, SKEPR_PORT: String(port),
+      SKEPR_HC: join(bin, "hc"), HERDR_TASK_SETTINGS: settings, HERDR_APP_HOME: join(root, "app"),
     },
     stdout: "ignore", stderr: "pipe", stdin: "ignore",
   });
@@ -40,7 +40,7 @@ test("the service starts and serves with a non-empty settings file", async () =>
     expect(JSON.parse(readFileSync(file, "utf8")).port).toBe(port);
     const health = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
     expect(health).toHaveProperty("tick");
-    expect(health).toMatchObject({ ok: true, app: "shepherdr" });
+    expect(health).toMatchObject({ ok: true, app: "skepr" });
   } finally {
     service.kill();
     await service.exited;

@@ -1,6 +1,6 @@
-// SF-29: the sidebar's footer (mods/workspace-chrome-shepherdr). With props.row (the layout shepherdr-projects, a 36 px
-// block) it is one row: Settings with an update dot, then Shepherdr and Add machine as icons with tooltips; on the rail
-// only the gear. Without row (the layout shepherdr) its three rows stay as they were, dot rule included.
+// SF-29: the sidebar's footer (mods/workspace-chrome-skepr). With props.row (the layout skepr-projects, a 36 px
+// block) it is one row: Settings with an update dot, then Skepr and Add machine as icons with tooltips; on the rail
+// only the gear. Without row (the layout skepr) its three rows stay as they were, dot rule included.
 // No window runs here, so gpui and herdr are stand-ins (service/fake-gpui.ts, service/fake-herdr.ts).
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
@@ -20,7 +20,7 @@ mock.module("herdr", () => fakeHerdr({
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
 
-const { default: Chrome } = await import("../mods/workspace-chrome-shepherdr/main.js");
+const { default: Chrome } = await import("../mods/workspace-chrome-skepr/main.js");
 const draw = () => { built.length = 0; return new (Chrome as any)().render(); };
 const said = (e: any, name: string) => e?.calls.filter(([n]: [string]) => n === name).map(([, a]: [string, unknown[]]) => a[0]);
 const texts = (e: any): string[] => e.kids.flatMap((k: any) => (typeof k === "string" ? [k] : texts(k)));
@@ -28,13 +28,13 @@ const texts = (e: any): string[] => e.kids.flatMap((k: any) => (typeof k === "st
 describe("the footer in one row (props.row)", () => {
   beforeEach(() => { p = { footer: true, row: true }; sidebarPx = 268; app = {}; ran.length = 0; });
 
-  test("Settings with its label on the left, Shepherdr and Add machine as icons with tooltips", () => {
+  test("Settings with its label on the left, Skepr and Add machine as icons with tooltips", () => {
     const row = draw();
     expect(row.kind).toBe("h_flex");
     expect(texts(row)).toEqual(["Settings"]);
-    expect(said(byId("shepherdr"), "tooltip")).toEqual(["Shepherdr"]);
+    expect(said(byId("skepr"), "tooltip")).toEqual(["Skepr"]);
     expect(said(byId("machine"), "tooltip")).toEqual(["Add machine"]);
-    expect(said(byId("shepherdr"), "accessibility_label")).toEqual(["Shepherdr"]);
+    expect(said(byId("skepr"), "accessibility_label")).toEqual(["Skepr"]);
     expect(byId("update-dot")).toBeUndefined();
     handler(byId("settings"), "on_click")!();
     handler(byId("machine"), "on_click")!();
@@ -54,7 +54,7 @@ describe("the footer in one row (props.row)", () => {
     sidebarPx = 76;
     app = { available: "1.2.3" };
     draw();
-    expect(byId("shepherdr")).toBeUndefined();
+    expect(byId("skepr")).toBeUndefined();
     expect(byId("machine")).toBeUndefined();
     expect(texts(byId("settings"))).toEqual([]);
     expect(said(byId("settings"), "tooltip")).toEqual(["Settings: an update is waiting"]);
@@ -62,14 +62,14 @@ describe("the footer in one row (props.row)", () => {
   });
 });
 
-describe("the footer without row (the layout shepherdr) is as before", () => {
+describe("the footer without row (the layout skepr) is as before", () => {
   beforeEach(() => { p = { footer: true }; sidebarPx = 268; app = {}; });
 
   test("three rows with labels, no tooltips", () => {
     const col = draw();
     expect(col.kind).toBe("v_flex");
-    expect(texts(col)).toEqual(["Settings", "Shepherdr", "Add machine"]);
-    expect(said(byId("shepherdr"), "tooltip")).toEqual([]);
+    expect(texts(col)).toEqual(["Settings", "Skepr", "Add machine"]);
+    expect(said(byId("skepr"), "tooltip")).toEqual([]);
   });
 
   test("its dot only for an update staged for a restart, as before", () => {

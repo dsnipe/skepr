@@ -1,5 +1,5 @@
 """A machine's health (CPU, memory, disk) and what is left of its CLIs' plans, read on the machine
-itself (HERD-40, as Shepherdr's health and plan-limits). Standalone, so it runs anywhere with
+itself (HERD-40, as Skepr's health and plan-limits). Standalone, so it runs anywhere with
 nothing installed: Herdr's sidebar sends it as `python3 -c <this file> [--limits]` through
 `hc exec --on <machine>` and reads the JSON it prints, {"health": {...}, "limits": {...}}; and
 herdr-task's tick imports it to hold new tasks while its machine is too busy (hold_reason).
@@ -19,9 +19,9 @@ HOME = os.path.expanduser("~")
 MAC = sys.platform == "darwin"
 
 # New tasks wait while the 1-minute load is over this many times the cores, or memory or the
-# fullest disk (home, /tmp) is over this share (%): Shepherdr's start limits, and its disk alert.
+# fullest disk (home, /tmp) is over this share (%): Skepr's start limits, and its disk alert.
 HOLD = {"start_load": 1.0, "start_memory": 80, "start_disk": 90}
-# Past these the sidebar's meter turns red (Shepherdr's alert limits).
+# Past these the sidebar's meter turns red (Skepr's alert limits).
 ALERT = {"load": 1.5, "memory": 90, "disk": 90}
 
 
@@ -133,7 +133,7 @@ def biggest_words(top):
 
 
 def hold_limits(given=None):
-    """The start limits, from `given` (Settings' for this machine) over Shepherdr's defaults. A
+    """The start limits, from `given` (Settings' for this machine) over Skepr's defaults. A
     limit set to None is off."""
     out = dict(HOLD)
     for k, v in (given or {}).items():
@@ -165,8 +165,8 @@ def hold_reason(h, limits=None):
 # the person's own status line) keeps them in LIMITS_FILE. Codex writes its own into the session
 # logs under $CODEX_HOME/sessions.
 
-LIMITS_FILE = os.environ.get("SHEPHERDR_LIMITS_CACHE") or os.path.join(
-    os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "shepherdr", "claude-limits.json")
+LIMITS_FILE = os.environ.get("SKEPR_LIMITS_CACHE") or os.path.join(
+    os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"), "skepr", "claude-limits.json")
 CLAUDE_WINDOWS = (("five_hour", "5-hour"), ("seven_day", "Weekly"))
 NO_CLAUDE_YET = "No numbers yet: they come with the next turn of a Claude Code task agent here"
 NO_CODEX_YET = "No numbers yet: they come with the next turn of Codex here"

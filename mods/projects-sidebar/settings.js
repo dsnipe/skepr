@@ -1,6 +1,6 @@
 // Adapted from better-sidebar in munza/herdr-mods (Apache-2.0, ../LICENSE), then changed: see NOTICE.
 // The sidebar's settings: ~/.config/herdr-projects/sidebar.json, a file of the person's (docs/projects/sidebar-contract.md section 10).
-// Not mod.json: that is code, and `shepherdr update` puts it back (Q-43). Pure: no herdr import; views/spaces.js reads the
+// Not mod.json: that is code, and `skepr update` puts it back (Q-43). Pure: no herdr import; views/spaces.js reads the
 // file with projects.json and gives the text here. lib/hp/sidebar.py is the Python twin (`hp doctor`).
 
 const MAX_UNITS = 1048576; // as for projects.json: longer than 1 MiB is not read

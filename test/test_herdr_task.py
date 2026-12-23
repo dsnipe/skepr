@@ -22,7 +22,7 @@ class HerdrTask(unittest.TestCase):
     def test_compiles(self):
         files = [os.path.join(BIN, "herdr-task")] + [os.path.join(BIN, "herdr_task", f) for f in sorted(os.listdir(os.path.join(BIN, "herdr_task"))) if f.endswith(".py")]
         files += [os.path.join(ROOT, "mods", "artifacts", "bin", "herdr-artifact"), os.path.join(ROOT, "bin", "herdr-secret"),
-                  os.path.join(ROOT, "bin", "sync-shared"), os.path.join(ROOT, "bin", "shepherdr")]
+                  os.path.join(ROOT, "bin", "sync-shared"), os.path.join(ROOT, "bin", "skepr")]
         for f in files:
             with open(f, "rb") as fh:
                 compile(fh.read(), f, "exec")
@@ -115,7 +115,7 @@ class Autopilot(unittest.TestCase):
         def never(*a, **k):
             raise AssertionError("ran a program")
         import herdr_task.settings as settings
-        self.settings_file = os.path.join(self.tmp, "shepherdr.json")
+        self.settings_file = os.path.join(self.tmp, "skepr.json")
         p = mock.patch.object(settings, "SETTINGS", self.settings_file)
         p.start()
         self.addCleanup(p.stop)
@@ -175,7 +175,7 @@ class Autopilot(unittest.TestCase):
     def test_everywhere_unless_a_space_sets_its_own(self):
         e = self.cmd("set", everywhere=True, every="every 30 minutes", on="ready")
         self.assertEqual((e["everywhere"], e["every"], e["events"]), (True, "every 30 minutes", ["ready"]))
-        # kept in Shepherdr settings, with everything else there
+        # kept in Skepr settings, with everything else there
         with open(self.settings_file) as f:
             self.assertEqual(json.load(f)["everywhere"]["autopilot"], {"every": "every 30 minutes", "events": ["ready"]})
         v = self.cmd("show", space="sp1")
@@ -339,7 +339,7 @@ class Autopilot(unittest.TestCase):
         self.cmd("set", space="sp1", direction="  Launch the\n shop  ")
         v = self.cmd("show", space="sp1")
         self.assertEqual((v["direction"], v["own"]), ("Launch the shop", ["direction"]))
-        self.assertIn("Direction (set by the person, Shepherdr settings > Autopilot): Launch the shop", self.ap.message("sp1", {}, ["schedule"]))
+        self.assertIn("Direction (set by the person, Skepr settings > Autopilot): Launch the shop", self.ap.message("sp1", {}, ["schedule"]))
         self.assertIn("Direction: none set", self.ap.message("sp2", {}, ["schedule"]))
         self.cmd("set", space="sp1", direction="")
         self.assertEqual(self.cmd("show", space="sp1")["direction"], "")
@@ -2893,7 +2893,7 @@ class NewWorktrees(unittest.TestCase):
         self.commit(self.main, "first")
         self.git(self.main, "push", "-q", "origin", "main")
         self.git(self.root, "clone", "-q", self.origin, self.other)
-        self.settings_file = os.path.join(self.root, "shepherdr.json")
+        self.settings_file = os.path.join(self.root, "skepr.json")
         for mod, name, value in ((launch, "WORKTREES", os.path.join(self.root, "wt")), (settings, "SETTINGS", self.settings_file)):
             p = mock.patch.object(mod, name, value)
             p.start()
@@ -2942,7 +2942,7 @@ class NewWorktrees(unittest.TestCase):
         self.assertEqual(self.git(path, "rev-parse", "HEAD"), here)
 
     def test_a_package_json_above_doesnt_reach_the_worktree(self):
-        """#1132: Shepherdr's own package.json (type: module) sits above its worktrees folder; a repo with none of
+        """#1132: Skepr's own package.json (type: module) sits above its worktrees folder; a repo with none of
         its own ran as ESM there, so its require() (tests, git hooks) failed. A plain one at the root stops Node."""
         import shutil
         wt = os.path.join(self.root, "wt")
@@ -5301,7 +5301,7 @@ class MachineHoldFollowsSettings(unittest.TestCase):
         import herdr_task.settings as settings
         self.queues, self.tmp = queues, tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.settings = os.path.join(self.tmp, "shepherdr.json")
+        self.settings = os.path.join(self.tmp, "skepr.json")
         busy = {"memory": 40, "load": 0.1, "cores": 4, "cpu": 3, "disk": 96}
         for mod, name, value in ((settings, "SETTINGS", self.settings), (queues, "HOLD_FILE", os.path.join(self.tmp, "machine-hold.json")),
                                  (machine, "sample", lambda: busy), (queues, "_hold", {})):
@@ -6507,7 +6507,7 @@ class AutomationFromAnotherMachine(unittest.TestCase):
         self.au, self.argparse, self.io, self.redirect = au, argparse, io, contextlib.redirect_stdout
         self.tmp = tempfile.mkdtemp()
         self.a_store, self.b_store = os.path.join(self.tmp, "a-tasks"), os.path.join(self.tmp, "b-tasks")
-        self.a_folder, self.b_folder = os.path.join(self.tmp, "a-app"), os.path.join(self.tmp, "shepherdr")
+        self.a_folder, self.b_folder = os.path.join(self.tmp, "a-app"), os.path.join(self.tmp, "skepr")
         for f in (self.a_folder, self.b_folder):
             os.makedirs(f)
             subprocess.run(["git", "init", "-q", f], check=True)
@@ -6561,7 +6561,7 @@ class AutomationFromAnotherMachine(unittest.TestCase):
 
     def write_b(self):
         """B's task list as its own herdr-task keeps it."""
-        from_b = {"version": 1, "folder": self.b_folder, "kind": "repo", "name": "shepherdr", "prefix": "SHEP",
+        from_b = {"version": 1, "folder": self.b_folder, "kind": "repo", "name": "skepr", "prefix": "SHEP",
                   "next": len(self.b_tasks) + 1, "tasks": self.b_tasks}
         slug = self.b_folder.strip("/").replace("/", "-")
         with open(os.path.join(self.b_store, slug + ".json"), "w") as f:
@@ -6597,7 +6597,7 @@ class AutomationFromAnotherMachine(unittest.TestCase):
     def test_a_merge_on_b_starts_one_run_on_a(self):
         self.b_task("Fix the scheduler")
         self.b_task("Write docs")
-        a = self.auto("add", title="Update Shepherdr everywhere", prompt="Update every machine.", on="merged",
+        a = self.auto("add", title="Update Skepr everywhere", prompt="Update every machine.", on="merged",
                       from_=f"vmb:{self.b_folder}")
         self.assertEqual(a["from"], f"vmb:{self.b_folder}")
         self.assertIn(f"When a task is merged in vmb:{self.b_folder}", a["trigger"])
@@ -6844,7 +6844,7 @@ class AgentReactions(unittest.TestCase):
         import herdr_task.news as news
         self.settings, self.reactions, self.aset = settings, reactions, aset
         self.dir = tempfile.mkdtemp()
-        self.file = os.path.join(self.dir, "shepherdr.json")
+        self.file = os.path.join(self.dir, "skepr.json")
         self.terminals, self.sent = {}, []
 
         def hc_json(*args):
@@ -6950,7 +6950,7 @@ class AssistantSettings(unittest.TestCase):
         import herdr_task.news as news
         self.settings, self.aset, self.news = settings, aset, news
         self.dir = tempfile.mkdtemp()
-        self.file = os.path.join(self.dir, "shepherdr.json")
+        self.file = os.path.join(self.dir, "skepr.json")
         self.terminals, self.labelled, self.sent = {}, [], []
         self.auto = {}  # space -> (on, schedule, direction)
 
@@ -7020,7 +7020,7 @@ class AssistantSettings(unittest.TestCase):
         for label, words in [("Review", "off"), ("Merge", "ask the person first"), ("Proof", "on"), ("Task agent", "claude"),
                              ("Base branch", "the folder's checked-out branch"), ("Worktrees", "on"), ("Tasks at once", "10 per folder"),
                              ("Hold when overloaded", "new tasks wait while the machine's load is over 25 a core"), ("Task notes", "none"), ("Before the agent starts", "none"), ("Autopilot", "off"), ("Reactions", "on"),
-                             ("Feedback offers", "on (offer once to file a Shepherdr problem as an issue on eliasstravik/shepherdr")]:
+                             ("Feedback offers", "on (offer once to file a Skepr problem as an issue on dsnipe/skepr")]:
             self.assertTrue(self.line(note, label).startswith(f"- {label}: {words}"), self.line(note, label))
         # nothing differs from Herdr's default: no line says who set it
         self.assertNotIn("; set for", note)
@@ -7165,7 +7165,7 @@ class AssistantSettings(unittest.TestCase):
 
 
 class NoStarPrompt(unittest.TestCase):
-    """SHEP-225 (#981): the one-time "Enjoying Shepherdr?" GitHub star card (SHEP-79) is gone: no command, no module,
+    """SHEP-225 (#981): the one-time "Enjoying Skepr?" GitHub star card (SHEP-79) is gone: no command, no module,
     no words in the Assistant's instructions; a settings file still holding its star_prompt reads as before."""
 
     def test_gone(self):
@@ -7175,7 +7175,7 @@ class NoStarPrompt(unittest.TestCase):
         self.assertIn("invalid choice", r.stderr)
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             words = f.read()
-        self.assertNotRegex(words, r"herdr-task star\b|Enjoying Shepherdr|GitHub star")
+        self.assertNotRegex(words, r"herdr-task star\b|Enjoying Skepr|GitHub star")
 
     def test_an_old_settings_file_still_loads(self):
         from unittest import mock
@@ -7190,7 +7190,7 @@ class NoStarPrompt(unittest.TestCase):
 
 
 class Feedback(unittest.TestCase):
-    """SHEP-78: an agent's report of a problem in Shepherdr itself returns at once and reaches its
+    """SHEP-78: an agent's report of a problem in Skepr itself returns at once and reaches its
     Assistant as a feedback news line; the Assistant offers once per problem, remembers the
     person's No, searches for a duplicate before filing and files a redacted issue. A throwaway
     store and settings file; hc and gh are faked, nothing is sent or filed. Made-up names only."""
@@ -7206,7 +7206,7 @@ class Feedback(unittest.TestCase):
         self.cli, self.fb, self.io, self.mock = cli, fb, io, mock
         self.queue = fb.queue_news  # the real one (faked below)
         self.dir = tempfile.mkdtemp()
-        self.file = os.path.join(self.dir, "shepherdr.json")
+        self.file = os.path.join(self.dir, "skepr.json")
         self.held, self.gh, self.issues = [], [], []
         self.caller = {"labels": {"herdr.task": "dev#7", "herdr.task.space": "sp1", "herdr.agent": "codex"}, "name": "shep-7-fix"}
         with open(os.path.join(self.dir, "dev.json"), "w") as f:
@@ -7225,7 +7225,7 @@ class Feedback(unittest.TestCase):
         for target, name, value in [
             (settings, "SETTINGS", self.file), (fb, "STATE", os.path.join(self.dir, ".feedback.json")), (fb, "STORE", self.dir),
             (fb, "me", lambda: ("t9", self.caller)), (fb, "run", run), (fb, "cli_version", lambda agent: "0.9.1"),
-            (fb, "private_words", lambda: ["Jane Doe", "Jane", "janes-box"]), (fb, "shepherdr_version", lambda: "3.1.12"),
+            (fb, "private_words", lambda: ["Jane Doe", "Jane", "janes-box"]), (fb, "skepr_version", lambda: "3.1.12"),
             (launch, "caller_space", lambda: (self.caller.get("labels") or {}).get("herdr.task.space") or (self.caller.get("labels") or {}).get("herdr.space")),
             (launch, "coordinator_in", lambda space: "t5" if space == "sp1" else None),
             (fb, "queue_news", lambda to, text: self.held.append((to, text, "news"))),
@@ -7296,7 +7296,7 @@ class Feedback(unittest.TestCase):
     def test_offered_once_and_no_is_remembered(self):
         self.assistant()
         code, out = self.say("Ready refuses a reviewed commit")
-        self.assertIn('"Leave feedback for Shepherdr about Ready refuses a reviewed commit?"', out)
+        self.assertIn('"Leave feedback for Skepr about Ready refuses a reviewed commit?"', out)
         self.assertIn("Already offered", self.say("ready refuses the reviewed commit")[1])
         self.assertIn("Remembered", self.say("Ready refuses a reviewed commit", "--no")[1])
         self.assertIn("said no", self.say("Ready refuses a reviewed commit")[1])
@@ -7317,7 +7317,7 @@ class Feedback(unittest.TestCase):
         self.assertIn("#12 Ready refuses reviewed commits", out)
         self.assertIn("--comment", out)
         self.assertEqual([a[1:3] for a in self.gh], [["issue", "list"]])
-        self.assertIn("eliasstravik/shepherdr", self.gh[0])  # the default repo
+        self.assertIn("dsnipe/skepr", self.gh[0])  # the default repo
         self.assertEqual(self.gh[0][self.gh[0].index("--search") + 1], "ready refuses reviewed commit")
         code, out = self.say("Ready refuses a reviewed commit", "--file", "--comment", "12", "--happened", "Again on 3.1.12.")
         self.assertEqual(self.gh[-1][:4], ["gh", "issue", "comment", "12"])
@@ -7342,7 +7342,7 @@ class Feedback(unittest.TestCase):
         b = self.body
         for head in ("## Goal", "## What happened", "## What was tried", "## Expected", "## Suggested fix", "## Steps to reproduce", "## Environment"):
             self.assertIn(head, b)
-        for words in ("- Shepherdr: 3.1.12", "- Agent CLI: Claude Code 0.9.1", "- Used from: the web app", "1. Start a task", "… (cut)"):
+        for words in ("- Skepr: 3.1.12", "- Agent CLI: Claude Code 0.9.1", "- Used from: the web app", "1. Start a task", "… (cut)"):
             self.assertIn(words, b)
         for secret in ("Jane", "janes-box", "100.101.1.2", "/home/jane", "ghp_", "s3cr3t", "jane@example.com", "log line 40"):
             self.assertNotIn(secret, b)
@@ -7430,7 +7430,7 @@ class Feedback(unittest.TestCase):
         from herdr_task import templates, reactions, autopilot
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             a = f.read()
-        for words in ("## Feedback for Shepherdr", "Leave feedback for Shepherdr about", "--no", "--later", "duplicate", "--comment", "in the middle of something urgent"):
+        for words in ("## Feedback for Skepr", "Leave feedback for Skepr about", "--no", "--later", "duplicate", "--comment", "in the middle of something urgent"):
             self.assertIn(words, a)
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             self.assertIn(templates.FEEDBACK_RULE.strip(), f.read())
@@ -7550,7 +7550,7 @@ class CodexAsksOnTheCard(unittest.TestCase):
         self.assertEqual(launch.ASK_TIMEOUT, 30000)
 
     def test_a_codex_workers_proof_and_commits_never_ask(self):
-        """#866: Codex's sandbox can't write Shepherdr's stores nor git's data, so a Codex worker runs its proof and
+        """#866: Codex's sandbox can't write Skepr's stores nor git's data, so a Codex worker runs its proof and
         commits escalated: its own hook allows exactly those (not a Claude worker's, nor anything chained or riskier)."""
         sys.path.insert(0, BIN)
         from unittest import mock
@@ -7633,8 +7633,8 @@ class CodexAsksOnTheCard(unittest.TestCase):
         self.assertEqual(sum(str(a).startswith("projects") for a in launch.own_argv(mine, d)), 1)
         self.assertFalse(any(str(a).startswith("projects") for a in launch.own_argv(["codex"])))
 
-    def test_a_codex_worker_never_stops_on_shepherdrs_own_hooks(self):
-        """#977: Shepherdr's chat hooks in ~/.codex/hooks.json, new or updated, stopped a resumed Codex worker at
+    def test_a_codex_worker_never_stops_on_skeprs_own_hooks(self):
+        """#977: Skepr's chat hooks in ~/.codex/hooks.json, new or updated, stopped a resumed Codex worker at
         "Hooks need review" while the task showed Working. Its launch trusts exactly those, as Codex hashes them
         (the hash below is what real Codex 0.163 wrote to config.toml on "Trust all")."""
         sys.path.insert(0, BIN)
@@ -7661,7 +7661,7 @@ class CodexAsksOnTheCard(unittest.TestCase):
         self.assertEqual(state.count("trusted_hash"), 1)
 
     def test_only_the_installers_own_hooks_are_trusted(self):
-        """#1108: a hooks.json command that merely ends in Shepherdr's hook path is someone else's: never trusted."""
+        """#1108: a hooks.json command that merely ends in Skepr's hook path is someone else's: never trusted."""
         sys.path.insert(0, BIN)
         from unittest import mock
         from herdr_task import launch
@@ -8007,7 +8007,7 @@ class TaskFlow(unittest.TestCase):
 
     def settings(self, d):
         import herdr_task.settings as settings
-        f = os.path.join(self.root, "shepherdr.json")
+        f = os.path.join(self.root, "skepr.json")
         with open(f, "w") as fh:
             json.dump(d, fh)
         self.patch(settings, "SETTINGS", f)
@@ -9379,7 +9379,7 @@ class DetachedActions(unittest.TestCase):
 
     def setUp(self):
         import shutil
-        self.dir = tempfile.mkdtemp(prefix="shepherdr-detach-")
+        self.dir = tempfile.mkdtemp(prefix="skepr-detach-")
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.env = dict(os.environ, TMPDIR=self.dir, HERDR_TASK_ACTION_WAIT="0.5", PYTHONDONTWRITEBYTECODE="1")
         self.slow = os.path.join(self.dir, "slow-herdr-task")
@@ -9833,7 +9833,7 @@ class MergeRun(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.main = os.path.join(self.tmp, "repo")
         self.ran = os.path.join(self.tmp, "ran")
-        self.settings = os.path.join(self.tmp, "shepherdr.json")
+        self.settings = os.path.join(self.tmp, "skepr.json")
         for obj, name, value in ((store, "STORE", os.path.join(self.tmp, "tasks")), (mr, "DIR", os.path.join(self.tmp, "tasks", ".merge")),
                                  (settings, "SETTINGS", self.settings), (github, "live_agents", lambda key: []),
                                  (github, "live_helpers", lambda key: []), (github, "after_accept", lambda s, t: None),
@@ -10646,7 +10646,7 @@ class MergeCheck(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.main = os.path.join(self.tmp, "repo")
-        self.settings = os.path.join(self.tmp, "shepherdr.json")
+        self.settings = os.path.join(self.tmp, "skepr.json")
         self.store = Store([{"id": 4, "title": "Faster", "state": "ready", "mode": "worktree", "space": "sp1",
                              "worktree": os.path.join(self.tmp, "wt"), "branch": "task/4-faster", "base": "main"}])
         self.store.loc["folder"] = self.main
@@ -10688,7 +10688,7 @@ class AcceptCommand(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.main = os.path.join(self.tmp, "repo")
         os.makedirs(self.main)
-        self.settings = os.path.join(self.tmp, "shepherdr.json")
+        self.settings = os.path.join(self.tmp, "skepr.json")
         self.store = Store([{"id": 4, "title": "Test databases", "state": "ready", "mode": "worktree", "space": "sp1",
                              "worktree": os.path.join(self.tmp, "wt"), "branch": "task/4-test-databases", "base": "main"}])
         self.store.loc["folder"] = self.main
@@ -10835,7 +10835,7 @@ class DiskHoldSaysWhatFillsIt(unittest.TestCase):
         self.spawned = []
         full = {"memory": 40, "load": 0.1, "cores": 4, "cpu": 3, "disk": 96,
                 "disks": [{"path": "home", "pct": 96, "free_gb": 4}, {"path": "/tmp", "pct": 20, "free_gb": 80}]}
-        for mod, name, value in ((settings, "SETTINGS", os.path.join(self.tmp, "shepherdr.json")),
+        for mod, name, value in ((settings, "SETTINGS", os.path.join(self.tmp, "skepr.json")),
                                  (queues, "HOLD_FILE", os.path.join(self.tmp, "machine-hold.json")),
                                  (queues, "DISK_TOP", os.path.join(self.tmp, "disk-top.json")), (queues, "HOME", "/home/demo"),
                                  (machine, "sample", lambda: full), (queues, "_hold", {})):
@@ -11120,7 +11120,7 @@ class CodexBatch278(unittest.TestCase):
 
 class ExtraFlags(unittest.TestCase):
     """#1222: a task (and a space) carries extra launch flags for its agent's CLI, such as --advisor opus: only real
-    Claude Code or Codex flags, none Shepherdr sets itself; kept one word each so launch, resume, switch and restart
+    Claude Code or Codex flags, none Skepr sets itself; kept one word each so launch, resume, switch and restart
     keep them whole. A real task list on disk, a throwaway git repo and settings file; nothing is started."""
 
     def setUp(self):
@@ -11175,7 +11175,7 @@ class ExtraFlags(unittest.TestCase):
     def argv(self, n, agent=None):
         return self.with_task(n, lambda s, t: self.settings.worker_argv(s, t, "sp1", agent))
 
-    def test_only_real_flags_none_of_shepherdrs_own(self):
+    def test_only_real_flags_none_of_skeprs_own(self):
         P = self.flags.parse
         self.assertEqual(P("claude", "--advisor opus"), ["--advisor=opus"])
         self.assertEqual(P("claude", ["-n", "my task", "--add-dir", "/a", "/b c", "--debug", "--verbose"]),

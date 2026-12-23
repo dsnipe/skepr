@@ -21,11 +21,11 @@ describe("through tailscale serve", () => {
   test("without Tailscale running nobody gets in", () =>
     expect(gate(tailnet(), { ...g, owner: null }, false, true)).toMatchObject({ ok: false, status: 503 }));
   test("a write needs the page's own origin and the header", () => {
-    const ok = tailnet({ method: "POST", headers: { origin: "https://box.tailnet.example", "x-shepherdr": "1" } });
+    const ok = tailnet({ method: "POST", headers: { origin: "https://box.tailnet.example", "x-skepr": "1" } });
     expect(gate(ok, g, false, true)).toMatchObject({ ok: true });
     const noHeader = tailnet({ method: "POST", headers: { origin: "https://box.tailnet.example" } });
     expect(gate(noHeader, g, false, true)).toMatchObject({ ok: false, status: 403 });
-    const otherOrigin = tailnet({ method: "POST", headers: { origin: "https://evil.example", "x-shepherdr": "1" } });
+    const otherOrigin = tailnet({ method: "POST", headers: { origin: "https://evil.example", "x-skepr": "1" } });
     expect(gate(otherOrigin, g, false, true)).toMatchObject({ ok: false, status: 403 });
   });
   test("a socket from another site is refused", () => {
@@ -39,8 +39,8 @@ describe("through tailscale serve", () => {
     expect(gate(at(), g2, false, true)).toMatchObject({ ok: true, via: "tailnet" });
     expect(gate(tailnet(), g2, false, true)).toMatchObject({ ok: false, status: 421 });
     expect(gate(tailnet({ headers: { host: "box.tailnet.example:443" } }), g2, false, true)).toMatchObject({ ok: false, status: 421 });
-    expect(gate(at("POST", { origin: "https://box.tailnet.example:8443", "x-shepherdr": "1" }), g2, false, true)).toMatchObject({ ok: true });
-    expect(gate(at("POST", { origin: "https://box.tailnet.example", "x-shepherdr": "1" }), g2, false, true)).toMatchObject({ ok: false, status: 403 });
+    expect(gate(at("POST", { origin: "https://box.tailnet.example:8443", "x-skepr": "1" }), g2, false, true)).toMatchObject({ ok: true });
+    expect(gate(at("POST", { origin: "https://box.tailnet.example", "x-skepr": "1" }), g2, false, true)).toMatchObject({ ok: false, status: 403 });
     expect(gate(at("GET", { origin: "https://box.tailnet.example:8443" }), g2, true, true)).toMatchObject({ ok: true });
     expect(gate(at("GET", { origin: "https://box.tailnet.example:9443" }), g2, true, true)).toMatchObject({ ok: false, status: 403 });
   });
@@ -66,7 +66,7 @@ describe("through tailscale serve", () => {
     test("the owner's cross-site link opens the entry page", () => {
       expect(gate(page("/", nav), g, false, true)).toMatchObject({ ok: true, via: "tailnet" });
       expect(gate(page("/?task=abc", nav), g, false, true)).toMatchObject({ ok: true, via: "tailnet" });
-      expect(gate(page("/shepherdr/", nav), g, false, true)).toMatchObject({ ok: true, via: "tailnet" });
+      expect(gate(page("/skepr/", nav), g, false, true)).toMatchObject({ ok: true, via: "tailnet" });
     });
     test("the link still needs the owner, the host and Tailscale's connection", () => {
       expect(gate(page("/", { ...nav, "tailscale-user-login": "other@example.com" }), g, false, true)).toMatchObject({ ok: false, status: 403 });
@@ -75,7 +75,7 @@ describe("through tailscale serve", () => {
     });
     test("a cross-site API read is still refused, even as a navigation", () => {
       expect(gate(page("/api/me", nav), g, false, true)).toMatchObject({ ok: false, status: 403 });
-      expect(gate(page("/shepherdr/api/me", nav), g, false, true)).toMatchObject({ ok: false, status: 403 });
+      expect(gate(page("/skepr/api/me", nav), g, false, true)).toMatchObject({ ok: false, status: 403 });
     });
     test("a cross-site page that isn't a top-level navigation is refused", () => {
       const iframe = { ...nav, "sec-fetch-dest": "iframe" };
@@ -86,9 +86,9 @@ describe("through tailscale serve", () => {
       expect(gate(page("/", fetched), g, false, true)).toMatchObject({ ok: false, status: 403 });
     });
     test("a cross-site write is refused, even when it is a form's navigation", () => {
-      expect(gate(page("/", { ...nav, origin: "https://evil.example", "x-shepherdr": "1" }, "POST"), g, false, true)).toMatchObject({ ok: false, status: 403 });
-      expect(gate(page("/", { ...nav, origin: "https://box.tailnet.example", "x-shepherdr": "1" }, "POST"), g, false, true)).toMatchObject({ ok: false, status: 403 });
-      expect(gate(page("/", { ...nav, origin: "https://box.tailnet.example", "x-shepherdr": "1" }, "PUT"), g, false, true)).toMatchObject({ ok: false, status: 403 });
+      expect(gate(page("/", { ...nav, origin: "https://evil.example", "x-skepr": "1" }, "POST"), g, false, true)).toMatchObject({ ok: false, status: 403 });
+      expect(gate(page("/", { ...nav, origin: "https://box.tailnet.example", "x-skepr": "1" }, "POST"), g, false, true)).toMatchObject({ ok: false, status: 403 });
+      expect(gate(page("/", { ...nav, origin: "https://box.tailnet.example", "x-skepr": "1" }, "PUT"), g, false, true)).toMatchObject({ ok: false, status: 403 });
     });
     test("a cross-site WebSocket is refused, even when it looks like a navigation", () => {
       expect(gate(page("/api/ws", nav), g, true, true)).toMatchObject({ ok: false, status: 403 });

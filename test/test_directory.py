@@ -99,10 +99,10 @@ class Place(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             old = directory.reach_path(home=home, env={})
             self.assertEqual(old, os.path.join(home, ".herdr", "tasks", ".reach.json"))         # not migrated: the old place
-            os.makedirs(os.path.join(home, ".local", "share", "shepherdr"))
-            with open(os.path.join(home, ".local", "share", "shepherdr", "LAYOUT"), "w") as f:
+            os.makedirs(os.path.join(home, ".local", "share", "skepr"))
+            with open(os.path.join(home, ".local", "share", "skepr", "LAYOUT"), "w") as f:
                 f.write("2\n")
-            self.assertEqual(directory.reach_path(home=home, env={}), os.path.join(home, ".local", "share", "shepherdr", "tasks", ".reach.json"))
+            self.assertEqual(directory.reach_path(home=home, env={}), os.path.join(home, ".local", "share", "skepr", "tasks", ".reach.json"))
 
 
 class SameRowsAsMachines(unittest.TestCase):

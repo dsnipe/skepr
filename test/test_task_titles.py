@@ -63,7 +63,7 @@ class Commands(unittest.TestCase):
             os.chmod(os.path.join(fake, name), 0o755)
         self.env = {**os.environ, "PATH": fake + os.pathsep + "/usr/bin:/bin", "HERDR_TASK_STORE": os.path.join(self.tmp, "tasks"),
                     "HERDR_TASK_SETTINGS": os.path.join(self.tmp, "settings.json"), "HC_TERMINAL_ID": "",
-                    "SHEPHERDR_NO_MIGRATE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+                    "SKEPR_NO_MIGRATE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
 
     def task(self, *args):
         r = subprocess.run([sys.executable, "-c", RUN, BIN, args[0], "--folder", self.folder, *args[1:]],

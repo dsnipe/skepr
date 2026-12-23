@@ -179,7 +179,7 @@ def cmd_sidebar_plan(ctx):
             p["icon"], p["status"]) for p in projects]
         for g in structure["groups"]:
             lines.append("  group %s (%s): lead %s, members %s" % (g["project"], g["title"], (('tab "%s" in space %s' % (g["lead"]["tab"], g["lead"]["space"])) if g["lead"]["tab"] else g["lead"]["space"]) if g["lead"] else "none", ", ".join(g["members"]) or "none"))
-        lines += ["", "The Herdr window draws these from projects.json when its layout names projects-sidebar (docs/projects/sidebar-contract.md; the layout shepherdr-projects names it).",
+        lines += ["", "The Herdr window draws these from projects.json when its layout names projects-sidebar (docs/projects/sidebar-contract.md; the layout skepr-projects names it).",
                   "The web app and the stock sidebar read spaces-chat.icons instead; no command can set it. Once, in the sidebar menu:"]
         lines += ["  " + text for text in instructions]
     emit(ctx.args, data, "\n".join(lines))

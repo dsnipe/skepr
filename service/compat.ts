@@ -1,5 +1,5 @@
-// The web app is Shepherdr 2.1's screen (its design, phone layout and motion, kept as they were), fed with
-// Shepherdr 3's data: this turns what the service builds with the shared core (spaces, tasks, chats) into the
+// The web app is Skepr 2.1's screen (its design, phone layout and motion, kept as they were), fed with
+// Skepr 3's data: this turns what the service builds with the shared core (spaces, tasks, chats) into the
 // shapes 2.1's screen reads (web/shared/types.ts: Snapshot, Chat), and its chat keys back into terminals.
 //   a space's chat (its Assistant):  p:<space id, "/" as ":">     a task's chat:  <task id>/worker
 // A task id is its ref ("SHEP-7"), "<machine>:<ref>" on another machine, as 2.1 wrote them.
@@ -236,10 +236,10 @@ export class Compat {
   machineStats: ((m: string | null) => any) | null = null;
 
   /** The model menu and restarts (service/agents.ts), set by main. */
-  /** The agent Shepherdr settings choose for a space's Assistant (main.ts: Settings.role), for a start from the web. */
+  /** The agent Skepr settings choose for a space's Assistant (main.ts: Settings.role), for a start from the web. */
   assistantPick: ((space: string) => any) | null = null;
   /** A space's Assistant chat with no Assistant yet (SHEP-263): nothing said, and what its first message starts it
-   *  on, as the window's chat says it on its model button before then (the choice kept for the space, else Shepherdr
+   *  on, as the window's chat says it on its model button before then (the choice kept for the space, else Skepr
    *  settings' Assistant, else the CLI's own), with its CLI. null: the key is no space's, or its Assistant runs. */
   freshChat(key: string): Chat | null {
     const s = this.spaceList.find((x) => placeKey(x.id) === key);
@@ -514,7 +514,7 @@ export class Compat {
 
     this.chats = chats;
     this.last = {
-      terminalTransport: "core", name: "Shepherdr", host, user: input.user, places, machines, tasks, ...(input.projects ? { projects: input.projects } : {}), automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: [...(input.settings ?? []), ...notify],
+      terminalTransport: "core", name: "Skepr", host, user: input.user, places, machines, tasks, ...(input.projects ? { projects: input.projects } : {}), automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: [...(input.settings ?? []), ...notify],
       artifacts: (input.artifacts ?? []).map((a) => artifactOf(a, spaces, (addr) => { const k = kindOfTerm((this as any).terminalsOf?.(addr)); return k ? CLI_NAMES[k] ?? k : null; })),
       sections, last, read, off: input.offPlugins ?? [],
       // the Window page's look switches (shared keys the window reads too): the web follows the same ones

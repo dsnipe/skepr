@@ -17,7 +17,7 @@ const { HOST_DOC, newestHost } = HC as any;
 const VAULT = where().vault;
 const MARK = where()["secret-remote"];
 const APP = process.env.HERDR_APP_HOME || join(HOME, ".config", "herdr-app");
-const BIN = [join(APP, "bin", "herdr-secret"), join(HOME, ".local", "share", "shepherdr", "bin", "herdr-secret"), join(HOME, ".local", "bin", "herdr-secret")].find(existsSync) ?? "herdr-secret";
+const BIN = [join(APP, "bin", "herdr-secret"), join(HOME, ".local", "share", "skepr", "bin", "herdr-secret"), join(HOME, ".local", "bin", "herdr-secret")].find(existsSync) ?? "herdr-secret";
 
 /** herdr-secret as installed here. */
 export const secretBin = () => BIN;
@@ -29,7 +29,7 @@ async function run(args: string[], input?: string) {
   return { code: await p.exited, out, err };
 }
 async function hc(args: string[]) {
-  const p = Bun.spawn([process.env.SHEPHERDR_HC || "hc", ...args], { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
+  const p = Bun.spawn([process.env.SKEPR_HC || "hc", ...args], { stdout: "ignore", stderr: "ignore", stdin: "ignore" });
   return p.exited;
 }
 

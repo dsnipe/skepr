@@ -1,6 +1,6 @@
 """What the kept doctor checks need to know of our hook entries in the agents' configs.
 
-The fork's installer (bin/shepherdr) writes the entries; this module only names them so that `hp doctor` can read them:
+The fork's installer (bin/skepr) writes the entries; this module only names them so that `hp doctor` can read them:
 DOC-HOOK-TIMEOUT compares the timeout of each entry with the table below, DOC-CODEX-EVENTS and DOC-CODEX-TRUST look at the Codex half.
 Our entries are recognised by the script name `hp-hook.sh` in the command (INS-17). Read-only: nothing here writes a config.
 Not imported by a hook run (HK-PERF-1): only `hp doctor` loads it.
@@ -14,7 +14,7 @@ OUR_MARK = "hp-hook.sh"
 SESSION_MATCHER = "^(startup|resume|clear|compact)$"
 
 # (event, matcher or None, argument of hp-hook.sh, timeout in seconds): one constant per agent (INS-20, HK-1, HK-7); the timeouts
-# are the table of hooklimits (HK-TO-1, Q-45), which the hook run reads too for its own deadline and bin/shepherdr for its rows.
+# are the table of hooklimits (HK-TO-1, Q-45), which the hook run reads too for its own deadline and bin/skepr for its rows.
 CLAUDE_EVENTS = (("SessionStart", SESSION_MATCHER, "session-start", hooklimits.TIMEOUT_S["session-start"]),
                  ("PreToolUse", "Bash", "pre-tool-use", hooklimits.TIMEOUT_S["pre-tool-use"]),
                  ("UserPromptSubmit", None, "user-prompt-submit", hooklimits.TIMEOUT_S["user-prompt-submit"]))

@@ -54,13 +54,13 @@ def plan_hold(s, task, argv=None):
 
 
 def stop_words(cli, until, used):
-    return (f"Shepherdr: {NAMES[cli]}'s 5-hour usage limit is {int(used)}% used and resets at {clock(until)}. "
+    return (f"Skepr: {NAMES[cli]}'s 5-hour usage limit is {int(used)}% used and resets at {clock(until)}. "
             "Pause between steps: finish the step you are on, commit what works, say in one line where you stopped, "
             "and end your turn. Don't start anything new, and don't ask the person about this. "
-            "Shepherdr tells you to continue after the reset.")
+            "Skepr tells you to continue after the reset.")
 
 
-GO_ON = "Shepherdr: the usage limit has reset. Continue your task where you stopped."
+GO_ON = "Skepr: the usage limit has reset. Continue your task where you stopped."
 
 
 def wants_tick(task, limited):

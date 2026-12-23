@@ -3,7 +3,7 @@
 //   "group"   the header's ⋯: group the list For you, by space or by status (shared "tasks.group",
 //             kept; props().current, the panel's grouping now: core/tasks.js groupNow), New task (N, which the panel
 //             does itself: shared "tasks.menureq"), Plan (P): the Plan window (mods/plan), and Insights
-//             (mods/shepherdr-insights, the panel beside Tasks)
+//             (mods/skepr-insights, the panel beside Tasks)
 //   "plan-scope"  the Plan window's scope button, under it: the projects, the current space's first and marked
 //             (props().items, props().current), written to shared "plan.scope" (that window's pick)
 //   "filter"  the filter row's More: the statuses that don't get a chip of their own;
@@ -28,7 +28,7 @@ import { detach, settle } from "./core/pending.js";
 import { openPlan } from "./plan-open.js";
 import { openInsights } from "./insights-open.js";
 
-// Shepherdr's GROUP_WORDS (core/tasks.js GROUP_BY).
+// Skepr's GROUP_WORDS (core/tasks.js GROUP_BY).
 const GROUPS = [{ key: "you", label: "For you" }, { key: "space", label: "Space" }, { key: "status", label: "Status" }];
 
 // The menu's sections, each a title (or none), its items, which is checked and what a pick does.

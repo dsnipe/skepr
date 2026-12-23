@@ -84,9 +84,9 @@ class Plan(unittest.TestCase):
 
     def test_the_tests_are_told_where_the_callers_bun_is(self):
         """SF-149: a test's short PATH has no ~/.bun/bin, and a test that needs bun would skip."""
-        with unittest.mock.patch.dict(os.environ, {"SHEPHERDR_BUN": ""}), \
+        with unittest.mock.patch.dict(os.environ, {"SKEPR_BUN": ""}), \
                 unittest.mock.patch.object(run_fork.shutil, "which", lambda name: "/somewhere/" + name):
-            self.assertEqual(run_fork.child_env("r", "h", "c")["SHEPHERDR_BUN"], "/somewhere/bun")
+            self.assertEqual(run_fork.child_env("r", "h", "c")["SKEPR_BUN"], "/somewhere/bun")
 
     def test_the_slow_classes_run_one_test_at_a_time(self):
         for cls in ("test_planner.Link", "test_planner.Board", "test_install.Install"):
