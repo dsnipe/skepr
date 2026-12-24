@@ -128,23 +128,23 @@ def forget_archive(path):
 
 
 def left_out(path, back, pick, current):
-    """The tasks of `back` (the copy `pick` of the list or archive at `path`, about to be put there) that were in the
-    other of the two files when it was taken and are in neither now: one brought back or archived since. They come
-    along as last seen: in the file put aside (`current`, when it can be read), or in the other file's copies of that
-    time and later."""
+    """What an older copy (`back`, taken as `pick`) of the list or archive at `path` would lose, being in neither file then:
+    the archived tasks that changed files since it was taken. The newest copies lack none (Store.save() takes one of both
+    files each time a task changes files). Only what this file last held, as put aside (`current`, if it can be read) or in its
+    newest copy: a removed task never comes back by this, and none comes back but archived, so nothing starts."""
     archive = archive_file.is_archive(path)
     other = archive_file.list_of(path) if archive else archive_file.path_of(path)
-    have = {t.get("id") for d in (back, copies.look(other)[1]) if copies.is_task_list(d) for t in d["tasks"]}
-    all_of = copies.copies_of(other)
-    later = [c for c in all_of if stamp(c) > stamp(pick)]
-    then = [c for c in all_of if stamp(c) <= stamp(pick)][-1:]
-    out = {}
-    for d in [current] + [json.loads(raw) for raw in map(copies.read_copy, reversed(then + later)) if raw is not None]:
-        for t in d["tasks"] if copies.is_task_list(d) else []:
-            # a list's own later tasks are not in its older copy, as ever (they are in the file put aside)
-            if t.get("id") not in have and (archive or t.get("id", 0) < back.get("next", 1)):
-                out.setdefault(t.get("id"), t)
-    return [out[i] for i in sorted(out)]
+    tasks = lambda d: d["tasks"] if copies.is_task_list(d) else []
+    newest = lambda cs: next((json.loads(raw) for raw in map(copies.read_copy, reversed(cs)) if raw is not None), None)
+    have = {t.get("id") for t in tasks(back) + tasks(copies.look(other)[1])}
+    last = tasks(current) or tasks(newest([c for c in copies.copies_of(path) if stamp(c) > stamp(pick)]))
+    if archive:
+        return [t for t in last if t.get("id") not in have and archive_file.put_away(t)]
+    # brought back since: as the archive of that time has it, the one the list names (else by the time)
+    rev, lasting = archive_file.mark(back).get("rev"), {t.get("id") for t in last}
+    named = [c for c in copies.copies_of(other) if rev and (json.loads(copies.read_copy(c) or b"{}")).get("rev") == rev]
+    then = newest(named or [c for c in copies.copies_of(other) if stamp(c) <= stamp(pick)])
+    return [t for t in tasks(then) if t.get("id") not in have and t.get("id") in lasting]
 
 
 def cmd_restore_list(args):
@@ -204,5 +204,5 @@ def cmd_restore_list(args):
         lock.close()
     say(args, {"restored": path, "copy": pick, "kept": kept, "along": [t["id"] for t in along]},
         f"Restored {path} from the copy of {stamp(pick)} UTC ({len(back['tasks'])} tasks)" + (f"; its next task is {following}." if following else ".")
-        + (f" Moved between the list and its archive since, so not in that copy, and brought along: {', '.join(str(t['id']) for t in along)}." if along else "")
+        + (f" Archived or brought back since that copy, and brought along: {', '.join(str(t['id']) for t in along)}." if along else "")
         + (f" What was there is kept as {kept}." if kept else ""))

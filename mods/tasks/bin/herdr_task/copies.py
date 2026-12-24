@@ -285,7 +285,12 @@ def take(path, due=False):
             os.utime(have[-1], ns=times)
             return None
         make_copy_dir(path)
-        copy = os.path.join(copy_dir(path), time.strftime(STAMP, time.gmtime(now() / 1000)) + ".json.gz")
+        at = now() / 1000
+        while True:     # two in one second (due): the later one never takes the earlier one's name
+            copy = os.path.join(copy_dir(path), time.strftime(STAMP, time.gmtime(at)) + ".json.gz")
+            if not os.path.exists(copy):
+                break
+            at += 1
         write_whole(copy, gzip.compress(raw, 1), 0o600)
         os.utime(copy, ns=times)
         for old in copies_of(path)[:-COPY_KEEP]:

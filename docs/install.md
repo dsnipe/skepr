@@ -227,7 +227,7 @@ list is brought back.
 
 herdr-task keeps copies of each list on this machine, in `tasks/.copies/<list>.json/` (folder 0700, files 0600: they
 hold every task's full text; nothing sends them anywhere). A copy is taken only when the list changed and the newest is
-at least an hour old, and the last 20 are kept. So they reach back 20 hours in which the list changed (several days,
+at least an hour old, or a task went to the archive or came from it, and the last 20 are kept. So they reach back 20 hours in which the list changed (several days,
 since quiet hours add none), and the newest may miss up to the last hour's changes. They are gzipped: for 15 MB of
 lists that all reach 20 copies, about 60 MB.
 
@@ -242,7 +242,7 @@ herdr-task restore-list <list> --archive     # the list's archived tasks (also w
 
 The restored list goes on numbering tasks after the highest id anything still names (the damaged file, task branches,
 agents, setup logs); a task added after the copy that left none of those behind can have its id given out again.
-A task that was archived or brought back since the copy was taken comes along as it was last seen, and the command names it.
+With an older copy (`--copy`), a task that was archived or brought back since comes along as an archived one, and the command names it.
 Restoring keeps what was there as `<list>.json.damaged-<time>` or `.replaced-<time>`; delete those by hand once you
 don't need them. A copy is also a plain gzip file (`gunzip -c`).
 

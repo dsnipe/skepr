@@ -575,10 +575,12 @@ class Store:
 
     def save(self):
         if self.write and self.dirty:
-            leaving = [t for t in self.leaving + self.sort_out() if not archive_file.put_away(t)]
+            back = self.leaving + self.sort_out()
             number_queue(self.data)
             note_history(self.data)
             moving = self.moving()
+            # in the list from now on, and maybe only in the archive on disk (one archived again that stays here, too)
+            leaving = [t for t in back if not any(t is m for m in moving)]
             changed = bool(moving or leaving or self.mixed) or (self.arch is not None and json.dumps(self.arch) != self.arch_was)
             if not changed:
                 self.write_list(self.shelf)
@@ -587,7 +589,7 @@ class Store:
                 stay = [t for t in self.shelf if not any(t is m for m in moving)]
                 rev, at = archive_file.new_rev(), archive_file.path_of(self.path)
                 body = archive_file.dump(rev, self.data, arch)
-                if not arch:
+                if self.one_file and not arch:
                     self.data.pop("archive", None)
                 else:
                     self.data["archive"] = {"rev": rev, "n": len(arch), "size": len(body)}
@@ -598,14 +600,16 @@ class Store:
                 elif not leaving:
                     self.write_file(at, body)
                 self.write_list(stay)
-                if not arch:
+                if self.one_file and not arch:
                     if os.path.exists(at):
                         os.remove(at)
-                elif leaving:
+                elif leaving:   # an empty archive stays: a reader that saw it named would call it lost
                     self.write_file(at, body)
                 self.arch, self.arch_was, self.shelf, self.mixed = arch, json.dumps(arch), stay, False
                 self.leaving = []
-                copies.take(at)
+                # a copy of both now, not an hour on: the newest two together always hold every task (restore.left_out())
+                for p in (at, self.path):
+                    copies.take(p, due=True)
             self.dirty = False
             copies.take(self.path)
 

@@ -136,11 +136,15 @@ class MovingOver(Archive):
         self.assertTrue(t[1]["ended_at"] > t[1]["done_at"])
         self.assertTrue(t[3]["agents"][0]["log_looked"])
 
-    def test_the_last_one_taken_out_leaves_no_archive(self):
+    def test_the_last_one_taken_out_leaves_an_empty_archive(self):
+        """Not none: a reader that has just seen it named would call it lost."""
         path = self.old_list(tasks=[task(1), task(2, "todo", False), task(3)])
         self.ok("tick")
         self.ok("rm", "1", "--folder", self.app)
         self.ok("unarchive", "3", "--folder", self.app)
+        self.assertEqual(self.files(path), ([2, 3], []))
+        self.assertEqual(self.ok("list", "--all").stderr, "")
+        self.ok("archive-files", "--one")
         self.assertEqual(self.files(path), ([2, 3], None))
         self.assertNotIn("archive", self.data(path))
         self.assertEqual(self.ok("list", "--all").stderr, "")
@@ -268,6 +272,31 @@ class Killed(Archive):
 
     def test_both_at_once(self):
         self.each(True, self.back, self.away, after=[2, 3], least=6)
+
+    def test_archived_again_before_it_was_in_the_list(self):
+        """A write stopped half way left 3 on its way back in the archive alone; archived again, it stays in the list
+        (a log is still to be found): the list has it before the archive lets it go."""
+        def stop():
+            self.at = self.old_list()
+            self.change()
+            d = self.data(self.at + ".archive")
+            t = next(t for t in d["tasks"] if t["id"] == 3)
+            del t["archived"]
+            with open(self.at + ".archive", "wb") as f:
+                f.write(archive_file.dump("abc123", d, d["tasks"]))
+
+        def again(s):
+            s.find("3").update(archived=store.now(), agents=[{"address": "x3", "ended": 5}])
+        for late in (False, True):
+            for at in range(1, 30):
+                shutil.rmtree(self.store, True)
+                stop()
+                more = self.cut(at, late, lambda: self.change(again))
+                with self.subTest(at=at, late=late):
+                    self.seen([[2, 3, 4], [2, 4]])
+                if not more:
+                    break
+        self.assertEqual(self.files(self.at), ([2, 3, 4], [1, 5]))
 
     def test_the_way_back(self):
         def one():
@@ -569,55 +598,85 @@ class Broken(Archive):
         self.ok("add", "four", "--folder", self.app, "--here")
         self.assertEqual(self.files(path), ([1, 4], [2, 3]))
 
-    def test_a_list_put_back_brings_along_what_had_left_the_archive(self):
-        """Archived when the copy was taken, brought back since: neither that copy nor today's archive has it."""
+    def everyone(self):
+        """{task: "live" or "archived"}, each found once."""
+        live, arch = self.shown(), self.shown("--archived")
+        self.assertFalse(set(live) & set(arch))
+        return {**dict.fromkeys(live, "live"), **dict.fromkeys(arch, "archived")}
+
+    ALL = {1: "archived", 2: "live", 3: "archived", 4: "live", 5: "archived"}
+
+    def test_the_newest_copies_together_hold_every_task(self):
+        """Whatever changed files last: each file lost right after, and both, come back whole."""
+        steps = {"archived": ("edit", "2"), "brought back": ("unarchive", "3"), "removed": ("rm", "3"), "queued one removed": ("rm", "2")}
+        for name, step in steps.items():
+            for lose in ((0,), (1,), (0, 1)):
+                with self.subTest(name, lose=lose):
+                    shutil.rmtree(self.store, True)
+                    path, at, _ = self.broken(lambda p: None)
+                    if name == "archived":
+                        d = self.data(path)
+                        d["tasks"][1].update(done_at=NOW - 8 * DAY)
+                        self.put(path, json.dumps(d))
+                        self.ok("tick")
+                    else:
+                        self.ok(*step, "--folder", self.app)
+                    if name == "queued one removed":
+                        self.age_copies(path)           # a change of the live ones alone is copied within the hour, as ever
+                        self.ok("edit", "4", "--folder", self.app, "--title", "x")
+                    want = self.everyone()
+                    for i in lose:
+                        self.put((path, at)[i], "")
+                    for i in lose:
+                        r = self.ok("restore-list", os.path.basename(path), *(["--archive"] if i else []))
+                        self.assertNotIn("brought along", r.stdout)
+                    self.ok("tick")
+                    self.assertEqual(self.everyone(), want)
+                    self.assertEqual(self.data(path)["next"], 6)
+
+    def test_an_older_list_brings_along_one_brought_back_since(self):
         path, at, _ = self.broken(lambda p: None)
-        self.age_copies(path)
-        self.ok("edit", "2", "--folder", self.app, "--title", "second")     # a copy of the list as it is now: 2 and 4
+        first = os.path.basename(self.copies(path)[-1])[:-8]            # sorted: 2 and 4 in it
         self.ok("unarchive", "3", "--folder", self.app)
-        self.assertEqual(self.files(path), ([2, 3, 4], [1, 5]))
-        self.put(path, "")
-        r = self.ok("restore-list", os.path.basename(path))
-        self.assertIn("brought along: 3", r.stdout)
-        self.ok("tick")
-        self.assertEqual(sorted([*self.shown(), *self.shown("--archived")]), [1, 2, 3, 4, 5])
-        self.assertEqual(self.data(path)["next"], 6)
+        self.ok("rm", "5", "--folder", self.app)
+        for damage in (None, ""):
+            with self.subTest(damage=damage):
+                if damage is not None:
+                    self.put(path, damage)
+                r = self.ok("restore-list", os.path.basename(path), "--copy", first, "--replace")
+                self.assertIn("brought along: 3.", r.stdout)            # not 5: it was removed
+                self.ok("tick")
+                self.assertEqual(self.everyone(), {1: "archived", 2: "live", 3: "archived", 4: "live"})
+                self.ok("unarchive", "3", "--folder", self.app)
 
-    def test_an_archive_put_back_brings_along_what_had_come_to_it(self):
+    def test_an_older_archive_brings_along_what_came_to_it_since(self):
         path, at, _ = self.broken(lambda p: None)
+        first = os.path.basename(self.copies(at)[-1])[:-8]
         d = self.data(path)
-        d["tasks"][1].update(done_at=NOW - 8 * DAY, ended_at=NOW)
+        d["tasks"][1].update(done_at=NOW - 8 * DAY)
         self.put(path, json.dumps(d))
-        self.ok("tick")                                                     # 4 goes there; the archive's copy is minutes old
-        self.assertEqual((self.files(path), len(self.copies(at))), (([2], [1, 3, 4, 5]), 1))
-        self.put(at, "")
-        self.assertIn("brought along: 4", self.ok("restore-list", os.path.basename(path), "--archive").stdout)
-        self.ok("tick")
-        self.assertEqual(self.files(path), ([2, 4], [1, 3, 5]))             # as last copied: Done, to be archived again
-
-    def test_a_removed_or_later_task_does_not_come_along(self):
-        path, at, _ = self.broken(lambda p: None)
-        self.age_copies(path)
-        self.ok("edit", "2", "--folder", self.app, "--title", "second")
-        self.ok("rm", "3", "--folder", self.app)
-        self.ok("add", "six", "--folder", self.app, "--here")
-        r = self.ok("restore-list", os.path.basename(path), "--replace")
-        self.assertNotIn("6", r.stdout.split("brought along:")[1].split(".")[0] if "brought along:" in r.stdout else "")
-        self.assertEqual(set(self.shown()), {2, 4})
-        self.assertEqual(self.data(path)["next"], 7)
+        self.ok("tick")                                                 # 4 goes there
+        self.ok("rm", "2", "--folder", self.app)                        # a To do task in the list's copies, removed
+        for damage in (None, ""):
+            with self.subTest(damage=damage):
+                if damage is not None:
+                    self.put(at, damage)
+                r = self.ok("restore-list", os.path.basename(path), "--archive", "--copy", first, "--replace")
+                self.assertIn("brought along: 4.", r.stdout)            # never 2, which would start working
+                self.ok("tick")
+                self.assertEqual(self.everyone(), {1: "archived", 3: "archived", 4: "archived", 5: "archived"})
 
     def test_copies_of_the_archive(self):
         path, at, _ = self.broken(lambda p: None)
-        self.assertEqual(len(self.copies(at)), 1)
-        self.age_copies(at)
+        self.assertEqual((len(self.copies(at)), len(self.copies(path))), (1, 2))    # the list's: before the move, and after
         self.ok("tick")
-        self.assertEqual(len(self.copies(at)), 1)                           # unchanged
-        self.ok("edit", "3", "--folder", self.app, "--title", "x")
-        self.assertEqual(len(self.copies(at)), 2)
+        self.ok("edit", "2", "--folder", self.app, "--title", "live")
+        self.assertEqual((len(self.copies(at)), len(self.copies(path))), (1, 2))    # nothing changed files
+        self.ok("unarchive", "3", "--folder", self.app)
+        self.assertEqual((len(self.copies(at)), len(self.copies(path))), (2, 3))    # at once
         for i in range(22):
-            self.age_copies(at)
-            self.ok("edit", "3", "--folder", self.app, "--title", f"x{i}")
-        self.assertEqual(len(self.copies(at)), 20)
+            self.ok("edit", "1", "--folder", self.app, "--title", f"x{i}")
+        self.assertEqual((len(self.copies(at)), len(self.copies(path))), (20, 20))
 
 
 class ThereAndBack(Archive):

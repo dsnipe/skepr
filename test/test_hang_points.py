@@ -220,11 +220,11 @@ class Case:
                 "still to be handed over": [x["text"] for x in self.notes() if x["state"] == "out"]}
 
     def whole(self, n):
-        """A list with its archived tasks (SF-172), and how many its archive holds; the archive's rev is a random word."""
+        """A list with its archived tasks (SF-172), whichever of its two files each is in."""
         d = self.data(n)
         if d.get("archive"):
             d["tasks"] = sorted(d["tasks"] + self.data(n + ".archive")["tasks"], key=lambda t: t["id"])
-            d["archive"] = d["archive"]["n"]
+            del d["archive"]
         return d
 
     def notes(self):
