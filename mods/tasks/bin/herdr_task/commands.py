@@ -1,6 +1,7 @@
 """The task commands: add, start, status, ready, accept, merge and the rest."""
 
 import argparse
+import collections
 import copy
 import json
 import os
@@ -72,20 +73,28 @@ def list_groups(folders=None, archived=False, problems=None):
     """What `list --json` prints, as data: [{folder, name, kind, tasks, archived}], one group per folder (every folder with a list when
     `folders` is None; a folder that is gone is left out). `archived`: the archived tasks, newest first, and no count. hp (the Projects add-on's
     news loop and `hp status`) imports this instead of running `herdr-task list`; cmd_list is its CLI."""
+    read = None
     if folders is None:
         good, bad = copies.scan(store.STORE)
-        folders = [d["folder"] for d in map(read_list, good) if is_task_list(d)]
+        read = [d for d in map(read_list, good) if is_task_list(d)]
+        folders = [d["folder"] for d in read]
         if problems is not None:
             problems += [copies.describe(p, state) for p, state in bad]
     else:
         folders = [locate(f)["folder"] for f in folders]
     folders = list(dict.fromkeys(folders))     # two lists can name one folder; the other one is said below
+    # which folders and repos more than one list names, from one read of them all: only those are looked into (the
+    # panels ask for every folder at once)
+    if problems is not None and read is None:
+        read = [d for d in map(read_list, store_files()) if is_task_list(d)]
+    named = collections.Counter(d["folder"] for d in read or [])
+    ids = collections.Counter(d.get("project_id") for d in read or [] if d.get("project_id"))
     groups = []
     for folder in folders:
         if not os.path.isdir(folder):
             continue
         with Store(locate(folder), write="try") as s:
-            if problems is not None:
+            if problems is not None and (named[s.loc["folder"]] > 1 or ids[s.data.get("project_id")] > 1):
                 problems += [second_list_words(s, p, d) for p, d in second_lists(s.loc["folder"], s.path)]
             out, rows, running = [], [], 0
             n_archived = sum(1 for t in s.data["tasks"] if t.get("archived"))

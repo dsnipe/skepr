@@ -251,6 +251,17 @@ class Tasks(Moving):
         with mock.patch.object(store, "MOUNTS", (media,)):
             self.assertTrue(store.away(os.path.join(media, "me", "usb", "shop")))
             self.assertFalse(store.away(os.path.join(media, "me", "other", "shop")))
+            with mock.patch.object(store.os.path, "ismount", lambda p: p == os.path.join(media, "me")):
+                self.assertFalse(store.away(os.path.join(media, "me", "shop")))     # a disk mounted right there
+
+    def test_listing_every_folder_looks_into_doubled_ones_only(self):
+        self.repo("shop")
+        self.repo("market")
+        self.add("shop", "A")
+        self.add("market", "B")
+        with mock.patch.object(commands, "second_lists", side_effect=AssertionError("looked into")):
+            commands.list_groups(None, problems=[])
+            commands.list_groups([self.at("shop")], problems=[])
 
 
 class Artifacts(Moving):
@@ -335,6 +346,16 @@ class Artifacts(Moving):
             A.cmd_list(ns)
         self.move("shop", "store")
         self.assertEqual(self.ids("store"), ["one"])
+
+    def test_a_disk_that_is_away_is_not_a_move(self):
+        disks = self.at("disks")
+        os.makedirs(os.path.join(disks, "usb"))
+        with mock.patch.object(A, "MOUNTS", (disks,)):
+            self.repo("disks/usb/shop")
+            self.publish("disks/usb/shop", "one")
+            shutil.copytree(self.at("disks/usb/shop"), self.at("copy"))
+            os.rename(self.at("disks/usb"), self.at("unplugged"))
+            self.assertEqual(self.ids("copy"), [])
 
     def test_two_lists_after_one_more_move(self):
         self.repo("shop")

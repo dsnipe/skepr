@@ -255,7 +255,8 @@ def lists_of(folder):
         if old == folder or (pid and same and left(old, folder, pid, sure=bool(theirs))):
             slot = slots.index(name[:-5]) if name[:-5] in slots else len(slots)
             foreign = bool(pid and theirs and theirs != pid)
-            # two left behind (one made after a move, before SF-163): the one made where it was, then newest
+            # two left behind (one made after a move, before SF-163): the one made where it was, then newest (removing
+            # an artifact can change which; publish or list at the new folder settles it)
             newest = max((a.get("at") or 0 for a in d["artifacts"]), default=0)
             found.append(((foreign, old != folder, name[:-5] != slug_of(old), slot, -newest, name), path, d))
     return [(path, d) for _, path, d in sorted(found, key=lambda f: f[0])]
@@ -1277,7 +1278,9 @@ def cmd_list(o):
         with Store(loc, write=False) as s:
             out = {"folder": loc["folder"], "name": loc["name"], "store": s.path, "slug": s.slug,
                    "artifacts": [public(a) for a in s.data["artifacts"]]}
-        if s.moved or (loc["kind"] == "repo" and s.data["artifacts"] and not s.data.get("project_id")):
+        # (the id made first: where .git can't be written, a list without one isn't rewritten on every read)
+        if s.moved or (loc["kind"] == "repo" and s.data["artifacts"] and not s.data.get("project_id")
+                       and project_id(loc["folder"], make=True)):
             # kept under its new folder from now on (so the window and the web app show it there too), and with its
             # repo's id, which a later move needs; a read never waits for a publish (#972): next time will do
             try:
