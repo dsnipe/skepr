@@ -145,17 +145,23 @@ class Installer(unittest.TestCase):
         tmp = os.path.realpath(tempfile.mkdtemp(prefix="shep-swap-code-"))
         self.addCleanup(shutil.rmtree, tmp, True)
         r, staged = sk.Run(tmp, False), []
-        for name in ("a.py", "b.py"):
+        for name in ("a.py", "b.py", "herdr-task"):
             sk.write_code(r, staged, f"{sk.SWAPPED}/{name}", b"old", 0o644)
         sk.swap_code(r, staged)
+        read = lambda n: sk.read(r.p(f"{sk.SWAPPED}/{n}"))
         before, staged = os.stat(r.p(sk.SWAPPED)).st_ino, []
         sk.write_code(r, staged, f"{sk.SWAPPED}/a.py", b"new", 0o644)
-        read = lambda n: sk.read(r.p(f"{sk.SWAPPED}/{n}"))
+        sk.write_code(r, staged, f"{sk.SWAPPED}/herdr-task", b"new", 0o755)
+        self.assertEqual(read("herdr-task"), b"old")   # the entry goes in with its package, not before it
         self.assertEqual(read("a.py"), b"old")   # nothing changes until the swap
         sk.swap_code(r, staged)
         self.assertNotEqual(os.stat(r.p(sk.SWAPPED)).st_ino, before)
         self.assertEqual([read("a.py"), read("b.py")], [b"new", b"old"])
-        self.assertFalse(os.path.exists(r.p(f"{sk.SHARE}/.skepr-stage")))
+        self.assertEqual(read("herdr-task"), b"new")
+        self.assertFalse(os.path.exists(r.p(sk.STAGE)))
+        os.makedirs(r.p(sk.STAGE))   # left by an install that was stopped
+        sk.swap_code(r, [])
+        self.assertFalse(os.path.exists(r.p(sk.STAGE)))
 
 
 if __name__ == "__main__":

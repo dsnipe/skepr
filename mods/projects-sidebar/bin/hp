@@ -132,6 +132,12 @@ if PathFinder.find_spec("herdr_task"):
 _held = {}
 for _name, _root in _ROOTS.items():
     _held.update(hold(os.path.join(_root, _name)) if os.path.isdir(os.path.join(_root, _name)) else {})
+if "herdr_task" in _ROOTS and _held:
+    # herdr-task itself too: it goes into what hp sends another machine (herdr_task/base.py bundle)
+    _entry = os.path.join(_ROOTS["herdr_task"], "herdr-task")
+    if os.path.isfile(_entry):
+        with open(_entry, "rb") as _f:
+            _held[_entry] = (_f.read(), os.fstat(_f.fileno()))
 use_held(_held, _ROOTS)
 
 sys.path.insert(0, _ROOTS["hp"])

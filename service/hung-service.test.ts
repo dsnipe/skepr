@@ -11,6 +11,7 @@ const HOME = mkdtempSync(join(tmpdir(), "skepr-hung-"));
 const DATA = join(HOME, ".local", "state", "skepr", "service");
 const MAIN = join(HOME, ".local", "share", "skepr", "service", "main.ts");
 const HANG = join(HOME, "hang");
+let cpu: string[] = []; // CPU times the look reports instead of the real ones, one a look
 let load = "0.1"; // what the look says the load is (this machine's real one is not the test's business)
 const exec = async (cmd: string, args: string[]) => {
   // lib/dirs.js asks for Skepr's folders: no answer, so the usual ones under HOME. The start by systemd or launchd is
@@ -19,7 +20,7 @@ const exec = async (cmd: string, args: string[]) => {
   const script = args[1].replace(/systemctl --user start skepr\.service[^\n]*true/g, "true");
   const p = Bun.spawnSync([cmd, "-c", script, ...args.slice(2)]);
   let stdout = p.stdout.toString();
-  if (stdout.split("\n").length > 4) stdout = stdout.split("\n").map((l, i) => (i === 3 ? load : i === 4 ? "8" : l)).join("\n");
+  if (stdout.split("\n").length > 4) stdout = stdout.split("\n").map((l, i) => (i === 1 && cpu.length ? cpu.shift()! : i === 3 ? load : i === 4 ? "8" : l)).join("\n");
   return { code: p.exitCode, stdout, stderr: p.stderr.toString() };
 };
 mock.module("herdr", () => fakeHerdr({ home: () => HOME, exec, readTextFile: async (p: string) => Bun.file(p).text() }));
@@ -56,14 +57,14 @@ const fresh = () => { rmSync(join(DATA, "hung-restarts"), { force: true }); };
 const looks = async (n: number) => { for (let i = 0; i < n; i++) await check(cx); };
 
 describe("hangs or only slow", () => {
-  const at = { misses: 3, state: "S", moved: false, load: 1, cores: 8 };
+  const at = { misses: 3, state: "S", still: 2, load: 1, cores: 8 };
   test("never before the third miss", () => expect(hangs({ ...at, misses: 2 })).toBe(false));
-  test("a machine with time to spare: three misses are enough", () => expect(hangs({ ...at, state: "R", moved: true })).toBe(true));
+  test("a machine with time to spare: three misses are enough", () => expect(hangs({ ...at, state: "R", still: 0 })).toBe(true));
   test("overloaded: one that waits its turn or got CPU is only slow", () => {
     const busy = { ...at, load: 100 };
-    for (const more of [{ state: "R" }, { moved: true }, { state: "D" }, { state: "U" }]) expect(hangs({ ...busy, ...more })).toBe(false);
+    for (const more of [{ state: "R" }, { still: 1 }, { state: "D" }, { state: "U" }]) expect(hangs({ ...busy, ...more })).toBe(false);
   });
-  test("overloaded: one asleep or stopped that used no CPU hangs", () => {
+  test("overloaded: one asleep or stopped that used no CPU for three looks hangs", () => {
     for (const state of ["S", "T", "I"]) expect(hangs({ ...at, load: 100, state })).toBe(true);
   });
 });
@@ -105,6 +106,19 @@ describe("a real hung service", () => {
     await looks(3);
     expect(await gone(q)).toBe(true);
   }, testLimit(90_000));
+
+  test("overloaded: CPU used after the first miss doesn't keep it alive for ever", async () => {
+    fresh(); load = "100"; cpu = ["1", "2", "2", "2"];
+    const p = await start();
+    writeFileSync(HANG, "block");
+    await check(cx);
+    await Bun.sleep(500);
+    await looks(2);
+    expect(await gone(p)).toBe(false); // it has been still for one look only
+    await looks(1);
+    expect(await gone(p)).toBe(true);
+    cpu = [];
+  }, testLimit(60_000));
 
   test("another program under that pid is never touched", async () => {
     fresh(); load = "0.1";

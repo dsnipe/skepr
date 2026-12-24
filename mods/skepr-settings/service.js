@@ -49,7 +49,7 @@ ${START}
 echo ended`;
 
 let runs = false, started = false, startedAt = 0;
-let misses = 0, first = null, lookedAt = 0, looking = false;
+let misses = 0, last = null, still = 0, lookedAt = 0, looking = false;
 
 // The service does the background work now.
 export const serviceRuns = () => runs;
@@ -57,13 +57,14 @@ export const serviceRuns = () => runs;
 /**
  * Whether a service that has not answered `misses` looks in a row hangs, or only is slow. On a machine with time to
  * spare, three unanswered looks are not slowness. On an overloaded one a healthy service is waiting its turn: it is
- * runnable, or it got some CPU since the first miss; only one that sleeps (or is stopped) and used none, with the
- * requests waiting for it, is not even trying.
+ * runnable, or it got some CPU between looks; only one that sleeps (or is stopped) and has used none for
+ * three looks running (`still`: the looks since its CPU time last moved), with the requests waiting for it, is not
+ * even trying.
  */
-export function hangs({ misses, state, moved, load, cores }) {
+export function hangs({ misses, state, still, load, cores }) {
   if (misses < MISSES) return false;
   if (load <= BUSY * cores) return true;
-  return !moved && /^[STI]/.test(state);
+  return still >= MISSES - 1 && /^[STI]/.test(state);
 }
 
 /** One look at a service that didn't answer: counts the miss, and ends the service when it hangs. */
@@ -74,9 +75,11 @@ async function missed() {
   const [state, cpu, command, load, cores] = String(r?.stdout ?? "").split("\n");
   // only ever Skepr's own service, by the pid it wrote itself
   if (!/bun[^ ]* .*\/\.local\/share\/skepr\/service\/main\.ts *$/.test(command ?? "")) return void (misses = 0);
-  if (!misses || first?.pid !== f.pid) { misses = 0; first = { pid: f.pid, cpu }; }
+  if (!misses || last?.pid !== f.pid) { misses = 0; last = null; }
+  still = last?.cpu === cpu ? still + 1 : 0;
+  last = { pid: f.pid, cpu };
   misses++;
-  if (!hangs({ misses, state, moved: cpu !== first.cpu, load: Number(load), cores: Number(cores) || 1 })) return;
+  if (!hangs({ misses, state, still, load: Number(load), cores: Number(cores) || 1 })) return;
   misses = 0;
   await exec("sh", ["-c", END, "sh", String(f.pid), `${(await dirsReady()).service}/hung-restarts`]);
 }

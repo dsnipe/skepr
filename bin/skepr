@@ -1429,9 +1429,11 @@ def retire_mod(r, mod, old_files, changed):
         r.notes.append(f"removed mod {mod}: Skepr no longer ships it{where}" if mod not in WAS_MODS else f"the mod {mod} is {WAS_MODS[mod]} now{where}")
 
 
-# herdr-task's package in the service's folder (a web-only install runs it from there): swapped in whole, as the mods
-# are, so a command starting during an update reads all of one version (it reads the package at its start: SF-174).
-SWAPPED = f"{SHARE}/mods/tasks/bin/herdr_task"
+# herdr-task and its package in the service's folder (a web-only install runs them from there): swapped in whole, as
+# the mods are, so a command starting during an update gets all of one version (it reads the package at its start:
+# SF-174). The stage beside it is left only by an install that was stopped; the next one and uninstall remove it.
+SWAPPED = f"{SHARE}/mods/tasks/bin"
+STAGE = f"{SHARE}/.skepr-stage"
 
 
 def write_code(r, staged, rel, data, mode):
@@ -1444,10 +1446,11 @@ def write_code(r, staged, rel, data, mode):
 
 def swap_code(r, staged):
     """The files write_code noted, put in a copy of their folder, which then takes its place in one step."""
+    target, stage = r.p(SWAPPED), r.p(STAGE)
+    if not r.dry:
+        shutil.rmtree(stage, ignore_errors=True)
     if not staged:
         return
-    target, stage = r.p(SWAPPED), r.p(f"{SHARE}/.skepr-stage")
-    shutil.rmtree(stage, ignore_errors=True)
     exists = os.path.isdir(target)
     if exists:
         shutil.copytree(target, stage, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
@@ -2172,6 +2175,7 @@ def cmd_uninstall_web(a, root):
     if root == os.path.realpath(real_home()) and not a.dry_run:
         restore_share(root)
     if not a.dry_run:
+        shutil.rmtree(r.p(STAGE), ignore_errors=True)
         marker_gone(root)
         os.remove(r.p(WEB_RECORD))
         for d, _, _ in sorted(os.walk(r.p(SHARE)), reverse=True):
@@ -2696,6 +2700,7 @@ def cmd_uninstall(a):
             except FileNotFoundError:
                 pass
         marker_gone(root)
+        shutil.rmtree(r.p(STAGE), ignore_errors=True)
         os.remove(r.p(RECORD))
         # the agent-browser Skepr installed for the task browser (not data: nothing of the person's is in it)
         shutil.rmtree(os.path.join(where_for(root).roots["data"], "agent-browser"), ignore_errors=True)
