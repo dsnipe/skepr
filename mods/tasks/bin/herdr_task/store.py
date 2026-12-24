@@ -66,7 +66,15 @@ def slug_of(folder):
 
 def project_id(folder, make=False):
     """The repo's id (None outside git); make: give it one when it has none."""
-    ok, out, _ = git(folder, "config", "--local", "--get", "shepherdr.id")
+    # read from its .git/config as git wrote it: looked at on every use, so without starting git where it can
+    try:
+        with open(os.path.join(folder, ".git", "config"), errors="replace") as f:
+            m = re.search(r'(?m)^\[shepherdr\][ \t]*\n(?:[ \t]+[^\n]*\n)*?[ \t]+id = ([^\s#;"]+)', f.read())
+        if m:
+            return m.group(1)
+    except OSError:
+        pass
+    ok, out, _ = git(folder, "config", "--local", "--get", "shepherdr.id") if make else (False, "", "")
     if ok and out.strip():
         return out.strip()
     if not make:
@@ -90,7 +98,7 @@ def away(folder):
             return True
         if os.path.dirname(p) == m:
             if m.endswith("/media"):
-                return True     # a user's folder under /media: each disk has its own there, gone while it is away
+                return not os.path.ismount(p)   # /media/<user> holds each disk's folder, gone while it is away
             try:                # an empty mount point left behind (/mnt/usb)
                 return not os.listdir(p)
             except OSError:
@@ -159,7 +167,7 @@ def lists_of(folder):
             # never by anything a write changes: a repo's own before another's under this folder's name, then
             # the list under this folder's name, then the one named after the folder it holds (made there)
             foreign = bool(pid and theirs and theirs != pid)
-            found.append(((foreign, old != folder, slot, name[:-5] != slug_of(old), name), path, d))
+            found.append(((foreign, old != folder, name[:-5] != slug_of(old), slot, name), path, d))
     return [(path, d) for _, path, d in sorted(found, key=lambda f: f[0])]
 
 
@@ -592,7 +600,7 @@ class Store:
             self.dirty = True
 
 
-def open_store(args, write=True, wait=_DEFAULT):
+def open_store(args, write=True, wait=_DEFAULT, either=False):
     """The list a command works on: --folder's, else the one whose prefix the id names (HAT-4
     from anywhere), else the current folder's."""
     folder = getattr(args, "folder", None)
@@ -604,11 +612,11 @@ def open_store(args, write=True, wait=_DEFAULT):
     if folder and ref and not getattr(args, "folder", None) and not os.path.isdir(folder):
         folder = None   # the id's list still says where its repo was: the current folder's lists may hold it
     st = Store(locate(folder), write, wait)
-    # A folder with two lists (one made after a move, before SF-163): an id's prefix picks its own, to read only:
-    # what a change starts (a merge, a command after Accept) asks again by folder and number.
-    if ref:
+    # A folder with two lists (one made after a move, before SF-163): either (show alone): an id's prefix picks its
+    # own, to read only. Anything else would ask again by folder and number, and reach the list in use.
+    if ref and either:
         m = re.fullmatch(r"([A-Za-z]+[0-9]*)-[Aa]?[0-9]+", str(ref).strip())
-        if write is not True and m and (owner(st.path)[1] or {}).get("prefix") not in (None, m.group(1).upper()):
+        if m and (owner(st.path)[1] or {}).get("prefix") not in (None, m.group(1).upper()):
             for path, d in second_lists(st.loc["folder"], st.path):
                 if d.get("prefix") == m.group(1).upper():
                     st.slug, st.path = os.path.basename(path)[:-5], path

@@ -387,7 +387,7 @@ def set_notes(t, args):
 
 
 def cmd_show(args):
-    with open_store(args, write="try") as s:
+    with open_store(args, write="try", either=True) as s:
         t = s.find(args.id)
         live = [detail(k) for k in live_agents(s.key(t))]
         refresh_sessions(s, t, live)

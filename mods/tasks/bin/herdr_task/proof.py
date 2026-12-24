@@ -42,7 +42,9 @@ def artifacts_of(folder):
         if old == folder or (pid and same and left(old, folder, pid, sure=bool(theirs))):
             slot = slots.index(name[:-5]) if name[:-5] in slots else len(slots)
             foreign = bool(pid and theirs and theirs != pid)
-            found.append(((foreign, old != folder, slot, name[:-5] != slug_of(old), name), d.get("artifacts") or []))
+            arts = d.get("artifacts") or []
+            newest = max((a.get("at") or 0 for a in arts), default=0)
+            found.append(((foreign, old != folder, name[:-5] != slug_of(old), slot, -newest, name), arts))
     return min(found, key=lambda f: f[0])[1] if found else []
 
 

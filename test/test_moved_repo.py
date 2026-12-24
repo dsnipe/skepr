@@ -207,9 +207,10 @@ class Tasks(Moving):
         with open(old.path) as f:
             self.assertEqual(f.read(), before)
         ns = mock.Mock(folder=None, id=f"{old.prefix}-1")
-        with store.open_store(ns) as s:    # a change never goes to it: what it starts would ask by number
-            self.assertEqual(s.path, new)
-        with store.open_store(ns, write="try") as s:
+        for write in (True, False, "try"):      # only show reads it: a merge or a reply would ask again by number
+            with store.open_store(ns, write=write) as s:
+                self.assertEqual(s.path, new)
+        with store.open_store(ns, write="try", either=True) as s:
             self.assertEqual((s.path, s.find(ns.id)["title"]), (old.path, "First"))
         ns = mock.Mock(folder=self.at("store"), id="STO-1")
         with store.open_store(ns) as s:
@@ -221,10 +222,15 @@ class Tasks(Moving):
         here = os.getcwd()
         self.addCleanup(os.chdir, here)
         os.chdir(self.at("market"))
-        with store.open_store(mock.Mock(folder=None, id=f"{old.prefix}-1"), write=False) as s:
+        with store.open_store(mock.Mock(folder=None, id=f"{old.prefix}-1"), write=False, either=True) as s:
             self.assertEqual(s.path, old.path)
         os.utime(new, (1, 1))       # which one is in use goes by nothing a write changes
         self.assertEqual(self.titles("market"), ["Later"])
+
+    def test_two_lists_and_a_move_back(self):
+        self.hit()
+        self.move("store", "shop")
+        self.assertEqual(self.titles("shop"), ["Later"])
 
     def test_a_repository_renamed_onto_a_used_path(self):
         self.repo("shop")
@@ -329,6 +335,21 @@ class Artifacts(Moving):
             A.cmd_list(ns)
         self.move("shop", "store")
         self.assertEqual(self.ids("store"), ["one"])
+
+    def test_two_lists_after_one_more_move(self):
+        self.repo("shop")
+        old = self.publish("shop", "one")
+        self.move("shop", "store")
+        new = os.path.join(self.arts, A.slug_of(self.at("store")) + ".json")
+        with open(new, "w") as f:       # as the old code listed what came after the move
+            json.dump({"folder": self.at("store"), "artifacts": [{"id": "two", "title": "two", "version": 1, "at": 2}]}, f)
+        with mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+            A.cmd_list(mock.Mock(all=False, folder=self.at("store"), json=True))
+        self.move("store", "market")
+        self.assertEqual(self.ids("market"), ["two"])
+        self.assertEqual([a["id"] for a in proof.artifacts_of(self.at("market"))], ["two"])
+        with open(old.path) as f:
+            self.assertEqual([a["id"] for a in json.load(f)["artifacts"]], ["one"])
 
     def test_two_lists_from_before_the_fix_are_both_said(self):
         self.repo("shop")

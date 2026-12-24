@@ -152,7 +152,14 @@ def slug_of(folder):
 # shepherdr.id, as herdr-task's tasks do) and from then on by the folder kept inside it.
 
 def project_id(folder, make=False):
-    ok, out = git(folder, "config", "--local", "--get", "shepherdr.id")
+    try:
+        with open(os.path.join(folder, ".git", "config"), errors="replace") as f:
+            m = re.search(r'(?m)^\[shepherdr\][ \t]*\n(?:[ \t]+[^\n]*\n)*?[ \t]+id = ([^\s#;"]+)', f.read())
+        if m:
+            return m.group(1)
+    except OSError:
+        pass
+    ok, out = git(folder, "config", "--local", "--get", "shepherdr.id") if make else (False, "")
     if ok and out:
         return out
     if not make:
@@ -174,7 +181,7 @@ def away(folder):
             return True
         if os.path.dirname(p) == m:
             if m.endswith("/media"):
-                return True
+                return not os.path.ismount(p)
             try:
                 return not os.listdir(p)
             except OSError:
@@ -248,7 +255,9 @@ def lists_of(folder):
         if old == folder or (pid and same and left(old, folder, pid, sure=bool(theirs))):
             slot = slots.index(name[:-5]) if name[:-5] in slots else len(slots)
             foreign = bool(pid and theirs and theirs != pid)
-            found.append(((foreign, old != folder, slot, name[:-5] != slug_of(old), name), path, d))
+            # two left behind (one made after a move, before SF-163): the one made where it was, then newest
+            newest = max((a.get("at") or 0 for a in d["artifacts"]), default=0)
+            found.append(((foreign, old != folder, name[:-5] != slug_of(old), slot, -newest, name), path, d))
     return [(path, d) for _, path, d in sorted(found, key=lambda f: f[0])]
 
 
@@ -344,6 +353,24 @@ class Store:
             if a["id"] == ref:
                 return a
         raise Fail(f"No artifact {ref!r} in {self.loc['name']}. `herdr-artifact list` shows them.")
+
+
+def stamp_id(path, pid):
+    """Writes the repo's id into a list, nothing else changed; skipped while it is held or can't be written."""
+    if not pid:
+        return
+    try:
+        with open(os.path.join(STORE, "." + os.path.basename(path) + ".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            d = read_json(path)
+            if d is None or d.get("project_id"):
+                return
+            fd, tmp = tempfile.mkstemp(dir=STORE, prefix=".tmp-")
+            with os.fdopen(fd, "w") as f:
+                json.dump(dict(d, project_id=pid), f, indent=1)
+            os.replace(tmp, path)
+    except OSError:
+        pass
 
 
 def find_anywhere(ref):
@@ -1260,6 +1287,8 @@ def cmd_list(o):
                 pass
         for path, d in lists_of(loc["folder"]):
             other = d.get("project_id") and s.data.get("project_id") not in (None, d["project_id"])
+            if path != s.path and not other and loc["kind"] == "repo" and not d.get("project_id"):
+                stamp_id(path, project_id(loc["folder"]))   # so a later move still finds it
             if path != s.path and d["artifacts"] and not other:
                 print(f"herdr-artifact: {loc['folder']} has a second artifact list, from before the folder was moved or "
                       f"renamed: {os.path.basename(path)} with {len(d['artifacts'])}, not listed here. Nothing was merged "
