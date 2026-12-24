@@ -21,6 +21,7 @@ import errno
 import fcntl
 import hashlib
 import io
+import itertools
 import json
 import os
 import re
@@ -33,6 +34,7 @@ import sys
 import tempfile
 import time
 import urllib.parse
+import uuid
 import zlib
 
 VERSION = "1"
@@ -146,18 +148,119 @@ def slug_of(folder):
     return s or "root"
 
 
+# A list keeps its file name for good. A moved or renamed repository finds its list by its id (.git/config
+# shepherdr.id, as herdr-task's tasks do) and from then on by the folder kept inside it.
+
+def project_id(folder, make=False):
+    ok, out = git(folder, "config", "--local", "--get", "shepherdr.id")
+    if ok and out:
+        return out
+    if not make:
+        return None
+    new = str(uuid.uuid4())
+    return new if git(folder, "config", "--local", "shepherdr.id", new)[0] else None
+
+
+MOUNTS = ("/Volumes", "/media", "/run/media", "/mnt")
+
+
+def away(folder):
+    """Whether a missing folder's disk is not mounted now, rather than the folder moved or removed (herdr-task's rule)."""
+    p = folder
+    while not os.path.isdir(p) and os.path.dirname(p) != p:
+        p = os.path.dirname(p)
+    for m in MOUNTS:
+        if p == m:
+            return True
+        if os.path.dirname(p) == m:
+            try:
+                return not os.listdir(p)
+            except OSError:
+                return True
+    return False
+
+
+def left(old, folder, pid):
+    """Whether the repo with id `pid`, now at `folder`, has left `old` (herdr-task's rule): not a copy, not a disk away."""
+    if not os.path.isdir(old):
+        return not away(old)
+    if os.path.samefile(old, folder):
+        return True
+    if not os.path.exists(os.path.join(old, ".git")):
+        return True
+    other = project_id(old)
+    return bool(other) and other != pid
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def json_names(where):
+    try:
+        return sorted(n for n in os.listdir(where) if n.endswith(".json"))
+    except OSError:
+        return []
+
+
+def slot_names(folder):
+    """The names a folder's list may get: its slug; taken by another folder, the slug and a hash."""
+    slug = slug_of(folder)
+    hashed = f"{slug}-{hashlib.sha1(folder.encode()).hexdigest()[:6]}"
+    yield slug
+    yield hashed
+    for n in itertools.count(2):
+        yield f"{hashed}-{n}"
+
+
+def lists_of(folder):
+    """[(path, data)] of this folder's lists: under its name inside, then left behind by its repo's move. A list
+    written before it kept the repo's id is known by the task list of the same repo (its file name, or its folder)."""
+    pid = project_id(folder) if os.path.isdir(os.path.join(folder, ".git")) else None
+    names, folders = set(), set()
+    if pid:
+        tasks = SHEP(".herdr/tasks")
+        for name in json_names(tasks):
+            d = read_json(os.path.join(tasks, name))
+            if d and d.get("project_id") == pid:
+                names.add(name)
+                folders.add(d.get("folder"))
+    slots = list(itertools.islice(slot_names(folder), 2))
+    found = []
+    for name in json_names(STORE):
+        path = os.path.join(STORE, name)
+        d = read_json(path)
+        old = d.get("folder") if d else None
+        if not isinstance(old, str) or not isinstance(d.get("artifacts"), list):
+            continue
+        same = d.get("project_id") == pid if d.get("project_id") else name in names or old in folders
+        if old == folder or (pid and same and left(old, folder, pid)):
+            slot = slots.index(name[:-5]) if name[:-5] in slots else len(slots)
+            found.append(((old != folder, slot, name), path, d))
+    return [(path, d) for _, path, d in sorted(found, key=lambda f: f[0])]
+
+
 def store_path(folder):
+    """(slug, path) of a folder's artifact list."""
     slug = slug_of(folder)
     p = os.path.join(STORE, slug + ".json")
-    if os.path.exists(p):
-        try:
-            with open(p) as f:
-                if json.load(f).get("folder") not in (None, folder):
-                    slug = f"{slug}-{hashlib.sha1(folder.encode()).hexdigest()[:6]}"
-                    p = os.path.join(STORE, slug + ".json")
-        except (OSError, ValueError):
-            pass
-    return slug, p
+    d = read_json(p)
+    # the plain case, with no look at the other lists; one that can't be read stays in the way, and is said
+    if (d and d.get("folder") == folder) or (d is None and os.path.exists(p)):
+        return slug, p
+    found = lists_of(folder)
+    if found:
+        return os.path.basename(found[0][0])[:-5], found[0][0]
+    for slug in slot_names(folder):
+        p = os.path.join(STORE, slug + ".json")
+        d = read_json(p)
+        if not d or d.get("folder") in (None, folder):
+            return slug, p
 
 
 def read_only(e):
@@ -202,6 +305,7 @@ class Store:
         except ValueError:
             raise Fail(f"{self.path} isn't valid JSON. Fix it first.")
         d = self.data
+        self.moved = d.get("folder") not in (None, self.loc["folder"])
         d.update(version=1, folder=self.loc["folder"], kind=self.loc["kind"], name=self.loc["name"], slug=self.slug)
         d.setdefault("artifacts", [])
         return self
@@ -209,6 +313,10 @@ class Store:
     def __exit__(self, kind, *_):
         try:
             if kind is None and self.dirty and self.write:
+                if self.loc["kind"] == "repo" and not self.data.get("project_id"):
+                    pid = project_id(self.loc["folder"], make=True)
+                    if pid:
+                        self.data["project_id"] = pid
                 fd, tmp = tempfile.mkstemp(dir=STORE, prefix=".tmp-")
                 with os.fdopen(fd, "w") as f:
                     json.dump(self.data, f, indent=1)
@@ -1130,6 +1238,18 @@ def cmd_list(o):
         with Store(loc, write=False) as s:
             out = {"folder": loc["folder"], "name": loc["name"], "store": s.path, "slug": s.slug,
                    "artifacts": [public(a) for a in s.data["artifacts"]]}
+        if s.moved:
+            # kept under its new folder from now on, so the window and the web app show it there too
+            try:
+                with Store(loc) as w:
+                    w.dirty = True
+            except (Fail, OSError):
+                pass
+        for path, d in lists_of(loc["folder"]):
+            if path != s.path and d["artifacts"]:
+                print(f"herdr-artifact: {loc['folder']} has a second artifact list, from before the folder was moved or "
+                      f"renamed: {os.path.basename(path)} with {len(d['artifacts'])}, not listed here. Nothing was merged "
+                      f"or lost: open one by its id ({d['artifacts'][0]['id']}).", file=sys.stderr)
     if o.json:
         print(json.dumps(out))
         return 0

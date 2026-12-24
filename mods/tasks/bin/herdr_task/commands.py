@@ -31,7 +31,7 @@ from .launch import (
     own_path, parent_for, resume_argv, retag_tabs, set_branch, settle_start, setup_for, space_for_folder, tab_title, task_tabs,
 )
 from . import copies, store
-from .store import bare_by_mistake, goal_name, is_task_list, locate, open_store, prefixes_in_use, PRIORITIES, LONG_WAIT, read_list, Store, store_files
+from .store import bare_by_mistake, goal_name, is_task_list, locate, open_store, prefixes_in_use, PRIORITIES, LONG_WAIT, read_list, second_lists, Store, store_files
 from . import overload
 from .queues import after_refs, machine_hold, parse_after, queue_reason, refresh_ext, set_after, waiting_ext, would_wait, working
 from .archive import unarchive
@@ -59,6 +59,15 @@ def all_folders():
     return [d["folder"] for d in map(read_list, store_files()) if is_task_list(d)]
 
 
+def second_list_words(s, path, d):
+    """SF-163: the list a moved repository was left with beside the one in use, said rather than merged."""
+    n = len(d["tasks"])
+    ids = f"{d['prefix']}-{d['tasks'][0].get('id')}" if d.get("prefix") else None
+    return (f"{s.loc['folder']} has a second task list, from before the folder was moved or renamed: {os.path.basename(path)} "
+            f"with {n} task{'s' if n != 1 else ''}, not shown here. Nothing was merged or lost"
+            + (f": its ids still work (herdr-task show {ids})." if ids else "."))
+
+
 def list_groups(folders=None, archived=False, problems=None):
     """What `list --json` prints, as data: [{folder, name, kind, tasks, archived}], one group per folder (every folder with a list when
     `folders` is None; a folder that is gone is left out). `archived`: the archived tasks, newest first, and no count. hp (the Projects add-on's
@@ -70,11 +79,14 @@ def list_groups(folders=None, archived=False, problems=None):
             problems += [copies.describe(p, state) for p, state in bad]
     else:
         folders = [locate(f)["folder"] for f in folders]
+    folders = list(dict.fromkeys(folders))     # two lists can name one folder; the other one is said below
     groups = []
     for folder in folders:
         if not os.path.isdir(folder):
             continue
         with Store(locate(folder), write="try") as s:
+            if problems is not None:
+                problems += [second_list_words(s, p, d) for p, d in second_lists(s.loc["folder"], s.path)]
             out, rows, running = [], [], 0
             n_archived = sum(1 for t in s.data["tasks"] if t.get("archived"))
             for t in s.data["tasks"]:

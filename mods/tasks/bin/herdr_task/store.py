@@ -3,6 +3,7 @@
 import errno
 import fcntl
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -60,7 +61,8 @@ def slug_of(folder):
 # A repo's tasks are kept by its folder's name (the slug), so renaming or moving the folder would lose them. Each
 # repo gets an id of its own in its .git/config (`git config --local shepherdr.id`: never committed, shared by its
 # worktrees, moved with it), recorded in its task list as "project_id": a folder with no list of its own finds the
-# list whose repo it is, when that list's folder is gone, and goes on with it (same slug, so its tasks' keys stay).
+# list whose repo it is, when the repo left that list's folder, and goes on with it (same file and slug, so its tasks'
+# keys stay); from then on the list is found by the folder kept inside it (lists_of).
 
 def project_id(folder, make=False):
     """The repo's id (None outside git); make: give it one when it has none."""
@@ -74,35 +76,110 @@ def project_id(folder, make=False):
     return new if git(folder, "config", "--local", "shepherdr.id", new)[0] else None
 
 
-def moved_list(folder):
-    """The list of the repo now at `folder` that was kept under its old folder (gone now), or None."""
+# Where a disk that isn't there now would be: a folder missing under one of these may be on a disk not mounted.
+MOUNTS = ("/Volumes", "/media", "/run/media", "/mnt")
+
+
+def away(folder):
+    """Whether a missing folder's disk is not mounted now, rather than the folder moved or removed."""
+    p = folder
+    while not os.path.isdir(p) and os.path.dirname(p) != p:
+        p = os.path.dirname(p)
+    for m in MOUNTS:
+        if p == m:
+            return True
+        # an empty mount point left behind (/mnt/usb, /media/&lt;user&gt;)
+        if os.path.dirname(p) == m:
+            try:
+                return not os.listdir(p)
+            except OSError:
+                return True
+    return False
+
+
+def left(old, folder, pid):
+    """Whether the repo with id `pid`, now at `folder`, is the one that was at `old` and has left it: not a copy,
+    whose original is still there, and not one on a disk that is away."""
+    if not os.path.isdir(old):
+        return not away(old)
+    if os.path.samefile(old, folder):
+        return True     # only the case of a name changed, or a link
+    # something stands there again: an empty folder, or another repository (a new clone without an id: left alone)
+    if not os.path.exists(os.path.join(old, ".git")):
+        return True
+    other = project_id(old)
+    return bool(other) and other != pid
+
+
+def owner(path):
+    """(state, data) of the list at `path`; a damaged or lost one says whose it was through its last copy."""
+    state, d = copies.look(path)
+    if state != "ok" and copies.had_list(path):
+        d = copies.last_copy_data(path)
+    return state, d if isinstance(d, dict) else None
+
+
+def slot_names(folder):
+    """The names a folder's list may get: its slug; taken by another folder ("a-b/c", "a/b-c"), the slug and a hash."""
+    slug = slug_of(folder)
+    hashed = f"{slug}-{hashlib.sha1(folder.encode()).hexdigest()[:6]}"
+    yield slug
+    yield hashed
+    for n in itertools.count(2):
+        yield f"{hashed}-{n}"
+
+
+def lists_of(folder):
+    """[(path, data)] of every list that is this folder's: those under its name inside, then those its repo (by its
+    id) left behind when it was moved or renamed. The first is the one in use; a list keeps its file name for good."""
+    try:
+        names = set(os.listdir(STORE))
+    except OSError:
+        return []
+    try:
+        names |= set(os.listdir(os.path.join(STORE, ".copies")))
+    except OSError:
+        pass
     pid = project_id(folder) if os.path.isdir(os.path.join(folder, ".git")) else None
-    if not pid:
-        return None
-    for p in (os.path.join(STORE, f) for f in sorted(os.listdir(STORE))) if os.path.isdir(STORE) else []:
-        if not p.endswith(".json"):
+    slots = list(itertools.islice(slot_names(folder), 2))
+    found = []
+    for name in sorted(n for n in names if n.endswith(".json") and n not in copies.OWN):
+        path = os.path.join(STORE, name)
+        d = owner(path)[1]
+        old = d.get("folder") if d else None
+        if not isinstance(old, str) or not isinstance(d.get("tasks"), list):
             continue
-        d = read_list(p)
-        if is_task_list(d) and d.get("project_id") == pid and d.get("folder") != folder and not os.path.isdir(d.get("folder") or ""):
-            return p
-    return None
+        if old == folder or (pid and d.get("project_id") == pid and left(old, folder, pid)):
+            slot = slots.index(name[:-5]) if name[:-5] in slots else len(slots)
+            try:
+                at = os.path.getmtime(path)
+            except OSError:
+                at = 0
+            found.append(((old != folder, slot, -at, name), path, d))
+    return [(path, d) for _, path, d in sorted(found, key=lambda f: f[0])]
+
+
+def second_lists(folder, used):
+    """[(path, data)] of this folder's other lists with tasks in them, beside the one at `used`."""
+    return [(p, d) for p, d in lists_of(folder) if p != used and d.get("tasks")]
 
 
 def store_path(folder):
+    """(slug, path) of a folder's task list, the same on every use after its repo was moved."""
     slug = slug_of(folder)
     p = os.path.join(STORE, slug + ".json")
-    if not os.path.exists(p):
-        moved = moved_list(folder)
-        if moved:
-            return os.path.basename(moved)[:-5], moved
-    # Two folders can share a readable slug ("a-b/c", "a/b-c"): the second gets a hash.
-    state, d = copies.look(p)
-    if state != "ok" and copies.had_list(p):
-        d = copies.last_copy_data(p)    # a damaged or lost list: whose it was, from its copy
-    if isinstance(d, dict) and d.get("folder") not in (None, folder):
-        slug = f"{slug}-{hashlib.sha1(folder.encode()).hexdigest()[:6]}"
+    state, d = owner(p)
+    # the plain case, with no look at the other lists; one that can't be told whose it was stays in the way, and is said
+    if (d and d.get("folder") == folder) or (d is None and state in ("damaged", "unreadable")):
+        return slug, p
+    found = lists_of(folder)
+    if found:
+        return os.path.basename(found[0][0])[:-5], found[0][0]
+    for slug in slot_names(folder):
         p = os.path.join(STORE, slug + ".json")
-    return slug, p
+        d = owner(p)[1]
+        if not d or d.get("folder") in (None, folder):
+            return slug, p
 
 
 def words_of(name):
@@ -277,7 +354,7 @@ class Store:
         d = self.data
         d.setdefault("version", 1)
         if self.write and d.get("folder") not in (None, self.loc["folder"]) and os.path.exists(self.path):
-            self.dirty = True   # its repo moved (moved_list): kept under its new folder from now on
+            self.dirty = True   # its repo moved (lists_of): kept under its new folder from now on
         d["folder"], d["kind"], d["name"] = self.loc["folder"], self.loc["kind"], self.loc["name"]
         if d.get("slug") != self.slug and os.path.exists(self.path):
             d["slug"] = self.slug
@@ -513,7 +590,16 @@ def open_store(args, write=True, wait=_DEFAULT):
         m = re.fullmatch(r"([A-Za-z]+[0-9]*)-[Aa]?[0-9]+", str(ref).strip())
         if m:
             folder = prefixes_in_use().get(m.group(1).upper())
-    return Store(locate(folder), write, wait)
+    st = Store(locate(folder), write, wait)
+    # a folder with two lists (one made after a move, before SF-163): an id's prefix picks its own
+    if ref:
+        m = re.fullmatch(r"([A-Za-z]+[0-9]*)-[Aa]?[0-9]+", str(ref).strip())
+        if m and (owner(st.path)[1] or {}).get("prefix") not in (None, m.group(1).upper()):
+            for path, d in second_lists(st.loc["folder"], st.path):
+                if d.get("prefix") == m.group(1).upper():
+                    st.slug, st.path = os.path.basename(path)[:-5], path
+                    break
+    return st
 
 
 def lock_list(path, wait=LOCK_WAIT):

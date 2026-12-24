@@ -2,13 +2,13 @@
 its agent made, and the evidence from Git, GitHub and that artifact, never the agent's own words
 (only its summary)."""
 
-import hashlib
-import json
+import itertools
 import os
 import re
 
-from .base import Fail, HOME, git, WHERE
+from .base import Fail, git, WHERE
 from .github import BAD, CANT_READ_CHECKS, PENDING, pr_view
+from .store import left, lists_of, project_id, read_list, slot_names
 
 ARTIFACTS = WHERE.path("artifacts")
 # Files named on the card, and commits.
@@ -20,18 +20,26 @@ MARKDOWN = re.compile(r"\.(md|markdown)$", re.I)
 
 
 def artifacts_of(folder):
-    """This folder's artifacts, newest first (herdr-artifact's list for it; the same slug rule)."""
-    rel = os.path.relpath(folder, HOME) if folder == HOME or folder.startswith(HOME + "/") else folder
-    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", "home" if rel == "." else rel.strip("/")).strip("-") or "root"
-    for name in (slug, f"{slug}-{hashlib.sha1(folder.encode()).hexdigest()[:6]}"):
-        try:
-            with open(os.path.join(ARTIFACTS, name + ".json")) as f:
-                d = json.load(f)
-        except (OSError, ValueError):
+    """This folder's artifacts, newest first: from the list herdr-artifact uses for it (its rule, also after the repo
+    was moved or renamed)."""
+    pid = project_id(folder) if os.path.isdir(os.path.join(folder, ".git")) else None
+    mine = {os.path.basename(p) for p, _ in lists_of(folder)}
+    slots = [n + ".json" for n in itertools.islice(slot_names(folder), 2)]
+    found = []
+    try:
+        names = os.listdir(ARTIFACTS)
+    except OSError:
+        return []
+    for name in (n for n in names if n.endswith(".json")):
+        d = read_list(os.path.join(ARTIFACTS, name))
+        old = d.get("folder") if isinstance(d, dict) else None
+        if not isinstance(old, str):
             continue
-        if d.get("folder") in (None, folder):
-            return d.get("artifacts") or []
-    return []
+        same = d.get("project_id") == pid if d.get("project_id") else name in mine
+        if old == folder or (pid and same and left(old, folder, pid)):
+            slot = slots.index(name) if name in slots else len(slots)
+            found.append(((old != folder, slot, name), d.get("artifacts") or []))
+    return min(found, key=lambda f: f[0])[1] if found else []
 
 
 def find_proof(s, t, given=None):
