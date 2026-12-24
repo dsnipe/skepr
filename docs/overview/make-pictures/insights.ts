@@ -9,7 +9,7 @@ const ROOT = new URL("../../..", import.meta.url).pathname.replace(/\/$/, "");
 const OUT = process.env.OUT ?? "insights-pages";
 const { fakeHerdr } = await import(ROOT + "/service/fake-herdr.ts");
 const { built, fakeGpuiBase, fakeGpuiKit } = await import(ROOT + "/service/fake-gpui.ts");
-const { sample, AT } = await import(ROOT + "/service/insights-sample.ts");
+const { sample, split, models, AT } = await import(ROOT + "/service/insights-sample.ts");
 
 const DARK = { background: "#1b1c20", foreground: "#f2f2f5", border: "#34353b", muted: "#aeb0bb", dim: "#7e808b", hover: "#26272c", selected: "#383a42", surface: "#24252b", accent: "#a9c5ff", raised: "#2a2b31" };
 const LIGHT = { background: "#ffffff", foreground: "#181b23", border: "#e4e5e9", muted: "#535c6c", dim: "#8b8e99", hover: "#f2f3f5", selected: "#ffffff", surface: "#eceff4", accent: "#325fa9", raised: "#f7f7f9" };
@@ -18,7 +18,8 @@ let data: any;
 mock.module("herdr", () => fakeHerdr({
   appHome: () => "/app", theme: () => (dark ? DARK : LIGHT), settings: () => ({ dark }), window: () => ({ platform: "macos" }),
   spaces: () => [{ id: "sp1", active: true }], shared: () => undefined, layout: () => ({}),
-  readTextFile: async () => null, exec: async () => ({ code: 0, stdout: JSON.stringify(data), stderr: "" }),
+  readTextFile: async () => null,
+  exec: async (_cmd: string, args: string[]) => ({ code: 0, stdout: JSON.stringify(args.includes("--split") ? split() : data), stderr: "" }),
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
@@ -30,6 +31,15 @@ const cx: any = { spawn: (f: any) => spawned.push(f), notify: () => {}, stop_pro
 const flush = async () => { while (spawned.length) await spawned.shift()!(cx); };
 
 const none = Object.fromEntries(["skepr", "atlas", "studio", "relay"].map((k) => [k, { usage_n: 0, fresh: 0 }]));
+const noShared = () => {
+  const out = sample();
+  const pair = models().pairs[0];
+  out.models = { "": { ...models(), pairs: [{ ...pair, shared_projects: [], shared: null }] } };
+  return out;
+};
+const compared = (compare: string, more: Record<string, unknown> = {}) => ({ tab: "compare", compare, ...more });
+const merged = { key: "k", date: "2026-12-05", ref: "SK-12", title: "Speed up merge checks", project: "Skepr" };
+
 // each state: the numbers, and what the person had picked
 const STATES: Record<string, { numbers: () => any; pick?: Record<string, unknown> }> = {
   tokens: { numbers: () => sample() },
@@ -53,6 +63,16 @@ const STATES: Record<string, { numbers: () => any; pick?: Record<string, unknown
     machines: [{ name: "here", here: true, answered: true }, { name: "Mac mini", here: false, answered: false }] }),
     pick: { route: { screen: "coverage", project: "", source: "All stats" } } },
   menu: { numbers: () => sample(), pick: { menu: "more" } },
+  // SF-141: Compare and Pipeline
+  "compare-projects": { numbers: () => sample(), pick: compared("projects") },
+  "compare-projects-missing": { numbers: () => sample({ atlas: { usage_n: 142 } }), pick: compared("projects") },
+  "compare-models": { numbers: () => sample(), pick: compared("models") },
+  "compare-models-all": { numbers: () => sample(), pick: compared("models", { pick: { shared: false } }) },
+  "compare-models-none": { numbers: noShared, pick: compared("models") },
+  "compare-model": { numbers: () => sample(), pick: compared("models", { route: { screen: "model", project: "claude-sonnet-5-5", source: "Compare" } }) },
+  "compare-change": { numbers: () => sample(), pick: compared("change", { change: merged }) },
+  "compare-change-pick": { numbers: () => sample(), pick: compared("change", { list: "change" }) },
+  pipeline: { numbers: () => sample(), pick: { route: { screen: "pipeline", project: "skepr", source: "What to check" } } },
 };
 
 async function shot(state: string, width: number, light = false) {
@@ -64,6 +84,8 @@ async function shot(state: string, width: number, light = false) {
   Object.assign(panel.state(), STATES[state].pick ?? {});
   panel.width = width;
   panel.render(cx);
+  await flush();
+  panel.render(cx); // Before & after asks once the numbers are read
   await flush();
   built.length = 0;
   const root = panel.render(cx);

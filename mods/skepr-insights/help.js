@@ -2,6 +2,7 @@
 // words what `herdr-task stats --insights` counted.
 
 import { dates, keyOf, HOT, MIN_TASKS, ago, ZERO } from "./model.js";
+import { lineOf } from "./compare.js";
 
 const num = (n) => n.toLocaleString("en-US");
 const tasks = (n) => `${num(n)} ${n === 1 ? "task" : "tasks"}`;
@@ -22,6 +23,8 @@ export function metrics(data, key = "") {
       item("fresh", "Fresh tokens", "Input, output and cache writes. Cache reads are listed apart, in a project's details."),
       item("usage", "Whose usage counts", "Task agents only, with Claude Code's subagents. Reviewers and Codex subagents are not counted."),
       item("per", "Per task", "A project's fresh tokens divided by its ended tasks. The average does the same over every project. A missing value is a dash."),
+      item("models", "Models", "A task belongs to the model that wrote most of its main agent's output, subagents included. Its fresh tokens, times and waits are medians over the tasks, not averages; review rounds are an average. Under 10 is not ranked."),
+      item("change", "Before & after", "Two equal runs of days inside the period, the picked day counted as after. It shows what differs, not what caused it."),
       item("hot", `${HOT}× and ${MIN_TASKS} tasks`, `A project is marked at ${HOT}× the average or more, with ${MIN_TASKS} or more ended tasks. A smaller one counts in the totals but is not ranked.`),
       item("changes", "Changes worth a look", `Against the ${data.days} days before, with ${MIN_TASKS} or more on each side. Times must move by a tenth and 2 minutes, review rounds by a tenth, missed Ready by 5 points.`),
       item("times", "Times and periods", `Whole local days (${data.tz}). Daytime is 08:00 to 20:00, evening to 23:00, night to 08:00, by when a task said Ready. "9 in 10" is one rule on every screen.`),
@@ -79,12 +82,12 @@ export function topics(data, key = "") {
   const topic = (id, title, sub, value, to, project = key) => ({ id, title, sub, value, to, project });
   const out = [
     topic("projects", "Projects", "Activity and fresh tokens", `${listed} ${listed === 1 ? "project" : "projects"}`, "home"),
-    topic("models", "Models", "Shared projects, outcomes and tokens", "Not built yet", null),
+    topic("models", "Models", "Shared projects, outcomes and tokens", "Compare", "models"),
     topic("tasks", "Tasks", "Closed before Ready", `${num(now.never_ready)} missed`, "missed"),
     topic("reviews", "Reviews", "Rounds and examples by project", picked(data, reviews)?.name ?? "—", reviews ? "reviews" : null, reviews),
     topic("waits", "Waits on you", "By time of day", `${num(now.night_n)} at night`, "waits"),
   ];
   // only when run times were recorded
-  if (data.checks?.n) out.push(topic("pipeline", "Pipeline", "Merge checks", "Not built yet", null));
+  if (lineOf(data, key)) out.push(topic("pipeline", "Pipeline", "Merge checks", "Run times", "pipeline"));
   return { title: "All stats", sub: `${dates(data.from, data.to)} · ${tasks(now.ended)} ended`, topics: out };
 }

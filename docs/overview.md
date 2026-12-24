@@ -101,7 +101,15 @@ is no money anywhere. Where usage is missing or a machine did not answer, shares
 `herdr-task stats --insights`, for this machine and the linked ones; opened from Tasks or the Plan it takes their
 project. A project's row, a review or wait finding and the Done and daytime wait figures open a screen of their own: the
 project's shares and token types, review rounds beside the period before, waits by time of day, and tasks closed before
-Ready. **Show in Tasks** there lists those tasks in Tasks, without acting on any. **All stats** lists every topic, and
+Ready. **Show in Tasks** there lists those tasks in Tasks, without acting on any.
+
+The second screen, **Compare**, puts two things side by side and says how they differ, never why. **Projects**: fresh
+tokens per task, done, ready, times, review rounds and the daytime wait of two of them over the same dates.
+**Models**: the tasks of two models, by default only in projects both worked in; a task whose model was not recorded is
+left out and said. **Before & after**: pick a merged task or a date, and read the days before it against the days from
+it on. Where merge checks left run times, **Pipeline** shows how long they took over the period and stage by stage.
+
+**All stats** lists every topic, and
 the **⋯** menu has how each number is counted, how much data is behind them, **Export JSON** and **Share as artifact**:
 both hold totals per project, never a task's text.
 
