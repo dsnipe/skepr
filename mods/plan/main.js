@@ -27,6 +27,7 @@ import { TEXT, H, RADIUS, red, amber, green, onStatus, button, toast } from "./u
 
 // A list read that hasn't ended by then no longer stops the next: longer than an exec's 30 s.
 const LIST_LIMIT = 45000;
+const WAITS_LIMIT = 75000; // `list --all` is given 60 s (list-all.js)
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 const ID_FONT = "JetBrains Mono";
 const EVERY = 10000; // the lists (other machines' too) and the plan are read again this often
@@ -120,13 +121,15 @@ export default class Plan extends View {
   // one under way, which began before it. The 10 s tick doesn't ask that, or a read longer than it would never end.
   readWaitsOf(cx, k, again = false) {
     const now = this.waitsReading.get(k);
-    if (now) { if (again) { now.again = true; now.after = Date.now(); } return now.done; }
-    const read = { again: false, after: again ? Date.now() : 0 };
+    // one that hasn't ended after WAITS_LIMIT (hung, or cut off by Herdr) is not waited for again
+    if (now && Math.abs(Date.now() - now.at) < WAITS_LIMIT) { if (again) { now.again = true; now.after = Date.now(); } return now.done; }
+    const read = { again: false, after: again ? Date.now() : 0, at: Date.now() };
     this.waitsReading.set(k, read);
     read.done = (async () => {
       try {
         do {
           read.again = false;
+          read.at = Date.now();
           const groups = await readAll(k || null, { after: read.after }); // shared with the chats and the inbox
           if (groups) { // an older or unreachable herdr-task gives none: the rows go by their --after
             const waits = {};
@@ -134,8 +137,8 @@ export default class Plan extends View {
             this.waits.set(k, waits);
             cx.notify();
           }
-        } while (read.again);
-      } finally { this.waitsReading.delete(k); }
+        } while (read.again && this.waitsReading.get(k) === read);
+      } finally { if (this.waitsReading.get(k) === read) this.waitsReading.delete(k); }
     })();
     return read.done;
   }
@@ -569,7 +572,8 @@ export default class Plan extends View {
       } catch (e) {
         toast({ level: "error", title: `Couldn't ${args[0] === "plan" ? "add" : "start"} ${r.ref}`, body: String(e?.message ?? e) });
       }
-      await this.load(cx, r.list.machine ?? null);
+      // (a read that never ends mustn't leave the row on "Starting…")
+      await Promise.race([this.load(cx, r.list.machine ?? null), cx.sleep(LIST_LIMIT)]);
       this.busy.delete(r.id);
       cx.notify();
       await this.readWaitsOf(cx, r.list.machine ?? "", true);

@@ -46,6 +46,7 @@ import { AskCards, linkCtl } from "./cards.js";
 import { answerAsk, answerRemote, REMOTE_LIST } from "./ask-answer.js";
 import { addRound } from "./review-round.js";
 import { readAll } from "./list-all.js";
+import { Once } from "./once.js";
 import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
 import { openViewer, noteChatArea } from "./artview.js";
@@ -476,30 +477,35 @@ export default class Chat extends View {
     // An Assistant's chat keeps its tasks current for their news lines (newsLines()): herdr-task's own
     // statuses, the same as the Tasks panel's and the news it sends. All chats share one read per machine
     // (list-all.js), which answers from memory until it is 7.5 s old.
+    // Neither can stick (once.js): a read that hangs or is cut off no longer stops the next.
+    const tasksOnce = new Once(90000), workersOnce = new Once(2 * 60000);
     cx.timer.every(500, (cx) => {
-      if (!this.assistant() || this.tasksLoading) return;
-      this.tasksLoading = true;
+      if (!this.assistant()) return;
+      const n = tasksOnce.take();
+      if (!n) return;
       cx.spawn(async (cx) => {
         let changed = false;
-        try { changed = await this.loadSpaceTasks(); } finally { this.tasksLoading = false; }
+        try { changed = await this.loadSpaceTasks(); } finally { tasksOnce.done(n); }
         if (changed) cx.notify();
       });
     });
     // ... and its workers' start screens and lost sessions, as their own chats would (those are
     // seldom open): only workers that look starting, or that ended at a shell after a resume.
     cx.timer.every(2500, (cx) => {
-      if (!this.assistant() || this.workersLooking) return;
+      if (!this.assistant()) return;
       const by = this.workerTasks();
       const look = terminals().filter((k) => by.has(k.address) && (starting(k) || openCard(k.address) || this.lostCandidate(k)));
       if (!look.length) return;
-      this.workersLooking = true;
+      const n = workersOnce.take();
+      if (!n) return;
       cx.spawn(async (cx) => {
         try {
           for (const k of look) {
             if (this.lostCandidate(k)) await this.checkLost(k.address, cx);
             else await this.screens.tick(k.address, k);
+            if (!workersOnce.keep(n)) return; // given up on: a later look has them
           }
-        } finally { this.workersLooking = false; }
+        } finally { workersOnce.done(n); }
         cx.notify();
       });
     });
@@ -1381,8 +1387,10 @@ export default class Chat extends View {
   // The page before what is shown, when the person reaches the top. The row that was first
   // stays where it was: the list is scrolled back to it once the new rows are in.
   loadEarlier(cx) {
-    if (this.loadingEarlier || !this.start || !this.path) return;
+    // (one cut off by Herdr runs no `finally`: after a while it is asked again)
+    if ((this.loadingEarlier && Math.abs(Date.now() - this.earlierAt) < 45000) || !this.start || !this.path) return;
     this.loadingEarlier = true;
+    this.earlierAt = Date.now();
     const path = this.path, before = this.start;
     const rows = this.rows();
     const first = rows[Math.min(rows.length - 1, Math.max(1, this.range?.start ?? 1))]?.id;

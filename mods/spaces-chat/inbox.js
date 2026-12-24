@@ -136,6 +136,7 @@ async function readAsks(n) {
     const r = await exec("sh", ["-c", 'cd "$1/req" && shift && for i; do grep -q \'"turn_id"\' "$i.json" 2>/dev/null && echo "$i"; done; true', "x", ASKS(), ...shown.map((a) => a.id)]).catch(() => null);
     for (const id of (r?.stdout ?? "").split("\n").filter(Boolean)) await release(id);
   }
+  if (!asksOnce.fresh(n)) return; // a later pass has answered: no alert from this one either
   const left = asks.filter((a) => !onScreen(a.terminal));
   // A few seconds in, an ask Herdr shows no agent waiting for gets its own alert.
   const now = Date.now();
@@ -143,7 +144,6 @@ async function readAsks(n) {
     if (!seenAt.has(a.id)) seenAt.set(a.id, now);
     else if (now - seenAt.get(a.id) >= 3000 && !alerted.has(a.id)) { alerted.add(a.id); alert(a).catch(() => {}); }
   }
-  if (!asksOnce.fresh(n)) return; // a later pass has answered
   for (const id of seenAt.keys()) if (!left.some((a) => a.id === id)) { seenAt.delete(id); alerted.delete(id); }
   put("inbox.asks", left);
 }

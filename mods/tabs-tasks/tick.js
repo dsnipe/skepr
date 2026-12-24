@@ -10,16 +10,20 @@ import { terminals, spaces } from "./live.js";
 import { coordinatorTab } from "./coordinator.js";
 import { serviceRuns } from "./service.js";
 import { SH, remoteMachines } from "./core/paths.js";
+import { Once } from "./once.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 // A tick may take 2 minutes, then Herdr stops it and the next round runs (SF-135; exec's own default is 30 s).
 const LIMIT = { timeout: 120_000 };
-let running = false, soon = false, seen = null, rounds = 0;
+// One round at a time, which can't stick (once.js): a step is one exec, so past this it never ends.
+const round = new Once(LIMIT.timeout + 30_000);
+let soon = false, seen = null, rounds = 0;
 
 async function tick() {
   // Skepr's service ticks while it runs (lib/service.js).
-  if (running || serviceRuns()) return;
-  running = true;
+  if (serviceRuns()) return;
+  const n = round.take();
+  if (!n) return;
   try {
     // About once a minute: the automations scheduler (herdr-automations) runs where automations are.
     const ensure = rounds++ % 4 === 0;
@@ -30,11 +34,12 @@ async function tick() {
     const assisted = terminals().filter((k) => k.state === "live" && k.address.includes("/") && (k.labels?.["herdr.role"] === "coordinator" || k.labels?.["herdr.resume"]))
       .map((k) => k.address.split("/")[0]);
     for (const machine of new Set([...remoteMachines((r?.stdout ?? "").split("\n")), ...assisted])) {
+      if (!round.keep(n)) return; // given up on: a later round does the rest
       await exec(CLI(), ["--on", machine, "tick", "--json"], LIMIT).catch(() => {});
       if (ensure) await exec(CLI(), ["--on", machine, "scheduler", "--ensure", "--json"], LIMIT).catch(() => {});
     }
   } finally {
-    running = false;
+    round.done(n);
   }
 }
 
