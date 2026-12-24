@@ -15,7 +15,8 @@ import { Once } from "./once.js";
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 // A tick may take 2 minutes, then Herdr stops it and the next round runs (SF-135; exec's own default is 30 s).
 const LIMIT = { timeout: 120_000 };
-// One round at a time, which can't stick (once.js): a step is one exec, so past this it never ends.
+// One round at a time, which can't stick (once.js). Its time starts anew before each exec, so only one that outlives
+// its own limit gives the round up.
 const round = new Once(LIMIT.timeout + 30_000);
 let soon = false, seen = null, rounds = 0;
 
@@ -27,16 +28,20 @@ async function tick() {
   try {
     // About once a minute: the automations scheduler (herdr-automations) runs where automations are.
     const ensure = rounds++ % 4 === 0;
-    await exec(CLI(), ["tick", "--json"], LIMIT).catch(() => {});
-    if (ensure) await exec(CLI(), ["scheduler", "--ensure", "--json"], LIMIT).catch(() => {});
+    const cli = async (...args) => {
+      if (!round.keep(n)) return false; // given up on: a later round does the rest
+      await exec(CLI(), args, LIMIT).catch(() => {});
+      return true;
+    };
+    await cli("tick", "--json");
+    if (ensure) await cli("scheduler", "--ensure", "--json");
     const r = await exec("sh", ["-c", SH + 'ls "$SHEP_TASKS/.remote" 2>/dev/null; true']).catch(() => null);
     // And each machine running an Assistant: its tick brings it back after a crash (herdr-task revive.py).
     const assisted = terminals().filter((k) => k.state === "live" && k.address.includes("/") && (k.labels?.["herdr.role"] === "coordinator" || k.labels?.["herdr.resume"]))
       .map((k) => k.address.split("/")[0]);
     for (const machine of new Set([...remoteMachines((r?.stdout ?? "").split("\n")), ...assisted])) {
-      if (!round.keep(n)) return; // given up on: a later round does the rest
-      await exec(CLI(), ["--on", machine, "tick", "--json"], LIMIT).catch(() => {});
-      if (ensure) await exec(CLI(), ["--on", machine, "scheduler", "--ensure", "--json"], LIMIT).catch(() => {});
+      if (!(await cli("--on", machine, "tick", "--json"))) return;
+      if (ensure) await cli("--on", machine, "scheduler", "--ensure", "--json");
     }
   } finally {
     round.done(n);

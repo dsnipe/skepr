@@ -69,6 +69,7 @@ import { CHOICE_KEY, choiceOf, contextFill, sameChoice, withChoice } from "./cor
 import { Dictation, BUN_PATH, warmAudio } from "./dictate.js";
 
 // Writing down after Done this long says it's taking longer than usual (SHEP-63).
+const ASKS_LIMIT = 20000; // the chat's ask loop waits no longer for one read
 const DICT_SLOW = 5000;
 import { PanelHost, inner, openTaskThread, backToTasks, requestWorkerTerminal, THREAD, STACK as TASKS_STACK, BODY as THREAD_BODY, CHAT as THREAD_CHAT, TERM as THREAD_TERM, PR as THREAD_PR, BROWSER as THREAD_BROWSER } from "./panel.js";
 import { markRead, onScreen, unread } from "./unread.js";
@@ -719,17 +720,19 @@ export default class Chat extends View {
   // One loop per chat, whichever agent it shows now: this machine's asks are watched in its
   // folder, another machine's (SHEP-139: a task worker there) read over herdr-core's link.
   async watchAsks(cx) {
+    this.asksOnce ??= new Once(0); // every read gets a number: a later one's answer stays
     if (this.askLoop) return;
     this.askLoop = true;
     await exec("sh", ["-c", 'mkdir -p "$1/open" "$1/req" "$1/ans"', "x", this.askDir]).catch(() => {});
     for (;;) {
       if (!this.addr) { await cx.sleep(3000); continue; }
       if (this.machine) {
-        await this.readRemoteAsks(cx).catch(() => {});
+        await Promise.race([this.readRemoteAsks(cx).catch(() => {}), cx.sleep(ASKS_LIMIT)]);
         await cx.sleep(3000);
         continue;
       }
-      await this.readAsks(cx);
+      // Not waited for past a while: a read that hangs or is cut off (once.js) mustn't end this loop.
+      await Promise.race([this.readAsks(cx).catch(() => {}), cx.sleep(ASKS_LIMIT)]);
       // One watch at a time, as for the log.
       this.askWatch ??= watchFolder(`${this.askDir}/req`).finally(() => { this.askWatch = null; });
       await Promise.race([this.askWatch, cx.sleep(5000)]);
@@ -741,8 +744,9 @@ export default class Chat extends View {
   // Ids stay that machine's own (<terminal>.<time>.<pid>); its replies go back the same way.
   async readRemoteAsks(cx) {
     const machine = this.machine, local = this.addr.slice(machine.length + 1);
+    const n = this.asksOnce?.take();
     const r = await exec("hc", ["exec", "--on", machine, "sh", "-c", REMOTE_LIST, "x", local, ...this.asks.map((a) => a.id)]);
-    if (r.code !== 0 || this.machine !== machine) return;
+    if (r.code !== 0 || this.machine !== machine || !this.newestAsks(n)) return;
     const reqs = new Map(), ends = new Map();
     for (const line of String(r.stdout ?? "").split("\n")) {
       const [kind, id, ...rest] = line.split("\t");
@@ -769,7 +773,10 @@ export default class Chat extends View {
     }
   }
 
+  newestAsks(n) { return this.asksOnce?.fresh(n) ?? true; }
+
   async readAsks(cx) {
+    const n = this.asksOnce?.take();
     // Each request is named <terminal>.<time>.<hook pid>: one whose hook was killed (Claude or
     // Codex stopped it) is gone, so drop its file.
     const r = await exec("sh", ["-c", 'cd "$1/req" 2>/dev/null || exit 0; for f in "$2".*.json; do [ -f "$f" ] || continue; p=${f%.json}; p=${p##*.}; if kill -0 "$p" 2>/dev/null; then echo "$f"; else rm -f "$f"; fi; done; true', "x", this.askDir, this.addr]);
@@ -792,6 +799,7 @@ export default class Chat extends View {
       kept.push({ id, req, words: w });
       added = true;
     }
+    if (!this.newestAsks(n)) return;
     if (added || kept.length !== this.asks.length) {
       this.asks = kept;
       this.cards.keep(kept.map((a) => a.id));
@@ -1366,7 +1374,7 @@ export default class Chat extends View {
     this.end = Number(head[3]);
     if (!recs.length) return;
     this.records.push(...recs);
-    if (this.records.length > KEEP && !this.loadingEarlier) {
+    if (this.records.length > KEEP && !(this.loadingEarlier && Math.abs(Date.now() - this.earlierAt) < 45000)) {
       // Down to three quarters, so the rebuild is now and then, not on every message.
       this.records = this.records.slice(-Math.floor(KEEP * 0.75));
       this.start = this.records[0].off;
@@ -4228,7 +4236,9 @@ export default class Chat extends View {
     const now = typeof k?.status === "object" ? k.status?.msg : null;
     // its last words, from its own log (read when opened, again every few seconds while open: subagentWords)
     const said = this.subSaid?.get(h.address);
-    if (rcx && !this.subPulling?.has(h.address) && Date.now() - (this.subAt?.get(h.address) ?? 0) > 4000) this.subagentWords(h.address, rcx);
+    // (one that hasn't ended in a minute is hung or cut off: asked again)
+    const since = Date.now() - (this.subAt?.get(h.address) ?? 0);
+    if (rcx && since > (this.subPulling?.has(h.address) ? 60000 : 4000)) this.subagentWords(h.address, rcx);
     return v_flex().w_full().child(head)
       .child(v_flex().w_full().pl(26).pr(6).pt(4).pb(6).gap(6)
         .children(said === undefined ? [div().text_size(12).text_color(t.dim).child("Loading…")]
@@ -4819,17 +4829,18 @@ export default class Chat extends View {
   // A folder under a hidden one has a dot slug (~/.config/x: .config-x.json), so dot files
   // count too; locks end in .lock, temp files have no .json.
   loadArts(cx) {
-    if (this.artsLoading || Date.now() - (this.artsAt ?? 0) < 3000) return;
-    this.artsLoading = true;
+    if (Date.now() - (this.artsAt ?? 0) < 3000) return;
+    const n = (this.artsOnce ??= new Once(45000)).take();
+    if (!n) return;
     cx.spawn(async (cx) => {
       try {
         const r = await exec("sh", ["-c", SH + 'cd "$SHEP_ARTIFACTS" 2>/dev/null || exit 0; for f in *.json .*.json; do [ -f "$f" ] && cat "$f" && printf "\\n\\036\\n"; done; true'], this.machine ? { on: this.machine } : {});
         const arts = [];
         for (const part of r.stdout.split("\x1e")) { try { arts.push(...(JSON.parse(part).artifacts ?? [])); } catch {} }
-        this.arts = arts;
+        if (this.artsOnce.fresh(n)) this.arts = arts;
       } catch {}
       this.artsAt = Date.now();
-      this.artsLoading = false;
+      this.artsOnce.done(n);
       cx.notify();
     });
   }

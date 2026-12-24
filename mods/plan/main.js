@@ -95,7 +95,7 @@ export default class Plan extends View {
         const got = await Promise.race([w, cx.sleep(5000).then(() => "wait")]);
         if (got === "wait") continue;
         w = null;
-        if (got) await this.load(cx, null);
+        if (got) cx.spawn(async (cx) => this.load(cx, null)); // on its own: a read cut off mustn't end this loop
         else await cx.sleep(5000);
       }
     });

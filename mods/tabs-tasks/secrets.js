@@ -96,12 +96,13 @@ export async function decline(address, name) {
 // ---- which machine keeps them ----------------------------------------------------------------
 // `herdr-secret where --json`: { here, set, id, name } (name: the main machine's here; "" when it
 // isn't linked). Asked again every 15 s at most; null until first known.
-let main = null, mainAt = 0, asking = false;
+let main = null, mainAt = 0, asking = 0; // since when a `where` is under way; 0: none
 export function keptOn() {
-  if (!asking && Date.now() - mainAt > 15000) {
-    asking = true;
+  // (one that hasn't ended in 45 s is hung or cut off, running no `finally`: asked again)
+  if (Math.abs(Date.now() - asking) > 45000 && Date.now() - mainAt > 15000) {
+    asking = Date.now();
     exec(bin(), ["where", "--json"]).then((r) => { if (r.code === 0) main = JSON.parse(r.stdout); })
-      .catch(() => {}).finally(() => { asking = false; mainAt = Date.now(); });
+      .catch(() => {}).finally(() => { asking = 0; mainAt = Date.now(); });
   }
   return main;
 }
