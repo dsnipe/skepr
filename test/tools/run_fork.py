@@ -609,7 +609,7 @@ WHY_ONE, WHY_ALL = 3000, 60000   # characters of one traceback, and of them all:
 
 def tracebacks(why, new):
     """Why the new failures failed, for the job's own output (CI's log file is lost with the runner). Tests with the same
-    text share it, a long one keeps its start and end, and every line is prefixed: GitHub reads "::" lines as commands."""
+    text share it, a long one keeps its start and end, and every line is prefixed: GitHub reads "::" lines and "##[" as commands."""
     texts = {}
     for t in new:
         texts.setdefault(why.get(t, "(no traceback kept)"), []).append(t)
@@ -621,7 +621,7 @@ def tracebacks(why, new):
         if len(text) > WHY_ONE:
             head, tail = WHY_ONE // 4, WHY_ONE * 3 // 4
             text = "%s\n... %d characters cut ...\n%s" % (text[:head], len(text) - head - tail, text[-tail:])
-        block = "\n".join(["", "--- " + ", ".join(tests)] + ["| " + l for l in text.splitlines()])
+        block = "\n".join(["", "--- " + ", ".join(tests)] + ["| " + l.replace("##[", "# #[") for l in text.splitlines()])
         size += len(block)
         out.append(block)
     if left:
@@ -681,8 +681,9 @@ def check(root, jobs, base_ref, again, log, known=None, shard=None):
         if known is not None:
             text = with_list(text, r, [k for k in base if not shard or k in r["ids"]])
             new = sorted(set(r["failed"]) - set(base))
-            if new and r.get("why"):   # a kept result has none
-                text += "\n" + tracebacks(r["why"], new)
+            if new:
+                text += "\n" + tracebacks(r["why"], new) if "why" in r else \
+                    "\nno tracebacks in a kept result: --again runs the tests and prints them"
         say("\n" + text)
     return text, code
 

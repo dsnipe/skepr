@@ -965,7 +965,8 @@ class NoProgramToSwap(unittest.TestCase):
         write(b, "B")
         with mock.patch("ctypes.util.find_library", side_effect=AssertionError("looked for libc")):
             self.assertTrue(L._exchange(a, b), "the swap itself: no fallback to renames on this system")
-            inst.exchange(a, b)
+            with mock.patch.object(os, "rename", side_effect=AssertionError("fell back to renames")):
+                inst.exchange(a, b)
         self.assertEqual((open(a).read(), open(b).read()), ("A", "B"), "swapped, and swapped back")
 
 

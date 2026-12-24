@@ -254,6 +254,7 @@ class Runner(unittest.TestCase):
         self.assertIn("1 new failures: test_b.B.test_new, 1 known", out)
         self.assertIn("listed as known but did not fail here: test_a.A.test_one", out)
         self.assertEqual(len(self.kept()), 1, "the base was not run")
+        self.assertIn("no tracebacks in a kept result", self.run_fork("--known", listed)[1])
         with open(listed, "a") as f:
             f.write("test_b.B.test_new\n")
         code, out = self.run_fork("--known", listed)   # the kept result, judged by the list
@@ -263,7 +264,7 @@ class Runner(unittest.TestCase):
     def test_with_a_list_a_new_failure_says_why(self):
         # CI's log file is lost with the runner: what failed has to say why in the job's own output
         self.put("test/test_b.py", "import unittest\nclass B(unittest.TestCase):\n"
-                 "    def test_long(self):\n        self.fail('start-mark ' + 'x\\n' * 5000 + '::error::end-mark')\n"
+                 "    def test_long(self):\n        self.fail('start-mark ' + 'x\\n' * 5000 + '::error::##[error]end-mark')\n"
                  "    def test_sub(self):\n        for n in (1, 2):\n            with self.subTest(n=n):\n                self.fail('sub-%d-mark' % n)\n")
         self.put("test/test_c.py", "import no_such_module_mark\n")
         self.put("test/test_d.py", "import os, unittest\nclass D(unittest.TestCase):\n    def test_dies(self):\n"
@@ -276,6 +277,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(code, 1, out)
         for mark in ("start-mark", "end-mark", "sub-1-mark", "sub-2-mark", "no_such_module_mark", "last-words-mark", "exit 3 with no result"):
             self.assertIn(mark, out)
+        self.assertNotIn("##[", out)
         self.assertNotRegex(out, r"(?m)^\s*::")   # nothing a test says is read by GitHub as a command
         self.assertIn("characters cut", out)
         self.assertLess(len(out), 12000)

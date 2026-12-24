@@ -57,10 +57,13 @@ FIRST = {"projects.integration.test_cli.PeersTests.test_cli10_consistency_with_a
          "projects.integration.test_news.OnceCase.test_failed_send_modes_keep_the_events_and_back_off"}
 
 
-def discover():
+def discover(errors=None):
     """(ids, broken, full_only): every test id `unittest discover -s projects -t .` finds, the modules that do not import,
-    and {id: reason} for the tests the fast tier leaves out."""
-    suite = unittest.TestLoader().discover("projects", top_level_dir=".")
+    and {id: reason} for the tests the fast tier leaves out. `errors` gets why each of those did not import."""
+    loader = unittest.TestLoader()
+    suite = loader.discover("projects", top_level_dir=".")
+    if errors is not None:
+        errors.extend(loader.errors)
     from projects.support import tiers
     ids, broken, full_only = [], [], {}
 
@@ -138,7 +141,8 @@ def main(argv):
         os.environ["HP_TEST_PROCESS"] = "inproc" if a.fast else "real"      # the workers inherit it
     os.chdir(TOP)
     sys.path.insert(0, TOP)
-    all_ids, broken, full_only = discover()
+    errors = []
+    all_ids, broken, full_only = discover(errors)
     ids = all_ids
     if a.selectors:
         ids = [t for t in all_ids if any(t == s or t.startswith(s + ".") for s in a.selectors)]
@@ -195,6 +199,8 @@ def main(argv):
     for r in bad:
         print("\n" + "=" * 70 + "\nFAILED UNIT %s (exit %d)\n" % (r["unit"], r["code"]) + "=" * 70)
         print(r["out"])
+    if broken and not a.selectors:
+        print("\n" + "\n".join(errors))
     print("\nHP_TEST_PROCESS=%s (test/projects/support/inproc.py)" % (os.environ.get("HP_TEST_PROCESS") or "inproc"))
     print("tier %s: %s" % (tier_name, selected))
     print("Ran %d tests in %d units in %.1f s (discover finds %d)" % (ran, len(results), wall, len(all_ids) if not a.selectors else len(ids)))
