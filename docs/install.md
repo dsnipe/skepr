@@ -205,6 +205,18 @@ install record (`~/.config/herdr-app/data/skepr/installed.json`, a sha256 each),
 those and an uninstall removes exactly those. An install from when Skepr was Shepherdr has its data in `shepherdr`
 folders (before 3.1.27 in `~/.herdr`): the installer moves it ([Upgrading](upgrading.md#from-shepherdr-to-skepr)).
 
+### A message that didn't reach another machine
+
+A message to an agent on another machine waits here until that machine confirms it. One that still couldn't go after 6
+hours, whose agent has ended, or that may not have arrived, is listed for 7 days on the machine that sent it:
+
+```bash
+herdr-task undelivered                       # who it was for, when, why, and the full text (--json for a script)
+```
+
+The agent that sent it is told. When nobody is left to tell, you get an alert with how many there are, again once a day until
+the list was looked at. Nothing sends them again by itself. They are in `tasks/.unsure.json` (0600: it holds their full text).
+
 ### A damaged or lost task list
 
 Each folder's tasks are one file in `tasks/`. A list that is empty, cut short, not a task list, not readable, or gone

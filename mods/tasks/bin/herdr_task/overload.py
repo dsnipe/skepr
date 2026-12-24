@@ -148,7 +148,7 @@ def news_send(address, text):
 ALERT_TITLE = "Tasks are waiting"
 
 
-def clear_alert():
+def clear_alert(title=ALERT_TITLE):
     """Takes the alert off again, unless something else is on the label by now (the memory guard's)."""
     from .base import hc_json, run
     from .scheduler import SCHEDULER
@@ -157,18 +157,18 @@ def clear_alert():
         a = json.loads(((k or {}).get("labels") or {}).get("herdr.alert") or "null")
     except ValueError:
         return
-    if isinstance(a, dict) and a.get("title") == ALERT_TITLE:
+    if isinstance(a, dict) and a.get("title") == title:
         run(["hc", "label", SCHEDULER, "herdr.alert="])
 
 
-def alert_person(title, body):
+def alert_person(title, body, kind="overload"):
     """A toast from the scheduler's terminal, as the memory guard's."""
     from .base import hc_json, run
     from .scheduler import SCHEDULER
     k = hc_json("get", SCHEDULER)
     if not k or k.get("state") != "live":
         return False
-    alert = {"id": "overload-%d" % now(), "at": now(), "title": title, "body": body, "about": True, "task": name()}
+    alert = {"id": f"{kind}-{now()}", "at": now(), "title": title, "body": body, "about": True, "task": name()}
     return run(["hc", "label", SCHEDULER, "herdr.alert=" + json.dumps(alert, separators=(",", ":"))]).returncode == 0
 
 

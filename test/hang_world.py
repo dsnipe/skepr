@@ -5,10 +5,12 @@ what a killed pass (a forked child) did is still there, and it behaves as hc 0.1
   core wakes: the text is typed, the agent starts, the label is set.
 - restarted: what it had not done is lost, and `server status` says a short uptime.
 - a send held behind a person's unfinished draft: the core answers everything else; the client killed, nothing is ever typed.
-- a terminal of another machine (vm/t3): the core there can freeze by itself ("far core frozen"), the link can break under a
-  send, the line typed or not ("link broke, typed", "link broke, lost": hc says exit 5 both times), or be down for two rounds
-  ("link down": exit 5, never "no such terminal", exit 3). Two failures in a row: "link broke, lost, then down at far call 3"
-  (counted from the send), and "link broke, typed, core restarted there".
+- a terminal of another machine (vm/t3) lives in a world of its own (World.there), with its own core, clock and store: this one
+  only passes calls on. A line goes there as `hc exec --on vm … herdr-task _take …`, which runs the real receiver in a process of
+  its own, and that one can be stopped at each of its calls in all the ways above. The link between the two can break under a
+  call, carried out there or not ("link broke, done", "link broke, lost": hc says exit 5 both times), carry it out and never
+  answer ("no answer, done"), or be down for two rounds ("link down": exit 5, never "no such terminal", exit 3), also right
+  after it broke ("link broke, done, then down"). "too old": the herdr-task there doesn't know _take.
 - a call can also just fail ("refused"): `hc run` starts nothing, a post-checkout hook ends `git worktree add` with an error.
 """
 import hashlib
@@ -19,7 +21,7 @@ import subprocess
 import sys
 import time
 
-WRITES = {"send", "run", "label", "kill", "rm", "keys"}
+WRITES = {"send", "run", "label", "kill", "rm", "keys", "exec", "far exec", "far label", "far kill", "far keys"}
 FAKED = {"hc", "gh", "herdr-app", "tailscale"}
 NOT_FOUND = '{"error": {"kind": "not_found", "message": "no terminal"}}'  # as hc 0.1.23 says it
 UNREACHABLE = '{"error": {"kind": "unavailable", "message": "vm is unreachable: cannot reach vm"}}'
@@ -30,6 +32,9 @@ sleep = time.sleep  # the real one: the tests' passes don't sleep
 class World:
     def __init__(self, path):
         self.path = path
+        self.there = None    # the world of the machine vm
+        self.caller = None   # HC_TERMINAL_ID of the call at hand
+        self.receive = None  # runs that machine's herdr-task: argv -> (exit code, output)
         if not os.path.exists(path):
             self.save({"terminals": {}, "next": 50, "sends": [], "runs": [], "kills": [], "n": 0, "round": 0, "stop": None,
                        "born": {}, "frozen": False, "waiting": [], "started": 1000.0, "calls": [], "clock": 1800000000.0})
@@ -75,6 +80,17 @@ class World:
         """The call's answer (exit code, output), its effect made in d."""
         verb, rest = args[0], [a for a in args[1:] if a != "--json"]
         terms = d["terminals"]
+        if verb == "exec":
+            return self.receive(json.loads(rest[-1])) if '_take "$1"' in " ".join(rest) else (0, "")  # no cards there; its own install
+        if rest and rest[0].startswith("vm/"):
+            if verb == "send":
+                raise AssertionError("typed over the link: a line for another machine is handed to its herdr-task (far.py)")
+            far = self.there.load()
+            code, out = (None, None) if far["frozen"] else self.there.do(far, [verb, rest[0][3:], *rest[1:]])
+            self.there.save(far)
+            if verb == "get" and code == 0:
+                out = json.dumps({**json.loads(out), "address": rest[0]})
+            return None if code is None else (code, out)
 
         def find(x):
             return terms.get(x) or next((t for t in terms.values() if t.get("name_") == x and t["state"] == "live"), None)
@@ -82,7 +98,9 @@ class World:
         if verb == "ls":
             want = dict(rest[i + 1].split("=", 1) for i, a in enumerate(rest) if a == "--label")
             out = []
-            for t in terms.values():
+            far = self.there.load() if self.there and d.get("down", 0) < d["round"] else {}
+            there = [] if far.get("frozen") else [{**t, "address": "vm/" + a} for a, t in far.get("terminals", {}).items()]
+            for t in [*terms.values(), *there]:
                 if t["state"] == "live" and all(t["labels"].get(k) == v for k, v in want.items()):
                     k = {x: v for x, v in t.items() if x not in ("labels", "foreground", "born", "screen", "shown", "name_")}
                     out.append(dict(k, labels=t["labels"]) if want else k)
@@ -111,6 +129,7 @@ class World:
             if not find(rest[0]) or find(rest[0])["state"] != "live":
                 return 1, "gone"
             d["sends"].append([rest[0], rest[1]])
+            d.setdefault("callers", []).append(self.caller)
             t = find(rest[0])
             t["shown"] = t.get("shown", "") + rest[1] + "\n"
             if t.get("log"):
@@ -135,16 +154,10 @@ class World:
                 t["state"] = "exited"
                 d["kills"].append(rest[0])
             return 0, "{}"
-        if verb == "exec":
-            inner = rest[rest.index("--") + 1:]
-            if inner[:2] == ["hc", "server"]:
-                return self.do({**d, "started": d.get("far_started", d["started"])}, ["server", "status"])
-            with open(inner[-1], "rb") as f:  # an agent's log there: the size asked for, from its end
-                return 0, (f"{int(d['clock'])}\n" if "date" in " ".join(inner) else "") + f.read()[-int(inner[-2]):].decode("utf-8", "replace")
         if verb == "server":
-            return 0, json.dumps({"uptime_ms": int((d["clock"] - d["started"]) * 1000), "pid": 1})
+            return 0, json.dumps({"uptime_ms": int((d["clock"] - d["started"]) * 1000), "pid": 1, "core": {"id": d.get("core", "corea")}})
         if verb == "machine":
-            return 0, json.dumps({"machines": []})
+            return 0, json.dumps({"machines": d.get("machines", [])})
         return 0, "{}"
 
     def popen(self, real):
@@ -171,6 +184,7 @@ class World:
                 if kw.get("text") is None and not kw.get("universal_newlines"):  # news.screen_raw's look at the input line
                     self.stdout, self.answer = world.screen(self.faked[-1]), (0, "")
                     return
+                world.caller = (kw.get("env") or os.environ).get("HC_TERMINAL_ID") or None
                 self.answer = world.call(self.faked)
 
             def communicate(self, input=None, timeout=None):
@@ -187,10 +201,13 @@ class World:
                             os._exit(9)
                         raise subprocess.TimeoutExpired(self.args, timeout or 0)
                     return out
+                if self.answer is None and timeout is None:  # it was killed
+                    self.returncode = -9
+                    return "", ""
                 if self.answer is None:
                     raise subprocess.TimeoutExpired(self.args, timeout or 0)
                 self.returncode = self.answer[0]
-                return self.answer[1], ""
+                return self.answer[1], self.answer[2] if len(self.answer) > 2 else ""
 
             def poll(self):
                 return super().poll() if self.faked is None else self.returncode
@@ -218,10 +235,11 @@ class World:
             f = f.f_back
         disk = hashlib.sha1()
         store = os.environ["HERDR_TASK_STORE"]
-        for n in sorted(os.listdir(store)):
-            if n.endswith(".json"):
-                with open(os.path.join(store, n), "rb") as f:
-                    disk.update(re.sub(rb"\d{13}", b"T", f.read()))
+        taken = os.path.join(store, ".taken")
+        for path in [os.path.join(store, n) for n in sorted(os.listdir(store)) if n.endswith(".json")] + \
+                [os.path.join(taken, n) for n in (sorted(os.listdir(taken)) if os.path.isdir(taken) else [])]:
+            with open(path, "rb") as f:
+                disk.update(re.sub(rb"\d{13}|\b[0-9a-f]{24}\b", b"T", f.read()))
         return " ".join(at), disk.hexdigest()
 
     def count(self, verb):
@@ -259,24 +277,19 @@ class World:
         d["calls"].append([("far " if far else "") + args[0], self.place() if d["stop"] is None else None])
         if now and stop["how"] == "link down":
             d["down"] = d["round"] + 1
-        if far and d.get("far_left"):
-            d["far_left"] -= 1
-            if not d["far_left"]:
-                d["down"] = d["round"] + 1
-        if far and not d["frozen"] and (d.get("down", 0) >= d["round"] or d.get("far_frozen") == d["round"]):
+        if far and not d["frozen"] and d.get("down", 0) >= d["round"]:
             self.save(d)
-            return (5, UNREACHABLE) if d.get("down", 0) >= d["round"] else None
-        if now and (stop["how"] == "far core frozen" or stop["how"].startswith("link broke")):
-            if "lost" not in stop["how"]:
-                self.do(d, args)
-            if "restarted" in stop["how"]:
-                d["far_started"] = d["clock"] + 30
+            return 5, UNREACHABLE
+        if now and stop["how"] == "too old":
+            self.save(d)
+            return 2, "", "usage: herdr-task [-h] ...\nherdr-task: error: argument cmd: invalid choice: '_take' (choose from 'add')"
+        if now and stop["how"].startswith(("link broke", "no answer")):
             if "then down" in stop["how"]:
-                d["far_left"] = int(stop["how"].split()[-1])
-            if stop["how"] == "far core frozen":
-                d["far_frozen"] = d["round"]
+                d["down"] = d["round"] + 1
             self.save(d)
-            return None if stop["how"] == "far core frozen" else (5, LOST)
+            if "done" in stop["how"]:
+                self.do(d, args)
+            return None if stop["how"].startswith("no answer") else (5, LOST)
         if now and stop["how"] == "killed before":
             self.save(d)
             os._exit(9)
@@ -300,6 +313,7 @@ class World:
                 sleep(1.5)
                 os._exit(9)
             return None
+        self.save(d)
         out = self.do(d, args)
         self.save(d)
         if now and stop["how"] == "killed after":

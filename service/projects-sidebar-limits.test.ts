@@ -19,7 +19,7 @@ mock.module("herdr", () => fakeHerdr({
   agents: () => [], panes: () => [], terminals: () => [], spaces: () => [], machines: () => [], focused: () => null,
   appHome: () => "/nonexistent-app", home: () => "/nonexistent-home", exec, hc: async () => ({ code: 1, stdout: "", stderr: "" }),
   shared: (k: string) => shared.get(k), setShared: (k: string, v: unknown) => { shared.set(k, v); },
-  readTextFile: async (p: string) => (p.endsWith("machine.py") ? "script" : null), writeTextFile: async () => {}, watchFolder: () => {},
+  readTextFile: async (p: string) => (p.endsWith("machine.py") ? "script" : null), writeTextFile: async () => {}, watchFolder: () => new Promise(() => {}),
   knownAgents: async () => [], settings: () => ({}), props: () => ({ view: "lists" }), theme: () => theme,
   window: () => ({ platform: "linux" }), nextCommand: () => new Promise(() => {}), layout: () => ({ id: "root" }),
   checking: () => false, run: () => {}, openOverlay: () => {}, closeOverlay: () => {}, notify: () => {}, setAgentOrder: () => {},
@@ -33,6 +33,7 @@ const timers: { ms: number; fn: (cx: any) => unknown }[] = [];
 const cx: any = new Proxy({
   timer: { every: (ms: number, fn: (cx: any) => unknown) => { timers.push({ ms, fn }); }, after: () => {} },
   spawn: (fn: (cx: any) => unknown) => { void fn(cx); },
+  sleep: () => new Promise(() => {}),
 }, { get: (t, k) => (t as any)[k] ?? (() => {}) });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 const meter = () => planMeter((shared.get("machines.stats") as any)[""], "claude", Date.now());

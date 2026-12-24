@@ -28,7 +28,8 @@ import { startPolling } from "../machines.js";
 import { leadMarks, leadKey } from "../lead-icons.js";
 import { projectDrop } from "../project-drag.js";
 import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, groupSummary, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces } from "../project-groups.js";
-import { headerModel, inboxCount, inboxSlugs } from "../project-header.js";
+import { headerModel, inboxCount, inboxOldest, inboxSlugs, newsStale } from "../project-header.js";
+import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
 import { projectStatus } from "../project-menu.js";
 import { closedEntries, leadEntry } from "../project-pick.js";
 import { MenuRunner, openLead, openProjectMenu } from "./project-menu.js";
@@ -74,6 +75,17 @@ function glyph(status) {
 
 function tone(t, status) {
   return t[status] ?? t.unknown;
+}
+
+// Tasks on one project's Waits on you (SF-160): the panel picks the project and opens its rows.
+function openWaits(project) {
+  const at = Date.now();
+  setShared("tasks.view", "list");
+  setShared("tasks.scope", `p:${project}`);
+  setShared("tasks.scopereq", { at, waits: `p:${project}` });
+  run("layout.select", { stack: "panel-body", child: "tasks" });
+  run("layout.select", { stack: "tasks", child: "tasks-list" });
+  run("layout.show", { id: "panel" });
 }
 
 // New space: the New space dialog (mods/newspace) asks where, then makes the space. The tab bar (tabs-tasks)
@@ -130,7 +142,11 @@ export class Spaces {
     startPolling(cx);
     // What projects.json said when last read; the views ask `leads` and `projectsText`, which are empty while the add-on is off.
     this.file = { leads: {}, text: "" }; // leads: canonical lead space id -> { tab, icon }; text: "" = nothing usable, no groups
-    this.news = {}; // project slug -> digests that wait in its tab lead's inbox (contract section 9)
+    this.news = {}; // project slug -> { count, oldest } of the digests that wait in its tab lead's inbox (contract section 9)
+    // What waits on the person (SF-160): the number on a project's row, chip and avatar.
+    this.feed = new WaitsFeed();
+    this.feed.start(cx, (cx) => cx.notify(), projectsOn);
+    this.waitsCache = null;
     this.headLeads = new Map(); // lead space id -> its header's model, for the headers of the current draw that stand for a lead
     this.aliases = {}; // open canonical id -> the recorded one it was reopened as, for the current draw (space-identity.js)
     this.projectFolded = [];
@@ -310,10 +326,11 @@ export class Spaces {
       for (const slug of inboxSlugs(text, this.coreName ?? "")) {
         try {
           const path = `${home()}/.local/share/herdr-projects/state/news/lead-inbox/${slug}.json`;
-          const count = inboxCount(await readTextFile(path));
-          if (count) news[slug] = count;
+          const text = await readTextFile(path);
+          const count = inboxCount(text);
+          if (count) news[slug] = { count, oldest: inboxOldest(text) };
         } catch {
-          /* Unreadable: no badge. */
+          /* Unreadable: no news. */
         }
       }
       const settings = await this.readSettingsFile();
@@ -735,7 +752,8 @@ export class Spaces {
   // `edge`: the project's colour in the flat look (SB-51): the header is the region's 24 px label, with a square in that colour.
   projectHeader(g, inside, folded, t, data, gone, edge = null, flip = null) {
     const w = inside.find((b) => b.id === g.lead?.space)?.rows[0]?.w;
-    const lead = headerModel({ group: g, space: w, data, news: this.news[g.project], showLeadTab: this.settings.show_lead_tab_in_space });
+    const unread = this.news[g.project];
+    const lead = headerModel({ group: g, space: w, data, news: unread?.count, stale: newsStale(unread?.oldest, Date.now()), showLeadTab: this.settings.show_lead_tab_in_space });
     if (lead.icon) this.headLeads.set(w.id, lead);
     // Is this header the only row the lead has here? Then it is the one lit, and the one the next-agent keys stop at.
     // (Not when it is pinned, nor in the plain view, where the agents are listed below.)
@@ -747,7 +765,7 @@ export class Spaces {
       (id) => inside.find((b) => b.id === id)?.rows.reduce((n, r) => n + (this.summary?.(r.w)?.blocked ?? 0), 0),
     );
     const need = t.blocked ?? t.ansi1;
-    const waits = this.scopeOn() ? inside.reduce((n, b) => n + b.rows.reduce((m, r) => m + this.waitingIn(r.w), 0), 0) : 0;
+    const waits = this.waitsOf(g.project);
     const waiting = (folded && (sum.blocked > 0 || waits > 0)) || lead.state === "blocked";
     const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
     const fold = flip ?? ((cx) => {
@@ -806,16 +824,45 @@ export class Spaces {
       .child(div().flex_1().min_w(0).truncate().font_medium().child(g.title))
       // A project on two machines is a group on each (the header of the machine told them apart): the label of the other machine's has its tag.
       .when(Boolean(this.machineTag(inside[0]?.rows[0]?.w.machine ?? null)), (el) => el.child(this.tagElement(`project-tag-${g.project}-${inside[0].rows[0].w.machine}`, this.machineTag(inside[0].rows[0].w.machine), t)))
-      .when(Boolean(lead.icon), (el) => el.child(div().flex_none().child(lead.icon)))
+      .when(Boolean(lead.icon), (el) => el.child(div().flex_none()
+        .when(lead.news > 0, (s) => s.id(`project-star-${g.project}`).tooltip(`${lead.news} news waiting for the lead`)).child(lead.icon)))
       .when(Boolean(lead.state), (el) => el.child(Agents.prototype.statusCell(t, { status: lead.state }, true)))
       .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.dim).child(gone.lead)))
-      .when(lead.news > 0, (el) => el.child(Badge(lead.news).text_color(t.accent).tooltip(`${lead.news} news waiting for the lead`)))
+      .when(lead.stale === true, (el) => el.child(div().id(`project-stale-${g.project}`).flex_none().text_color(t.ansi3)
+        .tooltip(`${lead.news} news waiting for the lead for over 24 h. Write anything to the lead.`).child(Icon("warning", 12))))
       .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).tooltip(gone.text).child(gone.text)))
       .when(folded && !gone.text, (el) => el.child(div().flex_none().child(String(sum.count))))
-      .when(folded && waiting && !this.scopeOn(), (el) => el.child(div().flex_none().size(7).rounded_full().bg(need)))
-      // With the project scope (SB-52) a folded label keeps the red count its chip has, counted the same way.
-      .when(folded && this.scopeOn() && waits > 0, (el) => el.child(CountPill(waits, need)))
+      // What waits on the person here, as Tasks lists it (SF-160): the same number as on the project's chip.
+      .when(waits > 0, (el) => el.child(this.waitsBadge(g, waits, need)))
       .when(this.hovered === g.project, (el) => el.child(this.menuButton(g, menu, t)));
+  }
+
+  // The rows that wait on the person, and how many in each project; once a draw.
+  waits() {
+    return (this.waitsCache ??= { rows: this.feed.now ?? [], by: countByProject(this.feed.now ?? [], this.projectsText) });
+  }
+
+  waitsOf(project) {
+    return this.waits().by.get(project) ?? 0;
+  }
+
+  // The number itself: a click opens Tasks on that project's Waits on you. It neither opens the lead nor starts a drag.
+  waitsBadge(g, n, need) {
+    return div()
+      .id(`project-waits-${g.project}`)
+      .flex_none()
+      .cursor_pointer()
+      .tooltip(`${n} ${n === 1 ? "waits" : "wait"} on you\nOpen in Tasks`)
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.dragProject = null;
+      })
+      .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        openWaits(g.project);
+      })
+      .child(CountPill(n, need));
   }
 
   // The pointer is over a row (or another project's header) during a project drag: only a row of the dragged project's own machine counts
@@ -1281,6 +1328,7 @@ export class Spaces {
   render() {
     const t = theme();
     const collapsed = this.collapsed();
+    this.waitsCache = null;
     this.scopeCache = null;
     return v_flex()
       .id("better-sidebar-root")
@@ -1383,7 +1431,7 @@ export class Spaces {
   }
 
   // Every project with a chip, in the sidebar's order (each machine's, this computer first): [{ project, title, blocked, spaces }],
-  // spaces: its open spaces' rows. blocked: its sessions that wait for you, counted as the folded label counts them. A project of
+  // spaces: its open spaces' rows. blocked: what waits on the person in it, as Tasks lists it (SF-160). A project of
   // two or more spaces and one of one space alike (section 2.5). Kept for one draw.
   scopeProjects() {
     if (this.scopeCache) return this.scopeCache;
@@ -1401,10 +1449,8 @@ export class Spaces {
       const byProject = new Map(structure.groups.map((g) => [g.project, g]));
       const add = (project, title, ids) => {
         const p = out.get(project) ?? { project, title, blocked: 0, spaces: [] };
-        for (const id of ids) for (const r of byId.get(id)?.rows ?? []) {
-          p.spaces.push(r.w);
-          p.blocked += this.waitingIn(r.w);
-        }
+        for (const id of ids) for (const r of byId.get(id)?.rows ?? []) p.spaces.push(r.w);
+        p.blocked = this.waitsOf(project); // the whole project's, on every machine: set, not added
         out.set(project, p);
       };
       for (const item of structure.layout) {
@@ -1416,12 +1462,6 @@ export class Spaces {
     }
     this.scopeCache = [...out.values()];
     return this.scopeCache;
-  }
-
-  // How many sessions of a space wait for you: the lists view's count (its rows), else the agents that say so.
-  waitingIn(w) {
-    if (this.waitingOf) return this.waitingOf(w);
-    return agents().filter((a) => a.space === w.id && a.status === "blocked").length;
   }
 
   // A pick: a chip, a ring, the "+N" menu, a rail avatar or Ctrl+Alt+0..9. Picking the picked project again goes back to All.
@@ -1595,7 +1635,7 @@ export class Spaces {
   // line with their names and the red count of what waits in them; a click opens them for the moment, another folds them again.
   scopeLine(blocks, open, t, machine = null) {
     const rows = blocks.flatMap((b) => b?.rows ?? []);
-    const waits = rows.reduce((n, r) => n + this.waitingIn(r.w), 0);
+    const waits = countInSpaces(this.waits().rows, rows.map((r) => r.w));
     const title = this.scopeProjects().find((p) => p.project === this.scope())?.title ?? "";
     const words = lineText(title, blocks.map((b) => b?.rows[0]?.w.name).filter(Boolean));
     const need = t.blocked ?? t.ansi1;

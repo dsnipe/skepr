@@ -403,7 +403,10 @@ def news_send(address, text, check=True, how="news", labels=None, held=False, wh
     """Delivers news as the chat delivers the person's words: typed in, sent at once mid-turn (for
     Claude Code its "send now", Ctrl+Enter). Not as a message from this terminal: no <hc from>.
     False when it can't take it now (a dialog of its own is open, or the person is writing to it:
-    typing()): tried again next time. check=False: typing() was just asked. how, labels, held, what: sent.send's."""
+    typing()): tried again next time. check=False: typing() was just asked. how, labels, held, what: sent.send's. For an agent
+    on another machine all of this is its own machine's to see to (far.py)."""
+    if "/" in address:
+        return send(address, text, how, labels, what=what)
     if check and typing(address):
         return False
     if codex_busy(hc_json("get", address)):
@@ -412,10 +415,18 @@ def news_send(address, text, check=True, how="news", labels=None, held=False, wh
     if not send(address, text, how, labels, env, held, run, what):
         return False
     try:
-        send_now(address, text)
+        sent_in(address, text)
     except TimedOut:
         pass  # it went: saying otherwise would type it a second time
     return True
+
+
+def sent_in(address, text, how="news"):
+    """After it was typed: a CLI that only took it into its input box is told to send it."""
+    if how == "news":
+        send_now(address, text)
+    elif is_codex(hc_json("get", address)):
+        codex_settle(address, text)
 
 
 def send_now(address, text):
@@ -472,9 +483,10 @@ def plain_send(address, text, held=False):
     """An agent's message (hc send) to `address`; for Codex, its input box checked after (codex_settle)."""
     if not send(address, text, held=held, run=run):
         return False
+    if "/" in address:
+        return True
     try:
-        if is_codex(hc_json("get", address)):
-            codex_settle(address, text)
+        sent_in(address, text, "send")
     except TimedOut:
         pass  # it went
     return True
@@ -511,13 +523,9 @@ PROMPT = re.compile(r"^\s*[❯›>]\s")   # Claude Code's input line, Codex's
 RULE = re.compile(r"^\s*[─━]{8,}")     # Claude Code's box edge
 
 
-def screen_raw(address, there=None):
+def screen_raw(address):
     """Its screen as herdr-core repaints it for a watcher (hc attach --observe: never types or
-    resizes), colors and all; '' when it can't be read. there: runs a command on its machine
-    (machines.py's routes)."""
-    if there:
-        return there(["sh", "-c", 'hc attach --observe "$1" </dev/null 2>/dev/null & p=$!; sleep 1; kill $p 2>/dev/null; wait $p 2>/dev/null; true',
-                      "sh", address]).stdout or ""
+    resizes), colors and all; '' when it can't be read."""
     guard(["hc"])
     env = {k: v for k, v in os.environ.items() if k != "HC_TERMINAL_ID"}
     p = subprocess.Popen(["hc", "attach", "--observe", address], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -591,17 +599,14 @@ def typed_input(raw):
     return "\n".join(out).strip()
 
 
-def typing(address, k=None, there=None):
+def typing(address, k=None):
     """Why the person is writing to this agent now, else None: "chat" (its chat box holds unsent
-    words) or "input" (its CLI's input line holds text they typed). k: its hc get, when at hand."""
+    words) or "input" (its CLI's input line holds text they typed). k: its hc get, when at hand.
+    Of an agent on another machine always None: that machine's herdr-task looks, as it types (far.py)."""
+    if "/" in address:
+        return None
     if k is None:
-        if there:
-            try:
-                k = json.loads(there(["hc", "get", address, "--json"]).stdout or "null")
-            except ValueError:
-                k = None
-        else:
-            k = hc_json("get", address)
+        k = hc_json("get", address)
     if not k or k.get("state") != "live":
         return None
     try:
@@ -610,12 +615,12 @@ def typing(address, k=None, there=None):
         at = 0
     if at and now() - at < TYPING_KEEP_MS:
         return "chat"
-    typed = typed_input(screen_raw(address, there))
+    typed = typed_input(screen_raw(address))
     if not typed:
         return None
     # #1207: the agent's own suggested next message (<hc suggest="…"/>) sitting in its input is no one typing: held
     # for it, review-more's message (and any news) waited for good, the agent idle till a person pressed Enter.
-    return None if not there and same_words(typed, suggested(k)) else "input"
+    return None if same_words(typed, suggested(k)) else "input"
 
 
 SUGGEST = re.compile(r"<hc\s+suggest=\"([^\"]*)\"\s*/?>")
@@ -673,7 +678,12 @@ def held_messages():
 def hold(address, text, how="send", note=None):
     """Keeps a message for an agent the person is writing to, or one waiting on a question (a Mark up note, #1213);
     held_pass sends it once they've stopped, or it's answered. how: "send" (a plain hc send, as an agent's message)
-    or "news" (news_send). note: the id of the note it comes from (sent.settle): held once, however often it is asked."""
+    or "news" (news_send). note: the id of the note it comes from (sent.settle): held once, however often it is asked. For an
+    agent on another machine it is written down to be handed to that machine (far.py)."""
+    if "/" in address:
+        from .far import hand
+        hand(address, text, how, later=True)
+        return
     with held_messages() as held:
         items = held.setdefault(address, [])
         if not note or all(x.get("note") != note for x in items):
@@ -682,6 +692,9 @@ def hold(address, text, how="send", note=None):
 
 def drop_held(address, text):
     """Takes back a message still held for `address`. True when it was there."""
+    if "/" in address:
+        from .far import take_back
+        return take_back(address, text)
     if not os.path.exists(HELD):
         return False
     with held_messages() as held:
@@ -696,7 +709,10 @@ def drop_held(address, text):
 
 def send_or_hold(address, text, how="send"):
     """Sends it now, or holds it while the person is writing to that agent. Returns "sent",
-    "held", or None when it couldn't go (hc refused it)."""
+    "held", or None when it couldn't go (hc refused it). On another machine: "held" is any wait (held_words())."""
+    if "/" in address:
+        from .far import hand
+        return hand(address, text, how)
     if typing(address) or codex_busy(hc_json("get", address)):
         hold(address, text, how)
         return "held"
@@ -708,19 +724,38 @@ def send_or_hold(address, text, how="send"):
     return "sent" if went else None
 
 
+def held_words(address):
+    """Why a line for this agent was held, and when it goes."""
+    from .far import why
+    words = why(address) if "/" in address else None
+    return f"{words}; it goes by itself once it can" if words else "the person is writing to it; it goes once they've sent or cleared that"
+
+
 def held_pass(report):
     """Sends what was held for agents the person no longer writes to, one message per agent and
-    kind. Dropped once its agent has ended, or after NEWS_KEEP_MS."""
+    kind. Dropped once its agent has ended, or after NEWS_KEEP_MS. Then what waits to be handed to
+    other machines (far.py)."""
+    from .far import hand_on
+    try:
+        held_here(report)
+    finally:
+        hand_on(report)
+
+
+def held_here(report):
+    from .far import adopt
     if not os.path.exists(HELD):
         return
     with held_messages() as held:
         for addr, items in list(held.items()):
+            if "/" in addr:  # held by a version from before far.py
+                adopt(addr, items)
+                held.pop(addr)
+                continue
             items[:] = [x for x in items if now() - (x.get("at") or 0) < NEWS_KEEP_MS]
             try:
                 held_for(addr, items, held, report)
-            except TimedOut as e:
-                if "/" not in addr and not isinstance(e, Unreachable):
-                    raise
+            except Unreachable:
                 continue  # hc can't say what it is now: its lines wait, the others go on
             if not items:
                 held.pop(addr)

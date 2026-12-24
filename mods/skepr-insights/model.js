@@ -6,7 +6,7 @@
 export const HOT = 1.3, MIN_TASKS = 10, ROWS = 4;
 const DASH = "—";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const ZERO = { ended: 0, accepted: 0, never_ready: 0, lead: null, lead_n: 0, day_p90: null, day_n: 0, night_n: 0, rounds: 0,
+export const ZERO = { ended: 0, accepted: 0, never_ready: 0, lead: null, lead_n: 0, day_p90: null, day_n: 0, night_n: 0, rounds: 0,
   usage_n: 0, fresh: 0, input: 0, output: 0, cache_write: 0, cache_read: 0 };
 
 export function tokens(n) {

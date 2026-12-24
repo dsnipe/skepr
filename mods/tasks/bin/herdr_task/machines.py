@@ -17,7 +17,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import shutil
 import socket
 import subprocess
@@ -26,7 +25,8 @@ import threading
 import time
 
 from .base import addon_off, APP_HOME, ASK_HOME, sync_held, bundle, ENTRY, Fail, guard, HOME, hc_json, layout, now, PACKAGE, run, STORE, WHERE
-from .news import news_send, send_or_hold, typing
+from .news import held_words, send_or_hold
+from .far import hand, waiting_from_here
 from .settings import TEMPLATES
 from .addons import off_note
 from . import directory as reach_map   # the reader and row builders a hook uses too (directory.py): one copy, so the two never disagree
@@ -991,49 +991,6 @@ def _path_back(graph, start_id, goal_id):
     return None
 
 
-def _hops(route_names, hows, inner):
-    """argv that runs inner on the last machine of the route, through each hop as it allows."""
-    argv = inner
-    for to, how in reversed(list(zip(route_names, hows))):
-        argv = ["hc", "exec", "--on", to, "--", *argv] if how == "herdr-core" else \
-            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", to, shlex.join(argv)]
-    return argv
-
-
-class MayHaveArrived(Fail):
-    """Typed there or not: hc didn't say. Its sender looks before it says it again."""
-
-
-def _deliver(names, hows, address, text):
-    """hc send on the receiver's own machine, reached through the route: there it's a plain
-    send, as news is (no <hc from> of this machine's). Mid-turn, Claude Code's "send now"."""
-    guard(["hc"])
-    env = {k: v for k, v in os.environ.items() if k != "HC_TERMINAL_ID"}
-    there = lambda inner: subprocess.run(_hops(names, hows, inner), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                         universal_newlines=True, timeout=20)
-    # Not into words the person is writing to it (HERD-71): half a minute for them to finish (all of it within TELL_WAIT).
-    for i in range(6):
-        if not typing(address, there=there):
-            break
-        if i == 5:
-            raise Fail("not sent: the person is writing to that Assistant right now; try again in a few minutes")
-        time.sleep(5)
-    try:
-        if there(["hc", "send", address, text]).returncode != 0:
-            return False
-    except subprocess.TimeoutExpired:
-        raise MayHaveArrived("it may have arrived: hc there didn't say in 20 s. Look at that Assistant before you send it again.")
-    try:
-        for i in range(3):
-            time.sleep(0.4)
-            if "ctrl+enter to send now" in there(["hc", "read", address, "--lines", "40"]).stdout.lower():
-                there(["hc", "keys", address, "ctrl+enter"])
-                break
-    except subprocess.TimeoutExpired:
-        pass  # typed all the same: it reads it at its next turn
-    return True
-
-
 def tell(target, text, sender=None):
     d, rows = directory()
     hits = _find(rows, target)
@@ -1056,16 +1013,17 @@ def tell(target, text, sender=None):
              "machine": here.get("name"), "space": (mine or {}).get("space_name") or (mine or {}).get("space") or "", "can-reply": "yes" if back is not None and me else "no"}
     esc = lambda s: str(s).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
     msg = "<herdr-assistant " + " ".join(f'{k}="{esc(v)}"' for k, v in attrs.items()) + ">" + text.replace("</herdr-assistant", "&lt;/herdr-assistant") + "</herdr-assistant>"
-    held = False
-    if not to["route"]:
-        # While the person writes to it, it waits for them (news.py's held_pass).
-        got = send_or_hold(to["address"], msg, "news")
-        ok, held = bool(got), got == "held"
+    # While the person writes to it, it waits for them (news.py's held_pass); so does one its machine can't take now (far.py).
+    if to["route"]:
+        at = f"{to['route']}/{to['address']}"
+        got = hand(at, msg, "news", hows=to["how"])
     else:
-        ok = _deliver(to["route"].split(">"), to["how"], to["address"], msg)
-    if not ok:
-        raise Fail(f"couldn't deliver to {to['target']}")
-    return {"to": to["target"], "space": to.get("space_name"), "can_reply": attrs["can-reply"] == "yes", "from": attrs["from"], "held": held}
+        at = to["address"]
+        got = send_or_hold(at, msg, "news")
+    if not got:
+        raise Fail(f"couldn't deliver to {to['target']}" + (": that agent has ended" if to["route"] else ""))
+    return {"to": to["target"], "space": to.get("space_name"), "can_reply": attrs["can-reply"] == "yes", "from": attrs["from"],
+            "held": got == "held", **({"why": held_words(at)} if got == "held" else {})}
 
 
 # #1079 #1141: tell-assistant never returned, and nobody knew whether it went. It now ends within TELL_WAIT seconds and
@@ -1086,6 +1044,10 @@ def sandbox_blocks_hc():
     return None
 
 
+class Slow(Fail):
+    """No answer within TELL_WAIT."""
+
+
 def _timed(fn, seconds):
     """fn() in a thread; Fail when it hasn't ended in `seconds` (its hc calls may still finish after)."""
     box = {}
@@ -1099,7 +1061,7 @@ def _timed(fn, seconds):
     t.start()
     t.join(seconds)
     if t.is_alive():
-        raise Fail(f"no answer from Herdr in {seconds} s, so it may not have arrived; check that Assistant before sending again")
+        raise Slow(f"no answer from Herdr in {seconds} s, so it may not have arrived; check that Assistant before sending again")
     if "e" in box:
         raise box["e"]
     return box["r"]
@@ -1116,10 +1078,11 @@ def cmd_tell(args):
         wait = TELL_WAIT
     try:
         r = _timed(lambda: tell(args.target, args.text), wait)
-    except MayHaveArrived as e:
-        raise Fail(f"To {args.target}: {e}") from None
     except Fail as e:
+        if isinstance(e, Slow) and waiting_from_here():  # sent again by its sender, it would arrive twice
+            return say(args, {"to": args.target, "held": True}, f"Not delivered yet, held for {args.target}: no answer from there in {wait} s. "
+                       "It goes by itself once that machine answers: don't send it again.")
         raise Fail(f"Not delivered to {args.target}: {e}") from None
     say(args, r, ("Not delivered yet, held for" if r.get("held") else "Delivered to") + f" {r['to']}" + (f" ({r['space']})" if r.get("space") else "") +
-        (": the person is writing to it; it goes once they've sent or cleared that" if r.get("held") else "") +
+        (f": {r.get('why') or held_words(r['to'])}" if r.get("held") else "") +
         ("." if r["can_reply"] else ". It can't reach this machine back, so it can't reply."))

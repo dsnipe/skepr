@@ -25,7 +25,7 @@ test("a worktree space is listed under its main space, and the parents are publi
   assert.equal(parents.wt.label, "shop");
 });
 
-test("only rev-parse is asked of Git, and no other program is run but the machine reader", async () => {
+test("only rev-parse is asked of Git, and no other program is run but the machine reader and the task lists' read", async () => {
   const view = await open({ window: data, projects: "", more: { exec: git } });
   view.lists.spaces.checkNew(view.cx);
   await view.settle();
@@ -33,7 +33,9 @@ test("only rev-parse is asked of Git, and no other program is run but the machin
   const reader = ([, program, args]) => program === "python3" && args[0].endsWith("/mods/tasks/bin/herdr_task/machine.py");
   const all = globalThis.fake.asked.filter(([kind]) => kind === "exec");
   assert.ok(all.some(reader));
-  const calls = all.filter((c) => !reader(c));
+  // and the task lists' read (SF-160: what waits on the person), as the Tasks panel reads them
+  const lists = ([, program, args]) => program === "sh" && args[1].includes("$SHEP_TASKS");
+  const calls = all.filter((c) => !reader(c) && !lists(c));
   assert.ok(calls.length > 0);
   for (const [, program, args] of calls) assert.deepEqual([program, args[0]], ["git", "rev-parse"]);
 });

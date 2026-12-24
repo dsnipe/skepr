@@ -111,18 +111,35 @@ nothing here may be recorded only after the fact. There are two places for it, a
 - **What is typed: `sent.send()`** (`news_send`, `plain_send` and `send_or_hold` use it; never `run(["hc", "send", …])`).
   A send without an answer is kept as a note (`.unsure.json` in the store) with the labels that belong to it, and counts as
   said. The next round (`sent.settle()`) writes those labels, or holds the words again when they were never typed: the
-  core was restarted since, or a draft was in the way when it woke, or the link to another machine (`vm/t3`) broke with
-  them. The agent itself says which (`arrived()`: its session log back to the moment of the send, by that machine's own
-  clock; its screen). A look that can't say (a log not read back that far, a screen minutes later) is not "not there": a
-  restarted core or, here, a draft that was seen in the way decides then, and for another machine the line counts as said.
-  A link that breaks during the look says nothing at all: the note waits for the next round, 6 hours at most. A send held
-  behind a draft here raises `NotTaken` or says False: nothing was typed. For another machine only that look says it: when
-  the link breaks, `hc send` ends with an error though the line was typed. The note of a send stays until its sender has saved
+  core was restarted since, or a draft was in the way when it woke. The agent itself says which (`arrived()`: its session
+  log back to the moment of the send; its screen). A look that can't say (a log not read back that far, a screen minutes
+  later) is not "not there": a restarted core or a draft that was seen in the way decides then. A send held
+  behind a draft raises `NotTaken` or says False: nothing was typed. The note of a send stays until its sender has saved
   that it went, so what a killed one had typed is not typed again by the next. A pass that sends saves at once and then calls
   `sent.done(<address>)`: a note left longer would swallow the same words said again on purpose (a second "carry on").
   Several processes may settle one note at once (the tick, the scheduler, any command that sends) and a look takes seconds,
   so what a look found is written only while the note is as it was (`_put(…, was=…)`), and a line is held again under the
   lock of the held lines and its note's id (`_hold()`).
+- **A line for an agent on another machine (`vm/t3`) is handed over: `far.py`.** `sent.send()` takes it there, so callers
+  do nothing special (`tell-assistant` by way of a third machine calls `far.hand()` itself). It is written down with an id
+  (the same `.unsure.json`, state `out`), then given to that machine's own herdr-task (`herdr-task _take <json>` through
+  `hc exec`), which types it by the rules above. No answer, or `waiting` with its reason: every round (`hand_on()`, after the
+  held lines) gives it again, same id, the lines for one agent in their order. A machine that took the whole 40 s, or is too
+  old, rests 1 minute, later up to 5. Only `typed` ends it. Nothing here reads that agent's log or screen, and a direct
+  `hc send vm/…` fails the tests.
+  - There, `$HERDR_TASK_STORE/.taken/<id>` is both the id's lock and its journal: `typing` is on disk before `hc` is asked,
+    `typed` after. A typed id is never typed again. One left at `typing` is settled first by that machine's own core, log and
+    screen. Ids are kept 7 days after they were last handed over; a sender gives up after 6 hours.
+  - The answer to a command is "held" with the reason (`news.held_words()`). A line that waited and then can't go (6 hours,
+    its agent ended), or may be missing, stays as a note in state `lost` for 7 days from then, and `herdr-task undelivered`
+    (`--json`) lists it: who, when, why and the full text. Telling somebody never drops it: the agent that sent it gets
+    `<herdr-news event="undelivered">`; the person, when a pass or a window sent it or that agent has ended, an alert that is
+    only a count and names the command (a push shows 80 letters, `WATCH_BODY`), again once a day until somebody ran it. Only
+    age drops a `lost` note, and age never drops one still handed over. The file is readable by its owner alone.
+  - An agent's message comes there as `<hc from="<machine>/<terminal>">`, as over the link; news and tell-assistant come bare.
+  - **Versions.** A herdr-task there that doesn't know `_take` gets this one's copy, as `--on` gives it, and then the line. Where
+    no copy may go (a machine with its own install, copies on hold, a machine behind another) the line waits and says "too
+    old … update it there".
 - **What is started: `launch()`, inside `attempt()`.** The start is on the task (`starting`, with what it changed) before
   `hc run`, and the terminal carries its id (label `herdr.start`). `settle_start()` asks `hc` for that label before anything
   else is done with the task: found, the agent is the task's; not found, the task is as it was and may start. A start
@@ -141,7 +158,7 @@ nothing here may be recorded only after the fact. There are two places for it, a
 - **A machine whose link is down says nothing of its terminals.** `hc` answers that at once with exit code 5, not with a
   timeout (3 is "no such terminal", 4 "no such machine"), and `hc ls` leaves that machine's terminals out. Ask about one
   terminal with `base.terminal()`, which raises `Unreachable` (a `TimedOut`) then; `hc_json("get", …)` gives None for both.
-  Lines held for an agent there wait until the machine answers.
+  Lines for an agent there wait until that machine answers (`far.py`).
 - **One hang never stops the rest.** A list (in the tick and the scheduler), a task's repository (a slow `git status`),
   a space (news, autopilot) that doesn't answer is skipped until the next round. A busy list is skipped by every pass the
   same way. The tick still exits 1 when `hc` itself hung, so the health answer says it is overdue.
@@ -160,15 +177,18 @@ nothing here may be recorded only after the fact. There are two places for it, a
   close in 30 s is left alone for 10 minutes, and one other machine that doesn't answer ends that tick's asking. The
   service's `/api/health` gives `tick: {last, overdue}` (overdue: none finished for 3 min); `skepr web status` and
   `doctor` show it. The service does not restart itself.
-- Not covered: a process killed in the instant between `hc`'s answer to a send and its note types that line once more. A
-  line for another machine whose agent has no log and shows nothing is taken as said. `tell-assistant` to another machine
-  doesn't go through `send()`: when `hc` there hangs, it says the message may have arrived, and its sender looks.
+- Not covered: a process killed in the instant between `hc`'s answer to a send and its note types that line once more, for
+  an agent on this machine. For one on another machine two instants are left, both only when neither that agent's log nor its
+  screen can say: its herdr-task killed between the note and `hc`'s answer (the line counts as typed, and the sender hears that it may
+  not have arrived), and its core frozen with the line and then restarted (it is typed again).
 - Tests: `test/test_hang_points.py` runs each scenario once healthy, then once more for every outside call and every way
   that call can fail (frozen, restarted, behind a draft, killed before or after, refused, a busy list, a half-made
-  worktree; for a second machine its core frozen or restarted, the link broken, down, or broken and then down), and compares
+  worktree), and compares
   how it ends. No healthy pass may leave a note of what it sent, and every
   pass that sends has a scenario; `HANG_POINTS=1` stops at all of them (9 minutes) and prints how many. A new pass or command that types or starts
-  something gets a scenario there. `test/test_time_limits.py` (`HERDR_TASK_HC_LIMIT`, `HERDR_TASK_LOCK_WAIT` shorten the
+  something gets a scenario there. A line for another machine (`OtherMachine`) runs that machine's herdr-task for real, on a
+  store and core of its own: it is stopped at every call on both sides, and the link breaks, goes down or never answers.
+  `test/test_handed_over.py` has the rest of `far.py`. `test/test_time_limits.py` (`HERDR_TASK_HC_LIMIT`, `HERDR_TASK_LOCK_WAIT` shorten the
   waits), `service/jobs-tick.test.ts`.
 
 ## Usage limits and the pause
@@ -326,7 +346,8 @@ python3 test/tools/run_fork.py --times   # also print the slowest tests (all of 
 The web app against your live data: `bun service/main.ts` (stop the installed service first: it holds port 7788),
 then open the tailnet link. Never on a changed `HOME` or `HERDR_APP_HOME`.
 
-`.github/workflows/check.yml` is the same check on GitHub's runners ([CI on GitHub](#ci-on-github)).
+`.github/workflows/check.yml` is the same check on GitHub's runners, with macOS only on `main` and by hand
+([CI on GitHub](#ci-on-github)).
 `herdr-app check <mod folder>` needs the window's runtime and runs a mod's `init()` for real (it can reach the live app): only on a
 person's machine, and never for `skepr-settings` (its init pushes settings to other machines).
 
@@ -371,8 +392,8 @@ failures with); a failure is news to the space's Assistant with the merges since
 ### Projects (docs/projects/)
 
 The Projects add-on's tests are their own tier: `test/projects` is a Python package (`projects`) that imports `home_guard` first, so
-all of it runs on a throwaway HOME. GitHub runs them only after a push
-([CI on GitHub](#ci-on-github)), so these commands are the check before a merge. Run **one suite at a time** and look at
+all of it runs on a throwaway HOME. GitHub runs them on Linux, on each pull request and each push of `main`
+([CI on GitHub](#ci-on-github)); these commands run them here, the check before a merge made without a pull request. Run **one suite at a time** and look at
 the load first (`uptime`): a second suite, or a load far above 30, makes the timing tests flake (a hook's 3 s limit,
 fake delays of 0.5 s; they run alone, in the runner's serial lane).
 
@@ -395,9 +416,17 @@ Python tests of the fork itself are unchanged: the first block above.
 
 ## CI on GitHub
 
-`.github/workflows/check.yml` runs on every pull request to `main` and every push to `main`, in parallel jobs on
-standard runners (free for a public repository; a private one pays by the minute, and its Linux runner has 2 cores).
-A task merges here without waiting for it: the commands above are the check before a merge.
+`.github/workflows/check.yml` runs in parallel jobs on standard runners (free for a public repository; a private one
+pays by the minute, and its Linux runner has 2 cores):
+
+| When | Runs | `check` passes when |
+| --- | --- | --- |
+| a pull request to `main` | the Linux jobs | they all succeed and `macos` is skipped |
+| a push to `main` (each merge) | the Linux jobs and `macos` | they all succeed |
+| started by hand (`workflow_dispatch`), on any branch | the Linux jobs and `macos` | they all succeed |
+
+A task with a pull request waits for the first of these; macOS is checked after the merge
+([How tasks merge](#how-tasks-merge-after-the-first-push)).
 
 | Job | Runs on | What |
 | --- | --- | --- |
@@ -406,19 +435,43 @@ A task merges here without waiting for it: the commands above are the check befo
 | `python` | Linux, twice | `run_fork.py --shard 1/2` and `2/2`: half the tests each, one per core at once |
 | `projects` | Linux | `run_parallel.py`, `check_trace.py` |
 | `installer` | Linux | `test/tools/ci_install.sh`: dry run, install, doctor, uninstall into a throwaway root |
-| `macos` | macOS | `bash -n` with bash 3.2, `run_fork.py` with Python 3.9 |
-| `check` | Linux | passes only when the result of every job above is `success` (`test/tools/ci_gate.py`): **the one a branch rule requires** |
+| `macos` | macOS, not on a pull request | `bash -n` with bash 3.2, `run_fork.py` with Python 3.9 |
+| `check` | Linux | passes only when the result of every job above is `success`, except `macos` on a pull request, which must be `skipped` (`test/tools/ci_gate.py`): **the one a branch rule requires** |
 
-The `macos` job is there because the Mac no longer runs the full check for a pull request: Linux can't show bash 3.2,
-Python 3.9, BSD tools or `sandbox-exec`. Drop it if it proves slow; a public repository runs at most 5 macOS jobs at
-once.
+The `macos` job is there because Linux can't show bash 3.2, Python 3.9, BSD tools or `sandbox-exec`. It doesn't run
+on pull requests: GitHub often had no macOS runner free for 15 minutes and more, and every merge waited for it.
+
+**Start macOS by hand before a merge** when a change could break only there:
+
+- a shell script (`*.sh`, `bin/herdr-browser`, `guard/herdr-app`);
+- the installer (`install.sh`, `test/tools/ci_install.sh`), or what it copies and where;
+- the sandbox (`sandbox-exec`, what a command may read or write);
+- Python that 3.9 may not take (`match`, `X | Y` in a type, a newer library call), or that calls a macOS or BSD tool.
+
+Push the branch (a task's `herdr-task ready` does), then `gh workflow run check.yml --ref <branch>`, or on GitHub:
+**Actions** › **Check** › **Run workflow**. It runs every job; its leak check reads every commit since the upstream
+project's, not only the branch's. Read the result on the run's page (`gh run watch <run id>`) before you press Accept:
+don't count on the pull request to wait for it.
+
+**Runs on `main` are never dropped.** A pull request's newer push cancels its older run; each run on `main` or by hand
+has a concurrency group of its own (`github.run_id`), so none is cancelled or replaced. (With one group for `main`,
+GitHub kept one run waiting and cancelled it when the next merge came: that commit was never checked.) Five merges in
+ten minutes are five whole runs side by side, each with its own result. A public repository on the free plan runs at
+most 20 jobs at once, 5 of them on macOS: five `macos` jobs fit, some Linux jobs wait their turn.
 
 **A job that got no runner.** When GitHub has no macOS runner free, it gives up after about 15 minutes: the run's page
 shows the job as cancelled, with no steps, saying "The job was not acquired by Runner of type hosted even after multiple attempts". That is
 not a test failure, but nothing was tested, so `check` is red and its log names the job and the result it got (GitHub may hand `check`
 another one than the page shows). Run the failed
 jobs again, which also runs `check` again: **Re-run jobs** › **Re-run failed jobs** on the run's page, or
-`gh run rerun <run id> --failed`. If `macos` gets no runner again, wait and repeat.
+`gh run rerun <run id> --failed`. If `macos` gets no runner again, wait and repeat. A later merge's run checks the same
+code too, so a newer green run on `main` settles it.
+
+On `main` this run ends as `failure`, like a failed test, so herdr-task's news says that `main` went red. It says so
+once: until a push run on `main` is green again it reports nothing more, a real failure in a later merge included, so
+rerun the run and look at the later ones. Before you look for a broken test, look at the end of the log in that news or the run's page: `macos: "abandoned"` or `"cancelled"` in the
+log, and a `macos` job with no steps on the page, mean nothing was tested. Find the run with `gh run list --branch main --event push`, and rerun it (a run
+started by hand doesn't clear that news: herdr-task reads push runs only).
 
 **Known failures.** `test/known-failures/` lists tests that already fail on `main`: `darwin-fork.txt` (the `macos`
 job), `linux-fork.txt` and `linux-projects.txt`. A listed test doesn't fail the run; any other failure does. The Linux
@@ -523,9 +576,10 @@ one) and set `git config user.email` to GitHub's noreply address.
 3. Settings: `tasks.merge_check` can stay as it is, as the fallback for a merge without a pull request (`gh` signed out,
    no access). `tasks.merge_check_light` and *Merge check after a clean rebase* then have nothing to do. Agents still run
    the quick checks above before `ready`.
-4. **Two runs per merge**, both on GitHub: the pull request's, and the push to `main`. The second catches two pull
-   requests that pass alone and fail together (or require branches to be up to date, and they queue). herdr-task watches
-   `main` for 3 hours after a merge and tells the space's Assistant if it goes red.
+4. **Two runs per merge**, both on GitHub: the pull request's (Linux), and the push to `main` (Linux and macOS). The
+   second is where macOS is checked, and catches two pull requests that pass alone and fail together (or require
+   branches to be up to date, and they queue). herdr-task watches `main` for 3 hours after a merge and tells the space's
+   Assistant if it goes red ([no macOS runner](#ci-on-github) reads that way too).
 
 **When GitHub is down.** `ready` can't open the pull request: the task says "Couldn't reach GitHub" and is not merged
 locally in its place; run `ready` again later. An open one can't be merged until GitHub answers. When only Actions is

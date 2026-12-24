@@ -34,7 +34,10 @@ from hang_world import World, WRITES
 #: How a call can fail -> the calls it is tried at (None: every one).
 WAYS = {"frozen": None, "restarted": WRITES, "frozen and killed": WRITES, "draft": {"send"}, "draft, then frozen": {"send"}, "killed before": WRITES,
         "killed after": None, "busy": {"list"}, "half a worktree": {"worktree"}, "half a worktree, killed": {"worktree"}}
-LONGER = ("draft, then frozen", "link down", "link broke")  # their cause lasts into the next rounds: two more to get over it
+FAR_WAYS = {**WAYS, "link broke, done": {"far exec"}, "link broke, lost": {"far exec"}, "link broke, done, then down": {"far exec"},
+            "link broke, lost, then down": {"far exec"}, "no answer, done": {"far exec"}, "too old": {"far exec"},
+            "link down": {"far exec", "far get", "far label"}}
+LONGER = ("draft, then frozen", "link down", "link broke", "no answer")  # their cause lasts into the next rounds: two more to get over it
 OWN = {"list", "worktree"}  # no hc calls: stopped at only in their own ways
 # What the person ran and may run again, when it isn't cut short but fails (in the queue: test_a_queued_start_that_fails).
 COMMAND_WAYS = {**WAYS, "refused": {"run", "worktree"}}
@@ -58,6 +61,41 @@ class Case:
         self.world = World(os.path.join(tmp, "world.json"))
         self.errors = []
 
+    def other_machine(self):
+        """vm: its own store, core and clock, and a herdr-task that takes what this machine hands over."""
+        self.vm_tasks = os.path.join(self.tmp, "vm", "tasks")
+        os.makedirs(self.vm_tasks)
+        self.vm = self.world.there = World(os.path.join(self.tmp, "vm", "world.json"))
+        self.vm.change(core="corevm", machines=[{"name": "laptop", "id": "corea"}])
+        self.world.receive = self.receive
+        return self.vm
+
+    def receive(self, ask):
+        """herdr-task _take on vm, in a process of its own: (exit code, output)."""
+        r, w = os.pipe()
+        sys.stdout.flush()
+        pid = os.fork()
+        if pid == 0:
+            code = 1
+            try:
+                os.close(r)
+                os.dup2(w, 1)
+                sys.stdout = open(1, "w", closefd=False)
+                base._hung.clear()
+                self.move_in(self.vm.load()["clock"], self.vm_tasks, self.vm)
+                sys.argv = ["herdr-task", "_take", json.dumps(ask)]
+                code = herdr_task.cli.main() or 0
+                sys.modules["herdr_task.sent"].done()
+                sys.stdout.flush()
+            except BaseException:
+                traceback.print_exc()
+            finally:
+                os._exit(code)
+        os.close(w)
+        with os.fdopen(r) as f:
+            out = f.read()
+        return os.waitpid(pid, 0)[1] >> 8, out
+
     def write(self, name, value):
         with open(name if os.path.isabs(name) else os.path.join(self.tasks, name), "w") as f:
             json.dump(value, f)
@@ -74,18 +112,20 @@ class Case:
 
     def child(self, step, patch):
         """step() in a process of its own, as each tick is one; killed there, it is just gone."""
+        for world in self.worlds():
+            d = world.load()
+            world.change(round=d["round"] + 1, clock=d["clock"] + 60)
+            if d.get("draft") and d["clock"] * 1000 > int(d["terminals"][d["draft"]]["labels"]["herdr.typing"]):
+                d = world.load()  # its person finished it, a round later
+                d["terminals"][d["draft"]]["labels"].pop("herdr.typing")
+                world.save({**d, "draft": None})
         d = self.world.load()
-        self.world.change(round=d["round"] + 1, clock=d["clock"] + 60)
-        if d.get("draft") and d["clock"] * 1000 > int(d["terminals"][d["draft"]]["labels"]["herdr.typing"]):
-            d = self.world.load()  # its person finished it, a round later
-            d["terminals"][d["draft"]]["labels"].pop("herdr.typing")
-            self.world.save({**d, "draft": None})
         sys.stdout.flush()
         pid = os.fork()
         if pid == 0:
             code = 1
             try:
-                self.move_in(d["clock"] + 60)
+                self.move_in(d["clock"], self.tasks, self.world)
                 patch()
                 out = open(os.path.join(self.tmp, "out"), "a")
                 os.dup2(out.fileno(), 1)
@@ -113,14 +153,20 @@ class Case:
         if code == 4:
             self.errors.append("\n".join(x for x in self.said().split("\n") if x.startswith("  File") or x[:1].strip())[-1200:])
         d = self.world.load()
+        healthy = all(w.load()["stop"] is None for w in self.worlds())
         broken = re.search(r'"\w+_error": .*', self.said())
-        if broken and d["stop"] is None:
+        if broken and healthy:
             self.errors.append(broken.group(0)[:3000])
         if d.get("busy"):
             self.world.change(busy=False)
-        if d["frozen"]:
-            self.world.wake(restarted=(d["stop"] or {}).get("how") == "restarted")
+        for world in reversed(self.worlds()):  # what waited in this one may need that one awake
+            d = world.load()
+            if d["frozen"]:
+                world.wake(restarted=(d["stop"] or {}).get("how") == "restarted")
         return code
+
+    def worlds(self):
+        return [w for w in (self.world, self.world.there) if w]
 
     def said(self):
         try:
@@ -129,9 +175,9 @@ class Case:
         except OSError:
             return ""
 
-    def move_in(self, clock):
-        """This process works on this case's store, clock and core."""
-        here, was = self.tasks, base.STORE.rstrip("/")
+    def move_in(self, clock, here, world):
+        """This process works on this store, clock and core."""
+        was = base.STORE.rstrip("/")
         for m in modules():
             for k, v in list(vars(m).items()):
                 if isinstance(v, str) and k.isupper():
@@ -145,8 +191,8 @@ class Case:
         sent = sys.modules.get("herdr_task.sent")
         if sent:
             sent.ME, sent.NOTE_AFTER = str(os.getpid()), 1
-        subprocess.Popen = self.world.popen(subprocess.Popen)
-        take_lock, world = store.Store.take_lock, self.world
+        subprocess.Popen = world.popen(subprocess.Popen)
+        take_lock = store.Store.take_lock
 
         def take(s):
             if not s.best_effort and s.wait != store.LONG_WAIT and world.busy():
@@ -165,11 +211,19 @@ class Case:
             if n.endswith(".json") and not n.startswith("."):
                 lists["app"] = plain(self.data(n), self.tmp)
         # line by line: whether two lines went in one message or two is no difference
-        typed = sorted([to, line] for to, text in d["sends"] for line in re.sub(r"\w{3} \d\d:\d\d", "DAY", text).split("\n") if line)
+        sends = d["sends"] + [["vm/" + to, text] for to, text in (self.vm.load()["sends"] if self.world.there else [])]
+        typed = sorted([to, line] for to, text in sends for line in re.sub(r"\w{3} \d\d:\d\d", "DAY", text).split("\n") if line)
         return {"typed": plain(typed, self.tmp), "started": plain(sorted((r for r in d["runs"] if r[0]), key=str), self.tmp),  # not the scheduler
                 "ended": sorted(d["kills"]),
                 "labels": {a: {k: plain(v, self.tmp) for k, v in t["labels"].items() if k != "herdr.start"}
-                           for a, t in d["terminals"].items() if t["labels"]}, "lists": lists, "worktrees": self.worktrees()}
+                           for a, t in d["terminals"].items() if t["labels"]}, "lists": lists, "worktrees": self.worktrees(),
+                "still to be handed over": [x["text"] for x in self.notes() if x["state"] == "out"]}
+
+    def notes(self):
+        try:
+            return self.data(".unsure.json")
+        except OSError:
+            return []
 
     def worktrees(self):
         """The repo's branches and worktrees, and what each lacks of its commit."""
@@ -342,7 +396,7 @@ class Base(unittest.TestCase):
     def play(self, setup, rounds, patch, stop=None):
         """The scenario, stopped at `stop`: (outcome, the case)."""
         c = self.case(setup)
-        c.world.change(stop=stop)
+        (c.vm if (stop or {}).get("there") else c.world).change(stop=stop)
         for step in rounds:
             if isinstance(step, Again):
                 if c.child(step.step, patch):
@@ -361,14 +415,15 @@ class Base(unittest.TestCase):
         self.assertEqual(c.errors, [], "the healthy run itself")
         self.assertTrue(self.worth(healthy), c.said())
         points, seen = [], set()
+        calls = [(n, there, *call) for there, w in enumerate(c.worlds()) for n, call in enumerate(w.load()["calls"], 1)]
         for how, verbs in ways.items():
-            for n, (verb, (place, disk)) in enumerate(c.world.load()["calls"], 1):
+            for n, there, verb, (place, disk) in calls:
                 if verb not in verbs if verbs is not None else verb in OWN:
                     continue
                 # a killed pass leaves only the disk; a call that hangs is handled where it was made
-                same = (how, verb, disk) if how == "killed after" and verb not in WRITES else (how, verb, place, disk)
+                same = (how, there, verb, disk) if how == "killed after" and verb not in WRITES else (how, there, verb, place, disk)
                 if verb in WRITES or same not in seen:
-                    points.append((how, n, verb))
+                    points.append((how, n, verb, there))
                 seen.add(same)
 
         if not os.environ.get("HANG_POINTS"):  # all of them take 7 minutes: every write, and of the reads each fourth
@@ -376,15 +431,15 @@ class Base(unittest.TestCase):
             points = [p for p in points if p[2] in WRITES | OWN] + reads[::4]
 
         def look(point):
-            how, n, verb = point
-            got, one = self.play(setup, rounds, patch, {"at": n, "how": how})
+            how, n, verb, there = point
+            got, one = self.play(setup, rounds, patch, {"at": n, "how": how, "there": there})
             shutil.rmtree(one.tmp, True)
             return [d for d in differences(healthy, got) if not MAY_DIFFER.match(d) and not allow(how, verb, d)] + one.errors
 
         bad = {}  # what went wrong -> the points where it did
         for point, wrong in zip(points, side_by_side(look, points)):
             if wrong:
-                bad.setdefault("\n    ".join(wrong), []).append("{0} at call {1} ({2})".format(*point))
+                bad.setdefault("\n    ".join(wrong), []).append("{0} at call {1} ({2}){3}".format(*point[:3], " there" if point[3] else ""))
         if os.environ.get("HANG_POINTS"):
             print(f"{self.id()}: {len(points)} points, {sum(map(len, bad.values()))} bad", file=sys.stderr)
         if bad:
@@ -596,6 +651,68 @@ class Commands(Base):
             wt = diverged(c)
             c.list([task(1, "running", mode="worktree", space="sp1", started=T0 * 1000, agents=[agent("t1")], **wt)])
         self.every_point(setup, [self.again("ready", "1", "--summary", "It works")], allow=killed_mid_send)
+
+
+class OtherMachine(Base):
+    """SF-143: a line for vm/t3 is handed to vm's own herdr-task. Stopped at every call on both sides, it is typed there once."""
+
+    def every_point(self, *a, ways=FAR_WAYS, **k):
+        super().every_point(*a, ways=ways, **k)
+
+    def vm(self, c, log=True, **labels):
+        """An agent there, whose session log says what it was told, or, with no log, its screen."""
+        vm = c.other_machine()
+        path = os.path.join(c.tmp, "vm", "t3.jsonl")
+        with open(path, "w") as f:
+            f.write(json.dumps({"timestamp": "2020-01-01T00:00:00Z", "content": "long ago"}) + "\n")
+        vm.add("t3", {**labels, **({"herdr.resume": json.dumps({"log": path})} if log else {})}, "working",
+               **({"log": path} if log else {}))
+
+    def worker(self, c):
+        """Task 1's agent, there (hc ls shows this machine the terminals of the linked ones)."""
+        self.vm(c, **{"herdr.task": store.slug_of(c.folder) + "#1", "herdr.task.space": "sp1", "herdr.agent": "claude"})
+
+    def held(self, c):
+        """What an older version held for that agent, and a line for one here."""
+        c.write(".held.json", {"vm/t3": [{"text": f"Сделай вариант номер два, {how}", "how": how, "at": T0 * 1000} for how in ("send", "news")],
+                               "t1": [{"text": "hello here", "how": "send", "at": T0 * 1000}]})
+
+    def test_held_messages(self):
+        for log in (True, False):
+            def setup(c):
+                self.vm(c, log)
+                worker(c, "t1", 1)
+                c.list([task(1, "running", space="sp1", started=T0 * 1000, agents=[agent("t1")])])
+                self.held(c)
+            with self.subTest(log=log):
+                self.every_point(setup, [tick], allow=killed_mid_send)
+
+    def test_a_hold_on_a_red_base_ends(self):
+        """Its agent is there, its Assistant here."""
+        def setup(c):
+            self.worker(c)
+            assistant(c)
+            c.list([task(1, "running", space="sp1", started=T0 * 1000, agents=[agent("vm/t3")],
+                         base="main", base_hold={"since": 1})],
+                   systemic={"main": {"hold": {"repo": "o/r", "since": 1, "head": "a", "checks": ["Check"], "tasks": [1], "told": ["sp1"]}}})
+            told(c, store.slug_of(c.folder))
+        # (a link down as it looks for that agent: whether the task still has one is not this test's)
+        self.every_point(setup, [tick], ways={**FAR_WAYS, "link down": {"far exec"}}, allow=killed_mid_send)
+
+    def test_reply(self):
+        def setup(c):
+            self.worker(c)
+            assistant(c)
+            c.list([task(1, "running", space="sp1", started=T0 * 1000, agents=[agent("vm/t3")], ask={"text": "Which?", "to": "person", "at": 1})])
+        self.every_point(setup, [Again(command("reply", "1", "Blue"))], ways={**FAR_WAYS, "refused": COMMAND_WAYS["refused"], "link down": {"far exec"}}, allow=killed_mid_send)
+
+    def test_review_more(self):
+        def setup(c):
+            self.worker(c)
+            assistant(c)
+            c.list([task(1, "running", space="sp1", started=T0 * 1000, agents=[agent("vm/t3")], set={"review": "on", "review_rounds": 1},
+                         reviews=[{"result": "report", "text": "x", "at": 1, "commit": "x"}])])
+        self.every_point(setup, [Again(command("review-more", "1"))], ways={**FAR_WAYS, "refused": COMMAND_WAYS["refused"], "link down": {"far exec"}}, allow=killed_mid_send)
 
 
 class HalfMade(Base):
@@ -927,24 +1044,6 @@ class Tick(Base):
             c.list([task(n, "running", space="sp1", started=T0 * 1000, agents=[agent(f"t{n}")]) for n in (1, 2)])
             c.write(".held.json", {f"t{n}": [{"text": f"hello {n} by {how}", "how": how, "at": T0 * 1000} for how in ("news", "send")] for n in (1, 2)})
         self.every_point(setup, [tick], allow=killed_mid_send)
-
-    def test_held_messages_for_another_machine(self):
-        """Its core frozen, the link broken under the send or down for a while: said once all the same."""
-        def setup(c):
-            log = os.path.join(c.tmp, "far.jsonl")
-            with open(log, "w") as f:
-                f.write(json.dumps({"timestamp": "2020-01-01T00:00:00Z", "content": "long ago"}) + "\n")
-            worker(c, "t1", 1)
-            c.world.add("vm/t3", {"herdr.resume": json.dumps({"log": log})}, log=log)
-            c.list([task(1, "running", space="sp1", started=T0 * 1000, agents=[agent("t1")])])
-            c.write(".held.json", {"vm/t3": [{"text": "Сделай вариант номер два", "how": "send", "at": T0 * 1000}],
-                                   "t1": [{"text": "hello here", "how": "send", "at": T0 * 1000}]})
-        far = {"send", "get", "read", "label", "exec"}
-        ways = {**WAYS, "killed after": {"far send", *WRITES}, "far core frozen": {"far send"}, "link broke, typed": {"far send"},
-                "link broke, lost": {"far send"}, "link down": {"far " + v for v in far},
-                "link broke, typed, core restarted there": {"far send"}, "link broke, lost, core restarted there": {"far send"},
-                **{f"link broke, {how}, then down at far call {n}": {"far send"} for how in ("typed", "lost") for n in range(1, 9)}}
-        self.every_point(setup, [tick], ways=ways, allow=lambda how, verb, diff: killed_mid_send(how, verb.replace("far ", ""), diff))
 
     def test_a_done_tasks_agents_end(self):
         def setup(c):
