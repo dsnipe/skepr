@@ -12,6 +12,11 @@ import { projectsOf, projectOf } from "./project-load.js";
 import { dirs } from "./dirs.js";
 
 const READ_EVERY = 10000;
+// A machine's cache older than this is not counted: the tab bar rewrites it every 20 s (a read may take 30 s more), and
+// a machine it doesn't read keeps whatever a chat or Plan last saw there, tasks accepted since included.
+const CACHE_FRESH = 90000;
+// when the read behind a cache ended: its first line is "start end" (ms)
+const readAt = (text) => Number(String(text).split("\n", 1)[0].split(" ")[1]) || 0;
 
 // Another machine's lists from its cached `list --all --json`: the groups herdr-task printed, as the panel's lists.
 export function cachedLists(text, machine) {
@@ -118,7 +123,9 @@ export class WaitsFeed {
         if (!name || layout !== "ready") continue;
         try {
           const text = await readTextFile(`${appHome()}/data/list-all/m-${name.replace(/\//g, "_")}.json`);
-          if (!text || this.remote.get(name)?.text === text) continue;
+          if (!text) continue;
+          if (Date.now() - readAt(text) > CACHE_FRESH) { changed = this.remote.delete(name) || changed; continue; }
+          if (this.remote.get(name)?.text === text) continue;
           this.remote.set(name, { text, lists: cachedLists(text, name) });
           changed = true;
         } catch {

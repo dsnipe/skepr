@@ -108,7 +108,7 @@ describe("the number on a project's row is its Waits on you", () => {
 });
 
 describe("another machine's lists", () => {
-  const cache = (tasks: any[]) => "1 2\n" + JSON.stringify([{ folder: "/w/far", name: "far", tasks }]);
+  const cache = (tasks: any[], at = Date.now()) => `${at - 1000} ${at}\n` + JSON.stringify([{ folder: "/w/far", name: "far", tasks }]);
   const ready = { ...task(1, "ready", { ready_at: NOW }), key: "far#1", prefix: "FA" };
 
   test("cachedLists reads what `list --all --json` printed; anything else is none", () => {
@@ -126,6 +126,18 @@ describe("another machine's lists", () => {
     files = {};
     await feed.read();
     expect([...feed.remote.keys()]).toEqual(["up"]);
+    machines = []; files = {};
+  });
+  test("a cache nothing has rewritten for a while is not counted, one that was counted leaves", async () => {
+    files = { "/app/data/list-all/m-up.json": cache([ready]) };
+    machines = [{ name: "up", layout: "ready" }];
+    const feed: any = new WaitsFeed();
+    feed.on = () => true;
+    await feed.read();
+    expect([...feed.remote.keys()]).toEqual(["up"]);
+    files = { "/app/data/list-all/m-up.json": cache([ready], Date.now() - 10 * 60000) };
+    expect(await feed.read()).toBe(true);
+    expect([...feed.remote.keys()]).toEqual([]);
     machines = []; files = {};
   });
   test("an unreachable machine that is still loading first counts nothing, then or later", async () => {
