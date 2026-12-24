@@ -407,11 +407,18 @@ A task merges here without waiting for it: the commands above are the check befo
 | `projects` | Linux | `run_parallel.py`, `check_trace.py` |
 | `installer` | Linux | `test/tools/ci_install.sh`: dry run, install, doctor, uninstall into a throwaway root |
 | `macos` | macOS | `bash -n` with bash 3.2, `run_fork.py` with Python 3.9 |
-| `check` | Linux | passes only when every job above did: **the one a branch rule requires** |
+| `check` | Linux | passes only when the result of every job above is `success` (`test/tools/ci_gate.py`): **the one a branch rule requires** |
 
 The `macos` job is there because the Mac no longer runs the full check for a pull request: Linux can't show bash 3.2,
 Python 3.9, BSD tools or `sandbox-exec`. Drop it if it proves slow; a public repository runs at most 5 macOS jobs at
 once.
+
+**A job that got no runner.** When GitHub has no macOS runner free, it gives up after about 15 minutes: the run's page
+shows the job as cancelled, with no steps, saying "The job was not acquired by Runner of type hosted even after multiple attempts". That is
+not a test failure, but nothing was tested, so `check` is red and its log names the job and the result it got (GitHub may hand `check`
+another one than the page shows). Run the failed
+jobs again, which also runs `check` again: **Re-run jobs** › **Re-run failed jobs** on the run's page, or
+`gh run rerun <run id> --failed`. If `macos` gets no runner again, wait and repeat.
 
 **Known failures.** `test/known-failures/` lists tests that already fail on `main`: `darwin-fork.txt` (the `macos`
 job), `linux-fork.txt` and `linux-projects.txt`. A listed test doesn't fail the run; any other failure does. The Linux
