@@ -8,7 +8,7 @@ import re
 
 from .base import Fail, git, WHERE
 from .github import BAD, CANT_READ_CHECKS, PENDING, pr_view
-from .store import left, lists_of, project_id, read_list, slot_names
+from .store import left, lists_of, project_id, read_list, slot_names, slug_of
 
 ARTIFACTS = WHERE.path("artifacts")
 # Files named on the card, and commits.
@@ -23,8 +23,10 @@ def artifacts_of(folder):
     """This folder's artifacts, newest first: from the list herdr-artifact uses for it (its rule, also after the repo
     was moved or renamed)."""
     pid = project_id(folder) if os.path.isdir(os.path.join(folder, ".git")) else None
-    mine = {os.path.basename(p) for p, _ in lists_of(folder)}
-    slots = [n + ".json" for n in itertools.islice(slot_names(folder), 2)]
+    lists = lists_of(folder)
+    mine = {os.path.basename(p) for p, _ in lists}
+    folders = {d["folder"] for _, d in lists}
+    slots = list(itertools.islice(slot_names(folder), 2))
     found = []
     try:
         names = os.listdir(ARTIFACTS)
@@ -35,10 +37,12 @@ def artifacts_of(folder):
         old = d.get("folder") if isinstance(d, dict) else None
         if not isinstance(old, str):
             continue
-        same = d.get("project_id") == pid if d.get("project_id") else name in mine
-        if old == folder or (pid and same and left(old, folder, pid)):
-            slot = slots.index(name) if name in slots else len(slots)
-            found.append(((old != folder, slot, name), d.get("artifacts") or []))
+        theirs = d.get("project_id")
+        same = theirs == pid if theirs else name in mine or old in folders
+        if old == folder or (pid and same and left(old, folder, pid, sure=bool(theirs))):
+            slot = slots.index(name[:-5]) if name[:-5] in slots else len(slots)
+            foreign = bool(pid and theirs and theirs != pid)
+            found.append(((foreign, old != folder, slot, name[:-5] != slug_of(old), name), d.get("artifacts") or []))
     return min(found, key=lambda f: f[0])[1] if found else []
 
 

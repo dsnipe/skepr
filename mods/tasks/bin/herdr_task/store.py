@@ -88,18 +88,20 @@ def away(folder):
     for m in MOUNTS:
         if p == m:
             return True
-        # an empty mount point left behind (/mnt/usb, /media/&lt;user&gt;)
         if os.path.dirname(p) == m:
-            try:
+            if m.endswith("/media"):
+                return True     # a user's folder under /media: each disk has its own there, gone while it is away
+            try:                # an empty mount point left behind (/mnt/usb)
                 return not os.listdir(p)
             except OSError:
                 return True
     return False
 
 
-def left(old, folder, pid):
+def left(old, folder, pid, sure=True):
     """Whether the repo with id `pid`, now at `folder`, is the one that was at `old` and has left it: not a copy,
-    whose original is still there, and not one on a disk that is away."""
+    whose original is still there, and not one on a disk that is away. sure False (a list that doesn't say which
+    repo's it is): never while any repository stands at `old`."""
     if not os.path.isdir(old):
         return not away(old)
     if os.path.samefile(old, folder):
@@ -107,6 +109,8 @@ def left(old, folder, pid):
     # something stands there again: an empty folder, or another repository (a new clone without an id: left alone)
     if not os.path.exists(os.path.join(old, ".git")):
         return True
+    if not sure:
+        return False
     other = project_id(old)
     return bool(other) and other != pid
 
@@ -149,19 +153,23 @@ def lists_of(folder):
         old = d.get("folder") if d else None
         if not isinstance(old, str) or not isinstance(d.get("tasks"), list):
             continue
-        if old == folder or (pid and d.get("project_id") == pid and left(old, folder, pid)):
+        theirs = d.get("project_id")
+        if old == folder or (pid and theirs == pid and left(old, folder, pid)):
             slot = slots.index(name[:-5]) if name[:-5] in slots else len(slots)
-            try:
-                at = os.path.getmtime(path)
-            except OSError:
-                at = 0
-            found.append(((old != folder, slot, -at, name), path, d))
+            # never by anything a write changes: a repo's own before another's under this folder's name, then
+            # the list under this folder's name, then the one named after the folder it holds (made there)
+            foreign = bool(pid and theirs and theirs != pid)
+            found.append(((foreign, old != folder, slot, name[:-5] != slug_of(old), name), path, d))
     return [(path, d) for _, path, d in sorted(found, key=lambda f: f[0])]
 
 
 def second_lists(folder, used):
-    """[(path, data)] of this folder's other lists with tasks in them, beside the one at `used`."""
-    return [(p, d) for p, d in lists_of(folder) if p != used and d.get("tasks")]
+    """[(path, data)] of this folder's other lists with tasks in them, beside the one at `used` (not another
+    repository's, left under this folder's name)."""
+    found = lists_of(folder)
+    mine = next((d.get("project_id") for p, d in found if p == used), None)
+    return [(p, d) for p, d in found
+            if p != used and d.get("tasks") and (not mine or d.get("project_id") in (None, mine))]
 
 
 def store_path(folder):
@@ -170,7 +178,10 @@ def store_path(folder):
     p = os.path.join(STORE, slug + ".json")
     state, d = owner(p)
     # the plain case, with no look at the other lists; one that can't be told whose it was stays in the way, and is said
-    if (d and d.get("folder") == folder) or (d is None and state in ("damaged", "unreadable")):
+    if d is None and state in ("damaged", "unreadable"):
+        return slug, p
+    # (unless it is another repository's: this one was renamed onto that path, and may have a list of its own)
+    if d and d.get("folder") == folder and (not d.get("project_id") or project_id(folder) in (None, d["project_id"])):
         return slug, p
     found = lists_of(folder)
     if found:
@@ -590,14 +601,18 @@ def open_store(args, write=True, wait=_DEFAULT):
         m = re.fullmatch(r"([A-Za-z]+[0-9]*)-[Aa]?[0-9]+", str(ref).strip())
         if m:
             folder = prefixes_in_use().get(m.group(1).upper())
+    if folder and ref and not getattr(args, "folder", None) and not os.path.isdir(folder):
+        folder = None   # the id's list still says where its repo was: the current folder's lists may hold it
     st = Store(locate(folder), write, wait)
-    # a folder with two lists (one made after a move, before SF-163): an id's prefix picks its own
+    # A folder with two lists (one made after a move, before SF-163): an id's prefix picks its own, to read only:
+    # what a change starts (a merge, a command after Accept) asks again by folder and number.
     if ref:
         m = re.fullmatch(r"([A-Za-z]+[0-9]*)-[Aa]?[0-9]+", str(ref).strip())
-        if m and (owner(st.path)[1] or {}).get("prefix") not in (None, m.group(1).upper()):
+        if write is not True and m and (owner(st.path)[1] or {}).get("prefix") not in (None, m.group(1).upper()):
             for path, d in second_lists(st.loc["folder"], st.path):
                 if d.get("prefix") == m.group(1).upper():
                     st.slug, st.path = os.path.basename(path)[:-5], path
+                    st.write = st.best_effort = False
                     break
     return st
 

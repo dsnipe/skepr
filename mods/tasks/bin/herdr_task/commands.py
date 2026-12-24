@@ -65,7 +65,7 @@ def second_list_words(s, path, d):
     ids = f"{d['prefix']}-{d['tasks'][0].get('id')}" if d.get("prefix") else None
     return (f"{s.loc['folder']} has a second task list, from before the folder was moved or renamed: {os.path.basename(path)} "
             f"with {n} task{'s' if n != 1 else ''}, not shown here. Nothing was merged or lost"
-            + (f": its ids still work (herdr-task show {ids})." if ids else "."))
+            + (f": herdr-task show {ids} reads it." if ids else "."))
 
 
 def list_groups(folders=None, archived=False, problems=None):

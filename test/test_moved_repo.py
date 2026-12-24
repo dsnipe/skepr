@@ -207,11 +207,44 @@ class Tasks(Moving):
         with open(old.path) as f:
             self.assertEqual(f.read(), before)
         ns = mock.Mock(folder=None, id=f"{old.prefix}-1")
-        with store.open_store(ns) as s:
+        with store.open_store(ns) as s:    # a change never goes to it: what it starts would ask by number
+            self.assertEqual(s.path, new)
+        with store.open_store(ns, write="try") as s:
             self.assertEqual((s.path, s.find(ns.id)["title"]), (old.path, "First"))
         ns = mock.Mock(folder=self.at("store"), id="STO-1")
         with store.open_store(ns) as s:
             self.assertEqual((s.path, s.find(ns.id)["title"]), (new, "Later"))
+
+    def test_two_lists_after_one_more_move(self):
+        old, new = self.hit()
+        self.move("store", "market")
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.at("market"))
+        with store.open_store(mock.Mock(folder=None, id=f"{old.prefix}-1"), write=False) as s:
+            self.assertEqual(s.path, old.path)
+        os.utime(new, (1, 1))       # which one is in use goes by nothing a write changes
+        self.assertEqual(self.titles("market"), ["Later"])
+
+    def test_a_repository_renamed_onto_a_used_path(self):
+        self.repo("shop")
+        self.repo("next")
+        self.add("shop", "A")
+        self.add("next", "B")
+        self.move("shop", "shop-old")
+        self.move("next", "shop")
+        self.add("shop", "B again")
+        self.assertEqual(self.titles("shop"), ["B", "B again"])
+        self.add("shop-old", "A again")
+        self.assertEqual(self.titles("shop-old"), ["A", "A again"])
+        self.assertEqual(self.titles("shop"), ["B", "B again"])
+
+    def test_a_linux_media_disk_that_is_away(self):
+        media = self.at("media")
+        os.makedirs(os.path.join(media, "me", "other"))
+        with mock.patch.object(store, "MOUNTS", (media,)):
+            self.assertTrue(store.away(os.path.join(media, "me", "usb", "shop")))
+            self.assertFalse(store.away(os.path.join(media, "me", "other", "shop")))
 
 
 class Artifacts(Moving):
@@ -267,6 +300,35 @@ class Artifacts(Moving):
         self.move("shop", "gone")
         self.repo("fresh")
         self.assertEqual(self.ids("fresh"), [])
+
+    def forget_id(self, path):
+        with open(path) as f:
+            data = json.load(f)
+        del data["project_id"]
+        with open(path, "w") as f:
+            json.dump(data, f)
+
+    def test_an_old_list_is_never_taken_from_another_repository(self):
+        self.repo("shop")
+        self.add("shop", "First")
+        self.move("shop", "store")
+        self.add("store", "Second")         # the task list keeps the name "shop"
+        self.repo("shop")                   # a new clone at the old place, its artifacts listed with no id
+        self.forget_id(self.publish("shop", "clones").path)
+        self.assertEqual(self.ids("store"), [])
+        self.assertEqual(proof.artifacts_of(self.at("store")), [])
+        self.assertEqual(self.ids("shop"), ["clones"])
+
+    def test_listing_an_old_list_gives_it_the_id_without_waiting(self):
+        self.repo("shop")
+        self.forget_id(self.publish("shop", "one").path)
+        ns = mock.Mock(all=False, folder=self.at("shop"), json=True)
+        with A.Store(A.locate(self.at("shop"))), mock.patch("sys.stdout"):
+            A.cmd_list(ns)      # a publish holds the lock: the read goes on
+        with mock.patch("sys.stdout"):
+            A.cmd_list(ns)
+        self.move("shop", "store")
+        self.assertEqual(self.ids("store"), ["one"])
 
     def test_two_lists_from_before_the_fix_are_both_said(self):
         self.repo("shop")

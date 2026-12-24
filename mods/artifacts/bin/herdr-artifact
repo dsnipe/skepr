@@ -173,6 +173,8 @@ def away(folder):
         if p == m:
             return True
         if os.path.dirname(p) == m:
+            if m.endswith("/media"):
+                return True
             try:
                 return not os.listdir(p)
             except OSError:
@@ -180,14 +182,17 @@ def away(folder):
     return False
 
 
-def left(old, folder, pid):
-    """Whether the repo with id `pid`, now at `folder`, has left `old` (herdr-task's rule): not a copy, not a disk away."""
+def left(old, folder, pid, sure=True):
+    """Whether the repo with id `pid`, now at `folder`, has left `old` (herdr-task's rule): not a copy, not a disk away.
+    sure False (a list without an id): never while any repository stands at `old`."""
     if not os.path.isdir(old):
         return not away(old)
     if os.path.samefile(old, folder):
         return True
     if not os.path.exists(os.path.join(old, ".git")):
         return True
+    if not sure:
+        return False
     other = project_id(old)
     return bool(other) and other != pid
 
@@ -238,10 +243,12 @@ def lists_of(folder):
         old = d.get("folder") if d else None
         if not isinstance(old, str) or not isinstance(d.get("artifacts"), list):
             continue
-        same = d.get("project_id") == pid if d.get("project_id") else name in names or old in folders
-        if old == folder or (pid and same and left(old, folder, pid)):
+        theirs = d.get("project_id")
+        same = theirs == pid if theirs else name in names or old in folders
+        if old == folder or (pid and same and left(old, folder, pid, sure=bool(theirs))):
             slot = slots.index(name[:-5]) if name[:-5] in slots else len(slots)
-            found.append(((old != folder, slot, name), path, d))
+            foreign = bool(pid and theirs and theirs != pid)
+            found.append(((foreign, old != folder, slot, name[:-5] != slug_of(old), name), path, d))
     return [(path, d) for _, path, d in sorted(found, key=lambda f: f[0])]
 
 
@@ -251,7 +258,9 @@ def store_path(folder):
     p = os.path.join(STORE, slug + ".json")
     d = read_json(p)
     # the plain case, with no look at the other lists; one that can't be read stays in the way, and is said
-    if (d and d.get("folder") == folder) or (d is None and os.path.exists(p)):
+    if d is None and os.path.exists(p):
+        return slug, p
+    if d and d.get("folder") == folder and (not d.get("project_id") or project_id(folder) in (None, d["project_id"])):
         return slug, p
     found = lists_of(folder)
     if found:
@@ -272,8 +281,8 @@ def read_only(e):
 class Store:
     """One folder's artifacts: a change holds the folder's lock while open; a read takes none."""
 
-    def __init__(self, loc, write=True):
-        self.loc, self.write = loc, write
+    def __init__(self, loc, write=True, wait=True):
+        self.loc, self.write, self.wait = loc, write, wait
         self.slug, self.path = store_path(loc["folder"])
         self.dirty = False
 
@@ -294,6 +303,9 @@ class Store:
             try:
                 fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
+                if not self.wait:
+                    self.lock.close()
+                    raise Fail("busy")
                 # another herdr-artifact (a publish being saved) has this folder's list: say so, never wait silently
                 print(f"Waiting for another herdr-artifact on {self.loc['name']}'s artifacts ({self.path})…", file=sys.stderr, flush=True)
                 fcntl.flock(self.lock, fcntl.LOCK_EX)
@@ -1238,15 +1250,17 @@ def cmd_list(o):
         with Store(loc, write=False) as s:
             out = {"folder": loc["folder"], "name": loc["name"], "store": s.path, "slug": s.slug,
                    "artifacts": [public(a) for a in s.data["artifacts"]]}
-        if s.moved:
-            # kept under its new folder from now on, so the window and the web app show it there too
+        if s.moved or (loc["kind"] == "repo" and s.data["artifacts"] and not s.data.get("project_id")):
+            # kept under its new folder from now on (so the window and the web app show it there too), and with its
+            # repo's id, which a later move needs; a read never waits for a publish (#972): next time will do
             try:
-                with Store(loc) as w:
+                with Store(loc, wait=False) as w:
                     w.dirty = True
             except (Fail, OSError):
                 pass
         for path, d in lists_of(loc["folder"]):
-            if path != s.path and d["artifacts"]:
+            other = d.get("project_id") and s.data.get("project_id") not in (None, d["project_id"])
+            if path != s.path and d["artifacts"] and not other:
                 print(f"herdr-artifact: {loc['folder']} has a second artifact list, from before the folder was moved or "
                       f"renamed: {os.path.basename(path)} with {len(d['artifacts'])}, not listed here. Nothing was merged "
                       f"or lost: open one by its id ({d['artifacts'][0]['id']}).", file=sys.stderr)
