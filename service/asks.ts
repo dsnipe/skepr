@@ -38,6 +38,10 @@ const ENDS = join(DATA, "ask-ends.json");
 // When an ask was made: its id is <terminal>.<seconds>.<pid> (ask-hook.sh), at the end of that second (the window's askAt)
 const askAt = (id: string) => { const p = id.split("."); const s = Number(p[p.length - 2]); return Number.isFinite(s) && s > 1e9 ? s * 1000 + 999 : Date.now(); };
 
+// Oldest first, those of one moment by id (the needs list's rule, web/shared/needs-you.ts): a folder lists its names in
+// no order (Linux), so the cards and the needs would else come either way round.
+const oldestFirst = (open: Map<string, Ask>) => new Map([...open].sort(([a, x], [b, y]) => x.at - y.at || (a < b ? -1 : a > b ? 1 : 0)));
+
 export class Asks {
   open = new Map<string, Ask>();
   /** closed asks, newest last, the last 200 (kept across restarts in the service's data) */
@@ -118,7 +122,10 @@ export class Asks {
         }
         for (const e of this.ends) if (recent(e) && e.id.startsWith(`${m}/`) && ends.get(e.id.slice(m.length + 1))) { e.how = ends.get(e.id.slice(m.length + 1))!; changed = true; }
       }
-      if (changed) for (const fn of this.listeners) fn();
+      if (changed) {
+        this.open = oldestFirst(this.open);
+        for (const fn of this.listeners) fn();
+      }
     } finally {
       this.polling = false;
     }
@@ -149,7 +156,7 @@ export class Asks {
     for (const e of this.ends) if (e.how === "No longer waiting" && Date.now() - e.at < 120_000) {
       try { const how = readFileSync(join(dir(), "end", e.id), "utf8").trim(); if (how) e.how = how; } catch {}
     }
-    this.open = next;
+    this.open = oldestFirst(next);
     if (changed) for (const fn of this.listeners) fn();
   }
 
