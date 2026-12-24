@@ -93,7 +93,9 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 - `Bun.spawn` ignores a PATH changed inside a test: point the service at fakes with `SKEPR_HERDR_APP` and
   `SKEPR_HC`.
 - Window-mod render tests: `mock.module` for gpui-kit and gpui-base, herdr through `service/fake-herdr.ts` (bun's mocks
-  are per process, so every herdr stand-in needs every name); see `service/spaces-sidebar.test.ts`. A method that needs
+  are per process, so every herdr stand-in needs every name, the sidebar's in `test/projects/sidebar/fake` too: a mod that
+  newly calls one breaks each stand-in that loads it, and `watchFolder` must return a promise); see
+  `service/spaces-sidebar.test.ts`. A method that needs
   `cx.spawn`'s result: give the stub `cx` a spawn that keeps the promise.
 - A window-mod method can be tested by extracting its text from the mod's `main.js` and running it in node with stubs
   (`test/test_chat_refocus.py`, `test/test_chat_jobs.py` stubs `terminals()` and `subagentsOf`).
