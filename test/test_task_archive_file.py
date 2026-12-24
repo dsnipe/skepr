@@ -124,6 +124,27 @@ class MovingOver(Archive):
         self.assertEqual(self.shown()[2], "new title")
         self.assertEqual(set(self.shown("--archived")), {1, 3, 5})
 
+    def test_one_with_agents_still_to_end_waits_in_the_list(self):
+        """Archived in the same tick it is first seen Done: the pass that ends its agents comes later in that tick."""
+        path = self.old_list(tasks=[task(1, archived=False, ended_at=0), task(2), task(3, agents=[{"address": "x3", "ended": 5}])])
+        self.ok("edit", "2", "--folder", self.app, "--title", "x")
+        self.assertEqual(self.files(path), ([1, 3], [2]))
+        self.ok("tick")
+        self.ok("tick")
+        self.assertEqual(self.files(path), ([], [1, 2, 3]))
+        t = {t["id"]: t for t in self.data(path + ".archive")["tasks"]}
+        self.assertTrue(t[1]["ended_at"] > t[1]["done_at"])
+        self.assertTrue(t[3]["agents"][0]["log_looked"])
+
+    def test_the_last_one_taken_out_leaves_no_archive(self):
+        path = self.old_list(tasks=[task(1), task(2, "todo", False), task(3)])
+        self.ok("tick")
+        self.ok("rm", "1", "--folder", self.app)
+        self.ok("unarchive", "3", "--folder", self.app)
+        self.assertEqual(self.files(path), ([2, 3], None))
+        self.assertNotIn("archive", self.data(path))
+        self.assertEqual(self.ok("list", "--all").stderr, "")
+
     def test_a_worktree_still_to_be_removed_waits_in_the_list(self):
         tree = self.project("tree")
         path = self.old_list(tasks=[task(1, mode="worktree", worktree=tree, merged=True), task(2)])
@@ -425,7 +446,7 @@ class Broken(Archive):
                 self.ok("add", "goes on", "--folder", self.app, "--here")   # the live ones work as before
                 self.ok("done", "2", "--folder", self.app)
                 d = self.data(path)
-                d["tasks"][0]["archived"] = NOW                             # one more to archive waits in the list
+                d["tasks"][0].update(archived=NOW, done_at=NOW - 1, ended_at=NOW)   # one more to archive waits in the list
                 self.put(path, json.dumps(d))
                 tick = self.ok("tick", "--json")
                 self.assertIn(f"restore-list {slug} --archive", tick.stdout)

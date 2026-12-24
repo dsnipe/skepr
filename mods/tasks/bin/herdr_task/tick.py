@@ -20,6 +20,7 @@ from .github import (CHECKS_STUCK, checks_stuck, stuck_words, already_merged, BE
                      pr_view, pr_wait, queue_dropped_why, queue_entry, queue_merge, queue_refusal, unqueue, tidy_done, tidy_due, update_main, watch_main)
 from .launch import default_space, end_rest, settle_start, track
 from . import archive_file, copies, store
+from .archive_file import ending, lost_log
 from .store import Busy, Damaged, locate, skipping, number_queue, queue_order, read_list, Store, store_files
 from .queues import machine_hold, refresh_ext, running_count, set_hold, waiting_ext, waiting_for
 from . import overload
@@ -573,12 +574,6 @@ def activity_tick(folder=None):
     save_state(state)
 
 
-def lost_log(t, a):
-    """An agent of task t that ended with no log recorded, not looked for yet (find_lost_logs())."""
-    gone = a.get("ended") or (t.get("state") == "done" and (t.get("ended_at") or 0) > (t.get("done_at") or 0))
-    return bool(gone and not a.get("log") and not a.get("log_looked"))
-
-
 def lost_logs_pass(report, folder=None):
     """Finds the log of every ended task agent here whose session no pass saw (a short run), so its
     chat reads back after its terminal is gone (SHEP-26). Cheap once each was looked for."""
@@ -639,7 +634,6 @@ def end_done_pass(report, folder=None, pressed=False):
     """Every Done task here with agents left ends them (end_done()), and once none is left its
     worktree goes (tidy_done(), SHEP-161). Cheap when nothing's left: a task is looked at once after
     each time it became Done, and again only while its worktree is still on disk."""
-    ending = lambda t: t.get("state") == "done" and (t.get("ended_at") or 0) <= (t.get("done_at") or 1)
     ended = []
     for p in store_files(folder):
         d = read_list(p)

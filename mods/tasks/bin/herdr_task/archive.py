@@ -78,7 +78,7 @@ def archive_pass(report, folder=None):
         away = {k for k in busy if k.rpartition("#")[0] == slug} - {f"{slug}#{t.get('id')}" for t in tasks}
         away = {t["id"] for t in archive_tasks(p, d) if f"{slug}#{t.get('id')}" in away} if away else set()
         sort = not copies.archive_problem(p, d) and (
-            not archive_file.same(p, d) or (not one and any(archive_file.put_away(t) and not archive_file.to_tidy(t) for t in tasks)))
+            not archive_file.same(p, d) or (not one and any(archive_file.put_away(t) and not archive_file.unfinished(t) for t in tasks)))
         if not away and not sort and not any(due(t) or back(t) for t in tasks):
             continue
         with skipping(report), Store(locate(d["folder"])) as s:

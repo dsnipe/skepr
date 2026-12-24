@@ -86,11 +86,24 @@ def put_away(t):
     return isinstance(t, dict) and bool(t.get("archived")) and t.get("state") == "done"
 
 
-def to_tidy(t):
-    """Its worktree is still to be removed (tick's tidy_done() tries again each hour): it stays in the list's file,
-    where that pass looks, until it is gone."""
+def ending(t):
+    """A Done task whose agents may still have to end (tick's end_done_pass())."""
+    return t.get("state") == "done" and (t.get("ended_at") or 0) <= (t.get("done_at") or 1)
+
+
+def lost_log(t, a):
+    """An agent of task t that ended with no log recorded, not looked for yet (tick's lost_logs_pass())."""
+    gone = a.get("ended") or (t.get("state") == "done" and (t.get("ended_at") or 0) > (t.get("done_at") or 0))
+    return bool(gone and not a.get("log") and not a.get("log_looked"))
+
+
+def unfinished(t):
+    """The tick still has something to do for this archived task: its agents to end, a log to find, its worktree to
+    remove (tried again each hour), a start or a retry to settle. Those passes look only in the list's file, so
+    it stays there until then."""
     wt = t.get("worktree")
-    return bool(wt and t.get("mode") == "worktree" and (t.get("merged") or t.get("nothing_to_merge")) and os.path.isdir(wt))
+    return bool(ending(t) or t.get("starting") or t.get("ending") or t.get("retry") or any(lost_log(t, a) for a in t.get("agents") or [])
+                or (wt and t.get("mode") == "worktree" and (t.get("merged") or t.get("nothing_to_merge")) and os.path.isdir(wt)))
 
 
 def same_task(a, b):

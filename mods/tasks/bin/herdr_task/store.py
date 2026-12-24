@@ -410,7 +410,7 @@ class Store:
 
     # ---- the archived tasks (SF-172) ---------------------------------------------------------
     #   shelf  the archived tasks still in the list's own file: from before the archive had its own, archived by an older
-    #          herdr-task, or kept there on purpose (archive_file.one_file(), to_tidy())
+    #          herdr-task, or kept there on purpose (archive_file.one_file(), unfinished())
     #   arch   the archive's tasks, None until something asks for them
 
     def take_in(self):
@@ -488,7 +488,7 @@ class Store:
 
     def to_move(self):
         """The archived tasks in the list's file that go to the archive's with the next save."""
-        return [] if self.one_file or self.arch_bad else [t for t in self.shelf if not archive_file.to_tidy(t)]
+        return [] if self.one_file or self.arch_bad else [t for t in self.shelf if not archive_file.unfinished(t)]
 
     def drop(self, task):
         """Removes a task for good, live or archived, and what waited for it no longer does."""
@@ -574,7 +574,7 @@ class Store:
                 stay = [t for t in self.shelf if not any(t is m for m in moving)]
                 rev, at = archive_file.new_rev(), archive_file.path_of(self.path)
                 body = archive_file.dump(rev, self.data, arch)
-                if self.one_file and not arch:
+                if not arch:
                     self.data.pop("archive", None)
                 else:
                     self.data["archive"] = {"rev": rev, "n": len(arch), "size": len(body)}
@@ -585,8 +585,9 @@ class Store:
                 elif not leaving:
                     self.write_file(at, body)
                 self.write_list(stay)
-                if self.one_file and not arch:
-                    os.remove(at)
+                if not arch:
+                    if os.path.exists(at):
+                        os.remove(at)
                 elif leaving:
                     self.write_file(at, body)
                 self.arch, self.arch_was, self.shelf, self.mixed = arch, json.dumps(arch), stay, False
