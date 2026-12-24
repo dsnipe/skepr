@@ -30,7 +30,8 @@ from .base import core_answers, hc_json, NotAsked, NotTaken, now, run as run_, S
 UNSURE = os.path.join(STORE, ".unsure.json")
 # [{to, text, how, at, labels, by, pid, state, held}]. state: "sending" (hc hasn't answered for NOTE_AFTER s), "went", and
 # two its sender counts as said: "unsure" (it may still be typed) and "unlabelled" (typed, its labels are missing). For an agent
-# on another machine only "out" (far.py: maybe, why, again, from; saved: its sender has saved that it said it), then "went".
+# on another machine only "out" (far.py: maybe, why, again, from; saved: its sender has saved that it said it), then "went", or
+# "lost" (given up: somebody is still to be told).
 # held: this machine's core answered other calls while this one waited: a person's draft is in its way.
 ME = secrets.token_hex(4)   # this process: a pid is used again, and the scheduler keeps its own over a restart
 NOTE_AFTER = 2              # seconds; a healthy hc send takes a tenth
@@ -305,14 +306,14 @@ def _hold(x):
 def settle():
     """Closes what was left open, once hc answers (else TimedOut): run first in every round, and by a send to an agent that has
     a note; two processes may be at it. What is still to be handed to another machine is far.hand_on()'s."""
-    if all(x["state"] == "out" for x in open_sends()):
+    if all(x["state"] in ("out", "lost") for x in open_sends()):
         return
     core = core_since()
     if core is None:
         return
     for x in open_sends():
         cut = _cut_short(x)
-        if x["state"] == "out" or not cut and x["state"] not in ("unsure", "unlabelled"):
+        if x["state"] in ("out", "lost") or not cut and x["state"] not in ("unsure", "unlabelled"):
             continue
         was = x["state"]
         try:

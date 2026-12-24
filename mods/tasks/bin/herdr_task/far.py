@@ -12,7 +12,7 @@ froze) is settled first, by what this machine's own core, log and screen say (se
 
 - typed: it is in that agent's terminal.
 - waiting: it can't be typed now, and why. "open": an earlier try may still turn out to have typed it.
-- gone: that agent has ended.
+- gone: that agent has ended ("open": an earlier try may have typed it before).
 
 Two instants are left. The receiver killed between "typing" and hc's answer, and neither the agent's log nor its screen can say:
 it counts as typed (never twice), and the sender is told that it may not have arrived. A core there that froze with the line and was
@@ -123,14 +123,15 @@ def hand_on(report):
     for to in dict.fromkeys(x["to"] for x in _out()):
         if machine_of(to) in quiet or machine_of(to) in _resting():
             continue
-        got = list(_go(to, report).values())
+        got = list(_go(to).values())
         if None in got:
             quiet.add(machine_of(to))
         if "typed" in got:
             report.setdefault("held", []).append({"to": to, "messages": got.count("typed")})
+    tell_lost(report)
 
 
-def _go(address, report=None, mine=None):
+def _go(address, mine=None):
     """Hands over what is out for this agent, the oldest first, until one isn't taken: {id: "typed", "gone", "waiting", or None
     for no answer}. mine: the line whose sender hears of its end from hand()."""
     got = {}
@@ -142,13 +143,13 @@ def _go(address, report=None, mine=None):
         got[x["id"]] = a["is"]
         if a["is"] == "typed":
             if a.get("doubt"):
-                _tell(x, "may not have arrived: herdr-task there was stopped while it typed it", report)
+                sent.write_down({**x, "id": x["id"] + "?", "lost": "may not have arrived: herdr-task there was stopped while it typed it"}, "lost")
             _typed(x)
         elif a["is"] == "gone":
             if x["id"] == mine:
                 _change(x, None)
             else:
-                _undelivered(x, "was not delivered: that agent has ended", report)
+                _give_up(x, ("may not have arrived" if a.get("open") else "was not delivered") + ": that agent has ended")
         else:
             _change(x, dict(why=a["why"], again=now() + min(AGAIN_MOST, max(AGAIN_MS, (now() - x["at"]) // 4)) if a.get("slow") else None,
                             **({"maybe": None} if a["is"] == "waiting" and not a.get("open") or a.get("untyped") and not x.get("maybe") else {})))
@@ -156,7 +157,7 @@ def _go(address, report=None, mine=None):
                 return got
             got[x["id"]] = "gone"  # that was its last try
             x = next((y for y in _out(address) if y["id"] == x["id"]), x)
-            _undelivered(x, f"{'may not have arrived' if x.get('maybe') else 'was not delivered'}: {a['why']}, for {KEEP_MS // 3600000} hours", report)
+            _give_up(x, f"{'may not have arrived' if x.get('maybe') else 'was not delivered'}: {a['why']}, for {KEEP_MS // 3600000} hours")
             if a["is"] is None:
                 return got  # nor does that machine take the next one now
 
@@ -183,33 +184,50 @@ def _typed(x):
                 y.update(state="went", at=now())
 
 
-def _undelivered(x, words, report):
-    if _tell(x, words, report) or now() - x["at"] > 2 * KEEP_MS:
-        _change(x, None)
+def _give_up(x, words):
+    """It isn't handed over again. The note stays, in state "lost", until somebody was told (tell_lost())."""
+    with sent.notes() as items:
+        for y in [y for y in items if y["id"] == x["id"]]:
+            y.update(state="lost", lost=words)
 
 
-def _tell(x, words, report):
-    """Tells the agent that sent it, or the person when that was a pass, a window, or an agent that has ended since. False:
-    neither can be told now; another round does."""
-    if report is not None:
-        report.setdefault("undelivered", []).append({"to": x["to"], "why": words})
-    try:
-        k = hc_json("get", x["from"]) if x.get("from") else None
-    except TimedOut:
-        return False
-    labels = (k or {}).get("labels") or {}
-    esc = lambda s: " ".join(str(s).split()).replace("<", "‹").replace(">", "›")
-    began = esc(re.sub(r"<[^>]*>", " ", x["text"]))[:160]
-    if k and k.get("state") == "live" and (labels.get("herdr.role") == "coordinator" or labels.get("herdr.task")):
-        from .news import hold
-        hold(x["from"], f'<herdr-news event="undelivered">Your message to {esc(x["to"])} {esc(words)}. '
-                        f'It began: {began}</herdr-news>', "news", note=x["id"])
-        return True
+def tell_lost(report):
+    """Tells what became of the lines that were given up, or may be missing: the agent that sent it, or, all in one alert, the
+    person, when that was a pass, a window, or an agent that has ended since. What nobody can be told now waits for the next
+    round."""
+    from .news import hold
     from .overload import alert_person
+    esc = lambda s: " ".join(str(s).split()).replace("<", "‹").replace(">", "›")
+    began = lambda x: "It began: " + esc(re.sub(r"<[^>]*>", " ", x["text"]))[:160]
+    left = []
+    for x in [x for x in sent.open_sends() if x["state"] == "lost"]:
+        if now() - x["at"] > REMEMBER_MS:
+            _change(x, None)  # no window and no scheduler all this time
+            continue
+        try:
+            k = hc_json("get", x["from"]) if x.get("from") else None
+        except TimedOut:
+            continue
+        labels = (k or {}).get("labels") or {}
+        if not (k and k.get("state") == "live" and (labels.get("herdr.role") == "coordinator" or labels.get("herdr.task"))):
+            left.append(x)
+            continue
+        hold(x["from"], f'<herdr-news event="undelivered">Your message to {esc(x["to"])} {esc(x["lost"])}. {began(x)}</herdr-news>', "news",
+             note=x["id"])
+        _change(x, None)
+        report.setdefault("undelivered", []).append({"to": x["to"], "why": x["lost"]})
+    if not left:
+        return
+    title = f"A message to {left[0]['to']} {left[0]['lost'].split(':')[0]}" if len(left) == 1 else f"{len(left)} messages may not have been delivered"
+    lines = [f"{x['lost'].split(': ', 1)[1]}. {began(x)}" if len(left) == 1 else f"To {x['to']}: {x['lost']}. {began(x)[:70]}" for x in left]
+    more = f"\nand {len(lines) - 8} more" if len(lines) > 8 else ""
     try:
-        return alert_person(f"A message to {x['to']} {words.split(':')[0]}", f"{words.split(': ', 1)[1]}. It began: {began}", "undelivered")
+        told = alert_person(title, "\n".join(lines[:8]) + more, "undelivered")
     except TimedOut:
-        return False
+        return
+    for x in left if told else []:
+        _change(x, None)
+        report.setdefault("undelivered", []).append({"to": x["to"], "why": x["lost"]})
 
 
 def hops(names, hows, inner, timeout=None):
@@ -372,7 +390,7 @@ def _take(f, address, text, how, by):
     unsettled = last.get("state") in ("typing", "asked")
     k = terminal(address)
     if not k or k.get("state") != "live":
-        return {"is": "gone"}
+        return {"is": "gone", **({"open": True} if unsettled else {})}
     if unsettled:
         there, doubt = _settled(rows, address, text)
         if there is None:

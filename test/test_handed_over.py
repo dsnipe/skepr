@@ -45,18 +45,29 @@ class Sender(unittest.TestCase):
             return done(0, "a login's greeting\n" + json.dumps({"id": self.asked[-1]["id"], **a})) if isinstance(a, dict) else a
         for p in (mock.patch.dict(os.environ, HC_TERMINAL_ID="t1", HERDR_TASK_REMOTE_BIN=""), mock.patch.object(far, "run", run),
                   mock.patch.object(far, "now", now), mock.patch.object(sent, "now", now), mock.patch.object(news, "now", now),
-                  mock.patch.object(overload, "alert_person", lambda *a: self.alerts.append(a) or True), mock.patch.object(base, "_hung", {}), mock.patch.object(far, "core_answers", lambda: True),
+                  mock.patch.object(overload, "now", now), mock.patch.object(overload, "name", lambda: "here"),
+                  mock.patch.object(base, "hc_json", lambda verb, *a: {"state": "live", "labels": {"herdr.alert": self.label}}),
+                  mock.patch.object(base, "run", self.set_label), mock.patch.object(base, "_hung", {}), mock.patch.object(far, "core_answers", lambda: True),
                   mock.patch.object(far, "hc_json", lambda verb, *a: {"core": {"id": "corea"}} if verb == "server" else self.terminals.get(a[0])),
                   mock.patch.object(sent, "STORE", self.tmp), mock.patch.object(sent, "UNSURE", os.path.join(self.tmp, "unsure.json")),
                   mock.patch.object(news, "STORE", self.tmp), mock.patch.object(news, "HELD", os.path.join(self.tmp, "held.json"))):
             p.start()
             self.addCleanup(p.stop)
 
+    label = ""  # the scheduler's herdr.alert: it holds one alert, and the window looks at it once a second
+
+    def set_label(self, argv, **k):
+        self.label = argv[-1].split("=", 1)[1]
+        return done()
+
     def round(self):
         self.clock[0] += 61000
         base._hung.clear()
-        report = {}
+        report, was = {}, self.label
         far.hand_on(report)
+        if self.label != was:
+            a = json.loads(self.label)
+            self.alerts.append((a["title"], a["body"]))
         return report
 
     def told(self):
@@ -166,9 +177,9 @@ class Sender(unittest.TestCase):
         self.clock[0] += far.KEEP_MS
         with mock.patch.object(far, "hc_json", mock.Mock(side_effect=base.TimedOut("no answer"))):
             self.round()
-        self.assertEqual((len(far._out()), self.told()), (1, []))
+        self.assertEqual((len(sent.open_sends()), self.told()), (1, []))
         self.round()
-        self.assertEqual((len(far._out()), len(self.told())), (0, 1))
+        self.assertEqual((len(sent.open_sends()), len(self.told())), (0, 1))
 
     def test_with_no_agent_to_tell_the_person_is(self):
         """Sent by a pass, from a window, or by a reviewer that ended after its findings: never dropped without a word."""
@@ -178,22 +189,57 @@ class Sender(unittest.TestCase):
             far.hand("vm/t3", "hello")
             self.round()
         self.assertEqual((far._out(), self.told()), ([], []))
-        self.assertEqual(self.alerts, [("A message to vm/t3 was not delivered", "that agent has ended. It began: hello", "undelivered")] * 3)
+        self.assertEqual(self.alerts, [("A message to vm/t3 was not delivered", "that agent has ended. It began: hello")] * 3)
+
+    def test_many_at_once_are_one_alert_that_names_them_all(self):
+        self.terminals.clear()
+        self.answers = [LINK_DOWN] * 3
+        for to, text in (("vm/t3", "one"), ("vm/t3", "two"), ("vm/t4", "three")):
+            far.hand(to, text)
+        self.answers = ["gone"] * 3
+        self.round()
+        (title, body), = self.alerts
+        self.assertEqual(title, "3 messages may not have been delivered")
+        self.assertEqual(body.split("\n"), [f"To vm/{t} was not delivered: that agent has ended. It began: {x}".replace(" was", ": was", 1)
+                                            for t, x in (("t3", "one"), ("t3", "two"), ("t4", "three"))])
+        self.assertEqual(sent.open_sends(), [])
+
+    def test_another_alert_just_set_is_left_to_be_seen(self):
+        self.terminals.clear()
+        self.answers = [LINK_DOWN, "gone"]
+        far.hand("vm/t3", "hello")
+        self.label = other = json.dumps({"at": self.clock[0] + 60000, "title": "Memory"})
+        self.round()
+        self.assertEqual((self.label, len(sent.open_sends())), (other, 1))
+        self.round()
+        self.assertEqual((len(self.alerts), sent.open_sends()), (1, []))
 
     def test_it_stays_until_somebody_was_told(self):
         self.terminals.clear()
-        self.answers = [LINK_DOWN] + ["gone"] * 2
+        self.answers = [LINK_DOWN, {"is": "typed", "doubt": True}, "gone"]
         far.hand("vm/t3", "hello")
+        far.hand("vm/t4", "other")
         with mock.patch.object(overload, "alert_person", lambda *a: False):
             self.round()
-        self.assertEqual(len(far._out()), 1)
+        with mock.patch.object(sent, "core_since", lambda: 0):
+            sent.settle()
+        sent.done()
+        self.assertEqual(([x["state"] for x in sent.open_sends()], len(self.asked)), (["lost"] * 2, 3))
         self.round()
-        self.assertEqual((far._out(), len(self.alerts)), ([], 1))
+        self.assertEqual((sent.open_sends(), len(self.asked), len(self.alerts)), ([], 3, 1))
+
+    def test_ended_after_it_may_have_been_typed(self):
+        self.answers = [LINK_DOWN, {"is": "gone", "open": True}]
+        far.hand("vm/t3", "hello")
+        self.round()
+        self.assertIn("may not have arrived: that agent has ended", self.told()[0])
 
     def test_a_guess_there_is_told_too(self):
         self.answers = [{"is": "typed", "doubt": True}]
         self.assertEqual(far.hand("vm/t3", "hello"), "sent")
+        self.round()
         self.assertIn("may not have arrived", self.told()[0])
+        self.assertEqual(len(self.asked), 1)
 
     def test_taken_back(self):
         """pause.py: a stop is not said once it is over; one the agent never heard for certain needs no "go on"."""
@@ -318,16 +364,31 @@ class Sender(unittest.TestCase):
                 if t is not threading.current_thread() and t.daemon:
                     t.join(5)
 
+    def test_an_artifacts_words_within_the_windows_limit(self):
+        """It stops a command after 30 s, and the person would write their note again."""
+        import contextlib
+        import io
+        import threading
+        gate, out = threading.Event(), io.StringIO()
+        self.assertLess(cli.SAY_WAIT, 25)
+        with mock.patch.object(far, "_hand_over", lambda x: (gate.wait(20), {"is": "typed"})[1]), mock.patch.object(cli, "SAY_WAIT", 0.5), \
+                mock.patch.object(sys, "argv", ["herdr-task", "_say", "vm/t3", "hello"]), contextlib.redirect_stdout(out):
+            self.assertEqual(cli.main(), 0)
+            gate.set()
+            for t in threading.enumerate():
+                if t is not threading.current_thread() and t.daemon:
+                    t.join(5)
+        self.assertEqual(out.getvalue().strip(), "no answer from there yet; it goes by itself once it can")
+
     def test_an_artifacts_words(self):
-        """herdr-artifact: a custom artifact's reply and a Mark up note. The window waits 30 s for them at most."""
+        """herdr-artifact: a custom artifact's reply and a Mark up note."""
         import contextlib
         import io
         for answer, code, words in (("typed", 0, ""), (LINK_DOWN, 0, "vm can't be reached now; it goes by itself once it can"), ("gone", 1, "")):
             self.answers, out = [answer], io.StringIO()
-            with mock.patch.object(sys, "argv", ["herdr-task", "_say", "vm/t3", f"hello {code} {words}"]), mock.patch.object(far, "LIMIT", 40), \
+            with mock.patch.object(sys, "argv", ["herdr-task", "_say", "vm/t3", f"hello {code} {words}"]), \
                     contextlib.redirect_stdout(out):
                 self.assertEqual(cli.main(), code)
-                self.assertLess(far.LIMIT + 5, 30)
             self.assertEqual(out.getvalue().strip(), words)
             self.round()
 
@@ -447,6 +508,9 @@ class Receiver(hang.Base):
         d["terminals"]["t3"]["state"] = "exited"
         self.c.vm.save(d)
         self.assertEqual(self.take(), {"is": "gone"})
+        with open(os.path.join(self.c.vm_tasks, ".taken", "a" * 24), "w") as f:
+            f.write(json.dumps({"state": "typing", "at": d["clock"] * 1000}))
+        self.assertEqual(self.take(id="a" * 24), {"is": "gone", "open": True})
         d["terminals"].clear()
         self.c.vm.save(d)
         self.assertEqual((self.take(), self.typed()), ({"is": "gone"}, []))

@@ -65,6 +65,7 @@ def install_secret(machine):
             f.write(digest)
 
 
+SAY_WAIT = 22  # seconds _say may take: older lines go first, and an old version there is updated
 TOOL = ".local/bin/herdr-task"  # its place on another machine, under its home
 
 
@@ -214,11 +215,17 @@ def main():
     if argv[:1] == ["_say"] and len(argv) == 3:
         # a custom artifact's reply, or a Mark up note (herdr-artifact), to an agent on another machine: typed there once, now
         # or later (then why is printed)
-        from . import far
+        from .far import waiting_from_here
+        from .machines import _timed, Slow
         from .news import held_words, send_or_hold
-        far.LIMIT = 20  # the window stops a command after 30 s
         try:
-            got = send_or_hold(argv[1], argv[2])
+            try:
+                got = _timed(lambda: send_or_hold(argv[1], argv[2]), SAY_WAIT)
+            except Slow:  # the window stops a command after 30 s, and would call it failed
+                if not waiting_from_here():
+                    raise
+                print("no answer from there yet; it goes by itself once it can")
+                return 0
             if got == "held":
                 print(held_words(argv[1]))
             return 0 if got else 1

@@ -168,6 +168,12 @@ def alert_person(title, body, kind="overload"):
     k = hc_json("get", SCHEDULER)
     if not k or k.get("state") != "live":
         return False
+    try:
+        shown = json.loads((k.get("labels") or {}).get("herdr.alert") or "{}").get("at") or 0
+    except (ValueError, AttributeError):
+        shown = 0
+    if kind != "overload" and 0 <= now() - shown < 5000:
+        return False  # one label holds one alert, and who shows it reads it each second: the last one first
     alert = {"id": f"{kind}-{now()}", "at": now(), "title": title, "body": body, "about": True, "task": name()}
     return run(["hc", "label", SCHEDULER, "herdr.alert=" + json.dumps(alert, separators=(",", ":"))]).returncode == 0
 

@@ -132,7 +132,8 @@ nothing here may be recorded only after the fact. There are two places for it, a
     screen. Ids are kept 7 days after they were last handed over; a sender gives up after 6 hours.
   - The answer to a command is "held" with the reason (`news.held_words()`). A line that waited and then can't go (6 hours,
     its agent ended), or may be missing, is told to the agent that sent it, `<herdr-news event="undelivered">`, or to the
-    person (an alert) when a pass or a window sent it, or that agent has ended.
+    person (one alert for all of them) when a pass or a window sent it, or that agent has ended. Until then its note stays,
+    state `lost`.
   - An agent's message comes there as `<hc from="<machine>/<terminal>">`, as over the link; news and tell-assistant come bare.
   - **Versions.** A herdr-task there that doesn't know `_take` gets this one's copy, as `--on` gives it, and then the line. Where
     no copy may go (a machine with its own install, copies on hold, a machine behind another) the line waits and says "too
