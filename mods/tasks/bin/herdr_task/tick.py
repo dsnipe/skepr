@@ -789,6 +789,15 @@ def keep_nudge(row):
     done(row["address"])
 
 
+def retry_log(was, pid):
+    """An Assistant's session log for the retry pass. While its pid is unchanged a Codex rollout is kept (finding it
+    costs an lsof on macOS); a Claude Code log is looked for again, the cached one only when none is found."""
+    cached = was.get("log") if was.get("pid") == pid else None
+    if cached and "/rollout-" in cached:
+        return cached
+    return (session_of(pid)[1] if pid else None) or cached
+
+
 def retry_pass(report):
     """Provider retries for every live coordinator and task worker here: a turn its provider cut
     off (its own log says so) gets "carry on" after 1, 2, 4 and 8 minutes; the fifth cut, or an
@@ -811,7 +820,7 @@ def retry_pass(report):
             continue
         pid = (k.get("foreground") or {}).get("pid")
         was = old.get(k["address"]) or {}
-        log = was.get("log") if was.get("pid") == pid and was.get("log") else (session_of(pid)[1] if pid else None)
+        log = retry_log(was, pid)
         row = retry_one(was or None, k, log, report)
         if row:
             rows[k["address"]] = {**row, "pid": pid}

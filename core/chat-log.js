@@ -58,7 +58,7 @@ for p in $procs_of; do
     # Two folders can hold one session (its folder moved, then resumed from the new path: the old copy stays): the
     # folder the session file names, else the one written last.
     if [ -n "$more" ]; then
-      w=$(sed -n 's/.*"cwd":"\\([^"]*\\)".*/\\1/p' "$j" | head -n 1 | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')
+      w=$(sed -n 's/.*"cwd":"\\([^"]*\\)".*/\\1/p' "$j" | head -n 1 | LC_ALL=C tr -d '\\200-\\277' | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')
       [ -n "$w" ] && [ -f "$c/projects/$w/$id.jsonl" ] && log="$c/projects/$w/$id.jsonl"
     fi
     if [ -n "$log" ]; then echo "$log"; else echo "pending"; fi

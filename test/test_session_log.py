@@ -12,7 +12,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
 
-from herdr_task import clis, sessions  # noqa: E402
+from herdr_task import clis, sessions, tick  # noqa: E402
 
 SID = "11111111-2222-3333-4444-555555555555"
 OLD, NEW = 1_700_000_000, 1_700_009_000
@@ -70,6 +70,21 @@ class Claude(Base):
             self.log(other, NEW)    # a copy touched later: the session file still says where it runs
             self.name_session(named.replace("-", "/", 2))
             self.assertEqual(sessions.session_of(4242)[1], live, named)
+
+
+class Retry(unittest.TestCase):
+    """The retry pass keeps each Assistant's log beside its pid: a Claude Code one is looked for again."""
+
+    def test_a_claude_log_is_looked_for_again(self):
+        with mock.patch.object(tick, "session_of", lambda pid: (SID, "/p/projects/-z/live.jsonl")):
+            self.assertEqual(tick.retry_log({"pid": 1, "log": "/p/projects/-a/old.jsonl"}, 1), "/p/projects/-z/live.jsonl")
+        with mock.patch.object(tick, "session_of", lambda pid: (None, None)):
+            self.assertEqual(tick.retry_log({"pid": 1, "log": "/p/projects/-a/old.jsonl"}, 1), "/p/projects/-a/old.jsonl")
+            self.assertIsNone(tick.retry_log({"pid": 1, "log": "/p/projects/-a/old.jsonl"}, 2))
+
+    def test_a_codex_rollout_is_kept(self):
+        with mock.patch.object(tick, "session_of", lambda pid: self.fail("asked again (lsof on macOS)")):
+            self.assertEqual(tick.retry_log({"pid": 1, "log": "/c/sessions/rollout-x.jsonl"}, 1), "/c/sessions/rollout-x.jsonl")
 
 
 class Pi(unittest.TestCase):

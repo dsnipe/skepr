@@ -584,3 +584,7 @@ test("the web chat moves on to the session's live log while its agent keeps runn
     expect(r.path).toBe("/h/live.jsonl");
   }
 });
+
+test("FIND: two logs: the session file's folder, its name not all English letters", async () => {
+  await twoLogs([["-a-shop-site", NEW], ["-w-caf-", OLD]], "/w/café", (got, [, live]) => expect(got).toBe(live));
+});
