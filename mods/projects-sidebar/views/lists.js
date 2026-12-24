@@ -47,7 +47,7 @@ export class Lists {
     this.spaces.pinnedSessions = null;
     this.spaces.pinCache = null;
     this.spaces.scopeCache = null;
-    this.spaces.waitingOf = null;
+    this.spaces.waitsCache = null;
     this.spaces.hiddenWaiting = null;
     // The rail has no room for tabs: both lists, as numbers.
     if (!this.spaces.settings.combined || collapsed)
@@ -161,9 +161,8 @@ export class Lists {
         return [nest([...before, last ? "└" : "├"], row, asks), ...subs.map((s) => nest([...before, last ? "" : "│"], s))];
       });
     };
-    // The project scope (SB-52): what waits in a space, counted from its rows as the folded label counts it; a waiting session of a
+    // The project scope (SB-52): a waiting session of a
     // space the scope folds away stays in the next-agent keys' walk (the person's answer to question 7.3 of doc 49).
-    this.spaces.waitingOf = (w) => itemsOf(w).filter((x) => statusOf(x) === "blocked").length;
     this.spaces.hiddenWaiting = (w) => {
       for (const x of itemsOf(w)) if (x.a && statusOf(x) === "blocked" && !order.includes(x.a.address)) order.push(x.a.address);
     };

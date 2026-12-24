@@ -24,6 +24,7 @@ import { spaces, panes, agents, terminals, inRender } from "./live.js";
 // bar runs its engine): agents asking or waiting, task problems, failed automations, merges.
 import { items as needs, ASKS, toAgent, peekTerminal, reasonOf, reqReason, REASONS, fit, tabOf } from "./inbox.js";
 // What waits on the person in three sections and how long (core/waits.js), and how loaded each project is (SF-36).
+import { liveFrame, liveAgents, placeTask, waitsRows, homeOf, justAnswered, ANSWERED_MS } from "./waits-list.js";
 import { sectionOf, inSections, kindOfNeeds, waitText, waited, headLine, cardSays, boardSays, WORDS_KINDS, roundAnswer, withRule, asksRound } from "./core/waits.js";
 import { unblocks, buckets, bucketOf, scopeOf, lastAnswer, scopeHint, lineShows } from "./panel-summary.js";
 import { on as addonOn } from "./addons.js";
@@ -68,7 +69,6 @@ const isToday = (at) => Boolean(at) && new Date(at * (at < 1e12 ? 1000 : 1)).toD
 const IN_TERMINAL = "Answer in the terminal";
 // The kinds a Waits on you > Answer row answers in place; an answered row stays out this long, until its agent moves on.
 const ANSWERABLE = new Set(["question", "permission", "plan", "reply", "review", "terminal", "board"]);
-const ANSWERED_MS = 30000;
 // Task ids in monospace, small and dim at the start of a row's second line (Herdr ships JetBrains Mono).
 const ID_FONT = "JetBrains Mono", ID_SIZE = TEXT.id;
 // Every list in ~/.local/share/skepr/tasks on a machine is read with READ_PANEL and kept by panelLists (one
@@ -115,8 +115,6 @@ async function cli(machine, [command, ...args], folder) {
 
 export { GROUP_BY };
 
-// a worker's own helper agent (SHEP-54): an hc child labelled reviewer or helper
-const helper = (k) => ["reviewer", "helper"].includes(k.labels?.["herdr.role"]) && !!k.parent;
 
 export default class Tasks extends View {
   init(_props, cx) {
@@ -325,29 +323,25 @@ export default class Tasks extends View {
     this.lists = [...this.byMachine.entries()].sort(([a], [b]) => rank(a || null) - rank(b || null)).flatMap(([, ls]) => ls);
   }
 
-  // A task's agents now: live terminals labelled with its key, on the folder's machine.
-  live(list, task) {
-    const key = `${list.slug}#${task.id}`;
-    const m = list.machine ?? null;
+  // What placing asks of the window, once a render (SF-40): the terminals by task label, the agents by address.
+  liveNow() {
     const f = this.frame ?? {};
-    const shown = f.agents ??= new Map(agents().map((a) => [a.address, a]));
-    // the terminals by task label, once a render: every done task asks, archived ones too (SF-73)
-    const byTask = f.byTask ??= (() => { const g = new Map(); for (const k of (f.terminals ??= terminals())) { const l = k.labels?.["herdr.task"]; if (l !== undefined && k.state === "live") { if (!g.has(l)) g.set(l, []); g.get(l).push(k); } } return g; })();
-    return (byTask.get(key) ?? []).filter((k) => machineOf(k.address) === m)
-      .filter((k) => k.program?.key !== "shell" && !k.program?.shell && !helper(k))
-      .map((k) => {
-        // agents() knows when someone looked at a finished agent (done -> idle), as Herdr shows it.
-        const a = shown.get(k.address);
-        // No report yet: starting (counts as working).
-        const st = a?.status ?? (RANK[k.status] ? k.status : null);
-        const tab = k.labels?.["herdr.tab"];
-        // Where it shows: its own pane, else the chat pane it's parked behind (mods/chat).
-        const pane = (f.panes ??= panes()).find((p) => p.terminal === k.address)?.pane ?? chatPane(k);
-        return { address: k.address, status: st, program: a?.program ?? k.program, tab: tab && m ? `${m}/${tab}` : tab, pane,
-          role: k.labels?.["herdr.role"] ?? "worker", turn: k.turn,
-          // when its status last changed: a quiet agent needs the person only after core/tasks.js GRACE_MS
-          ...(typeof k.status_ms === "number" ? { since: k.status_ms } : {}) };
-      });
+    return (f.live ??= liveFrame({ terminals: (f.terminals ??= terminals()), agents: agents(), machines: this.machineList() }));
+  }
+
+  // Where one of a task's agents shows: its own pane, else the chat pane it's parked behind (mods/chat).
+  whereAgent() {
+    const f = this.frame ?? {};
+    return (k, a, m) => {
+      const tab = k.labels?.["herdr.tab"];
+      const pane = (f.panes ??= panes()).find((p) => p.terminal === k.address)?.pane ?? chatPane(k);
+      return { program: a?.program ?? k.program, tab: tab && m ? `${m}/${tab}` : tab, pane };
+    };
+  }
+
+  // A task's agents now (waits-list.js).
+  live(list, task) {
+    return liveAgents(list, task, this.liveNow(), this.whereAgent());
   }
 
   // Herdr's machines, once a render: each call copies the list, and every task asks (SF-40).
@@ -379,26 +373,9 @@ export default class Tasks extends View {
     return ix;
   }
 
-  // A task's status (its section), why it needs the person, and its live agents: core/tasks.js's
-  // place(), with what Herdr knows live (its agents now, whether its machine has loaded).
+  // A task's status (its section), why it needs the person, and its live agents (waits-list.js).
   place(list, task) {
-    const st = task.state;
-    const live = st === "running" || st === "ready" ? this.live(list, task) : [];
-    const loaded = this.machineList().find((m) => (m.name ?? null) === (list.machine ?? null))?.layout !== "loading";
-    return place(list, task, { live, loaded, helpers: live.length ? this.helpers(list, task, live) : [] });
-  }
-
-  // Its worker's own helper agents (SHEP-54: a reviewer it started as its hc child): never among its agents; one at
-  // work or asking keeps the task Working (core/tasks.js place()).
-  helpers(list, task, live) {
-    const key = `${list.slug}#${task.id}`, m = list.machine ?? null;
-    const mine = new Set(live.map((a) => a.address.split("/").pop()));
-    const f = this.frame ?? {};
-    const shown = f.agents ??= new Map(agents().map((a) => [a.address, a]));
-    // on the folder's machine, a child of one of its agents
-    return (f.terminals ??= terminals()).filter((k) => k.state === "live" && k.labels?.["herdr.task"] === key && helper(k)
-      && machineOf(k.address) === m && mine.has(String(k.parent).split("/").pop()))
-      .map((k) => ({ address: k.address, status: shown.get(k.address)?.status ?? (RANK[k.status] ? k.status : null) }));
+    return placeTask(list, task, this.liveNow(), this.whereAgent());
   }
 
   // Why a queued task waits (core/tasks.js): the tasks it comes after, else the folder is full.
@@ -473,6 +450,8 @@ export default class Tasks extends View {
       if (Date.now() - pq.at < 5000) {
         this.pickFilter("all"); this.archivedOpen = false; this.query.set_value(""); this.jumpQ = "";
         if (this.here) { this.here = false; try { localStorage.setItem("here", "0"); } catch {} }
+        // A click on a project's number in the sidebar (SF-160): its Waits on you, open, whatever was closed before.
+        if (pq.waits) { this.searchOpen = false; this.setWaitsOpen(pq.waits, true); }
       }
     }
     // The new-task form added a task (SF-67): a Next one is shown selected in its project's view, once its list has it.
@@ -548,7 +527,8 @@ export default class Tasks extends View {
     this.pruneAnswered();
     // Needs you: asks, stuck agents, problems, failed automations (a task ready to merge is in Ready).
     // a row answered here leaves at once, not when the list hears of it (SF-37)
-    let inbox = holdingItems(needs(), truth).filter((x) => !this.justAnswered(x.key, x.at));
+    // each task once (waits-list.js, the sidebar's count too)
+    let inbox = waitsRows({ placed: [...truth.values()], inbox: holdingItems(needs(), truth).filter((x) => !this.justAnswered(x.key, x.at)), terminals: this.liveNow().terminals }).items;
     if (here) inbox = inbox.filter((x) => this.needHere(here, x));
     const waiting = inbox; // every project's, for the scope menu's "2 wait"
     if (scope) inbox = inbox.filter((x) => wanted(this.needEntry(x, truth)));
@@ -583,11 +563,10 @@ export default class Tasks extends View {
 
     // Needs you: everything that needs the person (inbox.js), from every space and machine. A task
     // in it isn't shown again further down.
-    const named = new Set(inbox.filter((x) => x.ref && x.folder).map((x) => `${x.machine ?? ""}:${x.folder}:${x.ref}`));
-    const asking = new Set(inbox.filter((x) => x.terminal).map((x) => x.terminal));
-    const inNeeds = (p) => named.has(`${p.list.machine ?? ""}:${p.list.folder}:${refOf(p.list, p.task)}`) || p.live.some((a) => asking.has(a.address));
+    const rows = waitsRows({ placed, inbox, terminals: this.liveNow().terminals, answered: (p) => this.justAnswered(taskKey(p.list, p.task), p.task.needs_since) });
+    const inNeeds = rows.covered;
     // A task Herdr saw go wrong that the list hasn't caught up with yet shows as itself.
-    const extra = placed.filter((p) => p.section === "needs" && !inNeeds(p) && !this.justAnswered(taskKey(p.list, p.task), p.task.needs_since)).sort(order("needs"));
+    const extra = [...rows.extra].sort(order("needs"));
     placed = placed.filter((p) => p.section !== "needs" && !inNeeds(p));
     const sorted = (ps) => [...ps].sort((a, b) => RANK_OF[a.section] - RANK_OF[b.section] || order(a.section)(a, b));
     // To do is committed to nothing: Plan's (SF-59). Only a pinned one stays in the list; a search lists the rest last.
@@ -1065,16 +1044,12 @@ export default class Tasks extends View {
   // A Needs-you item as an entry: its task's, else (an agent or automation with none) where it is.
   needEntry(x, truth) {
     const task = x.terminal ? this.taskOfTerminal(x.terminal) : null;
-    const byRef = x.ref && x.folder ? truth.get(`${x.machine ?? ""}:${x.folder}:${x.ref}`) : null;
-    const list = !byRef && task && this.index().listOfTask.get(task);
-    if (byRef) return this.entry(byRef);
-    if (list) return this.entry({ list, task, live: [] });
-    const tab = tabOf(x);
-    const sp = tab ? spaces().find((s) => (s.tabs ?? []).some((tb) => tb.id === tab)) : null;
-    // a failed automation is where its list is, as under Automations
-    const home = x.kind === "auto" && this.lists.find((l) => l.folder === x.folder && (l.machine ?? null) === (x.machine ?? null));
-    if (home) return { id: x.key, space: (home.automations ?? []).find((a) => a.id === x.id)?.space ?? null, folder: home.folder, name: placeName(home) };
-    return { id: x.key, space: x.space ?? sp?.id ?? null, folder: x.folder ?? sp?.folder ?? null, name: x.name ?? sp?.name ?? null };
+    const at = homeOf(x, { truth, lists: this.lists,
+      byTerminal: () => { const list = task && this.index().listOfTask.get(task); return list ? { list, task, live: [] } : null; },
+      spaceAt: (item) => { const tab = tabOf(item); return tab ? spaces().find((s) => (s.tabs ?? []).some((tb) => tb.id === tab)) : null; } });
+    if (at.p) return this.entry(at.p);
+    if (at.home) return { id: x.key, space: at.space, folder: at.folder, name: placeName(at.home) };
+    return { id: x.key, space: at.space, folder: at.folder, name: x.name ?? at.sp?.name ?? null };
   }
 
   // The header's scope menu button: "All projects" ("All spaces" with none), else the picked one.
@@ -1925,8 +1900,7 @@ export default class Tasks extends View {
 
   // answered here just now, and still that wait: a new one of the same agent shows at once
   justAnswered(key, of) {
-    const a = this.answered.get(key);
-    return Boolean(a) && a.of === of;
+    return justAnswered(this.answered.get(key), of);
   }
 
   taskKeyOfRef(x) {
@@ -2153,6 +2127,7 @@ export default class Tasks extends View {
     const next = [...this.answerable.slice(at + 1), ...this.answerable.slice(0, Math.max(0, at))].find((y) => y.key !== key && !this.justAnswered(y.key, y.spec.of));
     this.answered.set(key, { at: Date.now(), of: spec.of });
     if (spec.taskKey) this.answered.set(spec.taskKey, { at: Date.now(), of: spec.since });
+    setShared("tasks.answered", Object.fromEntries(this.answered)); // the sidebar's number drops with the row
     this.remoteAsks.delete(spec.terminal);
     this.selKey = next?.key ?? null;
     if (this.openKey === key) this.closeOpen();

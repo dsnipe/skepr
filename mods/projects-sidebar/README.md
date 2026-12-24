@@ -38,7 +38,7 @@ The pure code is `project-groups.js` (`projectGroups`, `leadTabs`, the folding h
 
 ## The add-on switched off
 
-With **Projects** off in Settings › Window › Add-ons the list is plain spaces: no project groups, star, pin tag or news badge, and no New project icon (SB-50, contract section 19). A flip shows at once.
+With **Projects** off in Settings › Window › Add-ons the list is plain spaces: no project groups, star, pin tag or waits number, and no New project icon (SB-50, contract section 19). A flip shows at once.
 
 ## Closed and reopened spaces
 
