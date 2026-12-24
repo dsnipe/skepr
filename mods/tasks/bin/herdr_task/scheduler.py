@@ -9,8 +9,9 @@ from .store import read_list, store_files
 from .planner import config as planner_config
 
 
-def script_hash():
-    return hashlib.sha1(bundle()).hexdigest()
+def script_hash(disk=False):
+    """Of the code this process runs; disk: of the code installed now."""
+    return hashlib.sha1(bundle(disk)).hexdigest()
 
 
 SCHEDULER = "herdr-automations"

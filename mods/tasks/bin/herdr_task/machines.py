@@ -116,7 +116,8 @@ def manifest():
         files.append({"path": rel, "data": data, "sha": sha, "mode": mode, "at": at, "protect": protect, "test": test})
 
     sources = [ENTRY] + ([os.path.join(PACKAGE, n) for n in os.listdir(PACKAGE) if n.endswith(".py")] if os.path.isdir(PACKAGE) else [])
-    add(".local/bin/herdr-task", bundle(), 0o755, sources, test=["--version"])
+    # the code installed now, as the helpers beside it and its time stamp are (not what this run holds: SF-174)
+    add(".local/bin/herdr-task", bundle(disk=True), 0o755, sources, test=["--version"])
     links, touch = [], []
     art = _real(".local/bin/herdr-artifact")
     if art:

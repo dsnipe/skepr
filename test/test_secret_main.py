@@ -167,7 +167,7 @@ class Mark(Machine):
         tool = os.path.join(self.dir, "home", ".local", "bin", "herdr-secret")
         shutil.copy(os.path.join(ROOT, "bin", "herdr-secret"), tool)
         with mock.patch.object(machines, "_real", lambda rel: tool if rel.endswith("herdr-secret") else None), \
-                mock.patch.object(machines, "bundle", lambda: b"x"), mock.patch.object(machines, "ROLES", []):
+                mock.patch.object(machines, "bundle", lambda disk=False: b"x"), mock.patch.object(machines, "ROLES", []):
             self.be(MINI, None, mark=True)
             self.assertEqual(machines.manifest()["touch"], [])
             self.be(M3, {"id": M3, "at": 1})

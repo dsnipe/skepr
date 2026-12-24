@@ -886,7 +886,7 @@ def cmd_scheduler(args):
             return
         time.sleep(15)
         # Updated, or this machine's data moved since: carry on as the new version, on the new paths.
-        if script_hash() != started or (not test and WHERE.migrated != on_layout):
+        if script_hash(disk=True) != started or (not test and WHERE.migrated != on_layout):
             fcntl.flock(me, fcntl.LOCK_UN)
             os.execv(sys.executable, [sys.executable, ENTRY, "scheduler"])
 

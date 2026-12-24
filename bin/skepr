@@ -1429,6 +1429,41 @@ def retire_mod(r, mod, old_files, changed):
         r.notes.append(f"removed mod {mod}: Skepr no longer ships it{where}" if mod not in WAS_MODS else f"the mod {mod} is {WAS_MODS[mod]} now{where}")
 
 
+# herdr-task and its package in the service's folder (a web-only install runs them from there): swapped in whole, as
+# the mods are, so a command starting during an update gets all of one version (it reads the package at its start:
+# SF-174). The stage beside it is left only by an install that was stopped; the next one and uninstall remove it.
+SWAPPED = f"{SHARE}/mods/tasks/bin"
+STAGE = f"{SHARE}/.skepr-stage"
+
+
+def write_code(r, staged, rel, data, mode):
+    """atomic_write, or, for a file under SWAPPED, noted in staged for swap_code."""
+    if rel.startswith(SWAPPED + "/"):
+        staged.append((rel, data, mode))
+    else:
+        atomic_write(r.p(rel), data, mode)
+
+
+def swap_code(r, staged):
+    """The files write_code noted, put in a copy of their folder, which then takes its place in one step."""
+    target, stage = r.p(SWAPPED), r.p(STAGE)
+    if not r.dry:
+        shutil.rmtree(stage, ignore_errors=True)
+    if not staged:
+        return
+    exists = os.path.isdir(target)
+    if exists:
+        shutil.copytree(target, stage, symlinks=True, ignore=shutil.ignore_patterns("__pycache__"))
+    for rel, data, mode in staged:
+        atomic_write(os.path.join(stage, os.path.relpath(rel, SWAPPED)), data, mode)
+    if exists:
+        exchange(stage, target)
+        shutil.rmtree(stage)
+    else:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        os.rename(stage, target)
+
+
 def apply_mod(r, mod, acts, rec, gone):
     """Puts one mod's changes in place in one swap. gone: recorded files no longer shipped (backed up already if changed)."""
     target = r.p(f"{APP}/mods/{mod}")
@@ -1919,6 +1954,7 @@ def cmd_install(a, update=False):
         if not r.dry:
             retire_mod(r, m, old_files, changed)
     # Everything else, file by file (none of it reloads a mod).
+    staged = []
     for g, rel, how, data, mode in actions:
         if g in mods:
             continue
@@ -1941,11 +1977,12 @@ def cmd_install(a, update=False):
                     r.notes.append(f"  in your {rel}: {', '.join(said)} (only those parts changed)")
         elif how == "old":
             dest_b = r.backup(rel)
-            atomic_write(r.p(rel), data, mode)
+            write_code(r, staged, rel, data, mode)
             r.notes.append(f"replaced {rel}: an older Skepr's copy that doctor rejects (no current SHEP block); "
                            f"it is kept as {dest_b}")
         elif how in ("new", "update", "adopt"):
-            atomic_write(r.p(rel), data, mode)
+            write_code(r, staged, rel, data, mode)
+    swap_code(r, staged)
     for rel in gone:
         if not rel.startswith(f"{APP}/mods/") and not r.dry and os.path.lexists(r.p(rel)):
             try:
@@ -2043,7 +2080,7 @@ def cmd_install_web(a, update=False):
     if taking:
         rec, _ = rename_begin(r, rec, home, [rel for _g, rel, _p in web_items(src, root)], web=True)
     files = dict(rec.get("files", {}))
-    n = 0
+    n, staged = 0, []
     for _g, rel, path in web_items(src, root):
         data, mode = read(path), os.stat(path).st_mode & 0o777
         if read(r.p(rel)) == data:
@@ -2055,8 +2092,9 @@ def cmd_install_web(a, update=False):
             continue
         if os.path.exists(r.p(rel)) and rel not in files:
             r.backup(rel)
-        atomic_write(r.p(rel), data, mode)
+        write_code(r, staged, rel, data, mode)
         files[rel] = fsha(rel, data)
+    swap_code(r, staged)
     say(f"  files: {n} written")
     # retired, as the herdr-app install does it: shipped before, not any more; a changed one is backed up first
     shipped = {rel for _g, rel, _p in web_items(src, root)}
@@ -2137,6 +2175,7 @@ def cmd_uninstall_web(a, root):
     if root == os.path.realpath(real_home()) and not a.dry_run:
         restore_share(root)
     if not a.dry_run:
+        shutil.rmtree(r.p(STAGE), ignore_errors=True)
         marker_gone(root)
         os.remove(r.p(WEB_RECORD))
         for d, _, _ in sorted(os.walk(r.p(SHARE)), reverse=True):
@@ -2661,6 +2700,7 @@ def cmd_uninstall(a):
             except FileNotFoundError:
                 pass
         marker_gone(root)
+        shutil.rmtree(r.p(STAGE), ignore_errors=True)
         os.remove(r.p(RECORD))
         # the agent-browser Skepr installed for the task browser (not data: nothing of the person's is in it)
         shutil.rmtree(os.path.join(where_for(root).roots["data"], "agent-browser"), ignore_errors=True)

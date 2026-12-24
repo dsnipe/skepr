@@ -89,16 +89,19 @@ def ensure(store, adapter, hp_path, now, interval_s, log):
 
 
 def code_signature(mod_root=None):
-    """A sha1 over the code a loop runs from: bin/hp and every .py under lib/hp of its mod folder, by name and content (not
+    """A sha1 over the code a loop runs from: bin/hp, every .py under lib/hp of its mod folder and herdr_task beside it, by name and content (not
     mtimes: an update swaps the folder in one step and keeps nothing's mtime in order). Prompts and the sidebar's files are
     not part of it: the loop does not import them. None while bin/hp or lib/hp/cli.py is missing."""
     mod_root = mod_root or MOD_ROOT
     if not (os.path.isfile(os.path.join(mod_root, "bin", "hp")) and os.path.isfile(os.path.join(mod_root, "lib", "hp", "cli.py"))):
         return None         # the code is gone or not there yet (a swap in progress, an uninstall): never a reason to start again
     paths = [os.path.join("bin", "hp")]
-    for directory, folders, files in os.walk(os.path.join(mod_root, "lib", "hp")):
-        folders[:] = sorted(d for d in folders if d != "__pycache__")
-        paths += [os.path.relpath(os.path.join(directory, f), mod_root) for f in sorted(files) if f.endswith(".py")]
+    # herdr_task of the tasks mod beside it too: hp holds it for as long as it runs (SF-174)
+    tasks = os.path.join(mod_root, "..", "tasks", "bin")
+    for top in (os.path.join(mod_root, "lib", "hp"), os.path.join(tasks, "herdr_task")):
+        for directory, folders, files in os.walk(top):
+            folders[:] = sorted(d for d in folders if d != "__pycache__")
+            paths += [os.path.relpath(os.path.join(directory, f), mod_root) for f in sorted(files) if f.endswith(".py")]
     digest = hashlib.sha1()
     for rel in paths:
         try:
