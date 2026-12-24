@@ -223,6 +223,7 @@ export class ScreenWatch {
     this.pressing.set(card.addr, mine);
     try {
       const r = await this.io.hc(["read", card.addr]);
+      if (this.pressing.get(card.addr) !== mine) return null; // given up on: a later press has this screen
       const s = r.code === 0 ? readScreen(r.stdout, Infinity) : null;
       if (!s || screenText(r.stdout) !== card.all || JSON.stringify(s.choices) !== JSON.stringify(card.choices)) {
         this.close(card, SCREEN.changed);

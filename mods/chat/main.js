@@ -433,7 +433,7 @@ export default class Chat extends View {
     // CLI start screens (screens.js): this agent's, and in an Assistant's chat its workers'.
     // A press on its way, and why one didn't go, by card.
     this.screens = new ScreenWatch((card) => this.screenAlert(card));
-    this.screenBusy = new Set();
+    this.screenBusy = new Map(); // card id -> since when a press is under way
     this.screenErr = new Map();
     // Agents whose lost session this chat already started again (lostSession()).
     this.lostTried = new Set();
@@ -780,12 +780,15 @@ export default class Chat extends View {
     // Each request is named <terminal>.<time>.<hook pid>: one whose hook was killed (Claude or
     // Codex stopped it) is gone, so drop its file.
     const r = await exec("sh", ["-c", 'cd "$1/req" 2>/dev/null || exit 0; for f in "$2".*.json; do [ -f "$f" ] || continue; p=${f%.json}; p=${p##*.}; if kill -0 "$p" 2>/dev/null; then echo "$f"; else rm -f "$f"; fi; done; true', "x", this.askDir, this.addr]);
+    // A later read has listed them: this one's list is old, and would end asks it never saw.
+    if (!this.newestAsks(n)) return;
     const ids = r.stdout.split("\n").filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
     const kept = this.asks.filter((a) => ids.includes(a.id));
     // Gone without an answer from here: the hook says how (data/chat-asks/end/<id>: answered
     // or declined in the terminal, the agent stopped), else Claude stopped waiting on it.
     for (const a of this.asks.filter((a) => !ids.includes(a.id))) {
       const how = (await readTextFile(`${this.askDir}/end/${a.id}`).catch(() => null))?.trim();
+      if (!this.newestAsks(n)) return;
       this.askEnded(a, how || "No longer waiting");
     }
     let added = false;
@@ -978,7 +981,7 @@ export default class Chat extends View {
     }
     const own = this.addr && openCard(this.addr);
     if (own) out.push({ id: `card:${own.id}`, at: own.opened, strips: screenStrips(own, { who: this.cli(),
-      busy: this.screenBusy.has(own.id), error: this.screenErr.get(own.id),
+      busy: this.pressUnder(own.id), error: this.screenErr.get(own.id),
       press: (i, cx) => this.pressScreen(own, i, cx), toTerminal: () => this.toTerminal() }) });
     // A worker's: headed by its task, with its chat a quiet link at the right.
     const open = (id, ref, title, terminal) => [linkCtl(`wask-open-${id}`, "Open chat", () => openTaskThread(terminal, ref, title))];
@@ -994,7 +997,7 @@ export default class Chat extends View {
       for (const s of this.secretCards.items(addr)) if (!s.kept) this.seenAt(`s:${s.address}|${s.name}`);
       const card = openCard(addr);
       if (card) out.push({ id: `card:${card.id}`, at: this.afterNews(x.ref, card.opened), strips: screenStrips(card, { who: x.ref, links: open(card.id, x.ref, x.title, addr),
-        busy: this.screenBusy.has(card.id), error: this.screenErr.get(card.id), press: (i, cx) => this.pressScreen(card, i, cx) }) });
+        busy: this.pressUnder(card.id), error: this.screenErr.get(card.id), press: (i, cx) => this.pressScreen(card, i, cx) }) });
     }
     return out;
   }
@@ -1079,9 +1082,12 @@ export default class Chat extends View {
     });
   }
 
+  pressUnder(id) { return Math.abs(Date.now() - (this.screenBusy.get(id) ?? -Infinity)) < 60000; }
+
   pressScreen(card, i, cx) {
-    if (this.screenBusy.has(card.id)) return;
-    this.screenBusy.add(card.id);
+    // (a press that hasn't ended in a minute is hung or cut off: the choices take a press again)
+    if (this.pressUnder(card.id)) return;
+    this.screenBusy.set(card.id, Date.now());
     this.screenErr.delete(card.id);
     cx.notify();
     cx.spawn(async (cx) => {
