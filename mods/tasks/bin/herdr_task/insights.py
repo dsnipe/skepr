@@ -143,8 +143,9 @@ def build(got, order, days, at):
     findings.sort(key=lambda f: (not f["worse"], -f["size"], f["project"], f["kind"]))
     machines = [{k: m[k] for k in ("name", "here", "answered", "error") if k in m} for m in got["machines"]]
     here = next((m["name"] for m in got["machines"] if m.get("here")), None)
+    checks = stats.spread([r["end"] - r["start"] for r in runs if r["on"] == "merge" and since <= r["end"] < until])
     tasks, night = tasks_of(rows, since, until, here)
-    return {"tasks": tasks, "night": night,
+    return {"tasks": tasks, "night": night, "checks": {"n": checks["n"], "median": checks["median"]},
             "days": days, "since": since, "until": at, "at": at,
             "from": stats.local(since).date().isoformat(), "to": stats.local(at).date().isoformat(),
             "tz": stats.zone()[0], "machines": machines, "complete": got["complete"], "note": got["note"],

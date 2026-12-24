@@ -46,6 +46,13 @@ const STATES: Record<string, { numbers: () => any; pick?: Record<string, unknown
   "reviews-filtered": { numbers: () => sample(), pick: { route: { screen: "reviews", project: "atlas", source: "What to check", group: 3 } } },
   waits: { numbers: () => sample(), pick: { route: { screen: "waits", project: "", source: "What to check", group: null } } },
   missed: { numbers: () => sample(), pick: { route: { screen: "missed", project: "", source: "What to check", group: null } } },
+  // SF-113: All stats, Metrics, Coverage and the "…" menu
+  stats: { numbers: () => sample(), pick: { route: { screen: "stats", project: "", source: "What to check" } } },
+  metrics: { numbers: () => sample(), pick: { route: { screen: "metrics", project: "", source: "What to check" } } },
+  coverage: { numbers: () => ({ ...sample({ atlas: { usage_n: 142 } }), complete: false,
+    machines: [{ name: "here", here: true, answered: true }, { name: "Mac mini", here: false, answered: false }] }),
+    pick: { route: { screen: "coverage", project: "", source: "All stats" } } },
+  menu: { numbers: () => sample(), pick: { menu: "more" } },
 };
 
 async function shot(state: string, width: number, light = false) {

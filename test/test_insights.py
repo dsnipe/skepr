@@ -140,6 +140,9 @@ class Figures(unittest.TestCase):
         self.assertEqual((checks["run_kind"], checks["before"], checks["after"], checks["n_before"], checks["n_after"],
                           checks["worse"]), ("light", 18 * M, 7 * M, 12, 11, False))
         self.assertEqual(self.build(rows, [])["findings"], found[:1])  # no run times: no pipeline finding
+        # All stats' Pipeline row: the runs before a merge in this period, or none
+        self.assertEqual(self.build(rows, runs)["checks"], {"n": 13, "median": 7 * M})
+        self.assertEqual(self.build(rows, [])["checks"], {"n": 0, "median": None})
 
     def test_a_machine_that_did_not_answer_is_said(self):
         out = self.build([self.row(1)], complete=False)

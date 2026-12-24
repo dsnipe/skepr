@@ -101,7 +101,9 @@ is no money anywhere. Where usage is missing or a machine did not answer, shares
 `herdr-task stats --insights`, for this machine and the linked ones; opened from Tasks or the Plan it takes their
 project. A project's row, a review or wait finding and the Done and daytime wait figures open a screen of their own: the
 project's shares and token types, review rounds beside the period before, waits by time of day, and tasks closed before
-Ready. **Show in Tasks** there lists those tasks in Tasks, without acting on any.
+Ready. **Show in Tasks** there lists those tasks in Tasks, without acting on any. **All stats** lists every topic, and
+the **⋯** menu has how each number is counted, how much data is behind them, **Export JSON** and **Share as artifact**:
+both hold totals per project, never a task's text.
 
 ## Waiting on you
 
