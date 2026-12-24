@@ -18,7 +18,9 @@ SAM = ("u-sam", "Sam Doe")
 # (method, route) -> (query or body fields it takes, the ones it requires)
 CONTRACT = {
     ("GET", "projects/{key}"): ((), ()),
-    ("GET", "projects/{key}/issues"): (("createdFrom", "includeArchived", "limit", "updatedFrom", "delegateUserId", "priority"), ()),
+    ("GET", "projects/{key}/issues"): (("createdFrom", "includeArchived", "limit", "updatedFrom", "delegateUserId", "priority",
+                                       "columnId"), ()),
+    ("GET", "projects/{key}/issues/{n}"): ((), ()),
     ("POST", "projects/{key}/issues"): (("typeId", "initiativeId", "cycleId", "assigneeUserId", "delegateUserId", "columnId", "parentId",
                                         "title", "description", "priority", "estimatePoints", "estimateMinutes", "startDate", "dueDate",
                                         "labelIds"), ("columnId", "title")),
@@ -33,8 +35,9 @@ CONTRACT = {
     ("POST", "agent-runs/claim"): ((), ()),
     ("POST", "agent-runs/{id}/result"): (("attempt", "status", "output", "error", "usage", "sessionId"), ("status",)),
 }
-# the fields the adapter reads of each answer: all in the v1.15.0 response models
-ISSUE_FIELDS = ("id", "projectId", "sequenceNumber", "identifier", "title", "description", "priority", "columnId")
+# a list answer is a light "search hit" (IssueSearchHitResponse, seen on a live server): no projectId, no description,
+# no links, no initiative; priority may be null
+HIT_FIELDS = ("id", "sequenceNumber", "identifier", "title", "columnId", "priority", "labelIds", "delegateUserId", "updatedAt")
 COLUMNS = [(1, "Backlog", "backlog"), (2, "Todo", "unstarted"), (3, "In Progress", "started"), (4, "In review", "started"),
            (5, "Done", "completed"), (6, "Canceled", "canceled")]
 
@@ -47,6 +50,8 @@ class Fake:
     def __init__(self):
         self.projects = {"MKT": {"id": 7, "key": "MKT", "teamRef": "acme"}, "OPS": {"id": 8, "key": "OPS", "teamRef": "acme"}}
         self.issues, self.comments, self.runs, self.results, self.calls, self.broken = {}, [], [], [], [], []
+        self.page = 500  # the server's ceiling of one list answer
+        self.listed = None  # what a list answers instead, when set
         self.revs = {}
         self.initiatives = {}  # project key -> InitiativeResponse fields the adapter reads
         self.next_initiative = 0
@@ -197,6 +202,7 @@ class Fake:
             return send(404)
         parts = url.path[5:].split("/")
         route = re.sub(r"^(projects)/[^/]+", r"\1/{key}", re.sub(r"^(issues|agent-runs)/\d+", r"\1/{id}", url.path[5:]))
+        route = re.sub(r"(/issues)/\d+$", r"\1/{n}", route) if route.startswith("projects/") else route
         query = dict(urllib.parse.parse_qsl(url.query))
         given = body if body is not None else query
         takes = CONTRACT.get((method, route))
@@ -231,7 +237,20 @@ class Fake:
         if route == "projects/{key}/issues" and method == "GET":
             pid = self.projects[parts[1]]["id"]
             since = query.get("updatedFrom", "")
-            return 200, [i for i in self.issues.values() if i["projectId"] == pid and i["updatedAt"] >= since]
+            hits = [i for i in self.issues.values()
+                    if i["projectId"] == pid and i["updatedAt"] >= since
+                    and (query.get("includeArchived") == "true" or not i.get("archivedAt"))
+                    and ("columnId" not in query or i["columnId"] == int(query["columnId"]))]
+            if self.listed is not None:
+                return 200, self.listed
+            hits.sort(key=lambda i: i["updatedAt"], reverse=True)
+            return 200, [dict({k: i[k] for k in HIT_FIELDS}, archived=bool(i.get("archivedAt")))
+                         for i in hits[:min(int(query.get("limit", 50)), self.page)]]
+        if route == "projects/{key}/issues/{n}":
+            pid, number = self.projects[parts[1]]["id"], int(parts[3])
+            i = next((i for i in self.issues.values()
+                      if (i["projectId"], i["sequenceNumber"]) == (pid, number) or (pid, number) in i.get("aliases", ())), None)
+            return (200, i) if i else (404, {"error": "Issue not found"})
         if route == "projects/{key}/issues":
             i = self.issue(parts[1], body["title"], body.get("description", ""), body.get("priority"), body["columnId"])
             i["createdByUserId"] = AGENT[0]

@@ -93,8 +93,10 @@ The column is Skepr's to set. A person's move on the board is read as a request,
 - `herdr-task planner link MKT-4 SF-12` links an issue to a task: the card follows the task from then. With no task
   it makes a To do of the issue, as a delegation does. An issue or task already linked is refused.
   A To do made from an issue (here, by import or by delegation) leaves its card where it is until it starts.
+  The issue is looked up by its number; an archived one, or one that moved to another project, is refused and said.
 - `herdr-task planner import MKT --dry-run` lists the project's open issues with no task; without `--dry-run` each
   becomes a To do. None is started. `--column backlog|unstarted|started` narrows it. Always the dry run first.
+  The planner gives at most 500 issues of one column: a column with more is named, and the rest of it is not looked at.
 - Both run on the link machine. Without them: delegate the issues to the agent member (in bulk, on the board).
 
 ## The Plan window

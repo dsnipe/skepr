@@ -930,6 +930,35 @@ class Board(Link):
         r = self.run_cli("planner", "link", self.server.issue()["identifier"], ref, ok=False)
         self.assertIn("already", r.stderr)
 
+    def test_link_finds_an_issue_a_cut_list_leaves_out(self):
+        old = self.server.issue(title="Old one")
+        self.server.issue(title="Newer")
+        self.server.page = 1  # the server cuts a list; its newest change first
+        self.run_cli("planner", "link", old["identifier"])
+        self.assertEqual([t["title"] for t in self.tasks().values()], ["Old one"])
+
+    def test_link_says_what_it_cannot_take(self):
+        r = self.run_cli("planner", "link", "MKT-999", ok=False)
+        self.assertIn("MKT-999 isn't an issue of MKT", r.stderr)
+        gone = self.server.issue()
+        gone["archivedAt"] = gone["updatedAt"]
+        r = self.run_cli("planner", "link", gone["identifier"], ok=False)
+        self.assertIn("archived", r.stderr)
+        moved = self.server.issue("OPS")
+        moved["aliases"] = [(7, 55)]  # its number in MKT, before it moved
+        r = self.run_cli("planner", "link", "MKT-55", ok=False)
+        self.assertIn(f"MKT-55 is now {moved['identifier']}", r.stderr)
+        self.assertEqual(self.tasks(), {})
+
+    def test_an_answer_of_another_shape_is_said_in_words(self):
+        i = self.server.issue()
+        del i["identifier"]
+        self.server.listed = {"items": []}  # a paged list, as a later server might give
+        for argv in (["planner", "link", "MKT-%d" % i["sequenceNumber"]], ["planner", "import", "MKT"]):
+            r = self.run_cli(*argv, ok=False)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertIn("isn't as Skepr reads it", r.stderr)
+
     def test_link_takes_a_started_card_back_for_a_to_do_task(self):
         ref = self.add("Later")
         i = self.server.issue(column=PROGRESS)
@@ -960,6 +989,18 @@ class Board(Link):
         self.sync()
         self.assertEqual([self.server.column(x) for x in (a, b)], ["Backlog", "In Progress"])
         self.assertEqual(self.json("planner", "import", "MKT")["issues"], [])
+
+    def test_import_looks_at_each_open_column_and_says_when_one_is_cut(self):
+        self.server.issue(title="Old open", column=BACKLOG)
+        for n in range(3):
+            self.server.issue(title=f"Finished {n}", column=DONE)
+        self.server.page = 2  # the finished ones are the newest: they must not fill the answer
+        self.assertEqual([x["title"] for x in self.json("planner", "import", "MKT", "--dry-run")["issues"]], ["Old open"])
+        self.server.page = 500
+        for n in range(500):
+            self.server.issue(title=f"B{n}", column=BACKLOG)
+        out = self.run_cli("planner", "import", "MKT", "--dry-run").stdout
+        self.assertIn("Backlog: only the 500 most recently changed", out)
 
 
 class RemoteActions(unittest.TestCase):

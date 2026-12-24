@@ -208,11 +208,20 @@ def mapping(c, key):
 
 
 def open_issues(l, info, column=""):
-    """The project's issues that are neither finished nor canceled, oldest first; column: of that stateType only."""
-    types = {c["id"]: c["type"] for c in info["columns"]}
-    return sorted((x for x in l.client.issues(info["key"])
-                   if types.get(x["column"]) not in ("completed", "canceled") and (not column or types.get(x["column"]) == column)),
-                  key=lambda x: x["seq"])
+    """(the project's issues that are neither finished nor canceled, oldest first; the names of the columns whose
+    list the planner cut); column: of that stateType only. Asked column by column, so that the finished ones never
+    fill the answer."""
+    found, cut = {}, []
+    for c in info["columns"]:
+        if c["type"] in ("completed", "canceled") or (column and c["type"] != column):
+            continue
+        hits, short = l.client.issues(info["key"], c["id"])
+        # by id: a card may move between two columns' answers; checked again, so that a server that ignored the
+        # column can't make To dos of finished issues
+        found.update({x["id"]: x for x in hits if x["column"] == c["id"]})
+        if short:
+            cut.append(c["name"])
+    return sorted(found.values(), key=lambda x: x["seq"]), cut
 
 
 def mapped(l, infos, project):
@@ -234,10 +243,13 @@ def link(args):
     try:
         with passes.session(c, service) as (l, infos):
             i, m, info = mapped(l, infos, project)
-            found = next((x for x in l.client.issues(project) if x["seq"] == int(number)), None)
-            if not found:
+            item = l.client.find(info["key"], int(number))
+            if not item:
                 raise Fail(f"{args.issue} isn't an issue of {project}.")
-            item = l.client.fetch(found["id"])
+            if item["project"] != info["id"]:
+                raise Fail(f"{args.issue} is now {item['key']}, in another project.")
+            if item["archived"]:
+                raise Fail(f"{item['key']} is archived in the planner.")
             taken = passes.linked(l, item["id"])
             if taken:
                 raise Fail(f"{item['key']} is already linked to {taken}.")
@@ -269,11 +281,12 @@ def import_(args):
     """planner import <project> [--column t] [--dry-run]: a To do for each open issue not linked yet. None starts."""
     c = link_machine()
     service, project = mapping(c, args.project)
-    added, listed, failed = [], [], []
+    added, listed, failed, cut = [], [], [], []
     try:
         with passes.session(c, service) as (l, infos):
             i, m, info = mapped(l, infos, project)
-            for x in open_issues(l, info, args.column or ""):
+            found, cut = open_issues(l, info, args.column or "")
+            for x in found:
                 if passes.linked(l, x["id"]):
                     continue
                 listed.append({"key": x["key"], "title": x["title"]})
@@ -288,9 +301,10 @@ def import_(args):
     head = (f"{len(listed)} open issues of {project} aren't linked." if args.dry_run else
             f"{len(added)} To dos made of {project}'s {len(listed)} unlinked issues; none was started.")
     lines = [head, *(f"  {x['key']} {x['title']}" for x in listed if args.dry_run), *(f"  {why}" for why in failed)]
+    lines += [f"{name}: only the 500 most recently changed issues were looked at (the planner gives no more)." for name in cut]
     if args.dry_run and listed:
         lines.append(f"Without --dry-run, each becomes a To do in {m['folder']}; none is started.")
-    say(args, {"project": project, "issues": listed, "added": added, "failed": failed, "dry_run": bool(args.dry_run)},
+    say(args, {"project": project, "issues": listed, "added": added, "failed": failed, "cut": cut, "dry_run": bool(args.dry_run)},
         "\n".join(lines))
 
 

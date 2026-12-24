@@ -4,6 +4,7 @@ and the agent member's `x-api-key`; /api/* reaches the API with the prefix strip
 
 import base64
 import datetime
+import functools
 import json
 import socket
 
@@ -11,6 +12,7 @@ from . import Planner, PlannerError
 
 PRIORITIES = ("urgent", "high", "medium", "low")
 TIMEOUT = 10
+LIMIT = 500  # the most one list answer holds
 
 
 # urllib is imported where used: with ssl and http behind it, too dear for every herdr-task start (SF-134).
@@ -34,6 +36,18 @@ def check_url(url):
     if not u.hostname or u.username or u.password or u.query or u.fragment or u.scheme not in (("https", "http") if local else ("https",)):
         raise PlannerError("The planner's URL must be https://host[/path], with no user or password in it.", "refused")
     return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, "", ""))
+
+
+def shaped(fn):
+    """An answer that isn't as it is read here (a field gone, a list now paged) is a PlannerError in words."""
+    @functools.wraps(fn)
+    def run(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except (KeyError, TypeError, AttributeError, ValueError, IndexError) as e:
+            what = f"no {e} in it" if isinstance(e, KeyError) else type(e).__name__
+            raise PlannerError(f"The planner's answer isn't as Skepr reads it ({fn.__name__}: {what}).", "offline")
+    return run
 
 
 class Itsaplan(Planner):
@@ -70,6 +84,7 @@ class Itsaplan(Planner):
         except ValueError:
             raise PlannerError(f"{method} {path}: not an itsaplan answer (a sign-in page?)", "offline")
 
+    @shaped
     def project(self, key):
         import urllib.parse
         d = self.call("GET", f"/projects/{urllib.parse.quote(str(key), safe='.')}")
@@ -78,6 +93,7 @@ class Itsaplan(Planner):
                 "columns": [{"id": c["id"], "name": c["name"], "type": c["stateType"], "position": c["position"]} for c in d["columns"]],
                 "labels": [{"id": x["id"], "name": x["name"]} for x in d.get("labels") or []]}
 
+    @shaped
     def marks(self, project_ids):
         out = {}
         for i in range(0, len(project_ids), 10):  # at most 20 scopes a request
@@ -87,6 +103,7 @@ class Itsaplan(Planner):
             out.update({p: (revs.get(f"board:{p}", "0"), revs.get(f"agentRuns:{p}", "0")) for p in batch})
         return out
 
+    @shaped
     def claim(self):
         run = self.call("POST", "/agent-runs/claim")["run"]
         return run and {"run": run["id"], "trigger": run["trigger"], "issue": run.get("issueId"), "key": run.get("issueIdentifier")}
@@ -94,9 +111,11 @@ class Itsaplan(Planner):
     def acknowledge(self, run, ok, words):
         self.call("POST", f"/agent-runs/{int(run)}/result", body={"status": "success" if ok else "failed", "output" if ok else "error": words})
 
+    @shaped
     def fetch(self, issue):
         return item(self.call("GET", f"/issues/{int(issue)}"))
 
+    @shaped
     def create(self, project, title, description, priority, column, group=None):
         import urllib.parse
         body = {"title": title, "description": description[:50000], "columnId": column}
@@ -106,27 +125,47 @@ class Itsaplan(Planner):
             body["priority"] = priority
         return item(self.call("POST", f"/projects/{urllib.parse.quote(str(project), safe='.')}/issues", body=body))
 
-    def find_created(self, project, title, since_ms):
+    def hits(self, project, **query):
+        """A list of a project's issues: light "search hits" (no project, description, links or initiative), at most
+        500 of them, the most recently changed first, with no way to ask for the rest."""
         import urllib.parse
-        since = iso(since_ms)
-        hits = self.call("GET", f"/projects/{urllib.parse.quote(str(project), safe='.')}/issues",
-                         {"createdFrom": since, "includeArchived": "true", "limit": 500})
+        answer = self.call("GET", f"/projects/{urllib.parse.quote(str(project), safe='.')}/issues", {**query, "limit": LIMIT})
+        if not isinstance(answer, list):
+            raise TypeError("not a list")
+        return answer
+
+    @shaped
+    def find(self, project, number):
+        import urllib.parse
+        try:
+            d = self.call("GET", f"/projects/{urllib.parse.quote(str(project), safe='.')}/issues/{int(number)}")
+        except PlannerError as e:
+            if e.kind == "missing":
+                return None
+            raise
+        return {**item(d), "archived": bool(d.get("archivedAt"))}
+
+    @shaped
+    def find_created(self, project, title, since_ms):
+        hits = self.hits(project, createdFrom=iso(since_ms), includeArchived="true")
         return next((h["id"] for h in hits if h["title"] == title), None)
 
+    @shaped
     def history(self, issue):
         d = self.call("GET", f"/issues/{int(issue)}/feed", {"limit": 100})
         return [e for e in map(entry, d.get("items") or []) if e]
 
-    def issues(self, project):
-        import urllib.parse
-        return [item(x) for x in self.call("GET", f"/projects/{urllib.parse.quote(str(project), safe='.')}/issues", {"limit": 500})]
+    @shaped
+    def issues(self, project, column):
+        hits = self.hits(project, columnId=column)
+        return [{"id": h["id"], "key": h["identifier"], "seq": h["sequenceNumber"], "title": h["title"], "column": h["columnId"]}
+                for h in hits], len(hits) >= LIMIT
 
+    @shaped
     def changed(self, project, since_ms):
-        import urllib.parse
-        hits = self.call("GET", f"/projects/{urllib.parse.quote(str(project), safe='.')}/issues",
-                         {"updatedFrom": iso(since_ms), "limit": 500})
-        return {h["id"] for h in hits}
+        return {h["id"] for h in self.hits(project, updatedFrom=iso(since_ms))}
 
+    @shaped
     def move(self, issue, column):
         return self.call("PATCH", f"/issues/{int(issue)}", body={"columnId": column})["columnId"]
 
@@ -143,6 +182,7 @@ class Itsaplan(Planner):
         q = urllib.parse.quote
         return f"{self.root}/{q(project['team'], safe='')}/{q(project['key'], safe='')}"
 
+    @shaped
     def groups(self, key):
         """The project's initiatives that aren't canceled. [] where initiatives are off for the project or the
         agent member's role may not read them."""
@@ -163,6 +203,7 @@ class Itsaplan(Planner):
                         "total": max(0, p.get("total", 0) - p.get("canceled", 0))})
         return out
 
+    @shaped
     def create_group(self, project, title):
         import urllib.parse
         try:
@@ -181,6 +222,7 @@ class Itsaplan(Planner):
     def group_url(self, project, group):
         return f"{self.board(project)}/initiatives/{int(group)}"
 
+    @shaped
     def delegator(self, issue):
         """Read off the issue's change log: its newest "delegate" entry."""
         try:
