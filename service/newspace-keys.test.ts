@@ -88,7 +88,7 @@ describe("New space keeps the keyboard (GitHub #752)", () => {
     Object.assign(chat, { box: { focus: () => { focused++; } }, wasFocused: true, hadBox: false, focused: false, press: null, call: null });
     chat.areaKey = () => "p3";
     const jobs: unknown[] = [];
-    const now: any = { timer: { after: (_ms: number, f: any) => f(now) }, spawn: (f: any) => jobs.push(f(now)), notify: () => {} };
+    const now: any = { timer: { after: (_ms: number, f: any) => f(now) }, spawn: (f: any) => jobs.push(f(now)), sleep: async () => {}, notify: () => {} };
     const d: any = new NewSpace();
     d.init({}, cx);
     chat.refocus(true, true, now); // its agent restarted: the box comes back

@@ -21,18 +21,26 @@ def read(*p):
 
 SRC = read("mods", "chat", "main.js")
 REFOCUS = re.search(r"\n  refocus\(paneFocused, showsBox, cx\) \{\n.*?\n  \}\n", SRC, re.S)
+TAKEBOX = re.search(r"\n  takeBox\(cx, still = \(\) => true\) \{\n.*?\n  \}\n", SRC, re.S)
 
 HARNESS = r"""
 let overlays = [], broken = false, mine = undefined, holder = null;
 const shared = () => holder, setShared = (_k, v) => { holder = v; };
 const props = () => ({ overlay: mine });
+let pane = "p1";
+const focused = () => ({ pane });
 const exec = async () => ({ stdout: broken ? "" : JSON.stringify({ overlays }) });
 %(lib)s
-const obj = { %(refocus)s };
+const obj = { %(refocus)s, %(box)s };
 let focus = 0, timers = [], jobs = [];
 const self = { box: { focus: () => focus++ }, wasFocused: true, hadBox: true, focused: false, call: null, press: null,
-  pressMoved: false, refocusAt: 0, areaKey: () => "pane", cardKeys: () => false };
-const cx = { timer: { after: (_ms, fn) => timers.push(fn) }, spawn: (fn) => jobs.push(fn(cx)) };
+  pressMoved: false, refocusAt: 0, areaKey: () => "pane", cardKeys: () => false, takeBox: obj.takeBox };
+// A waiting request sleeps: each wake is one more look at what is open.
+let sleeping = [];
+const cx = { timer: { after: (_ms, fn) => timers.push(fn) }, spawn: (fn) => jobs.push(fn(cx)),
+  sleep: () => new Promise((r) => sleeping.push(r)) };
+const tick = () => new Promise((r) => setTimeout(r, 0));
+async function wake() { for (const r of sleeping.splice(0)) r(); await tick(); await tick(); }
 // One redraw, its timers fired and the status answers in; returns how often the box took the keyboard.
 async function draw(state = {}, times = 1) {
   const before = focus;
@@ -40,7 +48,7 @@ async function draw(state = {}, times = 1) {
     Object.assign(self, { refocusAt: 0 }, state);
     obj.refocus.call(self, true, true, cx);
     for (const fn of timers.splice(0)) fn(cx);
-    await Promise.all(jobs.splice(0));
+    await tick(); await tick();
   }
   return focus - before;
 }
@@ -53,7 +61,8 @@ const palette = { id: "o1", mod: "palette", kind: "dialog" };
 class OverlayKeepsTheKeyboard(unittest.TestCase):
     def node(self, body):
         lib = re.sub(r"^import .*$", "", read("lib", "keyholder.js"), flags=re.M).replace("export ", "")
-        script = HARNESS % {"lib": lib, "refocus": REFOCUS.group(0).strip(), "body": body}
+        script = HARNESS % {"lib": lib, "refocus": REFOCUS.group(0).strip(), "box": TAKEBOX.group(0).strip(),
+                            "body": body + "\nprocess.exit(0);"}
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "o.mjs")
             with open(path, "w") as f:
@@ -69,12 +78,12 @@ overlays = [];
 console.log(JSON.stringify([open, await draw()]));"""), [0, 1])
 
     def test_the_pane_newly_focused_under_an_overlay_takes_nothing(self):
-        # both of its timers (at once and 600 ms later)
+        # both of its timers (at once and 600 ms later): the later one takes over the earlier
         self.assertEqual(self.node("""
 overlays = [palette];
 const under = await draw({ wasFocused: false });
 overlays = [];
-console.log(JSON.stringify([under, await draw({ wasFocused: false })]));"""), [0, 2])
+console.log(JSON.stringify([under, await draw({ wasFocused: false })]));"""), [0, 1])  # the 600 ms one takes over
 
     def test_a_chat_that_is_itself_a_dialog_keeps_its_box_until_something_opens_over_it(self):
         self.assertEqual(self.node("""
@@ -94,23 +103,60 @@ console.log(JSON.stringify(await draw()));"""), 1)
 broken = true;
 console.log(JSON.stringify(await draw()));"""), 0)
 
+    def test_one_refused_request_is_taken_when_the_window_closes_without_another_redraw(self):
+        self.assertEqual(self.node("""
+overlays = [palette];
+const under = await draw({ wasFocused: false });
+await wake();
+const still = focus;
+overlays = [];
+await wake();
+await wake();
+console.log(JSON.stringify([under, still, focus]));"""), [0, 0, 1])
+
+    def test_a_waiting_request_is_dropped_once_the_person_moved_on(self):
+        # another pane, the Tasks panel taking the keyboard (#633), a press in the chat
+        for moved in ('pane = "p2";', 'holder = { who: "tasks", at: Date.now() };', "self.press = { at: Date.now() };"):
+            with self.subTest(moved=moved):
+                self.assertEqual(self.node("""
+overlays = [palette];
+await draw();
+%s
+overlays = [];
+await wake();
+console.log(JSON.stringify(focus));""" % moved), 0)
+
+    def test_a_dialog_of_ours_closing_is_not_moving_on(self):
+        self.assertEqual(self.node("""
+overlays = [palette];
+await draw();
+holder = { who: "dialog:newspace", at: Date.now() };
+await wake();
+holder = { who: null, at: Date.now() };
+overlays = [];
+await wake();
+console.log(JSON.stringify(focus));"""), 1)
+
 
 class EveryUnaskedFocusGoesThroughTheGate(unittest.TestCase):
     """Focus from a render, a timer or an arriving event (not the person's own press or key)."""
 
     def test_chat(self):
-        for bare in (r"timer\.after\(\d+, \(\) => this\.box\.focus\(\)\)",
-                     r'c === "focus"\) \{ this\.box\.focus\(\)',
-                     r"after\(0, \(\) => \{ if \(this\.call\) this\.callFocus",
-                     r"after\(0, \(\) => this\.secretCards\.focus"):
+        # each way the box is taken unasked: the pane's redraws, its "focus" command, words filled in from a file and
+        # from another mod, dictation ending, files picked
+        for line in ('if (c === "focus") { this.takeBox(cx);', "this.takeBox(cx, () =>"):
+            self.assertIn(line, SRC)
+        self.assertEqual(SRC.count("this.takeBox(cx);"), 5)
+        for target in ("this.callFocus", "this.secretCards"):
+            self.assertIn("takeKeys(cx, %s," % target, SRC)
+        self.assertEqual(SRC.count("takeKeys(cx, "), 4)  # takeBox, the call's two, the secret card
+        for bare in (r"timer\.after\(\d+, \(\) => this\.box\.focus\(\)\)", r"after\(0, \(\) => this\.secretCards\.focus"):
             self.assertIsNone(re.search(bare, SRC), bare)
-        self.assertGreaterEqual(SRC.count("takeKeys("), 8)
 
     def test_tasks(self):
         tasks = read("mods", "tasks", "main.js")
-        for bare in (r"after\(0, \(\) => this\.cardFocus\.focus", r"after\(0, \(\) => r\.box\.focus",
-                     r'holdKeys\("tasks"\); this\.listFocus\.focus\(\); \}\n'):
-            self.assertIsNone(re.search(bare, tasks), bare)
+        self.assertIn('takeKeys(cx, this.listFocus,', tasks)  # its "focus" command
+        self.assertIn("this.focusCard(ask, cx, true)", tasks)  # another machine's ask, read later
 
 
 if __name__ == "__main__":

@@ -577,7 +577,7 @@ export default class Chat extends View {
             const v = String(req.text ?? "");
             this.box.set_value(v);
             this.box.set_selected_range({ start: v.length, end: v.length });
-            takeKeys(cx, () => this.box.focus());
+            this.takeBox(cx);
             cx.notify();
           } else if (req?.pane && req.pane === me && String(req.text ?? "").trim()) {
             await fs.unlink(f).catch(() => {});
@@ -592,7 +592,7 @@ export default class Chat extends View {
         }
         // pane.go landed on this copy (mod.json "focusable"): the Tasks panel's chat takes the keyboard into its box;
         // a pane copy already does on focus (draw()), so again is harmless.
-        if (c === "focus") { takeKeys(cx, () => this.box.focus()); cx.notify(); continue; }
+        if (c === "focus") { this.takeBox(cx); cx.notify(); continue; }
         if (focused()?.pane !== this.myPane()) continue;
         // Voice off (Skepr settings > Window > Add-ons): its keys do nothing.
         if (c === "dictate" && addonOn("voice")) this.toggleDictation(cx);
@@ -2651,7 +2651,7 @@ export default class Chat extends View {
           else this.box.replace(text);
           this.saveSoon(cx);
         }
-        takeKeys(cx, () => this.box.focus());
+        this.takeBox(cx);
         cx.notify();
       });
       return;
@@ -2701,7 +2701,7 @@ export default class Chat extends View {
     note("feature", { type: "voice-call" });
     if (shared("chat.callError")) setShared("chat.callError", null);
     this.callShared();
-    cx.timer.after(0, (cx) => takeKeys(cx, () => { if (this.call) this.callFocus.focus(); }));
+    cx.timer.after(0, (cx) => takeKeys(cx, this.callFocus, () => { if (this.call) this.callFocus.focus(); }));
     const call = this.call;
     cx.spawn(async (cx) => this.followLevels(cx, async () => {
       const v = Number((await readTextFile(`${this.callDir}.level`).catch(() => null)) ?? 0);
@@ -4509,7 +4509,7 @@ export default class Chat extends View {
       if (!list.length) { cx.notify(); return; }
       this.attachFiles(attach.paths(list), cx);
       this.saveSoon(cx);
-      takeKeys(cx, () => this.box.focus());
+      this.takeBox(cx);
       cx.notify();
     });
   }
@@ -4880,7 +4880,7 @@ export default class Chat extends View {
     // keyboard then made Ctrl+C copy nothing. The timers check again when they fire: a drag can start after they're set.
     // Never from under a window open over the chat (SF-179, takeKeys): a redraw is not the person asking for the box.
     const dialog = dialogHolds(shared(KEY_HOLDER));
-    const take = (cx) => takeKeys(cx, () => { if (!this.pressMoved && !dialogHolds(shared(KEY_HOLDER)) && !this.cardKeys()) this.box.focus(); });
+    const take = (cx) => this.takeBox(cx, () => !this.pressMoved && !dialogHolds(shared(KEY_HOLDER)) && !this.cardKeys());
     if (paneFocused && showsBox && !dialog && !this.pressMoved && (!this.wasFocused || !this.hadBox)) {
       cx.timer.after(0, take);
       cx.timer.after(600, take);
@@ -4897,6 +4897,12 @@ export default class Chat extends View {
       this.refocusAt = Date.now();
       cx.timer.after(0, take);
     }
+  }
+
+  // The keyboard into the message box without the person asking for it (keyholder.js takeKeys): never from under an
+  // open window, and not after a press in the chat meanwhile.
+  takeBox(cx, still = () => true) {
+    takeKeys(cx, this.box, () => { if (still()) this.box.focus(); }, () => this.press?.at);
   }
 
   // The one questions card the chat's keys can answer: the only one waiting here (this agent's own, Codex's, or a task
@@ -4988,7 +4994,7 @@ export default class Chat extends View {
       cx.timer.after(0, (cx) => {
         const had = this.box.value().trim();
         this.box.set_value(had && !had.startsWith(pq.text) ? `${pq.text}\n\n${had}` : had || String(pq.text));
-        takeKeys(cx, () => this.box.focus());
+        this.takeBox(cx);
       });
     }
     // The emoji row's pick (mods/chat-react): shared "chat.reactreq" = { pane, at, target, text, emoji }.
@@ -5015,7 +5021,7 @@ export default class Chat extends View {
       cx.timer.after(0, (cx) => { this.toggleReaction(rq.target, rq.text, rq.emoji, cx); });
     }
     // In a call, the call takes the keyboard when the pane does.
-    if (this.call && paneFocused && !this.callHadFocus) cx.timer.after(0, (cx) => takeKeys(cx, () => { if (this.call) this.callFocus.focus(); }));
+    if (this.call && paneFocused && !this.callHadFocus) cx.timer.after(0, (cx) => takeKeys(cx, this.callFocus, () => { if (this.call) this.callFocus.focus(); }));
     this.callHadFocus = Boolean(this.call && paneFocused);
     this.alerts(cx);
     const t = theme();
@@ -5072,7 +5078,7 @@ export default class Chat extends View {
     if (this.focusSecret) {
       const ask = this.sasks.find((a) => !a.kept) ?? this.wasks.find((a) => a.secret)?.secret;
       if (Date.now() - this.focusSecret > 5000) this.focusSecret = null;
-      else if (ask && this.secretCards.ready(ask)) { this.focusSecret = null; cx.timer.after(0, (cx) => takeKeys(cx, () => this.secretCards.focus(ask))); }
+      else if (ask && this.secretCards.ready(ask)) { this.focusSecret = null; cx.timer.after(0, (cx) => takeKeys(cx, this.secretCards, () => this.secretCards.focus(ask))); }
     }
     const rows = this.rows();
     // First-seen times this render found (seenAt()), shared once it's done; the newest 60 kept.

@@ -23,7 +23,6 @@ HARNESS = r"""
 const KEY_HOLDER = "keyboard.holder";
 const shared = () => ({ who: "pane-other", at: 1 });
 const dialogHolds = () => false, liveHolder = (h) => h;
-const takeKeys = (_cx, take) => take();  // nothing open over the chat (test_chat_overlay_keys.py has that)
 const keysElsewhere = (holder, mine) => Boolean(holder?.who && holder.who !== mine);
 let shownTab = "tab-mine";
 const panes = () => [{ pane: "pane-mine", tab: "tab-mine" }, { pane: "pane-other", tab: "tab-other" }];
@@ -32,7 +31,8 @@ const obj = { %(methods)s };
 const focusCalls = [];
 const cx = { timer: { after: (ms, fn) => fn() } };
 // Shown and focused at its last draw, its box blurred when the window moved to the other space.
-const self = { box: { focus: () => focusCalls.push(1) }, wasFocused: true, hadBox: true, focused: false, call: null,
+const self = { takeBox: (_cx, still) => { if (still()) self.box.focus(); },  // nothing open over the chat
+  box: { focus: () => focusCalls.push(1) }, wasFocused: true, hadBox: true, focused: false, call: null,
   press: null, pressMoved: false, refocusAt: 0, thread: false, inner: false,
   myPane: () => "pane-mine", areaKey: () => "pane-mine", forgetHidden: obj.forgetHidden, cardKeys: () => false };
 const input = %(input)s;

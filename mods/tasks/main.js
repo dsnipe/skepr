@@ -221,7 +221,7 @@ export default class Tasks extends View {
         cmd = null;
         if (c === "search") this.openSearch();
         // pane.go landed on this panel (mod.json "focusable"): the list takes the keyboard (F: the search field).
-        else if (c === "focus") takeKeys(cx, () => { holdKeys("tasks"); this.listFocus.focus(); });
+        else if (c === "focus") takeKeys(cx, this.listFocus, () => { holdKeys("tasks"); this.listFocus.focus(); });
         else if (GROUP_BY.includes(c) || ["folder", "machine", "machine-space"].includes(c)) setShared("tasks.group", groupBy(c));
         // tasks.filter-all, tasks.filter-needs, ...: the filter row's chip.
         else if (c.startsWith("filter-") && (c === "filter-all" || ORDER.includes(c.slice(7)))) {
@@ -1976,10 +1976,11 @@ export default class Tasks extends View {
     });
   }
 
-  focusCard(ask, cx) {
+  // `arrived`: the ask came in later (another machine's), so not straight from the person's press (keyholder.js).
+  focusCard(ask, cx, arrived = false) {
     if (!ask) return;
     this.cards.keyed = ask;
-    cx.timer.after(0, (cx) => takeKeys(cx, () => this.cardFocus.focus()));
+    cx.timer.after(0, (cx) => { if (arrived) takeKeys(cx, this.cardFocus, () => this.cardFocus.focus()); else this.cardFocus.focus(); });
   }
 
   // The ask a card row holds: this machine's (read by readAsks), or another's (read when its row opened).
@@ -1995,7 +1996,7 @@ export default class Tasks extends View {
       const found = await listRemote(machine, local);
       const ask = found ? { id: found.id, req: found.req, words: words(found.req), terminal: spec.terminal, machine } : false;
       this.remoteAsks.set(spec.terminal, ask);
-      if (ask && focus) this.focusCard(ask, cx);
+      if (ask && focus) this.focusCard(ask, cx, true);
       else if (ask) this.cards.keyed = ask;
       cx.notify();
     });
@@ -2010,7 +2011,7 @@ export default class Tasks extends View {
       r.box.on("submit", (_e, cx) => { this.sendReply(key, spec, cx); cx.notify(); });
       this.replyBoxes.set(key, r);
     }
-    if (focus) cx.timer.after(0, (cx) => takeKeys(cx, () => r.box.focus()));
+    if (focus) cx.timer.after(0, () => r.box.focus());
     cx.spawn(async (cx) => {
       let read = null;
       try {
@@ -2032,7 +2033,7 @@ export default class Tasks extends View {
       this.replyBoxes.set(key, r);
     }
     r.spec = spec;
-    if (focus && spec.ask.kind === "sendback") cx.timer.after(0, (cx) => takeKeys(cx, () => r.box.focus()));
+    if (focus && spec.ask.kind === "sendback") cx.timer.after(0, () => r.box.focus());
   }
 
   // The yes or the no, by herdr-task plan on the task's machine and folder.
