@@ -111,18 +111,35 @@ nothing here may be recorded only after the fact. There are two places for it, a
 - **What is typed: `sent.send()`** (`news_send`, `plain_send` and `send_or_hold` use it; never `run(["hc", "send", …])`).
   A send without an answer is kept as a note (`.unsure.json` in the store) with the labels that belong to it, and counts as
   said. The next round (`sent.settle()`) writes those labels, or holds the words again when they were never typed: the
-  core was restarted since, or a draft was in the way when it woke, or the link to another machine (`vm/t3`) broke with
-  them. The agent itself says which (`arrived()`: its session log back to the moment of the send, by that machine's own
-  clock; its screen). A look that can't say (a log not read back that far, a screen minutes later) is not "not there": a
-  restarted core or, here, a draft that was seen in the way decides then, and for another machine the line counts as said.
-  A link that breaks during the look says nothing at all: the note waits for the next round, 6 hours at most. A send held
-  behind a draft here raises `NotTaken` or says False: nothing was typed. For another machine only that look says it: when
-  the link breaks, `hc send` ends with an error though the line was typed. The note of a send stays until its sender has saved
+  core was restarted since, or a draft was in the way when it woke. The agent itself says which (`arrived()`: its session
+  log back to the moment of the send; its screen). A look that can't say (a log not read back that far, a screen minutes
+  later) is not "not there": a restarted core or a draft that was seen in the way decides then. A send held
+  behind a draft raises `NotTaken` or says False: nothing was typed. The note of a send stays until its sender has saved
   that it went, so what a killed one had typed is not typed again by the next. A pass that sends saves at once and then calls
   `sent.done(<address>)`: a note left longer would swallow the same words said again on purpose (a second "carry on").
   Several processes may settle one note at once (the tick, the scheduler, any command that sends) and a look takes seconds,
   so what a look found is written only while the note is as it was (`_put(…, was=…)`), and a line is held again under the
   lock of the held lines and its note's id (`_hold()`).
+- **A line for an agent on another machine (`vm/t3`) is handed over: `far.py`.** `sent.send()` takes it there, so callers
+  do nothing special (`tell-assistant` by way of a third machine calls `far.hand()` itself). It is written down with an id
+  (the same `.unsure.json`, state `out`), then given to that machine's own herdr-task (`herdr-task _take <json>` through
+  `hc exec`), which types it by the rules above. No answer, or `waiting` with its reason: every round (`hand_on()`, after the
+  held lines) gives it again, same id, the lines for one agent in their order. A machine that took the whole 40 s, or is too
+  old, rests 1 minute, later up to 5. Only `typed` ends it. Nothing here reads that agent's log or screen, and a direct
+  `hc send vm/…` fails the tests.
+  - There, `$HERDR_TASK_STORE/.taken/<id>` is both the id's lock and its journal: `typing` is on disk before `hc` is asked,
+    `typed` after. A typed id is never typed again. One left at `typing` is settled first by that machine's own core, log and
+    screen. Ids are kept 7 days after they were last handed over; a sender gives up after 6 hours.
+  - The answer to a command is "held" with the reason (`news.held_words()`). A line that waited and then can't go (6 hours,
+    its agent ended), or may be missing, stays as a note in state `lost` for 7 days from then, and `herdr-task undelivered`
+    (`--json`) lists it: who, when, why and the full text. Telling somebody never drops it: the agent that sent it gets
+    `<herdr-news event="undelivered">`; the person, when a pass or a window sent it or that agent has ended, an alert that is
+    only a count and names the command (a push shows 80 letters, `WATCH_BODY`), again once a day until somebody ran it. Only
+    age drops a `lost` note, and age never drops one still handed over. The file is readable by its owner alone.
+  - An agent's message comes there as `<hc from="<machine>/<terminal>">`, as over the link; news and tell-assistant come bare.
+  - **Versions.** A herdr-task there that doesn't know `_take` gets this one's copy, as `--on` gives it, and then the line. Where
+    no copy may go (a machine with its own install, copies on hold, a machine behind another) the line waits and says "too
+    old … update it there".
 - **What is started: `launch()`, inside `attempt()`.** The start is on the task (`starting`, with what it changed) before
   `hc run`, and the terminal carries its id (label `herdr.start`). `settle_start()` asks `hc` for that label before anything
   else is done with the task: found, the agent is the task's; not found, the task is as it was and may start. A start
@@ -141,7 +158,7 @@ nothing here may be recorded only after the fact. There are two places for it, a
 - **A machine whose link is down says nothing of its terminals.** `hc` answers that at once with exit code 5, not with a
   timeout (3 is "no such terminal", 4 "no such machine"), and `hc ls` leaves that machine's terminals out. Ask about one
   terminal with `base.terminal()`, which raises `Unreachable` (a `TimedOut`) then; `hc_json("get", …)` gives None for both.
-  Lines held for an agent there wait until the machine answers.
+  Lines for an agent there wait until that machine answers (`far.py`).
 - **One hang never stops the rest.** A list (in the tick and the scheduler), a task's repository (a slow `git status`),
   a space (news, autopilot) that doesn't answer is skipped until the next round. A busy list is skipped by every pass the
   same way. The tick still exits 1 when `hc` itself hung, so the health answer says it is overdue.
@@ -160,15 +177,18 @@ nothing here may be recorded only after the fact. There are two places for it, a
   close in 30 s is left alone for 10 minutes, and one other machine that doesn't answer ends that tick's asking. The
   service's `/api/health` gives `tick: {last, overdue}` (overdue: none finished for 3 min); `skepr web status` and
   `doctor` show it. The service does not restart itself.
-- Not covered: a process killed in the instant between `hc`'s answer to a send and its note types that line once more. A
-  line for another machine whose agent has no log and shows nothing is taken as said. `tell-assistant` to another machine
-  doesn't go through `send()`: when `hc` there hangs, it says the message may have arrived, and its sender looks.
+- Not covered: a process killed in the instant between `hc`'s answer to a send and its note types that line once more, for
+  an agent on this machine. For one on another machine two instants are left, both only when neither that agent's log nor its
+  screen can say: its herdr-task killed between the note and `hc`'s answer (the line counts as typed, and the sender hears that it may
+  not have arrived), and its core frozen with the line and then restarted (it is typed again).
 - Tests: `test/test_hang_points.py` runs each scenario once healthy, then once more for every outside call and every way
   that call can fail (frozen, restarted, behind a draft, killed before or after, refused, a busy list, a half-made
-  worktree; for a second machine its core frozen or restarted, the link broken, down, or broken and then down), and compares
+  worktree), and compares
   how it ends. No healthy pass may leave a note of what it sent, and every
   pass that sends has a scenario; `HANG_POINTS=1` stops at all of them (9 minutes) and prints how many. A new pass or command that types or starts
-  something gets a scenario there. `test/test_time_limits.py` (`HERDR_TASK_HC_LIMIT`, `HERDR_TASK_LOCK_WAIT` shorten the
+  something gets a scenario there. A line for another machine (`OtherMachine`) runs that machine's herdr-task for real, on a
+  store and core of its own: it is stopped at every call on both sides, and the link breaks, goes down or never answers.
+  `test/test_handed_over.py` has the rest of `far.py`. `test/test_time_limits.py` (`HERDR_TASK_HC_LIMIT`, `HERDR_TASK_LOCK_WAIT` shorten the
   waits), `service/jobs-tick.test.ts`.
 
 ## Usage limits and the pause

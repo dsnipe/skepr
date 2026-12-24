@@ -122,6 +122,10 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   `$HERDR_TASK_STORE/.remote/<machine>` already says `source`; write that first.
 - A cross-machine send without ssh: cores `a` and `b`, then `hc machine add --via 'sh -c' --name vmb --session b` on
   `a`. The `<hc from=…>` wrap only shows with a real agent as the target.
+- A line handed over between two such cores (`far.py`): herdr-task refuses `hc` under a changed `HC_SESSION`, so give each side a
+  folder first on PATH with an `hc` that exports its session, a `HERDR_TASK_STORE` of its own, and set
+  `HERDR_TASK_REMOTE_BIN` on the sending side to a script that runs your tree's herdr-task with the other side's PATH and store.
+  Without it the line goes to the real `~/.local/bin/herdr-task`. A fake agent's log needs milliseconds in its timestamps.
 - A dropped link: `hc machine add --via <script>`, make the script fail while a flag file exists and kill the core's
   `herdr-core connect` child; `hc machine login` only retries with a terminal (give it a pty).
 - A real `herdr-task switch`: a fake `hc` on PATH exporting `HC_SESSION`, `HERDR_TASK_STORE=<tmp>`, a scratch repository,

@@ -11483,7 +11483,7 @@ class ReadyAndPrFlow(unittest.TestCase):
         with open(log, "w") as f:
             for d in lines:
                 f.write(json.dumps(d) + "\n")
-        self.patch(news, "screen_raw", lambda address, there=None: screen)
+        self.patch(news, "screen_raw", lambda address: screen)
         k = {"state": "live", "labels": {"herdr.resume": json.dumps({"kind": "claude", "log": log})}}
         return news.typing("t9", k)
 
