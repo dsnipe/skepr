@@ -212,10 +212,16 @@ def main():
         from .far import cmd_take
         return cmd_take(argv[1])
     if argv[:1] == ["_say"] and len(argv) == 3:
-        # a custom artifact's reply (herdr-artifact) to an agent on another machine: typed there once, now or later
-        from .news import send_or_hold
+        # a custom artifact's reply, or a Mark up note (herdr-artifact), to an agent on another machine: typed there once, now
+        # or later (then why is printed)
+        from . import far
+        from .news import held_words, send_or_hold
+        far.LIMIT = 20  # the window stops a command after 30 s
         try:
-            return 0 if send_or_hold(argv[1], argv[2], "news") else 1
+            got = send_or_hold(argv[1], argv[2])
+            if got == "held":
+                print(held_words(argv[1]))
+            return 0 if got else 1
         except Fail as e:
             print(f"herdr-task: {e}", file=sys.stderr)
             return 1

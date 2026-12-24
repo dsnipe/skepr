@@ -1711,6 +1711,11 @@ def cmd_note(o):
     if image:
         lines.append(f"The artifact as they saw it, the spot outlined in blue: {image}")
     body = f'<hc from="artifact" id="{attr(a["id"])}" version="{v}" title="{attr(a["title"])}"{on}>\n' + "\n\n".join(lines) + "\n</hc>"
+    if "/" in to:  # on another machine: typed there once, now or as soon as that machine takes it
+        words = say_there(to, body)
+        out = {"to": to, "why": why, "version": v, "image": image, **({"held": True, "said": f"Not there yet: {words}."} if words else {})}
+        print(json.dumps(out) if o.json else out.get("said") or f"Sent to {to} ({why}).")
+        return 0
     r = run(["hc", "send", to, body])
     if r.returncode != 0:
         kind, msg = plain_error(r.stderr.strip() or r.stdout.strip())
@@ -1750,6 +1755,18 @@ def plain_error(text):
             s = s.get("error") if "error" in s else s.get("message", "")
     msg = s if isinstance(s, str) else ""
     return kind, msg.strip()
+
+
+def say_there(to, body):
+    """Hands words for an agent on another machine to herdr-task: "" when they are typed there, else what they wait for."""
+    ht = shutil.which("herdr-task") or os.path.expanduser("~/.local/bin/herdr-task")
+    try:
+        r = subprocess.run([ht, "_say", to, body], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Fail(f"Couldn't send it to {to}: {e}")
+    if r.returncode != 0:
+        raise Fail(r.stderr.strip() or f"Couldn't send it to {to}: that agent has ended.")
+    return r.stdout.strip()
 
 
 def hold_note(to, body):

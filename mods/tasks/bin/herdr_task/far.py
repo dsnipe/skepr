@@ -99,11 +99,12 @@ def why(address):
 
 
 def take_back(address, text):
-    """Takes back a line that machine hasn't typed for certain. True when there was one: that agent never hears it."""
+    """Takes back a line that isn't confirmed: it is not handed over again. True when that agent never hears it for certain;
+    False too for one that may be typed there already."""
     with sent.notes() as items:
-        gone = [x for x in items if x["state"] == "out" and x["to"] == address and x["text"] == text and not x.get("maybe")]
+        gone = [x for x in items if x["state"] == "out" and x["to"] == address and x["text"] == text]
         items[:] = [x for x in items if x not in gone]
-    return bool(gone)
+    return bool(gone) and not any(x.get("maybe") for x in gone)
 
 
 def adopt(address, items):
@@ -137,25 +138,27 @@ def _go(address, report=None, mine=None):
         x = next((x for x in _out(address) if x["id"] not in got), None)
         if not x:
             return got
-        if now() - x["at"] >= KEEP_MS:
-            got[x["id"]] = "gone"
-            _undelivered(x, f"{x.get('why') or 'no answer from there'}, for {KEEP_MS // 3600000} hours", report)
-            continue
         a = _hand_over(x)
         got[x["id"]] = a["is"]
         if a["is"] == "typed":
             if a.get("doubt"):
-                _tell_sender(x, "may not have arrived: herdr-task there was stopped while it typed it", report)
+                _tell(x, "may not have arrived: herdr-task there was stopped while it typed it", report)
             _typed(x)
         elif a["is"] == "gone":
             if x["id"] == mine:
                 _change(x, None)
             else:
-                _undelivered(x, "that agent has ended", report)
+                _undelivered(x, "was not delivered: that agent has ended", report)
         else:
             _change(x, dict(why=a["why"], again=now() + min(AGAIN_MOST, max(AGAIN_MS, (now() - x["at"]) // 4)) if a.get("slow") else None,
-                            **({"maybe": None} if a["is"] == "waiting" and not a.get("open") else {})))
-            return got
+                            **({"maybe": None} if a["is"] == "waiting" and not a.get("open") or a.get("untyped") and not x.get("maybe") else {})))
+            if now() - x["at"] < KEEP_MS:
+                return got
+            got[x["id"]] = "gone"  # that was its last try
+            x = next((y for y in _out(address) if y["id"] == x["id"]), x)
+            _undelivered(x, f"{'may not have arrived' if x.get('maybe') else 'was not delivered'}: {a['why']}, for {KEEP_MS // 3600000} hours", report)
+            if a["is"] is None:
+                return got  # nor does that machine take the next one now
 
 
 def _change(x, more):
@@ -181,12 +184,13 @@ def _typed(x):
 
 
 def _undelivered(x, words, report):
-    if _tell_sender(x, f"was not delivered: {words}", report):
+    if _tell(x, words, report) or now() - x["at"] > 2 * KEEP_MS:
         _change(x, None)
 
 
-def _tell_sender(x, words, report):
-    """Tells the agent that sent it (not a scheduler or a window). False: hc can't say now who that was; another round does."""
+def _tell(x, words, report):
+    """Tells the agent that sent it, or the person when that was a pass, a window, or an agent that has ended since. False:
+    neither can be told now; another round does."""
     if report is not None:
         report.setdefault("undelivered", []).append({"to": x["to"], "why": words})
     try:
@@ -194,12 +198,18 @@ def _tell_sender(x, words, report):
     except TimedOut:
         return False
     labels = (k or {}).get("labels") or {}
+    esc = lambda s: " ".join(str(s).split()).replace("<", "‹").replace(">", "›")
+    began = esc(re.sub(r"<[^>]*>", " ", x["text"]))[:160]
     if k and k.get("state") == "live" and (labels.get("herdr.role") == "coordinator" or labels.get("herdr.task")):
         from .news import hold
-        esc = lambda s: " ".join(str(s).split()).replace("<", "‹").replace(">", "›")
         hold(x["from"], f'<herdr-news event="undelivered">Your message to {esc(x["to"])} {esc(words)}. '
-                        f'It began: {esc(re.sub(r"<[^>]*>", " ", x["text"]))[:160]}</herdr-news>', "news", note=x["id"])
-    return True
+                        f'It began: {began}</herdr-news>', "news", note=x["id"])
+        return True
+    from .overload import alert_person
+    try:
+        return alert_person(f"A message to {x['to']} {words.split(':')[0]}", f"{words.split(': ', 1)[1]}. It began: {began}", "undelivered")
+    except TimedOut:
+        return False
 
 
 def hops(names, hows, inner, timeout=None):
@@ -251,7 +261,7 @@ def _hand_over(x):
     if lost(r):
         return {"is": None, "why": f"{there} can't be reached now"}
     if old:
-        return silent(f"Skepr on {there} is too old to take messages: update it there")
+        return {**silent(f"Skepr on {there} is too old to take messages: update it there"), "untyped": True}
     words = (r.stderr or r.stdout).strip().split("\n")[-1][:200]
     return {"is": None, "why": f"herdr-task on {there} didn't take it" + (f": {words}" if words else "")}
 
@@ -409,10 +419,10 @@ def _settled(rows, address, text):
     core = sent.core_since()
     if core is None or 0 <= now() - last["at"] < (GRACE_MS if last["state"] == "typing" else 0):
         return None, False
+    since = next(r["at"] for r in reversed(rows) if r["state"] == "typing")  # an earlier try ended in "not"
     if last["state"] == "asked":  # hc had it, and the core didn't answer: as a send of this machine's own
-        return not sent.never_typed({"to": address, "text": text, "at": last["at"], "core": core}, False), False
-    # killed, perhaps before hc was asked: only the agent can say. Since the first try: it may be that one's.
-    since = next((r["at"] for r in rows if r["state"] in ("typing", "asked")), last["at"])
+        return not sent.never_typed({"to": address, "text": text, "at": since, "core": core}, False), False
+    # killed, perhaps before hc was asked: only the agent can say
     there = sent.arrived(address, text, since)
     if there is False:
         time.sleep(2)

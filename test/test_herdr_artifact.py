@@ -117,6 +117,30 @@ class Artifacts(unittest.TestCase):
         nested = json.dumps({"error": err})
         self.assertEqual(A.plain_error(nested), ("gone", "t7 has ended"))
 
+    def test_a_note_to_an_agent_on_another_machine_is_handed_to_herdr_task(self):
+        """SF-143: typed there once, though the link drops: never a send of its own."""
+        d = os.path.join(self.dir, "report")
+        with mock.patch("sys.stdout"):
+            A.cmd_new(types.SimpleNamespace(dir=d, custom=False))
+        self.publish(d, title="Coverage")
+        aid, asked = self.only()[0]["id"], []
+        for code, words in ((0, ""), (0, "vm can't be reached now; it goes by itself once it can"), (1, "")):
+            done = types.SimpleNamespace(returncode=code, stdout=words + "\n", stderr="")
+            with mock.patch.object(A, "keeper", return_value=("vm/t7", "works on its task")), mock.patch.object(A, "run", side_effect=AssertionError), \
+                    mock.patch.object(A.subprocess, "run", side_effect=lambda argv, **k: asked.append(argv) or done), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                note = lambda: A.cmd_note(types.SimpleNamespace(id=aid, text="Bigger title", version=None, spot=None, image=None, shot=None,
+                                                                machine=None, json=True, panel=None, area=None))
+                if code:
+                    with self.assertRaisesRegex(A.Fail, "that agent has ended"):
+                        note()
+                    continue
+                note()
+            got = json.loads(out.getvalue())
+            self.assertEqual((got["to"], got.get("held"), got.get("said")), ("vm/t7", True if words else None, f"Not there yet: {words}." if words else None))
+        self.assertEqual(asked[0][1:3], ["_say", "vm/t7"])
+        self.assertIn("Bigger title", asked[0][3])
+
     def test_a_custom_panel_needs_custom(self):
         d = self.panel()
         with self.assertRaisesRegex(A.Fail, "recipe"):
