@@ -36,6 +36,7 @@ import { artifactCli } from "./artview.js";
 import { GREP, publishedIds, taskArtifacts } from "./core/task-artifacts.js";
 import { SH } from "./core/paths.js";
 import { dirs } from "./dirs.js";
+import { Once } from "./once.js";
 
 // The task header's shared left edge, and task ids in the Tasks list's monospace (mods/tasks).
 const EDGE = 12, ID_FONT = "JetBrains Mono";
@@ -177,8 +178,9 @@ export class PanelHost {
   // them, mods/task-artifacts lists them. Again every ARTS_EVERY while the task shows; at once for another task.
   async loadArts(rec, addr, cx) {
     const key = `${rec.machine ?? ""}|${rec.folder}|${rec.ref}`;
-    if (this.artsBusy || (this.artsKey === key && Date.now() - this.artsAt < ARTS_EVERY)) return;
-    this.artsBusy = true;
+    if (this.artsKey === key && Date.now() - this.artsAt < ARTS_EVERY) return;
+    const n = (this.artsOnce ??= new Once(2 * 60000)).take();
+    if (!n) return;
     try {
       const on = rec.machine ?? null;
       const out = await artifactCli(on, ["list", "--folder", rec.folder]).catch(() => null);
@@ -187,12 +189,13 @@ export class PanelHost {
       const said = logs.length ? await exec("grep", ["-ohE", GREP, ...logs], on ? { on } : {}).catch(() => null) : null;
       const ids = taskArtifacts(arts, { ref: rec.ref, folder: rec.folder, machine: null, agents: rec.agents, proof: rec.proof?.id ?? null }, publishedIds(said?.stdout));
       const list = ids.map((id) => arts.find((a) => a.id === id)).map((a) => ({ id: a.id, title: a.title, v: a.version, at: a.at, proof: a.id === rec.proof?.id }));
+      if (!this.artsOnce.fresh(n)) return; // a later read has answered
       const v = { terminal: addr ?? null, ref: rec.ref, machine: on, list };
       if (this.cur?.terminal === v.terminal && JSON.stringify(v) !== JSON.stringify(shared("tasks.thread.artifacts") ?? null)) setShared("tasks.thread.artifacts", v);
       this.artsKey = key;
       this.artsAt = Date.now();
     } finally {
-      this.artsBusy = false;
+      this.artsOnce.done(n);
     }
     cx.notify();
   }

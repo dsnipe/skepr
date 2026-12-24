@@ -10,8 +10,13 @@ import { READ_PANEL, panelArgs, panelLists } from "./core/tasklists.js";
 import { liveFrame, placeTask, waitsRows, homeOf, justAnswered } from "./waits-list.js";
 import { projectsOf, projectOf } from "./project-load.js";
 import { dirs } from "./dirs.js";
+import { Once } from "./once.js";
 
 const READ_EVERY = 10000;
+// A read that hasn't ended by then (hung, or cut off by Herdr) no longer stops the next: longer than an exec's 30 s.
+const READ_LIMIT = 45000;
+// Lists not read for this long aren't counted: no number rather than an old one (SF-177).
+const STALE = 90000;
 // A machine's cache older than this is not counted: the tab bar rewrites it every 20 s (a read may take 30 s more), and
 // a machine it doesn't read keeps whatever a chat or Plan last saw there, tasks accepted since included.
 const CACHE_FRESH = 90000;
@@ -67,12 +72,16 @@ export function countByProject(rows, projectsText) {
   return out;
 }
 
-// The feed the sidebar keeps: the task lists, read now and then (this computer's on a change too).
+// The feed the sidebar keeps: the task lists, read now and then (this computer's on a change too). This computer's
+// and each other machine's are read on their own, so one that hangs or fails stops no other.
 export class WaitsFeed {
   constructor() {
     this.local = [];
-    this.remote = new Map(); // machine -> its lists
+    this.readAt = 0; // when this computer's lists were last read
+    this.remote = new Map(); // machine -> { text, lists, seen: when its cache was last looked at }
     this.files = new Map();
+    this.localOnce = new Once(READ_LIMIT);
+    this.remoteOnce = new Map(); // machine -> its Once
   }
 
   start(cx, changed, on = () => true) {
@@ -91,61 +100,84 @@ export class WaitsFeed {
         if (got === "wait") continue;
         w = null;
         if (!got) await cx.sleep(5000);
-        else if ((await this.read()) && this.update()) changed(cx);
+        else read(cx); // a task of its own: a read that is cut off mustn't end this loop with it
       }
     });
   }
 
   // Reads every list; whether anything changed.
   async read() {
-    if (this.reading || !this.on()) return false;
-    this.reading = true;
+    if (!this.on()) return false;
+    const known = machines();
+    const names = known.map((m) => m.name).filter(Boolean);
+    let gone = false;
+    for (const name of [...this.remote.keys()]) if (!names.includes(name)) gone = this.remote.delete(name) || gone;
+    // Only a connected machine's cache is read: one still loading may turn out unreachable, and its cache may be days
+    // old (the panel gets no lists from it then). What was read while it was connected stays, as in the panel.
+    const ready = known.filter((m) => m.name && m.layout === "ready").map((m) => this.readMachine(m.name));
+    const got = await Promise.all([this.readHere(), ...ready]);
+    return gone || got.includes(true);
+  }
+
+  async readHere() {
+    const n = this.localOnce.take();
+    if (!n) return false;
+    const files = this.files;
     try {
+      const r = await exec("sh", ["-c", READ_PANEL, ...panelArgs(files)]);
+      if (r.code !== 0 || !this.localOnce.fresh(n)) return false; // failed, or a later read has answered
       let changed = false;
-      try {
-        const text = (await exec("sh", ["-c", READ_PANEL, ...panelArgs(this.files)])).stdout;
-        if (text !== this.text) {
-          const got = panelLists(text, this.files);
-          this.files = got.files;
-          this.local = got.lists.map((d) => ({ ...d, machine: null, prefix: d.prefix || autoPrefix(d.folder), tasks: Array.isArray(d.tasks) ? d.tasks : [] }));
-          this.text = text;
-          changed = true;
-        }
-      } catch {
-        /* Unreadable: the lists last read stay. */
+      if (r.stdout !== this.text) {
+        const got = panelLists(r.stdout, files);
+        this.files = got.files;
+        this.local = got.lists.map((d) => ({ ...d, machine: null, prefix: d.prefix || autoPrefix(d.folder), tasks: Array.isArray(d.tasks) ? d.tasks : [] }));
+        this.text = r.stdout;
+        changed = true;
       }
-      const known = machines();
-      const names = known.map((m) => m.name).filter(Boolean);
-      for (const name of [...this.remote.keys()]) if (!names.includes(name)) changed = this.remote.delete(name) || changed;
-      // Only a connected machine's cache is read: one still loading may turn out unreachable, and its cache may be days
-      // old (the panel gets no lists from it then). What was read while it was connected stays, as in the panel.
-      for (const { name, layout } of known) {
-        if (!name || layout !== "ready") continue;
-        try {
-          const text = await readTextFile(`${appHome()}/data/list-all/m-${name.replace(/\//g, "_")}.json`);
-          if (!text) continue;
-          if (Date.now() - readAt(text) > CACHE_FRESH) { changed = this.remote.delete(name) || changed; continue; }
-          if (this.remote.get(name)?.text === text) continue;
-          this.remote.set(name, { text, lists: cachedLists(text, name) });
-          changed = true;
-        } catch {
-          /* Not read yet: nothing of that machine's but what the inbox holds. */
-        }
-      }
+      this.readAt = Date.now();
       return changed;
+    } catch {
+      return false; // Unreadable: the lists last read stay, until they are STALE.
     } finally {
-      this.reading = false;
+      this.localOnce.done(n);
     }
   }
 
+  async readMachine(name) {
+    let once = this.remoteOnce.get(name);
+    if (!once) this.remoteOnce.set(name, (once = new Once(READ_LIMIT)));
+    const n = once.take();
+    if (!n) return false;
+    try {
+      const text = await readTextFile(`${appHome()}/data/list-all/m-${name.replace(/\//g, "_")}.json`);
+      if (!once.fresh(n) || !text) return false;
+      if (Date.now() - readAt(text) > CACHE_FRESH) return this.remote.delete(name);
+      const had = this.remote.get(name);
+      if (had?.text === text) {
+        had.seen = Date.now();
+        return false;
+      }
+      this.remote.set(name, { text, lists: cachedLists(text, name), seen: Date.now() });
+      return true;
+    } catch {
+      return false; // Not read yet: nothing of that machine's but what the inbox holds.
+    } finally {
+      once.done(n);
+    }
+  }
+
+  // A connected machine whose cache couldn't be looked at for a while gives none; one out of reach keeps what it had.
   lists() {
-    return [...this.local, ...[...this.remote.values()].flatMap((r) => r.lists)];
+    const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
+    const kept = [...this.remote].filter(([name, r]) => !ready.has(name) || Date.now() - r.seen <= STALE);
+    return [...this.local, ...kept.flatMap(([, r]) => r.lists)];
   }
 
   // Works the rows out from the window; whether they changed.
   update() {
     if (!this.on()) return false;
-    const rows = waitingRows(this.lists(), { inbox: items(), terminals: terminals(), agents: agents(), machines: machines(), spaces: spaces(), answered: shared("tasks.answered") ?? {} });
+    const rows = Date.now() - this.readAt > STALE ? []
+      : waitingRows(this.lists(), { inbox: items(), terminals: terminals(), agents: agents(), machines: machines(), spaces: spaces(), answered: shared("tasks.answered") ?? {} });
     const same = JSON.stringify(rows) === JSON.stringify(this.now);
     this.now = rows;
     return !same;

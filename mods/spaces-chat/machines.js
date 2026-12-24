@@ -20,6 +20,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, shared, setShared, appHome, home, machines, knownAgents, readTextFile } from "herdr";
 import { heading } from "./ui.js";
+import { Once } from "./once.js";
 import { dirs } from "./dirs.js";
 // The meters, their levels and the start limits: core/machines.js, shared with the web app.
 // What they say (the details' words, plan rows) too: the web's machine popup reads the same.
@@ -35,7 +36,7 @@ const SCRIPT = () => `${appHome()}/mods/tasks/bin/herdr_task/machine.py`;
 const SETTINGS = () => dirs().settings;
 const mkey = (m) => m ?? "";
 let script = null;
-let running = false;
+const rounds = new Once(2 * 60000); // one round at a time; one that never ends doesn't stop the next (once.js)
 
 export const allStats = () => { const v = shared(KEY); return v && typeof v === "object" ? v : {}; };
 export const statsOf = (machine) => allStats()[mkey(machine)] ?? null;
@@ -56,8 +57,8 @@ async function read(machine, withLimits) {
 // `only`: just that machine (null: this computer). `limitsOlder`: read plan limits that are older
 // than this many ms (a details view opening: a minute).
 export async function pollNow({ limits = false, force = false, only, limitsOlder } = {}) {
-  if (running) return;
-  running = true;
+  const n = rounds.take();
+  if (!n) return;
   try {
     const now = Date.now();
     const old = allStats();
@@ -98,9 +99,9 @@ export async function pollNow({ limits = false, force = false, only, limitsOlder
     // Machines no longer known go.
     const known = new Set(list.map(mkey));
     for (const k of Object.keys(next)) if (!known.has(k) && !machines().some((m) => m.name === k)) delete next[k];
-    setShared(KEY, next);
+    if (rounds.fresh(n)) setShared(KEY, next);
   } finally {
-    running = false;
+    rounds.done(n);
   }
 }
 

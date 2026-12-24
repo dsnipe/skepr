@@ -147,6 +147,9 @@ export const SCREEN = {
   ended: (cli, how) => `${cli}'s start screen · ${how}`,
 };
 
+const STUCK = 60000; // longer than any look or press takes
+const held = (map, addr) => map.has(addr) && Math.abs(Date.now() - map.get(addr).at) < STUCK;
+
 // Watches agents' screens: one per chat copy (the window's) or one for the web app (the service's). io: { hc(args)
 // -> { code, stdout }, cards(addr) -> [card], save(addr, list) }. tick(addr, k) every couple of seconds while the agent
 // is starting; it says (through onPost) when it put a new card up, for the alert.
@@ -155,8 +158,10 @@ export class ScreenWatch {
     this.io = io;
     this.onPost = onPost;
     this.last = new Map();
-    this.looking = new Set();
-    this.pressing = new Set();
+    // addr -> since when. Each runs out (SF-177): an hc call may never settle, or Herdr may cut the look off, running no
+    // `finally`, and the worker's screen would never be looked at again.
+    this.looking = new Map();
+    this.pressing = new Map();
   }
 
   open(addr) { const c = this.io.cards(addr).at(-1); return c?.state === "open" ? c : null; }
@@ -173,14 +178,15 @@ export class ScreenWatch {
       if (was) this.close(was, k?.state === "live" ? SCREEN.inTerminal : SCREEN.stopped);
       return;
     }
-    if (this.looking.has(addr) || this.pressing.has(addr)) return;
-    this.looking.add(addr);
+    if (held(this.looking, addr) || held(this.pressing, addr)) return;
+    const mine = {};
+    this.looking.set(addr, Object.assign(mine, { at: Date.now() }));
     try {
       // The live list doesn't say when it started or how wide it is: hc get does.
       if (k.created_ms === undefined) { try { k = { ...JSON.parse((await this.io.hc(["get", addr, "--json"])).stdout || "{}"), ...k }; } catch {} }
       if (k.created_ms && now - k.created_ms < FIRST_LOOK) return;
       const r = await this.io.hc(["read", addr]);
-      if (r.code !== 0) return;
+      if (r.code !== 0 || this.looking.get(addr) !== mine) return; // a later look has this screen
       const text = r.stdout ?? "";
       const seen = sameScreen(text), all = screenText(text), { words, choices, at } = readScreen(text, k.cols ?? Infinity);
       const shown = JSON.stringify([all, choices]);
@@ -197,7 +203,7 @@ export class ScreenWatch {
       if (!choices.length && !(words && cards.length && /https?:\/\//.test(text))) return;
       this.post(addr, k, { seen, all, words, choices, at });
     } finally {
-      this.looking.delete(addr);
+      if (this.looking.get(addr) === mine) this.looking.delete(addr);
     }
   }
 
@@ -210,12 +216,14 @@ export class ScreenWatch {
   // A press on a choice: only on the screen the card was drawn from. Resolves with an error's words, or null once
   // pressed.
   async press(card, choice) {
-    if (this.pressing.has(card.addr)) return null;
+    if (held(this.pressing, card.addr)) return null;
     const now = this.open(card.addr);
     if (!now || now.id !== card.id) return SCREEN.gone;
-    this.pressing.add(card.addr);
+    const mine = { at: Date.now() };
+    this.pressing.set(card.addr, mine);
     try {
       const r = await this.io.hc(["read", card.addr]);
+      if (this.pressing.get(card.addr) !== mine) return null; // given up on: a later press has this screen
       const s = r.code === 0 ? readScreen(r.stdout, Infinity) : null;
       if (!s || screenText(r.stdout) !== card.all || JSON.stringify(s.choices) !== JSON.stringify(card.choices)) {
         this.close(card, SCREEN.changed);
@@ -227,7 +235,7 @@ export class ScreenWatch {
       this.last.delete(card.addr);
       return null;
     } finally {
-      this.pressing.delete(card.addr);
+      if (this.pressing.get(card.addr) === mine) this.pressing.delete(card.addr);
     }
   }
 }

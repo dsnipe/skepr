@@ -46,6 +46,7 @@ import { AskCards, linkCtl } from "./cards.js";
 import { answerAsk, answerRemote, REMOTE_LIST } from "./ask-answer.js";
 import { addRound } from "./review-round.js";
 import { readAll } from "./list-all.js";
+import { Once } from "./once.js";
 import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
 import { openViewer, noteChatArea } from "./artview.js";
@@ -68,6 +69,7 @@ import { CHOICE_KEY, choiceOf, contextFill, sameChoice, withChoice } from "./cor
 import { Dictation, BUN_PATH, warmAudio } from "./dictate.js";
 
 // Writing down after Done this long says it's taking longer than usual (SHEP-63).
+const ASKS_LIMIT = 20000; // the chat's ask loop waits no longer for one read
 const DICT_SLOW = 5000;
 import { PanelHost, inner, openTaskThread, backToTasks, requestWorkerTerminal, THREAD, STACK as TASKS_STACK, BODY as THREAD_BODY, CHAT as THREAD_CHAT, TERM as THREAD_TERM, PR as THREAD_PR, BROWSER as THREAD_BROWSER } from "./panel.js";
 import { markRead, onScreen, unread } from "./unread.js";
@@ -431,7 +433,7 @@ export default class Chat extends View {
     // CLI start screens (screens.js): this agent's, and in an Assistant's chat its workers'.
     // A press on its way, and why one didn't go, by card.
     this.screens = new ScreenWatch((card) => this.screenAlert(card));
-    this.screenBusy = new Set();
+    this.screenBusy = new Map(); // card id -> since when a press is under way
     this.screenErr = new Map();
     // Agents whose lost session this chat already started again (lostSession()).
     this.lostTried = new Set();
@@ -476,30 +478,35 @@ export default class Chat extends View {
     // An Assistant's chat keeps its tasks current for their news lines (newsLines()): herdr-task's own
     // statuses, the same as the Tasks panel's and the news it sends. All chats share one read per machine
     // (list-all.js), which answers from memory until it is 7.5 s old.
+    // Neither can stick (once.js): a read that hangs or is cut off no longer stops the next.
+    const tasksOnce = new Once(90000), workersOnce = new Once(2 * 60000);
     cx.timer.every(500, (cx) => {
-      if (!this.assistant() || this.tasksLoading) return;
-      this.tasksLoading = true;
+      if (!this.assistant()) return;
+      const n = tasksOnce.take();
+      if (!n) return;
       cx.spawn(async (cx) => {
         let changed = false;
-        try { changed = await this.loadSpaceTasks(); } finally { this.tasksLoading = false; }
+        try { changed = await this.loadSpaceTasks(); } finally { tasksOnce.done(n); }
         if (changed) cx.notify();
       });
     });
     // ... and its workers' start screens and lost sessions, as their own chats would (those are
     // seldom open): only workers that look starting, or that ended at a shell after a resume.
     cx.timer.every(2500, (cx) => {
-      if (!this.assistant() || this.workersLooking) return;
+      if (!this.assistant()) return;
       const by = this.workerTasks();
       const look = terminals().filter((k) => by.has(k.address) && (starting(k) || openCard(k.address) || this.lostCandidate(k)));
       if (!look.length) return;
-      this.workersLooking = true;
+      const n = workersOnce.take();
+      if (!n) return;
       cx.spawn(async (cx) => {
         try {
           for (const k of look) {
             if (this.lostCandidate(k)) await this.checkLost(k.address, cx);
             else await this.screens.tick(k.address, k);
+            if (!workersOnce.keep(n)) return; // given up on: a later look has them
           }
-        } finally { this.workersLooking = false; }
+        } finally { workersOnce.done(n); }
         cx.notify();
       });
     });
@@ -713,17 +720,19 @@ export default class Chat extends View {
   // One loop per chat, whichever agent it shows now: this machine's asks are watched in its
   // folder, another machine's (SHEP-139: a task worker there) read over herdr-core's link.
   async watchAsks(cx) {
+    this.asksOnce ??= new Once(0); // every read gets a number: a later one's answer stays
     if (this.askLoop) return;
     this.askLoop = true;
     await exec("sh", ["-c", 'mkdir -p "$1/open" "$1/req" "$1/ans"', "x", this.askDir]).catch(() => {});
     for (;;) {
       if (!this.addr) { await cx.sleep(3000); continue; }
       if (this.machine) {
-        await this.readRemoteAsks(cx).catch(() => {});
+        await Promise.race([this.readRemoteAsks(cx).catch(() => {}), cx.sleep(ASKS_LIMIT)]);
         await cx.sleep(3000);
         continue;
       }
-      await this.readAsks(cx);
+      // Not waited for past a while: a read that hangs or is cut off (once.js) mustn't end this loop.
+      await Promise.race([this.readAsks(cx).catch(() => {}), cx.sleep(ASKS_LIMIT)]);
       // One watch at a time, as for the log.
       this.askWatch ??= watchFolder(`${this.askDir}/req`).finally(() => { this.askWatch = null; });
       await Promise.race([this.askWatch, cx.sleep(5000)]);
@@ -735,8 +744,9 @@ export default class Chat extends View {
   // Ids stay that machine's own (<terminal>.<time>.<pid>); its replies go back the same way.
   async readRemoteAsks(cx) {
     const machine = this.machine, local = this.addr.slice(machine.length + 1);
+    const n = this.asksOnce?.take();
     const r = await exec("hc", ["exec", "--on", machine, "sh", "-c", REMOTE_LIST, "x", local, ...this.asks.map((a) => a.id)]);
-    if (r.code !== 0 || this.machine !== machine) return;
+    if (r.code !== 0 || this.machine !== machine || !this.newestAsks(n)) return;
     const reqs = new Map(), ends = new Map();
     for (const line of String(r.stdout ?? "").split("\n")) {
       const [kind, id, ...rest] = line.split("\t");
@@ -763,16 +773,22 @@ export default class Chat extends View {
     }
   }
 
+  newestAsks(n) { return this.asksOnce?.fresh(n) ?? true; }
+
   async readAsks(cx) {
+    const n = this.asksOnce?.take();
     // Each request is named <terminal>.<time>.<hook pid>: one whose hook was killed (Claude or
     // Codex stopped it) is gone, so drop its file.
     const r = await exec("sh", ["-c", 'cd "$1/req" 2>/dev/null || exit 0; for f in "$2".*.json; do [ -f "$f" ] || continue; p=${f%.json}; p=${p##*.}; if kill -0 "$p" 2>/dev/null; then echo "$f"; else rm -f "$f"; fi; done; true', "x", this.askDir, this.addr]);
+    // A later read has listed them: this one's list is old, and would end asks it never saw.
+    if (!this.newestAsks(n)) return;
     const ids = r.stdout.split("\n").filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
     const kept = this.asks.filter((a) => ids.includes(a.id));
     // Gone without an answer from here: the hook says how (data/chat-asks/end/<id>: answered
     // or declined in the terminal, the agent stopped), else Claude stopped waiting on it.
     for (const a of this.asks.filter((a) => !ids.includes(a.id))) {
       const how = (await readTextFile(`${this.askDir}/end/${a.id}`).catch(() => null))?.trim();
+      if (!this.newestAsks(n)) return;
       this.askEnded(a, how || "No longer waiting");
     }
     let added = false;
@@ -786,6 +802,7 @@ export default class Chat extends View {
       kept.push({ id, req, words: w });
       added = true;
     }
+    if (!this.newestAsks(n)) return;
     if (added || kept.length !== this.asks.length) {
       this.asks = kept;
       this.cards.keep(kept.map((a) => a.id));
@@ -964,7 +981,7 @@ export default class Chat extends View {
     }
     const own = this.addr && openCard(this.addr);
     if (own) out.push({ id: `card:${own.id}`, at: own.opened, strips: screenStrips(own, { who: this.cli(),
-      busy: this.screenBusy.has(own.id), error: this.screenErr.get(own.id),
+      busy: this.pressUnder(own.id), error: this.screenErr.get(own.id),
       press: (i, cx) => this.pressScreen(own, i, cx), toTerminal: () => this.toTerminal() }) });
     // A worker's: headed by its task, with its chat a quiet link at the right.
     const open = (id, ref, title, terminal) => [linkCtl(`wask-open-${id}`, "Open chat", () => openTaskThread(terminal, ref, title))];
@@ -980,7 +997,7 @@ export default class Chat extends View {
       for (const s of this.secretCards.items(addr)) if (!s.kept) this.seenAt(`s:${s.address}|${s.name}`);
       const card = openCard(addr);
       if (card) out.push({ id: `card:${card.id}`, at: this.afterNews(x.ref, card.opened), strips: screenStrips(card, { who: x.ref, links: open(card.id, x.ref, x.title, addr),
-        busy: this.screenBusy.has(card.id), error: this.screenErr.get(card.id), press: (i, cx) => this.pressScreen(card, i, cx) }) });
+        busy: this.pressUnder(card.id), error: this.screenErr.get(card.id), press: (i, cx) => this.pressScreen(card, i, cx) }) });
     }
     return out;
   }
@@ -1065,9 +1082,12 @@ export default class Chat extends View {
     });
   }
 
+  pressUnder(id) { return Math.abs(Date.now() - (this.screenBusy.get(id) ?? -Infinity)) < 60000; }
+
   pressScreen(card, i, cx) {
-    if (this.screenBusy.has(card.id)) return;
-    this.screenBusy.add(card.id);
+    // (a press that hasn't ended in a minute is hung or cut off: the choices take a press again)
+    if (this.pressUnder(card.id)) return;
+    this.screenBusy.set(card.id, Date.now());
     this.screenErr.delete(card.id);
     cx.notify();
     cx.spawn(async (cx) => {
@@ -1360,7 +1380,7 @@ export default class Chat extends View {
     this.end = Number(head[3]);
     if (!recs.length) return;
     this.records.push(...recs);
-    if (this.records.length > KEEP && !this.loadingEarlier) {
+    if (this.records.length > KEEP && !(this.loadingEarlier && Math.abs(Date.now() - this.earlierAt) < 45000)) {
       // Down to three quarters, so the rebuild is now and then, not on every message.
       this.records = this.records.slice(-Math.floor(KEEP * 0.75));
       this.start = this.records[0].off;
@@ -1381,8 +1401,10 @@ export default class Chat extends View {
   // The page before what is shown, when the person reaches the top. The row that was first
   // stays where it was: the list is scrolled back to it once the new rows are in.
   loadEarlier(cx) {
-    if (this.loadingEarlier || !this.start || !this.path) return;
+    // (one cut off by Herdr runs no `finally`: after a while it is asked again)
+    if ((this.loadingEarlier && Math.abs(Date.now() - this.earlierAt) < 45000) || !this.start || !this.path) return;
     this.loadingEarlier = true;
+    this.earlierAt = Date.now();
     const path = this.path, before = this.start;
     const rows = this.rows();
     const first = rows[Math.min(rows.length - 1, Math.max(1, this.range?.start ?? 1))]?.id;
@@ -4220,7 +4242,9 @@ export default class Chat extends View {
     const now = typeof k?.status === "object" ? k.status?.msg : null;
     // its last words, from its own log (read when opened, again every few seconds while open: subagentWords)
     const said = this.subSaid?.get(h.address);
-    if (rcx && !this.subPulling?.has(h.address) && Date.now() - (this.subAt?.get(h.address) ?? 0) > 4000) this.subagentWords(h.address, rcx);
+    // (one that hasn't ended in a minute is hung or cut off: asked again)
+    const since = Date.now() - (this.subAt?.get(h.address) ?? 0);
+    if (rcx && since > (this.subPulling?.has(h.address) ? 60000 : 4000)) this.subagentWords(h.address, rcx);
     return v_flex().w_full().child(head)
       .child(v_flex().w_full().pl(26).pr(6).pt(4).pb(6).gap(6)
         .children(said === undefined ? [div().text_size(12).text_color(t.dim).child("Loading…")]
@@ -4811,17 +4835,18 @@ export default class Chat extends View {
   // A folder under a hidden one has a dot slug (~/.config/x: .config-x.json), so dot files
   // count too; locks end in .lock, temp files have no .json.
   loadArts(cx) {
-    if (this.artsLoading || Date.now() - (this.artsAt ?? 0) < 3000) return;
-    this.artsLoading = true;
+    if (Date.now() - (this.artsAt ?? 0) < 3000) return;
+    const n = (this.artsOnce ??= new Once(45000)).take();
+    if (!n) return;
     cx.spawn(async (cx) => {
       try {
         const r = await exec("sh", ["-c", SH + 'cd "$SHEP_ARTIFACTS" 2>/dev/null || exit 0; for f in *.json .*.json; do [ -f "$f" ] && cat "$f" && printf "\\n\\036\\n"; done; true'], this.machine ? { on: this.machine } : {});
         const arts = [];
         for (const part of r.stdout.split("\x1e")) { try { arts.push(...(JSON.parse(part).artifacts ?? [])); } catch {} }
-        this.arts = arts;
+        if (this.artsOnce.fresh(n)) this.arts = arts;
       } catch {}
       this.artsAt = Date.now();
-      this.artsLoading = false;
+      this.artsOnce.done(n);
       cx.notify();
     });
   }

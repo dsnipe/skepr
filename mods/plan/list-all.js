@@ -15,6 +15,7 @@ export const LIST_MAX_AGE = 7500;
 // A read that ended this recently is used even when it started longer ago than LIST_MAX_AGE, so a machine where reads
 // take that long isn't read back to back.
 const IDLE = 2000;
+const STUCK = 75000; // the exec below is given 60 s
 
 // args: herdr-task, machine ("" here), cache folder, after, oldest start wanted, when asked (all ms). Prints the read's
 // "start end" line and then its output; exits 1 when it failed. A waiter gets the read it waited for.
@@ -78,7 +79,8 @@ export function readAll(machine, { after = 0, maxAge = LIST_MAX_AGE } = {}) {
   if (!states.has(key)) states.set(key, { groups: null });
   const s = states.get(key), now = Date.now();
   if (s.at >= after && (now - s.at < maxAge || now - s.end < IDLE)) return Promise.resolve(s.groups);
-  if (s.pending && s.pendingAt >= after) return s.pending;
+  // One under way is waited for, unless it is past its exec's own limit: it never ends then (hung, or cut off by Herdr).
+  if (s.pending && s.pendingAt >= after && Math.abs(now - s.pendingAt) < STUCK) return s.pending;
   if (!after && now - s.failed < maxAge) return Promise.resolve(s.groups);
   s.pendingAt = now;
   const p = read(s, key, after, now - maxAge, now).finally(() => { if (s.pending === p) s.pending = null; });
