@@ -655,6 +655,10 @@ class AQuestionGoesOnceItIsAnswered(Base):
             with open(path) as f:
                 self.data = json.load(f)
 
+        @property
+        def here(self):
+            return self.data["tasks"]
+
         def __enter__(self):
             return self
 
