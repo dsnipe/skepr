@@ -58,10 +58,12 @@ class Restart(unittest.TestCase):
         self.pids = []
         self.addCleanup(lambda: [os.kill(p, signal.SIGKILL) for p in self.pids if alive(p)])
 
-    def run_it(self, *args, path=None):
-        env = {"HOME": self.home, "PATH": path or os.environ["PATH"], "HERDR_BROWSER_BIN": self.bin}
-        return subprocess.run(["sh", HB, "--task", "dev-shop#2", *args], env=env, cwd=self.home,
-                              capture_output=True, text=True, timeout=60)
+    def run_it(self, *args, path=None, **more):
+        env = {"HOME": self.home, "PATH": path or os.environ["PATH"], "HERDR_BROWSER_BIN": self.bin, **more}
+        p = subprocess.run(["sh", HB, "--task", "dev-shop#2", *args], env=env, cwd=self.home,
+                           capture_output=True, text=True, timeout=60)
+        self.assertNotIn("not found", p.stderr)  # the script's own mistake, which it would carry on past
+        return p
 
     def ran(self):
         try:
@@ -143,6 +145,37 @@ class Restart(unittest.TestCase):
         p = self.run_it("open", "about:blank")
         self.assertTrue(alive(other))
         self.assertNotIn("was stopped", p.stderr)
+
+    def test_a_lock_stays_inside_a_bubblewrap_sandbox(self):
+        self.lock(self.dead_pid())
+        comm = os.path.join(self.home, "comm")
+        with open(comm, "w") as f:
+            f.write("bwrap\n")
+        self.run_it("open", "about:blank", HERDR_BROWSER_PID1_COMM=comm)
+        self.assertTrue(self.locked())
+
+    def test_an_lsof_that_cant_say_still_lets_the_stuck_process_be_stopped(self):
+        shim = os.path.join(self.home, "shim")
+        os.makedirs(shim)
+        with open(os.path.join(shim, "lsof"), "w") as f:  # BusyBox's rows, whatever it's asked
+            f.write("#!/bin/sh\nprintf '1\\t/bin/busybox\\t/dev/null\\n'\n")
+        os.chmod(os.path.join(shim, "lsof"), 0o755)
+        with open(self.fail_file, "w") as f:
+            f.write(LOCKED)
+        stuck = self.daemon()
+        self.run_it("open", "about:blank", path=shim + os.pathsep + os.environ["PATH"])
+        self.assertFalse(alive(stuck))
+
+    def test_a_close_that_leaves_a_chrome_says_so(self):
+        with open(self.fail_file, "w") as f:
+            f.write(LOCKED)
+        stuck = self.daemon()
+        chrome = self.process(f"--user-data-dir={self.profile}")
+        p = self.run_it("close")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("a Chrome is still running", p.stderr)
+        self.assertFalse(alive(stuck))
+        self.assertTrue(alive(chrome))
 
     def test_a_lock_that_cant_be_removed_is_said(self):
         self.lock(self.dead_pid())

@@ -513,18 +513,23 @@ fi
 sockdir=${AGENT_BROWSER_SOCKET_DIR:-${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/agent-browser}}
 sockdir=${sockdir:-$HOME/.agent-browser}
 
+# lsof shows that the process's unix sockets don't include this session's: -> 0. No lsof, or one that can't answer this
+# (BusyBox's prints its own rows, with no "p<number>" line): -> 1, it can't say.
+other_session() {
+  _lsof=$(command -v lsof 2>/dev/null) || _lsof=/usr/sbin/lsof
+  [ -x "$_lsof" ] || return 1
+  "$_lsof" -a -p "$1" -U -Fn 2>/dev/null | awk -v s="$session.sock" -v p="p$1" '
+    $0 == p { answered = 1 }
+    /^n/ { n = substr($0, 2); sub(/ type=.*/, "", n); sub(/.*\//, "", n); if (n == s) ours = 1 }
+    END { exit !(answered && !ours) }'
+}
 # This session's background process, when it is running: its number, else nothing. A number left in the .pid file
 # can be another session's process by now, so it must also hold this session's socket (where lsof can say).
 daemon_pid() {
   _p=$(cat "$sockdir/$session.pid" 2>/dev/null)
   case "$_p" in ''|*[!0-9]*) return 0 ;; esac
   ps -o command= -p "$_p" 2>/dev/null | grep -q agent-browser || return 0
-  _lsof=$(command -v lsof 2>/dev/null) || _lsof=/usr/sbin/lsof
-  if [ -x "$_lsof" ]; then
-    "$_lsof" -a -p "$_p" -U -Fn 2>/dev/null | awk -v s="$session.sock" '
-      /^n/ { n = substr($0, 2); sub(/ type=.*/, "", n); sub(/.*\//, "", n); if (n == s) found = 1 } END { exit !found }' || return 0
-  fi
-  echo "$_p"
+  other_session "$_p" || echo "$_p"
 }
 # Stops it. -> 1 when it wouldn't go.
 stop_daemon() {
@@ -561,6 +566,9 @@ gone() {
     python3 -I -c 'import ctypes,sys
 sys.exit(1 if ctypes.CDLL("/usr/lib/libSystem.B.dylib").sandbox_check(int(sys.argv[1]), None, 0) else 0)' $$ 2>/dev/null || return 1
   fi
+  # nor does one in a bubblewrap sandbox (Linux), whose first process is bwrap
+  _init=${HERDR_BROWSER_PID1_COMM:-/proc/1/comm}
+  [ "$(cat "$_init" 2>/dev/null)" = bwrap ] && return 1
   _list=$(ps -axww -o pid= 2>/dev/null) || return 1
   # this shell in the list: the list is real
   printf '%s\n' "$_list" | awk -v me=$$ -v it="$1" '$1 == me { seen = 1 } $1 == it { there = 1 } END { exit !(seen && !there) }' || return 1
@@ -682,7 +690,7 @@ if [ -n "$confine" ]; then
   # first: a command would go to it and read and write anywhere.
   _pid=$(cat "$HOME/.agent-browser/$session.pid" 2>/dev/null)
   case "$_pid" in ''|*[!0-9]*) _pid= ;; esac
-  if [ -n "$_pid" ] && ps -o command= -p "$_pid" 2>/dev/null | grep -q agent-browser \
+  if [ -n "$_pid" ] && ps -o command= -p "$_pid" 2>/dev/null | grep -q agent-browser && ! other_session "$_pid" \
      && ! python3 -I -c 'import ctypes,sys
 sys.exit(0 if ctypes.CDLL("/usr/lib/libSystem.B.dylib").sandbox_check(int(sys.argv[1]), None, 0) == 1 else 1)' "$_pid"; then
     you="$root/$name.you"
@@ -834,9 +842,13 @@ if [ "$rc" != 0 ]; then
     close|quit|exit)
       # A close that fails (the browser never started) leaves the background process: stop it, which is the close.
       _d=$(daemon_pid)
-      if [ -n "$_d" ] && stop_daemon "$_d" && [ -z "$(chrome_of_profile)" ]; then
-        echo "herdr-browser: the browser didn't answer the close, so its background process was stopped." >&2
-        exit 0
+      if [ -n "$_d" ] && stop_daemon "$_d"; then
+        _live=$(chrome_of_profile)
+        if [ -z "$_live" ]; then
+          echo "herdr-browser: the browser didn't answer the close, so its background process was stopped." >&2
+          exit 0
+        fi
+        echo "herdr-browser: the browser didn't answer the close. Its background process was stopped, but a Chrome is still running on this task's profile (process $_live): stop it (kill $_live), then run herdr-browser again." >&2
       fi ;;
     *)
       if grep -qE 'SingletonLock|ProcessSingleton|exit code: 21([^0-9]|$)' "$errf" 2>/dev/null; then
