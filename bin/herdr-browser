@@ -505,6 +505,78 @@ if [ -z "$own" ]; then
   fi
 fi
 [ -f "$root/$name.task" ] || printf '%s\n' "$task" > "$root/$name.task"
+
+# The browser starts again (GitHub #1). agent-browser keeps one background process per session, and it outlives a
+# failed start: one started where it can't write the profile (a sandbox) then answers every later command, `close`
+# too, with Chrome's "SingletonLock: Operation not permitted" (exit code 21). Only this task's session and profile
+# are ever looked at or cleared here.
+sockdir=${AGENT_BROWSER_SOCKET_DIR:-${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/agent-browser}}
+sockdir=${sockdir:-$HOME/.agent-browser}
+
+# This session's background process, when it is running: its number, else nothing.
+daemon_pid() {
+  _p=$(cat "$sockdir/$session.pid" 2>/dev/null)
+  case "$_p" in ''|*[!0-9]*) return 0 ;; esac
+  ps -o command= -p "$_p" 2>/dev/null | grep -q agent-browser && echo "$_p"
+}
+# Stops it. -> 1 when it wouldn't go.
+stop_daemon() {
+  kill "$1" 2>/dev/null
+  _n=0
+  while kill -0 "$1" 2>/dev/null && [ $_n -lt 50 ]; do sleep 0.1; _n=$((_n + 1)); done
+  kill -0 "$1" 2>/dev/null && { kill -9 "$1" 2>/dev/null; sleep 0.2; }
+  kill -0 "$1" 2>/dev/null && return 1
+  rm -f "$sockdir/$session.pid" "$sockdir/$session.sock"
+}
+# A Chrome running on this task's profile: its process numbers, else nothing.
+chrome_of_profile() {
+  ps -axww -o pid=,command= 2>/dev/null | P1="--user-data-dir=$profile" P2="--user-data-dir=$_profile" awk '
+    function has(s,   i, c) { i = index($0, s); if (!i) return 0; c = substr($0, i + length(s), 1); return c == "" || c == " " }
+    has(ENVIRON["P1"]) || has(ENVIRON["P2"]) { printf "%s ", $1 }' | sed 's/ $//'
+}
+# A sandboxed process (macOS) that may not write the profile: -> 0.
+cannot_write() {
+  [ "$(uname -s)" = Darwin ] || return 1
+  python3 -I -c 'import ctypes,sys
+lib = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+f = lib.sandbox_check
+f.argtypes, f.restype = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int], ctypes.c_int
+quiet = ctypes.c_int.in_dll(lib, "SANDBOX_CHECK_NO_REPORT").value
+# 1 (a path) | quiet; the path must exist
+sys.exit(0 if f(int(sys.argv[1]), b"file-write-create", 1 | quiet, ctypes.c_char_p(sys.argv[2].encode())) == 1 else 1)' "$1" "$_profile" 2>/dev/null
+}
+
+case "$verb" in ''|help) ;; *)
+  # Can this command write the profile? Else a browser started from here would be the stuck one above.
+  # A new name each time (mktemp): this runs outside the browser's own sandbox, so never through a link left there.
+  if ! _w=$(mkdir -p "$profile" 2>/dev/null && mktemp "$profile/.herdr-write.XXXXXX" 2>/dev/null); then
+    echo "herdr-browser: can't write this task's browser profile ($profile), so no browser is started. This command is probably running in your agent's sandbox: run herdr-browser as a plain command of its own (not after cd, in a chain or with a redirect). Otherwise check that folder's owner and permissions." >&2
+    exit 1
+  fi
+  rm -f "$_w" 2>/dev/null
+  _profile=$(cd "$profile" && pwd -P)
+  _d=$(daemon_pid)
+  if [ -n "$_d" ] && cannot_write "$_d"; then
+    if stop_daemon "$_d"; then
+      echo "herdr-browser: note: this task's browser was left running where it can't write its profile (it was started inside a sandbox), so it was stopped; it starts again on a blank page." >&2
+    else
+      echo "herdr-browser: this task's browser process $_d can't write its profile and couldn't be stopped, so nothing was run. Stop it (kill $_d), then run this again." >&2
+      exit 1
+    fi
+  fi
+  # A lock left by a Chrome that is gone: its process number is dead and no Chrome runs on this profile. A live
+  # Chrome's lock is never touched.
+  _lock=$(readlink "$profile/SingletonLock" 2>/dev/null)
+  _lp=${_lock##*-}
+  case "$_lp" in ''|*[!0-9]*) ;; *)
+    if ! kill -0 "$_lp" 2>/dev/null && [ -z "$(chrome_of_profile)" ]; then
+      if ! _err=$(rm -f "$profile/SingletonLock" "$profile/SingletonSocket" "$profile/SingletonCookie" 2>&1); then
+        echo "herdr-browser: an old lock is left in this task's browser profile and can't be removed ($_err), so Chrome wouldn't start. Remove $profile/SingletonLock yourself, or check that folder's owner and permissions." >&2
+        exit 1
+      fi
+    fi ;;
+  esac ;;
+esac
 # A browser opened before names were cut (a name of 33-64 characters still fit agent-browser's socket path) holds the
 # profile: closed once, quietly, so the new session can open it (sign-ins are in the profile and stay).
 if [ "$session" != "herdr-$name" ] && [ ! -f "$root/$name.session" ]; then
@@ -699,7 +771,7 @@ if [ -n "$confine" ]; then
     -D "FFMPEG=${_ff:-/var/empty/none}" -p "$sandbox" "$@"
 fi
 case "$verb" in
-  open|goto|navigate|set|get|snapshot|screenshot|is|reload) ;;
+  open|goto|navigate|set|get|snapshot|screenshot|is|reload|close|quit|exit) ;;
   *) exec "$@" ;;
 esac
 errf=$(mktemp "${TMPDIR:-/tmp}/herdr-browser.XXXXXX") || exec "$@"
@@ -736,4 +808,25 @@ while :; do
   break
 done
 cat "$errf" >&2
+if [ "$rc" != 0 ]; then
+  case "$verb" in
+    close|quit|exit)
+      # A close that fails (the browser never started) leaves the background process: stop it, which is the close.
+      _d=$(daemon_pid)
+      if [ -n "$_d" ] && stop_daemon "$_d"; then
+        echo "herdr-browser: the browser didn't answer the close, so its background process was stopped." >&2
+        exit 0
+      fi ;;
+    *)
+      if grep -qE 'SingletonLock|ProcessSingleton|exit code: 21([^0-9]|$)' "$errf" 2>/dev/null; then
+        _live=$(chrome_of_profile)
+        if [ -n "$_live" ]; then
+          echo "herdr-browser: a Chrome is already running on this task's profile (process $_live), so another can't start. Run herdr-browser close, then this command again; if it stays, stop that process." >&2
+        else
+          _d=$(daemon_pid); [ -n "$_d" ] && stop_daemon "$_d"
+          echo "herdr-browser: Chrome couldn't lock this task's profile ($profile). Its background process was stopped, so run the command once more. If it fails the same way, it runs in a sandbox that can't write that folder: run herdr-browser as a plain command of its own, or ask the person to open the task's Browser view." >&2
+        fi
+      fi ;;
+  esac
+fi
 exit "$rc"
