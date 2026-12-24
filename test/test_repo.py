@@ -394,6 +394,22 @@ class Repo(unittest.TestCase):
             if not os.path.exists(path) or (anchor and path.endswith(".md") and anchor not in anchors(path)):
                 bad.append(link)
         self.assertGreater(seen, 10, "the overview has lost its links")
+
+    def test_readme_links_resolve(self):
+        """SF-148: every link, picture and film in the landing page is there, a heading it points at too."""
+        text = read("README.md")
+        slug = lambda h: re.sub(r"[^\w\- ]", "", h.lower()).strip().replace(" ", "-")
+        heads = lambda t: {slug(h) for h in re.findall(r"(?m)^#+ (.+)$", re.sub(r"(?s)```.*?```", "", t))}
+        links = re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'(?:src|srcset|href)="([^"]+)"', text)
+        self.assertGreater(len(links), 20, "the README has lost its links")
+        bad = []
+        for link in links:
+            if re.match(r"[a-z]+:", link):
+                continue
+            target, _, anchor = link.partition("#")
+            if not os.path.exists(J(target or "README.md")) or anchor and anchor not in heads(read(target or "README.md")):
+                bad.append(link)
+        self.assertEqual(bad, [])
         self.assertEqual(bad, [])
 
     def test_menus_from_one_list(self):
@@ -565,8 +581,7 @@ class TheNameBefore(unittest.TestCase):
                       r"|\.config/shepherdr-private")
     # Where it is written for a reason. A folder ends with "/".
     ALLOWED = {
-        "what it began as": ("AGENTS.md", "NOTICE", "CHANGELOG.md", "changes/first-release.md", "test/tools/changelog.py", "test/test_changelog.py"),
-        "the landing page, its own task": ("README.md", "assets/"),
+        "what it began as": ("README.md", "AGENTS.md", "NOTICE", "CHANGELOG.md", "changes/first-release.md", "test/tools/changelog.py", "test/test_changelog.py"),
         "taking over an install from before": ("bin/skepr", "bin/shepherdr", "docs/upgrading.md", "docs/install.md", "docs/README.md", "test/test_rename.py", "test/test_install.py"),
         "where its data was": ("mods/tasks/bin/herdr_task/layout.py", "core/paths.js", "service/paths.ts", "bin/herdr-browser", "bin/herdr-browser-view",
                                "bin/herdr-secret", "mods/artifacts/bin/herdr-artifact", "mods/projects-sidebar/lib/hp/note.py",
@@ -618,7 +633,7 @@ class TheNameBefore(unittest.TestCase):
         self.assertEqual(repo, "dsnipe/skepr")
         self.assertIn(f'"feedback_repo": "{repo}"', read("mods/tasks/bin/herdr_task/settings.py"))
         for f in self.tracked():
-            if f in ("README.md", "CHANGELOG.md", "test/test_repo.py"):   # the landing page is its own task; upstream's changelog stays its own
+            if f in ("README.md", "CHANGELOG.md", "test/test_repo.py"):   # the README says what it began as; upstream's changelog stays its own
                 continue
             try:
                 self.assertNotRegex(read(f), r"eliasstravik/", f)

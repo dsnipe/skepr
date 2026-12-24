@@ -5,7 +5,7 @@ as a chat, and a Tasks panel on the right that shows which task needs you, which
 You tell the Assistant what needs doing; it turns it into tasks, each run by its own agent in its own git worktree,
 and asks you on a card when it needs a decision. Skepr 3.1.46, for herdr-app 0.1.12 and herdr-core 0.1.17 or newer.
 
-![Skepr](preview.png)
+![Skepr](docs/overview/main.png)
 
 ## What you see
 

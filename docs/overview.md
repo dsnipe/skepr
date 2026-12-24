@@ -212,7 +212,7 @@ hp status
 
 ## How the pictures are made
 
-**Screenshots** (`overview/main.png`, `plan.png`, `task-card.png`, `tasks-project.png`, `phone.png`) are the web app fed
+**Screenshots** (`overview/main.png`, its dark twin `main-dark.png` for the README, `plan.png`, `task-card.png`, `tasks-project.png`, `phone.png`) are the web app fed
 with made-up data, never yours:
 
 ```bash
@@ -221,7 +221,7 @@ bun docs/overview/make-pictures/stub.ts
 ```
 
 Open `http://127.0.0.1:47613/` in a task's browser and save these raw screenshots in one folder. At 1280×800: the `web`
-space (`main.png`), its "Sign-in page" row opened (`card.png`), the "Project A" line clicked (`project.png`), and Plan
+space (`main.png`, and `main-dark.png` with `herdr-browser set media dark`), its "Sign-in page" row opened (`card.png`), the "Project A" line clicked (`project.png`), and Plan
 with "All projects" picked in its scope menu (`plan.png`). At 390×844: the chat (`phone-chat.png`) and the Tasks tab (`phone-tasks.png`). Then cut them:
 
 ```bash

@@ -1,5 +1,5 @@
 # Cuts the raw screenshots into the pictures of docs/overview.md: python3 crop.py <folder with the raw files>.
-# Raw files: main.png, card.png, project.png, plan.png (1280x800), phone-chat.png, phone-tasks.png (390x844). Needs Pillow.
+# Raw files: main.png, main-dark.png, card.png, project.png, plan.png (1280x800), phone-chat.png, phone-tasks.png (390x844). Needs Pillow.
 import os
 import sys
 
@@ -19,6 +19,7 @@ def save(image, name):
 
 
 save(raw("main.png"), "main.png")
+save(raw("main-dark.png"), "main-dark.png")
 save(raw("card.png").crop((881, 0, 1280, 700)), "task-card.png")
 save(raw("project.png").crop((881, 0, 1280, 450)), "tasks-project.png")
 save(raw("plan.png").crop((260, 44, 880, 800)), "plan.png")

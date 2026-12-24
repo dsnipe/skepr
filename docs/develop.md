@@ -28,7 +28,7 @@ test/                    python tests: repo rules, the installer in throwaway ro
 test/projects/           the Projects tests (package `projects`: unit/, integration/, sidebar/ node tests, support/, tools/, fixtures/)
 docs/projects/           the Projects spec, visuals (diagrams/) and sidebar contract (09, 09a, 09b, 11, sidebar-contract)
 scripts/parity.py        a scratch install against this machine's live Herdr home, file by file
-RECIPE.md, preview.png   the herdr.dev listing (repo topic herdr-layout)
+RECIPE.md                the herdr.dev listing (repo topic herdr-layout)
 ```
 
 ## Rules
@@ -533,5 +533,5 @@ Never point `--root` at the real home for a try, and never start Herdr or herdr-
 
 ## The herdr.dev listing
 
-The repo root is the listed layout folder: `layouts/skepr.json`, `mods/`, `RECIPE.md`, `preview.png`, `keys.json`.
+The repo root is the listed layout folder: `layouts/skepr.json`, `mods/`, `RECIPE.md` (its picture is `docs/overview/main.png`), `keys.json`.
 herdr.dev reads the recipe's title and first paragraph.

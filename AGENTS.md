@@ -29,7 +29,10 @@ Setup, layout of the code and commands: [docs/develop.md](docs/develop.md). Test
 - A change to what [docs/overview.md](docs/overview.md) describes, or to what one of its pictures shows, updates the page
   and the picture in the same commit (its last section says how each picture is made).
 - Docs in English.
-- `README.md` is the landing page: don't change its design or length, and cut no release, without the maintainer's yes.
+- `README.md` is the landing page: don't change its design, order or length without the maintainer's yes. A fact in it that
+  became false is fixed in place, in the same voice; details go in `docs/`. Its logo, film and team picture come from
+  [docs/brand.md](docs/brand.md), its picture of the app from [docs/overview.md](docs/overview.md), each light and dark.
+- Cut no release without the maintainer's yes.
 - Fix the whole class of a finding (search for the same pattern), and don't settle an open question silently: ask.
 - Ids like SHEP-12, SF-12, HP-12 and HERD-12 in comments refer to earlier private task trackers.
 
