@@ -131,6 +131,51 @@ export function waitsScreen(ui, view, size, c) {
     .child(v_flex().w_full().gap(2).children(view.notes.map((n) => muted(c, n))));
 }
 
+export function metricsScreen(ui, view, size, c) {
+  return v_flex().id("insights-metrics").w_full().flex_none().pt(14).gap(2)
+    .child(title(c, view.title, view.sub))
+    .children(view.items.map((x, i) => v_flex().id(`insights-metric-${x.id}`).w_full().py(8).gap(2)
+      .when(i < view.items.length - 1, (el) => el.border_b(1).border_color(c.border))
+      .child(div().text_size(TEXT.body).font_semibold().child(x.title))
+      .child(div().w_full().text_size(TEXT.label).text_color(c.muted).child(x.text))));
+}
+
+export function coverageScreen(ui, view, size, c) {
+  const pair = (id, left, right, short) => h_flex().id(id).w_full().py(8).gap(10).items_center().border_b(1).border_color(c.border)
+    .child(left)
+    .child(div().flex_none().text_color(short ? c.warn : c.muted).when(short, (el) => el.font_semibold()).child(right));
+  return v_flex().id("insights-coverage").w_full().flex_none().pt(14).gap(12)
+    .child(title(c, view.title, view.sub))
+    .child(v_flex().w_full().children(view.rows.map((r) => pair(`insights-coverage-${r.key}`,
+      h_flex().flex_1().min_w(0).gap(8).items_center().child(ui.swatch(r, c)).child(div().min_w(0).truncate().child(r.name)), r.text, r.short))))
+    .child(v_flex().w_full().gap(10).children(view.notes.map((n) => v_flex().w_full().gap(2)
+      .child(div().text_size(TEXT.body).font_semibold().child(n.title))
+      .child(div().w_full().text_size(TEXT.label).text_color(c.muted).child(n.text)))))
+    .child(v_flex().w_full()
+      .child(heading(c, "Machines"))
+      .children(view.machines.map((m, i) => pair(`insights-machine-${i}`, div().flex_1().min_w(0).truncate().child(m.name), m.text, m.short))));
+}
+
+// open(screen, project, from): the topic's screen; "home" goes back to the first one.
+export function statsScreen(ui, view, size, c, open) {
+  const row = (t) => {
+    const id = `insights-topic-${t.id}`;
+    const el = t.to ? ui.press(h_flex(), id, (cx) => open(cx, t.to, t.project, id)).focus((s) => s.bg(c.selected)) : h_flex().id(id).opacity(0.45);
+    return el.w_full().py(8).gap(10).items_center().border_b(1).border_color(c.border)
+      .accessibility_label(`${t.title}: ${t.sub}, ${t.value}`)
+      .child(v_flex().flex_1().min_w(0).gap(1)
+        .child(div().truncate().text_size(TEXT.body).font_medium().child(t.title))
+        .child(div().truncate().text_size(TEXT.label).text_color(c.muted).child(t.sub)))
+      .child(div().flex_none().text_size(TEXT.label).text_color(t.to ? c.accent : c.muted).child(t.value))
+      .child(svg("mods/skepr-insights/forward.svg").size(12).flex_none().text_color(c.dim));
+  };
+  const foot = (to, text) => link(ui, c, `insights-stats-${to}`, text, (cx) => open(cx, to, "", `insights-stats-${to}`));
+  return v_flex().id("insights-stats").w_full().flex_none().pt(14).gap(8)
+    .child(title(c, view.title, view.sub))
+    .child(v_flex().w_full().children(view.topics.map(row)))
+    .child(h_flex().w_full().items_center().child(foot("metrics", "Metric definitions")).child(div().flex_1()).child(foot("coverage", "Coverage ›")));
+}
+
 export function missedScreen(ui, view, size, c) {
   const nameW = 100, textW = 66;
   const barW = Math.max(40, inner(ui, size) - nameW - textW - 12 - 3 * 10);

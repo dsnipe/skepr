@@ -58,6 +58,7 @@ export function html(e: any): string {
       case "overflow_y_scrollbar": st.push("overflow-y:auto"); break; case "overflow_x_scroll": st.push("overflow-x:auto", "overflow-y:hidden"); break;
       case "whitespace_nowrap": st.push("white-space:nowrap"); break; case "text_center": st.push("text-align:center"); break;
       case "opacity": st.push("opacity:" + v); break; case "relative": st.push("position:relative"); break; case "absolute": st.push("position:absolute"); break;
+      case "top": st.push("top:" + px(v)); break; case "left": st.push("left:" + px(v)); break; case "right": st.push("right:" + px(v)); break;
       case "top": st.push("top:" + px(v)); break; case "left": st.push("left:" + px(v)); break;
       case "line_height": st.push("line-height:" + v); break;
       case "accessibility_label": text = v; break;
