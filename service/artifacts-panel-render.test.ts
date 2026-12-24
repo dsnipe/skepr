@@ -8,6 +8,7 @@ import { unhurried } from "../test/limit";
 
 let query = "";
 let viewed: string | null = null;
+let viewedBase: string | undefined;
 let openMods: string[] = [];
 const space = { id: "sp1", active: true, folder: "/h/shop-site", machine: null, tabs: [{ id: "t1" }] };
 class Input { static new() { return new Input(); } on() {} value() { return query; } set_value(v: string) { query = v; } focus() {} }
@@ -17,7 +18,7 @@ const herdr: Record<string, (...a: any[]) => any> = {
   spaces: () => [space],
   panes: () => [{ tab: "t1", terminal: true, cwd: "/h/shop-site", focused: true }, ...openMods.map((mod) => ({ tab: "t1", mod }))],
   agents: () => [{ address: "w1", program: { name: "Claude Code" } }],
-  shared: (k: string) => (k === "artifacts.view" && viewed ? { mod: viewed } : undefined),
+  shared: (k: string) => (k === "artifacts.view" && viewed ? { mod: viewed, base: viewedBase } : undefined),
   home: () => "/h", props: () => undefined, theme: () => new Proxy({}, { get: () => "#000" }),
 };
 mock.module("herdr", () => fakeHerdr({
@@ -38,7 +39,7 @@ const artifacts = (n: number) => Array.from({ length: n }, (_, i) => ({
 }));
 
 function panel(n: number) {
-  query = ""; viewed = null; openMods = [];
+  query = ""; viewed = null; viewedBase = undefined; openMods = [];
   const t: any = new Artifacts();
   t.init({}, cx);
   t.items = artifacts(n);
@@ -88,6 +89,12 @@ describe("Artifacts: a render's work does not grow with the list", () => {
   test("the artifact in the view and one open in a pane are drawn however old", () => {
     const t = panel(2000);
     viewed = "art-a1500"; openMods = ["art-a1900"];
+    expect(render(t).rows.slice(-3)).toEqual(["art-a49", "art-a1500", "art-a1900"]);
+  });
+
+  test("an older version picked or open keeps its artifact's row", () => {
+    const t = panel(2000);
+    viewed = "art-a1500--v1"; viewedBase = "art-a1500"; openMods = ["art-a1900--v2"];
     expect(render(t).rows.slice(-3)).toEqual(["art-a49", "art-a1500", "art-a1900"]);
   });
 

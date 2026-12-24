@@ -15,7 +15,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, panes, agents, readTextFile, watchFolder, home, theme, closeOverlay, props, shared, setShared } from "herdr";
 import { note } from "./usage.js";
 import { showInSidebar, backToList } from "./sidebar.js";
-import { artifactCli as cli, showViewer } from "./artview.js";
+import { artifactCli as cli, showViewer, baseMod } from "./artview.js";
 import { toast, plainError, TEXT, RADIUS } from "./ui.js";
 import { dirs } from "./dirs.js";
 
@@ -184,10 +184,12 @@ export default class Artifacts extends View {
     const q = this.query.value().trim();
     const m = this.store?.machine;
     const tabs = new Set(space?.tabs.map((x) => x.id) ?? []);
+    const viewing = shared("artifacts.view");
     this.frame = {
       agents: new Map(agents().map((x) => [x.address, x])),
-      open: new Set(allPanes.filter((p) => p.mod && tabs.has(p.tab)).map((p) => p.mod)),
-      view: shared("artifacts.view")?.mod,
+      // by the latest version's mod: an older version (art-<id>--v<n>) is still that artifact's row
+      open: new Set(allPanes.filter((p) => p.mod && tabs.has(p.tab)).map((p) => baseMod(p.mod))),
+      view: baseMod(viewing?.base ?? viewing?.mod ?? ""),
       home: home(),
     };
     const list = q ? this.items.filter((a) => this.found(a, q)) : this.items;

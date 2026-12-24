@@ -3,7 +3,6 @@
 import { expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
-import { unhurried } from "../test/limit";
 
 let calls: Record<string, number> = {};
 const count = (name: string, out: unknown) => () => { calls[name] = (calls[name] ?? 0) + 1; return out; };
@@ -15,7 +14,6 @@ mock.module("herdr", () => fakeHerdr({
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
 const { default: Jump } = await import("../mods/jump/main.js");
-unhurried(Jump);
 
 function jump(n: number) {
   const t: any = Object.create(Jump.prototype);
@@ -26,7 +24,14 @@ function jump(n: number) {
   t.arts = new Map([["", Array.from({ length: n }, (_, i) => ({ id: `a${i}`, title: `Report ${i}`, at: i, machine: null, folder: i % 2 ? "/h/shop-site" : "/h/other" }))]]);
   return t;
 }
-const ask = (n: number, q: string) => { const t = jump(n); calls = {}; const rows = t.rows(q); return { rows, calls: { ...calls } }; };
+// The clock stands still while it asks: inRender() keeps its copies for 250 ms only, which a loaded machine can exceed.
+const ask = (n: number, q: string) => {
+  const t = jump(n);
+  calls = {};
+  const real = Date.now, at = real();
+  Date.now = () => at;
+  try { const rows = t.rows(q); return { rows, calls: { ...calls } }; } finally { Date.now = real; }
+};
 
 test("Jump asks Herdr once for all its items, however many", () => {
   for (const q of ["", "report"]) {
