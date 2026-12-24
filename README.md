@@ -5,6 +5,8 @@
   </picture>
   <br>
   <sub>for <a href="https://herdr.dev">Herdr</a></sub>
+  &nbsp;
+  <a href="https://github.com/dsnipe/skepr/actions/workflows/check.yml?query=branch%3Amain"><img src="https://github.com/dsnipe/skepr/actions/workflows/check.yml/badge.svg?branch=main" height="20" align="middle" alt="Status of the Check workflow on main"></a>
 </p>
 
 <h3 align="center">A crew of agents. You're the skipper.</h3>
