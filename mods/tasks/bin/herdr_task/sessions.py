@@ -109,18 +109,12 @@ def session_of(pid):
         if os.path.isfile(j):
             try:
                 with open(j) as f:
-                    sid = json.load(f).get("sessionId")
+                    named = json.load(f)
+                    sid, cwd = named.get("sessionId"), named.get("cwd")
             except (OSError, ValueError):
                 sid = None
             if sid:
-                log = None
-                base = os.path.join(c, "projects")
-                for d in os.listdir(base) if os.path.isdir(base) else []:
-                    f = os.path.join(base, d, sid + ".jsonl")
-                    if os.path.isfile(f):
-                        log = f
-                        break
-                return sid, log
+                return sid, claude_log([c], sid, cwd)
         files = []
         fd = f"/proc/{p}/fd"
         if os.path.isdir(fd):
@@ -239,13 +233,31 @@ def project_dir(folder, home=None):
     return os.path.join(home or os.path.join(HOME, ".claude"), "projects", re.sub(r"[^A-Za-z0-9]", "-", folder))
 
 
+def claude_log(homes, sid, cwd=None):
+    """Session `sid`'s log in these config folders, or None, as core/chat-log.js FIND picks it. Two projects folders can
+    hold it (its folder moved, then resumed from the new path: the old copy stays): the one for `cwd`, which the
+    process's session file names, else the one written last."""
+    import glob
+    found = [f for h in homes for f in glob.glob(os.path.join(glob.escape(h), "projects", "*", glob.escape(sid) + ".jsonl"))]
+    if len(found) > 1:
+        named = [f for h in homes for f in [os.path.join(project_dir(cwd, h), sid + ".jsonl")] if f in found] if cwd else []
+        return named[0] if named else max(found, key=written)
+    return found[0] if found else None
+
+
+def written(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0
+
+
 def log_by_session(kind, sid):
     import glob
     if kind == "codex":
         found = glob.glob(os.path.join(HOME, ".codex", "sessions", "*", "*", "*", f"rollout-*{sid}.jsonl"))
-    else:
-        found = [f for h in claude_homes() for f in glob.glob(os.path.join(h, "projects", "*", sid + ".jsonl"))]
-    return found[0] if found else None
+        return found[0] if found else None
+    return claude_log(claude_homes(), sid)
 
 
 def find_log(a, ref, folders, taken=()):

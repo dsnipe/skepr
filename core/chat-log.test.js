@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ChatReader } from "./chat-reader.js";
 import { LOG, Conversation, records, pilotLine, sendsOf, summary } from "./chat-log.js";
 
 // A Claude Code log as LOG reads it, fed to a Conversation.
@@ -522,4 +523,68 @@ test("a background job whose end is logged before its start is not running (SF-1
   ].map((l) => ({ ...l, timestamp: now })));
   expect(c.bg.map((j) => j.task)).toEqual(["live"]);
   expect(c.running()).toEqual([]);
+});
+
+// A folder moved and its session resumed from the new path leaves two logs with one id, the old one stopped.
+async function twoLogs(files, cwd, check) {
+  const id = "11111111-2222-3333-4444-555555555555";
+  const home = mkdtempSync(join(tmpdir(), "chat-moved-"));
+  const c = join(home, ".claude");
+  const p = Bun.spawn(["sleep", "30"]);
+  try {
+    mkdirSync(join(c, "sessions"), { recursive: true });
+    writeFileSync(join(c, "sessions", `${p.pid}.json`), JSON.stringify({ pid: p.pid, sessionId: id, cwd }));
+    const paths = files.map(([folder, at]) => {
+      mkdirSync(join(c, "projects", folder), { recursive: true });
+      const log = join(c, "projects", folder, `${id}.jsonl`);
+      writeFileSync(log, "{}\n");
+      utimesSync(log, at, at);
+      return log;
+    });
+    for (const sh of ["sh", ...(Bun.which("busybox") ? ["busybox"] : [])]) {
+      const args = sh === "busybox" ? ["busybox", "sh"] : ["sh"];
+      const q = Bun.spawn(["env", `HOME=${home}`, ...args, "-c", FIND, "chat", "claude", String(p.pid)], { stdout: "pipe", stderr: "ignore" });
+      check((await new Response(q.stdout).text()).trim(), paths);
+    }
+  } finally { p.kill(); rmSync(home, { recursive: true }); }
+}
+const OLD = 1_700_000_000, NEW = 1_700_009_000;
+
+test("FIND: one log for the session", async () => {
+  await twoLogs([["-w-shop-site", OLD]], "/w/elsewhere", (got, [only]) => expect(got).toBe(only));
+});
+
+test("FIND: two logs, the old one sorting first: the one written last", async () => {
+  await twoLogs([["-a-shop-site", OLD], ["-z-shop-site", NEW]], "/w/elsewhere", (got, [, live]) => expect(got).toBe(live));
+});
+
+test("FIND: two logs, the old one sorting last: the one written last", async () => {
+  await twoLogs([["-a-shop-site", NEW], ["-z-shop-site", OLD]], "/w/elsewhere", (got, [live]) => expect(got).toBe(live));
+});
+
+test("FIND: two logs: the session file's folder wins over a later write", async () => {
+  await twoLogs([["-a-shop-site", NEW], ["-w-shop-site-v1-2", OLD]], "/w/shop_site/v1.2", (got, [, live]) => expect(got).toBe(live));
+});
+
+test("the web chat moves on to the session's live log while its agent keeps running", async () => {
+  let path = "/h/old.jsonl";
+  const r = new ChatReader({ sh: async () => ({ code: 0, stdout: path + "\n" }) }, "t1");
+  const t = { address: "t1", state: "live", foreground: { name: "claude", pid: 7 } };
+  await r.locate(t);
+  expect(r.path).toBe("/h/old.jsonl");
+  path = "/h/live.jsonl";
+  expect(await r.locate(t)).toBe(false);   // looked at only every few seconds
+  r.lookedAt = 0;
+  expect(await r.locate(t)).toBe(true);
+  expect(r.path).toBe("/h/live.jsonl");
+  // a look that finds nothing (the machine did not answer) keeps what is shown
+  for (path of ["", "pending"]) {
+    r.lookedAt = 0;
+    expect(await r.locate(t)).toBe(false);
+    expect(r.path).toBe("/h/live.jsonl");
+  }
+});
+
+test("FIND: two logs: the session file's folder, its name not all English letters", async () => {
+  await twoLogs([["-a-shop-site", NEW], ["-w-caf-", OLD]], "/w/café", (got, [, live]) => expect(got).toBe(live));
 });

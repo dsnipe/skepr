@@ -50,8 +50,19 @@ for p in $procs_of; do
     [ -n "$c" ] && [ -f "$j" ] || continue
     id=$(sed -n 's/.*"sessionId":"\\([0-9a-fA-F-]*\\)".*/\\1/p' "$j")
     [ -n "$id" ] || continue
-    for f in "$c"/projects/*/"$id".jsonl; do [ -f "$f" ] && { echo "$f"; exit 0; }; done
-    echo "pending"; exit 0
+    log=""; more=""
+    for f in "$c"/projects/*/"$id".jsonl; do
+      [ -f "$f" ] || continue
+      if [ -z "$log" ]; then log=$f; else more=1; [ "$f" -nt "$log" ] && log=$f; fi
+    done
+    # Two folders can hold one session (its folder moved, then resumed from the new path: the old copy stays): the
+    # folder the session file names, else the one written last.
+    if [ -n "$more" ]; then
+      w=$(sed -n 's/.*"cwd":"\\([^"]*\\)".*/\\1/p' "$j" | head -n 1 | LC_ALL=C tr -d '\\200-\\277' | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')
+      [ -n "$w" ] && [ -f "$c/projects/$w/$id.jsonl" ] && log="$c/projects/$w/$id.jsonl"
+    fi
+    if [ -n "$log" ]; then echo "$log"; else echo "pending"; fi
+    exit 0
   else
     if [ -d "/proc/$p/fd" ]; then
       f=$(for d in /proc/$p/fd/*; do readlink "$d"; done 2>/dev/null | grep '/rollout-.*\\.jsonl$' | main)

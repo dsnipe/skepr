@@ -11,6 +11,8 @@ import { TWIN, twinOf, TWIN_EVERY } from "./chat-twin.js";
 
 export const PAGE = 200;
 export const KEEP = 2000;
+// How often a followed Claude Code chat looks for its log again while its process stays (as the window's chat does).
+export const RELOOK = 4000;
 export const KINDS = { "claude-code": "claude", claude: "claude", codex: "codex" };
 
 // The CLI a terminal runs, as the chat knows them ("claude", "codex"), else null.
@@ -29,6 +31,7 @@ export class ChatReader {
     this.path = null;
     this.kind = null;
     this.pid = null;
+    this.lookedAt = 0;   // when FIND last named the path
     this.start = null;   // the first byte read (0: the log's very start)
     this.end = 0;
     this.records = [];
@@ -60,9 +63,16 @@ export class ChatReader {
     const kind = kindOf(t);
     const pid = t?.foreground?.pid;
     if (!kind || !pid) { const was = this.state; if (was !== "none") { this.reset(); this.state = "none"; } return was !== "none"; }
-    if (this.path && this.kind === kind && this.pid === pid) { this.since = t.created_ms ?? 0; return false; }
+    const same = this.path && this.kind === kind && this.pid === pid;
+    if (same) {
+      this.since = t.created_ms ?? 0;
+      if (kind !== "claude" || Date.now() - this.lookedAt < RELOOK) return false;
+    }
+    this.lookedAt = Date.now();
     const f = await this.io.sh(FIND, ["chat", kind, String(pid)], this.machine);
     let path = String(f.stdout ?? "").trim().split("\n").pop() ?? "";
+    // The same process: another file only when one is named (nothing, or "pending", keeps what shows).
+    if (same && !path.startsWith("/")) return false;
     // Not in its session yet (no report, no turn): perhaps on its CLI's own start screen (Codex's "Update available",
     // "Hooks need review", trust this folder), which shows as a card under an empty chat, as the window's chat has it
     // (SHEP-263: the web said "Can't find this conversation" instead, and the card never showed).
@@ -82,6 +92,7 @@ export class ChatReader {
     }
     if (path === this.path && kind === this.kind) { this.pid = pid; this.since = t.created_ms ?? 0; return false; }
     this.reset();
+    this.lookedAt = Date.now();
     this.path = path;
     this.kind = kind;
     this.pid = pid;
