@@ -15,19 +15,22 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, panes, agents, readTextFile, watchFolder, home, theme, closeOverlay, props, shared, setShared } from "herdr";
 import { note } from "./usage.js";
 import { showInSidebar, backToList } from "./sidebar.js";
-import { artifactCli as cli, showViewer } from "./artview.js";
+import { artifactCli as cli, showViewer, baseMod } from "./artview.js";
 import { toast, plainError, TEXT, RADIUS } from "./ui.js";
 import { dirs } from "./dirs.js";
 
 const ICON = "mods/artifacts/artifacts.svg";
 const modOf = (machine, id) => (machine ? `art-${machine.replace(/[^A-Za-z0-9_-]+/g, "-")}-${id}` : `art-${id}`);
 
+// Rows drawn at first and by each "Show more". Herdr cuts off a render that takes too long ("interrupted"), so the list
+// is never drawn whole; the search still looks through all of it.
+const PAGE = 50;
+
 // The shown space and where it works now: its focused pane's folder, else its first terminal's.
-function where() {
-  const space = spaces().find((s) => s.active);
+function where(space, all) {
   if (!space) return null;
   const tabs = new Set(space.tabs.map((t) => t.id));
-  const mine = panes().filter((p) => tabs.has(p.tab) && p.terminal && p.cwd);
+  const mine = all.filter((p) => tabs.has(p.tab) && p.terminal && p.cwd);
   const pane = mine.find((p) => p.focused) ?? mine[0];
   return { space: space.id, machine: space.machine ?? null, cwd: pane?.cwd || space.folder || "" };
 }
@@ -41,6 +44,8 @@ export default class Artifacts extends View {
     this.error = null;
     this.all = true;      // every folder's, like Tasks; the toggle narrows it to this space's
     this.opening = null;
+    this.pages = 1;       // how many PAGEs of rows are drawn
+    this.pagesFor = null; // the list they were asked for: another one (search, All, folder) starts at one again
     // The search field (Skepr's "Filter artifacts"): by title or the task that made them, as
     // you type. Esc clears it; F gets to it while the list holds the keyboard.
     this.query = InputState.new({ placeholder: "Filter artifacts" });
@@ -160,13 +165,43 @@ export default class Artifacts extends View {
     if (bar) return this.titleBar(bar);
     if (props()?.head) return this.viewHead(cx);
     if (props()?.blank) return this.blankView();
-    const w = where();
+    // A stopped render runs no `finally`: `rendering` still true says the last one was cut off, so back to one page.
+    if (this.rendering) this.pages = 1;
+    this.rendering = true;
+    try { return this.draw(cx); }
+    finally { this.frame = null; this.rendering = false; }
+  }
+
+  // The list. What Herdr knows is read once here (this.frame), never per row: each call copies it.
+  draw(cx) {
+    const space = spaces().find((s) => s.active);
+    const allPanes = panes();
+    const w = where(space, allPanes);
     const key = JSON.stringify(w);
     if (w && key !== this.whereKey) { this.whereKey = key; this.locate(w, cx); }
     const t = theme();
     const empty = !this.error && this.store && !this.items.length;
     const q = this.query.value().trim();
-    const shown = q ? this.items.filter((a) => this.found(a, q)) : this.items;
+    const m = this.store?.machine;
+    const tabs = new Set(space?.tabs.map((x) => x.id) ?? []);
+    const viewing = shared("artifacts.view");
+    this.frame = {
+      agents: new Map(agents().map((x) => [x.address, x])),
+      // by the latest version's mod: an older version (art-<id>--v<n>) is still that artifact's row
+      open: new Set(allPanes.filter((p) => p.mod && tabs.has(p.tab)).map((p) => baseMod(p.mod))),
+      view: baseMod(viewing?.base ?? viewing?.mod ?? ""),
+      home: home(),
+    };
+    const list = q ? this.items.filter((a) => this.found(a, q)) : this.items;
+    const asked = JSON.stringify([this.all, q, this.store?.path, m]);
+    if (asked !== this.pagesFor) { this.pagesFor = asked; this.pages = 1; }
+    const cap = PAGE * this.pages;
+    // The newest (the list is newest first), and however old, the ones in the view or open in a pane.
+    const shown = list.slice(0, cap).concat(list.slice(cap).filter((a) => {
+      const mod = modOf(m ?? null, a.id);
+      return mod === this.frame.view || this.frame.open.has(mod);
+    }));
+    const rest = list.length - shown.length;
     return v_flex().id("artifacts").size_full().min_h(0).rounded(RADIUS.card).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(TEXT.body)
       .child(h_flex().h(42).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Artifacts"))
@@ -185,15 +220,28 @@ export default class Artifacts extends View {
         .when(empty, (el) => el.child(this.emptyView(t)))
         .when(Boolean(q) && !empty && !shown.length, (el) => el.child(div().px(18).py(28).text_center().text_size(TEXT.label).text_color(t.dim)
           .child(`No artifacts match “${q}”.`)))
-        .children(shown.map((a) => this.row(a, t))));
+        .children(shown.map((a) => this.row(a, t)))
+        .when(rest > 0, (el) => el.child(this.moreRow(rest, t))));
+  }
+
+  // The line under the drawn rows: the next PAGE of them.
+  moreRow(rest, t) {
+    return h_flex().id("art-more").flex_none().px(8).py(7).justify_center().rounded(RADIUS.card).cursor_pointer()
+      .text_size(TEXT.label).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.pages += 1; cx.notify(); })
+      .child(`Show more · ${rest} left`);
+  }
+
+  // The agent that made it, if it is still there.
+  maker(a) {
+    const m = this.store?.machine;
+    return a.publisher ? this.frame.agents.get(m ? `${m}/${a.publisher}` : a.publisher) : undefined;
   }
 
   // An artifact the search finds: by its title, the task that made it, who made it, or (with
   // All) its folder.
   found(a, q) {
-    const m = this.store?.machine;
-    const who = a.publisher && agents().find((x) => x.address === (m ? `${m}/${a.publisher}` : a.publisher));
-    return matches(q, a.title, a.task, who?.program?.name, this.all ? folderName(a.folder) : null, this.all ? a.folder : null);
+    return matches(q, a.title, a.task, this.maker(a)?.program?.name, this.all ? folderName(a.folder, this.frame.home) : null, this.all ? a.folder : null);
   }
 
   // The search field, as the Tasks panel's: a magnifier, the box, and at its end F (its key)
@@ -239,17 +287,13 @@ export default class Artifacts extends View {
 
   // Which version, who made it and when: "v3 · Claude Code · 2h ago".
   detail(a) {
-    const m = this.store?.machine;
-    const who = a.publisher && agents().find((x) => x.address === (m ? `${m}/${a.publisher}` : a.publisher));
-    return [`v${a.version}`, who?.program?.name, a.at ? ago(a.at) : null].filter(Boolean).join(" · ");
+    return [`v${a.version}`, this.maker(a)?.program?.name, a.at ? ago(a.at) : null].filter(Boolean).join(" · ");
   }
 
   row(a, t) {
     const mod = modOf(this.store?.machine ?? null, a.id);
-    const space = spaces().find((s) => s.active);
-    const tabs = new Set(space?.tabs.map((x) => x.id) ?? []);
-    const open = panes().find((p) => p.mod === mod && tabs.has(p.tab));
-    const shown = shared("artifacts.view")?.mod === mod;
+    const open = this.frame.open.has(mod);
+    const shown = this.frame.view === mod;
     const busy = this.opening === a.id;
     return h_flex().id(`art-${a.id}`).flex_none().px(8).py(7).gap(10).items_start().rounded(RADIUS.card).cursor_pointer()
       .when(shown, (el) => el.bg(t.selected))
@@ -262,7 +306,7 @@ export default class Artifacts extends View {
         .child(h_flex().min_w(0).gap(8).text_size(TEXT.label).text_color(t.dim)
           .child(div().flex_1().min_w(0).truncate().child(busy ? "Opening…" : open ? `Open · ${this.detail(a)}` : this.detail(a)))
           // With All: its folder, dimmed, at the right (as task rows show where they ran).
-          .when(this.all && Boolean(a.folder), (el) => el.child(div().flex_none().max_w(140).truncate().child(folderName(a.folder))))));
+          .when(this.all && Boolean(a.folder), (el) => el.child(div().flex_none().max_w(140).truncate().child(folderName(a.folder, this.frame.home))))));
   }
 
   // Over an artifact in the sidebar: ‹ Artifacts back to the list, its title, which version with
@@ -366,9 +410,8 @@ export default class Artifacts extends View {
 }
 
 // A folder by its last part ("~" at home), as the sidebar names spaces.
-function folderName(folder) {
+function folderName(folder, h) {
   if (!folder) return "";
-  const h = home();
   return folder === h ? "~" : String(folder).split("/").filter(Boolean).pop() ?? folder;
 }
 
