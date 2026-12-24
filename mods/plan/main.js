@@ -21,9 +21,12 @@ import { colourHex } from "./project-colour.js";
 import { on as addonOn } from "./addons.js";
 import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
+import { Once } from "./once.js";
 import { openNewTask } from "./new-task-open.js";
 import { TEXT, H, RADIUS, red, amber, green, onStatus, button, toast } from "./ui.js";
 
+// A list read that hasn't ended by then no longer stops the next: longer than an exec's 30 s.
+const LIST_LIMIT = 45000;
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 const ID_FONT = "JetBrains Mono";
 const EVERY = 10000; // the lists (other machines' too) and the plan are read again this often
@@ -44,7 +47,10 @@ export default class Plan extends View {
     this.byMachine = new Map(); // "" (this computer) or a machine's name -> its lists
     this.raw = new Map();
     this.files = new Map();
-    this.reading = new Map();    // a machine being read now -> { done (its promise), again (asked meanwhile) }
+    this.reading = new Map();    // a machine being read now -> { done (its promise), again (asked meanwhile), at, n }
+    this.readSeq = 0;
+    this.readPut = new Map();    // a machine -> the number of the read that gave its lists
+    this.viewOnce = new Once(2 * 60000);
     this.view = null;           // `planner view`'s answer
     this.via = null;            // the machine it came from (null: this one)
     this.viewError = null;
@@ -139,13 +145,18 @@ export default class Plan extends View {
   async load(cx, machine) {
     const k = machine ?? "";
     let now = this.reading.get(k);
-    if (now) now.again = true;
+    // one that hasn't ended after LIST_LIMIT (hung, or cut off by Herdr) is not waited for again
+    if (now && Math.abs(Date.now() - now.at) < LIST_LIMIT) now.again = true;
     else {
-      now = { again: false };
-      this.reading.set(k, now);
-      now.done = (async () => {
-        do { now.again = false; await this.read(machine); } while (now.again);
-        this.reading.delete(k);
+      const mine = (now = { again: false, at: Date.now(), n: ++this.readSeq });
+      this.reading.set(k, mine);
+      mine.done = (async () => {
+        do {
+          mine.again = false;
+          mine.at = Date.now();
+          await this.read(machine, mine.n);
+        } while (mine.again && this.reading.get(k) === mine);
+        if (this.reading.get(k) === mine) this.reading.delete(k);
       })();
     }
     await now.done;
@@ -153,17 +164,21 @@ export default class Plan extends View {
   }
 
   // As the Tasks panel reads them.
-  async read(machine) {
+  async read(machine, n) {
     const k = machine ?? "";
+    const late = () => n < (this.readPut.get(k) ?? 0); // a later read has answered
     try {
       const text = (await exec("sh", ["-c", READ_PANEL, ...panelArgs(this.files.get(k))], { on: machine ?? undefined })).stdout;
+      if (late()) return;
+      this.readPut.set(k, n);
       if (this.raw.get(k) !== text) {
-        this.raw.set(k, text);
         const read = panelLists(text, this.files.get(k));
+        this.raw.set(k, text); // after: a parse that is cut off must be tried again, not taken as read
         this.files.set(k, read.files);
         this.byMachine.set(k, read.lists.map((d) => ({ ...d, machine, prefix: d.prefix || autoPrefix(d.folder), tasks: Array.isArray(d.tasks) ? d.tasks : [] })));
       }
     } catch (e) {
+      if (late()) return;
       if (!machine) this.viewError = `Couldn't read the task lists: ${e?.message ?? e}`;
     }
     if (!machine) this.ready = true;
@@ -171,21 +186,23 @@ export default class Plan extends View {
 
   // What the planner link knows: read here, else from the machine that runs the link.
   async readView(cx) {
-    if (this.readingView) return;
-    this.readingView = true;
+    const n = this.viewOnce.take();
+    if (!n) return;
     try {
       let view = await cli(null, ["planner", "view"]), via = null;
       if (view.configured && !view.runs_here && view.machine && view.machine !== "local") {
         via = view.machine;
         view = await cli(via, ["planner", "view"]);
       }
+      if (!this.viewOnce.fresh(n)) return;
       this.view = view;
       this.via = via;
       this.viewError = null;
     } catch (e) {
+      if (!this.viewOnce.fresh(n)) return;
       this.viewError = String(e?.message ?? e);
     } finally {
-      this.readingView = false;
+      this.viewOnce.done(n);
     }
     cx.spawn(async (cx) => this.readProjects(cx));
   }

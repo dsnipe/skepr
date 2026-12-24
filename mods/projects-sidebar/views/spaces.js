@@ -30,6 +30,7 @@ import { projectDrop } from "../project-drag.js";
 import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, groupSummary, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces } from "../project-groups.js";
 import { headerModel, inboxCount, inboxOldest, inboxSlugs, newsStale } from "../project-header.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
+import { Once } from "../once.js";
 import { projectStatus } from "../project-menu.js";
 import { closedEntries, leadEntry } from "../project-pick.js";
 import { MenuRunner, openLead, openProjectMenu } from "./project-menu.js";
@@ -107,6 +108,9 @@ export class Spaces {
     this.checked = {}; // Checkout key -> last Git read time.
     this.unsure = new Set(); // Transient failures, eligible for retry.
     this.pending = new Set(); // Deduplicated queue for the single Git reader.
+    // Each can't stick (once.js): a git step has two calls of 30 s, projects.json's read a few.
+    this.gitOnce = new Once(75000);
+    this.leadsOnce = new Once(45000);
 
     this.busy = {}; // pane -> an agent working or a program in front of its shell
     this.ready = {}; // machine -> its layout was readable at the last look
@@ -305,8 +309,8 @@ export class Spaces {
   // 5 s (see lead-icons.js). Any failure leaves {} and the sidebar draws as before. With it, the lead inboxes of the projects
   // whose lead is a tab (project-header.js): a missing or unreadable one is no news. And the settings (sidebar.json).
   readLeads(cx) {
-    if (this.readingLeads) return;
-    this.readingLeads = true;
+    const n = this.leadsOnce.take();
+    if (!n) return;
     cx.spawn(async (cx) => {
       let icons = {};
       let text = "";
@@ -334,7 +338,8 @@ export class Spaces {
         }
       }
       const settings = await this.readSettingsFile();
-      this.readingLeads = false;
+      this.leadsOnce.done(n);
+      if (!this.leadsOnce.fresh(n)) return;
       if (typeof text !== "string") text = "";
       if (JSON.stringify([icons, news, settings]) !== JSON.stringify([this.file.leads, this.news, this.settings]) || text !== this.file.text) {
         this.news = news;
@@ -423,15 +428,18 @@ export class Spaces {
   // One look at a time, each place once however often it was asked for meanwhile.
   refreshGit(keys, cx) {
     for (const k of keys) this.pending.add(k);
-    if (this.refreshing) return;
-    this.refreshing = true;
+    const n = this.gitOnce.take();
+    if (!n) return;
     cx.spawn(async (cx) => {
       while (this.pending.size) {
         const keys = [...this.pending];
         this.pending.clear();
-        for (const key of keys) await this.check(key);
+        for (const key of keys) {
+          await this.check(key);
+          if (!this.gitOnce.keep(n)) return; // given up on: a later reader has the queue
+        }
       }
-      this.refreshing = false;
+      this.gitOnce.done(n);
       cx.notify();
     });
   }

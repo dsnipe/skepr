@@ -61,6 +61,7 @@ true`;
 
 // How often to look again (ms): Claude Code's only while its log lists a job; Codex's always, more gently.
 const EVERY = { claude: 3000, codex: 5000 };
+const STUCK = 45000;
 // A Codex shell that is only its agent's own work right now: sh -c "<command>" of a tool call, not a hook.
 const SHELL = /(?:^|\s|\/)(?:ba|z|da)?sh\s+-l?c\s+(.*)$/;
 const HOOK = /herdr-agent-state|session-note|ask-hook/;
@@ -77,7 +78,8 @@ export class BgJobs {
 
   // Is a look due now? (kind: "claude" | "codex"; conv: its Conversation)
   due(kind, conv, now = Date.now()) {
-    if (this.busy || !EVERY[kind]) return false;
+    // a look that hasn't ended (hung, or cut off by Herdr, which runs no `finally`) doesn't stop the next for good
+    if ((this.busy && Math.abs(now - this.at) < STUCK) || !EVERY[kind]) return false;
     if (kind === "claude" && !conv?.bg?.length) { this.seen = null; return false; }
     return now - this.at >= EVERY[kind];
   }
@@ -86,10 +88,11 @@ export class BgJobs {
   async look(run, kind, pid, conv) {
     const before = this.sig(kind, conv);
     this.busy = true;
-    this.at = Date.now();
+    const at = (this.at = Date.now());
     let out = null;
     try { out = (await run(JOBS, ["jobs", "alive", kind, String(pid)]))?.stdout ?? null; } catch {}
-    finally { this.busy = false; }
+    if (at !== this.at) return false; // a later look is under way or done: this one's answer is old
+    this.busy = false;
     this.read(kind, pid, out, Date.now());
     return this.sig(kind, conv) !== before;
   }

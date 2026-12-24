@@ -56,9 +56,12 @@ import { READ_PANEL, panelArgs, panelLists, onMachine } from "./core/tasklists.j
 import { SH } from "./core/paths.js";
 import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
+import { Once } from "./once.js";
 import { TEXT, H, RADIUS, red, green, amber, onStatus, button } from "./ui.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
+// A list read that hasn't ended by then (hung, or cut off by Herdr) no longer stops the next: longer than an exec's 30 s.
+const LIST_LIMIT = 45000;
 const LEAN_ROWS = 12, LEAN_FOR = 30000; // SF-124: rows a part draws after a cut-off render, and for how long
 const USUAL_WEEK = USUAL_DAYS * 86400000; // the window core/project-view.js's usualTime reads
 const DONE_SHOWN = 5; // Done rows a group shows before "Show N more"
@@ -123,7 +126,8 @@ export default class Tasks extends View {
     this.raw = new Map();       // the same -> what was read last, to skip unchanged reads
     this.files = new Map();     // the same -> its files as read (READ_PANEL sends only the changed ones again)
     this.warns = new Map();     // the same -> words when its lists came near what Herdr passes back (#1175)
-    this.reads = new Map();     // machines being read now -> whether to read again after (a change came meanwhile)
+    this.reads = new Map();     // a machine -> { once (one read at a time, once.js), again: a change came meanwhile }
+    this.projectsOnce = new Once(45000);
     this.ready = false;         // this computer's lists were read once
     this.error = null;          // why this computer's lists couldn't be read
     // Folded headings and groups showing all their Done rows, by group key: remembered.
@@ -243,12 +247,13 @@ export default class Tasks extends View {
   // The Projects add-on's file (what projects-sidebar reads: lead-icons.js readLeads), read now and then; an unreadable or
   // missing one is "no projects": the folded line counts per space then.
   readProjects(cx) {
-    if (this.readingProjects) return;
-    this.readingProjects = true;
+    const n = this.projectsOnce.take();
+    if (!n) return;
     cx.spawn(async (cx) => {
       let text = "";
       try { text = (await readTextFile(`${appHome().replace(/\/[^/]+\/?$/, "")}/herdr-projects/projects.json`)) ?? ""; } catch { text = ""; }
-      this.readingProjects = false;
+      this.projectsOnce.done(n);
+      if (!this.projectsOnce.fresh(n)) return;
       if (typeof text === "string" && text !== this.projectsText) { this.projectsText = text; cx.notify(); }
     });
   }
@@ -275,7 +280,7 @@ export default class Tasks extends View {
         const got = await Promise.race([w, cx.sleep(5000).then(() => "wait")]);
         if (got === "wait") continue;
         w = null;
-        if (got) await this.load(cx, null);
+        if (got) cx.spawn(async (cx) => this.load(cx, null)); // on its own: a read cut off mustn't end this loop
         else await cx.sleep(5000);
       }
     });
@@ -292,23 +297,26 @@ export default class Tasks extends View {
   // One machine's lists (null: this computer's).
   async load(cx, machine = null) {
     const k = machine ?? "";
-    if (this.reads.has(k)) { this.reads.set(k, true); return; }
-    this.reads.set(k, false);
+    let r = this.reads.get(k);
+    if (!r) this.reads.set(k, (r = { once: new Once(LIST_LIMIT), again: false }));
+    const n = r.once.take();
+    if (!n) { r.again = true; return; }
+    r.again = false;
     let text;
     try { text = (await exec("sh", ["-c", READ_PANEL, ...panelArgs(this.files.get(k))], { on: machine ?? undefined })).stdout; }
     catch (e) {
       // Another machine out of reach keeps its last lists, quietly.
-      if (!machine) { this.error = `Couldn't read the task lists: ${e?.message ?? e}`; this.ready = true; cx.notify(); }
+      if (!machine && r.once.fresh(n)) { this.error = `Couldn't read the task lists: ${e?.message ?? e}`; this.ready = true; cx.notify(); }
       return;
     } finally {
-      const again = this.reads.get(k);
-      this.reads.delete(k);
-      if (again) cx.spawn(async (cx) => this.load(cx, machine));
+      r.once.done(n);
+      if (r.again) { r.again = false; cx.spawn(async (cx) => this.load(cx, machine)); }
     }
+    if (!r.once.fresh(n)) return; // a later read has answered
     if (!machine) { this.ready = true; this.error = null; }
     if (this.raw.get(k) === text) { cx.notify(); return; }
-    this.raw.set(k, text);
     const read = panelLists(text, this.files.get(k));
+    this.raw.set(k, text); // after: a parse that is cut off must be tried again, not taken as read
     this.files.set(k, read.files);
     if (read.warn) this.warns.set(k, machine ? onMachine(read.warn, machine, machineName(machine)) : read.warn); else this.warns.delete(k);
     this.byMachine.set(k, read.lists

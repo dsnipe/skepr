@@ -31,7 +31,9 @@ export const readTextFile = async (path) => {
 };
 const asked = (what) => void (f().asked ??= []).push(what); // every call that would leave the window (SB-49 counts them)
 export const hc = async (args) => (asked(["hc", ...args]), { code: 0, stdout: args[0] === "server" ? '{"core":{"name":"mac-a"}}' : '{"machines":[]}', stderr: "" });
-export const exec = async (...args) => (asked(["exec", ...args]), f().exec?.(...args)) ?? { code: 1, stdout: "", stderr: "not a git repository" };
+export const exec = async (...args) => (asked(["exec", ...args]), f().exec?.(...args))
+  // the task lists' read (waits.js) finds none; anything else is git finding no repository
+  ?? (args[0] === "sh" ? { code: 0, stdout: "", stderr: "" } : { code: 1, stdout: "", stderr: "not a git repository" });
 export const openOverlay = (spec) => void f().ran.push(["openOverlay", spec]);
 export const closeOverlay = (id) => void f().ran.push(["closeOverlay", id]);
 export const checking = () => f().checking ?? false;

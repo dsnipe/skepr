@@ -33,6 +33,7 @@
 // Edit lib/inbox.js, never a mod's copy, then run bin/sync-shared.
 
 import { LINE_MAX, REASONS, fit, reqReason, reportReason } from "./core/needs.js";
+import { Once } from "./once.js";
 import { SH, remoteMachines } from "./core/paths.js";
 import { dirsReady } from "./dirs.js";
 import { readAll } from "./list-all.js";
@@ -84,9 +85,15 @@ export function startInbox(cx) {
   cx.spawn(async (cx) => {
     await exec("sh", ["-c", 'mkdir -p "$1/open" "$1/req" "$1/ans"', "x", ASKS()]).catch(() => {});
     let watch = null;
-    for (;;) {
+    const pass = async (n) => {
       await flags().catch(() => {});
-      await readAsks().catch(() => {});
+      await readAsks(n);
+      asksOnce.done(n);
+    };
+    for (;;) {
+      // Not waited for past its limit: a pass that hangs or is cut off (once.js) mustn't end the loop.
+      const n = asksOnce.take();
+      if (n) await Promise.race([pass(n).catch(() => asksOnce.done(n)), cx.sleep(ASKS_LIMIT)]);
       watch ??= watchFolder(`${ASKS()}/req`).catch(() => null).finally(() => { watch = null; });
       await Promise.race([watch, cx.sleep(4000)]);
     }
@@ -116,7 +123,9 @@ async function flags() {
 
 // The waiting requests (<terminal>.<time>.<hook pid>.json): one whose hook is gone is dropped; each
 // one read is marked seen/<id>, so a Codex hook knows a card shows it (else Codex asks in its terminal).
-async function readAsks() {
+const ASKS_LIMIT = 20000;
+const asksOnce = new Once(ASKS_LIMIT - 1000);
+async function readAsks(n) {
   const r = await exec("sh", ["-c", 'cd "$1/req" 2>/dev/null || exit 0; for f in *.json; do [ -f "$f" ] || continue; p=${f%.json}; p=${p##*.}; if kill -0 "$p" 2>/dev/null; then echo "$f"; mkdir -p ../seen 2>/dev/null; : > "../seen/${f%.json}" 2>/dev/null; else rm -f "$f"; fi; done; true', "x", ASKS()]);
   const ids = r.stdout.split("\n").filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort();
   const asks = ids.map((id) => ({ id, terminal: id.split(".")[0] }));
@@ -134,6 +143,7 @@ async function readAsks() {
     if (!seenAt.has(a.id)) seenAt.set(a.id, now);
     else if (now - seenAt.get(a.id) >= 3000 && !alerted.has(a.id)) { alerted.add(a.id); alert(a).catch(() => {}); }
   }
+  if (!asksOnce.fresh(n)) return; // a later pass has answered
   for (const id of seenAt.keys()) if (!left.some((a) => a.id === id)) { seenAt.delete(id); alerted.delete(id); }
   put("inbox.asks", left);
 }
@@ -229,23 +239,32 @@ export function reasonOf(item, req = null) {
 
 // Tasks and automations, here and on each machine that has tasks. The machines are asked at the same time and each
 // one's rows show as it answers, so a slow one holds up none of this read's others. One read at a time: a slow
-// machine mustn't stack them every 20 s (so the next read waits for it). The read ends only when every one has.
+// machine mustn't stack them every 20 s (so the next read waits for it). The read ends only when every one has, or
+// after READ_LIMIT: one that never ends (once.js) mustn't hold up every later read.
+const READ_LIMIT = 2 * 60000; // a machine's exec calls take up to 60 s each
+const tasksOnce = new Once(READ_LIMIT);
 let reading = null;
 function readTasks() {
-  return reading ??= readTasksNow().finally(() => { reading = null; });
+  const n = tasksOnce.take();
+  if (n) reading = readTasksNow(n).finally(() => tasksOnce.done(n));
+  return reading;
 }
+const answered = new Map(); // machine -> the number of the read that gave its answer
 
 const answers = new Map(); // machine (null: here) -> { tasks, autos }, its last answer
 
-async function readTasksNow() {
+async function readTasksNow(n) {
   const r = await exec("sh", ["-c", SH + 'ls "$SHEP_TASKS/.remote" 2>/dev/null; true']).catch(() => null);
   const where = [null, ...remoteMachines((r?.stdout ?? "").split("\n"))];
   const publish = () => {
     put("inbox.tasks", where.flatMap((m) => answers.get(m)?.tasks ?? []));
     put("inbox.autos", where.flatMap((m) => answers.get(m)?.autos ?? []));
   };
-  await Promise.allSettled([readRetries(), ...where.map(async (machine) => {
-    answers.set(machine, await readMachine(machine));
+  await Promise.allSettled([readRetries(n), ...where.map(async (machine) => {
+    const got = await readMachine(machine);
+    if (n < (answered.get(machine) ?? 0)) return; // a later read has answered
+    answered.set(machine, n);
+    answers.set(machine, got);
     publish();
   })]);
 }
@@ -278,7 +297,7 @@ async function readMachine(machine) {
 // Assistants (coordinators) here that their provider kept cutting off (herdr-task tick's
 // .retries.json): an item each, and once a toast. Task workers' show on their tasks.
 const told = new Set();
-async function readRetries() {
+async function readRetries(n) {
   let rows = {};
   try { rows = JSON.parse(await readTextFile(`${(await dirsReady()).tasks}/.retries.json`) ?? "{}") ?? {}; } catch {}
   const over = Object.values(rows).filter((r) => r?.role === "coordinator" && r.over && r.reason && !r.stale
@@ -290,7 +309,7 @@ async function readRetries() {
     toast({ title: `${whoOf(terminals().find((k) => k.address === r.terminal))} · ${r.why}`, body: "Write to it to carry on, or restart it.", level: "alert",
       action: { name: "tabs-tasks.inbox", args: {} } });
   }
-  put("inbox.provider", over);
+  if (tasksOnce.fresh(n)) put("inbox.provider", over);
 }
 
 // Output the same as last time isn't parsed again (one entry per command: a few per machine; list --all is list-all.js).

@@ -32,6 +32,7 @@ import { spaceName, gitTail, tilde, sharedNames, inOrder, withOrder, machinesInO
 import { coordinatorTab } from "./coordinator.js";
 import { WORKTREE_RE, SH } from "./core/paths.js";
 import { dirsReady } from "./dirs.js";
+import { Once } from "./once.js";
 
 const POPUPS = { add: Menu, space: Menu, section: Menu, icon: IconPicker, rename: Rename, machine: MachinePopup };
 
@@ -124,6 +125,7 @@ export default class Spaces extends View {
     this.checked = {}; // where() -> when it was last looked at
     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
     this.pending = new Set(); // where()s to look at next
+    this.gitOnce = new Once(75000); // one reader, which can't stick (once.js): a step is two calls of 30 s
     this.busy = {}; // pane -> an agent working or a program in front of its shell
     this.ready = {}; // machine -> its layout was readable at the last look
     this.at = {}; // space -> its where() at the last look
@@ -323,17 +325,20 @@ export default class Spaces extends View {
   // One look at a time, each place once however often it was asked for meanwhile.
   refreshGit(keys, cx) {
     for (const k of keys) this.pending.add(k);
-    if (this.refreshing) return;
-    this.refreshing = true;
+    const n = this.gitOnce.take();
+    if (!n) return;
     cx.spawn(async (cx) => {
       while (this.pending.size) {
         const keys = [...this.pending];
         this.pending.clear();
-        for (const key of keys) await this.check(key, cx);
+        for (const key of keys) {
+          await this.check(key, cx);
+          if (!this.gitOnce.keep(n)) return; // given up on: a later reader has the queue
+        }
       }
       const used = new Set(Object.values(this.git).filter(Boolean).map((g) => JSON.parse(g.repo)).filter(([on]) => !on).map(([, repo]) => repo));
       for (const repo of this.watching) if (!used.has(repo)) this.watching.delete(repo);
-      this.refreshing = false;
+      this.gitOnce.done(n);
       cx.notify();
     });
   }
