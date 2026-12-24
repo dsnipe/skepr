@@ -285,12 +285,9 @@ def take(path, due=False):
             os.utime(have[-1], ns=times)
             return None
         make_copy_dir(path)
-        at = now() / 1000
-        while True:     # two in one second (due): the later one never takes the earlier one's name
-            copy = os.path.join(copy_dir(path), time.strftime(STAMP, time.gmtime(at)) + ".json.gz")
-            if not os.path.exists(copy):
-                break
-            at += 1
+        # two in one second (due): the later one is named after the newest, never by a dropped one's name (it would go as the oldest)
+        at = max(now() / 1000, stamp_ms(have[-1]) / 1000 + 1 if have else 0)
+        copy = os.path.join(copy_dir(path), time.strftime(STAMP, time.gmtime(at)) + ".json.gz")
         write_whole(copy, gzip.compress(raw, 1), 0o600)
         os.utime(copy, ns=times)
         for old in copies_of(path)[:-COPY_KEEP]:

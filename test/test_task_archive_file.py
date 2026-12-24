@@ -674,9 +674,36 @@ class Broken(Archive):
         self.assertEqual((len(self.copies(at)), len(self.copies(path))), (1, 2))    # nothing changed files
         self.ok("unarchive", "3", "--folder", self.app)
         self.assertEqual((len(self.copies(at)), len(self.copies(path))), (2, 3))    # at once
-        for i in range(22):
-            self.ok("edit", "1", "--folder", self.app, "--title", f"x{i}")
-        self.assertEqual((len(self.copies(at)), len(self.copies(path))), (20, 20))
+        self.ok("edit", "1", "--folder", self.app, "--title", "put away")
+        self.assertEqual((len(self.copies(at)), len(self.copies(path))), (2, 3))    # an edit there pushes no older copy out
+        self.ok("rm", "1", "--folder", self.app)
+        self.assertEqual((len(self.copies(at)), len(self.copies(path))), (3, 4))
+
+    def test_many_copies_in_one_second_keep_the_newest(self):
+        """Names that ran ahead of the clock: a later copy never takes the name of one dropped, to be dropped as the oldest."""
+        path = self.old_list(tasks=[task(1)])
+        r = self.py("import json, os; import herdr_task.copies as c; at = c.now(); c.now = lambda: at; p = sys.argv[2]\n"
+                    "for i in range(30):\n"
+                    "    d = json.load(open(p)); d['next'] = 100 + i; c.write_whole(p, json.dumps(d).encode())\n"
+                    "    assert c.take(p, due=True) is None\n"
+                    "    assert json.loads(c.read_copy(c.copies_of(p)[-1]))['next'] == 100 + i, i\n"
+                    "print(len(c.copies_of(p)))", path)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "20"), r.stderr[-400:])
+
+    def test_a_copy_that_fails_is_said_and_leaves_the_other_file_s(self):
+        """Brought back, with no copy of the list to be had: the archive's newest copy still holds the task."""
+        path, at, _ = self.broken(lambda p: None)
+        before = self.copies(at)
+        r = self.py("import errno, runpy; import herdr_task.copies as c; real = c.write_whole; no = c.copy_dir(sys.argv[2])\n"
+                    "def full(path, *a):\n"
+                    "    if os.path.dirname(path) == no: raise OSError(errno.ENOSPC, 'full')\n"
+                    "    return real(path, *a)\n"
+                    "import os; c.write_whole = full; sys.argv = [os.path.join(sys.argv[1], 'herdr-task'), *sys.argv[3:]]\n"
+                    "runpy.run_path(sys.argv[0], run_name='__main__')", path, "unarchive", "3", "--folder", self.app)
+        self.assertEqual(r.returncode, 0, r.stderr[-400:])
+        self.assertIn("no copy of", r.stderr)
+        self.assertEqual(self.copies(at), before)
+        self.assertEqual(self.files(path)[0], [2, 3, 4])
 
 
 class ThereAndBack(Archive):

@@ -587,6 +587,8 @@ class Store:
             else:
                 arch = sorted(self.read_archive() + moving, key=lambda t: t["id"])
                 stay = [t for t in self.shelf if not any(t is m for m in moving)]
+                ids = lambda tasks: {t["id"] for t in tasks}
+                moved = bool(moving or leaving or self.mixed) or ids(arch) != ids(json.loads(self.arch_was))   # not just edited there
                 rev, at = archive_file.new_rev(), archive_file.path_of(self.path)
                 body = archive_file.dump(rev, self.data, arch)
                 if self.one_file and not arch:
@@ -607,9 +609,13 @@ class Store:
                     self.write_file(at, body)
                 self.arch, self.arch_was, self.shelf, self.mixed = arch, json.dumps(arch), stay, False
                 self.leaving = []
-                # a copy of both now, not an hour on: the newest two together always hold every task (restore.left_out())
-                for p in (at, self.path):
-                    copies.take(p, due=True)
+                # a copy of both now, not an hour on: the newest two together always hold every task (restore.left_out()).
+                # First the file that gained one: when the second can't be had, its last copy still holds what left it
+                for p in ((self.path, at) if leaving else (at, self.path)) if moved else ():
+                    err = copies.take(p, due=True)
+                    if err:
+                        print(f"herdr-task: {err}", file=sys.stderr)
+                        break
             self.dirty = False
             copies.take(self.path)
 
