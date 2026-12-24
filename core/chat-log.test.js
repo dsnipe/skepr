@@ -500,3 +500,26 @@ test("an edit call's step carries its diff; a command's output keeps its first 1
   expect(shown[100]).toBe("… 150 more lines");
   expect(resultText(out, "b1", 8).split("\n").length).toBe(9);
 });
+
+// SF-144: a call inside a REPL script is logged when the script ends, so a job that ended meanwhile
+// has its end notice before its call and result lines.
+const noticed = (task) => ({ type: "queue-operation", operation: "enqueue", timestamp: at,
+  content: `<task-notification>\n<task-id>${task}</task-id>\n<tool-use-id>repl_1</tool-use-id>\n<status>completed</status>\n</task-notification>` });
+const used = (id, name, input) => reply(`m${id}`, [{ type: "tool_use", id, name, input }]);
+const answered = (id, toolUseResult, content) => ({ parentUuid: null, isSidechain: false, type: "user",
+  message: { role: "user", content: [{ tool_use_id: id, type: "tool_result", content }] }, uuid: `r${id}`, timestamp: at, toolUseResult });
+
+test("a background job whose end is logged before its start is not running (SF-144)", async () => {
+  // now, not the fixed `at`: running() drops a helper older than three hours anyway
+  const now = new Date().toISOString();
+  const c = await read([
+    noticed("b1"), used("toolu_b", "Bash", { command: "sleep 900" }), answered("toolu_b", { backgroundTaskId: "b1" }, ""),
+    noticed("b2"), used("toolu_r", "Bash", { command: "sleep 900", run_in_background: true }), answered("toolu_r", { backgroundTaskId: "b2" }, ""),
+    noticed("m1"), used("toolu_m", "Monitor", { command: "tail -f x" }), answered("toolu_m", { taskId: "m1", timeoutMs: 1 }, "Monitor started"),
+    noticed("a1"), used("toolu_a", "Agent", { description: "Look", prompt: "x" }),
+    answered("toolu_a", { isAsync: true, agentId: "a1" }, "Async agent launched successfully."),
+    used("toolu_l", "Bash", { command: "sleep 900", run_in_background: true }), answered("toolu_l", { backgroundTaskId: "live" }, ""),
+  ].map((l) => ({ ...l, timestamp: now })));
+  expect(c.bg.map((j) => j.task)).toEqual(["live"]);
+  expect(c.running()).toEqual([]);
+});
