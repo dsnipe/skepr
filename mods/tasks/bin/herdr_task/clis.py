@@ -156,8 +156,8 @@ def pi_log(sid):
     """pi's session file by its id (~/.pi/agent/sessions/<folder>/<time>_<id>.jsonl), or None."""
     if not sid:
         return None
-    found = sorted(glob.glob(os.path.join(pi_home(), "sessions", "*", f"*_{glob.escape(sid)}.jsonl")))
-    return found[-1] if found else None
+    found = glob.glob(os.path.join(pi_home(), "sessions", "*", f"*_{glob.escape(sid)}.jsonl"))
+    return max(found, key=os.path.getmtime) if found else None
 
 
 def opencode_session(cwd):

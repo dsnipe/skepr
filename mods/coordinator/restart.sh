@@ -84,7 +84,12 @@ if [ "$app" = claude-code ] && [ -n "$pid" ]; then
     [ -n "$own" ] && cfg=$own
   fi
   sid=$(jq -r '.sessionId // empty' "$cfg/sessions/$pid.json" 2>/dev/null)
-  [ -n "$sid" ] && log=$(find "$cfg/projects" -name "$sid.jsonl" 2>/dev/null | head -1)
+  if [ -n "$sid" ]; then
+    # Two folders can hold one session (core/chat-log.js FIND): the session file's folder, else the one written last.
+    w=$(jq -r '.cwd // empty' "$cfg/sessions/$pid.json" 2>/dev/null | LC_ALL=C sed 's/[^A-Za-z0-9]/-/g')
+    log="$cfg/projects/$w/$sid.jsonl"
+    [ -n "$w" ] && [ -f "$log" ] || log=$(find "$cfg/projects" -name "$sid.jsonl" -exec ls -t {} + 2>/dev/null | head -1)
+  fi
 fi
 if [ -z "$log" ] && [ -n "$created" ]; then
   log=$(find "$HOME/.claude/projects" "$HOME/.codex/sessions" "$HOME/.pi/agent/sessions" "$HOME/.local/share/opencode" \

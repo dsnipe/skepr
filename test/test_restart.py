@@ -216,6 +216,46 @@ class ChatLabel(unittest.TestCase):
         self.assertNotIn("herdr.chat=vmb/p7", args)
 
 
+class HandoffLog(unittest.TestCase):
+    """The session log the new agent is pointed to, when two projects folders hold one for that session."""
+
+    def handoff(self, ages, cwd="/w/elsewhere"):
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "bin"))
+        os.makedirs(os.path.join(d, ".claude", "sessions"))
+        with open(os.path.join(d, ".claude", "sessions", "4242.json"), "w") as f:
+            json.dump({"pid": 4242, "sessionId": "s1", "cwd": cwd}, f)
+        logs = []
+        for folder, at in ages:
+            os.makedirs(os.path.join(d, ".claude", "projects", folder))
+            logs.append(os.path.join(d, ".claude", "projects", folder, "s1.jsonl"))
+            open(logs[-1], "w").close()
+            os.utime(logs[-1], (at, at))
+        rec = json.dumps({"address": "t2", "cwd": "/tmp", "status": {"app": "claude-code"}, "foreground": {"pid": 4242},
+                          "labels": {"herdr.chat": "p7", "herdr.role": "coordinator"}})
+        hc = os.path.join(d, "bin", "hc")
+        with open(hc, "w") as f:
+            f.write(LOCAL_HC.replace(LOCAL_HC.split("\n")[3], f"  get) echo '{rec}' ;;"))
+        os.chmod(hc, 0o755)
+        path = f"{d}/bin:{os.path.dirname(shutil.which('jq'))}:/usr/bin:/bin"
+        # no argv and no assistant template: the handoff is the words hc run gets
+        r = subprocess.run(["bash", SCRIPT, "t2", ""], env={"PATH": path, "HOME": d, "HERDR_APP_HOME": d, "FAKE_DIR": d},
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return read(os.path.join(d, "calls")), logs
+
+    @unittest.skipUnless(shutil.which("jq"), "restart.sh reads the session with jq")
+    def test_the_log_written_last(self):
+        for ages in ((("-a-shop", 1000), ("-z-shop", 9000)), (("-a-shop", 9000), ("-z-shop", 1000))):
+            calls, logs = self.handoff(ages)
+            self.assertIn(f"session log is {logs[[a for _, a in ages].index(9000)]}:", calls)
+
+    @unittest.skipUnless(shutil.which("jq"), "restart.sh reads the session with jq")
+    def test_the_session_files_folder(self):
+        calls, logs = self.handoff((("-a-shop", 9000), ("-w-shop", 1000)), cwd="/w/shop")
+        self.assertIn(f"session log is {logs[1]}:", calls)
+
+
 class NoTab(unittest.TestCase):
     """GitHub #980: an Assistant the service started without the window (a web-only install, service/spaces.ts) has
     a space but no tab or chat. restart.sh quit at its first guard without a word, and the remote side dropped its
