@@ -64,24 +64,27 @@ def slug_of(folder):
 # list whose repo it is, when the repo left that list's folder, and goes on with it (same file and slug, so its tasks'
 # keys stay); from then on the list is found by the folder kept inside it (lists_of).
 
+ID_KEY = "shepherdr.id"
+
+
 def project_id(folder, make=False):
     """The repo's id (None outside git); make: give it one when it has none."""
     # read from its .git/config as git wrote it: looked at on every use, so without starting git where it can
     try:
         with open(os.path.join(folder, ".git", "config"), errors="replace") as f:
-            m = re.search(r'(?m)^\[shepherdr\][ \t]*\n(?:[ \t]+[^\n]*\n)*?[ \t]+id = ([^\s#;"]+)', f.read())
+            m = re.search(r'(?m)^\[' + ID_KEY.split(".")[0] + r'\][ \t]*\n(?:[ \t]+[^\n]*\n)*?[ \t]+id = ([^\s#;"]+)', f.read())
         if m:
             return m.group(1)
     except OSError:
         pass
-    ok, out, _ = git(folder, "config", "--local", "--get", "shepherdr.id") if make else (False, "", "")
+    ok, out, _ = git(folder, "config", "--local", "--get", ID_KEY) if make else (False, "", "")
     if ok and out.strip():
         return out.strip()
     if not make:
         return None
     import uuid
     new = str(uuid.uuid4())
-    return new if git(folder, "config", "--local", "shepherdr.id", new)[0] else None
+    return new if git(folder, "config", "--local", ID_KEY, new)[0] else None
 
 
 # Where a disk that isn't there now would be: a folder missing under one of these may be on a disk not mounted.
