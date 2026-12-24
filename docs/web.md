@@ -101,6 +101,11 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
   (another port: `./install.sh --port <n>`, kept for updates). Once the port is its own, it writes the port and a fresh
   id into `~/.local/state/skepr/service/service.json`; the window (`lib/local.js`), the CLI and a voice call read the port there
   and send the token or the shared state only when `/api/health` answers that id, never to another app on the port.
+- A service that hangs (running, but not answering) is replaced by the Herdr window: after three looks in a row, 10 s
+  apart, with no answer in 5 s, the window ends that process (only Skepr's own, by the pid in `service.json`) and it
+  starts again, so the web page is back within a minute. On an overloaded machine (load above 2 per core) a service
+  that is only waiting its turn, or still getting CPU, is left alone. At most one such restart in 10 minutes and three
+  an hour; each one is a line in `service.log`. With no window open (a web-only install) nobody does this.
 - It reads what the window reads, through herdr-core (`hc`): the spaces, Assistants, chats and task lists of every
   connected machine, and herdr-task's files. Shared choices (pins, sidebar sections, Notify, the Window switches)
   live in its shared document, which the window keeps in step (`lib/bridge.js`).

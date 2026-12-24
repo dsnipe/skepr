@@ -17,13 +17,13 @@ export async function serviceFile() {
 }
 
 /** The service's health and the address to call it on, only when it is really Skepr's service answering:
- *  { base, health } or null. With cx, gives up after 1.5 s. */
-export async function localService(cx) {
+ *  { base, health } or null. With cx, gives up after `ms` (1.5 s). */
+export async function localService(cx, ms = 1500) {
   const f = await serviceFile();
   if (!f) return null;
   const base = `http://127.0.0.1:${f.port}`;
   const ask = fetch(`${base}/api/health`).then((r) => (r.ok ? r.json() : null));
-  const health = await (cx ? Promise.race([ask, cx.sleep(1500).then(() => null)]) : ask).catch(() => null);
+  const health = await (cx ? Promise.race([ask, cx.sleep(ms).then(() => null)]) : ask).catch(() => null);
   return health?.id === f.id ? { base, health } : null;
 }
 
