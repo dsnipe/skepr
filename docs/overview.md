@@ -150,7 +150,8 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 ![The project model: a lead with members, a tab with a link, another project refused, home sees all](projects/diagrams/01-project-model.png)
 
 **The sidebar** (window only; the web app has no project groups) draws a project of two or more spaces
-as a group. The header row is the lead's row: star, state and waiting news. A click opens the lead; the chevron folds.
+as a group. The header row is the lead's row: star, state and the number of things that wait on you there (a click opens
+Tasks on them). A click on the row opens the lead; the chevron folds.
 This is a drawing, not a screenshot:
 
 ![The sidebar with each project as a group under a header row](projects/diagrams/04-sidebar-stage1.png)

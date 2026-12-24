@@ -3,31 +3,31 @@
 # core/<file>: the shared core (core/ beside lib/), copied to mods/<mod>/core/<file>; the service and the web app
 # load the same file from core/.
 coordinator.js: coordinator menu-tasks new-menu-tasks newspace skepr-settings spaces-chat tabs-tasks tasks
-inbox.js: spaces-chat tabs-tasks tasks workspace-status-chat
-list-all.js: chat plan spaces-chat tabs-tasks tasks workspace-status-chat
+inbox.js: spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar
+list-all.js: chat plan spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar
 core/voice.js: chat
 core/screen.js: chat
 core/accept.js: accept-card
 core/toasts.js: toasts
 core/menus.js: spaces-chat tasks tasks-menu menu-tasks new-menu-tasks pane-chat tabs-tasks coordinator
-core/asks.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts plan
-core/needs.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts plan
-core/tasks.js: chat jump tasks plan
-core/notify.js: chat spaces-chat tabs-tasks tasks skepr-settings workspace-status-chat
+core/asks.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts plan projects-sidebar
+core/needs.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts plan projects-sidebar
+core/tasks.js: chat jump tasks plan projects-sidebar
+core/notify.js: chat spaces-chat tabs-tasks tasks skepr-settings workspace-status-chat projects-sidebar
 parked.js: chat spaces-chat tabs-tasks workspace-status-chat
 keyholder.js: chat tasks newspace
 unread.js: chat spaces-chat
 agent.js: chat newspace skepr-settings
 settings.js: chat newspace skepr-settings
 dot.js: chat jump tasks
-core/tasklists.js: jump tasks plan
+core/tasklists.js: jump tasks plan projects-sidebar
 core/chat-log.js: chat
 core/tool-view.js: chat
 core/chat-view.js: chat
 core/screens.js: chat
 core/send.js: chat
 core/person.js: chat skepr-settings tabs-tasks tasks task-new
-core/spaces.js: chat spaces-chat skepr-settings jump pane-chat tasks newspace coordinator menu-tasks new-menu-tasks tabs-tasks workspace-status-chat task-new
+core/spaces.js: chat spaces-chat skepr-settings jump pane-chat tasks newspace coordinator menu-tasks new-menu-tasks tabs-tasks workspace-status-chat task-new projects-sidebar
 core/autopilot.js: pane-chat skepr-settings
 core/chat-reader.js: chat
 core/chat-twin.js: chat
@@ -48,7 +48,7 @@ core/host.js: chat newspace skepr-settings coordinator
 core/secrets.js: chat skepr-settings tabs-tasks
 taskwhere.js: task-pr task-browser
 emoji-data.js: chat-react spaces-chat
-notify.js: chat spaces-chat tabs-tasks tasks skepr-settings workspace-status-chat
+notify.js: chat spaces-chat tabs-tasks tasks skepr-settings workspace-status-chat projects-sidebar
 spacelog.js: coordinator menu-tasks new-menu-tasks newspace skepr-settings tabs-tasks tasks spaces-chat
 secrets.js: chat skepr-settings tabs-tasks
 service.js: chat skepr-settings tabs-tasks
@@ -59,7 +59,7 @@ ui.js: accept-card artifacts chat chat-call chat-image chat-models chat-react co
 artview.js: accept-card artifacts chat chat-image jump task-artifacts
 artifact-sidebar.js: chat-image jump
 addons.js: chat pane-chat skepr-settings tabs-tasks artifacts jump accept-card toasts spaces-chat workspace-chrome-skepr projects-sidebar tasks plan task-new
-live.js: chat coordinator jump menu-tasks new-menu-tasks newspace pane-chat skepr-settings spaces-chat tabs-tasks tasks workspace-status-chat plan task-new
+live.js: chat coordinator jump menu-tasks new-menu-tasks newspace pane-chat skepr-settings spaces-chat tabs-tasks tasks workspace-status-chat plan task-new projects-sidebar
 core/bg-jobs.js: chat
 core/audio.js: chat
 usage.js: tabs-tasks chat skepr-settings artifacts jump accept-card toasts
@@ -69,16 +69,17 @@ core/paths.js: accept-card artifacts chat chat-models coordinator jump menu-task
 core/pending.js: tasks accept-card tasks-menu chat plan task-new
 lead-icons.js: projects-sidebar tasks plan task-new skepr-insights
 project-colour.js: projects-sidebar tasks plan task-new skepr-insights
-project-load.js: tasks plan task-new
+project-load.js: tasks plan task-new projects-sidebar
 panel-summary.js: tasks plan task-new
-core/waits.js: tasks plan
+core/waits.js: tasks plan projects-sidebar
+waits-list.js: tasks projects-sidebar
 core/project-view.js: tasks
 cards.js: chat tasks
 strips.js: chat tasks
 ask-answer.js: chat tasks
 review-round.js: chat tasks
 plan-open.js: tabs-tasks tasks tasks-menu
-task-dialog.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat task-browser
+task-dialog.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat task-browser projects-sidebar
 core/plan-view.js: plan tasks
 task-new.js: task-new
 new-task-open.js: tasks plan
