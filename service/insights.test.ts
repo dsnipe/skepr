@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { byId, built, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
-import { sample, AT, HOUR } from "./insights-sample";
+import { sample, split, AT, HOUR } from "./insights-sample";
 
 let shared: Record<string, any> = {};
 let shown = { hidden: false, active: "skepr-insights" };
@@ -69,6 +69,8 @@ async function draw(width = 620) {
 }
 const textOf = (e: any): string => (typeof e === "string" ? e : e.kids.map(textOf).join(" "));
 const click = (id: string) => handler(byId(id)!, "on_click")!({}, cx);
+// herdr-task's answers: the screen's numbers, and Before & after's for the date asked.
+const answers = (data: any = sample(), halves: any = split()) => { answer = () => ({ code: 0, stdout: JSON.stringify(execs.at(-1)!.includes("--split") ? halves : data), stderr: "" }); };
 const called = (e: any, name: string) => e.calls.some(([n]: [string]) => n === name);
 
 beforeEach(async () => {
@@ -107,9 +109,8 @@ describe("the home screen", () => {
 
   test("what leads to a screen not built yet takes no click", async () => {
     await draw();
-    // Compare, the merge checks (Pipeline) and the lead time
-    for (const id of ["insights-tab-compare", "insights-finding-1", "insights-kpi-1"])
-      expect(handler(byId(id)!, "on_click")).toBeUndefined();
+    // the lead time
+    expect(handler(byId("insights-kpi-1")!, "on_click")).toBeUndefined();
   });
 
   test("a narrow panel drops the bar and the share, a wide one adds Ended", async () => {
@@ -431,9 +432,8 @@ describe("All stats, Metrics, Coverage and the menu", () => {
     answer = () => ({ code: 0, stdout: JSON.stringify({ ...sample(), findings: [] }), stderr: "" });
     await draw();
     let view = await open("insights-all-stats");
-    for (const words of ["All stats", "Nov 19 – Dec 18 · 660 tasks ended", "4 projects", "19 missed", "91 at night", "Not built yet", "Pipeline", "Metric definitions", "Coverage ›"])
+    for (const words of ["All stats", "Nov 19 – Dec 18 · 660 tasks ended", "4 projects", "19 missed", "91 at night", "Compare", "Pipeline", "Metric definitions", "Coverage ›"])
       expect(view).toContain(words);
-    for (const id of ["insights-topic-models", "insights-topic-pipeline"]) expect(handler(byId(id)!, "on_click")).toBeUndefined();
     for (const [id, words] of [["insights-topic-tasks", "19 tasks missed Ready"], ["insights-topic-reviews", "needed 3+ review rounds"],
       ["insights-topic-waits", "ready overnight"], ["insights-stats-metrics", "How metrics are counted"], ["insights-stats-coverage", "Data coverage"]]) {
       expect(await open(id)).toContain(words);
@@ -446,7 +446,7 @@ describe("All stats, Metrics, Coverage and the menu", () => {
   });
 
   test("Pipeline is not listed without run times; Reviews opens without a finding", () => {
-    const data: any = { ...sample(), findings: [], checks: { n: 0, median: null } };
+    const data: any = { ...sample(), findings: [], pipeline: {} };
     expect(help.topics(data).topics.map((t: any) => t.id)).not.toContain("pipeline");
     expect(help.reviewsProject(data)).toBe("atlas");
     expect(help.reviewsProject(data, "relay")).toBe("relay");

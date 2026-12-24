@@ -792,7 +792,14 @@ def cmd_stats(args):
         return
     if getattr(args, "insights", None):
         from .insights import insights
-        print(json.dumps(insights(args.insights, here_only=getattr(args, "here", False))))
+        split = getattr(args, "split", None)
+        if split:
+            try:
+                datetime.date.fromisoformat(split)
+            except ValueError:
+                raise Fail(f"--split takes a date (2026-12-01), not {split!r}.")
+        print(json.dumps(insights(args.insights, here_only=getattr(args, "here", False), split=split,
+                                  of=getattr(args, "of", None))))
         return
     if args.artifact and (args.folder or args.project):
         raise Fail("The Insights artifact covers all your work: leave out --folder and --project with --artifact.")

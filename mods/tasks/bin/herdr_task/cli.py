@@ -315,6 +315,8 @@ def main():
     c.add_argument("--json", action="store_true")
     c.add_argument("--rows", action="store_true", help="with --json: one row per task in the window too")
     c.add_argument("--insights", type=int, choices=[7, 30, 90], metavar="DAYS", help="what the Insights tab shows for the last 7, 30 or 90 days, as JSON")
+    c.add_argument("--split", metavar="DATE", help="with --insights: before DATE and from it on, two equal runs of days (Before & after)")
+    c.add_argument("--of", metavar="PROJECT", help="with --split: only this project, by its name in --insights")
     c.add_argument("--artifact", action="store_true", help="publish the numbers as the Insights artifact (updated in place each time)")
     c.add_argument("--id", dest="artifact_id", help="with --artifact: the artifact to update")
     c.add_argument("--here", action="store_true", help="this machine only (default: the linked machines too)")

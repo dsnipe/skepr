@@ -174,7 +174,8 @@ class Command(unittest.TestCase):
         got = json.loads(out.getvalue())
         self.assertEqual((got["days"], got["total"]["now"]["ended"], [p["name"] for p in got["projects"]]), (7, 1, ["app"]))
         self.assertEqual(got["tasks"], [{"ref": "A-1", "folder": "/work/app", "machine": None, "project": "app",
-                                         "title": "SECRET TITLE", "model": None, "rounds": 0, "missed": True}])
+                                         "title": "SECRET TITLE", "model": None, "exact": None, "accepted": True,
+                                         "done": stats.local(now - D).date().isoformat(), "rounds": 0, "missed": True}])
         self.assertNotIn("SECRET PROMPT", out.getvalue())
 
 

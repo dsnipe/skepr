@@ -103,6 +103,12 @@ round, tokens (output, and context read) and, apart, the reviewers' tokens (a ta
 is said, never summed). A removed task is gone from the lists and counts nowhere. Findings and tokens are as under
 "Kept on each task" above.
 
+`--insights 7|30|90` is what the Insights tab draws, as JSON: the projects, the changes worth a look, the period's tasks
+(titles only), `models` (per header project, "" for all: every pair of models by exact model id, on the projects both
+worked in and on all; tasks with no recorded model are counted as `unknown`) and `pipeline` (merge checks' run times
+by day or week and each stage's median; empty with no runs). `--split 2026-12-05` (with `--of <project>`) is Before &
+after: two equal runs of whole days inside the period, before that date and from it on.
+
 `--json` gives the same: `{machine, since, until, by, machines, complete, note?, tz, percentiles, groups: [group], total: group, asks}`
 (`machines`: `{name, here, answered, tasks, done, tokens}` for each that answered, `tasks` those done or ready in the
 window, `tokens` the done ones with token counts; `{name, here, answered: false, error}` for each that did not, and

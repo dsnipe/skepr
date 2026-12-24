@@ -3,8 +3,9 @@
 // screens.js): its own route per space, "← …" back to where it was opened from, scroll and keyboard with it; Show in
 // Tasks picks the tasks behind it in the Tasks panel. The numbers are `herdr-task stats --insights`, this machine's
 // and the linked ones'; model.js, detail.js and help.js word them. The "…" menu (SF-113) has Metrics, Coverage,
-// Export JSON and Share as artifact (share.js: aggregates only). Read only: what leads to a screen not built yet is
-// drawn faint and does nothing. No money.
+// Export JSON and Share as artifact (share.js: aggregates only). Compare (SF-141: compare.js, compare-screens.js)
+// has Projects, Models and Before & after; Pipeline shows where check run times were recorded. Read only: what leads
+// to a screen not built yet is drawn faint and does nothing. No money.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, readTextFile, writeTextFile, home as homeDir, appHome, theme, settings, shared, setShared, run, layout, spaces, window } from "herdr";
@@ -15,15 +16,18 @@ import * as detail from "./detail.js";
 import { projectScreen, reviewsScreen, waitsScreen, missedScreen, metricsScreen, coverageScreen, statsScreen } from "./screens.js";
 import * as help from "./help.js";
 import * as share from "./share.js";
+import * as compare from "./compare.js";
+import { modes, choices, stepper, empty as nothing, projectsView, modelsView, modelScreen, changeView, pipelineScreen } from "./compare-screens.js";
 
 const PERIODS = [7, 30, 90];
 const STALE = 60000; // numbers older than this are read again while the panel shows
+const PAGE = 30;     // merged tasks a page in Before & after's list
 const FAINT = 0.45;  // a screen not built yet
-const FOCUS = 120;    // focus handles for what can be pressed, made at init
+const FOCUS = 240;    // focus handles for what can be pressed, made at init
 // Enter and Space press what holds the keyboard; a plain element does not do it itself.
 const PRESS = new Set(["enter", "space"]);
 // What a drill-down is called on the back button of one opened from it.
-const NAMES = { project: "Project", reviews: "Reviews", waits: "Waits", missed: "Missed Ready", stats: "All stats", metrics: "Metrics", coverage: "Coverage" };
+const NAMES = { project: "Project", reviews: "Reviews", waits: "Waits", missed: "Missed Ready", stats: "All stats", metrics: "Metrics", coverage: "Coverage", model: "Model", pipeline: "Pipeline" };
 const isMac = () => window()?.platform !== "windows" && window()?.platform !== "linux";
 
 const find = (node, id) => {
@@ -41,12 +45,14 @@ export default class Insights extends View {
     this.loading = {}; // by period
     this.tried = {};   // by period: when it was last read, good or not
     this.errors = {};  // by period
+    this.changes = {};  // Before & after, by "days|date|project": { answer, error, at, loading }
     this.bySpace = new Map();
     // A scroll handle a space, made here: the window refuses to make one while drawing. More spaces than
     // these, opened after this, share one.
-    this.handles = Array.from({ length: 2 * (spaces().length + 16) }, () => ScrollHandle.new());
+    this.handles = Array.from({ length: 3 * (spaces().length + 16) }, () => ScrollHandle.new());
     this.spare = ScrollHandle.new();
     this.spareDetail = ScrollHandle.new();
+    this.spareCompare = ScrollHandle.new();
     this.focusPool = Array.from({ length: FOCUS }, () => cx.focus_handle());
     this.focusOf = new Map(); // by element id
     this.spareFocus = cx.focus_handle();
@@ -62,7 +68,10 @@ export default class Insights extends View {
     const id = spaces().find((s) => s.active)?.id ?? "";
     let s = this.bySpace.get(id);
     if (!s) this.bySpace.set(id, (s = { days: 30, project: "", mode: "tokens", expanded: false, menu: false, route: null,
-      scroll: this.handles.pop() ?? this.spare, detail: this.handles.pop() ?? this.spareDetail }));
+      // Compare: which of the three, what each has picked, and the picker that is open (list)
+      tab: "check", compare: "projects", sides: [], pick: { shared: true }, change: null, list: null, page: 0,
+      scroll: this.handles.pop() ?? this.spare, detail: this.handles.pop() ?? this.spareDetail,
+      compared: this.handles.pop() ?? this.spareCompare }));
     return s;
   }
 
@@ -71,7 +80,16 @@ export default class Insights extends View {
     const open = shared("insights.open");
     if (!open?.at || open.at === this.opened) return;
     this.opened = open.at;
-    if (open.project) { state.project = open.project; state.expanded = false; state.route = null; }
+    if (open.project) { this.pickProject(state, open.project); state.route = null; state.tab = "check"; }
+  }
+
+  // Another project in the header: what Compare had picked belonged to the one before.
+  pickProject(state, key) {
+    state.project = key;
+    state.expanded = false;
+    state.sides = [];
+    state.change = null;
+    state.list = null;
   }
 
   // ---- the route ------------------------------------------------------------------------------
@@ -94,6 +112,7 @@ export default class Insights extends View {
   go(cx, screen, { from, source, project = "" }) {
     const state = this.state();
     state.menu = false;
+    state.list = null;
     if (state.route?.screen === screen && state.route.project === project) return;
     state.route = { screen, project, source, from, group: null, parent: state.route };
     state.detail.scroll_to_item(0);
@@ -122,9 +141,38 @@ export default class Insights extends View {
 
   tick(cx) {
     if (!this.visible()) return;
-    const days = this.state().days;
+    const state = this.state(), days = state.days;
+    if (state.tab === "compare" && state.compare === "change" && state.change && this.data[days]) {
+      const asked = this.asked(state, this.data[days].data);
+      if (Date.now() - (this.changes[asked.key]?.at ?? 0) >= STALE) this.loadChange(cx, asked);
+    }
     if (Date.now() - (this.tried[days] ?? 0) < STALE) return;
     this.load(cx, days);
+  }
+
+  // What Before & after asks herdr-task for: the picked date, over the period, in the task's project or the header's.
+  asked(state, data) {
+    const of = state.change.project ?? (state.project ? data.projects.find((p) => keyOf(p) === state.project)?.name ?? state.project : "");
+    return { days: state.days, date: state.change.date, of, key: `${state.days}|${state.change.date}|${of}` };
+  }
+
+  loadChange(cx, { days, date, of, key }) {
+    const had = this.changes[key];
+    if (had?.loading) return;
+    this.changes[key] = { ...had, loading: true };
+    cx.spawn(async (cx) => {
+      let answer = null, error = null;
+      try {
+        const r = await exec(`${appHome()}/mods/tasks/bin/herdr-task`,
+          ["stats", "--insights", String(days), "--split", date, ...(of ? ["--of", of] : []), "--json"]);
+        try { answer = JSON.parse(r.stdout || "null"); } catch {}
+        if (r.code !== 0 || !answer?.rows) error = answer?.error || r.stderr?.trim() || "herdr-task stats gave no answer.";
+      } catch (e) {
+        error = String(e?.message ?? e);
+      }
+      this.changes[key] = { answer: error ? had?.answer : answer, error, at: Date.now() };
+      cx.notify();
+    });
   }
 
   load(cx, days) {
@@ -167,15 +215,16 @@ export default class Insights extends View {
     if (!got && !this.errors[state.days]) this.load(cx, state.days);
     const w = this.width;
     const size = { compact: w < 340, narrow: w < 580, wide: w >= 800, pad: w < 340 ? 8 : w < 580 ? 12 : w < 800 ? 18 : 24 };
-    const view = got && !state.route ? home(got.data, { project: state.project, mode: state.mode, expanded: state.expanded, narrow: size.narrow }) : null;
+    const view = got && !state.route && state.tab === "check" ? home(got.data, { project: state.project, mode: state.mode, expanded: state.expanded, narrow: size.narrow }) : null;
 
     return v_flex().id("insights").relative().size_full().min_h(0).rounded(10).overflow_hidden().bg(c.background)
       // Esc closes an open menu; it never leaves the tab or the drill-down
       .on_key_down((e, cx) => {
-        if (e.keystroke !== "escape" || !state.menu) return;
+        if (e.keystroke !== "escape" || !(state.menu || state.list)) return;
         cx.stop_propagation();
         if (state.menu === "more") this.focusMore(cx);
-        state.menu = false;
+        if (state.menu) state.menu = false;
+        else state.list = null;
         cx.notify();
       })
       .border_1().border_color(c.border).text_color(c.foreground).text_size(13)
@@ -184,7 +233,7 @@ export default class Insights extends View {
         if (width !== this.width) { this.width = width; cx.notify(); }
       })
       .child(this.header(state, got?.data, view, size, c))
-      .child(state.route ? this.drill(state, got, size, c) : this.body(state, got, view, size, c))
+      .child(state.route ? this.drill(state, got, size, c) : state.tab === "compare" ? this.comparing(cx, state, got, size, c) : this.body(state, got, view, size, c))
       .child(this.footer(got, size, c))
       .when(state.menu === "projects" && Boolean(got), (el) => el.child(this.menu(state, got.data, size, c)))
       .when(state.menu === "more" && Boolean(got), (el) => el.child(this.actions(state, got, size, c)));
@@ -233,7 +282,8 @@ export default class Insights extends View {
   }
 
   actions(state, got, size, c) {
-    const open = (screen) => (cx) => this.go(cx, screen, { from: "insights-more", source: state.route ? NAMES[state.route.screen] : "What to check", project: screen === "metrics" ? state.project : "" });
+    const source = state.route ? NAMES[state.route.screen] : state.tab === "compare" ? "Compare" : "What to check";
+    const open = (screen) => (cx) => this.go(cx, screen, { from: "insights-more", source, project: screen === "metrics" ? state.project : "" });
     const items = [
       ["metrics", "Metrics", open("metrics")],
       ["coverage", "Coverage", open("coverage")],
@@ -329,9 +379,20 @@ export default class Insights extends View {
     if (r.screen === "coverage") return out.child(coverageScreen(this, help.coverage(data, { age: Date.now() - got.at, mac: isMac() }), size, c));
     if (r.screen === "stats") {
       return out.child(statsScreen(this, help.topics(data, r.project), size, c, (cx, screen, project, from) => {
-        if (screen === "home") { this.state().route = null; return; }
+        if (screen === "home") return this.openTab("check");
+        if (screen === "models") return this.openTab("compare", "models");
         this.go(cx, screen, { from, source: NAMES.stats, project });
       }));
+    }
+    if (r.screen === "model") {
+      const one = compare.model(data, state.pick, r.project, state.project);
+      if (one.empty) return out.child(nothing(c, one.empty, dates(data.from, data.to)));
+      return out.child(modelScreen(this, one, size, c, (cx, keyboard) => this.back(cx, keyboard)));
+    }
+    if (r.screen === "pipeline") {
+      const line = compare.pipeline(data, r.project);
+      if (line.empty) return out.child(nothing(c, line.empty, dates(data.from, data.to)));
+      return out.child(pipelineScreen(this, line, size, c, () => this.openTab("compare", "change")));
     }
     const view = r.screen === "project" ? detail.project(data, r.project) : r.screen === "reviews" ? detail.reviews(data, r.project, r.group)
       : r.screen === "waits" ? detail.waits(data, r.project) : detail.missed(data, r.project);
@@ -342,9 +403,119 @@ export default class Insights extends View {
     return out.child(missedScreen(this, view, size, c));
   }
 
+  // One of the two tabs, from anywhere in them.
+  openTab(tab, mode) {
+    const state = this.state();
+    state.route = null;
+    state.menu = false;
+    state.list = null;
+    state.tab = tab;
+    if (mode) state.compare = mode;
+  }
+
+  // Compare: Projects, Models or Before & after.
+  comparing(cx, state, got, size, c) {
+    const out = v_flex().id("insights-compare").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(state.compared).px(size.pad).pb(12)
+      .child(modes(this, c, size, state.compare, (id) => { state.compare = id; state.list = null; },
+        (cx) => this.go(cx, "metrics", { from: "insights-compare-metrics", source: "Compare", project: state.project })));
+    if (!got) {
+      const error = this.errors[state.days];
+      return out.child(this.centered(c, error ? "Couldn't read your numbers" : "Reading your numbers…", error ?? "",
+        error ? [["Retry", (cx) => { delete this.errors[state.days]; this.load(cx, state.days); }]] : []));
+    }
+    const data = got.data;
+    const toggle = (name) => { state.list = state.list === name ? null : name; };
+    if (state.compare === "projects") return out.child(this.comparedProjects(state, data, size, c, toggle));
+    if (state.compare === "models") return out.child(this.comparedModels(state, data, size, c, toggle));
+    return out.child(this.beforeAfter(cx, state, data, size, c, toggle));
+  }
+
+  comparedProjects(state, data, size, c, toggle) {
+    const view = compare.projects(data, state.sides, state.project);
+    if (view.empty) return nothing(c, view.empty, view.sub);
+    const keys = [view.left.key, view.right.key];
+    const at = { left: 0, right: 1 }[state.list];
+    const menu = at === undefined ? null : choices(this, c, "insights-choices",
+      view.options.map((x) => ({ key: x.key, name: x.name, side: `${x.ended} ended`, swatch: x })), keys[at], (x) => {
+        const sides = [...keys];
+        if (sides[1 - at] === x.key) sides[1 - at] = sides[at];
+        sides[at] = x.key;
+        state.sides = sides;
+        state.list = null;
+      });
+    return projectsView(this, view, size, c, { menu, open: toggle,
+      see: (side, from, cx) => this.go(cx, "project", { from, source: "Compare", project: side.key }) });
+  }
+
+  comparedModels(state, data, size, c, toggle) {
+    const view = compare.models(data, state.pick, state.project);
+    if (view.empty) return nothing(c, view.empty, view.sub);
+    const keys = [view.a.key, view.b.key];
+    const at = { left: 0, right: 1 }[state.list];
+    const menu = at === undefined ? null : choices(this, c, "insights-choices",
+      view.options.map((x) => ({ key: x.key, name: x.name, side: `${x.ended} ended` })), keys[at], (x) => {
+        const sides = [...keys];
+        if (sides[1 - at] === x.key) sides[1 - at] = sides[at];
+        sides[at] = x.key;
+        state.pick = { ...state.pick, a: sides[0], b: sides[1] };
+        state.list = null;
+      });
+    return modelsView(this, { ...view, a: view.a, b: view.b }, size, c, { menu, open: toggle,
+      flip: () => { state.pick = { ...state.pick, a: keys[0], b: keys[1], shared: !view.shared }; },
+      see: (side, from, cx) => { state.pick = { ...state.pick, a: keys[0], b: keys[1] }; this.go(cx, "model", { from, source: "Compare", project: side.key }); } });
+  }
+
+  beforeAfter(cx, state, data, size, c, toggle) {
+    const picked = state.change;
+    let menu = null;
+    if (state.list === "change") {
+      // every merged task of the period, a page at a time; rows are named by their place, so a few handles do
+      const tasks = compare.merged(data, state.project);
+      const page = Math.min(state.page, Math.max(0, Math.ceil(tasks.length / PAGE) - 1));
+      const older = tasks.length - (page + 1) * PAGE;
+      const shown = tasks.slice(page * PAGE, (page + 1) * PAGE).map((t, i) => ({ key: `task-${i}`, name: `${t.ref} · ${t.title}`, side: compare.day(t.date),
+        swatch: data.projects.find((p) => p.name === t.project) ?? { name: t.project }, task: t }));
+      menu = choices(this, c, "insights-choices", [
+        { key: "date", name: "A date, without a task", side: compare.day(compare.middle(data)) },
+        ...(page > 0 ? [{ key: "newer", name: "‹ Newer tasks", turn: -1 }] : []),
+        ...shown,
+        ...(older > 0 ? [{ key: "older", name: "Older tasks ›", side: `${older} more`, turn: 1 }] : []),
+      ], shown.find((x) => x.task.key === picked?.key)?.key, (x) => {
+        if (x.turn) { state.page = page + x.turn; return; }
+        state.change = x.task ? { key: x.task.key, date: compare.step(data, x.task.date, 0), ref: x.task.ref, title: x.task.title, project: x.task.project }
+          : { key: "date", date: compare.middle(data) };
+        state.list = null;
+      });
+    }
+    const open = () => { state.page = 0; toggle("change"); };
+    if (!picked) return changeView(this, null, size, c, { menu, open });
+    const asked = this.asked(state, data);
+    const got = this.changes[asked.key];
+    if (!got) this.loadChange(cx, asked);
+    const view = got?.answer ? compare.change(got.answer, picked) : null;
+    const wait = view ? null : got?.error ? this.centered(c, "Couldn't compare", got.error, [["Retry", () => { delete this.changes[asked.key]; }]])
+      : this.centered(c, "Reading your numbers…", "", []);
+    const key = data.projects.find((p) => p.name === asked.of);
+    const line = key ? keyOf(key) : asked.of;
+    const links = [
+      compare.lineOf(data, line) ? this.link("insights-to-pipeline", "Pipeline ›", c, (cx) => this.go(cx, "pipeline", { from: "insights-to-pipeline", source: "Compare", project: line })) : div(),
+      div().flex_1(),
+      this.link("insights-change-stats", "All stats ›", c, (cx) => this.go(cx, "stats", { from: "insights-change-stats", source: "Compare", project: state.project })),
+    ];
+    const arrows = stepper(this, c, compare.day(picked.date), (by) => {
+      state.change = { key: "date", date: compare.step(data, picked.date, by), project: picked.project };
+    });
+    return changeView(this, view, size, c, { menu, open, stepper: arrows, state: wait, links });
+  }
+
+  link(id, text, c, act) {
+    return this.press(div(), id, act).flex_none().px(2).py(4).rounded(RADIUS.control).text_size(TEXT.label).text_color(c.accent)
+      .font_medium().focus((s) => s.bg(c.selected)).child(text);
+  }
+
   header(state, data, view, size, c) {
     if (state.route) return this.drillHeader(state, data, size, c);
-    const name = view?.scope.name ?? (state.project || "All projects");
+    const name = view?.scope.name ?? (state.project ? data?.projects.find((p) => keyOf(p) === state.project)?.name ?? state.project : "All projects");
     const range = data ? dates(data.from, data.to) : "";
     const picker = h_flex().id("insights-project").min_w(0).h(26).gap(4).px(6).items_center().rounded(RADIUS.control).cursor_pointer()
       .text_size(TEXT.label).text_color(c.muted).hover((s) => s.bg(c.hover))
@@ -353,9 +524,10 @@ export default class Insights extends View {
       .child(div().min_w(0).truncate().child(name))
       .child(svg("mods/skepr-insights/down.svg").size(12).flex_none().text_color(c.muted));
     const more = this.more(c);
-    const tab = (id, label, on) => div().id(id).flex_none().whitespace_nowrap().pt(8).pb(8).text_size(size.narrow ? 13 : TEXT.body)
-      .when(on, (el) => el.border_b(2).border_color(c.accent).font_semibold())
-      .when(!on, (el) => el.opacity(FAINT)).text_color(c.foreground).child(label);
+    const tab = (id, label, name) => this.press(div(), id, () => this.openTab(name)).flex_none().whitespace_nowrap().pt(8).pb(8)
+      .text_size(size.narrow ? 13 : TEXT.body).aria_selected(state.tab === name).focus((s) => s.bg(c.selected))
+      .when(state.tab === name, (el) => el.border_b(2).border_color(c.accent).font_semibold())
+      .text_color(state.tab === name ? c.foreground : c.muted).child(label);
     return v_flex().id("insights-head").flex_none().border_b(1).border_color(c.border).px(size.pad)
       .child(h_flex().pt(10).gap(8).items_center()
         .child(div().flex_none().text_size(18).font_semibold().child("Insights"))
@@ -364,8 +536,8 @@ export default class Insights extends View {
         .when(!size.narrow, (el) => el.child(this.periods(state, size, c)))
         .child(more))
       .child(h_flex().pt(4).gap(size.compact ? 10 : size.narrow ? 12 : 18).items_center()
-        .child(tab("insights-tab-check", "What to check", true))
-        .child(tab("insights-tab-compare", "Compare", false))
+        .child(tab("insights-tab-check", "What to check", "check"))
+        .child(tab("insights-tab-compare", "Compare", "compare"))
         .child(div().flex_1())
         .when(size.narrow, (el) => el.child(this.periods(state, size, c)))
         .when(!size.narrow, (el) => el.child(div().flex_none().text_size(TEXT.label).text_color(c.muted).child(range))));
@@ -377,7 +549,7 @@ export default class Insights extends View {
       .children(items.map((x) => h_flex().id(`insights-pick-${x.key}`).h(30).w_full().flex_none().px(8).gap(8).items_center()
         .rounded(RADIUS.control).cursor_pointer().hover((s) => s.bg(c.hover))
         .when(state.project === x.key, (el) => el.bg(c.selected))
-        .on_click((_e, cx) => { cx.stop_propagation(); state.project = x.key; state.menu = false; state.expanded = false; cx.notify(); })
+        .on_click((_e, cx) => { cx.stop_propagation(); this.pickProject(state, x.key); state.menu = false; cx.notify(); })
         .when(Boolean(x.project), (el) => el.child(this.swatch(x.project, c)))
         .child(div().flex_1().min_w(0).truncate().child(x.name))));
   }
@@ -410,7 +582,7 @@ export default class Insights extends View {
       .when(Boolean(sub), (el) => el.child(div().text_color(c.muted).text_center().child(sub)))
       .children(actions.map(([label, act], i) => h_flex().id(`insights-action-${i}`).h(32).px(14).items_center().rounded(RADIUS.control)
         .cursor_pointer().text_color(c.accent).font_medium().when(i === 0, (el) => el.bg(c.surface))
-        .on_click((_e, cx) => act(cx)).child(label)));
+        .on_click((_e, cx) => { act(cx); cx.notify(); }).child(label)));
   }
 
   findings(view, size, c) {
@@ -418,7 +590,7 @@ export default class Insights extends View {
     if (view.calm) return out.child(div().id("insights-calm").py(12).border_b(1).border_color(c.border).text_color(c.muted).child(view.calm));
     return out.children(view.findings.map((f, i) => {
       const tone = f.worse ? c.warn : c.good;
-      const to = f.kind === "rounds" ? "reviews" : f.kind === "day_wait" ? "waits" : f.kind === "never_ready" ? "missed" : null;
+      const to = { rounds: "reviews", day_wait: "waits", never_ready: "missed", checks: "pipeline" }[f.kind] ?? null;
       const id = `insights-finding-${i}`;
       const row = to ? this.press(h_flex(), id, (cx) => this.go(cx, to, { from: id, source: "What to check", project: f.key })).focus((s) => s.bg(c.selected))
         : h_flex().id(id);
