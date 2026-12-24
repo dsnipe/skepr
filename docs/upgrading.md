@@ -27,11 +27,13 @@ From this version on, each task list keeps its archived tasks in a file beside i
 herdr-task moves them there by itself after the update, a copy first. Until every machine is updated, an older one
 doesn't show the archived tasks of an updated one; nothing is lost or changed by that. To keep that time short, update in this order:
 
-1. The machine that serves the web app (`skepr web status` says which): it reads every machine's lists, old and new.
+1. The machine a planner is linked on (`herdr-task planner`), if you use one: an older one would let go of the archived tasks' issues
+   on machines already updated, and later close them there a second time.
+2. The machine that serves the web app (`skepr web status` says which): it reads every machine's lists, old and new.
    A web-only one is updated from the machine that installed it: `skepr web install-on <machine>`.
-2. The other machines with an install of their own, those with a Herdr window first: `git pull --ff-only`, `skepr update`, `skepr doctor`.
-3. Machines that only have the synced helpers need nothing: an updated machine sends them the new herdr-task. A machine
-   not updated yet can send them the old one again; that harms nothing, and ends once it is updated.
+3. The other machines with an install of their own, those with a Herdr window first: `git pull --ff-only`, `skepr update`, `skepr doctor`.
+4. Machines that only have the synced helpers need nothing: an updated machine sends them the new herdr-task. A machine
+   not updated yet can send them the old one again, until it is updated; an updated one notices and sends its own.
 
 To go back to an older version, run `herdr-task archive-files --one` on each machine **first** (`herdr-task --on <machine>
 archive-files --one` for those with only the helpers), then install the older one. It stays that way after a later update, until

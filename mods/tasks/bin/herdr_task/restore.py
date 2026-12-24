@@ -127,6 +127,26 @@ def forget_archive(path):
         os.rename(copies.copy_dir(at), copies.aside_name(copies.copy_dir(at), "forgotten"))
 
 
+def left_out(path, back, pick, current):
+    """The tasks of `back` (the copy `pick` of the list or archive at `path`, about to be put there) that were in the
+    other of the two files when it was taken and are in neither now: one brought back or archived since. They come
+    along as last seen: in the file put aside (`current`, when it can be read), or in the other file's copies of that
+    time and later."""
+    archive = archive_file.is_archive(path)
+    other = archive_file.list_of(path) if archive else archive_file.path_of(path)
+    have = {t.get("id") for d in (back, copies.look(other)[1]) if copies.is_task_list(d) for t in d["tasks"]}
+    all_of = copies.copies_of(other)
+    later = [c for c in all_of if stamp(c) > stamp(pick)]
+    then = [c for c in all_of if stamp(c) <= stamp(pick)][-1:]
+    out = {}
+    for d in [current] + [json.loads(raw) for raw in map(copies.read_copy, reversed(then + later)) if raw is not None]:
+        for t in d["tasks"] if copies.is_task_list(d) else []:
+            # a list's own later tasks are not in its older copy, as ever (they are in the file put aside)
+            if t.get("id") not in have and (archive or t.get("id", 0) < back.get("next", 1)):
+                out.setdefault(t.get("id"), t)
+    return [out[i] for i in sorted(out)]
+
+
 def cmd_restore_list(args):
     if not args.list:
         return show_all(args)
@@ -166,10 +186,14 @@ def cmd_restore_list(args):
                        f"kept beside it). Copies (UTC):{copy_lines(copy_rows(path))}")
         if state == "unreadable":
             raise Fail(f"{path} can't be opened (permission): fix that first.")
+        along = left_out(path, back, pick, data)
         following = None if args.archive else max(back.get("next", 1), highest_id(path, back) + 1)
-        if following and following != back.get("next", 1):
-            back["next"] = following
-            raw = (json.dumps(back, separators=(",", ":")) + "\n").encode()
+        if along or (following and following != back.get("next", 1)):
+            back["tasks"] = sorted(back["tasks"] + along, key=lambda t: t["id"])
+            if following:
+                back["next"] = following
+            raw = (archive_file.dump(archive_file.new_rev(), back, back["tasks"]) if args.archive
+                   else (json.dumps(back, separators=(",", ":")) + "\n").encode())
         kept = None
         if state == "ok":
             kept = copies.keep_beside(path, "replaced")    # the list stays until the copy is written over it
@@ -178,6 +202,7 @@ def cmd_restore_list(args):
         copies.write_whole(path, raw, 0o600)
     finally:
         lock.close()
-    say(args, {"restored": path, "copy": pick, "kept": kept},
+    say(args, {"restored": path, "copy": pick, "kept": kept, "along": [t["id"] for t in along]},
         f"Restored {path} from the copy of {stamp(pick)} UTC ({len(back['tasks'])} tasks)" + (f"; its next task is {following}." if following else ".")
+        + (f" Moved between the list and its archive since, so not in that copy, and brought along: {', '.join(str(t['id']) for t in along)}." if along else "")
         + (f" What was there is kept as {kept}." if kept else ""))

@@ -177,7 +177,8 @@ def cmd_plan(args):
 
 
 def cmd_plan_tasks(args):
-    print(json.dumps({"tasks": tasks.rows_of(args.folder)}))
+    # archived: they are in it. An older herdr-task doesn't say so, and leaves out those in a file of their own
+    print(json.dumps({"tasks": tasks.rows_of(args.folder), "archived": True}))
 
 
 def cmd_plan_apply(args):

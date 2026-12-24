@@ -107,7 +107,10 @@ def cmd_archive_files(args):
                 pass
         elif os.path.exists(at):
             os.remove(at)
-        for p in store_files():
+        good, bad = copies.scan(store.STORE)
+        # a list that isn't there to be changed is not done either, and said
+        wrong += [copies.describe(p, state) for p, state in bad if not archive_file.is_archive(p)]
+        for p in good:
             s = Store(at_path(p), wait=LONG_WAIT)
             s.slug, s.path = os.path.basename(p)[:-5], p    # this one, also when its folder has a second list
             try:

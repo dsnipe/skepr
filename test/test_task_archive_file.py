@@ -344,6 +344,67 @@ class Found(Archive):
         got = self.py(code, self.app)
         self.assertEqual(got.stdout.strip(), '[[], [["added", 6]]]', got.stderr)
 
+    def test_one_brought_back_while_a_reader_looks_is_seen(self):
+        """The list read before it came back, the archive after: it is in neither as read."""
+        for look in ("sorted(t['id'] for t in s.archived() + s.data['tasks'])", "[s.find('3')['id']]"):
+            got = self.py("import json\nfrom herdr_task import store\nwith store.Store(store.locate(sys.argv[2]), write=False) as s:\n"
+                          "    with store.Store(store.locate(sys.argv[2])) as o:\n        t = o.find('3'); t.pop('archived', None); t['unarchived'] = store.now(); o.dirty = True\n"
+                          f"    print(json.dumps({look}))\n"
+                          "with store.Store(store.locate(sys.argv[2])) as o: o.find('3')['archived'] = store.now(); o.dirty = True", self.app)
+            self.assertIn(got.stdout.strip(), ("[1, 2, 3, 4, 5]", "[3]"), got.stderr)
+
+    def test_its_branch_and_folder_stay_its_own(self):
+        """#1108's two branches of one folder name, the first task archived with its worktree still there."""
+        git = lambda *a: subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", *a], check=True, capture_output=True, text=True, env=self.env).stdout
+        git("init", "-q", "-b", "main", self.web)
+        git("-C", self.web, "commit", "-q", "--allow-empty", "-m", "one")
+        trees = os.path.join(self.tmp, "trees")
+        first = os.path.join(trees, "web", "feature-a")
+        git("-C", self.web, "worktree", "add", "-q", "-b", "feature/a", first)
+        path = self.old_list(self.web, kind="repo", tasks=[task(1, mode="worktree", worktree=first, branch="feature/a"), task(2, "todo", False, mode="worktree")])
+        self.ok("tick")
+        code = ("import json\nfrom herdr_task import launch, store\nlaunch.settings_for = lambda s, space=None: {'tasks': {'worktree_root': sys.argv[3]}}\n"
+                "launch.fresh_start = lambda main, base: base\nlaunch.branch_for = lambda s, t: 'feature-a'\n"
+                "with store.Store(store.locate(sys.argv[2])) as s:\n    t = s.find('2')\n"
+                "    print(json.dumps([launch.branch_taken(s, t, 'feature/a'), launch.folder_for(s, t)]))")
+        for damage in (False, True):    # the archive damaged: its last copy still says whose they are
+            with self.subTest(damage=damage):
+                self.assertEqual(self.files(path), ([2], [1]))
+                good = self.read(path + ".archive")
+                if damage:
+                    self.put(path + ".archive", "")
+                got = self.py(code, self.web, trees)
+                taken, folder = json.loads(got.stdout.strip().split("\n")[-1])
+                self.assertIn("1 already uses it", taken)
+                self.assertEqual(folder, first + "-2")
+                self.assertEqual(git("-C", first, "rev-parse", "--abbrev-ref", "HEAD").strip(), "feature/a")
+                git("-C", self.web, "worktree", "remove", "--force", folder)
+                git("-C", self.web, "branch", "-D", "feature-a")
+                with open(path + ".archive", "wb") as f:
+                    f.write(good)
+                d = self.data(path)
+                d["tasks"][0] = task(2, "todo", False, mode="worktree")
+                self.put(path, json.dumps(d))
+
+    def test_an_answer_without_the_archived_ones_is_not_taken(self):
+        """plan-tasks answered by an older herdr-task on a helper machine: unread, and ours goes there again."""
+        from herdr_task import cli
+        from herdr_task.planner import PlannerError, tasks
+        mark = os.path.join(self.store, ".remote", "vm-demo")
+        os.makedirs(os.path.dirname(mark))
+        with mock.patch.object(cli, "STORE", self.store):
+            for whole, kind, taken in ((False, "0123abc", False), (True, "0123abc", True), (False, "source", True)):
+                with self.subTest(whole=whole, kind=kind):
+                    self.put(mark, kind)
+                    said = {"tasks": [{"ref": "APP-2"}], **({"archived": True} if whole else {})}
+                    with mock.patch.object(tasks, "herdr_task", lambda *a, **k: said):
+                        if taken:
+                            self.assertEqual(tasks.rows("vm-demo", "/work/app"), said["tasks"])
+                        else:
+                            self.assertRaises(PlannerError, tasks.rows, "vm-demo", "/work/app")
+                    self.assertEqual(os.path.exists(mark), taken)
+        self.assertIs(json.loads(self.ok("plan-tasks", "--folder", self.app, "--json").stdout)["archived"], True)
+
     def test_an_agent_at_work_again_brings_its_task_back(self):
         slug = os.path.basename(self.at)[:-5]
         got = self.py("import json\nfrom herdr_task import archive\narchive.busy_task_keys = lambda: {sys.argv[2] + '#3', sys.argv[2] + '#99'}\n"
@@ -508,6 +569,43 @@ class Broken(Archive):
         self.ok("add", "four", "--folder", self.app, "--here")
         self.assertEqual(self.files(path), ([1, 4], [2, 3]))
 
+    def test_a_list_put_back_brings_along_what_had_left_the_archive(self):
+        """Archived when the copy was taken, brought back since: neither that copy nor today's archive has it."""
+        path, at, _ = self.broken(lambda p: None)
+        self.age_copies(path)
+        self.ok("edit", "2", "--folder", self.app, "--title", "second")     # a copy of the list as it is now: 2 and 4
+        self.ok("unarchive", "3", "--folder", self.app)
+        self.assertEqual(self.files(path), ([2, 3, 4], [1, 5]))
+        self.put(path, "")
+        r = self.ok("restore-list", os.path.basename(path))
+        self.assertIn("brought along: 3", r.stdout)
+        self.ok("tick")
+        self.assertEqual(sorted([*self.shown(), *self.shown("--archived")]), [1, 2, 3, 4, 5])
+        self.assertEqual(self.data(path)["next"], 6)
+
+    def test_an_archive_put_back_brings_along_what_had_come_to_it(self):
+        path, at, _ = self.broken(lambda p: None)
+        d = self.data(path)
+        d["tasks"][1].update(done_at=NOW - 8 * DAY, ended_at=NOW)
+        self.put(path, json.dumps(d))
+        self.ok("tick")                                                     # 4 goes there; the archive's copy is minutes old
+        self.assertEqual((self.files(path), len(self.copies(at))), (([2], [1, 3, 4, 5]), 1))
+        self.put(at, "")
+        self.assertIn("brought along: 4", self.ok("restore-list", os.path.basename(path), "--archive").stdout)
+        self.ok("tick")
+        self.assertEqual(self.files(path), ([2, 4], [1, 3, 5]))             # as last copied: Done, to be archived again
+
+    def test_a_removed_or_later_task_does_not_come_along(self):
+        path, at, _ = self.broken(lambda p: None)
+        self.age_copies(path)
+        self.ok("edit", "2", "--folder", self.app, "--title", "second")
+        self.ok("rm", "3", "--folder", self.app)
+        self.ok("add", "six", "--folder", self.app, "--here")
+        r = self.ok("restore-list", os.path.basename(path), "--replace")
+        self.assertNotIn("6", r.stdout.split("brought along:")[1].split(".")[0] if "brought along:" in r.stdout else "")
+        self.assertEqual(set(self.shown()), {2, 4})
+        self.assertEqual(self.data(path)["next"], 7)
+
     def test_copies_of_the_archive(self):
         path, at, _ = self.broken(lambda p: None)
         self.assertEqual(len(self.copies(at)), 1)
@@ -551,6 +649,15 @@ class ThereAndBack(Archive):
         self.assertIn("--archive", r.stderr)
         self.assertEqual(self.files(web), ([1, 2, 3, 4, 5], None))
         self.assertEqual(self.ids(path), [2, 4])
+
+    def test_a_damaged_list_is_not_said_to_be_done(self):
+        path, web = self.old_list(), self.old_list(self.web, prefix="WEB")
+        self.ok("tick")
+        self.put(path, "")
+        r = self.run_task("archive-files", "--one")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("restore-list", r.stderr)
+        self.assertEqual(self.files(web), ([1, 2, 3, 4, 5], None))
 
 
 class MovedRepo(Archive):

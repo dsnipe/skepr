@@ -242,6 +242,7 @@ herdr-task restore-list <list> --archive     # the list's archived tasks (also w
 
 The restored list goes on numbering tasks after the highest id anything still names (the damaged file, task branches,
 agents, setup logs); a task added after the copy that left none of those behind can have its id given out again.
+A task that was archived or brought back since the copy was taken comes along as it was last seen, and the command names it.
 Restoring keeps what was there as `<list>.json.damaged-<time>` or `.replaced-<time>`; delete those by hand once you
 don't need them. A copy is also a plain gzip file (`gunzip -c`).
 

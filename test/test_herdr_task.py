@@ -4559,6 +4559,11 @@ class Store:
     def find(self, ref):
         return next(t for t in self.data["tasks"] if t["id"] == int(str(ref).split("-")[-1]))
 
+    def everyone(self):
+        return self.data["tasks"]
+
+    here = property(everyone)
+
     def ref(self, t):
         return f"SHEP-{t['id']}"
 

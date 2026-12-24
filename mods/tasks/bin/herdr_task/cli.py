@@ -110,6 +110,20 @@ def install_on(machine, body=None):
     return True
 
 
+def send_again(machine):
+    """Forgets that this herdr-task is on `machine`, so that the next command there brings it. False for a machine that
+    runs its own (its "source")."""
+    mark = os.path.join(STORE, ".remote", machine)
+    try:
+        with open(mark) as f:
+            if f.read().strip() == "source":
+                return False
+        os.remove(mark)
+    except OSError:
+        pass
+    return True
+
+
 def remote_run(machine, argv, timeout=None):
     """herdr-task on another machine (installed there first when it isn't this one): its run,
     output kept. timeout: seconds before herdr-core gives up on it."""

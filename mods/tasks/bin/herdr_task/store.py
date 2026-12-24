@@ -466,6 +466,9 @@ class Store:
             elif state == "ok":
                 self.arch = found["tasks"]
                 if not self.lock:   # read a moment after the list: one that came back meanwhile is the list's
+                    if found.get("rev") != archive_file.mark(self.data).get("rev"):
+                        ids = {t["id"] for t in self.here + self.arch}
+                        self.data["tasks"] += [t for t in (read_list(self.path) or {}).get("tasks") or [] if t["id"] not in ids]
                     ids = {t["id"] for t in self.here}
                     self.arch = [t for t in self.arch if t["id"] not in ids]
             else:
@@ -482,6 +485,16 @@ class Store:
     def archived(self):
         """Every archived task, wherever it is kept."""
         return self.shelf + self.read_archive()
+
+    def everyone(self):
+        """Every task, live or archived, for what must not take over another's branch or folder. A damaged archive's: as
+        its last copy has them (the live tasks go on without it)."""
+        try:
+            arch = self.read_archive()
+        except Damaged:
+            arch = (copies.last_copy_data(archive_file.path_of(self.path)) or {}).get("tasks") or []
+        ids = {t["id"] for t in self.here}
+        return self.here + [t for t in arch if t["id"] not in ids]
 
     def archived_count(self):
         return len(self.shelf) + (archive_file.count(self.data) if self.arch is None else len(self.arch))
@@ -744,7 +757,8 @@ class Store:
         """The task with this number, live or archived, or None. The archive is read only when the list hasn't it."""
         t = next((t for t in self.here if t["id"] == n), None)
         if t is None and n < self.data["next"]:
-            t = next((t for t in self.read_archive() if t["id"] == n), None)
+            arch = self.read_archive()
+            t = next((t for t in self.here + arch if t["id"] == n), None)
         return t
 
     def max_running(self):
@@ -869,13 +883,20 @@ def archive_tasks(p, d):
 def read_whole(p):
     """read_list() with the archived tasks from their own file too, for what looks back over all of them (stats, old
     worktrees). Never in a pass that runs all the time."""
-    d = read_list(p)
-    return dict(d, tasks=d["tasks"] + archive_tasks(p, d)) if is_task_list(d) else d
+    for _ in range(3):
+        d = read_list(p)
+        if not is_task_list(d):
+            return d
+        whole = dict(d, tasks=d["tasks"] + archive_tasks(p, d))
+        if archive_file.same(p, d):     # else one was on its way between the two files: look again
+            break
+    return whole
 
 
 def task_in(p, n):
     """Task `n` of the list at `p` as it is on disk, live or archived, or None."""
-    d = read_list(p)
-    if not is_task_list(d):
-        return None
-    return next((t for t in d["tasks"] if t.get("id") == n), None) or next((t for t in archive_tasks(p, d) if t.get("id") == n), None)
+    for d in map(lambda read: read(p), (read_list, read_whole)):    # the archive only when the list hasn't it
+        t = next((t for t in d["tasks"] if t.get("id") == n), None) if is_task_list(d) else None
+        if t:
+            return t
+    return None

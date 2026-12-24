@@ -18,6 +18,7 @@ ACT_TIMEOUT = 180  # a start or a resume on another machine launches an agent
 def rows_of(folder):
     """A folder's tasks as the link needs them (also `herdr-task plan-tasks`, another machine's answer)."""
     with Store(locate(folder), write=False) as s:
+        archived = s.archived()     # first: one that comes back meanwhile joins the live ones
         return [{"ref": s.ref(t), "state": t.get("state"), "title": title_line(t.get("title")),
                  "prompt": with_title_text(t.get("title"), t.get("prompt")),
                  "priority": t.get("priority") or "none", "planner": t.get("planner"), "summary": t.get("summary"), "space": t.get("space"),
@@ -26,7 +27,7 @@ def rows_of(folder):
                  # only its agent's own turn took it back from Ready: nothing was sent back (tick's settle_back())
                  "auto_back": bool((t.get("back") or {}).get("auto"))}
                 # the archived ones too: a task that isn't there any more would let go of its issue
-                for t in s.data["tasks"] + s.archived()]
+                for t in s.data["tasks"] + archived]
 
 
 def apply(folder, ref, data):
@@ -101,7 +102,14 @@ def rows(machine, folder):
     try:
         if not machine:
             return rows_of(folder)
-        return herdr_task(machine, ["plan-tasks", f"--folder={folder}", "--json"])["tasks"]
+        got = herdr_task(machine, ["plan-tasks", f"--folder={folder}", "--json"])
+        if not got.get("archived"):
+            # An older herdr-task there, sent by a machine not updated yet: it leaves out the archived tasks (SF-172), and
+            # their issues would be let go of and closed a second time. Ours goes there again; until then, unread.
+            from ..cli import send_again
+            if send_again(machine):
+                raise PlannerError(f"an older herdr-task on {machine}: this one is sent there again.", "machine")
+        return got["tasks"]
     except (Fail, OSError) as e:
         raise PlannerError(str(e), "offline")
 
