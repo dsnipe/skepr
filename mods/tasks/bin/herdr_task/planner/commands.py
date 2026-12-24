@@ -216,7 +216,9 @@ def open_issues(l, info, column=""):
         if c["type"] in ("completed", "canceled") or (column and c["type"] != column):
             continue
         hits, short = l.client.issues(info["key"], c["id"])
-        found.update({x["id"]: x for x in hits})  # by id: a card may move between two columns' answers
+        # by id: a card may move between two columns' answers; checked again, so that a server that ignored the
+        # column can't make To dos of finished issues
+        found.update({x["id"]: x for x in hits if x["column"] == c["id"]})
         if short:
             cut.append(c["name"])
     return sorted(found.values(), key=lambda x: x["seq"]), cut
