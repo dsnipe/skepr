@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The decision of the workflow's "check" job (.github/workflows/check.yml): pass only when every job it needs
-succeeded. NEEDS is GitHub's toJSON(needs). Only "success" passes: a macOS job that got no runner once came with a
-result that was not failure, cancelled or skipped, so a list of bad results lets through what it doesn't name."""
+succeeded. NEEDS is GitHub's toJSON(needs). Only "success" passes: a macOS job that got no runner is shown as
+cancelled on the run's page, yet the list of bad results "check" used before (failure, cancelled, skipped) matched
+nothing, and it passed. A list of bad results lets through what it doesn't name."""
 import json
 import os
 import sys
