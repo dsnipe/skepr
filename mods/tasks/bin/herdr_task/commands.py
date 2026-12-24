@@ -1055,7 +1055,7 @@ def cmd_review_more(args):
         told, held = None, False
         if live:
             ht, folder = own_path(), shlex.quote(s.loc["folder"])
-            from .news import send_or_hold
+            from .news import held_words, send_or_hold
             r = send_or_hold(live[-1]["address"],
                      f"One more review round was added to {s.ref(t)}: {rounds + 1} in all. Have your final commit reviewed, "
                      f"record it with `{ht} reviewed {s.ref(t)} --folder {folder} --report \"<findings, a line>\"`, then run ready again.")
@@ -1064,8 +1064,8 @@ def cmd_review_more(args):
         v = view(s, t)
     # #1207: "told" only once it went; held (someone writes to that agent) is said, as when it couldn't go
     if told and held:
-        end = (f"; the message to {told} is held while its input holds unsent words: it goes once they're sent or "
-               "cleared.")
+        end = (f"; the message to {told} waits: {held_words(told)}." if "/" in told else
+               f"; the message to {told} is held while its input holds unsent words: it goes once they're sent or cleared.")
     elif told:
         end = f"; told {told}."
     elif live:

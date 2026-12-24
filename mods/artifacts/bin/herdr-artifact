@@ -676,7 +676,7 @@ def copy_files(src, files, dst):
 def helper(art, mod, agent, machine=None, custom=False):
     """artifact.js, written into the installed mod: who made it and how to answer them."""
     return f"""// Written by herdr-artifact each time this artifact is installed. Don't edit: it's replaced.
-import {{ hc }} from "herdr";
+import {{ exec, hc }} from "herdr";
 
 export const id = {json.dumps(art["id"])};
 export const title = {json.dumps(art["title"])};
@@ -695,11 +695,14 @@ export const agent = {json.dumps(agent)};
 export const custom = {json.dumps(bool(custom))};
 
 /** Sends text to the agent that made this artifact, as a message it reads like the person's.
- *  Resolves true when it was delivered, false when that agent is gone. Call it from a click. */
+ *  Resolves true when it was delivered (to another machine: also when it is kept here and goes once that machine
+ *  answers), false when that agent is gone. Call it from a click. */
 export async function reply(text) {{
   if (!agent) return false;
   const body = `<hc from="artifact" id="${{id}}" version="${{version}}" title=${{JSON.stringify(title)}}>\\n${{text}}\\n</hc>`;
-  const r = await hc(["send", agent, body]);
+  const r = agent.includes("/")
+    ? await exec("sh", ["-c", 'exec "$HOME/.local/bin/herdr-task" _say "$1" "$2"', "sh", agent, body])
+    : await hc(["send", agent, body]);
   return r.code === 0;
 }}
 """
