@@ -70,9 +70,12 @@ class Restart(unittest.TestCase):
         except OSError:
             return ""
 
-    def process(self, argument, sandbox=None):
-        """A process that isn't this one's child (so it's gone once killed), with `argument` in its command line."""
+    def process(self, argument, sandbox=None, sock=None):
+        """A process that isn't this one's child (so it's gone once killed), with `argument` in its command line,
+        holding the unix socket `sock` of the daemons' folder when given."""
         code = "import time; time.sleep(60)"
+        if sock:  # by its short name, from its folder: a socket's path has a small limit
+            code = f"import os,socket,time; os.chdir({self.socks!r}); s = socket.socket(socket.AF_UNIX); s.bind({sock!r}); time.sleep(60)"
         before = ["/usr/bin/sandbox-exec", "-p", sandbox] if sandbox else []
         out = subprocess.run(["sh", "-c", '"$@" >/dev/null 2>&1 & echo $!', "sh", *before, sys.executable, "-c", code, argument],
                              capture_output=True, text=True, check=True).stdout
@@ -81,8 +84,8 @@ class Restart(unittest.TestCase):
         time.sleep(0.5)
         return pid
 
-    def daemon(self, sandbox=None):
-        pid = self.process("agent-browser-daemon", sandbox)
+    def daemon(self, sandbox=None, session=SESSION):
+        pid = self.process("agent-browser-daemon", sandbox, sock=session + ".sock")
         with open(os.path.join(self.socks, SESSION + ".pid"), "w") as f:
             f.write(str(pid))
         return pid
@@ -121,6 +124,25 @@ class Restart(unittest.TestCase):
         self.process(f"--user-data-dir={self.profile}7")
         self.assertEqual(self.run_it("open", "about:blank").returncode, 0)
         self.assertFalse(self.locked())
+
+    def test_a_lock_stays_when_the_processes_cant_be_listed(self):
+        self.lock(self.dead_pid())
+        shim = os.path.join(self.home, "shim")
+        os.makedirs(shim)
+        with open(os.path.join(shim, "ps"), "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(shim, "ps"), 0o755)
+        self.run_it("open", "about:blank", path=shim + os.pathsep + os.environ["PATH"])
+        self.assertTrue(self.locked())
+
+    @unittest.skipUnless(shutil.which("lsof") or os.path.exists("/usr/sbin/lsof"), "needs lsof")
+    def test_another_sessions_process_under_a_reused_number_is_left(self):
+        with open(self.fail_file, "w") as f:
+            f.write(LOCKED)
+        other = self.daemon(session="herdr-dev-shop-22")
+        p = self.run_it("open", "about:blank")
+        self.assertTrue(alive(other))
+        self.assertNotIn("was stopped", p.stderr)
 
     def test_a_lock_that_cant_be_removed_is_said(self):
         self.lock(self.dead_pid())
