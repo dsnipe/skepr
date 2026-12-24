@@ -346,7 +346,8 @@ python3 test/tools/run_fork.py --times   # also print the slowest tests (all of 
 The web app against your live data: `bun service/main.ts` (stop the installed service first: it holds port 7788),
 then open the tailnet link. Never on a changed `HOME` or `HERDR_APP_HOME`.
 
-`.github/workflows/check.yml` is the same check on GitHub's runners ([CI on GitHub](#ci-on-github)).
+`.github/workflows/check.yml` is the same check on GitHub's runners, with macOS only on `main` and by hand
+([CI on GitHub](#ci-on-github)).
 `herdr-app check <mod folder>` needs the window's runtime and runs a mod's `init()` for real (it can reach the live app): only on a
 person's machine, and never for `skepr-settings` (its init pushes settings to other machines).
 
@@ -391,8 +392,8 @@ failures with); a failure is news to the space's Assistant with the merges since
 ### Projects (docs/projects/)
 
 The Projects add-on's tests are their own tier: `test/projects` is a Python package (`projects`) that imports `home_guard` first, so
-all of it runs on a throwaway HOME. GitHub runs them only after a push
-([CI on GitHub](#ci-on-github)), so these commands are the check before a merge. Run **one suite at a time** and look at
+all of it runs on a throwaway HOME. GitHub runs them on Linux, on each pull request and each push of `main`
+([CI on GitHub](#ci-on-github)); these commands run them here, the check before a merge made without a pull request. Run **one suite at a time** and look at
 the load first (`uptime`): a second suite, or a load far above 30, makes the timing tests flake (a hook's 3 s limit,
 fake delays of 0.5 s; they run alone, in the runner's serial lane).
 
@@ -466,8 +467,9 @@ jobs again, which also runs `check` again: **Re-run jobs** › **Re-run failed j
 `gh run rerun <run id> --failed`. If `macos` gets no runner again, wait and repeat. A later merge's run checks the same
 code too, so a newer green run on `main` settles it.
 
-On `main` this run ends as `failure`, like a failed test, so herdr-task's news says that `main` went red. Before you look
-for a broken test, look at the end of the log in that news or the run's page: `macos: "abandoned"` or `"cancelled"` in the
+On `main` this run ends as `failure`, like a failed test, so herdr-task's news says that `main` went red. It says so
+once: until a push run on `main` is green again it reports nothing more, a real failure in a later merge included, so
+rerun the run and look at the later ones. Before you look for a broken test, look at the end of the log in that news or the run's page: `macos: "abandoned"` or `"cancelled"` in the
 log, and a `macos` job with no steps on the page, mean nothing was tested. Find the run with `gh run list --branch main --event push`, and rerun it (a run
 started by hand doesn't clear that news: herdr-task reads push runs only).
 
