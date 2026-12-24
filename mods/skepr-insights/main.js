@@ -85,7 +85,7 @@ export default class Insights extends View {
   // Makes an element pressable: by the mouse, or by Enter and Space while it holds the keyboard.
   press(el, id, act) {
     return el.id(id).track_focus(this.focusFor(id)).tab_stop(true).role("button").cursor_pointer()
-      .on_click((_e, cx) => { act(cx, false); cx.notify(); })
+      .on_click((_e, cx) => { cx.stop_propagation(); act(cx, false); cx.notify(); })
       .on_key_down((e, cx) => { if (PRESS.has(e.keystroke)) { cx.stop_propagation(); act(cx, true); cx.notify(); } });
   }
 
@@ -171,7 +171,13 @@ export default class Insights extends View {
 
     return v_flex().id("insights").relative().size_full().min_h(0).rounded(10).overflow_hidden().bg(c.background)
       // Esc closes an open menu; it never leaves the tab or the drill-down
-      .on_key_down((e, cx) => { if (e.keystroke === "escape" && state.menu) { cx.stop_propagation(); state.menu = false; cx.notify(); } })
+      .on_key_down((e, cx) => {
+        if (e.keystroke !== "escape" || !state.menu) return;
+        cx.stop_propagation();
+        if (state.menu === "more") this.focusMore(cx);
+        state.menu = false;
+        cx.notify();
+      })
       .border_1().border_color(c.border).text_color(c.foreground).text_size(13)
       .on_size_change((s, cx) => {
         const z = settings()?.zoom || 1, width = s.width / z;
@@ -214,9 +220,13 @@ export default class Insights extends View {
         .when(!size.narrow, (el) => el.child(div().flex_none().text_size(TEXT.label).text_color(c.muted).child(range))));
   }
 
-  // The "…" button; its menu (actions) shows once the numbers are read.
+  // The "…" button; its menu (actions) shows once the numbers are read. Opened by keyboard, the first item holds it.
   more(c) {
-    return this.press(div(), "insights-more", () => { const state = this.state(); state.menu = state.menu === "more" ? false : "more"; })
+    return this.press(div(), "insights-more", (cx, keyboard) => {
+      const state = this.state();
+      state.menu = state.menu === "more" ? false : "more";
+      if (state.menu && keyboard) cx.timer.after(0, () => this.focusFor("insights-do-metrics").focus());
+    })
       .size(26).flex_none().flex().items_center().justify_center().rounded(RADIUS.control)
       .hover((s) => s.bg(c.hover)).focus((s) => s.bg(c.selected))
       .accessibility_label("More").child(svg("mods/skepr-insights/more.svg").size(18).text_color(c.muted));
@@ -230,10 +240,24 @@ export default class Insights extends View {
       ["export", "Export JSON", (cx) => this.exportJson(cx, state, got)],
       ["share", "Share as artifact", (cx) => this.shareArtifact(cx, state, got)],
     ];
-    return v_flex().id("insights-actions").absolute().top(40).right(size.pad).w(190).p(4).rounded(8).bg(c.raised).border_1().border_color(c.border)
-      .children(items.map(([key, name, act]) => this.press(h_flex(), `insights-do-${key}`, (cx) => { state.menu = false; act(cx); })
+    return this.popup(v_flex().id("insights-actions").absolute().top(40).right(size.pad).w(190).p(4), c)
+      .children(items.map(([key, name, act]) => this.press(h_flex(), `insights-do-${key}`, (cx, keyboard) => {
+        state.menu = false;
+        act(cx);
+        // a screen takes the keyboard to its Back button; the others give it back to "…"
+        if (keyboard && (key === "export" || key === "share")) this.focusMore(cx);
+      })
         .h(30).w_full().flex_none().px(8).items_center().rounded(RADIUS.control).hover((s) => s.bg(c.hover)).focus((s) => s.bg(c.selected))
         .child(name)));
+  }
+
+  // A menu over the panel: a press on it is not also one on what lies under it.
+  popup(el, c) {
+    return el.rounded(8).bg(c.raised).border_1().border_color(c.border).on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+  }
+
+  focusMore(cx) {
+    cx.timer.after(0, () => this.focusFor("insights-more").focus());
   }
 
   exported(state, got) {
@@ -349,12 +373,11 @@ export default class Insights extends View {
 
   menu(state, data, size, c) {
     const items = [{ key: "", name: "All projects" }, ...data.projects.map((p) => ({ key: p.slug ?? p.name, name: p.name, project: p }))];
-    return v_flex().id("insights-menu").absolute().top(40).left(size.pad + 70).w(220).max_h(320).overflow_y_scrollbar().p(4)
-      .rounded(8).bg(c.raised).border_1().border_color(c.border)
+    return this.popup(v_flex().id("insights-menu").absolute().top(40).left(size.pad + 70).w(220).max_h(320).overflow_y_scrollbar().p(4), c)
       .children(items.map((x) => h_flex().id(`insights-pick-${x.key}`).h(30).w_full().flex_none().px(8).gap(8).items_center()
         .rounded(RADIUS.control).cursor_pointer().hover((s) => s.bg(c.hover))
         .when(state.project === x.key, (el) => el.bg(c.selected))
-        .on_click((_e, cx) => { state.project = x.key; state.menu = false; state.expanded = false; cx.notify(); })
+        .on_click((_e, cx) => { cx.stop_propagation(); state.project = x.key; state.menu = false; state.expanded = false; cx.notify(); })
         .when(Boolean(x.project), (el) => el.child(this.swatch(x.project, c)))
         .child(div().flex_1().min_w(0).truncate().child(x.name))));
   }

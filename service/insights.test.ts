@@ -473,6 +473,39 @@ describe("All stats, Metrics, Coverage and the menu", () => {
       "Mac mini didn't answer", "Machines", "This Mac", "Didn't answer"]) expect(view).toContain(words);
   });
 
+  test("a press on a menu does not reach what lies under it; the keyboard goes in and back", async () => {
+    await draw();
+    let stopped = 0;
+    const counting = { ...cx, stop_propagation: () => stopped++ };
+    handler(byId("insights-more")!, "on_key_down")!({ keystroke: "enter" }, counting);
+    soon();
+    expect(focused.at(-1)).toBe(String(panel.focusFor("insights-do-metrics").id));
+    await draw();
+    for (const [id, event] of [["insights-actions", "on_mouse_down"], ["insights-do-export", "on_click"]]) {
+      stopped = 0;
+      handler(byId(id)!, event)!({}, counting);
+      expect(stopped).toBeGreaterThan(0);
+    }
+    await flush();
+    await draw();
+    await open("insights-more");
+    handler(byId("insights")!, "on_key_down")!({ keystroke: "escape" }, cx);
+    soon();
+    expect(focused.at(-1)).toBe(String(panel.focusFor("insights-more").id));
+    await draw();
+    click("insights-project");
+    await draw();
+    stopped = 0;
+    handler(byId("insights-menu")!, "on_mouse_down")!({}, counting);
+    expect(stopped).toBe(1);
+  });
+
+  test("Coverage words two projects that lack usage", () => {
+    const data: any = sample({ atlas: { usage_n: 142 }, relay: { usage_n: 62 } });
+    data.total.now.usage_n = 630;
+    expect(help.coverage(data).notes[0].title).toBe("30 tasks in 2 projects have no usage data");
+  });
+
   test("Esc closes the menu and nothing else", async () => {
     await draw();
     await open("insights-more");
@@ -546,6 +579,12 @@ describe("what leaves", () => {
     expect(out.projects[1].freshTokens).toBeNull();
     expect(out.gaps).toContain("Atlas: usage missing for 22 of 164 ended tasks");
     expect(JSON.stringify(share.recipe(out))).toContain("—");
+  });
+
+  test("a picked project with no tasks stays the scope, never every project", () => {
+    const out: any = share.exportData(sample() as any, { project: "gone" });
+    expect([out.scope, out.ended, out.done, out.projects.map((p: any) => p.name)]).toEqual(["gone", 0, 0, ["gone"]]);
+    expect([help.metrics(sample(), "gone").items[0].title, help.topics(sample(), "gone").sub]).toEqual(["Ended · 0", "Nov 19 – Dec 18 · 0 tasks ended"]);
   });
 
   test("a picked project is the scope; a name's markdown stays words", () => {

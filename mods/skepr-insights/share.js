@@ -2,7 +2,8 @@
 // Pure. Only what is listed here goes out: project names, counts, token sums, the period and what is missing.
 // Never a task's title, id, folder, a prompt, a log, or a machine's error.
 
-import { tokens, dates, keyOf } from "./model.js";
+import { tokens, dates } from "./model.js";
+import { picked } from "./help.js";
 
 export const VERSION = 7;
 
@@ -14,7 +15,7 @@ const row = (name, now) => ({
 
 // data: `stats --insights`; project: the picked key ("": all); at: when it was read; stale: a newer read failed.
 export function exportData(data, { project = "", mode = "tokens", at = data.at, stale = false } = {}) {
-  const one = project ? data.projects.find((p) => keyOf(p) === project) : null;
+  const one = picked(data, project);
   const projects = (one ? [one] : data.projects.filter((p) => p.now.ended > 0)).map((p) => row(p.name, p.now));
   const all = row("", one ? one.now : data.total.now);
   delete all.name;

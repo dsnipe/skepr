@@ -1,11 +1,12 @@
 // What Insights' Metrics, Coverage and All stats screens say (SF-113). Pure, like model.js and detail.js: it
 // words what `herdr-task stats --insights` counted.
 
-import { dates, keyOf, HOT, MIN_TASKS, ago } from "./model.js";
+import { dates, keyOf, HOT, MIN_TASKS, ago, ZERO } from "./model.js";
 
 const num = (n) => n.toLocaleString("en-US");
 const tasks = (n) => `${num(n)} ${n === 1 ? "task" : "tasks"}`;
-const picked = (data, key) => (key ? data.projects.find((p) => keyOf(p) === key) ?? null : null);
+// The picked project, one with no tasks included (never every project in its place); null: none picked.
+export const picked = (data, key) => (key ? data.projects.find((p) => keyOf(p) === key) ?? { name: key, slug: key, now: ZERO, before: ZERO } : null);
 const hereName = (m, mac) => (m.here ? (mac ? "This Mac" : "This machine") : m.name);
 
 export function metrics(data, key = "") {
@@ -43,8 +44,8 @@ export function coverage(data, { age = 0, mac = true } = {}) {
   }
   if (lost.length) {
     const n = all.ended - all.usage_n;
-    const who = lost.length === 1 ? lost[0].name : `${lost.length} projects'`;
-    notes.push({ title: `${num(n)} ${who} ${n === 1 ? "task has" : "tasks have"} no usage data`,
+    const have = n === 1 ? "has" : "have";
+    notes.push({ title: lost.length === 1 ? `${num(n)} ${lost[0].name} ${n === 1 ? "task" : "tasks"} ${have} no usage data` : `${tasks(n)} in ${lost.length} projects ${have} no usage data`,
       text: "Totals of the other projects are available. Usage shares and comparisons need usage for every task of every project." });
   }
   if (!notes.length) notes.push({ title: all.ended ? "Every ended task has usage data" : "No ended tasks in this period", text: "Deleted tasks are not visible, so they can't be counted." });
