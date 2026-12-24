@@ -32,6 +32,7 @@ from .flags import cmd_flags
 from .clis import cmd_models
 from .home import cmd_home
 from .assistant_settings import cmd_session_note
+from .far import cmd_undelivered
 from .feedback import cmd_feedback
 from .sandbox import cmd_sandbox
 from .planner.commands import cmd_plan, cmd_plan_apply, cmd_plan_tasks, cmd_planner
@@ -65,51 +66,62 @@ def install_secret(machine):
             f.write(digest)
 
 
+SAY_WAIT = 22  # seconds _say may take: older lines go first, and an old version there is updated
+TOOL = ".local/bin/herdr-task"  # its place on another machine, under its home
+
+
+def install_on(machine, body=None):
+    """Copies this herdr-task to another machine. False: it holds herdr-task's source and is never written to."""
+    held = sync_held()
+    if held:
+        raise Fail(f"herdr-task isn't current on {machine}, and copies to other machines wait: {held}. "
+                   "Run `skepr doctor` once the install is whole.")
+    guard(["hc"])
+    body = body or bundle()
+    mark = os.path.join(STORE, ".remote", machine)
+
+    def noted(what):
+        os.makedirs(os.path.dirname(mark), exist_ok=True)
+        with open(mark, "w") as f:
+            f.write(what)
+
+    # A machine with Herdr's own install (its window's) holds herdr-task's source: copies come from there, it's
+    # never written to (machines.py, the same rule). Its link ~/.local/bin/herdr-task leads into that install.
+    there = run(["hc", "exec", "--on", machine, "--timeout", "30", "--", "test", "-d", ".config/herdr-app/mods/tasks/bin/herdr_task"])
+    if link.lost(there):
+        raise Fail(f"Can't reach {machine}: its link is down, and nothing was run there. Try again once it's back.")
+    if there.returncode == 0:
+        noted("source")
+        return False
+    # Written beside its place, then swapped in with one rename (SHEP-259): a herdr-task running there keeps
+    # its whole old file, never a half-written one.
+    tmp = f"{TOOL}.herdr-new.{os.getpid()}"
+    try:
+        r = subprocess.run(["hc", "file", "write", "--on", machine, tmp], input=body, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise Fail(f"Couldn't install herdr-task on {machine}: it took over 2 minutes.")
+    if r.returncode != 0:
+        raise Fail(f"Couldn't install herdr-task on {machine}: {r.stderr.decode().strip()}")
+    run(["hc", "exec", "--on", machine, "--timeout", "30", "--", "sh", "-c", 'chmod +x "$1" && mv -f "$1" "$2"', "sh", tmp, TOOL],
+        check=True)
+    noted(hashlib.sha1(body).hexdigest())
+    return True
+
+
 def remote_run(machine, argv, timeout=None):
     """herdr-task on another machine (installed there first when it isn't this one): its run,
     output kept. timeout: seconds before herdr-core gives up on it."""
     body = bundle()
-    digest = hashlib.sha1(body).hexdigest()
-    mark = os.path.join(STORE, ".remote", machine)
-    target = ".local/bin/herdr-task"
     try:
-        with open(mark) as f:
+        with open(os.path.join(STORE, ".remote", machine)) as f:
             # "source": it holds herdr-task's source, and runs its own
-            installed = f.read().strip() in (digest, "source")
+            installed = f.read().strip() in (hashlib.sha1(body).hexdigest(), "source")
     except OSError:
         installed = False
 
     def install():
-        held = sync_held()
-        if held:
-            raise Fail(f"herdr-task isn't current on {machine}, and copies to other machines wait: {held}. "
-                       "Run `skepr doctor` once the install is whole.")
-        guard(["hc"])
-        # A machine with Herdr's own install (its window's) holds herdr-task's source: copies come from there, it's
-        # never written to (machines.py, the same rule). Its link ~/.local/bin/herdr-task leads into that install.
-        there = run(["hc", "exec", "--on", machine, "--timeout", "30", "--", "test", "-d", ".config/herdr-app/mods/tasks/bin/herdr_task"])
-        if link.lost(there):
-            raise Fail(f"Can't reach {machine}: its link is down, and nothing was run there. Try again once it's back.")
-        if there.returncode == 0:
-            os.makedirs(os.path.dirname(mark), exist_ok=True)
-            with open(mark, "w") as f:
-                f.write("source")
-            return
-        # Written beside its place, then swapped in with one rename (SHEP-259): a herdr-task running there keeps
-        # its whole old file, never a half-written one.
-        tmp = f"{target}.herdr-new.{os.getpid()}"
-        try:
-            r = subprocess.run(["hc", "file", "write", "--on", machine, tmp], input=body, stdout=subprocess.PIPE,
-                               stderr=subprocess.PIPE, timeout=120)
-        except subprocess.TimeoutExpired:
-            raise Fail(f"Couldn't install herdr-task on {machine}: it took over 2 minutes.")
-        if r.returncode != 0:
-            raise Fail(f"Couldn't install herdr-task on {machine}: {r.stderr.decode().strip()}")
-        run(["hc", "exec", "--on", machine, "--timeout", "30", "--", "sh", "-c", 'chmod +x "$1" && mv -f "$1" "$2"', "sh", tmp, target],
-            check=True)
-        os.makedirs(os.path.dirname(mark), exist_ok=True)
-        with open(mark, "w") as f:
-            f.write(digest)
+        install_on(machine, body)
 
     # Held (base.sync_held): no copy goes; the copy already there runs.
     if not installed and not sync_held():
@@ -197,6 +209,30 @@ def main():
             return 2
         hold(argv[1], text, "send")
         return 0
+    if argv[:1] == ["_take"] and len(argv) == 2:
+        # another machine's herdr-task hands over a line for an agent here
+        from .far import cmd_take
+        return cmd_take(argv[1])
+    if argv[:1] == ["_say"] and len(argv) == 3:
+        # a custom artifact's reply, or a Mark up note (herdr-artifact), to an agent on another machine: typed there once, now
+        # or later (then why is printed)
+        from .far import waiting_from_here
+        from .machines import _timed, Slow
+        from .news import held_words, send_or_hold
+        try:
+            try:
+                got = _timed(lambda: send_or_hold(argv[1], argv[2]), SAY_WAIT)
+            except Slow:  # the window stops a command after 30 s, and would call it failed
+                if not waiting_from_here():
+                    raise
+                print("no answer from there yet; it goes by itself once it can")
+                return 0
+            if got == "held":
+                print(held_words(argv[1]))
+            return 0 if got else 1
+        except Fail as e:
+            print(f"herdr-task: {e}", file=sys.stderr)
+            return 1
     if argv[:1] == ["_job"]:
         # an action here that was still running (link.PENDING, machine ""): its result, waiting again
         r = link.local_follow(argv[1] if len(argv) > 1 else "", argv, time.monotonic() + link.wait_s(), started=False)
@@ -368,6 +404,8 @@ def main():
     c.add_argument("title", help="what can't wait, a few words")
     c.add_argument("--body", help="why, a line or two")
     c.add_argument("--task", help="the task it's about (an Assistant's alert about one of its tasks always reaches the person)")
+    cmd("undelivered", cmd_undelivered, "messages to agents on other machines that weren't delivered, or may not have been, in the last 7 days: "
+        "who, when, why and the full text", id=False)
     c = cmd("feedback", cmd_feedback, "a problem in Skepr itself (not the project's): feedback \"<one line>\" --details \"goal, what "
             "was tried, what went wrong, expected, suggested fix\" returns at once and your Assistant offers the person to file it "
             "on GitHub; an Assistant gets whether to offer, and files it only on the person's yes (--file)", id=False)

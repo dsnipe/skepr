@@ -2,16 +2,19 @@
 // projects (Activity or Tokens) and the note under them. A project, a finding or a number opens a drill-down (SF-111,
 // screens.js): its own route per space, "← …" back to where it was opened from, scroll and keyboard with it; Show in
 // Tasks picks the tasks behind it in the Tasks panel. The numbers are `herdr-task stats --insights`, this machine's
-// and the linked ones'; model.js and detail.js word them. Read only: what leads to a screen not built yet is drawn
-// faint and does nothing. No money.
+// and the linked ones'; model.js, detail.js and help.js word them. The "…" menu (SF-113) has Metrics, Coverage,
+// Export JSON and Share as artifact (share.js: aggregates only). Read only: what leads to a screen not built yet is
+// drawn faint and does nothing. No money.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { exec, readTextFile, appHome, theme, settings, shared, setShared, run, layout, spaces, window } from "herdr";
-import { TEXT, RADIUS } from "./ui.js";
+import { exec, readTextFile, writeTextFile, home as homeDir, appHome, theme, settings, shared, setShared, run, layout, spaces, window } from "herdr";
+import { TEXT, RADIUS, toast, plainError } from "./ui.js";
 import { colourHex } from "./project-colour.js";
 import { home, sources, dates, keyOf } from "./model.js";
 import * as detail from "./detail.js";
-import { projectScreen, reviewsScreen, waitsScreen, missedScreen } from "./screens.js";
+import { projectScreen, reviewsScreen, waitsScreen, missedScreen, metricsScreen, coverageScreen, statsScreen } from "./screens.js";
+import * as help from "./help.js";
+import * as share from "./share.js";
 
 const PERIODS = [7, 30, 90];
 const STALE = 60000; // numbers older than this are read again while the panel shows
@@ -19,6 +22,9 @@ const FAINT = 0.45;  // a screen not built yet
 const FOCUS = 120;    // focus handles for what can be pressed, made at init
 // Enter and Space press what holds the keyboard; a plain element does not do it itself.
 const PRESS = new Set(["enter", "space"]);
+// What a drill-down is called on the back button of one opened from it.
+const NAMES = { project: "Project", reviews: "Reviews", waits: "Waits", missed: "Missed Ready", stats: "All stats", metrics: "Metrics", coverage: "Coverage" };
+const isMac = () => window()?.platform !== "windows" && window()?.platform !== "linux";
 
 const find = (node, id) => {
   if (node?.id === id) return node;
@@ -46,6 +52,7 @@ export default class Insights extends View {
     this.spareFocus = cx.focus_handle();
     this.opened = 0;   // shared "insights.open" last taken
     this.width = 360;
+    this.publishing = false;
     this.projectsText = "";
     cx.timer.every(5000, () => this.tick(cx));
   }
@@ -78,15 +85,17 @@ export default class Insights extends View {
   // Makes an element pressable: by the mouse, or by Enter and Space while it holds the keyboard.
   press(el, id, act) {
     return el.id(id).track_focus(this.focusFor(id)).tab_stop(true).role("button").cursor_pointer()
-      .on_click((_e, cx) => { act(cx, false); cx.notify(); })
+      .on_click((_e, cx) => { cx.stop_propagation(); act(cx, false); cx.notify(); })
       .on_key_down((e, cx) => { if (PRESS.has(e.keystroke)) { cx.stop_propagation(); act(cx, true); cx.notify(); } });
   }
 
-  // A drill-down, from the element `from` on the home screen; `source` is what the back button says.
+  // A drill-down, from the element `from`; `source` is what the back button says. One opened from another
+  // drill-down goes back to it.
   go(cx, screen, { from, source, project = "" }) {
     const state = this.state();
-    state.route = { screen, project, source, from, group: null };
     state.menu = false;
+    if (state.route?.screen === screen && state.route.project === project) return;
+    state.route = { screen, project, source, from, group: null, parent: state.route };
     state.detail.scroll_to_item(0);
     cx.timer.after(0, () => this.focusFor("insights-back").focus());
   }
@@ -94,7 +103,7 @@ export default class Insights extends View {
   // One level back: the list is where it was (its own scroll), and the keyboard goes to what opened it.
   back(cx, keyboard) {
     const state = this.state(), from = state.route?.from;
-    state.route = null;
+    state.route = state.route?.parent ?? null;
     if (keyboard && from) cx.timer.after(0, () => this.focusFor(from).focus());
   }
 
@@ -161,6 +170,14 @@ export default class Insights extends View {
     const view = got && !state.route ? home(got.data, { project: state.project, mode: state.mode, expanded: state.expanded, narrow: size.narrow }) : null;
 
     return v_flex().id("insights").relative().size_full().min_h(0).rounded(10).overflow_hidden().bg(c.background)
+      // Esc closes an open menu; it never leaves the tab or the drill-down
+      .on_key_down((e, cx) => {
+        if (e.keystroke !== "escape" || !state.menu) return;
+        cx.stop_propagation();
+        if (state.menu === "more") this.focusMore(cx);
+        state.menu = false;
+        cx.notify();
+      })
       .border_1().border_color(c.border).text_color(c.foreground).text_size(13)
       .on_size_change((s, cx) => {
         const z = settings()?.zoom || 1, width = s.width / z;
@@ -169,7 +186,8 @@ export default class Insights extends View {
       .child(this.header(state, got?.data, view, size, c))
       .child(state.route ? this.drill(state, got, size, c) : this.body(state, got, view, size, c))
       .child(this.footer(got, size, c))
-      .when(state.menu && Boolean(got), (el) => el.child(this.menu(state, got.data, size, c)));
+      .when(state.menu === "projects" && Boolean(got), (el) => el.child(this.menu(state, got.data, size, c)))
+      .when(state.menu === "more" && Boolean(got), (el) => el.child(this.actions(state, got, size, c)));
   }
 
   periods(state, size, c) {
@@ -202,9 +220,98 @@ export default class Insights extends View {
         .when(!size.narrow, (el) => el.child(div().flex_none().text_size(TEXT.label).text_color(c.muted).child(range))));
   }
 
+  // The "…" button; its menu (actions) shows once the numbers are read. Opened by keyboard, the first item holds it.
   more(c) {
-    return div().id("insights-more").size(26).flex_none().flex().items_center().justify_center().opacity(FAINT)
-      .accessibility_label("More: not built yet").child(svg("mods/skepr-insights/more.svg").size(18).text_color(c.muted));
+    return this.press(div(), "insights-more", (cx, keyboard) => {
+      const state = this.state();
+      state.menu = state.menu === "more" ? false : "more";
+      if (state.menu && keyboard) cx.timer.after(0, () => this.focusFor("insights-do-metrics").focus());
+    })
+      .size(26).flex_none().flex().items_center().justify_center().rounded(RADIUS.control)
+      .hover((s) => s.bg(c.hover)).focus((s) => s.bg(c.selected))
+      .accessibility_label("More").child(svg("mods/skepr-insights/more.svg").size(18).text_color(c.muted));
+  }
+
+  actions(state, got, size, c) {
+    const open = (screen) => (cx) => this.go(cx, screen, { from: "insights-more", source: state.route ? NAMES[state.route.screen] : "What to check", project: screen === "metrics" ? state.project : "" });
+    const items = [
+      ["metrics", "Metrics", open("metrics")],
+      ["coverage", "Coverage", open("coverage")],
+      ["export", "Export JSON", (cx) => this.exportJson(cx, state, got)],
+      ["share", "Share as artifact", (cx) => this.shareArtifact(cx, state, got)],
+    ];
+    return this.popup(v_flex().id("insights-actions").absolute().top(40).right(size.pad).w(190).p(4), c)
+      .children(items.map(([key, name, act]) => this.press(h_flex(), `insights-do-${key}`, (cx, keyboard) => {
+        state.menu = false;
+        act(cx);
+        // a screen takes the keyboard to its Back button; the others give it back to "…"
+        if (keyboard && (key === "export" || key === "share")) this.focusMore(cx);
+      })
+        .h(30).w_full().flex_none().px(8).items_center().rounded(RADIUS.control).hover((s) => s.bg(c.hover)).focus((s) => s.bg(c.selected))
+        .child(name)));
+  }
+
+  // A menu over the panel: a press on it is not also one on what lies under it.
+  popup(el, c) {
+    return el.rounded(8).bg(c.raised).border_1().border_color(c.border).on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+  }
+
+  focusMore(cx) {
+    cx.timer.after(0, () => this.focusFor("insights-more").focus());
+  }
+
+  exported(state, got) {
+    return share.exportData(got.data, { project: state.project, mode: state.mode, at: got.at, stale: Boolean(this.errors[got.data.days]) });
+  }
+
+  // A new file in Downloads (else the home folder), never over an older one.
+  exportJson(cx, state, got) {
+    const out = this.exported(state, got);
+    cx.spawn(async () => {
+      const text = `${JSON.stringify(out, null, 2)}\n`;
+      let failed = null;
+      for (const folder of [`${homeDir()}/Downloads`, homeDir()]) {
+        for (let n = 1; n <= 20; n++) {
+          const path = `${folder}/${share.fileName(out)}${n > 1 ? `-${n}` : ""}.json`;
+          try {
+            await writeTextFile(path, text, null);
+            toast({ title: "Insights exported", body: path.replace(homeDir(), "~"), level: "success" });
+            return;
+          } catch (e) { failed = e; }
+        }
+      }
+      toast({ title: "Insights weren't exported", body: plainError(failed), level: "error" });
+    });
+  }
+
+  // Only from the menu's own command: a recipe of the same aggregates, published with herdr-artifact.
+  shareArtifact(cx, state, got) {
+    if (this.publishing) return;
+    this.publishing = true;
+    const out = this.exported(state, got);
+    const space = spaces().find((s) => s.active);
+    const folder = space && !space.machine && space.folder ? space.folder : homeDir();
+    cx.spawn(async (cx) => {
+      let dir = "";
+      try {
+        const made = await exec("mktemp", ["-d"]);
+        dir = made.stdout.trim();
+        if (made.code !== 0 || !dir) throw new Error(made.stderr.trim() || "No temporary folder.");
+        await writeTextFile(`${dir}/recipe.json`, JSON.stringify(share.recipe(out)), null);
+        const r = await exec(`${appHome()}/mods/artifacts/bin/herdr-artifact`,
+          ["publish", dir, "--title", share.title(out), "--folder", folder, "--json"], { timeout: 600000 });
+        let said = null;
+        try { said = JSON.parse(r.stdout.trim().split("\n").pop() || "null"); } catch {}
+        if (r.code !== 0 || !said || said.error) throw new Error(said?.error || r.stderr?.trim() || "herdr-artifact gave no answer.");
+        toast({ title: "Shared as artifact", body: `${share.title(out)}, in the Artifacts tab.`, level: "success" });
+      } catch (e) {
+        toast({ title: "Insights weren't shared", body: plainError(e), level: "error" });
+      } finally {
+        if (dir) await exec("rm", ["-rf", dir]).catch(() => {});
+        this.publishing = false;
+        cx.notify();
+      }
+    });
   }
 
   // The open drill-down, in the panel's one scroll.
@@ -218,6 +325,14 @@ export default class Insights extends View {
         error ? [["Retry", (cx) => { delete this.errors[state.days]; this.load(cx, state.days); }]] : []));
     }
     const data = got.data;
+    if (r.screen === "metrics") return out.child(metricsScreen(this, help.metrics(data, r.project), size, c));
+    if (r.screen === "coverage") return out.child(coverageScreen(this, help.coverage(data, { age: Date.now() - got.at, mac: isMac() }), size, c));
+    if (r.screen === "stats") {
+      return out.child(statsScreen(this, help.topics(data, r.project), size, c, (cx, screen, project, from) => {
+        if (screen === "home") { this.state().route = null; return; }
+        this.go(cx, screen, { from, source: NAMES.stats, project });
+      }));
+    }
     const view = r.screen === "project" ? detail.project(data, r.project) : r.screen === "reviews" ? detail.reviews(data, r.project, r.group)
       : r.screen === "waits" ? detail.waits(data, r.project) : detail.missed(data, r.project);
     if (view.empty) return out.child(this.centered(c, view.empty, `No results for ${dates(data.from, data.to)}.`, [], "mods/skepr-insights/box.svg"));
@@ -234,7 +349,7 @@ export default class Insights extends View {
     const picker = h_flex().id("insights-project").min_w(0).h(26).gap(4).px(6).items_center().rounded(RADIUS.control).cursor_pointer()
       .text_size(TEXT.label).text_color(c.muted).hover((s) => s.bg(c.hover))
       .accessibility_label(`Project: ${name}`)
-      .on_click((_e, cx) => { state.menu = !state.menu; cx.notify(); })
+      .on_click((_e, cx) => { state.menu = state.menu === "projects" ? false : "projects"; cx.notify(); })
       .child(div().min_w(0).truncate().child(name))
       .child(svg("mods/skepr-insights/down.svg").size(12).flex_none().text_color(c.muted));
     const more = this.more(c);
@@ -258,12 +373,11 @@ export default class Insights extends View {
 
   menu(state, data, size, c) {
     const items = [{ key: "", name: "All projects" }, ...data.projects.map((p) => ({ key: p.slug ?? p.name, name: p.name, project: p }))];
-    return v_flex().id("insights-menu").absolute().top(40).left(size.pad + 70).w(220).max_h(320).overflow_y_scrollbar().p(4)
-      .rounded(8).bg(c.raised).border_1().border_color(c.border)
+    return this.popup(v_flex().id("insights-menu").absolute().top(40).left(size.pad + 70).w(220).max_h(320).overflow_y_scrollbar().p(4), c)
       .children(items.map((x) => h_flex().id(`insights-pick-${x.key}`).h(30).w_full().flex_none().px(8).gap(8).items_center()
         .rounded(RADIUS.control).cursor_pointer().hover((s) => s.bg(c.hover))
         .when(state.project === x.key, (el) => el.bg(c.selected))
-        .on_click((_e, cx) => { state.project = x.key; state.menu = false; state.expanded = false; cx.notify(); })
+        .on_click((_e, cx) => { cx.stop_propagation(); state.project = x.key; state.menu = false; state.expanded = false; cx.notify(); })
         .when(Boolean(x.project), (el) => el.child(this.swatch(x.project, c)))
         .child(div().flex_1().min_w(0).truncate().child(x.name))));
   }
@@ -392,7 +506,8 @@ export default class Insights extends View {
   }
 
   note(state, note, c) {
-    const open = note.link === "Token breakdown" ? ["project", note.project] : note.link === "View tasks" ? ["missed", state.project] : null;
+    const open = note.link === "Token breakdown" ? ["project", note.project] : note.link === "View tasks" ? ["missed", state.project]
+      : note.link === "Coverage" ? ["coverage", ""] : note.link === "Metrics" ? ["metrics", state.project] : null;
     const live = Boolean(note.to) || Boolean(open);
     return v_flex().id("insights-note").w_full().flex_none().mt(10).px(12).py(10).gap(3).rounded(8).bg(c.surface)
       .child(div().text_size(13).font_medium().child(note.title))
@@ -409,7 +524,8 @@ export default class Insights extends View {
     return v_flex().id("insights-questions").w_full().flex_none().pt(14)
       .child(h_flex().pb(4).items_center()
         .child(div().flex_1().text_size(TEXT.title).font_semibold().child("More questions"))
-        .child(div().id("insights-all-stats").flex_none().text_size(TEXT.label).text_color(c.accent).opacity(FAINT).child("All stats ›")))
+        .child(this.press(div(), "insights-all-stats", (cx) => this.go(cx, "stats", { from: "insights-all-stats", source: "What to check", project: state.project }))
+          .flex_none().px(2).rounded(RADIUS.control).focus((s) => s.bg(c.selected)).text_size(TEXT.label).text_color(c.accent).child("All stats ›")))
       .children(view.more.map((q, i) => this.press(h_flex(), `insights-more-${q.id}`, (cx) => this.go(cx, q.id === "night" ? "waits" : "missed", { from: `insights-more-${q.id}`, source: "What to check", project: state.project }))
         .focus((s) => s.bg(c.selected)).w_full().h(34).gap(8).items_center()
         .when(i < view.more.length - 1, (el) => el.border_b(1).border_color(c.border))
@@ -419,7 +535,7 @@ export default class Insights extends View {
   }
 
   footer(got, size, c) {
-    const mac = window()?.platform !== "windows" && window()?.platform !== "linux";
+    const mac = isMac();
     const said = got ? sources(got.data, { age: Date.now() - got.at, narrow: size.narrow, mac }) : null;
     const old = got && this.errors[got.data.days];
     return h_flex().id("insights-footer").w_full().flex_none().h(34).px(size.pad).gap(8).items_center().border_t(1).border_color(c.border)

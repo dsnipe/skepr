@@ -101,7 +101,9 @@ is no money anywhere. Where usage is missing or a machine did not answer, shares
 `herdr-task stats --insights`, for this machine and the linked ones; opened from Tasks or the Plan it takes their
 project. A project's row, a review or wait finding and the Done and daytime wait figures open a screen of their own: the
 project's shares and token types, review rounds beside the period before, waits by time of day, and tasks closed before
-Ready. **Show in Tasks** there lists those tasks in Tasks, without acting on any.
+Ready. **Show in Tasks** there lists those tasks in Tasks, without acting on any. **All stats** lists every topic, and
+the **⋯** menu has how each number is counted, how much data is behind them, **Export JSON** and **Share as artifact**:
+both hold totals per project, never a task's text.
 
 ## Waiting on you
 
@@ -148,7 +150,8 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 ![The project model: a lead with members, a tab with a link, another project refused, home sees all](projects/diagrams/01-project-model.png)
 
 **The sidebar** (window only; the web app has no project groups) draws a project of two or more spaces
-as a group. The header row is the lead's row: star, state and waiting news. A click opens the lead; the chevron folds.
+as a group. The header row is the lead's row: star, state and the number of things that wait on you there (a click opens
+Tasks on them). A click on the row opens the lead; the chevron folds.
 This is a drawing, not a screenshot:
 
 ![The sidebar with each project as a group under a header row](projects/diagrams/04-sidebar-stage1.png)

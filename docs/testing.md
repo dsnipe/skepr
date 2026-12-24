@@ -93,7 +93,9 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 - `Bun.spawn` ignores a PATH changed inside a test: point the service at fakes with `SKEPR_HERDR_APP` and
   `SKEPR_HC`.
 - Window-mod render tests: `mock.module` for gpui-kit and gpui-base, herdr through `service/fake-herdr.ts` (bun's mocks
-  are per process, so every herdr stand-in needs every name); see `service/spaces-sidebar.test.ts`. A method that needs
+  are per process, so every herdr stand-in needs every name, the sidebar's in `test/projects/sidebar/fake` too: a mod that
+  newly calls one breaks each stand-in that loads it, and `watchFolder` must return a promise); see
+  `service/spaces-sidebar.test.ts`. A method that needs
   `cx.spawn`'s result: give the stub `cx` a spawn that keeps the promise.
 - A window-mod method can be tested by extracting its text from the mod's `main.js` and running it in node with stubs
   (`test/test_chat_refocus.py`, `test/test_chat_jobs.py` stubs `terminals()` and `subagentsOf`).
@@ -122,6 +124,10 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   `$HERDR_TASK_STORE/.remote/<machine>` already says `source`; write that first.
 - A cross-machine send without ssh: cores `a` and `b`, then `hc machine add --via 'sh -c' --name vmb --session b` on
   `a`. The `<hc from=…>` wrap only shows with a real agent as the target.
+- A line handed over between two such cores (`far.py`): herdr-task refuses `hc` under a changed `HC_SESSION`, so give each side a
+  folder first on PATH with an `hc` that exports its session, a `HERDR_TASK_STORE` of its own, and set
+  `HERDR_TASK_REMOTE_BIN` on the sending side to a script that runs your tree's herdr-task with the other side's PATH and store.
+  Without it the line goes to the real `~/.local/bin/herdr-task`. A fake agent's log needs milliseconds in its timestamps.
 - A dropped link: `hc machine add --via <script>`, make the script fail while a flag file exists and kill the core's
   `herdr-core connect` child; `hc machine login` only retries with a terminal (give it a pty).
 - A real `herdr-task switch`: a fake `hc` on PATH exporting `HC_SESSION`, `HERDR_TASK_STORE=<tmp>`, a scratch repository,

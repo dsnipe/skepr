@@ -128,7 +128,7 @@ def docs_of(main, rev, changed, only):
 
 
 def checks_of(t):
-    """GitHub's checks on its pull request, in words: {state, text}; failed and running say so,
+    """GitHub's checks on its pull request, in words: {state, text}; failed, running and skipped say so,
     so a green one is never assumed."""
     if not t.get("pr"):
         return {"state": "none", "text": "No GitHub checks here"}
@@ -148,7 +148,14 @@ def checks_of(t):
         return {"state": "unknown", "text": CANT_READ_CHECKS}
     if not rows:
         return {"state": "none", "text": "No checks on its pull request"}
-    return {"state": "passed", "text": f"All {len(rows)} passed"}
+    # a skipped check ran nothing (this repository's macOS job on a pull request): never counted as passed
+    skipped = [c.get("name") or c.get("context") or "a check" for c in rows if word(c) == "SKIPPED"]
+    if not skipped:
+        return {"state": "passed", "text": f"All {len(rows)} passed"}
+    left = f"{len(skipped)} skipped: " + ", ".join(skipped[:FEW])
+    if len(skipped) == len(rows):
+        return {"state": "none", "text": left}
+    return {"state": "passed", "text": f"{len(rows) - len(skipped)} passed, {left}"}
 
 
 def evidence(s, t):

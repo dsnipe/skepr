@@ -7492,6 +7492,27 @@ class Feedback(unittest.TestCase):
         self.assertIn("feedback", __import__("herdr_task.launch", fromlist=["OWN"]).OWN)
 
 
+class SkippedChecksOnTheCard(unittest.TestCase):
+    """SF-170: a job the workflow skips on a pull request is shown by GitHub as a skipped check: never a passed one."""
+
+    def card(self, *checks):
+        from unittest import mock
+        import herdr_task.proof as proof
+        rows = [{"name": n, "status": "COMPLETED", "conclusion": c} for n, c in checks]
+        with mock.patch.object(proof, "pr_view", lambda t: {"statusCheckRollup": rows}):
+            return proof.checks_of({"pr": {"number": 7, "repo": "o/r"}})
+
+    def test_all_passed(self):
+        self.assertEqual(self.card(("js", "SUCCESS"), ("check", "SUCCESS")), {"state": "passed", "text": "All 2 passed"})
+
+    def test_a_skipped_one_is_named_and_not_counted(self):
+        self.assertEqual(self.card(("js", "SUCCESS"), ("macOS", "SKIPPED"), ("check", "SUCCESS")),
+                         {"state": "passed", "text": "2 passed, 1 skipped: macOS"})
+
+    def test_nothing_ran(self):
+        self.assertEqual(self.card(("macOS", "SKIPPED")), {"state": "none", "text": "1 skipped: macOS"})
+
+
 class CodexAsksOnTheCard(unittest.TestCase):
     """SHEP-91: a Codex worker's PermissionRequest hook (`herdr-task _allow`) allows its own commands, and hands anything
     else to the chat's card (ask-hook.sh, marked HERDR_ASK_CHAINED), waiting as long as the card does."""
@@ -11483,7 +11504,7 @@ class ReadyAndPrFlow(unittest.TestCase):
         with open(log, "w") as f:
             for d in lines:
                 f.write(json.dumps(d) + "\n")
-        self.patch(news, "screen_raw", lambda address, there=None: screen)
+        self.patch(news, "screen_raw", lambda address: screen)
         k = {"state": "live", "labels": {"herdr.resume": json.dumps({"kind": "claude", "log": log})}}
         return news.typing("t9", k)
 

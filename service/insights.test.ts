@@ -12,6 +12,10 @@ let ran: [string, any][] = [];
 let execs: string[][] = [];
 let answer: () => any = () => ({ code: 0, stdout: JSON.stringify(sample()), stderr: "" });
 let closed: string[] = [];
+let written: Map<string, string> = new Map();
+let told: any[] = [];
+let commands: [string, string[]][] = [];
+let published: () => any = () => ({ code: 0, stdout: JSON.stringify({ id: "a1", version: 1 }), stderr: "" });
 const theme = new Proxy({}, { get: () => "#101010" });
 
 mock.module("herdr", () => fakeHerdr({
@@ -19,7 +23,18 @@ mock.module("herdr", () => fakeHerdr({
   spaces: () => [{ id: "sp1", active: true }], shared: (k: string) => shared[k], setShared: (k: string, v: any) => { shared[k] = v; },
   layout: () => ({ id: "root", children: [{ id: "panel", hidden: shown.hidden, children: [{ id: "panel-body", active: shown.active, children: [{ id: "tasks-list" }] }] }] }),
   run: (name: string, args: any) => { ran.push([name, args]); }, closeOverlay: (id: string) => { closed.push(id); },
-  readTextFile: async () => null, exec: async (_cmd: string, args: string[]) => { execs.push(args); return answer(); },
+  readTextFile: async () => null, home: () => "/h", notify: (n: any) => { told.push(n); },
+  writeTextFile: async (path: string, text: string, expected: string | null) => {
+    if (expected === null && written.has(path)) throw new Error("exists");
+    written.set(path, text);
+  },
+  exec: async (cmd: string, args: string[]) => {
+    commands.push([cmd, args]);
+    if (cmd === "mktemp") return { code: 0, stdout: "/tmp/x\n", stderr: "" };
+    if (cmd === "rm") return { code: 0, stdout: "", stderr: "" };
+    if (cmd.endsWith("herdr-artifact")) return published();
+    execs.push(args); return answer();
+  },
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 // the window refuses a scroll handle made while drawing (herdr-app check): so does this one
@@ -31,6 +46,8 @@ const { default: Insights } = await import("../mods/skepr-insights/main.js");
 const { home, sources, dur, tokens, times } = await import("../mods/skepr-insights/model.js");
 const { openInsights } = await import("../lib/insights-open.js");
 const detail = await import("../mods/skepr-insights/detail.js");
+const help = await import("../mods/skepr-insights/help.js");
+const share = await import("../mods/skepr-insights/share.js");
 
 const spawned: any[] = [];
 const later: any[] = [];
@@ -55,7 +72,8 @@ const click = (id: string) => handler(byId(id)!, "on_click")!({}, cx);
 const called = (e: any, name: string) => e.calls.some(([n]: [string]) => n === name);
 
 beforeEach(async () => {
-  shared = {}; ran = []; execs = []; closed = []; spawned.length = 0; built.length = 0; later.length = 0; focused = [];
+  shared = {}; ran = []; execs = []; closed = []; written = new Map(); told = []; commands = []; spawned.length = 0;
+  published = () => ({ code: 0, stdout: JSON.stringify({ id: "a1", version: 1 }), stderr: "" }); built.length = 0; later.length = 0; focused = [];
   shown = { hidden: false, active: "skepr-insights" };
   answer = () => ({ code: 0, stdout: JSON.stringify(sample()), stderr: "" });
   panel = new (Insights as any)();
@@ -89,8 +107,8 @@ describe("the home screen", () => {
 
   test("what leads to a screen not built yet takes no click", async () => {
     await draw();
-    // Compare, All stats, the More menu, the merge checks (Pipeline) and the lead time
-    for (const id of ["insights-more", "insights-tab-compare", "insights-all-stats", "insights-finding-1", "insights-kpi-1"])
+    // Compare, the merge checks (Pipeline) and the lead time
+    for (const id of ["insights-tab-compare", "insights-finding-1", "insights-kpi-1"])
       expect(handler(byId(id)!, "on_click")).toBeUndefined();
   });
 
@@ -401,5 +419,179 @@ describe("the drill-downs' words", () => {
   test("model names", () => {
     expect([detail.modelName("claude-sonnet-5-5"), detail.modelName("claude-opus-5"), detail.modelName("gpt-5.3-codex"), detail.modelName(null)])
       .toEqual(["Sonnet 5.5", "Opus 5", "gpt-5.3-codex", null]);
+  });
+});
+
+describe("All stats, Metrics, Coverage and the menu", () => {
+  const all = async () => textOf(await draw());
+  const open = async (id: string) => { click(id); soon(); return all(); };
+  const menu = async (item: string) => { await open("insights-more"); click(`insights-do-${item}`); soon(); await flush(); return all(); };
+
+  test("All stats opens every topic, findings or not, and Back goes one level", async () => {
+    answer = () => ({ code: 0, stdout: JSON.stringify({ ...sample(), findings: [] }), stderr: "" });
+    await draw();
+    let view = await open("insights-all-stats");
+    for (const words of ["All stats", "Nov 19 – Dec 18 · 660 tasks ended", "4 projects", "19 missed", "91 at night", "Not built yet", "Pipeline", "Metric definitions", "Coverage ›"])
+      expect(view).toContain(words);
+    for (const id of ["insights-topic-models", "insights-topic-pipeline"]) expect(handler(byId(id)!, "on_click")).toBeUndefined();
+    for (const [id, words] of [["insights-topic-tasks", "19 tasks missed Ready"], ["insights-topic-reviews", "needed 3+ review rounds"],
+      ["insights-topic-waits", "ready overnight"], ["insights-stats-metrics", "How metrics are counted"], ["insights-stats-coverage", "Data coverage"]]) {
+      expect(await open(id)).toContain(words);
+      expect(panel.state().route.source).toBe("All stats");
+      view = await open("insights-back");
+      expect(panel.state().route.screen).toBe("stats");
+    }
+    await open("insights-topic-projects");
+    expect(panel.state().route).toBeNull();
+  });
+
+  test("Pipeline is not listed without run times; Reviews opens without a finding", () => {
+    const data: any = { ...sample(), findings: [], checks: { n: 0, median: null } };
+    expect(help.topics(data).topics.map((t: any) => t.id)).not.toContain("pipeline");
+    expect(help.reviewsProject(data)).toBe("atlas");
+    expect(help.reviewsProject(data, "relay")).toBe("relay");
+  });
+
+  test("Metrics says what Done and Ended mean, the tokens, the threshold and the minimum", async () => {
+    await draw();
+    const view = await menu("metrics");
+    for (const words of ["Ended · 660", "closed before Ready", "Deleted tasks are gone", "Done · 641", "19 of the ended", "Input, output and cache writes",
+      "Task agents only", "Reviewers and Codex subagents are not counted", "1.3× and 10 tasks", "Europe/Lisbon"]) expect(view).toContain(words);
+    expect(view).not.toContain("$");
+    expect(await open("insights-back")).toContain("Projects");
+  });
+
+  test("Coverage counts each project's usage and each machine; the note's link opens it", async () => {
+    const data = { ...sample({ atlas: { usage_n: 142 } }), complete: false,
+      machines: [{ name: "here", here: true, answered: true }, { name: "Mac mini", here: false, answered: false }] };
+    data.total.now.usage_n = 638;
+    answer = () => ({ code: 0, stdout: JSON.stringify(data), stderr: "" });
+    await draw();
+    await open("insights-note-link");
+    const view = await all();
+    for (const words of ["Data coverage", "660 ended · 638 with recorded usage", "142 of 164", "314 of 314", "22 Atlas tasks have no usage data",
+      "Mac mini didn't answer", "Machines", "This Mac", "Didn't answer"]) expect(view).toContain(words);
+  });
+
+  test("a press on a menu does not reach what lies under it; the keyboard goes in and back", async () => {
+    await draw();
+    let stopped = 0;
+    const counting = { ...cx, stop_propagation: () => stopped++ };
+    handler(byId("insights-more")!, "on_key_down")!({ keystroke: "enter" }, counting);
+    soon();
+    expect(focused.at(-1)).toBe(String(panel.focusFor("insights-do-metrics").id));
+    await draw();
+    for (const [id, event] of [["insights-actions", "on_mouse_down"], ["insights-do-export", "on_click"]]) {
+      stopped = 0;
+      handler(byId(id)!, event)!({}, counting);
+      expect(stopped).toBeGreaterThan(0);
+    }
+    await flush();
+    await draw();
+    await open("insights-more");
+    handler(byId("insights")!, "on_key_down")!({ keystroke: "escape" }, cx);
+    soon();
+    expect(focused.at(-1)).toBe(String(panel.focusFor("insights-more").id));
+    await draw();
+    click("insights-project");
+    await draw();
+    stopped = 0;
+    handler(byId("insights-menu")!, "on_mouse_down")!({}, counting);
+    expect(stopped).toBe(1);
+  });
+
+  test("Coverage words two projects that lack usage", () => {
+    const data: any = sample({ atlas: { usage_n: 142 }, relay: { usage_n: 62 } });
+    data.total.now.usage_n = 630;
+    expect(help.coverage(data).notes[0].title).toBe("30 tasks in 2 projects have no usage data");
+  });
+
+  test("Esc closes the menu and nothing else", async () => {
+    await draw();
+    await open("insights-more");
+    expect(byId("insights-do-share")).toBeDefined();
+    handler(byId("insights")!, "on_key_down")!({ keystroke: "escape" }, cx);
+    built.length = 0;
+    await draw();
+    expect(byId("insights-do-share")).toBeUndefined();
+    expect(commands.filter(([c]) => c !== "/app/mods/tasks/bin/herdr-task")).toEqual([]);
+  });
+
+  test("Export JSON writes the aggregates to a new file, never over one", async () => {
+    await draw();
+    await menu("export");
+    await menu("export");
+    expect([...written.keys()]).toEqual(["/h/Downloads/insights-2026-12-18-30d.json", "/h/Downloads/insights-2026-12-18-30d-2.json"]);
+    const out = JSON.parse(written.values().next().value!);
+    expect([out.ended, out.done, out.usageRecorded, out.freshTokens, out.reviewersIncluded, out.period]).toEqual([660, 641, 660, 121212000, false, ["2026-11-19", "2026-12-18"]]);
+    expect(told[0].body).toBe("~/Downloads/insights-2026-12-18-30d.json");
+    expect(commands.some(([c]) => c.endsWith("herdr-artifact"))).toBe(false);
+  });
+
+  test("Share as artifact publishes a recipe of the same aggregates, only when asked", async () => {
+    await draw();
+    await menu("share");
+    const publish = commands.find(([c]) => c.endsWith("herdr-artifact"))!;
+    expect(publish[1]).toEqual(["publish", "/tmp/x", "--title", "Insights · Nov 19 – Dec 18", "--folder", "/h", "--json"]);
+    const recipe = JSON.parse(written.get("/tmp/x/recipe.json")!);
+    expect(recipe.recipe).toBe(1);
+    expect(JSON.stringify(recipe)).toContain("641 done");
+    expect(commands.at(-1)).toEqual(["rm", ["-rf", "/tmp/x"]]);
+    expect(told.at(-1).title).toBe("Shared as artifact");
+  });
+
+  test("a publish that fails says so and can be tried again", async () => {
+    published = () => ({ code: 1, stdout: "", stderr: "herdr-artifact: no room" });
+    await draw();
+    await menu("share");
+    expect(told.at(-1).title).toBe("Insights weren't shared");
+    expect(panel.publishing).toBe(false);
+  });
+});
+
+describe("what leaves", () => {
+  const KEYS = ["asOf", "closedBeforeReady", "coverage", "days", "done", "ended", "freshTokens", "gaps", "mode", "period", "projects",
+    "reviewersIncluded", "scope", "timeZone", "usageRecorded", "version"];
+  const data = () => {
+    const d: any = sample();
+    d.tasks = d.tasks.map((t: any) => ({ ...t, title: "SECRET TITLE", folder: "/SECRET/folder", ref: "SECRET-1", prompt: "SECRET" }));
+    d.night = d.tasks.slice(0, 3);
+    d.note = "SECRET note";
+    d.machines = [{ name: "SECRET-host", here: true, answered: true }, { name: "Mac mini", here: false, answered: false, error: "SECRET error" }];
+    d.complete = false;
+    d.findings = [{ ...d.findings[0], project: "SECRET" }];
+    return d;
+  };
+
+  test("only the allowed fields: no task text, id, folder or machine error", () => {
+    const out: any = share.exportData(data());
+    expect(Object.keys(out).sort()).toEqual(KEYS);
+    for (const p of out.projects) expect(Object.keys(p).sort()).toEqual(["closedBeforeReady", "done", "ended", "freshTokens", "name", "usageRecorded"]);
+    for (const m of out.coverage.machines) expect(Object.keys(m).sort()).toEqual(["answered", "name"]);
+    expect(JSON.stringify(out)).not.toContain("SECRET");
+    expect(JSON.stringify(share.recipe(out))).not.toContain("SECRET");
+    expect(JSON.stringify(out)).not.toMatch(/\$|cost|price/i);
+    expect(out.gaps).toEqual(["Mac mini didn't answer: its tasks are missing"]);
+  });
+
+  test("missing usage is a gap and a null, never a zero", () => {
+    const out: any = share.exportData(sample({ atlas: { usage_n: 142 } }) as any, {});
+    expect(out.projects[1].freshTokens).toBeNull();
+    expect(out.gaps).toContain("Atlas: usage missing for 22 of 164 ended tasks");
+    expect(JSON.stringify(share.recipe(out))).toContain("—");
+  });
+
+  test("a picked project with no tasks stays the scope, never every project", () => {
+    const out: any = share.exportData(sample() as any, { project: "gone" });
+    expect([out.scope, out.ended, out.done, out.projects.map((p: any) => p.name)]).toEqual(["gone", 0, 0, ["gone"]]);
+    expect([help.metrics(sample(), "gone").items[0].title, help.topics(sample(), "gone").sub]).toEqual(["Ended · 0", "Nov 19 – Dec 18 · 0 tasks ended"]);
+  });
+
+  test("a picked project is the scope; a name's markdown stays words", () => {
+    const d: any = sample();
+    d.projects[1].name = "A | *b*";
+    const out: any = share.exportData(d, { project: "atlas" });
+    expect([out.scope, out.projects.length, out.ended]).toEqual(["A | *b*", 1, 164]);
+    expect((share.recipe(out).blocks[1] as any).rows[0][0]).toBe("A \\| \\*b\\*");
   });
 });

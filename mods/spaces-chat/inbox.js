@@ -271,7 +271,7 @@ async function readMachine(machine) {
   }
   const auto = await json(CLI(), [...on, "auto", "list", "--all", "--json"]);
   for (const a of Array.isArray(auto) ? auto : []) if (a?.last_error)
-    autos.push({ machine, id: a.id, ref: a.ref ?? null, title: a.title, folder: a.folder, error: a.last_error, last_task: a.last_task ?? null });
+    autos.push({ machine, id: a.id, ref: a.ref ?? null, title: a.title, folder: a.folder, space: pre(machine, a.space), error: a.last_error, last_task: a.last_task ?? null });
   return { tasks, autos };
 }
 

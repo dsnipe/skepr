@@ -295,8 +295,8 @@ def _group(args):
 
 
 def _machine(args):
-    """The other machine whose core does what this hc call asks (`hc send vm/t3 …`), or None: this one's."""
-    if _hc_verb(args) not in ("send", "get", "read", "label", "kill", "rm", "keys"):
+    """The other machine whose core does what this hc call asks (`hc kill vm/t3`), or None: this one's."""
+    if _hc_verb(args) not in ("get", "read", "label", "kill", "rm", "keys"):  # (no send: far.py)
         return None
     address = next((a for a in args[2:] if not a.startswith("-")), "")
     return address.split("/")[0] if "/" in address else None
@@ -322,6 +322,11 @@ def core_answers(machine=None):
         p.communicate()
         return False
     return p.returncode == 0
+
+
+def hc_froze():
+    """Notes that this machine's core doesn't answer: the next hc calls fail at once for a while, as after one that hung."""
+    _hung["hc"] = (time.monotonic(), "herdr-core here doesn't answer")
 
 
 def hung():
@@ -355,8 +360,7 @@ def kill_tree(pid):
 _AUTO = object()
 
 
-def run(args, cwd=None, check=False, env=None, timeout=_AUTO, errors=None):
-    """errors: "replace" where the output may be cut inside a letter."""
+def run(args, cwd=None, check=False, env=None, timeout=_AUTO):
     guard(args)
     limit = limit_of(args) if timeout is _AUTO else timeout
     group = _group(args)
@@ -364,7 +368,7 @@ def run(args, cwd=None, check=False, env=None, timeout=_AUTO, errors=None):
     hit = _hung.get(group) or (there and _hung.get("hc"))
     if hit and time.monotonic() - hit[0] < HUNG_FOR:
         raise NotAsked(hit[1])
-    p = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, errors=errors)
+    p = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     core = (group or "").startswith("hc") or (os.path.basename(args[0]) == "hc" and _hc_verb(args) == "run")
     here = well = False
     send = core and _hc_verb(args) == "send"
@@ -386,10 +390,10 @@ def run(args, cwd=None, check=False, env=None, timeout=_AUTO, errors=None):
             pass
         name = os.path.basename(args[0])
         words = " ".join([name, *[a for a in args[1:4] if not a.startswith("-") and "\n" not in a and len(a) < 30][:2]])
-        if well and send and not there:
+        if well and send:
             raise NotTaken(f"`{words}` waited {limit:.0f} s for a person's unfinished draft there and was stopped: nothing was typed.")
         why = f"`{words}` didn't answer in {limit:.0f} s and was stopped. Try again in a minute."
-        if group and not (well and send):  # a draft in the way of one agent there says nothing of the next
+        if group:
             _hung[group] = (time.monotonic(), why)
         if core and not here:
             _hung["hc"] = (time.monotonic(), why)

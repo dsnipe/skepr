@@ -503,7 +503,7 @@ def relay(args, text):
 
 
 def cmd_reply(args):
-    from .news import send_or_hold
+    from .news import held_words, send_or_hold
     from .output import say
     text = args.text.strip()
     if not text:
@@ -540,5 +540,6 @@ def cmd_reply(args):
     except Busy:
         pass
     say(args, {"ref": ref, "to": address, "held": got == "held"},
-        f"{ref}: " + (f"held for its agent ({address}); it goes once its turn ends or the person's unsent words are sent."
+        f"{ref}: " + (f"held for its agent ({address}); " + (f"{held_words(address)}." if "/" in address else
+                                                                       "it goes once its turn ends or the person's unsent words are sent.")
                       if got == "held" else f"sent to its agent ({address})."))

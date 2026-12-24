@@ -139,18 +139,18 @@ Never throws, never writes. A non-list `ids` counts as empty; entries that are n
 
 If the contract changes, the fixtures change first and both sides follow in the same commit.
 
-## 9. The header row is the lead's row, and the news that waits for it (spec SB-2, SB-9, SB-12, SB-13, SB-14)
+## 9. The header row is the lead's row: what waits on the person, and the lead's news (spec SB-2, SB-9, SB-12, SB-13, SB-14)
 
 The person's choice (variant A): the group's header row (8.3) stands for the project's lead. Pure code: `mods/projects-sidebar/project-header.js` (no `herdr` import, nothing throws or writes): `headerModel`, `windowSessions`, `inboxSlugs`, `inboxCount`. The view only draws what `headerModel` returns.
 
 ### 9.1 The header model
 
 ```js
-headerModel({ group, space, data, news, showLeadTab })
-// -> { project, title, icon, lead, state, news, open, session, hide, dim, focused }
+headerModel({ group, space, data, news, stale, showLeadTab })
+// -> { project, title, icon, lead, state, news, stale?, open, session, hide, dim, focused }
 ```
 
-`group` is one entry of `projectGroups().groups`, `space` the lead space's `SpaceInfo` (or nothing when it is not in the window), `data` the window as Herdr reports it: `{ agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots"), tab: focused()?.tab }`, `news` the count of 9.2, `showLeadTab` the setting `show_lead_tab_in_space` (section 10) (only `true` turns it on).
+`group` is one entry of `projectGroups().groups`, `space` the lead space's `SpaceInfo` (or nothing when it is not in the window), `data` the window as Herdr reports it: `{ agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots"), tab: focused()?.tab }`, `news` the count of 9.2, `stale` true when its oldest digest is over 24 h old, `showLeadTab` the setting `show_lead_tab_in_space` (section 10) (only `true` turns it on).
 
 `windowSessions(space, data)` lists a space's AI sessions as the rows under it do: the agents of a tab in pane order, or, for a tab without any, the detached session tied to it (`detachedByTab`, section 23: the label `herdr.chat`, `herdr.coordinator.tab` or `herdr.tab`; a settled tab counts too, unlike in the lists). **The lead's session** is the first one, in tab order, that
 
@@ -162,7 +162,8 @@ headerModel({ group, space, data, news, showLeadTab })
 | `icon` | the group's icon; `null` when there is no lead to stand for: no usable lead, its space not in the window, or (a tab lead) no tab of that name in it |
 | `lead` | the kind of the group's lead, `"tab"` or `"space"`; `null` when `group.lead` is `null`: no usable lead, or its space is not among the group's spaces here (not in the window, or in another machine's section). A lead tab that is not found is still `"tab"` |
 | `state` | the session's `working`, `blocked`, `done` or `idle`, word for word (a session without a pane, parked behind its chat, reads `idle` instead of `done` once the chat has shown that turn: `detachedStatus`, shared `chat.seen`); **anything else is `null` and nothing is drawn** (an unknown word, no session, a terminal that is not live): never a guessed one. `done` is kept because the lead's own row showed it: its green dot would be lost with the row |
-| `news` | the number of 9.2 when `lead` is `"tab"`, also when the tab itself is not found; else 0: the badge is only on the header that holds the lead's space |
+| `news` | the number of 9.2 when `lead` is `"tab"`, also when the tab itself is not found; else 0: only on the header that holds the lead's space. The star's tooltip says it |
+| `stale` | `true`, and only then present, when there is news and its oldest digest has waited over 24 h: the warning mark |
 | `open` | what a click opens: `{pane}` (`pane.focus`) for a session in a pane; else `{space, tab}` (`space.select`, `tab.select`) for a detached session or a lead tab without one; for a bare-space lead without an Assistant session its chat slot's tab, else `{space}`; **`null`: a click folds**, as on a header without a lead |
 | `session` | the address of the lead's session, or `null` |
 | `hide` | the addresses whose row under the lead space is not drawn: a tab lead's session and nothing else; empty without a session and with the setting on |
@@ -171,7 +172,7 @@ headerModel({ group, space, data, news, showLeadTab })
 
 A second session in a lead tab (or a second tab of that name) keeps its own row: the header can open only one, and nothing is hidden that it cannot open. A bare-space lead hides nothing and its space row keeps its icon.
 
-**What the view does with it** (`projectHeader`, `views/spaces.js`; `rowsOf`, `views/lists.js`): left to right the chevron, the title, the icon, the state (the agent rows' own mark), the news badge, and folded the number of spaces. `blocked` gives the header the waiting row's bar, tint and colour, open or folded. With `open` the chevron alone folds. The lead takes its place in the next-agent order at the header when that is its only row (as for `focused`). Pins, the Agents tab, the narrow rail and every fallback of section 4 are as before.
+**What the view does with it** (`projectHeader`, `views/spaces.js`; `rowsOf`, `views/lists.js`): left to right the chevron, the title, the icon, the state (the agent rows' own mark), the warning mark of `stale` news, folded the number of spaces, and the red number of 9.4. `blocked` gives the header the waiting row's bar, tint and colour, open or folded. With `open` the chevron alone folds. The lead takes its place in the next-agent order at the header when that is its only row (as for `focused`). Pins, the Agents tab, the narrow rail and every fallback of section 4 are as before.
 
 ### 9.2 The lead inbox: the second file the mod reads
 
@@ -182,7 +183,7 @@ A second session in a lead tab (or a second tab of that name) keeps its own row:
 ```
 
 - `inboxSlugs(jsonText, machine)` -> the projects whose lead is a usable **tab** and whose slug is a safe file name (`^[a-z0-9][a-z0-9-]{0,39}$`, what hp accepts); no other file is ever asked for.
-- `inboxCount(text)` -> the number of `digests`. **0, which is "no badge"**, for a missing or unreadable file, a text over 1 MiB, broken JSON, `digests` that is not a list, or **any** entry that is not `{id: whole number, ts: string, text: string}`, or a first `ts` that is not `YYYY-MM-DDTHH:MM:SSZ`: the same reading as the lead's hook (one wrong entry makes the file "no data"). `next` and `nudge` are not read. Not covered: other spellings of the time and numbers written as `1.0`, which hp never writes.
+- `inboxCount(text)` -> the number of `digests`. **0, which is "no news"**, for a missing or unreadable file, a text over 1 MiB, broken JSON, `digests` that is not a list, or **any** entry that is not `{id: whole number, ts: string, text: string}`, or a first `ts` that is not `YYYY-MM-DDTHH:MM:SSZ`: the same reading as the lead's hook (one wrong entry makes the file "no data"). `next` and `nudge` are not read. Not covered: other spellings of the time and numbers written as `1.0`, which hp never writes.
 
 The Python twins are `sidebar.inbox_slugs` and `sidebar.inbox_count` (the latter counts what `leadinbox.parse` reads); `hp sidebar plan --json` prints them as `news`: `{slug: count}`, only counts above 0. The header model has no twin: the CLI cannot see the window.
 
@@ -191,6 +192,17 @@ The Python twins are `sidebar.inbox_slugs` and `sidebar.inbox_count` (the latter
 `test/projects/fixtures/sidebar/header-*.json` with `.expected.json`: a case is `{ projects, inbox: {slug: text or null}, window: { spaces, agents, terminals, panes, slots, tab }, show_lead_tab_in_space? }`, the window in the shapes of `herdr.d.ts`; expected is `{ machine, headers: [the model of every group, in order], news: {slug: count} }`. `test/projects/sidebar/project-header.test.js` runs all of it; `test/projects/unit/test_sidebar_header.py` and `test/projects/integration/test_sidebar_header.py` run `news` (and check the count against `LeadInbox` itself). `test/projects/sidebar/header-view.test.js` draws the real views from the same cases on stand-ins for `herdr` and `gpui` (`test/projects/sidebar/fake/`): what a click runs, which rows are there, how many stars. Cases: a tab lead working, blocked, idle, done, with an unreadable state, detached, ended, with two sessions, with none, with the Assistant in the tab, not found, shown by the setting; the lead space not in the window; a bare-space lead with a pane, a chat, only a slot, no Assistant; no lead; a one-space project; a remote lead in a pane and detached; two projects; junk window data; the inbox shapes and the slugs.
 
 If the contract changes, the fixtures change first and both sides follow in the same commit.
+
+### 9.4 What waits on the person (SB-13)
+
+`mods/projects-sidebar/waits.js` counts per project the rows that `waits-list.js` (`lib/`, shared with the Tasks panel)
+makes: `holdingItems()` over `inbox.js`'s items, `waitsRows()` over every task not archived, placed by `core/tasks.js`
+`place()` with the live agents. A row's project is the Tasks panel's (`project-load.js` `projectOf`: its space, else its
+folder). The rows are worked out every 2 s and on a change of the task files, not at a draw. Task lists: this computer's
+as the panel reads them; another machine's from the cached `herdr-task list --all --json` that the tab bar's engine read
+(`data/list-all/m-<machine>.json`), so nothing new is asked of a machine. A row answered in the panel a moment ago leaves
+both (shared `tasks.answered`). The click on the number sets `tasks.view`, `tasks.scope` and `tasks.scopereq`
+(`{ at, waits }`), selects the Tasks panel and shows it.
 
 ## 10. The settings file (spec SB-19, DOC-17, INS-35)
 
@@ -455,7 +467,7 @@ parseRecent(text)  menuProjects(projects, filter)  lineText(title, names)  chipN
   "Ctrl+Alt+n" for the first nine.
 - `projectRows` draws a machine's items in `scopePlan`'s order (also a machine with no project: all its spaces go into the line); a project drag is off
   under a scope (no drop line, a label press starts none), and so is a space row's drag (a click still selects the space); a folded label shows `CountPill(<waiting>)` (the chip's number) instead of the 7 px
-  red dot while the scope setting is on; `resized` redraws on any width change then (the chips go by what fits); a scope-folded label's chevron calls `flipForNow`; the line is `scopeLine`.
+  red number (9.4) on every header; `resized` redraws on any width change then (the chips go by what fits); a scope-folded label's chevron calls `flipForNow`; the line is `scopeLine`.
   `compact(r, t, colour)` puts `border_l(3)` in the project's colour on a rail number; `railAvatars` and `railRows` draw the rail.
 - State in `localStorage`: `lists.scope` (the slug, `""` for All) and `lists.scope.recent` (a JSON list, at most 20); the person's own folds
   stay in `projects.folded`, untouched by the scope.

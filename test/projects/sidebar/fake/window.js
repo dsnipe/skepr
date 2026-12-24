@@ -19,7 +19,7 @@ export async function overlay(spec) {
   globalThis.fake.props = { overlay: "o1", ...spec.props };
   const { default: Mod } = await import("../../../../mods/projects-sidebar/main.js");
   const view = new Mod();
-  const cx = { notify() {}, stop_propagation() {}, timer: { every() {}, after() {} }, focus_handle: () => ({ focus() {} }), spawn: (fn) => void fn(cx) };
+  const cx = { notify() {}, stop_propagation() {}, timer: { every() {}, after() {} }, sleep: () => new Promise(() => {}), focus_handle: () => ({ focus() {} }), spawn: (fn) => void fn(cx) };
   view.init({}, cx);
   const settle = async () => {
     for (let i = 0; i < 30; i += 1) await new Promise((r) => setImmediate(r));
@@ -38,7 +38,10 @@ export async function open({ window: data, projects, inbox = {}, settings, width
     ...data,
     spaces: data.spaces.map((s, i) => ({ index: i + 1, name: s.name ?? s.id, folder: "/f/" + s.id, active: false, status: null, ...s, tabs: (s.tabs ?? []).map((t, n) => ({ index: n + 1, ...t })) })),
     agents: data.agents.map((a) => ({ seq: 1, title: "", tab_name: a.tab, space_name: a.space, program: { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: true }, ...a })),
-    panes: data.panes.map((p) => ({ cwd: null, terminal: null, ...p })),
+    panes: data.panes.map((p) => ({ cwd: null, terminal: data.agents.find((a) => a.pane === p.pane)?.address ?? null, ...p })),
+    // Herdr's terminal says its agent's status too (inbox.js reads a waiting one from it); an agent has a terminal
+    terminals: [...(data.terminals ?? []).map((t) => ({ status: data.agents.find((a) => a.address === t.address)?.status, ...t })),
+      ...data.agents.filter((a) => !(data.terminals ?? []).some((t) => t.address === a.address)).map((a) => ({ address: a.address, state: "live", status: a.status, labels: {}, program: { key: "claude", agent: true } }))],
     focused: { tab: data.tab },
     shared: { "coordinator.slots": data.slots, "space.colors": {} },
     theme: { ...colors, blocked: "#ff0000" },
@@ -49,7 +52,7 @@ export async function open({ window: data, projects, inbox = {}, settings, width
     ...more,
   };
   const { Lists } = await import("../../../../mods/projects-sidebar/views/lists.js");
-  const cx = { notify() {}, timer: { every() {}, after() {} }, focus_handle: () => ({ focus() {} }), spawn: (fn) => void fn(cx) };
+  const cx = { notify() {}, timer: { every() {}, after() {} }, sleep: () => new Promise(() => {}), focus_handle: () => ({ focus() {} }), spawn: (fn) => void fn(cx) };
   const lists = new Lists();
   lists.init({}, cx);
   const settle = async () => {

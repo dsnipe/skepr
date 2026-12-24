@@ -42,3 +42,6 @@ export const nextCommand = () => {
 export const settings = () => f().appSettings ?? {}; // Herdr's own settings: { dark: false } is the light theme
 export const updates = () => ({ app: { ready: false } });
 export const notify = (n) => void f().ran.push(["notify", n]);
+export const playSound = () => {};
+export const writeTextFile = async () => {};
+export const watchFolder = () => f().watch?.() ?? new Promise(() => {}); // nothing changes unless a test says so

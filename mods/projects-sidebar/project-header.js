@@ -39,6 +39,17 @@ export function inboxCount(text) {
   }
 }
 
+// When the oldest waiting digest was written (ms), by the same reading as inboxCount(); 0: nothing waits.
+export function inboxOldest(text) {
+  if (!inboxCount(text)) return 0;
+  const times = JSON.parse(text).digests.map((d) => Date.parse(d.ts)).filter((t) => !Number.isNaN(t));
+  return times.length ? Math.min(...times) : 0;
+}
+
+// The lead has not read its news for more than a day: hp doctor's DOC-NEWS rule (INBOX_WARN_AGE_S).
+export const NEWS_STALE_MS = 24 * 3600 * 1000;
+export const newsStale = (oldest, now) => oldest > 0 && now - oldest > NEWS_STALE_MS;
+
 // An Assistant's terminal, told apart as the tab bar and lists.js do (tabs-tasks/coordinator.js).
 const isAssistant = (k) =>
   k?.state === "live" && (k.labels?.["herdr.role"] === "coordinator" || k.template === "assistant" || k.template === "coordinator");
@@ -103,14 +114,15 @@ export function windowSessions(space, data) {
 //   icon     the star, or null when the project has no lead in the window (no lead, its space or its tab is not there)
 //   lead     "tab", "space" or null
 //   state    "working" | "blocked" | "done" | "idle", or null: not readable, so nothing is drawn
-//   news     the digests that wait for a tab lead, 0: no badge
+//   news     the digests that wait for a tab lead (the star's tooltip), 0: none
+//   stale    true, only then: the oldest of them waits over a day (a warning mark)
 //   open     what a click opens: { pane } | { space, tab } | { space }; null: the header folds as it does without a lead
 //   session  the address of the lead's session the header stands for, or null
 //   hide/dim the addresses whose row under the lead space goes away / is dimmed: a tab lead's session, nothing else
 //   focused  that session has the focus
 // group: one of projectGroups(); space: the lead space's SpaceInfo; data: see windowSessions; news: inboxCount of the project.
 export function headerModel(given) {
-  const { group, space, data, news, showLeadTab } = isObject(given) ? given : {};
+  const { group, space, data, news, stale, showLeadTab } = isObject(given) ? given : {};
   const none = {
     project: group?.project, title: group?.title, icon: null, lead: null, state: null, news: 0, open: null, session: null, hide: [], dim: [], focused: false,
   };
@@ -119,7 +131,7 @@ export function headerModel(given) {
     const tabName = group.lead.tab;
     const kind = tabName ? "tab" : "space";
     const count = tabName && Number.isInteger(news) && news > 0 ? news : 0;
-    const base = { ...none, lead: kind, news: count };
+    const base = { ...none, lead: kind, news: count, ...(count && stale === true ? { stale: true } : {}) };
     if (!isObject(space)) return base;
     const all = windowSessions(space, data);
     let tabs;

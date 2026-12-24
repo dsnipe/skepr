@@ -1008,41 +1008,6 @@ esac
         self.assertEqual([(x["state"], x.get("held")) for x in sent.open_sends()], [("unsure", True)])
 
 
-class SentToAnotherMachine(WhatHcWasDoing):
-    """SF-138: this machine's core being well says nothing of the one a line for vm/t3 is typed by."""
-
-    HC = """#!/bin/sh
-echo "$*" >> "$CALLS"
-[ "$1" = exec ] && { [ -e "$FROZEN" ] && exec sleep 60; echo '{"uptime_ms": 1000000000}'; exit; }
-[ "$1" = server ] && { echo '{"uptime_ms": 1000000000}'; exit; }
-[ "$1" = ls ] && { sleep "$SLOW"; echo '{"terminals": [{"address": "t1"}]}'; exit; }
-[ "$1" = send ] && exec sleep 60
-echo '{}'
-"""
-
-    def test_a_frozen_core_there_may_type_it_yet(self):
-        open(self.frozen, "w").close()
-        self.assertTrue(sent.send("vm/t3", "hello"))
-        self.assertEqual([(x["to"], x["state"]) for x in sent.open_sends()], [("vm/t3", "unsure")])
-        self.assertIsNone(base.hung(), "this machine's own hc is well")
-        with self.assertRaises(base.NotAsked):
-            sent.send("vm/t4", "hello")
-        self.assertEqual(base.hc_json("ls")["terminals"], [{"address": "t1"}])
-
-    def test_a_line_there_is_never_called_untyped_from_here(self):
-        """Both cores answer: a draft in its way, or a link that broke with it and is back. The agent itself says which."""
-        with mock.patch.object(sent, "NOTE_AFTER", 0.2):
-            self.assertTrue(sent.send("vm/t3", "hello"))
-        self.assertEqual([(x["state"], x.get("held")) for x in sent.open_sends()], [("unsure", None)])
-        self.assertTrue(sent.send("vm/t4", "hello"), "that machine is well: the next line is tried")
-
-    def test_a_send_a_frozen_core_took_is_said_and_kept_open(self):
-        """Here: the core of this machine can't be frozen in this class."""
-
-    def test_a_draft_seen_before_the_core_froze_is_noted(self):
-        """Nor this one."""
-
-
 class SaidOnce(Sandbox):
     """SF-138: the notes of what was typed (sent.py), as a process finds those of one that was killed."""
 
@@ -1060,7 +1025,7 @@ class SaidOnce(Sandbox):
     def note(self, text, state, **more):
         dead = subprocess.Popen(["true"])
         dead.wait()
-        with sent._notes() as items:
+        with sent.notes() as items:
             items.append({"to": "t1", "text": text, "how": "send", "at": base.now(), "labels": {}, "by": "x", "pid": dead.pid, "id": text,
                           "state": state, **more})
 
@@ -1168,95 +1133,6 @@ class SaidOnce(Sandbox):
         with mock.patch.object(sent, "terminal", lambda a: {"labels": {}}), mock.patch.object(news, "screen_raw", lambda a, *k: ""):
             self.assertIsNone(sent.arrived("t1", "APP-2 is ready — now", since))
 
-    def test_a_failed_send_to_another_machine_may_have_arrived(self):
-        """hc's own word decides, never a second question over the same broken link."""
-        err = lambda kind, words: json.dumps({"error": {"kind": kind, "message": words}})
-        for code, words, went in ((5, err("unavailable", "lost the line to vm during the call"), True), (1, "?", True),
-                                  (5, err("unavailable", "vm is unreachable: cannot reach vm"), False),
-                                  (3, err("not_found", 'no terminal "t3"'), False), (4, err("machine_unknown", "unknown machine"), False)):
-            run = lambda a, **k: subprocess.CompletedProcess(a, code, "", words)
-            with self.subTest(words), mock.patch.object(sent, "hc_json", lambda *a: None):
-                self.assertEqual((sent.send("vm/t3", "hello", run=run), [x["state"] for x in sent.open_sends()]), (went, ["unsure"] if went else []))
-            if os.path.exists(sent.UNSURE):
-                os.remove(sent.UNSURE)
-        self.assertFalse(sent.send("t3", "hello", run=lambda a, **k: subprocess.CompletedProcess(a, 1, "", "?")))
-
-    def far(self, log, offset=0, whole=True, up=10000000):
-        """hc for an agent on vm whose log says this; its clock is `offset` s off, its core up for `up` ms."""
-        def run(args, **k):
-            out = json.dumps({"uptime_ms": up})
-            if "get" in args:
-                out = json.dumps({"state": "live", "labels": {"herdr.resume": '{"log": "/there/a.jsonl"}'}})
-            elif "exec" in args and "server" not in args:
-                size = next(int(a) for a in args if a.isdigit() and int(a) > 1000)
-                out = f"{int(time.time()) + offset}\n" + (log if whole else log.rjust(size))
-            return subprocess.CompletedProcess(args, 0, out, "")
-        return mock.patch.object(sent, "terminal", base.terminal), mock.patch.object(sent, "run_", run), mock.patch.object(base, "run", run), mock.patch.object(sent.time, "sleep", lambda s: None)
-
-    def stamp(self, ago):
-        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - ago))
-
-    def settled(self, log, **more):
-        self.held.clear()
-        self.note("hello from here to there", "unsure", to="vm/t3", at=base.now() - 5000, **more.pop("note", {}))
-        with contextlib.ExitStack() as all_:
-            for p in self.far(log, **more):
-                all_.enter_context(p)
-            sent.settle()
-        self.assertEqual(sent.open_sends(), [])
-        return len(self.held)
-
-    def test_a_log_read_not_far_enough_back_says_nothing(self):
-        busy = "\n".join(json.dumps({"timestamp": self.stamp(1), "content": f"tool output {n}"}) for n in range(9))
-        self.assertEqual(self.settled(busy, whole=False), 0, "it may stand further up")
-        self.assertEqual(self.settled(busy, whole=True), 1, "the whole log: it isn't there")
-        old = json.dumps({"timestamp": self.stamp(3600), "content": "before"}) + "\n"
-        self.assertEqual(self.settled(old + busy, whole=False), 1, "read back past the send: it isn't there")
-        same = json.dumps({"timestamp": self.stamp(30), "content": "hello from here to there"}) + "\n"
-        self.assertEqual(self.settled(same + busy), 1, "the same words, said half a minute before these")
-
-    def test_a_core_there_that_restarted_since_may_have_typed_it_before(self):
-        """What restarts it (a reboot, an update) is what breaks the link in the middle of a send, too."""
-        line = json.dumps({"timestamp": self.stamp(3), "content": "hello from here to there"})
-        self.assertEqual(self.settled(line, up=1000), 0, "the agent it brought back has it in its log")
-        for whole in (True, False):
-            self.assertEqual(self.settled(json.dumps({"timestamp": self.stamp(3), "content": "other"}), up=1000, whole=whole), 1)
-
-    def test_a_link_that_breaks_during_the_look_says_nothing(self):
-        """At the log, or at the screen of an agent without one: asked again another round."""
-        for label, breaks_at in (({"herdr.resume": '{"log": "/there/a.jsonl"}'}, 2), ({}, 2)):
-            for ago, left in ((1000, 1), (sent.OPEN_KEEP_MS + 1000, 0)):
-                calls = []
-
-                def run(args, **k):
-                    calls.append(args)
-                    if len(calls) >= breaks_at:
-                        return subprocess.CompletedProcess(args, 5, '{"error":{"kind":"unavailable","message":"vm is unreachable"}}', "")
-                    return subprocess.CompletedProcess(args, 0, json.dumps({"state": "live", "labels": label}), "")
-                self.note("hello from here to there", "unsure", to="vm/t3", at=base.now() - ago)
-                with mock.patch.object(sent, "terminal", base.terminal), mock.patch.object(sent, "run_", run), mock.patch.object(base, "run", run), \
-                        mock.patch.object(sent.time, "sleep", lambda s: None), mock.patch.object(sent, "_since", lambda m: 0):
-                    sent.settle()
-                self.assertEqual((len(sent.open_sends()), self.held), (left, []), (label, ago))
-                for x in sent.open_sends():
-                    sent._put(x)
-
-    def test_a_far_log_is_read_whatever_is_in_it(self):
-        """With the real sh and tail: cut in the middle of a letter, and with the line ends that JSON leaves as they are."""
-        fake, log, end = os.path.join(self.tmp, "farbin"), os.path.join(self.tmp, "far.jsonl"), chr(0x2028)
-        os.makedirs(fake)
-        with open(os.path.join(fake, "hc"), "w") as f:
-            f.write('#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n')
-        os.chmod(os.path.join(fake, "hc"), 0o755)
-        say = lambda ago, text: json.dumps({"timestamp": self.stamp(ago), "content": text}, ensure_ascii=False) + "\n"
-        with mock.patch.dict(os.environ, {"PATH": fake + os.pathsep + os.environ["PATH"]}), mock.patch.object(base, "guard", lambda a: None):
-            for pad in ("", "x"):
-                with open(log, "w", encoding="utf-8") as f:
-                    f.write(say(3600, "я" * 200000) + say(1, "до" + end + "после" + pad))
-                lines, whole = sent.far_log("vm/t3", log, base.now() - 5000)
-                self.assertEqual(([d["content"] for d in lines], whole), (["до" + end + "после" + pad], True))
-            self.assertEqual(sent.far_log("vm/t3", log + ".none", 0), ([], False))
-
     def test_two_processes_that_settle_one_note_hold_it_once(self):
         """A command's send settles too, and a look takes seconds. The other one may have sent it by the time this one decides."""
         self.note("hello", "unsure")
@@ -1283,44 +1159,27 @@ class SaidOnce(Sandbox):
         self.assertEqual((self.typed, sent.open_sends()), ([], []))
 
     def test_words_of_a_killed_process_nobody_can_look_for_now_wait(self):
-        """Its machine can't be reached for the look, and can for the send a moment later: they may be there already."""
-        self.note("hello", "sending", to="vm/t3")
+        """hc can't say for the look, and can for the send a moment later: they may be there already."""
+        self.note("hello", "sending")
 
         def look(x, cut):
-            raise base.Unreachable("vm can't be reached now.")
-        with mock.patch.object(sent, "never_typed", look), mock.patch.object(sent, "_since", lambda m: 0):
-            self.assertFalse(self.send("hello", to="vm/t3"))
-            self.assertTrue(self.send("other words", to="vm/t3"))
+            raise base.Unreachable("hc can't say what t1 is now.")
+        with mock.patch.object(sent, "never_typed", look):
+            self.assertFalse(self.send("hello"))
+            self.assertTrue(self.send("other words"))
         self.assertEqual(self.typed, ["other words"])
 
     def test_nor_do_they_go_in_one_message_with_newer_ones(self):
         """held_pass joins an agent's lines: what the killed process sent alone comes again with one held since."""
-        self.note("one", "sending", to="vm/t3")
+        self.note("one", "sending")
 
         def look(x, cut):
-            raise base.Unreachable("vm can't be reached now.")
-        with mock.patch.object(sent, "never_typed", look), mock.patch.object(sent, "_since", lambda m: 0):
-            self.assertFalse(self.send("one\n\ntwo", to="vm/t3"))
-        with mock.patch.object(sent, "never_typed", lambda *a: False), mock.patch.object(sent, "_since", lambda m: 0):
-            self.assertTrue(self.send("one\n\ntwo", to="vm/t3"))
+            raise base.Unreachable("hc can't say what t1 is now.")
+        with mock.patch.object(sent, "never_typed", look):
+            self.assertFalse(self.send("one\n\ntwo"))
+        with mock.patch.object(sent, "never_typed", lambda *a: False):
+            self.assertTrue(self.send("one\n\ntwo"))
         self.assertEqual(self.typed, ["two"])
-
-    def test_the_words_found_in_the_near_end_of_a_far_log_need_no_more_of_it(self):
-        busy = "\n".join(json.dumps({"timestamp": self.stamp(1), "content": text}) for text in ("hello from here to there", "tool output"))
-        asked = []
-
-        def run(args, **k):
-            if "exec" not in args:
-                return subprocess.CompletedProcess(args, 0, json.dumps({"state": "live", "labels": {"herdr.resume": '{"log": "/there/a.jsonl"}'}}), "")
-            asked.append(args)
-            if len(asked) > 1:
-                return subprocess.CompletedProcess(args, 5, "", "")
-            return subprocess.CompletedProcess(args, 0, f"{int(time.time())}\n" + busy.rjust(1 << 18), "")
-        with mock.patch.object(sent, "terminal", base.terminal), mock.patch.object(sent, "run_", run), mock.patch.object(base, "run", run):
-            self.assertTrue(sent.arrived("vm/t3", "hello from here to there", base.now() - 5000))
-            asked.clear()
-            with self.assertRaises(base.Unreachable):
-                sent.arrived("vm/t3", "words that are not there", base.now() - 5000)
 
     def test_killed_between_holding_a_line_and_dropping_its_note(self):
         self.note("hello", "unsure")
@@ -1334,40 +1193,6 @@ class SaidOnce(Sandbox):
         with open(news.HELD) as f:
             self.assertEqual([x["text"] for x in json.load(f)["t1"]], ["hello"])
         self.assertEqual(sent.open_sends(), [])
-
-    def test_another_machines_clock_is_its_own(self):
-        line = json.dumps({"timestamp": self.stamp(3600 + 4), "content": "hello from here to there"})
-        self.assertEqual(self.settled(line, offset=-3600), 0)
-
-    def test_not_knowing_is_no_reason_to_type_it_there_again(self):
-        run = lambda a, **k: subprocess.CompletedProcess(a, 0, '{"uptime_ms": 10000000}', "")
-        for more in ({}, {"held": True}):
-            self.note("hello", "unsure", to="vm/t3", at=base.now() - 1000, **more)
-            with mock.patch.object(sent, "run_", run), mock.patch.object(sent, "arrived", lambda *a: None):
-                sent.settle()
-            self.assertEqual((sent.open_sends(), self.held), ([], []))
-
-    def test_one_machine_that_hangs_does_not_stop_the_rest(self):
-        self.note("one", "unsure", to="vm/t3", at=base.now() - 1000)
-        self.note("two", "unsure", at=base.now() - 10 ** 8)
-
-        def arrived(to, *a):
-            if to == "t1":
-                return None
-            raise base.TimedOut("vm didn't answer")
-        run = lambda a, **k: subprocess.CompletedProcess(a, 0, '{"uptime_ms": 10000000}', "")
-        with mock.patch.object(sent, "run_", run), mock.patch.object(sent, "arrived", arrived):
-            sent.settle()
-        self.assertEqual(([x["text"] for x in sent.open_sends()], self.held), (["one"], [("t1", "two", "send")]))
-
-    def test_a_line_for_another_machine_is_judged_by_its_core(self):
-        self.note("hello", "unsure", to="vm/t3", at=base.now() - 1000)
-        asked = []
-        for answer, left, held in (("", 1, 0), ('{"uptime_ms": 10}', 0, 1)):
-            with mock.patch.object(sent, "run_", lambda a, **k: asked.append(a) or subprocess.CompletedProcess(a, 0, answer, "")):
-                sent.settle()
-            self.assertEqual((len(sent.open_sends()), len(self.held)), (left, held))
-        self.assertEqual(asked[0][:4], ["hc", "exec", "--on", "vm"])
 
     def test_a_process_says_the_same_twice_when_it_means_it(self):
         self.send("hello")
@@ -1415,9 +1240,9 @@ print(typed)
             with open(path) as f:
                 self.assertEqual([x["text"] for x in json.load(f)["t1"]], ["one"])
 
-    def test_held_lines_wait_for_a_machine_that_is_unreachable(self):
+    def test_held_lines_wait_for_an_hc_that_cannot_say(self):
         path = os.path.join(self.tasks, ".held.json")
-        for to, code, kind, kept in (("vm/t3", 5, "unavailable", True), ("vm/t3", 3, "not_found", False), ("t1", 1, "internal", True), ("t1", 3, "not_found", False)):
+        for to, code, kind, kept in (("t1", 1, "internal", True), ("t1", 3, "not_found", False)):
             with open(path, "w") as f:
                 json.dump({to: [{"text": "one", "how": "send", "at": base.now()}]}, f)
             run = lambda a, **k: subprocess.CompletedProcess(a, code, json.dumps({"error": {"kind": kind, "message": "x"}}), "")
@@ -1426,29 +1251,6 @@ print(typed)
                 news.held_pass({})
             with open(path) as f:
                 self.assertEqual(bool(json.load(f)), kept, kind)
-
-
-class ToldThere(unittest.TestCase):
-    """tell-assistant to another machine: what was typed there is never reported as not sent, for its sender to say again."""
-
-    def deliver(self, hangs_at):
-        from herdr_task import machines
-
-        def run(argv, **kw):
-            verb = argv[argv.index("hc", 1) + 1]
-            if verb == hangs_at:
-                raise subprocess.TimeoutExpired(argv, 20)
-            return subprocess.CompletedProcess(argv, 0, "", "")
-        with mock.patch.object(machines.subprocess, "run", run), mock.patch.object(machines, "guard", lambda a: None), \
-                mock.patch.object(machines, "typing", lambda *a, **k: None), mock.patch.object(machines.time, "sleep", lambda s: None):
-            return machines._deliver(["vm"], ["herdr-core"], "t3", "hello")
-
-    def test_a_hang_after_it_was_typed(self):
-        self.assertTrue(self.deliver("read"))
-
-    def test_a_hang_while_it_is_typed(self):
-        with self.assertRaisesRegex(base.Fail, "may have arrived"):
-            self.deliver("send")
 
 
 class SettledStart(Sandbox):
