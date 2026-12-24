@@ -209,7 +209,7 @@ class Case:
         lists = {}
         for n in sorted(os.listdir(self.tasks)):
             if n.endswith(".json") and not n.startswith("."):
-                lists["app"] = plain(self.data(n), self.tmp)
+                lists["app"] = plain(self.whole(n), self.tmp)
         # line by line: whether two lines went in one message or two is no difference
         sends = d["sends"] + [["vm/" + to, text] for to, text in (self.vm.load()["sends"] if self.world.there else [])]
         typed = sorted([to, line] for to, text in sends for line in re.sub(r"\w{3} \d\d:\d\d", "DAY", text).split("\n") if line)
@@ -218,6 +218,14 @@ class Case:
                 "labels": {a: {k: plain(v, self.tmp) for k, v in t["labels"].items() if k != "herdr.start"}
                            for a, t in d["terminals"].items() if t["labels"]}, "lists": lists, "worktrees": self.worktrees(),
                 "still to be handed over": [x["text"] for x in self.notes() if x["state"] == "out"]}
+
+    def whole(self, n):
+        """A list with its archived tasks (SF-172), whichever of its two files each is in."""
+        d = self.data(n)
+        if d.get("archive"):
+            d["tasks"] = sorted(d["tasks"] + self.data(n + ".archive")["tasks"], key=lambda t: t["id"])
+            del d["archive"]
+        return d
 
     def notes(self):
         try:

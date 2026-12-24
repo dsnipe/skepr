@@ -29,7 +29,7 @@ from .base import APP_HOME, Fail, guard, HOME, hc_json, now, run, STORE, TimedOu
 from .sent import done
 from .settings import LOCAL_MACHINE, SETTINGS
 from .output import say
-from .store import is_task_list, read_list, store_files
+from .store import is_task_list, read_whole, store_files
 
 HOME_STATE = os.path.join(STORE, ".home.json")
 NEWSLOG = os.path.join(STORE, ".newslog.json")  # news_pass's sent lines, for the overview
@@ -127,7 +127,7 @@ def leftover_worktrees():
     never to be removed without the person."""
     known = {}
     for p in store_files():
-        d = read_list(p)
+        d = read_whole(p)
         if not is_task_list(d):
             continue
         for t in d.get("tasks") or []:

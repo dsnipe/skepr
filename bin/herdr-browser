@@ -383,9 +383,13 @@ folder_py='
 import json, os, sys
 slug, _, tid = sys.argv[1].partition("#")
 try:
-    with open(os.path.join(sys.argv[2], slug + ".json")) as f:
+    path = os.path.join(sys.argv[2], slug + ".json")
+    with open(path) as f:
         d = json.load(f)
-    t = next(t for t in d["tasks"] if str(t.get("id")) == tid)
+    t = next((t for t in d["tasks"] if str(t.get("id")) == tid), None)
+    if t is None:  # archived: in the file beside its list
+        with open(path + ".archive") as f:
+            t = next(t for t in json.load(f)["tasks"] if str(t.get("id")) == tid)
     given = os.path.expanduser(t.get("worktree") or d["folder"]).rstrip("/")
     if os.path.islink(given):
         sys.exit(0)  # replaced by a link: it could point anywhere

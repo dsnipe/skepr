@@ -21,6 +21,26 @@ changed in your copy in place, only those settings, and the update says so; a va
 differs, so a missing view comes back as lists: to keep the plain list there, set `"view": "spaces"`. Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. Until
 `skepr doctor` passes, the sync to other machines waits (a sync hold: `sync-hold` in `~/.local/state/skepr`).
 
+## Archived tasks in a file of their own
+
+From this version on, each task list keeps its archived tasks in a file beside it ([Archived tasks](install.md#archived-tasks)).
+herdr-task moves them there by itself after the update, a copy first. Until every machine is updated, an older one
+doesn't show the archived tasks of an updated one; nothing is lost or changed by that. To keep that time short, update in this order:
+
+1. The machine a planner is linked on (`herdr-task planner`), if you use one: an older one would let go of the archived tasks' issues
+   on machines already updated, and later close them there a second time.
+2. The machine that serves the web app (`skepr web status` says which): it reads every machine's lists, old and new.
+   A web-only one is updated from the machine that installed it: `skepr web install-on <machine>`.
+3. The other machines with an install of their own, those with a Herdr window first: `git pull --ff-only`, `skepr update`, `skepr doctor`.
+4. Machines that only have the synced helpers need nothing: an updated machine sends them the new herdr-task. A machine
+   not updated yet can send them the old one again, until it is updated; an updated one notices and sends its own.
+
+To go back to an older version, run `herdr-task archive-files --one` on each machine **first** (`herdr-task --on <machine>
+archive-files --one` for those with only the helpers), then install the older one. It stays that way after a later update, until
+`herdr-task archive-files --own`. Forgotten, the archived tasks are still in
+`<list>.json.archive` and show again with the next newer version; but a machine linked to a planner would take
+finished issues for new ones, so there don't skip it.
+
 ## From Shepherdr to Skepr
 
 Skepr was called Shepherdr up to 3.1.46. An install from then becomes Skepr in one run of the installer. It takes over

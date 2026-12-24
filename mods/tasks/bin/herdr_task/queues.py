@@ -9,7 +9,7 @@ import sys
 from .base import beside_store, ENTRY, Fail, guard, HOME, keep, now, STORE
 from .agents import agent_running, live_agents
 from . import overload
-from .store import parse_ref, prefixes_in_use, read_list, store_path
+from .store import parse_ref, prefixes_in_use, read_list, store_path, task_in
 
 
 # ---- queues ---------------------------------------------------------------------------------
@@ -49,10 +49,10 @@ def ext_state(x):
         folder = prefixes_in_use().get(x["prefix"])
         if not folder:
             return None
-        d = read_list(store_path(folder)[1])
-        if d is None:
+        path = store_path(folder)[1]
+        if read_list(path) is None:
             raise Fail(f"Couldn't read {ref}'s list.")
-        return next((t.get("state") for t in d.get("tasks") or [] if t.get("id") == x["id"]), None)
+        return (task_in(path, x["id"]) or {}).get("state")
     args = [sys.executable, ENTRY, "--on", x["machine"], "show", ref, "--json"]
     guard(["hc"])
     try:
@@ -113,7 +113,9 @@ def after_refs(s, task):
 def set_after(s, task, ids, ext=()):
     """Sets the tasks this one comes after, refusing unknown tasks and loops. Other folders' and
     machines' tasks must be there now (asked once here)."""
-    known = {t["id"]: t for t in s.data["tasks"]}
+    known = {t["id"]: t for t in s.here}
+    if any(i not in known for i in ids):
+        known.update((t["id"], t) for t in s.archived())
     for i in ids:
         if i == task["id"]:
             raise Fail(f"{s.prefix}-{i} can't come after itself.")

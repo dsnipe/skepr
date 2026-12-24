@@ -57,6 +57,14 @@ the same time and shows each machine's rows as it answers; still one read at a t
 machine waits for the slowest one. Tests:
 `core/paths-machines.test.js`, `service/inbox-machines.test.ts`.
 
+## Reading a task list
+
+A list is two files (`archive_file.py`): `<list>.json` with the open tasks and `<list>.json.archive` with the archived ones, which
+is read only when something asks for it. So `s.data["tasks"]` and `read_list(p)` don't hold the archived tasks. Code that needs them uses
+`s.find(id)` or `s.archived()` on an open list, `task_in(p, n)` or `read_whole(p)` for a file, and never does so in a pass that runs
+every few seconds. In JavaScript `taskLists` and `panelLists` (core/tasklists.js) give every list with all its tasks.
+Anything else that opens these files must know both. Tests: `test/test_task_archive_file.py`, `core/tasklists.test.js`.
+
 ## One read of all tasks
 
 In the window, the chats' news lines, the inbox's waiting list and Plan's "what a Start would wait for" read

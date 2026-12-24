@@ -19,7 +19,8 @@ from .sessions import find_lost_logs, refresh_sessions, session_of
 from .github import (CHECKS_STUCK, checks_stuck, stuck_words, already_merged, BEHIND, CHECKS_NEVER, checks_missing, checks_since, drop_branch, merge_checks, expected_checks, finish, github, merged_here, needs_approval, note_checks, pr_for_branch, pr_merged, pr_pending, pr_problem,
                      pr_view, pr_wait, queue_dropped_why, queue_entry, queue_merge, queue_refusal, unqueue, tidy_done, tidy_due, update_main, watch_main)
 from .launch import default_space, end_rest, settle_start, track
-from . import copies, store
+from . import archive_file, copies, store
+from .archive_file import ending, lost_log
 from .store import Busy, Damaged, locate, skipping, number_queue, queue_order, read_list, Store, store_files
 from .queues import machine_hold, refresh_ext, running_count, set_hold, waiting_ext, waiting_for
 from . import overload
@@ -573,12 +574,6 @@ def activity_tick(folder=None):
     save_state(state)
 
 
-def lost_log(t, a):
-    """An agent of task t that ended with no log recorded, not looked for yet (find_lost_logs())."""
-    gone = a.get("ended") or (t.get("state") == "done" and (t.get("ended_at") or 0) > (t.get("done_at") or 0))
-    return bool(gone and not a.get("log") and not a.get("log_looked"))
-
-
 def lost_logs_pass(report, folder=None):
     """Finds the log of every ended task agent here whose session no pass saw (a short run), so its
     chat reads back after its terminal is gone (SHEP-26). Cheap once each was looked for."""
@@ -588,7 +583,7 @@ def lost_logs_pass(report, folder=None):
         if not d or not os.path.isdir(d.get("folder") or "") or not any(lost_log(t, a) for t in tasks for a in t.get("agents") or []):
             continue
         with skipping(report), Store(locate(d["folder"])) as s:
-            for t in s.data["tasks"]:
+            for t in s.here:
                 if any(lost_log(t, a) for a in t.get("agents") or []):
                     find_lost_logs(s, t)
                     report.setdefault("logs_found", []).append(s.ref(t))
@@ -639,7 +634,6 @@ def end_done_pass(report, folder=None, pressed=False):
     """Every Done task here with agents left ends them (end_done()), and once none is left its
     worktree goes (tidy_done(), SHEP-161). Cheap when nothing's left: a task is looked at once after
     each time it became Done, and again only while its worktree is still on disk."""
-    ending = lambda t: t.get("state") == "done" and (t.get("ended_at") or 0) <= (t.get("done_at") or 1)
     ended = []
     for p in store_files(folder):
         d = read_list(p)
@@ -647,7 +641,7 @@ def end_done_pass(report, folder=None, pressed=False):
         if not d or not os.path.isdir(d.get("folder") or "") or not any(ending(t) or tidy_due(t) for t in tasks):
             continue
         with skipping(report), Store(locate(d["folder"])) as s:
-            for t in s.data["tasks"]:
+            for t in s.here:
                 if ending(t):
                     ended += end_done(s, t, report, pressed)
                 if not ending(t) and tidy_due(t):
@@ -835,7 +829,7 @@ def retry_pass(report):
             continue
         looked = False
         with skipping(report), Store(locate(d["folder"])) as s:
-            for t in s.data["tasks"]:
+            for t in s.here:
                 if t["state"] != "running":
                     if t.pop("retry", None):
                         s.dirty = True
@@ -906,7 +900,7 @@ def unfinished_pass(report, folder=None):
         if not d or not os.path.isdir(d.get("folder") or "") or not any(t.get("starting") or t.get("ending") for t in d.get("tasks") or []):
             continue
         with skipping(report), Store(locate(d["folder"])) as s:
-            for t in s.data["tasks"]:
+            for t in s.here:
                 a = settle_start(s, t)
                 if a:
                     report["started"].append({"folder": s.loc["folder"], "id": t["id"], "ref": s.ref(t), "terminal": a["address"]})
@@ -949,7 +943,7 @@ def cmd_tick(args):
     limited = near_limit()
     lists = store_files(args.folder)
     if args.folder:
-        bad = [(p, b) for p in lists for b in [copies.problem(p)[1]] if b]
+        bad = [b for p in lists for b in copies.problems_of(p)[1]]
     else:
         bad = copies.FOUND.get(store.STORE, [])
     if bad:  # said on every tick until it is brought back
@@ -999,9 +993,10 @@ def cmd_tick(args):
     try:
         # the copies of what changed (a save takes one too), and half files dead writers left
         for p in lists:
-            err = copies.take(p)
-            if err:
-                report.setdefault("copy_errors", []).append(err)
+            for at in (p, archive_file.path_of(p)):
+                err = copies.take(at)
+                if err:
+                    report.setdefault("copy_errors", []).append(err)
         copies.clean_leftovers(store.STORE)
     except Exception as e:  # never stops the queue
         report["copy_errors"] = [str(e)]

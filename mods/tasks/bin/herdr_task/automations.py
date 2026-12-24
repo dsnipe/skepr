@@ -461,7 +461,7 @@ def task_facts(s, t):
             "status": status_of(t, working_ones) if t["state"] == "running" else t["state"],
             "needs": task_status(t, working_ones, hide=False)[1], "attention": t.get("attention"), "merged": bool(t.get("merged")),
             "attention_head": t.get("attention_head") if t.get("attention") else None,
-            "automation": t.get("automation"), "starting": bool(t["state"] == "running" and starting(t))}
+            "automation": t.get("automation"), "starting": bool(t["state"] == "running" and starting(t)), "back": bool(t.get("unarchived"))}
 
 
 def same_failure(prev, f):
@@ -483,6 +483,8 @@ def diff_events(facts, seen):
     for f in facts:
         key = str(f["id"])
         prev = seen.get(key)
+        if prev is None and f.get("back") and not first:
+            prev = {"state": "done", "status": "done"}   # back from the archive (SF-172), where nobody looked at it: not new
         status, needs = f["status"], f["needs"]
         cur = {"state": f["state"], "status": status, "needs": needs, "attention": f.get("attention"), "attention_head": f.get("attention_head"),
                "quiet": (prev or {}).get("quiet"), "stalled": (prev or {}).get("stalled")}

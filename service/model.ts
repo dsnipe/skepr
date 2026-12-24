@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { Hub } from "./hub.ts";
 import type { Live } from "./live.ts";
 import { HOME, settingsFile, where } from "./paths.ts";
-import { READ_LISTS, taskLists, fileIn, listProblems, onMachine } from "../core/tasklists.js";
+import { READ_LISTS, listArgs, taskLists, fileIn, listProblems, onMachine } from "../core/tasklists.js";
 import * as T from "../core/tasks.js";
 import { isHelper, subagentsOf } from "../core/chat-view.js";
 // The core is plain JavaScript; its defaults read as narrow types to TypeScript.
@@ -56,6 +56,7 @@ export class Model {
   onLists: (() => void) | null = null;
   private problems = new Map<string | null, string[]>();   // machine -> its damaged or lost lists, in words
   private listTexts = new Map<string | null, string>();
+  private archives = new Map<string | null, Map<string, any>>();   // machine -> its archives as read, sent again only once changed
 
   /** Told each build: what the screen's snapshot is made from (compat.ts). */
   onBuild: ((b: { spaces: any[]; sections: any[]; rows: any[]; machines: string[]; known: { name: string; state: string }[]; automations: any[]; listWarnings: string[] }) => void) | null = null;
@@ -213,11 +214,13 @@ export class Model {
 
   private async readLists(m: string | null) {
     try {
-      const r = await sh(this.hub, READ_LISTS, [], m);
+      if (!this.archives.has(m)) this.archives.set(m, new Map());
+      const kept = this.archives.get(m)!;
+      const r = await sh(this.hub, READ_LISTS, listArgs(kept), m);
       if (r.code !== 0) return;
       if (m) this.pilots.set(m, fileIn(r.stdout, ".autopilot.json") ?? {});
       this.problems.set(m, listProblems(r.stdout));
-      this.lists.set(m, taskLists(r.stdout).map((d: any) => ({ ...d, machine: m, prefix: d.prefix || autoPrefix(d.folder), tasks: Array.isArray(d.tasks) ? d.tasks : [] })));
+      this.lists.set(m, taskLists(r.stdout, kept).map((d: any) => ({ ...d, machine: m, prefix: d.prefix || autoPrefix(d.folder), tasks: Array.isArray(d.tasks) ? d.tasks : [] })));
       if (this.listTexts.get(m) !== r.stdout) {
         this.listTexts.set(m, r.stdout);
         this.onLists?.();

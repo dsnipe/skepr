@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, symlinkSync, chmodSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, utimesSync, symlinkSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PANEL_WARN, READ_LISTS, READ_PANEL, SLIM_CUT, OWN_FILES, listProblems, panelArgs, panelLists, taskLists, onMachine } from "./tasklists.js";
+import { PANEL_WARN, READ_LISTS, READ_PANEL, SLIM_CUT, OWN_FILES, listArgs, listProblems, panelArgs, panelLists, taskLists, onMachine } from "./tasklists.js";
 
 // #1175: the panels read every list through one exec, which Herdr cuts at 8 MiB (and the window's runtime gave up on
 // a 6 MiB string): a busy list of archived tasks with their whole prompts left the Tasks panel empty, saying nothing.
@@ -132,3 +132,81 @@ test("a list that comes right is no longer said", () => {
   expect(second.warn).toBe(null);
   expect(second.lists.map((l) => l.slug)).toEqual(["a"]);
 });
+
+// SF-172: a list's archived tasks are in <list>.json.archive, written by herdr-task's archive_file.py: its rev alone on the
+// first line. Every reader finds them among the list's tasks, as when the list held them.
+const archiveText = (rev, tasks) => `{"rev":"${rev}",\n${JSON.stringify({ version: 1, folder: "/a", tasks }).slice(1)}\n`;
+function sorted(dir, rev = "aa11") {
+  const old = { id: 1, title: "old", prompt: "long ago", state: "done", archived: 5 };
+  const text = archiveText(rev, [old, { ...old, id: 3, title: "earlier\nmore", prompt: "" }]);
+  writeFileSync(join(dir, "a.json.archive"), text);
+  writeFileSync(join(dir, "a.json"), JSON.stringify({ folder: "/a", next: 5, archive: { rev, n: 2, size: text.length }, tasks: [{ id: 2, title: "live", state: "todo" }, { id: 4, title: "new", state: "todo" }] }));
+}
+const noPython = (h) => {
+  const bin = join(h, "bin");
+  mkdirSync(bin, { recursive: true });
+  for (const x of ["sh", "cat"]) try { symlinkSync(`/bin/${x}`, join(bin, x)); } catch {}
+  return bin;
+};
+const again = {
+  "the panels": (h, kept) => { const out = read(h, kept.files); const r = panelLists(out, kept.files); kept.files = r.files; return { out, lists: r.lists, said: r.warn ?? "" }; },
+  "the panels, no python3": (h, kept) => { const out = read(h, kept.files, noPython(h)); const r = panelLists(out, kept.files); kept.files = r.files; return { out, lists: r.lists, said: r.warn ?? "" }; },
+  "the web app": (h, kept) => {
+    kept.archives ??= new Map();
+    const out = Bun.spawnSync(["sh", "-c", READ_LISTS, ...listArgs(kept.archives)], { env: { HOME: h, PATH: process.env.PATH } }).stdout.toString();
+    return { out, lists: taskLists(out, kept.archives), said: listProblems(out).join("\n") };
+  },
+};
+for (const [who, look] of Object.entries(again)) {
+  test(`${who}: archived tasks are found in their own file, sent again only once it changed`, () => {
+    const { h, dir } = home(), kept = {};
+    sorted(dir);
+    const first = look(h, kept);
+    expect(first.said).toBe("");
+    expect(first.lists.map((l) => l.slug)).toEqual(["a"]);                          // never a second list
+    expect(first.lists[0].tasks.map((t) => [t.id, t.title, Boolean(t.archived)])).toEqual([[1, "old", true], [2, "live", false], [3, "earlier", true], [4, "new", false]]);
+    // a live task changed: the archive stays where it is
+    const d = JSON.parse(readFileSync(join(dir, "a.json"), "utf8"));
+    d.tasks[0].title = "changed";
+    writeFileSync(join(dir, "a.json"), JSON.stringify(d));
+    utimesSync(join(dir, "a.json"), new Date(), new Date(Date.now() + 5000));
+    const second = look(h, kept);
+    expect(second.out).not.toContain("earlier");
+    expect(second.lists[0].tasks.map((t) => t.title)).toEqual(["old", "changed", "earlier", "new"]);
+    // the archive changed: sent again
+    sorted(dir, "bb22");
+    utimesSync(join(dir, "a.json.archive"), new Date(), new Date(Date.now() + 9000));
+    utimesSync(join(dir, "a.json"), new Date(), new Date(Date.now() + 9000));
+    const third = look(h, kept);
+    expect(third.out).toContain("earlier");
+    expect(third.lists[0].tasks.length).toBe(4);
+    expect(look(h, kept).lists[0].tasks.length).toBe(4);
+  });
+
+  test(`${who}: a task in both files, stopped half way, shows once, as its list has it`, () => {
+    const { h, dir } = home();
+    sorted(dir);
+    writeFileSync(join(dir, "a.json"), JSON.stringify({ folder: "/a", next: 5, tasks: [{ id: 3, title: "back", state: "todo" }] }));
+    expect(look(h, {}).lists[0].tasks.map((t) => t.title)).toEqual(["old", "back"]);
+  });
+
+  test(`${who}: a lost or damaged archive is said, the live tasks show, and it is found again`, () => {
+    const { h, dir } = home(), kept = {};
+    sorted(dir);
+    look(h, kept);
+    const good = readFileSync(join(dir, "a.json.archive"));
+    rmSync(join(dir, "a.json.archive"));
+    for (const damage of ["lost", good.subarray(0, 60), ""]) {
+      if (damage !== "lost") writeFileSync(join(dir, "a.json.archive"), damage);
+      const r = look(h, kept);
+      expect(r.said).toContain("restore-list a --archive");
+      expect(r.said.split("\n").length).toBe(1);
+      expect(r.lists[0].tasks.map((t) => t.id)).toEqual([2, 4]);
+    }
+    writeFileSync(join(dir, "a.json.archive"), good);
+    utimesSync(join(dir, "a.json.archive"), new Date(), new Date(Date.now() + 9000));
+    const r = look(h, kept);
+    expect(r.said).toBe("");
+    expect(r.lists[0].tasks.length).toBe(4);
+  });
+}

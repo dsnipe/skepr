@@ -32,7 +32,7 @@ from .launch import (
     own_path, parent_for, resume_argv, retag_tabs, set_branch, settle_start, setup_for, space_for_folder, tab_title, task_tabs,
 )
 from . import copies, store
-from .store import bare_by_mistake, goal_name, is_task_list, locate, open_store, prefixes_in_use, PRIORITIES, LONG_WAIT, read_list, second_lists, Store, store_files
+from .store import archive_tasks, bare_by_mistake, goal_name, is_task_list, locate, open_store, prefixes_in_use, PRIORITIES, LONG_WAIT, read_list, second_lists, Store, store_files
 from . import overload
 from .queues import after_refs, machine_hold, parse_after, queue_reason, refresh_ext, set_after, waiting_ext, would_wait, working
 from .archive import unarchive
@@ -62,8 +62,9 @@ def all_folders():
 
 def second_list_words(s, path, d):
     """SF-163: the list a moved repository was left with beside the one in use, said rather than merged."""
-    n = len(d["tasks"])
-    ids = f"{d['prefix']}-{d['tasks'][0].get('id')}" if d.get("prefix") else None
+    tasks = d["tasks"] + archive_tasks(path, d)
+    n = len(tasks)
+    ids = f"{d['prefix']}-{tasks[0].get('id')}" if d.get("prefix") and tasks else None
     return (f"{s.loc['folder']} has a second task list, from before the folder was moved or renamed: {os.path.basename(path)} "
             f"with {n} task{'s' if n != 1 else ''}, not shown here. Nothing was merged or lost"
             + (f": herdr-task show {ids} reads it." if ids else "."))
@@ -97,8 +98,16 @@ def list_groups(folders=None, archived=False, problems=None):
             if problems is not None and (named[s.loc["folder"]] > 1 or ids[s.data.get("project_id")] > 1):
                 problems += [second_list_words(s, p, d) for p, d in second_lists(s.loc["folder"], s.path)]
             out, rows, running = [], [], 0
-            n_archived = sum(1 for t in s.data["tasks"] if t.get("archived"))
-            for t in s.data["tasks"]:
+            n_archived = s.archived_count() + sum(1 for t in s.data["tasks"] if t.get("archived"))
+            tasks = s.data["tasks"]
+            if archived:
+                try:
+                    tasks = tasks + s.archived()
+                except copies.Damaged as e:     # scan() said it already when every folder was asked for
+                    tasks = tasks + s.shelf
+                    if problems is not None and str(e) not in problems:
+                        problems.append(str(e))
+            for t in tasks:
                 if bool(t.get("archived")) != archived:
                     continue
                 mine = live_agents(s.key(t)) if t["state"] in ("running", "ready") else []
@@ -1462,11 +1471,7 @@ def cmd_config(args):
 def cmd_rm(args):
     with open_store(args) as s:
         t = s.find(args.id)
-        s.data["tasks"].remove(t)
-        for o in s.data["tasks"]:
-            if t["id"] in (o.get("after") or []):
-                o["after"] = [i for i in o["after"] if i != t["id"]]
-        s.dirty = True
+        s.drop(t)
     note = f" Its worktree {t['worktree']} is still there." if t.get("worktree") and os.path.isdir(t["worktree"]) else ""
     say(args, {"id": t["id"], "removed": True}, f"{s.ref(t)} removed.{note}")
 

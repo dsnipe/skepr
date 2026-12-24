@@ -67,6 +67,7 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   needs `gcc`: link a library built with `-Wl,-soname`, then delete it. Its AppArmor case uses the stand-ins
   `HERDR_BROWSER_USERNS_SYSCTL` and `HERDR_BROWSER_APPARMOR_D` (a real refusal:
   `sudo sysctl user.max_user_namespaces=0`, then restore the old value).
+- The planner tests (`test_planner`, `test_planner_goals`) take about 10 minutes: while working, run single ones with `-k`.
 - Shell scripts: `bash -n` is the real check. Dash misses bash-only parse errors that macOS's bash 3.2 hits.
 - busybox `sh` has its own `lsof` applet that ignores a fake `lsof` on PATH: test macOS `lsof` paths under bash.
 - Tests that run `skepr doctor` with Projects on call the installed `hp doctor`: give it `HP_HC` and `HP_HERDR_APP`

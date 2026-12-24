@@ -227,7 +227,7 @@ the list was looked at. Nothing sends them again by itself. They are in `tasks/.
 
 ### A damaged or lost task list
 
-Each folder's tasks are one file in `tasks/`. A list that is empty, cut short, not a task list, not readable, or gone
+Each folder's open tasks are one file in `tasks/`, its archived ones another ([below](#archived-tasks)). A list that is empty, cut short, not a task list, not readable, or gone
 while it had copies is **not** treated as an empty one: `herdr-task list --all`, every tick, the Tasks panel and the web
 app name it, its tasks don't show, and the other lists work as before. Nothing writes over it: the first command that
 would change a damaged list moves it to `<list>.json.damaged-<time>` and refuses, and so does every one after until the
@@ -235,8 +235,9 @@ list is brought back.
 
 herdr-task keeps copies of each list on this machine, in `tasks/.copies/<list>.json/` (folder 0700, files 0600: they
 hold every task's full text; nothing sends them anywhere). A copy is taken only when the list changed and the newest is
-at least an hour old, and the last 20 are kept. So they reach back 20 hours in which the list changed (several days,
-since quiet hours add none), and the newest may miss up to the last hour's changes. They are gzipped: for 15 MB of
+at least an hour old, or a task went to the archive or came from it, and the last 20 are kept. So they mostly reach back
+about 20 hours in which the list changed (several days, since quiet hours add none; less when many tasks are archived one
+by one), and the newest may miss up to the last hour's changes to open tasks. They are gzipped: for 15 MB of
 lists that all reach 20 copies, about 60 MB.
 
 ```bash
@@ -245,16 +246,40 @@ herdr-task restore-list <list>               # the newest good copy, for a damag
 herdr-task restore-list <list> --copy 2026-12-22T09   # an older one, by its UTC time as listed
 herdr-task restore-list <list> --replace     # over a good list: only with this, and today's is kept beside it
 herdr-task restore-list <list> --forget      # you deleted the list on purpose: stop reporting it
+herdr-task restore-list <list> --archive     # the list's archived tasks (also with --copy, --replace and --forget)
 ```
 
 The restored list goes on numbering tasks after the highest id anything still names (the damaged file, task branches,
 agents, setup logs); a task added after the copy that left none of those behind can have its id given out again.
+With an older copy (`--copy`), a task that was archived or brought back since comes along as an archived one, and the command names it.
 Restoring keeps what was there as `<list>.json.damaged-<time>` or `.replaced-<time>`; delete those by hand once you
 don't need them. A copy is also a plain gzip file (`gunzip -c`).
 
 A save is flushed to disk before it replaces the list, and one that fails (a full disk, no permission) says so and
 leaves the list as it was. A half file left by a herdr-task that was killed mid-write is removed by the tick once it is
 an hour old.
+
+### Archived tasks
+
+A list's archived tasks are in a file of their own beside it, `<list>.json.archive`, so that the open ones stay quick
+however many are finished. `herdr-task list --archived`, `show`, `unarchive`, `stats`, the panels and the web app read both.
+herdr-task moves the archived tasks of an older list there by itself, once: at the first change to the list, or within a
+tick. It takes a copy of the list first, and moves nothing when that fails. A task is written to the file it goes to before it leaves the
+other, so one stopped half way loses nothing: the next change puts the two together. An archived task whose worktree
+is still to be removed stays in the list until it is.
+
+- **Damaged or lost**, the archive is reported like a list, and the open tasks go on as before. Nothing writes over it,
+  and newly archived tasks wait in the list until `restore-list <list> --archive` brings it back.
+  Its own last 20 copies are in `tasks/.copies/<list>.json.archive/`.
+- **An older Skepr** (a window, a web service or a herdr-task not updated yet) sees the open tasks, not the archived ones: `list --archived` is empty there and
+  `show` of one says "No task". It harms nothing: what it adds, archives or restores from a copy is taken in by the next newer herdr-task, each
+  task once. If it gave a number to a second task, the archived one gets a new number (its `was` says the old one).
+
+```bash
+herdr-task archive-files                     # where each list's archived tasks are, and how many
+herdr-task archive-files --one               # back into each list's own file, and kept there: before going back to an older Skepr
+herdr-task archive-files --own               # a file of their own again
+```
 
 ## Uninstall
 

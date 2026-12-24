@@ -840,7 +840,7 @@ def branch_problem(main, name):
 def branch_taken(s, t, name):
     """Who has branch `name` already: another task here, this repo, or its remote (asked now when
     it answers within seconds, else as git last fetched it). None: it's free."""
-    for o in s.data.get("tasks") or []:
+    for o in s.everyone():
         if o is not t and o.get("branch") == name:
             return f"{s.ref(o)} already uses it"
     main = s.loc["folder"]
@@ -913,7 +913,7 @@ def folder_for(s, task):
     # #1108: branches such as feature/a and feature-a make the same folder name: one another task has is never taken
     # over (#1023's reuse is for this task's own), this one gets its own beside it.
     if any(o is not task and o.get("worktree") and os.path.realpath(o["worktree"]) == os.path.realpath(path)
-           for o in s.data.get("tasks") or []):
+           for o in s.everyone()):
         path = f"{path}-{task['id']}"
     fence_node(root)
     # Its own base (--base) branches from that branch; else from what the folder has checked out.

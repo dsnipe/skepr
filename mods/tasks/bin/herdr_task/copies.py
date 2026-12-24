@@ -18,6 +18,7 @@ import re
 import time
 import zlib
 
+from . import archive_file
 from .base import Fail, now
 
 COPY_KEEP = 20
@@ -30,7 +31,7 @@ OWN = {".assistant-settings.json", ".autopilot.json", ".feedback.json", ".found.
        ".reactions.json", ".retries.json", ".scheduler.json", ".seen.json", ".stats-artifact.json",
        ".unsure.json"}
 # What a writer of ours leaves behind when it dies half way: <file>.<its pid>.tmp
-LEFTOVER = re.compile(r"^.+\.(?:json|json\.gz|jsonl|state)\.(\d+)\.tmp$")
+LEFTOVER = re.compile(r"^.+\.(?:json|json\.gz|jsonl|state|json\.archive)\.(\d+)\.tmp$")
 STAMP = "%Y-%m-%dT%H-%M-%SZ"
 
 
@@ -59,8 +60,9 @@ def copies_of(path):
 
 
 def had_list(path):
-    """Whether there was a list here: it has a copy folder (made with its first copy, or when it was set aside)."""
-    return os.path.isdir(copy_dir(path))
+    """Whether there was a list here: it has a copy folder (made with its first copy, or when it was set aside), or an
+    archive beside it (SF-172)."""
+    return os.path.isdir(copy_dir(path)) or (not archive_file.is_archive(path) and os.path.exists(archive_file.path_of(path)))
 
 
 def look(path):
@@ -95,41 +97,57 @@ def last_copy_data(path):
         raw = read_copy(c)
         if raw is not None:
             return json.loads(raw)
-    return None
+    # no copy, but its archive says whose it is
+    return None if archive_file.is_archive(path) else look(archive_file.path_of(path))[1]
 
 
-def problem(path):
-    """(state, problem) of one list: problem is "damaged" | "unreadable" | "lost" for one that is or should be a list."""
-    state, _ = look(path)
+def problems_of(path):
+    """(state, problems) of one list: [(path, "damaged" | "unreadable" | "lost")] when it is or should be a list, and
+    the same of its archive (SF-172), under the archive's path."""
+    state, data = look(path)
     if state in ("damaged", "unreadable"):
-        return state, state
-    if state != "ok" and had_list(path):
-        return state, "lost" if state == "missing" else "damaged"
-    return state, None
+        return state, [(path, state)]
+    if state != "ok":
+        return state, [(path, "lost" if state == "missing" else "damaged")] if had_list(path) else []
+    bad = archive_problem(path, data)
+    return state, [(archive_file.path_of(path), bad)] if bad else []
+
+
+def archive_problem(path, data):
+    """What is wrong with the archive of the list at `path` (its data given): "damaged", "unreadable", "lost" or None.
+    Its first line and size say it is whole; only when they don't is it read."""
+    if archive_file.same(path, data):
+        return None
+    state, _ = look(archive_file.path_of(path))
+    return {"ok": None, "missing": "lost", "other": "damaged"}.get(state, state)
 
 
 FOUND = {}      # store folder -> the problems its last scan found (a tick says them without reading every list again)
 
 
+def list_names(store):
+    """The file names of the lists that are or were in `store`: there now, or only an archive or copies of one left."""
+    try:
+        files = os.listdir(store)
+    except OSError:
+        return set()
+    try:
+        files += os.listdir(os.path.join(store, ".copies"))
+    except OSError:
+        pass
+    return {n for n in map(archive_file.list_of, files) if n.endswith(".json") and n not in OWN}
+
+
 def scan(store):
     """(task list paths, problems): every list in `store`, and [(path, "damaged" | "unreadable" | "lost")] of those
     that were or should be one."""
-    try:
-        names = {n for n in os.listdir(store) if n.endswith(".json") and n not in OWN}
-    except OSError:
-        return [], []
-    try:
-        names |= {n for n in os.listdir(os.path.join(store, ".copies")) if n.endswith(".json")}
-    except OSError:
-        pass
     good, problems = [], []
-    for name in sorted(names):
+    for name in sorted(list_names(store)):
         path = os.path.join(store, name)
-        state, bad = problem(path)
+        state, bad = problems_of(path)
         if state == "ok":
             good.append(path)
-        elif bad:
-            problems.append((path, bad))
+        problems += bad
     FOUND[store] = problems
     return good, problems
 
@@ -143,13 +161,20 @@ def set_aside_files(path):
 
 
 def describe(path, state):
-    """What is wrong with a list, for a person: its project (from a copy) and file, and how to bring it back."""
-    data = last_copy_data(path) or {}
-    slug = os.path.basename(path)[:-5]
-    who = f"The task list for {data.get('name') or slug} ({data.get('folder') or path})" if data else f"The task list {path}"
+    """What is wrong with a list or an archive, for a person: its project (from a copy) and file, and how to bring it back."""
+    archive = archive_file.is_archive(path)
+    data = last_copy_data(path) or (look(archive_file.list_of(path))[1] if archive else None) or {}
+    slug = os.path.basename(archive_file.list_of(path))[:-5]
+    what = "archive of the task list" if archive else "task list"
+    who = f"The {what} for {data.get('name') or slug} ({data.get('folder') or path})" if data else f"The {what} {path}"
     aside = set_aside_files(path)
     if state == "unreadable":
         return f"{who} can't be read: no permission to open {path}. Its tasks don't show, and nothing is written over it."
+    if archive:
+        gone = "is lost: its file is gone" if state == "lost" else f"is damaged. The file is {path}"
+        how = (f"Bring back its last copy: herdr-task restore-list {slug} --archive" if copies_of(path) else
+               f"It has no copy: repair the file by hand, or give it up with herdr-task restore-list {slug} --archive --forget")
+        return f"{who} {gone}, so its archived tasks don't show; the others work as before. {how}"
     what = "is damaged" if state in ("damaged", "other") else "is lost: its file is gone"
     where = f" The damaged file is kept as {aside[-1]}." if aside else (f" The file is {path}." if state != "lost" else "")
     how = (f"Bring back its last copy: herdr-task restore-list {slug}" if copies_of(path) else
@@ -239,13 +264,14 @@ def date_back(path):
         os.rename(c, os.path.join(copy_dir(path), name))
 
 
-def take(path):
-    """Takes a copy of the list at `path` when one is due (see above). Cheap when none is: two looks at the disk.
-    Returns what kept a due copy from being written, else None (a copy never fails what saved the list)."""
+def take(path, due=False):
+    """Takes a copy of the list (or archive) at `path` when one is due (see above; due: now, whatever the newest's age).
+    Cheap when none is: two looks at the disk. Returns what kept a due copy from being written, else None (a copy never
+    fails what saved the list)."""
     try:
         date_back(path)
         have = copies_of(path)
-        if have and now() - stamp_ms(have[-1]) < COPY_EVERY_MS:
+        if have and not due and now() - stamp_ms(have[-1]) < COPY_EVERY_MS:
             return None
         with open(path, "rb") as f:
             st = os.fstat(f.fileno())
@@ -259,7 +285,9 @@ def take(path):
             os.utime(have[-1], ns=times)
             return None
         make_copy_dir(path)
-        copy = os.path.join(copy_dir(path), time.strftime(STAMP, time.gmtime(now() / 1000)) + ".json.gz")
+        # two in one second (due): the later one is named after the newest, never by a dropped one's name (it would go as the oldest)
+        at = max(now() / 1000, stamp_ms(have[-1]) / 1000 + 1 if have else 0)
+        copy = os.path.join(copy_dir(path), time.strftime(STAMP, time.gmtime(at)) + ".json.gz")
         write_whole(copy, gzip.compress(raw, 1), 0o600)
         os.utime(copy, ns=times)
         for old in copies_of(path)[:-COPY_KEEP]:
