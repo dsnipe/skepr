@@ -40,6 +40,7 @@ LIMIT = 40                  # seconds one handing over may take there
 AGAIN_MS = 60000            # a machine that took all of LIMIT, or is too old, is asked again after this, later up to
 AGAIN_MOST = 5 * 60000      # this: each such try keeps a round waiting for LIMIT
 GRACE_MS = 30000            # what a killed receiver had asked hc for may still be typed for this long
+ALERT_SHOWS = 300           # letters of an alert's body that the window and a phone show (lib/inbox.js, service/push.ts)
 TAKEN = os.path.join(STORE, ".taken")
 ID = re.compile(r"[0-9a-f]{24}")
 
@@ -192,13 +193,19 @@ def _give_up(x, words):
 
 
 def tell_lost(report):
-    """Tells what became of the lines that were given up, or may be missing: the agent that sent it, or, all in one alert, the
-    person, when that was a pass, a window, or an agent that has ended since. What nobody can be told now waits for the next
-    round."""
-    from .news import hold
+    """Tells what became of the lines that were given up, or may be missing: the agent that sent it, or the person (an alert),
+    when that was a pass, a window, or an agent that has ended since. A note goes once its words are said: what an agent can't
+    take now, or no longer fits in one alert, waits for the next round."""
+    from .agents import status_word
+    from .news import news_send
     from .overload import alert_person
     esc = lambda s: " ".join(str(s).split()).replace("<", "‹").replace(">", "›")
-    began = lambda x: "It began: " + esc(re.sub(r"<[^>]*>", " ", x["text"]))[:160]
+    began = lambda x, n: "It began: " + esc(re.sub(r"<[^>]*>", " ", x["text"]))[:n]
+
+    def told(x):
+        _change(x, None)
+        report.setdefault("undelivered", []).append({"to": x["to"], "why": x["lost"]})
+
     left = []
     for x in [x for x in sent.open_sends() if x["state"] == "lost"]:
         if now() - x["at"] > REMEMBER_MS:
@@ -206,28 +213,30 @@ def tell_lost(report):
             continue
         try:
             k = hc_json("get", x["from"]) if x.get("from") else None
+            labels = (k or {}).get("labels") or {}
+            if not (k and k.get("state") == "live" and (labels.get("herdr.role") == "coordinator" or labels.get("herdr.task"))):
+                left.append(x)
+            elif status_word(k) != "blocked" and news_send(
+                    x["from"], f'<herdr-news event="undelivered">Your message to {esc(x["to"])} {esc(x["lost"])}. {began(x, 160)}</herdr-news>'):
+                told(x)
         except TimedOut:
             continue
-        labels = (k or {}).get("labels") or {}
-        if not (k and k.get("state") == "live" and (labels.get("herdr.role") == "coordinator" or labels.get("herdr.task"))):
-            left.append(x)
-            continue
-        hold(x["from"], f'<herdr-news event="undelivered">Your message to {esc(x["to"])} {esc(x["lost"])}. {began(x)}</herdr-news>', "news",
-             note=x["id"])
-        _change(x, None)
-        report.setdefault("undelivered", []).append({"to": x["to"], "why": x["lost"]})
     if not left:
         return
-    title = f"A message to {left[0]['to']} {left[0]['lost'].split(':')[0]}" if len(left) == 1 else f"{len(left)} messages may not have been delivered"
-    lines = [f"{x['lost'].split(': ', 1)[1]}. {began(x)}" if len(left) == 1 else f"To {x['to']}: {x['lost']}. {began(x)[:70]}" for x in left]
-    more = f"\nand {len(lines) - 8} more" if len(lines) > 8 else ""
+    lines, room = [], ALERT_SHOWS
+    for x in left:
+        line = f"To {x['to']}: {x['lost']}. {began(x, 40)}"[:ALERT_SHOWS]
+        if len(line) > room:
+            break
+        lines.append(line)
+        room -= len(line) + 1
+    title = "Not delivered to another machine" + (f": {len(left)} messages" if len(left) > 1 else "")
     try:
-        told = alert_person(title, "\n".join(lines[:8]) + more, "undelivered")
+        shown = alert_person(title, "\n".join(lines), "undelivered")
     except TimedOut:
         return
-    for x in left if told else []:
-        _change(x, None)
-        report.setdefault("undelivered", []).append({"to": x["to"], "why": x["lost"]})
+    for x in left[:len(lines)] if shown else []:
+        told(x)
 
 
 def hops(names, hows, inner, timeout=None):

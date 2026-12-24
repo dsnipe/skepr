@@ -161,6 +161,16 @@ def clear_alert():
         run(["hc", "label", SCHEDULER, "herdr.alert="])
 
 
+def just_alerted(k, kind=""):
+    """Whether the scheduler's terminal (its hc get) got an alert (of that kind) a moment ago: one label holds one alert, and
+    who shows it reads it once a second."""
+    try:
+        a = json.loads((k.get("labels") or {}).get("herdr.alert") or "{}")
+        return str(a.get("id")).startswith(kind) and 0 <= now() - (a.get("at") or 0) < 5000
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
 def alert_person(title, body, kind="overload"):
     """A toast from the scheduler's terminal, as the memory guard's."""
     from .base import hc_json, run
@@ -168,12 +178,8 @@ def alert_person(title, body, kind="overload"):
     k = hc_json("get", SCHEDULER)
     if not k or k.get("state") != "live":
         return False
-    try:
-        shown = json.loads((k.get("labels") or {}).get("herdr.alert") or "{}").get("at") or 0
-    except (ValueError, AttributeError):
-        shown = 0
-    if kind != "overload" and 0 <= now() - shown < 5000:
-        return False  # one label holds one alert, and who shows it reads it each second: the last one first
+    if kind != "overload" and just_alerted(k):
+        return False  # the last one first
     alert = {"id": f"{kind}-{now()}", "at": now(), "title": title, "body": body, "about": True, "task": name()}
     return run(["hc", "label", SCHEDULER, "herdr.alert=" + json.dumps(alert, separators=(",", ":"))]).returncode == 0
 

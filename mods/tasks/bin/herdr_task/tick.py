@@ -724,7 +724,7 @@ def memory_guard(report):
     if h["memory"] <= GUARD_MEMORY or now() - (g.get("alerted") or 0) < GUARD_ALERT_EVERY_MS:
         return
     k = hc_json("get", SCHEDULER)
-    if not k or k.get("state") != "live":
+    if not k or k.get("state") != "live" or overload.just_alerted(k, "undelivered-"):  # (then the next round alerts)
         return
     agents = sum(1 for x in (hc_json("ls") or {}).get("terminals", []) if "/" not in x.get("address", "/")
                  and x.get("agent") and x.get("agent") not in SHELLS)

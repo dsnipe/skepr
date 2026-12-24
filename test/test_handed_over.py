@@ -31,6 +31,7 @@ class Sender(unittest.TestCase):
         self.tmp = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.asked, self.answers, self.clock, self.alerts = [], [], [1800000000000], []
+        self.typed_here, self.busy_here = [], False
         self.terminals = {"t1": {"state": "live", "labels": {"herdr.role": "coordinator"}}}
         now = lambda: self.clock[0]
 
@@ -45,7 +46,7 @@ class Sender(unittest.TestCase):
             return done(0, "a login's greeting\n" + json.dumps({"id": self.asked[-1]["id"], **a})) if isinstance(a, dict) else a
         for p in (mock.patch.dict(os.environ, HC_TERMINAL_ID="t1", HERDR_TASK_REMOTE_BIN=""), mock.patch.object(far, "run", run),
                   mock.patch.object(far, "now", now), mock.patch.object(sent, "now", now), mock.patch.object(news, "now", now),
-                  mock.patch.object(overload, "now", now), mock.patch.object(overload, "name", lambda: "here"),
+                  mock.patch.object(news, "news_send", self.news_send), mock.patch.object(overload, "now", now), mock.patch.object(overload, "name", lambda: "here"),
                   mock.patch.object(base, "hc_json", lambda verb, *a: {"state": "live", "labels": {"herdr.alert": self.label}}),
                   mock.patch.object(base, "run", self.set_label), mock.patch.object(base, "_hung", {}), mock.patch.object(far, "core_answers", lambda: True),
                   mock.patch.object(far, "hc_json", lambda verb, *a: {"core": {"id": "corea"}} if verb == "server" else self.terminals.get(a[0])),
@@ -71,11 +72,14 @@ class Sender(unittest.TestCase):
         return report
 
     def told(self):
-        try:
-            with open(news.HELD) as f:
-                return [x["text"] for x in json.load(f).get("t1", [])]
-        except OSError:
-            return []
+        """What the agent that sent it was told."""
+        return self.typed_here
+
+    def news_send(self, address, text, *a, **k):
+        if self.busy_here:
+            return False
+        self.typed_here.append(text)
+        return True
 
     def test_said_only_when_that_machine_confirms_it(self):
         self.answers = [base.TimedOut("no answer"), LINK_DOWN, {"is": "waiting", "why": "the person is writing to it"}, "typed"]
@@ -189,7 +193,7 @@ class Sender(unittest.TestCase):
             far.hand("vm/t3", "hello")
             self.round()
         self.assertEqual((far._out(), self.told()), ([], []))
-        self.assertEqual(self.alerts, [("A message to vm/t3 was not delivered", "that agent has ended. It began: hello")] * 3)
+        self.assertEqual(self.alerts, [("Not delivered to another machine", "To vm/t3: was not delivered: that agent has ended. It began: hello")] * 3)
 
     def test_many_at_once_are_one_alert_that_names_them_all(self):
         self.terminals.clear()
@@ -199,10 +203,43 @@ class Sender(unittest.TestCase):
         self.answers = ["gone"] * 3
         self.round()
         (title, body), = self.alerts
-        self.assertEqual(title, "3 messages may not have been delivered")
+        self.assertEqual(title, "Not delivered to another machine: 3 messages")
         self.assertEqual(body.split("\n"), [f"To vm/{t} was not delivered: that agent has ended. It began: {x}".replace(" was", ": was", 1)
                                             for t, x in (("t3", "one"), ("t3", "two"), ("t4", "three"))])
         self.assertEqual(sent.open_sends(), [])
+
+    def test_what_one_alert_cannot_show_comes_in_the_next(self):
+        self.terminals.clear()
+        for n in range(7):
+            far.hand("vm/t3", f"message {n} " + "with many words " * 20, later=True)
+        self.answers = ["gone"] * 7
+        for n in range(8):
+            self.round()
+        self.assertGreater(len(self.alerts), 2)
+        self.assertLessEqual(max(len(body) for _, body in self.alerts), 300)
+        shown = "\n".join(body for _, body in self.alerts).split("\n")
+        self.assertEqual([x.split("It began: ")[1][:9] for x in shown], [f"message {n}" for n in range(7)])
+        self.assertEqual(sent.open_sends(), [])
+
+    def test_an_agent_that_cannot_hear_it_now_hears_it_later_or_the_person_does(self):
+        self.busy_here = True
+        self.answers = [LINK_DOWN, "gone"]
+        far.hand("vm/t3", "one")
+        self.round()
+        self.assertEqual((self.told(), [x["state"] for x in sent.open_sends()]), ([], ["lost"]))
+        self.busy_here, self.terminals["t1"]["status"] = False, "blocked"
+        self.round()
+        self.assertEqual(self.told(), [])
+        self.terminals["t1"]["state"] = "exited"
+        self.round()
+        self.assertEqual((self.told(), len(self.alerts), sent.open_sends()), ([], 1, []))
+
+    def test_the_memory_guard_leaves_it_to_be_seen(self):
+        k = lambda **a: {"labels": {"herdr.alert": json.dumps({"at": self.clock[0] - 1000, **a})}}
+        self.assertTrue(overload.just_alerted(k(id="undelivered-1"), "undelivered-"))
+        self.assertFalse(overload.just_alerted(k(id="abcd"), "undelivered-"))
+        self.assertFalse(overload.just_alerted(k(id="undelivered-1", at=self.clock[0] - 6000), "undelivered-"))
+        self.assertFalse(overload.just_alerted({}, "undelivered-"))
 
     def test_another_alert_just_set_is_left_to_be_seen(self):
         self.terminals.clear()
