@@ -20,7 +20,7 @@ task becomes done by itself once its branch or pull request is merged, wherever 
 import os
 import sys
 
-# Its package beside it (or inside it, as a zipapp); no __pycache__ in the mod's folder (keep_bytecode: the cache).
+# Its package beside it (or inside it, as a zipapp); no __pycache__ in the mod's folder (use_held: the cache).
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
@@ -40,53 +40,89 @@ def bytecode_folder(environ):
     return os.path.join(cache, "bytecode", "herdr-task")
 
 
-def keep_bytecode(folder):
-    """herdr_task's modules, and only they, are compiled once into folder (SF-134). sys.pycache_prefix is set just
-    while one of them loads: left set, the standard library would be looked for there too, and compiled on every run
-    where the cache can't be written (an agent's sandbox). A folder that is missing, read-only or full is passed over:
-    Python then compiles as before and says nothing. A PYTHONPYCACHEPREFIX of the caller's is left to Python (Apple's
-    Python has a prefix of its own without one: that is put back after each module)."""
-    if os.environ.get("PYTHONPYCACHEPREFIX"):
-        return
-    before, unwritten = sys.pycache_prefix, sys.dont_write_bytecode
-    from importlib.machinery import PathFinder, SourceFileLoader
+# ---- held code (SF-174; the same in herdr-task and hp, a test keeps them equal) ----------------------------
+def hold(top):
+    """The source of every module in the package folder top, read now: {path: (bytes, stat)}. All of it from one
+    version of the folder: an installer swaps a new folder in under the same name, so one that changed while it was
+    read is read again. Kept in memory: nothing on disk to clean up, the old version goes with the process."""
+    import time
+
+    def unread(e):
+        raise e
+    for _ in range(50):
+        try:
+            before, held = os.stat(top).st_ino, {}
+            for d, dirs, files in os.walk(top, onerror=unread):
+                dirs[:] = [x for x in dirs if x != "__pycache__"]
+                for f in files:
+                    if f.endswith(".py"):
+                        with open(os.path.join(d, f), "rb") as s:
+                            held[s.name] = (s.read(), os.fstat(s.fileno()))
+            if held and os.stat(top).st_ino == before:
+                return held
+        except OSError:
+            pass
+        time.sleep(0.02)
+    return {}
+
+
+def use_held(held, roots, folder=None):
+    """Imports the packages in roots ({name: the folder it is in}) from what hold() read, and keeps their bytecode in
+    folder (none: wherever Python does). sys.pycache_prefix is set just while one of them loads: left set, the standard
+    library would be looked for there too, and compiled on every run where the cache can't be written (an agent's
+    sandbox). A folder that is missing, read-only or full is passed over: Python then compiles as before, saying
+    nothing."""
+    from importlib.machinery import SourceFileLoader
+    from importlib.util import cache_from_source, spec_from_file_location
 
     class Kept(SourceFileLoader):
+        held = None   # what this command runs: herdr_task's own modules ask (base.py)
+
         def path_stats(self, path):
             # Python takes an entry as current by the source's second and size, which an installer can keep. The
             # change time and the file's number can't be set: any write or replacement moves them.
-            st = os.stat(path)
+            st = held[path][1] if path in held else os.stat(path)
             return {"mtime": hash((st.st_mtime_ns, st.st_ctime_ns, st.st_ino)) & 0x7fffffff, "size": st.st_size}
 
+        def get_data(self, path):
+            return held[path][0] if path in held else super().get_data(path)
+
         def get_code(self, name):
+            if not folder:
+                return super().get_code(name)
+            before, unwritten = sys.pycache_prefix, sys.dont_write_bytecode
             sys.pycache_prefix, sys.dont_write_bytecode = folder, bool(sys.flags.dont_write_bytecode)
             try:
                 try:
                     return super().get_code(name)
                 except (EOFError, ValueError, TypeError):  # a damaged entry: dropped, and compiled again
                     try:
-                        os.remove(self._entry(name))
+                        os.remove(cache_from_source(self.get_filename(name)))
                     except OSError:
                         return self.source_to_code(self.get_data(self.path), self.path)
                     return super().get_code(name)
             finally:
                 sys.pycache_prefix, sys.dont_write_bytecode = before, unwritten
-
-        def _entry(self, name):
-            from importlib.util import cache_from_source
-            return cache_from_source(self.get_filename(name))
+    Kept.held = held
 
     class Finder:
         @staticmethod
         def find_spec(name, path=None, target=None):
-            if name != "herdr_task" and not name.startswith("herdr_task."):
+            root = roots.get(name.partition(".")[0])
+            if root is None:
                 return None
-            spec = PathFinder.find_spec(name, path)
-            if spec and type(spec.loader) is SourceFileLoader:
-                spec.loader = Kept(name, spec.origin)
-            return spec
+            base = os.path.join(root, *name.split("."))
+            for file, package in ((os.path.join(base, "__init__.py"), True), (base + ".py", False)):
+                if file in held:
+                    return spec_from_file_location(name, file, loader=Kept(name, file),
+                                                   submodule_search_locations=[base] if package else None)
+            if os.path.join(root, name.partition(".")[0], "__init__.py") in held:
+                # held, and not in it: a module of a newer version, which this run must not find on disk either
+                raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+            return None
 
     sys.meta_path.insert(0, Finder)
+# ---- end of held code ---------------------------------------------------------------------------------------
 
 
 def _hold_package(archive):
@@ -147,10 +183,18 @@ def _hold_package(archive):
     return True
 
 
-if os.path.isfile(os.path.dirname(os.path.realpath(__file__))):
-    _hold_package(os.path.dirname(os.path.realpath(__file__)))
+_HERE = os.path.dirname(os.path.realpath(__file__))
+if os.path.isfile(_HERE):
+    _hold_package(_HERE)
 else:
-    keep_bytecode(bytecode_folder(os.environ))
+    # This command runs the version that is there now, to its end (SF-174): all of herdr_task is read before anything
+    # is imported, so an update meanwhile can't mix a new module into it. A PYTHONPYCACHEPREFIX of the caller's is left
+    # to Python (Apple's Python has a prefix of its own without one: that is put back after each module).
+    _held = hold(os.path.join(_HERE, "herdr_task"))
+    if _held:
+        with open(os.path.realpath(__file__), "rb") as _f:
+            _held[_f.name] = (_f.read(), os.fstat(_f.fileno()))
+        use_held(_held, {"herdr_task": _HERE}, None if os.environ.get("PYTHONPYCACHEPREFIX") else bytecode_folder(os.environ))
 
 # An agent's status line runs very often (SF-134): it loads only what draws it, not the command line. No data move
 # first: it reads none of the moved paths.

@@ -148,6 +148,14 @@ of 443, when something else here holds 443 (`skepr web https-port N` changes it 
 `.config/herdr-core/templates`, `.claude`, `.codex`): a scratch try you can look through and diff. It never starts
 Herdr there.
 
+## Updating while things run
+
+An update never mixes old and new code in a command that is running. `herdr-task` and `hp` read all of their own code
+when they start, so a long command finishes on the version it started with and the next one gets the new one. The
+installer swaps each code folder in whole (a mod, and `herdr-task`'s package of a web-only install), the one-file
+helpers are replaced in one step, and nothing is left behind to clean up: the old version goes when the last command
+using it ends.
+
 ## Other machines
 
 Nothing to install by hand. herdr-task copies itself, `herdr-artifact`, `herdr-secret`, `herdr-browser` and the role

@@ -461,24 +461,36 @@ _OUTER = os.path.dirname(PACKAGE)
 ENTRY = _OUTER if os.path.isfile(_OUTER) else os.path.join(_OUTER, "herdr-task")
 
 
-def package_files():
+# What herdr-task read of itself at its start (its hold(), SF-174); none: imported some other way.
+_HELD = getattr(globals().get("__loader__"), "held", None)
+
+
+def package_files(disk=False):
     """herdr_task's own .py files, its subpackages' too, as paths under PACKAGE."""
-    return sorted(os.path.relpath(os.path.join(d, f), PACKAGE).replace(os.sep, "/")
-                  for d, _, files in os.walk(PACKAGE) for f in files if f.endswith(".py"))
+    found = _HELD if _HELD and not disk else (os.path.join(d, f) for d, _, files in os.walk(PACKAGE) for f in files)
+    return sorted(os.path.relpath(p, PACKAGE).replace(os.sep, "/")
+                  for p in found if p.endswith(".py") and p.startswith(PACKAGE + os.sep))
 
 
-def bundle():
-    """This herdr-task as one runnable file (a zipapp), the same bytes for the same code."""
+def _source(path, disk):
+    if _HELD and path in _HELD and not disk:
+        return _HELD[path][0]
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def bundle(disk=False):
+    """This herdr-task as one runnable file (a zipapp), the same bytes for the same code: the version this command
+    runs, or with disk the one installed now (the scheduler starts again when that changes)."""
     if zipfile.is_zipfile(ENTRY):
         with open(ENTRY, "rb") as f:
             return f.read()
-    with open(ENTRY, "rb") as f:
-        entry = f.read()
+    entry = _source(ENTRY, disk)
     buf = io.BytesIO()
     buf.write(b"#!/usr/bin/env python3\n")
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(zipfile.ZipInfo("__main__.py", (1980, 1, 1, 0, 0, 0)), entry, zipfile.ZIP_DEFLATED)
-        for name in package_files():
-            with open(os.path.join(PACKAGE, name), "rb") as f:
-                z.writestr(zipfile.ZipInfo(f"herdr_task/{name}", (1980, 1, 1, 0, 0, 0)), f.read(), zipfile.ZIP_DEFLATED)
+        for name in package_files(disk):
+            z.writestr(zipfile.ZipInfo(f"herdr_task/{name}", (1980, 1, 1, 0, 0, 0)), _source(os.path.join(PACKAGE, name), disk),
+                       zipfile.ZIP_DEFLATED)
     return buf.getvalue()
