@@ -58,6 +58,11 @@ class Planner:
     def create(self, project, title, description, priority, column, group=None):
         raise NotImplementedError
 
+    def find(self, project, number):
+        """The item with that number in the project (by its key), with "archived", else None. One that moved to
+        another project may answer with where it is now."""
+        raise NotImplementedError
+
     def find_created(self, project, title, since_ms):
         """The id of an issue with exactly this title made since then, else None: a create whose answer was lost
         is not made twice."""
@@ -67,8 +72,9 @@ class Planner:
         """Its column moves and comments, newest first."""
         raise NotImplementedError
 
-    def issues(self, project):
-        """The project's issues that aren't archived."""
+    def issues(self, project, column):
+        """(the column's issues that aren't archived, whether the server cut the list): each only {"id", "key",
+        "seq", "title", "column"}; fetch() for the rest."""
         raise NotImplementedError
 
     def changed(self, project, since_ms):
