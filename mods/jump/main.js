@@ -72,7 +72,8 @@ function matches(q, ...fields) {
 
 const machineOf = (address) => (address?.includes("/") ? address.split("/")[0] : null);
 const machineName = (m) => m ?? "This computer";
-const tilde = (p) => { const h = home(); return h && p && (p === h || p.startsWith(h + "/")) ? `~${p.slice(h.length)}` : p; };
+// `h`: home(), read once by the caller.
+const tilde = (p, h) => (h && p && (p === h || p.startsWith(h + "/")) ? `~${p.slice(h.length)}` : p);
 const capital = (s) => (s && /^[a-z](?![A-Z])/.test(s) ? s[0].toUpperCase() + s.slice(1) : s);
 
 // "now", "5m ago", "3h ago", "2d ago", else the date.
@@ -164,14 +165,9 @@ export default class Jump extends View {
   }
 
   // What a space is called, as the sidebar says it: its own name, else its repo's or its folder's, "Home" at home.
-  nameOf(s) {
+  nameOf(s, h) {
     const repo = this.repos.get(`${s.machine ?? ""}|${s.folder}`) ?? null;
-    return spaceName(s, { repo, home: s.machine ? null : home(), named: Boolean(s.named) });
-  }
-
-  // The space working in a folder on a machine, by name.
-  spaceAt(machine, folder) {
-    return spaces().find((s) => (s.machine ?? null) === (machine ?? null) && s.folder === folder) ?? null;
+    return spaceName(s, { repo, home: s.machine ? null : h, named: Boolean(s.named) });
   }
 
   // A task's live agents: terminals labelled with its key on its folder's machine.
@@ -200,35 +196,46 @@ export default class Jump extends View {
     return "needs";
   }
 
+  // Every item there is, to search. What Herdr knows is asked once for the lot, not once an item: a key or a click builds
+  // the list outside a render too, so it has its own inRender().
   items(q) {
+    return inRender(() => this.build(q));
+  }
+
+  build(q) {
     const out = [];
+    const h = home();
+    // the first space working in a folder on a machine
+    const at_ = new Map();
+    for (const s of spaces()) { const k = `${s.machine ?? ""}|${s.folder}`; if (!at_.has(k)) at_.set(k, s); }
+    const spaceAt = (machine, folder) => at_.get(`${machine ?? ""}|${folder}`) ?? null;
     const icons = shared("spaces-chat")?.icons ?? {};
     const remote = machines().some((m) => m.name);
     for (const s of spaces()) {
-      const where = [remote ? machineName(s.machine) : null, tilde(s.folder) || "~"].filter(Boolean).join(" · ");
-      const name = this.nameOf(s);
-      if (q && !matches(q, name, s.folder, tilde(s.folder), machineName(s.machine))) continue;
+      const where = [remote ? machineName(s.machine) : null, tilde(s.folder, h) || "~"].filter(Boolean).join(" · ");
+      const name = this.nameOf(s, h);
+      if (q && !matches(q, name, s.folder, tilde(s.folder, h), machineName(s.machine))) continue;
       const at = Math.max(0, ...s.tabs.map((t) => t.changed_at ?? 0));
       out.push({ kind: "space", key: `s:${s.id}`, id: s.id, icon: icons[s.id] ?? "#", label: name, sub: where, at, active: s.active, status: s.status });
     }
     for (const [, lists] of this.lists) for (const list of lists) for (const task of list.tasks) {
       if (task.archived && !q) continue;
       const ref = `${list.prefix}-${task.id}`;
-      const space = this.spaceAt(list.machine, list.folder);
-      const place = [space ? this.nameOf(space) : list.name, remote ? machineName(list.machine) : null].filter(Boolean).join(" · ");
+      const space = spaceAt(list.machine, list.folder);
+      const place = [space ? this.nameOf(space, h) : list.name, remote ? machineName(list.machine) : null].filter(Boolean).join(" · ");
       const live = task.state === "running" || task.state === "ready" ? this.live(list, task) : [];
       const status = this.status(task, live);
       const line = status === "working" ? task.progress?.text : status === "needs" ? task.waits ?? task.attention : task.summary;
-      if (q && !matches(q, ref, task.title, task.progress?.text, task.summary, task.waits, task.attention, space ? this.nameOf(space) : null, list.name, machineName(list.machine))) continue;
+      if (q && !matches(q, ref, task.title, task.progress?.text, task.summary, task.waits, task.attention, space ? this.nameOf(space, h) : null, list.name, machineName(list.machine))) continue;
       const at = Math.max(0, ...[task.archived, task.done_at, task.ready_at, task.progress?.at, task.started, task.created].filter((x) => typeof x === "number"));
       out.push({ kind: "task", key: `t:${list.machine ?? ""}:${list.slug}#${task.id}`, ref, label: task.title, live, status, pct: task.progress?.done,
         at_: { machine: list.machine ?? null, folder: list.folder, slug: list.slug, id: task.id }, last: task.agents?.[task.agents.length - 1] ?? null,
         sub: [task.archived ? "Archived" : STATUS[status], line && capital(String(line).split("\n")[0]), place].filter(Boolean).join(" · "), at });
     }
     for (const [, arts] of this.arts) for (const a of arts) {
-      const space = this.spaceAt(a.machine, a.folder ?? a.regFolder);
-      const place = space ? this.nameOf(space) : a.regName ?? tilde(a.folder);
-      if (q && !matches(q, a.title, a.id, a.task, place, tilde(a.folder), remote ? machineName(a.machine) : null)) continue;
+      const space = spaceAt(a.machine, a.folder ?? a.regFolder);
+      const place = space ? this.nameOf(space, h) : a.regName ?? tilde(a.folder, h);
+      if (q && !matches(q, a.title, a.id, a.task, place, tilde(a.folder, h), remote ? machineName(a.machine) : null)) continue;
       out.push({ kind: "artifact", key: `a:${a.machine ?? ""}:${a.id}`, art: a, label: a.title || a.id,
         sub: [a.task, place, remote ? machineName(a.machine) : null, `v${a.version ?? 1}`, ago(a.at)].filter(Boolean).join(" · "), at: a.at ?? 0 });
     }
