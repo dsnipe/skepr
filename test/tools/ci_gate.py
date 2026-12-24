@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """The decision of the workflow's "check" job (.github/workflows/check.yml): pass only when every job it needs
-succeeded. NEEDS is GitHub's toJSON(needs). Only "success" passes: a macOS job that got no runner is shown as
+succeeded. NEEDS is GitHub's toJSON(needs), EVENT its github.event_name. On a pull request the macos job doesn't run,
+and there it must be exactly "skipped"; on main, by hand and for an event not named here it must succeed like the rest.
+Otherwise only "success" passes: a macOS job that got no runner is shown as
 cancelled on the run's page, yet the list of bad results "check" used before (failure, cancelled, skipped) matched
 nothing, and it passed. A list of bad results lets through what it doesn't name."""
 import json
 import os
 import sys
+
+NOT_ON_PULL_REQUESTS = "macos"  # the workflow's job with `if: github.event_name != 'pull_request'`
 
 
 def main():
@@ -16,14 +20,19 @@ def main():
     if not isinstance(needs, dict) or not needs:
         print("no job results in NEEDS")
         return 1
+    skipped = NOT_ON_PULL_REQUESTS if os.environ.get("EVENT") == "pull_request" else None
     failed = 0
-    for name, job in sorted(needs.items()):
+    for name in sorted(set(needs) | ({skipped} - {None})):
+        job = needs.get(name)
         result = job.get("result") if isinstance(job, dict) else None
-        if result == "success":
-            print("%s: success" % name)
-        else:
-            print("%s: %s, not success" % (name, json.dumps(result)))
+        want = "skipped" if name == skipped else "success"
+        if result != want:
+            print("%s: %s, not %s" % (name, json.dumps(result), want))
             failed = 1
+        elif name == skipped:
+            print("%s: skipped, as it should be on a pull request" % name)
+        else:
+            print("%s: success" % name)
     return failed
 
 

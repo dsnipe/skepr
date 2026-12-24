@@ -346,7 +346,8 @@ python3 test/tools/run_fork.py --times   # also print the slowest tests (all of 
 The web app against your live data: `bun service/main.ts` (stop the installed service first: it holds port 7788),
 then open the tailnet link. Never on a changed `HOME` or `HERDR_APP_HOME`.
 
-`.github/workflows/check.yml` is the same check on GitHub's runners ([CI on GitHub](#ci-on-github)).
+`.github/workflows/check.yml` is the same check on GitHub's runners, with macOS only on `main` and by hand
+([CI on GitHub](#ci-on-github)).
 `herdr-app check <mod folder>` needs the window's runtime and runs a mod's `init()` for real (it can reach the live app): only on a
 person's machine, and never for `skepr-settings` (its init pushes settings to other machines).
 
@@ -391,8 +392,8 @@ failures with); a failure is news to the space's Assistant with the merges since
 ### Projects (docs/projects/)
 
 The Projects add-on's tests are their own tier: `test/projects` is a Python package (`projects`) that imports `home_guard` first, so
-all of it runs on a throwaway HOME. GitHub runs them only after a push
-([CI on GitHub](#ci-on-github)), so these commands are the check before a merge. Run **one suite at a time** and look at
+all of it runs on a throwaway HOME. GitHub runs them on Linux, on each pull request and each push of `main`
+([CI on GitHub](#ci-on-github)); these commands run them here, the check before a merge made without a pull request. Run **one suite at a time** and look at
 the load first (`uptime`): a second suite, or a load far above 30, makes the timing tests flake (a hook's 3 s limit,
 fake delays of 0.5 s; they run alone, in the runner's serial lane).
 
@@ -415,9 +416,17 @@ Python tests of the fork itself are unchanged: the first block above.
 
 ## CI on GitHub
 
-`.github/workflows/check.yml` runs on every pull request to `main` and every push to `main`, in parallel jobs on
-standard runners (free for a public repository; a private one pays by the minute, and its Linux runner has 2 cores).
-A task merges here without waiting for it: the commands above are the check before a merge.
+`.github/workflows/check.yml` runs in parallel jobs on standard runners (free for a public repository; a private one
+pays by the minute, and its Linux runner has 2 cores):
+
+| When | Runs | `check` passes when |
+| --- | --- | --- |
+| a pull request to `main` | the Linux jobs | they all succeed and `macos` is skipped |
+| a push to `main` (each merge) | the Linux jobs and `macos` | they all succeed |
+| started by hand (`workflow_dispatch`), on any branch | the Linux jobs and `macos` | they all succeed |
+
+A task with a pull request waits for the first of these; macOS is checked after the merge
+([How tasks merge](#how-tasks-merge-after-the-first-push)).
 
 | Job | Runs on | What |
 | --- | --- | --- |
@@ -426,19 +435,43 @@ A task merges here without waiting for it: the commands above are the check befo
 | `python` | Linux, twice | `run_fork.py --shard 1/2` and `2/2`: half the tests each, one per core at once |
 | `projects` | Linux | `run_parallel.py`, `check_trace.py` |
 | `installer` | Linux | `test/tools/ci_install.sh`: dry run, install, doctor, uninstall into a throwaway root |
-| `macos` | macOS | `bash -n` with bash 3.2, `run_fork.py` with Python 3.9 |
-| `check` | Linux | passes only when the result of every job above is `success` (`test/tools/ci_gate.py`): **the one a branch rule requires** |
+| `macos` | macOS, not on a pull request | `bash -n` with bash 3.2, `run_fork.py` with Python 3.9 |
+| `check` | Linux | passes only when the result of every job above is `success`, except `macos` on a pull request, which must be `skipped` (`test/tools/ci_gate.py`): **the one a branch rule requires** |
 
-The `macos` job is there because the Mac no longer runs the full check for a pull request: Linux can't show bash 3.2,
-Python 3.9, BSD tools or `sandbox-exec`. Drop it if it proves slow; a public repository runs at most 5 macOS jobs at
-once.
+The `macos` job is there because Linux can't show bash 3.2, Python 3.9, BSD tools or `sandbox-exec`. It doesn't run
+on pull requests: GitHub often had no macOS runner free for 15 minutes and more, and every merge waited for it.
+
+**Start macOS by hand before a merge** when a change could break only there:
+
+- a shell script (`*.sh`, `bin/herdr-browser`, `guard/herdr-app`);
+- the installer (`install.sh`, `test/tools/ci_install.sh`), or what it copies and where;
+- the sandbox (`sandbox-exec`, what a command may read or write);
+- Python that 3.9 may not take (`match`, `X | Y` in a type, a newer library call), or that calls a macOS or BSD tool.
+
+Push the branch (a task's `herdr-task ready` does), then `gh workflow run check.yml --ref <branch>`, or on GitHub:
+**Actions** › **Check** › **Run workflow**. It runs every job; its leak check reads every commit since the upstream
+project's, not only the branch's. Read the result on the run's page (`gh run watch <run id>`) before you press Accept:
+don't count on the pull request to wait for it.
+
+**Runs on `main` are never dropped.** A pull request's newer push cancels its older run; each run on `main` or by hand
+has a concurrency group of its own (`github.run_id`), so none is cancelled or replaced. (With one group for `main`,
+GitHub kept one run waiting and cancelled it when the next merge came: that commit was never checked.) Five merges in
+ten minutes are five whole runs side by side, each with its own result. A public repository on the free plan runs at
+most 20 jobs at once, 5 of them on macOS: five `macos` jobs fit, some Linux jobs wait their turn.
 
 **A job that got no runner.** When GitHub has no macOS runner free, it gives up after about 15 minutes: the run's page
 shows the job as cancelled, with no steps, saying "The job was not acquired by Runner of type hosted even after multiple attempts". That is
 not a test failure, but nothing was tested, so `check` is red and its log names the job and the result it got (GitHub may hand `check`
 another one than the page shows). Run the failed
 jobs again, which also runs `check` again: **Re-run jobs** › **Re-run failed jobs** on the run's page, or
-`gh run rerun <run id> --failed`. If `macos` gets no runner again, wait and repeat.
+`gh run rerun <run id> --failed`. If `macos` gets no runner again, wait and repeat. A later merge's run checks the same
+code too, so a newer green run on `main` settles it.
+
+On `main` this run ends as `failure`, like a failed test, so herdr-task's news says that `main` went red. It says so
+once: until a push run on `main` is green again it reports nothing more, a real failure in a later merge included, so
+rerun the run and look at the later ones. Before you look for a broken test, look at the end of the log in that news or the run's page: `macos: "abandoned"` or `"cancelled"` in the
+log, and a `macos` job with no steps on the page, mean nothing was tested. Find the run with `gh run list --branch main --event push`, and rerun it (a run
+started by hand doesn't clear that news: herdr-task reads push runs only).
 
 **Known failures.** `test/known-failures/` lists tests that already fail on `main`: `darwin-fork.txt` (the `macos`
 job), `linux-fork.txt` and `linux-projects.txt`. A listed test doesn't fail the run; any other failure does. The Linux
@@ -543,9 +576,10 @@ one) and set `git config user.email` to GitHub's noreply address.
 3. Settings: `tasks.merge_check` can stay as it is, as the fallback for a merge without a pull request (`gh` signed out,
    no access). `tasks.merge_check_light` and *Merge check after a clean rebase* then have nothing to do. Agents still run
    the quick checks above before `ready`.
-4. **Two runs per merge**, both on GitHub: the pull request's, and the push to `main`. The second catches two pull
-   requests that pass alone and fail together (or require branches to be up to date, and they queue). herdr-task watches
-   `main` for 3 hours after a merge and tells the space's Assistant if it goes red.
+4. **Two runs per merge**, both on GitHub: the pull request's (Linux), and the push to `main` (Linux and macOS). The
+   second is where macOS is checked, and catches two pull requests that pass alone and fail together (or require
+   branches to be up to date, and they queue). herdr-task watches `main` for 3 hours after a merge and tells the space's
+   Assistant if it goes red ([no macOS runner](#ci-on-github) reads that way too).
 
 **When GitHub is down.** `ready` can't open the pull request: the task says "Couldn't reach GitHub" and is not merged
 locally in its place; run `ready` again later. An open one can't be merged until GitHub answers. When only Actions is
