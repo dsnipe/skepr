@@ -55,17 +55,22 @@ async function covered(mine) {
 const AGAIN = 500, AT_MOST = 600000;
 const asking = new WeakMap(); // target -> its latest request
 
-// Every focus that isn't the person's own press or key (a render, a timer, an arriving event) goes through here.
-// `take` moves the keyboard to `target`; while something is open over the view this waits for it to close, since the
-// request may not come again. Dropped when a newer request for the same target takes over, and when the person moved
-// on meanwhile: another pane, another area holding the keyboard, or whatever `mark()` reads changed. `take` checks
-// its own reasons again.
-export function takeKeys(cx, target, take, mark = () => null) {
-  const mine = props()?.overlay;
+// Notes where the person is now, and answers later whether they moved on: another pane, another area holding the
+// keyboard (a dialog's doesn't count), or whatever `mark()` reads changed. Take it at their press when what follows is
+// slow (a read over SSH, dictation being written down, a file picker).
+export function watch(mark = () => null) {
   const other = () => { const h = liveHolder(shared(KEY_HOLDER)); return !h?.who || isDialog(h) ? null : h.who; };
   const pane = () => focused()?.pane ?? null;
   const before = { holder: other(), pane: pane(), mark: mark() };
-  const moved = () => (other() ?? before.holder) !== before.holder || pane() !== before.pane || mark() !== before.mark;
+  return () => (other() ?? before.holder) !== before.holder || pane() !== before.pane || mark() !== before.mark;
+}
+
+// Every focus that isn't the person's own press or key (a render, a timer, an arriving event) goes through here.
+// `take` moves the keyboard to `target`; while something is open over the view this waits for it to close, since the
+// request may not come again. Dropped when a newer request for the same target takes over, or the person moved on
+// (`moved`, from watch()). `take` checks its own reasons again.
+export function takeKeys(cx, target, take, moved = watch()) {
+  const mine = props()?.overlay;
   const token = {};
   asking.set(target, token);
   cx.spawn(async (cx) => {

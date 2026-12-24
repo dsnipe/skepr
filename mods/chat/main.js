@@ -51,7 +51,7 @@ import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
 import { openViewer, noteChatArea } from "./artview.js";
 import { dialogOn, openDialog, openTaskDialog, showTab } from "./task-dialog.js";
-import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys } from "./keyholder.js";
+import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, watch } from "./keyholder.js";
 import { SecretCards } from "./secret-card.js";
 import * as secrets from "./secrets.js";
 import { taskDot, ownProgress } from "./dot.js";
@@ -2640,6 +2640,7 @@ export default class Chat extends View {
     if (this.dict.state === "recording") {
       cx.notify();
       const writing = this.dict.n;
+      const moved = this.watchBox();  // at Done: writing it down takes a while
       // a slow writing says so
       cx.spawn(async (cx) => { await cx.sleep(DICT_SLOW); if (this.dict.state === "writing" && this.dict.n === writing) cx.notify(); });
       cx.spawn(async (cx) => {
@@ -2651,7 +2652,7 @@ export default class Chat extends View {
           else this.box.replace(text);
           this.saveSoon(cx);
         }
-        this.takeBox(cx);
+        this.takeBox(cx, undefined, moved);
         cx.notify();
       });
       return;
@@ -4502,6 +4503,7 @@ export default class Chat extends View {
   // The desktop's own file picker (attach.pick(): xdg-desktop-portal's, or macOS's own): the chosen files join
   // the message as tiles, as a drop or a paste makes them.
   pickFiles(cx) {
+    const moved = this.watchBox();
     cx.spawn(async (cx) => {
       const { code, paths: list, why } = await attach.pick();
       // said beside the + button (#1225), not at the pane's edge
@@ -4509,7 +4511,7 @@ export default class Chat extends View {
       if (!list.length) { cx.notify(); return; }
       this.attachFiles(attach.paths(list), cx);
       this.saveSoon(cx);
-      this.takeBox(cx);
+      this.takeBox(cx, undefined, moved);
       cx.notify();
     });
   }
@@ -4901,9 +4903,12 @@ export default class Chat extends View {
 
   // The keyboard into the message box without the person asking for it (keyholder.js takeKeys): never from under an
   // open window, and not after a press in the chat meanwhile.
-  takeBox(cx, still = () => true) {
-    takeKeys(cx, this.box, () => { if (still()) this.box.focus(); }, () => this.press?.at);
+  takeBox(cx, still = () => true, moved = this.watchBox()) {
+    takeKeys(cx, this.box, () => { if (still()) this.box.focus(); }, moved);
   }
+
+  // Where the person is now, a press in the chat included (keyholder.js watch()).
+  watchBox() { return watch(() => this.press?.at); }
 
   // The one questions card the chat's keys can answer: the only one waiting here (this agent's own, Codex's, or a task
   // worker's in an Assistant's chat); with several, a press on one gives it the keys (cards.js pressed()).
