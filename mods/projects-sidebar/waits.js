@@ -112,9 +112,10 @@ export class WaitsFeed {
       const known = machines();
       const names = known.map((m) => m.name).filter(Boolean);
       for (const name of [...this.remote.keys()]) if (!names.includes(name)) changed = this.remote.delete(name) || changed;
-      // As the panel: one Herdr can't reach now isn't read (its cache may be days old); what was read before stays.
+      // Only a connected machine's cache is read: one still loading may turn out unreachable, and its cache may be days
+      // old (the panel gets no lists from it then). What was read while it was connected stays, as in the panel.
       for (const { name, layout } of known) {
-        if (!name || layout === "unavailable") continue;
+        if (!name || layout !== "ready") continue;
         try {
           const text = await readTextFile(`${appHome()}/data/list-all/m-${name.replace(/\//g, "_")}.json`);
           if (!text || this.remote.get(name)?.text === text) continue;

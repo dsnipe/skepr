@@ -128,6 +128,17 @@ describe("another machine's lists", () => {
     expect([...feed.remote.keys()]).toEqual(["up"]);
     machines = []; files = {};
   });
+  test("an unreachable machine that is still loading first counts nothing, then or later", async () => {
+    files = { "/app/data/list-all/m-off.json": cache([ready]) };
+    const feed: any = new WaitsFeed();
+    feed.on = () => true;
+    for (const layout of ["loading", "unavailable"]) {
+      machines = [{ name: "off", layout }];
+      await feed.read();
+      expect(feed.lists().filter((l: any) => l.machine === "off")).toEqual([]);
+    }
+    machines = []; files = {};
+  });
 });
 
 describe("a click on the number", () => {
