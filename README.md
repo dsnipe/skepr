@@ -16,7 +16,7 @@
 </p>
 
 Skepr turns the coding agents you already use into a team. You say what you want, an Assistant splits it into tasks, and a
-separate agent does each one in its own copy of the code. You answer their questions and accept the finished work.
+separate agent does each one, usually in its own copy of the code. You answer their questions and accept the finished work.
 
 **In development, already usable.** Skepr 3.1.46 is a layout for the [Herdr app](https://herdr.dev), so you need Herdr first,
 on macOS or Linux, with Claude Code or Codex.
@@ -28,16 +28,18 @@ on macOS or Linux, with Claude Code or Codex.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/github/team-dark.svg">
-    <img src="assets/brand/github/team-light.svg" width="100%" alt="You set the direction. Project leads plan the work, each space's Assistant coordinates it, and a worker and a reviewer do each task. You decide which changes to accept.">
+    <img src="assets/brand/github/team-light.svg" width="100%" alt="You set the direction. Project leads plan the work, each space's Assistant coordinates it, a worker does each task and a reviewer can check it. You decide which changes to accept.">
   </picture>
 </p>
 
 - **You** say what you want, answer questions and accept the work.
 - **A lead** looks after a project of several spaces and hands out work when you ask. It is one space's Assistant, or a
-  session of your own. Leads are optional: without one, you talk to the Assistants directly.
+  session of your own. Leads are optional: without one, you talk to the Assistants directly. [How to make a
+  project](docs/overview.md#projects-several-spaces-one-lead).
 - **An Assistant** runs one space, which is a folder on a machine. It turns your words into tasks and follows them. It is
   told never to write code itself.
-- **A worker** does one task, in its own git worktree and branch.
+- **A worker** does one task. In a git repository it gets its own worktree and branch, so your checkout stays as it is. In a
+  plain folder, for research, or with worktrees turned off, it works in the folder itself.
 - **A reviewer** reads the worker's change with fresh eyes, and the worker fixes what it finds. Review is off until you
   turn it on in Settings.
 
@@ -73,7 +75,8 @@ shows it all with pictures.
 Set them once for everything, or differently for each space. A lead uses the settings of the session it runs in.
 
 pi and opencode are not in the Settings menus yet: ask an Assistant to use one for a task. They have
-[limits of their own](docs/pi-opencode.md): pi never asks for permission, and on opencode you can't set the effort.
+[limits of their own](docs/pi-opencode.md): pi never asks for permission, opencode by default allows
+everything its own config doesn't forbid, and you can't set opencode's effort.
 
 ## Try it
 
@@ -101,8 +104,12 @@ Then, in Herdr:
 3. Tell its Assistant what you want done.
 
 The installer backs up what it replaces, and `skepr uninstall` takes Skepr out again. It also adds hooks to your Claude Code
-and Codex settings, so their questions can reach you as cards; `--no-hooks` leaves them out. To look through the files
-first, `./install.sh --root /tmp/skepr-try` puts everything in that folder and starts nothing.
+and Codex settings, so their questions can reach you as cards; `--no-hooks` leaves them out. It starts a small background
+service that runs whenever you are logged in, shares the web app on your own tailnet if Tailscale is running, and downloads
+a browser for tasks if you have none.
+
+To look through the files first, `./install.sh --root /tmp/skepr-try` installs into that folder instead of your home and
+starts nothing. It needs Bun already installed, and builds the web app inside the clone.
 
 More: [install](docs/install.md), [update](docs/upgrading.md), [use it without the Herdr window](docs/install.md#without-the-herdr-window).
 
@@ -116,8 +123,10 @@ More: [install](docs/install.md), [update](docs/upgrading.md), [use it without t
 - **It uses your own agent plans.** Every task is a full agent session, and a review is one more.
 
 **What leaves your machine.** Skepr has no server of its own. Your agents send code and prompts to their providers, as they
-always do. Skepr also talks to GitHub for your pull requests, to the machines you linked, to ElevenLabs if you add a key, and
-to your browser's push service if you turn on alerts. [The full list](docs/install.md#what-skepr-contacts).
+always do. Skepr also talks to GitHub for your pull requests, to the machines you linked, to ElevenLabs if you add a key, to
+your browser's push service if you turn on alerts, and to a [planner](docs/planner.md) if you connect one. An agent may offer
+to report a problem in Skepr as a public GitHub issue, and files it only if you say yes.
+[What Skepr contacts in the background](docs/install.md#what-skepr-contacts).
 
 ## Where it is going
 

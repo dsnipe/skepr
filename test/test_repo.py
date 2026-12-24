@@ -394,6 +394,7 @@ class Repo(unittest.TestCase):
             if not os.path.exists(path) or (anchor and path.endswith(".md") and anchor not in anchors(path)):
                 bad.append(link)
         self.assertGreater(seen, 10, "the overview has lost its links")
+        self.assertEqual(bad, [])
 
     def test_readme_links_resolve(self):
         """SF-148: every link, picture and film in the landing page is there, a heading it points at too."""
@@ -409,7 +410,6 @@ class Repo(unittest.TestCase):
             target, _, anchor = link.partition("#")
             if not os.path.exists(J(target or "README.md")) or anchor and anchor not in heads(read(target or "README.md")):
                 bad.append(link)
-        self.assertEqual(bad, [])
         self.assertEqual(bad, [])
 
     def test_menus_from_one_list(self):
