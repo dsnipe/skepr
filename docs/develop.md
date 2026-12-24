@@ -44,7 +44,8 @@ RECIPE.md, preview.png   the herdr.dev listing (repo topic herdr-layout)
 
 NOTICE lists what came from others; add to it when you copy code in, and mark a changed file in its first lines.
 THIRD-PARTY-NOTICES is written by `bun web/notices.ts`: run it after a change to the web app's packages (a build that
-meets an unlisted one fails). A package packed inside another's prebuilt files needs its text in `licenses/`.
+meets an unlisted one fails). It needs a `node_modules` it can write into: in a worktree without one, install, or make a real
+`node_modules` folder of links, not one link to another checkout. A package packed inside another's prebuilt files needs its text in `licenses/`.
 
 ## Machines in the task store
 
