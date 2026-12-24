@@ -28,7 +28,8 @@ class InputState {
 mock.module("herdr", () => fakeHerdr({
   shared: (k: string) => shared.get(k), setShared: (k: string, v: unknown) => { shared.set(k, v); },
   props: () => ({ overlay: "o1", recent: [], home: "/nonexistent-home" }), theme: () => theme, home: () => "/nonexistent-home",
-  exec: async () => ({ code: 1, stdout: "", stderr: "" }), hc: async () => ({ code: 1, stdout: "", stderr: "" }),
+  // (chat/keyholder.js takeKeys: nothing open over the chat, as `herdr-app status` says it here)
+  exec: async (c: string) => (c === "herdr-app" ? { code: 0, stdout: '{"overlays":[]}', stderr: "" } : { code: 1, stdout: "", stderr: "" }), hc: async () => ({ code: 1, stdout: "", stderr: "" }),
   closeOverlay: () => {}, openOverlay: () => {}, machines: () => [], spaces: () => [], agents: () => [], panes: () => [],
   terminals: () => [], focused: () => null, settings: () => ({}), readTextFile: async () => null, writeTextFile: async () => {},
   watchFolder: () => {}, knownAgents: () => [], window: () => ({ platform: "linux" }), appHome: () => "/nonexistent-app",
@@ -86,15 +87,18 @@ describe("New space keeps the keyboard (GitHub #752)", () => {
     const chat: any = Object.create(Chat.prototype);
     Object.assign(chat, { box: { focus: () => { focused++; } }, wasFocused: true, hadBox: false, focused: false, press: null, call: null });
     chat.areaKey = () => "p3";
-    const now: any = { timer: { after: (_ms: number, f: any) => f(now) }, notify: () => {} };
+    const jobs: unknown[] = [];
+    const now: any = { timer: { after: (_ms: number, f: any) => f(now) }, spawn: (f: any) => jobs.push(f(now)), notify: () => {} };
     const d: any = new NewSpace();
     d.init({}, cx);
     chat.refocus(true, true, now); // its agent restarted: the box comes back
     chat.hadBox = true;
     chat.refocus(true, true, now); // a message arrived: a redraw
+    await Promise.all(jobs);
     expect(focused).toBe(0);
     d.close();
     chat.refocus(true, true, now);
+    await Promise.all(jobs);
     expect(focused).toBe(1);
   });
 });

@@ -23,6 +23,7 @@ HARNESS = r"""
 const KEY_HOLDER = "keyboard.holder";
 const shared = () => ({ who: "pane-other", at: 1 });
 const dialogHolds = () => false, liveHolder = (h) => h;
+const takeKeys = (_cx, take) => take();  // nothing open over the chat (test_chat_overlay_keys.py has that)
 const keysElsewhere = (holder, mine) => Boolean(holder?.who && holder.who !== mine);
 let shownTab = "tab-mine";
 const panes = () => [{ pane: "pane-mine", tab: "tab-mine" }, { pane: "pane-other", tab: "tab-other" }];

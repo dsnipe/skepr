@@ -21,6 +21,7 @@ MATCH = re.search(r"\n  refocus\(paneFocused, showsBox, cx\) \{\n.*?\n  \}\n", S
 HARNESS = r"""
 const shared = () => null, dialogHolds = () => false, keysElsewhere = () => false, liveHolder = (h) => h;
 const KEY_HOLDER = "keyboard.holder";
+const takeKeys = (_cx, take) => take();  // nothing open over the chat (test_chat_overlay_keys.py has that)
 const obj = { %(method)s };
 const input = %(input)s;
 const focusCalls = [];

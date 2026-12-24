@@ -1,0 +1,117 @@
+"""SF-179: nothing takes the keyboard from a window open over the view (Herdr's Commands palette, a dialog, a popup, a
+menu). Herdr counts the chat's pane as focused under it, so a redraw gave the message box the keyboard back mid-typing.
+The gate (lib/keyholder.js takeKeys) and the chat's refocus() are run as written, in node, with the window stubbed:
+`herdr-app status` answers with the overlays of the case."""
+import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def read(*p):
+    with open(os.path.join(ROOT, *p), encoding="utf-8") as f:
+        return f.read()
+
+
+SRC = read("mods", "chat", "main.js")
+REFOCUS = re.search(r"\n  refocus\(paneFocused, showsBox, cx\) \{\n.*?\n  \}\n", SRC, re.S)
+
+HARNESS = r"""
+let overlays = [], broken = false, mine = undefined, holder = null;
+const shared = () => holder, setShared = (_k, v) => { holder = v; };
+const props = () => ({ overlay: mine });
+const exec = async () => ({ stdout: broken ? "" : JSON.stringify({ overlays }) });
+%(lib)s
+const obj = { %(refocus)s };
+let focus = 0, timers = [], jobs = [];
+const self = { box: { focus: () => focus++ }, wasFocused: true, hadBox: true, focused: false, call: null, press: null,
+  pressMoved: false, refocusAt: 0, areaKey: () => "pane", cardKeys: () => false };
+const cx = { timer: { after: (_ms, fn) => timers.push(fn) }, spawn: (fn) => jobs.push(fn(cx)) };
+// One redraw, its timers fired and the status answers in; returns how often the box took the keyboard.
+async function draw(state = {}, times = 1) {
+  const before = focus;
+  for (let i = 0; i < times; i++) {
+    Object.assign(self, { refocusAt: 0 }, state);
+    obj.refocus.call(self, true, true, cx);
+    for (const fn of timers.splice(0)) fn(cx);
+    await Promise.all(jobs.splice(0));
+  }
+  return focus - before;
+}
+const palette = { id: "o1", mod: "palette", kind: "dialog" };
+%(body)s
+"""
+
+
+@unittest.skipIf(REFOCUS is None or shutil.which("node") is None, "main.js refocus() not found or no node")
+class OverlayKeepsTheKeyboard(unittest.TestCase):
+    def node(self, body):
+        lib = re.sub(r"^import .*$", "", read("lib", "keyholder.js"), flags=re.M).replace("export ", "")
+        script = HARNESS % {"lib": lib, "refocus": REFOCUS.group(0).strip(), "body": body}
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "o.mjs")
+            with open(path, "w") as f:
+                f.write(script)
+            out = subprocess.run(["node", path], capture_output=True, text=True, check=True).stdout
+        return json.loads(out)
+
+    def test_redraws_under_an_open_palette_take_nothing_and_closing_it_gives_the_box_back(self):
+        self.assertEqual(self.node("""
+overlays = [palette];
+const open = await draw({}, 20);
+overlays = [];
+console.log(JSON.stringify([open, await draw()]));"""), [0, 1])
+
+    def test_the_pane_newly_focused_under_an_overlay_takes_nothing(self):
+        # both of its timers (at once and 600 ms later)
+        self.assertEqual(self.node("""
+overlays = [palette];
+const under = await draw({ wasFocused: false });
+overlays = [];
+console.log(JSON.stringify([under, await draw({ wasFocused: false })]));"""), [0, 2])
+
+    def test_a_chat_that_is_itself_a_dialog_keeps_its_box_until_something_opens_over_it(self):
+        self.assertEqual(self.node("""
+mine = "thread";
+overlays = [{ id: "thread", mod: "chat", kind: "dialog" }];
+const alone = await draw();
+overlays.push(palette);
+console.log(JSON.stringify([alone, await draw()]));"""), [1, 0])
+
+    def test_a_floating_window_takes_no_keys_so_it_holds_nothing_back(self):
+        self.assertEqual(self.node("""
+overlays = [{ id: "w1", mod: "x", kind: "window" }];
+console.log(JSON.stringify(await draw()));"""), 1)
+
+    def test_no_answer_about_overlays_takes_nothing(self):
+        self.assertEqual(self.node("""
+broken = true;
+console.log(JSON.stringify(await draw()));"""), 0)
+
+
+class EveryUnaskedFocusGoesThroughTheGate(unittest.TestCase):
+    """Focus from a render, a timer or an arriving event (not the person's own press or key)."""
+
+    def test_chat(self):
+        for bare in (r"timer\.after\(\d+, \(\) => this\.box\.focus\(\)\)",
+                     r'c === "focus"\) \{ this\.box\.focus\(\)',
+                     r"after\(0, \(\) => \{ if \(this\.call\) this\.callFocus",
+                     r"after\(0, \(\) => this\.secretCards\.focus"):
+            self.assertIsNone(re.search(bare, SRC), bare)
+        self.assertGreaterEqual(SRC.count("takeKeys("), 8)
+
+    def test_tasks(self):
+        tasks = read("mods", "tasks", "main.js")
+        for bare in (r"after\(0, \(\) => this\.cardFocus\.focus", r"after\(0, \(\) => r\.box\.focus",
+                     r'holdKeys\("tasks"\); this\.listFocus\.focus\(\); \}\n'):
+            self.assertIsNone(re.search(bare, tasks), bare)
+
+
+if __name__ == "__main__":
+    unittest.main()

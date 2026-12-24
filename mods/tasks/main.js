@@ -18,7 +18,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { machines, exec, readTextFile, watchFolder, appHome, home, run, theme, window, nextCommand, shared, setShared, openOverlay, closeOverlay, layout, settings } from "herdr";
-import { holdKeys } from "./keyholder.js";
+import { holdKeys, takeKeys } from "./keyholder.js";
 import { spaces, panes, agents, terminals, inRender } from "./live.js";
 // What needs the person, from every space and machine (lib/inbox.js, shared; the tab
 // bar runs its engine): agents asking or waiting, task problems, failed automations, merges.
@@ -221,7 +221,7 @@ export default class Tasks extends View {
         cmd = null;
         if (c === "search") this.openSearch();
         // pane.go landed on this panel (mod.json "focusable"): the list takes the keyboard (F: the search field).
-        else if (c === "focus") { holdKeys("tasks"); this.listFocus.focus(); }
+        else if (c === "focus") takeKeys(cx, () => { holdKeys("tasks"); this.listFocus.focus(); });
         else if (GROUP_BY.includes(c) || ["folder", "machine", "machine-space"].includes(c)) setShared("tasks.group", groupBy(c));
         // tasks.filter-all, tasks.filter-needs, ...: the filter row's chip.
         else if (c.startsWith("filter-") && (c === "filter-all" || ORDER.includes(c.slice(7)))) {
@@ -1979,7 +1979,7 @@ export default class Tasks extends View {
   focusCard(ask, cx) {
     if (!ask) return;
     this.cards.keyed = ask;
-    cx.timer.after(0, () => this.cardFocus.focus());
+    cx.timer.after(0, (cx) => takeKeys(cx, () => this.cardFocus.focus()));
   }
 
   // The ask a card row holds: this machine's (read by readAsks), or another's (read when its row opened).
@@ -2010,7 +2010,7 @@ export default class Tasks extends View {
       r.box.on("submit", (_e, cx) => { this.sendReply(key, spec, cx); cx.notify(); });
       this.replyBoxes.set(key, r);
     }
-    if (focus) cx.timer.after(0, () => r.box.focus());
+    if (focus) cx.timer.after(0, (cx) => takeKeys(cx, () => r.box.focus()));
     cx.spawn(async (cx) => {
       let read = null;
       try {
@@ -2032,7 +2032,7 @@ export default class Tasks extends View {
       this.replyBoxes.set(key, r);
     }
     r.spec = spec;
-    if (focus && spec.ask.kind === "sendback") cx.timer.after(0, () => r.box.focus());
+    if (focus && spec.ask.kind === "sendback") cx.timer.after(0, (cx) => takeKeys(cx, () => r.box.focus()));
   }
 
   // The yes or the no, by herdr-task plan on the task's machine and folder.
