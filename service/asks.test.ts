@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { alertsOf, needAlert } from "./push.ts";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -182,6 +182,27 @@ test("answered in a Tasks row: the line says 'in Tasks', and a one-line command 
   await asks.answer("t60.100.1", { choice: 0, from: "tasks" });
   expect(readFileSync(join(dir, "end", "t60.100.1"), "utf8")).toBe("Allowed in Tasks\n");
   expect(asks.endsOf("t60").at(-1)?.how).toBe("Allowed in Tasks");
+});
+
+// SF-167: the open asks were in the order the folder lists its names, which on Linux is no order at all, so the needs
+// list could come either way round. The times here are set, equal and reversed against the names.
+test("open asks are oldest first, those of one moment by id, however the folder lists them", () => {
+  // [terminal, its file's time in s]
+  const made: [string, number][] = [["t80", 3000], ["t81", 2000], ["t82", 1000], ["t83", 2000], ["t84", 2000], ["t85", 500]];
+  for (const [t, at] of made) {
+    put(`${t}.100.1`, { tool_name: "Bash", tool_input: { command: "ls" } });
+    utimesSync(join(dir, "req", `${t}.100.1.json`), at, at);
+  }
+  const asks = new Asks();
+  asks.start();
+  const got = () => [...asks.open.values()].map((a) => a.terminal).filter((t) => /^t8/.test(t));
+  expect(got()).toEqual(["t85", "t82", "t81", "t83", "t84", "t80"]);
+  // one read later keeps the rule: a new name goes where its time says, not at the end
+  put("t86.100.1", { tool_name: "Bash", tool_input: { command: "ls" } });
+  utimesSync(join(dir, "req", "t86.100.1.json"), 1500, 1500);
+  (asks as any).read();
+  expect(got()).toEqual(["t85", "t82", "t86", "t81", "t83", "t84", "t80"]);
+  for (const t of [...made.map(([t]) => t), "t86"]) rmSync(join(dir, "req", `${t}.100.1.json`));
 });
 
 test("a task's reviewer asking is a wait of that task too, beside its worker's", () => {
