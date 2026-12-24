@@ -32,6 +32,7 @@ from .flags import cmd_flags
 from .clis import cmd_models
 from .home import cmd_home
 from .assistant_settings import cmd_session_note
+from .far import cmd_undelivered
 from .feedback import cmd_feedback
 from .sandbox import cmd_sandbox
 from .planner.commands import cmd_plan, cmd_plan_apply, cmd_plan_tasks, cmd_planner
@@ -403,6 +404,8 @@ def main():
     c.add_argument("title", help="what can't wait, a few words")
     c.add_argument("--body", help="why, a line or two")
     c.add_argument("--task", help="the task it's about (an Assistant's alert about one of its tasks always reaches the person)")
+    cmd("undelivered", cmd_undelivered, "messages to agents on other machines that weren't delivered, or may not have been, in the last 7 days: "
+        "who, when, why and the full text", id=False)
     c = cmd("feedback", cmd_feedback, "a problem in Skepr itself (not the project's): feedback \"<one line>\" --details \"goal, what "
             "was tried, what went wrong, expected, suggested fix\" returns at once and your Assistant offers the person to file it "
             "on GitHub; an Assistant gets whether to offer, and files it only on the person's yes (--file)", id=False)

@@ -31,7 +31,7 @@ UNSURE = os.path.join(STORE, ".unsure.json")
 # [{to, text, how, at, labels, by, pid, state, held}]. state: "sending" (hc hasn't answered for NOTE_AFTER s), "went", and
 # two its sender counts as said: "unsure" (it may still be typed) and "unlabelled" (typed, its labels are missing). For an agent
 # on another machine only "out" (far.py: maybe, why, again, from; saved: its sender has saved that it said it), then "went", or
-# "lost" (given up: somebody is still to be told).
+# "lost" (given up: lost, lost_at, told, alerted; kept for herdr-task undelivered).
 # held: this machine's core answered other calls while this one waited: a person's draft is in its way.
 ME = secrets.token_hex(4)   # this process: a pid is used again, and the scheduler keeps its own over a restart
 NOTE_AFTER = 2              # seconds; a healthy hc send takes a tenth
@@ -41,7 +41,7 @@ OPEN_KEEP_MS = 6 * 3600000  # and how long an hc that can't say what became of a
 
 def write_json(path, value):
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
-    with open(tmp, "w") as f:
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:  # it holds what agents were told
         json.dump(value, f)
     os.replace(tmp, path)
 

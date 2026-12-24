@@ -40,7 +40,9 @@ LIMIT = 40                  # seconds one handing over may take there
 AGAIN_MS = 60000            # a machine that took all of LIMIT, or is too old, is asked again after this, later up to
 AGAIN_MOST = 5 * 60000      # this: each such try keeps a round waiting for LIMIT
 GRACE_MS = 30000            # what a killed receiver had asked hc for may still be typed for this long
-ALERT_SHOWS = 300           # letters of an alert's body that the window and a phone show (lib/inbox.js, service/push.ts)
+KEEP_LOST_MS = 7 * 86400000  # a line that was given up is listed this long (herdr-task undelivered)
+ALERT_AGAIN_MS = 86400000   # and the person reminded of it this often, until the list was looked at
+ALERT_TITLE = "Not delivered"
 TAKEN = os.path.join(STORE, ".taken")
 ID = re.compile(r"[0-9a-f]{24}")
 
@@ -144,7 +146,8 @@ def _go(address, mine=None):
         got[x["id"]] = a["is"]
         if a["is"] == "typed":
             if a.get("doubt"):
-                sent.write_down({**x, "id": x["id"] + "?", "lost": "may not have arrived: herdr-task there was stopped while it typed it"}, "lost")
+                sent.write_down({**x, "id": x["id"] + "?", "lost_at": now(),
+                                 "lost": "may not have arrived: herdr-task there was stopped while it typed it"}, "lost")
             _typed(x)
         elif a["is"] == "gone":
             if x["id"] == mine:
@@ -186,57 +189,85 @@ def _typed(x):
 
 
 def _give_up(x, words):
-    """It isn't handed over again. The note stays, in state "lost", until somebody was told (tell_lost())."""
+    """It isn't handed over again. The note stays for KEEP_LOST_MS, whoever hears of it (tell_lost(), cmd_undelivered())."""
     with sent.notes() as items:
         for y in [y for y in items if y["id"] == x["id"]]:
-            y.update(state="lost", lost=words)
+            y.update(state="lost", lost=words, lost_at=now())
+
+
+def _lost():
+    """The lines that were given up, or may be missing. Dropped by age alone, counted from then: never one still handed over."""
+    old = lambda x: x["state"] == "lost" and now() - x["lost_at"] > KEEP_LOST_MS
+    if any(map(old, sent.open_sends())):
+        with sent.notes() as items:
+            items[:] = [x for x in items if not old(x)]
+    return [x for x in sent.open_sends() if x["state"] == "lost" and not old(x)]
 
 
 def tell_lost(report):
-    """Tells what became of the lines that were given up, or may be missing: the agent that sent it, or the person (an alert),
-    when that was a pass, a window, or an agent that has ended since. A note goes once its words are said: what an agent can't
-    take now, or no longer fits in one alert, waits for the next round."""
+    """Says that lines were given up, or may be missing: to the agent that sent one, or to the person when that was a pass, a
+    window, or an agent that has ended since. Telling drops nothing: `herdr-task undelivered` lists them all for KEEP_LOST_MS. So
+    the person's alert is only a count, and comes again once a day until somebody has looked at that list."""
     from .agents import status_word
     from .news import news_send
     from .overload import alert_person
     esc = lambda s: " ".join(str(s).split()).replace("<", "‹").replace(">", "›")
-    began = lambda x, n: "It began: " + esc(re.sub(r"<[^>]*>", " ", x["text"]))[:n]
-
-    def told(x):
-        _change(x, None)
-        report.setdefault("undelivered", []).append({"to": x["to"], "why": x["lost"]})
-
-    left = []
-    for x in [x for x in sent.open_sends() if x["state"] == "lost"]:
-        if now() - x["at"] > REMEMBER_MS:
-            _change(x, None)  # no window and no scheduler all this time
+    lost = [x for x in _lost() if not x.get("told")]
+    persons = []
+    for x in lost:
+        if x.get("alerted"):
+            persons.append(x)
             continue
         try:
             k = hc_json("get", x["from"]) if x.get("from") else None
             labels = (k or {}).get("labels") or {}
             if not (k and k.get("state") == "live" and (labels.get("herdr.role") == "coordinator" or labels.get("herdr.task"))):
-                left.append(x)
+                persons.append(x)
             elif status_word(k) != "blocked" and news_send(
-                    x["from"], f'<herdr-news event="undelivered">Your message to {esc(x["to"])} {esc(x["lost"])}. {began(x, 160)}</herdr-news>'):
-                told(x)
+                    x["from"], f'<herdr-news event="undelivered">Your message to {esc(x["to"])} {esc(x["lost"])}. It began: '
+                               f'{esc(re.sub(r"<[^>]*>", " ", x["text"]))[:160]} (all of it: herdr-task undelivered)</herdr-news>'):
+                _change(x, {"told": True})
+                report.setdefault("undelivered", []).append({"to": x["to"], "why": x["lost"]})
         except TimedOut:
             continue
-    if not left:
+    if all(now() - x.get("alerted", 0) < ALERT_AGAIN_MS for x in persons):
         return
-    lines, room = [], ALERT_SHOWS
-    for x in left:
-        line = f"To {x['to']}: {x['lost']}. {began(x, 40)}"[:ALERT_SHOWS]
-        if len(line) > room:
-            break
-        lines.append(line)
-        room -= len(line) + 1
-    title = "Not delivered to another machine" + (f": {len(left)} messages" if len(left) > 1 else "")
+    n = len(_lost())
     try:
-        shown = alert_person(title, "\n".join(lines), "undelivered")
+        if not alert_person(ALERT_TITLE, f"{n} message{'s' if n > 1 else ''} may not have reached "
+                                         f"{'other machines' if n > 1 else 'another machine'}: herdr-task undelivered", "undelivered"):
+            return
     except TimedOut:
         return
-    for x in left[:len(lines)] if shown else []:
-        told(x)
+    for x in persons:
+        if not x.get("alerted"):
+            report.setdefault("undelivered", []).append({"to": x["to"], "why": x["lost"]})
+        _change(x, {"alerted": now()})
+
+
+def cmd_undelivered(args):
+    """herdr-task undelivered: every line that was given up, or may be missing, whoever was told of it."""
+    from .output import say
+    from .overload import clear_alert
+    lost = sorted(_lost(), key=lambda x: x["at"], reverse=True)
+    if any(x.get("alerted") and not x.get("told") for x in lost):
+        try:
+            for x in lost:
+                if x.get("alerted"):
+                    _change(x, {"told": True})
+            clear_alert(ALERT_TITLE)
+        except (OSError, TimedOut):
+            pass  # a sandbox, or a core that hangs: the alert comes again
+    rows = [{"to": x["to"], "at": x["at"], "why": x["lost"], "text": x["text"], **({"from": x["from"]} if x.get("from") else {})} for x in lost]
+    days = KEEP_LOST_MS // 86400000
+    if not rows:
+        return say(args, {"undelivered": []}, f"Nothing undelivered to another machine in the last {days} days.")
+    plain = lambda s: "".join(c for c in s if c.isprintable() or c in "\n\t")  # nothing that a terminal acts on
+    out = [f"{len(rows)} message{'s' if len(rows) > 1 else ''} not delivered to another machine, or maybe not (kept {days} days):"]
+    for r in rows:
+        out.append(f"\nTo {r['to']}{', from ' + r['from'] if r.get('from') else ''}, {time.strftime('%Y-%m-%d %H:%M', time.localtime(r['at'] / 1000))}: "
+                   f"{r['why']}\n" + "\n".join("  " + line for line in r["text"].split("\n")))
+    say(args, {"undelivered": rows}, plain("\n".join(out)))
 
 
 def hops(names, hows, inner, timeout=None):

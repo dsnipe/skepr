@@ -1,8 +1,11 @@
 """SF-143: a line for an agent on another machine is handed, with an id, to that machine's own herdr-task (far.py). Both ends here,
 each with its own files; what a stop at any outside call does is test_hang_points.OtherMachine's."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import contextlib
+import io
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -55,7 +58,7 @@ class Sender(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    label = ""  # the scheduler's herdr.alert: it holds one alert, and the window looks at it once a second
+    label = ""  # the scheduler's herdr.alert
 
     def set_label(self, argv, **k):
         self.label = argv[-1].split("=", 1)[1]
@@ -70,6 +73,12 @@ class Sender(unittest.TestCase):
             a = json.loads(self.label)
             self.alerts.append((a["title"], a["body"]))
         return report
+
+    def listed(self, as_json=True):
+        """What `herdr-task undelivered` prints."""
+        with contextlib.redirect_stdout(io.StringIO()) as out, mock.patch.object(sys, "argv", ["herdr-task", "undelivered", *["--json"] * as_json]):
+            cli.main()
+        return json.loads(out.getvalue())["undelivered"] if as_json else out.getvalue()
 
     def told(self):
         """What the agent that sent it was told."""
@@ -150,7 +159,7 @@ class Sender(unittest.TestCase):
         far.hand("vm/t3", "<b>hello</b> there")
         self.assertEqual(self.round(), {"undelivered": [{"to": "vm/t3", "why": "was not delivered: that agent has ended"}]})
         self.assertEqual(self.told(), ['<herdr-news event="undelivered">Your message to vm/t3 was not delivered: that agent has ended. '
-                                       "It began: hello there</herdr-news>"])
+                                       "It began: hello there (all of it: herdr-task undelivered)</herdr-news>"])
         self.assertEqual(far._out(), [])
 
     def test_given_up_after_six_hours_and_its_sender_told(self):
@@ -181,9 +190,10 @@ class Sender(unittest.TestCase):
         self.clock[0] += far.KEEP_MS
         with mock.patch.object(far, "hc_json", mock.Mock(side_effect=base.TimedOut("no answer"))):
             self.round()
-        self.assertEqual((len(sent.open_sends()), self.told()), (1, []))
+        self.assertEqual((len(far._lost()), self.told()), (1, []))
         self.round()
-        self.assertEqual((len(sent.open_sends()), len(self.told())), (0, 1))
+        self.round()
+        self.assertEqual((len(far._lost()), len(self.told())), (1, 1))
 
     def test_with_no_agent_to_tell_the_person_is(self):
         """Sent by a pass, from a window, or by a reviewer that ended after its findings: never dropped without a word."""
@@ -193,77 +203,113 @@ class Sender(unittest.TestCase):
             far.hand("vm/t3", "hello")
             self.round()
         self.assertEqual((far._out(), self.told()), ([], []))
-        self.assertEqual(self.alerts, [("Not delivered to another machine", "To vm/t3: was not delivered: that agent has ended. It began: hello")] * 3)
+        self.assertEqual(self.alerts, [("Not delivered", "1 message may not have reached another machine: herdr-task undelivered"),
+                                       ("Not delivered", "2 messages may not have reached other machines: herdr-task undelivered"),
+                                       ("Not delivered", "3 messages may not have reached other machines: herdr-task undelivered")])
 
-    def test_many_at_once_are_one_alert_that_names_them_all(self):
+    def test_the_alert_fits_a_phone_whatever_was_lost(self):
+        with open(os.path.join(ROOT, "web", "shared", "alerts.ts")) as f:
+            shown = int(re.search(r"WATCH_BODY = (\d+)", f.read()).group(1))  # service/push.ts cuts each alert's body to this
         self.terminals.clear()
-        self.answers = [LINK_DOWN] * 3
-        for to, text in (("vm/t3", "one"), ("vm/t3", "two"), ("vm/t4", "three")):
-            far.hand(to, text)
-        self.answers = ["gone"] * 3
-        self.round()
-        (title, body), = self.alerts
-        self.assertEqual(title, "Not delivered to another machine: 3 messages")
-        self.assertEqual(body.split("\n"), [f"To vm/{t} was not delivered: that agent has ended. It began: {x}".replace(" was", ": was", 1)
-                                            for t, x in (("t3", "one"), ("t3", "two"), ("t4", "three"))])
-        self.assertEqual(sent.open_sends(), [])
-
-    def test_what_one_alert_cannot_show_comes_in_the_next(self):
-        self.terminals.clear()
-        for n in range(7):
+        for n in range(120):
             far.hand("vm/t3", f"message {n} " + "with many words " * 20, later=True)
-        self.answers = ["gone"] * 7
-        for n in range(8):
+        self.answers = ["gone"] * 120
+        self.round()
+        (_, body), = self.alerts
+        self.assertTrue(body.startswith("120 messages ") and body.endswith("herdr-task undelivered"))
+        self.assertLessEqual(len(body), shown)
+        self.assertEqual(len(far._lost()), 120)
+
+    def test_telling_drops_nothing(self):
+        """The agent that sent it, the person, the list itself: the line stays, word for word, and nobody is told twice."""
+        text = "<b>first</b> line\nsecond " + "long " * 200
+        for sender in ({"state": "live", "labels": {"herdr.task": "a#1"}}, None):
+            self.terminals["t1"] = sender
+            self.answers = [LINK_DOWN, "gone"]
+            far.hand("vm/t3", text)
+            for _ in range(3):
+                self.round()
+        self.assertEqual((len(self.told()), len(self.alerts)), (1, 1))
+        for _ in range(2):
+            self.assertEqual([(x["to"], x["text"], x["why"]) for x in self.listed()], [("vm/t3", text, "was not delivered: that agent has ended")] * 2)
+        with mock.patch.object(sent, "core_since", lambda: 0):
+            sent.settle()
+        sent.done()
+        self.assertEqual((len(self.listed()), len(self.asked)), (2, 4))
+
+    def test_the_person_is_reminded_once_a_day_until_somebody_looked(self):
+        """No window open, no phone, or another alert in its place a moment later: the first one may never have been seen."""
+        self.terminals.clear()
+        self.answers = [LINK_DOWN, "gone"]
+        far.hand("vm/t3", "hello")
+        for _ in range(3):
             self.round()
-        self.assertGreater(len(self.alerts), 2)
-        self.assertLessEqual(max(len(body) for _, body in self.alerts), 300)
-        shown = "\n".join(body for _, body in self.alerts).split("\n")
-        self.assertEqual([x.split("It began: ")[1][:9] for x in shown], [f"message {n}" for n in range(7)])
-        self.assertEqual(sent.open_sends(), [])
+        self.assertEqual(len(self.alerts), 1)
+        self.clock[0] += far.ALERT_AGAIN_MS
+        self.round()
+        self.round()
+        self.assertEqual(len(self.alerts), 2)
+        self.assertEqual(len(self.listed()), 1)
+        self.assertEqual(self.label, "")  # the alert is over
+        self.clock[0] += far.ALERT_AGAIN_MS
+        self.round()
+        self.assertEqual((len(self.alerts), len(self.listed())), (2, 1))
+
+    def test_an_alert_that_could_not_be_set_comes_the_next_round(self):
+        self.terminals.clear()
+        self.answers = [LINK_DOWN, {"is": "typed", "doubt": True}, "gone"]
+        far.hand("vm/t3", "hello")
+        far.hand("vm/t4", "other")
+        with mock.patch.object(overload, "alert_person", lambda *a: False):
+            self.assertNotIn("undelivered", self.round())
+        self.assertEqual(len(self.round()["undelivered"]), 2)
+        self.assertEqual((len(self.alerts), len(self.listed()), len(self.asked)), (1, 2, 3))
+
+    def test_listed_for_seven_days_and_never_dropped_while_still_tried(self):
+        self.answers = [LINK_DOWN]
+        far.hand("vm/t3", "old")
+        self.clock[0] += far.KEEP_LOST_MS + far.KEEP_MS  # this machine slept: far older than the list keeps, and not tried since
+        self.assertEqual((self.listed(), [x["text"] for x in far._out()]), ([], ["old"]))
+        self.answers = [LINK_DOWN]
+        self.round()
+        gone_at = self.clock[0]
+        self.assertEqual([x["text"] for x in self.listed()], ["old"])  # counted from when it was given up, not written
+        far.hand("vm/t4", "still tried", later=True)
+        self.clock[0] = gone_at + far.KEEP_LOST_MS
+        self.assertEqual(len(self.listed()), 1)
+        self.clock[0] += 1
+        self.assertEqual((self.listed(), [x["text"] for x in sent.open_sends()]), ([], ["still tried"]))
+
+    def test_the_list_in_words(self):
+        self.assertEqual(self.listed(as_json=False), "Nothing undelivered to another machine in the last 7 days.\n")
+        self.answers = [LINK_DOWN, "gone"]
+        far.hand("vm/t3", "first line\nsecond\x1b[2J line")
+        self.round()
+        said = self.listed(as_json=False)
+        self.assertRegex(said, r"(?m)^1 message not delivered to another machine, or maybe not \(kept 7 days\):$")
+        self.assertRegex(said, r"(?m)^To vm/t3, from t1, 20\d\d-\d\d-\d\d \d\d:\d\d: was not delivered: that agent has ended$")
+        self.assertIn("\n  first line\n  second[2J line\n", said)
+
+    def test_only_the_person_may_read_the_words(self):
+        old = os.umask(0o022)
+        self.addCleanup(os.umask, old)
+        far.hand("vm/t3", "a private word", later=True)
+        news.hold("t2", "another")
+        for name in ("unsure.json", "held.json"):
+            self.assertEqual(os.stat(os.path.join(self.tmp, name)).st_mode & 0o777, 0o600, name)
 
     def test_an_agent_that_cannot_hear_it_now_hears_it_later_or_the_person_does(self):
         self.busy_here = True
         self.answers = [LINK_DOWN, "gone"]
         far.hand("vm/t3", "one")
         self.round()
-        self.assertEqual((self.told(), [x["state"] for x in sent.open_sends()]), ([], ["lost"]))
+        self.assertEqual((self.told(), self.alerts, len(self.listed())), ([], [], 1))  # (looked at by another: it is still to hear)
         self.busy_here, self.terminals["t1"]["status"] = False, "blocked"
         self.round()
         self.assertEqual(self.told(), [])
         self.terminals["t1"]["state"] = "exited"
         self.round()
-        self.assertEqual((self.told(), len(self.alerts), sent.open_sends()), ([], 1, []))
-
-    def test_the_memory_guard_leaves_it_to_be_seen(self):
-        k = lambda **a: {"labels": {"herdr.alert": json.dumps({"at": self.clock[0] - 1000, **a})}}
-        self.assertTrue(overload.just_alerted(k(id="undelivered-1"), "undelivered-"))
-        self.assertFalse(overload.just_alerted(k(id="abcd"), "undelivered-"))
-        self.assertFalse(overload.just_alerted(k(id="undelivered-1", at=self.clock[0] - 6000), "undelivered-"))
-        self.assertFalse(overload.just_alerted({}, "undelivered-"))
-
-    def test_another_alert_just_set_is_left_to_be_seen(self):
-        self.terminals.clear()
-        self.answers = [LINK_DOWN, "gone"]
-        far.hand("vm/t3", "hello")
-        self.label = other = json.dumps({"at": self.clock[0] + 60000, "title": "Memory"})
-        self.round()
-        self.assertEqual((self.label, len(sent.open_sends())), (other, 1))
-        self.round()
-        self.assertEqual((len(self.alerts), sent.open_sends()), (1, []))
-
-    def test_it_stays_until_somebody_was_told(self):
-        self.terminals.clear()
-        self.answers = [LINK_DOWN, {"is": "typed", "doubt": True}, "gone"]
-        far.hand("vm/t3", "hello")
-        far.hand("vm/t4", "other")
-        with mock.patch.object(overload, "alert_person", lambda *a: False):
-            self.round()
-        with mock.patch.object(sent, "core_since", lambda: 0):
-            sent.settle()
-        sent.done()
-        self.assertEqual(([x["state"] for x in sent.open_sends()], len(self.asked)), (["lost"] * 2, 3))
-        self.round()
-        self.assertEqual((sent.open_sends(), len(self.asked), len(self.alerts)), ([], 3, 1))
+        self.assertEqual((self.told(), len(self.alerts), len(self.listed())), ([], 1, 1))
 
     def test_ended_after_it_may_have_been_typed(self):
         self.answers = [LINK_DOWN, {"is": "gone", "open": True}]
