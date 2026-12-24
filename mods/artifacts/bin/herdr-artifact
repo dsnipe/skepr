@@ -1456,6 +1456,12 @@ def task_worker(task, folder, live):
         if d.get("folder") != folder or (d.get("prefix") or "").upper() != prefix.upper():
             continue
         t = next((x for x in d.get("tasks") or [] if str(x.get("id")) == n), None)
+        if t is None and d.get("archive"):      # an archived task is in the file beside its list
+            try:
+                with open(os.path.join(tdir, f + ".archive")) as fh:
+                    t = next((x for x in json.load(fh)["tasks"] if str(x.get("id")) == n), None)
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
         for ag in reversed((t or {}).get("agents") or []):
             if ag.get("role") not in ("reviewer",) and ag.get("address") in live:
                 return ag["address"]

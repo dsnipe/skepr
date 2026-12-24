@@ -25,7 +25,8 @@ def rows_of(folder):
                  "pr": (t.get("pr") or {}).get("url"), "nothing": bool(t.get("nothing_to_merge")),
                  # only its agent's own turn took it back from Ready: nothing was sent back (tick's settle_back())
                  "auto_back": bool((t.get("back") or {}).get("auto"))}
-                for t in s.data["tasks"]]
+                # the archived ones too: a task that isn't there any more would let go of its issue
+                for t in s.data["tasks"] + s.archived()]
 
 
 def apply(folder, ref, data):

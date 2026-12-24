@@ -24,6 +24,7 @@ from .stats import cmd_stats
 from .backups import cmd_backup, cmd_restore_spaces
 from .copies import why_not_written
 from .restore import cmd_restore_list
+from .archive import cmd_archive_files
 from .automations import auto_list, cmd_auto, cmd_scheduler, cmd_track, EVENTS, HOW
 from .machines import cmd_assistants, cmd_machines, cmd_sync_auto, cmd_tell
 from .addons import cmd_addons
@@ -519,6 +520,11 @@ def main():
     c.add_argument("--copy", help="which copy, by its time as listed (default: the newest)")
     c.add_argument("--replace", action="store_true", help="put the copy in place of a good list (today's is kept beside it)")
     c.add_argument("--forget", action="store_true", help="a list deleted on purpose: stop reporting it as lost")
+    c.add_argument("--archive", action="store_true", help="the list's archived tasks instead: they are in a file of their own, with copies of its own")
+    c = cmd("archive-files", cmd_archive_files, "where archived tasks are kept: a file of their own beside each list (--own, the default), or the "
+            "list's own file (--one), before going back to an older version", id=False)
+    c.add_argument("--one", action="store_true", help="put every list's archived tasks back into its own file, and keep them there")
+    c.add_argument("--own", action="store_true", help="give them a file of their own again")
     c = cmd("restore-spaces", cmd_restore_spaces, "dry run: what a backup would recreate (no backup: list them)", id=False)
     c.add_argument("backup", nargs="?", help="a backup's name or folder, or latest")
     au = sub.add_parser("auto", help="automations: a saved task that a time or an event adds again").add_subparsers(dest="auto")

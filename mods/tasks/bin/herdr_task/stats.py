@@ -23,7 +23,7 @@ from . import tokens as counted
 from .base import addon_off, beside_store, Fail, hc_json, HOME, now, STORE, title_line
 from .machines import core_name
 from .mergerun import RUNS
-from .store import is_task_list, locate, read_list, store_files
+from .store import is_task_list, locate, read_list, read_whole, store_files
 
 DAY = 86400000
 TIMES = (("queue", "queue"), ("work", "work"), ("rework", "rework"), ("waits", "waits on you"), ("lead", "lead time"))
@@ -184,7 +184,7 @@ def read_rows(folder=None, project=None):
     want = locate(folder)["folder"] if folder else None
     out = []
     for path in store_files():
-        data = read_list(path)
+        data = read_whole(path)
         if not is_task_list(data) or (want and data["folder"] != want):
             continue
         for t in data["tasks"]:

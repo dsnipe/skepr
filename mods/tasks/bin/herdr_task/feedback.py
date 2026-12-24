@@ -31,6 +31,7 @@ from contextlib import contextmanager
 
 from .base import APP_HOME, ENTRY, Fail, GH, HOME, hc_json, now, run, STORE, title_line
 from .settings import DEFAULTS, bare, read_settings
+from .store import task_in
 
 STATE = os.path.join(STORE, ".feedback.json")
 REPO = DEFAULTS["agents"]["feedback_repo"]
@@ -324,7 +325,7 @@ def task_ref(labels):
         with open(os.path.join(STORE, f"{slug}.json")) as f:
             d = json.load(f)
         pre = d.get("prefix")
-        t = next((t for t in d.get("tasks") or [] if str(t.get("id")) == n), None)
+        t = task_in(os.path.join(STORE, f"{slug}.json"), int(n)) if n.isdigit() else None
         return (f"{pre}-{n}" if pre else f"#{n}"), title_line((t or {}).get("title"))
     except (OSError, ValueError, AttributeError):
         return None

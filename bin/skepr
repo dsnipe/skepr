@@ -2338,7 +2338,7 @@ def github_checks_check(root):
         except (OSError, ValueError):
             continue
         repo = (d.get("github") or {}).get("repo") if isinstance(d, dict) else None
-        if not repo or repo in seen or not d.get("tasks"):
+        if not repo or repo in seen or not (d.get("tasks") or (d.get("archive") or {}).get("n")):
             continue
         seen.add(repo)
         missing, unsure = [], False

@@ -173,7 +173,7 @@ def news_pass(report, folder=None):
                 s.save()
                 for t in left:
                     drop_left(t, s.loc["folder"])
-            for t in s.data["tasks"]:
+            for t in s.here:
                 key = f"{s.slug}#{t['id']}"
                 if s.write and t["state"] in ("running", "ready"):
                     # A question someone has answered since.
@@ -244,6 +244,8 @@ def news_pass(report, folder=None):
                 cur = {"status": v["status"], "why": v.get("why"), "stall": stall[0] if stall else None}
                 current[key] = cur
                 prev = mine.get(str(t["id"]))
+                if prev is None and t.get("unarchived") and not first:
+                    prev = {"status": "done"}   # back from the archive (SF-172), where it was no longer looked at: not new
                 mine[str(t["id"])] = {"status": cur["status"], "stall": cur["stall"] or (prev or {}).get("stall"),
                                       **({"needs": v["needs"]} if v.get("needs") else {})}
                 stuck = (t.get("attention") or "").startswith(CHECKS_STUCK)
@@ -294,7 +296,7 @@ def news_pass(report, folder=None):
                     outbox.append({"key": key, "space": bare(t["space"]), "folder": os.path.basename(s.loc["folder"]), "event": ev, "status": v["status"],
                                    "stall": stall[0] if ev == "stalled" else None, "text": text, "at": now(),
                                    **({"stuck": True} if stuck and ev == "needs-you" else {})})
-            ids = {str(t["id"]) for t in s.data["tasks"]}
+            ids = {str(t["id"]) for t in s.here}
             for k in [k for k in mine if k not in ids and k != "_init"]:
                 mine.pop(k)
             if s.dirty:

@@ -7,6 +7,10 @@
 // "tasks". Everything else (herdr-task's own .news.json, .seen.json, .newslog.json, ...; some are
 // lists) is skipped. A folder under a hidden one has a dot slug (~/.config/x: .config-x.json), so
 // file names can't tell them apart.
+//
+// SF-172: a list's archived tasks are in a file beside it, <list>.json.archive (herdr-task's archive_file.py), which changes
+// only when a task is archived or brought back: it is sent again only then. taskLists and panelLists put them back
+// among the list's tasks, so whoever uses a list finds every task in it, as before.
 
 // herdr-task's own files beside the lists (herdr-task's copies.py OWN; a test holds them together): never a list,
 // damaged or not. SF-136: any other .json file that can't be read, or that had copies and is gone, is said.
@@ -15,16 +19,23 @@ export const OWN_FILES = [".assistant-settings.json", ".autopilot.json", ".feedb
   ".reactions.json", ".retries.json", ".scheduler.json", ".seen.json", ".stats-artifact.json", ".unsure.json"];
 const own = new Set(OWN_FILES);
 const WRONG = { damaged: "is damaged", unreadable: "can't be opened (no permission)", lost: "is lost: its file is gone" };
-const wrong = (name, kind) => `The task list ${name} ${WRONG[kind]}, so its tasks don't show.`
-  + (kind === "unreadable" ? "" : ` Bring it back: herdr-task restore-list ${name.replace(/\.json$/, "")}`);
+const ARCHIVE = ".json.archive";
+const wrong = (name, kind) => (name.endsWith(ARCHIVE) ? `The archive ${name} ${WRONG[kind]}, so its archived tasks don't show.`
+  : `The task list ${name} ${WRONG[kind]}, so its tasks don't show.`)
+  + (kind === "unreadable" ? "" : ` Bring it back: herdr-task restore-list ${name.replace(/\.json(\.archive)?$/, "")}${name.endsWith(ARCHIVE) ? " --archive" : ""}`);
 
 // Every file, then the lists that had copies and are gone. A file that can't be opened says so in place of its text,
-// and the next one still starts on its own line.
+// and the next one still starts on its own line. Then the archives, after every list (a task on its way between the two
+// is in one of them): an archive's first line is its rev, which is the stamp here; one the caller has already
+// ("<name><tab><stamp>" among the arguments) comes back as "=".
 const LOOP = 'for f in *.json .*.json; do [ -f "$f" ] && { printf "%s\\n" "$f"; cat "$f" 2>/dev/null || printf "!unreadable"; printf "\\n@@herdr-task-list@@\\n"; }; done; '
-  + 'for d in .copies/*.json .copies/.*.json; do n=${d#.copies/}; [ -d "$d" ] && [ ! -e "$n" ] && printf "%s\\n!lost\\n@@herdr-task-list@@\\n" "$n"; done; true';
+  + 'for d in .copies/*.json .copies/.*.json; do n=${d#.copies/}; [ -d "$d" ] && [ ! -e "$n" ] && printf "%s\\n!lost\\n@@herdr-task-list@@\\n" "$n"; done; '
+  + 't=$(printf "\\t"); for f in *.json.archive .*.json.archive; do [ -f "$f" ] || continue; r=; IFS= read -r r 2>/dev/null < "$f"; b=; '
+  + 'for k in "$@"; do [ -n "$r" ] && [ "$k" = "$f$t$r" ] && b="="; done; printf "%s\\t%s\\n" "$f" "$r"; '
+  + 'if [ -n "$b" ]; then printf "="; else cat "$f" 2>/dev/null || printf "!unreadable"; fi; printf "\\n@@herdr-task-list@@\\n"; done; true';
 
 // Prints each file's name on a line, then the file, then a line of its own between files (output
-// stops at a NUL, so not that). Run with exec("sh", ["-c", READ_LISTS], { on }).
+// stops at a NUL, so not that). Run with exec("sh", ["-c", READ_LISTS, ...listArgs(kept)], { on }): kept as taskLists fills it.
 import { SH } from "./paths.js";
 import { titleLine } from "./tasks.js";
 
@@ -67,9 +78,9 @@ function chunks(stdout) {
 
 // What is wrong with a chunk: "lost", "damaged", "unreadable" or null.
 function problemOf(name, body, whole) {
-  if (!name.endsWith(".json")) return null;
+  if (!name.endsWith(".json") && !name.endsWith(ARCHIVE)) return null;
   if (body === "!lost" || body === "!damaged" || body === "!unreadable") return body.slice(1);
-  if (own.has(name) || !whole) return null;
+  if (own.has(name) || !whole || body === "=") return null;
   try { JSON.parse(body); } catch { return "damaged"; }
   return null;
 }
@@ -80,21 +91,42 @@ export const onMachine = (warn, machine, label) => warn.split("\n")
 
 // What is wrong with the lists READ_LISTS read, in words.
 export function listProblems(stdout) {
-  return chunks(stdout).map(([name, , body, whole]) => [name, problemOf(name, body, whole)]).filter(([, p]) => p).map(([name, p]) => wrong(name, p));
+  const all = chunks(stdout), there = new Set(all.map(([name]) => name));
+  return [...all.map(([name, , body, whole]) => [name, problemOf(name, body, whole)]).filter(([, p]) => p),
+    ...all.filter(([name, , body, whole]) => whole && name.endsWith(".json") && body.includes('"archive":') && lostArchive(name, parsed(body), there))
+      .map(([name]) => [name + ".archive", "lost"])].map(([name, p]) => wrong(name, p));
+}
+const parsed = (body) => { try { return JSON.parse(body); } catch { return null; } };
+// A list that names an archive which isn't there.
+const lostArchive = (name, d, there) => isTaskList(d) && Boolean(d.archive?.rev) && !there.has(name + ".archive");
+
+// A list with the archived tasks of its archive put back in their numbers' places (one in both files: the list's).
+function withArchive(d, archive) {
+  if (!isTaskList(archive) || !archive.tasks.length) return d;
+  const here = new Set(d.tasks.map((t) => t?.id));
+  return { ...d, tasks: [...d.tasks, ...archive.tasks.filter((t) => !here.has(t?.id))].sort((a, b) => (a?.id ?? 0) - (b?.id ?? 0)) };
 }
 
-// READ_LISTS's output -> [{ slug, ...list }], task lists only.
-export function taskLists(stdout) {
-  const out = [];
-  for (const x of (stdout ?? "").split("\n@@herdr-task-list@@\n")) {
-    if (!x.trim()) continue;
-    const nl = x.indexOf("\n");
-    let d = null;
-    try { d = JSON.parse(x.slice(nl + 1)); } catch {}
-    const slug = x.slice(0, nl).replace(/\.json$/, "");
+// READ_LISTS's arguments: the archives in `kept` (a Map taskLists fills), sent again only once they changed.
+export const listArgs = (kept) => ["sh", ...[...(kept ?? new Map())].filter(([, f]) => f.stamp).map(([n, f]) => `${n}\t${f.stamp}`)];
+
+// READ_LISTS's output -> [{ slug, ...list }], task lists only, archived tasks among each list's. kept: the archives as
+// read, for listArgs and the next call.
+export function taskLists(stdout, kept = new Map()) {
+  const out = [], archives = new Map();
+  for (const [name, stamp, body] of chunks(stdout)) {
+    const slug = name.replace(/\.json$/, "");
+    if (name.endsWith(ARCHIVE)) {
+      const f = body === "=" ? kept.get(name) : { stamp, data: parsed(body) };
+      if (f?.data) archives.set(name, body === "=" ? f : { stamp, data: isTaskList(f.data) ? oneLineTitles(f.data) : f.data });
+      continue;
+    }
+    const d = parsed(body);
     if (slug && isTaskList(d)) out.push({ slug, ...oneLineTitles(d) });
   }
-  return out;
+  kept.clear();
+  for (const [name, f] of archives) kept.set(name, f);
+  return out.map((l) => withArchive(l, archives.get(l.slug + ARCHIVE)?.data));
 }
 
 // ---- the window's panels (#1175) ----------------------------------------------------------------------------------
@@ -122,9 +154,8 @@ out = sys.stdout.buffer
 own = set(${JSON.stringify(OWN_FILES)})
 def say(n, stamp, body):
     out.write((n + "\\t" + stamp + "\\n" + body + "\\n@@herdr-task-list@@\\n").encode("utf-8", "replace"))
-for n in sorted(os.listdir(".")):
-    if not n.endswith(".json"):
-        continue
+names = sorted(os.listdir("."))
+for n in [n for n in names if n.endswith(".json")] + [n for n in names if n.endswith(".json.archive")]:
     try:
         st = os.stat(n)
         if not stat.S_ISREG(st.st_mode):
@@ -176,7 +207,10 @@ export function panelLists(stdout, files = new Map()) {
   const lists = [];
   for (const [name, f] of next) {
     const slug = name.replace(/\.json$/, "");
-    if (slug && isTaskList(f.data)) lists.push({ slug, ...oneLineTitles(f.data) });
+    if (!slug || name.endsWith(ARCHIVE) || !isTaskList(f.data)) continue;
+    if (lostArchive(name, f.data, next)) problems.push(wrong(name + ".archive", "lost"));
+    const archive = next.get(name + ".archive")?.data;
+    lists.push(withArchive({ slug, ...oneLineTitles(f.data) }, isTaskList(archive) ? oneLineTitles(archive) : null));
   }
   const size = (stdout ?? "").length;
   const big = size > PANEL_WARN

@@ -17,7 +17,7 @@ from .agents import agent_running
 from .sessions import session_of
 from .launch import retag_tabs
 from .copies import Damaged, is_task_list
-from . import copies
+from . import archive_file, copies
 
 
 # ---- where a folder's tasks live ------------------------------------------------------------
@@ -147,18 +147,13 @@ def slot_names(folder):
 def lists_of(folder):
     """[(path, data)] of every list that is this folder's: those under its name inside, then those its repo (by its
     id) left behind when it was moved or renamed. The first is the one in use; a list keeps its file name for good."""
-    try:
-        names = set(os.listdir(STORE))
-    except OSError:
+    names = copies.list_names(STORE)
+    if not names:
         return []
-    try:
-        names |= set(os.listdir(os.path.join(STORE, ".copies")))
-    except OSError:
-        pass
     pid = project_id(folder) if os.path.isdir(os.path.join(folder, ".git")) else None
     slots = list(itertools.islice(slot_names(folder), 2))
     found = []
-    for name in sorted(n for n in names if n.endswith(".json") and n not in copies.OWN):
+    for name in sorted(names):
         path = os.path.join(STORE, name)
         d = owner(path)[1]
         old = d.get("folder") if d else None
@@ -180,7 +175,7 @@ def second_lists(folder, used):
     found = lists_of(folder)
     mine = next((d.get("project_id") for p, d in found if p == used), None)
     return [(p, d) for p, d in found
-            if p != used and d.get("tasks") and (not mine or d.get("project_id") in (None, mine))]
+            if p != used and (d.get("tasks") or archive_file.count(d)) and (not mine or d.get("project_id") in (None, mine))]
 
 
 def store_path(folder):
@@ -225,7 +220,7 @@ def prefixes_in_use(skip=None):
     out = {}
     good, problems = copies.scan(STORE)
     # a damaged or lost list keeps its prefix: its last copy says which
-    for path in [p for p, _ in problems] + good:
+    for path in [p for p, _ in problems if not archive_file.is_archive(p)] + good:
         d = (read_list(path) if path in good else copies.last_copy_data(path)) if path != skip else None
         if is_task_list(d) and d.get("prefix"):
             out[d["prefix"]] = d.get("folder")
@@ -343,7 +338,11 @@ class Busy(Fail):
 class Store:
     """One folder's tasks, locked while open. `with Store(loc) as s: s.data[...]; s.dirty = True`.
     write: True (refused where nothing can be written), False (read only), or "try" (a read that
-    saves what it learns when it can: show, list)."""
+    saves what it learns when it can: show, list).
+
+    s.data["tasks"] holds the live tasks. The archived ones (SF-172, archive_file.py) are in a file of their own, read
+    only when asked for: s.find(id) looks there too, s.archived() lists them. A task archived or brought back while the
+    list is open changes files when it is saved."""
 
     def __init__(self, loc, write=True, wait=_DEFAULT):
         self.loc, self.write, self.best_effort = loc, bool(write), write == "try"
@@ -373,6 +372,12 @@ class Store:
         elif self.lock:
             self.take_lock()
         self.data = self.read_data()
+        for _ in range(0 if self.lock else 2):
+            # read without the lock, between the two writes of one change: the next look sees both
+            if archive_file.same(self.path, self.data):
+                break
+            time.sleep(0.02)
+            self.data = self.read_data()
         d = self.data
         d.setdefault("version", 1)
         if self.write and d.get("folder") not in (None, self.loc["folder"]) and os.path.exists(self.path):
@@ -390,6 +395,7 @@ class Store:
             if pid:
                 d["project_id"] = pid
                 self.dirty = self.dirty or os.path.exists(self.path)
+        self.take_in()
         if self.write:
             self.migrate()
             if not d.get("prefix"):
@@ -401,6 +407,97 @@ class Store:
                 d["prefix"] = base if n == 1 else f"{base}{n}"
                 self.dirty = self.new_prefix = bool(d["tasks"]) or os.path.exists(self.path)
         return self
+
+    # ---- the archived tasks (SF-172) ---------------------------------------------------------
+    #   shelf  the archived tasks still in the list's own file: from before the archive had its own, archived by an older
+    #          herdr-task, or kept there on purpose (archive_file.one_file(), to_tidy())
+    #   arch   the archive's tasks, None until something asks for them
+
+    def take_in(self):
+        """Sorts what read_data() gave: the live tasks stay in s.data["tasks"]."""
+        d = self.data
+        self.shelf = [t for t in d["tasks"] if archive_file.put_away(t)]
+        if self.shelf:
+            d["tasks"] = [t for t in d["tasks"] if not archive_file.put_away(t)]
+        self.arch = self.arch_was = self.arch_bad = None
+        self.mixed, self.leaving = False, []
+        self.one_file = archive_file.one_file(os.path.dirname(self.path))
+        if not archive_file.same(self.path, d):
+            self.reconcile()
+        if self.write and not self.arch_bad and (self.mixed or self.to_move()):
+            self.dirty = True
+
+    def reconcile(self):
+        """The archive isn't the one this list was saved with: a write stopped between the two files, or a list put back
+        from a copy, an older herdr-task's restore-list included. Every task is kept, once: one in both files is
+        what was changed last; numbers go on after the highest either file knows."""
+        d = self.data
+        state, found = copies.look(archive_file.path_of(self.path))
+        if state != "ok":
+            self.arch_bad = "lost" if state == "missing" else "damaged" if state == "other" else state
+            return
+        here = {t["id"]: t for t in d["tasks"] + self.shelf}
+        d["next"] = max([d["next"]] + [t["id"] + 1 for t in [*here.values(), *found["tasks"]]])
+        self.arch, out = [], set()
+        for t in found["tasks"]:
+            mine = here.get(t["id"])
+            if mine is not None and not archive_file.same_task(mine, t):
+                # one number, two tasks (an older version started from an old copy): the finished one gets a new number
+                t["was"], t["id"], d["next"] = t["id"], d["next"], d["next"] + 1
+            elif mine is not None:
+                last, put = archive_file.touched(mine, now()), t.get("archived") or 0
+                if last > put or (last == put and (self.one_file or not archive_file.put_away(mine))):
+                    continue
+                out.add(id(mine))
+            self.arch.append(t)
+        d["tasks"] = [t for t in d["tasks"] if id(t) not in out]
+        self.shelf = [t for t in self.shelf if id(t) not in out]
+        self.mixed = True
+        # one on its way back when the write stopped: only the archive has it yet, so it goes into the list first
+        self.leaving = self.sort_out()
+
+    def read_archive(self):
+        """The archive's tasks (self.arch). A damaged or lost one raises Damaged; nothing is written over it."""
+        if self.arch is None:
+            at = archive_file.path_of(self.path)
+            state, found = ("missing", None) if self.arch_bad else copies.look(at)
+            if state == "missing" and not self.arch_bad and not archive_file.mark(self.data):
+                self.arch = []
+            elif state == "ok":
+                self.arch = found["tasks"]
+                if not self.lock:   # read a moment after the list: one that came back meanwhile is the list's
+                    ids = {t["id"] for t in self.here}
+                    self.arch = [t for t in self.arch if t["id"] not in ids]
+            else:
+                self.arch_bad = self.arch_bad or {"missing": "lost", "other": "damaged"}.get(state, state)
+                raise Damaged(copies.describe(at, self.arch_bad))
+            self.arch_was = json.dumps(self.arch) if self.write else None
+        return self.arch
+
+    @property
+    def here(self):
+        """Every task in the list's own file: the live ones, and the archived ones still there."""
+        return self.data["tasks"] + self.shelf
+
+    def archived(self):
+        """Every archived task, wherever it is kept."""
+        return self.shelf + self.read_archive()
+
+    def archived_count(self):
+        return len(self.shelf) + (archive_file.count(self.data) if self.arch is None else len(self.arch))
+
+    def to_move(self):
+        """The archived tasks in the list's file that go to the archive's with the next save."""
+        return [] if self.one_file or self.arch_bad else [t for t in self.shelf if not archive_file.to_tidy(t)]
+
+    def drop(self, task):
+        """Removes a task for good, live or archived, and what waited for it no longer does."""
+        for tasks in (self.data["tasks"], self.shelf, self.arch or []):
+            tasks[:] = [t for t in tasks if t is not task]
+        for o in self.here + (self.arch or []):
+            if task["id"] in (o.get("after") or []):
+                o["after"] = [i for i in o["after"] if i != task["id"]]
+        self.dirty = True
 
     def read_data(self):
         """The list's data; {} only for a folder that never had one. A damaged, unreadable or lost list raises
@@ -465,18 +562,109 @@ class Store:
 
     def save(self):
         if self.write and self.dirty:
+            leaving = [t for t in self.leaving + self.sort_out() if not archive_file.put_away(t)]
             number_queue(self.data)
             note_history(self.data)
-            # compact (#1175: the panels read every list through one capped exec; indented, a busy list was
-            # a third spaces); ASCII-escaped still, since readers open it in the locale's encoding
-            text = json.dumps(self.data, separators=(",", ":")) + "\n"
-            try:
-                copies.write_whole(self.path, text.encode())
-            except OSError as e:
-                raise Fail(f"The task list for {self.loc['name']} was not saved: {copies.why_not_written(e)}. "
-                           f"{self.path} holds what it did before.")
+            moving = self.moving()
+            changed = bool(moving or leaving or self.mixed) or (self.arch is not None and json.dumps(self.arch) != self.arch_was)
+            if not changed:
+                self.write_list(self.shelf)
+            else:
+                arch = sorted(self.read_archive() + moving, key=lambda t: t["id"])
+                stay = [t for t in self.shelf if not any(t is m for m in moving)]
+                rev, at = archive_file.new_rev(), archive_file.path_of(self.path)
+                body = archive_file.dump(rev, self.data, arch)
+                if self.one_file and not arch:
+                    self.data.pop("archive", None)
+                else:
+                    self.data["archive"] = {"rev": rev, "n": len(arch), "size": len(body)}
+                # a task is always in one of the files, whenever this stops (archive_file.py): what goes to the archive
+                # is there before it leaves the list, what comes back is in the list before it leaves the archive
+                if leaving and moving:
+                    self.write_file(at, archive_file.dump(archive_file.new_rev(), self.data, arch + leaving))
+                elif not leaving:
+                    self.write_file(at, body)
+                self.write_list(stay)
+                if self.one_file and not arch:
+                    os.remove(at)
+                elif leaving:
+                    self.write_file(at, body)
+                self.arch, self.arch_was, self.shelf, self.mixed = arch, json.dumps(arch), stay, False
+                self.leaving = []
+                copies.take(at)
             self.dirty = False
             copies.take(self.path)
+
+    def sort_out(self):
+        """Tasks archived since the list was opened leave s.data["tasks"] (a new list: a loop over the old one goes on),
+        and those brought back join it at their number's place. Returns the ones that leave the archive's file."""
+        d, put_away = self.data, archive_file.put_away
+        leaving = [t for t in self.arch or [] if not put_away(t)]
+        back = [t for t in self.shelf if not put_away(t)] + leaving
+        gone = [t for t in d["tasks"] if put_away(t)]
+        if back or gone:
+            d["tasks"] = [t for t in d["tasks"] if not put_away(t)] + back
+            if back:
+                d["tasks"].sort(key=lambda t: t["id"])
+            self.shelf = [t for t in self.shelf if put_away(t)] + gone
+        if leaving:
+            self.arch = [t for t in self.arch if put_away(t)]
+        return leaving
+
+    def moving(self):
+        """to_move(), once it can go: the archive is whole, and the first time the list as it was has its copy."""
+        moving = self.to_move()
+        if not moving:
+            return []
+        try:
+            self.read_archive()
+        except Damaged:
+            return []
+        if not archive_file.mark(self.data) and not self.mixed:
+            err = copies.take(self.path, due=True)
+            if err:
+                print(f"herdr-task: the archived tasks stay in the list's own file for now: {err}", file=sys.stderr)
+                return []
+        return moving
+
+    def write_list(self, shelf):
+        d = dict(self.data, tasks=sorted(self.here_with(shelf), key=lambda t: t["id"])) if shelf else self.data
+        # compact (#1175: the panels read every list through one capped exec; indented, a busy list was
+        # a third spaces); ASCII-escaped still, since readers open it in the locale's encoding
+        self.write_file(self.path, (json.dumps(d, separators=(",", ":")) + "\n").encode())
+
+    def here_with(self, shelf):
+        return self.data["tasks"] + shelf
+
+    def write_file(self, path, body):
+        try:
+            copies.write_whole(path, body)
+        except OSError as e:
+            raise Fail(f"The task list for {self.loc['name']} was not saved: {copies.why_not_written(e)}. "
+                       f"{path} holds what it did before.")
+
+    def join(self):
+        """The archived tasks back in the list's own file (herdr-task archive-files --one), a copy of both first. The
+        archive goes only once the list on disk is seen to hold every task. Returns how many came back."""
+        at = archive_file.path_of(self.path)
+        self.save()
+        arch = self.read_archive()
+        if not os.path.exists(at):
+            return 0
+        for p in (self.path, at):
+            err = copies.take(p, due=True)
+            if err:
+                raise Fail(f"Nothing changed for {self.loc['folder']}: {err}")
+        self.data.pop("archive", None)
+        want = {t["id"]: t for t in self.here + arch}
+        self.write_list(self.shelf + arch)
+        found = copies.look(self.path)[1] or {}
+        if {t["id"]: t for t in found.get("tasks") or []} != want:
+            raise Fail(f"{self.path} doesn't hold every task after the write: its archive {at} stays.")
+        os.remove(at)
+        self.shelf, self.arch = self.shelf + arch, []
+        self.arch_was = json.dumps([])
+        return len(arch)
 
     @contextmanager
     def released(self):
@@ -498,18 +686,21 @@ class Store:
             # damaged or lost meanwhile: set aside and said, never saved over
             fresh = self.read_data()
             if isinstance(fresh.get("tasks"), list):
-                mine = {t.get("id"): t for t in self.data.get("tasks") or []}
-                tasks = []
-                for t in fresh["tasks"]:
-                    old = mine.get(t.get("id")) if isinstance(t, dict) else None
-                    if old is not None:
-                        old.clear()
-                        old.update(t)
-                        t = old
-                    tasks.append(t)
-                fresh["tasks"] = tasks
+                mine, asked = {t["id"]: t for t in self.here + (self.arch or [])}, self.arch is not None
                 self.data.clear()
                 self.data.update(fresh)
+                self.data.setdefault("next", 1)
+                self.take_in()
+                # one the caller may hold was archived meanwhile, or came from the archive
+                if (asked or set(mine) - {t["id"] for t in self.here}) and not self.arch_bad:
+                    self.read_archive()
+                for tasks in (self.data["tasks"], self.shelf, self.arch or []):
+                    for i, t in enumerate(tasks):
+                        old = mine.get(t["id"])
+                        if old is not None:
+                            old.clear()
+                            old.update(t)
+                            tasks[i] = old
             # Saved again on the way out: the caller goes on changing its task without saying so.
             self.dirty = True
 
@@ -543,10 +734,17 @@ class Store:
         pre, n = parse_ref(ref)
         if pre and pre != self.prefix:
             raise Fail(f"{pre}-{n} isn't a task in {self.loc['folder']} (its tasks are {self.prefix}-n).")
-        for t in self.data["tasks"]:
-            if t["id"] == n:
-                return t
-        raise Fail(f"No task {self.prefix}-{n} in {self.loc['folder']}.")
+        t = self.known(n)
+        if t is None:
+            raise Fail(f"No task {self.prefix}-{n} in {self.loc['folder']}.")
+        return t
+
+    def known(self, n):
+        """The task with this number, live or archived, or None. The archive is read only when the list hasn't it."""
+        t = next((t for t in self.here if t["id"] == n), None)
+        if t is None and n < self.data["next"]:
+            t = next((t for t in self.read_archive() if t["id"] == n), None)
+        return t
 
     def max_running(self):
         return int(settings_for(self)["tasks"].get("max_running") or MAX_RUNNING)
@@ -651,8 +849,32 @@ def store_files(folder=None):
 
 
 def read_list(p):
+    """A list's file as it is: its live tasks (an archived one only while its file still holds it: read_whole())."""
     try:
         with open(p) as f:
             return json.load(f)
     except (OSError, ValueError):
         return None
+
+
+def archive_tasks(p, d):
+    """The tasks in the archive beside the list at `p`, whose data is `d`, without those the list has itself."""
+    if not archive_file.mark(d) and not os.path.exists(archive_file.path_of(p)):
+        return []
+    here = {t.get("id") for t in d["tasks"]}
+    return [t for t in (copies.look(archive_file.path_of(p))[1] or {}).get("tasks") or [] if t.get("id") not in here]
+
+
+def read_whole(p):
+    """read_list() with the archived tasks from their own file too, for what looks back over all of them (stats, old
+    worktrees). Never in a pass that runs all the time."""
+    d = read_list(p)
+    return dict(d, tasks=d["tasks"] + archive_tasks(p, d)) if is_task_list(d) else d
+
+
+def task_in(p, n):
+    """Task `n` of the list at `p` as it is on disk, live or archived, or None."""
+    d = read_list(p)
+    if not is_task_list(d):
+        return None
+    return next((t for t in d["tasks"] if t.get("id") == n), None) or next((t for t in archive_tasks(p, d) if t.get("id") == n), None)

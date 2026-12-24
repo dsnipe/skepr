@@ -48,11 +48,7 @@ def cancel(args):
     with open_store(args) as s:
         t = s.find(args.id)
         stop_agents(s, t)
-        s.data["tasks"].remove(t)
-        for o in s.data["tasks"]:
-            if t["id"] in (o.get("after") or []):
-                o["after"] = [i for i in o["after"] if i != t["id"]]
-        s.dirty = True
+        s.drop(t)
         kept = t.get("worktree") if t.get("worktree") and os.path.isdir(t["worktree"]) else None
     return f" Its worktree {kept} is still there." if kept else ""
 

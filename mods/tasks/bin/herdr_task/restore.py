@@ -1,11 +1,11 @@
-"""herdr-task restore-list: brings a task list back from its copies (copies.py)."""
+"""herdr-task restore-list: brings a task list, or its archive (archive_file.py), back from its copies (copies.py)."""
 
 import json
 import os
 import re
 import time
 
-from . import copies
+from . import archive_file, copies
 from . import store as lists
 from .base import Fail, git, hc_json
 from .output import say
@@ -13,7 +13,7 @@ from .output import say
 
 def known_names():
     good, problems = copies.scan(lists.STORE)
-    return [(p, "ok") for p in good] + problems
+    return [(p, "ok") for p in good] + [(p, s) for p, s in problems if not archive_file.is_archive(p)]
 
 
 def data_of(path, state):
@@ -68,12 +68,13 @@ def ids_in(text):
 def highest_id(path, data):
     """The highest task id of this list that anything still names, beyond the copy put back (ids handed out since it
     was taken must not be handed out again): the list's files as they are or were set aside (a cut one keeps its
-    "next" near the top), the setup logs, its agents' labels and its task branches."""
+    "next" near the top), its archive and what was set aside of that, the setup logs, its agents' labels and its task
+    branches."""
     name = os.path.basename(path)
     slug, folder = name[:-5], os.path.dirname(path)
     top = 0
     for n in os.listdir(folder):
-        if n == name or n.startswith((name + ".damaged-", name + ".replaced-")):
+        if n == name or n.startswith((name + ".damaged-", name + ".replaced-", name + archive_file.SUFFIX)) and not n.endswith(".tmp"):
             try:
                 with open(os.path.join(folder, n), "rb") as f:
                     text = f.read().decode("utf-8", "replace")
@@ -106,24 +107,49 @@ def show_all(args):
         rows = copy_rows(path)
         out.append({"list": os.path.basename(path)[:-5], "state": state, "folder": data.get("folder"),
                     "prefix": data.get("prefix"), "tasks": len(data.get("tasks") or []), "copies": rows})
-    text = "\n".join(f"{r['list']}  {r['state']}  {r['prefix'] or ''}  {len(r['copies'])} copies" + copy_lines(r["copies"]) for r in out)
-    say(args, {"lists": out}, text + "\nCopy times are UTC. restore-list <list> [--copy <time>] [--replace] brings one back." if out else "No task lists.")
+        at = archive_file.path_of(path)
+        bad = copies.archive_problem(path, data) if state == "ok" else copies.look(at)[0]
+        if os.path.exists(at) or bad == "lost" or copies.copies_of(at):
+            out[-1]["archive"] = {"state": bad or "ok", "tasks": archive_file.count(data), "copies": copy_rows(at)}
+    text = "\n".join(f"{r['list']}  {r['state']}  {r['prefix'] or ''}  {len(r['copies'])} copies" + copy_lines(r["copies"])
+                     + (f"\n  its archive  {r['archive']['state']}  {len(r['archive']['copies'])} copies" + copy_lines(r["archive"]["copies"])
+                        if r.get("archive") else "") for r in out)
+    say(args, {"lists": out}, text + "\nCopy times are UTC. restore-list <list> [--copy <time>] [--replace] brings one back; with --archive, "
+        "its archived tasks." if out else "No task lists.")
+
+
+def forget_archive(path):
+    """The archive of the list at `path` and its copies set aside, so that nothing asks for them any more."""
+    at = archive_file.path_of(path)
+    if os.path.exists(at):
+        os.rename(at, copies.aside_name(at, "forgotten"))
+    if os.path.isdir(copies.copy_dir(at)):
+        os.rename(copies.copy_dir(at), copies.aside_name(copies.copy_dir(at), "forgotten"))
 
 
 def cmd_restore_list(args):
     if not args.list:
         return show_all(args)
-    path, _ = find(args.list)
+    own, _ = find(args.list)
+    path = archive_file.path_of(own) if args.archive else own
     name = os.path.basename(path)
-    lock = lists.lock_list(path)
+    lock = lists.lock_list(own)
     try:
         state, data = copies.look(path)
         if args.forget:
+            if state == "ok":
+                raise Fail(f"{path} is a good {'archive' if args.archive else 'list'}: --forget only drops one that is gone.")
+            if args.archive:
+                forget_archive(own)
+                left = lists.read_list(own)
+                if left and left.pop("archive", None):     # its list no longer names it
+                    copies.write_whole(own, (json.dumps(left, separators=(",", ":")) + "\n").encode())
+                return say(args, {"forgotten": name}, f"Forgot {name}: what is left of it is kept beside the lists.")
             if state != "missing":
-                if state == "ok":
-                    raise Fail(f"{path} is a good list: --forget only drops one that is gone.")
                 copies.set_aside(path)
-            os.rename(copies.copy_dir(path), copies.aside_name(copies.copy_dir(path), "forgotten"))
+            if os.path.isdir(copies.copy_dir(path)):
+                os.rename(copies.copy_dir(path), copies.aside_name(copies.copy_dir(path), "forgotten"))
+            forget_archive(path)
             return say(args, {"forgotten": name}, f"Forgot {name}: its folder starts an empty list. Its copies are kept beside the others.")
         have = copies.copies_of(path)
         if args.copy:
@@ -140,8 +166,8 @@ def cmd_restore_list(args):
                        f"kept beside it). Copies (UTC):{copy_lines(copy_rows(path))}")
         if state == "unreadable":
             raise Fail(f"{path} can't be opened (permission): fix that first.")
-        following = max(back.get("next", 1), highest_id(path, back) + 1)
-        if following != back.get("next", 1):
+        following = None if args.archive else max(back.get("next", 1), highest_id(path, back) + 1)
+        if following and following != back.get("next", 1):
             back["next"] = following
             raw = (json.dumps(back, separators=(",", ":")) + "\n").encode()
         kept = None
@@ -153,5 +179,5 @@ def cmd_restore_list(args):
     finally:
         lock.close()
     say(args, {"restored": path, "copy": pick, "kept": kept},
-        f"Restored {path} from the copy of {stamp(pick)} UTC ({len(back['tasks'])} tasks); its next task is {following}."
+        f"Restored {path} from the copy of {stamp(pick)} UTC ({len(back['tasks'])} tasks)" + (f"; its next task is {following}." if following else ".")
         + (f" What was there is kept as {kept}." if kept else ""))
