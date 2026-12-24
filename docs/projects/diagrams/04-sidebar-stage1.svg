@@ -97,7 +97,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <path class="arrow" d="M 308 352 C 330 330, 330 300, 352 290" marker-end="url(#fo)"/>
 <rect x="352" y="260" width="414" height="56" rx="10" class="ok"/>
 <text x="366" y="280" style="font-weight:700;fill:#0b5f58">The chevron folds it (no lead: the whole header does)</text>
-<text x="366" y="301" class="mut">Folded: the number of spaces, red when the lead or a session waits, then the number.</text>
+<text x="366" y="301" class="mut">Folded: how many spaces (red if one waits), then what waits.</text>
 
 <!-- outsiders and fallback -->
 <rect x="352" y="322" width="414" height="64" rx="10" class="box"/>

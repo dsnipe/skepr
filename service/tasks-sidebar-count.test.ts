@@ -9,15 +9,17 @@ let terms: any[] = [];
 let needs: any[] = [];
 let shown: Record<string, any> = {};
 let closed = "[]";
+let machines: any[] = [];
+let files: Record<string, string> = {};
 const spaces = [{ id: "sp1", folder: "/w/shop", tabs: [{ id: "tab1" }] }, { id: "sp2", folder: "/w/tools", tabs: [{ id: "tab2" }] },
   { id: "sp3", folder: "/w/site", tabs: [{ id: "tab3" }] }];
 class Input { static new() { return new Input(); } on() {} value() { return ""; } set_value() {} focus() {} release() {} }
 const herdr = {
-  agents: () => [], panes: () => [], terminals: () => terms, spaces: () => spaces, machines: () => [], props: () => undefined,
+  agents: () => [], panes: () => [], terminals: () => terms, spaces: () => spaces, machines: () => machines, props: () => undefined,
   appHome: () => "/app", home: () => "/h", theme: () => new Proxy({}, { get: () => "#000" }),
   settings: () => ({}), shared: (k: string) => (k === "tasks.group" ? "you" : k === "addons.off" ? [] : shown[k]), setShared: (k: string, v: any) => { shown[k] = v; },
   run: () => {}, openOverlay: () => {}, closeOverlay: () => {}, layout: () => ({}), nextCommand: () => new Promise(() => {}), watchFolder: () => {},
-  readTextFile: async () => null, writeTextFile: async () => {}, exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  readTextFile: async (path: string) => files[path] ?? null, writeTextFile: async () => {}, exec: async () => ({ code: 0, stdout: "", stderr: "" }),
 };
 mock.module("herdr", () => fakeHerdr(herdr));
 mock.module("gpui-kit", () => fakeGpuiKit());
@@ -29,7 +31,7 @@ mock.module("../mods/tasks/inbox.js", () => ({
 }));
 const { default: Tasks } = await import("../mods/tasks/main.js");
 unhurried(Tasks);
-const { waitingRows, countByProject } = await import("../mods/projects-sidebar/waits.js");
+const { waitingRows, countByProject, cachedLists, WaitsFeed } = await import("../mods/projects-sidebar/waits.js");
 
 const cx: any = new Proxy({ spawn: () => {}, timer: { every: () => {}, after: () => {} }, focus_handle: () => ({ focus: () => {} }), sleep: async () => {} },
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
@@ -86,9 +88,11 @@ describe("the number on a project's row is its Waits on you", () => {
     const other = { address: "other", state: "live", status: "blocked", labels: { "herdr.tab": "tab2" } };
     const lists = [list("/w/site", "site", "SI", [task(1, "todo", { space: "sp3" })]), list("/w/tools", "tools", "TO", [task(1, "ready", { space: "sp2", ready_at: NOW })])];
     const inbox = [{ key: "blocked:lead", kind: "blocked", terminal: "lead", at: 1000 }, { key: "blocked:other", kind: "blocked", terminal: "other", at: 1000 },
-      { key: "auto::1", kind: "auto", id: 1, folder: "/w/site", title: "Nightly", at: 1000, error: { kind: "fire" } }];
-    const r = both(lists, inbox, [lead, other]);
-    same(2, r);
+      { key: "auto::1", kind: "auto", id: 1, folder: "/w/site", title: "Nightly", at: 1000, error: { kind: "fire" } },
+      { key: "provider:cut", kind: "provider", terminal: "cut", at: 1000 }];
+    const cut = { address: "cut", state: "live", status: "idle", labels: { "herdr.tab": "tab3", "herdr.role": "coordinator" } };
+    const r = both(lists, inbox, [lead, other, cut]);
+    same(3, r);
     expect(r.panelB).toBe(2);
   });
   test("a paused project counts the same", () => {
@@ -100,6 +104,29 @@ describe("the number on a project's row is its Waits on you", () => {
     const inbox = [ask("shop-1.1.1", "shop-1")];
     const rows = waitingRows(lists, { inbox, terminals: [worker("shop", 1)], agents: [], machines: [], spaces, answered: { "ask:shop-1.1.1": { at: Date.now(), of: 1000 } } });
     expect(rows).toEqual([]);
+  });
+});
+
+describe("another machine's lists", () => {
+  const cache = (tasks: any[]) => "1 2\n" + JSON.stringify([{ folder: "/w/far", name: "far", tasks }]);
+  const ready = { ...task(1, "ready", { ready_at: NOW }), key: "far#1", prefix: "FA" };
+
+  test("cachedLists reads what `list --all --json` printed; anything else is none", () => {
+    expect(cachedLists(cache([ready]), "m")).toMatchObject([{ machine: "m", folder: "/w/far", slug: "far", prefix: "FA" }]);
+    expect(cachedLists("garbage", "m")).toEqual([]);
+  });
+  test("a machine Herdr can't reach isn't read, as in Tasks; what was read before stays", async () => {
+    files = { "/app/data/list-all/m-up.json": cache([ready]), "/app/data/list-all/m-off.json": cache([ready]) };
+    machines = [{ name: "up", layout: "ready" }, { name: "off", layout: "unavailable" }];
+    const feed: any = new WaitsFeed();
+    feed.on = () => true;
+    await feed.read();
+    expect([...feed.remote.keys()]).toEqual(["up"]);
+    machines = [{ name: "up", layout: "unavailable" }];
+    files = {};
+    await feed.read();
+    expect([...feed.remote.keys()]).toEqual(["up"]);
+    machines = []; files = {};
   });
 });
 

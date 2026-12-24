@@ -109,9 +109,12 @@ export class WaitsFeed {
       } catch {
         /* Unreadable: the lists last read stay. */
       }
-      const names = machines().map((m) => m.name).filter(Boolean);
+      const known = machines();
+      const names = known.map((m) => m.name).filter(Boolean);
       for (const name of [...this.remote.keys()]) if (!names.includes(name)) changed = this.remote.delete(name) || changed;
-      for (const name of names) {
+      // As the panel: one Herdr can't reach now isn't read (its cache may be days old); what was read before stays.
+      for (const { name, layout } of known) {
+        if (!name || layout === "unavailable") continue;
         try {
           const text = await readTextFile(`${appHome()}/data/list-all/m-${name.replace(/\//g, "_")}.json`);
           if (!text || this.remote.get(name)?.text === text) continue;
