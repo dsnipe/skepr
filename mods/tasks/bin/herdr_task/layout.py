@@ -386,8 +386,9 @@ def _own_loop(p):
 def _exchange(a, b):
     """a and b change places in one step (macOS renamex_np, Linux renameat2). False: this system or disk can't."""
     try:
-        import ctypes.util   # only here: every hook imports this module, and few runs move anything
-        libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+        import ctypes   # only here: every hook imports this module, and few runs move anything
+        # None: the C library this process already has. find_library("c") starts ldconfig on Linux, with no HOME
+        libc = ctypes.CDLL(None, use_errno=True)
         if sys.platform == "darwin":
             return libc.renamex_np(os.fsencode(a), os.fsencode(b), 2) == 0                  # RENAME_SWAP
         return libc.renameat2(-100, os.fsencode(a), -100, os.fsencode(b), 2) == 0            # AT_FDCWD, RENAME_EXCHANGE

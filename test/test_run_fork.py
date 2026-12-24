@@ -260,6 +260,33 @@ class Runner(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.run_fork("--known", listed + ".none")[0], 1)
 
+    def test_with_a_list_a_new_failure_says_why(self):
+        # CI's log file is lost with the runner: what failed has to say why in the job's own output
+        self.put("test/test_b.py", "import unittest\nclass B(unittest.TestCase):\n"
+                 "    def test_long(self):\n        self.fail('start-mark ' + 'x\\n' * 5000 + '::error::end-mark')\n"
+                 "    def test_sub(self):\n        for n in (1, 2):\n            with self.subTest(n=n):\n                self.fail('sub-%d-mark' % n)\n")
+        self.put("test/test_c.py", "import no_such_module_mark\n")
+        self.put("test/test_d.py", "import os, unittest\nclass D(unittest.TestCase):\n    def test_dies(self):\n"
+                 "        print('last-words-mark', flush=True)\n        os._exit(3)\n")
+        self.commit("work")
+        listed = os.path.join(self.tmp, "known.txt")
+        with open(listed, "w") as f:
+            f.write("test_a.A.test_base_fails\n")
+        code, out = self.run_fork("--known", listed)
+        self.assertEqual(code, 1, out)
+        for mark in ("start-mark", "end-mark", "sub-1-mark", "sub-2-mark", "no_such_module_mark", "last-words-mark", "exit 3 with no result"):
+            self.assertIn(mark, out)
+        self.assertNotRegex(out, r"(?m)^\s*::")   # nothing a test says is read by GitHub as a command
+        self.assertIn("characters cut", out)
+        self.assertLess(len(out), 12000)
+        self.assertNotIn("in test_base_fails", out, "a known failure's traceback is not printed")
+
+    def test_the_tracebacks_have_a_total_limit(self):
+        why = {"t.T.test_%03d" % n: "Traceback %d\n%s" % (n, "y" * 3000) for n in range(200)}
+        text = run_fork.tracebacks(why, sorted(why))
+        self.assertLess(len(text), run_fork.WHY_ALL + 5000)
+        self.assertRegex(text, r"\d+ more not shown")
+
     def test_each_shard_runs_its_part_and_is_not_kept(self):
         listed = os.path.join(self.tmp, "known.txt")
         with open(listed, "w") as f:

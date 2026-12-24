@@ -18,7 +18,8 @@
   A clean tree's result is kept by its tree hash in <common git dir>/herdr-checks/<tree>.json and reused (--again).
 * A failure that the base (where this branch leaves --base, main) has too is "known"; the base's result comes from
   that cache, else from a run on a `git archive` of it. --known FILE takes the known failures from a list instead
-  (test/known-failures/, for CI): no base run; a listed test that passes is named, so the list can shrink.
+  (test/known-failures/, for CI): no base run; a listed test that passes is named, so the list can shrink, and each new
+  failure's traceback is printed (cut when long).
 * Exit: 0 no new failures, 1 new ones (or the run broke), 2 refused or bad use, 3 still running (--wait).
 """
 import argparse
@@ -102,7 +103,12 @@ def default_jobs(cores, load=0.0):
 class Timed(unittest.TextTestResult):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
-        self.times, self.bad, self.started, self.fixtures = {}, set(), {}, []
+        self.times, self.bad, self.started, self.fixtures, self.why = {}, set(), {}, [], {}
+
+    def said(self, test, err, what=""):
+        """Kept for --known's report (tracebacks): the test's traceback, a subtest's under its test."""
+        text = what + self._exc_info_to_string(err, test)
+        self.why[test.id()] = self.why.get(test.id(), "") + text
 
     def startTest(self, test):
         self.started[test.id()] = time.monotonic()
@@ -114,6 +120,7 @@ class Timed(unittest.TextTestResult):
 
     def addError(self, test, err):
         self.bad.add(test.id())
+        self.said(test, err)
         self.fixture(test)
         super().addError(test, err)
 
@@ -129,11 +136,13 @@ class Timed(unittest.TextTestResult):
 
     def addFailure(self, test, err):
         self.bad.add(test.id())
+        self.said(test, err)
         super().addFailure(test, err)
 
     def addSubTest(self, test, subtest, err):
         if err is not None:
             self.bad.add(test.id())
+            self.said(test, err, "%s\n" % subtest._subDescription())
         super().addSubTest(test, subtest, err)
 
     def addUnexpectedSuccess(self, test):
@@ -149,7 +158,8 @@ def worker(result, ids):
     never = [t for t in ids_of(unittest.defaultTestLoader.loadTestsFromNames(ids))[0]
              if t not in r.started and any(t.startswith(n + ".") for n in r.fixtures)]
     with open(result, "w") as f:
-        json.dump({"ran": r.testsRun + len(never), "skipped": len(r.skipped), "failed": sorted(r.bad), "times": r.times}, f)
+        json.dump({"ran": r.testsRun + len(never), "skipped": len(r.skipped), "failed": sorted(r.bad), "times": r.times,
+                   "why": r.why}, f)
     return 0 if r.wasSuccessful() else 1
 
 
@@ -337,10 +347,16 @@ def run_suite(root, jobs, say, times=None, cache=None, shard=None):
         for n, t in serial:
             done(run_unit(root, scratch, n, t, cache))
         failed = {f for u in units for f in u["failed"]}
+        why = {}
+        for u in units:
+            why.update(u.get("why", {}))
+            if u["crashed"]:   # no result of their own: what the process said last
+                why.update((t, u["out"]) for t in u["failed"])
         if broken:   # a file that does not import: by its module name
             code, out = spawn(["--worker", os.path.join(d, "broken.json")] + broken, root, d, 300, cache)
             say(out)
             failed |= {"import " + m for m in broken}
+            why.update(("import " + m, out) for m in broken)
         ran = sum(u["ran"] for u in units)
         allt = {}
         for u in units:
@@ -348,7 +364,7 @@ def run_suite(root, jobs, say, times=None, cache=None, shard=None):
         return {"ids": ids if shard else None, "ran": ran, "selected": len(ids), "failed": sorted(failed), "seconds": round(time.monotonic() - t0, 1),
                 "skipped": sum(u.get("skipped", 0) for u in units),
                 "load": [round(load, 1), round(os.getloadavg()[0], 1)],
-                "crashed": any(u["crashed"] for u in units) or ran != len(ids), "jobs": jobs, "times": allt,
+                "crashed": any(u["crashed"] for u in units) or ran != len(ids), "jobs": jobs, "times": allt, "why": why,
                 # tests with no result of their own (their unit timed out or died)
                 "unread": sorted(t for u in units if u["crashed"] for t in u["ids"])}
     finally:
@@ -414,7 +430,7 @@ def cached(root, tree):
 def keep(root, tree, r):
     if tree and not r["crashed"]:
         write_json(os.path.join(checks_dir(root, "--git-common-dir"), tree + ".json"),
-                   dict({k: v for k, v in r.items() if k != "times"}, tree=tree, env=environment(),
+                   dict({k: v for k, v in r.items() if k not in ("times", "why")}, tree=tree, env=environment(),
                         when=time.strftime("%Y-%m-%d %H:%M")))
 
 
@@ -588,6 +604,31 @@ def answer_from_cache(root, base_ref):
     return summary(r, base, None, r.get("when"), itself=bool(commit) and base_tree == tree)
 
 
+WHY_ONE, WHY_ALL = 3000, 60000   # characters of one traceback, and of them all: CI's job output
+
+
+def tracebacks(why, new):
+    """Why the new failures failed, for the job's own output (CI's log file is lost with the runner). Tests with the same
+    text share it, a long one keeps its start and end, and every line is prefixed: GitHub reads "::" lines as commands."""
+    texts = {}
+    for t in new:
+        texts.setdefault(why.get(t, "(no traceback kept)"), []).append(t)
+    out, size, left = [], 0, 0
+    for text, tests in texts.items():
+        if size >= WHY_ALL:
+            left += len(tests)
+            continue
+        if len(text) > WHY_ONE:
+            head, tail = WHY_ONE // 4, WHY_ONE * 3 // 4
+            text = "%s\n... %d characters cut ...\n%s" % (text[:head], len(text) - head - tail, text[-tail:])
+        block = "\n".join(["", "--- " + ", ".join(tests)] + ["| " + l for l in text.splitlines()])
+        size += len(block)
+        out.append(block)
+    if left:
+        out.append("\n%d more not shown (the total limit)" % left)
+    return "\n".join(out)
+
+
 def read_known(path):
     """The test ids in a known-failures list: one a line, # starts a comment."""
     with open(path) as f:
@@ -639,6 +680,9 @@ def check(root, jobs, base_ref, again, log, known=None, shard=None):
         text, code = summary(r, base, log, cached_at, unread, itself)
         if known is not None:
             text = with_list(text, r, [k for k in base if not shard or k in r["ids"]])
+            new = sorted(set(r["failed"]) - set(base))
+            if new and r.get("why"):   # a kept result has none
+                text += "\n" + tracebacks(r["why"], new)
         say("\n" + text)
     return text, code
 

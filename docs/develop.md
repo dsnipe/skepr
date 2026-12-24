@@ -424,13 +424,20 @@ of their time starting processes, so `python` is split in two runners. Expected 
 of 1070 s, less whatever running them side by side saves); not measured yet. A shard takes every second test by name,
 needs `--known`, and keeps no result. The limit stays 20 minutes.
 
-**Linux differs from the Mac.** No container runs here, so these show only on the runner:
+**Linux differs from the Mac.** An `ubuntu:24.04` container with Python 3.12, node 22, bun and git, run as an
+ordinary user on a copy of the checkout (`git archive`; never a mount of your home), shows most of these before a push;
+it has your machine's processor (arm64 on a new Mac) and fewer tools than the runner.
 
+- `ctypes.util.find_library` starts `ldconfig` on Linux, with no `HOME`, which `test/home_guard.py` refuses. Load the
+  C library with `ctypes.CDLL(None)`: it starts nothing;
 - one argument of a program is at most 128 KiB (macOS has no limit per argument);
 - the tests that need `bwrap`, `/proc` or the library check (with `gcc`) run only there, and a test's program in such
   a branch still needs a throwaway `HOME` (`test/home_guard.py`);
 - the macOS-only test (`herdr-browser`'s `sandbox-exec` confinement) skips, the media tests skip without `ffmpeg`,
   and Python is 3.12, not 3.9.
+
+A red Python job prints each new failure's traceback after the summary (`run_fork.py --known`, long ones cut); the
+Projects job and bun print their failures whole. The log is public: keep tests to throwaway homes and invented names.
 
 ### The leak check
 

@@ -7,6 +7,8 @@ really runs against the other.
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import contextlib
 import errno
+import importlib.machinery
+import importlib.util
 import json
 import os
 import shutil
@@ -791,12 +793,7 @@ class CustomRoots(Home):
     def test_installer_root_ignores_the_shells_folders(self):
         # `install --root <scratch>` must never reach the real folders through SKEPR_HOME or XDG_*
         sys.path.insert(0, os.path.join(ROOT, "bin"))
-        import importlib.machinery
-        import importlib.util
-        loader = importlib.machinery.SourceFileLoader("skepr_installer", SKEPR)
-        spec = importlib.util.spec_from_loader("skepr_installer", loader)
-        inst = importlib.util.module_from_spec(spec)
-        loader.exec_module(inst)
+        inst = installer()
         with mock.patch.dict(os.environ, {"SKEPR_HOME": "/nonexistent/real", "XDG_DATA_HOME": "/nonexistent/xdg"}):
             w = inst.where_for(self.home)
             self.assertEqual(w.roots["data"], os.path.join(self.home, ".local/share/skepr"))
@@ -945,6 +942,31 @@ class ProjectId(unittest.TestCase):
             os.makedirs(other)
             git(other, "init", "-q", "-b", "main")
             self.assertNotEqual(store.store_path(store.locate(other)["folder"])[1], s.path)
+
+
+def installer():
+    """bin/skepr as a module."""
+    loader = importlib.machinery.SourceFileLoader("skepr_installer", SKEPR)
+    inst = importlib.util.module_from_spec(importlib.util.spec_from_loader("skepr_installer", loader))
+    loader.exec_module(inst)
+    return inst
+
+
+class NoProgramToSwap(unittest.TestCase):
+    """The one-step swap starts no program: ctypes' find_library runs ldconfig on Linux, without HOME, which the tests'
+    home guard refuses (the move then failed on the CI runner only). Raising in its place shows it on a Mac too."""
+
+    def test_the_move_and_the_installer_swap_without_looking_for_libc(self):
+        tmp = os.path.realpath(tempfile.mkdtemp(prefix="shep-swap-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        inst = installer()
+        a, b = os.path.join(tmp, "a"), os.path.join(tmp, "b")
+        write(a, "A")
+        write(b, "B")
+        with mock.patch("ctypes.util.find_library", side_effect=AssertionError("looked for libc")):
+            self.assertTrue(L._exchange(a, b), "the swap itself: no fallback to renames on this system")
+            inst.exchange(a, b)
+        self.assertEqual((open(a).read(), open(b).read()), ("A", "B"), "swapped, and swapped back")
 
 
 class OneTable(unittest.TestCase):
