@@ -51,6 +51,20 @@ class Workflow(unittest.TestCase):
         self.assertEqual(sorted(x.strip() for x in needs.split(",")), sorted(jobs))
         self.assertIn("\n    if: always()\n", check)  # a skipped required check would let a pull request merge
 
+    def test_macos_runs_on_main_and_by_hand_never_on_a_pull_request(self):
+        jobs = self.jobs()
+        self.assertIn("\n    if: github.event_name != 'pull_request'\n", jobs.pop("macos"))
+        self.assertIn("  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n  workflow_dispatch:\n", self.code)
+        jobs.pop("check")
+        for name, body in jobs.items():  # nothing else may be skipped: the gate would fail the run
+            self.assertFalse(re.search(r"^    if:", body, re.M), name)
+
+    def test_no_run_on_main_or_by_hand_is_cancelled_or_replaced(self):
+        # a group of its own per run: one group per branch keeps a single run waiting and drops the one before it
+        self.assertIn("\nconcurrency:\n"
+                      "  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}\n"
+                      "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n", self.code)
+
     def test_no_job_or_step_may_fail_and_still_count_as_success(self):
         self.assertNotIn("continue-on-error", self.code)
 
@@ -64,13 +78,24 @@ class Workflow(unittest.TestCase):
 class Gate(unittest.TestCase):
     """The step of "check" itself, run as the workflow names it, with invented results."""
 
-    def run_gate(self, needs):
+    EVERY = ("leaks", "js", "python", "projects", "installer", "macos")
+
+    def results(self, **other):
+        """Every job succeeded, but those named; None leaves a job out."""
+        got = dict.fromkeys(self.EVERY, "success")
+        got.update(other)
+        return {name: {"result": result} for name, result in got.items() if result is not None}
+
+    def run_gate(self, needs, event="push"):
         with open(os.path.join(ROOT, ".github", "workflows", "check.yml")) as f:
             check = f.read().split("\n  check:\n", 1)[1]
         self.assertIn("\n          NEEDS: ${{ toJSON(needs) }}\n", check)
+        self.assertIn("\n          EVENT: ${{ github.event_name }}\n", check)
         command = re.findall(r"^        run: python3 (\S+)$", check, re.M)
         self.assertEqual(len(command), 1)
-        env = {k: v for k, v in os.environ.items() if k != "NEEDS"}
+        env = {k: v for k, v in os.environ.items() if k not in ("NEEDS", "EVENT")}
+        if event is not None:
+            env["EVENT"] = event
         if needs is not None:
             env["NEEDS"] = needs if isinstance(needs, str) else json.dumps(needs)
         return subprocess.run([sys.executable, command[0]], cwd=ROOT, env=env, stdout=subprocess.PIPE,
@@ -80,6 +105,40 @@ class Gate(unittest.TestCase):
         done = self.run_gate({"leaks": {"result": "success", "outputs": {}}, "macos": {"result": "success"}})
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertIn("macos: success", done.stdout)
+
+    def test_on_a_pull_request_macos_is_skipped_and_the_rest_succeed(self):
+        done = self.run_gate(self.results(macos="skipped"), "pull_request")
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("macos: skipped, as it should be on a pull request", done.stdout)
+
+    def test_on_a_pull_request_anything_but_skipped_macos_fails(self):
+        for result in ("success", "failure", "cancelled", "abandoned", "", "Skipped"):
+            with self.subTest(result=result):
+                done = self.run_gate(self.results(macos=result), "pull_request")
+                self.assertEqual(done.returncode, 1, done.stdout)
+                self.assertIn("macos: %s, not skipped" % json.dumps(result), done.stdout)
+        done = self.run_gate(self.results(macos=None), "pull_request")
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertIn("macos: null, not skipped", done.stdout)
+
+    def test_on_a_pull_request_no_other_job_may_be_skipped(self):
+        for job in self.EVERY:
+            if job == "macos":
+                continue
+            with self.subTest(job=job):
+                done = self.run_gate(self.results(macos="skipped", **{job: "skipped"}), "pull_request")
+                self.assertEqual(done.returncode, 1, done.stdout)
+                self.assertIn('%s: "skipped", not success' % job, done.stdout)
+
+    def test_on_main_and_by_hand_every_job_succeeds_macos_too(self):
+        for event in ("push", "workflow_dispatch", "", "merge_group", None):  # unknown or unsaid: the strict rule
+            with self.subTest(event=event):
+                done = self.run_gate(self.results(), event)
+                self.assertEqual(done.returncode, 0, done.stdout)
+                for job in self.EVERY:
+                    done = self.run_gate(self.results(**{job: "skipped"}), event)
+                    self.assertEqual(done.returncode, 1, done.stdout)
+                    self.assertIn('%s: "skipped", not success' % job, done.stdout)
 
     def test_any_other_result_fails_and_is_named(self):
         for result in ("failure", "cancelled", "skipped", "", None, "abandoned", "Success", "success "):

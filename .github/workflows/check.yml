@@ -1,6 +1,6 @@
-# The full check, on every pull request to main and every push to main: what tasks.merge_check runs on a person's
-# machine (docs/develop.md, CI on GitHub), plus the leak check and the installer. "check" at the end is the one job a
-# branch rule requires.
+# The full check: what tasks.merge_check runs on a person's machine (docs/develop.md, CI on GitHub), plus the leak check
+# and the installer. A pull request to main runs the Linux jobs; a push to main and a run started by hand run macOS too.
+# "check" at the end is the one job a branch rule requires.
 # Safe for a public repository: read-only token, no secrets, pull_request only (a stranger's pull request never runs
 # with write rights), actions pinned by commit.
 # The window mods' own check needs the desktop app's runtime, which a runner doesn't have: a person runs it.
@@ -17,8 +17,10 @@ on:
 permissions:
   contents: read
 
+# A pull request's newer push cancels its older run. Every run on main or by hand is a group of its own: one group per
+# branch keeps only one run waiting and drops it for the next, so a merge would go without its macOS check.
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -172,8 +174,10 @@ jobs:
         run: sh test/tools/ci_install.sh
 
   macos:
-    # what Linux can't show: macOS's bash 3.2, its Python 3.9 and BSD tools, sandbox-exec
+    # what Linux can't show: macOS's bash 3.2, its Python 3.9 and BSD tools, sandbox-exec. Not on a pull request, where
+    # every merge waited for a runner: after the merge, on main; before it, by hand (workflow_dispatch) on the branch
     name: macOS
+    if: github.event_name != 'pull_request'
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -214,8 +218,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # anything but "success" fails, a result GitHub does not document included: a job that got no runner is one
+      # anything but "success" fails, a result GitHub does not document included: a job that got no runner is one.
+      # The one exception: on a pull request macOS must be "skipped"
       - name: every job passed
         env:
           NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
         run: python3 test/tools/ci_gate.py
