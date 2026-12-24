@@ -21,6 +21,7 @@ import { modes, choices, stepper, empty as nothing, projectsView, modelsView, mo
 
 const PERIODS = [7, 30, 90];
 const STALE = 60000; // numbers older than this are read again while the panel shows
+const PAGE = 30;     // merged tasks a page in Before & after's list
 const FAINT = 0.45;  // a screen not built yet
 const FOCUS = 240;    // focus handles for what can be pressed, made at init
 // Enter and Space press what holds the keyboard; a plain element does not do it itself.
@@ -68,7 +69,7 @@ export default class Insights extends View {
     let s = this.bySpace.get(id);
     if (!s) this.bySpace.set(id, (s = { days: 30, project: "", mode: "tokens", expanded: false, menu: false, route: null,
       // Compare: which of the three, what each has picked, and the picker that is open (list)
-      tab: "check", compare: "projects", sides: [], pick: { shared: true }, change: null, list: null,
+      tab: "check", compare: "projects", sides: [], pick: { shared: true }, change: null, list: null, page: 0,
       scroll: this.handles.pop() ?? this.spare, detail: this.handles.pop() ?? this.spareDetail,
       compared: this.handles.pop() ?? this.spareCompare }));
     return s;
@@ -466,16 +467,28 @@ export default class Insights extends View {
 
   beforeAfter(cx, state, data, size, c, toggle) {
     const picked = state.change;
-    const tasks = state.list === "change" ? compare.merged(data, state.project) : [];
-    const menu = state.list !== "change" ? null : choices(this, c, "insights-choices", [
-      { key: "date", name: "A date, without a task", side: compare.day(compare.middle(data)) },
-      ...tasks.map((t) => ({ key: t.key, name: `${t.ref} · ${t.title}`, side: compare.day(t.date), swatch: data.projects.find((p) => p.name === t.project) ?? { name: t.project }, task: t })),
-    ], picked?.key, (x) => {
-      state.change = x.task ? { key: x.key, date: compare.step(data, x.task.date, 0), ref: x.task.ref, title: x.task.title, project: x.task.project }
-        : { key: "date", date: compare.middle(data) };
-      state.list = null;
-    });
-    if (!picked) return changeView(this, null, size, c, { menu, open: () => toggle("change") });
+    let menu = null;
+    if (state.list === "change") {
+      // every merged task of the period, a page at a time; rows are named by their place, so a few handles do
+      const tasks = compare.merged(data, state.project);
+      const page = Math.min(state.page, Math.max(0, Math.ceil(tasks.length / PAGE) - 1));
+      const older = tasks.length - (page + 1) * PAGE;
+      const shown = tasks.slice(page * PAGE, (page + 1) * PAGE).map((t, i) => ({ key: `task-${i}`, name: `${t.ref} · ${t.title}`, side: compare.day(t.date),
+        swatch: data.projects.find((p) => p.name === t.project) ?? { name: t.project }, task: t }));
+      menu = choices(this, c, "insights-choices", [
+        { key: "date", name: "A date, without a task", side: compare.day(compare.middle(data)) },
+        ...(page > 0 ? [{ key: "newer", name: "‹ Newer tasks", turn: -1 }] : []),
+        ...shown,
+        ...(older > 0 ? [{ key: "older", name: "Older tasks ›", side: `${older} more`, turn: 1 }] : []),
+      ], shown.find((x) => x.task.key === picked?.key)?.key, (x) => {
+        if (x.turn) { state.page = page + x.turn; return; }
+        state.change = x.task ? { key: x.task.key, date: compare.step(data, x.task.date, 0), ref: x.task.ref, title: x.task.title, project: x.task.project }
+          : { key: "date", date: compare.middle(data) };
+        state.list = null;
+      });
+    }
+    const open = () => { state.page = 0; toggle("change"); };
+    if (!picked) return changeView(this, null, size, c, { menu, open });
     const asked = this.asked(state, data);
     const got = this.changes[asked.key];
     if (!got) this.loadChange(cx, asked);
@@ -490,9 +503,9 @@ export default class Insights extends View {
       this.link("insights-change-stats", "All stats ›", c, (cx) => this.go(cx, "stats", { from: "insights-change-stats", source: "Compare", project: state.project })),
     ];
     const arrows = stepper(this, c, compare.day(picked.date), (by) => {
-      state.change = { key: "date", date: compare.step(data, picked.date, by) };
+      state.change = { key: "date", date: compare.step(data, picked.date, by), project: picked.project };
     });
-    return changeView(this, view, size, c, { menu, open: () => toggle("change"), stepper: arrows, state: wait, links });
+    return changeView(this, view, size, c, { menu, open, stepper: arrows, state: wait, links });
   }
 
   link(id, text, c, act) {
@@ -502,7 +515,7 @@ export default class Insights extends View {
 
   header(state, data, view, size, c) {
     if (state.route) return this.drillHeader(state, data, size, c);
-    const name = view?.scope.name ?? (state.project || "All projects");
+    const name = view?.scope.name ?? (state.project ? data?.projects.find((p) => keyOf(p) === state.project)?.name ?? state.project : "All projects");
     const range = data ? dates(data.from, data.to) : "";
     const picker = h_flex().id("insights-project").min_w(0).h(26).gap(4).px(6).items_center().rounded(RADIUS.control).cursor_pointer()
       .text_size(TEXT.label).text_color(c.muted).hover((s) => s.bg(c.hover))
@@ -569,7 +582,7 @@ export default class Insights extends View {
       .when(Boolean(sub), (el) => el.child(div().text_color(c.muted).text_center().child(sub)))
       .children(actions.map(([label, act], i) => h_flex().id(`insights-action-${i}`).h(32).px(14).items_center().rounded(RADIUS.control)
         .cursor_pointer().text_color(c.accent).font_medium().when(i === 0, (el) => el.bg(c.surface))
-        .on_click((_e, cx) => act(cx)).child(label)));
+        .on_click((_e, cx) => { act(cx); cx.notify(); }).child(label)));
   }
 
   findings(view, size, c) {

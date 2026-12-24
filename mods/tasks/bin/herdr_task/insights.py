@@ -119,11 +119,10 @@ def changes(name, slug, now, before, runs_now, runs_before):
         a, b = before["day_p90"], now["day_p90"]
         if shifted(a, b, MIN_TIME):
             say("day_wait", a, b, before["day_n"], now["day_n"], b > a, abs(b - a) / a)
-    # the same kind of run only: the one with the most runs now
-    kinds = sorted(RUN_KINDS, key=lambda k: -sum(1 for r in runs_now if r.get("kind") == k))
-    for kind in kinds[:1]:
-        a, b = ([r["end"] - r["start"] for r in of if r["on"] == "merge" and r.get("kind") == kind]
-                for of in (runs_before, runs_now))
+    # the same kind of run only: the usual one now, as Pipeline shows it
+    kind = kind_of(runs_now)
+    if kind:
+        a, b = times_of(runs_before, kind), times_of(runs_now, kind)
         if len(a) >= MIN_TASKS and len(b) >= MIN_TASKS:
             x, y = stats.percentile(a, 0.5), stats.percentile(b, 0.5)
             if shifted(x, y, MIN_TIME):
@@ -238,6 +237,7 @@ def side(rows, runs, since, until):
     put("lead", median(lead), len(lead))
     put("rounds", sum(r["rounds"] for r in done) / n if n else None, n)
     put("fresh", sum(u["input"] + u["output"] + u["cache_write"] for u in used) / n if n and len(used) == n else None, n)
+    out["unused"] = n - len(used)
     return out
 
 
@@ -274,6 +274,8 @@ def change(got, days, at, date, of=None):
         out[key] = {"from": a.isoformat(), "to": (b - datetime.timedelta(days=1)).isoformat()}
         halves.append(side(rows, runs, stats.midnight(a), min(stats.midnight(b), at + 1)))
     before, after = halves
+    out["partial"] = end > last  # the after days end today, which is not over
+    out["unused"] = before["unused"] + after["unused"]
     for name, how in CHANGED:
         a, b = before[name], after[name]
         if name in RUN_KINDS and not a["n"] and not b["n"]:

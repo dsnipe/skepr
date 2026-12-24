@@ -77,6 +77,18 @@ class Compare(unittest.TestCase):
         self.assertEqual([(s["id"], s["n"]) for s in line["stages"]], [("slot", 1), ("light", 1), ("full", 10)])
         self.assertEqual(line["stages"][0]["median"], 30 * M)
 
+    def test_the_finding_and_pipeline_agree_on_the_kind_base_runs_left_out(self):
+        runs = [self.run_(1, 5, "light") for _ in range(40)] + [self.run_(1, 7) for _ in range(15)] + \
+            [self.run_(1, 9, "full", "base") for _ in range(30)] + [self.run_(40, 12, "light") for _ in range(20)]
+        out = self.build([self.row()], runs)
+        self.assertEqual(out["pipeline"][""]["kind"], "light")
+        self.assertEqual([f["run_kind"] for f in out["findings"] if f["kind"] == "checks"], ["light"])
+
+    def test_today_is_marked_and_missing_usage_counted(self):
+        rows = [self.row(days=20), self.row(days=1, tokens=None)]
+        out = self.change(rows, "2026-12-05")
+        self.assertEqual((out["partial"], out["unused"]), (True, 1))
+
     def test_seven_days_are_shown_day_by_day(self):
         line = self.build([self.row()], [self.run_(1, 3)], days=7)["pipeline"][""]
         self.assertEqual(len(line["buckets"]), 7)

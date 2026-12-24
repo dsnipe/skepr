@@ -179,7 +179,7 @@ describe("Compare · Before & after", () => {
     expect(execs.some((a) => a.includes("--split"))).toBe(false);
     await click("insights-change-task");
     const task = data.tasks.find((t: any) => t.accepted && !t.missed && t.project === "Skepr");
-    all = await click(`insights-choices-${task.machine ?? ""}:${task.folder}:${task.ref}`);
+    all = await click("insights-choices-task-0");
     expect(execs.at(-1)).toEqual(["stats", "--insights", "30", "--split", task.done, "--of", "Skepr", "--json"]);
     for (const words of [`${task.ref} · ${task.title}`, "Skepr · merged", "14 days each", "Nov 21 – Dec 4", "Dec 5 – Dec 18", "148", "152", "+4",
       "Full checks", "18m", "7m", "−11m", "Reached Ready", "−2 pts", "160k", "166k", "+4%", "after minus before", "Pipeline ›"])
@@ -200,6 +200,35 @@ describe("Compare · Before & after", () => {
     expect(compare.step(data, "2026-11-20", -7)).toBe("2026-11-20");
   });
 
+  test("the arrows keep the picked task's project", async () => {
+    await openCompare("change");
+    await click("insights-change-task");
+    await click("insights-choices-task-0");
+    const picked = execs.at(-1)!;
+    await click("insights-day-back");
+    expect(execs.at(-1)!.slice(-3)).toEqual(picked.slice(-3));
+    expect(picked).toContain("--of");
+  });
+
+  test("every merged task of the period can be reached, a page at a time", async () => {
+    await openCompare("change");
+    await click("insights-change-task");
+    const all = compare.merged(data);
+    expect(all.length).toBe(data.tasks.filter((t: any) => t.accepted && !t.missed).length);
+    expect(byId("insights-choices-newer")).toBeUndefined();
+    let shown = await click("insights-choices-older");
+    expect(shown).toContain(`${all[30].ref} · `);
+    expect(byId("insights-choices-task-30")).toBeUndefined();
+    shown = await click("insights-choices-newer");
+    expect(shown).toContain(`${all[0].ref} · `);
+  });
+
+  test("today is said as not over, and missing usage is why Fresh is a dash", () => {
+    const view: any = compare.change({ ...split(), partial: true, unused: 3 }, { date: "2026-12-05" });
+    expect(view.notes).toContain("The last day is today, which is not over yet.");
+    expect(view.notes).toContain("Usage missing for 3 tasks: Fresh / task needs every task's.");
+  });
+
   test("a date with no day on one side says so", () => {
     const view: any = compare.change({ ...split(""), of: "", len: 0, rows: [] }, { date: "2026-12-05" });
     expect(view.none.title).toBe("No days on one side");
@@ -213,7 +242,12 @@ describe("Compare · Before & after", () => {
     expect(all).toContain("Couldn't compare");
     expect(all).toContain("no herdr-task");
     failSplit = false;
-    await click("insights-action-0");
+    let drawn = 0;
+    const was = cx.notify;
+    cx.notify = () => { drawn++; };
+    handler(byId("insights-action-0")!, "on_click")!({}, cx);
+    cx.notify = was;
+    expect(drawn).toBeGreaterThan(0);
     all = await text();
     expect(all).toContain("14 days each");
   });
@@ -240,6 +274,17 @@ describe("Pipeline", () => {
     const view = compare.pipeline(data);
     expect(view.title).toBe("Full checks take 7m");
     expect(view.sub).toContain("none ran in the 30 days before");
+  });
+});
+
+describe("the header", () => {
+  test("on Compare it names the picked project, not its key", async () => {
+    data.projects[1].name = "Atlas Shop";
+    await openCompare();
+    await click("insights-project");
+    const all = await click("insights-pick-atlas");
+    expect(all).toContain("Atlas Shop");
+    expect(textOf(byId("insights-project")!)).toBe("Atlas Shop ");
   });
 });
 

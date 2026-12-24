@@ -187,7 +187,7 @@ export function model(data, pick, id, project = "") {
 // The merged tasks of the period that a date can come from, newest first.
 export function merged(data, project = "") {
   const name = project ? data.projects.find((p) => keyOf(p) === project)?.name ?? project : "";
-  return data.tasks.filter((t) => t.accepted && !t.missed && (!name || t.project === name)).slice(0, 30)
+  return data.tasks.filter((t) => t.accepted && !t.missed && (!name || t.project === name))
     .map((t) => ({ key: `${t.machine ?? ""}:${t.folder}:${t.ref}`, ref: t.ref, title: t.title || t.ref, project: t.project, date: t.done }));
 }
 
@@ -232,6 +232,8 @@ export function change(answer, pick) {
   rows.unshift({ id: "period", label: "Period", a: dates(answer.before.from, answer.before.to), b: dates(answer.after.from, answer.after.to), gap: "" });
   const notes = ["Change = after minus before. Times are medians. Task mix may differ.",
     `Colour needs ${MIN_TASKS}+ on each side and a change of 10% (times: 2 min too) or 5 points for shares. Fresh excludes cache reads.`];
+  if (answer.unused) notes.unshift(`Usage missing for ${num(answer.unused)} ${answer.unused === 1 ? "task" : "tasks"}: Fresh / task needs every task's.`);
+  if (answer.partial) notes.unshift("The last day is today, which is not over yet.");
   if (!answer.complete) notes.unshift("A machine didn't answer: its tasks are missing from both sides.");
   return { ...head, days: `${answer.len} ${answer.len === 1 ? "day" : "days"} each`, rows, notes };
 }

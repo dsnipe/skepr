@@ -23,7 +23,7 @@ export function metrics(data, key = "") {
       item("fresh", "Fresh tokens", "Input, output and cache writes. Cache reads are listed apart, in a project's details."),
       item("usage", "Whose usage counts", "Task agents only, with Claude Code's subagents. Reviewers and Codex subagents are not counted."),
       item("per", "Per task", "A project's fresh tokens divided by its ended tasks. The average does the same over every project. A missing value is a dash."),
-      item("models", "Models", "A task belongs to the model that wrote most of its main agent's output, subagents included. Its fresh tokens, times and waits are medians over the tasks, not averages; review rounds are an average. Under 10 is not ranked."),
+      item("models", "Models", "A task belongs to the model that wrote most of its main agent's output; subagents don't decide it, though their tokens count. Its fresh tokens, times and waits are medians over the tasks, not averages; review rounds are an average. Under 10 is not ranked."),
       item("change", "Before & after", "Two equal runs of days inside the period, the picked day counted as after. It shows what differs, not what caused it."),
       item("hot", `${HOT}× and ${MIN_TASKS} tasks`, `A project is marked at ${HOT}× the average or more, with ${MIN_TASKS} or more ended tasks. A smaller one counts in the totals but is not ranked.`),
       item("changes", "Changes worth a look", `Against the ${data.days} days before, with ${MIN_TASKS} or more on each side. Times must move by a tenth and 2 minutes, review rounds by a tenth, missed Ready by 5 points.`),
