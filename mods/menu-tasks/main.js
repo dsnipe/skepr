@@ -9,8 +9,10 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, exec, knownAgents, window } from "herdr";
 import { terminals, spaces, panes, inRender } from "./live.js";
-import { TEXT, menuRow, openSettings } from "./ui.js";
+import { TEXT, RADIUS, menuRow, openSettings } from "./ui.js";
 import { calm } from "./look.js";
+import { stateMark } from "./state-mark.js";
+import { whoName } from "./who-name.js";
 import { spaceMenu, tabMenu, appMenu } from "./core/menus.js";
 import { rectOf, besideRow, agentIn, coordinatorIn, isCoordinator, isCoordinatorTab, entryFor, restartAgent, closeTab, taskOf, switchTask, renameTab, renameSpace, closeSpace, tabAgent } from "./coordinator.js";
 import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
@@ -95,6 +97,12 @@ function items(p, git, known) {
       };
       return spaceMenu({ git }).filter((it) => does[it.id]).map((it) => [it.label, ...does[it.id]]);
     }
+    // The tab bar's "+6" (Calm look, SF-188): the tabs that don't fit, in the order the bar gave them; one closed since
+    // the list opened is gone from it.
+    case "overflow": {
+      const open = new Set(spaces().flatMap((s) => (s.tabs ?? []).map((c) => c.id)));
+      return (p.rows ?? []).filter((r) => open.has(r.id)).map((r) => [r.role || r.on || "", "overflow-tab", r]);
+    }
     default:
       // Its rows and words: core/menus.js's appMenu (the web app's tab bar offers the same, but the themes).
       return appMenu().filter((it) => !it.sep).map((it) =>
@@ -172,6 +180,7 @@ export default class Menu extends View {
     if (!it) return;
     closeOverlay(props()?.overlay);
     if (it[1] === "panel") this.panel(it[2]);
+    else if (it[1] === "overflow-tab") run("tab.select", { id: it[2].id });
     else if (it[1].startsWith("coordinator.") || it[1] === "tab.close" || it[1] === "role.menu") this.agentAction(it[1], it[2]);
     // Our dialogs (the app's one footer), not Herdr's prompt and confirm.
     else if (it[1] === "tab.rename") renameTab(spaces().flatMap((s) => s.tabs).find((x) => x.id === it[2].id));
@@ -234,9 +243,25 @@ export default class Menu extends View {
       .child(pic).child(div().min_w(0).truncate().child(prog.name));
   }
 
+  // A row of the "+6" list: who the tab is, and at the right how it is doing. A line stands between those that wait on
+  // the person (a question, an error, something ready) and the rest.
+  tabRow(it, i, list, cx) {
+    const t = theme();
+    const r = it[2], at = i === this.at;
+    const asks = (x) => x?.tone === "red" || x?.tone === "green";
+    return v_flex()
+      .when(i > 0 && asks(list[i - 1][2].say) && !asks(r.say), (el) => el.child(div().mx(8).my(4).h(1).bg(t.border)))
+      .child(h_flex().id(`mi-${i}`).h(32).w_full().flex_none().px(8).gap(12).items_center().rounded(RADIUS.control).text_size(TEXT.body)
+        .cursor_pointer().hover((s) => s.bg(t.hover)).when(at, (el) => el.bg(t.selected))
+        .on_click((_e, cx) => { cx.stop_propagation(); this.choose(i, cx); cx.notify(); })
+        .child(div().flex_1().min_w(0).child(whoName(`mi-who-${i}`, r, { strong: asks(r.say), lit: at })))
+        .when(Boolean(r.say), (el) => el.child(stateMark(`mi-state-${i}`, r.say, { lit: at }))));
+  }
+
   draw(cx) {
     const t = theme();
     const list = items(props(), this.git, this.known);
+    const tabs = props()?.tab === "overflow";
     const program = this.programLine(t);
     return v_flex()
       .id("menu")
@@ -248,16 +273,18 @@ export default class Menu extends View {
       .text_size(TEXT.body)
       .on_key_down((e, cx) => {
         this.rowAt = null; // a key chooses: no clicked row to open a submenu beside
-        if (e.key === "down") this.at = (this.at + 1) % list.length;
-        else if (e.key === "up") this.at = (this.at + list.length - 1) % list.length;
+        if (e.key === "down" && list.length) this.at = (this.at + 1) % list.length;
+        else if (e.key === "up" && list.length) this.at = (this.at + list.length - 1) % list.length;
         else if (e.key === "enter") this.choose(this.at, cx);
         else if (e.key === "escape") closeOverlay(props().overlay);
         else return;
         cx.notify();
       })
       .when(Boolean(program), (el) => el.child(program))
+      .when(tabs, (el) => el.h_full().overflow_y_scrollbar())
+      .when(tabs && !list.length, (el) => el.child(div().h(32).px(8).flex().items_center().text_color(t.muted).child("Those tabs are closed")))
       .children(
-        list.map((it, i) =>
+        tabs ? list.map((it, i) => this.tabRow(it, i, list, cx)) : list.map((it, i) =>
           v_flex()
             .when(i > 0 && (it[1].endsWith(".close") || it[0] === "Keybinds" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
             // lib/ui.js's 32 menu row; the keyboard's row is selected too.
