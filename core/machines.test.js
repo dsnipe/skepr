@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
 import { planRows, meterWords, windowWords, whyWords, freshWords, healthReadWords, noHealthWords, noPlanWords, cliTitle, readOld,
-  healthMeters, healthWords, ALERT, QUEUE_ABOUT, meterSub, healthErrorWords, span, nextRead, OLD, planMeter, planMeterWords, planUseLevel, readWords, planLook, updatedWords, FRESH, GONE } from "./machines.js";
+  healthMeters, healthWords, ALERT, QUEUE_ABOUT, meterSub, healthErrorWords, span, nextRead, OLD, planMeter, planMeterWords, updatedWords, atWords, hhmm, FRESH, GONE, NEAR } from "./machines.js";
 
 const NOW = Date.UTC(2026, 10, 4, 12, 0);
 const health = { cpu: 6, cpu_used: 12, cpu_soon: false, load: 0.5, cores: 8, memory: 40, mem_used: 8 * 2 ** 30, mem_total: 32 * 2 ** 30, disk: 22, disks: [{ path: "/", pct: 22, free_gb: 300 }] };
@@ -71,161 +71,153 @@ test("a plan window: its numbers and refill, or that it refilled since", () => {
   expect(windowWords({ name: "5-hour", used: 10, resets_at: NOW - 1 }, NOW).dead).toMatch(/^5-hour: refilled .+, not read since\.$/);
 });
 
-test("a chat's plan pill: its CLI's fresh windows, the highest used share, levels from raw shares (SF-122)", () => {
-  const s = { limits: { claude: { state: "ok", at: NOW, windows: [
-    { name: "Weekly", used: 78, resets_at: NOW + 2 * 3600e3 },
-    { name: "5-hour", used: 92.4, resets_at: NOW + 3600e3 },
-    { name: "3-day", used: 5 },
-  ] } } };
-  const m = planMeter(s, "claude", NOW);
-  expect(m.cli).toBe("claude");
-  expect(m.level).toBe("over");
-  expect(m.shown).toEqual({ name: "5-hour", short: "5h", used: 92, level: "over" });
-  // fixed order: 5-hour first, then Weekly, each with its own level, even if the read listed them otherwise
-  expect(m.windows.map((x) => [x.name, x.short, x.used, x.level])).toEqual([["5-hour", "5h", 92, "over"], ["Weekly", "7d", 78, "busy"]]);
-  expect(m.windows[0].words).toBe("92% used");
-  expect(m.windows[0].refill).toMatch(/^Refills .+ · in 1h$/);
-  expect(m.windows[1].refill).toMatch(/^Refills .+ · in 2h$/);
-  expect(m.at).toBe(NOW);
-  expect(m.age).toBe("just now");
-  expect(readWords(m, NOW)).toBe("Updated just now");
-  expect(m.state).toBe("fresh");
-  expect(planMeterWords(m)).toMatch(/^Plan usage: 5-hour 92% used, Refills .+; Weekly 78% used, Refills .+$/);
-  expect(planMeter(s, "codex", NOW)).toBeNull();
-  expect(planMeter(null, "claude", NOW)).toBeNull();
+// ---- the plan pill and its popup (SF-122, SF-203) --------------------------------------------------------------------
+// Local times, whatever zone the machine is in: a Friday afternoon, and refills at 15:10 today and Monday 09:00.
+const DAY24 = 24 * 3600e3;
+const NOON = new Date(2026, 11, 25, 12, 0).getTime(), MIN = 60000, HOUR = 3600e3;
+const AT_1510 = new Date(2026, 11, 25, 15, 10).getTime(), MONDAY = new Date(2026, 11, 28, 9, 0).getTime();
+const five = (used, age = 2 * MIN, resets_at = AT_1510) => ({ name: "5-hour", used, resets_at, at: NOON - age });
+const week = (used, age = 2 * MIN, resets_at = MONDAY) => ({ name: "Weekly", used, resets_at, at: NOON - age });
+const readOf = (windows, x = {}) => ({ state: "ok", at: NOON - 2 * MIN, pause_at: 90, windows, ...x });
+const meter = (windows, x = {}, cli = "claude") => planMeter({ limits: { [cli]: readOf(windows, x) } }, cli, NOON);
+const pill = (...windows) => meter(windows).pill;
+
+test("the pill: a ring and the limit closest to its end; the percent only from 80, bright", () => {
+  expect(NEAR).toBe(80);
+  expect(pill(five(10), week(34))).toMatchObject({ kind: "limit", text: "7d", strong: false, icon: "35", clock: false });
+  expect(pill(five(52), week(40))).toMatchObject({ text: "5h", icon: "50", strong: false });
+  expect(pill(five(79.6), week(40))).toMatchObject({ text: "5h 80%", strong: true });
+  expect(pill(five(82), week(46))).toMatchObject({ text: "5h 82%", narrow: "5h 82%", icon: "80", strong: true });
+  expect(pill(five(30), week(88))).toMatchObject({ text: "7d 88%", strong: true });
+  expect(pill(five(0), week(0)).text).toBe("5h");
+  // ties: the sooner refill, then 5-hour
+  expect(pill(week(75), five(75)).text).toBe("5h");
+  expect(pill(five(75, 0, NOON + 9 * HOUR), week(75, 0, NOON + HOUR)).text).toBe("7d");
 });
 
-test("the level compares the raw share before rounding; the pill shows the rounded, clamped one", () => {
-  expect(planUseLevel(74.9)).toBe("ok");
-  expect(planUseLevel(75)).toBe("busy");
-  expect(planUseLevel(89.9)).toBe("busy");
-  expect(planUseLevel(90)).toBe("over");
-  const w = (used) => planMeter({ limits: { claude: { state: "ok", at: NOW, windows: [{ name: "Weekly", used, at: NOW }] } } }, "claude", NOW);
-  expect(w(74.9)).toMatchObject({ level: "ok", shown: { used: 75, level: "ok" } });
-  expect(w(89.6)).toMatchObject({ level: "busy", shown: { used: 90, level: "busy" } });
-  expect(w(100.4).shown.used).toBe(100);
+test("paused and used up: the words, the sign and the order when several apply", () => {
+  expect(pill(five(92), week(51))).toEqual({ kind: "paused", icon: "pause", ring: null, clock: false, strong: true, text: "Tasks paused until 15:10", narrow: "Until 15:10" });
+  expect(pill(five(90), week(95)).text).toBe("Tasks paused until 15:10"); // the pause before a higher 7d
+  expect(pill(five(89.9), week(51)).text).toBe("5h 89%"); // not paused: never said as 90
+  expect(pill(five(100), week(55))).toMatchObject({ kind: "used", icon: "100", text: "Used up until 15:10", narrow: "Until 15:10" });
+  expect(pill(five(99.6), week(55)).kind).toBe("paused");
+  expect(pill(five(30), week(100))).toMatchObject({ kind: "used", text: "Used up until Monday", narrow: "Until Monday" });
+  expect(pill(five(100), week(100)).text).toBe("Used up until Monday"); // 7d first
+  expect(pill(five(95), week(100)).text).toBe("Used up until Monday");
+  // only 5h pauses tasks
+  expect(pill(five(10), week(95)).kind).toBe("limit");
 });
 
-test("the shown period is the highest raw share; ties go to the nearest known refill, then 5-hour", () => {
-  const s = (a, b) => ({ limits: { claude: { state: "ok", at: NOW, windows: [a, b] } } });
-  const w = (name, used, resets_at) => ({ name, used, resets_at, at: NOW });
-  expect(planMeter(s(w("5-hour", 38, NOW + 3600e3), w("Weekly", 61, NOW + 9 * 3600e3)), "claude", NOW).shown)
-    .toEqual({ name: "Weekly", short: "7d", used: 61, level: "ok" });
-  // same used: the sooner refill wins even if it is Weekly
-  expect(planMeter(s(w("5-hour", 75, NOW + 9 * 3600e3), w("Weekly", 75, NOW + 3600e3)), "claude", NOW).shown.short).toBe("7d");
-  // no known refill on one: the known one wins
-  expect(planMeter(s(w("5-hour", 75), w("Weekly", 75, NOW + 3600e3)), "claude", NOW).shown.short).toBe("7d");
-  // neither known, or equal: 5-hour
-  expect(planMeter(s(w("Weekly", 75), w("5-hour", 75)), "claude", NOW).shown.short).toBe("5h");
-  expect(planMeter(s(w("Weekly", 75, NOW + 3600e3), w("5-hour", 75, NOW + 3600e3)), "claude", NOW).shown.short).toBe("5h");
-  // raw shares decide before rounding
-  expect(planMeter(s(w("5-hour", 61.2, NOW + 3600e3), w("Weekly", 61.1, NOW + 7200e3)), "claude", NOW).shown.name).toBe("5-hour");
+test("the pause is at the read's own number, the task pause's (machine.py PAUSE_AT), not a second one", async () => {
+  expect(meter([five(85)], { pause_at: 85 }).pill.kind).toBe("paused");
+  expect(meter([five(92)], { pause_at: 95 }).pill.text).toBe("5h 92%");
+  expect(meter([five(92)], { pause_at: undefined }).pill.kind).toBe("limit");
+  const py = await Bun.file(new URL("../mods/tasks/bin/herdr_task/machine.py", import.meta.url)).text();
+  expect(py).toContain('"pause_at": PAUSE_AT');
 });
 
-test("only fresh, successful, complete readings show: stale, failed, errored, missing or refilled windows are left out", () => {
-  const read = (windows, extra = {}) => ({ limits: { claude: { state: "ok", at: NOW, windows, ...extra } } });
-  // exactly OLD is still fresh; one ms past it is not
-  expect(planMeter(read([{ name: "Weekly", used: 10, at: NOW - OLD }]), "claude", NOW)).not.toBeNull();
-  expect(planMeter(read([{ name: "Weekly", used: 10, at: NOW - OLD - 1 }]), "claude", NOW).state).toBe("stale");
-  // a stale window is left out of the fresh meter, even when the other one is fresh
-  const m = planMeter(read([
-    { name: "5-hour", used: 10, at: NOW - 2 * 60000 },
-    { name: "Weekly", used: 20, at: NOW - OLD - 1 },
-  ]), "claude", NOW);
-  expect(m.shown.short).toBe("5h");
-  expect(m.windows.map((x) => [x.short, x.state, x.level])).toEqual([["5h", "fresh", "ok"]]);
-  expect(m.at).toBe(NOW - 2 * 60000);
-  expect(readWords(m, NOW)).toBe("Updated 2 min ago");
-  // read.at is the fallback when a window has no at (Codex writes it on the read)
-  const codex = { limits: { codex: { state: "ok", at: NOW - 3 * 60000, windows: [
-    { name: "Weekly", used: 54 }, { name: "5-hour", used: 100 },
-  ] } } };
-  expect(planMeter(codex, "codex", NOW)).toMatchObject({ cli: "codex", level: "over", age: "3m ago",
-    shown: { short: "5h", used: 100, level: "over" }, at: NOW - 3 * 60000 });
-  // missing read.at with no window at: no numbers
-  expect(planMeter(read([{ name: "Weekly", used: 10, at: 0 }]), "claude", NOW)).toBeNull();
-  expect(planMeter(read([{ name: "Weekly", used: NaN, at: NOW }, { name: "5-hour", used: null, at: NOW }]), "claude", NOW)).toBeNull();
-  expect(planMeter(read([{ name: "Weekly", used: 10, at: NOW }, { name: "5-hour", used: "10", at: NOW }]), "claude", NOW).windows.map((x) => x.short)).toEqual(["7d"]);
-  // a window that has refilled since is out
-  expect(planMeter(read([{ name: "5-hour", used: 92, at: NOW, resets_at: NOW - 1 }]), "claude", NOW)).toBeNull();
-  // why the read failed / no numbers at all
-  expect(planMeter({ limits: { claude: { state: "unknown", why: "x" } } }, "claude", NOW)).toBeNull();
-  expect(planMeter(read([{ name: "Weekly", used: 10, at: NOW }], { failed: "timeout" }), "claude", NOW)).toBeNull();
-  expect(planMeter({ error: "No answer", limits: { claude: { state: "ok", at: NOW, windows: [{ name: "Weekly", used: 10, at: NOW }] } } }, "claude", NOW)).toBeNull();
-  expect(planMeter({ limits: { claude: { state: "ok", at: NOW } } }, "claude", NOW)).toBeNull();
+test("old numbers: a clock over 15 min, over a day Plan; the pause and used-up words stay until the refill", () => {
+  expect([FRESH, GONE]).toEqual([15 * MIN, 24 * HOUR]);
+  expect(pill(five(41, FRESH))).toMatchObject({ clock: false, icon: "40" });
+  expect(pill(five(41, 35 * MIN))).toMatchObject({ clock: true, icon: "clock-40", text: "5h" });
+  expect(pill(five(82, 35 * MIN))).toMatchObject({ clock: true, text: "5h 82%", strong: true });
+  expect(pill(week(34, GONE))).toEqual({ kind: "plan", icon: "plan", ring: null, clock: true, strong: false, text: "Plan", narrow: "Plan" });
+  expect(pill(five(92, 40 * MIN))).toMatchObject({ kind: "paused", clock: false });
+  expect(pill(week(100, 2 * GONE)).text).toBe("Used up until Monday");
+  // a number from over a day ago loses to any newer one
+  expect(pill(five(10, 2 * MIN), week(70, 2 * GONE)).text).toBe("5h");
+  // a 40 minutes old 82% is still the closest to its end
+  expect(pill(five(20), week(82, 40 * MIN)).text).toBe("7d 82%");
 });
 
-test("a failed read hides the pill; a later successful one brings it back (nextRead)", () => {
-  const read = (used, at) => ({ state: "ok", at, windows: [{ name: "Weekly", used, at }] });
-  const prev = read(10, NOW);
-  expect(planMeter({ limits: { claude: prev } }, "claude", NOW + 60000)).not.toBeNull();
-  const failed = nextRead(prev, { state: "unknown", why: "x" });
-  expect(failed.failed).toBe("x");
-  expect(planMeter({ limits: { claude: failed } }, "claude", NOW + 60000)).toBeNull();
-  expect(planMeter({ limits: { claude: failed } }, "claude", NOW + OLD + 1)).toBeNull(); // failed stays hidden at any age
-  expect(planMeter({ limits: { claude: nextRead(failed, read(19, NOW + 2 * 60000)) } }, "claude", NOW + 2 * 60000))
-    .toMatchObject({ shown: { used: 19 } });
-  // past OLD on its own it is stale, not gone
-  expect(planMeter({ limits: { claude: prev } }, "claude", NOW + OLD + 1).state).toBe("stale");
+test("after a refill with no new number: the other limit; both refilled: the clock and Plan", () => {
+  const gone = NOON - HOUR;
+  expect(pill(five(95, 2 * HOUR, gone), week(34)).text).toBe("7d");
+  expect(pill(five(95, 2 * HOUR, gone), week(100, 2 * HOUR, gone)).text).toBe("Plan");
+  expect(meter([five(95, 2 * DAY24, gone), week(60, 2 * DAY24, gone)]).popup)
+    .toEqual({ title: "Claude limits", limits: [], note: "Both limits have refilled. A new number comes when Claude replies in Skepr.", updated: "Updated 2 days ago" });
+  expect(meter([five(95, 2 * HOUR, gone)]).popup.note).toBe("The limit has refilled. A new number comes when Claude replies in Skepr.");
 });
 
-describe_ages();
-function describe_ages() {
-  const one = (name, used, age, extra = {}) => ({ name, used, at: NOW - age, ...extra });
-  const meter = (windows, x = {}) => planMeter({ limits: { claude: { state: "ok", at: NOW - 1e3, windows, ...x } } }, "claude", NOW);
-  test("age bands: 15 min inclusive is fresh, over it grey, from 24 h only the word Plan (SF-128)", () => {
-    expect(FRESH).toBe(15 * 60000);
-    expect(GONE).toBe(24 * 3600e3);
-    expect(meter([one("5-hour", 95, FRESH)])).toMatchObject({ state: "fresh", level: "over", shown: { used: 95, level: "over" } });
-    const m16 = meter([one("5-hour", 95, 16 * 60000)]);
-    expect(m16).toMatchObject({ state: "stale", level: "ok", shown: { used: 95, level: "ok" } });
-    expect(m16.windows[0].level).toBe("ok");
-    expect(meter([one("5-hour", 80, 23 * 3600e3)])).toMatchObject({ state: "stale", level: "ok", shown: { used: 80 } });
-    const gone = meter([one("5-hour", 95, GONE)]);
-    expect(gone).toMatchObject({ state: "old", shown: null, level: "ok" });
-    expect(gone.windows[0].words).toBe("");
-    expect(planMeterWords(gone)).toMatch(/^Plan usage: no recent number, updated 1 d ago$/);
-  });
-  test("a stale reading is never amber or red, in the pill or its details", () => {
-    const m = meter([one("5-hour", 95, 40 * 60000), one("Weekly", 80, 40 * 60000)]);
-    expect([m.level, m.shown.level, ...m.windows.map((w) => w.level)]).toEqual(["ok", "ok", "ok", "ok"]);
-    expect(updatedWords(m, NOW)).toBe("Updated 40 min ago");
-    expect(planMeterWords(m)).toMatch(/^Plan usage, updated 40 min ago: 5-hour 95% used/);
-  });
-  test("a refilled period is dropped alone; the other stays if usable; both refilled hides", () => {
-    const m = meter([one("5-hour", 90, 3600e3, { resets_at: NOW - 1 }), one("Weekly", 78, 3600e3, { resets_at: NOW + 3 * 3600e3 })]);
-    expect(m).toMatchObject({ state: "stale", shown: { short: "7d", used: 78 } });
-    expect(m.windows.map((w) => w.short)).toEqual(["7d"]);
-    expect(meter([one("5-hour", 90, 60000, { resets_at: NOW - 1 }), one("Weekly", 78, 60000, { resets_at: NOW - 5 })])).toBeNull();
-    // a fresh 7d beside a stale 5h: the fresh one leads and is coloured
-    expect(meter([one("5-hour", 99, 3600e3), one("Weekly", 76, 60000)])).toMatchObject({ state: "fresh", shown: { short: "7d", level: "busy" } });
-  });
-  test("Updated is the shown window's own time; rows of another age state are left out (review)", () => {
-    const m = meter([one("5-hour", 95, 14 * 60000), one("Weekly", 10, 30 * 60000)]);
-    expect(m.state).toBe("fresh");
-    expect(m.windows.map((w) => w.short)).toEqual(["5h"]);
-    expect(updatedWords(m, NOW)).toBe("Updated 14 min ago");
-    expect(m.updated).toBe("Updated 14 min ago");
-    expect(planMeterWords(m)).not.toMatch(/Weekly/);
-  });
-  test("no reading, unknown place, errored machine: hidden at any age", () => {
-    expect(meter([])).toBeNull();
-    expect(planMeter(undefined, "claude", NOW)).toBeNull();
-    expect(planMeter({ limits: {} }, "claude", NOW)).toBeNull();
-    expect(meter([one("5-hour", 50, 3600e3)], { failed: "x" })).toBeNull();
-  });
-  test("the details' words: Updated from the reading's own time", () => {
-    const at = (age) => ({ at: NOW - age });
-    expect(updatedWords(at(30e3), NOW)).toBe("Updated just now");
-    expect(updatedWords(at(35 * 60000), NOW)).toBe("Updated 35 min ago");
-    expect(updatedWords(at(3 * 3600e3), NOW)).toBe("Updated 3 h ago");
-    expect(updatedWords(at(26 * 3600e3), NOW)).toBe("Updated 1 d ago");
-  });
-}
+test("never read, a failed read, an errored machine: no pill", () => {
+  expect(planMeter(undefined, "claude", NOON)).toBeNull();
+  expect(planMeter({ limits: {} }, "claude", NOON)).toBeNull();
+  expect(planMeter({ limits: { claude: { state: "unknown", why: "x" } } }, "claude", NOON)).toBeNull();
+  expect(meter([five(50)], { failed: "timeout" })).toBeNull();
+  expect(planMeter({ error: "No answer", limits: { claude: readOf([five(50)]) } }, "claude", NOON)).toBeNull();
+  expect(meter([])).toBeNull();
+  expect(meter([{ name: "5-hour", used: NaN, at: NOON }, { name: "Weekly", used: "10", at: NOON }])).toBeNull();
+  expect(meter([{ name: "Weekly", used: 10, at: 0 }], { at: 0 })).toBeNull();
+  // and back once a read works again (nextRead)
+  const failed = nextRead(readOf([five(50)]), { state: "unknown", why: "x" });
+  expect(meter(failed.windows, failed)).toBeNull();
+});
 
-test("the window's pill look by age (SF-128)", () => {
-  const m = (age, used = 95) => planMeter({ limits: { claude: { state: "ok", at: NOW - age, windows: [{ name: "5-hour", used, at: NOW - age }] } } }, "claude", NOW);
-  expect(planLook(m(60000))).toEqual({ icon: "95", tone: "over", short: "5h", pct: "95%" });
-  expect(planLook(m(35 * 60000))).toEqual({ icon: "clock-95", tone: "dim", short: "5h", pct: "95%" });
-  expect(planLook(m(26 * 3600e3))).toEqual({ icon: "clock", tone: "dim", word: "Plan" });
+test("the popup: both limits, when each refills, the mark at 90 on 5h, and how old", () => {
+  const m = meter([five(52), week(40)]);
+  expect(m.popup).toEqual({ title: "Claude limits", note: "", updated: "Updated 2 min ago", limits: [
+    { short: "5h", used: 52, strong: false, mark: 90, says: "52% used", sub: "Refills today at 15:10 · tasks pause at 90%", updated: "" },
+    { short: "7d", used: 40, strong: false, mark: null, says: "40% used", sub: "Refills Monday 09:00", updated: "" },
+  ] });
+  expect(planMeterWords(m)).toBe("Claude limits: 5h; 5h 52% used, Refills today at 15:10 · tasks pause at 90%; 7d 40% used, Refills Monday 09:00");
+  expect(meter([five(52)], {}, "codex").popup.title).toBe("Codex limits");
+});
+
+test("the popup's sentence in each state", () => {
+  const note = (...w) => meter(w).popup.note;
+  expect(note(five(82), week(46))).toBe("At 90% tasks pause until 15:10.");
+  expect(meter([five(82), week(46)]).popup.limits[0].sub).toBe("Refills today at 15:10"); // said once
+  expect(note(five(30), week(88))).toBe("Claude may stop answering at 100%.");
+  expect(note(five(92), week(51))).toBe("Tasks are paused and go on by themselves at 15:10. This chat still works.");
+  expect(meter([five(92)]).popup.limits[0].mark).toBeNull();
+  expect(note(five(100), week(55))).toBe("Claude may not answer until 15:10. Tasks go on by themselves then.");
+  expect(note(five(30), week(100))).toBe("Claude may not answer until Monday 09:00.");
+  expect(note(five(41, 35 * MIN), week(34, 35 * MIN))).toBe("It can be higher now.");
+  expect(note(five(82, 35 * MIN), week(46, 35 * MIN))).toBe("It can be higher now. At 90% tasks pause until 15:10.");
+  expect(note(five(92, 40 * MIN))).toBe("Tasks are paused and go on by themselves at 15:10. This chat still works.");
+  expect(note(five(0), week(0))).toBe("Both limits have just refilled.");
+  expect(note(five(52), week(40))).toBe("");
+  expect(meter([week(34, 2 * DAY24)]).popup).toEqual({ title: "Claude limits", limits: [], note: "No number for 2 days. A new one comes when Claude replies in Skepr.", updated: "Updated 2 days ago" });
+  expect(meter([five(100)], {}, "codex").popup.note).toStartWith("Codex may not answer");
+});
+
+test("the popup: a limit with no number, and ages shown at each limit only when they differ", () => {
+  expect(meter([week(34)]).popup.limits[0]).toMatchObject({ short: "5h", used: null, says: "No number yet", mark: null, sub: "" });
+  expect(meter([five(95, 2 * HOUR, NOON - HOUR), week(34)]).popup.limits[0].says).toBe("Refilled at 11:00, not read since");
+  expect(meter([five(95, 2 * DAY24, NOON - DAY24), week(100, 2 * DAY24)]).popup.limits[0].says).toBe("Refilled, not read since");
+  const m = meter([five(20, 2 * MIN), week(30, 40 * MIN)]);
+  expect(m.popup.limits.map((l) => l.updated)).toEqual(["Updated 2 min ago", "Updated 40 min ago"]);
+  expect(m.popup.updated).toBe("");
+});
+
+test("times: across midnight, later days, and in the reader's own time zone", () => {
+  const night = new Date(2026, 11, 25, 23, 50).getTime(), after = new Date(2026, 11, 26, 0, 40).getTime();
+  const read = readOf([{ name: "5-hour", used: 92, resets_at: after, at: night }], { at: night });
+  const m = planMeter({ limits: { claude: read } }, "claude", night);
+  expect(m.pill.text).toBe("Tasks paused until 00:40");
+  expect(m.popup.limits[0].sub).toStartWith("Refills Saturday 00:40");
+  // past midnight it is today's
+  expect(planMeter({ limits: { claude: read } }, "claude", night + 20 * MIN).popup.limits[0].sub).toStartWith("Refills today at 00:40");
+  expect(atWords(new Date(2027, 0, 4, 9, 0).getTime(), NOON)).toBe("4 Jan 09:00");
+  const zone = process.env.TZ;
+  try {
+    const utc = Date.UTC(2026, 11, 25, 20, 30);
+    process.env.TZ = "Asia/Tokyo";
+    expect(hhmm(utc)).toBe("05:30");
+    expect(atWords(utc, Date.UTC(2026, 11, 25, 12, 0))).toBe("Saturday 05:30");
+    process.env.TZ = "America/New_York";
+    expect(hhmm(utc)).toBe("15:30");
+    expect(atWords(utc, Date.UTC(2026, 11, 25, 12, 0))).toBe("today at 15:30");
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
+});
+
+test("Updated from the reading's own time", () => {
+  const at = (age) => ({ at: NOON - age });
+  expect(updatedWords(at(30e3), NOON)).toBe("Updated just now");
+  expect(updatedWords(at(35 * MIN), NOON)).toBe("Updated 35 min ago");
+  expect(updatedWords(at(3 * HOUR), NOON)).toBe("Updated 3 h ago");
+  expect(updatedWords(at(26 * HOUR), NOON)).toBe("Updated 1 day ago");
+  expect(updatedWords(at(50 * HOUR), NOON)).toBe("Updated 2 days ago");
 });

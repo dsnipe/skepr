@@ -486,7 +486,8 @@ def limits():
         except Exception:
             got = {"state": "unknown", "why": "Couldn't read its numbers"}
         if got is not None:
-            out[key] = {"at": now_ms(), **got}
+            # pause_at: what the plan pill says tasks pause at is what the pause itself uses (core/machines.js)
+            out[key] = {"at": now_ms(), "pause_at": PAUSE_AT, **got}
     return out
 
 

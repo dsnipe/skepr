@@ -1,55 +1,64 @@
-// The plan pill and its details at each age of the reading (SF-128): fresh as before, grey with a clock over 15 min,
-// the word Plan from 24 h, none with no reading or an unknown place.
+// The web's plan pill and popup (SF-122, SF-203) drawn from core/machines.js: each state's words and sign, the popup, and
+// none with no reading or an unknown place. The states themselves and their order: core/machines.test.js.
 import { describe, expect, mock, test } from 'bun:test'
 
 let snap: unknown = null
-mock.module('@client/kernel.ts', () => ({ useSnap: () => snap, chatPlace: () => 'sp1', useStore: () => null }))
+mock.module('@client/kernel.ts', () => ({ registry: {}, useSnap: () => snap, chatPlace: () => 'sp1', useStore: () => null }))
+mock.module('@client/ui.tsx', () => ({ Floating: () => null, useDismiss: () => {} }))
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { PlanPill, PlanDetail } = await import('./meters.tsx')
 const MC = (await import('@core/machines.js')) as any
 
 const NOW = Date.now()
-const stats = (age: number, used = 95, extra: object = {}) => ({ limits: { claude: { state: 'ok', at: NOW - age, windows: [
-  { name: '5-hour', used, at: NOW - age, resets_at: NOW + 2 * 3600e3 }, { name: 'Weekly', used: 78, at: NOW - age, resets_at: NOW + 3 * 86400e3 }], ...extra } } })
+const stats = (used: number, age = 60000, extra: object = {}, weekly = 30) => ({ limits: { claude: { state: 'ok', at: NOW - age, pause_at: 90, windows: [
+  { name: '5-hour', used, at: NOW - age, resets_at: NOW + 2 * 3600e3 }, { name: 'Weekly', used: weekly, at: NOW - age, resets_at: NOW + 3 * 86400e3 }], ...extra } } })
 const draw = (s: unknown, place = 'sp1') => {
   snap = { places: [{ id: place, machine: 'mini' }], machines: [{ machine: 'mini', stats: s }] }
   return renderToStaticMarkup(<PlanPill chatKey="k" cli="claude" />)
 }
-describe('plan pill by age', () => {
-  test('fresh: coloured number, no clock', () => {
-    const h = draw(stats(60000))
-    expect(h).toContain('95%')
-    expect(h).toContain('text-need-fg')
+// what is on the screen, without the label for assistive tech
+const text = (h: string) => h.replace(/<[^>]*>/g, '')
+
+describe('plan pill', () => {
+  test('under 80%: the ring and the limit, no percent, quiet', () => {
+    const h = draw(stats(52))
+    expect(text(h)).toBe('5h')
+    expect(h).toContain('data-plan-pill="limit"')
+    expect(h).toContain('text-fg2')
     expect(h).not.toContain('data-clock')
   })
-  test('14 minutes is still fresh (the core test pins 15 inclusive); 35 minutes is grey with a clock and no alarm colour', () => {
-    expect(draw(stats(14 * 60000))).toContain('text-need-fg')
-    const h = draw(stats(35 * 60000))
-    expect(h).toContain('95%')
+  test('from 80%: the percent, bright; old: a clock; never amber or red', () => {
+    const h = draw(stats(82, 35 * 60000))
+    expect(text(h)).toBe('5h 82%')
     expect(h).toContain('data-clock')
-    expect(h).toContain('text-fg3')
-    expect(h).not.toContain('text-need-fg')
-    expect(h).not.toContain('text-work-fg')
+    expect(h).not.toMatch(/text-(need|work)-fg/)
   })
-  test('from 24 h: the clock and the word Plan, no number', () => {
-    const h = draw(stats(26 * 3600e3))
-    expect(h).toContain('Plan</span>')
+  test('paused: the sign and the words, shortened in a narrow box', () => {
+    const h = draw(stats(92))
+    expect(h).toContain('data-pause')
+    expect(h).toContain('@max-[456px]:hidden')
+    expect(text(h)).toMatch(/^Tasks paused until \d\d:\d\dUntil \d\d:\d\d$/)
+  })
+  test('used up, and a day-old number', () => {
+    expect(text(draw(stats(100)))).toMatch(/^Used up until /)
+    const h = draw(stats(95 - 50, 26 * 3600e3))
+    expect(text(h)).toBe('Plan')
     expect(h).toContain('data-clock')
-    expect(h).not.toContain('95%')
   })
   test('nothing: no reading, no place, a failed read', () => {
     expect(draw({ limits: {} })).toBe('')
-    snap = { places: [], machines: [{ machine: 'mini', stats: stats(60000) }] }
+    snap = { places: [], machines: [{ machine: 'mini', stats: stats(50) }] }
     expect(renderToStaticMarkup(<PlanPill chatKey="k" cli="claude" />)).toBe('')
-    expect(draw(stats(60000, 95, { failed: 'x' }))).toBe('')
+    expect(draw(stats(95, 60000, { failed: 'x' }))).toBe('')
   })
-  test('details: updated, both periods, the refill times, and the plain line', () => {
-    const h = renderToStaticMarkup(<PlanDetail m={MC.planMeter(stats(35 * 60000), 'claude', NOW)} kind="claude" />)
-    expect(h).toContain('Updated 35 min ago')
-    expect(h).toContain('5-hour')
-    expect(h).toContain('Weekly')
-    expect(h).toContain('Refills')
-    expect(h).toContain('Updates when Claude replies in Skepr.')
+})
+
+describe('plan popup', () => {
+  test('both limits with bar, number, refill, the mark, and Machine details only where the web has them', () => {
+    const m = MC.planMeter(stats(52), 'claude', NOW)
+    const h = renderToStaticMarkup(<PlanDetail m={m} onMachine={() => {}} />)
+    for (const s of ['Claude limits', '52% used', '30% used', 'tasks pause at 90%', 'data-plan-mark', 'Updated 1 min ago', 'Machine details']) expect(h).toContain(s)
     expect(h).not.toContain('$')
+    expect(renderToStaticMarkup(<PlanDetail m={m} />)).not.toContain('Machine details')
   })
 })
