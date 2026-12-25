@@ -244,6 +244,28 @@ nothing here may be recorded only after the fact. There are two places for it, a
   `test/test_handed_over.py` has the rest of `far.py`. `test/test_time_limits.py` (`HERDR_TASK_HC_LIMIT`, `HERDR_TASK_LOCK_WAIT` shorten the
   waits), `service/jobs-tick.test.ts`.
 
+## Agents after a restart
+
+herdr-core opens a kept terminal again after a reboot, but only a program that announced how (OSC 7577) runs there
+again. Codex does; Claude Code doesn't and leaves a plain shell. So each tick (`revive.py`) keeps on the terminal
+(label `herdr.resume`) how to start its agent again, and types that into the new shell.
+
+- `revive.py`: Assistants and tasks' agents. `comeback.py`: a project's lead in a tab of its own, and any Claude Code
+  the person opened in a kept terminal (`"own": true` in the record). A Codex is herdr-core's: an own one is never touched,
+  an Assistant's or a task's only when it isn't back after `CORE_MS`.
+- Most own sessions were typed into a shell, so the terminal's process says nothing about how they ended. Its Claude Code
+  gone while the shell stays, for `GONE_MS`: the person quit it, and the record is closed (`ended`, `why`) for good.
+- Nothing is typed until the new shell shows a prompt with nothing after it (`prompt_word()`), and never in a shell already
+  typed in (`used()`; what herdr-core's `restore_screen` puts back above its divider doesn't count). Anything else on the
+  screen (a slow start-up's words, a question, a prompt of a kind it doesn't know) only waits, for `PROMPT_MS` at most: just after a reboot it says nothing about the person.
+- A lead's record says so (`"lead": true`): with `projects.json` damaged at the reboot, nothing is decided for good about it.
+- `AT_ONCE` agents are on their way up at a time: Assistants, leads, tasks' agents, the person's own.
+- `projects.py` reads the Projects add-on's files: which tabs are leads (the `where` and `herdr.space` labels, no program
+  asked), and whether the leads' news loop still beats (`loop_pass`, NEWS-37).
+- In steady state the pass starts no program per own session. Tests: `test/test_comeback.py`; the rest is `Revive` in
+  `test/test_herdr_task.py`. A rehearsal of a real reboot: `hc server stop` and `start` in a throwaway `HC_SESSION` with a `HOME`
+  of its own and a stand-in `claude`, never the live session.
+
 ## Usage limits and the pause
 
 - The plan numbers come from what each CLI already left on its machine, never from its sign-in (no Keychain, no

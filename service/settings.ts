@@ -13,7 +13,7 @@ import * as HC from "../core/host.js";
 import * as APc from "../core/autopilot.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
 
-const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
+const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, COMEBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
   WEB, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, REMOTE, fromWord, LOADING_AGENTS, RESET, machineLabel, GOALS_ROW, LOAD_STEPS, loadWord, loadValue } = C as any;
 const AP = APc as any;
 /** Autopilot as Everywhere has it now (herdr-task's view: what Settings keeps, else what it kept before, else the
@@ -261,6 +261,9 @@ export class Settings {
       const repo = this.pick(null, "agents", "feedback_repo");
       rows.push({ label: FEEDBACK.repoTitle, key: "agents.feedback_repo", value: String(repo.value ?? ""), text: true, hint: FEEDBACK.repoAbout,
         placeholder: FEEDBACK.repo } as SettingRow);
+      // the person's own sessions after a restart (herdr-task's comeback.py): Everywhere's only
+      const back = this.pick(null, "agents", "comeback");
+      rows.push({ label: COMEBACK.title, key: "agents.comeback", value: ON(back.value !== false), options: ["on", "off"], hint: COMEBACK.about });
     }
     return { name: title("agents"), level: scope ?? "all", rows };
   }
@@ -548,6 +551,11 @@ export class Settings {
       const repo = feedbackRepo(word ?? "");
       if (repo === null) throw new Error(FEEDBACK.bad);
       put("agents", "feedback_repo", repo || null);
+    } else if (key === "agents.comeback") {
+      // Everywhere's only: on (its default) unsets it
+      if (space) throw new Error(COMEBACK.everywhere);
+      if (word !== null && word !== "on" && word !== "off") throw new Error("Not one of its choices.");
+      put("agents", "comeback", word === "off" ? false : null);
     } else if (key === "backup.agent") {
       // off is "off"; on follows what it would get anyway when that is on, else names the other CLI (as the window's)
       const parent = space ? file.everywhere?.backup?.agent ?? null : null;

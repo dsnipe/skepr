@@ -38,6 +38,7 @@ from .ghnews import held_by_base, main_pass, pr_deliver, pr_news
 from .systemic import dropped, systemic_pass
 from .scheduler import SCHEDULER
 from .revive import NEEDS_RESUME, revive_pass
+from . import projects
 
 
 PR_WAIT_EVERY = 20000  # how often a pull request whose checks still run is read again (ms)
@@ -1001,6 +1002,11 @@ def cmd_tick(args):
     except Exception as e:  # never stops the queue
         report["copy_errors"] = [str(e)]
     lock.close()  # the planner link talks to a server: never under the tick's lock
+    try:
+        if not args.folder:
+            projects.loop_pass(report)
+    except Exception as e:  # never stops the queue
+        report["news_loop_error"] = str(e)
     try:
         if not args.folder:
             planner_pass(report)

@@ -227,7 +227,7 @@ test("Agents and Tasks say the window's words: the model button, Other CLI, Must
   s.start();
   s.choices = C.choicesFrom({ claude: { model: "opus[1m]", effort: "high", per: {} }, codex: { models: [{ id: "gpt-5", label: "GPT-5", efforts: ["low", "high"] }] } });
   const agents = s.sections(null).find((x) => x.name === "Agents" && x.level === "all")!;
-  expect(agents.rows.map((r) => r.label)).toEqual(["Assistant", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested next message", "Feedback offers", "Feedback repo"]);
+  expect(agents.rows.map((r) => r.label)).toEqual(["Assistant", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested next message", "Feedback offers", "Feedback repo", "Your sessions come back"]);
   expect(agents.rows[0].value).toBe("Opus 5.6 · 1M · High");
   expect(agents.rows[2]).toMatchObject({ value: "Other CLI (Codex)", agent: { unset: true, other: false } });
   const tasks = s.sections(null).find((x) => x.name === "Tasks" && x.level === "all")!;
@@ -303,6 +303,24 @@ test("Feedback offers and its repo", () => {
   expect(() => s.set("agents.feedback_repo", "nope nope", "all")).toThrow();
   expect(() => s.set("agents.feedback_repo", "acme/x", "sp7", sp)).toThrow();
   s.set("agents.feedback_repo", "", "all");
+  expect(JSON.parse(readFileSync(file, "utf8")).everywhere?.agents).toBeUndefined();
+});
+
+// SF-197: the person's own sessions after a restart: on by default, one switch for every space
+test("Your sessions come back: Everywhere's only, on unless turned off", () => {
+  writeFileSync(file, "{}");
+  const s = new Settings();
+  s.start();
+  const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
+  const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows.find((r) => r.key === "agents.comeback");
+  expect(row("all")).toMatchObject({ label: "Your sessions come back", value: "on", options: ["on", "off"] });
+  expect(row("sp7")).toBeUndefined();
+  s.set("agents.comeback", "off", "all");
+  expect(JSON.parse(readFileSync(file, "utf8")).everywhere.agents).toEqual({ comeback: false });
+  expect(row("all")).toMatchObject({ value: "off" });
+  expect(() => s.set("agents.comeback", "off", "sp7", sp)).toThrow();
+  expect(() => s.set("agents.comeback", "maybe", "all")).toThrow();
+  s.set("agents.comeback", "on", "all");
   expect(JSON.parse(readFileSync(file, "utf8")).everywhere?.agents).toBeUndefined();
 });
 

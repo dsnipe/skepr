@@ -26,19 +26,34 @@ later. On the first run nothing is typed, the names of that moment are only reme
 reviewer, helper and project lead tabs, tabs with two agents, Codex, and sessions with a `CLAUDE_CONFIG_DIR` of their
 own. Each machine's service keeps its own tabs; on a machine without it, topics show but names don't travel.
 
+## After a restart
+
+After a reboot or a crash the agents that were running open again on their own conversations: Assistants and project
+leads first, then tasks' agents, then the Claude Code sessions you opened in tabs yourself, a few at a time. Yours come
+back quiet, with the flags you started them with. **Your sessions come back** (Agents, on by default) turns that off for
+your own sessions only.
+
+Left closed: a session you had quit (one you quit in the last two minutes before the restart may still open, unless
+you left it with `/exit`), one whose conversation is already open somewhere else, a tab where you have begun to type or
+run something, and one whose shell prompt ends in no usual sign (`$`, `%`, `#`, `>`, `❯` and the like). Codex sessions
+come back by themselves, whatever the switch says. On another machine this works where Skepr has tasks or an Assistant.
+
 ## Calm look
 
 A switch in **Settings › Look** (Herdr's own page), on the card of the layout you use (`skepr` or `skepr-projects`). Off by
 default: the window is then as it always was. It is made for Herdr 0.1.21; layouts got such switches in 0.1.19, and an older
 Herdr doesn't show it.
 
-On, the pane you are in has no coloured frame, the panes and the side panel are one sheet with thin lines between them
-(the panes you are not in stay a little dimmed), and the bottom row is hidden. What that row said is still there:
+On, the pane you are in has no coloured frame: its name stands in a grey chip in the pane's header (no chip when the tab
+has one pane, or one is zoomed). The panes and the side panel are one sheet with thin lines between them (the panes you
+are not in stay a little dimmed), the message box has a grey edge, and the bottom row is hidden. In a pane's header only
+what waits on you has a colour: a red dot and **Needs you**, on the right. Autopilot's switch is grey. The program's icon shows beside
+the buttons while the pointer is on the header, if the pane is wide enough. What the bottom row said is still there:
 
 | It said | Now |
 |---|---|
 | The space's machine | in the sidebar, on another machine's spaces |
-| The branch | in a pane's header, after the folder, while the pointer is on the header (not for a chat whose agent works outside its space's own folder) |
+| The branch | in a pane's header, in grey after the folder (not for a chat whose agent works outside its space's own folder). When there is little room it is cut first; point at the pane's name, and it takes the folder's and the buttons' room |
 | Needs you | the red count on the Tasks button |
 | Commands | its key (Ctrl+Shift+? lists every key) |
 
@@ -68,6 +83,7 @@ The value is kept per layout in Herdr's `settings.json` (`layouts.<name>.calm_lo
 | Agents | Reactions (every agent reacts with an emoji; on) | Everywhere, space | A space may want a plainer chat |
 | Agents | Feedback offers (an agent that hits a problem in Skepr itself offers to file it as a GitHub issue, only on your yes; on) | Everywhere, space | A space may not want the offers |
 | Agents | Feedback repo (`owner/name`; empty: Skepr's own, `dsnipe/skepr`) | Everywhere only | One place for every space's issues |
+| Agents | Your sessions come back (after a restart; on) | Everywhere only | A tab of yours is yours whatever its space works on |
 | Agents | Instructions (assistant.md, worker.md, reviewer.md) | Everywhere only | Repo rules belong in the repo's AGENTS.md or CLAUDE.md, which every agent there reads |
 | Tasks | Merge, Review, Must fix, Proof | Everywhere, space | How much care a repo needs differs |
 | Tasks | Tasks at once | Everywhere, space | It counts per folder already |

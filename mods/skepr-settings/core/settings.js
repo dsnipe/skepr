@@ -91,6 +91,11 @@ export const REACTIONS = { title: "Reactions", about: "Agents react to some of y
 // Suggested next message (SHEP-186): an agent ends its reply with what you would likely say next, shown greyed out in the
 // box: Ctrl+Enter sends it, Tab fills it in, typing replaces it. Off: no agent suggests, and none is shown.
 export const SUGGESTIONS = { title: "Suggested next message", about: "Your agents suggest what you'd likely say next, greyed out in the box: Ctrl+Enter sends it, Tab fills it in." };
+// Your own sessions after a restart (herdr-task's comeback.py, SF-197): a Claude Code you opened in a tab yourself, running
+// when the machine went down, is resumed on its conversation. Everywhere's only (agents.comeback, on unless false): Assistants,
+// tasks' agents and the projects' leads come back whatever it says.
+export const COMEBACK = { title: "Your sessions come back", about: "After a restart, a Claude Code you had open in a tab opens again on its conversation. Assistants, tasks and project leads always do.",
+  everywhere: "Your sessions come back is set for every space at once." };
 // A settings file's layers (everywhere, machines, spaces) with SHEP-42's assistant.reactions moved to agents.reactions
 // (a layer that has both keeps agents'), and Everywhere's star_prompt dropped (the one-time GitHub star card, SHEP-79,
 // is gone: SHEP-225). Changes cfg in place and returns it.
@@ -422,7 +427,7 @@ export const ONOFF = [[true, "On"], [false, "Off"]];
 export const OVERLOAD = [[0, "Off"], [15, "15× cores"], [25, "25× cores"], [35, "35× cores"]];
 
 export const DEFAULTS = { tasks: { merge: "ask", merge_rebase: "light", review_rounds: 0, must_fix: "major", max_running: 10, overload: 25, worktrees: true, archive_after: 7, proof: true }, automations: { enabled: true },
-  agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "" } };
+  agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", comeback: true } };
 
 // [section, field, label, choices | { min, max }]
 export const TASK_ROWS = [

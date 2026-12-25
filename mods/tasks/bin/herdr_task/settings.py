@@ -36,7 +36,7 @@ DEFAULTS = {"tasks": {"merge": "ask", "review_rounds": 0, "must_fix": "major", "
                       "start_notes": "", "finish_notes": "", "archive_after": 7, "proof": True, "base": "", "branch": "",
                       "worktree_root": "", "setup": "", "accept_command": "", "merge_check": "", "merge_check_light": "", "merge_rebase": "light", "claude_flags": [], "codex_flags": []},
             "automations": {"enabled": True}, "worker": {}, "reviewer": {}, "coordinator": {}, "backup": {},
-            "agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "dsnipe/skepr"}}
+            "agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "dsnipe/skepr", "comeback": True}}
 LEVELS = ["blocker", "major", "minor"]
 
 

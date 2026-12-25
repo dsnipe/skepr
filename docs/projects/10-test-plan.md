@@ -308,6 +308,7 @@ Legend: priority **P0** (must have), **P1** important, **P2** desirable. "Level"
 | T-NL-20 | a real `news --loop`: the copied code changes, the new code runs once in the same pid, ticks at once, the heartbeat pid is the same, no storm, SIGTERM still ends it with 0 | process, fake hc | marks = [pid]; 2 ticks | I | P0 | NEWS-36 |
 | T-NL-21 | a real loop with unchanged code never restarts | process | 1 tick | I | P0 | NEWS-36 |
 | T-NL-22 | a restarted loop makes no `hc run`/`kill` and holds no lock (`ensure.lock` is free) | process | no call | I | P1 | NEWS-36 |
+| T-NL-23 | herdr-task's tick and a lost loop: a dead pid, a reused pid under an old heartbeat and no heartbeat each run `hp news --ensure` once a minute at most; a fresh heartbeat, no lead, a paused project, a missing or damaged file, the add-on off or not installed run nothing | `test/test_comeback.py` `NewsLoop` | as described | U | P0 | NEWS-37 |
 | T-NEWS-27 | **failures of `tell-assistant` in the 3.1.46 shapes are never sent**: exit 1 with `Not delivered to T: …` (also the `no answer from Herdr in 60 s, so it may not have arrived` case) → events stay `pending`, nothing enters `sent`, `last_sent` stays empty, the backoff grows 60 s then 120 s, the log says why, a later success sends one digest; the adapter turns each shape into an `ExternalError` that carries the reason and a `held: true` answer into `True`; **the retry of the 60 s `no answer` case is the decided behaviour** | fake `tell` modes in `test/projects/support/fakes/fake_tool.py` | as described | I | P1 | NEWS-10 |
 | T-NEWS-24 | `hp news --once` with no `projects.json` or the add-on off does nothing (no calls, no state); a broken file is logged and skipped; the garbage listing and a failing `list --all` give `error` and exit 6 and the next tick recovers | process tests | as described | I | P0 | NEWS-11, NEWS-14, GEN-8 |
 | T-LIVE-NEWS-01 | live check: `ready` in apricot-site (a task started by that space's own Assistant) → a line at Amber | checklist 7 | see 7 | L | P0 | — |
@@ -1411,6 +1412,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | NEWS-34 | T-NI-31, T-NI-01, T-NI-04, T-NI-05, T-NI-10, T-NI-11, T-NI-12, L-40.2 |
 | NEWS-35 | T-NI-31, T-IS-10, T-NI-06, L-40.2 |
 | NEWS-36 | T-NL-01, T-NL-02, T-NL-03, T-NL-04, T-NL-10, T-NL-11, T-NL-12, T-NL-13, T-NL-14, T-NL-15, T-NL-17, T-NL-18, T-NL-20, T-NL-21, T-NL-22 |
+| NEWS-37 | T-NL-23 |
 | NG-1 | T-NG-02 |
 | NG-2 | T-NG-01 |
 | NG-3 | T-INS-22 |
