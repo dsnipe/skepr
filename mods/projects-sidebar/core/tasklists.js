@@ -139,9 +139,9 @@ export function taskLists(stdout, kept = new Map()) {
 const SLIM_DROP = ["prompt", "details", "agents_md", "brief_review", "pr_note", "reviews"];
 export const SLIM_CUT = 1000;
 export const PANEL_WARN = 4 * 1024 * 1024;   // well under Herdr's 8 MiB, where the window's runtime may give up
-const PANEL_PY = `import json, os, stat, sys
+const readPy = (drop, cut) => `import json, os, stat, sys
 known = dict(a.split("\\t", 1) for a in sys.argv[1:] if "\\t" in a)
-drop, cut = set(${JSON.stringify(SLIM_DROP)}), ${SLIM_CUT}
+drop, cut = set(${JSON.stringify(drop)}), ${cut}
 def slim(t):
     if not isinstance(t, dict):
         return t
@@ -182,15 +182,22 @@ for n in sorted(os.listdir(".copies")) if os.path.isdir(".copies") else []:
     if n.endswith(".json") and os.path.isdir(os.path.join(".copies", n)) and not os.path.exists(n):
         say(n, "", "!lost")
 `;
+const PANEL_PY = readPy(SLIM_DROP, SLIM_CUT);
+// The service's read: the same script with every field and every text in full (the web app shows them).
+const FULL_PY = readPy([], Number.MAX_SAFE_INTEGER);
 export const READ_PANEL = SH + 'cd "$SHEP_TASKS" 2>/dev/null || exit 0; p=$1; shift; if command -v python3 >/dev/null 2>&1; then exec python3 -c "$p" "$@"; fi; ' + LOOP;
 
 // READ_PANEL's arguments: its script, then each file read before with its stamp (sent again only once it changed).
-export const panelArgs = (files) => ["sh", PANEL_PY, ...[...(files ?? new Map())].filter(([, f]) => f.stamp).map(([n, f]) => `${n}\t${f.stamp}`)];
+export const panelArgs = (files) => ["sh", PANEL_PY, ...known(files)];
+// The same for READ_PANEL reading in full (the service): each file read before is sent again only once it changed.
+export const keptArgs = (files) => ["sh", FULL_PY, ...known(files)];
+const known = (files) => [...(files ?? new Map())].filter(([, f]) => f.stamp).map(([n, f]) => `${n}\t${f.stamp}`);
 
 // READ_PANEL's output -> { lists: [{ slug, ...list }] (task lists only), files: Map name -> { stamp, data } (keep it
 // for the next read), warn: the lists that are damaged, unreadable or
 // lost, and words when the read came near what Herdr passes back; else null }.
-export function panelLists(stdout, files = new Map()) {
+// sized: false leaves out the words about a very big read (the service has no window script to stop).
+export function panelLists(stdout, files = new Map(), { sized = true } = {}) {
   const next = new Map(), problems = [];
   for (const [name, stamp, body, whole] of chunks(stdout)) {
     let data = null;
@@ -213,7 +220,7 @@ export function panelLists(stdout, files = new Map()) {
     lists.push(withArchive({ slug, ...oneLineTitles(f.data) }, isTaskList(archive) ? oneLineTitles(archive) : null));
   }
   const size = (stdout ?? "").length;
-  const big = size > PANEL_WARN
+  const big = sized && size > PANEL_WARN
     ? [`The task lists here are very big (${(size / 1048576).toFixed(1)} MB read): some may not show. Remove tasks you no longer need.`]
     : [];
   const warn = [...problems, ...big].join("\n") || null;

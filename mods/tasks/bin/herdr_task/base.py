@@ -1,6 +1,7 @@
 """Shared ground: paths, Fail, the clock, this herdr-task's own files, and running programs
 (hc, herdr-app, git) only in the real environment."""
 
+import contextlib
 import io
 import json
 import os
@@ -9,6 +10,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 
@@ -360,7 +362,7 @@ def kill_tree(pid):
 _AUTO = object()
 
 
-def run(args, cwd=None, check=False, env=None, timeout=_AUTO):
+def run(args, cwd=None, check=False, env=None, timeout=_AUTO, input=None):
     guard(args)
     limit = limit_of(args) if timeout is _AUTO else timeout
     group = _group(args)
@@ -368,13 +370,14 @@ def run(args, cwd=None, check=False, env=None, timeout=_AUTO):
     hit = _hung.get(group) or (there and _hung.get("hc"))
     if hit and time.monotonic() - hit[0] < HUNG_FOR:
         raise NotAsked(hit[1])
-    p = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    p = subprocess.Popen(args, cwd=cwd, env=env, stdin=None if input is None else subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     core = (group or "").startswith("hc") or (os.path.basename(args[0]) == "hc" and _hc_verb(args) == "run")
     here = well = False
     send = core and _hc_verb(args) == "send"
     try:
         try:
-            out, err = p.communicate(timeout=limit)
+            out, err = p.communicate(input, timeout=limit)
         except subprocess.TimeoutExpired:
             here = core and core_answers()
             well = here and (not there or core_answers(there))
@@ -440,7 +443,106 @@ def terminal(address):
         return None
 
 
+# ---- one look at this machine (SF-173) --------------------------------------------------------
+# A list of every folder's tasks asked herdr-core about each task and each agent, and read the processes for each: a
+# hundred programs on a busy machine. While one_look() holds, every terminal is read once (`hc connect`,
+# terminal.list) and `hc get` and `hc ls` are answered from it as hc itself answers them; what once() keeps (the
+# processes) is read once too. Only for reading: nothing in it may act and then look again.
+
+_local = threading.local()      # each thread's own: hp status lists several folders at once
+
+
+def _kept():
+    return getattr(_local, "look", None)
+
+
+@contextlib.contextmanager
+def one_look():
+    if looking():
+        yield
+        return
+    _local.look = {}
+    try:
+        yield
+    finally:
+        _local.look = None
+
+
+def looking():
+    return _kept() is not None
+
+
+def once(key, read):
+    """read(), kept for the rest of this look (every time, outside one)."""
+    kept = _kept()
+    if kept is None:
+        return read()
+    if key not in kept:
+        kept[key] = read()
+    return kept[key]
+
+
+def _terminals():
+    """Every live terminal's record by address, or None: this hc can't say it in one call."""
+    request = {"jsonrpc": "2.0", "id": 1, "method": "terminal.list", "params": {}}
+    r = run(["hc", "connect"], input=json.dumps(request) + "\n")
+    try:
+        for line in r.stdout.split("\n"):
+            answer = json.loads(line) if line.strip() else {}
+            if answer.get("id") == 1:
+                return {t["address"]: t for t in answer["result"]["terminals"]}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def live_records():
+    """This look's live terminals' records ([] outside one, or when hc can't say them in one call)."""
+    terminals = once("terminals", _terminals) if looking() else None
+    return [t for t in (terminals or {}).values() if t.get("state") == "live"]
+
+
+def process_rows(run_):
+    """`ps` of every process: "pid ppid started args" lines, read once in a look. run_: the caller's run()."""
+    return once("processes", lambda: run_(["ps", "-axo", "pid=,ppid=,lstart=,args="],
+                                          env=dict(os.environ, LC_ALL="C", LANG="C")).stdout)
+
+
+def _brief(t):
+    """A record as `hc ls` gives it: no labels or foreground, the status as a word, and its agent's name."""
+    out = {k: t[k] for k in ("address", "name", "parent", "cwd", "state", "template", "turn") if t.get(k) is not None}
+    st = t.get("status")
+    if st:
+        out["status"] = st.get("state") if isinstance(st, dict) else st
+    # hc names it after the app the agent reported (still there once it died), else the program it was started with
+    agent = (st.get("app") if isinstance(st, dict) else None) or os.path.basename((t.get("argv") or [""])[0])
+    if agent:
+        out["agent"] = agent
+    return out
+
+
+def _seen(args):
+    """This look's answer to `hc <args> --json`, or None: hc itself has to be asked."""
+    get = len(args) == 2 and args[0] == "get"
+    wanted = args[1:]
+    ls = args[:1] == ("ls",) and len(wanted) % 2 == 0 and all(a == "--label" for a in wanted[::2])
+    if not get and not ls:
+        return None
+    terminals = once("terminals", _terminals)
+    if terminals is None:
+        return None
+    if get:
+        return dict(terminals[args[1]]) if args[1] in terminals else None   # a finished one: ask
+    labels = [a.split("=", 1) for a in wanted[1::2]]
+    return {"terminals": [_brief(t) for t in terminals.values()
+                          if t.get("state") == "live" and all((t.get("labels") or {}).get(k) == v for k, v in labels)]}
+
+
 def hc_json(*args):
+    if looking():
+        seen = _seen(args)
+        if seen is not None:
+            return seen
     r = run(["hc", *args, "--json"])
     if r.returncode != 0:
         return None
