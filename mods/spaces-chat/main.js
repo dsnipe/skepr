@@ -14,7 +14,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { machines, run, props, exec, hc, home, theme, shared, setShared, watchFolder, window, layout, nextCommand, readTextFile } from "herdr";
+import { machines, run, props, exec, hc, home, theme, shared, setShared, watchFolder, window, layout, nextCommand, readTextFile, setAgentOrder } from "herdr";
 import { panes, spaces as allSpaces, inRender } from "./live.js";
 import { countsByTab, readyByTab } from "./inbox.js";
 import { spacesWithChats } from "./parked.js";
@@ -34,6 +34,9 @@ import { WORKTREE_RE, SH } from "./core/paths.js";
 import { dirsReady } from "./dirs.js";
 import { Once } from "./once.js";
 import { railMark } from "./rail-mark.js";
+import { calm } from "./look.js";
+import { Calm } from "./calm.js";
+import { stateMark } from "./state-mark.js";
 
 const POPUPS = { add: Menu, space: Menu, section: Menu, icon: IconPicker, rename: Rename, machine: MachinePopup };
 
@@ -135,6 +138,8 @@ export default class Spaces extends View {
     // worktree appears under its repo instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
+    this.calmLook = new Calm(); // the Calm look's rows (calm.js); this.calm is it while the look is on, else null
+    this.calm = null;
     this.pressed = null; // the space being dragged (its id)
     this.movingMachine = undefined; // the machine whose header is being dragged (null: this computer; undefined: none)
     this.machineOver = undefined; // the machine header it is over
@@ -227,7 +232,9 @@ export default class Spaces extends View {
   pilotMark(w, t) {
     const p = this.pilots?.get(pilotKey(w));
     if (!p) return null;
-    return div().id(`pilot-${w.id}`).flex_none().text_color(p === "waking" ? t.working : t.dim)
+    // Calm look: grey either way (colour is only for what waits); it still breathes while a wake runs.
+    const color = this.calm ? (p === "waking" ? t.foreground : t.muted) : p === "waking" ? t.working : t.dim;
+    return div().id(`pilot-${w.id}`).flex_none().text_color(color)
       .when(p === "waking", (el) => el.loop("opacity", { from: 0.35, to: 1, period: 1200 }))
       .child(svg("mods/spaces-chat/rocket.svg").size(12).flex_none());
   }
@@ -550,14 +557,13 @@ export default class Spaces extends View {
     const members = pins.map((id) => byId.get(id)).filter(Boolean);
     if (!members.length) return [];
     const open = !data().pinnedFolded || (this.pressed !== null && this.peek === "pinned");
-    const needs = open ? 0 : members.reduce((n, r) => n + this.needs(r.w), 0);
-    const ready = open ? 0 : members.reduce((n, r) => n + this.readyIn(r.w), 0);
+    const mark = this.headMark(open, members, "pinned-state", t.chrome);
     const head = this.groupHead("section-pinned", t)
       .on_click(() => foldPinned())
       .on_mouse_move((_e, cx) => this.drag("pinned", ANY, cx))
       .child(div().w(18).flex_none().flex().justify_center().child(svg("mods/workspace-chrome/pin.svg").size(14)))
       .child(div().flex_1().min_w(0).truncate().child("Pinned"))
-      .when(needs > 0 || ready > 0, (el) => el.child(countBadge(needs, ready, t.chrome)))
+      .when(Boolean(mark), (el) => el.child(mark))
       .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none())
       .when(this.pressed !== null && this.over === "pinned" && !open, (el) => el.child(this.line(t, "bottom")));
     const shown = open ? members : members.filter((r) => r.w.active || this.unread.has(r.w.id));
@@ -592,11 +598,10 @@ export default class Spaces extends View {
   }
 
   sectionHead(s, members, t, open) {
-    const needs = open ? 0 : members.reduce((n, r) => n + this.needs(r.w), 0);
-    const ready = open ? 0 : members.reduce((n, r) => n + this.readyIn(r.w), 0);
     // Over it, the line shows where the space lands: under the section's last row ("Drag spaces
     // here" when empty), or under the header while it's folded.
     const line = this.pressed !== null && this.over === `section:${s.id}` && !open;
+    const mark = this.headMark(open, members, `section-state-${s.id}`, t.chrome);
     return this.groupHead(`section-${s.id}`, t)
       .on_click(() => foldSection(s.id))
       .on_mouse_down("right", (e) => openMenu("section", { section: s.id, row: rectOf(e) }))
@@ -605,7 +610,7 @@ export default class Spaces extends View {
       .child(div().w(18).flex_none().flex().justify_center()
         .child(s.icon ? div().text_size(13).child(s.icon) : svg("mods/workspace-chrome/folder.svg").size(14)))
       .child(div().flex_1().min_w(0).truncate().child(s.name))
-      .when(needs > 0 || ready > 0, (el) => el.child(countBadge(needs, ready, t.chrome)))
+      .when(Boolean(mark), (el) => el.child(mark))
       .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none())
       .when(line, (el) => el.child(this.line(t, "bottom")));
   }
@@ -764,7 +769,8 @@ export default class Spaces extends View {
   // `pinned`: in Pinned, `tag` its machine there; `end`: the drag key (a section's, Pinned) a
   // drop under this last row goes to.
   row({ w, i, g, tree, end, pinned, tag, at, name }, t) {
-    const on = w.active;
+    // Calm look: one row is lit, so a session row under the space takes it.
+    const on = w.active && !this.calm?.quiet(w);
     // Another space here has its name: its folder, dim, says which.
     const label = [tag, this.dup?.has(w.id) && at ? tilde(at) : null].filter(Boolean).join(" \u00b7 ") || null;
     const fresh = this.unread.has(w.id);
@@ -774,7 +780,7 @@ export default class Spaces extends View {
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
-    return v_flex()
+    const row = v_flex()
       .relative()
       .id(`space-${w.id}`)
       .px(8)
@@ -793,7 +799,9 @@ export default class Spaces extends View {
         this.over = `space:${w.id}`;
       })
       .on_mouse_move((_e, cx) => this.drag(`space:${w.id}`, pinned ? ANY : w.machine, cx))
-      .on_mouse_down("right", (e) => this.menu(w, g, name, e))
+      .on_mouse_down("right", (e) => this.menu(w, g, name, e));
+    if (this.calm) return this.calmRow(row, { w, tree, pinned, name }, { label, fresh, quiet }, t);
+    return row
       .child(
         h_flex()
           .gap(9)
@@ -814,6 +822,26 @@ export default class Spaces extends View {
       );
   }
 
+  // Calm look (calm.js): the space's line, then its sessions' rows, as one element of the list.
+  calmRow(row, { w, tree, pinned, name }, { label, fresh, quiet }, t) {
+    const pressed = () => { this.pressed = null; this.over = null; };
+    row.child(this.calm.title(w, {
+      before: [
+        ...(tree ? [div().w(14).flex_none(), svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.muted)] : []),
+        ...(!tree && iconOf(w.id) ? [div().flex_none().when(quiet, (el) => el.opacity(0.5)).child(iconOf(w.id))] : []),
+      ],
+      name: (strong) => div().id(`space-name-${w.id}`).min_w(0).child(nameText(name, fresh, !quiet && strong ? t.foreground : t.muted, t)),
+      after: [
+        this.pilotMark(w, t),
+        label ? div().min_w(0).truncate().text_size(TEXT.label).text_color(t.muted).child(label) : null,
+        quiet ? svg("mods/spaces-chat/bell-off.svg").size(13).flex_none().text_color(t.muted) : null,
+      ].filter(Boolean),
+    }, pressed));
+    this.calm.order.push(...(this.calm.spaces.get(w.id)?.rows ?? []).filter((x) => x.a).map((x) => x.address));
+    const sessions = this.calm.sessions(w, { step: Boolean(tree), over: (cx) => this.drag(`space:${w.id}`, pinned ? ANY : w.machine, cx) });
+    return sessions.length ? v_flex().flex_none().child(row).children(sessions) : row;
+  }
+
   // The rail's row: its number and status (a voice call shows at the rail's top, voiceRow).
   compact({ w, i }, t) {
     return h_flex()
@@ -829,7 +857,21 @@ export default class Spaces extends View {
       .hover((s) => s.bg(t.hover))
       .on_click(() => run("space.select", { id: w.id }))
       .child(nameText(String(i + 1), this.unread.has(w.id), muted(w.id) ? t.dim : w.active ? t.foreground : t.muted, t))
-      .child(div().text_color(tone(t, w.status)).child(glyph(w.status)));
+      .when(!this.calm, (el) => el.child(div().text_color(tone(t, w.status)).child(glyph(w.status))))
+      // Calm look: the rail has room for the dot alone (red: something waits; which, the wide sidebar says).
+      .when(Boolean(this.calm?.group([w])), (el) => el.child(stateMark(`space-state-${w.id}`, this.calm.group([w]), { short: true })));
+  }
+
+  // What a folded heading shows of the spaces inside it: counts; with the Calm look a word. null: nothing, or it is open.
+  headMark(open, members, id, line) {
+    if (open) return null;
+    if (this.calm) {
+      const say = this.calm.group(members.map((r) => r.w));
+      return say ? stateMark(id, say) : null;
+    }
+    const needs = members.reduce((n, r) => n + this.needs(r.w), 0);
+    const ready = members.reduce((n, r) => n + this.readyIn(r.w), 0);
+    return needs > 0 || ready > 0 ? countBadge(needs, ready, line) : null;
   }
 
   close() { this.popup?.close?.(); }
@@ -863,6 +905,17 @@ export default class Spaces extends View {
     if (changed) setShared("space.colors", kept);
     // null on a wide sidebar (SHEP-135) or with voice off: child(null) throws (GitHub #869)
     const voice = this.voiceRow(t, collapsed);
+    this.calm = calm() ? this.calmLook : null;
+    this.calm?.look(sp, find(layout(), "sidebar")?.size?.px ?? Infinity);
+    const list = this.grouped(t, collapsed);
+    // The next-agent keys walk the rows as drawn; agents with no row drawn follow. Off again: Herdr's own order.
+    if (this.calm && !collapsed) {
+      setAgentOrder(this.calm.order);
+      this.ordering = true;
+    } else if (!this.calm && this.ordering) {
+      setAgentOrder([]); // none listed: all follow in Herdr's own order
+      this.ordering = false;
+    }
     const mark = collapsed ? railMark(find(layout(), "sidebar")?.size?.px) : null; // a normal Mac window (rail-mark.js)
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .when(Boolean(voice), (el) => el.child(voice))
@@ -877,6 +930,6 @@ export default class Spaces extends View {
           .child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(8).pb(14).overflow_y_scrollbar().mode("always")
         .on_mouse_up("left", (_e, cx) => this.release(cx))
-        .children(this.grouped(t, collapsed)));
+        .children(list));
   }
 }

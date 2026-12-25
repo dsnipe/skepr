@@ -4,6 +4,9 @@
 import { parseLead, readRoot } from "./lead-icons.js";
 import { leadTabs } from "./project-groups.js";
 import { MARK } from "./project-lead.js";
+import { detachedByTab, detachedStatus, tabSessions } from "./core/session-list.js";
+// The sidebar's views take these from here; the rule itself is the core's, the plain sidebar's too.
+export { detachedByTab, detachedStatus, tabSessions };
 
 const MAX_UNITS = 1048576; // as for projects.json: longer than 1 MiB is not read
 const STATES = ["working", "blocked", "done", "idle"]; // the four words of herdr.d.ts Status; any other word is "cannot be read"
@@ -54,57 +57,6 @@ export const newsStale = (oldest, now) => oldest > 0 && now - oldest > NEWS_STAL
 // An Assistant's terminal, told apart as the tab bar and lists.js do (tabs-tasks/coordinator.js).
 const isAssistant = (k) =>
   k?.state === "live" && (k.labels?.["herdr.role"] === "coordinator" || k.template === "assistant" || k.template === "coordinator");
-
-// The status of a session with no pane (an agent parked behind its chat). Herdr never sees the person look at it, so the
-// chat notes the turn it showed (seen: shared "chat.seen"), and a web page or another device the turn it read (core label
-// herdr.chat.read): done up to that turn is idle.
-export function detachedStatus(k, seen) {
-  if (k?.status !== "done") return k?.status;
-  const read = Math.max(Number(k.labels?.["herdr.chat.read"]) || -1, seen?.[k.address] ?? -1);
-  return read >= (k.turn ?? 0) ? "idle" : "done";
-}
-
-// The one rule for which session belongs to which tab, used by both lists and by the header (SF-131).
-// A detached agent (no pane: a chat's, an Assistant's) is tied to its tab by the chat pane it is shown in (label herdr.chat), or
-// by a tab label. tab -> its detached sessions: one for each chat pane there (a lead's chat beside the Assistant's), in pane order; with none, the
-// one a label ties. Live ones before finished ones: a finished one only alone. A child of another session (parent) is never a tab's session.
-export function detachedByTab(terminals, panes) {
-  const paneTab = new Map(list(panes).map((p) => [p.pane, p.tab]));
-  const paneAt = new Map(list(panes).map((p, i) => [p.pane, i]));
-  const seats = new Map(); // tab -> Map(its chat pane, or null for one tied by a label -> session)
-  for (const k of list(terminals)) {
-    if (!k.program?.agent || k.parent || typeof k.address !== "string") continue;
-    const label = k.labels?.["herdr.coordinator.tab"] ?? k.labels?.["herdr.tab"];
-    const named = label && (k.address.includes("/") ? `${k.address.split("/")[0]}/${label}` : label);
-    const chat = paneTab.get(k.labels?.["herdr.chat"]);
-    const tab = chat ?? named;
-    if (!tab) continue;
-    if (!seats.has(tab)) seats.set(tab, new Map());
-    const seat = chat ? k.labels["herdr.chat"] : null;
-    const held = seats.get(tab).get(seat);
-    if (!held || (ended(held) && !ended(k))) seats.get(tab).set(seat, k);
-  }
-  const found = new Map();
-  for (const [tab, held] of seats) {
-    const live = [...held].filter(([, k]) => !ended(k));
-    const chats = live.filter(([pane]) => pane !== null).sort(([a], [b]) => paneAt.get(a) - paneAt.get(b));
-    found.set(tab, (chats.length ? chats : (live.length ? live : [...held]).slice(0, 1)).map(([, k]) => k));
-  }
-  return found;
-}
-const ended = (k) => Boolean(k.state) && k.state !== "live";
-
-// The sessions with a row under one tab, in pane order: its agents as { a }, and, unless the tab is settled, its detached ones as { term }: those
-// in a chat pane there, or, in a tab without any other, the one a label ties. mine: the agents() of this tab; paneAt: pane -> position;
-// detached: detachedByTab(). pane: the chat pane of a { term } that has the tab with others, so that a click opens that one.
-export function tabSessions(tab, mine, paneAt, detached) {
-  const behind = (tab.settled ? [] : detached.get(tab.id) ?? [])
-    .map((term) => ({ term, pane: term.labels?.["herdr.chat"] }))
-    .filter(({ term, pane }) => !mine.length || (paneAt.has(pane) && !ended(term) && !mine.some((a) => a.address === term.address)));
-  const at = (x) => paneAt.get(x.a ? x.a.pane : x.pane) ?? 0;
-  const all = [...mine.map((a) => ({ a })), ...behind].sort((x, y) => at(x) - at(y));
-  return all.length > 1 ? all : all.map(({ a, term }) => (a ? { a } : { term }));
-}
 
 // The AI sessions of one space, tab by tab and pane by pane: { tab, pane | null, address, status | null, assistant, focused, lead, task }.
 // pane: null for one behind its chat, unless others are in its tab: then the chat's. lead: the project its mark names; task: a task's agent.

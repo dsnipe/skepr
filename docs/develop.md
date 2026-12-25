@@ -86,6 +86,9 @@ file and the person's own sizes stay as they are.
   inbox item, `groupWord` for several), and `lib/state-mark.js` draws it. Give it the session's own `terminals()` record: Herdr's
   `agents()`, `panes()` and tab states have no `error`, and without the record a waiting session is "Needs you". Tests:
   `core/session-state.test.js`, `service/window-calm-look.test.ts`, `test/projects/sidebar/calm-words.test.js`.
+- Both left panels (`mods/projects-sidebar`, `mods/spaces-chat`) take which sessions a space has from `core/session-list.js` and
+  draw a row's parts with `lib/session-row.js`: a change there is a change to both. Tests: `test/projects/sidebar/calm-team.test.js`,
+  `service/spaces-calm.test.ts`.
 - A session's role comes from `core/roles.js` only (`roleOf`; `whoIs` adds what it is on), and `lib/who-name.js` draws the two in the
   left panel and the tabs. Who leads is in the projects' file, which only the left panel reads: it puts the leads' addresses in
   shared `projects-sidebar.leads` (`LEADS`) when they change, for the tabs and the pane headers. Without that panel nobody

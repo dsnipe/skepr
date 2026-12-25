@@ -72,7 +72,11 @@ those that wait for you first; the tabs themselves keep their order, and the tab
 **Tasks**, **Insights**, **Artifacts** (gone when that add-on is off) and **More**, which holds Files and Changes; in a narrow
 window Insights and Artifacts move into More too. The word of the open panel is the bright one. Keys and commands are as before.
 
-How a session is doing stands in words instead of icons, the same in the left panel (the layout with projects), the tabs and
+In the [web app](web.md), on a computer or a tablet, the tabs have the same roles and words, the pane header says them
+for the space's session, and in a split view the pane you are in has its name in the same grey chip instead of the line
+along its top. A phone looks as before. A plain terminal's header still names the program in it. A lead is shown as one only when a window has said who the leads are.
+
+How a session is doing stands in words instead of icons, the same in the left panel, the tabs and
 the pane headers:
 
 | Word | Means | Colour |
@@ -118,7 +122,7 @@ What it is on is the name you gave its tab, else the topic of its talk (unless S
 worker's or a reviewer's own name or task. A name that only repeats the role ("Lead") isn't written twice. Of two sessions in
 one tab only one has the tab's name: the Assistant, else the first.
 
-In the left panel of the layout with projects, the space you are in always lists its sessions. Every other space is one line:
+In the left panel, with and without projects, the space you are in always lists its sessions. Every other space is one line:
 its name, who speaks there, and on the right its word ("shop-api  Lead  question"). A small arrow after the name, only
 where a space has more than one session, opens and closes that list; it is remembered, and the folders you closed with the
 switch off are as you left them when you turn it off again. In a panel narrower than 230 px a line with a word leaves out who
@@ -134,12 +138,21 @@ than 230 px "question" and "error" stand on a second line, so the name has the w
 and something else wait, the lead keeps only its dot in the Lead button. While the project is open and the lead's row stands under
 it, that row has the word at any width, and the button at most a dot.
 
+The panel without projects (the `skepr` layout) is the same, with what follows from having no projects and no Agents tab.
+There are no project headings and no **Lead** buttons, and no tooltips (how long a session has been in its state is told only in
+the panel with projects). Sessions have no right-click **Role…** of their own there: it is on their
+tab's menu, which a right click on the row opens. The workers of tasks and their reviewers have no row unless you opened one in
+a tab; the Tasks panel has them, and what they say, like a task that stopped or is ready to accept, is said on their space's
+line. A click on such a word opens the session that says it, or the Tasks panel when there is none. A space's line shows the
+emoji you picked for it (no `#` without one) and leaves out the branch; a folded **Pinned** or section says a word instead of
+its counts, and the narrow rail has a dot.
+
 Several together are counted, like "2 waiting" on a space's line or on a tab whose tasks wait too. An idle session says
 nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header. A tab
 shows neither, so nothing comes over its name: its right-click menu names the program on its first line. How long a session has been in its state is in the tooltip of its word in the left panel (not for a
 sub-agent, nor for a question a card in the chat holds; an idle session has no word, so no time). A project's number there is red
 for what asks you something or is stuck; when nothing does, it is green and counts the tasks to accept. The web
-app and the left panel without projects still show the icons.
+app still shows the icons.
 
 In the Tasks panel, and on the Tasks button, how much waits on you is two counts and never one sum: a red one for questions
 and errors, a green one for ready work. A row under **Waits on you** has a red or green dot, and on its second line says whose it

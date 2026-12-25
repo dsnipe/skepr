@@ -45,6 +45,7 @@ import { stripChips, scopeOf, picked, keyTarget, touchRecent, parseRecent, scope
 import { findNode } from "./find-node.js";
 import { TEXT, Icon, IconButton, Badge, Rail, Chip, Ring, CountPill, Dot, MenuLabel } from "./ui.js";
 import { Agents, SLIM } from "./agents.js";
+import { openHidden, spaceArrow, spokenBy } from "../session-row.js";
 import { calm } from "../look.js";
 import { railMark } from "../rail-mark.js";
 import { stateMark } from "../state-mark.js";
@@ -1463,47 +1464,26 @@ export class Spaces {
       .when(Boolean(solo), (el) => el.child(this.colourSquare(`solo-square-${w.id}`, solo.colour, `Project ${solo.title}`)));
   }
 
-  // Calm look: the word for workers and reviewers that have no row: a click opens the first of them that says it (their terminal,
-  // as in the Agents tab). from: the entries the word is of (summary's says). The press is the word's own: no fold, no drag; a
-  // release goes on to the row or heading, so a drag that ends over the word ends as anywhere on it.
+  // Calm look: the word for workers and reviewers that have no row (session-row.js). from: the entries the word is of
+  // (summary's says).
   openHidden(mark, say, from) {
-    const first = from.find((x) => x.say.kind === say.kind) ?? from.find((x) => x.say.tone === say.tone);
-    return mark
-      .cursor_pointer()
-      .tooltip(`${first.who}: ${first.say.word}\nClick to open`)
-      .on_mouse_down("left", (_e, cx) => {
-        cx.stop_propagation();
-        this.dragProject = null;
-        this.pressed = null;
-        this.over = null;
-      })
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        run("terminal.peek", { terminal: first.address });
-      });
+    const first = spokenBy(say, from);
+    return openHidden(mark, say, from, () => this.endPress()).tooltip(`${first.who}: ${first.say.word}\nClick to open`);
   }
 
-  // The arrow of another space: it alone opens and closes the sessions there; the row still selects the space. A press on it
-  // starts nothing; a release goes on to the row, so a drag that ends over the arrow ends as anywhere on the row.
+  // A press on a button of a row is its own: no drag starts, and one left over from a release outside the window ends here.
+  endPress() {
+    this.dragProject = null;
+    this.pressed = null;
+    this.over = null;
+  }
+
+  // The arrow of another space (session-row.js): it opens and closes the sessions there, remembered across restarts.
   spaceArrow(w, open, t) {
-    return div()
-      .id(`space-arrow-${w.id}`)
-      .flex_none()
-      .p(3)
-      .rounded(4)
-      .text_color(t.muted)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(open ? "Close" : "Open")
-      .on_mouse_down("left", (_e, cx) => {
-        cx.stop_propagation();
-        // a fresh press: a drag left over from a release outside the window ends here
-        this.dragProject = null;
-        this.pressed = null;
-        this.over = null;
-      })
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
+    return spaceArrow(w.id, open, {
+      chevron: Icon(`chevron-${open ? "down" : "right"}`, 11),
+      pressed: () => this.endPress(),
+      toggle: (cx) => {
         if (open) this.opened.delete(w.id);
         else this.opened.add(w.id);
         try {
@@ -1512,8 +1492,8 @@ export class Spaces {
           /* It still opens for this session. */
         }
         cx.notify();
-      })
-      .child(Icon(`chevron-${open ? "down" : "right"}`, 11));
+      },
+    }).tooltip(open ? "Close" : "Open");
   }
 
   rowTitle(w, tree, t) {
