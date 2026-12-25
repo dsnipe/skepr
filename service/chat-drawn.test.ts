@@ -148,11 +148,24 @@ describe("a mermaid block in the window's chat", () => {
     } finally { theme.surface = "#222328"; }
   });
 
-  test("no program, or none of its lines: the block stays code", async () => {
+  test("no program, or no answer in time: the block stays code after one more try", async () => {
     const was = answers, c = chat(), src = "flowchart LR\n no --> bun";
+    for (const silent of [() => [], (jobs: unknown[]) => jobs.map((_, i) => ({ i, no: "took too long" }))] as any[]) {
+      runs.length = 0;
+      answers = silent;
+      const rows = rowsOf(c, "mermaid", src + runs.length + String(silent).length);
+      try { for (let i = 0; i < 4; i++) await drawAll(c, rows); } finally { answers = was; }
+      expect(runs.length).toBe(2);
+      expect(rowsOf(c, "mermaid", rows[1].code)[1].kind).toBe("code");
+    }
+  });
+
+  test("a second try that works draws it", async () => {
+    const was = answers, c = chat(), src = "flowchart LR\n slept --> woke";
     answers = () => [];
     try { await drawAll(c, rowsOf(c, "mermaid", src)); } finally { answers = was; }
-    expect(rowsOf(c, "mermaid", src)[1].kind).toBe("code");
+    await drawAll(c, rowsOf(c, "mermaid", src));
+    expect(rowsOf(c, "mermaid", src)[1].kind).toBe("diagram");
   });
 });
 

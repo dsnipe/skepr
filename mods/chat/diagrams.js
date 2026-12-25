@@ -15,6 +15,7 @@ const LONGEST = 20000; // web/diagram/draw.ts MOST_SOURCE
 // look ("dark|#222328") → source → { rel, w, h }, or null when it can't be drawn. Missing: not asked yet.
 const looks = new Map();
 const queue = []; // { src, look }, the last ones asked first
+const again = new Set(); // look and source of those with no answer once (the machine slept or was busy): one more try
 let running = null;
 
 const of = (look) => { if (!looks.has(look)) looks.set(look, new Map()); return looks.get(look); };
@@ -52,7 +53,11 @@ export async function settle() {
     if (!queue.length) return false;
     const jobs = queue.splice(-BATCH).reverse();
     running = { jobs, done: draw(jobs).catch(() => []).then((got) => {
-      for (const [i, j] of jobs.entries()) of(j.look).set(j.src, got[i] ?? null);
+      for (const [i, j] of jobs.entries()) {
+        const key = `${j.look} ${j.src}`;
+        if (got[i] === undefined && !again.has(key)) again.add(key);
+        else of(j.look).set(j.src, got[i] ?? null);
+      }
       running = null;
     }) };
   }
@@ -71,7 +76,8 @@ async function draw(jobs) {
   for (const line of String(r?.stdout ?? "").split("\n")) {
     try {
       const a = JSON.parse(line);
-      if (/^[0-9a-f]+\.svg$/.test(a.file) && a.w > 0 && a.h > 0) out[a.i] = { rel: `${DIR}/${a.file}`, w: a.w, h: a.h };
+      if (a.no && a.no !== "took too long") out[a.i] = null;
+      else if (/^[0-9a-f]+\.svg$/.test(a.file) && a.w > 0 && a.h > 0) out[a.i] = { rel: `${DIR}/${a.file}`, w: a.w, h: a.h };
     } catch {}
   }
   return out;

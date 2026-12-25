@@ -199,6 +199,12 @@ async function drawDiagram(code: Element, dead: () => boolean) {
       fig.className = 'diagram'
       // mermaid's own output at securityLevel strict (it sanitizes labels itself); the source never goes in as markup
       fig.innerHTML = svg
+      // its own width, so the reply's bubble is as wide as the picture needs (mermaid says 100% of whatever is there)
+      const pic = fig.querySelector('svg')
+      if (pic?.style.maxWidth.endsWith('px')) {
+        pic.setAttribute('width', pic.style.maxWidth)
+        pic.style.maxWidth = ''
+      }
       showDrawn(box, fig)
     } catch {
       // not a diagram it can read: the code stays

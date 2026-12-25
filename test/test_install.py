@@ -472,6 +472,29 @@ class Install(unittest.TestCase):
         finally:
             shutil.rmtree(src, ignore_errors=True)
 
+    def test_the_diagram_program_goes_with_the_chat(self):
+        """The window's chat draws mermaid blocks with one built file beside it (web/diagram), on every machine with a
+        window. Not built: nothing to ship, and those blocks stay code."""
+        from importlib.machinery import SourceFileLoader
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        src = tempfile.mkdtemp(prefix="skepr-src-")
+        try:
+            for top in ("lib", "mods", "core", "templates", "bin"):
+                shutil.copytree(os.path.join(ROOT, top), os.path.join(src, top), ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
+            shutil.copy(os.path.join(ROOT, "package.json"), src)
+            want = ".config/herdr-app/mods/chat/mermaid-svg.js"
+            self.assertNotIn(want, [rel for _, rel, _ in sh.source_items(src)[2]])
+            os.makedirs(os.path.join(src, "web", "dist"))
+            built = os.path.join(src, "web", "dist", "mermaid-svg.js")
+            with open(built, "w") as f:
+                f.write("// built")
+            self.assertEqual([(g, path) for g, rel, path in sh.source_items(src)[2] if rel == want], [("chat", built)])
+            # where the chat looks for it, and the build that makes it
+            self.assertIn("mods/chat/mermaid-svg.js", open(os.path.join(ROOT, "mods/chat/diagrams.js"), encoding="utf-8").read())
+            self.assertIn("web/vite.diagram.config.ts", open(os.path.join(ROOT, "package.json"), encoding="utf-8").read())
+        finally:
+            shutil.rmtree(src, ignore_errors=True)
+
     def test_web_only(self):
         """install --web: the service, the web app, herdr-task and the helpers under .local/share/skepr, linked from
         .local/bin; nothing in herdr-app; herdr-task runs from there; uninstall takes it all back out."""

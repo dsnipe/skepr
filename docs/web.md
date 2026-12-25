@@ -178,6 +178,22 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
   What the voice opens gets an "Opened by voice" tag for a few seconds.
 - Keys: the window's keys work in the web app too (Settings → Keyboard shortcuts on a desktop).
 
+### Pictures in a reply
+
+Two kinds of fenced block show as a picture in a chat, in the window and in the web app alike. What decides is the block's
+first line, not who wrote it. The block's bar has **Source** (then **Picture**) to switch, and **Copy** always copies the source.
+
+- ```` ```figure ````: a drawing made of text, such as boxes and arrows. It is never wrapped: a wide one scrolls sideways.
+  `{name:words}` colours words; the names are `accent`, `warn`, `ok`, `note`, `dim` and `strong`. Anything else in braces shows as
+  written. Over 200 lines, or with a line over 1000 characters, it stays code.
+- ```` ```mermaid ````: a [Mermaid](https://mermaid.js.org) diagram. Flowcharts, sequence, class, state, entity, gantt, pie, xy,
+  quadrant, mindmap, journey, kanban, git and timeline diagrams are drawn. One with a mistake in it, or not finished yet, stays code.
+
+In the window, Skepr draws the diagram on this machine with Bun, never in a browser or by an outside service. Until the picture
+is there you see the code, and a click opens the picture large. A diagram over 20,000 characters, or one that takes longer than
+15 seconds, stays code. Links in a diagram don't work there. The pictures are kept in `data/chat-diagrams` in
+Herdr's app folder, at most 500, and one not shown for 30 days is removed. There is nothing to install or turn on.
+
 ## Install
 
 `./install.sh` installs the window's layout and the web app. `./install.sh --web` installs the web app alone (no

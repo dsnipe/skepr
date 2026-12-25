@@ -12,6 +12,7 @@ lib/features.json        every feature: its Herdr side, its web side and its sha
 core/                    the logic the mods and the service share (plain JS; copied into mods by bin/sync-shared)
 service/                 the always-on service (Bun): the web app's API, background work, tailnet sharing (docs/web.md)
 web/                     the web app (React, Vite, Tailwind): src/, plugins/, shared/
+web/diagram/             the program that draws the window chat's mermaid blocks (one file, web/dist/mermaid-svg.js, put into mods/chat)
 bin/skepr                the installer (install, update, uninstall, doctor); ./install.sh runs it
 bin/                     herdr-secret, herdr-browser, herdr-browser-view, sync-shared (installed to the app's bin/)
 mods/tasks/bin/          herdr-task (entry) and its herdr_task package
@@ -43,7 +44,7 @@ RECIPE.md                the herdr.dev listing (repo topic herdr-layout)
 ## Licences and notices
 
 NOTICE lists what came from others; add to it when you copy code in, and mark a changed file in its first lines.
-THIRD-PARTY-NOTICES is written by `bun web/notices.ts`: run it after a change to the web app's packages (a build that
+THIRD-PARTY-NOTICES is written by `bun web/notices.ts`: run it after a change to the packages of the web app or of web/diagram (a build that
 meets an unlisted one fails). It needs a `node_modules` it can write into: in a worktree without one, install, or make a real
 `node_modules` folder of links, not one link to another checkout. A package packed inside another's prebuilt files needs its text in `licenses/`.
 
