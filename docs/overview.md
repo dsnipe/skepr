@@ -197,7 +197,7 @@ hp status
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
 | Let it run | The Assistant works between your messages. | Autopilot switch in its header |
-| Quieter window | No coloured frame, the active pane's name in a grey chip, one sheet, no bottom row, words like "question" and "ready" instead of icons, each session's role first ("Reviewer card tests"), only the open space's sessions listed in the sidebar with projects, Tasks with a red and a green count and whose each waiting row is; off until you turn it on ([more](settings.md#calm-look)). | Settings → Look → Calm look |
+| Quieter window | No coloured frame, the active pane's name in a grey chip, one sheet, no bottom row, words like "question" and "ready" instead of icons, each session's role first ("Reviewer card tests"), only the open space's sessions listed in the sidebar with projects, each project's heading with a quiet Lead button and dots instead of numbers on the project circles, Tasks with a red and a green count and whose each waiting row is; off until you turn it on ([more](settings.md#calm-look)). | Settings → Look → Calm look |
 | Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
 | Jump | Go to any space or task; list every key. | Ctrl+K · Ctrl+Shift+? |
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |

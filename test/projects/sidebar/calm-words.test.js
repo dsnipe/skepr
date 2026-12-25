@@ -113,18 +113,24 @@ test("a project's number: red counts what asks, tasks to accept are green and on
   const fixture = JSON.parse(readFileSync(new URL("../fixtures/sidebar/header-tab-lead-working.json", import.meta.url), "utf8"));
   const row = (more = {}) => ({ machine: null, space: fixture.window.spaces[0].id, folder: "/f/x", ...more });
   const READY = row({ ready: true }), ASK = row();
-  const pill = async (rows, more = ON, theme = {}) => {
+  const pill = async (rows, more = ON) => {
     const settings = { flat_projects: true, project_scope: true };
-    const view = await open({ ...fixture, settings, more: { ...more, ...theme } });
+    const view = await open({ ...fixture, settings, more, stored: { "projects.folded": '["shop"]' } });
     view.lists.spaces.feed.now = rows;
     const root = view.draw();
-    const said = (id) => root.get(id)?.all().filter((e) => /^\d+$/.test(e.text()) && typeof e.arg("bg") === "string").map((e) => [e.arg("bg"), e.text()])[0] ?? null;
-    return [said("project-waits-shop"), said("scope-chip-shop")];
+    // the heading's mark: the dot's colour and the words; the old number: its colour and digits
+    const said = (id) => {
+      const el = root.get(id);
+      const word = el?.get("project-waits-word-shop");
+      if (word) return [word.kids[0].arg("bg"), word.text()];
+      return el?.all().filter((e) => /^\d+$/.test(e.text()) && typeof e.arg("bg") === "string").map((e) => [e.arg("bg"), e.text()])[0] ?? null;
+    };
+    return [said("project-waits-shop"), root.get("scope-chip-shop-dot")?.arg("bg") ?? said("scope-chip-shop")];
   };
-  assert.deepEqual(await pill([READY]), [["#3dd68c", "1"], ["#3dd68c", "1"]]);
-  assert.deepEqual(await pill([READY, ASK, READY]), [["#ff7a7e", "1"], ["#ff7a7e", "1"]]);
-  assert.deepEqual(await pill([ASK]), [["#ff7a7e", "1"], ["#ff7a7e", "1"]]);
-  assert.deepEqual(await pill([]), [null, null]);
+  assert.deepEqual(await pill([READY]), [["#3dd68c", "1 ready"], "#ff7a7e"], "a member's session asks: the chip is red");
+  assert.deepEqual(await pill([READY, ASK, READY]), [["#ff7a7e", "1 waiting"], "#ff7a7e"]);
+  assert.deepEqual(await pill([ASK]), [["#ff7a7e", "1 waiting"], "#ff7a7e"]);
+  assert.deepEqual(await pill([]), [null, "#ff7a7e"]);
   // the switch off: one red number of everything, as before
   assert.deepEqual(await pill([READY, ASK, READY], {}), [["#ff0000", "3"], ["#ff0000", "3"]]);
   assert.deepEqual(await pill([READY], {}), [["#ff0000", "1"], ["#ff0000", "1"]]);
