@@ -8,12 +8,13 @@ import { built, byId, handler, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
 let options: unknown = {};
 let given: any = { pane: "p1", terminal: "t1" };
+let ran: any[] = [], opened: any[] = [];
 let panes: any[] = [], spaces: any[] = [], terminals: any[] = [], agents: any[] = [], slots: any, kept: Record<string, unknown> = {};
 mock.module("herdr", () => fakeHerdr({
   home: () => "/h", appHome: () => "/app", exec: async () => ({ code: 1, stdout: "", stderr: "" }), readTextFile: async () => null,
   shared: (k: string) => (k === "coordinator.slots" ? slots : kept[k]), setShared: () => {}, layoutOptions: () => options, layout: () => ({}), settings: () => ({}), machines: () => [], agents: () => agents, focused: () => null,
   theme: () => new Proxy({}, { get: (_t, k) => String(k) }), window: () => ({ platform: "macos" }), props: () => given,
-  panes: () => panes, spaces: () => spaces, terminals: () => terminals, run: () => {}, nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
+  panes: () => panes, spaces: () => spaces, terminals: () => terminals, run: (...a: unknown[]) => { ran.push(a); }, keys: () => [], openOverlay: (s: unknown) => { opened.push(s); }, closeOverlay: () => {}, nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
@@ -28,7 +29,7 @@ const ON = { calm_look: true }, OFF = { calm_look: false };
 const cx: any = new Proxy({ sleep: (ms: number) => Bun.sleep(ms), spawn: () => {}, timer: { every: () => {}, after: () => {} } }, { get: (t, k) => (t as any)[k] ?? (() => {}) });
 const said = (e: any, name: string) => e.calls.filter(([n]: [string]) => n === name).map(([, a]: [string, unknown[]]) => a[0]);
 
-beforeEach(() => { options = {}; kept = {}; agents = []; built.length = 0; });
+beforeEach(() => { options = {}; kept = {}; agents = []; built.length = 0; ran = []; opened = []; });
 
 test("on only when the shown layout has the option and it is on", () => {
   for (const [given, want] of [[ON, true], [OFF, false], [{}, false], [undefined, false], [{ calm_look: "yes" }, false]] as const) {
@@ -263,7 +264,8 @@ describe("the tabs say their sessions' state in a word", () => {
       bar(over);
       // (the active tab's close mark is the one picture left)
       expect([svgs(byId("tab-tb0")), byId("tab-icon-tb0")]).toEqual([["mods/pane/close.svg"], undefined]);
-      expect(byId("tab-tb0").calls.some(([n]: [string]) => n === "on_hover")).toBe(false);
+      // only the open tab hears the pointer (its close mark shows, SF-187)
+      expect(byId("tab-tb1").calls.some(([n]: [string]) => n === "on_hover")).toBe(false);
     }
   });
   test("the tab's menu names its program, on a line of its own; off, or with none, no line", () => {
@@ -384,6 +386,97 @@ describe("the pane header says the state in a word", () => {
     expect(text(head)).toContain("Needs you");
     session("working");
     expect(text(draw())).toContain("Working…");
+  });
+});
+
+// SF-187: the open tab is a sheet that runs into the one below, the others are quiet words; on the right Tasks, Insights,
+// Artifacts and More
+describe("the tab bar: sheet tabs and the words on the right", () => {
+  const lay = (open = 1) => {
+    spaces = [{ id: "sp1", name: "shop-site", folder: "/dev", active: true, tabs: ["Assistant", "Lead"].map((name, i) => ({ id: "tb" + i, name, active: i === open, status: "idle" })) }];
+    panes = [0, 1].map((i) => ({ pane: "p" + i, tab: "tb" + i, terminal: "t" + i, program: CLAUDE, status: "idle" }));
+    terminals = [{ address: "t0", state: "live", status: "idle", labels: { "herdr.role": "coordinator", "herdr.tab": "tb0" }, program: CLAUDE }];
+    slots = undefined;
+  };
+  const bar = (width = 1000, over: string | null = null, body: string | null = null) => {
+    built.length = 0;
+    const v: any = new (Tabs as any)();
+    Object.assign(v, { panels: {}, width, over, syncPanel: () => {}, widths: { sync() {} } });
+    v.draw(cx);
+    return v;
+  };
+  const classes = (id: string, name: string) => said(byId(id), name);
+  const right = () => ["panel-files", "panel-changes", "panel-tasks", "panel-skepr-insights", "panel-artifacts", "panel-more"].filter((id) => byId(id));
+  const more = () => { handler(byId("panel-more"), "on_click")!({}, cx); return opened.at(-1).props.rows.map((r: any) => r.label); };
+
+  test("the open tab has the sheet's colour and round top corners and no frame; the others no fill at all", () => {
+    options = ON; lay(1); bar();
+    expect([classes("tab-tb1", "bg"), classes("tab-tb1", "rounded_t"), classes("tab-tb1", "border")]).toEqual([["background"], [10], []]);
+    expect([classes("tab-tb0", "bg"), classes("tab-tb0", "border"), classes("tab-tb0", "text_color")]).toEqual([[], [], ["muted"]]);
+    expect([classes("tab-tb1", "h"), classes("tab-tb0", "h")]).toEqual([[34], [34]]);
+    expect(byId("tab-scroll").calls.map(([n]: [string]) => n)).toContain("items_end");
+    expect(classes("tabs-bar", "pl")).toEqual([14]);
+  });
+  test("the Assistant's tab, open or not, has Skepr's mark; another tab has none", () => {
+    options = ON;
+    for (const open of [0, 1]) {
+      lay(open); bar();
+      expect(svgs(byId("tab-tb0"))[0]).toBe("mods/workspace-chrome-skepr/skepr.svg");
+      expect(svgs(byId("tab-tb1"))).not.toContain("mods/workspace-chrome-skepr/skepr.svg");
+    }
+  });
+  test("the open tab's close mark shows under the pointer and keeps its room otherwise, so no tab moves", () => {
+    options = ON; lay(1);
+    const shape = (over: string | null) => { bar(1000, over); return [classes("close-tb1", "opacity"), byId("close-tb1").calls.filter(([n]: [string]) => n !== "opacity").map(([n]: [string]) => n)]; };
+    const [hidden, box] = shape(null), [shown, same] = shape("tb1");
+    expect([hidden, shown]).toEqual([[0], []]);
+    expect(same).toEqual(box);
+  });
+  test("words without icons; Files and Changes under More; the open panel's word is the bright one", () => {
+    options = ON; lay(); bar();
+    expect(right()).toEqual(["panel-tasks", "panel-skepr-insights", "panel-artifacts", "panel-more"]);
+    for (const id of ["panel-tasks", "panel-skepr-insights", "panel-artifacts"]) expect([svgs(byId(id)), classes(id, "bg"), classes(id, "text_color")]).toEqual([[], [], ["muted"]]);
+    expect(more()).toEqual(["Files", "Changes"]);
+  });
+  test("a narrow bar: Insights and Artifacts are under More too", () => {
+    options = ON; lay(); bar(600);
+    expect(right()).toEqual(["panel-tasks", "panel-more"]);
+    expect(more()).toEqual(["Files", "Changes", "Insights", "Artifacts"]);
+  });
+  test("the artifacts add-on off: no word and no row for it", () => {
+    options = ON; lay(); kept["addons.off"] = ["artifacts"]; bar();
+    expect(right()).toEqual(["panel-tasks", "panel-skepr-insights", "panel-more"]);
+    bar(600);
+    expect(more()).toEqual(["Files", "Changes", "Insights"]);
+  });
+  test("More's list: a row shows its panel, the open one's hides it; Insights counts afresh through the tab bar", () => {
+    options = ON;
+    const rows = [{ id: "files", label: "Files", icon: "f.svg", on: false }, { id: "changes", label: "Changes", icon: "c.svg", on: true }, { id: "skepr-insights", label: "Insights", icon: "i.svg", on: false }];
+    given = { tab: "more", rows, overlay: "o1" };
+    const menu: any = new (Menu as any)();
+    menu.at = 0;
+    built.length = 0; menu.draw(cx);
+    expect([0, 1, 2].map((i) => text(byId("mi-" + i)))).toEqual(["Files", "Changes", "Insights"]);
+    for (const i of [0, 1, 2]) menu.choose(i, cx);
+    expect(ran).toEqual([["layout.select", { stack: "panel-body", child: "files" }], ["layout.show", { id: "panel" }], ["layout.hide", { id: "panel" }], ["tabs-tasks.insights"]]);
+    given = { pane: "p1", terminal: "t1" };
+  });
+  test("with the switch off: framed tabs, icons with words for every panel, no More, no mark", () => {
+    lay(0); bar(1200);
+    expect([classes("tab-tb0", "border"), classes("tab-tb0", "bg"), classes("tab-tb0", "h"), classes("tab-tb0", "rounded_t")]).toEqual([[1], ["raised"], [24], []]);
+    expect(right()).toEqual(["panel-files", "panel-changes", "panel-tasks", "panel-skepr-insights", "panel-artifacts"]);
+    expect(svgs(byId("panel-tasks"))).toEqual(["mods/tasks/tasks.svg"]);
+    expect(svgs(byId("tab-tb0"))).not.toContain("mods/workspace-chrome-skepr/skepr.svg");
+    expect(classes("close-tb0", "opacity")).toEqual([]);
+    bar(600);
+    expect(right()).toHaveLength(5);
+  });
+  test("every word of the bar reads at 4.5 : 1 or more, both themes", () => {
+    const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    // Herdr's chrome (the bar), background (the open tab), foreground and muted
+    for (const t of [{ chrome: "#111216", background: "#17191d", foreground: "#eeeeef", muted: "#98999b" }, { chrome: "#f1f1ed", background: "#ffffff", foreground: "#1b1b1e", muted: "#69696b" }])
+      for (const [fg, bg] of [[t.muted, t.chrome], [t.foreground, t.chrome], [t.foreground, t.background], [t.muted, t.background]]) expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

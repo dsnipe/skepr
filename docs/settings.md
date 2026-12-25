@@ -58,6 +58,11 @@ program's icon and the session's address show beside the buttons while the point
 | Needs you | the red count on the Tasks button |
 | Commands | its key (Ctrl+Shift+? lists every key) |
 
+The tabs: the one you are in is a sheet that runs into the panes below it, the others are plain words. The Assistant's tab has
+Skepr's mark. The close mark of the open tab shows while the pointer is on it. On the right of the bar are words without icons:
+**Tasks**, **Insights**, **Artifacts** (gone when that add-on is off) and **More**, which holds Files and Changes; in a narrow
+window Insights and Artifacts move into More too. The word of the open panel is the bright one. Keys and commands are as before.
+
 How a session is doing stands in words instead of icons, the same in the left panel (the layout with projects), the tabs and
 the pane headers:
 
