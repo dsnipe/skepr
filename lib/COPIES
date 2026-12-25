@@ -41,7 +41,7 @@ core/task-artifacts.js: chat task-artifacts
 core/newspace.js: newspace
 core/machine-add.js: machine-add-chat
 core/keys.js: keybinds
-core/machines.js: chat spaces-chat skepr-settings projects-sidebar
+core/machines.js: chat chat-models spaces-chat skepr-settings projects-sidebar
 core/slash.js: chat
 core/live-switch.js: chat
 core/mentions.js: chat
@@ -87,7 +87,7 @@ core/plan-view.js: plan tasks
 task-new.js: task-new
 new-task-open.js: tasks plan
 insights-open.js: tabs-tasks tasks-menu
-look.js: tabs-tasks tasks artifacts skepr-insights pane-chat skepr-settings chat projects-sidebar
+look.js: tabs-tasks tasks artifacts skepr-insights pane-chat skepr-settings chat projects-sidebar jump menu-tasks
 core/session-state.js: projects-sidebar tabs-tasks pane-chat tasks
 state-mark.js: projects-sidebar tabs-tasks pane-chat
 core/roles.js: projects-sidebar tabs-tasks pane-chat tasks

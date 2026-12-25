@@ -29,7 +29,7 @@ import { shared, setShared, run, theme, exec, appHome, home, readTextFile, write
 import { dialogOn, openDialog, openTaskDialog, showTab, closeTaskDialog, dialogClosed, focusTerminal, live as terminalLive } from "./task-dialog.js";
 import { terminals, agents } from "./live.js";
 import { taskDot, ownProgress, estimated } from "./dot.js";
-import { busyAgain, onIt, readyWait, quietWords, turnWords, goalName, goalTag, STATUS, titleLine } from "./core/tasks.js";
+import { afterIds, busyAgain, onIt, readyWait, quietWords, turnWords, goalName, goalTag, STATUS, titleLine } from "./core/tasks.js";
 import { button, segmented, TEXT, RADIUS, toast, plainError } from "./ui.js";
 import { on as addonOn } from "./addons.js";
 import { artifactCli } from "./artview.js";
@@ -163,7 +163,8 @@ export class PanelHost {
       try {
         const d = JSON.parse(text || "null");
         const t = d?.tasks?.find((x) => x.id === k.id);
-        rec = t ? { ...t, title: titleLine(t.title), folder: d.folder, machine: k.machine, ref: d.prefix ? `${d.prefix}-${t.id}` : String(t.id) } : null;
+        // waitsFor: it is queued behind another task (the Calm look's blocked mark)
+        rec = t ? { ...t, waitsFor: afterIds(d, t, k.machine).length > 0, title: titleLine(t.title), folder: d.folder, machine: k.machine, ref: d.prefix ? `${d.prefix}-${t.id}` : String(t.id) } : null;
       } catch {}
     }
     if (this.cur !== cur) return;
@@ -266,7 +267,7 @@ export class PanelHost {
       : fixing ? "working"
       : r.state === "ready" && !this.again(st, addr, k) ? (readyWait(r, live ? [addr] : []) ? "working" : "ready")
       : st === "working" || r.retry || starting ? "working" : "needs";
-    return taskDot(s, { pct: ownProgress([addr])?.pct ?? r.progress?.done, halo: true });
+    return taskDot(s === "queued" && r.waitsFor && calm() ? "blocked" : s, { pct: ownProgress([addr])?.pct ?? r.progress?.done, halo: true });
   }
 
   status(addr) {

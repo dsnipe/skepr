@@ -117,9 +117,12 @@ export function CountPill(count, need, size = 14) {
     .child(String(count));
 }
 
+// The Calm look's mark on a project's circle or chip: a dot, no number (red: a question or an error; green: ready work).
+export const Dot = (id, colour) => div().id(id).flex_none().size(7).rounded_full().bg(colour);
+
 // A chip of the project strip (SB-52): 20 px high, radius 10, 8 px padding, 11 px text, a 7 px dot in the project's colour (none on
 // "All"), the red count of what waits. Picked: filled, with a border. It only picks the scope: it never opens anything.
-export function Chip({ id, label, colour = null, count = 0, picked = false, tip, need, onClick }) {
+export function Chip({ id, label, colour = null, count = 0, picked = false, tip, need, dot = null, onClick }) {
   const t = theme();
   return h_flex()
     .id(id)
@@ -142,12 +145,13 @@ export function Chip({ id, label, colour = null, count = 0, picked = false, tip,
     .on_click((_e, cx) => onClick(cx))
     .when(Boolean(colour), (el) => el.child(div().flex_none().size(7).rounded_full().bg(colour)))
     .child(label)
-    .when(count > 0, (el) => el.child(CountPill(count, need)));
+    .when(Boolean(dot), (el) => el.child(Dot(`${id}-dot`, dot)))
+    .when(!dot && count > 0, (el) => el.child(CountPill(count, need)));
 }
 
 // A project's ring in the strip (SB-52), when names no longer fit: 20 px, a ring in the project's colour with one letter, the full
 // name in the tooltip (colour is never the only cue), its red count beside it.
-export function Ring({ id, letter, colour, count = 0, picked = false, tip, need, onClick }) {
+export function Ring({ id, letter, colour, count = 0, picked = false, tip, need, dot = null, onClick }) {
   const t = theme();
   return h_flex()
     .id(id)
@@ -155,6 +159,7 @@ export function Ring({ id, letter, colour, count = 0, picked = false, tip, need,
     .flex_none()
     .gap(2)
     .items_center()
+    .when(Boolean(dot), (el) => el.relative())
     .cursor_pointer()
     .tooltip(tip)
     .on_click((_e, cx) => onClick(cx))
@@ -174,7 +179,8 @@ export function Ring({ id, letter, colour, count = 0, picked = false, tip, need,
         .when(!picked, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
         .child(letter),
     )
-    .when(count > 0, (el) => el.child(CountPill(count, need, 12)));
+    .when(Boolean(dot), (el) => el.child(Dot(`${id}-dot`, dot).absolute().right(-1).top(-1)))
+    .when(!dot && count > 0, (el) => el.child(CountPill(count, need, 12)));
 }
 
 // One step of a tree's line, in front of a nested row: "│" carries on past it,

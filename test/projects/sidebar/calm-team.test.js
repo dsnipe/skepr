@@ -31,11 +31,11 @@ const ids = (root) => root.get("spaces-list").all().map((el) => el.arg("id") ?? 
 const who = (root, a) => root.get("who-" + a)?.text() ?? null;
 const word = (root, a) => root.get("state-" + a)?.text() ?? null;
 
-test("the lead has a row of its own among the sessions, and its header keeps its star; a press opens it", async () => {
+test("the lead has a row of its own among the sessions, and the heading's button doesn't repeat its word; a press opens it", async () => {
   const root = (await show({ projects: SHOP, kids: [] })).draw();
   assert.deepEqual(ids(root), ["ag-t1", "ag-t2", "ag-t3"]);
   assert.deepEqual([who(root, "t2"), word(root, "t2")], ["Lead", "working"]);
-  assert.match(root.get("project-shop").text(), /⭐/);
+  assert.equal(root.get("project-shop").text(), "Shop Lead");
   assert.doesNotMatch(root.get("ag-t2").text(), /⭐/);
   assert.equal(root.get("ag-t2").arg("opacity"), undefined);
   root.get("ag-t2").click();
@@ -43,13 +43,13 @@ test("the lead has a row of its own among the sessions, and its header keeps its
   assert.deepEqual(globalThis.fake.order, ["t1", "t2", "t3", "t9"], "the keys go down the list, each session once");
 });
 
-test("the lead's row is never dimmed, whatever its setting; focused, it is the one row lit", async () => {
+test("the lead's row is never dimmed, whatever its setting; focused, it is the one row lit, with the heading's button", async () => {
   const view = await show({ projects: SHOP, settings: { show_lead_tab_in_space: true } });
   for (const a of globalThis.fake.agents) a.focused = a.address === "t2";
   globalThis.fake.focused = { tab: "tab-t2" };
   const root = view.draw();
   assert.equal(root.get("ag-t2").arg("opacity"), undefined);
-  assert.deepEqual(root.all().filter((el) => el.arg("bg") === "selected").map((el) => el.arg("id")).filter((id) => !/^lists-tab/.test(id)), ["ag-t2"]);
+  assert.deepEqual(root.all().filter((el) => el.arg("bg") === "selected").map((el) => el.arg("id")).filter((id) => !/^lists-tab/.test(id)), ["project-lead-shop", "ag-t2"]);
 });
 
 test("one agent that is both is one row", async () => {
@@ -181,27 +181,33 @@ test("little room: question and error go to a second line, so the name has the f
   assert.deepEqual([word(slim, "w1"), word(wide, "w1")], [null, "working"]);
 });
 
-test("little room, the lead and a task wait: the lead keeps a dot in the header, its row has the word", async () => {
+test("the lead asks: open, its row has the word and the heading's button the dot; folded, the button has the word", async () => {
   const tabs = [TABS[0], [...TABS[1].slice(0, 2), "blocked", {}]];
-  const header = (rest) => show({ projects: SHOP, tabs, kids: [], stored: { "projects.folded": '["shop"]' }, ...rest });
-  const both = (await header({ px: 212, api: "blocked" })).draw();
-  const mark = both.get("project-lead-state-shop");
-  assert.deepEqual([mark.text(), mark.kids.length, mark.kids[0].arg("bg"), mark.arg("tooltip")], ["", 1, "#ff7a7e", "Lead: question"]);
-  assert.equal(both.get("project-waits-shop").text(), "2", "what waits in the project, the lead's own among it");
-  const stuck = (await header({ px: 212, api: "error" })).draw();
-  const inside = stuck.get("project-state-shop");
-  assert.deepEqual([stuck.get("project-lead-state-shop").text(), inside.text(), inside.kids[0].arg("bg"), inside.arg("tooltip")], ["", "", "#ff7a7e", "In its spaces: error"]);
-  assert.equal((await header({ px: 212, api: "error", tabs: TABS })).draw().get("project-state-shop").text(), "error", "alone it has the room too");
-  assert.equal((await header({ api: "error" })).draw().get("project-state-shop").text(), "error");
-  // No count of spaces where something waits and there is little room: the name comes first.
-  const bare = (root) => root.get("project-shop").kids.some((k) => k.text?.() === "2" && !k.arg("id") && !k.get?.("project-waits-shop"));
-  assert.deepEqual([bare(stuck), bare((await header({ px: 212, tabs: TABS })).draw()), bare((await header({ api: "error" })).draw())], [false, true, true]);
-  const failed = (await header({ px: 212, api: "blocked", tabs: [TABS[0], [...TABS[1].slice(0, 2), "error", {}]] }));
-  assert.equal(failed.draw().get("project-lead-state-shop").arg("tooltip"), "Lead: error", "the number does not hold an error of its session");
-  assert.equal((await header({ px: 212 })).draw().get("project-lead-state-shop").text(), "question", "alone it has the room");
-  assert.equal((await header({ api: "blocked" })).draw().get("project-lead-state-shop").text(), "question", "a wide panel too");
-  const unfolded = (await header({ px: 212, api: "blocked", stored: {} })).draw();
-  assert.equal(word(unfolded, "t2"), "question");
+  const at = (rest) => show({ projects: SHOP, tabs, kids: [], ...rest });
+  const folded = { "projects.folded": '["shop"]' };
+  for (const px of [391, 212]) {
+    const root = (await at({ px, api: "blocked" })).draw();
+    const button = root.get("project-lead-shop");
+    assert.deepEqual([button.text(), root.get("project-lead-state-shop").kids[0].arg("bg"), word(root, "t2")], ["Lead", "#ff7a7e", "question"]);
+    assert.equal(button.arg("tooltip"), "Open the lead\nLead: question");
+    assert.equal(root.get("project-waits-shop"), undefined, "each question is said in its row or line");
+  }
+  const wide = (await at({ px: 391, api: "blocked", stored: folded })).draw();
+  assert.deepEqual([wide.get("project-lead-shop").text(), wide.get("project-waits-shop").text()], ["question Lead", "1 waiting"]);
+  const slim = (await at({ px: 212, api: "blocked", stored: folded })).draw();
+  assert.deepEqual([slim.get("project-lead-shop").text(), slim.get("project-waits-shop").text()], ["Lead", "1"]);
+  assert.equal((await at({ px: 212, stored: folded })).draw().get("project-lead-shop").text(), "question Lead", "alone it has the room");
+  // An error in a space beside the lead's question: narrow, both are dots.
+  const stuck = (await at({ px: 212, api: "error", stored: folded })).draw();
+  assert.deepEqual([stuck.get("project-state-shop").text(), stuck.get("project-state-shop").arg("tooltip"), stuck.get("project-lead-shop").text()], ["", "In its spaces: error", "Lead"]);
+  assert.equal((await at({ px: 391, api: "error", stored: folded })).draw().get("project-state-shop").text(), "error");
+  const three = (await at({ px: 391, api: "error", kids: [FOUR[0], worker("w2", "coupon codes", "blocked")], stored: folded })).draw();
+  assert.deepEqual([three.get("project-state-shop").text(), three.get("project-waits-shop").text(), three.get("project-lead-shop").text()], ["", "1 waiting", "question Lead"], "all three leave the name its room");
+});
+
+test("a pinned lead has no row in its space: the button keeps the word", async () => {
+  const root = (await show({ projects: SHOP, kids: [], stored: { pins: '["t2"]' } })).draw();
+  assert.equal(root.get("project-lead-shop").text(), "working Lead");
 });
 
 test("only red and green, the arrow and the numbers grey", async () => {

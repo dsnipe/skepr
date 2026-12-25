@@ -69,6 +69,13 @@ the pane headers:
 | ready | It finished and you haven't looked yet, or a task of it waits for your yes | green dot |
 | working | It works: a grey word, in a tab or a narrow pane's header a grey ring; left out in a left panel narrower than 230 px | none |
 
+In the layout with projects, a project's heading is its colour's dot, its name and a quiet **Lead** button at the right.
+The button opens the lead; the rest of the heading folds the project (the arrow shows when it is folded, or under the
+pointer). The lead's own word and its news ("2 new") stand inside the button, what waits in the project by the name ("2
+waiting", "1 ready"). The circles and chips of the project strip have a dot and no number: red for a question or an
+error, green for ready work. A narrow panel writes "Lead" without the star. With flat projects, their shaded boxes and
+coloured edges are gone.
+
 Who a session is stands first, bolder, and then in grey what it is on, in the same three places. No bold word means no role:
 
 | Role | Which session |
@@ -92,11 +99,12 @@ Under a space stands its team. The lead of a project has a row of its own there,
 "Assistant · Lead". The workers of tasks and their reviewers are listed too, also those with no tab: a click shows such a
 session. Several workers are one row, "Workers  4 tasks", and its arrow opens it; closed, a worker that asks, stopped on an error or is
 ready still shows under it. In a panel narrower than 230 px "question" and "error" stand on a second line, so the name has the
-whole row; when in a project both the lead and something else wait, the lead keeps only its dot in the project's header.
+whole row; when in a folded project both the lead and something else wait, the lead keeps only its dot in the Lead button. While the project is
+open and the lead's row stands under it, that row has the word at any width, and the button at most a dot.
 
 Several together are counted, like "2 waiting" on a space's line or on a tab whose tasks wait too. An idle session says
-nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header; a tab
-shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel (not for a
+nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header. A tab
+shows neither, so nothing comes over its name: its right-click menu names the program on its first line. How long a session has been in its state is in the tooltip of its word in the left panel (not for a
 sub-agent, nor for a question a card in the chat holds; an idle session has no word, so no time). A project's number there is red
 for what asks you something or is stuck; when nothing does, it is green and counts the tasks to accept. The web
 app and the left panel without projects still show the icons.
@@ -104,9 +112,14 @@ app and the left panel without projects still show the icons.
 In the Tasks panel, and on the Tasks button, how much waits on you is two counts and never one sum: a red one for questions
 and errors, a green one for ready work. A row under **Waits on you** has a red or green dot, and on its second line says whose it
 is: the role, what it is on and its space; a third line says what it waits for, how long and why. The name of the task has the
-row's width; when the second line is short of room the space is cut first, then what it is on, never the role. The rings of the
-projects and anything else in the panel are grey; a project's dot keeps its colour. A goal's label is not on the rows: open the task to
-see it.
+row's width; when the second line is short of room the space is cut first, then what it is on, never the role. A goal's label is
+not on the rows: open the task to see it.
+
+Red and green wait for you, amber works, grey rests. A working task's mark is amber, a calm one: a pie filling with how much is
+done, or a pulse line when its agent gave no number; a task merging by itself turns an amber ring. A queued task has three grey dots, one behind another task the blocked
+mark, a scheduled one a calendar, one to do an empty ring. The task's dialog and Jump show the same marks. A project's ring is
+amber while anything runs in it (closed when every slot is taken) and grey when nothing does. The words, times and everything
+else in the panel are grey; a project's dot keeps its colour.
 
 Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves.
 

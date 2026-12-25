@@ -43,16 +43,16 @@ describe("chat plan meters under the Projects sidebar (SF-119)", () => {
     setSystemTime(new Date(NOW));
     try {
       // saved numbers from 40 hours ago are gone: the pill says only "Plan", no number (SF-128)
-      expect(meter()).toMatchObject({ state: "old", shown: null });
+      expect(meter()).toMatchObject({ pill: { kind: "plan", text: "Plan" } });
       new Sidebar().init({}, cx);
       await settle();
-      expect(meter()).toMatchObject({ cli: "claude", level: "ok", shown: { short: "7d", used: 42, level: "ok" } });
-      expect(meter()!.windows.map((w) => w.used)).toEqual([42]);
+      expect(meter()).toMatchObject({ cli: "claude", pill: { kind: "limit", text: "7d", ring: 42 } });
+      expect(meter()!.popup.limits.map((l) => l.used)).toEqual([null, 42]);
       used = 47;
       setSystemTime(new Date(NOW + 2 * 60000 + 1000));
       for (const t of timers.filter((t) => t.ms === 30000)) t.fn(cx);
       await settle();
-      expect(meter()).toMatchObject({ shown: { used: 47 } });
+      expect(meter()).toMatchObject({ pill: { ring: 47 } });
     } finally {
       setSystemTime();
     }

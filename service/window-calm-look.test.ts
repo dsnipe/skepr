@@ -7,11 +7,12 @@ import { fakeHerdr } from "./fake-herdr";
 import { built, byId, handler, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
 let options: unknown = {};
+let given: any = { pane: "p1", terminal: "t1" };
 let panes: any[] = [], spaces: any[] = [], terminals: any[] = [], agents: any[] = [], slots: any, kept: Record<string, unknown> = {};
 mock.module("herdr", () => fakeHerdr({
   home: () => "/h", appHome: () => "/app", exec: async () => ({ code: 1, stdout: "", stderr: "" }), readTextFile: async () => null,
   shared: (k: string) => (k === "coordinator.slots" ? slots : kept[k]), setShared: () => {}, layoutOptions: () => options, layout: () => ({}), settings: () => ({}), machines: () => [], agents: () => agents, focused: () => null,
-  theme: () => new Proxy({}, { get: (_t, k) => String(k) }), window: () => ({ platform: "macos" }), props: () => ({ pane: "p1", terminal: "t1" }),
+  theme: () => new Proxy({}, { get: (_t, k) => String(k) }), window: () => ({ platform: "macos" }), props: () => given,
   panes: () => panes, spaces: () => spaces, terminals: () => terminals, run: () => {}, nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
@@ -21,6 +22,7 @@ const { calm } = await import("../lib/look.js");
 const { default: Pane } = await import("../mods/pane-chat/main.js");
 const { default: Chat } = await import("../mods/chat/main.js");
 const { default: Tabs } = await import("../mods/tabs-tasks/main.js");
+const { default: Menu } = await import("../mods/menu-tasks/main.js");
 const { lookOf } = await import("./compat.ts");
 const ON = { calm_look: true }, OFF = { calm_look: false };
 const cx: any = new Proxy({ sleep: (ms: number) => Bun.sleep(ms), spawn: () => {}, timer: { every: () => {}, after: () => {} } }, { get: (t, k) => (t as any)[k] ?? (() => {}) });
@@ -254,15 +256,27 @@ describe("the tabs say their sessions' state in a word", () => {
     expect(used).not.toContain("working");
     expect(used).toContain("#ff7a7e");
   });
-  test("the program's icon only under the pointer, over the name's end, so no tab changes its width", () => {
+  test("no program icon, so nothing comes over a name, under the pointer or not (SF-208)", () => {
     options = ON;
     lay(["idle", "idle"]);
-    bar();
-    expect(byId("tab-icon-tb0")).toBeUndefined();
-    expect(svgs(byId("tab-tb1"))).toEqual([]);
-    bar("tb1");
-    expect(svgs(byId("tab-icon-tb1"))).toEqual(["icons/claude.svg"]);
-    expect(byId("tab-icon-tb1").calls.some(([n]: [string]) => n === "absolute")).toBe(true);
+    for (const over of [null, "tb0"]) {
+      bar(over);
+      // (the active tab's close mark is the one picture left)
+      expect([svgs(byId("tab-tb0")), byId("tab-icon-tb0")]).toEqual([["mods/pane/close.svg"], undefined]);
+      expect(byId("tab-tb0").calls.some(([n]: [string]) => n === "on_hover")).toBe(false);
+    }
+  });
+  test("the tab's menu names its program, on a line of its own; off, or with none, no line", () => {
+    const line = () => { built.length = 0; return (Menu.prototype as any).programLine({ muted: "muted" }); };
+    lay(["idle"]);
+    given = { tab: "tab", target: { id: "tb0" } };
+    expect(line()).toBeNull();
+    options = ON;
+    expect(text(line())).toContain("Claude Code");
+    expect(svgs(line())).toEqual(["icons/claude.svg"]);
+    given = { tab: "tab", target: { id: "tb9" } };
+    expect(line()).toBeNull();
+    given = { pane: "p1", terminal: "t1" };
   });
   test("what waits in a tab's tasks counts too, once each, unless Red counts is off", () => {
     options = ON;

@@ -14,7 +14,7 @@ import { closed, loadPanes, MAX_PANES, normal, only, opened, PANE_MIN, replaced,
 import { setupGuarded } from './guard.tsx'
 import { followOff, note as noteUsage, noteAct, noteView, startUsage } from './usage.ts'
 import { decide, itemOfUrl, planScopeOf, screenOf, screenOfUrl, stepKey, stepsTo, systemSwipe, urlOf, type Entry } from './nav.ts'
-import { machineName, taskChatId, type Action, type Chat, type Message, type Place, type PlanData, type ReplyQuote, type ServerEvent, type Snapshot, type Task, type TermScreen, type UpdateStatus } from '@shared/types.ts'
+import { machineName, taskChatId, type Action, type Chat, type Machine, type Message, type Place, type PlanData, type ReplyQuote, type ServerEvent, type Snapshot, type Task, type TermScreen, type UpdateStatus } from '@shared/types.ts'
 
 /* ---------- slots ---------- */
 
@@ -106,6 +106,8 @@ export interface Registry {
   composerSettings: { order: number; when: (snap: Snapshot, chatKey: string) => boolean; View: FC<{ chatKey: string }> }[]
   /** the + menu */
   composerPlus: FC<{ chatKey: string; cli: string }> | null
+  /** a machine's details (the health plugin's popup), which the plan popup's "Machine details" opens */
+  machinePopup: FC<{ m: Machine; onClose: () => void }> | null
   /** the mic */
   composerMic: FC<{ chatKey: string }> | null
   /** whole-screen layers: viewer */
@@ -152,6 +154,7 @@ export const registry: Registry = {
   composerAbove: [],
   composerSettings: [],
   composerPlus: null,
+  machinePopup: null,
   composerMic: null,
   voiceWake: null,
   overlays: [],
