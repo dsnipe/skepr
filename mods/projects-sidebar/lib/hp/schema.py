@@ -113,13 +113,15 @@ class Model:
         return None
 
     def role_of_tab(self, space, tab):
-        """`role_of` for a terminal in tab `tab` of `space`: `lead` when it is the lead tab of its project (WHO-16)."""
+        """`role_of` for a terminal in tab `tab` of `space`: `lead` only when it is the lead tab of its project (WHO-16); any other tab of
+        the lead's space is a member's tab, since the lead is the Assistant or the named tab, never the whole space."""
         if tab:
             name = unicodedata.normalize("NFC", tab.strip())
             for project in self.projects.values():
                 if project.lead_tab and project.lead == space and project.lead_tab == name:
                     return "lead", project.slug
-        return self.role_of(space)
+        role, slug = self.role_of(space)
+        return ("member" if role == "lead" else role), slug
 
 
 @dataclass

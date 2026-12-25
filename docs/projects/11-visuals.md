@@ -8,7 +8,7 @@ Render: `rsvg-convert -z 2 docs/projects/diagrams/NN-name.svg -o docs/projects/d
 
 | Picture | Shows | Depends on |
 |---|---|---|
-| `01-project-model` | projects, lead, members, home (optional), links, refused paths | `09-spec.md` sections 2 and 4 (`projects.json`, `allowed`, ALW-4) |
+| `01-project-model` | projects, lead, members, home (optional), links, refused paths, what a tab may write to in its own space | `09-spec.md` sections 2 and 4 (`projects.json`, `allowed`, ALW-4) |
 | `02-message-flow` | one outgoing message through the PreToolUse hook, and one incoming message through the UserPromptSubmit hook | `09a-spec-hooks-news.md` sections 5.2 and 5.3, `09-spec.md` section 4 (WHO-3, WHO-14) |
 | `03-install-map` | what `skepr install` creates for the Projects add-on (the mod in the Herdr app folder, the `hp` link), what is appended, what is never edited (other mods, `projects.json` and `sidebar.json`) | `09b-spec-install-prompts-ui.md` sections 7 and 9.1 |
 | `04-sidebar-stage1` | the window sidebar as drawn by the `projects-sidebar` mod (in the layout `skepr-projects`): a project of two or more spaces is a group (a header row that is the lead's row: star, state, what waits on you; the lead space and the members indented), a folded project with the lead's state, its count and waiting dot, home unchanged; invented names; and the web/stock channel | `09b-spec-install-prompts-ui.md` section 9.1 (SB-1, SB-2, SB-3, SB-7, SB-9, SB-10, SB-12..14), `sidebar-contract.md` sections 1, 8 and 9 |
@@ -23,7 +23,7 @@ Render: `rsvg-convert -z 2 docs/projects/diagrams/NN-name.svg -o docs/projects/d
 
 ![Project model](diagrams/01-project-model.png)
 
-A project is a group of spaces with one **lead** and several **members**. The lead is a space's Assistant or the person's own session in a named tab (its space's Assistant is then an ordinary member; the rules are the same). A project needs no lead, at any size: without one it is only a group, with no rules at all. By default a member talks to its lead and the lead talks to its members. Anything else needs an explicit `links` entry in `projects.json`; the picture shows a tab (Deploy) that may write to its own space's Assistant by default and to the lead by a link. Messages across projects are refused with a reason. The **home** space, which is optional (the rules work with none and with several), sees everyone and may read and ask, but does not change other people's tasks.
+A project is a group of spaces with one **lead** and several **members**. The lead is a space's Assistant or the person's own session in a named tab (its space's Assistant is then an ordinary member; the rules are the same). A project needs no lead, at any size: without one it is only a group, with no rules at all. By default a member talks to its lead and the lead talks to its members. Anything else needs an explicit `links` entry in `projects.json`; the picture shows a tab (Deploy) that by default may write to its own space, to the Assistant and to another tab there (Notes), and to the lead by a link. A task's worker or reviewer is not opened this way. Messages across projects are refused with a reason. The **home** space, which is optional (the rules work with none and with several), sees everyone and may read and ask, but does not change other people's tasks.
 
 The boundary is soft: hooks and hints catch mistakes and noise. An agent with a shell can still go around them.
 

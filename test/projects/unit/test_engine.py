@@ -22,8 +22,8 @@ class PeersTests(unittest.TestCase):
     def test_cli01_lead_sees_members_sorted(self):
         e, m = engine("star")
         got = e.peers(actor("t1v", m))
-        self.assertEqual(self.names(got.peers), [("apricot-infra", "t1cf"), ("apricot-site", "t18h")])
-        self.assertEqual({p.rule for p in got.peers}, {"builtin:member-lead"})
+        self.assertEqual(self.names(got.peers), [("Amber", "t1w9"), ("Amber", "t9f"), ("apricot-infra", "t1cf"), ("apricot-site", "t18h")])
+        self.assertEqual({p.rule for p in got.peers}, {"builtin:member-lead", "own-space"})
         self.assertEqual({p.project for p in got.peers}, {"apricot"})
 
     def test_cli01_lead_sees_link_tabs_that_are_alive(self):
@@ -35,7 +35,7 @@ class PeersTests(unittest.TestCase):
     def test_cli02_member_sees_lead_and_links_but_no_foreign_name(self):
         e, m = engine("two-projects")
         got = e.peers(actor("t18h", m))
-        self.assertEqual(self.names(got.peers), [("Amber", "t1v")])
+        self.assertEqual(self.names(got.peers), [("Amber", "t1v"), ("apricot-site", "t212"), ("apricot-site", "t21t")])
         blob = repr(got)
         self.assertNotIn("herdr-projects", blob)
         self.assertNotIn(fixtures.HPSPACE, blob)
@@ -43,13 +43,13 @@ class PeersTests(unittest.TestCase):
     def test_cli02_deployer_sees_exactly_its_links(self):
         e, m = engine("links-tabs")
         got = e.peers(actor("t1bn", m))
-        self.assertEqual(self.names(got.peers), [("Amber", "t1v"), ("apricot-infra", "t1cf")])
-        self.assertEqual([p.rule for p in got.peers], ["link:apricot#2", "link:apricot#1"])
+        self.assertEqual(self.names(got.peers), [("Amber", "t1v"), ("apricot-infra", "t19b"), ("apricot-infra", "t1cf")])
+        self.assertEqual([p.rule for p in got.peers], ["link:apricot#2", "own-space", "link:apricot#1"])
 
-    def test_cli02_a_tab_without_links_sees_only_its_own_assistant(self):
+    def test_cli02_a_tab_without_links_sees_only_its_own_space(self):
         e, m = engine("star")
         got = e.peers(actor("t1bn", m))
-        self.assertEqual([(p.address, p.rule) for p in got.peers], [("t1cf", "own-space")])
+        self.assertEqual([(p.address, p.rule) for p in got.peers], [("t19b", "own-space"), ("t1cf", "own-space")])
 
     def test_cli03_home_sees_every_assistant_and_unassigned_sees_unassigned_plus_home(self):
         e, m = engine("star", adapter=StubAdapter(terminals={"t5h": fixtures.label_fixture("home-assistant")}))
@@ -84,6 +84,10 @@ class PeersTests(unittest.TestCase):
                     cand = actor(tabterm, m)
                     if cand.terminal != me.terminal and rules.decide(m, me, cand).allowed and any(
                             d.kind == "tab" for _l, _s, d in m.directed_links()):
+                        expected.add(tabterm)
+                for tabterm in ("t9f", "t1w9", "t19b", "t1bn", "t212", "t21t"):       # the sessions of its own space (CLI-14)
+                    cand = actor(tabterm, m)
+                    if cand.terminal != me.terminal and cand.space == me.space and rules.decide(m, me, cand).allowed:
                         expected.add(tabterm)
                 with self.subTest(name=name, me=term):
                     self.assertEqual(allowed, expected)

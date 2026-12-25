@@ -1,6 +1,6 @@
 herdr-projects: blocked. Assistant "apricot-site" may not message another project's Assistant.
 Why: members of project "apricot" talk to their lead ("Amber") and to links listed for them; that Assistant is outside the project.
-You can message: Amber (t1v).
+You can message: Amber (t1v), tab "AP Site · Design Skill" (t212), tab "Coordinator" (t21t).
 To open an exception: ask the person to add this to projects.apricot.links in ~/.config/herdr-projects/projects.json:
   {"from": "space:sp21d8c906a47eac49bd1ce8a5d87ad1e3", "to": "space:<target space id>"}
 This is a guard against mistakes, not a security boundary.

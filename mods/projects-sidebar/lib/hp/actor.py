@@ -16,6 +16,7 @@ class Actor:
     confidence: str = "high"        # high | medium | low
     ambiguous: bool = False
     candidates: list = field(default_factory=list)
+    task: bool = False              # the terminal of a task's worker or reviewer (label herdr.task): own-space does not open it to tabs
     live_space: str = None          # HP-40: the space the terminal really is in, when `space` is the recorded id it was reopened as (WHO-18)
 
     @property

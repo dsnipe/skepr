@@ -101,17 +101,19 @@ def _r7(c):
     return None
 
 
-def _r7_tab_own_assistant(c):
-    """Q-8: a tab without a link may message the Assistant of its own space, and nothing else."""
+def _r7_tab_own_space(c):
+    """Q-8, SF-205: a tab without a link may message its own space: the Assistant and the other tabs, not a task's worker or reviewer."""
     s, r = c.sender, c.recipient
-    if s.kind == "tab" and s.space and r.kind == "assistant" and r.space == s.space:
+    if s.kind != "tab" or not s.space or r.space != s.space:
+        return None
+    if r.kind == "assistant" or (r.kind == "tab" and not r.task and not s.task):
         return _allow("own-space", s.project)
     return None
 
 
 _BASE_RULES = [(1, "person", _r1), (2, "unknown-caller", _r2), (3, "no-projects", _r3), (3, "unknown-target", _r3_unknown_target), (4, "home", _r4),
                (5, "own-space", _r5), (6, "builtin:member-lead", _r6), (7, "link", _r7),
-               (7, "tab-own-assistant", _r7_tab_own_assistant)]
+               (7, "tab-own-space", _r7_tab_own_space)]
 
 
 def _run(rule_list, model, sender, recipient):
