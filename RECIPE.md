@@ -11,7 +11,8 @@ and asks you on a card when it needs a decision. Skepr 3.1.46, for herdr-app 0.1
 
 Left to right, on the theme's `canvas` background, no title bar:
 
-- **Sidebar** (391px, 44–480, the theme's `chrome`): Herdr's brand row on top (46px, the shipped `workspace-chrome`).
+- **Sidebar** (391px, 44–480, the theme's `chrome`): Skepr's mark and name on top (46px, `workspace-chrome-skepr`), with
+  a voice call, Search and the sidebar's fold button.
   Then Spaces, grouped by machine ("This computer" first, then each connected machine with a load meter), Pinned and
   sections of your own you can drag spaces into; each space is `#` or an emoji, bold when its Assistant has something
   new, with a red count of what needs you and a green count of what's Ready. At the foot (97px): Settings (Herdr's
@@ -52,7 +53,7 @@ Left to right, on the theme's `canvas` background, no title bar:
 
 ## Built from
 
-- `layouts/skepr.json`: root row → `sidebar` column (`brand` workspace-chrome, `spaces` spaces-chat,
+- `layouts/skepr.json`: root row → `sidebar` column (`brand` workspace-chrome-skepr, `spaces` spaces-chat,
   `sidebar-footer` workspace-chrome-skepr `{footer: true}`) and `work` column (`tabs` tabs-tasks, `work-sheet` row → `work-body` row
   of `main` `{tab: "active"}` with the pane-chat header and `panel` column → `panel-body` stack of files, changes,
   `tasks` stack (`tasks-list` tasks; `tasks-thread`: chat `{panel, head}`, then a stack of chat `{panel}`, a terminal

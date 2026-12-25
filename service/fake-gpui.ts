@@ -65,8 +65,8 @@ export function dispatch(target: Element, name: string, cx: any = {}): Element[]
   }
   return ran;
 }
-// an svg keeps its path ("src"), so a test can tell which mark a row draws
-const factory = (kind: string) => Object.assign((...a: unknown[]) => { const e = element(kind); if (kind === "svg") e.src(a[0]); return e; }, { new: (..._a: unknown[]) => element(kind), vertical: (..._a: unknown[]) => element(kind) });
+// an svg and an image keep their path ("src"), so a test can tell which mark a row draws
+const factory = (kind: string) => Object.assign((...a: unknown[]) => { const e = element(kind); if (kind === "svg" || kind === "image") e.src(a[0]); return e; }, { new: (..._a: unknown[]) => element(kind), vertical: (..._a: unknown[]) => element(kind) });
 
 export function fakeGpuiKit(given: Record<string, unknown> = {}): Record<string, unknown> {
   return { View: Stub, div: factory("div"), svg: factory("svg"), image: factory("image"), ...given };
