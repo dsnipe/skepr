@@ -33,6 +33,8 @@ own. Each machine's service keeps its own tabs; on a machine without it, topics 
 right of what the tab you choose shows, still running, with its conversation; one you watch in Chat view takes its chat along.
 So a project's lead can sit beside the Assistant and stays the lead. An Assistant and a task's agents have no such entry.
 To give a session a tab of its own again, open a new tab first and move it there.
+The web app shows one chat for each tab, the first one: a session you moved beside another can't be opened there until it has
+a tab of its own again.
 
 ## After a restart
 
