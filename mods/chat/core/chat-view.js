@@ -3,6 +3,8 @@
 // too: their words, a message's time, who sent a message, a launch brief's label, a task's news line, which
 // artifact a publish made, how images under a message are sized. Plain JS: no herdr, node or DOM.
 
+import { split } from "./mentions.js";
+
 // Every fixed word the chat shows, once: both sides read them from here (core/chat-view.test.js checks).
 export const WORDS = {
   top: "Start of conversation",
@@ -208,6 +210,8 @@ export function senderName(from, text = null, { find = () => null, machine = nul
 export function fromName(x, sender = (f) => f, { machineName = (m) => m, here = null } = {}) {
   const a = x?.assistant;
   if (!a) return sender(x?.from, x?.text);
+  // herdr-task tell signs with the session's own words; one that came through others names who began it first
+  if (a.who) { const cap = (s) => s.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase()); return a.began ? `${cap(a.began)}, through ${a.who}` : cap(a.who); }
   const m = a.machine && a.machine !== here ? machineName(a.machine) || a.machine : null;
   return `Assistant${m ? ` on ${m}` : ""}${a.space ? ` · ${a.space}` : ""}`;
 }
@@ -217,6 +221,7 @@ export function fromName(x, sender = (f) => f, { machineName = (m) => m, here = 
 // Home").
 export function sentTo(x, sender = (f) => f) {
   const to = String(x?.to ?? "");
+  if (x?.how === "tell") return to ? (split(to).find((p) => p.session)?.session.title ?? split(to).find((p) => p.mention)?.mention.name ?? to.replace(/^the /i, "").replace(/^./, (c) => c.toUpperCase())) : "Whoever asked";
   const address = /^([\w.>-]+\/)?t\d[0-9a-z]*$/.test(to);
   if (x?.how !== "assistant") return address ? sender(to.split(">").pop()) : to;
   if (!address) return `Assistant · ${to}`;

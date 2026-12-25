@@ -348,6 +348,7 @@ export default class Chat extends View {
         this.box.set_value(v.split("\n").filter((l) => !isFile(l)).join("\n"));
       }
       this.slashSel = 0;
+      this.loadSessions(cx);
       // Editing a recalled message makes it a new one: arrows move in it again.
       if (this.recall >= 0 && this.box.value() !== this.recalled) this.recall = -1;
       this.sizeBox();
@@ -402,6 +403,9 @@ export default class Chat extends View {
     this.picked = [];
     // "@": the tasks picked into the box (core/mentions.js taskToken at send)
     this.pickedTasks = [];
+    // Both: the sessions this agent can tell something, read when a list opens, and the picked ones.
+    this.sessions = null;
+    this.pickedSessions = [];
     this.copied = null;
     this.note = null;
     this.dflt = null;
@@ -1672,9 +1676,10 @@ export default class Chat extends View {
   send(cx, hold = false) {
     this.pickError = null;
     // A picked "#space" goes as its mention, which names its target (core/mentions.js).
-    const text = mentions.expandTasks(mentions.expand(this.box.value().trim(), this.picked), this.pickedTasks);
+    const text = mentions.expandTasks(mentions.expand(mentions.expandSessions(this.box.value().trim(), this.pickedSessions), this.picked), this.pickedTasks);
     this.picked = [];
     this.pickedTasks = [];
+    this.pickedSessions = [];
     // Also while the agent asks in its terminal: the words answer it there (deliver()).
     if (!text && !this.files.length) return;
     // Whatever goes (a picture alone too) answers the suggested next message.
@@ -1740,7 +1745,7 @@ export default class Chat extends View {
     const list = this.suggestions();
     if (list.length) {
       const c = list[Math.min(this.slashSel, list.length - 1)];
-      if (c.task || c.space) { this.pick(c, cx); const v = this.box.value(); cx.timer.after(30, () => this.box.set_value(v)); return; }
+      if (c.task || c.space || c.session) { this.pick(c, cx); const v = this.box.value(); cx.timer.after(30, () => this.box.set_value(v)); return; }
       if (this.box.value().trim() !== `/${c.name}`) { this.pick(c, cx); cx.timer.after(30, () => this.box.set_value(`/${c.name} `)); return; }
     }
     const g = hold ? this.ghost() : null;
@@ -1952,7 +1957,8 @@ export default class Chat extends View {
     const h = mentions.typing(v);
     if (h !== null) {
       const sp = mentions.match(this.reach?.spaces ?? [], h.toLowerCase()).map((x) => ({ space: x, name: `#${x.name}`, about: x.route ? x.machine : "This machine", key: `space-${x.id}` }));
-      if (sp.length) return sp;
+      const found = [...sp, ...this.sessionRows(h)];
+      if (found.length) return found;
     }
     // "@" at the end: the tasks on this agent's machine (herdr-task), by ID or title; a pick names
     // the exact one (its folder when not this one's).
@@ -1960,15 +1966,42 @@ export default class Chat extends View {
     if (at !== null) {
       const tk = mentions.matchTasks(this.mentionableTasks().map((x) => ({ ref: taskRef(x), title: x.title, status: SECTION_DOT[x.status ?? x.state] ?? x.state, at: x.ready_at ?? x.started ?? 0, x })), at, 8)
         .map(({ x }) => ({ task: x, name: `@${taskRef(x)}`, about: x.title, state: x.status_text ?? x.state, key: `task-${x.folder}-${taskRef(x)}` }));
-      if (tk.length) return tk;
+      // with nothing typed the tasks come first, as they always did; a typed name is more often a session's
+      const found = at ? [...this.sessionRows(at), ...tk] : [...tk, ...this.sessionRows(at)];
+      if (found.length) return found;
     }
     const w = slash.typing(v);
     if (w === null || !this.cmds.length) return [];
     return slash.match(this.cmds, w);
   }
 
+  // The sessions the lists offer for what is typed: "@Designer · shop", what it is for beside it.
+  sessionRows(word) {
+    return mentions.matchSessions(this.sessions?.list, word, { own: this.addr?.split("/").pop() ?? null })
+      .map((x) => ({ session: x, name: `@${x.title}`, about: x.about || (x.machine ?? "") || "Session", key: `session-${x.target}` }));
+  }
+
+  // Read from the agent's machine as a list opens, at most once a minute; never while nothing is typed after # or @.
+  loadSessions(cx) {
+    const v = this.box.value();
+    if (mentions.typing(v) === null && mentions.typingTask(v) === null) return;
+    if (this.sessions && Date.now() - this.sessions.at < 60_000) return;
+    this.sessions = { at: Date.now(), list: this.sessions?.list ?? [] };
+    cx.spawn(async (cx) => {
+      const r = await exec("herdr-task", [...(this.machine ? ["--on", this.machine] : []), ...mentions.SESSIONS]).catch(() => null);
+      let list = null;
+      try { list = JSON.parse(r?.stdout || "null"); } catch {}
+      if (Array.isArray(list)) { this.sessions.list = list; cx.notify(); }
+    });
+  }
+
   pick(c, cx) {
-    if (c.space) {
+    if (c.session) {
+      const next = mentions.pickSessionInto(this.box.value(), c.session);
+      this.pickedSessions = [...this.pickedSessions.filter((x) => x.title !== c.session.title), c.session];
+      this.box.set_value(next);
+      this.slashOff = next.replace(/\n+$/, "");
+    } else if (c.space) {
       const next = mentions.pickInto(this.box.value(), c.space);
       this.picked = [...this.picked.filter((x) => x.name !== c.space.name), c.space];
       this.box.set_value(next);
@@ -4477,7 +4510,7 @@ export default class Chat extends View {
         .when(i === sel, (el) => el.bg(t.selected))
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => { cx.stop_propagation(); this.pick(c, cx); })
-        .child(div().flex_none().text_size(12.5).font_medium().text_color(t.foreground).child(c.task || c.space ? c.name : `/${c.name}`))
+        .child(div().flex_none().text_size(12.5).font_medium().text_color(t.foreground).child(c.task || c.space || c.session ? c.name : `/${c.name}`))
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(c.task ? t.muted : t.dim).child(c.about))
         .when(Boolean(c.state), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(c.state)))));
   }

@@ -56,8 +56,15 @@ class Engine:
             return False
         return self.inbox.heard_from(sender.terminal, self.resolver.terminals_of(recipient))
 
+    def _answers(self, sender, recipient):
+        """Whether Skepr's own record of passed-on messages says that the recipient's words were brought to the sender within the reply window."""
+        if self.inbox is None or not sender.terminal:
+            return False
+        from hp import told
+        return told.brought(self.adapter.told(), self.resolver.terminals_of(recipient), sender.terminal, self.inbox.now, self.inbox.window_s)
+
     def decide(self, sender, recipient):
-        return rules.decide(self.model, sender, recipient, self._replies)
+        return rules.decide(self.model, sender, recipient, self._replies, self._answers)
 
     def _assistant_candidates(self):
         for entry in self.resolver.assistants():

@@ -84,7 +84,7 @@ export function programIcon(p, size, color) {
 export function tabMenu(row, tab, space) {
   return row.when(Boolean(tab), (el) => el.on_mouse_down("right", (_e, cx) => {
     cx.stop_propagation();
-    openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: 207, props: { tab: "tab", target: { id: tab, space } } });
+    openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: 239, props: { tab: "tab", target: { id: tab, space } } });
   }));
 }
 

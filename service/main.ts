@@ -106,6 +106,16 @@ function reachOf(machine: string | null) {
   return got;
 }
 
+// A machine's sessions for the chat's lists: kept half a minute, so typing asks once
+const sessionLists = new Map<string, { at: number; got: Promise<any[]> }>();
+function sessionsOf(machine: string | null, read: () => Promise<{ code: number; stdout: string }>) {
+  const k = machine ?? "", was = sessionLists.get(k);
+  if (was && Date.now() - was.at < 30_000) return was.got;
+  const got = read().then((r) => { const d = JSON.parse(r.stdout || "[]"); return Array.isArray(d) ? d : []; }).catch(() => []);
+  sessionLists.set(k, { at: Date.now(), got });
+  return got;
+}
+
 const ROOT = join(import.meta.dir, "..");
 const WEB = process.env.SKEPR_WEB_DIR || join(ROOT, "web", "dist");
 export const VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version as string;
@@ -976,6 +986,18 @@ const server = Bun.serve<{ who: string }>({
       const sp = !a ? compat.allSpaces().find((s) => placeKey(s.id) === key) : null;
       const machine = a ? (a.includes("/") ? a.split("/")[0] : null) : sp?.machine ?? null;
       return json(await reachOf(machine));
+    }
+    if (path === "/api/sessions" || path === "/api/session-link") {
+      // the sessions the "#" and "@" lists offer (core/mentions.js), asked when a list opens, from the machine that runs this
+      // chat's agent; and a tab menu's Copy link: the link that names that chat's session
+      const key = url.searchParams.get("chat") ?? "", a = compat.addrOf(key), cut = a?.lastIndexOf("/") ?? -1;
+      const machine = a ? (cut < 0 ? null : a.slice(0, cut)) : compat.allSpaces().find((s) => placeKey(s.id) === key)?.machine ?? null;
+      const own = a ? a.slice(cut + 1) : null;
+      const ask = (args: string[]) => herdrTask([...(machine ? ["--on", machine] : []), ...args]);
+      if (path === "/api/sessions") return json({ own, sessions: await sessionsOf(machine, () => ask((MN as any).SESSIONS)) });
+      if (!own) return json({ error: "No session is open in this tab." }, 400);
+      const r = await ask(["session-link", own]);
+      return r.code === 0 && r.stdout.trim() ? json({ link: r.stdout.trim() }) : json({ error: r.stderr.trim().split("\n").pop() || "This session has no link." }, 400);
     }
     if (path === "/api/machines/find") return json(await findMachines(req.method === "POST"));
     if (path === "/api/folders") {

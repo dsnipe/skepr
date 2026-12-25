@@ -13,6 +13,7 @@ import os
 from . import layout
 
 REACH_FILE = ".reach.json"      # in the task store: the reach map, written by machines.probe()
+TOLD_FILE = ".told.json"        # there too: the messages `herdr-task tell` brought (tell.py), which hp's rule 8 reads
 
 
 def store(home=None, env=None):

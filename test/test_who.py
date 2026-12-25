@@ -175,7 +175,7 @@ class Line(World):
 
     def test_every_start_note_begins_with_it(self):
         self.term(herdr_space=SITE, where="shop-site / Notes", session=None)
-        self.assertRegex(assistant_settings.session_note("t1"), r'^You are the session "Notes" in shop-site \(.*\)\.\nReactions ')
+        self.assertRegex(assistant_settings.session_note("t1"), r'^You are the session "Notes" in shop-site \(.*\)\.\nOther sessions: [^\n]+\nReactions ')
         self.term(herdr_space=SITE, herdr_role="coordinator", session=None)
         self.assertRegex(assistant_settings.session_note("t1"), r"^You are the Assistant of shop-site, the lead of project Shop\.\nYour settings")
         with mock.patch.object(who, "start_note", side_effect=OSError):

@@ -137,9 +137,9 @@ def commands_of(d):
 
 
 def sends_of(command):
-    """[(how, to, text)]: the messages a command sends, `hc send` ("hc") or `herdr-task tell-assistant`
-    ("assistant"), as core/chat-log.js sendsOf() reads them. A text it can't know (a $VAR, a $(…)) is left out."""
-    if not re.search(r"\b(send|tell-assistant)\b", command or ""):
+    """[(how, to, text)]: the messages a command sends, `hc send` ("hc"), `herdr-task tell-assistant` ("assistant") or
+    `herdr-task tell` ("tell"; with --answer <id>, "answer" and to is that id), as core/chat-log.js sendsOf() reads them. A text it can't know (a $VAR, a $(…)) is left out."""
+    if not re.search(r"\b(send|tell|tell-assistant)\b", command or ""):
         return []
     try:
         lex = shlex.shlex(command, posix=True, punctuation_chars=True)
@@ -153,12 +153,16 @@ def sends_of(command):
             how = "hc"
         elif w == "tell-assistant" and any(os.path.basename(x) == "herdr-task" for x in words[max(0, i - 4):i]):
             how = "assistant"
+        elif w == "tell" and i and os.path.basename(words[i - 1]) == "herdr-task":
+            how = "tell"
         else:
             continue
         args, j = [], i + 1
         while j < len(words) and len(args) < 2 and words[j] not in (";", "&&", "||", "|", "&"):
             if words[j].startswith("--"):
-                j += 2 if words[j] in ("--if", "--timeout", "--on") else 1
+                if how == "tell" and words[j] in ("--answer", "--pass"):
+                    how, args = "answer", words[j + 1:j + 2]
+                j += 2 if words[j] in ("--if", "--timeout", "--on", "--via", "--persons-words", "--answer", "--pass") else 1
                 continue
             args.append(words[j])
             j += 1
@@ -169,11 +173,18 @@ def sends_of(command):
 
 def to_parent(task, address, how, to):
     """Whether a message's target is the worker's Assistant: its hc parent (by address or name), or, told
-    with tell-assistant, its task's space. Never one of its own helpers."""
+    with tell-assistant, its task's space; told with tell, "the Assistant" (of its space), or an answer to
+    what the Assistant sent. Never one of its own helpers."""
     k = hc_json("get", address) if address else None
     p = parent_of(k) if k else ""
     if to == "parent" or (p and to in (p, p.split("/")[-1])):
         return True
+    if how == "tell":
+        m = re.match(r"(?:(?:the|my|our|its)\s+)?assistant(?:\s+(?:of|in)\s+(.+))?$", to.strip(), re.I)
+        return bool(m) and (not m.group(1) or m.group(1).strip().lower() in ("this space", "my space", "our space"))
+    if how == "answer":
+        from .tell import asker
+        return bool(p) and asker(to) == p.split("/")[-1]
     if how == "assistant":
         return bool(task.get("space")) and to.split("/")[-1] == str(task["space"]).split("/")[-1]
     name = (hc_json("get", p) or {}).get("name") if p else None

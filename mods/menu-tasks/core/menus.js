@@ -69,11 +69,12 @@ export const SCHEDULE_OTHER = { placeholder: "fri 8:15, 18:00 or 6h", label: "Wh
 
 // The tab bar: a tab's menu (right-click on a tab; the web's touch screens also open it from the shown tab's ⋯). Role… for a
 // session whose role the person may give (role: the window's only so far; core/roles.js), Rename…,
-// Edit instructions… on an Assistant's tab, Switch agent (a submenu of the installed agents) while an agent runs in it
+// Copy link for an agent's session (herdr-task session-link: pasted to any agent, it names this session), Edit instructions… on an Assistant's tab, Switch agent (a submenu of the installed agents) while an agent runs in it
 // and one is installed, Restart when it can restart, then Close tab under a line.
-export const tabMenu = ({ role = false, assistant = false, switchable = false, restartable = false } = {}) => [
+export const tabMenu = ({ role = false, link = false, assistant = false, switchable = false, restartable = false } = {}) => [
   ...(role ? [{ id: "role", label: "Role…", icon: "user-round" }] : []),
   { id: "rename", label: "Rename…", icon: "square-pen" },
+  ...(link ? [{ id: "link", label: "Copy link", icon: "link" }] : []),
   ...(assistant ? [{ id: "instructions", label: "Edit instructions…", icon: "file-text" }] : []),
   ...(switchable ? [{ id: "switch", label: "Switch agent", icon: "arrow-left-right", submenu: true }] : []),
   ...(restartable ? [{ id: "restart", label: "Restart", icon: "rotate-ccw" }] : []),
@@ -90,6 +91,9 @@ export const appMenu = () => [
   sep,
   ...[["graphite", "Graphite"], ["ink", "Ink"], ["moss", "Moss"], ["atom-one-dark", "Atom One Dark"]].map(([theme, name]) => ({ id: `theme:${theme}`, label: `Theme: ${name}`, icon: "settings", theme, window: true })),
 ];
+
+// Copy link: said while the link is made (the menu stays open), once it is copied, and when it can't be.
+export const COPY_LINK = { loading: "Copying link…", done: "Link copied", hint: "Paste it to any agent to have it tell this session something.", failed: "Couldn't copy the link" };
 
 // Switch agent's submenu: its heading, while the installed agents are looked up, and the one the tab runs now.
 export const SWITCH_AGENT = { title: "Switch agent", loading: "Checking installed agents…", current: "Current" };
