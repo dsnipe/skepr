@@ -69,6 +69,13 @@ the pane headers:
 | ready | It finished and you haven't looked yet, or a task of it waits for your yes | green dot |
 | working | It works: a grey word, in a tab or a narrow pane's header a grey ring; left out in a left panel narrower than 230 px | none |
 
+In the layout with projects, a project's heading is its colour's dot, its name and a quiet **Lead** button at the right.
+The button opens the lead; the rest of the heading folds the project (the arrow shows when it is folded, or under the
+pointer). The lead's own word and its news ("2 new") stand inside the button, what waits in the project by the name ("2
+waiting", "1 ready"). The circles and chips of the project strip have a dot and no number: red for a question or an
+error, green for ready work. A narrow panel writes "Lead" without the star. With flat projects, their shaded boxes and
+coloured edges are gone.
+
 Who a session is stands first, bolder, and then in grey what it is on, in the same three places. No bold word means no role:
 
 | Role | Which session |
@@ -102,6 +109,13 @@ its name, who speaks there, and on the right its word ("shop-api  Reviewer  ques
 where a space has more than one session, opens and closes that list; it is remembered, and the folders you closed with the
 switch off are as you left them when you turn it off again. In a panel narrower than 230 px a line with a word leaves out who
 says it. The narrow rail, and a panel set to two lists (`combined` off), have no such lines.
+
+Under a space stands its team. The lead of a project has a row of its own there, and one agent that is both is one row,
+"Assistant · Lead". The workers of tasks and their reviewers are listed too, also those with no tab: a click shows such a
+session. Several workers are one row, "Workers  4 tasks", and its arrow opens it; closed, a worker that asks, stopped on an error or is
+ready still shows under it. In a panel narrower than 230 px "question" and "error" stand on a second line, so the name has the
+whole row; when in a folded project both the lead and something else wait, the lead keeps only its dot in the Lead button. While the project is
+open and the lead's row stands under it, that row has the word at any width, and the button at most a dot.
 
 Several together are counted, like "2 waiting" on a space's line or on a tab whose tasks wait too. An idle session says
 nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header. A tab

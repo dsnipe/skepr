@@ -50,7 +50,8 @@ export function waitingRows(lists, { inbox, terminals: terms, agents: ags, machi
     spaceAt: (x) => { const tab = tabOf(x); return tab ? sps.find((s) => (s.tabs ?? []).some((t) => t.id === tab)) : null; } };
   const at = (p) => ({ machine: p.list.machine ?? null, space: p.task.space ?? null, folder: p.list.folder });
   return [
-    ...rows.items.map((x) => { const h = homeOf(x, where); return h.p ? at(h.p) : { machine: x.machine ?? (x.terminal?.includes("/") ? x.terminal.split("/")[0] : null), space: h.space, folder: h.folder }; }),
+    // terminal: the session that asks, when one does (the Calm heading leaves the lead's own out of its number)
+    ...rows.items.map((x) => { const h = homeOf(x, where); return { ...(h.p ? at(h.p) : { machine: x.machine ?? (x.terminal?.includes("/") ? x.terminal.split("/")[0] : null), space: h.space, folder: h.folder }), ...(x.terminal ? { terminal: x.terminal } : {}) }; }),
     ...rows.extra.map(at),
     ...rows.ready.map((p) => ({ ...at(p), ready: true })), // a task to accept: the Calm look counts these apart (views/spaces.js)
   ];

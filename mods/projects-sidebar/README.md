@@ -19,7 +19,7 @@ A copy of [munza/herdr-mods `better-sidebar`](https://github.com/munza/herdr-mod
 Use it as `"mod": "projects-sidebar"` with `"props": {"view": "lists"}` on the spaces block of a layout.
 Changes are in `views/lists.js` and `tabRow()` in `views/agents.js`.
 - A session waiting for your answer (status `blocked`) gets a thin faint-red bar on its left and a very light red tint over the row.
-- Each space is a folder (open/closed folder icon in the space's colour). Click the icon to close or open it; the state is remembered. A closed folder shows how many sessions it holds, with a dot: red if one needs you, green if one finished, amber if one is working. With the Calm look on, the open space lists its sessions and every other is one line, with an arrow where it holds more than one session ([Settings](../../docs/settings.md#calm-look)).
+- Each space is a folder (open/closed folder icon in the space's colour). Click the icon to close or open it; the state is remembered. A closed folder shows how many sessions it holds, with a dot: red if one needs you, green if one finished, amber if one is working. With the Calm look on, the open space lists its sessions and every other is one line, with an arrow where it holds more than one session; several workers of tasks are one row "Workers 4 tasks" that opens ([Settings](../../docs/settings.md#calm-look)).
 - Inside a space, sessions are in the order of their tabs, an Assistant's tab first.
 
 ## Projects as groups
@@ -51,6 +51,8 @@ A space that is closed and opened again gets a new id. The sidebar works out wha
 A file with no recorded folders never reads "reopened" (run `hp project repair` once). Nothing is written by the sidebar. Pure code: `space-identity.js`, `projectGroups(text, machine, ids, window)`, `goneSummary`, `windowAliases` in `project-groups.js`; contract section 18.
 
 ## The header is the lead's row
+
+With the Calm look on, the heading is a dot, the name and a quiet "Lead" button: the button opens the lead and holds its state, the rest of the heading folds ([Settings](../../docs/settings.md#calm-look)). It says no number of spaces when folded. What follows is the look with the switch off.
 
 For a project with a lead in the window (a bare-space lead: its space; a tab lead: its space with a tab of that name):
 
