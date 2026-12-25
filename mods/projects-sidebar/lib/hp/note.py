@@ -156,11 +156,11 @@ def values_for(kind, model, actor, name_of, hp_path, cap=None, home=None, live_o
         values["links"] = _rows([_link_line(l, name_of) for l in mine], cap, "- (none: only the project lead)", hp_path)
     else:
         values["tab"] = _one_line(actor.tab)
-        # Q-8: its own space's Assistant is always open, so it is named once, and a link to it adds nothing
-        own = "- the Assistant of %s (your own space: always allowed)" % clean_name(actor.space)
+        # Q-8, SF-205: its own space is always open, so it is named once, and a link inside it adds nothing
+        own = "- your own space, %s: its Assistant and its other tabs (always allowed)" % clean_name(actor.space)
         values["targets"] = _rows(
             [own] + ["- %s%s" % (_label(dst, name_of), ": %s" % _one_line(link.note, NOTE_MAX) if link.note else "")
-                     for link, dst in _tab_links(actor, model) if dst != Endpoint("space", actor.space)],
+                     for link, dst in _tab_links(actor, model) if dst.space != actor.space],
             cap, "- (nobody)", hp_path)
     return values
 

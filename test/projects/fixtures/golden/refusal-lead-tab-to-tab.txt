@@ -1,6 +1,6 @@
 herdr-projects: blocked. Tab "Coordinator" (apricot-site) may not message Tab "Deployer" (apricot-infra).
 Why: a lead starts conversations only with its members; that tab can write to you first (then you may reply), or the person can add a bidirectional link.
-You can message: Amber (t1v), apricot-infra (t1cf), apricot-site (t18h).
+You can message: Amber (t1v), apricot-infra (t1cf), apricot-site (t18h), tab "AP Site · Design Skill" (t212).
 To open an exception: ask the person to add this to projects.apricot.links in ~/.config/herdr-projects/projects.json:
   {"from": "tab:sp21d8c906a47eac49bd1ce8a5d87ad1e3#Coordinator", "to": "tab:spa4fa50783d10bbccd99e428b2863d422#Deployer"}
 This is a guard against mistakes, not a security boundary.

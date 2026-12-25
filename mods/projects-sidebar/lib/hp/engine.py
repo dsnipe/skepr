@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from hp import rules
 from hp.actor import Actor
+from hp.adapter import ExternalError
 
 
 @dataclass
@@ -88,6 +89,19 @@ class Engine:
                 for terminal in self.resolver.agent_terminals_of(project.lead, project.lead_tab):
                     yield self._tab_actor(project.lead, project.lead_tab, terminal)
 
+    def _own_space_candidates(self, me):
+        """The person's sessions in the caller's own space: every agent of a tab there, a task's aside (CLI-14)."""
+        for _name, terminals in (self.resolver.tabs_of_space(me.space) if me.space else None) or []:
+            for shell, address in terminals:
+                if shell:
+                    continue
+                try:
+                    actor = self.resolver.resolve(address).actor
+                except ExternalError:
+                    continue
+                if actor.kind == "tab" and actor.tab and not actor.task and actor.space == me.space:
+                    yield actor
+
     @staticmethod
     def _is_me(me, candidate):
         if me.terminal:
@@ -101,7 +115,8 @@ class Engine:
     def peers(self, me):
         """Whom `me` may message right now: every candidate is judged by `decide` (CLI-15)."""
         peers, listed = [], set()
-        candidates = list(self._assistant_candidates()) + list(self._lead_tab_candidates()) + list(self._tab_candidates())
+        candidates = list(self._assistant_candidates()) + list(self._lead_tab_candidates()) + list(self._own_space_candidates(me))
+        candidates += list(self._tab_candidates())
         for candidate in candidates:
             if self._is_me(me, candidate) or candidate.terminal in listed:
                 continue

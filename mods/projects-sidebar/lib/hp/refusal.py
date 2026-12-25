@@ -61,7 +61,7 @@ def _why(engine, decision, sender, recipient, receiving=False):
     if code == "a":
         if sender.kind == "worker":
             return "a worker does not inherit its space's rights (policy.worker_as_space is false); only links name what it may do."
-        return "a tab without a link may message only the Assistant of its own space; anything else needs a link."
+        return "a tab without a link may message only the Assistant and the other tabs of its own space; anything else needs a link."
     if code == "b":
         if sender.role == "lead":
             return 'leads talk to their own members; "%s" has no link to another project.' % _name(engine, sender)
@@ -89,9 +89,11 @@ def _why(engine, decision, sender, recipient, receiving=False):
 
 def _can_message(engine, sender):
     try:
-        peers = engine.peers(sender).peers[:5]
+        found = engine.peers(sender).peers
     except ExternalError:
         return "(unavailable: the Assistants list could not be read)."     # the denial itself stands
+    # the sender's own tabs go last: they must not push the lead or a link out of the five that are named
+    peers = sorted(found, key=lambda p: p.kind == "tab" and p.space == sender.space and p.role != "lead")[:5]
     if not peers:
         return "nobody."
     return ", ".join("%s (%s)" % (p.space_name if p.kind != "tab" else 'tab "%s"' % p.tab, p.address) for p in peers) + "."

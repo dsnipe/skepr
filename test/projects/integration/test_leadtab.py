@@ -112,13 +112,14 @@ class PeersTests(LeadTabCase):
     def test_cli24_peers_json(self):
         _done, data = self.run_json("peers", terminal="t1cf")
         self.assertEqual([(p["address"], p["kind"], p["tab"], p["space_name"], p["rule"]) for p in data["peers"]],
-                         [(COORD, "tab", "Coordinator", "apricot-site", "builtin:member-lead")])
+                         [("t19b", "tab", "MCP", "apricot-infra", "own-space"), ("t1bn", "tab", "Deployer", "apricot-infra", "own-space"),
+                          (COORD, "tab", "Coordinator", "apricot-site", "builtin:member-lead")])
         self.assertEqual(data["you"]["role"], "member")
 
     def test_cli24_two_terminals_in_the_lead_tab_are_both_listed(self):
         self.scenario_with(data={"herdr_app_ls": fixtures.app_ls_fixture("lead-tab-two-terminals")})
         _done, data = self.run_json("peers", terminal="t1cf")
-        self.assertEqual([p["address"] for p in data["peers"]], [COORD, COORD2])
+        self.assertEqual([p["address"] for p in data["peers"] if p["rule"] == "builtin:member-lead"], [COORD, COORD2])
 
 
 class ValidateTests(LeadTabCase):
@@ -226,7 +227,7 @@ class PreToolUseTests(LeadTabCase):
     def test_hkpt13_a_member_to_a_member_is_refused_and_pointed_at_the_lead_tab(self):         # T-LT-65
         reason = self.send('herdr-task tell-assistant Amber "hi"', "t1cf")
         self.assertIn('through their lead (the tab "Coordinator" in apricot-site)', reason)
-        self.assertIn('You can message: tab "Coordinator" (t21t).', reason)
+        self.assertIn('You can message: tab "Coordinator" (t21t), tab "MCP" (t19b)', reason)     # the lead first, own tabs last
 
     def test_hkpt13_sh_c_still_passes(self):
         self.assertIsNone(self.send("sh -c 'hc send t1v hi'", "t1cf"))                          # HK-PT-8, unchanged

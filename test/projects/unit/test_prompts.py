@@ -167,8 +167,8 @@ class PromptLintTests(unittest.TestCase):
         self.assertIn("Amber", self.tab)
 
     def test_q8_the_tab_fragment_names_its_own_spaces_assistant_once(self):
-        """Decision Q-8: a tab may always message its own space's Assistant, so the fragment says so (PR-9)."""
-        self.assertEqual(self.tab.count("the Assistant of apricot-infra"), 1)
+        """Q-8 and SF-205: a tab may always message its own space, so the fragment says so (PR-9)."""
+        self.assertEqual(self.tab.count("your own space, apricot-infra: its Assistant and its other tabs"), 1)
         self.assertIn("your own space", self.tab)
         self.assertIn("the Assistant of Amber: Deployer reports", self.tab)
 

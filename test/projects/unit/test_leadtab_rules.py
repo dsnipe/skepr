@@ -159,28 +159,30 @@ class PeersTests(unittest.TestCase):
         found = engine.peers(me)
         self.assertEqual(self.listing(found), [("t1v", "assistant", "member", "builtin:member-lead"),        # sorted by space name
                                                ("t1cf", "assistant", "member", "builtin:member-lead"),
-                                               ("t18h", "assistant", "member", "builtin:member-lead")])
+                                               ("t18h", "assistant", "member", "builtin:member-lead"),
+                                               ("t212", "tab", "member", "own-space")])                            # its own tab
 
     def test_cli24_a_member_sees_the_lead_tab_by_its_terminal_address(self):                    # T-LT-41
         engine, resolver = self.engine()
         found = engine.peers(resolver.resolve("t1cf").actor)
-        self.assertEqual(self.listing(found), [(COORD, "tab", "lead", "builtin:member-lead")])
-        self.assertEqual((found.peers[0].tab, found.peers[0].space_name, found.peers[0].project),
+        self.assertEqual(self.listing(found), [("t19b", "tab", "member", "own-space"), ("t1bn", "tab", "member", "own-space"),   # its own tabs
+                                               (COORD, "tab", "lead", "builtin:member-lead")])
+        self.assertEqual((found.peers[-1].tab, found.peers[-1].space_name, found.peers[-1].project),
                          ("Coordinator", "apricot-site", "apricot"))
 
-    def test_cli24_the_lead_spaces_assistant_sees_the_lead_tab_and_nobody_else(self):           # T-LT-42
+    def test_cli24_the_lead_spaces_assistant_sees_its_own_tabs_and_the_lead_tab(self):           # T-LT-42
         engine, resolver = self.engine()
         found = engine.peers(resolver.resolve("t18h").actor)
-        self.assertEqual(self.listing(found), [(COORD, "tab", "lead", "own-space")])
+        self.assertEqual(self.listing(found), [("t212", "tab", "member", "own-space"), (COORD, "tab", "lead", "own-space")])
 
     def test_cli24_every_agent_terminal_of_the_lead_tab_is_listed(self):                        # T-LT-43
         engine, resolver = self.engine(app_ls=fixtures.app_ls_fixture("lead-tab-two-terminals"))
         found = engine.peers(resolver.resolve("t1cf").actor)
-        self.assertEqual([p.address for p in found.peers], [COORD, COORD2])
+        self.assertEqual([p.address for p in found.peers if p.role == "lead"], [COORD, COORD2])
 
     def test_cli24_a_lead_tab_that_does_not_exist_is_simply_not_listed(self):                   # T-LT-44
         engine, resolver = self.engine(app_ls=fixtures.app_ls_fixture("lead-tab-missing"))
-        self.assertEqual(self.listing(engine.peers(resolver.resolve("t1cf").actor)), [])
+        self.assertEqual([p for p in engine.peers(resolver.resolve("t1cf").actor).peers if p.role == "lead"], [])
 
     def test_cli24_a_shell_in_the_lead_tab_is_not_a_peer(self):                                 # T-LT-45
         app = fixtures.app_ls_fixture("lead-tab-two-terminals")
@@ -190,7 +192,7 @@ class PeersTests(unittest.TestCase):
                     if term["terminal"] == COORD2:
                         term["app"] = None
         engine, resolver = self.engine(app_ls=app)
-        self.assertEqual([p.address for p in engine.peers(resolver.resolve("t1cf").actor).peers], [COORD])
+        self.assertEqual([p.address for p in engine.peers(resolver.resolve("t1cf").actor).peers if p.role == "lead"], [COORD])
 
     def test_cli24_a_member_does_not_see_a_foreign_projects_lead_tab(self):                     # T-LT-46
         engine, resolver = self.engine()

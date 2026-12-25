@@ -21,7 +21,6 @@ class LeadMissingFromPeers(SandboxTestCase):
     def test_a_lead_tab_with_only_a_shell_is_named_not_hidden(self):
         done = self.peers("lead-tab-shell-only")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("  (nobody)", done.stdout)
         self.assertIn('The lead of project "apricot" is tab "Coordinator" in apricot-site, but no live terminal was found: '
                       'the tab is open but no agent session runs in it (only a shell: %s): start the agent there, then run hp doctor.' % COORD,
                       done.stdout)
@@ -32,7 +31,7 @@ class LeadMissingFromPeers(SandboxTestCase):
 
     def test_a_window_that_does_not_answer_is_named(self):
         done = self.peers(commands={"herdr-app ls": {"exit": 1, "stderr": "window closed"}})
-        self.assertIn("(nobody)", done.stdout)
+        self.assertIn("(nobody)", done.stdout)        # no window: no tabs to list either
         self.assertIn("Herdr's window did not answer", done.stdout)
 
     def test_a_live_lead_gets_no_such_line(self):
@@ -43,4 +42,4 @@ class LeadMissingFromPeers(SandboxTestCase):
     def test_the_boundary_is_unchanged_the_missing_lead_is_not_listed(self):
         self.peers("lead-tab-shell-only")
         out = json.loads(self.hp("peers", "--json", terminal="t1cf").stdout)
-        self.assertEqual(out["peers"], [])
+        self.assertEqual({p["rule"] for p in out["peers"]}, {"own-space"})     # only its own tabs, never the missing lead

@@ -44,7 +44,7 @@ class GoldenTests(unittest.TestCase):
         self.assertTrue(lines[1].startswith("Why: "))
         self.assertTrue(lines[2].startswith("You can message: "))
         self.assertEqual(lines[-1], "This is a guard against mistakes, not a security boundary.")
-        self.assertNotIn("coordinator", built.text.lower())
+        self.assertNotIn("coordinator", built.text.replace('tab "Coordinator"', "").lower())    # a tab of the sender's space has that name
         self.assertIn("through their lead", built.why)
 
     def test_alw21_home_is_named_and_a_missing_home_assistant_is_never_mentioned(self):

@@ -49,20 +49,31 @@ class StarTests(unittest.TestCase):
     def test_alw02_member_to_member_goes_through_the_lead(self):
         check(self, actor("t18h", self.m), actor("t1cf", self.m), self.m, False, "deny:e", "e")
 
-    def test_alw08_tab_without_a_link_may_message_its_own_spaces_assistant_and_nothing_else(self):
-        """Q-8 (2026-11-19): the tab's own Assistant is open; any other target needs a link."""
+    def test_alw08_tab_without_a_link_may_message_its_own_space_and_nothing_else(self):
+        """Q-8 (2026-11-19) and SF-205: the tab's own space is open (its Assistant and its other tabs); anything else needs a link."""
         d = check(self, actor("t1bn", self.m), actor("t1cf", self.m), self.m, True, "own-space")
         self.assertEqual(d.project, "apricot")
         check(self, actor("t1bn", self.m), space(INFRA, self.m), self.m, True, "own-space")
         check(self, actor("t1bn", self.m), actor("t1v", self.m), self.m, False, "deny:a", "a")          # the lead
         check(self, actor("t1bn", self.m), actor("t18h", self.m), self.m, False, "deny:a", "a")         # a sibling member
-        check(self, actor("t1bn", self.m), tab(INFRA, "MCP", self.m), self.m, False, "deny:a", "a")     # a tab, even in its space
+        check(self, actor("t1bn", self.m), tab(INFRA, "MCP", self.m), self.m, True, "own-space")        # a tab of its space
+        check(self, actor("t1bn", self.m), tab(SITE, "Shell", self.m), self.m, False, "deny:a", "a")    # a tab of another space
         check(self, actor("t1bn", self.m), space(HOME, self.m), self.m, False, "deny:a", "a")           # home, without a link
 
     def test_alw08_a_tab_outside_projects_may_message_its_own_assistant_too(self):
         m = model("star")
         outside = tab("sp" + "3" * 32, "Shell", m)
         check(self, outside, space("sp" + "3" * 32, m), m, True, "own-space")
+
+    def test_alw08_a_tasks_worker_and_reviewer_stay_as_they_were(self):
+        tabbed = actor("t1bn", self.m)
+        worker = actor("t223", self.m, {"t223": fixtures.label_fixture("worker")})
+        check(self, tabbed, worker, self.m, False, "deny:a", "a")
+        labels = dict(fixtures.ref_labels("t19b"), **{"herdr.task": "shop#1", "herdr.role": "reviewer"})
+        reviewer = actor("t19b", self.m, {"t19b": labels})
+        check(self, tabbed, reviewer, self.m, False, "deny:a", "a")
+        check(self, reviewer, tabbed, self.m, False, "deny:a", "a")
+        check(self, reviewer, actor("t1cf", self.m), self.m, True, "own-space")
 
     def test_alw18_assistant_may_write_to_its_own_space(self):
         check(self, actor("t1cf", self.m), tab(INFRA, "Deployer", self.m), self.m, True, "own-space")
@@ -142,11 +153,11 @@ class LinkTests(unittest.TestCase):
     def test_alw07_deployer_to_a_foreign_assistant(self):
         check(self, actor("t1bn", self.m), actor("t229", self.m), self.m, False, "deny:a", "a")
 
-    def test_the_other_tab_of_the_same_space_gets_only_its_own_assistant(self):
+    def test_the_other_tab_of_the_same_space_gets_only_its_own_space(self):
         other = tab(INFRA, "MCP", self.m)
         check(self, other, actor("t1cf", self.m), self.m, True, "own-space")
         check(self, other, actor("t1v", self.m), self.m, False, "deny:a", "a")      # no link names this tab
-        check(self, other, tab(INFRA, "Deployer", self.m), self.m, False, "deny:a", "a")
+        check(self, other, tab(INFRA, "Deployer", self.m), self.m, True, "own-space")
 
     def test_alw09_lead_to_deployer_has_no_rule_without_bidirectional_or_reply(self):
         check(self, actor("t1v", self.m), actor("t1bn", self.m), self.m, False, "deny:e", "e")
