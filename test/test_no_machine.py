@@ -1,6 +1,8 @@
 """SF-198: a check GitHub found no machine for is run again by itself and calls nobody. A fake gh stands in for GitHub:
 runs with their attempts, jobs and annotations, in the shapes its API gives. hc is never run."""
 
+import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+
 import datetime
 import json
 import os
