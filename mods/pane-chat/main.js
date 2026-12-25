@@ -70,7 +70,7 @@ function branchOf(p, self, lazy) {
 // Calm look's greys, each the theme's text colour let through a little, so they follow every theme. The chip around the
 // active pane's name; the text of the panes without the keyboard: Herdr's veil (0.18, layouts/*.json) fades it further,
 // and theme().muted would then be under 4.5 : 1. theme().dim is under it even without the veil.
-const CHIP = "2c", BESIDE = "bd";
+const CHIP = "2c", BESIDE = "c0";
 
 // Chat reads Claude Code's and Codex's own session logs; other agents have no chat.
 const chatty = (p) => Boolean(p?.terminal) && (["claude-code", "codex"].includes(p.app) || ["claude", "codex"].includes(p.program?.key));
@@ -312,6 +312,10 @@ export default class Pane extends View {
     const beside = quiet && !self.focused && !alone;
     const grey = !quiet ? t.dim : beside ? t.foreground + BESIDE : t.muted;
     const branch = quiet ? branchOf(p, self, Boolean(lazy)) : null;
+    // the pointer is on the folder and the branch (below)
+    const reading = Boolean(branch && this.hovered && this.reading);
+    // Autopilot's switch and words in the same greys: on is the filled track and its knob at the right, no colour
+    const apT = !quiet ? t : { raised: t.raised, background: t.background, foreground: t.foreground, hover: t.hover, accent: grey, accent_foreground: t.background, muted: grey, dim: grey };
     const canSwitch = chatMode ? Boolean(entry) || Boolean(lazy) || Boolean(stray) : chatty(self);
     // An Assistant (chat or terminal): its Autopilot switch on the right, before the hover buttons (none while the
     // Autopilot add-on is off).
@@ -327,7 +331,7 @@ export default class Pane extends View {
       .border_b(1)
       .border_color(t.border)
       .text_size(TEXT.label)
-      .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.ending = false; cx.notify(); })
+      .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.ending = this.reading = false; cx.notify(); })
       .on_size_change((size, cx) => { if (Math.round(size.width) !== this.width) { this.width = Math.round(size.width); cx.notify(); } })
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic) && !quiet, (el) => el.child(pic))
@@ -336,15 +340,19 @@ export default class Pane extends View {
       .when(quiet, (el) => el.child(div().id(`pane-name-${pane}`).flex_none().max_w(276).min_w(0).h(20).line_height("20px").px(8).ml(-6).rounded(RADIUS.control)
         .truncate().font_medium().text_color(beside ? grey : t.foreground).when(chip, (el) => el.bg(t.foreground + CHIP)).child(name)))
       // The folder gives way first; the switch keeps its width; the gap after pushes the rest right.
-      .child(div().when(!quiet, (el) => el.flex_shrink_1()).when(quiet, (el) => el.flex_shrink(this.hovered ? 1000 : 1)).min_w(0).truncate().text_color(grey).child(folder(p.cwd)))
-      // Calm look has no bottom row, where the branch stood: it is written after the folder, and cut before it. While the
-      // pointer is on the header the folder is cut first, so a cut branch can be read (no tooltip: nothing pops up on hover).
-      .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(this.hovered ? 1 : 1000).min_w(0).ml(-4)
-        .when(!this.hovered, (el) => el.max_w(180)).truncate().text_color(grey).child(`· ${branch}`)))
+      .when(!quiet, (el) => el.child(div().flex_shrink_1().min_w(0).truncate().text_color(grey).child(folder(p.cwd))))
+      // Calm look has no bottom row, where the branch stood: it is written after the folder, and cut before it. With the
+      // pointer on the two, a cut branch can be read: it takes the folder's room, and the buttons, which would take more
+      // than that, wait until the pointer is anywhere else on the header (no tooltip: nothing pops up on hover).
+      .when(quiet, (el) => el.child(h_flex().id(`pane-where-${pane}`).flex_shrink_1().min_w(0).gap(4).text_color(grey)
+        .on_hover((over, cx) => { if (over !== this.reading) { this.reading = over; cx.notify(); } })
+        .child(div().flex_shrink(reading ? 1000 : 1).min_w(0).truncate().child(folder(p.cwd)))
+        .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(reading ? 1 : 1000).min_w(0)
+          .when(!reading, (el) => el.max_w(180)).truncate().child(`· ${branch}`)))))
       .child(div().flex_1())
-      // Calm look keeps the program's coloured icon for the pointer too, on the right, where it moves no word; a narrow pane
-      // has no room for it beside the buttons.
-      .when(quiet && this.hovered && Boolean(pic) && (this.width ?? Infinity) >= COMPACT_BELOW, (el) => el.child(pic))
+      // Calm look keeps the program's coloured icon for the pointer too, beside the buttons, where it moves no word; a narrow
+      // pane has no room for it.
+      .when(quiet && this.hovered && !reading && Boolean(pic) && (this.width ?? Infinity) >= COMPACT_BELOW, (el) => el.child(pic))
       // The status in words, right-aligned with the controls: "Working…" with its spinner, "Needs you", nothing at
       // rest (done is the normal state, no mark).
       .when(st === "working", el => el.child(h_flex().flex_none().gap(6).items_center().text_color(quiet ? grey : t.muted)
@@ -357,14 +365,14 @@ export default class Pane extends View {
       // Autopilot sits with the other controls on the right, not mid-bar after the folder.
       // "Write a heartbeat" before it, so nothing after the switch comes and goes with it.
       .when(Boolean(apFor), (el) => el.child(apHeartbeatLink(this, apFor, pane) ?? div())
-        .child(apGroup(this, t, apFor, pane, (this.width ?? Infinity) < COMPACT_BELOW)))
+        .child(apGroup(this, apT, apFor, pane, (this.width ?? Infinity) < COMPACT_BELOW)))
       // Ending a chat's agent asks first, in place of the hover buttons.
       .when(Boolean(entry) && this.ending === true, el => el
         .child(div().flex_none().whitespace_nowrap().text_color(t.foreground).child(endAgent(prog).ask))
         .child(uiButton(`ph-end-no-${pane}`, endAgent(prog).cancel, { kind: "plain", onClick: () => { this.ending = false; } }))
         .child(uiButton(`ph-end-${pane}`, endAgent(prog).verb, { kind: "primary", onClick: () => this.closeChat(pane) })))
       // Hover buttons come before the switch so Chat | Terminal never moves.
-      .when(this.hovered && !(entry && this.ending === true), el => el
+      .when(this.hovered && !reading && !(entry && this.ending === true), el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
         .child(this.button(t, `ph-z-${pane}`, self.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))

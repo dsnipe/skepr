@@ -35,13 +35,13 @@ Herdr doesn't show it.
 On, the pane you are in has no coloured frame: its name stands in a grey chip in the pane's header (no chip when the tab
 has one pane, or one is zoomed). The panes and the side panel are one sheet with thin lines between them (the panes you
 are not in stay a little dimmed), the message box has a grey edge, and the bottom row is hidden. In a pane's header only
-what waits on you has a colour: a red dot and **Needs you**, on the right. The program's icon shows while the pointer is
-on the header. What the bottom row said is still there:
+what waits on you has a colour: a red dot and **Needs you**, on the right. Autopilot's switch is grey. The program's icon shows beside
+the buttons while the pointer is on the header, if the pane is wide enough. What the bottom row said is still there:
 
 | It said | Now |
 |---|---|
 | The space's machine | in the sidebar, on another machine's spaces |
-| The branch | in a pane's header, in grey after the folder (not for a chat whose agent works outside its space's own folder). In a narrow pane it is cut first; with the pointer on the header the folder is cut first instead |
+| The branch | in a pane's header, in grey after the folder (not for a chat whose agent works outside its space's own folder). When there is little room it is cut first; put the pointer on it, and it takes the folder's and the buttons' room |
 | Needs you | the red count on the Tasks button |
 | Commands | its key (Ctrl+Shift+? lists every key) |
 

@@ -4,7 +4,7 @@
 // No window runs here: gpui and herdr are stand-ins.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
-import { built, byId, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
+import { built, byId, handler, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
 let options: unknown = {};
 let panes: any[] = [], spaces: any[] = [], terminals: any[] = [], slots: any;
@@ -48,7 +48,7 @@ test("the tab bar has a line under it, but not with Calm look on", () => {
 });
 
 const terminal = (more = {}) => ({ pane: "p1", terminal: "t1", tab: "tb1", cwd: "/dev/shop-site", branch: "main", title: "npm", program: null, focused: true, zoomed: false, ...more });
-const header = (hovered: boolean, width = 600) => { built.length = 0; const v: any = new (Pane as any)(); v.width = width; v.hovered = hovered; v.draw(cx); };
+const header = (hovered: boolean, width = 600, more = {}) => { built.length = 0; const v: any = new (Pane as any)(); v.width = width; v.hovered = hovered; Object.assign(v, more); v.draw(cx); return v; };
 const has = (e: any, name: string) => e.calls.some(([n]: [string]) => n === name);
 
 describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
@@ -61,7 +61,7 @@ describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
     expect([e.kids, said(e, "bg"), said(e, "text_color")]).toEqual([["npm"], ["foreground2c"], ["foreground"]]);
     panes = [terminal({ focused: false }), second({ focused: true })];
     e = name();
-    expect([e.kids, said(e, "bg"), said(e, "text_color")]).toEqual([["npm"], [], ["foregroundbd"]]);
+    expect([e.kids, said(e, "bg"), said(e, "text_color")]).toEqual([["npm"], [], ["foregroundc0"]]);
   });
   test("no word moves when the keyboard goes to another pane", () => {
     const box = () => name().calls.filter(([n]: [string]) => !["bg", "text_color", "child"].includes(n));
@@ -102,16 +102,27 @@ describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
     const lum = (c: number[]) => { const [r, g, b] = c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
     const alpha = (v: string) => parseInt(v.slice(-2), 16) / 255;
-    const chip = alpha(said(name(), "bg")[0] as string), branch = said(byId("pane-branch-p1"), "text_color");
+    const chip = alpha(said(name(), "bg")[0] as string), branch = said(byId("pane-where-p1"), "text_color");
     panes = [terminal({ focused: false }), second({ focused: true })];
     const beside = alpha(said(name(), "text_color")[0] as string);
-    expect([branch, said(byId("pane-branch-p1"), "text_color")]).toEqual([["muted"], ["foregroundbd"]]);
-    for (const t of [{ background: "#17191d", foreground: "#eeeeef", muted: "#98999b" }, { background: "#ffffff", foreground: "#1b1b1e", muted: "#69696b" }]) {
+    expect([branch, said(byId("pane-where-p1"), "text_color")]).toEqual([["muted"], ["foregroundc0"]]);
+    for (const t of [{ background: "#17191d", foreground: "#eeeeef", muted: "#98999b", raised: "#2c2e31" }, { background: "#ffffff", foreground: "#1b1b1e", muted: "#69696b", raised: "#f6f6f6" }]) {
       const bg = rgb(t.background), fg = rgb(t.foreground), veiled = (c: number[]) => over(bg, c, 0.18);
       const filled = over(fg, bg, chip);
       expect(ratio(filled, bg)).toBeGreaterThan(1.35);   // the chip itself is seen
-      for (const text of [ratio(fg, filled), ratio(rgb(t.muted), bg), ratio(veiled(over(fg, bg, beside)), bg)]) expect(text).toBeGreaterThanOrEqual(4.5);
+      const pill = rgb(t.raised);   // Autopilot's words stand on it
+      for (const text of [ratio(fg, filled), ratio(rgb(t.muted), bg), ratio(veiled(over(fg, bg, beside)), bg), ratio(rgb(t.muted), pill), ratio(veiled(over(fg, pill, beside)), veiled(pill))]) expect(text).toBeGreaterThanOrEqual(4.5);
     }
+  });
+  test("an Assistant's Autopilot, on: its switch and words in the header's greys; with Calm look off as before", () => {
+    const on = { apFor: "sp1", apBump: 0, ap: { on: true, next_run: Date.now() + 420000 } };
+    terminals = [{ address: "t1", state: "live", labels: { "herdr.role": "coordinator", "herdr.space": "sp1" } }];
+    spaces = [{ id: "sp1", name: "shop-site", tabs: [{ id: "tb1" }] }];
+    const colours = () => { header(false, 600, on); const all = [byId("ap-group-p1")]; for (const e of all) all.push(...e.kids.filter((k: any) => typeof k !== "string")); return all.flatMap((e) => [...said(e, "bg"), ...said(e, "text_color")]); };
+    expect(colours()).toContain("muted");
+    expect(colours().filter((c) => ["accent", "dim"].includes(c as string))).toEqual([]);
+    options = OFF;
+    expect(colours()).toContain("accent");
   });
   test("with the switch off: no chip, the words, fill and colours of before", () => {
     options = OFF;
@@ -139,8 +150,7 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
     options = ON;
     expect(draw(false)).toEqual(["· main"]);
     expect(draw()).toEqual(["· main"]);
-    const row = byId("pane-head-p1").kids;
-    expect(row[row.indexOf(byId("pane-branch-p1")) - 1].kids).toEqual(["/dev/shop-site"]);
+    expect(byId("pane-where-p1").kids[0].kids).toEqual(["/dev/shop-site"]);
     panes = [terminal({ branch: null })]; spaces = [];
     expect(draw()).toBeUndefined();
   });
@@ -162,18 +172,32 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
     slots = { sp1: { pane: "p1" } };
     expect(draw()).toEqual(["· main"]);
   });
-  test("a long branch is cut before the folder, both before the name and the state; under the pointer the folder goes first", () => {
+  test("a long branch is cut before the folder, both before the name and the state", () => {
     options = ON;
     panes = [terminal({ branch: "task/" + "long-name-".repeat(12), status: "blocked" })];
-    const row = (hovered: boolean) => {
+    for (const hovered of [false, true]) {
       draw(hovered);
-      const e = byId("pane-branch-p1"), folder = built.find((x) => x.kids[0] === "/dev/shop-site");
-      expect([has(byId("pane-name-p1"), "flex_none"), has(byId("pane-needs-p1"), "flex_none"), has(e, "flex_none"), has(folder, "flex_none")]).toEqual([true, true, false, false]);
-      expect([said(e, "min_w"), said(folder, "min_w")]).toEqual([[0], [0]]);
-      return [said(folder, "flex_shrink")[0], said(e, "flex_shrink")[0], said(e, "max_w")];
-    };
-    expect(row(false)).toEqual([1, 1000, [180]]);
-    expect(row(true)).toEqual([1000, 1, []]);
+      const where = byId("pane-where-p1"), [folder, branch] = where.kids;
+      expect([byId("pane-name-p1"), byId("pane-needs-p1"), where, folder, branch].map((e) => has(e, "flex_none"))).toEqual([true, true, false, false, false]);
+      expect([where, folder, branch].map((e) => said(e, "min_w")[0])).toEqual([0, 0, 0]);
+      expect([said(folder, "flex_shrink"), said(branch, "flex_shrink"), said(branch, "max_w")]).toEqual([[1], [1000], [180]]);
+      expect(Boolean(byId("ph-r-p1"))).toBe(hovered);   // the buttons, as today
+    }
+  });
+  test("the pointer on the folder and the branch: a cut branch takes the folder's room, and no button takes any, in a narrow pane too", () => {
+    options = ON;
+    panes = [terminal({ branch: "task/" + "long-name-".repeat(12), program: { name: "Claude Code", agent: true, icon: "claude.png" } })];
+    const v = header(true, 360);
+    handler(byId("pane-where-p1"), "on_hover")!(true, cx);
+    for (const width of [360, 900]) {
+      header(true, width, { reading: v.reading });
+      const [folder, branch] = byId("pane-where-p1").kids;
+      expect([said(folder, "flex_shrink"), said(branch, "flex_shrink"), said(branch, "max_w")]).toEqual([[1000], [1], []]);
+      expect([byId("ph-r-p1"), byId("pane-head-p1").kids.some((e: any) => e.kind === "image")]).toEqual([undefined, false]);
+    }
+    const w = header(true, 900, { reading: true });
+    handler(byId("pane-head-p1"), "on_hover")!(false, cx);
+    expect([w.hovered, w.reading]).toEqual([false, false]);
   });
 });
 
