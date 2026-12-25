@@ -328,6 +328,8 @@ export function homeAbout(on, st) {
 export const SWITCHES = [
   { id: "tabs", title: "Show tabs", about: "The space's tabs, in the bar at the top. The bar's buttons stay either way.",
     key: "tabbar.tabs" },
+  { id: "topics", title: "Name tabs by topic", about: "A tab you haven't named shows what its session is about.",
+    key: "tabbar.topics" },
   { id: "worktrees", title: "Worktrees in the sidebar", about: "A repo's worktree spaces, listed under it.",
     key: "sidebar.worktrees" },
   { id: "unread", title: "Bold unread spaces", about: "A space whose Assistant has something new shows bold and bright.",

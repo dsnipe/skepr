@@ -477,11 +477,13 @@ class Repo(unittest.TestCase):
             J("mods", "new-menu-tasks", "main.js"): ["NEW_MENU", "assistantRow", "agentChoices", "agentHint"],
             J("mods", "menu-tasks", "main.js"): ["tabMenu", "appMenu"],
             J("mods", "coordinator", "main.js"): ["SWITCH_AGENT"],
-            J("mods", "tabs-tasks", "main.js"): ["tabName"],
             J("mods", "pane-chat", "main.js"): ["endAgent"],
             J("web", "plugins", "coordinators", "client.tsx"): ["NEW_MENU", "assistantRow", "agentChoices", "agentHint", "tabMenu", "SWITCH_AGENT", "headerDetail", "appMenu", "openKeybinds"],
             J("service", "compat.ts"): ["tabName"],
         }
+        # the window's tab bar and its Rename dialog name a tab in one place (lib/coordinator.js, core/tab-names.js)
+        self.assertIn("tabTitle(c", open(J("mods", "tabs-tasks", "main.js")).read())
+        self.assertRegex(open(J("lib", "coordinator.js")).read(), r"core/tab-names\.js")
         for path, names in uses.items():
             text = open(path).read()
             self.assertRegex(text, r"core/menus\.js", f"{os.path.relpath(path, ROOT)} doesn't read core/menus.js")
