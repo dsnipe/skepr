@@ -8,6 +8,7 @@
 
 import { shared, setShared } from "herdr";
 import { localService, localToken } from "./local.js";
+import { calm, CALM_KEY } from "./look.js";
 
 // the person's pins, sidebar and Notify; the Window page's switches and the add-ons switched off (Settings › Window);
 // Usage insights' last Delete (lib/usage.js: a view open then counts from it); what each Assistant that hasn't started
@@ -19,6 +20,10 @@ export const KEYS = ["tasks.pinned", "spaces-chat", "notify", "addons.off", "tab
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object"
   ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
 const same = (a, b) => JSON.stringify(canon(a ?? null)) === JSON.stringify(canon(b ?? null));
+// Calm look is an option of the window's layout, not a shared key: it only goes from here to the document, for the web
+// app, and only when this window's own value changed (or once, when the document says otherwise), so two windows on one
+// document never write over each other in turn. Off and never written: nothing is sent.
+let calmSent = null;
 let started = false, token = null;
 // What each key last was on both sides (in step), so a change knows where it came from.
 const last = new Map();
@@ -34,13 +39,16 @@ async function sync(cx) {
   const got = await Promise.race([fetch(STATE, { headers: auth }).then((r) => (r.ok ? r.json() : null)), cx.sleep(1500).then(() => null)]).catch(() => null);
   if (!got) return;
   const doc = got.value ?? {};
+  const post = (key, value) => fetch(STATE, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ key, value }) }).catch(() => null);
+  const calmNow = calm();
+  if (calmNow !== calmSent && ((doc[CALM_KEY] === true) === calmNow || (await post(CALM_KEY, calmNow))?.ok)) calmSent = calmNow;
   for (const k of KEYS) {
     const here = shared(k), there = doc[k], was = last.get(k);
     if (same(here, there)) { last.set(k, here); continue; }
     // changed here (or the document doesn't have it yet): the document takes it; else it came from the web
     if (!last.has(k) ? there === undefined : !same(here, was)) {
       if (here === undefined) continue;
-      const r = await fetch(STATE, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ key: k, value: here }) }).catch(() => null);
+      const r = await post(k, here);
       if (r?.ok) last.set(k, here);
     } else {
       setShared(k, there);

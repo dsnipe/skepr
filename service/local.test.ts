@@ -9,11 +9,13 @@ import { fakeHerdr } from "./fake-herdr";
 const HOME = mkdtempSync(join(tmpdir(), "skepr-local-"));
 const DATA = join(HOME, ".local", "state", "skepr", "service");
 const shared = new Map<string, unknown>([["notify", { on: true }]]);
+let calm = false; // Calm look, an option of the window's layout (lib/look.js)
 mock.module("herdr", () => fakeHerdr({
   home: () => HOME,
   // the shell lib/dirs.js asks for Skepr's folders: no answer, so the usual ones
   exec: async () => ({ code: 1, stdout: "", stderr: "" }),
   readTextFile: async (p: string) => Bun.file(p).text(),
+  layoutOptions: () => ({ calm_look: calm }),
   shared: (k: string) => shared.get(k),
   setShared: (k: string, v: unknown) => shared.set(k, v),
 }));
@@ -22,11 +24,18 @@ const { startBridge } = await import("../mods/tabs-tasks/bridge.js");
 
 const seen: { app: string; path: string; auth: string | null }[] = [];
 // Skepr's service on a port of its own choosing, and another app that answers health too
-const ours = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
+let doc: Record<string, unknown> = {}, posts: [string, unknown][] = [], refuse = false;
+const ours = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
   const u = new URL(req.url);
   seen.push({ app: "ours", path: u.pathname, auth: req.headers.get("authorization") });
   if (u.pathname === "/api/health") return Response.json({ ok: true, app: "skepr", id: "id-1", jobs: true });
-  if (u.pathname === "/api/state") return Response.json(req.method === "GET" ? { value: {} } : { ok: true });
+  if (u.pathname === "/api/state") {
+    if (req.method === "GET") return Response.json({ value: doc });
+    const b: any = await req.json();
+    if (refuse) return new Response("no", { status: 500 });
+    posts.push([b.key, b.value]);
+    return Response.json({ ok: true });
+  }
   return new Response("no", { status: 404 });
 } });
 const other = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
@@ -80,5 +89,24 @@ describe("lib/bridge.js", () => {
     expect(seen.filter((x) => x.app === "ours" && x.path === "/api/state").length).toBeGreaterThan(0);
     expect(seen.filter((x) => x.path === "/api/state").every((x) => x.auth === "Bearer secret-token")).toBe(true);
     expect(seen.some((x) => x.app === "other")).toBe(false);
+
+    // Calm look goes to the service once a change, and nothing goes while it was never on (the bridge starts once a
+    // process, so this uses the same one)
+    const told = async () => { posts = []; await tick!(); return posts.filter(([k]) => k === "look.calm").map(([, v]) => v); };
+    expect(await told()).toEqual([]);
+    calm = true;
+    refuse = true;
+    expect(await told()).toEqual([]);
+    refuse = false;
+    expect(await told()).toEqual([true]);   // tried again until the service took it
+    doc = { "look.calm": false };           // another window's word: the two never write over each other in turn
+    expect(await told()).toEqual([]);
+    calm = false;
+    expect(await told()).toEqual([]);       // the document says so already
+    calm = true;
+    expect(await told()).toEqual([true]);
+    calm = false;
+    doc = { "look.calm": true };
+    expect(await told()).toEqual([false]);
   });
 });

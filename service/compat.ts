@@ -140,7 +140,9 @@ export function fromOf(a: any, spaces: Space[], spaceName: (s: Space) => string 
 
 /** Settings › Window's look switches, each on unless set to false (as the window reads them). */
 export const LOOK = { tabs: "tabbar.tabs", topics: "tabbar.topics", worktrees: "sidebar.worktrees", unread: "sidebar.unread", red: "counts.red", green: "counts.green", filters: "tasks.filters", place: "tasks.place", helpers: "chat.helpers" } as const;
-export const lookOf = (value: (k: string) => unknown) => Object.fromEntries(Object.entries(LOOK).map(([k, key]) => [k, value(key) !== false])) as Record<keyof typeof LOOK, boolean>;
+/** calm: Calm look (Settings › Look), the one that is off unless true. It is an option of the window's layout (lib/look.js),
+ *  which the window writes here for the web app (lib/bridge.js). */
+export const lookOf = (value: (k: string) => unknown) => ({ ...Object.fromEntries(Object.entries(LOOK).map(([k, key]) => [k, value(key) !== false])), calm: value("look.calm") === true }) as Record<keyof typeof LOOK | "calm", boolean>;
 
 /** Where a space's artifacts are kept, as herdr-artifact's locate(): a repo's main folder (a worktree's too), else its
  *  own folder; named by its last part ("~" at home), as the window's Artifacts header names it. */

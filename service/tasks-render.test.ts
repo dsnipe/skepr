@@ -11,12 +11,13 @@ const shown: Record<string, any> = {};
 let needs: any[] = [];
 let shut = "[]";
 let terms: any[] = [];
+let calm = false;
 class Input { static new() { return new Input(); } on() {} value() { return ""; } set_value() {} focus() {} release() {} }
 const herdr = {
   agents: () => [], panes: () => [], terminals: () => terms, spaces: () => [], machines: () => [], props: () => undefined,
   appHome: () => "/app", home: () => "/h", theme: () => new Proxy({}, { get: () => "#000" }),
   settings: () => ({}), shared: (k: string) => (k === "tasks.group" ? "you" : k === "addons.off" ? [] : shown[k]), setShared: (k: string, v: any) => { shown[k] = v; },
-  run: () => {}, openOverlay: () => {}, closeOverlay: () => {}, layout: () => ({}), nextCommand: () => new Promise(() => {}), watchFolder: () => {},
+  run: () => {}, openOverlay: () => {}, closeOverlay: () => {}, layout: () => ({}), layoutOptions: () => ({ calm_look: calm }), nextCommand: () => new Promise(() => {}), watchFolder: () => {},
   readTextFile: async () => null, writeTextFile: async () => {}, exec: async () => ({ code: 0, stdout: "", stderr: "" }),
 };
 // how often a render asks Herdr for something: each call copies it
@@ -67,6 +68,14 @@ function render(n: number, scope: string, unfolded = false) {
   t.render(cx);
   return { reads, calls, ms: performance.now() - at };
 }
+
+test("the panel is a card of its own, but not with Calm look on", () => {
+  const frame = () => { render(48, ""); return built.find((e) => e.calls.some(([n, a]: any) => n === "id" && a[0] === "tasks"))!.calls.map(([n]: any) => n).filter((n: string) => ["rounded", "border_1", "border_color"].includes(n)); };
+  expect(frame()).toEqual(["rounded", "border_1", "border_color"]);
+  calm = true;
+  expect(frame()).toEqual([]);
+  calm = false;
+});
 
 describe("Tasks: a render's work grows with the tasks, not their square", () => {
   for (const [what, scope, unfolded] of [["all projects", "", false], ["all projects, unfolded", "", true], ["a project's view", "p:a", false], ["a project's view, unfolded", "p:a", true]] as const) {
