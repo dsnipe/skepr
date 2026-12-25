@@ -92,8 +92,8 @@ app and the left panel without projects still show the icons.
 In the Tasks panel, and on the Tasks button, how much waits on you is two counts and never one sum: a red one for questions
 and errors, a green one for ready work. A row under **Waits on you** has a red or green dot, and on its second line says whose it
 is: the role, what it is on and its space; a third line says what it waits for, how long and why. The name of the task has the
-row's width; when the second line is short of room the space is cut first, then what it is on, never the role. Anything else
-in the panel is grey (project rings and dots keep the project's colour). A goal's label is not on the rows: open the task to
+row's width; when the second line is short of room the space is cut first, then what it is on, never the role. The rings of the
+projects and anything else in the panel are grey; a project's dot keeps its colour. A goal's label is not on the rows: open the task to
 see it.
 
 Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves.

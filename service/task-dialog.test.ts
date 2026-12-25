@@ -15,9 +15,10 @@ let tree: any = {};
 let given: any = {};
 let execs: string[][] = [];
 let broken = false;
+let options: any = {};
 let files: Record<string, string> = {};
 mock.module("herdr", () => fakeHerdr({
-  run: (cmd: string, args: any) => { ran.push([cmd, args]); },
+  run: (cmd: string, args: any) => { ran.push([cmd, args]); }, layoutOptions: () => options,
   layout: () => tree, props: () => given, exec: async (cmd: string, a: string[]) => { execs.push([cmd, ...a]); return { code: 0, stdout: cmd === "herdr-task" ? JSON.stringify({ slug: "shop" }) : "", stderr: "" }; }, hc: async (a: string[]) => { if (a[0] === "kill") killed.push(a[1]); return { code: 0, stdout: "", stderr: "" }; },
   shared: (k: string) => shared.get(k), setShared: (k: string, v: any) => { shared.set(k, v); },
   openOverlay: (spec: any) => { if (broken) throw new Error("no overlays here"); opened.push(spec); return `o${opened.length}`; }, closeOverlay: (id: string) => { closed.push(id); },
@@ -481,6 +482,17 @@ describe("the head shows a title on one line", () => {
       expect(built.some((e) => e.kids.includes("SHOP-3"))).toBe(true);
     });
   }
+
+  // SF-185: with Calm look on the Tasks rows leave the goal out, so the opened task shows it, dialog off too
+  test("the panel's header says the task's goal with Calm look on, and not with it off", () => {
+    const h: any = new PanelHost(Chat, { panel: true, head: true });
+    h.rec = { ref: "SHOP-3", title: "Third", goal: "Faster checkout" };
+    const chip = () => { built.length = 0; h.taskBlock(new Proxy({}, { get: () => "#000" }), { want: { task: "SHOP-3" }, st: null, addr: null }); return byId("thread-goal")?.kids; };
+    expect(chip()).toBeUndefined();
+    options = { calm_look: true };
+    expect(chip()?.length).toBe(1);
+    options = {};
+  });
 
   test("the list's reader and the panel's cut every title to one line, and leave the text they read alone", async () => {
     const { taskLists, panelLists } = await import("../core/tasklists.js");

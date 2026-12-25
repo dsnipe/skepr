@@ -37,6 +37,7 @@ import { GREP, publishedIds, taskArtifacts } from "./core/task-artifacts.js";
 import { SH } from "./core/paths.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
+import { calm } from "./look.js";
 
 // The task header's shared left edge, and task ids in the Tasks list's monospace (mods/tasks).
 const EDGE = 12, ID_FONT = "JetBrains Mono";
@@ -49,6 +50,10 @@ export const BROWSER = "tasks-thread-browser";
 export const ARTIFACTS = "tasks-thread-artifacts";
 // How often its artifacts are looked for again while it shows (a python start and a grep of its logs).
 const ARTS_EVERY = 15000;
+
+// A task's goal beside its title (SF-62).
+const goalChip = (id, goal, t) => div().id(id).flex_none().h(18).px(7).flex().items_center().rounded(9).bg(t.selected)
+  .text_size(11).text_color(t.muted).child(goalTag(goal));
 
 function find(node, id) {
   if (!node || typeof node !== "object") return null;
@@ -387,8 +392,7 @@ export class PanelHost {
           .child(h_flex().w(16).flex_none().items_center().justify_center().child(this.dot(st, addr, k)))
           .when(Boolean(id), (el) => el.child(div().flex_none().font_family(ID_FONT).text_size(TEXT.label).text_color(t.dim).child(String(id))))
           .child(div().id("task-dialog-title").flex_1().min_w(0).truncate().text_size(TEXT.title).font_medium().child(title))
-          .when(Boolean(goal), (el) => el.child(div().id("task-dialog-goal").flex_none().h(18).px(7).flex().items_center().rounded(9).bg(t.selected)
-            .text_size(11).text_color(t.muted).child(goalTag(goal))))
+          .when(Boolean(goal), (el) => el.child(goalChip("task-dialog-goal", goal, t)))
           .child(div().id("task-dialog-close").flex_none().size(24).flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer()
             .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); if (!closeTaskDialog() && this.overlay) closeOverlay(this.overlay); })
@@ -538,12 +542,15 @@ export class PanelHost {
   taskBlock(t, { want, st, addr }) {
     const report = this.reportLine(st, t);
     const title = titleLine(want?.title) || this.rec?.title || "";
+    // Calm look: the Tasks rows leave the goal's label out (SF-185), so it is read here, as in the dialog's head
+    const goal = calm() ? goalName(this.rec?.goal) : "";
     return h_flex().id("thread-task").flex_none().px(EDGE).gap(8).items_start().text_color(t.foreground)
       .child(h_flex().w(16).h(22).flex_none().items_center().justify_center().child(this.dot(st, addr)))
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(h_flex().h(22).min_w(0).gap(8).items_center()
           .when(Boolean(want?.task), (el) => el.child(div().flex_none().font_family(ID_FONT).text_size(TEXT.label).text_color(t.dim).child(want.task)))
-          .child(div().id("thread-title").flex_1().min_w(0).truncate().text_size(TEXT.title).font_medium().child(title)))
+          .child(div().id("thread-title").flex_1().min_w(0).truncate().text_size(TEXT.title).font_medium().child(title))
+          .when(Boolean(goal), (el) => el.child(goalChip("thread-goal", goal, t))))
         .child(h_flex().h(16).min_w(0).items_center()
           .child(div().flex_1().min_w(0).when(Boolean(report), (el) => el.child(report)))));
   }

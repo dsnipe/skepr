@@ -1457,7 +1457,7 @@ export default class Tasks extends View {
           .on_click((_e, cx) => { this.setWaitsOpen(key, !open); cx.notify(); }))
         .when(!split, (el) => el.child(svg(`mods/tasks/v5/${n ? "waits-on-you" : "check"}.svg`).size(16).flex_none().text_color(n ? red() : t.dim)))
         .child(div().flex_none().whitespace_nowrap().text_size(TEXT.body).font_semibold().text_color(n ? t.foreground : t.muted).child("Waits on you"))
-        .child(split ? countBadge(n - ready, ready, t.background, { red: waitColour("red"), green: waitColour("green") })
+        .child(split ? countBadge(n - ready, ready, t.background, { red: waitColour("red"), green: waitColour("green"), whole: true })
           : div().flex_none().text_size(13).text_color(t.muted).child(String(n)))
         .when(Boolean(age), (el) => el.child(div().min_w(0).truncate().text_size(13).text_color(calm() ? t.muted : t.dim).child(`· ${age}`)))
         .child(div().flex_1())
@@ -1652,7 +1652,7 @@ export default class Tasks extends View {
   queuedRow(p, r, words, t, where = null) {
     const icon = (path, colour) => svg(path).size(14).flex_none().text_color(colour);
     const scheduled = r.kind === "scheduled";
-    const glyph = scheduled ? icon("mods/tasks/scheduled.svg", calm() ? t.muted : t.accent) : r.kind === "blocked" ? statusIcon("blocked", r.urgent ? red() : t.dim)
+    const glyph = scheduled ? icon("mods/tasks/scheduled.svg", calm() ? t.muted : t.accent) : r.kind === "blocked" ? statusIcon("blocked", r.urgent ? waitColour("red") : t.dim)
       : div().text_size(TEXT.label).text_color(t.dim).child(String(r.n));
     const when = scheduled && r.entry.startsAt ? day(r.entry.startsAt) : "";
     // at the end what it waits for in a word (SF-87): queued, blocked, or its start time
@@ -1699,7 +1699,7 @@ export default class Tasks extends View {
     // under no machine or space heading; none with "Where on task rows" off.
     const where = bare || shared("tasks.place") === false ? null : autoWhere(machineName(list.machine), placeName(list), this.multi);
     return this.line(`auto-${list.machine ?? ""}:${list.folder}#${a.id}`, {
-      go, glyph: svg("mods/tasks/repeat.svg").size(14).flex_none().text_color(err ? red() : t.dim),
+      go, glyph: svg("mods/tasks/repeat.svg").size(14).flex_none().text_color(err ? waitColour("red") : t.dim),
       ref: null, title: a.title, dim: a.paused, sub, meta: when, where,
     }, t);
   }
@@ -2329,7 +2329,9 @@ export default class Tasks extends View {
     const who = whoIs(k, { lead: leads(shared(LEADS), k), name: k.name ?? null, topics: shared("tabbar.topics") !== false });
     if (!who.role) return {};
     const on = who.on?.toLowerCase(), id = ref?.toLowerCase();
-    return on && (on.includes("#") || (id && (on === id || on.startsWith(`${id}-`)))) ? { role: who.role } : who;
+    // nor does its label ("slug#3"), which a worker with no name of its own would be on
+    const label = k.labels?.["herdr.task"]?.toLowerCase();
+    return on && (on === label || (id && (on === id || on.startsWith(`${id}-`)))) ? { role: who.role } : who;
   }
 
   // The session a task's row speaks of: its worker, else whatever else of it is live.

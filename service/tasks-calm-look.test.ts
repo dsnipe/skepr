@@ -86,6 +86,8 @@ describe("Calm look: how much waits, in two counts", () => {
     expect(words(countBadge(4, 1, "line", colours))).toEqual(["4", "1"]);
     expect(used(countBadge(0, 12, "line", colours), "bg")).toEqual(["G"]);
     expect(used(countBadge(4, 1, "line"), "bg")).toContain("line");
+    expect(words(countBadge(0, 12, "line", { ...colours, whole: true }))).toEqual(["12"]);
+    expect(words(countBadge(0, 12, "line", colours))).toEqual(["9+"]);
   });
 });
 
@@ -114,6 +116,16 @@ describe("Calm look: whose a waiting row is", () => {
     expect(words(row("SHOP-2"))).toContain("· shop-site");
   });
 
+  test("a name with a # in it stays; a worker with no name of its own says only its role", () => {
+    terms = [session("t1", "a#1", { name: "Fix PR #12", status: "blocked" })];
+    panel();
+    expect(words(row("SHOP-1"))).toContain("· Fix PR #12");
+    terms = [session("t1", "a#1", { status: "blocked" })];
+    panel();
+    expect(words(row("SHOP-1"))).toContain("· Worker");
+    expect(words(row("SHOP-1")).join(" ")).not.toContain("a#1");
+  });
+
   test("an Assistant's question: its role and space, once", () => {
     terms = [{ address: "as", state: "live", status: "blocked", labels: { "herdr.role": "coordinator" }, program: { name: "Claude Code" } }];
     needs = [{ key: "blocked:as", kind: "blocked", terminal: "as", name: "shop-site", at: 1000 }];
@@ -139,6 +151,21 @@ describe("Calm look: whose a waiting row is", () => {
 });
 
 describe("Calm look: colour only for what waits on the person", () => {
+  test("a queued task behind one that waits, and the overview's project lines: the two colours or grey", () => {
+    const rows = lists();
+    rows[0].tasks.push(task(4, "Balance check", "queued", { position: 1, after: [1] }));
+    for (const view of ["list", "overview"]) {
+      shown = { "tasks.view": view };
+      const t: any = new Tasks();
+      t.init({}, cx);
+      t.lists = rows; t.ready = true; t.projectsText = projects; t.width = 360;
+      built.length = 0;
+      t.render(cx);
+      const colours = [...used(byId("tasks"), "text_color"), ...used(byId("tasks"), "bg")];
+      for (const other of ["#f5b544", "#e2a336", "#ff6369", "#e5484d", "#3dd68c80", "#30a46c", "accent"]) expect(colours).not.toContain(other);
+    }
+  });
+
   test("ready has a green dot, a question a red one, work is grey; no amber anywhere", () => {
     panel();
     const colours = [...used(byId("tasks"), "text_color"), ...used(byId("tasks"), "bg")];
