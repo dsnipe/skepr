@@ -31,6 +31,9 @@ function items(p, git, known) {
   p = p ?? {};
   const tg = p.target ?? {};
   switch (p.tab) {
+    // The tab bar's More (Calm look): the side panels it has no word for, each shown, or hidden when it is the open one.
+    case "more":
+      return (p.rows ?? []).map((r) => [r.label, "panel", r]);
     case "pane": {
       // A kept sub-agent can go back under its parent, still running.
       const all = terminals();
@@ -94,7 +97,8 @@ function items(p, git, known) {
   }
 }
 
-function menuIcon(command) {
+function menuIcon(command, args) {
+  if (command === "panel") return args.icon;
   const own = { "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
   if (own) return own;
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
@@ -130,7 +134,8 @@ function keyText(keys) {
 
 export default class Menu extends View {
   init(_props, cx) {
-    this.at = 0;
+    // More: the keyboard starts at the open panel
+    this.at = Math.max(0, props()?.rows?.findIndex((r) => r.on) ?? 0);
     this.git = null;
     this.known = null;
     this.handle = cx.focus_handle();
@@ -154,7 +159,8 @@ export default class Menu extends View {
     const it = items(props(), this.git, this.known)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);
-    if (it[1].startsWith("coordinator.") || it[1] === "tab.close") this.agentAction(it[1], it[2]);
+    if (it[1] === "panel") this.panel(it[2]);
+    else if (it[1].startsWith("coordinator.") || it[1] === "tab.close") this.agentAction(it[1], it[2]);
     // Our dialogs (the app's one footer), not Herdr's prompt and confirm.
     else if (it[1] === "tab.rename") renameTab(spaces().flatMap((s) => s.tabs).find((x) => x.id === it[2].id));
     else if (it[1] === "space.rename") renameSpace(it[2].id);
@@ -163,6 +169,13 @@ export default class Menu extends View {
     else if (it[1] === "space.settings") openSettings(it[2]);
     else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else run(it[1], it[2]);
+  }
+
+  panel({ id, on }) {
+    if (on) run("layout.hide", { id: "panel" });
+    // Insights counts the usage afresh as it opens, so the tab bar opens it (lib/insights-open.js).
+    else if (id === "skepr-insights") run("tabs-tasks.insights");
+    else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
   }
 
   agentAction(command, args) {
@@ -233,7 +246,7 @@ export default class Menu extends View {
           v_flex()
             .when(i > 0 && (it[1].endsWith(".close") || it[0] === "Keybinds" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
             // lib/ui.js's 32 menu row; the keyboard's row is selected too.
-            .child(menuRow(`mi-${i}`, it[0], { icon: menuIcon(it[1]), hint: shortcut(it[1], it[2]), onClick: (_e, cx) => this.choose(i, cx) })
+            .child(menuRow(`mi-${i}`, it[0], { icon: menuIcon(it[1], it[2]), hint: shortcut(it[1], it[2]), onClick: (_e, cx) => this.choose(i, cx) })
               .on_mouse_down("left", (e) => { this.rowAt = rectOf(e); })
               .when(i === this.at, (el) => el.bg(t.selected))),
         ),
