@@ -348,6 +348,8 @@ interface BarTab {
   who?: Who
   say?: Say | null
   more?: Say[]
+  /** the other agents in it, by name: they end when it closes */
+  beside?: string[]
   /** the known agent it runs (knownAgents' key), none for a shell */
   agent?: string
   assistant: boolean
@@ -360,7 +362,7 @@ function barTabs(snap: Snapshot, place: Place): BarTab[] {
   const a = place.assistantTab
   return [
     { key: place.chat, id: a?.id, name: a?.name ?? 'Assistant', named: !!a?.named, state: a?.state ?? 'idle', who: a?.who, say: a?.say, more: a?.more, agent: a?.agent ?? a?.cli, assistant: true, term: null, remote: place.machine !== snap.host },
-    ...(place.tabs ?? []).map((t: PlaceTab) => ({ key: t.term, id: t.id, name: t.name, named: !!t.named, state: t.state ?? 'idle', who: t.who, say: t.say, more: t.more, agent: t.agent ?? t.cli, assistant: false, term: t.term, remote: t.term.slice(2).includes('/') })),
+    ...(place.tabs ?? []).map((t: PlaceTab) => ({ key: t.term, id: t.id, name: t.name, named: !!t.named, state: t.state ?? 'idle', who: t.who, say: t.say, more: t.more, beside: t.beside, agent: t.agent ?? t.cli, assistant: false, term: t.term, remote: t.term.slice(2).includes('/') })),
   ]
 }
 
@@ -721,19 +723,21 @@ function PhoneTabItems({ place }: { place: Place }) {
 
 /** Closes a tab, as the window's: an Assistant with workers running asks what becomes of them; a space's last tab
  *  closes the space, so it asks as Close… does */
-async function closeTab(snap: Snapshot, place: Place, tab: BarTab) {
+async function closeTab(snap: Snapshot, place: Place, tab: BarTab, sure = false) {
   const many = barTabs(snap, place).filter((t) => !t.assistant || assistantOpen(place)).length > 1
   try {
     if (tab.assistant && place.assistantTab?.live) {
       const r = (await act({ type: 'assistant-close', place: place.id, mode: 'count' } as never)) as { workers?: number; beside?: string[]; error?: string }
       if (r.error) throw new Error(r.error)
-      if (r.workers || r.beside?.length) return openClose(place)
+      if (r.workers) return openClose(place)
       if (!many) return openCloseSpace(place)
+      if (r.beside?.length) return openClose(place)
       const done = (await act({ type: 'assistant-close', place: place.id, mode: 'keep' } as never)) as { error?: string }
       if (done.error) throw new Error(done.error)
       return
     }
     if (!many) return openCloseSpace(place)
+    if (tab.beside?.length && !sure) return openCloseTab({ snap, place, tab })
     if (!tab.id) throw new Error('Close it in the Herdr window.')
     const r = (await act({ type: 'tab-close', tab: tab.id } as never)) as { error?: string }
     if (r.error) throw new Error(r.error)
@@ -804,6 +808,24 @@ function CloseSpace() {
   )
 }
 
+/* ---------- Close a tab with other agents beside the one it shows: they have no tab here, so they are named ---------- */
+
+type TabToClose = { snap: Snapshot; place: Place; tab: BarTab }
+let closingTab: TabToClose | null = null
+const tabListeners = new Set<() => void>()
+const openCloseTab = (t: TabToClose | null) => { closingTab = t; tabListeners.forEach((f) => f()) }
+
+function CloseTab() {
+  const at = useSyncExternalStore((f) => (tabListeners.add(f), () => void tabListeners.delete(f)), () => closingTab)
+  if (!at) return null
+  return (
+    <Dialog title="Close this tab?" onCancel={() => openCloseTab(null)} safe
+      buttons={<Primary onClick={() => { openCloseTab(null); void closeTab(at.snap, at.place, at.tab, true) }}>Close tab</Primary>}>
+      <p className="text-fg2">{`Also in this tab, and ending with it: ${at.tab.beside?.join(', ')}.`}</p>
+    </Dialog>
+  )
+}
+
 let closing: Place | null = null
 const closeListeners = new Set<() => void>()
 const openClose = (p: Place | null) => { closing = p; closeListeners.forEach((f) => f()) }
@@ -859,7 +881,7 @@ export default definePlugin({
     reg.placeHeader.push({ order: 12, View: StatusMark }, { order: 14, View: AutopilotHeader })
     reg.views.tabBar = TabBar
     reg.views.spacePanel = SpacePanel
-    reg.overlays.push(CloseAssistant, TabRename, TabMenu, CloseSpace)
+    reg.overlays.push(CloseAssistant, CloseTab, TabRename, TabMenu, CloseSpace)
     reg.placeMenu.push({ order: 80, View: PhoneTabItems, joined: true })
   },
 })

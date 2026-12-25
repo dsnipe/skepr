@@ -487,8 +487,9 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     const t: any = a ? hub.terminals.get(a) : null;
     if (!t) throw new Error("This space has no Assistant running.");
     const workers = [...hub.terminals.values()].filter((x: any) => x.state === "live" && x.parent === a).length;
-    if (b.mode === "count") return { ok: true, workers, beside: compat.beside?.get(a!) ?? [] };
-    const tab = t.labels?.["herdr.coordinator.tab"];
+    if (b.mode === "count") return { ok: true, workers, beside: compat.ownTabs?.get(a!)?.beside ?? [] };
+    // the label holds its own machine's id: on another machine that would name a tab of this one
+    const tab = compat.ownTabs?.get(a!)?.tab ?? (a!.includes("/") ? null : t.labels?.["herdr.coordinator.tab"]);
     const script = join(appHome(), "mods", "coordinator", "close.sh");
     if (!tab || !existsSync(script)) throw new Error("Closing an Assistant needs Skepr's window layout installed.");
     const r = await run(["bash", script, tab, a!, b.mode === "stop" ? "stop" : "keep"]);

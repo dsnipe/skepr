@@ -66,6 +66,8 @@ export interface PlaceTab {
   say?: Say | null
   /** what the other sessions split into this tab say */
   more?: Say[]
+  /** the other agents in this tab, by name: they end when it closes */
+  beside?: string[]
   id?: string
   name: string
   named?: boolean

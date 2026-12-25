@@ -1,7 +1,7 @@
 // SF-195: the web app speaks the window's words. With Calm look on, each tab's session comes with who it is (core/roles.js)
 // and what it says (core/session-state.js); off, the snapshot is as before.
 import { expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -92,5 +92,25 @@ test("the agents in the Assistant's tab end with it: its close is told their nam
   // the lead behind its chat, and a shell, which is no agent
   expect(await count([{ id: "tb1", name: "Assistant", terminals: ["t1", "t3"], chats: ["c2"] }, notes])).toEqual({ ok: true, workers: 0, beside: ["Lead"] });
   expect(c.addrOf("t:t7")).toBe("t7");
+  expect(c.last.places[0].tabs.map((t: any) => [t.id, t.beside])).toEqual([["tb2", ["Claude Code"]]]); // the one Notes shows isn't named
   expect(await count([{ id: "tb1", name: "Assistant", terminals: ["t1"] }, notes])).toEqual({ ok: true, workers: 0, beside: [] });
+});
+
+test("closing another machine's Assistant closes its tab there, never this computer's tab of the same id", async () => {
+  const { act } = await import("./actions.ts");
+  const dir = join(process.env.HERDR_APP_HOME!, "mods", "coordinator"), ran = join(dir, "ran");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "close.sh"), `echo "$@" >> '${ran}'\n`);
+  const t = session("vm-demo/t1", "idle", { "herdr.role": "coordinator", "herdr.coordinator.tab": "tb1" });
+  const c = new Compat() as any;
+  c.shared = { value: () => undefined, set: async () => {} };
+  c.terminalsOf = (a: string) => (a === t.address ? t : null); c.terminalsAll = () => [t];
+  const close = (tabs: any[]) => {
+    c.snapshot({ host: "mini", user: "me", machines: [], sections: [], rows: [], spaces: [{ ...space, id: "vm-demo/sp1", machine: "vm-demo", assistant: t.address, tabs }] });
+    return act({ terminals: new Map([[t.address, t]]) } as any, { type: "assistant-close", place: "vm-demo/sp1", mode: "keep" }, c);
+  };
+  await close([{ id: "vm-demo/tb1", name: "Assistant", terminals: [t.address] }]);
+  expect(readFileSync(ran, "utf8")).toBe("vm-demo/tb1 vm-demo/t1 keep\n");
+  await expect(close([])).rejects.toThrow(); // its tab isn't known: nothing is closed
+  expect(readFileSync(ran, "utf8")).toBe("vm-demo/tb1 vm-demo/t1 keep\n");
 });

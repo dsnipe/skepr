@@ -34,8 +34,8 @@ right of what the tab you choose shows, still running, with its conversation; on
 So a project's lead can sit beside the Assistant and stays the lead. An Assistant and a task's agents have no such entry.
 To give a session a tab of its own again, open a new tab first and move it there.
 The web app shows one chat for each tab: the Assistant's in its own tab, else the first one. A session you moved beside another
-has no tab there until it has one of its own again; its questions still come as cards, and closing the Assistant's tab there names
-it first, as it would end too.
+has no tab there until it has one of its own again; its questions come there only as alerts, so answer them in the window.
+Closing a tab there names the other sessions in it first, as they would end too.
 
 ## After a restart
 
