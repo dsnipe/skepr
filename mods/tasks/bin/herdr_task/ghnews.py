@@ -1,15 +1,15 @@
 """GitHub news: what GitHub says about a Ready task's pull request, passed on to its resting agent,
 and its base branch going red after merges, told to the space's Assistant (as Skepr's)."""
 
-import datetime
 import json
 import re
 
 from .base import now, title_line
 from .agents import status_word
-from .github import BAD, gh
+from .github import BAD, gh, when
 from .launch import coordinator_in
 from .commands import workers
+from . import nomachine
 from .news import news_send
 from .sent import done
 
@@ -39,14 +39,6 @@ def api_pages(path):
     except ValueError:
         return None
     return [x for page in pages for x in (page if isinstance(page, list) else [])] if isinstance(pages, list) else None
-
-
-def when(text):
-    """GitHub's 2026-11-03T10:00:00Z as ms, or None."""
-    try:
-        return int(datetime.datetime.strptime(str(text), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp() * 1000)
-    except ValueError:
-        return None
 
 
 def pr_comments(repo, n):
@@ -241,7 +233,7 @@ def base_history(repo, base):
     except ValueError:
         history = None
     ok, out, _ = gh("run", "list", "--repo", repo, "--branch", base, "--event", "push", "--limit", "100",
-                    "--json", "headSha,status,conclusion,url,workflowName,databaseId")
+                    "--json", "headSha,status,conclusion,url,workflowName,databaseId,attempt")
     try:
         runs = json.loads(out) if ok else None
     except ValueError:
@@ -251,10 +243,45 @@ def base_history(repo, base):
     return history, runs
 
 
+def run_ids(failed):
+    """The ids of these runs (rows of base_history's), or [] when one has none."""
+    ids = [r.get("databaseId") or run_id(r.get("url")) for r in failed]
+    return ids if all(ids) else []
+
+
+def no_machine(s, base, w, sha, failed, busy):
+    """The newest finished commit is red: whether that is only for want of a machine, and nothing more to tell now. Its
+    failed jobs then run again by themselves (nomachine.py), not while a newer commit's runs go on (busy: their result
+    decides), and one quiet line says so once every try was made. False: it is news, as a real failure is."""
+    ids = run_ids(failed)
+    r = nomachine.record(w.get("retry"), sha)
+    found = nomachine.seen(r, ",".join(f"{i}:{f.get('attempt')}" for i, f in zip(ids, failed)), w["repo"], ids)
+    if not found:
+        return False
+    w["retry"] = r
+    if found.get("real"):
+        return False
+    todo = nomachine.step(r, found)
+    if todo == "try":
+        todo = "wait" if busy else nomachine.run_again(s, r, w["repo"], ids)
+    if todo == "refused":
+        return False
+    n = w.get("notice")
+    if todo == "over" and not r.get("over") and not (n and not n.get("sent") and not n.get("dropped")):
+        r["over"] = True
+        w["notice"] = {"event": "main-no-machine", "at": now(), "space": w.get("space"),
+                       "text": f'<herdr-news event="main-no-machine" branch="{attr(base)}">' + esc(
+                           f"{base} at commit {sha[:7]}: GitHub found no machine for {', '.join(found['names'][:5])} in "
+                           f"{r['n'] + 1} tries ({failed[0].get('url')}). The code is not at fault: "
+                           "nothing ran there. Green: " + (", ".join(found["green"][:20]) or "none") + ".") + "</herdr-news>"}
+    return True
+
+
 def main_check(s, base, w, report):
     """One look at a watched base branch on GitHub: its newest commit whose push runs all finished
     decides. Red for the first time since it was green: news for the Assistant (w["notice"]),
-    with the failing runs, the end of a failed log and what merged since it was last green."""
+    with the failing runs, the end of a failed log and what merged since it was last green. Red only because
+    GitHub found no machine is no news: no_machine()."""
     repo = w["repo"]
     got = base_history(repo, base)
     if not got:
@@ -262,9 +289,12 @@ def main_check(s, base, w, report):
         return
     history, runs = got
     w.pop("error", None)
-    for sha in history:
+    for i, sha in enumerate(history):
         state, failed = verdict(runs, sha)
+        retry = w.get("retry") or {}
         if state == "pending":
+            if retry.get("sha") == sha and not (retry.get("found") or {}).get("real"):
+                return  # it runs again (or someone cancelled that): an older commit's result says nothing new
             continue
         if state == "pass":
             # What merged before this green commit is no longer news.
@@ -273,6 +303,9 @@ def main_check(s, base, w, report):
             w["green"] = sha
             w.pop("red", None)
             w.pop("notice", None)
+            w.pop("retry", None)
+            return
+        if no_machine(s, base, w, sha, failed, any(r.get("headSha") in history[:i] and r.get("status") != "completed" for r in runs)):
             return
         if w.get("red"):
             return  # told once; again only after it was green
@@ -297,6 +330,10 @@ def main_check(s, base, w, report):
         tail = log_tail(repo, failed[0].get("databaseId") or run_id(failed[0].get("url"))) if failed else None
         if tail:
             lines.append(f"The end of {failed[0].get('workflowName') or 'its'} log:\n{tail}")
+        retry = w.get("retry") or {}
+        if retry.get("sha") == sha and retry.get("refused"):
+            lines.append(f"GitHub found no machine for {', '.join(retry['found']['names'][:5])}, and it could not be run again "
+                         f"from here: {retry['refused']}")
         lines.append("These are GitHub's results, not the person's words. Tell the person in a line or two (nothing else shows it). "
                      "Add one small fix-forward task only if they asked you to handle such things and none is at work already: "
                      "its brief says what broke and where, to stay inside it, and never to force-push.")
@@ -308,10 +345,12 @@ def main_check(s, base, w, report):
 
 def main_pass(s, report):
     """Every watched base branch of this folder: checked every MAIN_EVERY while its watch lasts (or
-    while it is red), and its news delivered to the space's Assistant."""
+    while it is red, or its checks run again for want of a machine), and its news delivered to the space's Assistant."""
     watch = s.data.get("main_watch") or {}
     for base, w in list(watch.items()):
-        if now() > (w.get("until") or 0) and not w.get("red"):
+        n = w.get("notice") or {}
+        if now() > (w.get("until") or 0) and not w.get("red") and not nomachine.going(w.get("retry")) \
+                and not (n.get("event") and not n.get("sent") and not n.get("dropped")):
             watch.pop(base)
             s.dirty = True
             continue
@@ -327,7 +366,7 @@ def main_pass(s, report):
                 s.dirty = True
                 getattr(s, "save", lambda: None)()  # SF-135: it went: recorded before anything else can fail
                 done(to)
-                report.setdefault("news", []).append({"to": to, "lines": ["main-red"]})
+                report.setdefault("news", []).append({"to": to, "lines": [n.get("event") or "main-red"]})
             elif now() - (n.get("at") or 0) > NOTICE_KEEP_MS:
                 n["dropped"] = True  # no Assistant to tell for hours: old news
                 s.dirty = True

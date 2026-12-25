@@ -35,6 +35,7 @@ from .planner.passes import planner_pass
 from .activity import activity_pass, load_state, wants, save_state, slept_since_last_pass
 from .takeover import cant_go_on, takeover
 from .ghnews import held_by_base, main_pass, pr_deliver, pr_news
+from . import nomachine
 from .systemic import dropped, systemic_pass
 from .scheduler import SCHEDULER
 from .revive import NEEDS_RESUME, revive_pass
@@ -181,6 +182,7 @@ def facts(s, t, report):
         # check sent to its agent would take it out of Ready, and the merge with it)
         if t.get("auto_merge"):
             v = merge_checks(t, v)
+        v = nomachine.excused(t, v, s)  # SF-198: checks GitHub found no machine for run again, nobody is called
         problem = pr_problem(v)
         if t.get("merge_queued"):
             queue_pass(s, t, v, report)
@@ -200,6 +202,8 @@ def facts(s, t, report):
         # SF-71: checks queued and not starting. A head change clears it quietly; anything else is "they started".
         head_was = (pr.get("unstarted") or {}).get("head")
         stuck = checks_stuck(v, pr, now()) if v.get("state") == "OPEN" else None
+        unmanned = v.get("no_machine") or {}
+        stuck = stuck or unmanned.get("over")
         if t["state"] == "ready":
             wait = pr_wait(v, since, expect, pr.get("mergeable_head"), stuck=bool(stuck))
             if wait != pr.get("wait"):
@@ -243,7 +247,7 @@ def facts(s, t, report):
         # Not its agent's to fix (no hand-off): the person's, in Waits on you. A failing check comes first.
         if stuck and not problem and t["state"] in ("ready", "running") \
                 and (not t.get("attention") or t["attention"] == CHECKS_NEVER or t["attention"].startswith(CHECKS_STUCK)):
-            words = stuck_words(pr, stuck, now())
+            words = nomachine.words(unmanned["names"]) if unmanned.get("over") else stuck_words(pr, stuck, now())
             if words != t.get("attention"):
                 if not (t.get("attention") or "").startswith(CHECKS_STUCK):
                     t["attention_at"] = now()
