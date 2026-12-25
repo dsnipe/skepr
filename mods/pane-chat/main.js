@@ -26,6 +26,7 @@ import { spaceName, chatPane, chatLabel } from "./core/spaces.js";
 import { apSpace, apWatch, apPoll, apGroup, apHeartbeatLink, COMPACT_BELOW } from "./autopilot.js";
 import { button as uiButton, segmented, TEXT, RADIUS, toast, plainError } from "./ui.js";
 import { on as addonOn } from "./addons.js";
+import { calm } from "./look.js";
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
 import { endAgent } from "./core/menus.js";
 
@@ -53,6 +54,17 @@ function folder(cwd) {
   if (!cwd) return "";
   const h = home();
   return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
+}
+
+// The git branch where pane `p` works (`self` is this header's own pane). A chat pane's agent is parked, and a parked
+// terminal has no branch in Herdr's lists: then a pane beside it in the same folder says it, else its space there. An
+// Assistant not started yet (`lazy`) has no folder: it will start in its space's. An agent in another folder, one under
+// its space's too (it may be a worktree of its own), gets none rather than a wrong one.
+function branchOf(p, self, lazy) {
+  if (p.branch) return p.branch;
+  if (!p.cwd) return lazy ? spaces().find((s) => s.tabs?.some((x) => x.id === self.tab))?.branch ?? null : null;
+  return panes().find((x) => x.tab === self.tab && x.cwd === p.cwd && x.branch)?.branch
+    ?? spaces().find((s) => s.folder === p.cwd && s.tabs?.some((x) => x.id === self.tab))?.branch ?? null;
 }
 
 // Chat reads Claude Code's and Codex's own session logs; other agents have no chat.
@@ -287,6 +299,7 @@ export default class Pane extends View {
     const pic = art !== null ? svg("mods/artifacts/artifacts.svg").size(14).flex_none().text_color(t.dim) : icon(p.program, 14, t.dim);
     const st = p.status;
     const pane = self.pane;
+    const branch = this.hovered && calm() ? branchOf(p, self, Boolean(lazy)) : null;
     const canSwitch = chatMode ? Boolean(entry) || Boolean(lazy) || Boolean(stray) : chatty(self);
     // An Assistant (chat or terminal): its Autopilot switch on the right, before the hover buttons (none while the
     // Autopilot add-on is off).
@@ -309,6 +322,9 @@ export default class Pane extends View {
       .child(div().flex_none().max_w(260).min_w(0).truncate().font_medium().text_color(t.foreground).child(name))
       // The folder gives way first; the switch keeps its width; the gap after pushes the rest right.
       .child(div().flex_shrink_1().min_w(0).truncate().text_color(t.dim).child(folder(p.cwd)))
+      // Calm look (look.js) has no bottom row, where the branch stood: it is written after the folder while the pointer
+      // is on the header, as the buttons are (no tooltip: nothing pops up on hover). It gives way as the folder does.
+      .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink_1().min_w(0).max_w(180).truncate().text_color(t.dim).child(branch)))
       .child(div().flex_1())
       // The status in words, right-aligned with the controls: "Working…" with its spinner, "Needs you", nothing at
       // rest (done is the normal state, no mark).

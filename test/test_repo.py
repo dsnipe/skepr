@@ -231,7 +231,7 @@ class Repo(unittest.TestCase):
 
         spaces = "/children[sidebar]/children[sidebar-lists]/children[spaces]/content"
         footer = "/children[sidebar]/children[sidebar-footer]"
-        pane = "/children[work]/children[work-body]/children[main]/content/pane"
+        pane = "/children[work]/children[work-sheet]/children[work-body]/children[main]/content/pane"
         self.assertEqual(sorted(diff(a, b, "")), sorted([
             (spaces + "/mod", "spaces-chat", "projects-sidebar"), (spaces + "/props", None, {"view": "lists"}),
             (footer + "/content/props/row", None, True), (footer + "/size/px", 97, 36),

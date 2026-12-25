@@ -53,10 +53,11 @@ Left to right, on the theme's `canvas` background, no title bar:
 ## Built from
 
 - `layouts/skepr.json`: root row → `sidebar` column (`brand` workspace-chrome, `spaces` spaces-chat,
-  `sidebar-footer` workspace-chrome-skepr `{footer: true}`) and `work` column (`tabs` tabs-tasks, `work-body` row
+  `sidebar-footer` workspace-chrome-skepr `{footer: true}`) and `work` column (`tabs` tabs-tasks, `work-sheet` row → `work-body` row
   of `main` `{tab: "active"}` with the pane-chat header and `panel` column → `panel-body` stack of files, changes,
   `tasks` stack (`tasks-list` tasks; `tasks-thread`: chat `{panel, head}`, then a stack of chat `{panel}`, a terminal
   block, task-pr, task-browser) and `artifacts` stack; `status` workspace-status-chat).
+  Its option Calm look (Settings › Look, off) hides `status` and shows the margins `work-edge` and `work-bottom`.
   Floating `chat-call` (top, center) and `toasts` (bottom, end).
 - 32 mods in `mods/` (lib/addons.json lists them by add-on), plus Herdr's shipped `files`, `changes` and
   `workspace-chrome`. Shared modules have one source in `lib/` and are copied into each mod (`bin/sync-shared`).
