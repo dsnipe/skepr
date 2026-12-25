@@ -24,7 +24,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, Scrollbar, VirtualListScrollHandle, TextView, v_virtual_list, InputState, Input } from "gpui-base";
-import { focused, props, run, theme, home, hc, exec, shared, setShared, watchFolder, window, settings, playSound, notify, appHome, readTextFile, writeTextFile, nextCommand, openOverlay, knownAgents, machines, layout } from "herdr";
+import { focused, props, run, theme, home, hc, exec, shared, setShared, watchFolder, window, settings, playSound, notify, appHome, readTextFile, writeTextFile, nextCommand, openOverlay, closeOverlay, knownAgents, machines, layout } from "herdr";
 import { agents, panes, terminals, spaces, inRender } from "./live.js";
 import { chatPane, chatLabel } from "./core/spaces.js";
 import * as fs from "fs/promises";
@@ -32,7 +32,7 @@ import { FIND, LOG, HELPERS, Conversation, helperRows, records, resultText, summ
 import { TWIN, twinOf, twinWords, TWIN_ACT, TWIN_EVERY } from "./core/chat-twin.js";
 import { outputBox, tokens, family } from "./core/tool-view.js";
 import { BgJobs } from "./core/bg-jobs.js";
-import { planMeter, planMeterWords, planLook, planFeed, readWords } from "./core/machines.js";
+import { planMeter, planMeterWords, PLAN_OPEN, PLAN_CLOSED, PLAN_WIDTH, PLAN_HEIGHT } from "./core/machines.js";
 import { ChatReader } from "./core/chat-reader.js";
 import { Relook, OpenFlags, changes, factsOf, READ_QUIET, READ_BUSY } from "./core/chat-poll.js";
 import { preview } from "./core/recipe.js";
@@ -52,7 +52,7 @@ import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
 import { openViewer, noteChatArea } from "./artview.js";
 import { dialogOn, openDialog, openTaskDialog, showTab } from "./task-dialog.js";
-import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, watch } from "./keyholder.js";
+import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, dropWait, watch } from "./keyholder.js";
 import { SecretCards } from "./secret-card.js";
 import * as secrets from "./secrets.js";
 import { taskDot, ownProgress } from "./dot.js";
@@ -4480,9 +4480,12 @@ export default class Chat extends View {
 
   // The pane's size as the window reports it, kept at zoom 1 (the column's width, the rows' wrap).
   paneSize(size) {
-    const w = unzoom(size.width);
+    const w = unzoom(size.width), h = unzoom(size.height);
+    // the plan popup doesn't follow its button: resized, it just closes
+    const plan = shared(PLAN_OPEN);
+    if (plan?.key === this.areaKey() && this.height && (Math.abs(w - this.width) > 1 || Math.abs(h - this.height) > 1)) closeOverlay(plan.overlay);
     if (Math.abs(w - this.width) > 1) this.width = w;
-    this.height = unzoom(size.height);
+    this.height = h;
   }
 
   // A press on the chat: where in the pane at zoom 1 (x, y: what the hit tests compare with the layout), and as the
@@ -4634,10 +4637,12 @@ export default class Chat extends View {
     const c = this.current();
     // Sized to its words, never cut: a narrow chat drops "· 1M" first.
     const model = String(c?.label ?? agent.modelName(c?.model) ?? "");
-    const pick = [(this.width ?? 600) < 460 ? model.replace(/\s*·?\s*1M$/, "") : model, agent.levelName(c?.effort), agent.speedName(c?.fast)].filter(Boolean).join(" · ") || agent.NAMES[this.kind] || "Agent";
+    // (up to 400 only the model: its level and speed stay in the menu)
+    const bare = (this.width ?? 600) <= 400;
+    const pick = [(this.width ?? 600) < 460 ? model.replace(/\s*·?\s*1M$/, "") : model, ...(bare ? [] : [agent.levelName(c?.effort), agent.speedName(c?.fast)])].filter(Boolean).join(" · ") || agent.NAMES[this.kind] || "Agent";
     // a switch on its way says what comes (after the turn, while it waits for one)
     const next = this.switching ?? this.switchWait?.pick;
-    const coming = next ? [agent.modelName(next.model), agent.levelName(next.effort), agent.speedName(next.fast)].filter(Boolean).join(" · ") : null;
+    const coming = next ? [agent.modelName(next.model), ...(bare ? [] : [agent.levelName(next.effort), agent.speedName(next.fast)])].filter(Boolean).join(" · ") : null;
     return [
       h_flex().id("chat-agent-pick").h(ROUND).pl(8).pr(5).gap(4).flex_none().items_center().rounded(6)
         .text_size(12).font_medium().text_color(t.muted)
@@ -4664,9 +4669,9 @@ export default class Chat extends View {
       .when(Boolean(this.ringSaid), (el) => el.child(div().text_size(11).text_color(color).child(fill.said)))];
   }
 
-  // The plan pill (SF-122, the designer's variant B), as the web app's (web/plugins/chat/meters.tsx PlanPill): a ring and
-  // the one period closest to its limit, percent used, from the sidebar's reads (shared "machines.stats"). Fresh, grey with a clock (stale) or "Plan" (from 24 h):
-  // number shows (core/machines.js planMeter): none otherwise. A press opens the detail line above the buttons.
+  // The plan pill (SF-122, SF-203), as the web app's (web/plugins/chat/meters.tsx PlanPill): a ring and the limit closest
+  // to its end, or the words that say tasks are paused or the plan is used up (core/machines.js planMeter), from the
+  // sidebar's reads (shared "machines.stats"). A press opens its popup over the box (mods/chat-models/plan-popup.js).
   planNow() {
     const all = shared("machines.stats");
     return planMeter(all && typeof all === "object" ? all[this.machine ?? ""] : null, this.kind);
@@ -4675,28 +4680,44 @@ export default class Chat extends View {
   planPart(t) {
     const m = this.planNow();
     if (!m || (this.width ?? 600) < 360) return [];
-    const look = planLook(m);
-    const color = look.tone === "over" ? t.blocked : look.tone === "busy" ? t.working : t.muted;
-    return [h_flex().id("chat-plan").h(ROUND).px(6).gap(4).flex_none().items_center().rounded(ROUND / 2).bg(t.hover).cursor_pointer()
+    const { pill } = m;
+    const color = pill.strong ? t.foreground : t.muted;
+    const open = shared(PLAN_OPEN)?.key === this.areaKey();
+    return [h_flex().id("chat-plan").h(ROUND).px(7).gap(4).flex_none().items_center().rounded(ROUND / 2).bg(t.hover).cursor_pointer()
+      .border_1().border_color(open ? t.muted : t.hover)
       .accessibility_label(planMeterWords(m))
-      .on_click((_e, cx) => { cx.stop_propagation(); this.planOpen = !this.planOpen; cx.notify(); })
-      .child(svg(`mods/chat/ring/${look.icon}.svg`).size(16).flex_none().text_color(color))
-      .when(Boolean(look.word), (el) => el.child(div().text_size(11).font_medium().text_color(t.muted).child(look.word)))
-      .when(!look.word, (el) => el.child(div().text_size(11).text_color(t.dim).child(look.short))
-        .child(div().text_size(11).font_medium().text_color(color).child(look.pct)))];
+      // To Herdr a press here is a press beside the popup: it may be gone already by the click, which must not open it again.
+      .on_mouse_down("left", () => { this.planPress = this.planUp(); })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        const up = this.planPress ?? this.planUp();
+        this.planPress = null;
+        const at = shared(PLAN_OPEN);
+        // (cleared here too: a popup gone without its close() must not leave the pill only closing)
+        if (at) { setShared(PLAN_OPEN, null); closeOverlay(at.overlay); }
+        else if (!up) this.openPlanPopup();
+        cx.notify();
+      })
+      .child(svg(`mods/chat/ring/${pill.icon}.svg`).size(16).flex_none().text_color(color))
+      .child(div().flex_none().whitespace_nowrap().text_size(11).font_medium().text_color(color)
+        .child((this.width ?? 600) < 480 ? pill.narrow : pill.text))];
   }
 
-  // The detail a press on the pill opens: both fresh windows, how much is used and when each refills, how old the read is.
-  planDetail(t) {
-    const m = this.planNow();
-    if (!m || !this.planOpen || (this.width ?? 600) < 360) return null;
-    const color = (l) => (l === "over" ? t.blocked : l === "busy" ? t.working : t.foreground);
-    return v_flex().id("chat-plan-detail").px(12).pb(4).gap(2).text_size(11.5).text_color(t.muted)
-      .child(div().text_color(t.foreground).font_medium().child(`Plan usage · ${agent.NAMES[this.kind] ?? this.kind}`))
-      .child(div().child(readWords(m)))
-      .children(m.windows.map((w) => h_flex().gap(8).child(div().w(54).child(w.name))
-        .child(div().w(70).font_medium().text_color(color(w.level)).child(w.words || "")).child(div().min_w(0).truncate().child(w.refill))))
-      .child(div().child(planFeed(this.kind)));
+  planUp() {
+    return Boolean(shared(PLAN_OPEN)) || Date.now() - (shared(PLAN_CLOSED)?.at ?? 0) < 300;
+  }
+
+  // Above the message box, right edges together, so it moves nothing and covers no typed word. The overlay is taller than
+  // the card, which sits at its bottom (the window wants the height beforehand); a press on the rest closes it.
+  openPlanPopup() {
+    const b = this.composerAt;
+    const width = Math.min(PLAN_WIDTH, Math.floor(b?.width ?? PLAN_WIDTH));
+    const height = b ? Math.max(120, Math.min(PLAN_HEIGHT, Math.floor(b.y - 16))) : PLAN_HEIGHT;
+    const right = b ? b.x + b.width : 0;
+    openOverlay({ mod: "chat-models", kind: "popup", frame: "none", width, height,
+      at: b ? { x: Math.max(8, right - width), y: Math.max(8, b.y - 8 - height) } : "pointer",
+      props: { view: "plan", key: this.areaKey(), machine: this.machine ?? null, cli: this.kind, width, height,
+        machineAt: b ? { x: Math.max(8, right - 320), y: Math.max(8, b.y - 8 - 480) } : "pointer" } });
   }
 
   // The live row a call and dictation share, 44 px, all on its midline: a round button on each
@@ -4868,7 +4889,6 @@ export default class Chat extends View {
       // (opens the picker), dictation, Send (or Call). Send never turns into Stop: while the
       // agent works it still sends (or queues) and calls; Stop is on the working line above.
       .when(rec !== "idle", (el) => el.child(this.recordingRow(t)))
-      .when(rec === "idle" && Boolean(this.addr), (el) => el.children([this.planDetail(t)].filter(Boolean)))
       .when(rec === "idle", (el) => el.child(h_flex().h(36).pl(6).pr(6).gap(4).items_center()
         // Attach on the left, as ChatGPT and Claude have it: the desktop's file picker.
         .child(this.round("chat-attach", "mods/chat/plus.svg", t, "ghost", (cx) => this.pickFiles(cx)))
@@ -4997,6 +5017,20 @@ export default class Chat extends View {
     }
   }
 
+  // The plan popup of this chat closed: typing goes on in the box at once, unless the person went elsewhere.
+  planGone(paneFocused, showsBox, cx) {
+    const gone = shared(PLAN_CLOSED);
+    if (!gone || gone.key !== this.areaKey() || gone.at === this.planGoneAt || Date.now() - gone.at > 3000) return;
+    this.planGoneAt = gone.at;
+    if (!paneFocused || !showsBox || this.call) return;
+    cx.timer.after(0, (cx) => {
+      // a redraw while the popup was open may have left a wait behind, which would answer only at its next turn
+      dropWait(this.box);
+      this.takeBox(cx, () => !this.pressMoved && !this.cardKeys() && !dialogHolds(shared(KEY_HOLDER))
+        && !keysElsewhere(liveHolder(shared(KEY_HOLDER)), this.areaKey()));
+    });
+  }
+
   // The keyboard into the message box without the person asking for it (keyholder.js takeKeys): never from under an
   // open window, and not after a press in the chat meanwhile.
   takeBox(cx, still = () => true, moved = this.watchBox()) {
@@ -5057,6 +5091,7 @@ export default class Chat extends View {
     // The box also comes back after a notice (opening, restarting): it gets the keyboard then too.
     const showsBox = Boolean(this.addr) && this.phase === "ready";
     this.refocus(paneFocused, showsBox, cx);
+    this.planGone(paneFocused, showsBox, cx);
     this.wasFocused = paneFocused;
     this.hadBox = showsBox;
     this.paneFocused = paneFocused;

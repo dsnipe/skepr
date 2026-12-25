@@ -51,6 +51,10 @@ async function covered(mine) {
   }
 }
 
+// Forget the wait for `target`: the next request asks at once, for one who knows the window that covered it has just gone
+// (the plan popup), rather than at the old wait's next turn.
+export function dropWait(target) { asking.delete(target); }
+
 // A waiting request asks again every half second at first (a palette opened and closed), then less often (a window left
 // open: each ask runs a program), for ten minutes at most.
 const SOON = 500, LATER = 1500, SOON_FOR = 5000, AT_MOST = 600000;

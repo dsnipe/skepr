@@ -17,6 +17,7 @@
 // Pick mode (for the coordinator settings rows, mods/chat/settings.js): a plain list,
 //   props { pick: field, key, options: [{ id, label, icon?, tint? }], current, width, height };
 // the choice goes back through shared "newspace.pick" = { key, field, value, at }.
+// Plan mode (plan-popup.js): the popup of a chat's plan pill.
 // Settings mode (settings.js settingsButton): the whole menu without Restart; every change
 // goes back at once as { key, field: "settings", value: { agent, model, effort, fast, perm } }.
 
@@ -25,6 +26,7 @@ import { h_flex, v_flex, InputState, Input, VirtualListScrollHandle, v_virtual_l
 import { theme, props, setShared, closeOverlay, home, readTextFile, writeTextFile } from "herdr";
 import { modelSections, parsePicks, pickKey, withPin, withRecent, PICKS_FILE, permAcross, speedFor, speedName } from "./core/agents.js";
 import { dirs } from "./dirs.js";
+import { openedPlan, closedPlan, drawPlan } from "./plan-popup.js";
 
 const AGENTS = ["claude", "codex"];
 const LEVEL = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra", none: "None" };
@@ -37,6 +39,8 @@ export default class ModelMenu extends View {
   init(_props, cx) {
     const p = props() ?? {};
     this.p = p;
+    // the plan popup of a chat's pill (plan-popup.js, SF-203)
+    if (p.view === "plan") return openedPlan(this, cx);
     if (p.pick) { this.handle = cx.focus_handle(); cx.timer.after(0, () => this.handle.focus()); return; }
     const c = p.current ?? {};
     this.was = { agent: c.agent, model: c.model, effort: c.effort ?? null, fast: c.fast === "ultrafast" ? "ultrafast" : Boolean(c.fast), perm: c.perm ?? null };
@@ -64,7 +68,11 @@ export default class ModelMenu extends View {
     });
   }
 
-  close() { this.input?.release(); this.scroll?.release(); }
+  close() {
+    if (this.p?.view === "plan") closedPlan(this);
+    this.input?.release();
+    this.scroll?.release();
+  }
 
   // The list as shown now: sections of rows (core/agents.js modelSections).
   sections() {
@@ -220,6 +228,7 @@ export default class ModelMenu extends View {
 
   render(cx) {
     const t = theme();
+    if (this.p.view === "plan") return drawPlan(this);
     if (this.p.pick) return this.pickList(t);
     // Settings mode: a change goes back right after the render that shows it.
     if (this.settingsMode && this.told !== JSON.stringify(this.sel)) {

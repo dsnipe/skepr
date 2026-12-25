@@ -92,79 +92,148 @@ export const planLevel = (s) => worst(planRows(s).filter((r) => typeof r.pct ===
 // The meter's words (the web's label for it): its health, then each plan's least left.
 export const meterWords = (s) => [healthWords(s), ...planRows(s).filter((r) => typeof r.pct === "number").map((r) => `${r.name} ${r.pct}% left`)].join(" · ");
 
-// The plan pill in a chat's box (SF-122, the designer's variant B): one period, the one closest to its limit, among
-// the CLI's fresh windows, and both fresh windows for its detail. Percent of plan, never money.
-// Only fresh numbers count: a read that worked, wasn't marked failed, the machine didn't error, and each window's
-// own "at" (or the read's) is at most OLD ago. A window with no number is left out; null when none is fresh, so the
-// pill hides. The shown period is the highest used share (raw, before rounding), ties to the nearest known refill
-// (resets_at), then 5-hour. Its level is from the raw share too: ok under 75% used, busy from 75%, over from 90%
-// (planLevelOf, on the share left, reads the same). The displayed share is rounded and clamped like windowWords.
+// ---- the plan-limit pill in a chat's box and its popup (SF-122, SF-203) ------------------------
+// Both drawn from planMeter(): the window's (mods/chat planPart, mods/chat-models/plan-popup.js) and the web app's
+// (web/plugins/chat/meters.tsx). Percent of plan, never money. No yellow or red: colour means "waits for you", so what
+// matters is said by brightness (strong), words and the pause sign.
+//
+// The pill says one thing, the first that applies: 7d used up, 5h used up, tasks paused (5h at or past the read's
+// pause_at, machine.py's PAUSE_AT: the number the task pause itself uses), else the limit closest to its end ("5h",
+// from NEAR percent "5h 82%"). The pause and used-up words stay until the refill time however old the number is.
+// Else the age of the window's own reading counts: over FRESH a clock in the ring, from GONE "Plan". A window past its
+// refill time has no number. null (no pill): never read, a failed read, an errored machine.
 const SHORT = { "5-hour": "5h", Weekly: "7d" };
 const ORDER = { "5-hour": 0, Weekly: 1 };
-export const planUseLevel = (used) => (used >= 90 ? "over" : used >= 75 ? "busy" : "ok");
-const finite = (x) => typeof x === "number" && Number.isFinite(x);
-// SF-128, by the age of a window's own reading (never of the poll): up to FRESH (inclusive) it is "fresh", as
-// before; over FRESH up to GONE it is "stale" (the number stays, in grey, no amber or red: a stale 90% is not a live
-// alarm); from GONE it is "old" (no number, just the word "Plan"). A window whose period has refilled is dropped at once.
-// The meter's state is its best window's; its shown period comes from the windows of that state only. null (the pill
-// hides) with no reading ever, a failed read, an errored machine, or nothing usable left.
+export const NEAR = 80;
 export const FRESH = OLD;
 export const GONE = 24 * 3600e3;
-export const ageState = (age) => (age <= FRESH ? "fresh" : age < GONE ? "stale" : "old");
-const STATE_RANK = { fresh: 0, stale: 1, old: 2 };
-export function planMeter(s, cli, now = Date.now()) {
-  const read = s?.limits?.[cli];
-  if (s?.error || read?.state !== "ok" || read.failed) return null;
-  const live = (Array.isArray(read.windows) ? read.windows : []).filter((w) => SHORT[w?.name] && finite(w.used) && liveWindow(w, now)).map((w) => {
-    const at = finite(w.at) ? w.at : read.at;
-    const shown = Math.min(100, Math.max(0, Math.round(w.used)));
-    return { w, at, used: shown, state: ageState(now - at), raw: planUseLevel(w.used) };
-  }).filter((x) => finite(x.at) && x.at > 0);
-  if (!live.length) return null;
-  const state = live.map((x) => x.state).sort((a, b) => STATE_RANK[a] - STATE_RANK[b])[0];
-  // a stale or old window never carries a level
-  const lv = (x) => (x.state === "fresh" ? x.raw : "ok");
-  const when = (x) => (finite(x.w.resets_at) ? x.w.resets_at : Infinity);
-  const usable = live.filter((x) => x.state !== "old");
-  const pool = state === "old" ? live : usable.filter((x) => x.state === state);
-  const top = [...pool].sort((a, b) => {
-    if (b.w.used !== a.w.used) return b.w.used - a.w.used;
-    const ra = when(a), rb = when(b);
-    if (ra !== rb) return ra < rb ? -1 : 1;
-    return ORDER[a.w.name] - ORDER[b.w.name];
-  })[0];
-  const windows = [...pool].sort((a, b) => ORDER[a.w.name] - ORDER[b.w.name]).map((x) => ({
-    name: x.w.name, short: SHORT[x.w.name], used: x.used, level: lv(x), state: x.state, at: x.at,
-    words: x.state === "old" ? "" : `${x.used}% used`, refill: windowWords(x.w, now).refill }));
-  // the shown period's own reading time; the details list only windows of the same age state
-  const at = top.at;
-  const level = state === "fresh" ? top.raw : "ok";
-  return { cli, state, level, shown: state === "old" ? null : { name: top.w.name, short: SHORT[top.w.name], used: top.used, level },
-    windows, at, age: ago(at, now), updated: updatedWords({ at }, now) };
-}
-// The pill's words for assistive tech.
-export const planMeterWords = (m) => m.state === "old"
-  ? `Plan usage: no recent number, ${m.updated.toLowerCase()}`
-  : `Plan usage${m.state === "stale" ? `, ${m.updated.toLowerCase()}` : ""}: ${m.windows.map((w) => `${w.name} ${w.used}% used, ${w.refill}`).join("; ")}`;
-// The detail's line, from the reading's own time: "Updated 35 min ago".
+const finite = (x) => typeof x === "number" && Number.isFinite(x);
+
+// Refill times in this clock's own time, 24-hour.
+export const hhmm = (at) => { const d = new Date(at); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const dayStart = (at) => new Date(at).setHours(0, 0, 0, 0);
+const daysTo = (at, now) => Math.round((dayStart(at) - dayStart(now)) / 86400e3);
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayName = (at, now) => (daysTo(at, now) < 7 ? WEEKDAYS[new Date(at).getDay()] : `${new Date(at).getDate()} ${MONTHS[new Date(at).getMonth()]}`);
+// "today at 15:10", "Monday 09:00"
+export const atWords = (at, now) => (daysTo(at, now) === 0 ? `today at ${hhmm(at)}` : `${dayName(at, now)} ${hhmm(at)}`);
+// "Used up until 15:10" (the 5-hour window, or today), "Used up until Monday"
+const untilWords = (name, at, now) => (name === "5-hour" || daysTo(at, now) === 0 ? hhmm(at) : dayName(at, now));
+
+// The popup's line, from a reading's own time: "Updated 35 min ago".
 export function updatedWords(m, now = Date.now()) {
   const d = now - m.at;
   if (d < 60000) return "Updated just now";
   const mins = Math.round(d / 60000);
   if (mins < 60) return `Updated ${mins} min ago`;
   const h = Math.floor(mins / 60);
-  return h < 24 ? `Updated ${h} h ago` : `Updated ${Math.floor(h / 24)} d ago`;
+  return h < 24 ? `Updated ${h} h ago` : `Updated ${days(d)} ago`;
 }
-// What the window draws in the pill: the ring picture (mods/chat/ring/<icon>.svg), its tone ("dim" is grey), and the
-// words after it ({short, pct}, or {word: "Plan"} from 24 h).
-export function planLook(m) {
-  if (m.state === "old") return { icon: "clock", tone: "dim", word: "Plan" };
-  const step = Math.round(m.shown.used / 5) * 5;
-  return m.state === "stale" ? { icon: `clock-${step}`, tone: "dim", short: m.shown.short, pct: `${m.shown.used}%` }
-    : { icon: `${step}`, tone: m.level, short: m.shown.short, pct: `${m.shown.used}%` };
+const days = (ms) => { const n = Math.max(1, Math.floor(ms / 86400e3)); return n === 1 ? "1 day" : `${n} days`; };
+
+// One window of a read: its number while it is live, or that it has refilled since.
+function planWindow(w, read, now) {
+  const at = finite(w.at) ? w.at : read.at;
+  if (!finite(at) || at <= 0) return null;
+  const resets = finite(w.resets_at) && w.resets_at > 0 ? w.resets_at : null;
+  const x = { name: w.name, short: SHORT[w.name], at, resets, raw: w.used, live: resets === null || resets > now };
+  // a rounded number never says more than is true: 89.6 is not at the pause, 99.6 is not used up
+  const pauseAt = w.name === "5-hour" && finite(read.pause_at) ? read.pause_at : null;
+  let used = Math.min(100, Math.max(0, Math.round(w.used)));
+  if (w.used < 100) used = Math.min(used, 99);
+  if (pauseAt !== null && w.used < pauseAt) used = Math.min(used, Math.ceil(pauseAt) - 1);
+  const age = now - at;
+  // with no refill time there is nothing to wait for: a day-old number then says nothing any more
+  const holds = x.live && (resets !== null || age < GONE);
+  return { ...x, used, pauseAt, stale: age > FRESH, old: age >= GONE,
+    usedUp: holds && w.used >= 100, paused: x.live && resets !== null && pauseAt !== null && w.used >= pauseAt };
 }
-export const readWords = (m) => m.updated;
-export const planFeed = (cli) => `Updates when ${READS[cli] === "Codex" ? "Codex" : "Claude"} replies in Skepr.`;
+
+export function planMeter(s, cli, now = Date.now()) {
+  const read = s?.limits?.[cli];
+  if (s?.error || read?.state !== "ok" || read.failed) return null;
+  const all = (Array.isArray(read.windows) ? read.windows : []).filter((w) => SHORT[w?.name] && finite(w.used))
+    .map((w) => planWindow(w, read, now)).filter(Boolean).sort((a, b) => ORDER[a.name] - ORDER[b.name]);
+  if (!all.length) return null;
+  const five = all.find((w) => w.name === "5-hour"), week = all.find((w) => w.name === "Weekly");
+  const known = all.filter((w) => w.live && !w.old);
+  const closest = [...known].sort((a, b) => b.raw - a.raw || (a.resets ?? Infinity) - (b.resets ?? Infinity) || ORDER[a.name] - ORDER[b.name])[0];
+  const out = week?.usedUp ? { kind: "used", w: week } : five?.usedUp ? { kind: "used", w: five }
+    : five?.paused ? { kind: "paused", w: five } : closest ? { kind: "limit", w: closest } : { kind: "plan", w: null };
+  const pill = planPill(out, now);
+  const who = cli === "codex" ? "Codex" : "Claude";
+  return { cli, pill, popup: planPopup(out, all, who, now) };
+}
+
+// { kind, icon (mods/chat/ring/<icon>.svg), ring (percent filled), clock, strong (bright), text, narrow (in a narrow chat) }
+function planPill({ kind, w }, now) {
+  if (kind === "plan") return { kind, icon: "plan", ring: null, clock: true, strong: false, text: "Plan", narrow: "Plan" };
+  if (kind === "paused") {
+    const until = hhmm(w.resets);
+    return { kind, icon: "pause", ring: null, clock: false, strong: true, text: `Tasks paused until ${until}`, narrow: `Until ${until}` };
+  }
+  if (kind === "used") {
+    const until = w.resets === null ? "" : untilWords(w.name, w.resets, now);
+    return { kind, icon: "100", ring: 100, clock: false, strong: true,
+      text: until ? `Used up until ${until}` : "Used up", narrow: until ? `Until ${until}` : "Used up" };
+  }
+  const near = w.used >= NEAR;
+  const text = near ? `${w.short} ${w.used}%` : w.short;
+  const step = Math.round(w.used / 5) * 5;
+  return { kind, icon: w.stale ? `clock-${step}` : `${step}`, ring: w.used, clock: w.stale, strong: near, text, narrow: text };
+}
+
+// { title, limits: [{ short, used (null: no number), strong, mark (percent, or null), says, sub, updated }], note, updated }
+function planPopup({ kind, w: top }, all, who, now) {
+  const title = `${who} limits`;
+  const newest = Math.max(...all.map((w) => w.at));
+  const comes = `when ${who} replies in Skepr.`;
+  if (kind === "plan") {
+    const note = all.every((w) => !w.live)
+      ? `${all.length > 1 ? "Both limits have" : "The limit has"} refilled. A new number comes ${comes}`
+      : `No number for ${days(now - newest)}. A new one comes ${comes}`;
+    return { title, limits: [], note, updated: updatedWords({ at: newest }, now) };
+  }
+  const five = all.find((w) => w.name === "5-hour");
+  const pauseAt = five?.pauseAt ?? null;
+  const notes = [];
+  if (kind === "used") {
+    const until = top.resets === null ? "" : ` until ${top.name === "5-hour" || daysTo(top.resets, now) === 0 ? hhmm(top.resets) : `${dayName(top.resets, now)} ${hhmm(top.resets)}`}`;
+    notes.push(`${who} may not answer${until}.`);
+    if (top.paused) notes.push("Tasks go on by themselves then.");
+  } else if (kind === "paused") {
+    notes.push(`Tasks are paused and go on by themselves at ${hhmm(top.resets)}. This chat still works.`);
+  } else {
+    if (top.stale) notes.push("It can be higher now.");
+    if (top.used >= NEAR && top.name === "5-hour" && pauseAt !== null && top.resets !== null) notes.push(`At ${pauseAt}% tasks pause until ${hhmm(top.resets)}.`);
+    else if (top.used >= NEAR) notes.push(`${who} may stop answering at 100%.`);
+    else if (!top.stale && all.length > 1 && all.every((w) => w.live && w.used === 0)) notes.push("Both limits have just refilled.");
+  }
+  const saidPause = notes.some((n) => n.startsWith("At "));
+  // each limit says its own age only when the two differ
+  const ages = new Set(all.filter((w) => w.live).map((w) => updatedWords(w, now)));
+  const limits = Object.keys(SHORT).map((name) => {
+    const w = all.find((x) => x.name === name);
+    if (!w || !w.live) {
+      const says = !w ? "No number yet" : daysTo(w.resets, now) === 0 ? `Refilled at ${hhmm(w.resets)}, not read since` : "Refilled, not read since";
+      return { short: SHORT[name], used: null, strong: false, mark: null, says, sub: "", updated: "" };
+    }
+    const mark = w.pauseAt !== null && w.raw < w.pauseAt ? w.pauseAt : null;
+    const sub = [w.resets === null ? "No refill time reported" : `Refills ${atWords(w.resets, now)}`,
+      mark !== null && !saidPause ? `tasks pause at ${mark}%` : ""].filter(Boolean).join(" · ");
+    return { short: w.short, used: w.used, strong: w.used >= NEAR, mark, says: `${w.used}% used`, sub,
+      updated: ages.size > 1 ? updatedWords(w, now) : "" };
+  });
+  return { title, limits, note: notes.join(" "), updated: ages.size > 1 ? "" : updatedWords({ at: top.at }, now) };
+}
+// The window's popup (mods/chat-models/plan-popup.js) as its pill's mod (mods/chat) knows it: which box's is open
+// ({ overlay, key }) and which one closed last ({ key, at }), and its size.
+export const PLAN_OPEN = "chat.plan", PLAN_CLOSED = "chat.planclosed";
+export const PLAN_WIDTH = 300, PLAN_HEIGHT = 400;
+// The pill's words for assistive tech: what it shows, then each limit.
+export const planMeterWords = (m) => [`${m.popup.title}: ${m.pill.text}`,
+  ...m.popup.limits.map((l) => `${l.short} ${l.says}${l.sub ? `, ${l.sub}` : ""}`)].join("; ");
 
 // 2m, 3h 10m, 5d 4h
 export function span(ms) {
