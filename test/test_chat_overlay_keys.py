@@ -21,6 +21,7 @@ def read(*p):
 
 SRC = read("mods", "chat", "main.js")
 REFOCUS = re.search(r"\n  refocus\(paneFocused, showsBox, cx\) \{\n.*?\n  \}\n", SRC, re.S)
+CLOSE_OPEN = re.search(r"\n  closeOpen\(cx, moved\) \{\n.*?\n  \}\n", read("mods", "tasks", "main.js"), re.S)
 TAKEBOX = re.search(r"\n  takeBox\(cx, still = .*?\n  watchBox\(\) \{[^\n]*\n", SRC, re.S)
 
 HARNESS = r"""
@@ -29,7 +30,7 @@ const shared = () => holder, setShared = (_k, v) => { holder = v; };
 const props = () => ({ overlay: mine });
 let pane = "p1";
 const focused = () => ({ pane });
-const exec = async () => ({ stdout: broken ? "" : JSON.stringify({ overlays }) });
+let exec = async () => ({ stdout: broken ? "" : JSON.stringify({ overlays }) });
 %(lib)s
 const obj = { %(refocus)s, %(box)s };
 let focus = 0, timers = [], jobs = [];
@@ -49,6 +50,7 @@ async function draw(state = {}, times = 1) {
     obj.refocus.call(self, true, true, cx);
     for (const fn of timers.splice(0)) fn(cx);
     await tick(); await tick();
+    await wake();  // a wait already running looks again (in the window: half a second later)
   }
   return focus - before;
 }
@@ -149,6 +151,48 @@ takeKeys(cx, {}, () => taken++, stay);
 await tick(); await tick();
 console.log(JSON.stringify(taken));"""), 1)
 
+
+    def test_redraws_faster_than_the_answer_do_not_restart_the_wait(self):
+        self.assertEqual(self.node("""
+let answer;
+const slow = new Promise((r) => (answer = r));
+const real = exec;
+exec = async () => { await slow; return real(); };
+for (let i = 0; i < 5; i++) { self.refocusAt = 0; obj.refocus.call(self, true, true, cx); for (const fn of timers.splice(0)) fn(cx); }
+const waits = jobs.length;
+answer();
+await tick(); await tick();
+console.log(JSON.stringify([waits, focus]));"""), [1, 1])
+
+    def test_a_request_already_stale_does_not_cancel_a_waiting_one(self):
+        self.assertEqual(self.node("""
+let taken = [];
+const target = {};
+const stale = watch();
+pane = "p2";
+overlays = [palette];
+takeKeys(cx, target, () => taken.push("good"));
+takeKeys(cx, target, () => taken.push("stale"), stale);
+await tick(); await tick();
+overlays = [];
+await wake();
+console.log(JSON.stringify(taken));"""), ["good"])
+
+    def test_an_answer_coming_back_leaves_the_tasks_search_field(self):
+        # closeOpen() of mods/tasks/main.js, as written: the person went to the search field since their press
+        self.assertEqual(self.node("""
+const tasks = { %s };
+let listed = 0;
+Object.assign(tasks, { searching: false, cards: {}, keepOpen() {}, listFocus: { focus: () => listed++ } });
+const press = watch(() => tasks.searching);
+tasks.searching = true;
+tasks.closeOpen(cx, press);
+await tick(); await tick();
+const searching = listed;
+tasks.searching = false;
+tasks.closeOpen(cx, watch(() => tasks.searching));
+await tick(); await tick();
+console.log(JSON.stringify([searching, listed]));""" % CLOSE_OPEN.group(0).strip()), [0, 1])
 
 
 class EveryUnaskedFocusGoesThroughTheGate(unittest.TestCase):

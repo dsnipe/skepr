@@ -1994,7 +1994,7 @@ export default class Tasks extends View {
 
   loadRemoteAsk(spec, cx, focus = true) {
     const [machine, local] = [machineOf(spec.terminal), spec.terminal.split("/").pop()];
-    const moved = watch(() => this.openKey);
+    const moved = watch(() => `${this.openKey}|${this.searching}`);  // another row, or typing in the search field
     cx.spawn(async (cx) => {
       const found = await listRemote(machine, local);
       const ask = found ? { id: found.id, req: found.req, words: words(found.req), terminal: spec.terminal, machine } : false;
@@ -2045,7 +2045,7 @@ export default class Tasks extends View {
     if (!r || r.busy) return;
     r.busy = true;
     r.error = null;
-    const moved = watch();
+    const moved = watch(() => this.searching);  // or typing in the search field since
     cx.spawn(async (cx) => {
       try {
         await cli(spec.machine, ["plan", spec.ref, how, ...(note ? [`--note=${note}`] : []), ...(spec.ask.at ? [`--asked=${spec.ask.at}`] : [])], spec.folder);
@@ -2091,7 +2091,7 @@ export default class Tasks extends View {
     }
     r.busy = true;
     r.error = null;
-    const moved = watch();
+    const moved = watch(() => this.searching);  // or typing in the search field since
     cx.spawn(async (cx) => {
       // as the person, with no caller: another machine would call a plain hc send another agent's words (core/person.js)
       const sent = await sendAsPerson({ hc: (args) => exec("hc", args), exec }, spec.terminal, text).catch((e) => ({ code: 1, stderr: String(e) }));
@@ -2113,7 +2113,7 @@ export default class Tasks extends View {
     if (!r || r.busy) return;
     r.busy = true;
     r.error = null;
-    const moved = watch();
+    const moved = watch(() => this.searching);  // or typing in the search field since
     cx.spawn(async (cx) => {
       try {
         await addRound(spec);
