@@ -102,6 +102,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   newly calls one breaks each stand-in that loads it, and `watchFolder` must return a promise); see
   `service/spaces-sidebar.test.ts`. A method that needs
   `cx.spawn`'s result: give the stub `cx` a spawn that keeps the promise.
+- In the sidebar's node tests (`test/projects/sidebar`) a drawn stand-in element answers to every name, `then` too: never return
+  one from an async function (wrap it, `{ root }`), or the test hangs.
 - A name a mod newly uses from the `"herdr"` module also goes into `NAMES` in `service/fake-herdr.ts`, or the bun tests fail.
 - A window-mod method can be tested by extracting its text from the mod's `main.js` and running it in node with stubs
   (`test/test_chat_refocus.py`, `test/test_chat_jobs.py` stubs `terminals()` and `subagentsOf`).

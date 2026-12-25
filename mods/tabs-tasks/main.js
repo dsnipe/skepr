@@ -3,7 +3,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, run, openOverlay, theme, window, shared, setShared, layout, settings, nextCommand, readTextFile, appHome, home } from "herdr";
 import { spacesWithChats as spaces, sweep } from "./parked.js";
-import { agentIn, isCoordinatorTab, closeTab, watchNewSpaces, newSpace, openCoordinator, renameTab, renameSpace, tabTitle } from "./coordinator.js";
+import { agentIn, isCoordinator, isCoordinatorTab, tabAgent, closeTab, watchNewSpaces, newSpace, openCoordinator, renameTab, renameSpace, tabTitle } from "./coordinator.js";
 import { startTick, tickOnChange } from "./tick.js";
 import { startInbox, count as inboxCount, countsByTab, readyCount, readyByTab, showInbox, toAlert } from "./inbox.js";
 import { serveRemote } from "./secrets.js";
@@ -14,6 +14,8 @@ import { calm } from "./look.js";
 import { stateMark } from "./state-mark.js";
 import { sessionWord, waits } from "./core/session-state.js";
 import { tabWords } from "./tab-words.js";
+import { LEADS, leads, whoIs } from "./core/roles.js";
+import { whoName } from "./who-name.js";
 import { openPlan } from "./plan-open.js";
 import { openInsights } from "./insights-open.js";
 import { on as addonOn } from "./addons.js";
@@ -29,6 +31,14 @@ function find(node, id) {
     if (found) return found;
   }
   return null;
+}
+
+// Calm look: who a tab's session is, its role and what it is on (core/roles.js).
+function whoIn(tab, program) {
+  const agent = tabAgent(tab.id);
+  // an Assistant's chat with no session yet, whatever else runs in its tab
+  const waiting = !isCoordinator(agent) && isCoordinatorTab(tab.id), k = waiting ? null : agent;
+  return whoIs(k, { waiting, lead: leads(shared(LEADS), k, tab.id), name: tab.name, program, topics: shared("tabbar.topics") !== false });
 }
 
 export default class Tabs extends View {
@@ -170,10 +180,11 @@ export default class Tabs extends View {
     const words = quiet && tabsShown ? tabWords({ counts, greens }) : new Map();
     const item = (c, i) => {
       const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
-      const name = tabTitle(c, program?.name);
       const mark = program?.icon ? (program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)) : null;
       const say = quiet ? words.get(c.id) ?? sessionWord(c.status) : null;
-      const label = c.zoomed ? `${name} Z` : name;
+      const zoom = (name) => (c.zoomed ? `${name} Z` : name);
+      const who = quiet ? whoIn(c, program?.name) : null;
+      if (who?.on) who.on = zoom(who.on); else if (who) who.role = zoom(who.role);
       return h_flex().id(`tab-${c.id}`).h(H.sm).px(8).gap(6).rounded(RADIUS.control).items_center().flex_none().text_size(TEXT.body)
         .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active || waits(say) ? t.foreground : t.muted)
         .cursor_pointer().hover(s => s.bg(t.hover))
@@ -186,9 +197,9 @@ export default class Tabs extends View {
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: menuHeight(c.id), props: { tab: "tab", target: { id: c.id, space: space.id }, right: this.right } }); })
         .when(Boolean(mark) && !quiet, el => el.child(mark))
-        .when(!quiet, el => el.child(div().max_w(170).truncate().child(label)))
+        .when(!quiet, el => el.child(div().max_w(170).truncate().child(zoom(tabTitle(c, program?.name)))))
         // The program's icon only under the pointer, over the end of the name: nothing in the bar moves.
-        .when(quiet, el => el.child(div().relative().max_w(170).min_w(14).child(div().truncate().child(label))
+        .when(quiet, el => el.child(div().relative().max_w(who.role ? 230 : 170).min_w(14).child(whoName(`tab-who-${c.id}`, who, { strong: c.active || waits(say), lit: c.active }))
           .when(Boolean(mark) && this.over === c.id, el => el.child(h_flex().id(`tab-icon-${c.id}`).absolute().right(0).top(0).bottom(0).pl(4).items_center().bg(t.hover).child(mark)))))
         .when(Boolean(say), el => el.child(stateMark(`tab-state-${c.id}`, say, { ring: true })))
         .when(!quiet && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))

@@ -110,6 +110,21 @@ export function windowSessions(space, data) {
   });
 }
 
+// Which session leads, in the lead's space: { session: one of windowSessions() | undefined, tabs: the ids of its tabs }.
+// tabName: the lead tab's name, null when the lead is the space's Assistant (its chat may have no session yet: tabs has it).
+export function leadIn(space, tabName, data) {
+  const all = windowSessions(space, data);
+  if (tabName) {
+    const tabs = leadTabs(space.tabs, tabName).map((tab) => tab.id);
+    return { tabs, session: all.find((s) => tabs.includes(s.tab) && !s.assistant) };
+  }
+  const slots = isObject(data?.slots) ? list(Object.values(data.slots)) : [];
+  const tabs = list(space.tabs)
+    .map((tab) => tab.id)
+    .filter((id) => slots.some((s) => s.tab === id && list(data.panes).some((p) => p.pane === s.pane && p.tab === id)));
+  return { tabs, session: all.find((s) => s.assistant) };
+}
+
 // What the header row of one project shows and does:
 //   icon     the star, or null when the project has no lead in the window (no lead, its space or its tab is not there)
 //   lead     "tab", "space" or null
@@ -133,20 +148,8 @@ export function headerModel(given) {
     const count = tabName && Number.isInteger(news) && news > 0 ? news : 0;
     const base = { ...none, lead: kind, news: count, ...(count && stale === true ? { stale: true } : {}) };
     if (!isObject(space)) return base;
-    const all = windowSessions(space, data);
-    let tabs;
-    let session;
-    if (tabName) {
-      tabs = leadTabs(space.tabs, tabName).map((tab) => tab.id);
-      if (!tabs.length) return base; // no lead until a tab of that name exists (WHO-17)
-      session = all.find((s) => tabs.includes(s.tab) && !s.assistant);
-    } else {
-      session = all.find((s) => s.assistant);
-      const slots = isObject(data?.slots) ? list(Object.values(data.slots)) : [];
-      tabs = list(space.tabs)
-        .map((tab) => tab.id)
-        .filter((id) => slots.some((s) => s.tab === id && list(data.panes).some((p) => p.pane === s.pane && p.tab === id)));
-    }
+    const { session, tabs } = leadIn(space, tabName, data);
+    if (tabName && !tabs.length) return base; // no lead until a tab of that name exists (WHO-17)
     const at = session?.tab ?? tabs[0];
     const own = kind === "tab" && typeof session?.address === "string" ? [session.address] : [];
     return {

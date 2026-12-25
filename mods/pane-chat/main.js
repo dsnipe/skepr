@@ -29,6 +29,7 @@ import { on as addonOn } from "./addons.js";
 import { calm } from "./look.js";
 import { stateMark } from "./state-mark.js";
 import { sessionWord } from "./core/session-state.js";
+import { LEADS, leads, ownerOf, whoIs } from "./core/roles.js";
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
 import { endAgent } from "./core/menus.js";
 
@@ -67,6 +68,18 @@ function branchOf(p, self, lazy) {
   if (!p.cwd) return lazy ? spaces().find((s) => s.tabs?.some((x) => x.id === self.tab))?.branch ?? null : null;
   return panes().find((x) => x.tab === self.tab && x.cwd === p.cwd && x.branch)?.branch
     ?? spaces().find((s) => s.folder === p.cwd && s.tabs?.some((x) => x.id === self.tab))?.branch ?? null;
+}
+
+// Calm look: who is in this pane, { role, on } (core/roles.js). k: its session's record, null for an Assistant's chat with none
+// yet (`lazy`); an Assistant is on its space. The tab's name is only the session's the tab is named for: a Reviewer beside the
+// Assistant isn't called "Assistant".
+function whoHere(self, k, lazy, space, program) {
+  const terms = terminals(), here = panes().filter((x) => x.tab === self.tab);
+  const own = lazy || here.some((x) => x.mod === CHAT && lazySlot(x.pane) && !agentOf(x.pane)) ? null
+    : ownerOf(here.map((x) => terms.find((y) => y.state === "live" && y.program?.agent && (x.mod === CHAT ? chatPane(y) === x.pane : y.address === x.terminal))).filter(Boolean));
+  const tab = own && own.address === k?.address ? spaces().flatMap((s) => s.tabs ?? []).find((x) => x.id === self.tab) : null;
+  const who = whoIs(k, { waiting: lazy, lead: leads(shared(LEADS), k, self.tab), name: tab?.name ?? null, program, topics: shared("tabbar.topics") !== false });
+  return space ? { ...who, on: spaceName(space, { home: home() }) } : who;
 }
 
 // Calm look's greys, each the theme's text colour let through a little, so they follow every theme. The chip around the
@@ -298,9 +311,10 @@ export default class Pane extends View {
     // An artifact (mods/artifacts: mod "art-<id>") shows its title and version.
     const art = self.mod?.startsWith("art-") ? shared("artifacts.titles")?.[self.mod] ?? self.title : null;
     const prog = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "Shell";
-    // An Assistant reads as its space ("tor-gameboy"), never its role or what it runs (SHEP-36: the composer's model
-    // menu says which agent): the space's name, then its folder, quieter.
-    const isAssistant = Boolean(lazy) || terminals().find((x) => x.address === (agent ?? self.terminal))?.labels?.["herdr.role"] === "coordinator";
+    // An Assistant reads as its space ("tor-gameboy"), never what it runs (SHEP-36: the composer's model menu says which
+    // agent): the space's name, then its folder, quieter. In the Calm look its role stands before the space.
+    const record = terminals().find((x) => x.address === (agent ?? self.terminal)) ?? null;
+    const isAssistant = Boolean(lazy) || record?.labels?.["herdr.role"] === "coordinator";
     const space = isAssistant ? spaces().find((s) => s.tabs?.some((x) => x.id === self.tab)) : null;
     const name = art ?? (isAssistant ? spaceName(space, { home: home() }) : chatMode && p === self ? "Chat" : prog);
     const pic = art !== null ? svg("mods/artifacts/artifacts.svg").size(14).flex_none().text_color(t.dim) : icon(p.program, 14, t.dim);
@@ -309,6 +323,9 @@ export default class Pane extends View {
     // Calm look (look.js): no frame says which pane has the keyboard, so its name stands in a grey chip. Alone in its tab,
     // or zoomed over the others, there is nothing to tell apart: no chip.
     const quiet = calm();
+    // The role, bolder, then what the session is on, in grey; a pane with no session keeps its one name, and no bold word.
+    const session = quiet && art === null && Boolean(lazy || (record?.state === "live" && record.program?.agent));
+    const who = session ? whoHere(self, lazy ? null : record, Boolean(lazy), space, prog) : { role: null, on: name };
     const alone = self.zoomed || panes().filter((x) => x.tab === self.tab).length < 2;
     const chip = quiet && self.focused && !alone;
     const beside = quiet && !self.focused && !alone;
@@ -343,15 +360,19 @@ export default class Pane extends View {
       .when(Boolean(pic) && !quiet, (el) => el.child(pic))
       .when(!quiet, (el) => el.child(div().flex_none().max_w(260).min_w(0).truncate().font_medium().text_color(t.foreground).child(name)))
       // The chip's box is there without its fill too, so no word moves when the keyboard goes to another pane.
-      .when(quiet, (el) => el.child(div().id(`pane-name-${pane}`).on_hover((over, cx) => { this.reading = over; cx.notify(); }).flex_none().max_w(276).min_w(0).h(20).line_height("20px").px(8).ml(-6).rounded(RADIUS.control)
-        .truncate().font_medium().text_color(beside ? grey : t.foreground).when(chip, (el) => el.bg(t.foreground + CHIP)).child(name)))
+      .when(quiet, (el) => el.child(div().id(`pane-name-${pane}`).on_hover((over, cx) => { this.reading = over; cx.notify(); })
+        // a topic can be long: with no role before it, it is cut too, after the folder
+        .when(!session || Boolean(who.role), (el) => el.flex_none()).when(session && !who.role, (el) => el.flex_shrink(1)).max_w(276).min_w(0).h(20).line_height("20px").px(8).ml(-6).rounded(RADIUS.control)
+        .truncate().when(Boolean(who.role), (el) => el.font_medium()).text_color(beside ? grey : t.foreground).when(chip, (el) => el.bg(t.foreground + CHIP)).child(who.role ?? who.on)))
+      // Cut after the folder and the branch, except while a cut branch is read.
+      .when(quiet && Boolean(who.role && who.on), (el) => el.child(div().id(`pane-on-${pane}`).flex_shrink(reading ? 1000 : 1).max_w(260).min_w(0).truncate().text_color(grey).child(who.on ?? "")))
       // The folder gives way first; the switch keeps its width; the gap after pushes the rest right.
       .when(!quiet, (el) => el.child(div().flex_shrink_1().min_w(0).truncate().text_color(grey).child(folder(p.cwd))))
       // Calm look has no bottom row, where the branch stood: it is written after the folder, and cut before it. With the
       // pointer on the pane's name a cut branch can be read: it takes the folder's room, and the buttons wait. The name,
       // because it never moves and the buttons never come under it, in a narrow pane too (no tooltip: nothing pops up).
-      .when(quiet, (el) => el.child(h_flex().id(`pane-where-${pane}`).flex_shrink_1().min_w(0).gap(4).text_color(grey)
-        .child(div().flex_shrink(reading ? 1000 : 1).min_w(0).truncate().child(folder(p.cwd)))
+      .when(quiet, (el) => el.child(h_flex().id(`pane-where-${pane}`).flex_shrink(session && !(who.role && (reading || !who.on)) ? 1000 : 1).when(Boolean(who.role && who.on), (el) => el.ml(-4)).min_w(0).gap(4).text_color(grey)
+        .child(div().flex_shrink(reading ? 1000 : 1).min_w(0).truncate().child(who.role && who.on && p.cwd ? `· ${folder(p.cwd)}` : folder(p.cwd)))
         .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(reading ? 1 : 1000).min_w(0)
           .when(!reading, (el) => el.max_w(180)).truncate().child(`· ${branch}`)))))
       .child(div().flex_1())

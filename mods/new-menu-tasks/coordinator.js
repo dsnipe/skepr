@@ -496,12 +496,13 @@ export function closeTab(tabId) {
 // The name a tab shows: the one given, else its session's topic (unless Settings turned that off, shared
 // "tabbar.topics" false), else what runs in it (core/tab-names.js). Its agent may be parked behind a chat.
 export function tabTitle(tab, program = null) {
-  let topic = null;
-  if (shared("tabbar.topics") !== false) {
-    const chat = panes().find((p) => p.tab === tab.id && p.mod === "chat");
-    topic = topicOf(agentIn(tab.id) ?? (chat && terminals().find((k) => k.state === "live" && chatPane(k) === chat.pane)));
-  }
-  return tabName(tab.name, program, topic);
+  return tabName(tab.name, program, shared("tabbar.topics") !== false ? topicOf(tabAgent(tab.id)) : null);
+}
+
+// The session a tab is about: agentIn(), else the one parked behind its chat, else null.
+export function tabAgent(tabId) {
+  const chat = panes().find((p) => p.tab === tabId && p.mod === "chat");
+  return agentIn(tabId) ?? (chat && terminals().find((k) => k.state === "live" && chatPane(k) === chat.pane)) ?? null;
 }
 
 // Rename a tab: our prompt (mods/prompt-chat, the app's one dialog footer), its field holding the

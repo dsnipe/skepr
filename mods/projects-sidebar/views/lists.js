@@ -19,6 +19,7 @@ export class Lists {
     this.spaces.init(props, cx);
     this.agents = new Agents();
     this.agents.init(props, cx);
+    this.agents.leadsOf = (data) => this.spaces.leadSessions(data);
     const saved = localStorage.getItem("lists.tab");
     this.tab = TABS.includes(saved) ? saved : "spaces";
   }
@@ -158,7 +159,8 @@ export class Lists {
         const asks = !this.agents.calm && statusOf(x) === "blocked";
         // The project lead's tab: its row carries the project's icon (projects.json, sidebar contract section 8).
         const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {});
-        if (mark !== undefined) row.child(div().flex_none().child(mark));
+        // The Calm look's row says "Lead" itself.
+        if (mark !== undefined && !this.agents.leads?.has(addressOf(x))) row.child(div().flex_none().child(mark));
         // Its row under the space as well as the header (the setting show_lead_tab_in_space): dimmed.
         if (this.spaces.headLeads.get(w.id)?.dim.includes(addressOf(x))) row.opacity(0.55);
         return [nest([...before, last ? "└" : "├"], row, asks), ...subs.map((s) => nest([...before, last ? "" : "│"], s))];

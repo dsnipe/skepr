@@ -362,3 +362,110 @@ describe("the pane header says the state in a word", () => {
     expect(text(draw())).toContain("Working…");
   });
 });
+
+// SF-184: who a session is (core/roles.js): the role, bolder, then in grey what it is on
+describe("roles in the tabs and the pane headers", () => {
+  const record = (address: string, labels = {}, more = {}) => ({ address, state: "live", status: "idle", turn: 1, title: "Empty cart page", cwd: "/h/dev/shop-site", labels, program: CLAUDE, ...more });
+  const RECORDS = [record("t0", { "herdr.role": "coordinator", "herdr.tab": "tb0" }), record("t1"), record("t2", { "herdr.task": "SHOP-4" }), record("t3", { "herdr.role": "reviewer", "herdr.task": "SHOP-4" }), record("t4")];
+  const NAMES = ["Assistant", "Lead", "card form", "card tests", "docs lookup"];
+  const lay = () => {
+    spaces = [{ id: "sp1", name: "shop-site", folder: "/h/dev/shop-site", active: true, tabs: NAMES.map((name, i) => ({ id: "tb" + i, name, active: i === 0, status: "idle" })) }];
+    panes = NAMES.map((_, i) => ({ pane: "p" + i, tab: "tb" + i, terminal: "t" + i, program: CLAUDE, status: "idle", cwd: "/h/dev/shop-site" }));
+    terminals = RECORDS;
+    slots = undefined;
+    kept = { "projects-sidebar.leads": ["t1"] };
+  };
+  // [the bold words, the plain ones] of an element
+  const parts = (e: any): string[][] => { const own = (x: any, bold: boolean): [boolean, string][] => (typeof x === "object" ? x.kids.flatMap((c: any) => own(c, bold || has(x, "font_medium"))) : [[bold, String(x)]]); const all = own(e, false); return [true, false].map((b) => all.filter(([x]) => x === b).map(([, s]) => s)); };
+  const bar = () => { built.length = 0; const v: any = new (Tabs as any)(); v.panels = {}; v.width = 900; v.syncPanel = () => {}; v.widths = { sync() {} }; v.draw(cx); };
+  const tab = (i: number) => parts(byId("tab-who-tb" + i));
+  const head = (pane: string, width = 600) => {
+    built.length = 0;
+    const v: any = new (Pane as any)(); v.width = width; v.me = () => panes.find((p) => p.pane === pane); v.draw(cx);
+    const on = byId("pane-on-" + pane);
+    return [parts(byId("pane-name-" + pane)), on ? text(on) : null, text(byId("pane-where-" + pane).kids[0])];
+  };
+
+  test("the tabs: the role bold, the name grey; no bold word, no role; Lead isn't written twice", () => {
+    options = ON; lay(); bar();
+    expect([0, 1, 2, 3, 4].map(tab)).toEqual([[["Assistant"], []], [["Lead"], ["Empty cart page"]], [["Worker"], ["card form"]], [["Reviewer"], ["card tests"]], [[], ["docs lookup"]]]);
+    const [role, on] = byId("tab-who-tb2").kids;
+    expect([said(role, "text_color"), said(on, "text_color")]).toEqual([["muted"], ["muted"]]);
+    expect(said(byId("tab-who-tb0").kids[0], "text_color")).toEqual(["foreground"]);
+    kept["tabbar.topics"] = false; bar();
+    expect(tab(1)).toEqual([["Lead"], []]);
+  });
+  test("one agent that is both; an Assistant that hasn't started yet, leading too; a zoomed tab keeps its Z", () => {
+    options = ON; lay();
+    kept["projects-sidebar.leads"] = ["t0"]; bar();
+    expect(tab(0)).toEqual([["Assistant · Lead"], []]);
+    panes[0] = { pane: "p0", tab: "tb0", mod: "chat", terminal: null }; terminals = RECORDS.slice(1);
+    slots = { sp1: { space: "sp1", tab: "tb0", pane: "p0" } };
+    kept["projects-sidebar.leads"] = ["tb0"]; bar();
+    expect(tab(0)).toEqual([["Assistant · Lead"], []]);
+    expect(head("p0").slice(0, 2)).toEqual([[["Assistant · Lead"], []], "shop-site"]);
+    lay(); spaces[0].tabs[0].zoomed = spaces[0].tabs[2].zoomed = true; bar();
+    expect([tab(0), tab(2)]).toEqual([[["Assistant Z"], []], [["Worker"], ["card form Z"]]]);
+  });
+  test("the pane header: the role, then the space of an Assistant, what another session is on, then the folder", () => {
+    options = ON; lay();
+    expect(NAMES.map((_, i) => head("p" + i))).toEqual([
+      [[["Assistant"], []], "shop-site", "· ~/dev/shop-site"], [[["Lead"], []], "Empty cart page", "· ~/dev/shop-site"], [[["Worker"], []], "card form", "· ~/dev/shop-site"],
+      [[["Reviewer"], []], "card tests", "· ~/dev/shop-site"], [[[], ["docs lookup"]], null, "~/dev/shop-site"]]);
+  });
+  test("two panes in the Assistant's tab: the role in the active one's chip, and only the Assistant has the tab's name", () => {
+    options = ON; lay();
+    panes = [{ ...panes[3], tab: "tb0", focused: true }, panes[0]];
+    terminals = [RECORDS[0], record("t3", { "herdr.role": "reviewer", "herdr.task": "SHOP-4" }, { name: "shop-4-review" })];
+    expect(head("p3").slice(0, 2)).toEqual([[["Reviewer"], []], "shop-4-review"]);
+    expect([said(byId("pane-name-p3"), "bg"), said(byId("pane-on-p3"), "text_color")]).toEqual([["foreground2c"], ["muted"]]);
+    expect(head("p0").slice(0, 2)).toEqual([[["Assistant"], []], "shop-site"]);
+    expect([said(byId("pane-name-p0"), "bg"), said(byId("pane-on-p0"), "text_color")]).toEqual([[], ["foregroundc0"]]);
+    bar();
+    expect(tab(0)).toEqual([["Assistant"], []]);
+  });
+  test("little room: the folder is cut first, then what it is on, the role stays; a shell or a mod's pane has no bold word", () => {
+    options = ON; lay();
+    head("p2", 300);
+    const [name, on, where] = ["pane-name-p2", "pane-on-p2", "pane-where-p2"].map(byId);
+    expect([has(name, "flex_none"), said(on, "flex_shrink"), said(where, "flex_shrink"), said(on, "min_w")]).toEqual([true, [1], [1000], [0]]);
+    const [role, rest] = (bar(), byId("tab-who-tb2").kids);
+    expect([said(role, "flex_shrink"), said(rest, "flex_shrink")]).toEqual([[1], [1000]]);
+    panes = [{ pane: "p1", tab: "tb1", terminal: "t9", title: "dev server", program: null, cwd: "/h/dev" }];
+    terminals = [record("t9", {}, { program: { name: "zsh", shell: true } })];
+    expect(head("p1")).toEqual([[[], ["dev server"]], null, "~/dev"]);
+  });
+  test("a session with no role: its long topic is cut after the folder, so the buttons keep their room; the pointer on it moves nothing", () => {
+    options = ON; lay();
+    panes[4].program = CLAUDE; spaces[0].tabs[4].name = "Claude Code"; terminals = [...RECORDS.slice(0, 4), record("t4", {}, { title: "A long topic ".repeat(6) })];
+    for (const reading of [false, true]) {
+      built.length = 0;
+      const v: any = new (Pane as any)(); v.width = 300; v.hovered = v.reading = reading; v.me = () => ({ ...panes[4], branch: "main" }); v.draw(cx);
+      const [name, where] = ["pane-name-p4", "pane-where-p4"].map(byId);
+      expect([has(name, "flex_none"), said(name, "flex_shrink"), said(name, "min_w"), said(where, "flex_shrink")]).toEqual([false, [1], [0], [1000]]);
+    }
+  });
+  test("the greys beside a role on a selected tab or row read at 4.5 : 1 or more, both themes", () => {
+    options = ON; lay(); bar();
+    spaces[0].tabs = spaces[0].tabs.map((x: any) => ({ ...x, active: x.id === "tb2" })); bar();
+    const grey = said(byId("tab-who-tb2").kids[1], "text_color")[0] as string;
+    expect(grey).toBe("foregroundc0");
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = parseInt(grey.slice(-2), 16) / 255;
+    const lum = (c: number[]) => { const [r, g, b] = c.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    // raised (a tab) and a selected row's, a shade stronger than Herdr's
+    for (const [fg, bgs] of [["#eeeeef", ["#2c2e31", "#3a3c40"]], ["#1b1b1e", ["#f6f6f6", "#d8d8d4"]]] as const) for (const bg of bgs) {
+      const [x, y] = [lum(rgb(fg).map((v, i) => v * a + rgb(bg)[i] * (1 - a))), lum(rgb(bg))].sort((p, q) => q - p);
+      expect((x + 0.05) / (y + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  test("with the switch off: the tab's name, the space's name, no role", () => {
+    lay(); bar();
+    expect([0, 1, 2, 3, 4].map((i) => text(byId("tab-tb" + i)))).toEqual(NAMES);
+    expect(built.some((e) => e.kids.includes("Worker"))).toBe(false);
+    built.length = 0;
+    const v: any = new (Pane as any)(); v.me = () => panes[0]; v.draw(cx);
+    expect(byId("pane-on-p0")).toBeUndefined();
+    expect(text(byId("pane-head-p0"))).toStartWith("shop-site ~/dev/shop-site");
+    expect(built.some((e) => e.kids.includes("Assistant"))).toBe(false);
+  });
+});
