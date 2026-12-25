@@ -65,6 +65,15 @@ is read only when something asks for it. So `s.data["tasks"]` and `read_list(p)`
 every few seconds. In JavaScript `taskLists` and `panelLists` (core/tasklists.js) give every list with all its tasks.
 Anything else that opens these files must know both. Tests: `test/test_task_archive_file.py`, `core/tasklists.test.js`.
 
+## A chat's polls
+
+A followed chat starts a program only for a reason (`core/chat-poll.js`, shared by the window's chat and the web app's
+reader): it looks for the agent's log when the terminal's facts change (process, turn, state, title), when a new log
+appears beside it, and otherwise every 16 s (4 s for a while after a change, and while there is no log yet); it reads a
+log of this machine when the folder watch names that file or a helper's beside it, and otherwise every 4 s while the
+agent works, 12 s while it is idle; one touch every 5 s marks every open chat for the ask hook. Another machine's chat
+is read on every pass. Tests: `core/chat-poll.test.js`, `service/chat-poll-window.test.ts`.
+
 ## One read of all tasks
 
 In the window, the chats' news lines, the inbox's waiting list and Plan's "what a Start would wait for" read

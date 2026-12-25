@@ -34,6 +34,7 @@ import { outputBox, tokens, family } from "./core/tool-view.js";
 import { BgJobs } from "./core/bg-jobs.js";
 import { planMeter, planMeterWords, planLook, planFeed, readWords } from "./core/machines.js";
 import { ChatReader } from "./core/chat-reader.js";
+import { Relook, OpenFlags, changes, factsOf, READ_QUIET, READ_BUSY } from "./core/chat-poll.js";
 import { preview } from "./core/recipe.js";
 import { words, howAnswered, codexOnScreen, codexSteps } from "./core/asks.js";
 // The rows' words and rules the web app's chat draws by too (core/chat-view.js).
@@ -81,6 +82,7 @@ import { on as addonOn } from "./addons.js";
 import { note } from "./usage.js";
 
 // Messages a page of history holds: the newest page first, earlier ones as the person scrolls up.
+const openFlags = new OpenFlags(); // one touch for every chat here (core/chat-poll.js)
 const PAGE = 200;
 // At most this many log records (and opened tool outputs) kept in memory per chat: past it, the
 // oldest go (scrolling to the top reads them again).
@@ -621,6 +623,12 @@ export default class Chat extends View {
     this.jobStopping = new Set();
     this.anchor = null;
     this.loadingEarlier = false;
+    // What the log's folder watch said since the last read (core/chat-poll.js changes()), and when that was.
+    this.wrote = false;
+    this.newLog = false;
+    this.readAt = 0;
+    this.readSig = null;
+    this.seenLogs = new Set();
     // The other live tab that writes this conversation too (core/chat-twin.js), when this one came second.
     this.twin = null;
     this.twinAt = 0;
@@ -635,6 +643,9 @@ export default class Chat extends View {
   // go out once the chat shows again: nothing sends them meanwhile, so it says so.
   async close(cx) {
     if (this.host) return this.host.close(cx);
+    this.closed = true;
+    this.watching?.next.cancel?.();
+    this.watching = null;
     if (this.detaches) {
       if ((this.queue.length || this.switchWait) && this.addr) {
         await fs.writeFile(this.draftFile, JSON.stringify({ text: this.box.value(), files: this.files, quote: this.quote, queue: this.queue, switchWait: this.switchWait })).catch(() => {});
@@ -649,6 +660,7 @@ export default class Chat extends View {
     this.dict.cancel();
     if (this.call) await this.hangup();
     if (!this.addr || this.machine) return;
+    openFlags.drop(this.addr);
     if (this.detaches) return void await exec("sh", ["-c", 'rm -f "$1/open/$2"', "x", this.askDir, this.addr]);
     await exec("sh", ["-c", 'rm -f "$1/open/$2"; for f in "$1/req/$2".*.json; do [ -f "$f" ] && grep -q \'"turn_id"\' "$f" && : > "$1/ans/${f##*/}"; done; true', "x", this.askDir, this.addr]);
   }
@@ -712,9 +724,13 @@ export default class Chat extends View {
   // The hook's flag: this chat is showing. Touched every few seconds; stale after 15. From the
   // moment the chat knows its agent (not only once its conversation shows): an agent started
   // from here may ask in its first seconds, and without the flag the hook leaves it to the CLI.
+  // One touch serves every chat that shows (core/chat-poll.js): module memory is shared by all the chats here.
   async flag() {
     if (this.machine || !this.addr || this.phase === "ended") return;
-    await exec("sh", ["-c", 'mkdir -p "$1/open" "$1/req" "$1/ans" && touch "$1/open/$2"', "x", this.askDir, this.addr]);
+    const all = openFlags.take(this.addr);
+    if (!all) return;
+    const r = await exec("sh", ["-c", 'd=$1; shift; mkdir -p "$d/open" "$d/req" "$d/ans" && for t; do touch "$d/open/$t"; done', "x", this.askDir, ...all]).catch(() => null);
+    if (r?.code !== 0) openFlags.failed(all);
   }
 
   // One loop per chat, whichever agent it shows now: this machine's asks are watched in its
@@ -1166,7 +1182,7 @@ export default class Chat extends View {
 
   // The agent's process and its log, again every few seconds: a /clear, a resume or a new
   // agent started in the same terminal writes another file.
-  async locate(cx) {
+  async locate(cx, newLog = false) {
     if (this.swapping) return;
     const r = await hc(["get", this.addr, "--json"]);
     let t = null;
@@ -1212,6 +1228,8 @@ export default class Chat extends View {
     this.argv = t.foreground?.argv ?? t.argv ?? null;
     const pid = t.foreground?.pid;
     if (!pid) { if (this.phase !== "ready") this.set("none", cx); return; }
+    // A log it follows is looked for again only for a reason (core/chat-poll.js); none yet: each time.
+    this.relook ??= new Relook();
     // What the agent's own settings say (model, effort, speed), once per process.
     if (this.dfltFor !== `${kind}|${pid}`) {
       this.dfltFor = `${kind}|${pid}`;
@@ -1221,6 +1239,12 @@ export default class Chat extends View {
       cx.spawn(async (cx) => { await this.loadReach(); cx.notify(); });
       if (this.assistant()) cx.spawn(async (cx) => { await this.loadSpaceTasks(); cx.notify(); });
     }
+    if (this.path && kind === this.kind && !newLog) {
+      if (!this.relook.due(t)) {
+        if (kind === "claude") cx.spawn(async (cx) => this.lookTwin(cx, pid));
+        return;
+      }
+    } else this.relook.note(t);
     const f = await exec("sh", ["-c", FIND, "chat", kind, String(pid)], { on: this.machine });
     let path = f.stdout.trim().split("\n").pop() ?? "";
     // Not in its session yet (no report, no turn): perhaps on its own start screen, which
@@ -1492,11 +1516,66 @@ export default class Chat extends View {
     });
   }
 
+  // Watches the log's folder (this machine's only), one watch after another while the chat follows a log there: a
+  // write between two passes isn't lost. A folder that can't be watched is read on every pass.
+  armWatch() {
+    if (this.machine || !this.path || this.closed) return;
+    const dir = this.path.slice(0, this.path.lastIndexOf("/"));
+    // One watch at a time: the folder may stay quiet for hours.
+    if (this.watching?.dir === dir || this.unwatched === dir) return;
+    this.watching?.next.cancel?.();
+    const next = watchFolder(dir);
+    const w = (this.watching = { dir, next });
+    Promise.resolve(next).then((paths) => {
+      if (this.watching !== w) return;
+      this.watching = null;
+      if (this.path) {
+        const c = changes(paths, dir, this.path, (this.seenLogs ??= new Set()));
+        if (c.own) this.wrote = true;
+        if (c.fresh) this.newLog = true;
+        if (c.own || c.fresh) this.ring();
+      }
+      this.armWatch();
+    }, () => { this.watching = null; this.unwatched = dir; });
+  }
+
+  // The watch heard this chat's log (or a new one): the follow loop's wait ends.
+  ring() {
+    this.heard = (this.heard ?? 0) + 1;
+    this.bell?.();
+    this.bell = null;
+  }
+
+  // Resolves at the next ring(); at once when one came since `heard`.
+  rung(heard) {
+    if ((this.heard ?? 0) !== heard) return Promise.resolve();
+    return new Promise((done) => { this.bell = done; });
+  }
+
+  // Is there a reason to read the log now? A watched one says when it was written; its agent's facts too, and a
+  // slow read stands for both. Another machine's (no watch) is read on every pass, as before.
+  readDue(working, now = Date.now()) {
+    const sig = factsOf(this.ownTerminal());
+    const dir = this.path?.slice(0, this.path.lastIndexOf("/"));
+    const due = this.machine || this.start === null || this.wrote || this.unwatched === dir || sig !== this.readSig
+      || Math.abs(now - this.readAt) >= (working ? READ_BUSY : READ_QUIET);
+    if (due) { this.wrote = false; this.readSig = sig; this.readAt = now; }
+    return due;
+  }
+
+  working() { return this.status() === "working" || this.pending.length > 0 || starting(this.ownTerminal()); }
+
   async follow(cx) {
     let last = 0;
     for (;;) {
+      const heard = this.heard ?? 0;
       try {
-        if (!this.path || Date.now() - last > 4000) { last = Date.now(); await this.locate(cx); }
+        if (!this.path || this.newLog || Date.now() - last > 4000) {
+          last = Date.now();
+          const newLog = this.newLog;
+          this.newLog = false;
+          await this.locate(cx, newLog);
+        }
         if (this.phase === "ended" && !this.swapping) {
           // A thread stays open on its notice; ✕ closes it.
           if (this.thread) return;
@@ -1520,8 +1599,12 @@ export default class Chat extends View {
           this.closeSelf();
           return;
         }
-        await this.pull(cx);
-        await this.lookHelpers(cx);
+        this.armWatch();
+        // A read that fails is tried again on the next pass.
+        const read = Boolean(this.path) && this.readDue(this.working());
+        if (read) await this.pull(cx).catch((e) => { this.wrote = true; throw e; });
+        // Its helpers' files: with the log, and while one runs (what it is doing changes without the log).
+        if (read || this.conv?.running().length) await this.lookHelpers(cx);
         await this.lookJobs(cx);
         await this.flag();
         // Its own start screen, while it has no session (or a card is still open).
@@ -1547,15 +1630,14 @@ export default class Chat extends View {
         this.error = String(e?.message ?? e);
         cx.notify();
       }
-      const working = this.status() === "working" || this.pending.length > 0 || starting(this.ownTerminal());
       if (!this.machine && this.path) {
-        // Here: wake on the log's folder changing, and look again now and then anyway.
-        const dir = this.path.slice(0, this.path.lastIndexOf("/"));
-        // One watch at a time: the folder may stay quiet for hours.
-        if (this.watching?.dir !== dir) this.watching = { dir, next: watchFolder(dir).finally(() => { this.watching = null; }) };
-        await Promise.race([this.watching.next, cx.sleep(4000)]);
+        // Here: wake on the log's folder changing, and look again now and then anyway. Heard already, while this
+        // pass ran: no wait.
+        this.armWatch();
+        if ((this.heard ?? 0) !== heard) await cx.sleep(100);
+        else await Promise.race([this.rung(heard), cx.sleep(4000)]);
       } else {
-        await cx.sleep(working ? 1500 : 4000);
+        await cx.sleep(this.working() ? 1500 : 4000);
       }
     }
   }
