@@ -163,7 +163,9 @@ export default class Tabs extends View {
     const shown = [...(space?.tabs ?? [])].sort((a, b) => isCoordinatorTab(b.id) - isCoordinatorTab(a.id));
     // The tab menu's height: Rename, Close, and the rows the tab gets (menu-tasks): a coordinator
     // tab's Edit instructions, an agent's Switch agent and Restart.
-    const menuHeight = (id) => 19 + 32 * (2 + (isCoordinatorTab(id) ? 1 : 0) + (agentIn(id) && !agentIn(id).address.includes("/") ? 2 : 0));
+    // Calm look adds the line that names the tab's program (menu-tasks, 28).
+    const menuHeight = (id) => 19 + 32 * (2 + (isCoordinatorTab(id) ? 1 : 0) + (agentIn(id) && !agentIn(id).address.includes("/") ? 2 : 0))
+      + (calm() && panes().some((p) => p.tab === id && p.program?.name) ? 28 : 0);
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(H.sm).flex_none().flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
@@ -188,7 +190,6 @@ export default class Tabs extends View {
       return h_flex().id(`tab-${c.id}`).h(H.sm).px(8).gap(6).rounded(RADIUS.control).items_center().flex_none().text_size(TEXT.body)
         .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active || waits(say) ? t.foreground : t.muted)
         .cursor_pointer().hover(s => s.bg(t.hover))
-        .when(quiet, el => el.on_hover((on, cx) => { if (on) this.over = c.id; else if (this.over === c.id) this.over = null; cx.notify(); }))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) renameTab(c); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
@@ -198,9 +199,8 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: menuHeight(c.id), props: { tab: "tab", target: { id: c.id, space: space.id }, right: this.right } }); })
         .when(Boolean(mark) && !quiet, el => el.child(mark))
         .when(!quiet, el => el.child(div().max_w(170).truncate().child(zoom(tabTitle(c, program?.name)))))
-        // The program's icon only under the pointer, over the end of the name: nothing in the bar moves.
-        .when(quiet, el => el.child(div().relative().max_w(who.role ? 230 : 170).min_w(14).child(whoName(`tab-who-${c.id}`, who, { strong: c.active || waits(say), lit: c.active }))
-          .when(Boolean(mark) && this.over === c.id, el => el.child(h_flex().id(`tab-icon-${c.id}`).absolute().right(0).top(0).bottom(0).pl(4).items_center().bg(t.hover).child(mark)))))
+        // Calm look: no program icon, nothing comes over a name (SF-208); the pane's header and the tab's menu say it.
+        .when(quiet, el => el.child(div().max_w(who.role ? 230 : 170).min_w(14).child(whoName(`tab-who-${c.id}`, who, { strong: c.active || waits(say), lit: c.active }))))
         .when(Boolean(say), el => el.child(stateMark(`tab-state-${c.id}`, say, { ring: true })))
         .when(!quiet && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(needs.get(c.id) > 0 || readies.get(c.id) > 0, el => el.child(countBadge(needs.get(c.id), readies.get(c.id), c.active ? t.raised : t.chrome)))

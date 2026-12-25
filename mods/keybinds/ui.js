@@ -27,6 +27,9 @@ export const green = () => (dark() ? "#3dd68c" : "#30a46c");
 export const amber = () => (dark() ? "#f5b544" : "#e2a336");
 // Text on a red, green or amber fill: white on light's deep fills, black on dark's bright ones
 // (Skepr's AttentionBadge).
+// Calm look (SF-208): the amber of work going on, a working task's mark and a project's ring. Quieter than amber(), at
+// least 3 : 1 on the window's surfaces in both themes, and far from the reds (service/tasks-calm-look.test.ts).
+export const calmAmber = () => (dark() ? "#d9a445" : "#a87616");
 export const onStatus = () => (dark() ? "#000000" : "#ffffff");
 
 // Hover and pointer --------------------------------------------------------
