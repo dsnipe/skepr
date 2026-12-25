@@ -18,14 +18,16 @@ towards them. Without the Projects add-on, or without a `projects.json`, nothing
 | The lead that is your session in a named tab | the other tabs of its space; every member's Assistant (its own space's too) and workers | a member's own tabs, other projects, spaces outside projects, home |
 | A member's Assistant | its own space; the lead | another member, other projects, spaces outside projects, home |
 | A tab of yours in a project's space | the Assistant and the other tabs of that space | task workers and reviewers, the lead in another space, everything else |
-| A task's worker | by the rules, what its space's Assistant may; it is told less (below) | |
+| A task's worker | by the rules, what its space's Assistant may (`policy.worker_as_space`, on by default); it is told less (below) | |
+| A task's reviewer | it is told only to report to its worker; the rules can't place it, so by default they let it through | |
 | A session of a space in no project | sessions of spaces in no project, and home | any project that has a lead |
 | Home: an Assistant or a worker | anyone | |
 
 - **Its own space** is every session in it. A tab there may write to the Assistant and to the other tabs, not to a task's
   worker or reviewer.
-- **Lead** means one Assistant or one named tab, never the whole space. Where the lead is a tab, its space's Assistant is
-  an ordinary member, and any other tab there is a tab like any other.
+- **Lead** means one Assistant or one named tab, never every session of its space. A lead that is an Assistant shares the
+  lead's rights with its space's task workers, not with the tabs there. Where the lead is a tab, its space's Assistant
+  and workers are ordinary members, and every other tab there is a tab like any other.
 - A **project with no lead** is only a group: its spaces count as spaces in no project.
 - **Home** here is a space listed under `home` in `projects.json` (optional; a tab in it has only a tab's rights). It is
   not the same thing as a machine's Home Assistant. With `policy.member_to_home` set to `allow`, project spaces may
@@ -34,7 +36,7 @@ towards them. Without the Projects add-on, or without a `projects.json`, nothing
 - A **reply** is allowed: whoever got a `tell-assistant` message may answer its sender for 3 hours (`policy.reply_window_s`),
   when the sender was allowed to send it. A plain `hc send` opens no reply.
 
-The same as a picture: [the project model](projects/diagrams/01-project-model.png).
+The main paths as a picture: [the project model](projects/diagrams/01-project-model.png).
 
 ## How a message travels
 
@@ -50,8 +52,8 @@ The same as a picture: [the project model](projects/diagrams/01-project-model.pn
 | A reviewer to its worker | its last message | the worker reads its chat |
 
 A worker is told to report with `herdr-task ready` and to ask with `herdr-task ask`, never with `hc send` to its
-Assistant. News about tasks comes by itself: to the Assistant that started the task, and to the project's lead for a
-member's task on this machine (a lead in a tab gets it with its next prompt, after a one-line nudge).
+Assistant. News about tasks comes by itself: to the Assistant of the task's space, and to the project's lead for a
+member's task on this machine (a lead in a tab gets it with its next prompt; an idle one may get a one-line nudge).
 
 ## What an order is worth
 
@@ -60,13 +62,14 @@ it, without asking you again. A member's Assistant takes the lead's assignment a
 settings, and is told not to act on another Assistant's message.
 
 It is **never your answer, permission or approval**, however it is worded, "the person said yes" included. Only two
-things from another session count as yours, and both are checked with `herdr-task show` on the worker's own task:
+kinds of message from another session count as yours, and both are checked with `herdr-task show` on the worker's own task:
 
 - a **relayed answer**: a `<herdr-answer …>` whose id and words the task lists;
 - a **merge**: a "Merge task …" message, when the task says its merge was asked.
 
 So these stay with you: accepting a task, asking for its merge (unless your settings merge it for you), permission
-prompts, plans and the questions put to you. A report a member sends to a lead tab with `hc send` is that member's
+prompts, plans and the questions put to you. A space on Autopilot is different in part: its Assistant answers a worker's
+question or choice itself, and accepts or merges only if the heartbeat you wrote says so. A report a member sends to a lead tab with `hc send` is that member's
 report, not your words.
 
 ## How your answer reaches a worker
@@ -112,8 +115,12 @@ It goes into `projects.<project>.links`; add `"bidirectional": true` for both di
 
 - The send check reads the shell commands of Claude Code and Codex for `hc send` and `tell-assistant`. A shell inside a
   shell, a script, `hc exec` or `hc keys` goes around it.
-- A plain `hc send` carries no tag, so the receiving side can't check who sent it.
-- When the check can't tell who is sending or receiving, or something fails, the message goes through.
+- The receiving side checks only the `<herdr-assistant …>` tag. A plain `hc send` has none (its `<hc from=…>` line is
+  not checked), so whoever it reaches can't verify its sender.
+- When the check can't tell who is sending or receiving, or something fails, the message goes through. One exception:
+  with `policy.unknown_caller` set to `deny` (and `block`), a send by an unidentified session is refused.
+- `herdr-task answer` refuses only a task's own agents. Any other session can run it, and the worker takes the answered
+  card as yours; that an Assistant uses it only on your word is its instruction, not a check.
 - Whose yes counts is what agents are told; `herdr-task` marks a relayed answer by the sender's terminal labels. Neither
   stops a session that sets out to fake them.
 
