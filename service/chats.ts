@@ -1,11 +1,13 @@
 // The chats web pages have open: each followed from the agent's own log with the shared core's ChatReader (the
 // same reading as the window's chat), dropped a minute after the last page leaves. Read again the moment its terminal
 // draws something (a watch-only stream: the CLI took a message, wrote a reply, moved on; on another machine too, where
-// no file can be watched from here) or its status changes, and every second anyway. A page is told when it opens a
+// no file can be watched from here) or its status changes; else every second while it works, every few while it is
+// quiet (core/chat-poll.js WebRead). A page is told when it opens a
 // chat and on each change (it sends what it shows: compat.ts).
 import type { Hub } from "./hub.ts";
 import { sh } from "./model.ts";
 import { ChatReader } from "../core/chat-reader.js";
+import { WebRead } from "../core/chat-poll.js";
 import { reportMsg, subagentsOf } from "../core/chat-view.js";
 
 /** A page following a chat: told the reader (and the terminal now) each time the conversation changes. */
@@ -14,6 +16,8 @@ export type Watcher = (reader: ChatReader, terminal: any) => void;
 type Followed = { reader: ChatReader; pages: Set<Watcher>; busy: boolean; idleSince: number | null; ready: boolean;
   /** a change came while it was being read: read once more after */
   again?: boolean;
+  /** when its log is read (nothing wrote and nothing drew: seldom) */
+  gate?: WebRead;
   /** its terminal's watch-only stream, and a read it asked for soon */
   stream?: { close(): void } | null; soon?: ReturnType<typeof setTimeout> | null; last?: number;
   /** what its CLI said it does when last told (the working line's words while no call is open in its log) */
@@ -93,6 +97,7 @@ export class Chats {
   /** Its terminal drew something: read its log soon (at once, else NUDGE after the last read). */
   private nudge(addr: string) {
     const f = this.followed.get(addr);
+    f?.gate?.drew();
     if (!f || f.soon) return;
     f.soon = setTimeout(() => { f.soon = null; void this.tick(addr); }, Math.max(0, (f.last ?? 0) + NUDGE - Date.now()));
   }
@@ -132,7 +137,7 @@ export class Chats {
     try {
       const t = await withForeground(addr, this.hub.terminals.get(addr));
       let changed = await f.reader.locate(t);
-      if (await f.reader.pull()) changed = true;
+      if ((f.gate ??= new WebRead()).due(t, f.reader.start === null) && (await f.reader.pull())) changed = true;
       if (await f.reader.lookJobs()) changed = true;
       if (await f.reader.lookTwin([...this.hub.terminals.values()])) changed = true;
       // its CLI says it does something else now (a status change, no new line in its log): told too

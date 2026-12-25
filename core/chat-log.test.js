@@ -574,12 +574,12 @@ test("the web chat moves on to the session's live log while its agent keeps runn
   expect(r.path).toBe("/h/old.jsonl");
   path = "/h/live.jsonl";
   expect(await r.locate(t)).toBe(false);   // looked at only every few seconds
-  r.lookedAt = 0;
+  r.relook.lookedAt = 0;
   expect(await r.locate(t)).toBe(true);
   expect(r.path).toBe("/h/live.jsonl");
   // a look that finds nothing (the machine did not answer) keeps what is shown
   for (path of ["", "pending"]) {
-    r.lookedAt = 0;
+    r.relook.lookedAt = 0;
     expect(await r.locate(t)).toBe(false);
     expect(r.path).toBe("/h/live.jsonl");
   }

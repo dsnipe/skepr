@@ -8,11 +8,10 @@ import { FIND, LOG, HELPERS, Conversation, helperRows, records, resultText } fro
 import { BgJobs } from "./bg-jobs.js";
 import { starting } from "./screens.js";
 import { TWIN, twinOf, TWIN_EVERY } from "./chat-twin.js";
+import { Relook } from "./chat-poll.js";
 
 export const PAGE = 200;
 export const KEEP = 2000;
-// How often a followed Claude Code chat looks for its log again while its process stays (as the window's chat does).
-export const RELOOK = 4000;
 export const KINDS = { "claude-code": "claude", claude: "claude", codex: "codex" };
 
 // The CLI a terminal runs, as the chat knows them ("claude", "codex"), else null.
@@ -31,7 +30,7 @@ export class ChatReader {
     this.path = null;
     this.kind = null;
     this.pid = null;
-    this.lookedAt = 0;   // when FIND last named the path
+    this.relook = new Relook(); // when to look for the log again (core/chat-poll.js, as the window's chat does)
     this.start = null;   // the first byte read (0: the log's very start)
     this.end = 0;
     this.records = [];
@@ -66,9 +65,9 @@ export class ChatReader {
     const same = this.path && this.kind === kind && this.pid === pid;
     if (same) {
       this.since = t.created_ms ?? 0;
-      if (kind !== "claude" || Date.now() - this.lookedAt < RELOOK) return false;
+      if (kind !== "claude" || !this.relook.due(t)) return false;
     }
-    this.lookedAt = Date.now();
+    this.relook.note(t);
     const f = await this.io.sh(FIND, ["chat", kind, String(pid)], this.machine);
     let path = String(f.stdout ?? "").trim().split("\n").pop() ?? "";
     // The same process: another file only when one is named (nothing, or "pending", keeps what shows).
@@ -92,7 +91,7 @@ export class ChatReader {
     }
     if (path === this.path && kind === this.kind) { this.pid = pid; this.since = t.created_ms ?? 0; return false; }
     this.reset();
-    this.lookedAt = Date.now();
+    this.relook.note(t);
     this.path = path;
     this.kind = kind;
     this.pid = pid;

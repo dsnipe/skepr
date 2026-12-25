@@ -32,6 +32,7 @@ core/person.js: chat skepr-settings tabs-tasks tasks task-new
 core/spaces.js: chat spaces-chat skepr-settings jump pane-chat tasks newspace coordinator menu-tasks new-menu-tasks tabs-tasks workspace-status-chat task-new projects-sidebar
 core/autopilot.js: pane-chat skepr-settings
 core/chat-reader.js: chat
+core/chat-poll.js: chat
 core/chat-twin.js: chat
 core/clean-env.js: chat
 core/worktree.js: task-pr
