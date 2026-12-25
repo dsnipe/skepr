@@ -423,7 +423,8 @@ def on_its_way(k, rec):
 def core_may(k, kept):
     """Whether herdr-core may still bring this terminal's Codex back itself: no second one is typed beside it."""
     rec = kept or {}
-    codex = rec.get("kind") == "codex" or (not rec.get("kind") and (k.get("labels") or {}).get("herdr.agent") == "codex")
+    # with no record of it, only a terminal the core plainly gave a shell: not one its launch is still on the way to
+    codex = rec.get("kind") == "codex" or (not rec.get("kind") and bare_shell(k) and (k.get("labels") or {}).get("herdr.agent") == "codex")
     if not codex or rec.get("pid") == k.get("pid"):
         return False
     wait = rec.get("wait") or {}

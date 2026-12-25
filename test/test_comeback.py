@@ -501,6 +501,11 @@ class CodexTwice(World):
         self.settle(12)
         self.assertEqual(self.sent, [])
 
+    def test_one_only_just_being_launched_is_no_lost_one(self):
+        self.shell("t7", 700, labels={"herdr.task": "dev#6", "herdr.agent": "codex"}, argv=["sh", "-c", "x", "codex"])
+        self.tick()
+        self.assertEqual(self.rec("t7"), {})
+
     def test_the_core_did_not(self):
         self.settle(12)
         self.assertEqual(len(self.sent), 1)
