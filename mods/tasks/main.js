@@ -2437,8 +2437,8 @@ export default class Tasks extends View {
     // long: a permission's whole command, which its Allow must show: wrapped under the row, never cut
     const shown = said && !long ? fit(said) : null;
     const two = Boolean(ref) || Boolean(shown) || Boolean(where) || Boolean(long) || Boolean(note) || Boolean(who);
-    // Calm look, a waiting row (who): the second line is whose it is, so the state word goes there, off the row's end
-    // where it took the title's room, and gives way before the name; what it says goes on a line of its own.
+    // Calm look, a waiting row (who): the second line is whose it is; the state word, its age and what it says go on a line
+    // of their own, so none of them takes room from a name.
     const metaEl = meta && !who ? div().flex_none().whitespace_nowrap().text_size(TEXT.label).text_color(metaColor ?? t.dim).child(meta) : null;
     // A Ready row's Review sits after how long it has waited (SF-36).
     // Under a detail the buttons get a line of their own (SF-71: two of them would cut the status line short).
@@ -2453,11 +2453,10 @@ export default class Tasks extends View {
     const head = div().id(`${id}-title`).min_w(0).truncate().text_color(dim ? t.muted : t.foreground).child(title);
     if (!two) return row.h(32).child(mark).child(head.flex_1()).when(Boolean(end), (el) => el.child(end));
     // The words keep their room: where it is takes only what is left after them, and gives way first.
-    // Who and where after the id, a dot between, never what a grey can't carry. The space gives way first, then the state
-    // word, then what it is on; the role stays.
+    // Who and where after the id, a dot between. The space gives way first, then what it is on; the role stays.
     const spaced = who?.on && where?.split(" · ").includes(who.on) ? null : who?.on;
     const parts = who ? [who.role && { key: "role", text: who.role, keep: true }, spaced && { key: "on", text: spaced, shrink: 1 },
-      where && { key: "where", text: where, shrink: 10000 }, meta && { key: "meta", text: meta, shrink: 100, colour: metaColor }].filter(Boolean) : [];
+      where && { key: "where", text: where, shrink: 1000 }].filter(Boolean) : [];
     const second = h_flex().h(16).min_w(0).gap(6).items_center().text_size(TEXT.label)
       .when(Boolean(priority), (el) => el.child(priorityMark(priority, t)))
       .when(Boolean(ref), (el) => el.child(div().flex_none().font_family(ID_FONT).text_size(ID_SIZE).text_color(who ? t.muted : t.dim).child(ref)))
@@ -2469,11 +2468,12 @@ export default class Tasks extends View {
       .when(Boolean(where) && !who, (el) => el.child(div().flex_shrink(1000).min_w(0).truncate().text_color(t.dim)
         .child(ref || shown ? `· ${where}` : where)))
       .children(parts.map((p, i) => {
-        const word = div().id(`${id}-${p.key}`).text_color(p.colour ?? t.muted).when(p.keep, (el) => el.font_medium()).child(ref || i ? `· ${p.text}` : p.text);
+        const word = div().id(`${id}-${p.key}`).text_color(t.muted).when(p.keep, (el) => el.font_medium()).child(ref || i ? `· ${p.text}` : p.text);
         return p.keep ? word.flex_none() : word.flex_shrink(p.shrink).min_w(0).truncate();
       }));
-    // the reason of a waiting row (a permission's whole command is already on its own, below)
-    const said3 = who && !long ? shown : null;
+    // a waiting row's third line: its state word and age first, so they survive the cut (a permission's whole command is
+    // on a line of its own, below)
+    const said3 = who ? [meta, long ? null : shown].filter(Boolean).join(" · ") : null;
     // The time left as tall as the second line (16), 2 under the glyph as the line is under the title.
     return row.py(8)
       .child(v_flex().w(14).flex_none().self_start().gap(2).child(mark)

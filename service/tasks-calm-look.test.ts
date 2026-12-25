@@ -90,18 +90,18 @@ describe("Calm look: how much waits, in two counts", () => {
 });
 
 describe("Calm look: whose a waiting row is", () => {
-  test("role, what it is on and the space; the state word after them, gives way before the name", () => {
+  test("role, what it is on and the space on one line; the state word on the next, off the row's end", () => {
     panel();
     const said = words(row("SHOP-1"));
     expect(said).toContain("· Worker");
     expect(said).toContain("· card layout");
     expect(said).toContain("· shop-site");
-    expect(said.findIndex((w) => /^· question|^· stalled|^· reply/.test(w))).toBeGreaterThan(said.indexOf("· shop-site"));
+    const state = said.findIndex((w) => /^(question|terminal|stalled|reply)/.test(w));
+    expect(state).toBeGreaterThan(said.indexOf("· shop-site"));
     const part = (key: string) => built.findLast((e: any) => e.calls.some(([n, a]: any) => n === "id" && a[0].endsWith(`#1-${key}`) || n === "id" && a[0].endsWith(`:1-${key}`)));
     const shrink = (key: string) => used(part(key), "flex_shrink")[0];
     expect(used(part("role"), "flex_none").length).toBe(1);
-    expect(shrink("on")).toBeLessThan(shrink("meta"));
-    expect(shrink("meta")).toBeLessThan(shrink("where"));
+    expect(shrink("on")).toBeLessThan(shrink("where"));
   });
 
   test("a session named for its task says no name twice; with no session there is no role", () => {
