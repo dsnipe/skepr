@@ -21,6 +21,7 @@ import { spaces, inRender } from "./live.js";
 import { SKEPR_FILE, SKEPR_DEFAULTS, LOCAL_MACHINE, skeprFor, skeprLayers, machineOfSpace } from "./coordinator.js";
 import * as models from "./settings.js";
 import { layoutSection } from "./layout.js";
+import { calmMissing } from "./calm-row.js";
 import { manifest } from "./addons.js";
 import { note } from "./usage.js";
 import { over } from "./over.js";
@@ -105,6 +106,9 @@ export default class SkeprSettings extends View {
     // The add-ons Window's switches offer (lib/addons.json, layout.js).
     this.addons = null;
     cx.spawn(async (cx) => { this.addons = await manifest(); cx.notify(); });
+    // Why the shown layout has no Calm look switch, when it has none (calm-row.js).
+    this.calm = null;
+    cx.spawn(async (cx) => { this.calm = await calmMissing(); if (this.calm) cx.notify(); });
     // The notes' text boxes (and Before the agent starts' command): saved a moment after typing stops, on leaving the box, and on
     // close; "Saved" shows dim for a moment after.
     this.notes = {};

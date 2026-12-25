@@ -42,8 +42,19 @@ On, the pane you are in has no coloured frame, the panes and the side panel are 
 | Needs you | the red count on the Tasks button |
 | Commands | its key (Ctrl+Shift+? lists every key) |
 
-Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves. A layout you changed
-yourself is not touched by an update, so it has no switch: the new one is beside it as `.new` ([Upgrading](upgrading.md)).
+Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves.
+
+A layout you changed yourself gets the switch too: an update puts in only the pieces the switch needs, a copy of your file
+first, and everything you changed stays. A bottom row of your own is not hidden. When the switch can't go in safely (the
+block with the panes is gone or another one, say), nothing in the file changes, and `skepr doctor` and **Skepr settings ›
+Window** say why and what to run:
+
+```bash
+skepr calm-look           # whether each layout has the switch, and why not
+skepr calm-look add       # put it in now
+skepr calm-look remove    # take it out again: your later changes stay, and updates leave it out
+```
+
 The value is kept per layout in Herdr's `settings.json` (`layouts.<name>.calm_look`). How it is built: [Develop](develop.md#calm-look-and-a-switch-that-changes-the-layout).
 
 ## The audit

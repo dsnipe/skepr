@@ -87,4 +87,4 @@ core/plan-view.js: plan tasks
 task-new.js: task-new
 new-task-open.js: tasks plan
 insights-open.js: tabs-tasks tasks-menu
-look.js: tabs-tasks tasks artifacts skepr-insights pane-chat
+look.js: tabs-tasks tasks artifacts skepr-insights pane-chat skepr-settings

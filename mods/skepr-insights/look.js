@@ -16,3 +16,5 @@ export const CALM_KEY = "look.calm";      // its value in the service's shared d
 
 // In a render it is live: Herdr draws the mod again when the switch flips. Cheap (no program, no file).
 export const calm = () => herdr.layoutOptions?.()?.[CALM_OPTION] === true;
+// Whether the shown layout has the switch at all; null on a Herdr that has none for any layout.
+export const hasCalm = () => { const o = herdr.layoutOptions?.(); return o ? CALM_OPTION in o : null; };

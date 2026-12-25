@@ -24,6 +24,8 @@
   skepr secrets where               which machine keeps them
   skepr uninstall  [--root DIR] [--dry-run]
   skepr doctor     [--root DIR]: checks the install; once it's whole, lets the sync to other machines go
+  skepr calm-look [status|add|remove] [--layout skepr|skepr-projects]   the switch for Calm look in a window layout you
+                                        changed by hand: whether it is in, put it in, take it out again (a copy first)
   skepr version
 
 What goes where (each under --root, default your home):
@@ -1346,6 +1348,340 @@ def move_layout_blocks(text, name):
     return json.dumps(d, indent=2, ensure_ascii=False) + "\n", said
 
 
+# ---- Calm look in a layout the person changed (SF-181) ----
+# The switch (Settings › Look) is a layout option: root "options" plus blocks only it shows. A kept layout gets those pieces
+# from Skepr's own layout, found by node id; every other part of it stays. Herdr refuses a whole layout whose option names a
+# block that isn't there once, so the switch goes in without what it would do to a block the person removed or replaced,
+# and not at all when a block it can't do without is gone. The record's "calm" has the switch's sha per layout as Skepr last
+# put it: one still like that is Skepr's to update, another is the person's, none means they took it out and it stays out.
+CALM = "calm_look"
+CALM_BLOCKS = {"work-sheet": "work", "work-edge": "work-sheet", "work-bottom": "work"}   # the switch's own: id -> the block around it
+PLACE = ("size", "min", "max")   # a block's share of the row or column it is in
+
+
+class CantCarry(Exception):
+    """Why a layout can't have the switch: args[0], a list of plain words."""
+
+
+def layout_ids(d):
+    """{node id: [(node, the node around it)]} of a layout, its floating blocks too."""
+    out = {}
+
+    def walk(n, around):
+        if not isinstance(n, dict):
+            return
+        if isinstance(n.get("id"), str):
+            out.setdefault(n["id"], []).append((n, around))
+        for k in ("children", "floating"):
+            for c in n[k] if isinstance(n.get(k), list) else []:
+                walk(c, n)
+    walk(d, None)
+    return out
+
+
+def calm_of(d):
+    """A layout's Calm look option, or None."""
+    return dig(d, ("options", CALM))
+
+
+def calm_sha(option):
+    """An option's sha; numbers as Herdr may write them back (0.18 as 0.18000000715255737, 8 as 8.0) count as the same."""
+    def plain(v):
+        if isinstance(v, dict):
+            return {k: plain(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [plain(x) for x in v]
+        return round(float(v), 4) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+    return sha_bytes(json.dumps(plain(option), sort_keys=True).encode())
+
+
+def calm_into(d, new, clicks):
+    """Puts the switch and its blocks from Skepr's layout new into d (changed in place), or raises CantCarry and d is as it was.
+    clicks: what Herdr saved for d's blocks as they were dragged (layouts/.state), by id."""
+    at, ships, why = layout_ids(d), layout_ids(new), []
+
+    def one(name):
+        found = at.get(name, [])
+        if len(found) != 1:
+            why.append(f"it has {len(found) or 'no'} {'blocks' if found else 'block'} called {name}")
+        return found[0] if len(found) == 1 else (None, None)
+
+    if d.get("id") != "root" or d.get("type") not in ("row", "column"):
+        why.append("its outermost block isn't a row or column called root")
+    (work, _), (body, around), (main, _) = one("work"), one("work-body"), one("main")
+    if work and (work.get("type") != "column" or not isinstance(work.get("children"), list)):
+        why.append("its block work isn't a column")
+    if body and body.get("type") not in ("row", "column"):
+        why.append("its block work-body isn't a row or a column")
+    if main and not ("tab" in (main.get("content") or {}) and isinstance(dig(main, ("content", "pane")), dict)):
+        why.append("its block main doesn't show the tab's panes in Skepr's frame")
+    if body and main and "main" not in layout_ids(body):
+        why.append("its block main isn't inside work-body")
+    have = {}
+    for name, inside in CALM_BLOCKS.items():
+        for n, parent in at.get(name, []):
+            mine = parent is not None and parent.get("id") == inside and n.get("type") == "row" and "content" not in n
+            if name in have or not mine or (body not in n.get("children", []) if name == "work-sheet" else n.get("children")):
+                why.append(f"a block of your own is called {name}")
+            have[name] = n
+    sheet = have.get("work-sheet")
+    if work and body and around is not work and around is not sheet:
+        why.append("its block work-body isn't right inside work")
+    if not sheet and "size" in ((clicks or {}).get("work-body") or {}):
+        why.append("its block work-body has a height you dragged, which would become its width")
+    if not isinstance(d.get("options", {}), dict):
+        why.append("its options aren't a list of switches")
+    if why:
+        raise CantCarry(list(dict.fromkeys(why)))
+
+    def ship(name):
+        return json.loads(json.dumps(ships[name][0][0]))
+
+    def place(kids, after):
+        return next(i for i, c in enumerate(kids) if c is after) + 1
+
+    if not sheet:   # the row takes the block's place, and its share of the column with it
+        sheet = {**ship("work-sheet"), "children": [body], **{k: body.pop(k) for k in PLACE if k in body}}
+        work["children"][place(work["children"], body) - 1] = sheet
+    if "work-edge" not in have:
+        sheet["children"].insert(place(sheet["children"], body), ship("work-edge"))
+    if "work-bottom" not in have:
+        # under the bottom row the switch hides, else (none, or one of the person's own, which stays) right under the sheet
+        ours = [dig(n, ("content", "mod")) for n, _ in ships.get("status", [])]
+        row = next((c for c in work["children"] if dig(c, ("id",)) == "status" and dig(c, ("content", "mod")) in ours), sheet)
+        work["children"].insert(place(work["children"], row), ship("work-bottom"))
+
+    option, at = json.loads(json.dumps(calm_of(new))), layout_ids(d)
+    for patches in option["set"].values():
+        for name, patch in list(patches.items()):
+            found = at.get(name, [])
+            node = found[0][0] if len(found) == 1 else None
+            shipped = ships[name][0][0]
+            if node is None or ("content" in patch and not isinstance(dig(node, ("content", "pane")), dict)) \
+                    or (patch.get("hidden") is True and dig(node, ("content", "mod")) != dig(shipped, ("content", "mod"))):
+                del patches[name]   # gone, or a block of the person's own: it stays as it is, and in sight
+                continue
+            for k in [k for k, v in patch.items() if v is None and k not in node]:
+                del patch[k]        # nothing there to clear
+            if not patch:
+                del patches[name]
+    d.setdefault("options", {})[CALM] = option
+
+
+def calm_out(d):
+    """A layout without the switch and the blocks only it shows: what calm_into put in, taken out again. A block of those
+    that the person changed or filled stays (nothing shows it). A copy."""
+    d = json.loads(json.dumps(d))
+    if calm_of(d) is not None:
+        del d["options"][CALM]
+    if d.get("options") == {}:
+        del d["options"]
+    at = layout_ids(d)
+
+    def only(name):
+        found = at.get(name, [])
+        return found[0] if len(found) == 1 and (found[0][1] or {}).get("id") == CALM_BLOCKS[name] else (None, None)
+    for name in ("work-edge", "work-bottom"):
+        n, around = only(name)
+        if n and n.get("hidden") is True and not n.get("children") and "content" not in n and n in around.get("children", []):
+            around["children"] = [c for c in around["children"] if c is not n]
+    sheet, work = only("work-sheet")
+    kids = sheet.get("children") if sheet else None
+    if kids and len(kids) == 1 and isinstance(kids[0], dict) and kids[0].get("id") == "work-body" \
+            and set(sheet) <= {"id", "type", "children", "resizable", *PLACE} and not any(k in kids[0] for k in PLACE):
+        kids[0].update({k: sheet[k] for k in PLACE if k in sheet})
+        work["children"] = [kids[0] if c is sheet else c for c in work["children"]]
+    return d
+
+
+def calm_plan(raw, shipped, last=None, clicks=None, again=False):
+    """What Calm look needs in a layout's text -> (state, [why], the new text or None). State: in (it has the switch), new
+    (the text has it), own (a calm_look the person wrote or changed), out (they took it out; again: put it back in),
+    cant (why says what is missing; nothing changes)."""
+    if not raw:
+        return "cant", ["it is empty or can't be read"], None
+    try:
+        d, new = json.loads(raw), json.loads(shipped)
+    except ValueError as e:
+        return "cant", ["it isn't valid JSON" + (f" (line {e.lineno})" if hasattr(e, "lineno") else "")], None
+    if not isinstance(d, dict):
+        return "cant", ["it isn't a layout"], None
+    have = calm_of(d)
+    if have is None and last and not again:
+        return "out", [], None
+    out, why = json.loads(json.dumps(d)), []
+    try:
+        calm_into(out, new, clicks)
+    except CantCarry as e:
+        out, why = None, e.args[0]
+    if have is not None and calm_sha(have) not in (last, calm_sha(calm_of(new)), calm_sha(calm_of(out) if out else None)):
+        named = {n for p in (dig(have, ("set",)) or {}).values() if isinstance(p, dict) for n in p}
+        lost = sorted(n for n in named if len(layout_ids(d).get(n, [])) != 1)
+        return ("cant", [f"your own Calm look switch in it names a block that isn't there once: {', '.join(lost)}"], None) if lost else ("own", [], None)
+    if out is None:
+        return "cant", why, None
+    if calm_sha(out) == calm_sha(d):
+        return "in", [], None
+    if calm_sha(calm_out(out)) != calm_sha(calm_out(d)):   # the way back, tried before anything is written
+        return "cant", ["taking the switch out again wouldn't give your layout back"], None
+    return "new", [], json.dumps(out, indent=2, ensure_ascii=False) + "\n"
+
+
+def layout_text(path):
+    """A layout's bytes; one that is there but can't be read is empty: never taken for a missing one."""
+    try:
+        return read(path)
+    except OSError:
+        return b""
+
+
+def calm_clicks(r, name):
+    return dig(json_file(r.p(f"{APP}/layouts/.state/{name}.json")), ("nodes",)) or {}
+
+
+def write_layout(r, rel, text):
+    """The person's layout with new text, the file as it was in this run's backup folder first (a link's: the file it leads
+    to, which is the one written). -> where the copy is."""
+    path = os.path.realpath(r.p(rel))
+    dest = os.path.join(r.backup_dir, rel)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    shutil.copy2(path, dest)
+    r.backed = True
+    atomic_write(path, text, os.stat(path).st_mode & 0o777)
+    return dest
+
+
+def keep_layout(r, rec, rel, data):
+    """A layout the person changed, on an update: only the parts an older Skepr's lacks go in (LAYOUT_MOVES, LAYOUT_PROPS,
+    LAYOUT_ADDS, and Calm look's switch), in one write, a copy first."""
+    name = os.path.basename(rel)[:-len(".json")]
+    raw = layout_text(r.p(rel))
+    if raw is None:   # a dry run that would make the person's copy under this name first (rename_begin)
+        return
+    moved, said = move_layout_blocks(raw, name)
+    text = moved.encode() if moved is not None else raw
+    state, why, calm = calm_plan(text, data, (rec.get("calm") or {}).get(name), calm_clicks(r, name))
+    if calm is not None:
+        text = calm.encode()
+        said.append("the switch for Calm look, in Settings › Look and off until you turn it on")
+    if text != raw and r.dry:
+        say(f"  change  {rel}: {', '.join(said)}")
+    elif text != raw:
+        try:
+            dest = write_layout(r, rel, text)
+        except OSError as e:
+            r.notes.append(f"  your {rel} can't be written ({e.strerror}), so it stays without: {', '.join(said)}")
+            return
+        r.notes.append(f"  in your {rel}: {', '.join(said)} (only those parts changed; the file as it was is {dest})")
+    if calm is not None or state == "in":
+        rec.setdefault("calm", {})[name] = calm_sha(calm_of(json.loads(text)))
+    elif state == "cant":
+        r.notes.append("  " + calm_line(calm_words(r, name, state, why)))
+
+
+def calm_words(r, name, state, why):
+    """What the person reads when their layout has no Calm look switch, in doctor and in Skepr settings › Window:
+    {say, how, command}; None when it has one."""
+    near = f"Skepr's own layout is beside it as {name}.json.new; " if os.path.exists(r.p(f"{APP}/layouts/{name}.json.new")) else ""
+    if state == "cant":
+        return {"say": f"You changed the layout {name} by hand, and the switch for Calm look can't go in safely: {'; '.join(why)}. Nothing in it was changed.",
+                "how": f"{near}put that right, then run", "command": "skepr calm-look add"}
+    if state == "out":
+        return {"say": f"The switch for Calm look was taken out of your layout {name}, and updates leave it out.",
+                "how": "to have it again, run", "command": "skepr calm-look add"}
+    if state == "new":
+        return {"say": f"Your layout {name} has no switch for Calm look yet. It can go in, and everything you changed stays.",
+                "how": "the next update adds it; to have it now, run", "command": "skepr calm-look add"}
+    return None
+
+
+def calm_line(w):
+    return f"{w['say']} {w['how'][0].upper()}{w['how'][1:]} `{w['command']}`"
+
+
+def calm_states(r, rec, again=False):
+    """Skepr's layouts here and their Calm look: [(name, rel, state, why, new text or None)]. Skepr's own text for one is the
+    .new beside it, else the checkout's."""
+    out = []
+    for name in WAS_LAYOUTS.values():
+        rel = f"{APP}/layouts/{name}.json"
+        raw = layout_text(r.p(rel))
+        if raw is None:
+            continue
+        tops = [r.p(rel) + ".new"] + [os.path.join(x, "layouts", f"{name}.json") for x in
+                                      (os.path.dirname(os.path.dirname(os.path.realpath(__file__))), rec.get("source")) if x]
+        shipped = next((t for t in map(layout_text, tops) if t and calm_of(json_or_none(t)) is not None), None)
+        if fsha(rel, raw) == rec.get("files", {}).get(rel):
+            out.append((name, rel, "in" if calm_of(json_or_none(raw)) is not None else "old", [], None))
+        elif shipped is None:
+            out.append((name, rel, "cant", ["Skepr's own layout isn't at hand here (an update puts it beside yours)"], None))
+        else:
+            out.append((name, rel, *calm_plan(raw, shipped, (rec.get("calm") or {}).get(name), calm_clicks(r, name), again)))
+    return out
+
+
+def json_or_none(b):
+    try:
+        return json.loads(b)
+    except ValueError:
+        return None
+
+
+def calm_notes(r, rec):
+    """Doctor's lines on Calm look: one for each layout that lacks the switch."""
+    words = [calm_words(r, name, state, why) for name, _, state, why, _ in calm_states(r, rec)]
+    return [calm_line(w) for w in words if w]
+
+
+def cmd_calm_look(a):
+    """The switch for Calm look in a layout the person changed: whether it is in, put in, or taken out again."""
+    root = os.path.realpath(a.root or real_home())
+    rec = load_record(root)
+    if not rec:
+        raise Stop(f"Skepr's window layouts aren't installed under {root}")
+    r = Run(root, False)
+    rows = [x for x in calm_states(r, rec, a.action == "add") if a.layout in (None, x[0])]
+    if a.json:
+        out = {name: {"state": state, **(calm_words(r, name, state, why) or {})} for name, _, state, why, _ in rows}
+        for old, new in WAS_LAYOUTS.items():
+            if a.layout in (None, old) and os.path.exists(r.p(f"{APP}/layouts/{old}.json")):
+                out[old] = {"state": "before", "say": "This is the layout from before the rename, which updates leave as it is.",
+                            "how": f"in Herdr, Ctrl+Shift+L picks {new}: your sizes are in it", "command": None}
+        say(json.dumps(out))
+        return 0
+    if not rows:
+        raise Stop(f"no layout {a.layout or 'of Skepr'} here")
+    failed = False
+    for name, rel, state, why, text in rows:
+        own = fsha(rel, layout_text(r.p(rel))) == rec.get("files", {}).get(rel)
+        if a.action == "remove":
+            d = json_or_none(layout_text(r.p(rel)))
+            if own or state == "own":
+                say(f"  {name}: left as it is: " + ("it is Skepr's own layout, where the switch is off until you turn it on" if own else "the switch in it is one you wrote"))
+                continue
+            if calm_of(d) is None:
+                say(f"  {name}: the switch isn't in it")
+                continue
+            rec.setdefault("calm", {}).setdefault(name, calm_sha(calm_of(d)))
+            text, done = json.dumps(calm_out(d), indent=2, ensure_ascii=False) + "\n", "the switch for Calm look is out of it, and updates leave it out"
+        elif a.action == "add" and state == "new":
+            rec.setdefault("calm", {})[name] = calm_sha(calm_of(json.loads(text)))
+            done = "the switch for Calm look is in it: Settings › Look in Herdr, off until you turn it on"
+        else:
+            w = calm_words(r, name, state, why)
+            say(f"  {name}: " + (calm_line(w) if w else "it has the switch for Calm look (Settings › Look in Herdr)" if state != "old" else
+                                 "Skepr's own from before Calm look: `skepr update` brings the switch"))
+            failed = failed or (a.action == "add" and state == "cant")
+            continue
+        try:
+            dest = write_layout(r, rel, text.encode())
+        except OSError as e:
+            raise Stop(f"your {rel} can't be written: {e.strerror}")
+        save_record(root, rec)
+        say(f"  {name}: {done}. The file as it was: {dest}")
+    return 1 if failed else 0
+
+
 def plan_files(r, rec, items, adopt):
     """For each source file: what to do. -> (actions, clashes). An action: (rel, how, data, mode)
     with how one of new, update, same, adopt, keep (the person's; .new beside it)."""
@@ -1354,7 +1690,7 @@ def plan_files(r, rec, items, adopt):
     for group, rel, srcpath in items:
         data = read(srcpath)
         mode = os.stat(srcpath).st_mode & 0o777
-        cur = read(r.p(rel))
+        cur = layout_text(r.p(rel)) if group == "layout" else read(r.p(rel))
         want = fsha(rel, data)
         have = fsha(rel, cur)
         if cur is None:
@@ -1905,7 +2241,7 @@ def cmd_install(a, update=False):
         # new mod (#766), so Skepr's goes in and theirs to the backup folder, said in the notes.
         if how == "keep" and g in mods and rel in old_files and old_files[rel] != fsha(rel, data):
             how = "replace"
-        elif how == "keep" and old_helper(rel, read(r.p(rel)), data):
+        elif how == "keep" and rel in SHEP_HELPERS and old_helper(rel, read(r.p(rel)), data):
             how = "old"
         return (g, rel, how, data, mode)
     actions = [settle(*x) for x in actions]
@@ -1959,6 +2295,8 @@ def cmd_install(a, update=False):
         if g in mods:
             continue
         if r.dry:
+            if how == "keep" and g == "layout":
+                keep_layout(r, rec, rel, data)
             continue
         if how == "adopt":
             rec.setdefault("replaced", {}).setdefault(rel, r.backup(rel))
@@ -1971,10 +2309,7 @@ def cmd_install(a, update=False):
             else:
                 r.notes.append(f"kept your {rel}; Skepr's is beside it as {os.path.basename(rel)}.new")
             if g == "layout":
-                moved, said = move_layout_blocks(read(r.p(rel)), os.path.basename(rel)[:-len(".json")])
-                if moved is not None:
-                    atomic_write(r.p(rel), moved.encode(), mode)
-                    r.notes.append(f"  in your {rel}: {', '.join(said)} (only those parts changed)")
+                keep_layout(r, rec, rel, data)
         elif how == "old":
             dest_b = r.backup(rel)
             write_code(r, staged, rel, data, mode)
@@ -1992,6 +2327,8 @@ def cmd_install(a, update=False):
     for g, rel, how, data, mode in actions:
         if how != "keep":
             files[rel] = fsha(rel, data)
+            if g == "layout" and calm_of(json.loads(data)) is not None:
+                rec.setdefault("calm", {})[os.path.basename(rel)[:-len(".json")]] = calm_sha(calm_of(json.loads(data)))
     for rel in gone:
         files.pop(rel, None)
     rec["files"] = files
@@ -2423,7 +2760,7 @@ def install_checks(r, rec):
     if WAS in rec.get("links", {}):
         return rename_check(rec), warn   # its files have other names: nothing below would say more
     for rel, sha in sorted(rec.get("files", {}).items()):
-        have = read(r.p(rel))
+        have = layout_text(r.p(rel)) if rel.startswith(f"{APP}/layouts/") else read(r.p(rel))
         if have is None:
             bad.append(f"missing: {rel}")
         elif fsha(rel, have) != sha:
@@ -2498,6 +2835,7 @@ def cmd_doctor(a):
     bad += [x for x in rename_check(rec, root) if x not in bad]
     if rec.get("old_layouts") and (json_file(r.p(f"{APP}/shared.json")) or {}).get("layout") in WAS_LAYOUTS:
         warn.append("Herdr still shows the layout from before the rename: pick Skepr's (Ctrl+Shift+L); your sizes are in it")
+    warn += calm_notes(r, rec)
     t_bad, t_notes = check_tools(home)
     bad += t_bad
     if home:
@@ -3312,6 +3650,11 @@ def main(argv):
     mg.add_argument("--cleanup-legacy", action="store_true", help="remove the links at the old paths and the copies for going back (once every machine is updated)")
     mg.add_argument("--force", action="store_true", help="move even on a network disk (no other machine uses this home)")
     mg.add_argument("--yes", action="store_true")
+    cl = sub.add_parser("calm-look", help="the switch for Calm look in a window layout you changed by hand: whether it is in, put it in, take it out")
+    cl.add_argument("action", nargs="?", choices=["status", "add", "remove"], default="status")
+    cl.add_argument("--layout", choices=list(WAS_LAYOUTS.values()), help="only this layout (default: both)")
+    cl.add_argument("--root", help=argparse.SUPPRESS)
+    cl.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     sub.add_parser("version")
     a = ap.parse_args(argv)
     try:
@@ -3336,6 +3679,8 @@ def main(argv):
             return cmd_where(a)
         if a.cmd == "migrate":
             return cmd_migrate(a)
+        if a.cmd == "calm-look":
+            return cmd_calm_look(a)
         if a.cmd == "version":
             say(f"skepr {VERSION}")
             return 0
