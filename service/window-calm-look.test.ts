@@ -7,10 +7,10 @@ import { fakeHerdr } from "./fake-herdr";
 import { built, byId, handler, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
 let options: unknown = {};
-let panes: any[] = [], spaces: any[] = [], terminals: any[] = [], slots: any;
+let panes: any[] = [], spaces: any[] = [], terminals: any[] = [], agents: any[] = [], slots: any, kept: Record<string, unknown> = {};
 mock.module("herdr", () => fakeHerdr({
   home: () => "/h", appHome: () => "/app", exec: async () => ({ code: 1, stdout: "", stderr: "" }), readTextFile: async () => null,
-  shared: (k: string) => (k === "coordinator.slots" ? slots : undefined), setShared: () => {}, layoutOptions: () => options, layout: () => ({}), settings: () => ({}), machines: () => [], agents: () => [], focused: () => null,
+  shared: (k: string) => (k === "coordinator.slots" ? slots : kept[k]), setShared: () => {}, layoutOptions: () => options, layout: () => ({}), settings: () => ({}), machines: () => [], agents: () => agents, focused: () => null,
   theme: () => new Proxy({}, { get: (_t, k) => String(k) }), window: () => ({ platform: "macos" }), props: () => ({ pane: "p1", terminal: "t1" }),
   panes: () => panes, spaces: () => spaces, terminals: () => terminals, run: () => {}, nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
 }));
@@ -26,7 +26,7 @@ const ON = { calm_look: true }, OFF = { calm_look: false };
 const cx: any = new Proxy({ sleep: (ms: number) => Bun.sleep(ms), spawn: () => {}, timer: { every: () => {}, after: () => {} } }, { get: (t, k) => (t as any)[k] ?? (() => {}) });
 const said = (e: any, name: string) => e.calls.filter(([n]: [string]) => n === name).map(([, a]: [string, unknown[]]) => a[0]);
 
-beforeEach(() => { options = {}; built.length = 0; });
+beforeEach(() => { options = {}; kept = {}; agents = []; built.length = 0; });
 
 test("on only when the shown layout has the option and it is on", () => {
   for (const [given, want] of [[ON, true], [OFF, false], [{}, false], [undefined, false], [{ calm_look: "yes" }, false]] as const) {
@@ -79,8 +79,8 @@ describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
   test("what waits on the person: a red dot and the word on the right, after the gap, never filled", () => {
     panes = [terminal({ status: "blocked" }), second()];
     name();
-    const e = byId("pane-needs-p1"), row = byId("pane-head-p1").kids;
-    expect([has(e, "bg"), said(e, "text_color"), e.kids[1], said(e.kids[0], "bg")]).toEqual([false, ["foreground"], "Needs you", ["blocked"]]);
+    const e = byId("pane-state-p1"), row = byId("pane-head-p1").kids;
+    expect([has(e, "bg"), said(e, "text_color"), e.kids[1], said(e.kids[0], "bg")]).toEqual([false, ["foreground"], "Needs you", ["#ff7a7e"]]);
     const gap = row.findIndex((k: any) => has(k, "flex_1"));
     expect(row.indexOf(byId("pane-name-p1"))).toBeLessThan(gap);
     expect(row.indexOf(e)).toBeGreaterThan(gap);
@@ -132,7 +132,7 @@ describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
     options = OFF;
     panes = [terminal({ status: "blocked" }), second()];
     expect(name()).toBeUndefined();
-    expect(byId("pane-needs-p1")).toBeUndefined();
+    expect(byId("pane-state-p1")).toBeUndefined();
     expect(built.find((e) => e.kids[0] === "Needs you").calls).toContainEqual(["bg", ["blocked26"]]);
     expect(said(built.find((e) => e.kids[0] === "/dev/shop-site"), "text_color")).toEqual(["dim"]);
     panes = [terminal({ status: "working", program: { name: "Claude Code", agent: true, icon: "claude.png" } }), second()];
@@ -182,7 +182,7 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
     for (const hovered of [false, true]) {
       draw(hovered);
       const where = byId("pane-where-p1"), [folder, branch] = where.kids;
-      expect([byId("pane-name-p1"), byId("pane-needs-p1"), where, folder, branch].map((e) => has(e, "flex_none"))).toEqual([true, true, false, false, false]);
+      expect([byId("pane-name-p1"), byId("pane-state-p1"), where, folder, branch].map((e) => has(e, "flex_none"))).toEqual([true, true, false, false, false]);
       expect([where, folder, branch].map((e) => said(e, "min_w")[0])).toEqual([0, 0, 0]);
       expect([said(folder, "flex_shrink"), said(branch, "flex_shrink"), said(branch, "max_w")]).toEqual([[1], [1000], [180]]);
       expect(Boolean(byId("ph-r-p1"))).toBe(hovered);   // the buttons, as today
@@ -224,4 +224,141 @@ test("the message box's edge: grey with Calm look on, the accent with it off; th
     options = given;
     expect([edge(true), edge(false)]).toEqual([[on], [off]]);
   }
+});
+
+// SF-183: one set of words for a session's state (core/session-state.js)
+const text = (e: any): string => (typeof e === "object" ? e.kids.map(text).join(" ").trim() : String(e));
+const svgs = (e: any): string[] => (typeof e === "object" ? [...(e.kind === "svg" ? [String(said(e, "src")[0] ?? "")] : []), ...e.kids.flatMap(svgs)] : []);
+const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: true, agent: true };
+
+describe("the tabs say their sessions' state in a word", () => {
+  const record = (address: string, status: string, more = {}) => ({ address, state: "live", status, turn: 1, labels: {}, program: CLAUDE, ...more });
+  // one tab per state, each with an agent in a pane; Herdr's lists call an error blocked
+  const lay = (states: string[]) => {
+    const herdr = (s: string) => (s === "error" ? "blocked" : s);
+    spaces = [{ id: "sp1", name: "shop-site", folder: "/dev", active: true, status: null, tabs: states.map((s, i) => ({ id: "tb" + i, name: "Tab " + i, active: i === 0, status: herdr(s) })) }];
+    panes = states.map((s, i) => ({ pane: "p" + i, tab: "tb" + i, terminal: "t" + i, program: CLAUDE, status: herdr(s) }));
+    terminals = states.map((s, i) => record("t" + i, s));
+    agents = states.map((s, i) => ({ address: "t" + i, tab: "tb" + i, pane: "p" + i, status: herdr(s) }));
+  };
+  const bar = (over: string | null = null) => { built.length = 0; const v: any = new (Tabs as any)(); v.panels = {}; v.width = 900; v.over = over; v.syncPanel = () => {}; v.widths = { sync() {} }; v.draw(cx); return v; };
+  const words = (n: number) => Array.from({ length: n }, (_, i) => { const e = byId("tab-state-tb" + i); return e ? text(e) : null; });
+
+  test("question, error, ready; working is a grey ring; idle nothing", () => {
+    options = ON;
+    lay(["blocked", "error", "done", "working", "idle"]);
+    bar();
+    expect(words(5)).toEqual(["question", "error", "ready", "", null]);
+    expect(svgs(byId("tab-state-tb3"))).toEqual(["mods/workspace-chrome/spinner.svg"]);
+    const used = built.flatMap((e) => [...said(e, "bg"), ...said(e, "text_color")]);
+    expect(used).not.toContain("working");
+    expect(used).toContain("#ff7a7e");
+  });
+  test("the program's icon only under the pointer, over the name's end, so no tab changes its width", () => {
+    options = ON;
+    lay(["idle", "idle"]);
+    bar();
+    expect(byId("tab-icon-tb0")).toBeUndefined();
+    expect(svgs(byId("tab-tb1"))).toEqual([]);
+    bar("tb1");
+    expect(svgs(byId("tab-icon-tb1"))).toEqual(["icons/claude.svg"]);
+    expect(byId("tab-icon-tb1").calls.some(([n]: [string]) => n === "absolute")).toBe(true);
+  });
+  test("what waits in a tab's tasks counts too, once each, unless Red counts is off", () => {
+    options = ON;
+    lay(["blocked", "done"]);
+    kept = { "inbox.tasks": [{ kind: "check", tab: "tb0", folder: "/f", ref: "SHOP-1" }, { kind: "merge", tab: "tb1", folder: "/f", ref: "SHOP-2" }] };
+    bar();
+    expect(words(2)).toEqual(["2 waiting", "ready"]);
+    kept["counts.red"] = false;
+    bar();
+    expect(words(2)).toEqual(["question", "ready"]);
+  });
+  test("a chat's parked agent, which Herdr's lists leave out", () => {
+    options = ON;
+    lay(["idle"]);
+    panes = [{ pane: "p0", tab: "tb0", mod: "chat", terminal: null }];
+    agents = [];
+    for (const [status, want] of [["error", "error"], ["blocked", "question"], ["done", "ready"]]) {
+      terminals = [record("t0", status, { labels: { "herdr.chat": "p0" } })];
+      bar();
+      expect(words(1)).toEqual([want]);
+    }
+  });
+  test("with the switch off: the icon, the count, the spinner, as before", () => {
+    lay(["blocked", "done", "working"]);
+    bar("tb0");
+    expect(words(3)).toEqual([null, null, null]);
+    expect(svgs(byId("tab-tb0"))).toContain("icons/claude.svg");
+    expect(svgs(byId("tab-tb2"))).toContain("mods/workspace-chrome/spinner.svg");
+    expect(byId("tab-tb0").calls.some(([n]: [string]) => n === "on_hover")).toBe(false);
+    expect(text(byId("tab-tb0"))).toBe("Tab 0 1");
+  });
+});
+
+describe("the pane header says the state in a word", () => {
+  const draw = (hovered = false, width = 600) => { built.length = 0; const v: any = new (Pane as any)(); v.width = width; v.hovered = hovered; v.draw(cx); return byId("pane-head-p1"); };
+  const session = (status: string, own = status, more = {}) => {
+    panes = [{ pane: "p1", terminal: "t1", tab: "tb1", cwd: "/dev", branch: "main", title: "", program: CLAUDE, status, ...more }];
+    terminals = [{ address: "t1", state: "live", status: own, turn: 2, labels: {}, program: CLAUDE }];
+    spaces = [];
+  };
+  const word = () => { const e = byId("pane-state-p1"); return e ? text(e) : null; };
+
+  test("question, error, ready, working; the pane the person is in is never ready", () => {
+    options = ON;
+    for (const [status, own, want] of [["blocked", "blocked", "Question"], ["blocked", "error", "Error"], ["done", "done", "Ready"], ["working", "working", "Working"], ["idle", "idle", null]] as const) {
+      session(status, own);
+      draw();
+      expect(word()).toBe(want);
+    }
+    session("done", "done", { focused: true });
+    draw();
+    expect(word()).toBe(null);
+    session("blocked"); terminals = [];
+    draw();
+    expect(word()).toBe("Needs you");
+  });
+  test("a chat's agent: ready until its chat was read", () => {
+    options = ON;
+    panes = [{ pane: "p1", mod: "chat", terminal: null, tab: "tb1", title: "chat" }];
+    terminals = [{ address: "t1", state: "live", status: "done", turn: 2, title: "", cwd: "/dev", labels: { "herdr.chat": "p1" }, program: CLAUDE }];
+    draw();
+    expect(word()).toBe("Ready");
+    kept = { "chat.seen": { t1: 2 } };
+    draw();
+    expect(word()).toBe(null);
+  });
+  test("the program's icon and the address only while the pointer is on the header", () => {
+    options = ON;
+    session("idle");
+    expect(svgs(draw())).not.toContain("icons/claude.svg");
+    expect(byId("pane-address-p1")).toBeUndefined();
+    expect(svgs(draw(true))).toContain("icons/claude.svg");
+    expect(text(byId("pane-address-p1"))).toBe("t1");
+  });
+  test("a narrow pane: work is the ring alone, and the address has no room; a wider one shows it whole, the branch gives way", () => {
+    options = ON;
+    session("working");
+    const head = draw(true, 400);
+    expect(word()).toBe("");
+    expect(svgs(head)).toContain("mods/workspace-chrome/spinner.svg");
+    expect(byId("pane-address-p1")).toBeUndefined();
+    draw(true, 600);
+    const e = byId("pane-address-p1");
+    expect([said(e, "max_w"), e.calls.some(([n]: [string]) => n === "flex_none")]).toEqual([[80], true]);
+    session("blocked");
+    draw(false, 400);
+    expect(word()).toBe("Question");
+  });
+  test("with the switch off it is as it was", () => {
+    session("blocked", "error");
+    const head = draw(true);
+    expect(word()).toBe(null);
+    expect(byId("pane-address-p1")).toBeUndefined();
+    expect(svgs(head)).toContain("icons/claude.svg");
+    expect(text(head)).toContain("Needs you");
+    session("working");
+    expect(text(draw())).toContain("Working…");
+  });
 });

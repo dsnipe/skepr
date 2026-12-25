@@ -8,6 +8,7 @@ import { agents, focused, theme, setAgentOrder, terminals, panes, shared } from 
 import { Spaces } from "./spaces.js";
 import { Agents } from "./agents.js";
 import { TEXT, Badge, Rail } from "./ui.js";
+import { calm } from "../look.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
 
 const TABS = ["spaces", "agents"];
@@ -31,6 +32,7 @@ export class Lists {
   render() {
     const t = theme();
     const collapsed = this.spaces.collapsed();
+    this.spaces.calm = calm(); // Calm look (look.js), asked once a draw
     const root = v_flex()
       .id("better-sidebar-lists")
       .size_full()
@@ -84,7 +86,7 @@ export class Lists {
     const tagged = { ...view, pinTag: (a) => this.spaces.pinInfo().tags[a.address] ?? null };
     this.spaces.above = () => (pinned ? this.agents.groupRows(pinned, 0, tagged, t) : []);
     // A session that waits for an answer from you: a red bar and a tint over the row, so it stands out in the list.
-    const need = t.blocked ?? t.ansi1;
+    const need = t.blocked ?? t.ansi1; // not in the Calm look: the row's word says it
     const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
     const nest = (lines, row, asks = false) =>
       h_flex()
@@ -137,7 +139,8 @@ export class Lists {
     this.spaces.summary = (w) => {
       const items = rowsOf(w);
       const count = (st) => items.filter((x) => statusOf(x) === st).length;
-      return { total: items.length, blocked: count("blocked"), done: count("done"), working: count("working") };
+      const says = this.agents.calm ? items.map((x) => ({ address: addressOf(x), say: this.agents.says(addressOf(x), statusOf(x)) })) : [];
+      return { total: items.length, blocked: count("blocked"), done: count("done"), working: count("working"), says };
     };
     // The tab a session row stands for: the row's own tab, or the tab of its agent.
     const tabOf = (w, x) => x.tab ?? w.tabs.find((tab) => tab.id === x.a.tab);
@@ -152,7 +155,7 @@ export class Lists {
         const [row, ...subs] = x.a
           ? this.agents.agentWithSubs(x.a, i, nested, t)
           : [this.agents.tabRow(w, x.tab, x.tab.id === shownTab, t, x.term.program, x.term.address, statusOf(x))];
-        const asks = statusOf(x) === "blocked";
+        const asks = !this.agents.calm && statusOf(x) === "blocked";
         // The project lead's tab: its row carries the project's icon (projects.json, sidebar contract section 8).
         const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {});
         if (mark !== undefined) row.child(div().flex_none().child(mark));

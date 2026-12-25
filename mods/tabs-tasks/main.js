@@ -11,6 +11,9 @@ import { watchService } from "./service.js";
 import { startBridge } from "./bridge.js";
 import { countBadge, H, TEXT, RADIUS } from "./ui.js";
 import { calm } from "./look.js";
+import { stateMark } from "./state-mark.js";
+import { sessionWord, waits } from "./core/session-state.js";
+import { tabWords } from "./tab-words.js";
 import { openPlan } from "./plan-open.js";
 import { openInsights } from "./insights-open.js";
 import { on as addonOn } from "./addons.js";
@@ -158,16 +161,23 @@ export default class Tabs extends View {
     // count on the tab. Skepr settings' "Red counts" off (shared "counts.red" false): none
     // here, nor on Tasks.
     const counts = shared("counts.red") !== false, greens = shared("counts.green") !== false;
-    const needs = counts ? countsByTab() : new Map(), readies = greens ? readyByTab() : new Map();
+    // Calm look (look.js): a word instead of the counts, the spinner and the dots (tab-words.js).
+    const quiet = calm();
+    const needs = counts && !quiet ? countsByTab() : new Map(), readies = greens && !quiet ? readyByTab() : new Map();
     // Its "Tab bar" off (shared "tabbar.tabs" false): the bar keeps +, the panels and the window's
     // buttons (and its background work), without the tabs.
     const tabsShown = shared("tabbar.tabs") !== false;
+    const words = quiet && tabsShown ? tabWords({ counts, greens }) : new Map();
     const item = (c, i) => {
       const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
       const name = tabTitle(c, program?.name);
+      const mark = program?.icon ? (program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)) : null;
+      const say = quiet ? words.get(c.id) ?? sessionWord(c.status) : null;
+      const label = c.zoomed ? `${name} Z` : name;
       return h_flex().id(`tab-${c.id}`).h(H.sm).px(8).gap(6).rounded(RADIUS.control).items_center().flex_none().text_size(TEXT.body)
-        .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active ? t.foreground : t.muted)
+        .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active || waits(say) ? t.foreground : t.muted)
         .cursor_pointer().hover(s => s.bg(t.hover))
+        .when(quiet, el => el.on_hover((on, cx) => { if (on) this.over = c.id; else if (this.over === c.id) this.over = null; cx.notify(); }))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) renameTab(c); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
@@ -175,11 +185,15 @@ export default class Tabs extends View {
           else run("tab.select", { id: c.id });
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: menuHeight(c.id), props: { tab: "tab", target: { id: c.id, space: space.id }, right: this.right } }); })
-        .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
-        .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
-        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+        .when(Boolean(mark) && !quiet, el => el.child(mark))
+        .when(!quiet, el => el.child(div().max_w(170).truncate().child(label)))
+        // The program's icon only under the pointer, over the end of the name: nothing in the bar moves.
+        .when(quiet, el => el.child(div().relative().max_w(170).min_w(14).child(div().truncate().child(label))
+          .when(Boolean(mark) && this.over === c.id, el => el.child(h_flex().id(`tab-icon-${c.id}`).absolute().right(0).top(0).bottom(0).pl(4).items_center().bg(t.hover).child(mark)))))
+        .when(Boolean(say), el => el.child(stateMark(`tab-state-${c.id}`, say, { ring: true })))
+        .when(!quiet && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(needs.get(c.id) > 0 || readies.get(c.id) > 0, el => el.child(countBadge(needs.get(c.id), readies.get(c.id), c.active ? t.raised : t.chrome)))
-        .when(!(needs.get(c.id) > 0 || readies.get(c.id) > 0) && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
+        .when(!quiet && !(needs.get(c.id) > 0 || readies.get(c.id) > 0) && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).cursor_pointer().text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); closeTab(c.id); }).child(svg("mods/pane/close.svg").size(12))));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();

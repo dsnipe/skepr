@@ -41,7 +41,10 @@ import { colourHex, pickedColour, regionFill } from "../project-colour.js";
 import { stripChips, scopeOf, picked, keyTarget, touchRecent, parseRecent, scopePlan, lineText, menuProjects, ringLetters, SIZES as SCOPE } from "../project-scope.js";
 import { findNode } from "./find-node.js";
 import { TEXT, Icon, IconButton, Badge, Rail, Chip, Ring, CountPill, MenuLabel } from "./ui.js";
-import { Agents } from "./agents.js";
+import { Agents, SLIM } from "./agents.js";
+import { calm } from "../look.js";
+import { stateMark } from "../state-mark.js";
+import { groupWord, sessionWord, toneHex, waits as waitsOn } from "../core/session-state.js";
 
 const rowHeight = ({ tree }) => (tree ? 28 : 30);
 // The Projects add-on's switch (SB-50). Off, the sidebar knows no project. Asked at each draw, so a flip shows at once.
@@ -773,8 +776,18 @@ export class Spaces {
       (id) => inside.find((b) => b.id === id)?.rows.reduce((n, r) => n + (this.summary?.(r.w)?.blocked ?? 0), 0),
     );
     const need = t.blocked ?? t.ansi1;
-    const waits = this.waitsOf(g.project);
-    const waiting = (folded && (sum.blocked > 0 || waits > 0)) || lead.state === "blocked";
+    const number = this.waitsOf(g.project);
+    const waits = number.n;
+    const waiting = (folded && (sum.blocked > 0 || (waits > 0 && number.tone === "red"))) || lead.state === "blocked";
+    // Calm look (look.js): the lead's state and, folded, what the spaces inside say, in words; no tint, no coloured title.
+    const quiet = Boolean(this.calm);
+    const leadWord = quiet && lead.session ? sessionWord(lead.state, (data?.terminals ?? []).find((k) => k.address === lead.session), { asks: shared("inbox.asks") }) : null;
+    const leadSay = this.fits(leadWord);
+    // The number beside it holds the questions already (a green one what is ready), but no session's error (Herdr's lists have
+    // none): that one is always said.
+    const insideSay = quiet && folded
+      ? groupWord(inside.flatMap((b) => b.rows).flatMap((r) => this.summary?.(r.w)?.says ?? []).filter((x) => x.address !== lead.session).map((x) => x.say)
+        .filter((say) => !waits || say?.kind === "error" || (number.tone === "green" && waitsOn(say)))) : null;
     const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
     const fold = flip ?? ((cx) => {
       this.projectFolded = toggleFolded(this.projectFolded, g.project);
@@ -797,11 +810,11 @@ export class Spaces {
       .items_center()
       .rounded(8)
       .text_size(TEXT.caption)
-      .text_color(waiting ? need : lit ? t.foreground : t.dim)
+      .text_color(quiet ? (waiting || waitsOn(leadSay) || waitsOn(insideSay) || lit ? t.foreground : t.muted) : waiting ? need : lit ? t.foreground : t.dim)
       .cursor_pointer()
       .when(lit, (el) => el.bg(t.selected))
-      .when(waiting, (el) => el.bg(tint(need, 0.07)).border_l(2).border_color(tint(need, 0.6)))
-      .when(!waiting && !lit, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(waiting && !quiet, (el) => el.bg(tint(need, 0.07)).border_l(2).border_color(tint(need, 0.6)))
+      .when((!waiting || quiet) && !lit, (el) => el.hover((s) => s.bg(t.hover)))
       .tooltip(lead.open ? `${g.title}\nOpen the lead` : g.title)
       .when(this.dragProject?.moved && this.dragProject.project === g.project && this.dragProject.machine === (inside[0]?.rows[0]?.w.machine ?? null), (el) => el.opacity(0.5))
       .on_click((_e, cx) => {
@@ -834,33 +847,53 @@ export class Spaces {
       .when(Boolean(this.machineTag(inside[0]?.rows[0]?.w.machine ?? null)), (el) => el.child(this.tagElement(`project-tag-${g.project}-${inside[0].rows[0].w.machine}`, this.machineTag(inside[0].rows[0].w.machine), t)))
       .when(Boolean(lead.icon), (el) => el.child(div().flex_none()
         .when(lead.news > 0, (s) => s.id(`project-star-${g.project}`).tooltip(`${lead.news} news waiting for the lead`)).child(lead.icon)))
-      .when(Boolean(lead.state), (el) => el.child(Agents.prototype.statusCell(t, { status: lead.state }, true)))
+      .when(Boolean(leadSay), (el) => el.child(stateMark(`project-lead-state-${g.project}`, leadSay, { lit })))
+      .when(!quiet && Boolean(lead.state), (el) => el.child(Agents.prototype.statusCell(t, { status: lead.state }, true)))
       .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.dim).child(gone.lead)))
-      .when(lead.stale === true, (el) => el.child(div().id(`project-stale-${g.project}`).flex_none().text_color(t.ansi3)
+      .when(lead.stale === true, (el) => el.child(div().id(`project-stale-${g.project}`).flex_none().text_color(quiet ? t.muted : t.ansi3)
         .tooltip(`${lead.news} news waiting for the lead for over 24 h. Write anything to the lead.`).child(Icon("warning", 12))))
       .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).tooltip(gone.text).child(gone.text)))
       .when(folded && !gone.text, (el) => el.child(div().flex_none().child(String(sum.count))))
+      .when(Boolean(insideSay) && insideSay?.tone !== "quiet", (el) => el.child(stateMark(`project-state-${g.project}`, insideSay, { lit })))
       // What waits on the person here, as Tasks lists it (SF-160): the same number as on the project's chip.
-      .when(waits > 0, (el) => el.child(this.waitsBadge(g, waits, need)))
+      .when(waits > 0, (el) => el.child(this.waitsBadge(g, number, t)))
       .when(this.hovered === g.project, (el) => el.child(this.menuButton(g, menu, t)));
   }
 
   // The rows that wait on the person, and how many in each project; once a draw.
   waits() {
-    return (this.waitsCache ??= { rows: this.feed.now ?? [], by: countByProject(this.feed.now ?? [], this.projectsText) });
+    if (this.waitsCache) return this.waitsCache;
+    const rows = this.feed.now ?? [];
+    const asks = this.calm ? rows.filter((r) => !r.ready) : rows, ready = this.calm ? rows.filter((r) => r.ready) : [];
+    return (this.waitsCache = { asks, ready, by: countByProject(asks, this.projectsText), readyBy: countByProject(ready, this.projectsText) });
+  }
+
+  // A number: { n, tone, ready }. Red, all that waits. In the Calm look red is only what asks or is stuck; with none of that
+  // the tasks to accept are counted in green (ready: how many those are, for the tooltip).
+  number(asks, ready) {
+    return asks || !ready ? { n: asks, tone: "red", ready } : { n: ready, tone: "green", ready };
   }
 
   waitsOf(project) {
-    return this.waits().by.get(project) ?? 0;
+    const w = this.waits();
+    return this.number(w.by.get(project) ?? 0, w.readyBy.get(project) ?? 0);
+  }
+
+  // A number's colours: the Calm look's tones are dark or light enough for digits that differ by theme.
+  pillColour(tone, t) {
+    if (!this.calm) return t.blocked ?? t.ansi1;
+    const dark = darkTheme();
+    return { bg: toneHex(tone, dark), ink: dark ? "#111215" : "#ffffff" };
   }
 
   // The number itself: a click opens Tasks on that project's Waits on you. It neither opens the lead nor starts a drag.
-  waitsBadge(g, n, need) {
+  waitsBadge(g, { n, tone, ready }, t) {
+    const says = tone === "green" ? `${n} ready` : `${n} ${n === 1 ? "waits" : "wait"} on you${ready ? `, ${ready} ready` : ""}`;
     return div()
       .id(`project-waits-${g.project}`)
       .flex_none()
       .cursor_pointer()
-      .tooltip(`${n} ${n === 1 ? "waits" : "wait"} on you\nOpen in Tasks`)
+      .tooltip(`${says}\nOpen in Tasks`)
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
         this.dragProject = null;
@@ -870,7 +903,7 @@ export class Spaces {
         cx.stop_propagation();
         openWaits(g.project);
       })
-      .child(CountPill(n, need));
+      .child(CountPill(n, this.pillColour(tone, t)));
   }
 
   // The pointer is over a row (or another project's header) during a project drag: only a row of the dragged project's own machine counts
@@ -1058,13 +1091,14 @@ export class Spaces {
         ),
       )
       .when(connected, (el) => el.child(this.machineAddButton(m, t)))
-      .child(
+      // Calm look: green is only for what is ready; a machine that is away says so in words.
+      .when(!this.calm, (el) => el.child(
         div()
           .size(6)
           .rounded(3)
           .flex_none()
           .bg(connected ? t.ansi2 : t.dim),
-      )
+      ))
       .child(Icon(`chevron-${this.folded.has(m) ? "right" : "down"}`, 11));
   }
 
@@ -1262,10 +1296,19 @@ export class Spaces {
       .child(Icon(shut ? "folder" : "folder-open", 17).text_color(fill));
   }
 
+  // Calm look: in a narrow sidebar "working" gives its room to the name; what waits or is ready always shows.
+  fits(say) {
+    return say?.tone === "quiet" && (this.width ?? Infinity) < SLIM ? null : say;
+  }
+
   // On a closed space: how many sessions are inside, and a dot when one needs you (red) or has finished (green).
   closedMark(w, t) {
     const sum = this.summary?.(w);
     if (!sum || !sum.total) return div();
+    if (this.calm) {
+      const say = this.fits(groupWord(sum.says.map((x) => x.say)));
+      return say ? stateMark(`space-state-${w.id}`, say) : div();
+    }
     const color = sum.blocked ? (t.blocked ?? t.ansi1) : sum.done ? (t.done ?? t.ansi2) : sum.working ? (t.working ?? t.ansi3) : t.dim;
     return h_flex()
       .flex_none()
@@ -1308,7 +1351,9 @@ export class Spaces {
           .text_color(w.active ? t.foreground : t.muted)
           .child(String(i + 1)),
       )
-      .child(div().text_color(tone(t, w.status)).child(glyph(w.status)));
+      .when(!this.calm, (el) => el.child(div().text_color(tone(t, w.status)).child(glyph(w.status))))
+      // Calm look: the rail has room for the dot alone (red: something waits; which, the wide sidebar says).
+      .when(Boolean(this.calm && sessionWord(w.status)), (el) => el.child(stateMark(`space-state-${w.id}`, sessionWord(w.status), { short: true })));
   }
 
   // Share avatar colors with Herdr's own space menus. Do this during data
@@ -1336,6 +1381,7 @@ export class Spaces {
   render() {
     const t = theme();
     const collapsed = this.collapsed();
+    this.calm = calm(); // Calm look (look.js), asked once a draw
     this.waitsCache = null;
     this.scopeCache = null;
     return v_flex()
@@ -1354,7 +1400,9 @@ export class Spaces {
     const wasCollapsed = (this.width ?? Infinity) < 160;
     this.width = size.width;
     // The strip's chips go by what fits (SB-52): a new width can change them.
-    if (wasCollapsed !== this.width < 160 || (this.scopeOn() && Math.round(was ?? 0) !== Math.round(this.width))) cx.notify();
+    // The Calm look drops "working" below SLIM (fits).
+    const wasSlim = (was ?? Infinity) < SLIM;
+    if (wasCollapsed !== this.width < 160 || (this.calm && wasSlim !== this.width < SLIM) || (this.scopeOn() && Math.round(was ?? 0) !== Math.round(this.width))) cx.notify();
   }
 
   newSpaceButton() {
@@ -1456,9 +1504,11 @@ export class Spaces {
       const byId = new Map(structure.blocks.map((b) => [b.id, b]));
       const byProject = new Map(structure.groups.map((g) => [g.project, g]));
       const add = (project, title, ids) => {
-        const p = out.get(project) ?? { project, title, blocked: 0, spaces: [] };
+        const p = out.get(project) ?? { project, title, blocked: 0, tone: "red", spaces: [] };
         for (const id of ids) for (const r of byId.get(id)?.rows ?? []) p.spaces.push(r.w);
-        p.blocked = this.waitsOf(project); // the whole project's, on every machine: set, not added
+        const number = this.waitsOf(project); // the whole project's, on every machine: set, not added
+        p.blocked = number.n;
+        p.tone = number.tone;
         out.set(project, p);
       };
       for (const item of structure.layout) {
@@ -1526,7 +1576,7 @@ export class Spaces {
     const colour = (slug) => colourHex(slug, dark, this.projectsText);
     const width = Number.isFinite(this.width) ? this.width : (findNode(layout(), "sidebar")?.size?.px ?? 391);
     const chips = stripChips({ projects, scope: this.scope(), width, recent: this.recent });
-    const need = t.blocked ?? t.ansi1;
+    const need = (slug) => this.pillColour(projects.find((p) => p.project === slug)?.tone, t);
     const keyOf = (slug) => {
       const n = projects.findIndex((p) => p.project === slug) + 1;
       return n >= 1 && n <= 9 ? `\nCtrl+Alt+${n}` : "";
@@ -1542,11 +1592,11 @@ export class Spaces {
       .children(
         chips.map((c) => {
           if (c.kind === "all")
-            return Chip({ id: "scope-chip-all", label: "All", picked: c.picked, tip: "All projects\nCtrl+Alt+0", need, onClick: (cx) => this.pickScope(null, cx) });
+            return Chip({ id: "scope-chip-all", label: "All", picked: c.picked, tip: "All projects\nCtrl+Alt+0", onClick: (cx) => this.pickScope(null, cx) });
           if (c.kind === "named")
-            return Chip({ id: `scope-chip-${c.project}`, label: c.name, colour: colour(c.project), count: c.count, picked: c.picked, tip: c.title + keyOf(c.project), need, onClick: (cx) => this.pickScope(c.project, cx) });
+            return Chip({ id: `scope-chip-${c.project}`, label: c.name, colour: colour(c.project), count: c.count, picked: c.picked, tip: c.title + keyOf(c.project), need: need(c.project), onClick: (cx) => this.pickScope(c.project, cx) });
           if (c.kind === "ring")
-            return Ring({ id: `scope-ring-${c.project}`, letter: c.letter, colour: colour(c.project), count: c.count, picked: c.picked, tip: c.title + keyOf(c.project), need, onClick: (cx) => this.pickScope(c.project, cx) });
+            return Ring({ id: `scope-ring-${c.project}`, letter: c.letter, colour: colour(c.project), count: c.count, picked: c.picked, tip: c.title + keyOf(c.project), need: need(c.project), onClick: (cx) => this.pickScope(c.project, cx) });
           return this.moreMenu(c, projects, colour, t);
         }),
       );
@@ -1572,7 +1622,7 @@ export class Spaces {
         .on_click((_e, cx) => this.pickScope(p.project, cx))
         .child(div().flex_none().size(7).rounded_full().bg(colour(p.project)))
         .child(div().flex_1().min_w(0).truncate().child(p.title))
-        .when(p.blocked > 0, (el) => el.child(CountPill(p.blocked, t.blocked ?? t.ansi1))),
+        .when(p.blocked > 0, (el) => el.child(CountPill(p.blocked, this.pillColour(p.tone, t)))),
     );
     const trigger = h_flex()
       .id("scope-more")
@@ -1643,10 +1693,10 @@ export class Spaces {
   // line with their names and the red count of what waits in them; a click opens them for the moment, another folds them again.
   scopeLine(blocks, open, t, machine = null) {
     const rows = blocks.flatMap((b) => b?.rows ?? []);
-    const waits = countInSpaces(this.waits().rows, rows.map((r) => r.w));
+    const inLine = rows.map((r) => r.w);
+    const waits = this.number(countInSpaces(this.waits().asks, inLine), countInSpaces(this.waits().ready, inLine));
     const title = this.scopeProjects().find((p) => p.project === this.scope())?.title ?? "";
     const words = lineText(title, blocks.map((b) => b?.rows[0]?.w.name).filter(Boolean));
-    const need = t.blocked ?? t.ansi1;
     return h_flex()
       .id(machine ? `scope-line-${machine}` : "scope-line")
       .h(24)
@@ -1672,7 +1722,7 @@ export class Spaces {
       .child(Icon(`chevron-${open ? "down" : "right"}`, 11).text_color(t.dim))
       .child(div().flex_1().min_w(0).truncate().child(words))
       .when(Boolean(this.machineTag(machine)), (el) => el.child(this.tagElement(`scope-line-tag-${machine}`, this.machineTag(machine), t)))
-      .when(waits > 0, (el) => el.child(CountPill(waits, need)));
+      .when(waits.n > 0, (el) => el.child(CountPill(waits.n, this.pillColour(waits.tone, t))));
   }
 
   // The rail's top (section 2.6): "All" and one 30 px avatar per project (a letter, a 3 px underline in its colour, its red count, a
@@ -1683,8 +1733,7 @@ export class Spaces {
     const scope = this.scope();
     const dark = darkTheme();
     const letters = ringLetters(projects);
-    const need = t.blocked ?? t.ansi1;
-    const avatar = (id, letter, colour, count, on, tip, slug) =>
+    const avatar = (id, letter, colour, count, on, tip, slug, tone) =>
       h_flex()
         .id(id)
         .h(34)
@@ -1712,10 +1761,10 @@ export class Spaces {
             .text_color(on ? t.foreground : t.muted)
             .child(letter),
         )
-        .when(count > 0, (el) => el.child(div().absolute().right(10).top(0).child(CountPill(count, need))));
+        .when(count > 0, (el) => el.child(div().absolute().right(10).top(0).child(CountPill(count, this.pillColour(tone, t)))));
     return [
       avatar("scope-avatar-all", "All", null, 0, scope === null, "All projects\nCtrl+Alt+0", null),
-      ...projects.map((p, i) => avatar(`scope-avatar-${p.project}`, letters[p.project], colourHex(p.project, dark, this.projectsText), p.blocked, p.project === scope, p.title + (i < 9 ? `\nCtrl+Alt+${i + 1}` : ""), p.project)),
+      ...projects.map((p, i) => avatar(`scope-avatar-${p.project}`, letters[p.project], colourHex(p.project, dark, this.projectsText), p.blocked, p.project === scope, p.title + (i < 9 ? `\nCtrl+Alt+${i + 1}` : ""), p.project, p.tone)),
       div().id("scope-rail-line").h(1).mt(4).mb(4).mx(8).flex_none().bg(t.border),
     ];
   }

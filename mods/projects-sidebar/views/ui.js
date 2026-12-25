@@ -99,7 +99,7 @@ export function GroupHeader({
     .when(Boolean(action), (el) => el.child(action));
 }
 
-// A red count: what waits for you (14 px high on a chip, 12 on a ring).
+// A red count: what waits for you (14 px high on a chip, 12 on a ring). need: its colour, or { bg, ink } with the digits' own.
 export function CountPill(count, need, size = 14) {
   return div()
     .flex_none()
@@ -107,13 +107,13 @@ export function CountPill(count, need, size = 14) {
     .h(size)
     .px(3)
     .rounded(size / 2)
-    .bg(need)
+    .bg(need?.bg ?? need)
     .flex()
     .items_center()
     .justify_center()
     .text_size(size === 14 ? 9.5 : 8.5)
     .font_bold()
-    .text_color("#ffffff")
+    .text_color(need?.ink ?? "#ffffff")
     .child(String(count));
 }
 

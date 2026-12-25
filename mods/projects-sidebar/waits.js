@@ -34,7 +34,7 @@ export function cachedLists(text, machine) {
   }
 }
 
-// What waits, one row per thing: [{ machine, space, folder }]. lists: every machine's task lists; given: the window.
+// What waits, one row per thing: [{ machine, space, folder, ready }]. lists: every machine's task lists; given: the window.
 export function waitingRows(lists, { inbox, terminals: terms, agents: ags, machines: ms, spaces: sps, answered = {} }) {
   const frame = liveFrame({ terminals: terms, agents: ags, machines: ms });
   const just = (key, of) => justAnswered(answered[key], of);
@@ -52,7 +52,7 @@ export function waitingRows(lists, { inbox, terminals: terms, agents: ags, machi
   return [
     ...rows.items.map((x) => { const h = homeOf(x, where); return h.p ? at(h.p) : { machine: x.machine ?? (x.terminal?.includes("/") ? x.terminal.split("/")[0] : null), space: h.space, folder: h.folder }; }),
     ...rows.extra.map(at),
-    ...rows.ready.map(at),
+    ...rows.ready.map((p) => ({ ...at(p), ready: true })), // a task to accept: the Calm look counts these apart (views/spaces.js)
   ];
 }
 

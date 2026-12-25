@@ -81,6 +81,10 @@ file and the person's own sizes stay as they are.
 - `calm()` in `lib/look.js` is the one place that says whether it is on. Call it in the render: Herdr draws a mod again when
   an option it read changes, so nothing polls. Never import `layoutOptions` from "herdr" by name (an older Herdr
   lacks it and the mod would not load). On a layout without the option it is false.
+- A session's state in a word and a colour comes from `core/session-state.js` only (`sessionWord` for one session, `itemWord` for an
+  inbox item, `groupWord` for several), and `lib/state-mark.js` draws it. Give it the session's own `terminals()` record: Herdr's
+  `agents()`, `panes()` and tab states have no `error`, and without the record a waiting session is "Needs you". Tests:
+  `core/session-state.test.js`, `service/window-calm-look.test.ts`, `test/projects/sidebar/calm-words.test.js`.
 - The web app: `lib/bridge.js` writes it to the service's shared document as `look.calm` when it changes (one way), and the
   snapshot has it as `look.calm` (`lookOf` in `service/compat.ts`).
 - Round `corners` are cut only over one plain colour with nothing rounded, framed or shadowed inside; keep a mod's own
