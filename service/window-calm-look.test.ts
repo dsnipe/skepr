@@ -7,10 +7,10 @@ import { fakeHerdr } from "./fake-herdr";
 import { built, byId, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
 let options: unknown = {};
-let panes: any[] = [], spaces: any[] = [], terminals: any[] = [];
+let panes: any[] = [], spaces: any[] = [], terminals: any[] = [], slots: any;
 mock.module("herdr", () => fakeHerdr({
   home: () => "/h", appHome: () => "/app", exec: async () => ({ code: 1, stdout: "", stderr: "" }), readTextFile: async () => null,
-  shared: () => undefined, setShared: () => {}, layoutOptions: () => options, layout: () => ({}), settings: () => ({}), machines: () => [], agents: () => [], focused: () => null,
+  shared: (k: string) => (k === "coordinator.slots" ? slots : undefined), setShared: () => {}, layoutOptions: () => options, layout: () => ({}), settings: () => ({}), machines: () => [], agents: () => [], focused: () => null,
   theme: () => new Proxy({}, { get: (_t, k) => String(k) }), window: () => ({ platform: "macos" }), props: () => ({ pane: "p1", terminal: "t1" }),
   panes: () => panes, spaces: () => spaces, terminals: () => terminals, run: () => {}, nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
 }));
@@ -49,7 +49,7 @@ test("the tab bar has a line under it, but not with Calm look on", () => {
 describe("the pane header's branch, which the hidden bottom row said", () => {
   const terminal = (more = {}) => ({ pane: "p1", terminal: "t1", tab: "tb1", cwd: "/dev/shop-site", branch: "main", title: "npm", program: null, ...more });
   const draw = (hovered = true) => { built.length = 0; const v: any = new (Pane as any)(); v.width = 600; v.hovered = hovered; v.draw(cx); return byId("pane-branch-p1")?.kids; };
-  beforeEach(() => { panes = [terminal()]; terminals = []; spaces = [{ id: "sp1", folder: "/dev/shop-site", branch: "main", tabs: [{ id: "tb1" }] }]; });
+  beforeEach(() => { panes = [terminal()]; terminals = []; slots = undefined; spaces = [{ id: "sp1", folder: "/dev/shop-site", branch: "main", tabs: [{ id: "tb1" }] }]; });
 
   test("with the switch off the header is as it was", () => {
     expect(draw()).toBeUndefined();
@@ -69,7 +69,23 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
     const agent = (cwd: string) => [{ address: "t1", state: "live", status: "idle", cwd, title: "", program: { name: "Claude Code", agent: true }, labels: { "herdr.chat": "p1" } }];
     terminals = agent("/dev/shop-site");
     expect(draw()).toEqual(["main"]);
-    terminals = agent("/dev/worktrees/card-form");
+    for (const cwd of ["/dev/worktrees/card-form", "/dev/shop-site/worktrees/card-form"]) {
+      terminals = agent(cwd);
+      expect(draw()).toBeUndefined();
+    }
+  });
+  test("an Assistant not started yet: its space's branch; a mod's pane without a folder: none", () => {
+    options = ON;
+    panes = [{ pane: "p1", mod: "chat", terminal: null, tab: "tb1", title: "chat" }];
     expect(draw()).toBeUndefined();
+    slots = { sp1: { pane: "p1" } };
+    expect(draw()).toEqual(["main"]);
+  });
+  test("a long branch gives way in a narrow pane, so the buttons and the switch stay in it", () => {
+    options = ON;
+    panes = [terminal({ branch: "task/" + "long-name-".repeat(12) })];
+    draw();
+    const e = byId("pane-branch-p1");
+    expect([said(e, "min_w"), said(e, "max_w"), e.calls.some(([n]: [string]) => n === "flex_shrink_1"), e.calls.some(([n]: [string]) => n === "flex_none")]).toEqual([[0], [180], true, false]);
   });
 });

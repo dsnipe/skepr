@@ -69,7 +69,8 @@ Anything else that opens these files must know both. Tests: `test/test_task_arch
 
 A mod can't change the layout by a switch of its own: `layout.set` rewrites the person's file. Herdr's way is a **layout
 option** (0.1.19 and newer; its `AGENTS.md` in the app home, "Layout options"): root `options` in `layouts/*.json`, drawn by
-Herdr in Settings › Look and kept in its `settings.json` per layout. Its `set` patches nodes by id while the switch is on; the
+Herdr in Settings › Look and kept in its `settings.json` per layout. A Herdr that has options but ignores `set` (its docs
+say there were some) would show the switch and change only what the mods draw. Its `set` patches nodes by id while the switch is on; the
 file and the person's own sizes stay as they are.
 
 - It can set: `hidden`, sizes, `gap`, `padding`, `divider`, `background`, `border`, `focus`, `radius`, `corners`, `shadow`,

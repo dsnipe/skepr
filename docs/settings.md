@@ -29,7 +29,8 @@ own. Each machine's service keeps its own tabs; on a machine without it, topics 
 ## Calm look
 
 A switch in **Settings › Look** (Herdr's own page), on the card of the layout you use (`skepr` or `skepr-projects`). Off by
-default: the window is then as it always was. It needs Herdr 0.1.19 or newer; an older one doesn't show the switch.
+default: the window is then as it always was. It is made for Herdr 0.1.21; layouts got such switches in 0.1.19, and an older
+Herdr doesn't show it.
 
 On, the pane you are in has no coloured frame, the panes and the side panel are one sheet with thin lines between them
 (the panes you are not in stay a little dimmed), and the bottom row is hidden. What that row said is still there:
@@ -37,7 +38,7 @@ On, the pane you are in has no coloured frame, the panes and the side panel are 
 | It said | Now |
 |---|---|
 | The space's machine | in the sidebar, on another machine's spaces |
-| The branch | in a pane's header, after the folder, while the pointer is on the header |
+| The branch | in a pane's header, after the folder, while the pointer is on the header (not for a chat whose agent works outside its space's own folder) |
 | Needs you | the red count on the Tasks button |
 | Commands | its key (Ctrl+Shift+? lists every key) |
 

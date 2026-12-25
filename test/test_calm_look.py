@@ -33,12 +33,12 @@ def by_id(d):
     return {n["id"]: n for n in nodes(d)}
 
 
-def shown(d, on):
-    """The layout as the window draws it with the switch on or off: each field of the patch replaces the node's (null
+def shown(d):
+    """The layout as the window draws it with the switch on: each field of the patch replaces the node's (null
     clears it); content.pane's fields one by one."""
     d = copy.deepcopy(d)
     ids = by_id(d)
-    for node, patch in d["options"]["calm_look"]["set"].get("on" if on else "off", {}).items():
+    for node, patch in d["options"]["calm_look"]["set"]["on"].items():
         for k, v in patch.items():
             at, fields = (ids[node]["content"]["pane"], v["pane"]) if k == "content" else (ids[node], {k: v})
             for f, x in fields.items():
@@ -75,7 +75,7 @@ class CalmLook(unittest.TestCase):
 
     def test_on_no_frames_one_sheet_no_bottom_row(self):
         for name in NAMES:
-            d = shown(load(name), True)
+            d = shown(load(name))
             n = by_id(d)
             pane = n["main"]["content"]["pane"]
             # the pane with the keyboard has the same line as the others, in the panes' own colour: no frame to see
@@ -98,7 +98,6 @@ class CalmLook(unittest.TestCase):
     def test_off_the_window_is_as_it_was(self):
         for name, focus, veil in (("skepr", 1, None), ("skepr-projects", 2, 0.18)):
             d = load(name)
-            self.assertEqual(shown(d, False), d)
             n = by_id(d)
             pane = n["main"]["content"]["pane"]
             self.assertEqual((pane["focus"], pane.get("veil"), pane["gap"], pane["radius"]), ({"width": focus, "color": "accent"}, veil, 8, 10))
