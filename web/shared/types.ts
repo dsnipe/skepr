@@ -56,8 +56,14 @@ export function nameProblem(name: string, taken: string[] = []): string | undefi
 
 /** what a tab's agent is doing, as Herdr's status: a spinner, needs you, done (a dot), or nothing */
 export type TabState = 'working' | 'blocked' | 'done' | 'idle'
+/** Calm look (SF-195): who a session is (core/roles.js whoIs) and what it says (core/session-state.js sessionWord) */
+export interface Who { role: string | null; on: string | null }
+export interface Say { kind: 'question' | 'error' | 'needs' | 'waiting' | 'ready' | 'working'; word: string; tone: 'red' | 'green' | 'quiet' }
 /** a space's tab other than its Assistant's (Skepr 3's tab bar) */
 export interface PlaceTab {
+  /** both only with Calm look on */
+  who?: Who
+  say?: Say | null
   id?: string
   name: string
   named?: boolean
@@ -88,7 +94,7 @@ export interface Place {
    *  as 3.0's tab bar: Herdr's tab id, whether a name was given, the agent CLI in it, its status and its folder */
   tabs?: PlaceTab[]
   /** Skepr 3: its Assistant's own tab, first in the tab bar (live: its agent runs) */
-  assistantTab?: { id?: string; name: string; named: boolean; state: TabState; turn?: number; live: boolean; cli?: string; agent?: string }
+  assistantTab?: { id?: string; name: string; named: boolean; state: TabState; turn?: number; live: boolean; cli?: string; agent?: string; who?: Who; say?: Say | null }
   /** Skepr 3: its Autopilot as the Assistant's header shows it (this computer's spaces): on, its next wake, queued
    *  (pending) or waking (inflight), its events, and blank: its heartbeat still unwritten */
   pilot?: { on: boolean; next_run: number | null; pending: boolean; inflight: boolean; events: string[]; blank: boolean }
@@ -1299,7 +1305,7 @@ export interface Snapshot {
   settings: SettingSection[]
   /** Settings › Window's look switches, as the window follows them: the space's tabs, worktree spaces in the sidebar,
    *  bold unread spaces, red and green counts, the Tasks status filters, the space on task rows, subagents above the box */
-  look?: { tabs: boolean; worktrees: boolean; unread: boolean; red: boolean; green: boolean; filters: boolean; place: boolean; helpers: boolean }
+  look?: { tabs: boolean; worktrees: boolean; unread: boolean; red: boolean; green: boolean; filters: boolean; place: boolean; helpers: boolean; calm?: boolean }
   /** Settings › Tasks › Goals: auto, on or off (core/tasks.js goalsShow) */
   goals?: 'auto' | 'on' | 'off'
   /** while goals show: the planner's (`planner view`'s goals, projects and here; via: the machine asked; view null: not

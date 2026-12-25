@@ -36,6 +36,7 @@ import {
   type Pane,
 } from './kernel.ts'
 import { PANE_MIN } from './panes.ts'
+import { WhoWords } from './calm.tsx'
 import { ChatColumn, Frame, PanelColumn, PlacesColumn, PlacesToggle } from './Frame.tsx'
 import { PanelSheet, TabBody, TaskPanel, TaskTabs } from './Panel.tsx'
 import { openAccept, useAccepting } from './screens/Accept.tsx'
@@ -329,7 +330,10 @@ function SpaceColumn({ place, pane }: { place: Place; pane?: number }) {
   // status in words, the Autopilot pill and Chat | Terminal (placeHeader, by order). Never the Assistant's role or
   // agent (SHEP-36): the composer's model menu says which agent.
   const tab = term?.startsWith('t:') ? place.tabs?.find((t) => t.term === term) : undefined
-  const name = tab ? (tab.prog ?? 'Shell') : place.name
+  const program = tab ? (tab.prog ?? 'Shell') : place.name
+  // Calm look (SF-195): who is in the pane, as the window's header says it; an Assistant is on its space
+  const who = snap.look?.calm ? (tab ? tab.who : place.assistantTab?.who) : undefined
+  const name = who ? <WhoWords who={{ role: who.role, on: tab ? (who.on ?? (who.role ? null : program)) : place.name }} /> : program
   const where = tab ? tab.where : placeKind(snap, place)
   // another agent tab switched to Chat shows its own chat (its terminal otherwise: the terminal plugin's chatBody)
   const tabChat = useUI((u) => (tab && u.tabView?.[tab.term] === 'chat' ? tab.term : null))
@@ -626,9 +630,11 @@ function Split({ snap, panes }: { snap: Snapshot; panes: Pane[] }) {
   const sizes = useUI((u) => u.split.sizes)
   const focused = useUI((u) => u.split.pane)
   const box = useRef<HTMLDivElement>(null)
+  // Calm look (SF-195): the focused pane's name stands in a grey chip (styles.css) instead of the line along its top
+  const calm = useStore((s) => !!s.snap?.look?.calm)
   return (
     // a window narrowed after they opened: each keeps a readable width, and they scroll sideways
-    <div ref={box} className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overscroll-x-contain">
+    <div ref={box} data-chip-panes={calm ? '' : undefined} className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overscroll-x-contain">
       {panes.map((p, i) => (
         <Fragment key={`${p.kind}:${p.id}`}>
           {i ? <Divider at={i} box={box} /> : null}
@@ -643,7 +649,7 @@ function Split({ snap, panes }: { snap: Snapshot; panes: Pane[] }) {
               'relative flex min-w-[280px] basis-0 flex-col',
               i && 'border-l border-line',
               // the focused one: a thin line along its top, as a focused editor's tab has
-              'after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:z-3 after:h-0.5 after:bg-accent not-data-focused:after:hidden',
+              !calm && 'after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:z-3 after:h-0.5 after:bg-accent not-data-focused:after:hidden',
             )}
           >
             <PaneView snap={snap} p={p} i={i} />

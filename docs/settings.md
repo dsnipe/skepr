@@ -65,6 +65,10 @@ those that wait for you first; the tabs themselves keep their order, and the tab
 **Tasks**, **Insights**, **Artifacts** (gone when that add-on is off) and **More**, which holds Files and Changes; in a narrow
 window Insights and Artifacts move into More too. The word of the open panel is the bright one. Keys and commands are as before.
 
+In the [web app](web.md), on a computer or a tablet, the tabs have the same roles and words, the pane header says them
+for the space's session, and in a split view the pane you are in has its name in the same grey chip instead of the line
+along its top. A phone looks as before. A lead is shown as one only when a window has said who the leads are.
+
 How a session is doing stands in words instead of icons, the same in the left panel, the tabs and
 the pane headers:
 

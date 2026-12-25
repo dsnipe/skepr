@@ -20,7 +20,8 @@ import { openAddSpace } from '@plugins/places/add.tsx'
 import { toast } from '@plugins/alerts/toasts.tsx'
 import { openKeybinds } from '@plugins/keyboard/client.tsx'
 import { DiffView, FilesView } from '@plugins/worktree/client.tsx'
-import type { Place, PlaceTab, Snapshot, Task, TabState } from '@shared/types.ts'
+import type { Place, PlaceTab, Say, Snapshot, Task, TabState, Who } from '@shared/types.ts'
+import { StateWord, tabSay, WhoWords } from '@client/calm.tsx'
 import * as CF from '@core/confirm.js'
 import * as MNc from '@core/menus.js'
 import * as APc from '@core/autopilot.js'
@@ -204,7 +205,20 @@ function StatusMark({ place }: { place: Place }) {
   // a phone's header is the window's narrow pane: only the switch shows there
   const phone = useUI((u) => u.device === 'phone')
   const tab = shownTab(place, term)
+  const calm = useStore((s) => !!s.snap?.look?.calm)
   if (phone) return null
+  // Calm look (SF-195): the window's words, as its pane header says them
+  if (calm) {
+    const say = tab ? tab.say : place.assistantTab?.say
+    if (!say) return null
+    const narrow = say.kind === 'working'
+    return (
+      <span role="status" className="flex h-8 shrink-0 items-center gap-1.5 text-[0.8125rem]">
+        {narrow ? <Spin className="hidden @max-[34rem]/place:block" /> : null}
+        <StateWord say={say} capital className={narrow ? '@max-[34rem]/place:sr-only' : undefined} />
+      </span>
+    )
+  }
   const state: TabState = tab ? tab.state ?? 'idle' : place.assistantTab?.state ?? (place.status === 'need' ? 'blocked' : place.status === 'work' ? 'working' : 'idle')
   if (state === 'working')
     return (
@@ -330,6 +344,9 @@ interface BarTab {
   name: string
   named: boolean
   state: TabState
+  /** Calm look: who it is and what its session says (web/src/calm.tsx) */
+  who?: Who
+  say?: Say | null
   /** the known agent it runs (knownAgents' key), none for a shell */
   agent?: string
   assistant: boolean
@@ -341,8 +358,8 @@ interface BarTab {
 function barTabs(snap: Snapshot, place: Place): BarTab[] {
   const a = place.assistantTab
   return [
-    { key: place.chat, id: a?.id, name: a?.name ?? 'Assistant', named: !!a?.named, state: a?.state ?? 'idle', agent: a?.agent ?? a?.cli, assistant: true, term: null, remote: place.machine !== snap.host },
-    ...(place.tabs ?? []).map((t: PlaceTab) => ({ key: t.term, id: t.id, name: t.name, named: !!t.named, state: t.state ?? 'idle', agent: t.agent ?? t.cli, assistant: false, term: t.term, remote: t.term.slice(2).includes('/') })),
+    { key: place.chat, id: a?.id, name: a?.name ?? 'Assistant', named: !!a?.named, state: a?.state ?? 'idle', who: a?.who, say: a?.say, agent: a?.agent ?? a?.cli, assistant: true, term: null, remote: place.machine !== snap.host },
+    ...(place.tabs ?? []).map((t: PlaceTab) => ({ key: t.term, id: t.id, name: t.name, named: !!t.named, state: t.state ?? 'idle', who: t.who, say: t.say, agent: t.agent ?? t.cli, assistant: false, term: t.term, remote: t.term.slice(2).includes('/') })),
   ]
 }
 
@@ -367,6 +384,9 @@ const openTabMenu = (m: MenuAt | null) => { menuAt = m; menuListeners.forEach((f
 function Tab({ place, t, on, i, drag }: { place: Place; t: BarTab; on: boolean; i: number; drag: { current: number | null } }) {
   const snap = useSnap()!
   const counts = countsOf(snap, place, t)
+  // Calm look (SF-195): who it is and one word, instead of the name, the counts, the spinner and the dot
+  const calm = !!snap.look?.calm
+  const say = calm ? tabSay(snap, place, t) : null
   // Settings › Window's Red and Green counts off: none (a waiting agent's dot shows instead)
   const need = snap.look?.red === false ? 0 : counts.need, ready = snap.look?.green === false ? 0 : counts.ready
   const menu = (e: ReactMouseEvent) => {
@@ -404,9 +424,10 @@ function Tab({ place, t, on, i, drag }: { place: Place; t: BarTab; on: boolean; 
       )}
     >
       {t.agent ? <ModelIcon className={clsx(ic, 'text-fg3')} /> : t.assistant ? null : <TermIcon className={clsx(ic, 'text-fg3')} />}
-      <span className="max-w-[170px] truncate">{t.name}</span>
-      {t.state === 'working' ? <Spin /> : null}
-      {need || ready ? <AttentionBadge need={need} ready={ready} scope={t.name} /> : t.state === 'blocked' || t.state === 'done' ? <Dot s={t.state === 'blocked' ? 'need' : 'done'} className="shrink-0" /> : null}
+      {calm && t.who ? <WhoWords who={t.who} tight className={t.who.role ? 'max-w-[230px]' : 'max-w-[170px]'} /> : <span className="max-w-[170px] truncate">{t.name}</span>}
+      {(calm ? say?.kind === 'working' : t.state === 'working') ? <Spin /> : null}
+      {calm ? (say && say.kind !== 'working' ? <StateWord say={say} /> : null)
+        : need || ready ? <AttentionBadge need={need} ready={ready} scope={t.name} /> : t.state === 'blocked' || t.state === 'done' ? <Dot s={t.state === 'blocked' ? 'need' : 'done'} className="shrink-0" /> : null}
       {on ? (
         <>
           {/* a touch screen has no right-click: the shown tab's menu is here */}
