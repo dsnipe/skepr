@@ -92,3 +92,4 @@ core/session-state.js: projects-sidebar tabs-tasks pane-chat tasks
 state-mark.js: projects-sidebar tabs-tasks pane-chat
 core/roles.js: projects-sidebar tabs-tasks pane-chat tasks
 who-name.js: projects-sidebar tabs-tasks
+rail-mark.js: projects-sidebar spaces-chat workspace-chrome-skepr

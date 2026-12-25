@@ -44,6 +44,7 @@ import { findNode } from "./find-node.js";
 import { TEXT, Icon, IconButton, Badge, Rail, Chip, Ring, CountPill, Dot, MenuLabel } from "./ui.js";
 import { Agents, SLIM } from "./agents.js";
 import { calm } from "../look.js";
+import { railMark } from "../rail-mark.js";
 import { stateMark } from "../state-mark.js";
 import { groupWord, sessionWord, toneHex, waits as waitsOn } from "../core/session-state.js";
 
@@ -140,6 +141,13 @@ export class Spaces {
     this.opened = new Set();
     try {
       this.opened = new Set(JSON.parse(localStorage.getItem("spaces.opened") ?? "[]"));
+    } catch {
+      /* Ignore invalid saved UI state. */
+    }
+    // Calm look: the spaces whose row "Workers" is open (lists.js).
+    this.workersOpen = new Set();
+    try {
+      this.workersOpen = new Set(JSON.parse(localStorage.getItem("workers.opened") ?? "[]"));
     } catch {
       /* Ignore invalid saved UI state. */
     }
@@ -806,6 +814,8 @@ export class Spaces {
     const w = inside.find((b) => b.id === g.lead?.space)?.rows[0]?.w;
     const unread = this.news[g.project];
     const lead = headerModel({ group: g, space: w, data, news: unread?.count, stale: newsStale(unread?.oldest, Date.now()), showLeadTab: this.settings.show_lead_tab_in_space });
+    // Calm look: the lead has a row of its own among the sessions, never dimmed.
+    if (this.calmLines()) Object.assign(lead, { hide: [], dim: [] });
     if (lead.icon) this.headLeads.set(w.id, lead);
     // Is this header the only row the lead has here? Then it is the one lit, and the one the next-agent keys stop at.
     // (Not when it is pinned, nor in the plain view, where the agents are listed below.)
@@ -837,7 +847,9 @@ export class Spaces {
     const lit = only && lead.focused;
     const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName }), stale: this.needsRepair(g), colour: pickedColour(this.projectsText, g.project) });
     const chevron = Icon(`chevron-${folded ? "right" : "down"}`, 11);
-    if (quiet) return this.calmHeader({ g, inside, folded, t, lead, leadSay, gone, fold, flip, menu, chevron });
+    // Does the lead's own row stand below (lists.js)? It says the word then, and the button keeps the dot of what waits or is ready.
+    const rowed = this.calmLines() && !folded && Boolean(lead.session) && !this.pinnedLead?.(lead.session) && this.listed(w) && Boolean(this.leadListed?.(w));
+    if (quiet) return this.calmHeader({ g, inside, folded, t, lead, leadSay, rowed, gone, fold, flip, menu, chevron });
     return this.headerEvents(h_flex()
       .id(`project-${g.project}`)
       .h(edge ? 24 : 26)
@@ -902,16 +914,20 @@ export class Spaces {
   // The Calm look's heading (SF-191): the project's dot and name, what waits in it beside the name, and a quiet "Lead" button at the
   // right that opens the lead and holds the lead's own state. A click anywhere else folds; the arrow is drawn when folded or under the
   // pointer. The number leaves out the lead's question (its button says it) and, open, the questions the rows below already say.
-  calmHeader({ g, inside, folded, t, lead, leadSay, gone, fold, flip, menu, chevron }) {
+  calmHeader({ g, inside, folded, t, lead, leadSay, rowed, gone, fold, flip, menu, chevron }) {
     const rows = inside.flatMap((b) => b.rows).flatMap((r) => this.summary?.(r.w)?.says ?? []).filter((x) => x.address !== lead.session);
     const said = new Set(folded ? [] : rows.filter((x) => waitsOn(x.say)).map((x) => x.address));
     if (waitsOn(leadSay)) said.add(lead.session);
     const number = this.waitsOf(g.project, said);
-    const says = rows.map((x) => x.say);
+    // What a task says for its worker is in the number (x.task).
+    const says = rows.filter((x) => !(number.n && x.task)).map((x) => x.say);
     // The number holds the questions already (a green one what is ready), but no session's error (Herdr's lists have none).
     const insideSay = folded ? groupWord(says.filter((say) => !number.n || say?.kind === "error" || (number.tone === "green" && waitsOn(say)))) : null;
     const shownSay = insideSay && insideSay.tone !== "quiet" ? insideSay : null;
     const counted = number.n > 0;
+    // The dot alone, the tooltip has the word: narrow, beside a number or the lead's word; at any width beside both.
+    const leadSpeaks = Boolean(leadSay) && leadSay.tone !== "quiet";
+    const shownShort = (counted && leadSpeaks) || ((this.width ?? Infinity) < SLIM && (counted || Boolean(leadSay)));
     const tag = this.machineTag(inside[0]?.rows[0]?.w.machine ?? null);
     const colour = colourHex(g.project, darkTheme(), this.projectsText);
     return this.headerEvents(h_flex()
@@ -934,18 +950,20 @@ export class Spaces {
       .when(folded || this.hovered === g.project, (el) => el.child(this.foldButton(g, folded, chevron, fold, t)))
       .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.muted).child(gone.lead)))
       .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.muted).tooltip(gone.text).child(gone.text)))
-      .when(Boolean(shownSay), (el) => el.child(stateMark(`project-state-${g.project}`, shownSay)))
+      .when(Boolean(shownSay), (el) => el.child(stateMark(`project-state-${g.project}`, shownSay, { short: shownShort }).when(shownShort, (m) => m.tooltip(`In its spaces: ${shownSay.word}`))))
       // narrow with the lead's word too: the number alone, so that the project's name keeps its room
       .when(counted, (el) => el.child(this.waitsBadge(g, number, t, (this.width ?? Infinity) < SLIM && Boolean(leadSay))))
       .child(div().flex_1().min_w(0))
       .when(this.hovered === g.project, (el) => el.child(this.menuButton(g, menu, t)))
-      .when(Boolean(lead.icon), (el) => el.child(this.leadButton(g, lead, leadSay, counted || Boolean(shownSay), t)));
+      .when(Boolean(lead.icon), (el) => el.child(this.leadButton(g, lead, rowed && leadSay?.tone === "quiet" ? null : leadSay, { short: rowed, others: counted || Boolean(shownSay) }, t)));
   }
 
   // The "Lead" button of a Calm heading: opens the lead. Inside it, left of the word, what the lead says for itself (a question, an
   // error, ready, working) and how much news waits for it. Narrow: no star, and with something waiting by the name only the dot.
-  leadButton(g, lead, say, others, t) {
+  // short: the dot alone at any width, the lead's row below says the word.
+  leadButton(g, lead, say, { short = false, others = false }, t) {
     const narrow = (this.width ?? Infinity) < SLIM;
+    const dot = Boolean(say) && say.tone !== "quiet" && (short || (narrow && others));
     const news = lead.news > 0 ? `${lead.news} news waiting for the lead` : null;
     const stale = lead.stale === true ? `${news} for over 24 h. Write anything to the lead.` : news;
     return h_flex()
@@ -962,7 +980,7 @@ export class Spaces {
       .bg(lead.focused ? t.selected : (regionFill(t.foreground) ?? t.raised))
       .cursor_pointer()
       .accessibility_label("Open the lead")
-      .tooltip(["Open the lead", stale].filter(Boolean).join("\n"))
+      .tooltip(["Open the lead", dot ? `Lead: ${say.word}` : null, stale].filter(Boolean).join("\n"))
       .when(!lead.focused, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
@@ -976,7 +994,7 @@ export class Spaces {
         cx.stop_propagation();
         if (lead.open) openLead(lead.open);
       })
-      .when(Boolean(say), (el) => el.child(stateMark(`project-lead-state-${g.project}`, say, { lit: lead.focused, short: narrow && others && say.tone !== "quiet" })))
+      .when(Boolean(say), (el) => el.child(stateMark(`project-lead-state-${g.project}`, say, { lit: lead.focused, short: dot })))
       .when(Boolean(news), (el) => el.child(div().id(`project-news-${g.project}`).flex_none().child(`${lead.news} new`)))
       .when(lead.stale === true, (el) => el.child(div().id(`project-stale-${g.project}`).flex_none().child(Icon("warning", 12))))
       .when(!narrow, (el) => el.child(Icon("star", 12)))
@@ -1386,6 +1404,17 @@ export class Spaces {
       .when(Boolean(solo), (el) => el.child(this.colourSquare(`solo-square-${w.id}`, solo.colour, `Project ${solo.title}`)));
   }
 
+  // Opens or closes the row "Workers" of a space.
+  toggleWorkers(id, cx) {
+    if (!this.workersOpen.delete(id)) this.workersOpen.add(id);
+    try {
+      localStorage.setItem("workers.opened", JSON.stringify([...this.workersOpen]));
+    } catch {
+      /* It still opens for this session. */
+    }
+    cx.notify();
+  }
+
   // The arrow of another space: it alone opens and closes the sessions there; the row still selects the space. A press on it
   // starts nothing; a release goes on to the row, so a drag that ends over the arrow ends as anywhere on the row.
   spaceArrow(w, open, t) {
@@ -1647,6 +1676,7 @@ export class Spaces {
   }
 
   header(t, collapsed) {
+    const mark = collapsed ? railMark(this.width ?? findNode(layout(), "sidebar")?.size?.px) : null; // a normal Mac window (rail-mark.js)
     return h_flex()
       .h(31)
       .pl(16)
@@ -1656,6 +1686,7 @@ export class Spaces {
       .text_size(TEXT.label)
       .text_color(t.dim)
       .when(!collapsed, (el) => el.child("Spaces"))
+      .when(Boolean(mark), (el) => el.child(mark))
       .child(this.newButtons(collapsed));
   }
 
