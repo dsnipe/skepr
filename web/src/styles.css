@@ -1137,3 +1137,21 @@
 [data-theme="dark"] .attention-badge { color: black; }
 [data-device="phone"] .attention-badge { height: 18px; border-radius: 9px; font-size: 12px; line-height: 18px; }
 [data-device="phone"] .attention-badge > span { min-width: 18px; padding: 0 5px; }
+
+/* Calm look (SF-195): the focused pane's name stands in a grey chip, around the role where there is one (calm.tsx
+   data-chip), else around the whole name. The margins give back the padding, so no word moves with the focus */
+[data-chip-panes] [data-who-name]:has([data-chip]) {
+  padding-inline: 6px;
+  margin-inline: -6px;
+}
+[data-chip-panes] [data-focused] [data-who-name]:not(:has([data-chip])),
+[data-chip-panes] [data-focused] [data-who-name] [data-chip] {
+  border-radius: 6px;
+  padding-inline: 6px;
+  margin-inline: -6px;
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+[data-chip-panes] [data-focused] [data-who-name]:not(:has([data-chip])) {
+  width: fit-content;
+  max-width: calc(100% + 12px);
+}
