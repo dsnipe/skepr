@@ -3,14 +3,13 @@
 // each space's tabs and agents under it, and Agents. With `combined: false` in the settings: the
 // two lists one above the other, as two blocks of this mod would draw them.
 import { div } from "gpui-kit";
+import { ROLE } from "../core/roles.js";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, focused, theme, setAgentOrder, terminals, panes, shared } from "herdr";
 import { Spaces } from "./spaces.js";
 import { Agents } from "./agents.js";
 import { TEXT, Badge, Rail } from "./ui.js";
 import { calm } from "../look.js";
-import { groupWord } from "../core/session-state.js";
-import { ROLE } from "../core/roles.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
 
 const TABS = ["spaces", "agents"];
@@ -50,6 +49,9 @@ export class Lists {
     this.spaces.leadRowShown = null;
     this.spaces.pinnedLead = null;
     this.spaces.pinnedSessions = null;
+    this.spaces.summary = null;
+    this.spaces.speaker = null;
+    this.spaces.leadListed = null;
     this.spaces.pinCache = null;
     this.spaces.scopeCache = null;
     this.spaces.waitsCache = null;
@@ -88,17 +90,19 @@ export class Lists {
     // A pinned session of a project's space carries the project as a tag; its space row inside the project says it is pinned above.
     this.spaces.pinnedSessions = (pinned?.members ?? []).map((a) => ({ address: a.address, space: a.space }));
     const tagged = { ...view, pinTag: (a) => this.spaces.pinInfo().tags[a.address] ?? null };
+    // Calm look: no worker or reviewer of a task under a pinned session either (the Agents tab has them).
+    if (this.agents.calm) tagged.index = new Map([...view.index].map(([parent, kids]) => [parent, kids.filter((k) => ![ROLE.worker, ROLE.reviewer].includes(this.agents.role(k.address)))]));
     this.spaces.above = () => (pinned ? this.agents.groupRows(pinned, 0, tagged, t) : []);
     // A session that waits for an answer from you: a red bar and a tint over the row, so it stands out in the list.
     const need = t.blocked ?? t.ansi1; // not in the Calm look: the row's word says it
     const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
-    // calm: { say: the row's, step: px more to the right }
-    const nest = (lines, row, asks = false, { say = null, step = 0 } = {}) => {
+    // calm: { say: the row's }
+    const nest = (lines, row, asks = false, { say = null } = {}) => {
       // The Calm look has no lines: a session's row is indented, its background is as wide as the list; a worktree's one step more.
       if (this.agents.calm)
         return h_flex()
           .children(lines.length > 1 ? [div().w(14).flex_none()] : [])
-          .child(row.h(this.agents.rowHeight(say)).pl(22 + step).flex_1().min_w(0));
+          .child(row.h(this.agents.rowHeight(say)).pl(22).flex_1().min_w(0));
       return h_flex()
         .children(lines.map((l) => Rail(l)))
         .child(
@@ -147,37 +151,38 @@ export class Lists {
             .map((x) => (x.a ? x : { tab, term: x.term })),
         ));
     // The sessions with a row of their own: all but the tab lead's, when the project's header is its row (project-header.js).
-    // With the Calm look the lead has its own too, and so have the workers and reviewers of tasks with no tab (Agents.team), after
-    // the space's tabs; several workers stand together, where the first of them is.
+    // With the Calm look the lead has its own too.
     const addressOf = (x) => (x.a ?? x.term ?? x.kid).address;
-    const isWorker = (x) => this.agents.role(addressOf(x)) === ROLE.worker;
-    const teamOf = once((w) => {
-      const own = itemsOf(w);
-      const items = [...own, ...this.agents.team(w.id, own.map(addressOf), nested)];
-      const workers = items.filter(isWorker);
-      const at = items.findIndex(isWorker);
-      return workers.length > 1 ? [...items.slice(0, at), ...workers, ...items.slice(at).filter((x) => !isWorker(x))] : items;
-    });
-    const rowsOf = (w) => (this.agents.calm ? teamOf(w) : itemsOf(w).filter((x) => !this.spaces.headLeads.get(w.id)?.hide.includes(addressOf(x))));
+    const rowsOf = (w) => (this.agents.calm ? itemsOf(w) : itemsOf(w).filter((x) => !this.spaces.headLeads.get(w.id)?.hide.includes(addressOf(x))));
+    // Calm look: the workers and reviewers of tasks with no tab have no row here (the Agents tab lists them), but what they say is
+    // counted with the space's: Agents.team, under its rows and under the sessions of it pinned above.
+    const hiddenOf = once((w) => (this.agents.calm ? this.agents.team(w.id, [...itemsOf(w).map(addressOf), ...this.spaces.pinnedSessions.filter((p) => p.space === w.id).map((p) => p.address)], nested) : []));
     // That header takes the lead's place in the order of the next-agent keys.
     this.spaces.leadRowShown = (address) => {
       if (all.some((a) => a.address === address)) order.push(address);
     };
     this.spaces.pinnedLead = (address) => pins.includes(address);
-    // For a closed space: how many sessions it holds, and how many need you or have finished.
+    // For a closed space: how many sessions it holds, and how many need you or have finished. says (Calm look): those of the rows,
+    // in their order, then those of the workers and reviewers with no row (hidden), who count in no number here.
     this.spaces.summary = once((w) => {
       const items = rowsOf(w);
       const count = (st) => items.filter((x) => statusOf(x) === st).length;
-      const says = this.agents.calm ? items.map((x) => ({ address: addressOf(x), say: this.agents.says(addressOf(x), statusOf(x)), task: Boolean(this.agents.taskSays(addressOf(x), statusOf(x))) })) : [];
+      const said = (x) => ({ address: addressOf(x), say: this.agents.says(addressOf(x), statusOf(x)), task: Boolean(this.agents.taskSays(addressOf(x), statusOf(x))) });
+      const hidden = (x) => {
+        const { role, on } = this.agents.kidWho(x.kid);
+        return { ...said(x), hidden: true, who: [role, on].filter(Boolean).join(" ") };
+      };
+      const says = this.agents.calm ? [...items.map(said), ...hiddenOf(w).map(hidden)] : [];
       return { total: items.length, blocked: count("blocked"), done: count("done"), working: count("working"), says };
     });
     // Calm look, a space on one line. Who speaks there: the session whose word (groupWord's) the line shows, its first one when
-    // there is no word, none when the word counts several ("2 waiting"). Its role, else what it is on.
+    // there is no word, none when the word counts several ("2 waiting") or is a worker's or reviewer's with no row. Its role,
+    // else what it is on.
     this.spaces.speaker = (w, word) => {
       const x = rowsOf(w)[word ? this.spaces.summary(w).says.findIndex((s) => s.say === word) : 0];
       if (!x) return null;
       const address = addressOf(x);
-      const { role, on } = x.kid ? this.agents.kidWho(x.kid) : x.a ? this.agents.who(address, x.a.tab_name || view.label(x.a), x.a.program?.name, x.a.tab) : this.agents.who(address, x.tab.name, x.term.program?.name, x.tab.id);
+      const { role, on } = x.a ? this.agents.who(address, x.a.tab_name || view.label(x.a), x.a.program?.name, x.a.tab) : this.agents.who(address, x.tab.name, x.term.program?.name, x.tab.id);
       return { name: role ?? on, since: this.agents.wordSince(address, statusOf(x), view.now), lead: Boolean(this.agents.leads?.has(address)) };
     };
     this.spaces.leadListed = (w) => rowsOf(w).some((x) => this.agents.leads?.has(addressOf(x)));
@@ -189,26 +194,15 @@ export class Lists {
     const tabOf = (w, x) => x.tab ?? w.tabs.find((tab) => tab.id === x.a?.tab);
     // Does the lead tab of a project (by name) have a row of its own under this space? If not, the space row carries the icon.
     this.spaces.tabRowShown = (w) => itemsOf(w).some((x) => this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}) !== undefined);
-    // The Calm look's rows. Several workers are one row, "Workers > 4 tasks", that opens to all of them. Closed, whoever waits on the
-    // person or is ready still shows under it, and the one the person is in.
-    const litOf = (x) => (x.kid ? x.kid.address === view.shown : x.a ? x.a.focused : x.tab.id === shownTab);
-    const sayOf = (x) => this.agents.says(addressOf(x), statusOf(x));
+    // The Calm look's rows: the space's own sessions.
     const calmRows = (w, items, before) => {
       const lines = [...before, ""];
-      const workers = items.filter(isWorker);
-      const one = (x, bare) => {
-        const row = x.kid ? this.agents.kidRow(x, nested, t, { bare })
-          : x.a ? this.agents.agentRow(x.a, [], { ...nested, bare }, t)
-          : this.agents.tabRow(w, x.tab, litOf(x), t, x.term.program, x.term.address, statusOf(x), bare);
+      return items.map((x) => {
+        const row = x.a ? this.agents.agentRow(x.a, [], nested, t) : this.agents.tabRow(w, x.tab, x.tab.id === shownTab, t, x.term.program, x.term.address, statusOf(x));
         const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {});
         if (mark !== undefined && !this.agents.leads.has(addressOf(x))) row.child(div().flex_none().child(mark)); // the lead's own row says "Lead"
-        return nest(lines, row, false, { say: sayOf(x), step: bare ? 14 : 0 });
-      };
-      if (workers.length < 2) return items.map((x) => one(x, false));
-      const open = this.spaces.workersOpen.has(w.id);
-      const stays = (x) => open || litOf(x) || ["red", "green"].includes(sayOf(x)?.tone);
-      const head = nest(lines, this.agents.workersRow(w.id, workers.length, open, groupWord(workers.filter((x) => !stays(x)).map(sayOf)), t, (cx) => this.spaces.toggleWorkers(w.id, cx)));
-      return items.flatMap((x) => (!isWorker(x) ? [one(x, false)] : [...(x === workers[0] ? [head] : []), ...(stays(x) ? [one(x, true)] : [])]));
+        return nest(lines, row, false, { say: this.agents.says(addressOf(x), statusOf(x)) });
+      });
     };
     this.spaces.under = ({ w, tree, kids }) => {
       const items = rowsOf(w);

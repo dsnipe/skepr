@@ -549,9 +549,9 @@ export class Agents {
     return roleOf(this.records.get(address), { lead: this.leads.has(address) });
   }
 
-  // Calm look, a space's team (the Spaces list): the workers and reviewers of tasks that have no tab of their own there, as
-  // { kid: record, st: state }. They stand where the Agents tab has them: under a session of the space (own: the addresses of its
-  // rows), or, when their parent isn't listed, by the space their task is of. Any other sub-agent stays in the Agents tab alone.
+  // Calm look, a space's team: the workers and reviewers of tasks that have no tab of their own there, as { kid: record,
+  // st: state }. The Spaces list draws no row for them and counts what they say (lists.js). They are found where the Agents tab
+  // has them: under a session of the space (own: their addresses), or, when their parent isn't listed, by the space their task is of.
   team(space, own, view) {
     const under = (address) => this.tree(view.index, address).map((s) => ({ kid: s.t, st: kidStatus(s.t, this.listed) }));
     if (this.lostOf !== view.list) {
@@ -810,55 +810,6 @@ export class Agents {
       .when(Boolean(word), (el) => el.child(this.word(address, word, lit, since)));
   }
 
-  // Calm look, under a space: a worker or a reviewer with no tab (team()). A click peeks at it, as in the Agents tab. bare: in the
-  // opened list of Workers, where the role is said already.
-  kidRow({ kid, st }, view, t, { bare = false } = {}) {
-    const lit = kid.address === view.shown;
-    const say = this.says(kid.address, st);
-    const row = h_flex()
-      .id(`kid-${kid.address}`)
-      .px(8)
-      .flex_none()
-      .rounded(8)
-      .items_center()
-      .gap(9)
-      .when(lit, (el) => el.bg(t.selected))
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover))
-      .on_click(() => this.peek(kid.address));
-    return this.parts(this.trackHover(row, kid.address), [
-      whoName(`who-${kid.address}`, this.bare(this.kidWho(kid), bare), { strong: lit || waits(say), lit }).flex_1(),
-      this.calmEnd(t, { address: kid.address, pic: icon(kid.program, 14, t.foreground), say, lit }),
-    ], { address: kid.address, say, lit });
-  }
-
-  // Without the role, in a list whose heading says it; the role stays when there is nothing else to say.
-  bare(who, on = true) {
-    return on && who.on ? { role: null, on: who.on } : who;
-  }
-
-  // Calm look: several workers of a space in one row, "Workers > 4 tasks"; a click opens and closes them. say: what the ones not
-  // shown under it say together, or null.
-  workersRow(id, n, open, say, t, toggle) {
-    const word = say && !(this.slim && say.tone === "quiet") ? say : null;
-    return h_flex()
-      .id(`workers-${id}`)
-      .px(8)
-      .flex_none()
-      .rounded(8)
-      .items_center()
-      .gap(7)
-      .text_color(t.muted)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover))
-      .tooltip(open ? "Close" : "Open")
-      .on_click((_e, cx) => toggle(cx))
-      .child(div().flex_none().font_medium().child("Workers"))
-      .child(Icon(`chevron-${open ? "down" : "right"}`, 11))
-      .child(div().flex_1().min_w(0).truncate().child(`${n} tasks`))
-      .when(Boolean(word), (el) => el.child(stateMark(`workers-state-${id}`, word)));
-  }
-
   agentWithSubs(a, i, view, t) {
     if (view.collapsed) return [this.railRow(a, i, t)];
     // Under its space (the Spaces list) a session is one row: its sub-agents aren't listed there.
@@ -954,8 +905,7 @@ export class Agents {
   }
 
   // A tab with no agent, under its space in the lists view: its program and its name.
-  // bare: in the opened list of Workers (kidRow).
-  tabRow(w, tab, lit, t, program = null, address = null, status = null, bare = false) {
+  tabRow(w, tab, lit, t, program = null, address = null, status = null) {
     const l = lead(tab);
     // The tab's title, as Herdr's tab bar shows it.
     const name = tab.name;
@@ -983,7 +933,7 @@ export class Agents {
       });
     if (this.calm && address)
       return this.parts(this.trackHover(row, address), [
-        h_flex().flex_1().min_w(0).gap(5).items_center().child(whoName(`who-${address}`, this.bare(this.who(address, name, prog, tab.id), bare), { strong: lit || waits(say), lit })),
+        h_flex().flex_1().min_w(0).gap(5).items_center().child(whoName(`who-${address}`, this.who(address, name, prog, tab.id), { strong: lit || waits(say), lit })),
         this.calmEnd(t, { address, pic, say, lit, since }),
       ], { address, say, lit, since });
     return row
@@ -1059,7 +1009,7 @@ export class Agents {
       .min_w(0)
       .gap(5)
       .items_center()
-      .when(Boolean(this.calm), (el) => el.child(whoName(`who-${a.address}`, this.bare(this.who(a.address, name, prog, a.tab), Boolean(view.bare)), { strong: !idle, lit: a.focused }).max_w(namesSpace ? 180 : 260)))
+      .when(Boolean(this.calm), (el) => el.child(whoName(`who-${a.address}`, this.who(a.address, name, prog, a.tab), { strong: !idle, lit: a.focused }).max_w(namesSpace ? 180 : 260)))
       .when(!this.calm, (el) => el.child(
         div()
           .min_w(0)

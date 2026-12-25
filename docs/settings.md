@@ -112,17 +112,20 @@ worker's or a reviewer's own name or task. A name that only repeats the role ("L
 one tab only one has the tab's name: the Assistant, else the first.
 
 In the left panel of the layout with projects, the space you are in always lists its sessions. Every other space is one line:
-its name, who speaks there, and on the right its word ("shop-api  Reviewer  question"). A small arrow after the name, only
+its name, who speaks there, and on the right its word ("shop-api  Lead  question"). A small arrow after the name, only
 where a space has more than one session, opens and closes that list; it is remembered, and the folders you closed with the
 switch off are as you left them when you turn it off again. In a panel narrower than 230 px a line with a word leaves out who
 says it. The narrow rail, and a panel set to two lists (`combined` off), have no such lines.
 
-Under a space stands its team. The lead of a project has a row of its own there, and one agent that is both is one row,
-"Assistant · Lead". The workers of tasks and their reviewers are listed too, also those with no tab: a click shows such a
-session. Several workers are one row, "Workers  4 tasks", and its arrow opens it; closed, a worker that asks, stopped on an error or is
-ready still shows under it. In a panel narrower than 230 px "question" and "error" stand on a second line, so the name has the
-whole row; when in a folded project both the lead and something else wait, the lead keeps only its dot in the Lead button. While the project is
-open and the lead's row stands under it, that row has the word at any width, and the button at most a dot.
+Under a space stand its own sessions: the Assistant, the lead and the sessions in your tabs. The lead of a project has a row of
+its own there, and one agent that is both is one row, "Assistant · Lead". The workers of tasks and their reviewers have no row
+unless you opened one in a tab of its own, also not when one asks or has stopped: the **Agents** tab lists them all. What they
+say is still said. A question, a stopped task and ready work are in the number by the project's name, and what that number
+doesn't hold, such as a session that ended in an error, is a word beside it. In a space with no project the word is on the
+space's own line. A click on the number opens Tasks, a click on such a word opens the session that says it. In a panel narrower
+than 230 px "question" and "error" stand on a second line, so the name has the whole row; when in a folded project both the lead
+and something else wait, the lead keeps only its dot in the Lead button. While the project is open and the lead's row stands under
+it, that row has the word at any width, and the button at most a dot.
 
 Several together are counted, like "2 waiting" on a space's line or on a tab whose tasks wait too. An idle session says
 nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header. A tab

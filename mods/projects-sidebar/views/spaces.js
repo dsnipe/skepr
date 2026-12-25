@@ -144,13 +144,6 @@ export class Spaces {
     } catch {
       /* Ignore invalid saved UI state. */
     }
-    // Calm look: the spaces whose row "Workers" is open (lists.js).
-    this.workersOpen = new Set();
-    try {
-      this.workersOpen = new Set(JSON.parse(localStorage.getItem("workers.opened") ?? "[]"));
-    } catch {
-      /* Ignore invalid saved UI state. */
-    }
     this.tagged = false; // machine_tags is in force for the last drawing (SB-57)
     this.folded = new Set();
     try {
@@ -570,6 +563,7 @@ export class Spaces {
   grouped(t, collapsed) {
     const rows = this.ordered();
     this.headLeads = new Map();
+    this.headed = new Set(); // Calm look: the spaces under a project's heading in this draw (calmTitle)
     this.window = this.openWindow();
     this.aliases = this.readAliases(this.window);
     // `under`, set by the lists view, adds rows beneath a space: its agents.
@@ -688,6 +682,7 @@ export class Spaces {
         const indented = (el) => (regions ? el : h_flex().child(div().w(14).flex_none()).child(el.flex_1().min_w(0)));
         // Under a scope the chevron opens or closes the project for the moment; the person's own folds stay as they are.
         const flip = scope ? (cx) => this.flipForNow(g.project, cx) : null;
+        for (const b of blocksInside) for (const r of b.rows) this.headed.add(r.w.id);
         const rows = [this.projectHeader(g, blocksInside, folded, t, data, gone, edge, flip)];
         if (!folded) {
           for (const id of inside) for (const el of byId.get(id).rows.flatMap(draw)) rows.push(indented(el));
@@ -914,15 +909,19 @@ export class Spaces {
   // The Calm look's heading (SF-191): the project's dot and name, what waits in it beside the name, and a quiet "Lead" button at the
   // right that opens the lead and holds the lead's own state. A click anywhere else folds; the arrow is drawn when folded or under the
   // pointer. The number leaves out the lead's question (its button says it) and, open, the questions the rows below already say.
+  // Open, a word of its own says what a worker or reviewer with no row says in a listed space, when the number doesn't hold it.
   calmHeader({ g, inside, folded, t, lead, leadSay, rowed, gone, fold, flip, menu, chevron }) {
-    const rows = inside.flatMap((b) => b.rows).flatMap((r) => this.summary?.(r.w)?.says ?? []).filter((x) => x.address !== lead.session);
-    const said = new Set(folded ? [] : rows.filter((x) => waitsOn(x.say)).map((x) => x.address));
+    // unsaid: no row and no line says it, the space lists its sessions and this one has no row there.
+    const rows = inside.flatMap((b) => b.rows).flatMap((r) => (this.summary?.(r.w)?.says ?? []).map((x) => (x.hidden && this.listed(r.w) ? { ...x, unsaid: true } : x))).filter((x) => x.address !== lead.session);
+    const said = new Set(folded ? [] : rows.filter((x) => waitsOn(x.say) && !x.unsaid).map((x) => x.address));
     if (waitsOn(leadSay)) said.add(lead.session);
     const number = this.waitsOf(g.project, said);
     // What a task says for its worker is in the number (x.task).
     const says = rows.filter((x) => !(number.n && x.task)).map((x) => x.say);
     // The number holds the questions already (a green one what is ready), but no session's error (Herdr's lists have none).
-    const insideSay = folded ? groupWord(says.filter((say) => !number.n || say?.kind === "error" || (number.tone === "green" && waitsOn(say)))) : null;
+    const counts = this.waits();
+    const outside = folded ? [] : rows.filter((x) => x.unsaid && x.say && x.say.tone !== "quiet" && !(number.n && (x.task || [...counts.asks, ...counts.ready].some((r) => r.terminal === x.address))));
+    const insideSay = folded ? groupWord(says.filter((say) => !number.n || say?.kind === "error" || (number.tone === "green" && waitsOn(say)))) : groupWord(outside.map((x) => x.say));
     const shownSay = insideSay && insideSay.tone !== "quiet" ? insideSay : null;
     const counted = number.n > 0;
     // The dot alone, the tooltip has the word: narrow, beside a number or the lead's word; at any width beside both.
@@ -950,7 +949,9 @@ export class Spaces {
       .when(folded || this.hovered === g.project, (el) => el.child(this.foldButton(g, folded, chevron, fold, t)))
       .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.muted).child(gone.lead)))
       .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.muted).tooltip(gone.text).child(gone.text)))
-      .when(Boolean(shownSay), (el) => el.child(stateMark(`project-state-${g.project}`, shownSay, { short: shownShort }).when(shownShort, (m) => m.tooltip(`In its spaces: ${shownSay.word}`))))
+      .when(Boolean(shownSay), (el) => el.child(folded
+        ? stateMark(`project-state-${g.project}`, shownSay, { short: shownShort }).when(shownShort, (m) => m.tooltip(`In its spaces: ${shownSay.word}`))
+        : this.openHidden(stateMark(`project-state-${g.project}`, shownSay, { short: shownShort }), shownSay, outside)))
       // narrow with the lead's word too: the number alone, so that the project's name keeps its room
       .when(counted, (el) => el.child(this.waitsBadge(g, number, t, (this.width ?? Infinity) < SLIM && Boolean(leadSay))))
       .child(div().flex_1().min_w(0))
@@ -1375,7 +1376,9 @@ export class Spaces {
     const away = this.tagged && w.machine ? this.machineAway(w.machine) : null; // its name is grey whatever its sessions said last
     const listed = this.listed(w);
     const word = groupWord((this.summary?.(w)?.says ?? []).map((x) => x.say));
-    const say = listed ? null : this.fits(word);
+    // Open, its rows say their own; what a worker or reviewer with no row says is here, unless the project's heading has it.
+    const hidden = listed && !this.headed?.has(w.id) ? (this.summary?.(w)?.says ?? []).filter((x) => x.hidden && x.say && x.say.tone !== "quiet") : [];
+    const say = listed ? groupWord(hidden.map((x) => x.say)) : this.fits(word);
     const speaker = listed ? null : this.speaker?.(w, word);
     // Little room: the word first, then who says it.
     const who = say && (this.width ?? Infinity) < SLIM ? null : speaker?.name;
@@ -1400,19 +1403,30 @@ export class Spaces {
       // with little room this is cut first, then the machine, the space's name last
       .when(Boolean(who), (el) => el.child(div().id(`space-who-${w.id}`).flex_shrink(1000).min_w(0).truncate().text_color(t.muted).child(who)))
       .child(div().flex_1().min_w(0)) // pushes what follows to the right
-      .when(Boolean(say), (el) => el.child(stateMark(`space-state-${w.id}`, say).when(Boolean(speaker?.since), (m) => m.tooltip(`${say.word} for ${speaker.since}`))))
+      .when(Boolean(say), (el) => el.child(listed
+        ? this.openHidden(stateMark(`space-state-${w.id}`, say), say, hidden)
+        : stateMark(`space-state-${w.id}`, say).when(Boolean(speaker?.since), (m) => m.tooltip(`${say.word} for ${speaker.since}`))))
       .when(Boolean(solo), (el) => el.child(this.colourSquare(`solo-square-${w.id}`, solo.colour, `Project ${solo.title}`)));
   }
 
-  // Opens or closes the row "Workers" of a space.
-  toggleWorkers(id, cx) {
-    if (!this.workersOpen.delete(id)) this.workersOpen.add(id);
-    try {
-      localStorage.setItem("workers.opened", JSON.stringify([...this.workersOpen]));
-    } catch {
-      /* It still opens for this session. */
-    }
-    cx.notify();
+  // Calm look: the word for workers and reviewers that have no row: a click opens the first of them that says it (their terminal,
+  // as in the Agents tab). from: the entries the word is of (summary's says). The press is the word's own: no fold, no drag; a
+  // release goes on to the row or heading, so a drag that ends over the word ends as anywhere on it.
+  openHidden(mark, say, from) {
+    const first = from.find((x) => x.say.kind === say.kind) ?? from.find((x) => x.say.tone === say.tone);
+    return mark
+      .cursor_pointer()
+      .tooltip(`${first.who}: ${first.say.word}\nClick to open`)
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.dragProject = null;
+        this.pressed = null;
+        this.over = null;
+      })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        run("terminal.peek", { terminal: first.address });
+      });
   }
 
   // The arrow of another space: it alone opens and closes the sessions there; the row still selects the space. A press on it

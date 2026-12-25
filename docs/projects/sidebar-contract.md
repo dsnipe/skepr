@@ -516,9 +516,9 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 | Part | Element | Rule |
 |---|---|---|
 | name | `space-name-<id>` | the text's colour when the space is open, or something in it waits or is ready; else grey |
-| arrow | `space-arrow-<id>` | another space with more than one session (`summary`'s total: with its tasks' workers and reviewers, not the pinned ones); it alone opens and closes, a press on it starts no drag, a release over it is the row's |
-| who | `space-who-<id>` | the session whose word the line shows, its first one without a word, nobody when the word counts several; its role, else what it is on. Cut first; not there beside a word below 230 px |
-| word | `space-state-<id>` | `groupWord` of its sessions; when one session says it, how long is in its tooltip |
+| arrow | `space-arrow-<id>` | another space with more than one session (`summary`'s total: its rows, so neither its tasks' workers and reviewers without a tab nor the pinned ones); it alone opens and closes, a press on it starts no drag, a release over it is the row's |
+| who | `space-who-<id>` | the session whose word the line shows, its first one without a word, nobody when the word counts several or is that of a worker or reviewer with no row; its role, else what it is on. Cut first; not there beside a word below 230 px |
+| word | `space-state-<id>` | `groupWord` of its sessions and of its workers and reviewers with no row; when one session with a row says it, how long is in its tooltip. On a listed space only theirs, and only without a project's heading (below) |
 
 - What the arrows opened is `spaces.opened` in `localStorage`; `spaces.closed` (the folders) is the switch off's alone, and neither changes the other. A project's, a machine's and the project filter's folds are as they were, also around the open space.
 - The sessions of a line stay in `setAgentOrder` at their place (`passed`), so the next-agent keys walk the same order with the switch on or off, unless a folder was closed.
@@ -526,16 +526,16 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 - No folder icon and no tree lines: sessions are indented, a worktree 14 px more with its branch icon. The lead's icon is on the space's row only when no word there says "Lead".
 - Tests: `test/projects/sidebar/calm-spaces.test.js`.
 
-**The team under a space with the Calm look on** (`calmRows` in `views/lists.js`, SF-190):
+**The sessions under a space with the Calm look on** (`calmRows` in `views/lists.js`, SF-190, SF-214):
 
 | Row | Element | Rule |
 |---|---|---|
+| a session in a tab | `ag-<address>`, `tab-<tab>` | in the tabs' order; a worker or reviewer in a tab of its own is that tab's session |
 | lead | `ag-<address>` | a session's row like any other, in its tab's place, never hidden or dimmed (`hide` and `dim` of the header's model are the switch off's); its project's heading keeps the Lead button. In a folded project the heading is its only row |
-| worker, reviewer without a tab | `kid-<address>` | `Agents.team`: the task sessions under one of the space's sessions (the Agents tab's index by `parent`), or, when their parent isn't listed, of `herdr.task.space`; after the tabs. A click runs `terminal.peek`. Helpers and other sub-agents are in the Agents tab alone, and so are those under a pinned session, which stand under its row |
-| several workers | `workers-<space>` | two or more, with a tab or without: one row "Workers > 4 tasks" where the first of them is; a click opens it (`workers.opened` in `localStorage`, by space). The number is all of them. Closed, a worker whose word is red or green, and the one the person is in, still show under it; the row's own word is what the hidden ones say. Under it a row leaves out the role |
+| worker, reviewer without a tab | none | also not under a pinned session, where other sub-agents stay; the Agents tab has them all. `Agents.team` finds them (under the space's sessions, the pinned ones too, by `parent`, or, when their parent isn't listed, by `herdr.task.space`), and `summary`'s `says` holds their words, marked `hidden` |
 
 - A worker's word is its session's, or, when that says nothing, its task's (`Agents.taskSays`, from `shared("inbox.tasks")`): asked with `herdr-task ask`, at Claude's folder question, quiet or stopped is red, ready to accept is green (a planner's or a board's question isn't in that list: the project's number alone has it). Its own question or error goes first, and one at work again isn't ready. The same in the Agents tab, also for its order by priority.
-- All of them count on the space's line, and in a folded project's word (there not what a task says beside the project's number, which counts it). The next-agent keys walk `agents()` in the order of the rows, open or closed.
+- All of them count on the space's line, and in a folded project's word (there not what a task says beside the project's number, which counts it). In an open space, what a hidden one says is said once: in the number by the project's name when it is a question or a task's; else in `project-state-<slug>`; without a project's heading, in `space-state-<id>`. A click on that word runs `terminal.peek` on the first session that says it (`openHidden`). Work is not said there.
 - Below 230 px a session's red word stands on a second line under its name (`two-<address>`, the row 42 px instead of 26), in the Agents tab too, but a sub-agent's row there has one line and keeps its word on it. In a folded heading that narrow `project-state-<slug>` is a dot too when a number or the lead's word stands beside it, and at any width when both do; its tooltip has the word.
 - While the lead's row stands below its heading, the row alone says its word, at any width: the Lead button has only the dot of what waits or is ready, with the word in its tooltip. Folded, with the lead pinned, or with its space on one line, the button says it.
 - Tests: `test/projects/sidebar/calm-team.test.js`.
