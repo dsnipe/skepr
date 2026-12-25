@@ -50,7 +50,7 @@ dark, the same as the task dots (`dot.js` uses them). `onStatus()` is text on on
   optional dim note left (red when `error`), plain Cancel (or `cancelLabel`), then the solid primary. No "Esc" hint.
 - `clickable(el, onClick, { radius })`: pointer + rounded 8 hover + click for a whole row (`el`
   needs an id).
-- `countBadge(need, ready, line)`: the red / green / split count badge (Tasks, tabs, spaces).
+- `countBadge(need, ready, line)`: the red / green / split count badge (Tasks, tabs, spaces). A fourth argument `{ red, green }` (Calm look) draws two badges apart in those colours (`whole: true`: no "9+").
 - `openSettings({ space?, section? })`: Skepr's settings window (mods/skepr-settings, the foot's Skepr); with
   `space`, that space's own settings. Never open it with your own size.
 - `toast({ title, body, level, action, timeout })`: every toast to the person goes through it; `toastWho(terminal, task)`

@@ -86,8 +86,15 @@ Several together are counted, like "2 waiting" on a closed space or on a tab who
 nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header; a tab
 shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel (not for a
 sub-agent, nor for a question a card in the chat holds; an idle session has no word, so no time). A project's number there is red
-for what asks you something or is stuck; when nothing does, it is green and counts the tasks to accept. The Tasks panel, the web
+for what asks you something or is stuck; when nothing does, it is green and counts the tasks to accept. The web
 app and the left panel without projects still show the icons.
+
+In the Tasks panel, and on the Tasks button, how much waits on you is two counts and never one sum: a red one for questions
+and errors, a green one for ready work. A row under **Waits on you** has a red or green dot, and on its second line says whose it
+is: the role, what it is on and its space; a third line says what it waits for, how long and why. The name of the task has the
+row's width; when the second line is short of room the space is cut first, then what it is on, never the role. The rings of the
+projects and anything else in the panel are grey; a project's dot keeps its colour. A goal's label is not on the rows: open the task to
+see it.
 
 Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves.
 
