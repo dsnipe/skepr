@@ -725,9 +725,9 @@ async function closeTab(snap: Snapshot, place: Place, tab: BarTab) {
   const many = barTabs(snap, place).filter((t) => !t.assistant || assistantOpen(place)).length > 1
   try {
     if (tab.assistant && place.assistantTab?.live) {
-      const r = (await act({ type: 'assistant-close', place: place.id, mode: 'count' } as never)) as { workers?: number; error?: string }
+      const r = (await act({ type: 'assistant-close', place: place.id, mode: 'count' } as never)) as { workers?: number; beside?: string[]; error?: string }
       if (r.error) throw new Error(r.error)
-      if (r.workers) return openClose(place)
+      if (r.workers || r.beside?.length) return openClose(place)
       if (!many) return openCloseSpace(place)
       const done = (await act({ type: 'assistant-close', place: place.id, mode: 'keep' } as never)) as { error?: string }
       if (done.error) throw new Error(done.error)
@@ -808,21 +808,23 @@ let closing: Place | null = null
 const closeListeners = new Set<() => void>()
 const openClose = (p: Place | null) => { closing = p; closeListeners.forEach((f) => f()) }
 
-/** Close the Assistant? With workers running: stop them, or let them finish on their own */
+/** Close the Assistant? With workers running: stop them, or let them finish on their own. An agent beside it in its tab (a lead
+ *  moved there) has no tab here, so it is named: it ends too */
 function CloseAssistant() {
   const place = useSyncExternalStore((f) => (closeListeners.add(f), () => void closeListeners.delete(f)), () => closing)
   const [workers, setWorkers] = useState<number | null>(null)
+  const [beside, setBeside] = useState<string[]>([])
   const [stop, setStop] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
-    setWorkers(null); setStop(true); setBusy(false); setError('')
-    if (place) act({ type: 'assistant-close', place: place.id, mode: 'count' } as never).then((r: { workers?: number; error?: string }) => (r.error ? setError(r.error) : setWorkers(r.workers ?? 0)), (e: Error) => setError(e.message))
+    setWorkers(null); setBeside([]); setStop(true); setBusy(false); setError('')
+    if (place) act({ type: 'assistant-close', place: place.id, mode: 'count' } as never).then((r: { workers?: number; beside?: string[]; error?: string }) => (r.error ? setError(r.error) : (setBeside(r.beside ?? []), setWorkers(r.workers ?? 0))), (e: Error) => setError(e.message))
   }, [place])
   if (!place) return null
   const go = async () => {
     setBusy(true); setError('')
-    try { await act({ type: 'assistant-close', place: place.id, mode: stop ? 'stop' : 'keep' } as never); openClose(null) }
+    try { await act({ type: 'assistant-close', place: place.id, mode: workers && stop ? 'stop' : 'keep' } as never); openClose(null) }
     catch (e) { setError((e as Error).message); setBusy(false) }
   }
   const choice = (on: boolean, title: string, detail: string, pick: () => void) => (
@@ -842,6 +844,7 @@ function CloseAssistant() {
             {choice(!stop, 'Let them finish', 'Workers keep running in their own tabs, on their own.', () => setStop(false))}
           </div>
         ) : null}
+        {beside.length ? <p>{`Also in its tab, and ending with it: ${beside.join(', ')}.`}</p> : null}
         {error ? <p role="alert" className="text-need-fg">{error}</p> : null}
       </div>
     </Dialog>

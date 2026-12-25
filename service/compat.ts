@@ -312,6 +312,8 @@ export class Compat {
   }
 
   addrOf(key: string) { return this.chats.get(key) ?? null; }
+  /** an Assistant's address -> the other agents in its tab, by name: they end when that tab closes */
+  beside = new Map<string, string[]>();
 
   snapshot(input: { host: string; user: string; machines: { name: string; here: boolean; state: string }[]; spaces: Space[]; sections: any[]; rows: Row[]; artifacts?: any[]; settings?: SettingSection[]; off?: string[]; offPlugins?: string[]; automations?: any[]; projects?: string; planGoals?: Snapshot["planGoals"] | null; listWarnings?: string[] }): Snapshot {
     const { host, spaces, rows } = input;
@@ -320,6 +322,7 @@ export class Compat {
     this.rawArts = input.artifacts ?? [];
     this.spaceList = spaces;
     const chats = new Map<string, string>();
+    this.beside = new Map();
     this.machineNames = new Map();
     const machines: Machine[] = input.machines.map((m) => {
       // named as the window's sidebar names it: the person's name for it, else its own; this computer "This computer"
@@ -371,11 +374,17 @@ export class Compat {
       const atLabel = ak?.labels?.["herdr.coordinator.tab"] ?? ak?.labels?.["herdr.tab"];
       const own = (s.tabs ?? []).find((t: any) => (t.terminals ?? []).includes(s.assistant) || (atLabel && (t.id === atLabel || t.id === `${s.machine}/${atLabel}`)))
         ?? (ak ? (s.tabs ?? []).find((t: any) => SPc.parkedIn(t, [ak]).length) : undefined);
-      // what the others there ask still reaches the person, as a card
-      for (const a of own ? [...(own.terminals ?? []), ...SPc.parkedIn(own, all).map((k: any) => k.address)] : []) if (a !== s.assistant) chats.set(`t:${a}`, a);
+      // a tab shows one session: what the others there ask still reaches the person, as a card
+      const inTab = (t: any): string[] => [...new Set<string>([...(t.terminals ?? []), ...SPc.parkedIn(t, all).map((k: any) => k.address)])].filter((a) => a !== s.assistant);
+      for (const t of s.tabs ?? []) for (const a of inTab(t)) chats.set(`t:${a}`, a);
+      // the agents that end with the Assistant's tab: its close asks first and names them
+      if (own && s.assistant) this.beside.set(s.assistant, inTab(own).map((a) => (this as any).terminalsOf?.(a)).filter((k: any) => k?.state === "live" && (kindOfTerm(k) || agentIn(k))).map((k: any) => {
+        const cli = kindOfTerm(k), prog = cli ? CLI_NAMES[cli] ?? cli : agentIn(k)?.name ?? null;
+        const w = (whoIs as any)(k, { program: prog, lead: (leads as any)(this.shared?.value(LEADS), k, own.id), topics });
+        return [w.role, w.on].filter(Boolean).join(" · ") || prog || k.address;
+      }));
       const tabs =(s.tabs ?? []).filter((t: any) => t !== own).map((t: any) => ({ id: t.id, raw: t.name, addr: (t.terminals ?? [])[0], others: (t.terminals ?? []).slice(1), chats: t.chats ?? [] })).filter((t: any) => t.addr && t.addr !== s.assistant)
         .map((t: any) => {
-          chats.set(`t:${t.addr}`, t.addr);
           const k: any = (this as any).terminalsOf?.(t.addr), cli = kindOfTerm(k), agent = agentIn(k);
           const prog = cli ? CLI_NAMES[cli] ?? cli : agent?.name ?? null;
           // whose topic and role the tab shows: its own session, or the one parked behind its chat

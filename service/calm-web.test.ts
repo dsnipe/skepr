@@ -75,3 +75,22 @@ test("a lead moved beside the Assistant's chat: the tab is there once, as the As
     expect(c.addrOf("t:t8")).toBe("t8");
   }
 });
+
+test("the agents in the Assistant's tab end with it: its close is told their names; another split tab's asks come too", async () => {
+  const { act } = await import("./actions.ts");
+  const claude = { argv: ["claude"], foreground: { name: "claude", argv: ["claude"] } };
+  const ts: Record<string, any> = { t1: session("t1", "idle", { "herdr.role": "coordinator", "herdr.coordinator.tab": "tb1" }, claude), t8: session("t8", "working", { "herdr.chat": "c2" }, claude),
+    t3: session("t3", "idle", {}, { foreground: { name: "zsh" } }), t6: session("t6", "idle", {}, claude), t7: session("t7", "blocked", {}, claude) };
+  const c = new Compat() as any;
+  c.shared = { value: (k: string) => (k === "projects-sidebar.leads" ? ["t8"] : undefined), set: async () => {} };
+  c.terminalsOf = (a: string) => ts[a]; c.terminalsAll = () => Object.values(ts);
+  const count = (tabs: any[]) => {
+    c.snapshot({ host: "mini", user: "me", machines: [], sections: [], rows: [], spaces: [{ ...space, tabs }] });
+    return act({ terminals: new Map(Object.entries(ts)) } as any, { type: "assistant-close", place: "sp1", mode: "count" }, c);
+  };
+  const notes = { id: "tb2", name: "Notes", terminals: ["t6", "t7"] };
+  // the lead behind its chat, and a shell, which is no agent
+  expect(await count([{ id: "tb1", name: "Assistant", terminals: ["t1", "t3"], chats: ["c2"] }, notes])).toEqual({ ok: true, workers: 0, beside: ["Lead"] });
+  expect(c.addrOf("t:t7")).toBe("t7");
+  expect(await count([{ id: "tb1", name: "Assistant", terminals: ["t1"] }, notes])).toEqual({ ok: true, workers: 0, beside: [] });
+});
