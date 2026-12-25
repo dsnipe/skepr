@@ -6,6 +6,7 @@
 import { cleanName, decide, givenName } from "../core/tab-names.js";
 import { draftOf } from "../core/send.js";
 import { parkedIn } from "../core/spaces.js";
+import { undimmed } from "./undim.ts";
 import { parseLead, readRoot } from "../lib/lead-icons.js";
 
 type Seen = { tab: string | null; tabAt: number; session: string | null; since: number; sid: string };
@@ -30,6 +31,8 @@ export interface TabNamesIO {
   /** shared "chat.seen": the turn the window's chat last saw, by terminal */
   seen(): Record<string, number>;
   screen(addr: string): Promise<string | null>;
+  /** its screen repainted with its colours (hc attach --observe), "" when it can't be read */
+  repaint(addr: string): Promise<string>;
   /** types text and Enter; free is asked again just before the paste, behind any send already on its way there
    *  (false: nothing goes, held) */
   send(addr: string, text: string, free: () => Promise<boolean>): Promise<{ code: number; held?: boolean }>;
@@ -40,6 +43,9 @@ export interface TabNamesIO {
   now(): number;
 }
 
+// herdr.typing: its chat box holds unsent words (mods/chat, as herdr-task reads it); herdr.switching: the window is
+// typing a model switch there. An old label holds nothing.
+const HOLDS: [string, number][] = [["herdr.typing", 5 * 60_000], ["herdr.switching", 2 * 60_000]];
 const EVERY = 3000, AGAIN = 60_000, READ_WITHIN = 5 * 60_000;
 
 /** A project's lead tabs, as "<space id>\n<tab name>". Throws on a damaged file: then nothing is touched. */
@@ -138,15 +144,20 @@ export class TabNames {
     // seen for the first time is remembered as not yet named, so a /rename made meanwhile still counts.
     const free = () => {
       const t = this.io.terminal(addr);
-      return t?.state === "live" && ["idle", "done"].includes(t.status?.state) && t.foreground?.pid === pid && !this.io.switching(addr);
+      return t?.state === "live" && ["idle", "done"].includes(t.status?.state) && t.foreground?.pid === pid && !this.io.switching(addr)
+        && !HOLDS.some(([label, ms]) => this.io.now() - Number(t.labels?.[label] || 0) < ms);
+    };
+    // nothing typed in its prompt; greyed-out text there is only looked for when the plain screen shows some
+    const emptyPrompt = async () => {
+      const plain = await this.io.screen(addr), words = plain === null ? null : draftOf(plain, "claude");
+      return words === "" || (!!words && draftOf(undimmed(await this.io.repaint(addr)), "claude") === "");
     };
     const later = () => { e.last ??= { tab: null, tabAt: 0, session: null, since: 0, sid: seen.sid }; };
     if (!free()) return later();
     let turn = 0, read = false;
     const r = await this.io.send(addr, `/rename ${cleanName(d.name)}`, async () => {
       if (!free()) return false;
-      const screen = await this.io.screen(addr);
-      if (screen === null || draftOf(screen, "claude") !== "" || !free()) return false;
+      if (!(await emptyPrompt()) || !free()) return false;
       const t = this.io.terminal(addr);
       turn = Number(t.turn) || 0;
       read = t.status.state === "idle" || Math.max(Number(t.labels?.["herdr.chat.read"]) || -1, this.io.seen()[addr] ?? -1) >= turn;

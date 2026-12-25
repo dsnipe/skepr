@@ -5,6 +5,7 @@ import { TabNames, type State, type TabNamesIO } from "./tab-names.ts";
 const EMPTY = "─────────────\n❯ \n─────────────\n  ? for shortcuts";
 let tabs: { id: string; name: string; terminals: string[] }[], terminals: Map<string, any>, sessions: Record<number, any>;
 let state: State | null, now: number, screen: string | null, code: number, projects: string, slots: any, seen: Record<string, number>;
+let repaint: string;
 let queued: (() => unknown) | null;
 let sent: string[], renamed: [string, string][], reads: [string, number][];
 
@@ -21,6 +22,7 @@ const io: TabNamesIO = {
   switching: () => false,
   seen: () => seen,
   screen: async () => screen,
+  repaint: async () => repaint,
   send: async (_a, text, free) => {
     await queued?.();
     if (!(await free())) return { code: 1, held: true };
@@ -41,7 +43,7 @@ beforeEach(() => {
   terminals = new Map([["t1", agent("t1", 11)]]);
   sessions = { 11: session() };
   state = null; now = 1_000_000; screen = EMPTY; code = 0; projects = ""; slots = {}; seen = {};
-  sent = []; renamed = []; reads = []; queued = null;
+  sent = []; renamed = []; reads = []; queued = null; repaint = "";
   names = new TabNames(io);
 });
 
@@ -206,6 +208,32 @@ test("an agent restarted in Chat view is found by its chat pane", async () => {
   sessions = { 99: session() };
   await tick();
   tabs[0]!.name = "Web";
+  await tick();
+  expect(sent).toEqual(["/rename Web"]);
+});
+
+test("a greyed-out suggestion is no draft; typed words are", async () => {
+  await tick();
+  tabs[0]!.name = "Web";
+  screen = EMPTY.replace("❯ ", "❯ run the tests");
+  const painted = (words: string) => ["\x1b[2J\x1b[1;1H\x1b[2m─────────────\x1b[0m", `❯ ${words}`, "\x1b[38;5;2;2m─────────────\x1b[22m"].join("\r\n");
+  repaint = painted("run the tests");
+  await tick();
+  expect(sent).toEqual([]);
+  repaint = painted("\x1b[2mrun the tests\x1b[22m");
+  await tick();
+  expect(sent).toEqual(["/rename Web"]);
+});
+
+test("unsent words in the chat box or a model switch in the window hold it", async () => {
+  await tick();
+  tabs[0]!.name = "Web";
+  for (const label of ["herdr.typing", "herdr.switching"]) {
+    terminals.get("t1").labels = { [label]: String(now) };
+    await tick();
+  }
+  expect(sent).toEqual([]);
+  terminals.get("t1").labels = { "herdr.typing": String(now - 600_000) };
   await tick();
   expect(sent).toEqual(["/rename Web"]);
 });

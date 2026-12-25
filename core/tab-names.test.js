@@ -19,6 +19,8 @@ test("decide", () => {
   expect(decide(at("API", "API"), at("API", "Old", { sid: "s2", tabAt: 100, since: 1 }))).toEqual({ to: "session", name: "API" });
   expect(decide(null, at("Deploy", "Old", { tabAt: 100, since: 1 }))).toEqual({ to: "session", name: "Deploy" });
   expect(decide(null, at("Deploy", "DNS", { tabAt: 1, since: 100 }))).toEqual({ to: "tab", name: "DNS" });
+  // a resumed session names a tab nobody named
+  expect(decide(at(null, null), at(null, "Deploy", { sid: "s2", tabAt: 100, since: 1 }))).toEqual({ to: "tab", name: "Deploy" });
   // a cleared tab name doesn't come back with a new session
   expect(decide(at(null, "API"), at(null, "API", { sid: "s2" }))).toBeNull();
 });

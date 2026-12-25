@@ -35,7 +35,7 @@ export function decide(was, now) {
   // both named: the later one (the same moment: left as they are)
   if (!was) return now.tab && now.session ? (now.tabAt === now.since ? null : now.tabAt > now.since ? toSession() : toTab()) : toSession() ?? toTab();
   // another session's name (a resumed one's old name) is news only when it was given after the tab's
-  const renamed = now.session && now.session !== was.session && (now.sid === was.sid || now.since > now.tabAt);
+  const renamed = now.session && now.session !== was.session && (now.sid === was.sid || !now.tab || now.since > now.tabAt);
   // a new session in a named tab gets the tab's name, unless the person has just named the session
   if (now.sid !== was.sid && now.tab && !renamed) return toSession();
   const tabbed = now.tab && now.tab !== was.tab;

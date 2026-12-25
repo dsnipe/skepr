@@ -32,6 +32,7 @@ import { insightsSummary } from "./voice-data.ts";
 import { Chats } from "./chats.ts";
 import { act, asPerson, findMachines, hc as hcRun, herdrTask, renameTab } from "./actions.ts";
 import { TabNames } from "./tab-names.ts";
+import { repaint } from "./undim.ts";
 import { sendTyped, SETTLE } from "../core/send.js";
 import { switching } from "./agents.ts";
 import { PlanFeed } from "./plan.ts";
@@ -360,6 +361,7 @@ new TabNames({
   switching: (a) => switching.has(a),
   seen: () => model.value("chat.seen") ?? {},
   screen: async (a) => { const r = await hcRun(["read", a, "--lines", "0"]).catch(() => null); return r && r.code === 0 ? r.stdout : null; },
+  repaint: (a) => repaint(a),
   // as the person's words go in (no <hc from> tag); never lifting a line from the prompt, never answering a dialog
   send: (a, text, free) => (sendTyped as any)(tabIO, a, "claude", text, SETTLE, false, false, free),
   renameTab: (id, name) => renameTab(hub, id, name),
