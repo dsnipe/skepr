@@ -589,6 +589,50 @@
   & pre code .hljs-emphasis {
     font-style: italic;
   }
+  /* a block drawn as a picture (plugins/chat/drawn.ts): its bar also has Source / Picture */
+  & .code .code-head button[data-swap] {
+    margin-left: auto;
+  }
+  & .code :is(.figure, .diagram)[hidden] {
+    display: none;
+  }
+  /* a figure block: text drawn as a picture, never wrapped, its lines close enough for a box's sides to meet */
+  & .code .figure {
+    padding: 10px 12px;
+    overflow-x: auto;
+    border-radius: 0 0 var(--row-radius) var(--row-radius);
+    background: var(--well);
+    box-shadow: inset 0 -1px 0 var(--line), inset 1px 0 0 var(--line), inset -1px 0 0 var(--line);
+    font: 0.875em/1.18 var(--font-mono);
+    font-variant-ligatures: none;
+    white-space: pre;
+    overflow-wrap: normal;
+    -webkit-text-size-adjust: 100%;
+  }
+  & .code .figure .cell {
+    display: inline-block;
+    height: 1em;
+    line-height: 1em;
+    vertical-align: baseline;
+  }
+  & .code .figure [data-role="accent"] {
+    color: var(--accent);
+  }
+  & .code .figure [data-role="warn"] {
+    color: var(--need-fg);
+  }
+  & .code .figure [data-role="ok"] {
+    color: var(--ready-fg);
+  }
+  & .code .figure [data-role="note"] {
+    color: var(--work-fg);
+  }
+  & .code .figure [data-role="dim"] {
+    color: var(--fg3);
+  }
+  & .code .figure [data-role="strong"] {
+    font-weight: 700;
+  }
   /* a mermaid block drawn as its diagram, under the code's bar */
   & .code .diagram {
     padding: 10px 12px;

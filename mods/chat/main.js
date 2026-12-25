@@ -31,6 +31,8 @@ import * as fs from "fs/promises";
 import { FIND, LOG, HELPERS, Conversation, helperRows, records, resultText, summary, excerpt, names, pilotLine } from "./core/chat-log.js";
 import { TWIN, twinOf, twinWords, TWIN_ACT, TWIN_EVERY } from "./core/chat-twin.js";
 import { outputBox, tokens, family } from "./core/tool-view.js";
+import { drawnAs, figure } from "./core/figure.js";
+import * as diagrams from "./diagrams.js";
 import { BgJobs } from "./core/bg-jobs.js";
 import { planMeter, planMeterWords, PLAN_OPEN, PLAN_CLOSED, PLAN_WIDTH, PLAN_HEIGHT } from "./core/machines.js";
 import { ChatReader } from "./core/chat-reader.js";
@@ -195,6 +197,16 @@ const threadOf = (terminal) => Object.entries(threads()).find(([, v]) => v?.term
 // How a card's answer went, for its quiet line ("Allowed in the chat"); null for no decision
 // (the terminal asks instead).
 
+// A ```figure block's named colours (core/figure.js ROLES) as text on the block's surface, readable in both themes.
+const FIGURE_INK = {
+  accent: (t) => t.accent, warn: () => (settings()?.dark !== false ? red() : "#c0353a"), ok: () => (settings()?.dark !== false ? green() : "#1d7a4c"),
+  note: () => (settings()?.dark !== false ? amber() : "#8a5a00"), dim: (t) => t.muted, strong: (t) => t.foreground,
+};
+// Its line's height: less than the font's own (1.2 of its size), so the sides of a box meet between lines.
+const FIGURE_LINE = 15;
+// A block's bar, from its right end: the padding, Copy (as wide as "Copied"), then Source / Picture.
+const HEAD_PAD = 4, HEAD_COPY = 74, HEAD_SWAP = 64;
+
 // The person's words keep the line breaks they typed: markdown joins single lines, so each one
 // becomes a hard break (outside code fences, which keep theirs). A "<word>" they typed shows as
 // typed, not read as HTML and dropped (core/chat-view.js literal(), #591).
@@ -287,6 +299,8 @@ export default class Chat extends View {
     this.opened = new Set();
     // tools rows whose outputs show whole ("Show all"), not their first rows
     this.outAll = new Set();
+    // figure and mermaid blocks shown as their source (their bar's Source / Picture)
+    this.asSource = new Set();
     this.results = new Map();
     this.pinned = true;
     this.width = 600;
@@ -2210,7 +2224,7 @@ export default class Chat extends View {
     if (!q) return [];
     const out = [];
     rows.forEach((r, index) => {
-      const text = (["user", "agent", "pending", "brief"].includes(r.kind) ? r.text : r.kind === "code" ? r.code : null) ?? "";
+      const text = (["user", "agent", "pending", "brief"].includes(r.kind) ? r.text : r.kind === "figure" ? figure(r.code)?.text : r.kind === "code" || r.kind === "diagram" ? r.code : null) ?? "";
       let n = 0, at = 0;
       const low = text.toLowerCase();
       while ((at = low.indexOf(q, at)) >= 0) { n++; at += q.length; }
@@ -3494,10 +3508,7 @@ export default class Chat extends View {
         else ps.forEach((p, n) => {
           if (fold && !fold.open && n > fold.last) return;
           if (p.type === "md") out.push({ kind: "agent", id: `${x.id}:${n}`, text: p.text, clip: clip(n) });
-          else {
-            out.push({ kind: "codehead", id: `${x.id}:h${n}`, lang: p.lang, code: p.code });
-            out.push({ kind: "code", id: `${x.id}:c${n}`, lang: p.lang, code: p.code, clip: clip(n) });
-          }
+          else out.push(...this.codeRows(x.id, n, p, clip(n)));
         });
         if (fold) out.push({ kind: "fold", id: `fold:${x.id}`, of: x.id, open: fold.open });
         const pics = md.media.filter((m) => m.kind === "image").map((m) => m.path);
@@ -3560,7 +3571,11 @@ export default class Chat extends View {
     const q = this.findQuery().toLowerCase();
     if (q && String(x.text).toLowerCase().includes(q)) return null;
     const w = Math.max(240, Math.floor(Math.min(this.width, COLUMN) * 0.8)) - 24;
-    const est = ps.map((p) => (p.type === "md" ? wrapLines(p.text, w) * LINE_H : 34 + 16 + p.code.split("\n").length * 19));
+    const est = ps.map((p, n) => {
+      if (p.type === "md") return wrapLines(p.text, w) * LINE_H;
+      const d = this.asSource.has(`${x.id}:c${n}`) ? null : this.drawnPart(p);
+      return 34 + 16 + (d?.pic ? d.pic.h : p.code.split("\n").length * (d ? FIGURE_LINE : 19));
+    });
     if (est.reduce((a, b) => a + b, 0) <= FOLD_TALL * LINE_H) return null;
     if (this.unfolded.has(x.id)) return { open: true, clips: new Map(), last: ps.length - 1 };
     const clips = new Map();
@@ -3572,6 +3587,35 @@ export default class Chat extends View {
       break;
     }
     return { open: false, clips, last };
+  }
+
+  // How a fenced block is drawn: { kind: "figure" }, { kind: "diagram", pic: { rel, w, h, full } } once its picture is
+  // here, or null for code (any other language, a figure too big, a diagram with an error or not drawn yet).
+  drawnPart(p) {
+    const as = drawnAs(p.lang);
+    if (as === "figure") return figure(p.code) ? { kind: "figure" } : null;
+    const full = as === "mermaid" ? diagrams.pictureOf(p.code, diagrams.lookOf(theme().surface)) : null;
+    return full ? { kind: "diagram", pic: { rel: full.rel, ...diagrams.fitted(full, Math.min(this.width, COLUMN) - 36 - 26), full } } : null;
+  }
+
+  // A fenced block's two rows: its bar (swap: what the bar offers in place of what shows) and the block, drawn or code.
+  codeRows(of, n, { lang, code }, clip) {
+    const id = `${of}:c${n}`, d = this.drawnPart({ lang, code }), shown = this.asSource.has(id) ? null : d;
+    return [
+      { kind: "codehead", id: `${of}:h${n}`, lang, code, of: id, swap: d ? (shown ? "Source" : "Picture") : null },
+      { kind: shown?.kind ?? "code", id, lang, code, pic: shown?.pic, clip, diagram: drawnAs(lang) === "mermaid" },
+    ];
+  }
+
+  // Pictures for the diagrams in these rows that have none in this theme (from render, so right after it).
+  needDiagrams(rows, cx) {
+    const sources = rows.filter((r) => r.diagram).map((r) => r.code);
+    if (!sources.length || !diagrams.want(sources, diagrams.lookOf(theme().surface)) || this.drawing) return;
+    this.drawing = true;
+    cx.timer.after(0, (cx) => cx.spawn(async (cx) => {
+      while (await diagrams.settle()) cx.notify();
+      this.drawing = false;
+    }));
   }
 
   // Show more / Show less. Opening grows the reply downward from where it is, and the list
@@ -3659,7 +3703,7 @@ export default class Chat extends View {
     const open = (x.kind === "tools" || x.kind === "brief") && this.opened.has(x.id);
     const shown = open && x.steps ? x.steps.filter((s) => this.results.get(s.id) != null).length : 0;
     const whole = x.kind === "tools" && this.outAll.has(x.id) ? "a" : "";
-    return `${x.id}|${x.kind}${x.closed ? `.${x.closed}` : ""}|${open ? `o${x.steps?.length ?? 1}.${shown}${whole}.${x.steps?.at(-1)?.think?.length ?? 0}` : ""}|${x.text?.length ?? x.code?.length ?? 0}|${x.from ? 1 : 0}${x.failed ? 1 : 0}${x.late ? 1 : 0}${x.waiting ? 1 : 0}${x.images ? 1 : 0}${x.files?.length ?? 0}|${x.paths?.length ?? 0}${x.paths?.every((p) => this.views[p]) ? "v" : ""}|${(x.pills ?? []).map((p) => p.emoji + (p.you ? 1 : 0) + (p.agent ? 1 : 0)).join("")}|${x.bar ? "b" : ""}${x.kind === "artifact" ? `|a${x.version ?? ""}${x.line ? "l" : ""}${x.pending ? "p" : ""}${x.peek ? `k${x.peek.paths.filter((p) => this.views[p]).length}.${x.peek.text.length}` : ""}` : ""}${x.kind === "tasknews" ? `|${x.accept ? "a" : ""}${x.act ?? ""}${x.busy ? "b" : ""}${x.live ? "l" : ""}` : ""}${x.kind === "cardstrip" ? `|cs${x.sig}${x.first ? "F" : ""}${x.last ? "L" : ""}` : ""}|${x.clip ? `c${x.clip}` : ""}${x.open ? "o" : ""}${x.kind === "day" ? x.text : ""}|${x.top0 ? "T" : ""}${x.bot0 ? "B" : ""}${x.h ?? ""}${found}`;
+    return `${x.id}|${x.kind}${x.closed ? `.${x.closed}` : ""}|${open ? `o${x.steps?.length ?? 1}.${shown}${whole}.${x.steps?.at(-1)?.think?.length ?? 0}` : ""}|${x.text?.length ?? x.code?.length ?? 0}|${x.from ? 1 : 0}${x.failed ? 1 : 0}${x.late ? 1 : 0}${x.waiting ? 1 : 0}${x.images ? 1 : 0}${x.files?.length ?? 0}|${x.paths?.length ?? 0}${x.paths?.every((p) => this.views[p]) ? "v" : ""}|${(x.pills ?? []).map((p) => p.emoji + (p.you ? 1 : 0) + (p.agent ? 1 : 0)).join("")}|${x.bar ? "b" : ""}${x.kind === "artifact" ? `|a${x.version ?? ""}${x.line ? "l" : ""}${x.pending ? "p" : ""}${x.peek ? `k${x.peek.paths.filter((p) => this.views[p]).length}.${x.peek.text.length}` : ""}` : ""}${x.kind === "tasknews" ? `|${x.accept ? "a" : ""}${x.act ?? ""}${x.busy ? "b" : ""}${x.live ? "l" : ""}` : ""}${x.kind === "cardstrip" ? `|cs${x.sig}${x.first ? "F" : ""}${x.last ? "L" : ""}` : ""}|${x.clip ? `c${x.clip}` : ""}${x.open ? "o" : ""}${x.kind === "day" ? x.text : ""}|${x.top0 ? "T" : ""}${x.bot0 ? "B" : ""}${x.h ?? ""}${x.pic ? `p${x.pic.w}x${x.pic.h}` : ""}${found}`;
   }
 
   // A row's height before it is measured: bands and gaps are as tall as spaced() made them.
@@ -3680,6 +3724,8 @@ export default class Chat extends View {
       case "video": return 24;
       case "codehead": return 34;
       case "code": return 16 + (x.clip ?? String(x.code).split("\n").length * 19);
+      case "figure": return 24 + (x.clip ?? (figure(x.code)?.lines.length ?? 1) * FIGURE_LINE);
+      case "diagram": return 24 + (x.clip ?? x.pic.h);
       case "fold": case "queued": return 26;
       case "day": return 18;
       case "user": case "pending": return 30 + lines(x.text, w * 0.8 - 24) * 20 + (x.from ? 17 : 0) + ((x.images || x.files?.length) ? 20 : 0);
@@ -3838,9 +3884,31 @@ export default class Chat extends View {
         const done = this.copied === x.id;
         return col(h_flex().w_full().h(28).pl(12).pr(4).items_center().rounded_t(8).bg(t.surface).border_1().border_b(0).border_color(t.border)
           .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(x.lang || "code"))
-          .child(h_flex().h(22).px(6).gap(5).items_center().rounded(6).cursor_pointer().text_size(12).text_color(done ? t.foreground : t.dim)
+          // (fixed widths: a press is told apart by its place, clickRow())
+          .when(Boolean(x.swap), (el) => el.child(h_flex().w(HEAD_SWAP).h(22).flex_none().items_center().justify_center().rounded(6).cursor_pointer().text_size(12).text_color(t.dim)
+            .hover((s) => s.bg(t.hover).text_color(t.foreground)).child(x.swap)))
+          .child(h_flex().w(HEAD_COPY).flex_none().justify_end().child(h_flex().h(22).px(6).gap(5).items_center().rounded(6).cursor_pointer().text_size(12).text_color(done ? t.foreground : t.dim)
             .hover((s) => s.bg(t.hover).text_color(t.foreground))
-            .child(svg(`mods/chat/${done ? "check" : "copy"}.svg`).size(12).flex_none()).child(done ? "Copied" : "Copy")), 18, 0).pt(x.top0 ? 0 : 6);
+            .child(svg(`mods/chat/${done ? "check" : "copy"}.svg`).size(12).flex_none()).child(done ? "Copied" : "Copy"))), 18, 0).pt(x.top0 ? 0 : 6);
+      }
+      case "figure": {
+        // Never wrapped: a wide one scrolls sideways. A glyph that may come from another font (an arrow, CJK, an emoji) is
+        // drawn over as many digits as it has columns, unseen: they hold the place in whatever font is set.
+        const all = figure(x.code).lines;
+        const lines = v_flex().flex_none().children((x.clip ? all.slice(0, Math.ceil(x.clip / FIGURE_LINE) + 1) : all).map((l) =>
+          h_flex().h(FIGURE_LINE).flex_none().whitespace_nowrap().children(l.map((p) => {
+            const el = div().flex_none().when(Boolean(p.role), (e) => e.text_color(FIGURE_INK[p.role](t))).when(p.role === "strong", (e) => e.font_bold());
+            return p.cols ? el.relative().child(div().opacity(0).child("0".repeat(p.cols))).child(div().absolute().left(0).top(0).child(p.text)) : el.child(p.text);
+          }))));
+        return col(div().w_full().rounded_b(8).bg(t.surface).border_1().border_color(t.border).overflow_hidden()
+          .font_family(settings().font_family ?? "JetBrains Mono").text_size(12.5).line_height(`${FIGURE_LINE}px`).text_color(t.foreground)
+          .child(((body) => (x.clip ? this.clipped(t.surface, x.clip, body) : body))(
+            div().id(`${pre}fig-${x.id}`).w_full().px(12).pt(8).pb(10).overflow_x_scrollbar().child(lines))), 18, 0).pb(x.bot0 ? 0 : 6);
+      }
+      case "diagram": {
+        const pic = h_flex().w_full().h(x.pic.h).flex_none().justify_center().child(image(x.pic.rel).w(x.pic.w).h(x.pic.h).flex_none());
+        return col(div().w_full().px(12).pt(8).pb(10).rounded_b(8).bg(t.surface).border_1().border_color(t.border).overflow_hidden().cursor_pointer()
+          .child(x.clip ? this.clipped(t.surface, x.clip, pic) : pic), 18, 0).pb(x.bot0 ? 0 : 6);
       }
       case "code": {
         // folded, only the lines that show and one under the fade (as shownLines())
@@ -3996,7 +4064,15 @@ export default class Chat extends View {
       if (this.opened.has(key)) this.opened.delete(key);
       else { this.opened.add(key); this.loadResults(row, cx); }
     } else if (row.kind === "toolmore") { if (this.outAll.has(row.of)) this.outAll.delete(row.of); else this.outAll.add(row.of); }
-    else if (row.kind === "codehead") this.copy(row.code, row.id, cx);
+    else if (row.kind === "codehead") {
+      // Source / Picture where it's drawn; the rest of the bar copies the source, as any block's
+      const from = this.press?.x === undefined ? 0 : this.edges().right - this.press.x - HEAD_PAD - HEAD_COPY;
+      if (row.swap && from > 0 && from <= HEAD_SWAP) {
+        this.pinned = false; // the bar stays under the pointer
+        if (!this.asSource.delete(row.of)) this.asSource.add(row.of);
+      } else this.copy(row.code, row.id, cx);
+    }
+    else if (row.kind === "diagram") this.showImages([{ rel: row.pic.rel, w: row.pic.full.w, h: row.pic.full.h, name: "Diagram", path: `${appHome()}/${row.pic.rel}` }], 0);
     else if (row.kind === "queued" && this.kind === "claude" && !this.steering) this.sendQueuedNow(cx);
     else if (row.kind === "pending" && row.failed) { const p = this.pending.find((x) => x.id === row.id); if (p?.msg) this.retry(p, cx); }
     else if (row.kind === "artifact" && row.art) this.openArtifact(row);
@@ -4571,7 +4647,10 @@ export default class Chat extends View {
     const all = paths.map((p) => this.views[p] ? { ...this.views[p], name: p.split("/").pop(), path: p } : null);
     const images = all.filter(Boolean);
     if (!images.length) return;
-    i = images.indexOf(all[i] ?? images[0]);
+    this.showImages(images, images.indexOf(all[i] ?? images[0]));
+  }
+
+  showImages(images, i) {
     // Over this chat pane, at its size (a popup's root needs its size spelled out).
     const a = this.paneArea();
     const at = a ? { x: a.x, y: a.y } : "pointer";
@@ -5238,6 +5317,7 @@ export default class Chat extends View {
     const lit = new Set(found.map((m) => m.id));
     this.needViews([...this.files.filter((f) => f.image).map((f) => f.path), ...rows.flatMap((r) => (r.kind === "imgs" ? r.paths : r.kind === "artifact" && r.peek ? r.peek.paths : []))], cx);
     this.needPeeks(rows, cx);
+    this.needDiagrams(rows, cx);
     // What sits under the list (an ask card, the working line) changes its height: stay on the newest.
     const below = `${this.asks.length}|${this.sasks.map((a) => a.name + (a.kept ? "+" : "")).join(",")}|${this.wasks.map((a) => a.id).join(",")}|${[this.addr, ...this.workerTasks().keys()].map((a) => openCard(a)?.id ?? "").join("")}|${st}|${this.focused}|${this.queue.length}|${Boolean(this.call)}|${this.files.length}|${Boolean(this.quote)}`;
     if (below !== this.below) { this.below = below; if (this.pinned) this.stick = true; }

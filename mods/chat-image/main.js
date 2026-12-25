@@ -136,9 +136,11 @@ export default class ImageViewer extends View {
     return img?.path ?? (img ? `${appHome()}/${img.rel}` : null);
   }
 
+  vector() { return /\.svg$/i.test(this.file() ?? ""); }
+
   copy(cx) {
     const p = this.file();
-    if (!p) return;
+    if (!p || this.vector()) return;
     const os = win()?.platform;
     const run = os === "macos"
       ? exec("osascript", ["-e", `set the clipboard to (read (POSIX file "${p.replace(/"/g, '\\"')}") as «class PNGf»)`])
@@ -268,7 +270,8 @@ export default class ImageViewer extends View {
           .child(pct))
         .child(this.btn("zoom-in", "zoom-in", () => this.zoomBy(STEP), t))
         .child(this.rule(t))
-        .child(this.btn("copy", this.copied ? "check" : "copy", (cx) => this.copy(cx), t))
+        // (a drawn diagram is an SVG file: a clipboard takes pictures of pixels)
+        .when(!this.vector(), (el) => el.child(this.btn("copy", this.copied ? "check" : "copy", (cx) => this.copy(cx), t)))
         .child(this.btn("open", "external-link", () => this.openFile(), t))
         .child(this.btn("reveal", "folder-open", () => this.reveal(), t))
         .child(this.rule(t)))

@@ -1,5 +1,6 @@
 // Plain rules the chat draws by, kept apart so tests can run them without a screen.
 import type { Message } from '@shared/types.ts'
+import { readable } from '@core/figure.js'
 
 /** a day's line between messages: Today, Yesterday, a weekday this week, else its date (and year, if not this one),
  *  as the window's chat has it (core/chat-view.js) */
@@ -32,7 +33,7 @@ const plain = (s: string) => {
 }
 
 /** what a message can be found by: its words, a file's name, a card's title */
-export const messageText = (m: Message) => [m.text && plain(m.text), m.file?.name, m.question?.title].filter(Boolean).join('\n')
+export const messageText = (m: Message) => [m.text && plain(readable(m.text)), m.file?.name, m.question?.title].filter(Boolean).join('\n')
 const hay = (m: Message) => messageText(m).toLowerCase()
 
 /** the messages with these words (search in a chat), oldest first; not one still waiting to go in */

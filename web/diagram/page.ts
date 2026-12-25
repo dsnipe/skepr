@@ -233,4 +233,7 @@ const g = globalThis as any
 Object.assign(g, { window, document, CSSStyleSheet: Sheet, CSS: css, getComputedStyle: computed })
 for (const k of ['Element', 'HTMLElement', 'SVGElement', 'Node', 'DOMParser']) g[k] = window[k]
 
+// nothing here has business on the network, whatever a source asks for
+g.fetch = () => Promise.reject(new Error('no network'))
+
 export { window, document }
