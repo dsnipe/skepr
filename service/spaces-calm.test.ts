@@ -149,6 +149,24 @@ describe("what waits with no row is still said", () => {
     expect(byId("ag-w1")).toBeUndefined();
   });
 
+  test("a worker at work again isn't ready, though its task still says so", () => {
+    worker();
+    data.terminals[2].status = "idle";
+    data.agents[2].status = "idle";
+    data.terminals[5].status = "working";
+    state.set("inbox.tasks", [{ kind: "merge", folder: "f", ref: "SHOP-7", title: "Card form", live: ["w1"], space: "s2" }]);
+    draw();
+    expect(said("space-state-s2")).toBe("working");
+  });
+
+  test("words aren't counts: with red and green counts off, a stopped task is still said", () => {
+    state.set("counts.red", false);
+    state.set("counts.green", false);
+    state.set("inbox.tasks", [{ kind: "stopped", folder: "f", ref: "SHOP-9", title: "Retries", live: [], tab: "t1", space: "s1" }]);
+    draw();
+    expect(said("space-state-s1")).toBe("error");
+  });
+
   test("a stopped task, whose agent is gone, is on its space's line, and on the open space's too", () => {
     state.set("inbox.tasks", [{ kind: "stopped", folder: "f", ref: "SHOP-9", title: "Retries", live: [], tab: "t1", space: "s1" }]);
     draw();
@@ -174,6 +192,6 @@ describe("the keys and the switch off", () => {
     const { s } = draw();
     calmOn = false;
     redraw(s);
-    expect(order).toEqual([["a1", "a2", "a3", "a4", "a5"]]);
+    expect(order).toEqual([[]]);
   });
 });

@@ -15,7 +15,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { machines, run, props, exec, hc, home, theme, shared, setShared, watchFolder, window, layout, nextCommand, readTextFile, setAgentOrder } from "herdr";
-import { panes, agents, spaces as allSpaces, inRender } from "./live.js";
+import { panes, spaces as allSpaces, inRender } from "./live.js";
 import { countsByTab, readyByTab } from "./inbox.js";
 import { spacesWithChats } from "./parked.js";
 import { sectionsOf, sectionOf, iconOf, placeSpace, foldSection, prune, data, pin, foldPinned, machineLook, restoreSection } from "./sections.js";
@@ -913,7 +913,7 @@ export default class Spaces extends View {
       setAgentOrder(this.calm.order);
       this.ordering = true;
     } else if (!this.calm && this.ordering) {
-      setAgentOrder(agents().map((a) => a.address));
+      setAgentOrder([]); // none listed: all follow in Herdr's own order
       this.ordering = false;
     }
     const mark = collapsed ? railMark(find(layout(), "sidebar")?.size?.px) : null; // a normal Mac window (rail-mark.js)

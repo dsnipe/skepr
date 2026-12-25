@@ -97,14 +97,15 @@ export class Calm {
   // its word joins the space's.
   addInbox(spaces, records) {
     const spaceOf = new Map(spaces.flatMap((w) => (w.tabs ?? []).map((tab) => [tab.id, w.id])));
-    const counted = [...(shared("counts.red") === false ? [] : items()), ...(shared("counts.green") === false ? [] : ready())];
     const taken = new Set();
-    for (const item of counted) {
+    // Words aren't counts: Settings' "Red counts" and "Green counts" off leave them, here as on the rows.
+    for (const item of [...items(), ...ready()]) {
       const at = this.spaces.get(spaceOf.get(tabOf(item)));
       if (!at) continue;
       const word = itemWord(item, records.get(item.terminal)) ?? SAYS.question;
       const of = [item.terminal, ...(item.live ?? [])].filter(Boolean);
-      if ([...at.rows, ...at.hidden].some((x) => of.includes(x.address) && x.say?.tone === word.tone)) continue;
+      // A session of it says as much itself; and a worker at work again, or asking, isn't ready (core/session-list.js taskOver).
+      if ([...at.rows, ...at.hidden].some((x) => of.includes(x.address) && x.say && (item.kind === "merge" || x.say.tone === word.tone))) continue;
       const one = `${word.tone} ${of[0] ?? item.key ?? `${item.folder}:${item.ref}`}`;
       if (taken.has(one)) continue;
       taken.add(one);
