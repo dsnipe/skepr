@@ -68,7 +68,7 @@ class World(unittest.TestCase):
                 (revive, "session_of", self.session_of), (revive, "task_of", lambda k: self.tasks.get(k["labels"].get("herdr.task"))),
                 (comeback, "now", lambda: self.clock), (comeback, "claude_homes", lambda: [self.claude]),
                 (comeback, "there", lambda pid: str(pid) in self.alive), (comeback, "kids", lambda pid: []),
-                (comeback, "process_rows", rows), (comeback, "read_settings", lambda: self.settings),
+                (comeback, "PROC", os.path.join(self.dir, "proc")), (comeback, "process_rows", rows), (comeback, "read_settings", lambda: self.settings),
                 (projects, "read", lambda: self.projects), (projects, "here", lambda: self.projects is not None)):
             p = mock.patch.object(at, name, value)
             p.start()
@@ -286,6 +286,14 @@ class OwnSessions(World):
         self.reboot()
         self.tick()
         self.assertEqual(self.sent, [("t1", f"cd {self.app} && CLAUDE_CONFIG_DIR={home} claude --resume S1")])
+
+    def test_a_config_folder_read_as_linux_shows_it(self):
+        for pid, words in (("101", "HOME=/h\0CLAUDE_CONFIG_DIR=/h/work-profile\0"), ("201", "HOME=/h\0")):
+            os.makedirs(os.path.join(comeback.PROC, pid))
+            with open(os.path.join(comeback.PROC, pid, "environ"), "w") as f:
+                f.write(words)
+        self.assertEqual(comeback.config_dirs(["101", "201", "301"]), {"101": "/h/work-profile"})
+        self.assertEqual(self.ran, [])
 
     def test_off_in_settings(self):
         self.session("t1", "S1", 100)

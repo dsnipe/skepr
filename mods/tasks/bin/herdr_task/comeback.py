@@ -29,6 +29,7 @@ from .settings import ASSISTANT_TEMPLATES, read_settings
 from . import projects, revive
 
 GONE_MS = 2 * 60000        # a Claude Code gone this long, its shell still there: the person quit it
+PROC = "/proc"             # where Linux shows a process's environment; without it, ps is asked
 PROMPT_MS = 60 * 60000     # a lost terminal that showed no usable prompt for this long is left as it is
 
 # ---- how it was started -----------------------------------------------------------------------
@@ -114,10 +115,10 @@ def named(pid, homes):
 def config_dirs(pids):
     """{pid: its CLAUDE_CONFIG_DIR} of these processes, asked in one go."""
     out, texts = {}, {}
-    if os.path.isdir("/proc/self"):
+    if os.path.isdir(PROC):
         for p in pids:
             try:
-                with open(f"/proc/{p}/environ", "rb") as f:
+                with open(f"{PROC}/{p}/environ", "rb") as f:
                     texts[p] = f.read().decode("utf-8", "replace").split("\0")
             except OSError:
                 pass
