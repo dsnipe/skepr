@@ -124,18 +124,17 @@ test("a line is dragged like a space; a press on its arrow starts no drag", asyn
 });
 
 const SHOP = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", lead: "shop-site", members: ["shop-api", "shop-infra"] } } };
-test("a project's header is dragged over a line, and over a line's arrow it still ends", async () => {
-  for (const target of ["space-atlas-docs", "space-arrow-atlas-docs"]) {
-    const view = await show({ projects: SHOP });
-    step(view.draw().get("project-shop"), "on_mouse_down", "left");
-    step(view.draw().get("space-atlas-docs"), "on_mouse_move");
-    assert.ok(view.draw().get("project-drop-line"));
-    step(view.draw().get(target), "on_mouse_up", "left");
-    await view.settle();
-    const { ran } = globalThis.fake;
-    assert.ok(ran.length > 0 && ran.every(([name]) => name === "space.move"), target);
-    assert.equal(view.lists.spaces.dragProject, null);
-  }
+test("a project's header is dragged over a line; a release over a line's arrow is the row's", async () => {
+  const view = await show({ projects: SHOP });
+  step(view.draw().get("project-shop"), "on_mouse_down", "left");
+  step(view.draw().get("space-atlas-docs"), "on_mouse_move");
+  assert.ok(view.draw().get("project-drop-line"));
+  assert.equal(view.draw().get("space-arrow-atlas-docs").arg("on_mouse_up"), undefined, "it goes on to the row");
+  step(view.draw().get("space-atlas-docs"), "on_mouse_up", "left");
+  await view.settle();
+  const { ran } = globalThis.fake;
+  assert.ok(ran.length > 0 && ran.every(([name]) => name === "space.move"));
+  assert.equal(view.lists.spaces.dragProject, null);
 });
 
 test("a finished session is ready until it is read, a chat without a pane too", async () => {
@@ -192,6 +191,28 @@ test("a worktree stays under its main space, a step to the right, and has its ow
   view.draw().get("space-arrow-shop-api").click();
   const wrap = view.draw().get("spaces-list").kids.filter((k) => k.get("ag-t4") || k.get("space-shop-api"));
   assert.deepEqual(wrap.map((k) => k.kids[0].arg("w")), [14, 14]);
+});
+
+test("a machine that is away: its spaces' names are grey and the row says why, a worktree's too", async () => {
+  const team = { "shop-site": TEAM["shop-site"], "vm-demo/api": [["vm-demo/t1", "Assistant", "blocked", {}]], "vm-demo/fix": [["vm-demo/t2", "Assistant", "blocked", {}]] };
+  const draw = async (state) => {
+    const view = await show({ team, machineOf: (id) => (id.includes("/") ? "vm-demo" : null), settings: { machine_tags: true }, more: { machines: [{ name: null, layout: "ready" }, { name: "vm-demo", layout: "ready" }] } });
+    view.lists.spaces.machines = [{ name: "vm-demo", state }];
+    view.lists.spaces.ordered = () => globalThis.fake.spaces.map((w, i) => ({ w, i, tree: w.id === "vm-demo/fix" ? "└─" : null, kids: w.id === "vm-demo/api" ? 1 : 0 }));
+    const root = view.draw();
+    return ["vm-demo/api", "vm-demo/fix"].map((id) => [root.get("space-name-" + id).arg("text_color"), root.get("machine-tag-" + id)?.text() ?? null, root.get("space-away-" + id)?.text() ?? null]);
+  };
+  assert.deepEqual(await draw("asleep"), [["muted", "vm-demo · asleep", null], ["muted", null, "asleep"]]);
+  assert.deepEqual(await draw("connected"), [["foreground", "vm-demo", null], ["foreground", null, null]]);
+});
+
+test("how long is in the word's tooltip when one session says it", async () => {
+  const view = await show();
+  view.draw();
+  view.lists.agents.changed.t5.at = Date.now() - 5 * 60000;
+  assert.equal(view.draw().get("space-state-shop-api").arg("tooltip"), "question for 5m");
+  const two = await show({ team: { ...TEAM, "shop-api": [["t4", "Assistant", "error", {}], ["t5", "card tests", "blocked", {}]] } });
+  assert.equal(two.draw().get("space-state-shop-api").arg("tooltip"), undefined);
 });
 
 test("little room: the word stays, who says it goes; without a word who stays", async () => {

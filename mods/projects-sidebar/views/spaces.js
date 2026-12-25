@@ -1269,13 +1269,14 @@ export class Spaces {
   // Calm look: the space's name, its arrow, its machine; on one line also who speaks there and, at the right, what it says.
   calmTitle(w, tree, t) {
     const tag = this.machineTag(w.machine, tree);
+    const away = this.tagged && w.machine ? this.machineAway(w.machine) : null; // its name is grey whatever its sessions said last
     const listed = this.listed(w);
     const word = groupWord((this.summary?.(w)?.says ?? []).map((x) => x.say));
     const say = listed ? null : this.fits(word);
     const speaker = listed ? null : this.speaker?.(w, word);
     // Little room: the word first, then who says it.
     const who = say && (this.width ?? Infinity) < SLIM ? null : speaker?.name;
-    const strong = w.active || (word && word.tone !== "quiet");
+    const strong = !away && (w.active || (word && word.tone !== "quiet"));
     // The project's icon only where no word says "Lead".
     const star = (listed ? this.leadListed?.(w) : who && speaker.lead) ? undefined : this.leadIcon(w);
     const solo = this.soloOf(w);
@@ -1286,6 +1287,8 @@ export class Spaces {
       .child(div().id(`space-name-${w.id}`).min_w(0).truncate().tooltip(this.isReopened(w) ? `${w.name}\n${REOPENED_HINT}` : w.name).text_color(strong ? t.foreground : t.muted).child(w.name))
       .when(this.hasArrow(w), (el) => el.child(this.spaceArrow(w, listed, t)))
       .when(Boolean(tag), (el) => el.child(this.tagElement(`machine-tag-${w.id}`, tag, t).flex_shrink(30)))
+      // a worktree has no tag (its main space has it): the reason alone
+      .when(Boolean(tree && away), (el) => el.child(div().id(`space-away-${w.id}`).flex_none().text_size(TEXT.caption).text_color(t.muted).child(away)))
       .when(Boolean(star), (el) => el.child(div().flex_none().child(star)))
       .when(!tree, (el) => {
         const mark = this.pinMark(w, t);
@@ -1294,11 +1297,12 @@ export class Spaces {
       // with little room this is cut first, then the machine, the space's name last
       .when(Boolean(who), (el) => el.child(div().id(`space-who-${w.id}`).flex_shrink(1000).min_w(0).truncate().text_color(t.muted).child(who)))
       .child(div().flex_1().min_w(0)) // pushes what follows to the right
-      .when(Boolean(say), (el) => el.child(stateMark(`space-state-${w.id}`, say)))
+      .when(Boolean(say), (el) => el.child(stateMark(`space-state-${w.id}`, say).when(Boolean(speaker?.since), (m) => m.tooltip(`${say.word} for ${speaker.since}`))))
       .when(Boolean(solo), (el) => el.child(this.colourSquare(`solo-square-${w.id}`, solo.colour, `Project ${solo.title}`)));
   }
 
-  // The arrow of another space: it alone opens and closes the sessions there; the row still selects the space.
+  // The arrow of another space: it alone opens and closes the sessions there; the row still selects the space. A press on it
+  // starts nothing; a release goes on to the row, so a drag that ends over the arrow ends as anywhere on the row.
   spaceArrow(w, open, t) {
     return div()
       .id(`space-arrow-${w.id}`)
@@ -1311,11 +1315,10 @@ export class Spaces {
       .tooltip(open ? "Close" : "Open")
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null; // a press on a button is a fresh press: a drag left over from a release outside the window ends here
-      })
-      .on_mouse_up("left", (_e, cx) => {
-        cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over this button still ends
+        // a fresh press: a drag left over from a release outside the window ends here
+        this.dragProject = null;
+        this.pressed = null;
+        this.over = null;
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();

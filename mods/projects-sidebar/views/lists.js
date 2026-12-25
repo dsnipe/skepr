@@ -165,7 +165,7 @@ export class Lists {
       if (!x) return null;
       const address = addressOf(x);
       const { role, on } = x.a ? this.agents.who(address, x.a.tab_name || view.label(x.a), x.a.program?.name, x.a.tab) : this.agents.who(address, x.tab.name, x.term.program?.name, x.tab.id);
-      return { name: role ?? on, lead: Boolean(this.agents.leads?.has(address)) };
+      return { name: role ?? on, since: this.agents.wordSince(address, statusOf(x), view.now), lead: Boolean(this.agents.leads?.has(address)) };
     };
     this.spaces.leadListed = (w) => rowsOf(w).some((x) => this.agents.leads?.has(addressOf(x)));
     // Its sessions keep their place in the walk of the next-agent keys.
