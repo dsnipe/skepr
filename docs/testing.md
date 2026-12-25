@@ -178,6 +178,9 @@ The window's mods can only be syntax-checked on a machine with no herdr-app wind
   the JSON from the stub's `/api/action` evidence reply.
 - Before and after: build main's version of the changed files into a scratch `dist` and run one stub per build on its own
   port.
+- The window chat's diagrams without a window: `bunx vite build --config web/vite.diagram.config.ts`, then
+  `bun web/dist/mermaid-svg.js <request.json>` with `{"dir": "<folder>", "jobs": [{"src": "flowchart LR\n a --> b", "dark": true, "bg": "#222328"}]}`
+  writes the SVG files into that folder (the request file is removed). A checkout that was never built has no such file: its chat shows the code.
 - The artifact viewer: `bunx vite build --config web/vite.viewer.config.ts` writes `web/dist/artifact-viewer.html`; serve
   it with a stub answering `/api/artifacts/<id>` and `/recipe`, or copy `mods/artifacts` to a scratch folder with that
   file beside it as `viewer.html` and run `herdr-artifact preview` with `HOME=<scratch>`. `web/src/styles.css` must list

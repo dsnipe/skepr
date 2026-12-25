@@ -643,6 +643,7 @@
       "core": [
         "chat-log",
         "chat-reader",
+        "figure",
         "tool-view"
       ],
       "herdr": {
@@ -656,7 +657,7 @@
         ]
       },
       "forms": {
-        "herdr": "History paging, Markdown, code copy and colours, tool rows with diffs and output boxes, folds, day lines, quiet lines",
+        "herdr": "History paging, Markdown, code copy and colours, figure and mermaid blocks as pictures, tool rows with diffs and output boxes, folds, day lines, quiet lines",
         "desktop": "Same, reading width",
         "tablet": "Same",
         "phone": "Same, full width"

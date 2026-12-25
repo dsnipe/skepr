@@ -1,5 +1,5 @@
-// THIRD-PARTY-NOTICES: the licence texts of everything in the web app and the artifact viewer that isn't ours.
-//   bun web/notices.ts          writes it: builds both (into a throwaway folder) to see what really goes in
+// THIRD-PARTY-NOTICES: the licence texts of everything in the web app, the artifact viewer and the window's diagram program that isn't ours.
+//   bun web/notices.ts          writes it: builds them (into a throwaway folder) to see what really goes in
 //   bun web/notices.ts --check  fails when the file in the repository is not what that gives
 // The same plugin runs in every build: it fails on a package the file doesn't list, and puts the notices into what
 // is built. A package with no licence text, or a licence not listed here, fails too.
@@ -111,8 +111,8 @@ function page(entries: Entry[]) {
     .sort((a, b) => (a.name + ' ' + a.version < b.name + ' ' + b.version ? -1 : 1))
   return `Third-party notices
 
-What the web app, the artifact viewer and the copied files of this repository carry that other people wrote, each
-with its licence. Written by web/notices.ts: don't edit. The parts that come from the Herdr app: NOTICE.
+What the web app, the artifact viewer, the window's diagram program and the copied files of this repository carry that
+other people wrote, each with its licence. Written by web/notices.ts: don't edit. The parts that come from the Herdr app: NOTICE.
 
 elkjs is used unchanged under the Eclipse Public License 2.0; its source code is at https://github.com/kieler/elkjs
 (it compiles the Eclipse Layout Kernel, https://github.com/eclipse-elk/elk). DOMPurify is used under Apache-2.0.
@@ -126,8 +126,8 @@ ${all.map((e) => `  ${e.name} ${e.version} (${e.license})`).join('\n')}
 const collect = (ctx: { getModuleIds(): IterableIterator<string> }, bundle: Record<string, { type: string; originalFileNames?: string[] }>) =>
   bundled([...ctx.getModuleIds()], Object.values(bundle).flatMap((f) => (f.type === 'asset' ? (f.originalFileNames ?? []) : [])))
 
-/** In a build: nothing unlisted goes in, and what is built carries the notices ('viewer': inside its one file). */
-export function notices(target: 'app' | 'viewer'): Plugin {
+/** In a build: nothing unlisted goes in, and what is built carries the notices ('viewer', 'diagram': inside their one file). */
+export function notices(target: 'app' | 'viewer' | 'diagram'): Plugin {
   const generating = !!process.env[GENERATING]
   const carried = () => ['LICENSE', 'LICENSE-herdr', 'NOTICE', 'THIRD-PARTY-NOTICES'].map((name) => ({ name, text: read(ROOT, name) }))
   return {
@@ -143,6 +143,10 @@ export function notices(target: 'app' | 'viewer'): Plugin {
       const listed = new Set(read(FILE).split('\n## ')[0].match(/^  \S+ \S+(?= \()/gm)?.map((l) => l.trim()))
       const missing = collect(this, bundle).map((e) => `${e.name} ${e.version}`).filter((k) => !listed.has(k))
       if (missing.length) this.error(`THIRD-PARTY-NOTICES lacks ${missing.join(', ')}: run bun web/notices.ts`)
+      if (target === 'diagram') {
+        const text = carried().map((f) => `===== ${f.name} =====\n\n${f.text}`).join('\n\n').replaceAll('*/', '* /')
+        for (const f of Object.values(bundle)) if (f.type === 'chunk') (f as unknown as { code: string }).code += `\n/*\n${text}\n*/\n`
+      }
       if (target === 'app') for (const f of carried()) this.emitFile({ type: 'asset', fileName: `${f.name}.txt`, source: f.text + '\n' })
     },
   }
@@ -161,7 +165,7 @@ async function generate() {
     },
   }
   try {
-    for (const config of ['vite.config.ts', 'vite.viewer.config.ts']) {
+    for (const config of ['vite.config.ts', 'vite.viewer.config.ts', 'vite.diagram.config.ts']) {
       await build({ configFile: join(ROOT, 'web', config), plugins: [see], logLevel: 'error', build: { outDir: join(out, config), emptyOutDir: true } })
     }
   } finally {

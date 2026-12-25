@@ -9,7 +9,7 @@
   "scripts": {
     "service": "bun service/main.ts",
     "dev": "vite --config web/vite.config.ts",
-    "build": "vite build --config web/vite.config.ts && vite build --config web/vite.viewer.config.ts",
+    "build": "vite build --config web/vite.config.ts && vite build --config web/vite.viewer.config.ts && vite build --config web/vite.diagram.config.ts",
     "test": "bun test service core web",
     "typecheck": "tsc --noEmit"
   },
@@ -23,6 +23,7 @@
     "@xterm/xterm": "6.0.0",
     "dompurify": "3.4.17",
     "highlight.js": "11.11.1",
+    "linkedom": "0.18.15",
     "marked": "18.1.1",
     "mermaid": "12.4.1"
   },

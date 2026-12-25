@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, type MouseEvent, type RefObject } from 'rea
 import { HIGHLIGHT_MAX, languageNamed, loadHighlighter } from '@client/highlight.ts'
 import { copyText } from '@client/copy.ts'
 import { goPlace, openTask, useSnap } from '@client/kernel.ts'
+import { figureEl, markDrawn, showDrawn, swapDrawn, takeMark } from './drawn.ts'
 import * as MNs from '@core/mentions.js'
 import { forMarkdown, hasMention, parseMention, parseTask, stateOf, taskStateOf, TITLE, useReach } from './mentions.tsx'
 const shortTitle = (MNs as any).short as (t: string) => string
@@ -33,12 +34,14 @@ const DONE = svg(['M12.416 3.376a.75.75 0 0 1 .208 1.04l-5 7.5a.75.75 0 0 1-1.15
     go onto the sanitized elements themselves, never into the HTML as text, so nothing in the reply can turn into them.
     A link's or picture's title goes: nothing pops up on hover */
 export function toHtml(text: string, mention?: (a: HTMLAnchorElement, name: string, target: string, kind: 'space' | 'task') => void) {
-  const root = DOMPurify.sanitize(marked.parse(text, { async: false }) as string, { RETURN_DOM: true, FORBID_ATTR: ['title'] }) as HTMLElement
+  const root = DOMPurify.sanitize(marked.parse(text, { async: false, walkTokens: markDrawn }) as string, { RETURN_DOM: true, FORBID_ATTR: ['title'] }) as HTMLElement
   if (mention) for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href^="#space="], a[href^="#task="]')) {
     const task = a.getAttribute('href')!.startsWith('#task=')
     mention(a, (a.textContent ?? '').replace(/^[#@]/, ''), decodeURIComponent(a.getAttribute('href')!.slice(task ? 6 : 7)), task ? 'task' : 'space')
   }
   for (const pre of root.querySelectorAll('pre')) {
+    const code = pre.querySelector('code')
+    const as = takeMark(code)
     const box = document.createElement('div')
     box.className = 'code'
     const btn = document.createElement('button')
@@ -51,10 +54,13 @@ export function toHtml(text: string, mention?: (a: HTMLAnchorElement, name: stri
     const head = document.createElement('div')
     head.className = 'code-head'
     const lang = document.createElement('span')
-    lang.textContent = /\blanguage-([\w+#.-]+)/.exec(pre.querySelector('code')?.className ?? '')?.[1] ?? 'code'
+    lang.textContent = /\blanguage-([\w+#.-]+)/.exec(code?.className ?? '')?.[1] ?? 'code'
     head.append(lang, btn)
     pre.replaceWith(box)
     box.append(head, pre)
+    const drawn = as === 'figure' ? figureEl(document, code!.textContent ?? '') : null
+    if (drawn) showDrawn(box, drawn)
+    else if (as === 'mermaid') box.setAttribute('data-mermaid', '')
   }
   for (const code of root.querySelectorAll('code')) {
     // a bit of code inside a link is the link's
@@ -73,7 +79,7 @@ const ID = /\b[A-Z][A-Z0-9]*-\d+\b/g
 function keepIdsWhole(root: HTMLElement) {
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const hits: Text[] = []
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) if ((n.nodeValue ?? '').search(ID) >= 0 && !n.parentElement?.closest('pre, code')) hits.push(n as Text)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) if ((n.nodeValue ?? '').search(ID) >= 0 && !n.parentElement?.closest('pre, code, .figure')) hits.push(n as Text)
   for (const t of hits) {
     const text = t.nodeValue!
     const out = document.createDocumentFragment()
@@ -108,6 +114,11 @@ function copied(el: Element) {
 }
 
 function onCopy(e: MouseEvent) {
+  const swap = (e.target as Element).closest('[data-swap]')
+  if (swap && e.currentTarget.contains(swap)) {
+    e.stopPropagation()
+    return swapDrawn(swap)
+  }
   const el = (e.target as Element).closest('[data-copy]')
   if (!el || !e.currentTarget.contains(el)) return
   // dragging across code selects it; that is not a tap
@@ -137,7 +148,7 @@ const langOf = (code: Element) => /\blanguage-([\w+#.-]+)/.exec(code.className)?
 
 /** a reply's code blocks, once they are on the page: coloured by highlight.js (its own chunk, loaded when the first
  *  shows), a mermaid block drawn as its diagram (mermaid's chunk, loaded likewise; a diagram that does not parse stays
- *  as code). The text stays the block's own, so Copy still copies the code */
+ *  as code). A figure block is drawn already (toHtml). The text stays the block's own, so Copy still copies the code */
 function useRich(ref: RefObject<HTMLElement | null>, html: string) {
   useEffect(() => {
     const root = ref.current
@@ -145,8 +156,8 @@ function useRich(ref: RefObject<HTMLElement | null>, html: string) {
     const blocks = [...root.querySelectorAll('.code pre code')]
     if (!blocks.length) return
     let dead = false
-    const maps = blocks.filter((c) => langOf(c) === 'mermaid')
-    const coded = blocks.filter((c) => !maps.includes(c) && langOf(c))
+    const maps = blocks.filter((c) => c.closest('[data-mermaid]'))
+    const coded = blocks.filter((c) => !maps.includes(c) && langOf(c) && !c.closest('[hidden]'))
     if (coded.length)
       void loadHighlighter().then((h) => {
         if (dead) return
@@ -188,8 +199,13 @@ async function drawDiagram(code: Element, dead: () => boolean) {
       fig.className = 'diagram'
       // mermaid's own output at securityLevel strict (it sanitizes labels itself); the source never goes in as markup
       fig.innerHTML = svg
-      pre.hidden = true
-      box.append(fig)
+      // its own width, so the reply's bubble is as wide as the picture needs (mermaid says 100% of whatever is there)
+      const pic = fig.querySelector('svg')
+      if (pic?.style.maxWidth.endsWith('px')) {
+        pic.setAttribute('width', pic.style.maxWidth)
+        pic.style.maxWidth = ''
+      }
+      showDrawn(box, fig)
     } catch {
       // not a diagram it can read: the code stays
     } finally {

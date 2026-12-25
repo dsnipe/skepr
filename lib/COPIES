@@ -25,6 +25,7 @@ dot.js: chat jump tasks
 core/tasklists.js: jump tasks plan projects-sidebar
 core/chat-log.js: chat
 core/tool-view.js: chat
+core/figure.js: chat
 core/chat-view.js: chat
 core/screens.js: chat
 core/send.js: chat

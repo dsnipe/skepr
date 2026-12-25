@@ -210,6 +210,7 @@ hp status
 | Share a plan | Put a task into the planner. | **Add to plan** in Plan |
 | Chat | Find in a chat, dictate, call (needs an ElevenLabs key). | Ctrl+F · Ctrl+Shift+D · Ctrl+Shift+Space |
 | Reply in one key | Send the agent's suggested next message, the grey text in an empty box. | Ctrl+Enter (Tab to edit it first) |
+| See a drawing | An agent's `mermaid` and `figure` blocks show as pictures ([which kinds](web.md#pictures-in-a-reply)). | the chat; **Source** in the block's bar, or click a diagram to enlarge it in the window |
 | Read reports | Open an agent's artifact and mark it up. | the Artifacts button |
 | Give a secret | Type a key into a masked card; the agent only learns its name. | the card in the chat |
 | Phone | Use the web app on your tailnet, or through Cloudflare Access. | Skepr settings → Web (QR code) |
