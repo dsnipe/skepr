@@ -412,14 +412,14 @@ Test modules: `test/projects/unit/test_leadtab_schema.py`, `test_leadtab_rules.p
 | T-LT-05 | malformed endpoint, empty name, bad space id, a `lead` of the wrong type, the old `space:` form, all problems in one pass | `tab-lead-no-hash`, `-empty-name`, `-bad-space` | `E-ENDPOINT` / `E-SPACEREF` / `E-TYPE` at `projects.<slug>.lead` | U | P0 | PJ-34, PJ-25 |
 | T-LT-08 | the lead space also a member, the lead space of two projects, two tab leads in one space | `tab-lead-space-also-member`, `-two-projects` | `E-DUP-MEMBER` | U | P0 | PJ-34 |
 | T-LT-10 | links with the lead tab: redundant builtin gives a warning, a link from the lead tab is inside the project | `tab-lead-links` | `W-LINK-REDUNDANT`, no `E-LINK-FROM` | U | P1 | PJ-23, PJ-19 |
-| T-LT-12 | roles: the lead space is a member; only the named tab (trimmed, case-sensitive, same space) is the lead; a bare lead keeps its role | `tab-lead`, `star` | as described | U | P0 | PJ-33, WHO-16, WHO-8 |
+| T-LT-12 | roles: the lead space is a member; before a session is bound only the named tab (trimmed, case-sensitive, same space) is the lead; a bare lead keeps its role | `tab-lead`, `star` | as described | U | P0 | PJ-33, WHO-16, WHO-8 |
 | T-LT-20 | member ↔ lead tab both ways; the lead space's Assistant ↔ lead tab; a worker like its space | actors | `builtin:member-lead`, `own-space` | U | P0 | ALW-5, PJ-33, WHO-9 |
 | T-LT-22 | members not to each other; nobody outside reaches the lead tab; another project's member refused; another tab of the lead space is no lead; Deployer reaches it only by a link; the bare-lead table is unchanged | actors | `deny:e` / `deny:d` / `deny:b` / `deny:a` / `link:…` | U | P0 | ALW-5, ALW-1 |
 | T-LT-27 | the lead tab as a sender is refused with the lead codes, not "a" | actors | `deny:e` | U | P0 | ALW-6 |
-| T-LT-30 | the lead tab terminal resolves as `kind=tab`, `role=lead`, high confidence; the lead space's Assistant is a member; every terminal of the tab is the lead; another tab is not | `StubAdapter` | as described | U | P0 | WHO-16, WHO-17 |
+| T-LT-30 | the lead tab terminal resolves as `kind=tab`, `role=lead`, high confidence; the lead space's Assistant is a member; while no session is bound every terminal of the tab is the lead; another tab is not | `StubAdapter` | as described | U | P0 | WHO-16, WHO-17 |
 | T-LT-34 | without `herdr-app ls` the name comes from `hc ls` (medium, still the lead); with neither the terminal is unidentified, not the lead | stub failures | as described | U | P0 | WHO-14, WHO-16, WHO-17 |
 | T-LT-36 | a `tab:` endpoint is judged like the terminal | endpoint | role lead | U | P1 | WHO-16 |
-| T-LT-40 | `hp peers` for the lead tab, a member, the lead space's Assistant; both terminals listed; shells and a missing tab are not; an outsider does not see it | engine | rows as described | U | P0 | CLI-24, PJ-33, WHO-17 |
+| T-LT-40 | `hp peers` for the lead tab, a member, the lead space's Assistant; both terminals listed while no session is bound; shells and a missing tab are not; an outsider does not see it | engine | rows as described | U | P0 | CLI-24, PJ-33, WHO-17 |
 | T-LT-50 | `resolve-caller` as a process: json, text line, both terminals, tab gone, `HP_AS` | fake tools | role lead / member | I | P0 | WHO-16, WHO-17 |
 | T-LT-53 | `allowed`: member → lead tab (terminal and endpoint), lead tab → member, the link that opens Deployer; text line says `lead` | fake tools | allowed | I | P0 | ALW-5 |
 | T-LT-54 | refusals as goldens: member → member names the lead tab, outsider → lead tab, lead tab → foreign tab | goldens | exact text | I | P0 | ALW-6, ALW-5, CLI-22 |
@@ -428,8 +428,8 @@ Test modules: `test/projects/unit/test_leadtab_schema.py`, `test_leadtab_rules.p
 | T-LT-60 | PreToolUse: a member and the lead space's Assistant may `hc send` to the lead tab; the lead tab may `tell-assistant` a member; refusals (foreign assistant, outsider, another project's member without learning the tab, member → member names the lead tab); `sh -c` still passes; a forged tag is still refused; an unidentifiable target is let through | hook as process | allow / deny texts | I | P0 | HK-PT-13, HK-PT-8, HK-PT-7, HK-PT-11 |
 | T-LT-70 | the three new prompts: frontmatter, headings in order, no `coordinator`, no real names, absolute `{{hp_path}}`, known commands, boundary phrase, no promises, determinism, markup in names cannot inject tags | lint | pass | U | P0 | PR-17, PR-18, PR-19, PR-10, PR-11, PR-13, PR-14, PR-15, PR-8 |
 | T-LT-72 | sizes: lead-tab ≤ 6000, members ≤ 2500, verdicts | render | within limits | U | P0 | PR-12 |
-| T-LT-73 | content: the lead tab block is for the person's own session (`<hp-news>` added to the prompt, no `<no-reply>`, `hc send` replies are reports), lists members and the lead space; member blocks name the tab and tell `hc send` with the space name; the lead space's one sentence | render | as described | U | P0 | PR-17, PR-18, PR-19 |
-| T-LT-77 | `tab.md` of a tab-led project says the lead is a tab; of a bare-led project it is unchanged | render | as described | U | P1 | PR-20 |
+| T-LT-73 | content: the lead tab block is for the person's own session (`<hp-news>` added to the prompt, no `<no-reply>`, `hc send` replies are reports), lists members and the lead space; member blocks name the lead's space and tell `hc send` with the space name; the lead space's one sentence | render | as described | U | P0 | PR-17, PR-18, PR-19 |
+| T-LT-77 | `tab.md` of a tab-led project says the lead is the person's own session; of a bare-led project it is unchanged | render | as described | U | P1 | PR-20 |
 | T-LT-78 | the lead-tab block follows the person's brief: Starting work, standing instruction, memory notes without `notes_dir`, English messages, not the Assistant of its own space, the lead space's Assistant named; no Notes section and no `CONTRACTS.md` without `notes_dir` | render | as described | U | P0 | PR-21, PR-17 |
 | T-LT-79 | with `notes_dir`: the Notes section after News, the folder in it and in the standing-instruction line and in the restart line, `~` expanded with the given home, markup escaped, size ≤ 6000; the bare-lead prompt is not touched | render | as described | U | P0 | PR-21, PJ-36, PR-8 |
 | T-LT-160 | `notes_dir`: absent is none, absolute and `~` kept, trimmed, relative / empty / `~user` is `E-PATH`, a non-string is `E-TYPE`, known field, a bare lead may set it, `expand_path`, the new codes exist | unit | as described | U | P0 | PJ-36 |
@@ -448,10 +448,39 @@ Test modules: `test/projects/unit/test_leadtab_schema.py`, `test_leadtab_rules.p
 | T-LT-120 | the lead tab's next prompt carries the digest (one JSON line, `UserPromptSubmit` shape), marks it delivered, then nothing; several digests in order; nothing pending = no output and no external call | hook as process | as described | I | P0 | HK-UP-13, NEWS-22 |
 | T-LT-123 | not delivered to a member, another project's lead tab, a bare-lead project, a paused project, an unidentified terminal, a disabled add-on, a broken file, a failing `hc`; a second terminal of the tab gets it only if the first did not; a dropped message leaves it pending, a passed one carries it | hook as process | nothing / one delivery | I | P0 | HK-UP-13, GEN-6, GEN-8 |
 | T-LT-131 | a plain `hc send` text is not judged by the receive filter (the known limit) | hook as process | passes | I | P1 | HK-UP-14, HK-UP-8 |
-| T-LT-140 | `DOC-LEAD-TAB`: OK with terminals named, two terminals, missing tab is the agreed WARN, a tab with only a shell is INFO (T-LT-148), `herdr-app` down is INFO, no tab lead or a paused project is OK, writes nothing | doctor | levels and text | I | P0 | DOC-5, WHO-17 |
+| T-LT-140 | `DOC-LEAD-TAB`: OK with the terminal named, two agents and no choice is WARN with `--session`, missing tab is the agreed WARN, a tab with only a shell is INFO (T-LT-148), `herdr-app` down is INFO, no tab lead or a paused project is OK, writes nothing | doctor | levels and text | I | P0 | DOC-5, WHO-17 |
 | T-LT-144 | `DOC-NEWS` with a lead inbox: nothing waiting OK, undelivered INFO with count and age, older than 24 h WARN, exactly 24 h INFO, a dead loop still FAIL, a bare lead has no inbox part | doctor | levels and text | I | P0 | DOC-6, NEWS-23 |
 | T-LT-147 | `DOC-NAMES` treats the lead space of a tab lead like any space | doctor | WARN on a wrong name | I | P2 | PJ-35 |
 | T-LT-150 | the sidebar plan with a tab lead: rows carry the tab, unreadable leads are skipped, the icon map stands at the space, `--json` has `{space, tab, icon}`, text line, a bare lead unchanged, nothing written | unit + process | as described | U/I | P0 | SB-9, SB-1, SB-6 |
+
+#### 5.12a The lead is a session, not a tab's name
+
+Test modules: `test/projects/integration/test_lead_session.py` (T-LS-01..20), `test/projects/sidebar/lead-session.test.js` (T-LS-21..31). The mark and the file themselves (moved, ended, resumed, a new terminal, a restart of the computer, a space opened again, an old projects file) are herdr-task's: `test/test_leads.py`.
+
+| ID | What it checks | Input | Expected result | Lvl | Pri. | Req. |
+|---|---|---|---|---|---|---|
+| T-LS-01 | the lead beside the Assistant: it leads, the Assistant stays the Assistant and a member | fake tools | roles, `hp peers` and `allowed` as described | I | P0 | PJ-46, WHO-16, PJ-33 |
+| T-LS-02 | a second agent beside it, or in the tab it was picked in, is not the lead | fake tools | role member | I | P0 | PJ-46, WHO-17 |
+| T-LS-03 | a shell beside it is nobody | fake tools | not listed, not the lead | I | P0 | PJ-46, WHO-17 |
+| T-LS-04 | closed: no lead until the person picks one, also with a new agent in the old tab; peers and doctor say so | fake tools | as described | I | P0 | PJ-46, CLI-24, DOC-5 |
+| T-LS-05 | its agent quit and left a shell: not closed | doctor | INFO | I | P1 | PJ-46, DOC-5 |
+| T-LS-06 | a file with no entry keeps the tab's rule | fake tools | role lead by name | I | P0 | PJ-46 |
+| T-LS-07 | two agents in the tab and no choice: both count, the doctor says so with the command | doctor | WARN | I | P0 | PJ-46, DOC-5 |
+| T-LS-08 | a task's reviewer, or the Assistant, in the picked tab is not the lead | fake tools | not the lead | I | P0 | PJ-46, WHO-16 |
+| T-LS-09 | a tab whose name is empty: the mark is enough | fake tools | role lead | I | P1 | PJ-46, WHO-17 |
+| T-LS-10 | a broken or missing `.leads.json` is no file | fake tools | the tab's rule | I | P1 | PJ-46 |
+| T-LS-11 | a link that names the lead's words means the lead wherever it sits, not another session of that tab | fake tools | `link:…` for the lead alone | I | P0 | PJ-47 |
+| T-LS-12 | another session leads: the new one and the one before hear it with their next prompt | hook | lead block / new block | I | P0 | PJ-48, HK-RR-3 |
+| T-LS-13 | nothing new asks nobody; a `/clear` of the lead is nothing new | hook | no external call | I | P0 | PJ-48, HK-RR-2 |
+| T-LS-14 | `--session` with a session beside the Assistant | `hp project` | the words of its tab, bound to it | I | P0 | PC-31 |
+| T-LS-15 | another session of the same tab: the file stays, who leads changes | `hp project` | plan says so, no backup | I | P0 | PC-31 |
+| T-LS-16 | the same tab again once the lead is closed or elsewhere | `hp project` | not "Nothing to do" | I | P0 | PC-31 |
+| T-LS-17 | an Assistant, a task's agent, an unknown terminal | `hp project` | refused, nothing written | I | P0 | PC-31 |
+| T-LS-18 | herdr-task could not note the session | `hp project` | written, a note says so | I | P1 | PC-31 |
+| T-LS-19 | `--none` lets the session go | `hp project` | no mark | I | P1 | PC-31 |
+| T-LS-20 | a repaired space keeps its lead | `hp project repair` | still bound | I | P0 | PJ-46, PC-25 |
+| T-LS-21..28 | the sidebar's pure part: `leadSeats`, the lead beside the Assistant, closed, with no agent, two chats in one tab, the picker's rows, "Choose a lead…", the words for hp | node | as described | U | P0 | PJ-46 |
+| T-LS-29..31 | the real views on stand-ins, in both looks: the header opens the lead; a closed lead says so and one press opens the picker; no file is the old rule | node | as described | U | P0 | PJ-46 |
 
 ### 5.13 The quiet "news waiting" nudge
 
@@ -1155,7 +1184,7 @@ Performed after the automated tests are green. The commands are run by a person 
 | L-20.1 | 20 | run `skepr update`, then `hp status` in a terminal of the real project | one short block per project: the lead, the news state, per space the counts and a few tasks, in a second or two; no `list --all` in `hc` logs | CLI-26 |
 | L-20.2 | 20 | run `hp doctor`, then `hp doctor --all` | the first prints only FAIL and WARN rows and a summary line; the second prints every row; `DOC-UNKNOWN` and `DOC-LABELS` no longer warn about old entries or a task worker | DOC-10, DOC-11, DOC-12, CLI-27 |
 | L-20.3 | 20 | add a second space to a project without a lead (in `members`, no `lead`), run `hp validate`, `hp doctor` and look at the sidebar | valid; one INFO row "project X has 2 spaces and no lead yet"; the window shows the project header with its spaces, no star | PJ-37, PJ-40, DOC-9, SB-11 |
-| L-17.3 | 17 | rename the lead tab in the window; `hp doctor`; rename it back | `WARN DOC-LEAD-TAB` "has no lead until a tab named … exists"; OK again | DOC-5, WHO-17 |
+| L-17.3 | 17 | rename the lead's tab in the window; Move to tab… beside the Assistant; `hp doctor` after each; then close the lead's session | OK with the lead's terminal both times; then `WARN DOC-LEAD-TAB` "has no lead: its session … is closed" and "No lead" on the header | DOC-5, WHO-17, PJ-46 |
 | L-8.2 | 8 | a task of a member on a remote machine reaches `ready`; watch the lead and the news loop | recorded: the loop does not poll remote members (O-9); what Skepr forwards and to whom | NEWS-19 |
 | L-9.1 | 9 | after `skepr update` (mod) and the switch to the layout `skepr-projects`: open the window; then set the Amber icon once in the sidebar menu and open the web app | the ⭐ is on the Amber row **in the window** (drawn from `projects.json`) and, after the menu action, on the web app; with `projects.json` renamed away the window renders as before | SB-1, SB-7 |
 | L-9.2 | 9 | after `skepr update` (the mod now has `project-groups.js`) and the layout already switched to `skepr-projects` (L-9.1), with the real `projects.json` (project `apricot`: lead = the TAB `Coordinator` of space `apricot-site`, members `apricot-infra`, `Amber`): open the window; click the chevron of the header; rename `projects.json` away; rename the tab `Coordinator` in the window | a header row `apricot` (or its `title`) **carrying the ⭐**; under it, indented, `apricot-site` (no star on its folder row) with its Assistant row (no `Coordinator` row, SB-14), then `apricot-infra` and `Amber`; `home`, other spaces and any one-space project look as before; the header folds to a count (red with a dot when a session inside waits for you) and unfolds, also after the window reloads; with the file renamed away the list is flat and starless as before; with the tab renamed the star disappears and the renamed tab has its row again (no lead until a tab of that name exists) | — |
@@ -1236,7 +1265,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | CLI-21 | T-CLI-09 |
 | CLI-22 | T-ALW-03, T-ALW-04, T-ALW-08, T-ALW-21, T-LT-54 |
 | CLI-23 | T-ALW-03, T-ALW-21, T-ALW-22, T-PT-17 |
-| CLI-24 | T-LT-40, T-LT-57 |
+| CLI-24 | T-LT-40, T-LT-57, T-LS-04 |
 | CLI-25 | T-LT-180, T-LL-11, T-LL-16 |
 | CLI-26 | T-ST-1, T-ST-2, T-ST-3, T-ST-4, T-ST-5, T-ST-6, T-ST-10, T-ST-11, T-ST-12, T-ST-13, T-ST-20, T-ST-21, T-ST-22, T-ST-23, T-ST-24, T-ST-25, T-ST-26, T-ST-28, T-ST-27, T-IMP-07, T-IMP-08, T-IMP-09, L-20.1 |
 | CLI-27 | T-DQ-1, T-DQ-3, T-DQ-5, L-20.2 |
@@ -1249,7 +1278,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | DOC-2 | T-DOC-01 |
 | DOC-3 | T-DOC-01, T-TO-35 |
 | DOC-4 | T-DOC-06 |
-| DOC-5 | T-LT-140, L-17.1, L-17.3 |
+| DOC-5 | T-LT-140, T-LS-04, T-LS-05, T-LS-07, L-17.1, L-17.3 |
 | DOC-6 | T-LT-144 |
 | DOC-7 | T-LT-164 |
 | DOC-8 | T-NUDGE-70, T-NUDGE-71, T-NUDGE-73 |
@@ -1315,8 +1344,8 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | HK-PT-12 | T-PT-14 |
 | HK-PT-13 | T-LT-60, L-17.2 |
 | HK-RR-1 | T-RR-01, T-RR-07, T-RR-12 |
-| HK-RR-2 | T-RR-02, L-21.3 |
-| HK-RR-3 | T-RR-02, T-RR-03, T-RR-06, L-21.2 |
+| HK-RR-2 | T-LS-13, T-RR-02, L-21.3 |
+| HK-RR-3 | T-LS-12, T-RR-02, T-RR-03, T-RR-06, L-21.2 |
 | HK-RR-4 | T-RR-04, T-RR-06 |
 | HK-RR-5 | T-RR-05, T-RR-06, T-RR-07, T-RR-12, T-RR-13, L-21.2 |
 | HK-RR-6 | T-RR-03, L-21.2 |
@@ -1443,12 +1472,13 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PC-22 | T-PC-70 |
 | PC-23 | T-SB-21, T-SB-23, T-PC-82, T-PC-83, T-PC-84, T-PC-85, T-PC-86, T-PC-87, L-27.1 |
 | PC-24 | T-STL-01, T-STL-02, T-STL-03, T-STL-04, T-STL-05, T-STL-06, T-STL-07, T-STL-08, T-STL-09, T-STL-10, T-STL-11, T-STL-12, T-STL-107, T-STL-108, T-STL-111, T-STL-112, T-STL-134, T-ID-30, L-32.1 |
-| PC-25 | T-STL-20, T-STL-21, T-STL-22, T-STL-23, T-STL-24, T-STL-25, T-STL-30, T-STL-31, T-STL-100, T-STL-101, T-STL-102, T-STL-103, T-STL-104, T-STL-105, T-STL-106, T-STL-107, T-STL-108, T-STL-109, T-STL-110, T-STL-111, T-STL-112, T-STL-113, T-STL-114, T-STL-115, T-SB-35, T-ID-50, L-32.1 |
+| PC-25 | T-LS-20, T-STL-20, T-STL-21, T-STL-22, T-STL-23, T-STL-24, T-STL-25, T-STL-30, T-STL-31, T-STL-100, T-STL-101, T-STL-102, T-STL-103, T-STL-104, T-STL-105, T-STL-106, T-STL-107, T-STL-108, T-STL-109, T-STL-110, T-STL-111, T-STL-112, T-STL-113, T-STL-114, T-STL-115, T-SB-35, T-ID-50, L-32.1 |
 | PC-26 | T-STL-40, T-STL-41, T-STL-42, T-STL-43, T-STL-50, T-STL-51, T-STL-52, T-STL-53, T-STL-54, T-STL-120, T-STL-121, T-STL-122, T-SB-36, T-ID-71, T-ID-73 |
 | PC-27 | T-STL-130, T-STL-131, T-STL-132, T-STL-133, T-STL-134, L-32.1 |
 | PC-28 | T-FLD-10, T-FLD-11, T-FLD-12, T-FLD-13, T-ID-70, L-39.1 |
 | PC-29 | T-ID-45, T-ID-50, T-ID-51, T-ID-52, T-ID-53, T-ID-54, T-ID-55, T-ID-60, T-ID-61, T-ID-62, T-ID-63, L-39.1, L-39.2 |
 | PC-30 | T-ID-22, T-ID-40, T-ID-41, T-ID-42, T-ID-43, T-ID-44, T-ID-54, T-ID-71, T-ID-72, T-ID-73, L-39.1, L-39.2 |
+| PC-31 | T-LS-14, T-LS-15, T-LS-16, T-LS-17, T-LS-18, T-LS-19 |
 | PJ-1 | T-PJ-20, T-PJ-21 |
 | PJ-2 | T-PJ-21, T-PC-30, T-PC-31 |
 | PJ-3 | T-PJ-01, T-PJ-17 |
@@ -1481,7 +1511,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PJ-30 | T-PJ-11 |
 | PJ-31 | T-PJ-22 |
 | PJ-32 | T-LT-01, T-LT-04 |
-| PJ-33 | T-LT-12, T-LT-20, T-LT-40 |
+| PJ-33 | T-LT-12, T-LT-20, T-LT-40, T-LS-01 |
 | PJ-34 | T-LT-05, T-LT-08, T-LT-59 |
 | PJ-35 | T-LT-147 |
 | PJ-36 | T-LT-79, T-LT-160, T-LT-164, T-LT-166 |
@@ -1494,6 +1524,9 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PJ-43 | T-FLD-01, T-FLD-02, T-FLD-03, T-FLD-04, T-FLD-05, T-FLD-10, T-FLD-12, T-ID-51, T-ID-70, L-39.1 |
 | PJ-44 | T-ID-00, T-ID-01, T-ID-21, T-ID-22, T-ID-30, T-ID-31, T-ID-32, T-ID-33, T-ID-40, T-ID-43, T-ID-44, T-ID-45, T-ID-53, T-ID-54, T-ID-55, T-ID-80, T-ID-81, T-ID-82, T-RI-05, T-RI-40, T-ID-23, T-RI-60, T-SB-53, T-SB-58, L-39.1, L-39.2 |
 | PJ-45 | T-PJ-24, T-PJ-25, T-PJ-26, T-PC-88, T-SB-80, L-SF32.1 |
+| PJ-46 | T-LS-01, T-LS-02, T-LS-03, T-LS-04, T-LS-05, T-LS-06, T-LS-07, T-LS-08, T-LS-09, T-LS-10, T-LS-20, T-LS-21..28, T-LS-29..31, L-17.3 |
+| PJ-47 | T-LS-11 |
+| PJ-48 | T-LS-12, T-LS-13 |
 | PR-1 | T-PR-01 |
 | PR-2 | T-PR-07 |
 | PR-3 | T-PR-03 |
@@ -1551,8 +1584,8 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | WHO-13 | T-WHO-15 |
 | WHO-14 | T-WHO-19, T-LT-34, L-2.5 |
 | WHO-15 | T-WHO-18 |
-| WHO-16 | T-LT-12, T-LT-30, T-LT-34, T-LT-36, T-LT-50, L-17.1 |
-| WHO-17 | T-LT-30, T-LT-34, T-LT-40, T-LT-50, T-LT-140, L-17.3 |
+| WHO-16 | T-LT-12, T-LT-30, T-LT-34, T-LT-36, T-LT-50, T-LS-01, T-LS-08, L-17.1 |
+| WHO-17 | T-LT-30, T-LT-34, T-LT-40, T-LT-50, T-LT-140, T-LS-02, T-LS-03, T-LS-09, L-17.3 |
 | WHO-18 | T-RI-01, T-RI-02, T-RI-03, T-RI-04, T-RI-05, T-RI-06, T-RI-07, T-RI-71, T-IH-01, T-IH-03, T-IH-10, T-IH-11, T-IH-13, T-IH-20, L-40.1 |
 | WHO-19 | T-RI-04, T-RI-20, T-RI-21, T-RI-22, T-RI-25, T-RI-75, T-IH-30 |
 | WHO-20 | T-RI-22, T-RI-30, T-RI-33, T-RI-35, T-RI-40, T-RI-50, T-RI-54, T-RI-71, T-RI-80, T-RI-60, T-NI-20, L-40.1, L-40.3 |

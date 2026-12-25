@@ -71,9 +71,9 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:13px;fill:#14202b}
 <text x="604" y="394" class="mut">heartbeat &gt; 3 intervals old</text>
 <text x="604" y="412" class="mut">= dead loop; 3 failed sends</text>
 <rect class="box" x="14" y="446" width="772" height="96" rx="12"/>
-<text x="28" y="468" style="font-weight:600">* Lead is a tab (the person's own session): no tell-assistant</text>
-<text x="28" y="486" class="mut">the digest (&lt;hp-news …&gt;) is written to DATA/state/news/lead-inbox/&lt;project&gt;.json and added to the lead tab's</text>
+<text x="28" y="468" style="font-weight:600">* Lead is the person's own session: no tell-assistant</text>
+<text x="28" y="486" class="mut">the digest (&lt;hp-news …&gt;) is written to DATA/state/news/lead-inbox/&lt;project&gt;.json and added to the lead's</text>
 <text x="28" y="502" class="mut">next prompt by its UserPromptSubmit hook, then marked delivered; its own space is polled like a member, nothing skipped.</text>
-<text x="28" y="518" class="mut">An idle lead tab also gets ONE plain prompt, "hp: project news is waiting (N)", once the oldest digest is 90 s old (10 min apart, at most 3 per</text>
+<text x="28" y="518" class="mut">An idle lead also gets ONE plain prompt, "hp: project news is waiting (N)", once the oldest digest is 90 s old (10 min apart, at most 3 per</text>
 <text x="28" y="534" class="mut">batch), through Skepr's own send, which holds it while the person types; policy.news_nudge switches it off.</text>
 </svg>

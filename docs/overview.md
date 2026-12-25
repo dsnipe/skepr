@@ -147,8 +147,9 @@ be served from one that stays on.
 The Projects add-on (`hp`) groups spaces into a **project**, for work that spans several repositories.
 
 - **Members** are spaces. A space belongs to one project. **Home** (optional) is a space that sees every project.
-- **The lead** is one voice over the project: a member space's Assistant, or your own session in a named tab. A project
-  may have no lead; then it is only a group in the sidebar, with no rules.
+- **The lead** is one voice over the project: a member space's Assistant, or a session of your own. Your
+  session stays the lead wherever in its space you put it, beside the Assistant too; when it is closed, the project has no
+  lead until you pick one. A project may have no lead at all; then it is only a group in the sidebar, with no rules.
 - **Who may write to whom**: a member and its lead, the sessions of one space among themselves, a reply, plus
   exceptions you list in `projects.json` (`links`). By default this is only **recorded**, not enforced; it is a guard
   against mistakes, not a lock. The whole table, what an order is worth and how your answer reaches a worker:
@@ -162,13 +163,14 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 **The sidebar** (window only; the web app has no project groups) draws a project of two or more spaces
 as a group. The header row is the lead's row: star, state and the number of things that wait on you there (a click opens
 Tasks on them). A click on the row opens the lead; the chevron folds.
+When the lead's session is closed the row says **No lead**, and a click on that picks a new one.
 This is a drawing, not a screenshot:
 
 ![The sidebar with each project as a group under a header row](projects/diagrams/04-sidebar-stage1.png)
 
 **The project menu** (right click on the header, or "…"): open the lead, status, rename, colour, add or remove a space,
 make lead, repair, pause, new project, undo, delete. Changes show their plan first or offer an undo. A space's row has its
-own menu (right click): rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Rename…). A drawing of the project menu:
+own menu (right click): rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Move to tab…, Rename…). A drawing of the project menu:
 
 ![The project menu and its dialogs](projects/diagrams/10-ui-project-menu.png)
 
@@ -196,6 +198,7 @@ hp status
 | Give work | Say what you want; the Assistant makes tasks. | the space's chat |
 | Tell tabs apart | An unnamed Claude Code tab shows its session's topic. A name you give the tab or the session (`/rename`) reaches the other. | double-click a tab, or F2 |
 | Give a session a role | "Designer", "Copywriter" or any word of yours; the session is told ([more](settings.md#calm-look)). | right-click its tab, **Role…** |
+| Put two sessions side by side | A running session goes beside what another tab of its space shows, with its conversation ([more](settings.md#move-a-session-to-another-tab)). | right-click its tab, **Move to tab…** |
 | Add one task | Title, optional brief, where, priority; Next or For later. | **+** in Tasks or N; **New for later** in Plan |
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
