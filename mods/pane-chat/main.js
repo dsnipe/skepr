@@ -67,6 +67,11 @@ function branchOf(p, self, lazy) {
     ?? spaces().find((s) => s.folder === p.cwd && s.tabs?.some((x) => x.id === self.tab))?.branch ?? null;
 }
 
+// Calm look's greys, each the theme's text colour let through a little, so they follow every theme. The chip around the
+// active pane's name; the text of the panes without the keyboard: Herdr's veil (0.18, layouts/*.json) fades it further,
+// and theme().muted would then be under 4.5 : 1. theme().dim is under it even without the veil.
+const CHIP = "2c", BESIDE = "bd";
+
 // Chat reads Claude Code's and Codex's own session logs; other agents have no chat.
 const chatty = (p) => Boolean(p?.terminal) && (["claude-code", "codex"].includes(p.app) || ["claude", "codex"].includes(p.program?.key));
 
@@ -299,7 +304,14 @@ export default class Pane extends View {
     const pic = art !== null ? svg("mods/artifacts/artifacts.svg").size(14).flex_none().text_color(t.dim) : icon(p.program, 14, t.dim);
     const st = p.status;
     const pane = self.pane;
-    const branch = this.hovered && calm() ? branchOf(p, self, Boolean(lazy)) : null;
+    // Calm look (look.js): no frame says which pane has the keyboard, so its name stands in a grey chip. Alone in its tab,
+    // or zoomed over the others, there is nothing to tell apart: no chip.
+    const quiet = calm();
+    const alone = self.zoomed || panes().filter((x) => x.tab === self.tab).length < 2;
+    const chip = quiet && self.focused && !alone;
+    const beside = quiet && !self.focused && !alone;
+    const grey = !quiet ? t.dim : beside ? t.foreground + BESIDE : t.muted;
+    const branch = quiet ? branchOf(p, self, Boolean(lazy)) : null;
     const canSwitch = chatMode ? Boolean(entry) || Boolean(lazy) || Boolean(stray) : chatty(self);
     // An Assistant (chat or terminal): its Autopilot switch on the right, before the hover buttons (none while the
     // Autopilot add-on is off).
@@ -318,20 +330,30 @@ export default class Pane extends View {
       .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.ending = false; cx.notify(); })
       .on_size_change((size, cx) => { if (Math.round(size.width) !== this.width) { this.width = Math.round(size.width); cx.notify(); } })
       .on_click(() => run("pane.focus", { pane }))
-      .when(Boolean(pic), (el) => el.child(pic))
-      .child(div().flex_none().max_w(260).min_w(0).truncate().font_medium().text_color(t.foreground).child(name))
+      .when(Boolean(pic) && !quiet, (el) => el.child(pic))
+      .when(!quiet, (el) => el.child(div().flex_none().max_w(260).min_w(0).truncate().font_medium().text_color(t.foreground).child(name)))
+      // The chip's box is there without its fill too, so no word moves when the keyboard goes to another pane.
+      .when(quiet, (el) => el.child(div().id(`pane-name-${pane}`).flex_none().max_w(276).min_w(0).h(20).line_height("20px").px(8).ml(-6).rounded(RADIUS.control)
+        .truncate().font_medium().text_color(beside ? grey : t.foreground).when(chip, (el) => el.bg(t.foreground + CHIP)).child(name)))
       // The folder gives way first; the switch keeps its width; the gap after pushes the rest right.
-      .child(div().flex_shrink_1().min_w(0).truncate().text_color(t.dim).child(folder(p.cwd)))
-      // Calm look (look.js) has no bottom row, where the branch stood: it is written after the folder while the pointer
-      // is on the header, as the buttons are (no tooltip: nothing pops up on hover). It gives way as the folder does.
-      .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink_1().min_w(0).max_w(180).truncate().text_color(t.dim).child(branch)))
+      .child(div().when(!quiet, (el) => el.flex_shrink_1()).when(quiet, (el) => el.flex_shrink(this.hovered ? 1000 : 1)).min_w(0).truncate().text_color(grey).child(folder(p.cwd)))
+      // Calm look has no bottom row, where the branch stood: it is written after the folder, and cut before it. While the
+      // pointer is on the header the folder is cut first, so a cut branch can be read (no tooltip: nothing pops up on hover).
+      .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(this.hovered ? 1 : 1000).min_w(0).ml(-4)
+        .when(!this.hovered, (el) => el.max_w(180)).truncate().text_color(grey).child(`· ${branch}`)))
       .child(div().flex_1())
+      // Calm look keeps the program's coloured icon for the pointer too, on the right, where it moves no word; a narrow pane
+      // has no room for it beside the buttons.
+      .when(quiet && this.hovered && Boolean(pic) && (this.width ?? Infinity) >= COMPACT_BELOW, (el) => el.child(pic))
       // The status in words, right-aligned with the controls: "Working…" with its spinner, "Needs you", nothing at
       // rest (done is the normal state, no mark).
-      .when(st === "working", el => el.child(h_flex().flex_none().gap(6).items_center().text_color(t.muted)
-        .child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900))
+      .when(st === "working", el => el.child(h_flex().flex_none().gap(6).items_center().text_color(quiet ? grey : t.muted)
+        .child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(quiet ? grey : t.working).spin(900))
         .when((this.width ?? Infinity) >= COMPACT_BELOW, el => el.child(div().whitespace_nowrap().child("Working…")))))
-      .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(RADIUS.control).bg(t.blocked + "26").text_size(TEXT.id).font_semibold().text_color(t.blocked).child("Needs you")))
+      // Calm look: a red dot and the word, no fill, so it is never taken for the chip on the left.
+      .when(st === "blocked" && quiet, el => el.child(h_flex().id(`pane-needs-${pane}`).flex_none().gap(6).items_center().whitespace_nowrap().text_color(t.foreground)
+        .child(div().size(7).flex_none().rounded(4).bg(t.blocked)).child("Needs you")))
+      .when(st === "blocked" && !quiet, el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(RADIUS.control).bg(t.blocked + "26").text_size(TEXT.id).font_semibold().text_color(t.blocked).child("Needs you")))
       // Autopilot sits with the other controls on the right, not mid-bar after the folder.
       // "Write a heartbeat" before it, so nothing after the switch comes and goes with it.
       .when(Boolean(apFor), (el) => el.child(apHeartbeatLink(this, apFor, pane) ?? div())
