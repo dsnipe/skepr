@@ -8,11 +8,11 @@ import { built, byId, handler, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
 let options: unknown = {};
 let given: any = { pane: "p1", terminal: "t1" };
-let ran: any[] = [], opened: any[] = [];
+let ran: any[] = [], opened: any[] = [], shownLayout: any = {};
 let panes: any[] = [], spaces: any[] = [], terminals: any[] = [], agents: any[] = [], slots: any, kept: Record<string, unknown> = {};
 mock.module("herdr", () => fakeHerdr({
   home: () => "/h", appHome: () => "/app", exec: async () => ({ code: 1, stdout: "", stderr: "" }), readTextFile: async () => null,
-  shared: (k: string) => (k === "coordinator.slots" ? slots : kept[k]), setShared: () => {}, layoutOptions: () => options, layout: () => ({}), settings: () => ({}), machines: () => [], agents: () => agents, focused: () => null,
+  shared: (k: string) => (k === "coordinator.slots" ? slots : kept[k]), setShared: () => {}, layoutOptions: () => options, layout: () => shownLayout, settings: () => ({}), machines: () => [], agents: () => agents, focused: () => null,
   theme: () => new Proxy({}, { get: (_t, k) => String(k) }), window: () => ({ platform: "macos" }), props: () => given,
   panes: () => panes, spaces: () => spaces, terminals: () => terminals, run: (...a: unknown[]) => { ran.push(a); }, keys: () => [], openOverlay: (s: unknown) => { opened.push(s); }, closeOverlay: () => {}, nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
 }));
@@ -430,7 +430,42 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
     const shape = (over: string | null) => { bar(1000, over); return [classes("close-tb1", "opacity"), byId("close-tb1").calls.filter(([n]: [string]) => n !== "opacity").map(([n]: [string]) => n)]; };
     const [hidden, box] = shape(null), [shown, same] = shape("tb1");
     expect([hidden, shown]).toEqual([[0], []]);
-    expect(same).toEqual(box);
+    expect(same.filter((n: string) => !["cursor_pointer", "on_mouse_down", "on_click"].includes(n))).toEqual(box);
+  });
+  test("a hidden close mark takes no click; another tab opening forgets the pointer", () => {
+    options = ON; lay(1);
+    const v = bar(1000, null);
+    expect(handler(byId("close-tb1"), "on_click")).toBeUndefined();
+    bar(1000, "tb1");
+    expect(handler(byId("close-tb1"), "on_click")).toBeDefined();
+    v.over = "tb1"; lay(0); built.length = 0; v.draw(cx);
+    expect([v.over, classes("close-tb0", "opacity")]).toEqual([null, [0]]);
+  });
+  const click = (id: string) => handler(byId(id), "on_click")!({}, cx);
+  const SHOW = (id: string) => [["layout.select", { stack: "panel-body", child: id }], ["layout.show", { id: "panel" }]];
+  test("a click on a word, or with the switch off on a button, shows its panel", () => {
+    for (const [given, ids] of [[ON, ["tasks", "artifacts"]], [OFF, ["files", "changes", "tasks", "artifacts"]]] as const) {
+      options = given; lay();
+      for (const id of ids) { bar(); ran = []; click("panel-" + id); expect(ran).toEqual(SHOW(id)); }
+    }
+  });
+  test("a click on the open panel's word hides it; Insights counts afresh and shows", () => {
+    for (const given of [ON, OFF]) {
+      options = given; lay(); shownLayout = { id: "root", children: [{ id: "panel", hidden: false }, { id: "panel-body", active: "tasks" }] };
+      bar(1200); ran = []; click("panel-tasks");
+      expect(ran).toEqual([["layout.hide", { id: "panel" }]]);
+      if (given === ON) expect(classes("panel-tasks", "text_color")).toEqual(["foreground"]);
+      ran = []; click("panel-skepr-insights");
+      expect(ran.map((r) => r[0])).toContain("layout.show");
+      shownLayout = {};
+    }
+  });
+  test("More's list starts the keyboard at the open panel", () => {
+    given = { tab: "more", rows: [{ id: "files", label: "Files", on: false }, { id: "changes", label: "Changes", on: true }] };
+    const menu: any = new (Menu as any)();
+    menu.init({}, { ...cx, focus_handle: () => ({ focus() {} }), spawn: () => {} });
+    expect(menu.at).toBe(1);
+    given = { pane: "p1", terminal: "t1" };
   });
   test("words without icons; Files and Changes under More; the open panel's word is the bright one", () => {
     options = ON; lay(); bar();
@@ -472,11 +507,17 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
     expect(right()).toHaveLength(5);
   });
   test("every word of the bar reads at 4.5 : 1 or more, both themes", () => {
+    // the colours the bar really asks for, against what is under each: the bar (chrome), the open tab (background)
+    options = ON; lay(1); bar();
+    const pairs: [string, string][] = [
+      ...["tab-tb0", "panel-tasks", "panel-skepr-insights", "panel-artifacts", "panel-more"].map((id): [string, string] => [classes(id, "text_color")[0] as string, "chrome"]),
+      [classes("tab-tb1", "text_color")[0] as string, classes("tab-tb1", "bg")[0] as string],
+    ];
     const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
     const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
     // Herdr's chrome (the bar), background (the open tab), foreground and muted
     for (const t of [{ chrome: "#111216", background: "#17191d", foreground: "#eeeeef", muted: "#98999b" }, { chrome: "#f1f1ed", background: "#ffffff", foreground: "#1b1b1e", muted: "#69696b" }])
-      for (const [fg, bg] of [[t.muted, t.chrome], [t.foreground, t.chrome], [t.foreground, t.background], [t.muted, t.background]]) expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+      for (const [fg, bg] of pairs) expect(ratio((t as any)[fg], (t as any)[bg])).toBeGreaterThanOrEqual(4.5);
   });
 });
 

@@ -167,6 +167,10 @@ export default class Tabs extends View {
     const space = spaces().find(p => p.active);
     // A coordinator's tab is pinned first.
     const shown = [...(space?.tabs ?? [])].sort((a, b) => isCoordinatorTab(b.id) - isCoordinatorTab(a.id));
+    // Another tab opened (a key, a click): the pointer was not heard on it yet.
+    const open = shown.find(c => c.active)?.id;
+    if (this.open && open !== this.open) this.over = null;
+    this.open = open;
     // The tab menu's height: Rename, Close, and the rows the tab gets (menu-tasks): a coordinator
     // tab's Edit instructions, an agent's Switch agent and Restart.
     // Calm look adds the line that names the tab's program (menu-tasks, 28).
@@ -220,7 +224,11 @@ export default class Tabs extends View {
         .when(needs.get(c.id) > 0 || readies.get(c.id) > 0, el => el.child(countBadge(needs.get(c.id), readies.get(c.id), c.active ? t.raised : t.chrome)))
         .when(!quiet && !(needs.get(c.id) > 0 || readies.get(c.id) > 0) && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         // Calm look: the mark shows under the pointer, its room is always there, so no tab moves
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).flex_none().cursor_pointer().text_color(t.dim).when(quiet && this.over !== c.id, el => el.opacity(0)).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); closeTab(c.id); }).child(svg("mods/pane/close.svg").size(12))));
+        .when(c.active, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(t.dim)
+          // a hidden mark takes no click: it lies where the tab was narrower before it opened
+          .when(quiet && this.over !== c.id, el => el.opacity(0))
+          .when(!quiet || this.over === c.id, el => el.cursor_pointer().on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); closeTab(c.id); }))
+          .child(svg("mods/pane/close.svg").size(12))));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
