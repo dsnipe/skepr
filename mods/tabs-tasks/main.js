@@ -12,8 +12,9 @@ import { startBridge } from "./bridge.js";
 import { countBadge, H, TEXT, RADIUS } from "./ui.js";
 import { calm } from "./look.js";
 import { stateMark } from "./state-mark.js";
-import { sessionWord, toneHex, waits } from "./core/session-state.js";
-import { tabWords } from "./tab-words.js";
+import { groupWord, sessionWord, toneHex, waits } from "./core/session-state.js";
+import { tabSays } from "./tab-words.js";
+import { fit, moreWord, listOrder } from "./overflow.js";
 import { LEADS, builtInRole, leads, ownRole, roleFirst, whoIs } from "./core/roles.js";
 import { whoName } from "./who-name.js";
 import { openPlan } from "./plan-open.js";
@@ -29,6 +30,10 @@ import { PanelWidths } from "./widths.js";
 const SHEET = 34, NARROW = 800;
 // ... and what the bar centres beside the tabs is moved down by the room over them, to stand level with their names.
 const LEVEL = 8;
+// Calm look, the tabs that don't fit (overflow.js): the space between tabs; how much wider the open tab is than a closed
+// one (its close mark and less padding); the room to spare before a hidden tab comes back; a tab not measured yet; a row
+// of the button's list and the most rows it is high.
+const GAP = 3, OPEN_EXTRA = 14, SLACK = 32, GUESS = 120, LIST_ROW = 32, LIST_ROWS = 16;
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -53,6 +58,11 @@ export default class Tabs extends View {
     // Agents list did this; the layout has none now).
     cx.timer.every(5000, () => sweep());
     this.pressed = null;
+    // Calm look: measured widths by tab id, the "+6" button's, the room for tabs, and what was drawn last (overflow.js).
+    this.tabWidths = new Map();
+    this.moreWidth = 0;
+    this.room = 0;
+    this.kept = null;
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
     // A width per side panel (widths.js), the old my-tabs widths brought in once.
     this.widths = new PanelWidths();
@@ -189,11 +199,15 @@ export default class Tabs extends View {
     // Its "Tab bar" off (shared "tabbar.tabs" false): the bar keeps +, the panels and the window's
     // buttons (and its background work), without the tabs.
     const tabsShown = shared("tabbar.tabs") !== false;
-    const words = quiet && tabsShown ? tabWords({ counts, greens }) : new Map();
-    const item = (c, i) => {
+    const says = quiet && tabsShown ? tabSays({ counts, greens }) : new Map();
+    // Calm look: every word of a tab (its button list counts them), and the tab's one word
+    const saysOf = (c) => says.get(c.id) ?? [sessionWord(c.status)];
+    const looks = new Map();
+    const look = (c) => {
+      if (looks.has(c.id)) return looks.get(c.id);
       const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
       const mark = program?.icon ? (program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)) : null;
-      const say = quiet ? words.get(c.id) ?? sessionWord(c.status) : null;
+      const say = quiet ? groupWord(saysOf(c)) : null;
       const zoom = (name) => (c.zoomed ? `${name} Z` : name);
       const [k, how] = sessionIn(c, program?.name);
       // Calm look: the open tab is a sheet that runs into the one below (work-body's colour), the others are quiet words;
@@ -203,7 +217,21 @@ export default class Tabs extends View {
       // Without the Calm look a role the person gave stands before the name (SF-186), and gets the room for it.
       const wide = !quiet && ownRole(k) && !builtInRole(k, how);
       if (who?.on) who.on = zoom(who.on); else if (who) who.role = zoom(who.role);
-      return h_flex().id(`tab-${c.id}`).h(quiet ? SHEET : H.sm).gap(quiet ? 8 : 6).items_center().flex_none().text_size(TEXT.body)
+      const it = { program, mark, say, zoom, lead, who, k, how, wide };
+      looks.set(c.id, it);
+      return it;
+    };
+    // Calm look: what a tab holds before its close mark, the same drawn in the bar and measured out of sight.
+    const calmBody = (el, c, { lead, say, who }, pre, strong, lit, shrink) => el
+      .when(lead, el => el.child(svg("mods/workspace-chrome-skepr/skepr.svg").size(16).flex_none().text_color(lit ? t.foreground : t.muted)))
+      // Calm look: no program icon, nothing comes over a name (SF-208); the pane's header and the tab's menu say it.
+      .child(div().max_w(who.role ? 230 : 170).min_w(14).when(shrink, el => el.flex_shrink(1)).child(whoName(`${pre}tab-who-${c.id}`, who, { strong, lit })))
+      .when(Boolean(say), el => el.child(stateMark(`${pre}tab-state-${c.id}`, say, { ring: true })));
+    // alone: no other tab is drawn beside it, so a long name is cut to the room there is
+    const item = (c, i, alone = false) => {
+      const { mark, say, zoom, lead, program, k, how, wide } = look(c);
+      return h_flex().id(`tab-${c.id}`).h(quiet ? SHEET : H.sm).gap(quiet ? 8 : 6).items_center().text_size(TEXT.body)
+        .when(!alone, el => el.flex_none()).when(alone, el => el.flex_shrink(1).min_w(0))
         .when(!quiet, el => el.px(8).rounded(RADIUS.control).border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).hover(s => s.bg(t.hover)))
         .when(quiet, el => el.pl(14).pr(c.active ? 8 : 14).rounded_t(10))
         .when(quiet && c.active, el => el.bg(t.background).on_hover((over, cx) => { this.over = over ? c.id : null; cx.notify(); }))
@@ -218,11 +246,8 @@ export default class Tabs extends View {
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: menuHeight(c.id), props: { tab: "tab", target: { id: c.id, space: space.id }, right: this.right } }); })
         .when(Boolean(mark) && !quiet, el => el.child(mark))
-        .when(lead, el => el.child(svg("mods/workspace-chrome-skepr/skepr.svg").size(16).flex_none().text_color(c.active ? t.foreground : t.muted)))
         .when(!quiet, el => el.child(div().max_w(wide ? 230 : 170).truncate().child(zoom(roleFirst(tabTitle(c, program?.name), k, how)))))
-        // Calm look: no program icon, nothing comes over a name (SF-208); the pane's header and the tab's menu say it.
-        .when(quiet, el => el.child(div().max_w(who.role ? 230 : 170).min_w(14).child(whoName(`tab-who-${c.id}`, who, { strong: c.active || waits(say), lit: c.active }))))
-        .when(Boolean(say), el => el.child(stateMark(`tab-state-${c.id}`, say, { ring: true })))
+        .when(quiet, el => calmBody(el, c, look(c), "", c.active || waits(say), c.active, alone))
         .when(!quiet && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(needs.get(c.id) > 0 || readies.get(c.id) > 0, el => el.child(countBadge(needs.get(c.id), readies.get(c.id), c.active ? t.raised : t.chrome)))
         .when(!quiet && !(needs.get(c.id) > 0 || readies.get(c.id) > 0) && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
@@ -233,6 +258,51 @@ export default class Tabs extends View {
           .when(!quiet || this.over === c.id, el => el.cursor_pointer().on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); closeTab(c.id); }))
           .child(svg("mods/pane/close.svg").size(12))));
     };
+    // Calm look: the tabs that don't fit go into "+6" (overflow.js), by their measured widths.
+    const zoomBy = settings()?.zoom || 1;
+    const calmTabs = quiet && tabsShown;
+    this.tabWidths ??= new Map();
+    let drawn = tabsShown ? shown.map((c, i) => [c, i]) : [], hidden = [];
+    if (calmTabs) {
+      const open = new Set(spaces().flatMap(s => s.tabs ?? []).map(c => c.id));
+      for (const id of [...this.tabWidths.keys()]) if (!open.has(id)) this.tabWidths.delete(id);
+      // none of this space's measured yet (the first frame): all of them, cut at the edge
+      if (shown.some(c => this.tabWidths.has(c.id)) && this.moreWidth) {
+        if (this.kept?.space !== space?.id) this.kept = null;
+        const got = fit({
+          widths: shown.map(c => this.tabWidths.get(c.id) ?? GUESS * zoomBy),
+          open: shown.findIndex(c => c.active), avail: this.room, more: this.moreWidth,
+          gap: GAP * zoomBy, extra: OPEN_EXTRA * zoomBy, slack: SLACK * zoomBy, before: this.kept?.count ?? null,
+        });
+        this.kept = got.count === null ? null : { space: space?.id, count: got.count };
+        drawn = got.shown.map(i => [shown[i], i]);
+        hidden = got.hidden.map(i => shown[i]);
+      }
+    }
+    // The button: "+6", and what waits among them.
+    const moreBody = (el, count, say, pre) => el.child(div().flex_none().text_color(t.muted).child(`+${count}`))
+      .when(Boolean(say), el => el.child(div().flex_none().text_color(t.muted).child("·")).child(stateMark(`${pre}tabs-more-state`, say)))
+      .child(svg("mods/workspace-chrome-skepr/chevron-down.svg").size(12).flex_none().text_color(t.muted));
+    const moreShape = (el) => el.h(SHEET).px(10).gap(6).flex_none().items_center().whitespace_nowrap().text_size(TEXT.body);
+    const openList = () => {
+      const rows = listOrder(hidden.map(c => {
+        const { who, say } = look(c);
+        return { id: c.id, role: who.role, on: who.on, say };
+      }));
+      const rule = rows.some(r => waits(r.say) || r.say?.tone === "green") && rows.some(r => r.say?.tone !== "red" && r.say?.tone !== "green");
+      openOverlay({ mod: "menu-tasks", kind: "popup", width: 320, height: 10 + LIST_ROW * Math.min(rows.length, LIST_ROWS) + (rule ? 9 : 0), props: { tab: "overflow", rows, right: this.right } });
+    };
+    const overflow = () => moreBody(moreShape(h_flex().id("tabs-more")).rounded(RADIUS.control).cursor_pointer().hover(s => s.bg(t.hover))
+      .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); openList(); }), hidden.length, moreWord(hidden.flatMap(saysOf)), "");
+    // Every tab and the widest the button gets, drawn once out of sight: each says its width.
+    const ruler = () => div().id("tabs-ruler").absolute().top(0).left(0).h(0).overflow_hidden().opacity(0)
+      .child(h_flex().items_start().flex_none()
+        .children(shown.map(c => calmBody(h_flex().id(`tabw-${c.id}`).flex_none().px(14).gap(8).items_center().text_size(TEXT.body)
+          .on_size_change((size, cx) => { if (this.tabWidths.get(c.id) !== size.width) { this.tabWidths.set(c.id, size.width); cx.notify(); } }),
+          c, look(c), "w-", false, false, false)))
+        .child(moreBody(moreShape(h_flex().id("tabs-more-w"))
+          .on_size_change((size, cx) => { if (this.moreWidth !== size.width) { this.moreWidth = size.width; cx.notify(); } }),
+          shown.length, { kind: "waiting", word: `${shown.length} question`, tone: "red" }, "w-")));
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
@@ -290,7 +360,15 @@ export default class Tabs extends View {
       // The bar runs to the window's right edge: menus opened from it place their submenus by it.
       .on_mouse_move((e) => { this.right = e.position.x - e.local_position.x + e.bounds.width; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().when(quiet, el => el.items_end()).gap(3).overflow_x_scrollbar().children(tabsShown ? shown.map(item) : []))
+      .when(calmTabs, el => el.relative().child(ruler()))
+      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().when(quiet, el => el.items_end()).gap(GAP)
+        .when(!calmTabs, el => el.overflow_x_scrollbar())
+        .when(calmTabs, el => el.overflow_hidden().on_size_change((size, cx) => { if (this.room !== size.width) { this.room = size.width; cx.notify(); } }))
+        .when(!calmTabs, el => el.children(drawn.map(([c, i]) => item(c, i))))
+        // Calm look: the tabs in a box of their own, which gives way, so the button is never cut off
+        .when(calmTabs, el => el.child(h_flex().id("tab-row").flex_shrink(1).min_w(0).h_full().items_end().gap(GAP).overflow_hidden()
+          .children(drawn.map(([c, i]) => item(c, i, hidden.length > 0 && drawn.length === 1)))))
+        .when(hidden.length > 0, el => el.child(overflow())))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu-tasks", kind: "popup", width: 250, height: 543, props: { right: this.right } })).when(quiet, el => el.mt(LEVEL)))
       .when(!quiet && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(!quiet && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))

@@ -1,13 +1,14 @@
-// What each tab says in the Calm look (SF-183), by tab id: its sessions' states and what waits in it (inbox.js), in one word.
+// What each tab says in the Calm look (SF-183), by tab id: its sessions' states and what waits in it (inbox.js), a list of
+// words that main.js puts in one.
 // Called in the tab bar's render: it reads only live.js's lists and shared state.
 import { shared } from "herdr";
 import { agents, terminals } from "./live.js";
 import { chatAgents } from "./parked.js";
 import { items, ready, tabOf } from "./inbox.js";
-import { SAYS, groupWord, itemWord, sessionWord } from "./core/session-state.js";
+import { SAYS, itemWord, sessionWord } from "./core/session-state.js";
 
 // counts, greens: Skepr settings' "Red counts" and its green twin. Off, a tab says only what its own sessions do.
-export function tabWords({ counts = true, greens = true } = {}) {
+export function tabSays({ counts = true, greens = true } = {}) {
   const records = new Map(terminals().map((k) => [k.address, k]));
   const asks = shared("inbox.asks");
   const by = new Map(), told = new Set(), tasks = new Set();
@@ -25,5 +26,5 @@ export function tabWords({ counts = true, greens = true } = {}) {
     // "2 ready" counts tasks to accept, not the Assistant that told of them
     if (!(say === SAYS.ready && tasks.has(a.tab))) add(a.tab, say);
   }
-  return new Map([...by].map(([tab, list]) => [tab, groupWord(list)]));
+  return by;
 }

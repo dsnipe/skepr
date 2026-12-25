@@ -645,3 +645,130 @@ describe("roles in the tabs and the pane headers", () => {
     expect(built.some((e) => e.kids.includes("Assistant"))).toBe(false);
   });
 });
+
+describe("the tabs that don't fit go into +N (SF-188)", () => {
+  const record = (address: string, status: string) => ({ address, state: "live", status, turn: 1, labels: {}, program: CLAUDE });
+  const STATES = ["idle", "idle", "idle", "blocked", "working", "error"];
+  const lay = (open = 0) => {
+    const herdr = (s: string) => (s === "error" ? "blocked" : s);
+    spaces = [{ id: "sp1", name: "shop-site", folder: "/dev", active: true, status: null, tabs: STATES.map((s, i) => ({ id: "tb" + i, name: "Tab " + i, active: i === open, status: herdr(s) })) }];
+    panes = STATES.map((s, i) => ({ pane: "p" + i, tab: "tb" + i, terminal: "t" + i, program: CLAUDE, status: herdr(s) }));
+    terminals = STATES.map((s, i) => record("t" + i, s));
+    agents = STATES.map((s, i) => ({ address: "t" + i, tab: "tb" + i, pane: "p" + i, status: herdr(s) }));
+  };
+  const size = (id: string, width: number) => handler(byId(id), "on_size_change")!({ width, height: 30 }, cx);
+  let view: any;
+  const redraw = () => { built.length = 0; view.draw(cx); };
+  // a bar with every tab 100 wide, the button 90, and this much room for tabs
+  const bar = (room: number, open = 0) => {
+    lay(open);
+    view = new (Tabs as any)();
+    Object.assign(view, { panels: {}, width: 1000, syncPanel: () => {}, widths: { sync() {} }, tabWidths: new Map(), moreWidth: 0, room: 0, kept: null });
+    redraw();
+    for (let i = 0; i < STATES.length; i++) size("tabw-tb" + i, 100);
+    size("tabs-more-w", 90); size("tab-scroll", room);
+    redraw();
+  };
+  const drawn = () => STATES.map((_, i) => i).filter((i) => byId("tab-tb" + i));
+  const more = () => { const e = byId("tabs-more"); return e ? text(e) : null; };
+  const list = () => { handler(byId("tabs-more"), "on_click")!({}, cx); return opened.at(-1); };
+  beforeEach(() => { options = ON; kept["counts.red"] = true; });
+
+  test("room for all: every tab, no button", () => {
+    bar(700);
+    expect([drawn(), more()]).toEqual([[0, 1, 2, 3, 4, 5], null]);
+  });
+  test("a narrow bar: the first tabs, then +N with how many wait among the rest", () => {
+    bar(400);
+    expect(drawn()).toEqual([0, 1]);
+    expect(more()).toBe("+4 · 2 waiting");
+    expect(byId("tab-scroll").kids).toEqual([byId("tab-row"), byId("tabs-more")]);
+    // the tabs give way, the button doesn't
+    expect([said(byId("tab-row"), "flex_shrink"), said(byId("tab-row"), "min_w"), has(byId("tabs-more"), "flex_none")]).toEqual([[1], [0], true]);
+  });
+  test("the open tab is always drawn; one waiting alone is named", () => {
+    bar(400, 5);
+    expect(drawn()).toEqual([0, 5]);
+    expect(more()).toBe("+4 · 1 question");
+  });
+  test("all hidden but the open one, which is cut to the room", () => {
+    bar(100, 2);
+    expect(drawn()).toEqual([2]);
+    expect(more()).toBe("+5 · 2 waiting");
+    expect(said(byId("tab-tb2"), "flex_shrink")).toEqual([1]);
+  });
+  test("its list: the waiting ones first, the tabs' order kept", () => {
+    bar(400);
+    const o = list();
+    expect([o.mod, o.kind, o.props.tab]).toEqual(["menu-tasks", "popup", "overflow"]);
+    expect(o.props.rows.map((r: any) => [r.id, r.say?.word ?? null])).toEqual([["tb3", "question"], ["tb5", "error"], ["tb2", null], ["tb4", "working"]]);
+    expect(o.height).toBe(10 + 32 * 4 + 9);
+  });
+  test("a hidden tab's own role (Role…) stands in the list and is measured", () => {
+    bar(400);
+    terminals[4] = { ...terminals[4], labels: { "herdr.own-role": "Designer" } };
+    redraw();
+    expect(text(byId("w-tab-who-tb4"))).toContain("Designer");
+    expect(list().props.rows.find((r: any) => r.id === "tb4").role).toBe("Designer");
+  });
+  test("a tab closed while the list is open leaves it, and a click picks the tab that is there", () => {
+    bar(400);
+    const o = list();
+    given = { ...o.props, overlay: "o1" };
+    spaces[0].tabs = spaces[0].tabs.filter((c: any) => c.id !== "tb3");
+    const menu: any = new (Menu as any)();
+    Object.assign(menu, { at: 0, known: null, git: null });
+    built.length = 0; menu.draw(cx);
+    expect([0, 1, 2].map((i) => text(byId("mi-" + i)))).toEqual(["Tab 5 error", "Tab 2", "Tab 4 working"]);
+    expect(byId("mi-3")).toBeUndefined();
+    ran = []; menu.choose(0, cx);
+    expect(ran).toEqual([["tab.select", { id: "tb5" }]]);
+    given = { pane: "p1", terminal: "t1" };
+  });
+  const opened_menu = (o: any) => {
+    given = { ...o.props, overlay: "o1" };
+    const menu: any = new (Menu as any)();
+    menu.init({}, { ...cx, focus_handle: () => ({ focus() {} }), spawn: () => {} });
+    built.length = 0; menu.draw(cx);
+    return menu;
+  };
+  const key = (menu: any, k: string) => { built.length = 0; menu.draw(cx); handler(byId("menu"), "on_key_down")!({ key: k }, cx); };
+  test("the list's keyboard starts at the first row, a topic or not, and its grey is bright there", () => {
+    bar(400);
+    const o = list();
+    o.props.rows[0] = { ...o.props.rows[0], on: null };
+    const menu = opened_menu(o);
+    expect(menu.at).toBe(0);
+    o.props.rows[0].say = null;
+    built.length = 0; menu.draw(cx);
+    const colours = (e: any): unknown[] => (typeof e === "object" ? [...said(e, "text_color"), ...e.kids.flatMap(colours)] : []);
+    expect(colours(byId("mi-0"))).not.toContain("muted");
+    given = { pane: "p1", terminal: "t1" };
+  });
+  test("the keyboard stays on its tab when a row above it closes", () => {
+    bar(400);
+    const menu = opened_menu(list());
+    key(menu, "down"); key(menu, "down");   // tb2
+    spaces[0].tabs = spaces[0].tabs.filter((c: any) => c.id !== "tb3");
+    ran = []; key(menu, "enter");
+    expect(ran).toEqual([["tab.select", { id: "tb2" }]]);
+    given = { pane: "p1", terminal: "t1" };
+  });
+  test("a tab closed in the bar until the rest fit: the button goes", () => {
+    bar(500);
+    expect(more()).not.toBeNull();
+    spaces[0].tabs = spaces[0].tabs.slice(0, 3);
+    redraw();
+    expect([drawn(), more()]).toEqual([[0, 1, 2], null]);
+    expect(view.tabWidths.size).toBe(3);
+  });
+  test("with the switch off: every tab, the bar scrolls, nothing measured", () => {
+    options = OFF;
+    lay(0);
+    view = new (Tabs as any)();
+    Object.assign(view, { panels: {}, width: 300, syncPanel: () => {}, widths: { sync() {} }, tabWidths: new Map(), moreWidth: 0, room: 0, kept: null });
+    redraw();
+    expect([drawn(), more(), byId("tabs-ruler")]).toEqual([[0, 1, 2, 3, 4, 5], null, undefined]);
+    expect(byId("tab-scroll").calls.map(([n]: [string]) => n)).toContain("overflow_x_scrollbar");
+  });
+});

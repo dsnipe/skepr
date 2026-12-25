@@ -59,7 +59,9 @@ program's icon and the session's address show beside the buttons while the point
 | Commands | its key (Ctrl+Shift+? lists every key) |
 
 The tabs: the one you are in is a sheet that runs into the panes below it, the others are plain words. The Assistant's tab has
-Skepr's mark. The close mark of the open tab shows while the pointer is on it. On the right of the bar are words without icons:
+Skepr's mark. The close mark of the open tab shows while the pointer is on it. Tabs that don't fit go into one button after
+the others, **+6**, that also says what waits among them ("+6 · 2 waiting", "+3 · 1 error", "+2 · 1 ready"). Its list puts
+those that wait for you first; the tabs themselves keep their order, and the tab you are in is always shown. On the right of the bar are words without icons:
 **Tasks**, **Insights**, **Artifacts** (gone when that add-on is off) and **More**, which holds Files and Changes; in a narrow
 window Insights and Artifacts move into More too. The word of the open panel is the bright one. Keys and commands are as before.
 
