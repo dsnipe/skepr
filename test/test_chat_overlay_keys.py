@@ -194,6 +194,37 @@ tasks.closeOpen(cx, watch(() => tasks.searching));
 await tick(); await tick();
 console.log(JSON.stringify([searching, listed]));""" % CLOSE_OPEN.group(0).strip()), [0, 1])
 
+    def test_a_wait_cut_off_without_its_finally_does_not_block_the_box_for_good(self):
+        # the window's "interrupted", or an answer that never comes: neither catch nor finally runs
+        self.assertEqual(self.node("""
+let taken = [];
+const target = {};
+const real = exec;
+let late;
+exec = () => new Promise((r) => (late = r));  // never settles by itself
+takeKeys(cx, target, () => taken.push("first"));
+exec = real;
+takeKeys(cx, target, () => taken.push("soon after"));  // still counted as waiting
+await tick();
+const before = [...taken];
+const clock = Date.now;
+Date.now = () => clock() + 20000;
+takeKeys(cx, target, () => taken.push("later"));
+await tick(); await tick();
+late({ stdout: JSON.stringify({ overlays: [] }) });  // the old one answers after all: it takes nothing
+await tick(); await tick();
+console.log(JSON.stringify([before, taken]));"""), [[], ["later"]])
+
+    def test_a_window_left_open_is_asked_about_less_often(self):
+        self.assertEqual(self.node("""
+const naps = [];
+cx.sleep = (ms) => { naps.push(ms); return new Promise((r) => sleeping.push(r)); };
+overlays = [palette];
+takeKeys(cx, {}, () => {});
+await tick();
+for (let i = 0; i < 12; i++) await wake();
+console.log(JSON.stringify([naps[0], naps[naps.length - 1]]));"""), [500, 1500])
+
 
 class EveryUnaskedFocusGoesThroughTheGate(unittest.TestCase):
     """Focus from a render, a timer or an arriving event (not the person's own press or key)."""

@@ -51,9 +51,14 @@ async function covered(mine) {
   }
 }
 
-// How often a waiting request asks again, and for how long at most.
-const AGAIN = 500, AT_MOST = 600000;
-const asking = new WeakMap(); // target -> the request its wait will take
+// A waiting request asks again every half second at first (a palette opened and closed), then less often (a window left
+// open: each ask runs a program), for ten minutes at most.
+const SOON = 500, LATER = 1500, SOON_FOR = 5000, AT_MOST = 600000;
+// The wait per target: { take, moved, at: when it was last heard of }. The mark runs out by itself, as lib/once.js's: the
+// window can cut a task off ("interrupted", SF-177), running no `finally`, and an answer may never come. Past STALE (the
+// ask's 5 s timeout and a sleep, with room) the next request starts its own wait.
+const STALE = 10000;
+const asking = new WeakMap();
 
 // Notes where the person is now, and answers later whether they moved on: another pane, another area holding the
 // keyboard (a dialog's doesn't count), or whatever `mark()` reads changed. Take it at their press when what follows is
@@ -72,21 +77,25 @@ export function watch(mark = () => null) {
 // `take` checks its own reasons again.
 export function takeKeys(cx, target, take, moved = watch()) {
   if (moved()) return;
-  const waiting = asking.has(target);
-  asking.set(target, { take, moved });
+  const now = Date.now(), held = asking.get(target);
+  const waiting = Boolean(held) && Math.abs(now - held.at) < STALE;
+  const wait = waiting ? held : { at: now };
+  Object.assign(wait, { take, moved });
+  asking.set(target, wait);
   if (waiting) return;
   const mine = props()?.overlay;
   cx.spawn(async (cx) => {
     try {
-      for (let waited = 0; waited <= AT_MOST; waited += AGAIN) {
+      for (let waited = 0, again = SOON; waited <= AT_MOST; waited += again) {
+        wait.at = Date.now();
         const open = await covered(mine);
-        const latest = asking.get(target);
-        if (latest.moved()) return;
-        if (!open) return latest.take();
-        await cx.sleep(AGAIN);
+        if (asking.get(target) !== wait || wait.moved()) return;  // taken over after running out, or moved on
+        if (!open) return wait.take();
+        again = waited < SOON_FOR ? SOON : LATER;
+        await cx.sleep(again);
       }
     } finally {
-      asking.delete(target);
+      if (asking.get(target) === wait) asking.delete(target);
     }
   });
 }
