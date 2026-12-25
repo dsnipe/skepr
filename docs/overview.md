@@ -148,7 +148,8 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 - **Members** are spaces. A space belongs to one project. **Home** (optional) is a space that sees every project.
 - **The lead** is one voice over the project: a member space's Assistant, or your own session in a named tab. A project
   may have no lead; then it is only a group in the sidebar, with no rules.
-- **Who may write to whom**: a member and its lead, plus exceptions you list in `projects.json` (`links`). By default
+- **Who may write to whom**: a member and its lead, the sessions of one space among themselves, plus exceptions you
+  list in `projects.json` (`links`). By default
   this is only **recorded**, not enforced (`enforcement: observe`; `hp enforcement` lists what would have been refused);
   `block` refuses. It is a guard against mistakes, not a lock: an agent with a shell can get around it.
 - **Roles**: hooks tell each agent its role at start and after `/compact`, for Claude Code and Codex.

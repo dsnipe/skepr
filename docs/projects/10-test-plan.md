@@ -128,7 +128,8 @@ Legend: priority **P0** (must have), **P1** important, **P2** desirable. "Level"
 | T-ALW-23 | **reply (rule 8)**: Deployer→lead passed the filter and was recorded; lead→Deployer allow within `reply_window_s`, deny after the window; member→home allow after a message from home; without a record deny; a journal write error → deny with a `bidirectional` hint | `links-tabs.json`, journal `state/inbox/` | `rule=reply` / `deny:c`; `hp peers` contains a "You may reply to" block | U/I | P0 | ALW-1, ALW-3, PJ-11, HK-UP-9, AG-1, GOAL-3 |
 | T-ALW-24 | **degradation of rule 8**: the intake filter did not run (no journal) → lead→Deployer deny, member→home deny; with `bidirectional:true` in the link — allow; the reverse check of rule 8 uses only rules 1-7 (no self-reference) | `links-tabs.json` ± `bidirectional`, empty journal | as described | U | P0 | ALW-3, AG-1 |
 | T-ALW-25 | `worker_as_space=false`: a worker is a known actor without rights, rule 2 does not apply, `deny:a`; with `true` — the space's rights | `labels/worker.json` | deny / allow | U | P0 | WHO-9, WHO-7, ALW-1 |
-| T-ALW-27 | **A tab without a link may message the Assistant of its own space and nothing else**: tab→own Assistant allow `own-space`; tab→lead, a sibling member, a tab of its own space, home → `deny:a`; a link still shows as `link:<project>#<n>`; a tab outside projects → its own Assistant `own-space`; `hp peers` of a tab without links lists its own Assistant; golden 2 is the tab→lead refusal | `star.json`, `links-tabs.json`, `labels/t1bn` | as described | U/I | P0 | ALW-1, ALW-2, WHO-7, AG-1 |
+| T-ALW-27 | **A tab without a link may message its own space and nothing else**: tab→own Assistant and →another tab of the space allow `own-space`; tab→lead, a sibling member, a tab of another space, home, a task's worker or reviewer → `deny:a`; a link still shows as `link:<project>#<n>`; a tab outside projects → its own Assistant `own-space`; `hp peers` lists the own space's sessions for a tab and for an Assistant; a plain tab of a lead space is not the lead; golden 2 is the tab→lead refusal | `star.json` | as described | U,I | P0 | ALW-1, ALW-2, CLI-14, WHO-8 |
+| T-WHO-23 | **an agent parked behind its chat is in its tab**: a lead tab whose `herdr-app ls` terminals are empty is found by `hp doctor`, listed by `hp peers`, may write and be written to as the lead; a task's agent parked there is not | `hc ls` `where`, label `herdr.chat` | as described | I | P0 | WHO-23 |
 | T-ALW-26 | **home is optional**: `no-home.json` (no `home` key), `home: []`, `home` naming a space with no running Assistant, `two-homes.json`; every row of 4.4 gives a defined decision; `peers`, refusal texts and `validate` neither name nor require a home Assistant | the four `projects/*` variants, `ref:assistants-live.json` (no home running) | same decisions as `star.json` for rules 1-3, 5-7, 10-11; rules 4, 8-from-home and 9 never fire without a home; no error, no warning | U/I | P0 | ALW-4, GOAL-3, PJ-10 |
 | T-CLI-10 | consistency of `peers` and `allowed`: every addressee from `peers` passes `allowed`, and anyone `peers` does not name does not pass (except `unknown-*`) | all pairs over `star`, `links-tabs`, `two-projects` | match | I | P0 | CLI-14, CLI-15, ALW-3 |
 | T-ALW-10 | `bidirectional:true` | `remote.json` | allow both ways | U | P1 | PJ-21 |
@@ -1200,7 +1201,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 <!-- TRACE:BEGIN -->
 | Requirement | Test cases |
 |---|---|
-| AG-1 | T-WHO-19, T-ALW-05, T-ALW-06, T-ALW-23, T-ALW-24, T-ALW-27, T-PT-04, T-PT-05 |
+| AG-1 | T-WHO-19, T-ALW-05, T-ALW-06, T-ALW-23, T-ALW-24, T-PT-04, T-PT-05 |
 | AG-2 | L-7.2 |
 | AG-3 | T-PJ-14, T-SS-17, T-SS-07, T-SS-10, L-3.2 |
 | AG-4 | T-ALW-03, T-ALW-21 |
@@ -1226,7 +1227,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | CLI-11 | T-ALW-15 |
 | CLI-12 | T-ALW-16 |
 | CLI-13 | T-ALW-19 |
-| CLI-14 | T-CLI-10, T-CLI-01, T-CLI-03, T-CLI-04 |
+| CLI-14 | T-ALW-27, T-CLI-10, T-CLI-01, T-CLI-03, T-CLI-04 |
 | CLI-15 | T-CLI-10, T-CLI-01, T-CLI-02 |
 | CLI-16 | T-CLI-01, T-LT-57 |
 | CLI-17 | T-SS-13 |
@@ -1541,8 +1542,8 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | WHO-4 | T-WHO-07 |
 | WHO-5 | T-WHO-05, T-WHO-17, L-2.3 |
 | WHO-6 | T-WHO-08 |
-| WHO-7 | T-WHO-01, T-WHO-04, T-WHO-05, T-WHO-07, T-WHO-20, T-ALW-25, T-ALW-27, T-DIR-05, L-2.1 |
-| WHO-8 | T-WHO-01, T-WHO-02, T-WHO-03, T-LT-12, L-2.2 |
+| WHO-7 | T-WHO-01, T-WHO-04, T-WHO-05, T-WHO-07, T-WHO-20, T-ALW-25, T-DIR-05, L-2.1 |
+| WHO-8 | T-WHO-01, T-WHO-02, T-WHO-03, T-ALW-27, T-LT-12, L-2.2 |
 | WHO-9 | T-WHO-06, T-ALW-25, T-SS-17, T-LT-20 |
 | WHO-10 | T-WHO-10 |
 | WHO-11 | T-WHO-09, T-WHO-19, T-ALW-15, T-UP-19, T-DOC-03, T-RI-12, T-IH-14 |
@@ -1557,4 +1558,5 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | WHO-20 | T-RI-22, T-RI-30, T-RI-33, T-RI-35, T-RI-40, T-RI-50, T-RI-54, T-RI-71, T-RI-80, T-RI-60, T-NI-20, L-40.1, L-40.3 |
 | WHO-21 | T-RI-06, T-RI-12, T-IH-05, T-IH-14, T-IH-15, L-40.3 |
 | WHO-22 | T-RJ-09, T-RJ-19, T-DIR-01, T-DIR-02, T-DIR-03, T-DIR-04, T-DIR-05, T-DIR-06, T-DIR-08, T-DIR-09, T-DIR-10, T-DIR-11, T-DIR-12 |
+| WHO-23 | T-WHO-23 |
 <!-- TRACE:END -->

@@ -35,12 +35,16 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:13px;fill:#14202b}
 <text x="385" y="263" text-anchor="middle">Member 2</text>
 <rect class="warn" x="320" y="318" width="130" height="36" rx="9"/>
 <text x="385" y="341" text-anchor="middle" style="font-size:12.5px">tab: Deploy</text>
+<rect class="warn" x="160" y="318" width="120" height="36" rx="9"/>
+<text x="220" y="341" text-anchor="middle" style="font-size:12.5px">tab: Notes</text>
+<path class="ok" d="M282 336 L318 336" marker-end="url(#ao)" marker-start="url(#ao)"/>
 <path class="ok" d="M215 182 L140 236" marker-end="url(#ao)" marker-start="url(#ao)"/>
 <path class="ok" d="M285 182 L365 236" marker-end="url(#ao)" marker-start="url(#ao)"/>
 <path class="ok" d="M385 318 L385 284" marker-end="url(#ao)"/>
 <path class="ex" d="M450 336 C 520 336 520 158 345 158" marker-end="url(#aw)"/>
 <text x="440" y="374" class="mut" style="fill:#9a5b00">tab → lead</text>
 <text x="377" y="306" text-anchor="end" class="mut" style="fill:#0f766e">tab → its own space's Assistant (default)</text>
+<text x="160" y="374" class="mut" style="fill:#0f766e">tab ↔ tab of one space (default)</text>
 <path class="rd" d="M330 60 L270 134" marker-end="url(#ar)"/>
 <rect class="grp" x="570" y="96" width="210" height="140" rx="14"/>
 <text x="584" y="118" class="mut">PROJECT B</text>

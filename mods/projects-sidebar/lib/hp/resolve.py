@@ -239,6 +239,13 @@ class Resolver:
             labels = self.adapter.hc_get(address).get("labels") or {}
         except NotFound:
             labels = {}
+        found = self._by_labels(address, machine, labels)
+        if labels.get("herdr.task"):              # a task's worker or reviewer, wherever it sits
+            for actor in [found.actor] + found.candidates:
+                actor.task = True
+        return found
+
+    def _by_labels(self, address, machine, labels):
         if labels.get("herdr.task.space"):
             return Resolution(self._worker(address, machine, _bare(labels["herdr.task.space"])))
         if labels.get("herdr.space") and labels.get("herdr.tab"):
@@ -380,26 +387,73 @@ class Resolver:
         machine, _, space_id = self.live_of(actor.space).rpartition("/")
         if actor.kind == "assistant":
             return sorted(a["address"] for a in self._assistants() if a.get("space") == space_id)
-        app = self._app()
-        if actor.kind != "tab" or not app:
+        if actor.kind != "tab":
             return []
         found = []
-        for (mkey, _tab_id), tab in app["tabs"].items():
-            if mkey == self._mkey(machine) and tab["space"] == space_id and _normalized(tab["name"]) == _normalized(actor.tab):
-                found += tab.get("terminals", [])
+        for name, terminals in self._tabs(machine, space_id):
+            if _normalized(name) == _normalized(actor.tab):
+                found += terminals
         return [address for _shell, address in sorted(found)]
+
+    def _record(self, address):
+        """The `hc get` answer of a terminal, once per resolver; {} when it cannot be read."""
+        return self._once("get " + address, lambda: self.adapter.hc_get(address)) or {}
+
+    def is_task(self, address):
+        """Whether the terminal is a task's worker or reviewer (label herdr.task)."""
+        return bool((self._record(address).get("labels") or {}).get("herdr.task"))
+
+    def _tabs(self, machine, space_id):
+        """[(tab name, [(is_plain_shell, terminal address)])] of a live space; empty when `herdr-app ls` is unavailable. Every lookup of
+        a tab's terminals goes through here, so an agent parked behind its chat counts everywhere (WHO-23)."""
+        app = self._app()
+        if not app:
+            return []
+        mkey = self._mkey(machine)
+        parked, tabs = self._parked(mkey, space_id), []
+        for (key, _tab_id), entry in app["tabs"].items():
+            if key == mkey and entry["space"] == space_id:
+                name = entry["name"] or ""
+                tabs.append((name, list(entry.get("terminals", [])) + parked.pop(_normalized(name), [])))
+        return tabs
+
+    def _parked(self, mkey, space_id):
+        """{tab name: [(False, address)]} of the live agents parked behind a chat of the space. `herdr-app ls` lists only a tab's pane
+        terminals; `hc ls` says in `where` ("<space> / <tab>") which tab a parked one is in. An Assistant and a task's agent are not the
+        tab's session. A space name two open spaces share places nothing, unless the label herdr.space says which."""
+        app = self._app()
+        name = (app["spaces"].get((mkey, space_id)) or {}).get("name")
+        if not name:
+            return {}
+        shared = sum(1 for (key, _sid), space in app["spaces"].items() if key == mkey and space["name"] == name) > 1
+        found = {}
+        for entry in self._hc_ls():
+            address, where = entry.get("address"), entry.get("where") or ""
+            space, _, tab = where.partition(" / ")
+            if not address or space != name or not tab or address in app["terminals"] or entry.get("state") == "finished":
+                continue
+            prefix = _split_address(address)
+            if (self._mkey(prefix) if prefix else None) != mkey:
+                continue
+            record = self._record(address)
+            labels = record.get("labels") or {}
+            placed = _bare(labels.get("herdr.space") or "")
+            if (placed and placed != space_id) or (shared and not placed):
+                continue
+            if labels.get("herdr.role") or labels.get("herdr.task") or not any(k.startswith("herdr.chat") for k in labels):
+                continue
+            status = record.get("status")            # no app in it: the agent exited and left its shell (the rule of a pane's terminal)
+            found.setdefault(_normalized(tab), []).append((not (isinstance(status, dict) and status.get("app")), address))
+        return found
 
     def agent_terminals_of(self, space, tab):
         """The agent terminals (not plain shells) of the tab named `tab` in the canonical `space`, sorted; empty when
         `herdr-app ls` is unavailable or has no such tab (CLI-24)."""
         machine, _, space_id = self.live_of(space).rpartition("/")
-        app = self._app()
-        if not app:
-            return []
         found = []
-        for (mkey, _tab_id), entry in app["tabs"].items():
-            if mkey == self._mkey(machine) and entry["space"] == space_id and _normalized(entry["name"]) == _normalized(tab):
-                found += [address for shell, address in entry.get("terminals", []) if not shell]
+        for name, terminals in self._tabs(machine, space_id):
+            if _normalized(name) == _normalized(tab):
+                found += [address for shell, address in terminals if not shell]
         return sorted(found)
 
     def lead_tab_state(self, space, tab):
@@ -413,10 +467,10 @@ class Resolver:
         if (self._mkey(machine), space_id) not in app["spaces"]:
             return "no-space", []
         agents, shells, seen = [], [], False
-        for (mkey, _tab_id), entry in app["tabs"].items():
-            if mkey == self._mkey(machine) and entry["space"] == space_id and _normalized(entry["name"]) == _normalized(tab):
+        for name, terminals in self._tabs(machine, space_id):
+            if _normalized(name) == _normalized(tab):
                 seen = True
-                for shell, address in entry.get("terminals", []):
+                for shell, address in terminals:
                     (shells if shell else agents).append(address)
         if agents:
             return "ok", []
@@ -424,12 +478,10 @@ class Resolver:
 
     def tabs_of_space(self, canonical):
         """[(tab name, [(is_plain_shell, terminal address)])] of a space, or None when `herdr-app ls` is unavailable (DOC-13)."""
-        app = self._app()
-        if not app:
+        if not self._app():
             return None
         machine, _, space_id = self.live_of(canonical).rpartition("/")
-        return sorted((t["name"] or "", sorted(t.get("terminals", []))) for (mkey, _tid), t in app["tabs"].items()
-                      if mkey == self._mkey(machine) and t["space"] == space_id)
+        return sorted((name, sorted(terminals)) for name, terminals in self._tabs(machine, space_id))
 
     def folders_of(self, canonical):
         """The folders of a space (from the Assistants directory and `herdr-app ls`), sorted; empty when unknown."""

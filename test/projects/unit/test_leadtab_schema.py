@@ -132,11 +132,11 @@ class RolesTests(unittest.TestCase):
         infra = "%s/%s" % (MACHINE, INFRA)
         self.assertEqual(self.model.role_of_tab(infra, "Coordinator"), ("member", "apricot"))
 
-    def test_who8_a_bare_lead_space_keeps_its_role_for_all_its_tabs(self):             # T-LT-14
+    def test_who8_a_tab_of_a_bare_lead_space_is_not_the_lead(self):                     # T-LT-14
         star = load("star").model
         amber = "%s/%s" % (MACHINE, AMBER)
-        self.assertEqual(star.role_of(amber), ("lead", "apricot"))
-        self.assertEqual(star.role_of_tab(amber, "Coordinator"), ("lead", "apricot"))
+        self.assertEqual(star.role_of(amber), ("lead", "apricot"))                       # the space's Assistant
+        self.assertEqual(star.role_of_tab(amber, "Coordinator"), ("member", "apricot"))
 
 
 if __name__ == "__main__":

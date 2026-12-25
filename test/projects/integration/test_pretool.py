@@ -181,10 +181,11 @@ class TabTests(PreToolCase):
         self.assertTrue(reason.startswith('herdr-projects: blocked. Tab "Deployer" (apricot-infra) may not message'))
         self.assertIn("tab:%s#Deployer" % INFRA, reason)
 
-    def test_q8_a_tab_without_a_link_may_message_its_own_assistant_and_nothing_else(self):
+    def test_q8_a_tab_without_a_link_may_message_its_own_space_and_nothing_else(self):
         self.put_projects("star")
         self.assertAllowed(self.run_hook("herdr-task tell-assistant apricot-infra 'hi'", terminal="t1bn"))
         self.assertAllowed(self.run_hook("hc send t1cf hi", terminal="t1bn"))
+        self.assertAllowed(self.run_hook("hc send t19b hi", terminal="t1bn"))          # another tab of its space (SF-205)
         reason = self.assertDenied(self.run_hook("herdr-task tell-assistant Amber 'hi'", terminal="t1bn"))
         self.assertEqual(reason + "\n", fixtures.golden("refusal-tab-without-link"))
         self.assertDenied(self.run_hook("herdr-task tell-assistant apricot-site 'hi'", terminal="t1bn"))

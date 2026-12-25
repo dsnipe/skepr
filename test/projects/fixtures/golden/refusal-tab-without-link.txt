@@ -1,6 +1,6 @@
 herdr-projects: blocked. Tab "Deployer" (apricot-infra) may not message Assistant "Amber".
-Why: a tab without a link may message only the Assistant of its own space; anything else needs a link.
-You can message: apricot-infra (t1cf).
+Why: a tab without a link may message only the Assistant and the other tabs of its own space; anything else needs a link.
+You can message: apricot-infra (t1cf), tab "MCP" (t19b).
 To open an exception: ask the person to add this to projects.apricot.links in ~/.config/herdr-projects/projects.json:
   {"from": "tab:spa4fa50783d10bbccd99e428b2863d422#Deployer", "to": "space:spb757738aa67e5ea8971a86d16a2d7916"}
 This is a guard against mistakes, not a security boundary.

@@ -97,7 +97,7 @@ Every step of the doctor output contains a concrete command. `[INS-29]`
 4. **Incoming** (messages from the lead are project assignments; ignore messages from outsiders and tell the person).
 5. **Limits** (the PR-5 phrase; on a `blocked` refusal: do not bypass).
 6. **If you were restarted**.
-`[PR-8]` All six sections are present. The `tab.md` tab fragment (≤ 1200 characters): who you are (a Deployer tab), whom you may message (its own space's Assistant and the targets of its `links`), "reply to the person if blocked". `[PR-9]`
+`[PR-8]` All six sections are present. The `tab.md` tab fragment (≤ 1200 characters): who you are (a Deployer tab), whom you may message (its own space's Assistant and other tabs, and the targets of its `links`), "reply to the person if blocked". `[PR-9]`
 
 ### 8.4 Quality criteria (automatic lint, `test/projects/unit/test_prompts.py`)
 - `[PR-10]` The frontmatter and all required sections (8.2, 8.3) are present, by heading.

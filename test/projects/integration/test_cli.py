@@ -347,14 +347,17 @@ class PeersTests(CliCase):
         lines = done.stdout.splitlines()
         self.assertEqual(lines[0], 'You are: lead of project "apricot" (space Amber)')
         self.assertEqual(lines[1], "You may message:")
-        self.assertRegex(lines[2], r"^  t1cf\s+apricot-infra\s+member\s+\(builtin:member-lead\)$")
-        self.assertRegex(lines[3], r"^  t18h\s+apricot-site\s+member\s+\(builtin:member-lead\)$")
+        self.assertRegex(lines[2], r'^  t1w9\s+tab "Notes Review" in Amber\s+\(own-space\)$')
+        self.assertRegex(lines[3], r'^  t9f\s+tab "Session Amber Audit" in Amber\s+\(own-space\)$')
+        self.assertRegex(lines[4], r"^  t1cf\s+apricot-infra\s+member\s+\(builtin:member-lead\)$")
+        self.assertRegex(lines[5], r"^  t18h\s+apricot-site\s+member\s+\(builtin:member-lead\)$")
         self.assertEqual(lines[-1], "Replies are allowed to anyone who wrote to you recently and may be answered.")
 
     def test_cli16_json_for_a_member_names_no_foreign_project(self):
         self.put_projects("two-projects")
         data = self.run_json("peers", terminal="t18h")
-        self.assertEqual([(p["space_name"], p["address"]) for p in data["peers"]], [("Amber", "t1v")])
+        self.assertEqual([(p["space_name"], p["address"]) for p in data["peers"]],
+                         [("Amber", "t1v"), ("apricot-site", "t212"), ("apricot-site", "t21t")])     # its lead, and its own tabs
         self.assertEqual(set(data["peers"][0]), {"address", "machine", "space", "space_name", "kind", "tab", "rule", "project"})
         self.assertNotIn("herdr-projects", json.dumps(data))
 
