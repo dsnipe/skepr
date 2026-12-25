@@ -6,7 +6,7 @@
 // props().view "role" and "role-new": a tab's Role… (role.js).
 
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, exec, knownAgents, window } from "herdr";
 import { terminals, spaces, panes, inRender } from "./live.js";
 import { TEXT, RADIUS, menuRow, openSettings } from "./ui.js";
@@ -152,8 +152,11 @@ export default class Menu extends View {
     const Part = PARTS[props()?.view];
     this.part = Part ? new Part() : null;
     if (this.part) return void this.part.init(given, cx);
-    // More: the keyboard starts at the open panel
-    this.at = Math.max(0, props()?.rows?.findIndex((r) => r.on) ?? 0);
+    // More: the keyboard starts at the open panel ("+6"'s rows have an "on" too, their topic: it starts at the first)
+    this.at = props()?.tab === "more" ? Math.max(0, props().rows.findIndex((r) => r.on)) : 0;
+    // "+6": the tab the keyboard is on, kept when a row above it closes; its list scrolls along
+    this.atTab = null;
+    this.scroll = props()?.tab === "overflow" ? ScrollHandle.new() : null;
     this.git = null;
     this.known = null;
     this.handle = cx.focus_handle();
@@ -174,6 +177,19 @@ export default class Menu extends View {
   }
 
   close() { this.part?.close?.(); }
+
+  // Where the keyboard is in the list: the same tab as before while it is there, never past the end.
+  cursor(list) {
+    const same = this.atTab ? list.findIndex((it) => it[2]?.id === this.atTab) : -1;
+    return same >= 0 ? same : Math.max(0, Math.min(this.at, list.length - 1));
+  }
+
+  // The keyboard moves to row i.
+  move(list, i) {
+    this.at = i;
+    this.atTab = props()?.tab === "overflow" ? list[i]?.[2]?.id ?? null : null;
+    this.scroll?.scroll_to_item(i);
+  }
 
   choose(i, cx) {
     const it = items(props(), this.git, this.known)[i];
@@ -254,7 +270,8 @@ export default class Menu extends View {
       .child(h_flex().id(`mi-${i}`).h(32).w_full().flex_none().px(8).gap(12).items_center().rounded(RADIUS.control).text_size(TEXT.body)
         .cursor_pointer().hover((s) => s.bg(t.hover)).when(at, (el) => el.bg(t.selected))
         .on_click((_e, cx) => { cx.stop_propagation(); this.choose(i, cx); cx.notify(); })
-        .child(div().flex_1().min_w(0).child(whoName(`mi-who-${i}`, r, { strong: asks(r.say), lit: at })))
+        // on the keyboard's row, whose background is stronger, grey would be under 4.5 : 1
+        .child(div().flex_1().min_w(0).child(whoName(`mi-who-${i}`, r, { strong: at || asks(r.say), lit: at })))
         .when(Boolean(r.say), (el) => el.child(stateMark(`mi-state-${i}`, r.say, { lit: at }))));
   }
 
@@ -262,6 +279,7 @@ export default class Menu extends View {
     const t = theme();
     const list = items(props(), this.git, this.known);
     const tabs = props()?.tab === "overflow";
+    if (tabs) this.at = this.cursor(list);
     const program = this.programLine(t);
     return v_flex()
       .id("menu")
@@ -273,15 +291,15 @@ export default class Menu extends View {
       .text_size(TEXT.body)
       .on_key_down((e, cx) => {
         this.rowAt = null; // a key chooses: no clicked row to open a submenu beside
-        if (e.key === "down" && list.length) this.at = (this.at + 1) % list.length;
-        else if (e.key === "up" && list.length) this.at = (this.at + list.length - 1) % list.length;
-        else if (e.key === "enter") this.choose(this.at, cx);
+        if (e.key === "down" && list.length) this.move(list, (this.at + 1) % list.length);
+        else if (e.key === "up" && list.length) this.move(list, (this.at + list.length - 1) % list.length);
+        else if (e.key === "enter") this.choose(tabs ? this.cursor(items(props(), this.git, this.known)) : this.at, cx);
         else if (e.key === "escape") closeOverlay(props().overlay);
         else return;
         cx.notify();
       })
       .when(Boolean(program), (el) => el.child(program))
-      .when(tabs, (el) => el.h_full().overflow_y_scrollbar())
+      .when(tabs, (el) => el.h_full().overflow_y_scrollbar().when(Boolean(this.scroll), (s) => s.track_scroll(this.scroll)))
       .when(tabs && !list.length, (el) => el.child(div().h(32).px(8).flex().items_center().text_color(t.muted).child("Those tabs are closed")))
       .children(
         tabs ? list.map((it, i) => this.tabRow(it, i, list, cx)) : list.map((it, i) =>

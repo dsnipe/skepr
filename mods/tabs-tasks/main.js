@@ -364,7 +364,10 @@ export default class Tabs extends View {
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().when(quiet, el => el.items_end()).gap(GAP)
         .when(!calmTabs, el => el.overflow_x_scrollbar())
         .when(calmTabs, el => el.overflow_hidden().on_size_change((size, cx) => { if (this.room !== size.width) { this.room = size.width; cx.notify(); } }))
-        .children(drawn.map(([c, i]) => item(c, i, hidden.length > 0 && drawn.length === 1)))
+        .when(!calmTabs, el => el.children(drawn.map(([c, i]) => item(c, i))))
+        // Calm look: the tabs in a box of their own, which gives way, so the button is never cut off
+        .when(calmTabs, el => el.child(h_flex().id("tab-row").flex_shrink(1).min_w(0).h_full().items_end().gap(GAP).overflow_hidden()
+          .children(drawn.map(([c, i]) => item(c, i, hidden.length > 0 && drawn.length === 1)))))
         .when(hidden.length > 0, el => el.child(overflow())))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu-tasks", kind: "popup", width: 250, height: 543, props: { right: this.right } })).when(quiet, el => el.mt(LEVEL)))
       .when(!quiet && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))

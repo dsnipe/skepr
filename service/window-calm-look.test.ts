@@ -682,7 +682,9 @@ describe("the tabs that don't fit go into +N (SF-188)", () => {
     bar(400);
     expect(drawn()).toEqual([0, 1]);
     expect(more()).toBe("+4 · 2 waiting");
-    expect(byId("tab-scroll").kids.at(-1)).toBe(byId("tabs-more"));
+    expect(byId("tab-scroll").kids).toEqual([byId("tab-row"), byId("tabs-more")]);
+    // the tabs give way, the button doesn't
+    expect([said(byId("tab-row"), "flex_shrink"), said(byId("tab-row"), "min_w"), has(byId("tabs-more"), "flex_none")]).toEqual([[1], [0], true]);
   });
   test("the open tab is always drawn; one waiting alone is named", () => {
     bar(400, 5);
@@ -714,6 +716,35 @@ describe("the tabs that don't fit go into +N (SF-188)", () => {
     expect(byId("mi-3")).toBeUndefined();
     ran = []; menu.choose(0, cx);
     expect(ran).toEqual([["tab.select", { id: "tb5" }]]);
+    given = { pane: "p1", terminal: "t1" };
+  });
+  const opened_menu = (o: any) => {
+    given = { ...o.props, overlay: "o1" };
+    const menu: any = new (Menu as any)();
+    menu.init({}, { ...cx, focus_handle: () => ({ focus() {} }), spawn: () => {} });
+    built.length = 0; menu.draw(cx);
+    return menu;
+  };
+  const key = (menu: any, k: string) => { built.length = 0; menu.draw(cx); handler(byId("menu"), "on_key_down")!({ key: k }, cx); };
+  test("the list's keyboard starts at the first row, a topic or not, and its grey is bright there", () => {
+    bar(400);
+    const o = list();
+    o.props.rows[0] = { ...o.props.rows[0], on: null };
+    const menu = opened_menu(o);
+    expect(menu.at).toBe(0);
+    o.props.rows[0].say = null;
+    built.length = 0; menu.draw(cx);
+    const colours = (e: any): unknown[] => (typeof e === "object" ? [...said(e, "text_color"), ...e.kids.flatMap(colours)] : []);
+    expect(colours(byId("mi-0"))).not.toContain("muted");
+    given = { pane: "p1", terminal: "t1" };
+  });
+  test("the keyboard stays on its tab when a row above it closes", () => {
+    bar(400);
+    const menu = opened_menu(list());
+    key(menu, "down"); key(menu, "down");   // tb2
+    spaces[0].tabs = spaces[0].tabs.filter((c: any) => c.id !== "tb3");
+    ran = []; key(menu, "enter");
+    expect(ran).toEqual([["tab.select", { id: "tb2" }]]);
     given = { pane: "p1", terminal: "t1" };
   });
   test("a tab closed in the bar until the rest fit: the button goes", () => {
