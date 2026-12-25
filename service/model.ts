@@ -1,13 +1,13 @@
 // What the web app shows, built with the shared core from the same data the window reads: every machine's
 // spaces (Herdr's "herdr-app" documents), their Assistants and unread marks, and every task list (herdr-task's
-// files, through READ_LISTS) with each task's status from its live agents. Kept fresh from herdr-core's events,
+// files, through READ_PANEL) with each task's status from its live agents. Kept fresh from herdr-core's events,
 // the local task folder's changes, and a slow poll for other machines.
-import { watch, readFileSync, existsSync } from "node:fs";
+import { watch, readFileSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Hub } from "./hub.ts";
 import type { Live } from "./live.ts";
 import { HOME, settingsFile, where } from "./paths.ts";
-import { READ_LISTS, listArgs, taskLists, fileIn, listProblems, onMachine } from "../core/tasklists.js";
+import { READ_PANEL, keptArgs, panelLists, onMachine } from "../core/tasklists.js";
 import * as T from "../core/tasks.js";
 import { isHelper, subagentsOf } from "../core/chat-view.js";
 // The core is plain JavaScript; its defaults read as narrow types to TypeScript.
@@ -20,6 +20,32 @@ import * as AP from "../core/autopilot.js";
 const { everywhereOf, pilotFor, levelOf, STARTER, currentBeat } = AP as any;
 
 const SHARED = join(HOME, ".config", "herdr-app", "shared.json");
+/** A read out this long no longer holds back the next one (a machine that stopped answering). */
+const PATIENCE = 15_000;
+/** `run` (which never rejects), one at a time: calls while one is out share a single run after it, so a bunch of
+ *  events reads once more, and what each caller awaits started after its call. */
+export function oneAtATime(run: () => Promise<void>, patience = PATIENCE) {
+  let now: Promise<void> | null = null, next: Promise<void> | null = null, at = 0;
+  const start = () => {
+    at = Date.now();
+    const p: Promise<void> = run().finally(() => { if (now === p) now = null; });
+    return (now = p);
+  };
+  return (): Promise<void> => {
+    if (!now || Date.now() - at > patience) { next = null; return start(); }
+    if (next) return next;
+    // still the queued one once the read before it ends? Not when that one hung and was passed by
+    const queued: Promise<void> = now.then(() => {
+      if (next !== queued) return;
+      next = null;
+      return start();
+    });
+    return (next = queued);
+  };
+}
+const stampOf = (path: string) => { try { const s = statSync(path); return `${s.ino}:${s.size}:${s.mtimeMs}`; } catch { return "-"; } };
+/** Autopilot is asked again this long after the last answer even with nothing changed (a newer herdr-task). */
+const PILOT_AGAIN = 5 * 60_000;
 const SHELL = /^(ba|z|fi|da|k|tc|c)?sh$|^nu$|^pwsh$/;
 /** A shell's argv that runs a command (-c, -ic, -lic, --command), not a plain shell (herdr-task's runs_command()). */
 export function runsCommand(argv: unknown): boolean {
@@ -55,8 +81,11 @@ export class Model {
   /** Told when a machine's task lists changed (service/plan.ts reads the plan again). */
   onLists: (() => void) | null = null;
   private problems = new Map<string | null, string[]>();   // machine -> its damaged or lost lists, in words
-  private listTexts = new Map<string | null, string>();
-  private archives = new Map<string | null, Map<string, any>>();   // machine -> its archives as read, sent again only once changed
+  private files = new Map<string | null, Map<string, { stamp: string; data: any }>>();   // machine -> its files as read, sent again only once changed
+  private seenFiles = new Map<string | null, string>();   // machine -> the stamps of what its lists were made from
+  private listReads = new Map<string | null, () => Promise<void>>();
+  private listSeq = 0;
+  private listPut = new Map<string | null, number>();
 
   /** Told each build: what the screen's snapshot is made from (compat.ts). */
   onBuild: ((b: { spaces: any[]; sections: any[]; rows: any[]; machines: string[]; known: { name: string; state: string }[]; automations: any[]; listWarnings: string[] }) => void) | null = null;
@@ -135,7 +164,8 @@ export class Model {
       this.known = r.machines.filter((m) => !m.temporary).map((m) => ({ name: m.name, state: String(m.state ?? "") }));
     } catch {}
     this.readShared();
-    await Promise.all([this.readAutopilot(), this.readDocs(), this.readLists(null), ...this.machines.map((m) => this.readLists(m))]);
+    // Autopilot after the documents (a space just made is in what it goes by), not after another machine's lists
+    await Promise.all([this.readDocs().then(() => this.readAutopilot()), this.readLists(null), ...this.machines.map((m) => this.readLists(m))]);
     this.build();
   }
 
@@ -148,28 +178,48 @@ export class Model {
   /** Autopilot as Everywhere has it on this machine (herdr-task's view: its schedule, events, heartbeat's words and
    *  what wakes it in words) */
   pilotEverywhere: any = { ...everywhereOf(null), words: STARTER };
-  private reading: Promise<void> | null = null;
+  private pilotSeen = "";
+  private pilotReadAt = 0;
+  private pilotForced = false;
+  private pilotRead = oneAtATime(() => this.readAutopilotNow());
+  /** What `autopilot list --here` answers from: its state file, Skepr settings, the heartbeat file from before them,
+   *  and this computer's spaces. */
+  private pilotInputs() {
+    const beats = process.env.HERDR_AUTOPILOT_HOME || join(HOME, ".config", "herdr-core", "autopilot");
+    return JSON.stringify([stampOf(join(where().tasks, ".autopilot.json")), stampOf(settingsFile()), stampOf(join(beats, "everywhere.md")),
+      spacesFromDoc(this.docs.get(null), null).map((s: any) => [s.id, s.name, s.folder])]);
+  }
   /** Everywhere's Autopilot and each space's on this machine, as herdr-task tells it (what applies there, its own or
-   *  Everywhere's, its switch, next and last wake, progress, the heartbeat's words). One read at a time. */
-  readAutopilot() {
-    return this.reading ??= (async () => {
+   *  Everywhere's, its switch, next and last wake, progress, the heartbeat's words). Asked only once something it answers from
+   *  changed (`force`: now). One read at a time. */
+  readAutopilot(force = false) {
+    this.pilotForced ||= force;
+    return this.pilotRead();
+  }
+  private async readAutopilotNow() {
       try { this.settings = JSON.parse(readFileSync(settingsFile(), "utf8")) ?? {}; } catch {}
+      const seen = this.pilotInputs();
+      if (!this.pilotForced && seen === this.pilotSeen && Date.now() - this.pilotReadAt < PILOT_AGAIN) return;
+      this.pilotForced = false;
       try {
         // this machine's own (--here: other machines' are read with their lists); a herdr-task from before --here lists only its own
         const listed = async (args: string[]) => {
-          const p = Bun.spawn(["herdr-task", "autopilot", "list", ...args, "--json"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+          const p = Bun.spawn(["herdr-task", "autopilot", "list", ...args, "--json"], { stdout: "pipe", stderr: "ignore", stdin: "ignore", env: process.env as Record<string, string> });
           const text = await new Response(p.stdout).text();
           return (await p.exited) === 0 ? text : null;
         };
-        const out = JSON.parse((await listed(["--here"])) ?? (await listed([])) ?? "{}");
+        const answer = (await listed(["--here"])) ?? (await listed([]));
+        const out = JSON.parse(answer ?? "{}");
         const e = out.everywhere ?? {};
         // a herdr-task from before Settings kept the heartbeat gives only its file
         const file = (f: string | null) => { try { return f && existsSync(f) ? currentBeat(readFileSync(f, "utf8")) : STARTER; } catch { return STARTER; } };
         this.pilotEverywhere = { ...everywhereOf({ everywhere: e }), trigger: e.trigger ?? undefined, words: e.heartbeat_text ?? file(e.heartbeat ?? null) };
         const list = Array.isArray(out.spaces) ? out.spaces : [];
         this.autopilot = Object.fromEntries(list.map((a: any) => [a.space, a]));
-      } catch {}
-    })().finally(() => { this.reading = null; });
+        // a failed answer is asked again at the next event
+        this.pilotSeen = answer === null ? "" : seen;
+        this.pilotReadAt = answer === null ? 0 : Date.now();
+      } catch { this.pilotSeen = ""; }
   }
 
   /** A space's Autopilot as herdr-task has it, when it has a record of it. */
@@ -194,7 +244,7 @@ export class Model {
   /** A space's Autopilot read again now (its switch flipped, or woken): this machine's, or its machine's lists. */
   async readPilot(id: string) {
     const cut = id.indexOf("/");
-    await (cut > 0 ? this.readLists(id.slice(0, cut)) : this.readAutopilot());
+    await (cut > 0 ? this.readLists(id.slice(0, cut)) : this.readAutopilot(true));
     this.soon();
   }
 
@@ -210,21 +260,37 @@ export class Model {
       } catch {}
     }));
     this.soon();
+    // a space made or renamed here: its Autopilot without waiting for the next tick
+    if (this.pilotReadAt && this.pilotInputs() !== this.pilotSeen) void this.readAutopilot().then(() => this.soon());
   }
 
-  private async readLists(m: string | null) {
+  private readLists(m: string | null) {
+    let read = this.listReads.get(m);
+    if (!read) this.listReads.set(m, (read = oneAtATime(() => this.readListsNow(m))));
+    return read();
+  }
+
+  /** A machine's lists, only its changed files sent (core/tasklists.js READ_PANEL, as the window reads). */
+  private async readListsNow(m: string | null) {
     try {
-      if (!this.archives.has(m)) this.archives.set(m, new Map());
-      const kept = this.archives.get(m)!;
-      const r = await sh(this.hub, READ_LISTS, listArgs(kept), m);
-      if (r.code !== 0) return;
-      if (m) this.pilots.set(m, fileIn(r.stdout, ".autopilot.json") ?? {});
-      this.problems.set(m, listProblems(r.stdout));
-      this.lists.set(m, taskLists(r.stdout, kept).map((d: any) => ({ ...d, machine: m, prefix: d.prefix || autoPrefix(d.folder), tasks: Array.isArray(d.tasks) ? d.tasks : [] })));
-      if (this.listTexts.get(m) !== r.stdout) {
-        this.listTexts.set(m, r.stdout);
-        this.onLists?.();
-      }
+      const n = ++this.listSeq;
+      const before = this.files.get(m);
+      const r = await sh(this.hub, READ_PANEL, keptArgs(before), m);
+      // a read that hung and came after a later one says nothing
+      if (r.code !== 0 || n < (this.listPut.get(m) ?? 0)) return;
+      this.listPut.set(m, n);
+      const read = panelLists(r.stdout, before ?? new Map(), { sized: false });
+      this.files.set(m, read.files);
+      const seen = JSON.stringify([...read.files].map(([name, f]) => [name, f.stamp || f.data])) + (read.warn ?? "");
+      if (this.seenFiles.get(m) === seen) return;
+      if (m) this.pilots.set(m, read.files.get(".autopilot.json")?.data ?? {});
+      this.problems.set(m, read.warn ? read.warn.split("\n") : []);
+      // the hidden folders' lists last, as the lists were always ordered
+      const hidden = (d: any) => Number(d.slug.startsWith("."));
+      this.lists.set(m, [...read.lists].sort((a: any, b: any) => hidden(a) - hidden(b))
+        .map((d: any) => ({ ...d, machine: m, prefix: d.prefix || autoPrefix(d.folder), tasks: Array.isArray(d.tasks) ? d.tasks : [] })));
+      this.seenFiles.set(m, seen);
+      this.onLists?.();
     } catch {}
   }
 
