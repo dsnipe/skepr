@@ -265,7 +265,8 @@ class ChatSwitchKeepsZoom(unittest.TestCase):
 
     def test_another_pane_zoomed_stays_so(self):
         for herdr in HERDRS:
-            if herdr["zoomOnOpen"] == "keep" and not herdr["late"]:
+            # (a late pane lands after the chat closed here; a Herdr that moves a zoom with pane.focus moved it itself)
+            if herdr["zoomOnOpen"] == "keep" and not herdr["late"] and not herdr["focusMoves"]:
                 out = play(["terminal"], [chat("c1"), zoomed(OTHER)], [terminal(chat="c1")], herdr=herdr)
                 self.assertEqual((out["zoomed"], out["unzoomed"]), (["s2"], 0), herdr)
 
