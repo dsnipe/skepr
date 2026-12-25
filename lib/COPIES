@@ -41,7 +41,7 @@ core/task-artifacts.js: chat task-artifacts
 core/newspace.js: newspace
 core/machine-add.js: machine-add-chat
 core/keys.js: keybinds
-core/machines.js: chat spaces-chat skepr-settings projects-sidebar
+core/machines.js: chat chat-models spaces-chat skepr-settings projects-sidebar
 core/slash.js: chat
 core/live-switch.js: chat
 core/mentions.js: chat

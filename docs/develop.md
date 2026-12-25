@@ -286,9 +286,12 @@ again. Codex does; Claude Code doesn't and leaves a plain shell. So each tick (`
   Codex writes its own into `$CODEX_HOME/sessions`. So the numbers are as old as the last turn there, and a Claude
   session Skepr didn't start (a terminal, the desktop app) doesn't move them. Each window keeps when its number was last true
   (the same number again counts only from a session with a new API answer): `planMeter` keeps a number up to 15 minutes old (`FRESH`) coloured, greys it with a clock until 24 h (`GONE`), then shows only "Plan"; a read that failed or a refilled period shows no number.
-- Shown in Plan usage (a machine's details). In a chat's box, one pill: a ring, 5h or 7d, percent used, for
-  the period closest to its limit; a press opens both periods and how old the read is (`core/machines.js planMeter`;
-  `planPart`, `PlanPill`). A stale number shows grey with a clock, and from 24 h only the word Plan; with no reading ever there is no pill.
+- Shown in Plan usage (a machine's details). In a chat's box, one pill and its popup (`core/machines.js planMeter` says
+  what both show; `planPart` and `mods/chat-models/plan-popup.js`, `PlanPill`). The pill: a ring and the limit closest to
+  its end, 5h or 7d, its percent only from 80; before that "Used up until …" (7d, then 5h) and "Tasks paused until …"
+  (at the read's `pause_at`, which is `machine.PAUSE_AT`), both until the refill however old the number is. A number over
+  15 minutes old gets a clock, over a day the pill says only "Plan"; a failed read hides it. The popup has both limits
+  with a bar, when each refills, a sentence on what follows and "Machine details".
 - In a chat's box, a ring for how full the agent's context window is (`core/agents.js contextFill`; `ringPart`,
   `ContextRing`). Claude's log never says the window's size: it counts as 1M, except older model ids without `[1m]` (200k).
 - At 90% of the 5-hour window (`machine.PAUSE_AT`) new tasks on that CLI wait in the queue, and the tick asks its

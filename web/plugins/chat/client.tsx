@@ -2151,7 +2151,7 @@ function Composer({ chatKey, placeholder, cli, suggest = null }: { chatKey: stri
       {/* the window's box: the words across its full width, then a row in it of attach on the left and on the right
           what the agent runs on (the model menu), the mic and Send; nothing under it. Its corners are half a
           round button and the padding, so the buttons sit in the bottom ones with the same curve round them */}
-      <div data-composer data-suggest={ghost ? '' : undefined} className="relative round-box bg-bg p-1.5 shadow-box has-[textarea:focus]:shadow-box-focus">
+      <div data-composer data-suggest={ghost ? '' : undefined} className="@container relative round-box bg-bg p-1.5 shadow-box has-[textarea:focus]:shadow-box-focus">
         {/* what it replies to: one quiet line inside the box, over the words (like WhatsApp and Telegram) */}
         <ReplyStrip chatKey={chatKey} />
         {live ? (
@@ -2278,7 +2278,7 @@ function Composer({ chatKey, placeholder, cli, suggest = null }: { chatKey: stri
                 </IconButton>
               ) : null}
               <div className="flex-1" />
-              <PlanPill chatKey={chatKey} cli={cli} />
+              <PlanPill key={chatKey} chatKey={chatKey} cli={cli} />
               <ContextRing chatKey={chatKey} />
               <AgentLineKept chatKey={chatKey} cli={cli} />
               {Mic ? <MicKept chatKey={chatKey} /> : null}

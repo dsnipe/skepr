@@ -1,39 +1,108 @@
-// The plan pill and the context ring in a chat's box. The pill (SF-122, the designer's variant B) is the window's
-// (mods/chat planPart); its detail opens above the box (the box is the positioned parent): the one period closest to its limit, percent used; a press opens the detail. The numbers and
-// words are core/machines.js planMeter(): fresh as it is, grey with a clock when stale (over 15 min), the word Plan from 24 h; no pill with no reading.
+// The plan pill with its popup, and the context ring, in a chat's box. The pill and popup (SF-122, SF-203) are the window's
+// (mods/chat planPart, mods/chat-models/plan-popup.js); the numbers, words and states are core/machines.js planMeter().
 import { clsx } from 'clsx'
-import { memo, useState } from 'react'
-import { chatPlace, useSnap, useStore } from '@client/kernel.ts'
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { chatPlace, registry, useSnap, useStore } from '@client/kernel.ts'
+import { Floating, useDismiss } from '@client/ui.tsx'
 import * as MC from '@core/machines.js'
 
 type Level = 'ok' | 'busy' | 'over'
-type PlanWin = { name: string; short: string; used: number; level: Level; words: string; refill: string }
-type Plan = { cli: string; state: 'fresh' | 'stale' | 'old'; level: Level; shown: PlanWin | null; windows: PlanWin[]; age: string; updated: string }
-const { planMeter, planMeterWords, readWords, planFeed } = MC as unknown as { planMeter: (s: unknown, cli: string) => Plan | null; planMeterWords: (m: Plan) => string; readWords: (m: Plan) => string; planFeed: (cli: string) => string }
-
 const WORD = { ok: 'text-fg3', busy: 'text-work-fg', over: 'text-need-fg' }
 
-/** The details a press on the pill opens (a bottom sheet on a phone is the same box, kept inside the chat's width). */
-export function PlanDetail({ m, kind }: { m: Plan; kind: string }) {
+type Kind = 'limit' | 'paused' | 'used' | 'plan'
+type PlanPillLook = { kind: Kind; ring: number | null; clock: boolean; strong: boolean; text: string; narrow: string }
+type PlanLimit = { short: string; used: number | null; strong: boolean; mark: number | null; says: string; sub: string; updated: string }
+type Plan = { cli: string; pill: PlanPillLook; popup: { title: string; limits: PlanLimit[]; note: string; updated: string } }
+const { planMeter, planMeterWords } = MC as unknown as { planMeter: (s: unknown, cli: string, now?: number) => Plan | null; planMeterWords: (m: Plan) => string }
+
+function Ring({ pill }: { pill: PlanPillLook }) {
   return (
-  <div data-plan-detail role="dialog" aria-label="Plan usage" className="absolute right-1.5 bottom-full z-20 mb-2 w-72 max-w-[calc(100%-0.75rem)] rounded-2xl bg-bg p-3 text-sm shadow-menu">
-    <div className="mb-2 flex justify-between"><span className="font-medium">Plan usage</span><span className="text-fg3">{kind === 'codex' ? 'Codex' : 'Claude'}</span></div>
-    <div data-plan-updated className="mb-2 text-fg3">{readWords(m)}</div>
-    {m.windows.map((w) => (
-      <div key={w.short} className="flex justify-between gap-3 border-t border-line2 py-1.5">
-        <div><div>{w.name}</div><div className="text-xs text-fg3">{w.refill}</div></div>
-        <div className={clsx('whitespace-nowrap', WORD[w.level])}>{w.words}</div>
-      </div>
-    ))}
-    <div className="border-t border-line2 pt-1.5 text-xs text-fg3">{planFeed(kind)}</div>
-  </div>
+    <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0">
+      {pill.kind === 'paused' ? <path data-pause d="M5.75 4.5v7M10.25 4.5v7" fill="none" strokeWidth="2" strokeLinecap="round" className="stroke-current" />
+        : pill.kind === 'plan' ? <circle cx="8" cy="8" r="6" fill="none" strokeWidth="1.5" strokeDasharray="2.6 2.1" className="stroke-current" />
+        : <>
+          <circle cx="8" cy="8" r="6" fill="none" strokeWidth="2.5" className="stroke-line2" />
+          <circle cx="8" cy="8" r="6" fill="none" strokeWidth="2.5" pathLength="100" strokeDasharray={`${Math.max(pill.ring ?? 0, 3)} 100`} transform="rotate(-90 8 8)" className="stroke-current" />
+        </>}
+      {pill.clock ? <path data-clock d="M8 4.8V8l2.2 1.4" fill="none" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" className="stroke-current" /> : null}
+    </svg>
   )
 }
 
-/** The plan pill: ring, period, percent used. Hidden unless the number is fresh. */
+function Limit({ l }: { l: PlanLimit }) {
+  return (
+    <div data-plan-limit={l.short} className="flex flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-semibold">{l.short}</span>
+        <span className={clsx('tabular-nums', l.used === null && 'text-xs text-fg2')}>{l.says}</span>
+      </div>
+      <div className="relative h-2.5">
+        <div className="absolute inset-x-0 top-[3px] h-1 rounded-full bg-line2" />
+        {l.used ? <div className={clsx('absolute top-[3px] left-0 h-1 w-(--fill) rounded-full', l.strong ? 'bg-fg' : 'bg-fg2')} style={{ '--fill': `${Math.max(1, l.used)}%` } as CSSProperties} /> : null}
+        {l.mark !== null ? <div data-plan-mark className="absolute top-0 left-(--at) h-2.5 w-0.5 -translate-x-1/2 bg-fg" style={{ '--at': `${l.mark}%` } as CSSProperties} /> : null}
+      </div>
+      {l.sub ? <div className="text-xs text-fg2">{l.sub}</div> : null}
+      {l.updated ? <div className="text-xs text-fg2">{l.updated}</div> : null}
+    </div>
+  )
+}
+
+/** The popup over the message box (the box is the positioned parent), as the window's (mods/chat-models/plan-popup.js):
+ *  it moves nothing and covers no typed word. `onMachine`: the machine's details, where the web has them. */
+export function PlanDetail({ m, onMachine }: { m: Plan; onMachine?: () => void }) {
+  return (
+    <div data-plan-detail role="dialog" aria-label={m.popup.title} tabIndex={-1} className="absolute right-0 bottom-full z-20 mb-2 flex max-h-[60dvh] w-[19rem] max-w-full flex-col overflow-hidden rounded-[10px] border border-line bg-bg text-left text-sm font-normal text-fg shadow-menu outline-none">
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-3.5 py-3">
+        <div className="font-semibold">{m.popup.title}</div>
+        {m.popup.limits.map((l) => <Limit key={l.short} l={l} />)}
+        {m.popup.note ? <p data-plan-note>{m.popup.note}</p> : null}
+      </div>
+      <div className="flex min-h-9 shrink-0 items-center justify-between gap-2 border-t border-line px-3.5 text-xs">
+        <span data-plan-updated className="min-w-0 truncate text-fg2">{m.popup.updated}</span>
+        {onMachine ? <button type="button" data-plan-machine onClick={onMachine} className="relative shrink-0 font-medium after:absolute after:-inset-3">Machine details ›</button> : null}
+      </div>
+    </div>
+  )
+}
+
+/** While open it has the keyboard (Esc closes it and never reaches the agent); a press outside or on the pill closes it,
+ *  and typing goes on in the box it was opened over. */
+function OpenPlan({ m, box, onClose, onMachine }: { m: Plan; box: HTMLElement | null; onClose: () => void; onMachine?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useDismiss(ref, onClose)
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const had = document.activeElement
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      close.current()
+    }
+    addEventListener('keydown', key, true)
+    ref.current?.querySelector<HTMLElement>('[data-plan-detail]')?.focus({ preventScroll: true })
+    return () => {
+      removeEventListener('keydown', key, true)
+      // once it is gone: unless the focus went somewhere else by the person's own press, the box takes it again (on a
+      // touch screen only if it had it, or the keyboard would jump up)
+      const typing = box?.querySelector('textarea')
+      setTimeout(() => {
+        const now = document.activeElement
+        if ((now === document.body || now === null) && typing?.isConnected && (had === typing || !matchMedia('(pointer: coarse)').matches)) typing.focus({ preventScroll: true })
+      })
+    }
+  }, [box])
+  return <div ref={ref} className="contents"><PlanDetail m={m} onMachine={onMachine} /></div>
+}
+
+/** The plan pill: a ring and the limit closest to its end, or that tasks are paused or the plan is used up
+ *  (core/machines.js planMeter). None with no reading. */
 export const PlanPill = memo(function PlanPill({ chatKey, cli }: { chatKey: string; cli: string }) {
   const snap = useSnap()
   const [open, setOpen] = useState(false)
+  const [machineShown, setMachineShown] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   if (!snap) return null
   const kind = /codex/i.test(cli) ? 'codex' : /claude/i.test(cli) ? 'claude' : null
   if (!kind) return null
@@ -44,22 +113,23 @@ export const PlanPill = memo(function PlanPill({ chatKey, cli }: { chatKey: stri
   const machine = snap.machines.find((m) => m.machine === place.machine)
   const m = planMeter(machine?.stats, kind)
   if (!m) return null
-  const used = m.shown?.used ?? 0
-  // stale (SF-128): grey, a clock hand in the ring; old: the clock and the word Plan, no number
-  const dim = m.state !== 'fresh'
+  const { pill } = m
+  const Details = registry.machinePopup
   return (
     <span className="flex shrink-0">
-      <button type="button" data-plan-pill aria-label={planMeterWords(m)} aria-expanded={open} onClick={() => setOpen(!open)}
-        className={clsx('flex h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-hover px-2.5 text-[0.6875rem] tabular-nums phone:h-9', dim ? 'text-fg3' : WORD[m.level])}>
-        <svg aria-hidden viewBox="0 0 16 16" className="size-4 -rotate-90">
-          <circle cx="8" cy="8" r="6" fill="none" strokeWidth="2.5" className="stroke-line2" />
-          {m.state === 'old' ? <circle cx="8" cy="8" r="6" fill="none" strokeWidth="2" className="stroke-current" /> : <circle cx="8" cy="8" r="6" fill="none" strokeWidth="2.5" pathLength="100" strokeDasharray={`${Math.max(used, 3)} 100`} className="stroke-current" />}
-          {dim ? <path data-clock d="M8 4.8V8l2.2 1.4" transform="rotate(90 8 8)" fill="none" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" className="stroke-current" /> : null}
-        </svg>
-        {m.shown ? <><span className="text-fg3">{m.shown.short}</span><span className="font-medium">{used}%</span></> : <span className="font-medium">Plan</span>}
+      <button ref={button} type="button" data-plan-pill={pill.kind} aria-label={planMeterWords(m)} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+        className={clsx('relative flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-transparent bg-hover px-2.5 text-[0.6875rem] font-medium whitespace-nowrap tabular-nums after:absolute after:inset-x-0 after:-inset-y-1 aria-expanded:border-fg2 phone:h-9', pill.strong ? 'text-fg' : 'text-fg2')}>
+        <Ring pill={pill} />
+        {pill.text === pill.narrow ? <span>{pill.text}</span> : <><span className="@max-[456px]:hidden">{pill.text}</span><span className="hidden @max-[456px]:inline">{pill.narrow}</span></>}
       </button>
       {open ? (
-        <PlanDetail m={m} kind={kind} />
+        <OpenPlan m={m} box={button.current?.closest<HTMLElement>('[data-composer]') ?? null} onClose={() => setOpen(false)}
+          onMachine={Details && machine?.stats?.health ? () => { setOpen(false); setMachineShown(true) } : undefined} />
+      ) : null}
+      {machineShown && Details && machine ? (
+        <Floating anchor={button.current} place="below-end" gap={4} onClose={() => setMachineShown(false)}>
+          <Details m={machine} onClose={() => setMachineShown(false)} />
+        </Floating>
       ) : null}
     </span>
   )

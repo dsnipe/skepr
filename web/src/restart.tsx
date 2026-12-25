@@ -557,14 +557,17 @@ export function AgentLine({ chatKey, cli }: { chatKey: string; cli: string }) {
         aria-label={flags ? `${shown} · ${flags}` : undefined}
         onClick={() => setMenuOpen(open?.chat === chatKey ? null : { chat: chatKey })}
         className={agentPick}>
-        <span className={clsx(flags ? 'shrink-0' : 'min-w-0 truncate')}>{shown}</span>
-        {flags ? <span data-agent-flags className="min-w-0 shrink-[50] truncate">{'\u00a0·\u00a0'}<span className="font-mono text-[0.6875rem]">{flags}</span></span> : null}
+        <span className={clsx(flags ? 'shrink-0' : 'min-w-0 truncate')}>{shown.split(' · ')[0]}<span className={MORE}>{shown.slice(shown.split(' · ')[0]!.length)}</span></span>
+        {flags ? <span data-agent-flags className={clsx('min-w-0 shrink-[50] truncate', MORE)}>{'\u00a0·\u00a0'}<span className="font-mono text-[0.6875rem]">{flags}</span></span> : null}
         <DownIcon className="size-3 shrink-0" />
       </button>
       {open?.chat === chatKey ? <ModelMenu key={`${chatKey}|${open.typed ?? ''}`} chat={chatKey} typed={open.typed} /> : null}
     </>
   )
 }
+
+/** what the model button leaves out on a phone and in a narrow box: all but the model (the rest is in its menu) */
+const MORE = 'phone:hidden @max-[400px]:hidden'
 
 /** the box's model button: as tall as its round buttons, its words cut only when the row has no room left */
 const agentPick = 'flex h-[34px] min-w-0 items-center gap-1 rounded-full pr-2 pl-2.5 text-[0.75rem] font-medium whitespace-nowrap text-fg2 hover:bg-hover hover:text-fg phone:h-11 phone:pr-2.5 phone:pl-3 phone:text-[0.8125rem]'
@@ -584,7 +587,7 @@ function OldAgentLine({ chatKey, cli }: { chatKey: string; cli: string }) {
   const words = [planned ?? ([...seen.map((w) => w.text), requested.length ? `Asked for: ${requested.map((w) => w.text).join(' · ')}` : ''].filter(Boolean).join(' · ') || `${cli} · Not known yet`), flags].filter(Boolean).join(' · ')
   // a long model id is what gives way: effort and speed stay in view
   const part = (w: Worn, i: number) => (
-    <span key={w.text} className={clsx(w === model ? 'min-w-0 truncate' : 'shrink-0', w.requested && 'italic')}>
+    <span key={w.text} className={clsx(w === model ? 'min-w-0 truncate' : `shrink-0 ${model ? MORE : ''}`, w.requested && 'italic')}>
       {i ? '\u00a0·\u00a0' : ''}
       {w === requested[0] ? 'Asked for: ' : ''}
       {w === speed ? <SpeedWords speed={w} /> : w.text}

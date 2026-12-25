@@ -246,6 +246,8 @@ function MachinePopup({ m, onClose }: { m: Machine; onClose: () => void }) {
 export default definePlugin({
   name: 'health',
   setup(reg) {
+    // the plan popup's "Machine details" (web/plugins/chat/meters.tsx)
+    reg.machinePopup = MachinePopup
     // Settings › Machines: Find machines, the only way Skepr ever tries hosts you didn't link (#967)
     reg.settingsPages.push({ name: 'Find machines', into: 'Machines', Icon: ServerIcon, when: () => true, View: FindMachines })
   },
