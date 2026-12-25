@@ -932,9 +932,10 @@ def cmd_tick(args):
         unfinished_pass(report, args.folder)
     except Exception as e:  # never stops the queue
         report["unfinished_error"] = str(e)
+    every = None
     try:
         # First: an Assistant or worker the core gave a plain shell (a crash, a reboot) gets its agent back.
-        revive_pass(report)
+        every = revive_pass(report)
     except Exception as e:  # never stops the queue
         report["revive_error"] = str(e)
     try:
@@ -979,7 +980,7 @@ def cmd_tick(args):
     except Exception as e:  # never stops the queue
         report["activity_error"] = str(e)
     try:
-        news_pass(report, args.folder)
+        news_pass(report, args.folder, every)
     except Exception as e:  # never stops the queue
         report["news_error"] = str(e)
     try:

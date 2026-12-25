@@ -167,7 +167,7 @@ This is a drawing, not a screenshot:
 
 **The project menu** (right click on the header, or "…"): open the lead, status, rename, colour, add or remove a space,
 make lead, repair, pause, new project, undo, delete. Changes show their plan first or offer an undo. A space's row has its
-own menu (right click): rename, Space settings…, worktrees, close. A drawing of the project menu:
+own menu (right click): rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Rename…). A drawing of the project menu:
 
 ![The project menu and its dialogs](projects/diagrams/10-ui-project-menu.png)
 
@@ -194,6 +194,7 @@ hp status
 | Set up work | Make a space for a folder. | Ctrl+Shift+N, or "+" in the sidebar |
 | Give work | Say what you want; the Assistant makes tasks. | the space's chat |
 | Tell tabs apart | An unnamed Claude Code tab shows its session's topic. A name you give the tab or the session (`/rename`) reaches the other. | double-click a tab, or F2 |
+| Give a session a role | "Designer", "Copywriter" or any word of yours; the session is told ([more](settings.md#calm-look)). | right-click its tab, **Role…** |
 | Add one task | Title, optional brief, where, priority; Next or For later. | **+** in Tasks or N; **New for later** in Plan |
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |

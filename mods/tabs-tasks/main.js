@@ -14,7 +14,7 @@ import { calm } from "./look.js";
 import { stateMark } from "./state-mark.js";
 import { sessionWord, toneHex, waits } from "./core/session-state.js";
 import { tabWords } from "./tab-words.js";
-import { LEADS, leads, whoIs } from "./core/roles.js";
+import { LEADS, builtInRole, leads, ownRole, roleFirst, whoIs } from "./core/roles.js";
 import { whoName } from "./who-name.js";
 import { openPlan } from "./plan-open.js";
 import { openInsights } from "./insights-open.js";
@@ -39,12 +39,12 @@ function find(node, id) {
   return null;
 }
 
-// Calm look: who a tab's session is, its role and what it is on (core/roles.js).
-function whoIn(tab, program) {
+// Who a tab's session is, as core/roles.js asks for it: its record, and what the tab says of it.
+function sessionIn(tab, program) {
   const agent = tabAgent(tab.id);
   // an Assistant's chat with no session yet, whatever else runs in its tab
   const waiting = !isCoordinator(agent) && isCoordinatorTab(tab.id), k = waiting ? null : agent;
-  return whoIs(k, { waiting, lead: leads(shared(LEADS), k, tab.id), name: tab.name, program, topics: shared("tabbar.topics") !== false });
+  return [k, { waiting, lead: leads(shared(LEADS), k, tab.id), name: tab.name, program, topics: shared("tabbar.topics") !== false }];
 }
 
 export default class Tabs extends View {
@@ -171,10 +171,10 @@ export default class Tabs extends View {
     const open = shown.find(c => c.active)?.id;
     if (this.open && open !== this.open) this.over = null;
     this.open = open;
-    // The tab menu's height: Rename, Close, and the rows the tab gets (menu-tasks): a coordinator
-    // tab's Edit instructions, an agent's Switch agent and Restart.
+    // The tab menu's height: Rename, Close, and the rows the tab gets (menu-tasks): Role… (a coordinator tab has
+    // Edit instructions there), an agent's Switch agent and Restart.
     // Calm look adds the line that names the tab's program (menu-tasks, 28).
-    const menuHeight = (id) => 19 + 32 * (2 + (isCoordinatorTab(id) ? 1 : 0) + (agentIn(id) && !agentIn(id).address.includes("/") ? 2 : 0))
+    const menuHeight = (id) => 19 + 32 * (2 + (isCoordinatorTab(id) || tabAgent(id) ? 1 : 0) + (agentIn(id) && !agentIn(id).address.includes("/") ? 2 : 0))
       + (calm() && panes().some((p) => p.tab === id && p.program?.name) ? 28 : 0);
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(H.sm).flex_none().flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
@@ -195,10 +195,13 @@ export default class Tabs extends View {
       const mark = program?.icon ? (program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)) : null;
       const say = quiet ? words.get(c.id) ?? sessionWord(c.status) : null;
       const zoom = (name) => (c.zoomed ? `${name} Z` : name);
+      const [k, how] = sessionIn(c, program?.name);
       // Calm look: the open tab is a sheet that runs into the one below (work-body's colour), the others are quiet words;
       // the Assistant's tab has Skepr's mark.
       const lead = quiet && isCoordinatorTab(c.id);
-      const who = quiet ? whoIn(c, program?.name) : null;
+      const who = quiet ? whoIs(k, how) : null;
+      // Without the Calm look a role the person gave stands before the name (SF-186), and gets the room for it.
+      const wide = !quiet && ownRole(k) && !builtInRole(k, how);
       if (who?.on) who.on = zoom(who.on); else if (who) who.role = zoom(who.role);
       return h_flex().id(`tab-${c.id}`).h(quiet ? SHEET : H.sm).gap(quiet ? 8 : 6).items_center().flex_none().text_size(TEXT.body)
         .when(!quiet, el => el.px(8).rounded(RADIUS.control).border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).hover(s => s.bg(t.hover)))
@@ -216,7 +219,7 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: menuHeight(c.id), props: { tab: "tab", target: { id: c.id, space: space.id }, right: this.right } }); })
         .when(Boolean(mark) && !quiet, el => el.child(mark))
         .when(lead, el => el.child(svg("mods/workspace-chrome-skepr/skepr.svg").size(16).flex_none().text_color(c.active ? t.foreground : t.muted)))
-        .when(!quiet, el => el.child(div().max_w(170).truncate().child(zoom(tabTitle(c, program?.name)))))
+        .when(!quiet, el => el.child(div().max_w(wide ? 230 : 170).truncate().child(zoom(roleFirst(tabTitle(c, program?.name), k, how)))))
         // Calm look: no program icon, nothing comes over a name (SF-208); the pane's header and the tab's menu say it.
         .when(quiet, el => el.child(div().max_w(who.role ? 230 : 170).min_w(14).child(whoName(`tab-who-${c.id}`, who, { strong: c.active || waits(say), lit: c.active }))))
         .when(Boolean(say), el => el.child(stateMark(`tab-state-${c.id}`, say, { ring: true })))

@@ -60,7 +60,7 @@ words. `onStatus()` is text on one of them
 - `stateMark(id, say, { ring, short, capital, lit, grey })` (`state-mark.js`): a session's state in the Calm look, a dot and its word; `say`
   comes from `core/session-state.js`, the one place that picks the word and the colour.
 - `whoName(id, who, { strong, lit })` (`who-name.js`): who a session is in the Calm look, its role bolder and then what it is on;
-  `who` comes from `core/roles.js` (`whoIs`), the one place that says a session's role.
+  `who` comes from `core/roles.js` (`whoIs`), the one place that says a session's role, the person's own included.
 - `plainError(error)`: an error in plain words for a toast's body ("" when it says nothing).
 
 ## Rules

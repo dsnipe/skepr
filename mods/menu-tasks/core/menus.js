@@ -67,10 +67,12 @@ export const taskMenu = ({ pinned = false, status = null } = {}) => {
 // What Other time… asks (the web's field under the picks): its words, an example, the button's.
 export const SCHEDULE_OTHER = { placeholder: "fri 8:15, 18:00 or 6h", label: "When it starts", button: "Schedule" };
 
-// The tab bar: a tab's menu (right-click on a tab; the web's touch screens also open it from the shown tab's ⋯). Rename…,
+// The tab bar: a tab's menu (right-click on a tab; the web's touch screens also open it from the shown tab's ⋯). Role… for a
+// session whose role the person may give (role: the window's only so far; core/roles.js), Rename…,
 // Edit instructions… on an Assistant's tab, Switch agent (a submenu of the installed agents) while an agent runs in it
 // and one is installed, Restart when it can restart, then Close tab under a line.
-export const tabMenu = ({ assistant = false, switchable = false, restartable = false } = {}) => [
+export const tabMenu = ({ role = false, assistant = false, switchable = false, restartable = false } = {}) => [
+  ...(role ? [{ id: "role", label: "Role…", icon: "user-round" }] : []),
   { id: "rename", label: "Rename…", icon: "square-pen" },
   ...(assistant ? [{ id: "instructions", label: "Edit instructions…", icon: "file-text" }] : []),
   ...(switchable ? [{ id: "switch", label: "Switch agent", icon: "arrow-left-right", submenu: true }] : []),
@@ -91,6 +93,14 @@ export const appMenu = () => [
 
 // Switch agent's submenu: its heading, while the installed agents are looked up, and the one the tab runs now.
 export const SWITCH_AGENT = { title: "Switch agent", loading: "Checking installed agents…", current: "Current" };
+
+// Role…: the second menu's rows round the roles used before (the session's own with a check), and the window a role is written in.
+export const ROLE_MENU = { title: "Role", none: "No role", add: "New role…", edit: "What it is for…" };
+export const ROLE_DIALOG = {
+  title: "New role", name: "Role", nameHint: "Designer", about: "What it is for (optional)", aboutHint: "you own how the shop looks", save: "Give role",
+  editTitle: (role) => `What ${role} is for`, editSave: "Save",
+  empty: "Write a name for the role.", builtIn: "Skepr gives this role itself. Choose another name.",
+};
 
 // The tab bar's + menu: its fixed rows' words, the Assistant's row, and which agents it offers to start.
 export const NEW_MENU = {

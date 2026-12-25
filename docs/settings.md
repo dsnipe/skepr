@@ -89,6 +89,21 @@ Who a session is stands first, bolder, and then in grey what it is on, in the sa
 | Lead | the lead of a project (the layout with projects). An Assistant that leads its project is "Assistant · Lead" |
 | Worker | it works on a task |
 | Reviewer | it reviews a task's work |
+| a word of yours | you gave it with **Role…** (below) |
+
+**Role…** is in the right-click menu of a session's tab and, in the layout with projects, of its row in the left panel, with Calm
+look off too (the role then stands in front of the name: "Designer · Gift cards"). It opens a second menu: No role, the roles you
+used before with a check at the session's own, New role…, and What it is for…. A role is one line of at most 40 characters; what it
+is for ("you own how the shop looks", at most 200) is optional and kept with the role, so a role given again has it. An Assistant, a
+Lead, a Worker and a Reviewer have their role from Skepr, so they have no Role…, and their words can't be given.
+
+- **It stays** through Rename…, `/rename` and a new topic, Chat view and back, Restart and Switch agent, a restart of Herdr, and a
+  conversation you resume in another tab of the same machine. **It doesn't** go to a fork of the conversation
+  (`--fork-session`), to one resumed on another machine, or to one resumed within some 15 seconds of getting its role. The web
+  app doesn't show it yet.
+- **Kept as** the labels `herdr.own-role` and `herdr.own-role.about` on the session's terminal, never `herdr.role`. The roles used
+  before are Everywhere's `own_roles` in Skepr's settings file (`[{ "name", "about"? }]`, the last ten, the newest first).
+- **The session is told** ([below](#what-every-session-is-told)).
 
 What it is on is the name you gave its tab, else the topic of its talk (unless Skepr settings › Window has tab topics off), else a
 worker's or a reviewer's own name or task. A name that only repeats the role ("Lead") isn't written twice. Of two sessions in
@@ -269,7 +284,7 @@ Assistant's, a task's and an agent tab's, in the window and on the web (`core/ch
   applies where a level has no `agents.reactions` (herdr-task, the window's chain), and the window and the web app
   move it there when they read the file (`upgradeReactions` in `core/settings.js`), so their next change writes it.
 - **How it's told.** The chat's SessionStart hook (`mods/chat/session-note.sh`) asks `herdr-task _session-note` for
-  every agent's extra words: an Assistant's settings block (below) ends with them, any other agent gets just them
+  every agent's extra words, after the line on who it is (below): an Assistant's settings block ends with them, any other agent gets just them
   (`herdr_task/reactions.py`): the when-and-how paragraph (GUIDE) when on, "never react" when off, by its space (its
   terminal's space or task-space label, else the space whose folder holds its folder, else Everywhere's). It runs at
   every start, resume and compaction, for Claude Code and Codex, and labels the terminal `herdr.reactions=on|off`. The
@@ -283,6 +298,24 @@ Assistant's, a task's and an agent tab's, in the window and on the web (`core/ch
   teaches them too, but your messages rarely reach them, so they seldom react.
 - **A reaction only.** A reply of a `<hc react … />` line and `<hc no-reply/>` shows just the reaction on your
   message.
+
+## What every session is told
+
+Each session's start note begins with one line on who it is (`herdr_task/who.py`), for Claude Code and Codex, at every start, resume
+and compaction:
+
+- `You are the session "Checkout notes" in shop-site (project Shop; its lead: the Assistant of shop-site).`
+- `You are the Deployer in shop-api (project Shop; its lead: the Assistant of shop-site): you put shop-site and shop-api on staging and live.`
+- `You are a Worker in shop-site (project Shop), on SHOP-4.` (a Reviewer the same)
+- `You are the Assistant of shop-site, the lead of project Shop.`
+
+What isn't known is left out: the project on a machine without the Projects add-on's file, a name nobody gave.
+
+**A role given, changed or taken away while it runs**, or new words for what it is for: herdr-task's tick on the session's machine tells
+it once, within some 15 seconds, as a `<herdr-setting name="role" …>` line that the chat hides, ending "carry on with what you were
+doing". It waits while you are writing to the session. The terminal's label `herdr.who` says what it was told last, and `herdr.who.session` which
+conversation it started with (Codex has no other record of it). With the Chat
+add-on off, or for another program than those two, nothing is told; the role shows all the same.
 
 ## What the Assistant is told
 
@@ -303,5 +336,5 @@ then the space's own), without guessing (`herdr_task/assistant_settings.py`):
   whole block once it has had a turn. Busy with the person: next pass.
 - **The chat hides them**, as every Herdr tag (`core/chat-log.js`), and the `<hc no-reply/>` after: a settings change
   already shows where it was made, so a news row would only repeat it.
-- **Other agents get only Reactions** (above): a worker's brief's Settings block is fixed when it starts.
+- **Other agents get only who they are and Reactions** (above): a worker's brief's Settings block is fixed when it starts.
 

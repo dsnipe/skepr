@@ -138,6 +138,13 @@ if [ -n "$chat" ]; then
   done
   [ "$role" = coordinator ] && labels+=(--label herdr.role=coordinator)
 fi
+# A role the person gave this session (mods/menu-tasks/role.js) goes on with the new one; an Assistant has its own. With the
+# conversation it had (herdr_task/who.py SESSION): one resumed here is not new, so a role just taken away doesn't come back.
+if [ "$role" != coordinator ]; then
+  for k in herdr.own-role herdr.own-role.about herdr.who.session; do
+    v=$(get ".labels[\"$k\"]"); [ -n "$v" ] && labels+=(--label "$k=$v")
+  done
+fi
 # The new agent never inherits a parent Claude Code session's markers the holder may carry (SHEP-86):
 # the same line as core/clean-env.js CLEAN_ENV (test_repo keeps them equal).
 clean='for v in $(env | sed -nE '"'"'s/^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_[A-Za-z0-9_]+)=.*/\1/p'"'"' | grep -vE '"'"'^CLAUDE_CODE_(USE|SKIP|DISABLE|ENABLE|MAX|OAUTH|CLIENT|API)_'"'"'); do unset "$v"; done;'

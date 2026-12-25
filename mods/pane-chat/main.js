@@ -29,7 +29,7 @@ import { on as addonOn } from "./addons.js";
 import { calm } from "./look.js";
 import { stateMark } from "./state-mark.js";
 import { sessionWord } from "./core/session-state.js";
-import { LEADS, leads, ownerOf, whoIs } from "./core/roles.js";
+import { LEADS, builtInRole, leads, ownerOf, ownRole, whoIs } from "./core/roles.js";
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
 import { endAgent } from "./core/menus.js";
 
@@ -359,7 +359,9 @@ export default class Pane extends View {
     const record = terminals().find((x) => x.address === (agent ?? self.terminal)) ?? null;
     const isAssistant = Boolean(lazy) || record?.labels?.["herdr.role"] === "coordinator";
     const space = isAssistant ? spaces().find((s) => s.tabs?.some((x) => x.id === self.tab)) : null;
-    const name = art ?? (isAssistant ? spaceName(space, { home: home() }) : chatMode && p === self ? "Chat" : prog);
+    // A role the person gave stands before the name (SF-186); the Calm look writes it its own way (whoHere).
+    const role = art === null && !calm() && !builtInRole(record, { lead: leads(shared(LEADS), record) }) ? ownRole(record) : null;
+    const name = art ?? (isAssistant ? spaceName(space, { home: home() }) : (role ? `${role} · ` : "") + (chatMode && p === self ? "Chat" : prog));
     const pic = art !== null ? svg("mods/artifacts/artifacts.svg").size(14).flex_none().text_color(t.dim) : icon(p.program, 14, t.dim);
     const st = p.status;
     const pane = self.pane;
