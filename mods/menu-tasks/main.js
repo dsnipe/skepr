@@ -3,7 +3,7 @@
 // props { tab: "pane" | "tab" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
-// props().view "role" and "role-new": a tab's Role… (role.js).
+// props().view "role" and "role-new": a tab's Role… (role.js); "move": Move to tab… (move-menu.js).
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -16,8 +16,11 @@ import { whoName } from "./who-name.js";
 import { spaceMenu, tabMenu, appMenu } from "./core/menus.js";
 import { rectOf, besideRow, agentIn, coordinatorIn, isCoordinator, isCoordinatorTab, entryFor, restartAgent, closeTab, taskOf, switchTask, renameTab, renameSpace, closeSpace, tabAgent } from "./coordinator.js";
 import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
+import { MoveMenu } from "./move-menu.js";
+import { chatPane } from "./core/spaces.js";
+import { placesFor } from "./move.js";
 
-const PARTS = { role: RoleMenu, "role-new": RoleDialog };
+const PARTS = { role: RoleMenu, "role-new": RoleDialog, move: MoveMenu };
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -46,11 +49,14 @@ function items(p, git, known) {
       const term = all.find((t) => t.address === tg.terminal);
       const parent = term?.parent && all.find((t) => t.address === term.parent);
       // Once they go to the program, Shift+right-click still opens this menu.
+      // Of a tab's several sessions, the tab's menu moves the one it is named for; a pane's menu moves its own.
+      const session = term ?? all.find((x) => x.state === "live" && chatPane(x) === tg.pane);
       const toProgram = term?.labels?.["herdr.right-click"] === "program";
       return [
         ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
         ["Split down", "pane.split", { direction: "down", pane: tg.pane }],
         ["Zoom", "pane.zoom", { pane: tg.pane }],
+        ...(placesFor(session).length ? [["Move to tab…", "move.menu", { terminal: session.address }]] : []),
         ...(term
           ? [
               toProgram
@@ -76,12 +82,13 @@ function items(p, git, known) {
       const does = {
         role: ["role.menu", { terminal: session?.address }],
         rename: ["tab.rename", { id: tg.id }],
+        move: ["move.menu", { terminal: session?.address }],
         instructions: ["coordinator.edit", { tab: tg.id, terminal: coord?.address }],
         switch: ["coordinator.switch", { terminal: agent?.address }],
         restart: ["coordinator.restart", { terminal: agent?.address }],
         close: ["tab.close", { id: tg.id }],
       };
-      return tabMenu({ role: !coordTab && mayHaveRole(session), assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
+      return tabMenu({ role: !coordTab && mayHaveRole(session), movable: placesFor(session).length > 0, assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
         .filter((it) => !it.sep).map((it) => [it.label, ...does[it.id]]);
     }
     case "space": {
@@ -114,7 +121,7 @@ function items(p, git, known) {
 
 function menuIcon(command, args) {
   if (command === "panel") return args.icon;
-  const own = { "role.menu": "mods/menu-tasks/user-round.svg", "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
+  const own = { "role.menu": "mods/menu-tasks/user-round.svg", "move.menu": "mods/workspace-chrome/panel-right.svg", "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
   if (own) return own;
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
@@ -197,7 +204,7 @@ export default class Menu extends View {
     closeOverlay(props()?.overlay);
     if (it[1] === "panel") this.panel(it[2]);
     else if (it[1] === "overflow-tab") run("tab.select", { id: it[2].id });
-    else if (it[1].startsWith("coordinator.") || it[1] === "tab.close" || it[1] === "role.menu") this.agentAction(it[1], it[2]);
+    else if (it[1].startsWith("coordinator.") || it[1] === "tab.close" || it[1] === "role.menu" || it[1] === "move.menu") this.agentAction(it[1], it[2]);
     // Our dialogs (the app's one footer), not Herdr's prompt and confirm.
     else if (it[1] === "tab.rename") renameTab(spaces().flatMap((s) => s.tabs).find((x) => x.id === it[2].id));
     else if (it[1] === "space.rename") renameSpace(it[2].id);
@@ -221,6 +228,8 @@ export default class Menu extends View {
     // Beside the Role… row, as Switch agent's; a popup is as tall as its rows, the height is only the most.
     else if (command === "role.menu") openOverlay({ mod: "menu-tasks", kind: "popup", width: 210, height: 480,
       at: this.rowAt ? besideRow(this.rowAt, 236, 210, props()?.right) : "pointer", props: { view: "role", terminal: args.terminal } });
+    else if (command === "move.menu") openOverlay({ mod: "menu-tasks", kind: "popup", width: 210, height: Math.min(420, 40 + placesFor(k).length * 32),
+      at: this.rowAt ? besideRow(this.rowAt, 236, 210, props()?.right) : "pointer", props: { view: "move", terminal: args.terminal } });
     else if (command === "coordinator.edit") {
       // Beside the coordinator: the open instructions pane if there is one, else a new one.
       const open = panes().find((p) => p.tab === args.tab && p.mod === "coordinator");

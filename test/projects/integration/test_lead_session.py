@@ -1,4 +1,4 @@
-"""SF-210: a project's lead is a session, not a tab's name (docs/projects/09-spec.md PJ-46..PJ-48, PC-28): the mark on its terminal and what
+"""SF-210: a project's lead is a session, not a tab's name (docs/projects/09-spec.md PJ-46..PJ-48, PC-31): the mark on its terminal and what
 herdr-task keeps (.leads.json) say who it is, wherever in its space it sits, and nobody who sits in the tab it was picked in instead."""
 import copy
 import json
@@ -191,7 +191,7 @@ class Pick(LeadSessionCase):
     def lead(self, *args, terminal=None):
         return self.hp("project", "lead", "apricot", *args, "--yes", terminal=terminal)
 
-    def test_pc28_a_session_beside_the_assistant(self):                                              # T-LS-14
+    def test_pc31_a_session_beside_the_assistant(self):                                              # T-LS-14
         self.window(marked=None)
         done = self.lead("--session", COORD)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -201,7 +201,7 @@ class Pick(LeadSessionCase):
         self.window()
         self.assertEqual(self.role(COORD)[1], "lead")
 
-    def test_pc28_another_session_of_the_same_tab(self):                                             # T-LS-15
+    def test_pc31_another_session_of_the_same_tab(self):                                             # T-LS-15
         self.window(lead_in="Coordinator", others=[(COORD2, "Coordinator", "claude-code")])
         self.bind()
         with open(self.projects_path, "rb") as f:
@@ -215,7 +215,7 @@ class Pick(LeadSessionCase):
         with open(self.projects_path, "rb") as f:
             self.assertEqual(f.read(), before)
 
-    def test_pc28_the_same_tab_again_once_the_lead_is_closed_or_elsewhere(self):                    # T-LS-16
+    def test_pc31_the_same_tab_again_once_the_lead_is_closed_or_elsewhere(self):                    # T-LS-16
         for where in (None, BESIDE):
             self.window(lead_in=where, others=[(COORD2, "Coordinator", "claude-code")])
             self.bind()
@@ -226,20 +226,20 @@ class Pick(LeadSessionCase):
         self.bind()
         self.assertIn("already like that", self.lead("--tab", "apricot-site#Coordinator").stdout)
 
-    def test_pc28_who_cannot_lead(self):                                                             # T-LS-17
+    def test_pc31_who_cannot_lead(self):                                                             # T-LS-17
         for terminal in (ASSISTANT, "t404"):
             done = self.lead("--session", terminal)
             self.assertEqual(done.returncode, 2, done.stdout)
             self.assertIn("%s can't be a lead" % terminal, done.stderr)
 
-    def test_pc28_the_session_could_not_be_noted(self):                                              # T-LS-18
+    def test_pc31_the_session_could_not_be_noted(self):                                              # T-LS-18
         self.window(marked=None, choose="hc is away")
         done = self.lead("--session", COORD)
         self.assertEqual(done.returncode, 0)
         self.assertIn("The session that leads could not be noted", done.stdout)
         self.assertIn("hc is away", done.stdout)
 
-    def test_pc28_no_lead_lets_the_session_go(self):                                                 # T-LS-19
+    def test_pc31_no_lead_lets_the_session_go(self):                                                 # T-LS-19
         self.bind()
         self.assertEqual(self.lead("--none").returncode, 0)
         with open(self.record, encoding="utf-8") as f:

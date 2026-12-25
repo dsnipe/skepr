@@ -116,7 +116,7 @@ def find_tab_lead(resolver, spaces, text):
 
 
 def find_session_lead(resolver, spaces, terminal):
-    """("tab", canonical space, tab name) for a terminal that runs a session of the person's (PC-28)."""
+    """("tab", canonical space, tab name) for a terminal that runs a session of the person's (PC-31)."""
     actor = resolver.resolve(terminal).actor
     if actor.unidentified or actor.kind != "tab" or actor.task or not actor.space:
         raise Refused("%s can't be a lead: it is not a session of the person's in a tab (an Assistant leads by its space: --space <space name>)" % terminal)

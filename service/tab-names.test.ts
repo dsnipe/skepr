@@ -174,6 +174,8 @@ test("left alone: an Assistant, a task, a reviewer, a lead's tab, two agents, an
     () => { terminals.get("t1").labels = { "herdr.role": "reviewer" }; },
     () => { slots = { a: { tab: "tb1" } }; },
     () => { projects = JSON.stringify({ version: 1, projects: { a: { lead: "tab:vm-demo/sp1#Web" } } }); },
+    // SF-210: the lead's own session, whatever its tab is called
+    () => { terminals.get("t1").labels = { "herdr.lead": "a" }; },
     () => { projects = "{ damaged"; },
     () => { tabs[0]!.terminals.push("t2"); terminals.set("t2", agent("t2", 22, { status: { state: "idle", app: "codex" } })); },
     () => { tabs[0]!.id = "vm-demo/tb1"; },

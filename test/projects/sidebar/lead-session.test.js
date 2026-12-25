@@ -16,7 +16,7 @@ const live = (address, labels = {}) => ({ address, state: "live", status: "idle"
 const ASSISTANT = { "herdr.role": "coordinator" }, LEAD = { "herdr.lead": "shop" };
 // spA has the Assistant's tab, the tab the lead was picked in and a tab of another name; spB is a member.
 const windowOf = ({ agents = [], terminals = [], panes = [], tab = "tA1", tabs = ["Assistant", "Lead", "Other"] }) => ({
-  spaces: [{ id: "spA", name: "shop-site", tabs: tabs.map((name, i) => ({ id: `tA${i + 1}`, name })) }, { id: "spB", name: "shop-data", tabs: [{ id: "tB1", name: "Work" }] }],
+  spaces: [{ id: "spA", name: "shop-site", active: true, tabs: tabs.map((name, i) => ({ id: `tA${i + 1}`, name })) }, { id: "spB", name: "shop-data", tabs: [{ id: "tB1", name: "Work" }] }],
   agents: agents.map((a) => ({ status: "idle", focused: false, space: "spA", program: claude, ...a })), terminals, panes, slots: {}, tab,
 });
 const beside = windowOf({ // the lead moved beside the Assistant; its old tab has a session somebody started later
@@ -108,7 +108,7 @@ for (const options of [{}, { calm_look: true }]) {
     const root = (await show(beside)).draw();
     root.get(options.calm_look ? "project-lead-shop" : "project-shop").click();
     assert.deepEqual(globalThis.fake.ran.filter(([n]) => n === "pane.focus"), [["pane.focus", { pane: "p2" }]]);
-    const rows = root.all().map((el) => el.arg("id")).filter((id) => /^(ag|who)-t\d$/.test(id ?? "")).map((id) => id.slice(-2));
+    const rows = root.all().map((el) => el.arg("id")).filter((id) => /^(ag|who)-t\d$/.test(id ?? "")).map((id) => id.slice(-2)).filter((a, i, all) => all.indexOf(a) === i);
     assert.deepEqual(rows, options.calm_look ? ["t1", "t2", "t3"] : ["t1", "t3"]);
   });
   test(`T-LS-30 ${look}: a closed lead is said on the header, and one press opens the picker`, async () => {

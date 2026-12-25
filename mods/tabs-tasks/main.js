@@ -24,6 +24,7 @@ import { watchViews } from "./usage.js";
 import { inRender } from "./live.js";
 import { dirsReady } from "./dirs.js";
 import { PanelWidths } from "./widths.js";
+import { askedMove, moveSession, placesFor } from "./move.js";
 
 // Calm look: a tab's height (the bar is 42 in the layouts, the sheet starts right under it), and the bar's width under
 // which Insights and Artifacts go into More.
@@ -126,6 +127,8 @@ export default class Tabs extends View {
           const s = spaces().find(s => (id ? s.id === id : s.active));
           if (s) openCoordinator(s, true);
         }
+        // A menu's Move to tab… (move.js), done here since this bar always is.
+        if (c === "move") { const ask = askedMove(); if (ask) cx.spawn((cx) => moveSession(ask, cx)); }
         // A toast's "needs you": the Tasks panel, on its Active tab.
         if (c === "inbox") showInbox();
         // An agent's alert (herdr-task alert), clicked: "alert-<terminal>" ("~" for "/"), to that agent (inbox.js).
@@ -184,7 +187,7 @@ export default class Tabs extends View {
     // The tab menu's height: Rename, Close, and the rows the tab gets (menu-tasks): Role… (a coordinator tab has
     // Edit instructions there), an agent's Switch agent and Restart.
     // Calm look adds the line that names the tab's program (menu-tasks, 28).
-    const menuHeight = (id) => 19 + 32 * (2 + (isCoordinatorTab(id) || tabAgent(id) ? 1 : 0) + (agentIn(id) && !agentIn(id).address.includes("/") ? 2 : 0))
+    const menuHeight = (id) => 19 + 32 * (2 + (isCoordinatorTab(id) || tabAgent(id) ? 1 : 0) + (placesFor(tabAgent(id)).length ? 1 : 0) + (agentIn(id) && !agentIn(id).address.includes("/") ? 2 : 0))
       + (calm() && panes().some((p) => p.tab === id && p.program?.name) ? 28 : 0);
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(H.sm).flex_none().flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
