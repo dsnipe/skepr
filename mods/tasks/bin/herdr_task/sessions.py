@@ -6,7 +6,7 @@ import re
 import shutil
 import time
 
-from .base import HOME, now, run
+from .base import HOME, live_records, looking, now, once, process_rows, run
 from .agents import agent_running, detail
 from . import clis
 
@@ -37,9 +37,11 @@ def _read_table():
                 continue   # it ended while being read
             children.setdefault(ppid, []).append(n)
         return children
-    for line in run(["ps", "-axo", "pid=,ppid="]).stdout.splitlines():
+    # in one look (SF-173) the richer read codex_working() asks too, so it is made once
+    out = process_rows(run) if looking() else run(["ps", "-axo", "pid=,ppid="]).stdout
+    for line in out.splitlines():
         parts = line.split()
-        if len(parts) == 2 and parts[1].isdigit():
+        if len(parts) >= 2 and parts[1].isdigit():
             children.setdefault(parts[1], []).append(parts[0])
     return children
 
@@ -83,11 +85,51 @@ def own_claude_dir(pid):
     except OSError:
         if os.path.isdir("/proc/self") or not shutil.which("ps"):
             return None
-        words = run(["ps", "-wwE", "-o", "command=", "-p", str(pid)]).stdout.split()
+        words = environment_of(str(pid))
     for w in words:
         if w.startswith("CLAUDE_CONFIG_DIR=") and len(w) > 18:
             return w[18:]
     return None
+
+
+def _agent_pids():
+    """Every task agent's process and all under them, for one read of them all."""
+    seen = [str((t.get("foreground") or {}).get("pid") or "") for t in live_records() if (t.get("labels") or {}).get("herdr.task")]
+    pids = [p for p in seen if p]
+    return list(dict.fromkeys(pids + [k for p in pids for k in kids(p)]))
+
+
+def _environments():
+    out = {}
+    pids = _agent_pids()
+    for line in run(["ps", "-wwE", "-o", "pid=,command=", "-p", ",".join(pids)]).stdout.splitlines() if pids else []:
+        pid, *words = line.split() or [""]
+        out[pid] = words
+    return out
+
+
+def environment_of(pid):
+    """The words of `ps -E` for pid: its command and environment."""
+    if looking() and pid in _agent_pids():
+        return once("environments", _environments).get(pid, [])
+    return run(["ps", "-wwE", "-o", "command=", "-p", pid]).stdout.split()
+
+
+def _open_files():
+    pids, out, at = _agent_pids(), {}, None
+    for line in run(["lsof", "-p", ",".join(pids), "-Fpn"]).stdout.split("\n") if pids else []:
+        if line.startswith("p"):
+            at = out.setdefault(line[1:], [])
+        elif line.startswith("n") and at is not None:
+            at.append(line[1:])
+    return out
+
+
+def open_files(pid):
+    """The files process pid holds open (lsof)."""
+    if looking() and pid in _agent_pids():
+        return once("open files", _open_files).get(pid, [])
+    return [l[1:] for l in run(["lsof", "-p", pid, "-Fn"]).stdout.split("\n") if l.startswith("n")]
 
 
 def claude_homes():
@@ -124,7 +166,7 @@ def session_of(pid):
                 except OSError:
                     pass
         elif shutil.which("lsof"):
-            files = [l[1:] for l in run(["lsof", "-p", p, "-Fn"]).stdout.split("\n") if l.startswith("n")]
+            files = open_files(p)
         for f in files:
             m = re.search(r"/rollout-.*?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$", f)
             if m and not subagent_rollout(f):

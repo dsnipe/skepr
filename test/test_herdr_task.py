@@ -5412,12 +5412,12 @@ Pages occupied by compressor:               40000.
         import herdr_task.machine as machine
         self.machine = machine
         self.sysctl_level = "39\n"
-        fake = {"sysctl -n hw.memsize": "%d\n" % self.TOTAL, "vm_stat": self.VM_STAT}
+        fake = {"vm_stat": self.VM_STAT}
 
         def run(argv, timeout=10):
             key = " ".join(argv)
-            if key == "sysctl -n kern.memorystatus_level":
-                return self.sysctl_level
+            if key == "sysctl -n hw.memsize kern.memorystatus_level":   # both in one program (SF-173)
+                return "%d\n%s" % (self.TOTAL, self.sysctl_level)
             return fake.get(key, "")
         for name, value in (("MAC", True), ("_run", run)):
             p = mock.patch.object(machine, name, value)

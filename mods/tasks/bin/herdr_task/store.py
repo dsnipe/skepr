@@ -27,14 +27,52 @@ def locate(path):
     path = os.path.realpath(os.path.expanduser(path or os.getcwd()))
     if not os.path.isdir(path):
         raise Fail(f"No such folder: {path}")
+    known = from_files(path)
+    if known:
+        return known
     ok, out, _ = git(path, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel")
     lines = out.split("\n") if ok else []
     if len(lines) == 2:
         common, top = lines
         main = common[:-5] if common.endswith("/.git") else top
-        return {"folder": main, "kind": "repo", "name": os.path.basename(main) or "/", "common": common}
-    name = "~" if path == HOME else (os.path.basename(path) or "/")
-    return {"folder": path, "kind": "folder", "name": name, "common": None}
+        return _located(main, common)
+    return _located(path, None)
+
+
+def _located(folder, common):
+    if common:
+        return {"folder": folder, "kind": "repo", "name": os.path.basename(folder) or "/", "common": common}
+    name = "~" if folder == HOME else (os.path.basename(folder) or "/")
+    return {"folder": folder, "kind": "folder", "name": name, "common": None}
+
+
+def from_files(path):
+    """locate()'s answer read from the files where they say it plainly, so a list of every folder starts no git
+    (SF-173): a repo's own folder, with its .git folder, or a folder with no .git in it or above it. None, git says:
+    a worktree, a folder inside a repo, a bare or unusual repo, git's variables set."""
+    if any(os.environ.get(k) for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CEILING_DIRECTORIES")):
+        return None
+    dot = os.path.join(path, ".git")
+    if os.path.isdir(dot) and not os.path.islink(dot) and _git_folder(dot):
+        try:
+            with open(os.path.join(dot, "config"), errors="replace") as f:
+                config = f.read()
+            plain = (os.stat(path).st_uid == os.getuid() and re.search(r"(?m)^\s*bare\s*=\s*false\s*$", config)
+                     and not re.search(r"(?mi)^\s*(worktree\s*=|\[include)", config))
+        except OSError:
+            return None
+        return _located(path, dot) if plain else None
+    at = path
+    while True:
+        if os.path.lexists(os.path.join(at, ".git")) or _git_folder(at):
+            return None
+        if os.path.dirname(at) == at:
+            return _located(path, None)
+        at = os.path.dirname(at)
+
+
+def _git_folder(path):
+    return all(os.path.exists(os.path.join(path, n)) for n in ("HEAD", "objects", "refs"))
 
 
 def bare_by_mistake(path):

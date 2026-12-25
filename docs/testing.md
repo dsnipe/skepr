@@ -61,6 +61,10 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   (`zipfile.is_zipfile` says which).
 - Apple's `/usr/bin/python3` sets `sys.pycache_prefix` by itself: code that redirects bytecode must not take a set prefix
   as the caller's choice.
+- `herdr-task list --all`: `test/list_world.py` makes an invented machine (git and plain folders, agents in a fake
+  `hc` that answers both its commands and `hc connect`, fake `ps` and `sysctl`) and counts every program a list
+  starts. The list asks `hc` and reads the processes once (`base.one_look()`): a new read in it goes through that look,
+  not through a program per task.
 - Reach map: `test/test_reach.py` puts logging fake ssh, tailscale and hc on PATH and runs the real probe; reuse it for
   anything that might contact other hosts.
 - herdr-browser's library check (`test/test_herdr_browser_libs.py`) fakes `ldd` and agent-browser; a real missing library
