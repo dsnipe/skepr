@@ -5,7 +5,7 @@ import os
 from ._scenario import Fail, record, scenario
 
 
-def hold(path=None):
+def hold(path=None, wait=None):
     record("herdr_task.leads hold")
     return lambda: record("herdr_task.leads release")
 

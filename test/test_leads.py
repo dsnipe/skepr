@@ -339,6 +339,22 @@ class Chosen(Leads):
         release()
         with open(leads.FILE + ".lock", "a") as other:
             fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaises(base.Fail):
+                leads.hold(wait=0.1)
+        leads.hold(wait=0.1)()
+        self.assertEqual(leads._held, {})
+
+    def test_another_picked_while_the_lead_restarts(self):
+        """restart.sh had read the mark already; the new terminal starts with it, and is not the lead."""
+        self.at("t1")
+        self.at("t3", tab="Notes", session=OTHER)
+        self.look()
+        self.projects = shop(f"tab:{SITE}#Notes")
+        leads.choose(self.projects, "shop", "t3")
+        self.at("t2", session=None, herdr_lead="shop", herdr_lead_from="t1")
+        who.start_note("t2", self.terms["t2"], SID)
+        self.look()
+        self.assertEqual((self.marked(), leads.read()["shop"]["at"]), (["t3"], "t3"))
 
     def test_a_reopened_space_seen_before_the_choice_was_noted(self):
         """hp could not note it: the lead beside the Assistant stays, not whoever sits in the tab it was picked in."""

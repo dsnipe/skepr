@@ -258,7 +258,7 @@ class Adapter:
 
     def hold_leads(self, path):
         """`herdr_task.leads.hold`: nobody else decides who leads until the function it returns is called."""
-        return self._imported("which session leads", "leads", lambda leads: leads.hold(path), self.send_timeout)
+        return self._imported("which session leads", "leads", lambda leads: leads.hold(path, 20), self.send_timeout)
 
     def choose_lead(self, projects, slug, terminal, follow, path):
         """`herdr_task.leads.choose`: which session leads the project from now on (hp project)."""

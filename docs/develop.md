@@ -274,8 +274,9 @@ again. Codex does; Claude Code doesn't and leaves a plain shell. So each tick (`
 - `AT_ONCE` agents are on their way up at a time: Assistants, leads, tasks' agents, the person's own.
 - `projects.py` reads the Projects add-on's files: where each project's lead was picked, and whether the leads' news loop still beats (`loop_pass`, NEWS-37).
 - `leads.py` says which session that is: the label `herdr.lead=<project>` on its terminal and an entry in `.leads.json` of the
-  task store ([PJ-46](projects/09-spec.md)). Only it writes them, from the records the tick already read; hp, the sidebar and
-  the service read. `restart.sh` takes the label to the terminal that takes over. Tests: `test/test_leads.py`.
+  task store ([PJ-46](projects/09-spec.md)). Only it writes them, from the records the tick already read (it asks `hc` again only when
+  the entry names a terminal that isn't among them); hp, the sidebar and the service read. `restart.sh` takes the label to the
+  terminal that takes over, with `herdr.lead.from=<the old one>`. Tests: `test/test_leads.py`.
 - In steady state the pass starts no program per own session. Tests: `test/test_comeback.py`; the rest is `Revive` in
   `test/test_herdr_task.py`. A rehearsal of a real reboot: `hc server stop` and `start` in a throwaway `HC_SESSION` with a `HOME`
   of its own and a stand-in `claude`, never the live session.

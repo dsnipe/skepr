@@ -15,6 +15,7 @@ Written here only; hp (lib/hp/leads.py), the window's sidebar and the service re
 import fcntl
 import json
 import os
+import time
 from contextlib import contextmanager
 
 from .base import run, STORE
@@ -39,13 +40,23 @@ def read(path=None):
 _held = {}  # the files this process holds (hold), by path: its lock
 
 
-def hold(path=None):
-    """Takes the file's lock until the function it returns is called. hp project does, from before it writes projects.json until
+def hold(path=None, wait=None):
+    """Takes the file's lock until the function it returns is called; Fail when it isn't free within `wait` seconds. hp project does, from before it writes projects.json until
     choose(): a tick between the two would read the new words as another choice, and give it to whoever sits in the tab."""
     path = path or FILE
     os.makedirs(os.path.dirname(path), exist_ok=True)
     lock = open(path + ".lock", "a")
-    fcntl.flock(lock, fcntl.LOCK_EX)
+    until = None if wait is None else time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (0 if until is None else fcntl.LOCK_NB))
+            break
+        except BlockingIOError:
+            if time.monotonic() > until:
+                lock.close()
+                from .base import Fail
+                raise Fail("herdr-task is busy with the leads")
+            time.sleep(0.05)
     _held[path] = lock
 
     def release():
@@ -156,7 +167,8 @@ def _take(d, tab, k, session):
 
 def lead_pass(report, every):
     """Once a tick: gives a choice its session, follows a lead that was resumed elsewhere, and takes stray marks away. every: the live
-    terminals' records revive_pass read in this tick, so nothing is asked again."""
+    terminals' records revive_pass read in this tick, so hc is asked again only about a lead's
+    terminal that isn't among them."""
     from .who import conversation
     known = projects.read()
     if not known:
@@ -223,7 +235,9 @@ def resumed(terminal, k, session):
             rec = d.get(tab["slug"]) or {}
             if not bound(tab, d):
                 continue
-            if mark_of(k) == tab["slug"]:  # /clear, or a new agent in its terminal
+            if mark_of(k) == tab["slug"]:  # /clear, a new agent in its terminal, or the terminal that takes over from it
+                if rec.get("at") not in (terminal, k["labels"].get(FROM)):
+                    continue  # the person picked another meanwhile: the tick takes this mark away
                 d[tab["slug"]] = _entry(tab, {"address": terminal}, session)
             elif not mark_of(k) and rec.get("session") == session and rec.get("at") != terminal and in_space(k, tab):
                 old = hc_json("get", rec["at"]) if rec.get("at") else None
