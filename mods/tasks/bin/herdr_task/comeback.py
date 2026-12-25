@@ -222,16 +222,24 @@ def watch(terms, running):
 
 SIGN = re.compile(r"[$%#❯›»λ>▶►➤❱⟩](?=\s|$)|╰─+(?=\s|$)")
 ASKS = re.compile(r"(\?|:|\[[yYnN]/[yYnN]\])\s*$")
-PERCENT = re.compile(r"(^|[\s\[(])\d+([.,]\d+)?%")  # progress, not a prompt's sign
+PERCENT = re.compile(r"(^|[\s\[(])\d+([.,]\d+)?%(?!.*[$#❯›»λ>▶►➤❱⟩]$)")  # progress, unless the line ends in a prompt's sign
+RIGHT = re.compile(r"((?:^|\s)[$%#❯›»λ>])\s{3,}\S.*$")  # what stands far to the right of a prompt is its own: a clock, a branch
+# zsh's prompts for the rest of a command begun above ("quote>"), and bash's (">")
+GOES_ON = re.compile(r"^((\w+ )*(d?quote|bquote|cmdsubst|heredocd?|for|foreach|while|until|repeat|if|elif|else|then|case|select|array|math|"
+                     r"mathsubst|braceparam|cursh|subsh|pipe|cmdand|cmdor|function|always|cond))?>(\s|$)")
+# herdr-core's line under the old screen it puts back with restore_screen = true
+DIVIDER = re.compile(r"^-- .*this is a new shell --$")
 POWERLINE = chr(0xE0B0)                             # what ends each part of a powerline prompt, the last one too
 
 
 def prompt_word(line, cwd=None):
     """What a shell's last line says: "empty" (a prompt, nothing typed), "typed", "asks" (a question: a password, y/n), or
     None: a prompt of a kind not known here, or no prompt."""
-    line = line.rstrip()
+    line = RIGHT.sub(r"\1", line.rstrip())
     if ASKS.search(line):
         return "asks"
+    if GOES_ON.match(line):
+        return "typed"
     if PERCENT.search(line):
         return None
     if line.startswith("➜"):  # oh-my-zsh's own: ➜  <folder> git:(<branch>) ✗
@@ -244,7 +252,7 @@ def prompt_word(line, cwd=None):
     if not m and POWERLINE not in line:
         return None
     rest = line[m.end():] if m else line.rsplit(POWERLINE, 1)[1]
-    # what stands far to the right is the prompt's own (a clock, a branch); typed words follow the sign directly
+    # (a powerline prompt's right side is told by the space before it, too)
     return "empty" if not rest.strip(" $%#❯›»λ>") or re.match(r"\s{3,}\S", rest) else "typed"
 
 
@@ -252,8 +260,10 @@ def used(prompt, before, cwd=None):
     """Whether one of the lines shown before this empty prompt is the same prompt with words after it: the person has typed
     in this shell. The same prompt: it starts with the same word (a folder or a branch in it may have changed)."""
     first = re.match(r"[^\s:]*", prompt.strip()).group(0) or prompt.strip()
-    words = ("typed", "asks", None) if first == "➜" else ("typed", "asks")  # (None: oh-my-zsh's, in another folder)
-    return any(re.match(re.escape(first) + r"(?=[\s:]|$)", x.strip()) and prompt_word(x, cwd) in words for x in before)
+    if first in ("$", "%", "#", ">"):
+        return False  # a build prints its commands just so ("$ tsc", "> shop-site@1.0.0 build")
+    said = lambda x: prompt_word(x, cwd) in ("typed", "asks") or re.match(r"➜\s+\S+\s+git:\(.*?\)(\s*✗)?\s+[^\s✗]", x)
+    return any(re.match(re.escape(first) + r"(?=[\s:]|$)", x) and said(x) for x in (y.strip() for y in before))
 
 
 def shell_word(k, rec):
@@ -266,6 +276,7 @@ def shell_word(k, rec):
     if k.get("state") == "live" and os.path.basename(fg.get("name") or "") in SHELLS and fg.get("pid") == pid:
         cwd = fg.get("cwd") or k.get("cwd")
         shown = [x.rstrip() for x in revive.run(["hc", "read", k["address"], "--lines", "500"]).stdout.split("\n") if x.strip()]
+        shown = shown[max((n + 1 for n, x in enumerate(shown) if DIVIDER.match(x)), default=0):]
         line = shown[-1] if shown else ""
         if line and prompt_word(line, cwd) == "empty":
             return ("leave" if used(line, [*shown[:-1], wait.get("line") or ""], cwd) else "go"), rec

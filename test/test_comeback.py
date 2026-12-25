@@ -385,14 +385,38 @@ class TheShell(World):
         self.settle(4 * 60 + 5)
         self.assertEqual((self.sent, self.rec("t1")["why"]), ([], "in use"))
 
+    def test_the_old_screen_put_back_is_not_typing(self):
+        """herdr-core's restore_screen = true shows it above the new shell, with the line that started this very session."""
+        old = "me@mac ~ % claude --model opus\nHello\n-- the program above ended; this is a new shell --\n"
+        self.lost(old)
+        self.settle()
+        self.assertEqual((self.sent, "ended" in self.rec("t1")), ([], False), "its new shell shows no prompt yet")
+        self.screens["t1"] = old + "me@mac ~ % "
+        self.tick()
+        self.assertEqual(len(self.sent), 1)
+
+    def test_the_old_screen_put_back_and_the_shell_used(self):
+        self.lost("me@mac ~ % claude\n-- the program above ended; this is a new shell --\nme@mac ~ % ls\nnotes\nme@mac ~ % ")
+        self.settle()
+        self.assertEqual((self.sent, self.rec("t1")["why"]), ([], "in use"))
+
+    def test_the_rest_of_a_command_is_waited_for(self):
+        for more in ("quote> ", "dquote> second line", "> ", "cmdsubst quote>"):
+            with self.subTest(more):
+                self.terms.clear()
+                self.lost(f"me@mac ~ % git commit -m 'one\n{more}")
+                self.settle()
+                self.assertEqual(self.sent, [])
+
     def test_a_shell_the_person_used(self):
         app = "/home/me/shop-site"
         for prompt, before in (("me@mac ~ %", ["me@mac ~ % ls", "notes"]), ("me@mac shop-site %", ["me@mac ~ % cd shop-site"]),
                                ("me@vm:~/shop-site$", ["me@vm:~$ cd shop-site"]), ("❯", ["~", "❯ make it?"]),
-                               ("➜  shop-site", ["➜  api git:(main) ls"])):
+                               ("➜  shop-site", ["➜  api git:(main) ls"]), ("➜  shop-site", ["➜  shop-site ls"])):
             self.assertTrue(comeback.used(prompt, before, app), prompt)
         for prompt, before in (("me@mac ~ %", []), ("me@mac ~ %", ["Last login: today", "me@mac ~ %"]), ("❯", ["~/shop-site main"]),
-                               ("[shop] $", ["[shop] ~/shop-site", "==> Downloading"]), ("me@mac ~ %", ["me@mac"])):
+                               ("[shop] $", ["[shop] ~/shop-site", "==> Downloading"]), ("me@mac ~ %", ["me@mac"]), ("➜  shop-site", ["➜  Updating plugins", "➜  api git:(main) ✗"]),
+                               ("$", ["$ tsc"]), (">", ["> shop-site@1.0.0 build"])):
             self.assertFalse(comeback.used(prompt, before, app), prompt)
 
     def test_the_person_opened_it_first(self):
@@ -413,7 +437,8 @@ class TheShell(World):
         word = lambda line: comeback.prompt_word(line, "/home/me/shop-site")
         arrow = chr(0xE0B0)
         for line in ("$", "bash-3.2$ ", "me@mac shop-site % ", "root@vm:~# ", "~/shop-site main ❯", "❯                      12:04:11",
-                     "➜  shop-site git:(main) ✗", "➜  shop-site git:(main)", "➜  ~", "➜  shop-site", "~/a > ", "╰─                12:04",
+                     "➜  shop-site git:(main) ✗", "➜  shop-site git:(main)", "➜  ~", "➜  shop-site", "~/a > ", "╰─                12:04", "~/shop-site 45% ❯",
+                     "❯                      45% 12:04", "me@mac ~/shop-site>", "shop-site>",
                      f" me@mac {arrow} ~/shop-site {arrow} main {arrow}"):
             self.assertEqual(word(line), "empty", line)
         for line in (f" me@mac {arrow} ~/shop-site {arrow} git sta", "╰─ ls", "$ ls", "me@mac shop-site % git commit -m 'a > b", "❯ echo hi >", "➜  shop-site git:(main) ✗ git sta", "➜  shop-site vim"):

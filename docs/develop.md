@@ -225,8 +225,8 @@ again. Codex does; Claude Code doesn't and leaves a plain shell. So each tick (`
 - Most own sessions were typed into a shell, so the terminal's process says nothing about how they ended. Its Claude Code
   gone while the shell stays, for `GONE_MS`: the person quit it, and the record is closed (`ended`, `why`) for good.
 - Nothing is typed until the new shell shows a prompt with nothing after it (`prompt_word()`), and never in a shell already
-  typed in (`used()`). Anything else on the screen (a slow start-up's words, a question, a prompt of a kind it doesn't know)
-  only waits, for `PROMPT_MS` at most: just after a reboot it says nothing about the person.
+  typed in (`used()`; what herdr-core's `restore_screen` puts back above its divider doesn't count). Anything else on the
+  screen (a slow start-up's words, a question, a prompt of a kind it doesn't know) only waits, for `PROMPT_MS` at most: just after a reboot it says nothing about the person.
 - A lead's record says so (`"lead": true`): with `projects.json` damaged at the reboot, nothing is decided for good about it.
 - `AT_ONCE` agents are on their way up at a time: Assistants, leads, tasks' agents, the person's own.
 - `projects.py` reads the Projects add-on's files: which tabs are leads (the `where` and `herdr.space` labels, no program
