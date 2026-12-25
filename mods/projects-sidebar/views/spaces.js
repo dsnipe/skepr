@@ -1410,7 +1410,8 @@ export class Spaces {
   }
 
   // Calm look: the word for workers and reviewers that have no row: a click opens the first of them that says it (their terminal,
-  // as in the Agents tab). from: the entries the word is of (summary's says). The press is the word's own: no fold, no drag.
+  // as in the Agents tab). from: the entries the word is of (summary's says). The press is the word's own: no fold, no drag; a
+  // release goes on to the row or heading, so a drag that ends over the word ends as anywhere on it.
   openHidden(mark, say, from) {
     const first = from.find((x) => x.say.kind === say.kind) ?? from.find((x) => x.say.tone === say.tone);
     return mark
@@ -1421,10 +1422,6 @@ export class Spaces {
         this.dragProject = null;
         this.pressed = null;
         this.over = null;
-      })
-      .on_mouse_up("left", (_e, cx) => {
-        cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx);
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();

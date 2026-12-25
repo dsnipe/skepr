@@ -152,6 +152,32 @@ test("a pinned Assistant takes no worker or reviewer along in the Spaces list; w
   assert.equal(root.get("space-state-shop-site").text(), "2 waiting");
 });
 
+test("two lists after the combined view: a space added then draws, and no word of the old view stays", async () => {
+  const view = await show({ projects: SHOP, kids: waiting(2, "error") });
+  assert.ok(view.draw().get("project-state-shop"));
+  globalThis.fake.spaces.push({ id: "shop-new", index: 3, name: "shop-new", folder: "/f/shop-new", active: false, status: null, tabs: [] });
+  globalThis.fake.files["/home/p/.config/herdr-projects/projects.json"] = JSON.stringify({ ...SHOP, projects: { shop: { ...SHOP.projects.shop, members: ["shop-api", "shop-new"] } } });
+  await view.reread();
+  view.lists.spaces.settings.combined = false;
+  assert.equal(view.draw().get("project-state-shop"), undefined);
+});
+
+test("a helper of a task stays under a pinned session", async () => {
+  const helper = ["h1", "t1", "lookup", "working", { "herdr.task": "SHOP-1", "herdr.role": "helper" }];
+  assert.ok((await show({ kids: [helper, FOUR[0]], stored: { pins: '["t1"]' } })).draw().get("sub-h1"));
+});
+
+test("ready work of a worker in an open project space is in the number by the name", async () => {
+  const view = await show({ projects: SHOP, kids: FOUR.map((k, i) => (i === 1 ? [...k.slice(0, 3), "idle", k[4]] : k)) });
+  globalThis.fake.shared["inbox.tasks"] = [{ ref: "SHOP-2", live: ["w2"], kind: "merge" }];
+  assert.equal(view.draw().get("project-state-shop").text(), "ready", "while the number has not got it");
+});
+
+test("a space drag released on the word of a hidden one still moves the space", async () => {
+  const root = (await show({ kids: waiting(2) })).draw();
+  assert.equal(root.get("space-state-shop-site").fire("on_mouse_up", "left").stopped, false);
+});
+
 test("a worker whose parent is gone is counted under its task's space", async () => {
   const kids = [worker("w1", "card form", "blocked", { "herdr.task.space": "shop-api" }, "gone")];
   const root = (await show({ kids, active: "shop-api" })).draw();

@@ -518,7 +518,7 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 | name | `space-name-<id>` | the text's colour when the space is open, or something in it waits or is ready; else grey |
 | arrow | `space-arrow-<id>` | another space with more than one session (`summary`'s total: its rows, so neither its tasks' workers and reviewers without a tab nor the pinned ones); it alone opens and closes, a press on it starts no drag, a release over it is the row's |
 | who | `space-who-<id>` | the session whose word the line shows, its first one without a word, nobody when the word counts several or is that of a worker or reviewer with no row; its role, else what it is on. Cut first; not there beside a word below 230 px |
-| word | `space-state-<id>` | `groupWord` of its sessions and of its workers and reviewers with no row; when one session says it, how long is in its tooltip. On a listed space only theirs, and only without a project's heading (below) |
+| word | `space-state-<id>` | `groupWord` of its sessions and of its workers and reviewers with no row; when one session with a row says it, how long is in its tooltip. On a listed space only theirs, and only without a project's heading (below) |
 
 - What the arrows opened is `spaces.opened` in `localStorage`; `spaces.closed` (the folders) is the switch off's alone, and neither changes the other. A project's, a machine's and the project filter's folds are as they were, also around the open space.
 - The sessions of a line stay in `setAgentOrder` at their place (`passed`), so the next-agent keys walk the same order with the switch on or off, unless a folder was closed.

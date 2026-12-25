@@ -3,6 +3,7 @@
 // each space's tabs and agents under it, and Agents. With `combined: false` in the settings: the
 // two lists one above the other, as two blocks of this mod would draw them.
 import { div } from "gpui-kit";
+import { ROLE } from "../core/roles.js";
 import { v_flex, h_flex } from "gpui-base";
 import { agents, focused, theme, setAgentOrder, terminals, panes, shared } from "herdr";
 import { Spaces } from "./spaces.js";
@@ -49,6 +50,9 @@ export class Lists {
     this.spaces.leadRowShown = null;
     this.spaces.pinnedLead = null;
     this.spaces.pinnedSessions = null;
+    this.spaces.summary = null;
+    this.spaces.speaker = null;
+    this.spaces.leadListed = null;
     this.spaces.pinCache = null;
     this.spaces.scopeCache = null;
     this.spaces.waitsCache = null;
@@ -88,7 +92,7 @@ export class Lists {
     this.spaces.pinnedSessions = (pinned?.members ?? []).map((a) => ({ address: a.address, space: a.space }));
     const tagged = { ...view, pinTag: (a) => this.spaces.pinInfo().tags[a.address] ?? null };
     // Calm look: no worker or reviewer of a task under a pinned session either (the Agents tab has them).
-    if (this.agents.calm) tagged.index = new Map([...view.index].map(([parent, kids]) => [parent, kids.filter((k) => !k.labels?.["herdr.task"] && k.labels?.["herdr.role"] !== "reviewer")]));
+    if (this.agents.calm) tagged.index = new Map([...view.index].map(([parent, kids]) => [parent, kids.filter((k) => ![ROLE.worker, ROLE.reviewer].includes(this.agents.role(k.address)))]));
     this.spaces.above = () => (pinned ? this.agents.groupRows(pinned, 0, tagged, t) : []);
     // A session that waits for an answer from you: a red bar and a tint over the row, so it stands out in the list.
     const need = t.blocked ?? t.ansi1; // not in the Calm look: the row's word says it
