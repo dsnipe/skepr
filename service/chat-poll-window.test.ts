@@ -5,9 +5,10 @@ import { fakeHerdr } from "./fake-herdr";
 import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
 const watches: ((paths: string[]) => void)[] = [];
+const live: any[] = [];
 mock.module("herdr", () => fakeHerdr({
   settings: () => ({}), theme: () => ({}), shared: () => undefined, setShared: () => {}, agents: () => [], panes: () => [],
-  terminals: () => [], spaces: () => [], machines: () => [], knownAgents: () => [], props: () => ({}), window: () => ({ platform: "linux" }),
+  terminals: () => live, spaces: () => [], machines: () => [], knownAgents: () => [], props: () => ({}), window: () => ({ platform: "linux" }),
   home: () => "/nonexistent-home", appHome: () => "/nonexistent-app",
   exec: async () => ({ code: 1, stdout: "", stderr: "" }), hc: async () => ({ code: 1, stdout: "", stderr: "" }),
   readTextFile: async () => null, writeTextFile: async () => {},
@@ -47,4 +48,27 @@ test("another chat's write starts no read; its own does, and the watch goes on",
   watches.at(-1)!(["/logs/p/aaa.jsonl"]);
   await tick();
   expect(watches.length).toBe(3);
+});
+
+test("the agent and its log are looked for when Herdr's facts change, a new log appears, or after a while", () => {
+  const c: any = Object.create(Chat.prototype);
+  Object.assign(c, { addr: "t9", path: null, newLog: false });
+  const t = { address: "t9", state: "live", turn: 1, status: "idle", title: "✳ Fix the login", foreground: { pid: 7 } };
+  live.length = 0;
+  live.push(t);
+  expect(c.lookDue(0, 0)).toBe(true); // no log yet
+  c.path = "/logs/p/aaa.jsonl";
+  expect(c.lookDue(0, 1000)).toBe(true); // the first look at a known one
+  expect(c.lookDue(1000, 2000)).toBe(false);
+  expect(c.lookDue(1000, 60_000)).toBe(true);
+  expect(c.lookDue(60_000, 65_000)).toBe(false);
+  t.turn = 2;
+  expect(c.lookDue(60_000, 65_100)).toBe(true);
+  c.newLog = true;
+  expect(c.lookDue(65_100, 65_200)).toBe(true);
+  c.newLog = false;
+  // ended, or not in Herdr's list: every few seconds, as before
+  live.length = 0;
+  expect(c.lookDue(65_200, 66_000)).toBe(false);
+  expect(c.lookDue(65_200, 70_000)).toBe(true);
 });

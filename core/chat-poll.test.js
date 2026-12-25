@@ -1,6 +1,6 @@
 // How often a followed chat starts a program (core/chat-poll.js).
 import { describe, expect, test } from "bun:test";
-import { Relook, OpenFlags, changes, factsOf, LOOK_QUIET, LOOK_SOON, SOON_FOR, FLAG_EVERY, FLAG_GONE } from "./chat-poll.js";
+import { Relook, OpenFlags, WebRead, WEB_QUIET, DREW_FOR, changes, factsOf, LOOK_QUIET, LOOK_SOON, SOON_FOR, FLAG_EVERY, FLAG_GONE } from "./chat-poll.js";
 import { ChatReader } from "./chat-reader.js";
 
 const t = (over = {}) => ({ state: "live", turn: 1, title: "✳ Fix the login", status: { state: "idle", app: "claude" }, foreground: { name: "claude", pid: 7 }, ...over });
@@ -64,6 +64,23 @@ describe("what a folder watch's batch means", () => {
   test("the folder itself, or nothing named, means anything may have changed", () => {
     expect(changes([dir], dir, own, new Set()).own).toBe(true);
     expect(changes([], dir, own, new Set()).own).toBe(true);
+  });
+});
+
+describe("when the web's reader reads", () => {
+  test("every time while it works, draws or just changed; else seldom", () => {
+    const g = new WebRead();
+    expect(g.due(t(), true, 0)).toBe(true); // no page read yet
+    const quiet = DREW_FOR + 1;
+    expect(g.due(t(), false, quiet)).toBe(false);
+    expect(g.due(t(), false, WEB_QUIET)).toBe(true);
+    g.drew(WEB_QUIET + 10);
+    expect(g.due(t(), false, WEB_QUIET + 20)).toBe(true);
+    const later = WEB_QUIET + 10 + DREW_FOR;
+    expect(g.due(t(), false, later)).toBe(false);
+    expect(g.due(t({ turn: 2 }), false, later + 1)).toBe(true);
+    expect(g.due(t({ turn: 2, status: { state: "working" } }), false, later + 10 * DREW_FOR)).toBe(true);
+    expect(g.due(t({ turn: 2, status: { state: "working" } }), false, later + 10 * DREW_FOR + 1)).toBe(true);
   });
 });
 

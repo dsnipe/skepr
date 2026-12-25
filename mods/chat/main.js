@@ -1182,7 +1182,7 @@ export default class Chat extends View {
 
   // The agent's process and its log, again every few seconds: a /clear, a resume or a new
   // agent started in the same terminal writes another file.
-  async locate(cx, newLog = false) {
+  async locate(cx) {
     if (this.swapping) return;
     const r = await hc(["get", this.addr, "--json"]);
     let t = null;
@@ -1228,8 +1228,6 @@ export default class Chat extends View {
     this.argv = t.foreground?.argv ?? t.argv ?? null;
     const pid = t.foreground?.pid;
     if (!pid) { if (this.phase !== "ready") this.set("none", cx); return; }
-    // A log it follows is looked for again only for a reason (core/chat-poll.js); none yet: each time.
-    this.relook ??= new Relook();
     // What the agent's own settings say (model, effort, speed), once per process.
     if (this.dfltFor !== `${kind}|${pid}`) {
       this.dfltFor = `${kind}|${pid}`;
@@ -1239,12 +1237,6 @@ export default class Chat extends View {
       cx.spawn(async (cx) => { await this.loadReach(); cx.notify(); });
       if (this.assistant()) cx.spawn(async (cx) => { await this.loadSpaceTasks(); cx.notify(); });
     }
-    if (this.path && kind === this.kind && !newLog) {
-      if (!this.relook.due(t)) {
-        if (kind === "claude") cx.spawn(async (cx) => this.lookTwin(cx, pid));
-        return;
-      }
-    } else this.relook.note(t);
     const f = await exec("sh", ["-c", FIND, "chat", kind, String(pid)], { on: this.machine });
     let path = f.stdout.trim().split("\n").pop() ?? "";
     // Not in its session yet (no report, no turn): perhaps on its own start screen, which
@@ -1398,7 +1390,8 @@ export default class Chat extends View {
     if (path !== this.path) return;
     if (r.stdout.startsWith("missing")) { this.path = null; return; }
     const { head, records: recs } = records(r.stdout);
-    if (head[0] !== "T") return;
+    // A read that brought nothing back is made again on the next pass.
+    if (head[0] !== "T") { this.wrote = true; return; }
     // Shorter than what was read: the file was replaced. Start over from its end.
     if (Number(head[2]) < this.end) { this.reset(); return; }
     this.end = Number(head[3]);
@@ -1563,6 +1556,19 @@ export default class Chat extends View {
     return due;
   }
 
+  // Is there a reason to look for the agent and its log (locate(): hc get, then FIND)? Herdr's facts of the terminal
+  // (terminals(): its events, no program started) say when it changed; a slow look stands for what they don't say.
+  // With no log yet, a terminal not live, or one Herdr doesn't list: every 4 s, as before.
+  lookDue(last, now = Date.now()) {
+    const live = terminals().find((x) => x.address === this.addr);
+    this.relook ??= new Relook();
+    if (this.path && live?.state === "live") {
+      if (this.newLog) { this.relook.note(live, now); return true; }
+      return this.relook.due(live, now);
+    }
+    return !this.path || this.newLog || now - last > 4000;
+  }
+
   working() { return this.status() === "working" || this.pending.length > 0 || starting(this.ownTerminal()); }
 
   async follow(cx) {
@@ -1570,11 +1576,13 @@ export default class Chat extends View {
     for (;;) {
       const heard = this.heard ?? 0;
       try {
-        if (!this.path || this.newLog || Date.now() - last > 4000) {
+        if (this.lookDue(last)) {
           last = Date.now();
-          const newLog = this.newLog;
           this.newLog = false;
-          await this.locate(cx, newLog);
+          await this.locate(cx);
+        } else if (this.kind === "claude" && this.path && this.t?.foreground?.pid) {
+          const pid = this.t.foreground.pid;
+          cx.spawn(async (cx) => this.lookTwin(cx, pid));
         }
         if (this.phase === "ended" && !this.swapping) {
           // A thread stays open on its notice; ✕ closes it.

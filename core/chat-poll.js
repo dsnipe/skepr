@@ -17,10 +17,11 @@ export const FLAG_EVERY = 5000;
 // A chat that hasn't asked for this long (closed, ended) is no longer touched for.
 export const FLAG_GONE = 10000;
 
-// What of a terminal says its agent may write another log now: a new process, a turn, a change of state, its title
-// (Claude Code's after a /clear; the spinner before it left out).
+// What of a terminal says its agent may write another log now, or that the chat has something to set right: a new
+// process, a turn, a change of state, its title (Claude Code's after a /clear; the spinner before it left out), its
+// keep flag and its link to a chat.
 export const factsOf = (t) => [
-  t?.foreground?.pid, t?.turn, t?.status?.state ?? t?.status,
+  t?.state, t?.keep, t?.labels?.["herdr.chat"], t?.foreground?.pid, t?.turn, t?.status?.state ?? t?.status,
   String(t?.title ?? "").replace(/^[^\p{L}\p{N}]+/u, ""),
 ].join("|");
 
@@ -66,6 +67,27 @@ export function changes(paths, dir, path, seen) {
     }
   }
   return out;
+}
+
+// The web app's reader has no folder watch: its terminal's stream says when it drew something (service/chats.ts).
+export const DREW_FOR = 2000;
+export const WEB_QUIET = 4000;
+
+export class WebRead {
+  constructor() { this.sig = null; this.changedAt = -Infinity; this.drewAt = -Infinity; this.readAt = -Infinity; }
+
+  drew(now = Date.now()) { this.drewAt = now; }
+
+  // true: read now. While the agent works, just after it drew or its facts changed, and before the first page:
+  // every time, as before. Else every WEB_QUIET.
+  due(t, unread, now = Date.now()) {
+    const sig = factsOf(t);
+    if (sig !== this.sig) { this.sig = sig; this.changedAt = now; }
+    const busy = unread || (t?.status?.state ?? t?.status) === "working" || now - this.drewAt < DREW_FOR || now - this.changedAt < DREW_FOR;
+    if (!busy && Math.abs(now - this.readAt) < WEB_QUIET) return false;
+    this.readAt = now;
+    return true;
+  }
 }
 
 // One touch for every chat that shows: each asks as before, and the first one due touches all their flags.
