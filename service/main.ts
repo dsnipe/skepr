@@ -7,7 +7,7 @@
 //   SKEPR_WEB=on|off           serve the web app and share it on the tailnet (default on)
 // Serve from (service/host.ts): one machine serves the web app and holds the shared data; on the others the service
 // reads and writes it there, keeps their settings in step (service/sync.ts) and doesn't share /skepr.
-import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, rmSync, watchFile } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, statSync, rmSync, watchFile } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { randomBytes } from "node:crypto";
 import { DATA, SOCK, TOKEN, PORT, HOME, appHome, ensureData, settingsFile, where, MOUNT } from "./paths.ts";
@@ -30,7 +30,11 @@ import { windowSection, setWindow, offList, offPlugins } from "./window.ts";
 import { record, deleteAll, note as noteUsage, followSwitch, isOn as insightsOn, logLines } from "./usage.ts";
 import { insightsSummary } from "./voice-data.ts";
 import { Chats } from "./chats.ts";
-import { act, findMachines, hc as hcRun, herdrTask } from "./actions.ts";
+import { act, asPerson, findMachines, hc as hcRun, herdrTask, renameTab } from "./actions.ts";
+import { TabNames } from "./tab-names.ts";
+import { repaint } from "./undim.ts";
+import { sendTyped, SETTLE } from "../core/send.js";
+import { switching } from "./agents.ts";
 import { PlanFeed } from "./plan.ts";
 import * as GOALS from "../core/tasks.js";
 import { AgentWatch } from "./watch.ts";
@@ -342,6 +346,30 @@ watch.start();
 const jobs = new Jobs(hub, host);
 jobs.watched = () => live.watched();
 jobs.start();
+// tab names and session names in step (service/tab-names.ts)
+const TAB_NAMES = join(DATA, "tab-names.json");
+const readText = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
+const readJson = (path: string) => { try { return JSON.parse(readFileSync(path, "utf8")); } catch { return null; } };
+const tabIO = { hc: asPerson(hub), sleep: (ms: number) => Bun.sleep(ms) };
+new TabNames({
+  spaces: () => (hub.up ? model.localSpaces() : null),
+  terminal: (a) => hub.terminals.get(a),
+  terminals: () => hub.terminals.values(),
+  slots: () => model.value("coordinator.slots") ?? {},
+  session: (pid) => readJson(join(process.env.CLAUDE_CONFIG_DIR || join(HOME, ".claude"), "sessions", `${pid}.json`)),
+  projects: () => readText(join(dirname(appHome()), "herdr-projects", "projects.json")),
+  switching: (a) => switching.has(a),
+  seen: () => model.value("chat.seen") ?? {},
+  screen: async (a) => { const r = await hcRun(["read", a, "--lines", "0"]).catch(() => null); return r && r.code === 0 ? r.stdout : null; },
+  repaint: (a) => repaint(a),
+  // as the person's words go in (no <hc from> tag); never lifting a line from the prompt, never answering a dialog
+  send: (a, text, free) => (sendTyped as any)(tabIO, a, "claude", text, SETTLE, false, false, free),
+  renameTab: (id, name) => renameTab(hub, id, name),
+  markRead: (a, turn) => hcRun(["label", a, `herdr.chat.read=${turn}`]),
+  load: () => readJson(TAB_NAMES),
+  save: (state) => { writeFileSync(`${TAB_NAMES}.new`, JSON.stringify(state)); renameSync(`${TAB_NAMES}.new`, TAB_NAMES); },
+  now: () => Date.now(),
+}).start();
 model.doc = () => store.doc.value;
 compat.shared = { value: (k) => model.value(k), set: (k, v) => store.set(k, v) };
 store.on(() => model.rebuild());

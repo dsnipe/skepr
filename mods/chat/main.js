@@ -3107,6 +3107,9 @@ export default class Chat extends View {
     this.switchWait = null;
     this.switching = w.pick;
     cx.spawn(async (cx) => {
+      // while the switch types its commands, the service types nothing of its own there (service/tab-names.ts)
+      const labelled = this.addr;
+      await hc(["label", labelled, `herdr.switching=${Date.now()}`]).catch(() => {});
       try {
         const addr = this.addr, kind = this.kind, from = this.runsOn();
         const names = Object.fromEntries(agent.menuFor(kind, this.dflt, from.model || null).models.map((m) => [m.id, m.name]));
@@ -3118,6 +3121,7 @@ export default class Chat extends View {
       } catch (e) {
         toast({ title: "It didn't switch", body: plainError(e), level: "error" });
       }
+      await hc(["label", labelled, "herdr.switching="]).catch(() => {});
       this.switching = null;
       this.saveSoon(cx);
       cx.notify();

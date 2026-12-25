@@ -15,6 +15,17 @@ drops the space's own, and it inherits again. A few settings are one for every s
 - **The header's Autopilot switch** turns Autopilot on or off in its space; *Write a heartbeat* opens that space's
   Autopilot page.
 
+## Tab names
+
+A Claude Code tab you haven't named shows its session's topic (**Name tabs by topic**, on by default). A name you give
+is kept in step between the tab and the session: renaming the tab sends the session `/rename`, and `/rename` in the
+session names the tab; the last one wins. The switch turns only the topics off.
+
+The name is typed into a session only when its agent has finished or waits and its prompt is empty; otherwise it goes
+later. On the first run nothing is typed, the names of that moment are only remembered. Left alone: Assistant, task,
+reviewer, helper and project lead tabs, tabs with two agents, Codex, and sessions with a `CLAUDE_CONFIG_DIR` of their
+own. Each machine's service keeps its own tabs; on a machine without it, topics show but names don't travel.
+
 ## The audit
 
 | Page | Setting | Level | Why |
@@ -45,7 +56,7 @@ drops the space's own, and it inherits again. A few settings are one for every s
 | Secrets | Kept on | All machines | One vault every machine's agents and voice calls use; follows Serve from unless picked |
 | Machines | When new tasks wait (memory, CPU, disk), low priority, memory cap per worker | All machines, machine | About a machine's hardware, not a space's work |
 | Machines | Home Assistant | Machine only | One per machine |
-| Window | Tabs, sidebar, counts, filters, subagents, Assistant in new spaces | Everywhere only | How the screen looks; the last is about spaces not made yet |
+| Window | Tabs, tab names by topic, sidebar, counts, filters, subagents, Assistant in new spaces | Everywhere only | How the screen looks; the last is about spaces not made yet |
 | Window | Add-ons | Everywhere only | Which mods run: the window's, for every space |
 | Web | Serve from, link | Everywhere only | One web app for every machine |
 

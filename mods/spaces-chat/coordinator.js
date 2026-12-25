@@ -14,6 +14,7 @@ import { dirs } from "./dirs.js";
 import { isWorktreePath } from "./core/paths.js";
 import { terminals, panes, spaces as allSpaces } from "./live.js";
 import { chatPane, chatLabel } from "./core/spaces.js";
+import { givenName, tabName, topicOf } from "./core/tab-names.js";
 import { logSpace } from "./spacelog.js";
 import { toast, plainError } from "./ui.js";
 
@@ -492,11 +493,24 @@ export function closeTab(tabId) {
   run("tab.close", { id: tabId });
 }
 
+// The name a tab shows: the one given, else its session's topic (unless Settings turned that off, shared
+// "tabbar.topics" false), else what runs in it (core/tab-names.js). Its agent may be parked behind a chat.
+export function tabTitle(tab, program = null) {
+  let topic = null;
+  if (shared("tabbar.topics") !== false) {
+    const chat = panes().find((p) => p.tab === tab.id && p.mod === "chat");
+    topic = topicOf(agentIn(tab.id) ?? (chat && terminals().find((k) => k.state === "live" && chatPane(k) === chat.pane)));
+  }
+  return tabName(tab.name, program, topic);
+}
+
 // Rename a tab: our prompt (mods/prompt-chat, the app's one dialog footer), its field holding the
-// name given (empty when nobody named it: it keeps its number).
+// name given (empty when nobody named it: the name it shows stands in).
 export function renameTab(tab) {
+  if (!tab) return;
+  const program = panes().find((p) => p.tab === tab.id && p.program?.agent)?.program ?? panes().find((p) => p.tab === tab.id)?.program;
   openOverlay({ mod: "prompt-chat", kind: "dialog", width: 400, height: 196, props: { title: "Rename tab",
-    value: tab?.named ? tab.name : "", placeholder: tab?.name ?? "", command: { name: "tab.rename", args: { id: tab?.id } } } });
+    value: givenName(tab.name) ?? "", placeholder: tabTitle(tab, program?.name), command: { name: "tab.rename", args: { id: tab.id } } } });
 }
 
 // A space's Rename and Close, as its sidebar menu does them (mods/spaces-chat): the Rename dialog

@@ -104,8 +104,8 @@ export const assistantRow = ({ open = false } = {}) => ({ label: open ? "Show As
 export const agentChoices = (agents) => [...agents.filter((a) => a.installed), ...agents.filter((a) => !a.installed).slice(0, 2)];
 export const agentHint = (a, i) => (a.installed ? (i < 9 ? String(i + 1) : "") : NEW_MENU.notInstalled);
 
-// A tab's name in the tab bar: the name given, else (Herdr's own "tb3", or none) what runs in it, else "Terminal".
-export const tabName = (name, program = null) => (!name || /^tb\d+$/.test(name) ? program || "Terminal" : name);
+// A tab's name in the tab bar: the name given, else its session's topic, else what runs in it (core/tab-names.js).
+export { tabName } from "./tab-names.js";
 
 // The pane header's × on an agent's chat asks first, in place of its buttons.
 export const endAgent = (program) => ({ ask: `End ${program}?`, tip: `End ${program}`, cancel: "Cancel", verb: "End agent" });
