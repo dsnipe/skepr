@@ -8,6 +8,8 @@ import json
 import os
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
@@ -194,6 +196,29 @@ class Plan(unittest.TestCase):
             self.assertEqual((state, out), ("cant", None), raw)
             self.assertIn(word, "; ".join(why))
 
+    def test_an_odd_shape_is_a_reason_never_a_crash(self):
+        def main(d): by_id(d)["main"]["content"] = 5
+        def option(d): d["options"] = {"calm_look": {"kind": "switch", "set": ["on"]}}
+        def patches(d): d["options"] = {"calm_look": {"kind": "switch", "set": {"on": {"main": 1, "status": None}}}}
+        def named(d): d["children"].append({"id": "work-sheet", "type": "row", "children": None})
+        def typed(d): by_id(d)["work"]["type"] = ["column"]
+        def ids(d): d["children"].append({"id": ["main"], "children": {"a": 1}, "floating": 3})
+        for change in (main, option, patches, named, typed, ids):
+            d = before("skepr")
+            change(d)
+            state, _, out = plan(d)
+            self.assertIn(state, ("new",) if change is ids else ("own",) if change in (option, patches) else ("cant",), change.__name__)
+            if out:
+                self.assertEqual(sh.calm_out(out), d)
+
+    def test_nulls_herdr_may_drop_leave_the_switch_skeprs(self):
+        d = plan(before("skepr"))[2]
+        last = sh.calm_sha(d["options"]["calm_look"])
+        for p in d["options"]["calm_look"]["set"]["on"].values():
+            for k in [k for k, v in p.items() if v is None]:
+                del p[k]
+        self.assertEqual(plan(d, last=last)[2]["options"], load("skepr")["options"])
+
     def test_taken_out_by_hand_it_stays_out_until_asked_for(self):
         last = sh.calm_sha(load("skepr")["options"]["calm_look"])
         self.assertEqual(plan(before("skepr"), last=last), ("out", [], None))
@@ -207,18 +232,21 @@ class Plan(unittest.TestCase):
         saved = json.loads(json.dumps(d).replace("0.18", "0.18000000715255737").replace('"width": 1', '"width": 1.0'))   # as Herdr writes it back
         self.assertNotEqual(saved, d)
         self.assertEqual(plan(saved)[0], "in")
-        self.assertEqual(plan(saved, new=newer, last=last)[2]["options"], newer["options"])
+        state, why, out = plan(saved, new=newer, last=last)
+        self.assertEqual((state, why, out["options"]), ("older", [], newer["options"]))
         mine = copy(d)
         mine["options"]["calm_look"]["set"]["on"]["main"]["content"]["pane"]["veil"] = 0.4
         self.assertEqual(plan(mine, new=newer, last=last), ("own", [], None))
         drop(mine, "status")
-        self.cant(mine, "your own Calm look switch in it names a block that isn't there once: status", new=newer, last=last)
+        self.assertEqual(plan(mine, new=newer, last=last), ("broken", ["status"], None))
 
     def test_a_block_removed_later_leaves_the_switch(self):
         """Herdr refuses a layout whose switch names a block that is gone: the next update puts that right."""
         d = plan(before("skepr"))[2]
         drop(d, "status")
-        self.assertNotIn("status", plan(d)[2]["options"]["calm_look"]["set"]["on"])
+        state, why, out = plan(d)
+        self.assertEqual((state, why), ("broken", ["status"]))
+        self.assertNotIn("status", out["options"]["calm_look"]["set"]["on"])
 
     def test_the_way_back_leaves_what_they_put_in_our_blocks(self):
         d = plan(before("skepr"))[2]
@@ -380,6 +408,66 @@ class Installed(unittest.TestCase):
         self.assertTrue(os.path.islink(self.at()))
         self.assertIn("calm_look", json.loads(self.text())["options"])
         self.assertEqual(self.copies(), [was])
+
+
+    def installed(self, *args):
+        """The installed copy, as people run it: its own folder holds the person's layouts, never Skepr's."""
+        p = subprocess.run([sys.executable, os.path.join(self.root, APP, "bin", "skepr"), *args, "--root", self.root], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertNotIn("Traceback", p.stderr)
+        return p.stdout
+
+    def test_the_installed_copy_never_takes_their_layout_for_skeprs(self):
+        self.put(self.mine())
+        self.update()
+        whole = json.loads(self.text())
+        os.remove(self.at() + ".new")   # as doctor asks for once it is merged
+        gone = copy(whole)
+        drop(gone, "status")
+        self.put(gone)
+        doctor = self.installed("doctor")
+        self.assertIn("names a block that isn't there once (status), and Herdr refuses such a layout", doctor)
+        self.assertIn("`skepr calm-look add`", doctor)
+        self.installed("calm-look", "add")
+        self.assertNotIn("status", json.loads(self.text())["options"]["calm_look"]["set"]["on"])
+        self.assertNotIn("Calm look", self.installed("doctor"))
+        theirs = copy(whole)
+        theirs["options"]["calm_look"]["set"]["on"]["main"]["content"]["pane"]["veil"] = 0.4
+        was = self.put(theirs)
+        self.assertIn("one you wrote", self.installed("calm-look", "remove"))
+        self.installed("calm-look", "add")
+        self.assertEqual(self.text(), was)
+
+    def test_the_installed_copy_without_skeprs_layout_at_hand(self):
+        self.put(self.mine())
+        self.update()
+        os.remove(self.at() + ".new")
+        rec = os.path.join(self.root, APP, "data", "skepr", "installed.json")
+        with open(rec) as f:
+            d = json.load(f)
+        d["source"] = os.path.join(self.top, "gone")
+        with open(rec, "w") as f:
+            json.dump(d, f)
+        self.assertNotIn("Calm look", self.installed("doctor"), "the switch is in: nothing to say")
+        self.installed("calm-look", "remove")
+        self.assertNotIn("options", json.loads(self.text()))
+        self.assertIn("Skepr's own layout isn't at hand", self.installed("calm-look", "add"))
+
+    def test_main_gone_with_the_switch_in_the_way_out_is_to_take_it_out(self):
+        self.put(self.mine())
+        self.update()
+        d = json.loads(self.text())
+        drop(d, "main")
+        was = self.put(d)
+        self.assertIn("names a block that isn't there once (main)", self.update())
+        self.assertEqual(self.text(), was)
+        self.assertIn("`skepr calm-look remove`", self.installed("doctor"))
+        self.assertIn("is out of it", self.installed("calm-look", "remove"))
+        self.assertEqual(json.loads(self.text()), sh.calm_out(d))
+
+    def test_remove_on_a_file_that_is_no_json(self):
+        was = self.put(b'{"id": oops')
+        self.assertIn("it isn't valid JSON (line 1)", self.installed("calm-look", "remove"))
+        self.assertEqual(self.text(), was)
 
 
 if __name__ == "__main__":

@@ -91,7 +91,8 @@ file and the person's own sizes stay as they are.
   Herdr refuses a whole layout whose option names a block that isn't there exactly once, so the option goes in without the
   patches of blocks they removed, and without hiding a block they replaced. It goes in only when taking it out again
   (`calm_out`) gives their layout back. The install record's `calm` has the option's sha as Skepr last put it in: one still like
-  that is updated with Skepr's, a changed one is theirs, and one that is gone stays out. A new block only the switch shows goes
+  that is updated with Skepr's, a changed one is theirs, and one that is gone stays out. When a block the switch names is removed later, the next update puts the switch right. The installed
+  `bin/skepr` has the person's layouts beside it, not Skepr's: those are in the record's source or the `.new`. A new block only the switch shows goes
   into `CALM_BLOCKS` with its place in `calm_into`. The reasons are `calm_words`, for doctor, `skepr calm-look` and
   Skepr settings › Window (`mods/skepr-settings/calm-row.js`). Tests: `test/test_calm_carry.py`, `service/calm-row.test.ts`.
 
