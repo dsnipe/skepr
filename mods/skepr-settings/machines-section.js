@@ -1,7 +1,7 @@
 // Settings > Machines (HERD-40), as Skepr's Machine settings and its health and plan-limits
 // views. Machine-only settings live here as rows (there is no machine scope any more):
 // - When new tasks wait, for all machines: start limits ("machine" in Everywhere's layer of
-//   ~/.config/skepr/settings.json: { start_load (× cores, shown as a percent of all cores),
+//   ~/.config/skepr/settings.json: { start_load (the queue for the processor, × cores),
 //   start_memory, start_disk }; herdr-task's tick holds queued tasks by them), and how task agents
 //   run (low_priority, worker_memory; HERD-61, herdr-task's machine_option()).
 // - Then each machine: its health and what is left of each agent CLI's plan (machines.js), its
@@ -19,13 +19,13 @@ import { LOCAL_MACHINE } from "./coordinator.js";
 import { TEXT, button, link, toggleSwitch } from "./ui.js";
 import { dirsReady } from "./dirs.js";
 // The rows' words, a machine block's and Home Assistant's lines: core/settings.js, shared with the web app.
-import { MACHINES, OLD_NAMES, SECTIONS, SET_FOR_MACHINE, RESET, SAME_AS_ALL_MACHINES, machinesOwn, homeAbout, machineLabel } from "./core/settings.js";
+import { MACHINES, OLD_NAMES, SECTIONS, SET_FOR_MACHINE, RESET, SAME_AS_ALL_MACHINES, machinesOwn, homeAbout, machineLabel, loadStep, loadWord } from "./core/settings.js";
 
 const pct = (v) => (v == null ? "Off" : `${v}%`);
 const words = (field) => MACHINES.limits.find((l) => l.field === field);
 const LIMITS = [
   { ...words("start_memory"), step: 5, lo: 10, hi: 100, fmt: pct },
-  { ...words("start_load"), step: 0.25, lo: 0.25, hi: 4, fmt: (v) => (v == null ? "Off" : `${Math.round(v * 100)}%`) },
+  { ...words("start_load"), next: loadStep, fmt: loadWord },
   { ...words("start_disk"), step: 5, lo: 10, hi: 100, fmt: pct },
 ];
 const CAPS = [0, 1, 2, 4, 8, 16, 32];
@@ -118,8 +118,9 @@ function limitRows(view, t, key) {
   const put = (f, v, cx) => write(view, key, f, key && JSON.stringify(v) === JSON.stringify(base(f)) ? undefined : v, cx);
   const rows = LIMITS.map((l) => {
     const v = valueOf(l.field);
-    const step = (d) => (_e, cx) => put(l.field, Math.round(Math.max(l.lo, Math.min(l.hi, (v ?? HOLD[l.field]) + d)) * 100) / 100, cx);
-    return view.row(t, l.title, l.about, view.stepper(t, `ml-${id(l.field)}`, l.fmt(v), step(-l.step), step(l.step)), null, null, line(l.field));
+    const next = l.next ?? ((from, by) => Math.max(l.lo, Math.min(l.hi, from + by * l.step)));
+    const step = (by) => (_e, cx) => put(l.field, next(v ?? HOLD[l.field], by), cx);
+    return view.row(t, l.title, l.about, view.stepper(t, `ml-${id(l.field)}`, l.fmt(v), step(-1), step(1)), null, null, line(l.field));
   });
   const low = valueOf("low_priority") !== false;
   const cap = Number(valueOf("worker_memory")) || 0;

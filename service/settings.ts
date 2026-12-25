@@ -14,7 +14,7 @@ import * as APc from "../core/autopilot.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
 
 const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, COMEBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
-  WEB, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, REMOTE, fromWord, LOADING_AGENTS, RESET, machineLabel, GOALS_ROW } = C as any;
+  WEB, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, REMOTE, fromWord, LOADING_AGENTS, RESET, machineLabel, GOALS_ROW, LOAD_STEPS, loadWord, loadValue } = C as any;
 const AP = APc as any;
 /** Autopilot as Everywhere has it now (herdr-task's view: what Settings keeps, else what it kept before, else the
  *  defaults): its schedule's words, events, heartbeat words and what wakes it in plain words */
@@ -39,13 +39,12 @@ export type Scope = { id: string; name: string; machine: string | null; folder?:
 
 export const ROLES: { id: string; title: string; about: string; file: string; told: string }[] = CORE_ROLES;
 const NOTES: { id: string; field: string; mono?: boolean; title: string; about: string; example: string }[] = CORE_NOTES;
-// Machines: when new tasks wait (each a percent; CPU as a share of all cores), and how task agents run
-const LIMIT_STEPS: Record<string, { min: number; max: number; step: number; scale: number }> = {
-  start_memory: { min: 10, max: 100, step: 5, scale: 1 },
-  start_load: { min: 25, max: 400, step: 25, scale: 100 },
-  start_disk: { min: 10, max: 100, step: 5, scale: 1 },
+// Machines: when new tasks wait (memory and disk in percent; the queue for the processor in × cores: core/settings.js LOAD_STEPS), and how task agents run
+const LIMIT_STEPS: Record<string, { min: number; max: number; step: number }> = {
+  start_memory: { min: 10, max: 100, step: 5 },
+  start_disk: { min: 10, max: 100, step: 5 },
 };
-const LIMITS = MACHINES.limits.map((l: any) => ({ ...l, label: l.title, ...LIMIT_STEPS[l.field] })) as { field: string; label: string; about: string; min: number; max: number; step: number; scale: number }[];
+const LIMITS = MACHINES.limits.map((l: any) => ({ ...l, label: l.title, ...LIMIT_STEPS[l.field] })) as { field: string; label: string; about: string; min: number; max: number; step: number }[];
 // a stepper's choices in words, low to high (the window's − and + step through them)
 const range = (lo: number, hi: number, by: number, word: (n: number) => string) => Array.from({ length: Math.floor((hi - lo) / by) + 1 }, (_, i) => word(lo + i * by));
 const CAPS = [0, 1, 2, 4, 8, 16, 32];
@@ -373,10 +372,13 @@ export class Settings {
     // a machine's own rows say which machine (key@machine); the heading is its name, as the window's blocks
     const at = m ? `@${m}` : "";
     const group = m ? machineLabel(m) : MACHINES.heading;
-    // the window's steppers: "Off" or "80%", − and + stepping through the choices (from the default when off)
+    // the window's steppers: "Off", "80%" or "6× cores", − and + stepping through the choices (from the default when off)
     const rows: SettingRow[] = LIMITS.map((l) => {
-      const word = (v: any) => (v == null ? "Off" : `${Math.round(Number(v) * l.scale)}%`);
-      return { label: l.label, key: `machine.${l.field}${at}`, value: word(val(l.field)), hint: l.about, steps: range(l.min, l.max, l.step, (n) => `${n}%`),
+      const load = l.field === "start_load", now = val(l.field);
+      const word = load ? loadWord : (v: any) => (v == null ? "Off" : `${Math.round(Number(v))}%`);
+      // a kept queue limit between two steps is one of them, so − and + go on from it
+      const steps = load ? [...new Set<number>([...LOAD_STEPS, ...(now == null ? [] : [Number(now)])])].sort((a, b) => a - b).map((n) => loadWord(n) as string) : range(l.min, l.max, l.step, (n) => `${n}%`);
+      return { label: l.label, key: `machine.${l.field}${at}`, value: word(now), hint: l.about, steps,
         stepFrom: word(HOLD[l.field]), group, ...hidden, ...from(l.field, word) };
     });
     rows.push({ label: MACHINES.low.title, key: `machine.low_priority${at}`, value: ON(val("low_priority") !== false), options: ["on", "off"],
@@ -461,7 +463,8 @@ export class Settings {
         const l = LIMITS.find((x) => x.field === field);
         let v: unknown;
         if (word === null) v = undefined;
-        else if (l) v = /^off$/i.test(word) || word === "" ? null : Math.max(l.min, Math.min(l.max, Number.parseFloat(word))) / l.scale;
+        else if (field === "start_load") v = loadValue(word);
+        else if (l) v = /^off$/i.test(word) || word === "" ? null : Math.max(l.min, Math.min(l.max, Number.parseFloat(word)));
         else if (field === "low_priority") v = word === "on";
         else if (field === "worker_memory") { const n = word === "Off" ? 0 : parseInt(word, 10); v = CAPS.includes(n) ? n : NaN; }
         else throw new Error("That setting can't be changed here.");

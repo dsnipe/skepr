@@ -101,7 +101,7 @@ The value is kept per layout in Herdr's `settings.json` (`layouts.<name>.calm_lo
 | Notify | All / Needs me / Off | Everywhere, space | A busy space can be quiet |
 | Secrets | A secret | Everywhere, machine, space | A key for one repo, or one machine's own |
 | Secrets | Kept on | All machines | One vault every machine's agents and voice calls use; follows Serve from unless picked |
-| Machines | When new tasks wait (memory, CPU, disk), low priority, memory cap per worker | All machines, machine | About a machine's hardware, not a space's work |
+| Machines | When new tasks wait (memory, the queue for the processor, disk), low priority, memory cap per worker | All machines, machine | About a machine's hardware, not a space's work |
 | Machines | Home Assistant | Machine only | One per machine |
 | Window | Tabs, tab names by topic, sidebar, counts, filters, subagents, Assistant in new spaces | Everywhere only | How the screen looks; the last is about spaces not made yet |
 | Look (Herdr's own page) | Calm look (off) | One per layout, this window's | How the screen looks |
@@ -135,12 +135,23 @@ task values a machine set before (the old machine scope) still apply there until
 - `tasks.overload` (Tasks › Hold when overloaded; 25 by default, `0` off; Everywhere or a space): new tasks wait while
   the machine the task would run on is overloaded (`herdr_task/overload.py`). The number is the 5-minute load average
   per processor core (`os.getloadavg`, so no program runs for it): held above it, let go only under three fifths of it,
-  so on 8 cores held above 200 and let go under 120. A held task stays queued with "the Mac is overloaded (load 291)" (the
-  machine's name where it has one; the number is renewed every 5 minutes) and starts by itself, one every 3 minutes
+  so on 8 cores held above 200 and let go under 120. A held task stays queued with "the Mac is overloaded: the queue for the processor is
+  36× its cores" (the machine's name where it has one; the number is renewed every 5 minutes) and starts by itself, one every 3 minutes
   after a hold. `herdr-task start <id> --now` starts it anyway. Only new starts wait: running tasks, reviews, merges and
   agents brought back after a crash are never touched. A space whose tasks have waited 30 minutes for it has its
   Assistant told once, until nothing of the space waits any more (the person gets an alert when its Assistant can't). A load that can't be read holds nothing. Memory
-  pressure and swap are not used. Machines' own start limits (memory, CPU, disk) still apply after this one.
+  pressure and swap are not used. Machines' own start limits (below) still apply after this one.
+- `machine.start_load` (Machines › Processor queue above; 1 by default, null off; all machines or one machine): new tasks
+  wait while the 1-minute load average is above this many times the machine's cores, and start as soon as it isn't. It
+  is for a short peak, `tasks.overload` for a long one. Its steps go from 0.25 to 15 (`core/settings.js` `LOAD_STEPS`,
+  the window's and the web's). A waiting task says "vm-demo's queue for the processor is 9× its cores". Beside it,
+  `start_memory` and `start_disk` (percent).
+- A machine's health shows **CPU**, the share of the processor in use since the last read (0 to 100%, from the system's
+  own counters: `machine.cpu_used`), and under it the **queue**: how many programs run or wait for the processor (the
+  1-minute load average) and how many times the cores that is. The limits and the colour go by the queue: amber above the machine's own limit,
+  red above 15× (`ALERT` in `core/machines.js` and `machine.py`), where work got slow; an ordinary busy morning
+  runs at 4 to 20×, 9× in the middle. The Home Assistant hears of it at the same level, and that it is back only under 1.35×
+  (`CALM_LOAD`). A machine with an older Skepr sends no share: its CPU says "Unknown", its queue shows.
 - `tasks.merge_rebase` (Tasks › Merge check after a clean rebase; `light` by default, or `full`; Everywhere or a space):
   with a merge check set, `light` runs only a fast check when a task's branch rebases onto `main` without conflicts and
   nothing that landed meanwhile touches a file it touches; the full check then runs on `main` in the background, and a

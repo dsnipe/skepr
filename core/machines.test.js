@@ -1,13 +1,44 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
 import { planRows, meterWords, windowWords, whyWords, freshWords, healthReadWords, noHealthWords, noPlanWords, cliTitle, readOld,
-  meterSub, healthErrorWords, span, nextRead, OLD, planMeter, planMeterWords, planUseLevel, readWords, planLook, updatedWords, FRESH, GONE } from "./machines.js";
+  healthMeters, healthWords, ALERT, QUEUE_ABOUT, meterSub, healthErrorWords, span, nextRead, OLD, planMeter, planMeterWords, planUseLevel, readWords, planLook, updatedWords, FRESH, GONE } from "./machines.js";
 
 const NOW = Date.UTC(2026, 10, 4, 12, 0);
-const health = { cpu: 12, load: 0.5, cores: 8, memory: 40, mem_used: 8 * 2 ** 30, mem_total: 32 * 2 ** 30, disk: 22, disks: [{ path: "/", pct: 22, free_gb: 300 }] };
+const health = { cpu: 6, cpu_used: 12, cpu_soon: false, load: 0.5, cores: 8, memory: 40, mem_used: 8 * 2 ** 30, mem_total: 32 * 2 ** 30, disk: 22, disks: [{ path: "/", pct: 22, free_gb: 300 }] };
 
 test("a machine's meter says its health, then each plan's least left", () => {
   const s = { health, limits: { claude: { state: "ok", at: NOW, windows: [{ name: "5-hour", used: 30, resets_at: NOW + 3600e3 }, { name: "Weekly", used: 81 }] } } };
-  expect(meterWords(s)).toBe("CPU 12% · Memory 40% · Disk 22% · Claude Code 19% left");
+  expect(meterWords(s)).toBe("CPU 12% (queue 0.1×) · Memory 40% · Disk 22% · Claude Code 19% left");
+});
+
+const cpu = (h, hold) => healthMeters({ health: { ...health, ...h }, hold })[0];
+test("CPU is the processor's share in use, never over 100; the queue is beside it in words (SF-199)", () => {
+  const m = cpu({ cpu: 1147, cpu_used: 97, load: 91.7 });
+  expect(m).toMatchObject({ pct: 97, words: "97%", queue: "11×", level: "busy", about: QUEUE_ABOUT });
+  expect(meterSub(m)).toBe("Queue: 92 programs want to run, 8 can · 11× · New tasks wait");
+  expect(cpu({ cpu_used: 1147 })).toMatchObject({ pct: 100, words: "100%" });
+  expect(meterSub(cpu({ load: 1 }))).toBe("Queue: 1 program wants to run, 8 can · 0.1×");
+});
+
+test("a CPU that isn't known says so: the first read, one that can't be read, an older machine that sends only the load", () => {
+  expect(cpu({ cpu_used: null, cpu_soon: true })).toMatchObject({ pct: null, words: "Not read yet" });
+  expect(cpu({ cpu_used: null, cpu_soon: false })).toMatchObject({ pct: null, words: "Unknown" });
+  const old = { health: { cpu: 1147, load: 91.7, cores: 8, memory: 40, mem_used: 1, mem_total: 2, disk: 22, disks: [] } };
+  expect(healthMeters(old)[0]).toMatchObject({ pct: null, words: "Unknown", level: "busy", detail: "Queue: 92 programs want to run, 8 can · 11×" });
+  expect(healthWords(old)).toBe("CPU unknown (queue 11×) · Memory 40%");
+  // not even the load: nothing made up
+  expect(healthMeters({ health: { cpu: 12 } })[0]).toMatchObject({ pct: null, level: "ok", detail: "" });
+});
+
+test("the CPU's colour is the queue's: amber over the person's own limit, red only past 15 times the cores", () => {
+  const at = (times, limit) => cpu({ load: times * 8 }, { start_load: limit }).level;
+  expect([at(0.9, 1), at(1.6, 1), at(9, 1), at(15, 1), at(15.1, 1)]).toEqual(["ok", "busy", "busy", "busy", "over"]);
+  expect([at(6, 6), at(6.1, 6), at(9, null), at(16, null)]).toEqual(["ok", "busy", "ok", "over"]);
+  expect(meterSub(cpu({ load: 130 }))).toEndWith("16× · Very slow now · New tasks wait");
+  expect(meterSub(cpu({ load: 130 }, { start_load: null }))).toEndWith("16× · Very slow now");
+  // the same level as the Home Assistant's alert
+  const py = readFileSync(new URL("../mods/tasks/bin/herdr_task/machine.py", import.meta.url), "utf8");
+  expect(py).toContain(`ALERT = {"load": ${ALERT.load}, "memory": ${ALERT.memory}, "disk": ${ALERT.disk}}`);
 });
 
 test("an agent with no usage source says so; one with a source is never listed twice", () => {
@@ -28,7 +59,7 @@ test("the details' words, as the window's popup says them", () => {
   expect(whyWords({ state: "no-plan" })).toBe("No plan limits: not signed in to a subscription.");
   expect(cliTitle({ name: "Codex", read: { plan: "pro" } })).toBe("Codex · Pro");
   expect(readOld({ at: NOW - 20 * 60e3 }, NOW)).toBe(true);
-  expect(meterSub({ detail: "Load 9.0 on 8 cores", level: "over" })).toBe("Load 9.0 on 8 cores · Over its alert limit");
+  expect(meterSub({ detail: "10 of 11 GB", level: "over", waits: true })).toBe("10 of 11 GB · Over its alert limit");
   expect(healthErrorWords("No answer")).toBe("Couldn't read its health: No answer");
   expect(span(3 * 3600e3 + 10 * 60e3)).toBe("3h 10m");
 });
