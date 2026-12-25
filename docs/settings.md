@@ -34,9 +34,9 @@ back quiet, with the flags you started them with. **Your sessions come back** (A
 your own sessions only.
 
 Left closed: a session you had quit (one you quit in the last two minutes before the restart may still open, unless
-you left it with `/exit`), one whose conversation is already open somewhere else, and a tab where you have begun to type or
-run something. Codex sessions come back by themselves, whatever the switch says. On another machine this works
-where Skepr has tasks or an Assistant.
+you left it with `/exit`), one whose conversation is already open somewhere else, a tab where you have begun to type or
+run something, and one whose shell prompt ends in no usual sign (`$`, `%`, `#`, `>`, `❯` and the like). Codex sessions
+come back by themselves, whatever the switch says. On another machine this works where Skepr has tasks or an Assistant.
 
 ## The audit
 

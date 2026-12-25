@@ -11,8 +11,9 @@ Most of these were typed into a shell the person had open, so a shell with nothi
 - quit: the same shell, its Claude Code gone. Still so GONE_MS later, the record is closed: that session stays closed, after
   a reboot too. Seen gone for less than that when the terminal was lost: the machine was going down (it ends the agents
   before the shells), unless the session's log ends with the person's /exit.
-- lost: another process in the terminal. It comes back once, and never into a shell where something runs or something is
-  typed (prompt_word()), nor when its conversation is open somewhere else.
+- lost: another process in the terminal. It comes back once, only at an empty prompt (prompt_word()) nobody has used yet
+  (used()), and not when its conversation is open somewhere else. Until then it waits: what a new shell shows and runs as it
+  starts says nothing about the person, and on a busy machine that takes minutes.
 
 It comes back quiet: resumed, with nothing said to it. Only a lead whose conversation is gone gets a new one, told so."""
 
@@ -29,7 +30,6 @@ from . import projects, revive
 
 GONE_MS = 2 * 60000        # a Claude Code gone this long, its shell still there: the person quit it
 PROMPT_MS = 60 * 60000     # a lost terminal that showed no usable prompt for this long is left as it is
-BUSY_MS = 5 * 60000        # one program in front of a new shell for this long is the person's, not the shell's own start-up
 
 # ---- how it was started -----------------------------------------------------------------------
 
@@ -141,8 +141,9 @@ def front(k):
     return None if shell and not runs_command(fg.get("argv")) else str(fg["pid"])
 
 
-def record_of(k, rec, found):
-    """How to bring back the conversation Claude Code has open in k, or None when it is no conversation of the person's."""
+def record_of(k, rec, found, lead=False):
+    """How to bring back the conversation Claude Code has open in k, or None when it is no conversation of the person's.
+    lead: what leads() says of k."""
     pid, d, home = found
     if d.get("kind") not in (None, "interactive") or d.get("entrypoint") not in (None, "cli"):
         return None
@@ -161,7 +162,7 @@ def record_of(k, rec, found):
     kept = os.path.basename(os.path.dirname(log)) if log else None
     at = next((x for x in places if kept and os.path.basename(project_dir(x)) == kept), places[0] if places else None)
     return {"own": True, "kind": "claude", "session": sid, "log": log, "argv": revive.picked(k, "claude", sid, flags_of(argv)),
-            "cwd": at, "pid": k.get("pid"), "agent": pid, "shell": shell,
+            "cwd": at, "pid": k.get("pid"), "agent": pid, "shell": shell, **({} if lead is False else {"lead": True}),
             **({"home": home} if home != claude_homes()[-1] else {})}
 
 
@@ -189,12 +190,13 @@ def watch(terms, running):
             found[k["address"]] = named(fronts[k["address"]], [*([own] if own else []), *homes])
     # a config folder of its own (CLAUDE_CONFIG_DIR): asked only for one not found without
     asked = config_dirs([fronts[a] for a, f in found.items() if not f])
+    is_lead = leads() if found else None
     lost, starting = [], 0
     for k in terms:
         a, rec = k["address"], recs.get(k["address"])
         if fronts[a]:
             got = found[a] or (named(fronts[a], [asked[fronts[a]]]) if fronts[a] in asked else None)
-            new = record_of(k, rec, got) if got else None
+            new = record_of(k, rec, got, is_lead(k, rec)) if got else None
             if new:
                 running.add(new["session"])
                 if new != rec:
@@ -218,16 +220,20 @@ def watch(terms, running):
 
 # ---- bringing one back ------------------------------------------------------------------------
 
-SIGN = re.compile(r"[$%#❯›»λ>](?=\s|$)")
+SIGN = re.compile(r"[$%#❯›»λ>▶►➤❱⟩](?=\s|$)|╰─+(?=\s|$)")
 ASKS = re.compile(r"(\?|:|\[[yYnN]/[yYnN]\])\s*$")
+PERCENT = re.compile(r"(^|[\s\[(])\d+([.,]\d+)?%")  # progress, not a prompt's sign
+POWERLINE = chr(0xE0B0)                             # what ends each part of a powerline prompt, the last one too
 
 
 def prompt_word(line, cwd=None):
     """What a shell's last line says: "empty" (a prompt, nothing typed), "typed", "asks" (a question: a password, y/n), or
-    None: a prompt of a kind not known here."""
+    None: a prompt of a kind not known here, or no prompt."""
     line = line.rstrip()
     if ASKS.search(line):
         return "asks"
+    if PERCENT.search(line):
+        return None
     if line.startswith("➜"):  # oh-my-zsh's own: ➜  <folder> git:(<branch>) ✗
         rest = line[1:].strip()
         folder = next((x for x in (os.path.basename((cwd or "").rstrip("/")), "~", "/") if x and (rest + " ").startswith(x + " ")), None)
@@ -235,11 +241,19 @@ def prompt_word(line, cwd=None):
             return None
         return "typed" if re.sub(r"^\s*(git:\(.*?\)(\s*✗)?)?", "", rest[len(folder):]).strip() else "empty"
     m = SIGN.search(line)
-    if not m:
+    if not m and POWERLINE not in line:
         return None
-    rest = line[m.end():]
+    rest = line[m.end():] if m else line.rsplit(POWERLINE, 1)[1]
     # what stands far to the right is the prompt's own (a clock, a branch); typed words follow the sign directly
     return "empty" if not rest.strip(" $%#❯›»λ>") or re.match(r"\s{3,}\S", rest) else "typed"
+
+
+def used(prompt, before, cwd=None):
+    """Whether one of the lines shown before this empty prompt is the same prompt with words after it: the person has typed
+    in this shell. The same prompt: it starts with the same word (a folder or a branch in it may have changed)."""
+    first = re.match(r"[^\s:]*", prompt.strip()).group(0) or prompt.strip()
+    words = ("typed", "asks", None) if first == "➜" else ("typed", "asks")  # (None: oh-my-zsh's, in another folder)
+    return any(re.match(re.escape(first) + r"(?=[\s:]|$)", x.strip()) and prompt_word(x, cwd) in words for x in before)
 
 
 def shell_word(k, rec):
@@ -249,26 +263,16 @@ def shell_word(k, rec):
     if now() - wait["at"] > PROMPT_MS:
         return "leave", rec
     fg = k.get("foreground") or {}
-    busy = k.get("state") != "live" or os.path.basename(fg.get("name") or "") not in SHELLS or fg.get("pid") != pid
-    if busy:
-        # before its first prompt a shell runs its own start-up programs (slowly, after a reboot); after it, or one
-        # program all the time, what runs there is the person's
-        was = wait.get("busy") or {}
-        if wait.get("line") or was.get("pid") == fg.get("pid") and now() - was["at"] >= BUSY_MS:
-            return "leave", rec
-        return "wait", {**rec, "wait": wait if was.get("pid") == fg.get("pid") else {**wait, "busy": {"pid": fg.get("pid"), "at": now()}}}
-    screen = revive.run(["hc", "read", k["address"]]).stdout
-    line = next((x.rstrip() for x in reversed(screen.split("\n")) if x.strip()), "")
-    word = prompt_word(line, fg.get("cwd") or k.get("cwd")) if line else "asks"
-    if word == "typed":
-        return "leave", rec
-    if word == "empty":
-        return "go", rec
-    if word is None:
-        # a prompt not known: the same line at two looks is nobody typing, another one may be
-        if wait.get("line"):
-            return ("go" if wait["line"] == line else "leave"), rec
-        wait = {**wait, "line": line}
+    if k.get("state") == "live" and os.path.basename(fg.get("name") or "") in SHELLS and fg.get("pid") == pid:
+        cwd = fg.get("cwd") or k.get("cwd")
+        shown = [x.rstrip() for x in revive.run(["hc", "read", k["address"], "--lines", "500"]).stdout.split("\n") if x.strip()]
+        line = shown[-1] if shown else ""
+        if line and prompt_word(line, cwd) == "empty":
+            return ("leave" if used(line, [*shown[:-1], wait.get("line") or ""], cwd) else "go"), rec
+        # Its start-up's own words, a question, a command half typed, or a prompt not known here: none is safe to type at,
+        # and none says the person took this shell. The line is kept: words since taken back count as typed.
+        if line:
+            wait = {**wait, "line": line[:200]}
     return "wait", {**rec, "wait": wait}
 
 
@@ -323,9 +327,10 @@ def wanted():
 
 def bring(k, rec, running, room, report, lead=False):
     """One lost terminal's next step; True when its line was typed. running: the conversations open now; room: whether
-    another agent may start now."""
+    another agent may start now. lead: what leads() says of it."""
     if not lead and not wanted():
-        close(k, "off")
+        if lead is False:
+            close(k, "off")
         return False
     if not room:
         return False
@@ -336,7 +341,8 @@ def bring(k, rec, running, room, report, lead=False):
         close(k, "quit")
         return False
     if not folder or not (log or lead):
-        close(k, "lost")
+        if not folder or lead is False:
+            close(k, "lost")
         return False
     if rec.get("session") in running:
         close(k, "open elsewhere")
@@ -350,7 +356,8 @@ def bring(k, rec, running, room, report, lead=False):
             revive.write_record(k, kept)
         return False
     how = "resume" if log else "fresh"
-    argv = revive.resume_argv("claude", rec["argv"], rec["session"]) if log else [*rec["argv"], revive.lost_message()]
+    # ("--": the last flag may take more than one word)
+    argv = revive.resume_argv("claude", rec["argv"], rec["session"]) if log else [*rec["argv"], "--", revive.lost_message()]
     shell = (k.get("argv") or [""])[0]
     env = {"CLAUDE_CONFIG_DIR": rec["home"]} if rec.get("home") else {}
     line = revive.shell_line(shell, rec["cwd"], env, argv, not rec.get("shell"))
@@ -365,6 +372,9 @@ def bring(k, rec, running, room, report, lead=False):
 
 
 def leads():
-    """A function: is this terminal a project's lead tab?"""
-    tabs = projects.lead_tabs(projects.read())
-    return lambda k: projects.is_lead(k, tabs)
+    """A function: is this terminal a project's lead tab? None: it was one when its record was made, and projects.json can't
+    be read now, so nothing is decided about it that can't be taken back."""
+    d = projects.read()
+    tabs = projects.lead_tabs(d)
+    unknown = d is None and projects.here()
+    return lambda k, rec: projects.is_lead(k, tabs) or (None if unknown and (rec or {}).get("lead") else False)

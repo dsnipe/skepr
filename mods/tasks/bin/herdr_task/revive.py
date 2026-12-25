@@ -501,7 +501,7 @@ def revive_pass(report):
         is_lead = comeback.leads()
         running |= comeback.open_now(lost)
         for k, rec in lost:
-            lead = is_lead(k)
-            back.append((1 if lead else 3, k, rec, lambda *a, lead=lead: comeback.bring(*a, lead=lead)))
+            lead = is_lead(k, rec)
+            back.append((3 if lead is False else 1, k, rec, lambda *a, lead=lead: comeback.bring(*a, lead=lead)))
     for _, k, rec, step in sorted(back, key=lambda b: b[0]):
         starting += step(k, rec, running, starting < AT_ONCE, report)

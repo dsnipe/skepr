@@ -69,7 +69,7 @@ class World(unittest.TestCase):
                 (comeback, "now", lambda: self.clock), (comeback, "claude_homes", lambda: [self.claude]),
                 (comeback, "there", lambda pid: str(pid) in self.alive), (comeback, "kids", lambda pid: []),
                 (comeback, "process_rows", rows), (comeback, "read_settings", lambda: self.settings),
-                (projects, "read", lambda: self.projects)):
+                (projects, "read", lambda: self.projects), (projects, "here", lambda: self.projects is not None)):
             p = mock.patch.object(at, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -330,7 +330,35 @@ class TheShell(World):
         self.lost()
         self.terms["t1"]["foreground"] = {"pid": 5150, "name": "npm", "argv": ["npm", "run", "dev"], "cwd": self.app}
         self.settle(30)
+        self.assertEqual((self.sent, self.reads), ([], []))
+        self.settle(4 * 60)
         self.assertEqual((self.sent, self.rec("t1")["why"]), ([], "in use"))
+
+    def test_a_program_the_person_ran_and_ended(self):
+        self.lost()
+        shell = self.terms["t1"]["foreground"]
+        self.terms["t1"]["foreground"] = {"pid": 5150, "name": "npm", "argv": ["npm", "test"], "cwd": self.app}
+        self.settle(4)
+        self.terms["t1"]["foreground"] = shell
+        self.screens["t1"] = "Last login: today\nme@mac ~ % npm test\n12 passed\nme@mac ~ % "
+        self.settle()
+        self.assertEqual((self.sent, self.rec("t1")["why"]), ([], "in use"))
+
+    def test_the_words_of_a_start_up_are_not_the_persons(self):
+        """A busy machine just after a reboot: the shell's start-up prints for minutes, the shell itself in front."""
+        for said in (["==> Downloading shop-tools"] * 9, ["45% used", "90% used", "100%"], ["Updating plugins", "nvm: v22 > v24", "$ setup"],
+                     ["Update now? [Y/n]", "Skipped"]):
+            with self.subTest(said):
+                self.terms.clear()
+                self.sent.clear()
+                self.lost("")
+                for n in range(len(said)):
+                    self.screens["t1"] = "\n".join(said[:n + 1])
+                    self.tick()
+                    self.assertEqual(self.sent, [])
+                self.screens["t1"] += "\nme@mac shop-site % "
+                self.tick()
+                self.assertEqual(len(self.sent), 1)
 
     def test_a_shell_script_in_front(self):
         self.lost()
@@ -351,19 +379,21 @@ class TheShell(World):
         self.tick()
         self.assertEqual(len(self.sent), 1)
 
-    def test_a_prompt_not_known_is_looked_at_twice(self):
+    def test_nothing_is_typed_at_a_prompt_not_known(self):
+        """What stands there may be a command half typed: rm -rf, then the line of ours."""
         self.lost("|shop-site| on main")
-        self.tick()
-        self.assertEqual(self.sent, [])
-        self.tick()
-        self.assertEqual(len(self.sent), 1)
+        self.settle(4 * 60 + 5)
+        self.assertEqual((self.sent, self.rec("t1")["why"]), ([], "in use"))
 
-    def test_a_prompt_not_known_that_changed(self):
-        self.lost("|shop-site| on main")
-        self.tick()
-        self.screens["t1"] = "|shop-site| on main git sta"
-        self.settle()
-        self.assertEqual(self.sent, [])
+    def test_a_shell_the_person_used(self):
+        app = "/home/me/shop-site"
+        for prompt, before in (("me@mac ~ %", ["me@mac ~ % ls", "notes"]), ("me@mac shop-site %", ["me@mac ~ % cd shop-site"]),
+                               ("me@vm:~/shop-site$", ["me@vm:~$ cd shop-site"]), ("❯", ["~", "❯ make it?"]),
+                               ("➜  shop-site", ["➜  api git:(main) ls"])):
+            self.assertTrue(comeback.used(prompt, before, app), prompt)
+        for prompt, before in (("me@mac ~ %", []), ("me@mac ~ %", ["Last login: today", "me@mac ~ %"]), ("❯", ["~/shop-site main"]),
+                               ("[shop] $", ["[shop] ~/shop-site", "==> Downloading"]), ("me@mac ~ %", ["me@mac"])):
+            self.assertFalse(comeback.used(prompt, before, app), prompt)
 
     def test_the_person_opened_it_first(self):
         self.lost()
@@ -381,14 +411,17 @@ class TheShell(World):
 
     def test_prompts(self):
         word = lambda line: comeback.prompt_word(line, "/home/me/shop-site")
+        arrow = chr(0xE0B0)
         for line in ("$", "bash-3.2$ ", "me@mac shop-site % ", "root@vm:~# ", "~/shop-site main ❯", "❯                      12:04:11",
-                     "➜  shop-site git:(main) ✗", "➜  shop-site git:(main)", "➜  ~", "➜  shop-site", "~/a > "):
+                     "➜  shop-site git:(main) ✗", "➜  shop-site git:(main)", "➜  ~", "➜  shop-site", "~/a > ", "╰─                12:04",
+                     f" me@mac {arrow} ~/shop-site {arrow} main {arrow}"):
             self.assertEqual(word(line), "empty", line)
-        for line in ("$ ls", "me@mac shop-site % git commit -m 'a > b", "❯ echo hi >", "➜  shop-site git:(main) ✗ git sta", "➜  shop-site vim"):
+        for line in (f" me@mac {arrow} ~/shop-site {arrow} git sta", "╰─ ls", "$ ls", "me@mac shop-site % git commit -m 'a > b", "❯ echo hi >", "➜  shop-site git:(main) ✗ git sta", "➜  shop-site vim"):
             self.assertEqual(word(line), "typed", line)
         for line in ("Password:", "Would you like to update? [Y/n]", "Ignore insecure directories and continue [y] or abort [n]?"):
             self.assertEqual(word(line), "asks", line)
-        self.assertIsNone(word("|shop-site| on main"))
+        for line in ("|shop-site| on main", "45% used", "Fetching (100%)", "12.5%"):
+            self.assertIsNone(word(line), line)
 
 
 class Leads(World):
@@ -431,7 +464,40 @@ class Leads(World):
         self.reboot()
         self.settle()
         self.assertEqual(len(self.sent), 1)
-        self.assertIn("claude --model opus '<restart>Your earlier session is gone", self.sent[0][1])
+        self.assertIn("claude --model opus -- '<restart>Your earlier session is gone", self.sent[0][1])
+
+    def test_projects_json_damaged_at_the_reboot(self):
+        """Its record says it is a lead: nothing is decided for good while the file can't be read."""
+        self.lead()
+        self.tick()
+        self.reboot()
+        self.projects, self.settings = None, {"everywhere": {"agents": {"comeback": False}}}
+        os.rename(self.log("L1"), self.log("L1") + ".away")
+        with mock.patch.object(projects, "here", lambda: True):
+            self.settle()
+            self.settings = {}
+            self.settle()
+            self.assertEqual((self.sent, "ended" in self.rec("t1")), ([], False))
+        self.projects = PROJECTS
+        self.settle()
+        self.assertEqual(len(self.sent), 1)
+
+    def test_projects_json_damaged_and_the_conversation_there(self):
+        self.lead()
+        self.tick()
+        self.reboot()
+        self.projects = None
+        with mock.patch.object(projects, "here", lambda: True):
+            self.settle()
+        self.assertEqual(self.sent, [("t1", f"cd {self.app} && claude --model opus --resume L1")])
+
+    def test_without_the_add_on_a_lead_is_a_session_as_any(self):
+        self.lead()
+        self.tick()
+        self.reboot()
+        self.projects, self.settings = None, {"everywhere": {"agents": {"comeback": False}}}
+        self.settle()
+        self.assertEqual((self.sent, self.rec("t1")["why"]), ([], "off"))
 
     def test_a_busy_shell_is_left(self):
         self.lead()

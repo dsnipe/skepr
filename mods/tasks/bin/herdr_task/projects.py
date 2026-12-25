@@ -30,9 +30,14 @@ def hp_path():
     return p if os.path.isfile(p) else None
 
 
+def here():
+    """Whether the add-on is on this machine, and on."""
+    return bool(hp_path()) and not addon_off("projects")
+
+
 def read():
     """projects.json, or None: no add-on here, it is off, or the file is missing or damaged."""
-    if not hp_path() or addon_off("projects"):
+    if not here():
         return None
     try:
         with open(projects_file(), encoding="utf-8") as f:
