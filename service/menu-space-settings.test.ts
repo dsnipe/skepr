@@ -43,7 +43,7 @@ test("Space settings… is under Rename…, in the plain list's words and order,
   expect((await menu("sp1", false)).words).toEqual(["Rename…", "Space settings…", "New worktree", "Open worktree", "Close…"]);
   const all = (await menu("sp1", true)).words;
   expect(all).toEqual(["Rename…", "Space settings…", "New worktree", "Open worktree", "Remove worktree", "Close…"]);
-  expect(spaceMenu({ git: "linked" }).map((i: any) => i.label).filter((l: any) => all.includes(l))).toEqual(all);
+  expect(spaceMenu({ git: "linked" } as any).map((i: any) => i.label).filter((l: any) => all.includes(l))).toEqual(all);
 });
 
 test("a click closes the menu and opens Settings on that space, another machine's too; no Herdr command runs", async () => {
