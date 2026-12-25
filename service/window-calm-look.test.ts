@@ -435,6 +435,16 @@ describe("roles in the tabs and the pane headers", () => {
     terminals = [record("t9", {}, { program: { name: "zsh", shell: true } })];
     expect(head("p1")).toEqual([[[], ["dev server"]], null, "~/dev"]);
   });
+  test("a session with no role: its long topic is cut after the folder, so the buttons keep their room; the pointer on it moves nothing", () => {
+    options = ON; lay();
+    panes[4].program = CLAUDE; spaces[0].tabs[4].name = "Claude Code"; terminals = [...RECORDS.slice(0, 4), record("t4", {}, { title: "A long topic ".repeat(6) })];
+    for (const reading of [false, true]) {
+      built.length = 0;
+      const v: any = new (Pane as any)(); v.width = 300; v.hovered = v.reading = reading; v.me = () => ({ ...panes[4], branch: "main" }); v.draw(cx);
+      const [name, where] = ["pane-name-p4", "pane-where-p4"].map(byId);
+      expect([has(name, "flex_none"), said(name, "flex_shrink"), said(name, "min_w"), said(where, "flex_shrink")]).toEqual([false, [1], [0], [1000]]);
+    }
+  });
   test("the greys beside a role on a selected tab or row read at 4.5 : 1 or more, both themes", () => {
     options = ON; lay(); bar();
     spaces[0].tabs = spaces[0].tabs.map((x: any) => ({ ...x, active: x.id === "tb2" })); bar();

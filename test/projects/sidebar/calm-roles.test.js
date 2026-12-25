@@ -62,6 +62,21 @@ test("two sessions in the lead's tab: the header's one leads, the other has no r
   assert.deepEqual([who(root, "t2"), who(root, "t7")], [[["Lead"], ["Coordinator"]], [[], ["Claude Code"]]]);
 });
 
+test("an ended session keeps its tab's name; an agent beside an Assistant that has not started doesn't get the Assistant's", async () => {
+  const ended = team(false);
+  for (const k of ended.window.terminals) if (k.address === "t2" || k.address === "t4") k.state = "exited";
+  const first = await open({ ...ended, more: ON });
+  const drawn = first.draw();
+  assert.deepEqual([who(drawn, "t2"), who(drawn, "t4")], [[["Worker"], ["card form"]], [[], ["docs lookup"]]]);
+  const given = team(true);
+  given.window.terminals = given.window.terminals.filter((k) => k.address !== "t1");
+  given.window.agents = given.window.agents.filter((a) => a.address !== "t1").map((a) => (a.address === "t3" ? { ...a, tab: "tabt1", tab_name: "Assistant" } : a));
+  given.window.panes = given.window.panes.map((p) => (p.pane === "pt3" ? { ...p, tab: "tabt1" } : p));
+  given.window.slots = { s1: { space: "s1", tab: "tabt1", pane: "pt1" } };
+  const view = await open({ ...given, more: ON });
+  assert.deepEqual(who(view.draw(), "t3"), [["Reviewer"], ["SHOP-4"]]);
+});
+
 test("sub-agents of the Agents tab: a worker and its reviewer", async () => {
   const given = team(true);
   given.window.terminals.push({ address: "w1", parent: "t1", name: "card form", labels: { "herdr.task": "SHOP-5" } }, { address: "w2", parent: "w1", name: "shop-5-review", labels: { "herdr.task": "SHOP-5", "herdr.role": "reviewer" } }, { address: "w3", parent: "t1", labels: { "herdr.task": "SHOP-6" } });

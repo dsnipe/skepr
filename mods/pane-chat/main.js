@@ -324,7 +324,8 @@ export default class Pane extends View {
     // or zoomed over the others, there is nothing to tell apart: no chip.
     const quiet = calm();
     // The role, bolder, then what the session is on, in grey; a pane with no session keeps its one name, and no bold word.
-    const who = quiet && art === null && (lazy || (record?.state === "live" && record.program?.agent)) ? whoHere(self, lazy ? null : record, Boolean(lazy), space, prog) : { role: null, on: name };
+    const session = quiet && art === null && Boolean(lazy || (record?.state === "live" && record.program?.agent));
+    const who = session ? whoHere(self, lazy ? null : record, Boolean(lazy), space, prog) : { role: null, on: name };
     const alone = self.zoomed || panes().filter((x) => x.tab === self.tab).length < 2;
     const chip = quiet && self.focused && !alone;
     const beside = quiet && !self.focused && !alone;
@@ -359,7 +360,9 @@ export default class Pane extends View {
       .when(Boolean(pic) && !quiet, (el) => el.child(pic))
       .when(!quiet, (el) => el.child(div().flex_none().max_w(260).min_w(0).truncate().font_medium().text_color(t.foreground).child(name)))
       // The chip's box is there without its fill too, so no word moves when the keyboard goes to another pane.
-      .when(quiet, (el) => el.child(div().id(`pane-name-${pane}`).on_hover((over, cx) => { this.reading = over; cx.notify(); }).flex_none().max_w(276).min_w(0).h(20).line_height("20px").px(8).ml(-6).rounded(RADIUS.control)
+      .when(quiet, (el) => el.child(div().id(`pane-name-${pane}`).on_hover((over, cx) => { this.reading = over; cx.notify(); })
+        // a topic can be long: with no role before it, it is cut too, after the folder
+        .when(!session || Boolean(who.role), (el) => el.flex_none()).when(session && !who.role, (el) => el.flex_shrink(1)).max_w(276).min_w(0).h(20).line_height("20px").px(8).ml(-6).rounded(RADIUS.control)
         .truncate().when(Boolean(who.role), (el) => el.font_medium()).text_color(beside ? grey : t.foreground).when(chip, (el) => el.bg(t.foreground + CHIP)).child(who.role ?? who.on)))
       // Cut after the folder and the branch, except while a cut branch is read.
       .when(quiet && Boolean(who.role && who.on), (el) => el.child(div().id(`pane-on-${pane}`).flex_shrink(reading ? 1000 : 1).max_w(260).min_w(0).truncate().text_color(grey).child(who.on ?? "")))
@@ -368,7 +371,7 @@ export default class Pane extends View {
       // Calm look has no bottom row, where the branch stood: it is written after the folder, and cut before it. With the
       // pointer on the pane's name a cut branch can be read: it takes the folder's room, and the buttons wait. The name,
       // because it never moves and the buttons never come under it, in a narrow pane too (no tooltip: nothing pops up).
-      .when(quiet, (el) => el.child(h_flex().id(`pane-where-${pane}`).flex_shrink(who.role && who.on && !reading ? 1000 : 1).when(Boolean(who.role && who.on), (el) => el.ml(-4)).min_w(0).gap(4).text_color(grey)
+      .when(quiet, (el) => el.child(h_flex().id(`pane-where-${pane}`).flex_shrink(session && !(who.role && (reading || !who.on)) ? 1000 : 1).when(Boolean(who.role && who.on), (el) => el.ml(-4)).min_w(0).gap(4).text_color(grey)
         .child(div().flex_shrink(reading ? 1000 : 1).min_w(0).truncate().child(who.role && who.on && p.cwd ? `· ${folder(p.cwd)}` : folder(p.cwd)))
         .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(reading ? 1 : 1000).min_w(0)
           .when(!reading, (el) => el.max_w(180)).truncate().child(`· ${branch}`)))))

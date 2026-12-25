@@ -26,7 +26,7 @@ import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js
 import { calm } from "../look.js";
 import { stateMark } from "../state-mark.js";
 import { groupWord, sessionWord, waits } from "../core/session-state.js";
-import { LEADS, ownerOf, whoIs } from "../core/roles.js";
+import { LEADS, ROLE, ownerOf, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
 
@@ -507,20 +507,22 @@ export class Agents {
     return sessionWord(status, this.records?.get(address), { asks: this.asks });
   }
 
-  // Calm look: who leads a project (leadsOf: views/lists.js; a list alone in its block reads what the spaces' block told), and the
-  // sessions whose tab is named for them (null: a tab's name is every session's in it).
+  // Calm look: who leads a project (leadsOf: views/lists.js, the one view that knows; an Agents block alone reads what a lists view
+  // told, if one did), and which session each tab is named for. An Assistant's chat with none yet has its tab's name itself (null).
   roles(entries, data) {
     if (!this.calm) return;
     this.leads = this.leadsOf ? this.leadsOf(data) : new Set(shared(LEADS) ?? []);
     const byTab = new Map();
     for (const a of entries) if (a.tab) byTab.set(a.tab, [...(byTab.get(a.tab) ?? []), this.records.get(a.address) ?? a]);
-    this.owners = new Set([...byTab.values()].map((list) => ownerOf(list).address));
+    this.owners = new Map([...byTab].map(([tab, list]) => [tab, ownerOf(list).address]));
+    for (const s of Object.values(data.slots ?? {}))
+      if (byTab.has(s?.tab) && data.panes.some((p) => p.pane === s.pane && p.tab === s.tab) && !byTab.get(s.tab).some((k) => roleOf(k)?.startsWith(ROLE.assistant))) this.owners.set(s.tab, null);
     this.topics = shared("tabbar.topics") !== false;
   }
 
   // Calm look: a session's role and what it is on (core/roles.js). name: its tab's.
   who(address, name, program, tab = null) {
-    return whoIs(this.records.get(address) ?? null, { lead: this.leads.has(address), name: !tab || this.owners.has(address) ? name : null, program, topics: this.topics });
+    return whoIs(this.records.get(address) ?? null, { lead: this.leads.has(address), name: tab && this.owners.has(tab) && this.owners.get(tab) !== address ? null : name, program, topics: this.topics });
   }
 
   // What the list is of: the sessions of the Spaces list (agents in a pane and the detached ones tied to an open tab, in space and
