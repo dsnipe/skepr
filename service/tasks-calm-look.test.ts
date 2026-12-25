@@ -28,7 +28,7 @@ mock.module("../mods/tasks/inbox.js", () => ({
 (globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const { default: Tasks } = await import("../mods/tasks/main.js");
 unhurried(Tasks);
-const { countBadge } = await import("../mods/tasks/ui.js");
+const { countBadge }: any = await import("../mods/tasks/ui.js"); // plain JS: its null default would type the colours away
 
 const cx: any = new Proxy({ spawn: () => {}, timer: { every: () => {}, after: () => {} }, focus_handle: () => ({ focus: () => {} }), sleep: async () => {} },
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
