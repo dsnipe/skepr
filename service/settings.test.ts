@@ -171,8 +171,8 @@ test("a machine that isn't connected, a prototype key, or an unreadable file is 
   s.start();
   s.sections(null, [], ["vm"], "box");
   const before = readFileSync(file, "utf8");
-  expect(() => s.set("machine.start_load", "150", "m:__proto__")).toThrow();
-  expect(() => s.set("machine.start_load", "150", "m:typo")).toThrow();
+  expect(() => s.set("machine.start_load", "2× cores", "m:__proto__")).toThrow("isn't connected");
+  expect(() => s.set("machine.start_load", "2× cores", "m:typo")).toThrow("isn't connected");
   expect(({} as any).machine).toBeUndefined();
   expect(readFileSync(file, "utf8")).toBe(before);
   writeFileSync(file, "{ half");

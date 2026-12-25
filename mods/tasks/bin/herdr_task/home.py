@@ -297,6 +297,8 @@ def judge(was, h):
     nxt, events, at = {}, [], now()
     for kind, (v, limit) in alert.items():
         w = dict(was.get(kind) or {})
+        if kind == "cpu" and w.get("told") and w.get("level") != ALERT["load"]:
+            w = {}  # told at another level (1.5 × before SF-199): that says nothing about this one
         if w.get("told"):
             if v < back[kind]:
                 events.append((kind, "back"))
@@ -308,6 +310,8 @@ def judge(was, h):
         w.setdefault("since", at)
         if at - w["since"] >= hold[kind]:
             w["told"] = True
+            if kind == "cpu":
+                w["level"] = ALERT["load"]
             events.append((kind, "over"))
         nxt[kind] = w
     return nxt, events

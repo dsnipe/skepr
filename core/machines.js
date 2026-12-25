@@ -28,7 +28,7 @@ export function queueWords(h) {
   return `Queue: ${n} ${n === 1 ? "program wants" : "programs want"} to run, ${h.cores} can · ${timesOf(h.load, h.cores)}`;
 }
 // What a press on that line explains.
-export const QUEUE_ABOUT = "Programs running or waiting for their turn on the processor, averaged over the last minute. At 1× each has a core to itself; at 10×, ten share one and everything is slower. New tasks wait by this number, not by the CPU percent.";
+export const QUEUE_ABOUT = "Programs running or waiting for the processor, on average over the last minute. At 10×, ten share each core, so everything is slower. New tasks wait by this, not by the CPU percent.";
 
 // Each meter: name, pct (0 to 100; null: not known), words (its number, or why there is none), level, detail (the line
 // under it), waits (new tasks wait because of it), and for CPU its queue ("11×") and about. CPU is the share of the

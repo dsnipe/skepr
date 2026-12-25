@@ -120,7 +120,7 @@ def rows(space, d=None, auto=None):
              else "off (tasks work in the folder itself)", "off" if t.get("worktrees") is False else "on", [("tasks", "worktrees")]),
             ("max_running", "Tasks at once", f"{t.get('max_running') or MAX_RUNNING} per folder (more wait and start by themselves)",
              str(t.get("max_running") or MAX_RUNNING), [("tasks", "max_running")]),
-            ("overload", "Hold when overloaded", f"new tasks wait while the machine's load is over {t['overload']:g} a core" if t.get("overload")
+            ("overload", "Hold when overloaded", f"new tasks wait while the queue for the processor is over {t['overload']:g}× its cores" if t.get("overload")
              else "off", "%g" % (t.get("overload") or 0), [("tasks", "overload")]),
             ("notes", "Task notes", (" and ".join(notes) + " notes set (every brief includes them)") if notes else "none",
              ",".join(notes) or "none", [("tasks", "start_notes"), ("tasks", "finish_notes")]),

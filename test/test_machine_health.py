@@ -140,6 +140,14 @@ class HomeNews(unittest.TestCase):
         loads = [130, 130, 130, 60, 40] * 20
         self.assertEqual(self.judged(loads + [5], machine.ALERT["load"], machine.CALM_LOAD), [("cpu", "over"), ("cpu", "back")])
 
+    def test_one_told_at_the_old_level_does_not_hide_the_first_real_one(self):
+        with mock.patch.object(home, "now", lambda: 10 ** 9):
+            st, events = home.judge({"cpu": {"since": 1, "told": True}}, {"load": 40, "cores": 8, "memory": 1, "disk": 1})
+            self.assertEqual((st, events), ({}, []))
+            st, events = home.judge({"cpu": {"since": 1, "told": True}}, {"load": 130, "cores": 8, "memory": 1, "disk": 1})
+        self.assertEqual(events, [])  # its two minutes start now
+        self.assertFalse(st["cpu"].get("told"))
+
     def test_never_more_often_than_before(self):
         rnd = random.Random(199)
         for _ in range(200):
