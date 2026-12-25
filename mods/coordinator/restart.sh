@@ -138,9 +138,10 @@ if [ -n "$chat" ]; then
   done
   [ "$role" = coordinator ] && labels+=(--label herdr.role=coordinator)
 fi
-# A role the person gave this session (mods/menu-tasks/role.js) goes on with the new one; an Assistant has its own.
+# A role the person gave this session (mods/menu-tasks/role.js) goes on with the new one; an Assistant has its own. With the
+# conversation it had (herdr_task/who.py SESSION): one resumed here is not new, so a role just taken away doesn't come back.
 if [ "$role" != coordinator ]; then
-  for k in herdr.own-role herdr.own-role.about; do
+  for k in herdr.own-role herdr.own-role.about herdr.who.session; do
     v=$(get ".labels[\"$k\"]"); [ -n "$v" ] && labels+=(--label "$k=$v")
   done
 fi

@@ -241,10 +241,14 @@ def notice(k, was, line):
     return f'<herdr-setting name="role" value="{value}" scope="session">{words}{" " + line if line else ""} {CARRY_ON}</herdr-setting>'
 
 
-def remember(roles, k):
-    """Keeps the role of the conversation in k (its herdr.resume record names it, else its start note's hook did) for a resume in
-    another terminal."""
-    session = (revive.read_record(k) or {}).get("session") or (k.get("labels") or {}).get(SESSION)
+def conversation(k):
+    """The one in k: its herdr.resume record names it, else its start note's hook did."""
+    return (revive.read_record(k) or {}).get("session") or (k.get("labels") or {}).get(SESSION)
+
+
+def remember(roles, k, elsewhere=()):
+    """Keeps the role of the conversation in k for a resume in another terminal. elsewhere: the other terminals it is open in."""
+    session = conversation(k)
     if not session:
         return False
     have, role = roles.get(session), own_role(k)
@@ -252,6 +256,8 @@ def remember(roles, k):
         # taken away here; one it has elsewhere is that terminal's
         return bool(have and have.get("at") == k["address"] and roles.pop(session))
     want = {"role": role, "about": about_of(k), "at": k["address"]}
+    if have and have.get("at") in elsewhere:
+        want["at"] = have["at"]  # open in two tabs: the first keeps it, or each tick would write it anew
     if have and {x: have.get(x) for x in want} == want:
         return False
     roles[session] = {**want, "seen": now()}
@@ -266,12 +272,15 @@ def who_pass(report, quiet, every):
         return
     from .news import news_send, READ
     from .sent import write_json
-    roles, dirty = read_roles(), False
+    roles, dirty, open_in = read_roles(), False, {}
+    for k in every:
+        if k.get("state") == "live" and own_role(k):
+            open_in.setdefault(conversation(k), set()).add(k["address"])
     for k in every:
         app = (k.get("status") or {}).get("app") if isinstance(k.get("status"), dict) else None
         if k.get("state") != "live" or app not in ("claude-code", "codex") or built_in(k) or not agent_running(k):
             continue
-        dirty = remember(roles, k) or dirty
+        dirty = remember(roles, k, open_in.get(conversation(k), set()) - {k["address"]}) or dirty
         if ((k.get("labels") or {}).get(LABEL) or "-") == mark(k):
             continue
         k = hc_json("get", k["address"]) or {}

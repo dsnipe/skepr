@@ -293,12 +293,26 @@ class Resumed(World):
         self.term("t2", session=None)
         self.assertTrue(assistant_settings.session_note("t2", SID).startswith("You are the Designer."))
 
+    def test_taken_away_and_restarted_at_once(self):
+        """Before the tick looked: the terminal that takes over has the conversation's label (restart.sh), and no role."""
+        self.term("t1")
+        self.give("t1", "Designer")
+        self.tick()
+        self.term("t2", session=None, herdr_who_session=SID)
+        assistant_settings.session_note("t2", SID)
+        self.assertNotIn(who.OWN, self.terms["t2"]["labels"])
+
     def test_open_in_two_tabs_and_taken_away_in_one(self):
         self.term("t1")
         self.give("t1", "Designer")
         self.tick()
         self.term("t2", session=None)
         assistant_settings.session_note("t2", SID)
+        self.tick()
+        kept = os.stat(who.ROLES)
+        self.tick()
+        self.assertEqual(os.stat(who.ROLES), kept, "the file is left alone")
+        self.assertEqual(who.read_roles()[SID]["at"], "t1")
         self.give("t2", "")
         self.tick()
         assistant_settings.session_note("t2", SID)  # its context was compacted

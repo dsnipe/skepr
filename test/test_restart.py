@@ -286,7 +286,7 @@ class NoTab(unittest.TestCase):
 
     def test_a_role_the_person_gave_goes_on(self):
         """SF-186: the role is a label, and the new agent runs in a new terminal: in a tab, behind a chat, resumed or not."""
-        own = {"herdr.own-role": "Shop designer", "herdr.own-role.about": "you own how the shop looks"}
+        own = {"herdr.own-role": "Shop designer", "herdr.own-role.about": "you own how the shop looks", "herdr.who.session": "s-1"}
         for where in ({"herdr.space": "sp1", "herdr.tab": "tb1"}, {"herdr.space": "sp1", "herdr.chat": "p7"}):
             for env in ({}, {"HERDR_RESTART_RESUME": ""}, {"HERDR_RESTART_RESUME": "", "HERDR_RESTART_FRESH": "1"}):
                 r, args = self.restart({**where, **own}, env, template=None)
