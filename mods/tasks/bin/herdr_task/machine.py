@@ -21,8 +21,12 @@ MAC = sys.platform == "darwin"
 # New tasks wait while the 1-minute load is over this many times the cores, or memory or the
 # fullest disk (home, /tmp) is over this share (%): Skepr's start limits, and its disk alert.
 HOLD = {"start_load": 1.0, "start_memory": 80, "start_disk": 90}
-# Past these the sidebar's meter turns red (Skepr's alert limits).
-ALERT = {"load": 1.5, "memory": 90, "disk": 90}
+# Past these the sidebar's meter turns red (Skepr's alert limits). load: × cores. An ordinary working morning on
+# 8 cores ran at 4 to 20 × (median 9), and work slowed down past 15 (SF-130), so red starts there (SF-199).
+ALERT = {"load": 15, "memory": 90, "disk": 90}
+# The Home Assistant hears "back" only once the queue is this calm (× cores): the level it always had, so a busy day
+# that goes up and down past ALERT is told once.
+CALM_LOAD = 1.35
 
 
 # ---- health -------------------------------------------------------------------------------------
@@ -84,14 +88,86 @@ def _disks():
     return out
 
 
+# The processor's share in use comes from the system's own counters (how long each core has been busy and idle since
+# the start), kept from one read to the next: no program runs for it and nothing waits for a second (SF-199).
+CPU_GAP = 10       # seconds between the two reads at least: a shorter time says little
+CPU_OLD = 5 * 60   # older counters are no "now" (the machine slept)
+_mach = None
+
+
+def _cpu_ticks():
+    """(the counters, which of them are idle time), or None when they can't be read."""
+    global _mach
+    try:
+        if not MAC:
+            with open("/proc/stat") as f:
+                n = [int(x) for x in f.readline().split()[1:9]]  # user nice system idle iowait irq softirq steal
+            return (n, (3, 4)) if len(n) >= 5 else None
+        import ctypes
+        if _mach is None:
+            lib = ctypes.CDLL(None)
+            lib.mach_host_self.restype = ctypes.c_uint32
+            lib.host_statistics.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
+            _mach = (lib, lib.mach_host_self())  # asked once: each call takes one more reference to it
+        ticks, count = (ctypes.c_uint32 * 4)(), ctypes.c_uint32(4)  # user system idle nice
+        if _mach[0].host_statistics(_mach[1], 3, ctypes.byref(ticks), ctypes.byref(count)) != 0:  # 3: HOST_CPU_LOAD_INFO
+            return None
+        return list(ticks), (2,)
+    except Exception:
+        return None  # no such file, call or library here
+
+
+def _cpu_share(was, now, idle, seconds, cores):
+    """The share in use (%, 0 to 100) between two reads of the counters, or None when they don't fit together (the
+    machine started again between them)."""
+    d = [(b - a) % 2 ** 32 if MAC else b - a for a, b in zip(was, now)]  # macOS's are 32 bits wide and start over
+    if not MAC and len(d) > 4:
+        d[4] = max(0, d[4])  # Linux: time waiting for a disk may go back a little
+    total = sum(d)
+    if min(d) < 0 or total <= 0 or total > 2 * seconds * cores * os.sysconf("SC_CLK_TCK"):
+        return None
+    return max(0, min(100, round((total - sum(d[i] for i in idle)) * 100 / total)))
+
+
+def cpu_used(cores, path=None, at=None):
+    """(the processor's share in use since the last read, %, or None; whether the next read will know it)."""
+    got = _cpu_ticks()
+    if not got:
+        return None, False
+    ticks, idle = got
+    path = path or os.path.join(os.path.dirname(LIMITS_FILE), "cpu.json")
+    at = time.time() if at is None else at
+    kept = _json_file(path)
+    rows = [r for r in kept if isinstance(r, list) and len(r) == 2 and _number(r[0]) and 0 <= at - r[0] <= CPU_OLD
+            and isinstance(r[1], list) and len(r[1]) == len(ticks) and all(_number(x) for x in r[1])] if isinstance(kept, list) else []
+    was = next((r for r in reversed(rows) if at - r[0] >= CPU_GAP), None)
+    if not rows or was is rows[-1]:
+        new = (rows + [[at, ticks]])[-2:]  # two: a reader that comes seconds after another still has one old enough
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = f"{path}.{os.getpid()}.tmp"
+            with open(tmp, "w") as f:
+                json.dump(new, f)
+            os.replace(tmp, path)
+            rows = new
+        except OSError:
+            pass  # a sandboxed reader: the others keep them
+    used = _cpu_share(was[1], ticks, idle, at - was[0], cores) if was else None
+    return used, used is None and bool(rows)
+
+
 def sample():
-    """{at, cores, load, cpu, mem_total, mem_used, memory, disk, disks}: cpu is the 1-minute load
-    over the cores (%), memory in use (%), disk the fullest (%)."""
+    """{at, cores, load, cpu_used, cpu_soon, cpu, mem_total, mem_used, memory, disk, disks}: load is the 1-minute load
+    average (how many programs run or wait for the processor: the queue), cpu_used the processor's share in use (%,
+    None when not known; cpu_soon: the next read will know it), memory in use (%), disk the fullest (%).
+    cpu is the load over the cores (%), only for an older Skepr reading this machine: it isn't the processor's use."""
     cores = os.cpu_count() or 1
     load = os.getloadavg()[0]
+    cpu, soon = cpu_used(cores)
     total, used = _memory()
     disks = _disks()
     return {"at": int(time.time() * 1000), "cores": cores, "load": round(load, 2), "cpu": round(load * 100 / cores),
+            "cpu_used": cpu, "cpu_soon": soon,
             "mem_total": total, "mem_used": used, "memory": round(used * 100 / total) if total else 0,
             "disk": max([d["pct"] for d in disks] or [0]), "disks": disks}
 
@@ -132,6 +208,17 @@ def biggest_words(top):
     return ", ".join(f"{home(p)} {size_words(n)}" + (f" (mostly {home(k)})" if k else "") for p, n, k in top or [])
 
 
+def times(load, cores):
+    """The queue in times the cores, as core/machines.js timesOf: "9.4×", "36×"."""
+    per = load / (cores or 1)
+    return f"{round(per)}×" if per >= 9.95 else f"{round(per, 1):g}×"
+
+
+def queue_words(load, cores):
+    """The queue for the processor, as every reason a task waits says it."""
+    return f"queue for the processor is {times(load, cores)} its cores"
+
+
 def hold_limits(given=None):
     """The start limits, from `given` (Settings' for this machine) over Skepr's defaults. A
     limit set to None is off."""
@@ -149,7 +236,7 @@ def hold_reason(h, limits=None):
     if lim["start_memory"] is not None and h["memory"] > lim["start_memory"]:
         return "memory is %d%% full" % h["memory"]
     if lim["start_load"] is not None and h["load"] > lim["start_load"] * h["cores"]:
-        return "CPU is %d%% busy" % h["cpu"]
+        return queue_words(h["load"], h["cores"])
     if lim["start_disk"] is not None and h["disk"] > lim["start_disk"]:
         return "disk is %d%% full" % h["disk"]
     return None

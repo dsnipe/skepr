@@ -141,11 +141,11 @@ test("Autopilot: Everywhere's unless a space sets its own, kept with the rest an
   expect(s.sections(null, [web], [], "box", null).some((x) => x.name === "Autopilot")).toBe(false);
 });
 
-test("machine limits: percents on the page, the file's own units, and this computer as local", () => {
+test("machine limits: the page's words, the file's own units, and this computer as local", () => {
   const s = new Settings();
   s.start();
   s.sections(null, [], [], "box");
-  s.set("machine.start_load", "150", "all");
+  s.set("machine.start_load", "1.5× cores", "all");
   s.set("machine.start_memory", "off", "m:box");
   s.set("machine.worker_memory", "4 GB", "m:box");
   const f = JSON.parse(readFileSync(file, "utf8"));
@@ -191,11 +191,34 @@ test("Machines is one page as the window's: every machine's limits, then each ma
   s.set("machine.worker_memory@vm", "8 GB");
   const f = JSON.parse(readFileSync(file, "utf8"));
   expect(f.machines.vm.machine.worker_memory).toBe(8);
-  // the window's steppers: "Off"/"80%" stepping through percents; a percent back from the page sets the file's units
-  const load = s.sections(null, [], ["vm"], "box").find((x) => x.name === "Machines")!.rows.find((r) => r.key === "machine.start_load")!;
-  expect(load.steps?.[0]).toBe("25%");
+});
+
+test("the queue limit is in × cores: 6 in a few presses, a kept value between two steps stays, an older page's percent still counts (SF-199)", async () => {
+  const C: any = await import("../core/settings.js");
+  const s = new Settings();
+  s.start();
+  const kept = () => JSON.parse(readFileSync(file, "utf8")).everywhere.machine.start_load;
+  const row = () => s.sections(null, [], ["vm"], "box").find((x) => x.name === "Machines")!.rows.find((r) => r.key === "machine.start_load")!;
+  s.set("machine.start_load", null, "all");
+  expect(row()).toMatchObject({ label: "Processor queue above", value: "1× cores", stepFrom: "1× cores" });
+  expect(row().steps?.[0]).toBe("0.25× cores");
+  let v = 1, presses = 0;
+  while (v < 6) { v = C.loadStep(v, 1); presses++; }
+  expect([v, presses]).toEqual([6, 6]);
+  // what the page sends for each step is what the window writes for it
+  for (const x of C.LOAD_STEPS) { s.set("machine.start_load", C.loadWord(x), "all"); expect(kept()).toBe(x); }
   s.set("machine.start_load", "175%", "all");
-  expect(JSON.parse(readFileSync(file, "utf8")).everywhere.machine.start_load).toBe(1.75);
+  expect(kept()).toBe(1.75);
+  const { steps, value } = row(), at = steps!.indexOf(value);
+  expect([steps![at - 1], value, steps![at + 1]]).toEqual(["1.5× cores", "1.75× cores", "2× cores"]);
+  expect([C.loadStep(1.75, -1), C.loadStep(1.75, 1), C.loadStep(15, 1), C.loadStep(0.25, -1)]).toEqual([1.5, 2, 15, 0.25]);
+  for (const no of ["150", "0", "-1", "x", "2000%"]) expect(() => s.set("machine.start_load", no, "all")).toThrow();
+  expect(kept()).toBe(1.75);
+  s.set("machine.start_load", "Off", "all");
+  expect(kept()).toBeNull();
+  // the two limits by load each name the other
+  expect(row().hint).toContain("Hold when overloaded");
+  expect(C.ABOUT["tasks.overload"]).toContain("Processor queue above");
 });
 
 test("Agents and Tasks say the window's words: the model button, Other CLI, Must fix only with a review", async () => {

@@ -8,12 +8,13 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { act, definePlugin, getState, setUI, useSnap } from '@client/kernel.ts'
 import { sectionOf } from '@client/Settings.tsx'
 import { CogIcon, Floating, ic, MonitorIcon, NextIcon, ServerIcon, useDismiss } from '@client/ui.tsx'
+import { MeterSub } from '@client/MachineDetails.tsx'
 import type { Machine, MachineStats } from '@shared/types.ts'
 import * as MC from '@core/machines.js'
 import { FindMachines } from './find.tsx'
 
 type Level = 'ok' | 'busy' | 'over'
-interface Meter { name: string; pct: number; level: Level; detail: string }
+interface Meter { name: string; pct: number | null; words: string; level: Level; detail: string; about?: string }
 interface Read { state: string; at: number; windows?: { name: string; used: number; resets_at?: number; resets?: string }[]; plan?: string; account?: string; why?: string; failed?: string }
 interface PlanRow { cli: string; name: string; read?: Read; pct?: number | null; level?: Level; none?: boolean }
 interface WindowWords { dead?: string; name?: string; pct?: number; level?: Level; words?: string; refill?: string }
@@ -42,13 +43,13 @@ const core = MC as unknown as {
 const FILL: Record<Level, string> = { ok: 'bg-fg2', busy: 'bg-work', over: 'bg-need' }
 const WORD: Record<Level, string> = { ok: 'text-fg2', busy: 'text-work-fg', over: 'text-need-fg' }
 
-/** one thin upright bar per meter, filled to its share (a CPU loaded past its cores fills it) */
+/** one thin upright bar per meter, filled to its share (none known: a sliver) */
 function Bars({ meters }: { meters: Meter[] }) {
   return (
     <span aria-hidden="true" className="flex h-3 items-end gap-0.5 phone:h-3.5">
       {meters.map((m) => (
         <span key={m.name} className="relative h-full w-[3px] overflow-hidden rounded-full bg-line2">
-          <span className={clsx('absolute inset-x-0 bottom-0 h-(--fill) rounded-full', FILL[m.level])} style={{ '--fill': `${Math.max(8, Math.min(100, m.pct))}%` } as CSSProperties} />
+          <span className={clsx('absolute inset-x-0 bottom-0 h-(--fill) rounded-full', FILL[m.level])} style={{ '--fill': `${Math.max(8, Math.min(100, m.pct ?? 0))}%` } as CSSProperties} />
         </span>
       ))}
     </span>
@@ -99,7 +100,7 @@ function useNow() {
 }
 
 /** a row of the details: a name, its number, a bar, and a line under it */
-function MeterRow({ name, pct, level, words, sub }: { name: string; pct: number; level: Level; words: string; sub?: string }) {
+function MeterRow({ name, pct, level, words, sub, about }: { name: string; pct: number; level: Level; words: string; sub?: string; about?: string }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2.5 text-[0.8125rem] phone:text-[0.9375rem]">
@@ -109,7 +110,7 @@ function MeterRow({ name, pct, level, words, sub }: { name: string; pct: number;
       <div className="h-[5px] overflow-hidden rounded-full bg-line2">
         <div className={clsx('h-full w-(--fill) rounded-full', FILL[level])} style={{ '--fill': `${Math.max(2, Math.min(100, pct))}%` } as CSSProperties} />
       </div>
-      {sub ? <p className="text-[0.75rem] text-fg3 tabular-nums phone:text-[0.8125rem]">{sub}</p> : null}
+      {sub ? <MeterSub sub={sub} about={about} /> : null}
     </div>
   )
 }
@@ -216,7 +217,7 @@ function MachinePopup({ m, onClose }: { m: Machine; onClose: () => void }) {
               <Heading name="Health">
                 <span className={clsx('font-normal tabular-nums', s.error ? 'text-work-fg' : 'text-fg3')}>{core.healthReadWords(s, now)}</span>
               </Heading>
-              {meters.map((x) => <MeterRow key={x.name} name={x.name} pct={x.pct} level={x.level} words={`${x.pct}%`} sub={core.meterSub(x)} />)}
+              {meters.map((x) => <MeterRow key={x.name} name={x.name} pct={x.pct ?? 0} level={x.level} words={x.words} sub={core.meterSub(x)} about={x.about} />)}
               {meters.length ? null : <p className="text-[0.75rem] text-fg3 phone:text-[0.8125rem]">{core.noHealthWords(s)}</p>}
             </div>
             <div className="h-px shrink-0 bg-line" />

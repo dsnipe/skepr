@@ -211,16 +211,18 @@ export interface MachineLimits {
   codex?: CliLimitsRead
 }
 
-/** what Skepr measures on a machine, as one level each: a share of what it has (CPU: its 1-minute load over its
- *  cores, so over 100 means more work than cores) */
+/** what Skepr measures on a machine, as one level each: a share of what it has (CPU: the
+ *  processor's use, its level the queue's for it) */
 export type HealthLevel = 'ok' | 'busy' | 'over'
 
 export interface HealthMeter {
   /** CPU, Memory, Disk, GPU */
   name: string
-  /** 0-100, or above for a CPU loaded past its cores */
-  pct: number
-  /** the numbers behind it, in a few words ("load 13.2 on 16 cores", "10 of 31 GB", "home 22% · /tmp 22%") */
+  /** 0-100; null: not known */
+  pct: number | null
+  /** its number as people read it, or why there is none ("97%", "Not read yet") */
+  words: string
+  /** the numbers behind it, in a few words ("Queue: 13 programs want to run, 16 can · 0.8×", "10 of 31 GB", "home 22% · /tmp 22%") */
   detail: string
   /** ok; busy: new tasks wait (start limit); over: past the alert limit, and the coordinator was told */
   level: HealthLevel

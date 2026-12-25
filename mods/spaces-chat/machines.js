@@ -7,7 +7,7 @@
 //   startPolling(cx)                 from init (the sidebar): keeps every machine's numbers fresh
 //   pollNow({ limitsOlder, only })   read again now (a details view opening)
 //   statsOf(machine)                 { health, limits, agents, hold, at, limitsAt, error } or null
-//   healthMeters(stats) / healthLevel(stats)    CPU, Memory, Disk with ok | busy | over
+//   healthMeters(stats) / healthLevel(stats)    CPU (its queue sets the level), Memory, Disk with ok | busy | over
 //   planRows(stats) / planLevel(stats)          each installed agent CLI's plan (or "No usage info")
 //   bars(t, items, h)               thin upright bars, one per meter or plan
 //   machineDetails(t, machine)      the full block: health, then plan usage per CLI
@@ -19,7 +19,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, shared, setShared, appHome, home, machines, knownAgents, readTextFile } from "herdr";
-import { heading } from "./ui.js";
+import { heading, RADIUS } from "./ui.js";
 import { Once } from "./once.js";
 import { dirs } from "./dirs.js";
 // The meters, their levels and the start limits: core/machines.js, shared with the web app.
@@ -123,19 +123,34 @@ export const colorOf = (t, level) => (level === "over" ? t.blocked : level === "
 export function bars(t, items, h = 12, id = "bars") {
   return h_flex().id(id).h(h).flex_none().items_end().gap(2)
     .children(items.map((m, i) => div().id(`${id}-${i}`).relative().w(3).h(h).rounded(2).bg(t.border).overflow_hidden()
-      .child(div().absolute().left(0).bottom(0).w(3).h(Math.max(2, Math.round(h * Math.min(100, Math.max(0, m.pct)) / 100))).rounded(2)
+      .child(div().absolute().left(0).bottom(0).w(3).h(Math.max(2, Math.round(h * Math.min(100, Math.max(0, m.pct ?? 0)) / 100))).rounded(2)
         .bg(m.level === "ok" ? t.muted : colorOf(t, m.level)))));
 }
 
+// The rows whose explanation is open (a press on the line with the "?" shows it, another hides it).
+const explained = new Set();
+
+// The line under a meter; with `about`, a press on it explains it in place (no tooltips: UI.md).
+function subLine(t, id, sub, about) {
+  const line = div().text_size(11.5).text_color(t.dim).child(sub);
+  if (!about) return line;
+  return v_flex().id(`${id}-sub`).gap(4).cursor_pointer().rounded(RADIUS.control).hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => { if (!explained.delete(id)) explained.add(id); cx.stop_propagation(); cx.notify(); })
+    .child(h_flex().gap(6).items_start().child(line.flex_1().min_w(0))
+      .child(div().flex_none().w(14).h(14).rounded(7).border_1().border_color(t.border).flex().items_center().justify_center()
+        .text_size(10).text_color(t.dim).child("?")))
+    .when(explained.has(id), (el) => el.child(div().text_size(11.5).text_color(t.muted).child(about)));
+}
+
 // A horizontal meter with its label and number: one row of the details.
-function meterRow(t, id, name, pct, fill, level, words, sub) {
+function meterRow(t, id, name, fill, level, words, sub, about) {
   return v_flex().id(id).gap(4)
     .child(h_flex().gap(10).items_center()
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_medium().text_color(t.foreground).child(name))
       .child(div().flex_none().text_size(12.5).text_color(level === "ok" ? t.muted : colorOf(t, level)).child(words)))
     .child(div().relative().h(5).w_full().rounded(3).bg(t.border).overflow_hidden()
       .child(div().absolute().left(0).top(0).h(5).rounded(3).w(`${Math.max(2, Math.min(100, fill))}%`).bg(level === "ok" ? t.muted : colorOf(t, level))))
-    .when(Boolean(sub), (el) => el.child(div().text_size(11.5).text_color(t.dim).child(sub)));
+    .when(Boolean(sub), (el) => el.child(subLine(t, id, sub, about)));
 }
 
 function cliBlock(t, mid, r, now) {
@@ -152,7 +167,7 @@ function cliBlock(t, mid, r, now) {
     return box.children(read.windows.map((w, i) => {
       const x = windowWords(w, now);
       if (x.dead) return div().id(`${mid}-${r.cli}-${i}`).text_size(12).text_color(t.dim).child(x.dead);
-      return meterRow(t, `${mid}-${r.cli}-${i}`, x.name, x.pct, x.pct, x.level, x.words, x.refill);
+      return meterRow(t, `${mid}-${r.cli}-${i}`, x.name, x.pct, x.level, x.words, x.refill);
     })).when(Boolean(read.failed), (el) => el.child(div().text_size(11.5).text_color(t.working).child(failedWords(read))));
   }
   return box.child(div().text_size(12).text_color(t.muted).child(whyWords(read)));
@@ -169,7 +184,7 @@ export function machineDetails(t, machine, opts = {}) {
     // Sentence-case headings (ui.js heading), never uppercase.
     .when(opts.titles !== false, (el) => el.child(heading("Health",
       div().font_normal().text_color(s.error ? t.working : t.dim).child(healthReadWords(s, now)))))
-    .children(hm.map((m) => meterRow(t, `${mid}-h-${m.name}`, m.name, m.pct, m.pct, m.level, `${m.pct}%`, meterSub(m))));
+    .children(hm.map((m) => meterRow(t, `${mid}-h-${m.name}`, m.name, m.pct ?? 0, m.level, m.words, meterSub(m), m.about)));
   if (!hm.length) healthBox.child(div().text_size(12).text_color(t.dim).child(noHealthWords(s)));
   const rows = planRows(s, now);
   const planBox = v_flex().gap(14)

@@ -13,6 +13,7 @@ import os
 import sys
 
 from .base import now
+from .machine import queue_words
 from .settings import machine_name, settings_for
 
 LET_GO = 0.6                 # let go below this share of the level (25 a core: below 15)
@@ -103,7 +104,7 @@ def hold(s, waits=False):
         e["holding"] = True
         if at - (e.get("shown_at") or 0) >= SHOWN_MS:
             e["shown"], e["shown_at"] = round(load), at
-        why = f"{name()} {OVERLOADED} (load {e['shown']})"
+        why = f"{name()} {OVERLOADED}: the {queue_words(e['shown'], cores)}"
     elif e:
         if e.get("holding"):
             e["holding"], e["waiter"] = False, at

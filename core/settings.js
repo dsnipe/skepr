@@ -189,7 +189,7 @@ export const ABOUT = {
   "tasks.merge_rebase": "Light: when main moved but none of its new files are the task's, only fast checks run before the merge and the full check follows on main. Full: the whole merge check every time.",
   "tasks.proof": "Each task shows real proof of its work in one artifact, linked from Accept.",
   "tasks.max_running": "Per folder. More wait their turn and start by themselves.",
-  "tasks.overload": "New tasks wait while the machine's 5-minute load is above this many per core (25 on 8 cores: 200), and start one at a time once it's under three fifths of that.",
+  "tasks.overload": "For a long overload: new tasks wait while the queue for the processor, over 5 minutes, is above this, then start one at a time once it's under three fifths of it. Processor queue above, in Machines, is for a 1-minute peak.",
   "tasks.archive_after": "Done tasks move to Archived, with their chat and summary.",
   "tasks.worktrees": "In a git repo, each task gets its own worktree and branch.",
   "automations.enabled": "Tasks an agent set to start on a schedule or an event.",
@@ -300,7 +300,7 @@ export const MACHINES = {
   heading: "When new tasks wait, on every machine",
   limits: [
     { field: "start_memory", title: "Memory busy above", about: "New tasks there wait while more memory is in use." },
-    { field: "start_load", title: "CPU busy above", about: "The 1-minute load, as a share of all its cores." },
+    { field: "start_load", title: "Processor queue above", about: "For a short peak: how many programs want the processor, over 1 minute. Hold when overloaded, in Tasks, is for a long one (5 minutes)." },
     { field: "start_disk", title: "Disk busy above", about: "Its home or /tmp, whichever is fuller." },
   ],
   low: { title: "Workers run at low priority", about: "Task agents start below the Assistant and your apps, and are ended first when memory runs out." },
@@ -309,6 +309,18 @@ export const MACHINES = {
   old: { title: "Set before for its spaces", about: (names) => `${names.join(", ")}. These still apply to its spaces unless a space sets its own.` },
   home: { title: "Home Assistant", make: "Make home space" },
 };
+// Processor queue above ("machine.start_load", × cores): its steps, close together where it's calm and quick to reach 6 and
+// more; its words; the next step from any value, a kept one between two steps too; and a word back to the value the file
+// keeps (null: off; NaN: not one). A page from before SF-199 still sends percents of all cores ("150%": 1.5).
+export const LOAD_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 15];
+export const loadWord = (v) => (v == null ? "Off" : `${Math.round(Number(v) * 100) / 100}× cores`);
+export const loadStep = (v, by) => (by > 0 ? LOAD_STEPS.find((x) => x > v) ?? v : LOAD_STEPS.findLast((x) => x < v) ?? v);
+export function loadValue(word) {
+  const w = String(word).trim();
+  if (!w || /^off$/i.test(w)) return null;
+  const v = Number.parseFloat(w) / (w.endsWith("%") ? 100 : 1);
+  return v >= LOAD_STEPS[0] && v <= LOAD_STEPS.at(-1) ? v : NaN;
+}
 // What the old machine scope could hold, as the person knows it.
 export const OLD_NAMES = { coordinator: "Assistant", worker: "Workers", reviewer: "Reviewer", backup: "Backup agent",
   automations: "Run automations", merge: "Merge", merge_rebase: "Merge check after a clean rebase", review_rounds: "Review", must_fix: "Must fix", proof: "Proof",

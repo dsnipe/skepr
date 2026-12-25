@@ -4,7 +4,9 @@
 // Shared core: the source is core/machines.js; bin/sync-shared copies it into the mods in lib/COPIES.
 
 export const HOLD = { start_load: 1, start_memory: 80, start_disk: 90 };
-export const ALERT = { load: 1.5, memory: 90, disk: 90 };
+// Past these a meter is red (as machine.py's ALERT). load: × cores. An ordinary working morning on 8 cores ran at 4 to
+// 20 × (median 9) and work slowed down past 15 (SF-130), so red starts there and says something.
+export const ALERT = { load: 15, memory: 90, disk: 90 };
 // A machine's start limits: Everywhere's, then its own (as herdr-task's machine_limits). Settings
 // keys machines by name, "local" for this computer.
 export const settingsKey = (machine) => machine ?? "local";
@@ -18,17 +20,36 @@ export function nextRead(prev, fresh) {
   return fresh;
 }
 
+const num = (x) => typeof x === "number" && Number.isFinite(x);
+// The queue for the processor (the 1-minute load average) in times the cores: "0.4×", "9.4×", "36×".
+export const timesOf = (load, cores) => { const per = load / (cores || 1); return `${per >= 9.95 ? Math.round(per) : Math.round(per * 10) / 10}×`; };
+export function queueWords(h) {
+  const n = Math.round(h.load);
+  return `Queue: ${n} ${n === 1 ? "program wants" : "programs want"} to run, ${h.cores} can · ${timesOf(h.load, h.cores)}`;
+}
+// What a press on that line explains.
+export const QUEUE_ABOUT = "Programs running or waiting for their turn on the processor, averaged over the last minute. At 1× each has a core to itself; at 10×, ten share one and everything is slower. New tasks wait by this number, not by the CPU percent.";
+
+// Each meter: name, pct (0 to 100; null: not known), words (its number, or why there is none), level, detail (the line
+// under it), waits (new tasks wait because of it), and for CPU its queue ("11×") and about. CPU is the share of the
+// processor in use; its level is the queue's, which is what slows a machine and what the limits are set on (SF-199).
+// A machine with an older Skepr sends only the load over its cores (`cpu`, over 100 at times): its CPU is unknown.
 export function healthMeters(s) {
   const h = s?.health;
   if (!h) return [];
   const hold = { ...HOLD, ...(s.hold ?? {}) };
   const lv = (v, start, alert) => (v > alert ? "over" : start !== null && start !== undefined && v > start ? "busy" : "ok");
   const gb = (b) => `${Math.round(b / 2 ** 30)} GB`;
+  const over = (v, start) => start !== null && start !== undefined && v > start;
+  const used = num(h.cpu_used) ? Math.max(0, Math.min(100, Math.round(h.cpu_used))) : null;
+  const queue = num(h.load) && num(h.cores);
+  const start = hold.start_load === null ? null : hold.start_load * h.cores;
   return [
-    { name: "CPU", pct: h.cpu, level: lv(h.load, hold.start_load === null ? null : hold.start_load * h.cores, ALERT.load * h.cores),
-      detail: `Load ${Number(h.load).toFixed(1)} on ${h.cores} cores` },
-    { name: "Memory", pct: h.memory, level: lv(h.memory, hold.start_memory, ALERT.memory), detail: `${gb(h.mem_used)} of ${gb(h.mem_total)}` },
-    ...(h.disks?.length ? [{ name: "Disk", pct: h.disk, level: lv(h.disk, hold.start_disk, ALERT.disk),
+    { name: "CPU", pct: used, words: used !== null ? `${used}%` : h.cpu_soon ? "Not read yet" : "Unknown",
+      level: queue ? lv(h.load, start, ALERT.load * h.cores) : "ok", waits: queue && over(h.load, start),
+      detail: queue ? queueWords(h) : "", ...(queue ? { queue: timesOf(h.load, h.cores), about: QUEUE_ABOUT } : {}) },
+    { name: "Memory", pct: h.memory, words: `${h.memory}%`, level: lv(h.memory, hold.start_memory, ALERT.memory), waits: over(h.memory, hold.start_memory), detail: `${gb(h.mem_used)} of ${gb(h.mem_total)}` },
+    ...(h.disks?.length ? [{ name: "Disk", pct: h.disk, words: `${h.disk}%`, level: lv(h.disk, hold.start_disk, ALERT.disk), waits: over(h.disk, hold.start_disk),
       detail: h.disks.map((d) => `${d.path} ${d.pct}% · ${d.free_gb} GB free`).join(" · ") }] : []),
   ];
 }
@@ -39,10 +60,10 @@ export function healthMeters(s) {
 const RANK = { ok: 0, busy: 1, over: 2 };
 export const worst = (levels) => levels.reduce((a, b) => (RANK[b] > RANK[a] ? b : a), "ok");
 export const healthLevel = (s) => worst(healthMeters(s).map((m) => m.level));
-// "CPU 12% · Memory 40% · Disk 22%"
-export const healthWords = (s) => healthMeters(s).map((m) => `${m.name} ${m.pct}%`).join(" · ");
+// "CPU 12% (queue 0.4×) · Memory 40% · Disk 22%"
+export const healthWords = (s) => healthMeters(s).map((m) => `${m.name} ${m.words.toLowerCase()}${m.queue ? ` (queue ${m.queue})` : ""}`).join(" · ");
 // A meter's line under its bar: its numbers, and what its level means.
-export const meterSub = (m) => m.detail + (m.level === "over" ? " · Over its alert limit" : m.level === "busy" ? " · New tasks wait" : "");
+export const meterSub = (m) => [m.detail, m.level === "over" ? (m.queue ? "Very slow now" : "Over its alert limit") : "", m.waits && (m.queue || m.level === "busy") ? "New tasks wait" : ""].filter(Boolean).join(" · ");
 
 // The CLIs with a usage source; any other installed agent says "No usage info".
 export const READS = { claude: "Claude Code", codex: "Codex", elevenlabs: "ElevenLabs" };

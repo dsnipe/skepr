@@ -2,7 +2,7 @@
 // machine blocks (mods/skepr-settings/machines-section.js, lib/machines.js machineDetails). The reads and every
 // word are the shared core's (core/machines.js), as the sidebar's machine popup has them.
 import clsx from 'clsx'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useState, type CSSProperties } from 'react'
 import type { Machine, MachineStats } from '@shared/types.ts'
 import * as MC from '@core/machines.js'
 
@@ -10,9 +10,11 @@ type Level = 'ok' | 'busy' | 'over'
 interface Read { state: string; at: number; windows?: { name: string; used: number; resets_at?: number; resets?: string }[]; plan?: string; account?: string; why?: string; failed?: string }
 interface PlanRow { cli: string; name: string; read?: Read; none?: boolean }
 
+interface HealthRow { name: string; pct: number | null; words: string; level: Level; detail: string; about?: string }
+
 const core = MC as unknown as {
-  healthMeters: (s: MachineStats) => { name: string; pct: number; level: Level; detail: string }[]
-  meterSub: (m: { name: string; pct: number; level: Level; detail: string }) => string
+  healthMeters: (s: MachineStats) => HealthRow[]
+  meterSub: (m: HealthRow) => string
   planRows: (s: MachineStats, now?: number) => PlanRow[]
   healthReadWords: (s: MachineStats, now?: number) => string
   noHealthWords: (s: MachineStats) => string
@@ -31,7 +33,24 @@ const FILL: Record<Level, string> = { ok: 'bg-fg2', busy: 'bg-work', over: 'bg-n
 const WORD: Record<Level, string> = { ok: 'text-fg2', busy: 'text-work-fg', over: 'text-need-fg' }
 const small = 'text-[0.75rem] phone:text-[0.8125rem]'
 
-function Meter({ name, pct, level, words, sub }: { name: string; pct: number; level: Level; words: string; sub?: string }) {
+/** the line under a meter; with `about`, a tap on it (its "?") explains it in place */
+export function MeterSub({ sub, about }: { sub: string; about?: string }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  if (!about) return <p className={clsx(small, 'text-fg3 tabular-nums')}>{sub}</p>
+  return (
+    <>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+        className={clsx(small, 'press-dim hit relative flex w-full items-start gap-1.5 rounded text-left text-fg3 tabular-nums hover:text-fg2')}>
+        <span className="min-w-0 flex-1">{sub}</span>
+        <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center rounded-full text-[0.625rem] shadow-[inset_0_0_0_1px_var(--line2)]">?</span>
+      </button>
+      <p id={id} hidden={!open} className={clsx(small, 'text-fg2')}>{about}</p>
+    </>
+  )
+}
+
+function Meter({ name, pct, level, words, sub, about }: { name: string; pct: number; level: Level; words: string; sub?: string; about?: string }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2.5 text-[0.8125rem] phone:text-[0.9375rem]">
@@ -41,7 +60,7 @@ function Meter({ name, pct, level, words, sub }: { name: string; pct: number; le
       <div className="h-[5px] overflow-hidden rounded-full bg-line2">
         <div className={clsx('h-full w-(--fill) rounded-full', FILL[level])} style={{ '--fill': `${Math.max(2, Math.min(100, pct))}%` } as CSSProperties} />
       </div>
-      {sub ? <p className={clsx(small, 'text-fg3 tabular-nums')}>{sub}</p> : null}
+      {sub ? <MeterSub sub={sub} about={about} /> : null}
     </div>
   )
 }
@@ -64,7 +83,7 @@ export function MachineDetails({ m }: { m?: Machine }) {
           <h4>Health</h4>
           <span className={clsx('font-normal tabular-nums', s.error ? 'text-work-fg' : 'text-fg3')}>{core.healthReadWords(s, now)}</span>
         </div>
-        {meters.map((x) => <Meter key={x.name} name={x.name} pct={x.pct} level={x.level} words={`${x.pct}%`} sub={core.meterSub(x)} />)}
+        {meters.map((x) => <Meter key={x.name} name={x.name} pct={x.pct ?? 0} level={x.level} words={x.words} sub={core.meterSub(x)} about={x.about} />)}
         {meters.length ? null : <p className={clsx(small, 'text-fg3')}>{core.noHealthWords(s)}</p>}
       </div>
       <div className="h-px shrink-0 bg-line" />

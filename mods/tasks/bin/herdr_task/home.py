@@ -288,8 +288,9 @@ def remote_report(machine, candidates, since, news_only, timeout=40):
 
 def judge(was, h):
     """Skepr's: each meter told once when over its alert limit long enough, and again (back)
-    once well under. was/next: {kind: {since, told}}. Returns (next, [(kind, "over" | "back")])."""
-    from .machine import ALERT
+    once well under (the queue: once calm, CALM_LOAD). was/next: {kind: {since, told}}. Returns (next, [(kind, "over" | "back")])."""
+    from .machine import ALERT, CALM_LOAD
+    back = {"cpu": CALM_LOAD * h["cores"], "memory": ALERT["memory"] * BACK_UNDER, "disk": ALERT["disk"] * BACK_UNDER}
     alert = {"cpu": (h["load"], ALERT["load"] * h["cores"]), "memory": (h["memory"], ALERT["memory"]),
              "disk": (h["disk"], ALERT["disk"])}
     hold = {"cpu": LOAD_FOR_MS, "memory": 0, "disk": 0}
@@ -297,7 +298,7 @@ def judge(was, h):
     for kind, (v, limit) in alert.items():
         w = dict(was.get(kind) or {})
         if w.get("told"):
-            if v < limit * BACK_UNDER:
+            if v < back[kind]:
                 events.append((kind, "back"))
             else:
                 nxt[kind] = w
@@ -313,8 +314,11 @@ def judge(was, h):
 
 
 def meters_words(h):
+    from .machine import times
+    used = h.get("cpu_used")  # an older herdr-task there doesn't send it
     disks = " · ".join(f"{d['path']} {d['pct']}% ({d['free_gb']} GB free)" for d in h.get("disks") or [])
-    return (f"CPU {h['cpu']}% (load {h['load']} on {h['cores']} cores) · Memory {h['memory']}% · Disk {h['disk']}%"
+    return (f"CPU {'unknown' if used is None else f'{used}%'} · Queue for the processor {times(h['load'], h['cores'])} its cores "
+            f"({round(h['load'])} programs want to run, {h['cores']} can) · Memory {h['memory']}% · Disk {h['disk']}%"
             + (f" [{disks}]" if disks else ""))
 
 
@@ -334,16 +338,22 @@ def health_lines(name, rep, st):
     label = name or "this computer"
     if h:
         st["meters"], events = judge(st.get("meters") or {}, h)
-        names = {"cpu": "CPU", "memory": "Memory", "disk": "Disk"}
+        from .machine import ALERT, times
+        names = {"cpu": "The queue for the processor", "memory": "Memory", "disk": "Disk"}
         t = rep.get("top") or {}
         uses = "; ".join(x for x in (f"most memory: {', '.join(t['memory'])}" if t.get("memory") else "",
                                      f"most CPU: {', '.join(t['cpu'])}" if t.get("cpu") else "") if x)
         for kind, what in events:
-            words = f"{names[kind]} {'crossed its alert limit' if what == 'over' else 'is back under its alert limit'}"
+            if kind == "cpu":
+                words = f"{names[kind]} {'is over %g× its cores' % ALERT['load'] if what == 'over' else 'is back to normal'}"
+                short = f"{words} ({times(h['load'], h['cores'])})"
+            else:
+                words = f"{names[kind]} {'crossed its alert limit' if what == 'over' else 'is back under its alert limit'}"
+                short = f"{words} ({names[kind]} {h[kind]}%)"
             text = f"{words}. Now: {meters_words(h)}." + (f" {uses[0].upper()}{uses[1:]}." if uses and what == "over" else "")
             if what == "over":
                 text += " Inspect the machine before changing tasks."
-            out.append((tagged("herdr-health", text, machine=name or "", event=f"{kind}-{what}"), f"{words} ({names[kind]} {h[kind]}%)"))
+            out.append((tagged("herdr-health", text, machine=name or "", event=f"{kind}-{what}"), short))
     told = {str(x) for x in st.get("stuck") or []}
     now_stuck = rep.get("stuck") or []
     ids = [f"{p['pid']}@{p['start'] // 60}" for p in now_stuck]  # pid and start: a reused pid is a new process

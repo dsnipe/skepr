@@ -5067,7 +5067,7 @@ class OverloadHold(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-    WHY = "the Mac is overloaded (load 291)"
+    WHY = "the Mac is overloaded: the queue for the processor is 36× its cores"
 
     def test_the_machines_own_cpu_limit_does_not_hide_the_overload(self):
         """Settings > Machines' CPU limit (on by default, far lower) holds too: the overload hold still says why, and the
@@ -5108,7 +5108,7 @@ class OverloadHold(unittest.TestCase):
             json.dump({"machine": "vm-demo", "limits": None}, f)
         self.load = 291.0
         with mock.patch.object(queues, "HOLD_FILE", path), mock.patch.object(queues, "_hold", {}):
-            self.assertEqual(self.add("go", queue=True)["why"], "vm-demo is overloaded (load 291)")
+            self.assertEqual(self.add("go", queue=True)["why"], "vm-demo is overloaded: the queue for the processor is 36× its cores")
 
     def test_below_the_level_a_start_goes(self):
         self.load = 199.0  # 24.9 per core
