@@ -4,6 +4,10 @@ import unicodedata
 from hp import identity
 from hp.actor import Actor
 from hp.adapter import ExternalError, NotFound
+from hp.leads import MARK
+
+
+NO_NAME = "(no name)"           # a tab nobody named, where one has to be called something
 
 
 def _split_address(address):
@@ -28,6 +32,7 @@ class Resolver:
         self.with_assistants = False      # HP-40: the news loop also counts the Assistants directory as the window (a hook never does: it is slow)
         self.cached_directory = False     # a hook: the Assistants directory is the cached reach map's (no subprocess, WHO-19); everything else asks `machines.directory()` (what `herdr-task assistants` listed), by import (M5.5)
         self._memo = {}
+        self._labels = {}
 
     # -- lazily fetched, memoized, failure-tolerant views of the outside world --
     def _fetch(self, key, fetch):
@@ -113,8 +118,10 @@ class Resolver:
         if actor.kind == "unknown":
             actor.role, actor.project = "unknown", None
         elif self.model is not None and actor.space:
-            if actor.kind == "tab":            # the lead tab of a tab-led project is the lead (WHO-16)
-                actor.role, actor.project = self.model.role_of_tab(actor.space, actor.tab)
+            if actor.kind == "tab":            # the lead's own session is the lead (WHO-16)
+                labels = self._labels.get(actor.terminal)
+                task = bool((labels or {}).get("herdr.task"))        # a reviewer sits in the lead's tab as itself
+                actor.role, actor.project = self.model.role_of_tab(actor.space, None if task else actor.tab, actor.terminal, labels)
             else:
                 actor.role, actor.project = self.model.role_of(actor.space)
         return actor
@@ -239,6 +246,7 @@ class Resolver:
             labels = self.adapter.hc_get(address).get("labels") or {}
         except NotFound:
             labels = {}
+        self._labels[address] = labels
         found = self._by_labels(address, machine, labels)
         if labels.get("herdr.task"):              # a task's worker or reviewer, wherever it sits
             for actor in [found.actor] + found.candidates:
@@ -272,6 +280,10 @@ class Resolver:
         where = self._where(address)
         if where and where[1]:
             return self._actor(address, machine, space_id, "tab", tab=where[1], source="hc-ls", confidence="medium")
+        if labels.get(MARK):          # a tab with no name: the mark says who it is
+            actor = self._actor(address, machine, space_id, "tab", tab=NO_NAME, confidence="medium")
+            if actor.role == "lead":
+                return actor
         return self._actor(address, machine, space_id, "tab", confidence="low")
 
     def _tab_name_from_app(self, machine, tab_id):
@@ -389,6 +401,9 @@ class Resolver:
             return sorted(a["address"] for a in self._assistants() if a.get("space") == space_id)
         if actor.kind != "tab":
             return []
+        project = self.model.projects.get(actor.project) if actor.role == "lead" and self.model is not None else None
+        if project and project.bound:
+            return [address for _tab, address in self.lead_terminals(project)]
         found = []
         for name, terminals in self._tabs(machine, space_id):
             if _normalized(name) == _normalized(actor.tab):
@@ -446,34 +461,38 @@ class Resolver:
             found.setdefault(_normalized(tab), []).append((not (isinstance(status, dict) and status.get("app")), address))
         return found
 
-    def agent_terminals_of(self, space, tab):
-        """The agent terminals (not plain shells) of the tab named `tab` in the canonical `space`, sorted; empty when
-        `herdr-app ls` is unavailable or has no such tab (CLI-24)."""
-        machine, _, space_id = self.live_of(space).rpartition("/")
-        found = []
-        for name, terminals in self._tabs(machine, space_id):
-            if _normalized(name) == _normalized(tab):
-                found += [address for shell, address in terminals if not shell]
-        return sorted(found)
+    def lead_terminals(self, project):
+        """[(tab name, terminal)] of a project's own-session lead, sorted (CLI-24): the one session once the choice is bound (PJ-46), in the tab
+        it is in now; until then every session of the person's in the tab of that name (not a shell, an Assistant or a task's agent)."""
+        machine, _, space_id = self.live_of(project.lead).rpartition("/")
+        tabs = self._tabs(machine, space_id)
+        if project.bound:
+            return [(name or NO_NAME, address) for name, terminals in tabs for shell, address in terminals if not shell and address == project.lead_at]
+        return sorted((name, address) for name, terminals in tabs if _normalized(name) == _normalized(project.lead_tab)
+                      for shell, address in terminals if not shell and not self._is_assistant_terminal(address) and not self.is_task(address))
 
-    def lead_tab_state(self, space, tab):
-        """Why the lead tab `tab` of `space` has no agent terminal, as (state, shells): "ok" (it has one), "no-window" (`herdr-app ls` did not
-        answer), "no-space" (no such space is open here), "no-tab" (the space has no tab of that name), "no-agent" (the tab is open but holds only
-        plain shells, no agent session; `shells` are their addresses)."""
+    def lead_state(self, project):
+        """Why a project's own-session lead has no agent terminal, as (state, shells): "ok" (it has one), "no-window" (`herdr-app ls` did not
+        answer), "no-space" (its space is not open here), "closed" (it was a session that is gone: the project has no lead until the person
+        picks one, PJ-46), "no-tab" (nobody was it yet, and the space has no tab of that name), "no-agent" (its terminal, or the tab, holds only
+        plain shells; `shells` are their addresses)."""
+        space, tab = project.lead, project.lead_tab
         app = self._app()
         if not app:
             return "no-window", []
         machine, _, space_id = self.live_of(space).rpartition("/")
         if (self._mkey(machine), space_id) not in app["spaces"]:
             return "no-space", []
-        agents, shells, seen = [], [], False
+        if self.lead_terminals(project):
+            return "ok", []
+        if project.bound:
+            here = any(address == project.lead_at for _name, terminals in self._tabs(machine, space_id) for _shell, address in terminals)
+            return ("no-agent", [project.lead_at]) if here else ("closed", [])
+        shells, seen = [], False
         for name, terminals in self._tabs(machine, space_id):
             if _normalized(name) == _normalized(tab):
                 seen = True
-                for shell, address in terminals:
-                    (shells if shell else agents).append(address)
-        if agents:
-            return "ok", []
+                shells += [address for shell, address in terminals if shell]
         return ("no-agent", sorted(shells)) if seen else ("no-tab", [])
 
     def tabs_of_space(self, canonical):

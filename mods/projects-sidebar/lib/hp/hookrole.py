@@ -8,6 +8,7 @@ import sys
 import time
 from collections import namedtuple
 
+from hp import leads
 from hp import note as notes
 from hp import roles
 from hp.cmdbase import HP_SCRIPT, PROMPTS_DIR, hp_name, load_file, make_resolver, space_namer
@@ -77,7 +78,7 @@ def role_states(ctx):
 
 def current_key(ctx):
     """The key a terminal is judged against now (roles.state_key), or None."""
-    return roles.state_key(ctx.projects_path, ctx.environ.get("HP_PROMPTS") or PROMPTS_DIR)
+    return roles.state_key(ctx.projects_path, ctx.environ.get("HP_PROMPTS") or PROMPTS_DIR, leads.state(leads.path(ctx.adapter)))
 
 
 def record_role(ctx, terminal, role):

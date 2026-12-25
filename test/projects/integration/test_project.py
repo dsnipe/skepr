@@ -79,7 +79,7 @@ class ReadOnly(ProjectCase):
     def test_pc1_show_names_a_tab_lead_and_a_space_gone_from_the_window(self):                # T-PC-04
         self.put_projects("tab-lead")
         out = self.hp("project", "show", "apricot").stdout
-        self.assertRegex(out, r'Lead:\s+your session, the tab "Coordinator" in apricot-site')
+        self.assertRegex(out, r'Lead:\s+your session, picked in the tab "Coordinator" in apricot-site')
         data = self.read()
         data["projects"]["apricot"]["members"].append("sp" + "1" * 32)
         self.put_projects(json.dumps(data), raw=True)
@@ -405,7 +405,7 @@ class Writes(ProjectCase):
         self.assertEqual(project["members"], [INFRA])
         self.assertEqual(self.hp("validate").returncode, 0)
         self.assertIn("roles refresh on each terminal's next prompt", done.stdout)
-        self.assertIn("open that tab's session once", done.stdout)
+        self.assertIn("stays the lead wherever in its space it is put", done.stdout)
 
     def test_pc9_lead_space_names_the_assistant_and_hints_nothing_about_tabs(self):            # T-PC-41
         done = self.write("lead", "apricot", "--space", "Amber")

@@ -111,7 +111,9 @@ class NewPromptLintTests(unittest.TestCase):
     def test_pr17_the_lead_tab_block_is_for_the_persons_own_session(self):                  # T-LT-73
         text = self.lead
         self.assertRegex(text.strip().split("\n\n")[0], r"^You are also the lead of project")
-        self.assertIn('the tab "Lead"', text)
+        self.assertIn("the lead in whatever tab of it you sit", text)
+        self.assertIn("your space's other sessions", text)        # SF-205, CLI-14: it may write to them
+        self.assertIn("<hc …>", text)                             # how a member's hc send arrives
         self.assertIn("<hp-news", text)
         self.assertRegex(text, r"(?i)added to that prompt")
         self.assertIn("herdr-task tell-assistant", text)
@@ -131,7 +133,7 @@ class NewPromptLintTests(unittest.TestCase):
     def test_pr18_a_member_is_told_the_lead_is_a_tab_and_how_to_send_to_it(self):             # T-LT-75
         text = self.member
         self.assertRegex(text.strip().split("\n\n")[0], r"^You are also an Assistant in project")
-        self.assertIn('the lead of project apricot is the tab "Lead" in the space apricot-site', text)
+        self.assertIn("the lead of project apricot is the person's own session in the space apricot-site", text)
         self.assertIn("hc send", text)
         self.assertIn(HP_PATH + " peers", text)
         self.assertRegex(text, r"(?i)start .* with your space name")
@@ -139,7 +141,7 @@ class NewPromptLintTests(unittest.TestCase):
 
     def test_pr19_the_lead_spaces_assistant_is_told_in_one_sentence_where_the_lead_is(self):  # T-LT-76
         text = self.space
-        self.assertIn('the lead of project apricot is the tab "Lead" in your own space', text)
+        self.assertIn("the lead of project apricot is the person's own session in your space, in whatever tab they put it", text)
         self.assertIn("hc send", text)
         self.assertRegex(text.strip().split("\n\n")[0], r"^You are also an Assistant in project")
 
@@ -215,8 +217,8 @@ class NewPromptLintTests(unittest.TestCase):
         mdl = model("tab-lead-links", tab_name="Lead")
         deployer = actor("tab", INFRA, "member", tab="Deployer")
         text = render_kind("tab", deployer, mdl)
-        self.assertIn('lead: the tab "Lead" in apricot-site', text)
-        self.assertIn("the project lead is a tab", text)
+        self.assertIn("lead: the person's own session in apricot-site", text)
+        self.assertIn("the project lead is the person's own session", text)
         self.assertNotIn("the lead is space", text)
         self.assertLessEqual(len(text), 1200)
 

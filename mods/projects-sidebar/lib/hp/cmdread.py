@@ -196,8 +196,8 @@ def peer_row(p, suffix):
     return "  %-6s %-14s %-10s (%s)" % (p.address, p.space_name, p.role or p.kind, suffix)
 
 
-LEAD_TAB_WHY = {
-    "no-window": "Herdr's window did not answer (herdr-app ls), so the tab cannot be found now: try again; if it stays, run hp doctor",
+LEAD_WHY = {
+    "no-window": "Herdr's window did not answer (herdr-app ls), so it cannot be found now: try again; if it stays, run hp doctor",
     "no-space": "its space is not open here: open it, then run hp doctor",
     "no-tab": "the space has no tab of that name: open it, or run hp doctor",
     "no-agent": "the tab is open but no agent session runs in it (only a shell%s): start the agent there, then run hp doctor",
@@ -205,22 +205,25 @@ LEAD_TAB_WHY = {
 
 
 def unreachable_lead_line(model, resolver, me, peers):
-    """The line that says why a project's lead is missing from `peers` while the file names it (SF-126): a lead tab with no live agent terminal is
+    """The line that says why a project's lead is missing from `peers` while the file names it (SF-126): a lead with no live agent terminal is
     never a silent "(nobody)". Only for the caller's own project, and only when no lead is listed."""
     project = model.projects.get(me.project) if me.project and me.kind != "person" else None
     if not project or not project.lead_tab or me.role == "lead" or any(p.kind == "tab" and p.role == "lead" for p in peers):
         return None
     try:
-        state, shells = resolver.lead_tab_state(project.lead, project.lead_tab)
+        state, shells = resolver.lead_state(project)
     except ExternalError:
         state, shells = "no-window", []
     if state == "ok":
         return None                                       # an agent is there: the rules, not the lookup, kept it out
     space = resolver.space_name_of(project.lead) or project.lead
-    why = LEAD_TAB_WHY[state]
+    if state == "closed":
+        return 'Project "%s" has no lead now: its session in %s is closed. Only the person picks another (the Lead button, or hp project lead).' % (project.slug, space)
+    why = LEAD_WHY[state]
     if state == "no-agent":
-        why = why % (": %s" % ", ".join(shells) if shells else "") if shells else "the tab is open but holds no agent session: start the agent there, then run hp doctor"
-    return 'The lead of project "%s" is tab "%s" in %s, but no live terminal was found: %s.' % (project.slug, project.lead_tab, space, why)
+        why = why % ": %s" % ", ".join(shells) if shells else "the tab is open but holds no agent session: start the agent there, then run hp doctor"
+    who = "a session" if project.bound else 'tab "%s"' % project.lead_tab
+    return 'The lead of project "%s" is %s in %s, but no live terminal was found: %s.' % (project.slug, who, space, why)
 
 
 def cmd_peers(ctx):
@@ -241,8 +244,8 @@ def cmd_peers(ctx):
     lines = [you_are(model, me), "You may message:"]
     lines += [peer_row(p, p.rule) for p in found.peers] or ["  (nobody)"]
     if any(p.kind == "tab" and p.role == "lead" for p in found.peers) and me.kind != "tab":
-        # the lead is a tab, which `tell-assistant` cannot address (CLI-24): say how to reach it
-        lines.append('The lead is a tab: message it with hc send <terminal> "<your space name>: ..." (tell-assistant cannot address a tab).')
+        # the lead is a session in a tab, which `tell-assistant` cannot address (CLI-24): say how to reach it
+        lines.append('The lead is the person\'s own session: message it with hc send <terminal> "<your space name>: ..." (tell-assistant cannot address a tab).')
     lead_line = unreachable_lead_line(model, resolver, me, found.peers)
     if lead_line:
         lines.append(lead_line)

@@ -38,15 +38,18 @@ def _label(engine, actor):
 
 def _endpoint(engine, actor):
     ref = _short_ref(actor.space, engine.model.machine)
+    project = engine.model.projects.get(actor.project) if actor.role == "lead" else None
+    if project and project.lead_tab:        # the words that mean the lead wherever it is (PJ-47)
+        return "tab:%s#%s" % (ref, project.lead_tab)
     return "tab:%s#%s" % (ref, actor.tab) if actor.kind == "tab" else "space:" + ref
 
 
 def _lead_name(engine, project):
-    """The project's lead as it reads inside "(...)": the Assistant's name in quotes, or the lead tab and its space."""
+    """The project's lead as it reads inside "(...)": the Assistant's name in quotes, or the person's session and its space."""
     lead = engine.model.projects[project]
     name = engine.resolver.space_name_of(lead.lead) or engine.model.names.get(lead.lead)
     if lead.lead_tab:
-        return 'the tab "%s" in %s' % (lead.lead_tab, name or _short_ref(lead.lead, engine.model.machine))
+        return "the person's own session in %s" % (name or _short_ref(lead.lead, engine.model.machine))
     return '"%s"' % (name or "the lead")
 
 

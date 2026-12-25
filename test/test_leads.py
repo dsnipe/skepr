@@ -1,0 +1,305 @@
+"""SF-210: a project's lead is one session (herdr_task/leads.py): the mark on its terminal and the file that remembers it. The one
+agent in the tab the person picked becomes it; then it stays the lead wherever it sits, and nobody becomes one by sitting in that tab.
+hc is faked (terminals are dicts), the files are a throwaway folder's."""
+import home_guard  # noqa: F401
+import json
+import os
+import unittest
+from unittest import mock
+
+from test_who import API, PROJECTS, SID, SITE, World
+
+from herdr_task import base, comeback, leads, projects, who
+
+OTHER = "ffffffff-1111-2222-3333-444455556666"
+TAB = f"{SITE}#Lead"
+
+
+def shop(lead=f"tab:{SITE}#Lead", **more):
+    return {**PROJECTS, "projects": {"shop": {"title": "Shop", "lead": lead, "members": [API]}}, **more}
+
+
+class Leads(World):
+    def setUp(self):
+        super().setUp()
+        self.projects = shop()
+        for mod, name, value in ((leads, "run", lambda args, **k: who.run(args, **k) if args[2] in self.terms else mock.Mock(returncode=1)), (leads, "FILE", os.path.join(self.dir, ".leads.json")), (base, "hc_json", who.hc_json)):
+            p = mock.patch.object(mod, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def look(self):
+        report = {}
+        leads.lead_pass(report, json.loads(json.dumps([k for k in self.terms.values() if k["state"] == "live"])))
+        return report
+
+    def at(self, addr, tab="Lead", space=SITE, name="shop-site", session=SID, **labels):
+        return self.term(addr, session=session, herdr_space=space, where=f"{name} / {tab}", **labels)
+
+    def shell(self, addr):
+        self.terms[addr].update(foreground={"name": "zsh", "argv": ["zsh"]}, status=None)
+
+    def marked(self):
+        return sorted(a for a, k in self.terms.items() if k["labels"].get(leads.MARK) == "shop")
+
+    def who_leads(self):
+        tabs = projects.lead_tabs(self.projects, every=True)
+        return sorted(a for a, k in self.terms.items() if leads.is_lead(k, tabs))
+
+    def move(self, addr, tab, name="shop-site"):
+        self.terms[addr]["labels"]["where"] = f"{name} / {tab}"
+
+
+class Picked(Leads):
+    def test_an_old_file_gets_its_lead_with_nothing_to_do(self):
+        self.at("t1")
+        self.at("t2", tab="Notes", session=OTHER)
+        self.assertEqual(self.who_leads(), ["t1"], "the old rule until then")
+        self.assertEqual(self.look()["leads"], [{"project": "shop", "at": "t1"}])
+        self.assertEqual(self.marked(), ["t1"])
+        self.assertEqual(leads.read(), {"shop": {"lead": TAB, "at": "t1", "session": SID}})
+        kept = os.stat(leads.FILE)
+        self.assertEqual(self.look(), {})
+        self.assertEqual(os.stat(leads.FILE), kept, "nothing changed: the file is left alone")
+
+    def test_a_shell_the_assistant_and_a_worker_beside_it_do_not_count(self):
+        self.at("t1", session=None)
+        self.shell("t1")
+        self.at("t2", herdr_role="coordinator", session=OTHER)
+        self.at("t3", herdr_task="shop#4", session=OTHER)
+        self.at("t4")
+        self.assertNotIn("t2", self.who_leads())
+        self.look()
+        self.assertEqual((self.marked(), self.who_leads()), (["t4"], ["t4"]))
+
+    def test_with_two_agents_nobody_guesses(self):
+        self.at("t1")
+        self.at("t2", session=OTHER)
+        self.assertEqual(self.look(), {})
+        self.assertEqual((self.marked(), leads.read(), self.who_leads()), ([], {}, ["t1", "t2"]))
+        self.move("t2", "Notes")
+        self.look()
+        self.assertEqual(self.who_leads(), ["t1"])
+
+    def test_one_still_on_its_way_back_after_a_reboot_counts(self):
+        self.at("t1")
+        self.shell("t1")
+        self.terms["t1"]["pid"] = 900
+        self.at("t2", session=OTHER)
+        self.assertEqual(self.look(), {})
+        self.assertEqual(self.marked(), [])
+
+    def test_an_empty_tab_waits_for_its_agent(self):
+        self.assertEqual(self.look(), {})
+        self.at("t1")
+        self.look()
+        self.assertEqual(self.who_leads(), ["t1"])
+
+    def test_another_choice_in_the_file(self):
+        """Edited by hand, or by an hp of before: the one agent of the tab named now."""
+        self.at("t1")
+        self.at("t2", tab="Research", session=OTHER)
+        self.look()
+        self.projects = shop(f"tab:{SITE}#Research")
+        self.look()
+        self.assertEqual((self.marked(), self.who_leads()), (["t2"], ["t2"]))
+        self.projects = shop(SITE)
+        self.look()
+        self.assertEqual((self.marked(), leads.read()), ([], {}))
+
+    def test_a_file_that_cannot_be_read_changes_nothing(self):
+        self.at("t1")
+        self.look()
+        kept, self.projects = leads.read(), None
+        self.look()
+        self.assertEqual((self.marked(), leads.read()), (["t1"], kept))
+
+    def test_another_machines_lead_is_not_ours(self):
+        self.projects = shop(f"tab:vm-demo/{SITE}#Lead")
+        self.at("t1")
+        self.look()
+        self.assertEqual((self.marked(), self.who_leads()), ([], []))
+
+
+class Stays(Leads):
+    def setUp(self):
+        super().setUp()
+        self.at("t1")
+        self.look()
+
+    def test_moved_beside_the_assistant(self):
+        self.at("t2", tab="Assistant", herdr_role="coordinator", session=OTHER)
+        self.move("t1", "Assistant")
+        self.at("t3", tab="Assistant", session=OTHER)
+        self.look()
+        self.assertEqual((self.marked(), self.who_leads()), (["t1"], ["t1"]))
+        self.assertEqual(who.start_note("t2", self.terms["t2"]), "You are the Assistant of shop-site (project Shop; its lead: its own session in shop-site).")
+        self.assertEqual(who.start_note("t1", self.terms["t1"], SID), "You are the Lead of project Shop, in shop-site.")
+
+    def test_its_tab_renamed(self):
+        self.move("t1", "Planning")
+        self.look()
+        self.assertEqual(self.who_leads(), ["t1"])
+
+    def test_behind_a_chat(self):
+        labels = self.terms["t1"]["labels"]
+        labels.pop("herdr.space")
+        labels["herdr.chat"] = "p1"
+        self.move("t1", "Notes")
+        self.look()
+        self.assertEqual(self.who_leads(), ["t1"])
+
+    def test_not_in_another_space(self):
+        self.terms["t1"]["labels"].update({"herdr.space": API, "where": "shop-api / Lead"})
+        self.assertEqual(self.who_leads(), [])
+
+    def test_closed_for_good_the_project_has_no_lead(self):
+        del self.terms["t1"]
+        self.look()
+        self.at("t2", session=OTHER)
+        self.look()
+        who.start_note("t2", self.terms["t2"], OTHER)
+        self.assertEqual((self.marked(), self.who_leads()), ([], []))
+
+    def test_cleared_or_another_agent_in_its_terminal(self):
+        who.start_note("t1", self.terms["t1"], OTHER)
+        self.assertEqual(leads.read()["shop"]["session"], OTHER)
+        self.assertEqual(self.who_leads(), ["t1"])
+
+    def test_resumed_in_another_tab(self):
+        del self.terms["t1"]
+        self.at("t2", tab="Assistant", session=None)
+        self.assertEqual(who.start_note("t2", self.terms["t2"], SID), "You are the Lead of project Shop, in shop-site.")
+        self.assertEqual((self.marked(), leads.read()["shop"]["at"]), (["t2"], "t2"))
+
+    def test_resumed_with_no_hook(self):
+        """The tick finds the conversation; the terminal it had is a shell now, and loses the mark."""
+        self.shell("t1")
+        self.at("t2", tab="Notes")
+        self.look()
+        self.assertEqual(self.who_leads(), ["t2"])
+
+    def test_resumed_while_it_still_runs(self):
+        self.at("t2", tab="Notes", session=None)
+        who.start_note("t2", self.terms["t2"], SID)
+        self.look()
+        self.assertEqual(self.who_leads(), ["t1"])
+
+    def test_resumed_in_another_space(self):
+        del self.terms["t1"]
+        self.at("t2", space=API, name="shop-api", session=None)
+        who.start_note("t2", self.terms["t2"], SID)
+        self.look()
+        self.assertEqual(self.marked(), [])
+
+    def test_its_space_closed_and_opened_again(self):
+        """Another id under the same name: its conversation, resumed there, leads."""
+        del self.terms["t1"]
+        self.at("t2", space="sp" + "e" * 32, session=None)
+        who.start_note("t2", self.terms["t2"], SID)
+        self.assertEqual(self.who_leads(), ["t2"])
+
+    def test_after_a_reboot(self):
+        """The core keeps the labels and gives a shell; it is the lead that comes back, and nobody else meanwhile."""
+        self.shell("t1")
+        self.at("t2", session=OTHER)
+        self.look()
+        self.assertEqual(self.marked(), ["t1"])
+        tabs = projects.lead_tabs(self.projects)
+        self.assertTrue(leads.is_lead(self.terms["t1"], tabs))
+        self.assertEqual([t["slug"] for t in tabs], ["shop"])
+        with mock.patch.object(comeback.projects, "read", lambda: self.projects):
+            self.assertEqual([comeback.leads()(self.terms[a], {}) for a in ("t1", "t2")], [True, False])
+
+    def test_restarted_into_another_terminal(self):
+        """restart.sh starts the new one with the mark, and the old one goes after."""
+        self.at("t2", session=None, herdr_lead="shop", herdr_who_session=SID)
+        self.look()
+        self.assertIn("t2", self.marked())
+        who.start_note("t2", self.terms["t2"], SID)
+        del self.terms["t1"]
+        self.look()
+        self.assertEqual((self.marked(), leads.read()["shop"]["at"]), (["t2"], "t2"))
+
+    def test_the_file_lost(self):
+        os.unlink(leads.FILE)
+        self.move("t1", "Notes")
+        self.at("t2", session=OTHER)
+        self.look()
+        self.assertEqual((self.marked(), leads.read()["shop"]), (["t1"], {"lead": TAB, "at": "t1", "session": SID}))
+
+    def test_a_stray_mark_goes(self):
+        self.at("t2", tab="Notes", session=OTHER, herdr_lead="shop")
+        self.at("t3", tab="Notes", session=OTHER, herdr_lead="gone")
+        self.look()
+        self.assertEqual([k["labels"].get(leads.MARK) for k in self.terms.values()], ["shop", None, None])
+
+    def test_a_broken_file_is_none(self):
+        for text in ("{", "[]", '{"shop": 3}'):
+            with open(leads.FILE, "w") as f:
+                f.write(text)
+            self.assertEqual(leads.read(), {})
+
+
+class Chosen(Leads):
+    """What hp project lead does once projects.json is written."""
+
+    def test_a_session_beside_another(self):
+        self.at("t1")
+        self.at("t2", session=OTHER)
+        leads.choose(self.projects, "shop", "t2")
+        self.assertEqual(self.who_leads(), ["t2"])
+        leads.choose(self.projects, "shop", "t1")  # the same tab, so the same words in projects.json
+        self.assertEqual((self.marked(), self.who_leads(), leads.read()["shop"]["session"]), (["t1"], ["t1"], SID))
+
+    def test_the_tab_again_after_the_lead_closed(self):
+        self.at("t1")
+        self.look()
+        del self.terms["t1"]
+        self.at("t2", session=OTHER)
+        self.look()
+        self.assertEqual(self.who_leads(), [])
+        leads.choose(self.projects, "shop")
+        self.look()
+        self.assertEqual(self.who_leads(), ["t2"])
+
+    def test_the_tab_picked_while_the_lead_sits_elsewhere(self):
+        self.at("t1")
+        self.look()
+        self.move("t1", "Notes")
+        self.at("t2", session=OTHER)
+        leads.choose(self.projects, "shop")
+        self.look()
+        self.assertEqual(self.marked(), ["t2"])
+
+    def test_no_lead(self):
+        self.at("t1")
+        self.look()
+        self.projects = shop(None)
+        leads.choose(self.projects, "shop")
+        self.assertEqual((self.marked(), leads.read()), ([], {}))
+
+    def test_who_cannot(self):
+        self.at("t2", herdr_role="coordinator")
+        self.at("t3", herdr_task="shop#4")
+        for addr in ("t2", "t3", "t404"):
+            with self.assertRaises(base.Fail):
+                leads.choose(self.projects, "shop", addr)
+        self.assertEqual(self.marked(), [])
+
+    def test_the_choice_reads_otherwise_now(self):
+        """hp project repair: the space's new id. The session stays, and one that is gone stays gone."""
+        self.at("t1")
+        self.look()
+        new = "sp" + "e" * 32
+        self.projects = shop(f"tab:{new}#Lead", names={new: "shop-site"})
+        leads.choose(self.projects, "shop", follow=TAB)
+        self.assertEqual(leads.read()["shop"]["lead"], f"{new}#Lead")
+        del self.terms["t1"]
+        self.at("t2", space=new, session=OTHER)
+        self.look()
+        self.assertEqual(self.who_leads(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

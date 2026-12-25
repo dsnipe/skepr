@@ -168,36 +168,45 @@ def check_member_assistant(env):
 
 
 def check_lead_tab(env):
-    """A tab lead exists as a tab of its space (DOC-5, WHO-16): else the project has no lead until it does."""
+    """A lead that is a session of its own is there, and is one session (DOC-5, WHO-16, PJ-46): else the project has no lead until the person
+    picks one, or nobody can say which of the agents in the tab it is."""
     loaded = env.loaded
     if loaded.status == "missing" or loaded.exit_code():
-        return ok("DOC-LEAD-TAB", "no usable projects.json: no lead tab to look for")
+        return ok("DOC-LEAD-TAB", "no usable projects.json: no lead to look for")
     tabbed = [p for p in loaded.model.projects.values() if p.lead_tab and p.status == "active"]
     if not tabbed:
-        return ok("DOC-LEAD-TAB", "no project has a tab lead")
-    from hp.actor import Actor
+        return ok("DOC-LEAD-TAB", "no project's lead is a session of its own")
     from hp.resolve import Resolver
     adapter = env.ctx.adapter
     resolver = Resolver(adapter, env.ctx.local_machine, loaded.model)
     try:
         adapter.herdr_app_ls()
     except ExternalError as e:
-        return info("DOC-LEAD-TAB", "could not ask Herdr whether the lead tab exists (%s)" % str(e).splitlines()[0][:120])
-    missing, found, idle = [], [], []
+        return info("DOC-LEAD-TAB", "could not ask Herdr whether the lead is there (%s)" % str(e).splitlines()[0][:120])
+    problems, found, idle = [], [], []
     for p in sorted(tabbed, key=lambda p: p.slug):
-        terminals = resolver.agent_terminals_of(p.lead, p.lead_tab)
         name = loaded.model.names.get(p.lead) or resolver.space_name_of(p.lead) or p.lead.rpartition("/")[2]
-        if terminals:
-            found.append("%s: tab %s in %s (%s)" % (p.slug, p.lead_tab, name, ", ".join(terminals)))
-        elif resolver.terminals_of(Actor("tab", space=p.lead, tab=p.lead_tab)):
-            idle.append("the lead tab %s of project %s exists in %s but no agent runs in it yet (a plain shell only)" % (p.lead_tab, p.slug, name))
+        leads = resolver.lead_terminals(p)
+        state = resolver.lead_state(p)[0]
+        if len(leads) > 1:
+            problems.append("%s: %d agents sit in the tab %s of %s (%s), so nobody can tell which one leads and each of them counts as the lead. "
+                            "Pick one: the Lead button, or hp project lead %s --session %s"
+                            % (p.slug, len(leads), p.lead_tab, name, ", ".join(a for _t, a in leads), p.slug, leads[0][1]))
+        elif leads:
+            found.append("%s: tab %s in %s (%s)" % (p.slug, leads[0][0], name, leads[0][1]))
+        elif state == "closed":
+            problems.append("the project %s has no lead: its session in %s is closed, and nobody takes its place by itself. "
+                            "Pick one: the Lead button, or hp project lead %s" % (p.slug, name, p.slug))
+        elif state == "no-agent":
+            idle.append("the lead of project %s in %s has no agent running (a plain shell only)" % (p.slug, name))
         else:
-            missing.append("the project %s has no lead until a tab named %s exists in space %s" % (p.slug, p.lead_tab, name))
-    if missing:
-        return warn("DOC-LEAD-TAB", "; ".join(missing) + ". Create or rename the tab, or restart it; nothing else changes")
+            problems.append("the project %s has no lead until a tab named %s exists in space %s. Create or rename the tab, or pick another lead"
+                            % (p.slug, p.lead_tab, name))
+    if problems:
+        return warn("DOC-LEAD-TAB", "; ".join(problems))
     if idle:
-        return info("DOC-LEAD-TAB", "; ".join(idle + found) + ". Start Claude in it: it gets the role at its start, or with its first prompt")
-    return ok("DOC-LEAD-TAB", "the lead tab exists: " + "; ".join(found))
+        return info("DOC-LEAD-TAB", "; ".join(idle + found) + ". Start Claude there: it gets the role at its start, or with its first prompt")
+    return ok("DOC-LEAD-TAB", "the lead is there: " + "; ".join(found))
 
 
 RANK = {"OK": 0, "INFO": 1, "WARN": 2}

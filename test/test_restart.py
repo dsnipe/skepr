@@ -286,7 +286,7 @@ class NoTab(unittest.TestCase):
 
     def test_a_role_the_person_gave_goes_on(self):
         """SF-186: the role is a label, and the new agent runs in a new terminal: in a tab, behind a chat, resumed or not."""
-        own = {"herdr.own-role": "Shop designer", "herdr.own-role.about": "you own how the shop looks", "herdr.who.session": "s-1"}
+        own = {"herdr.own-role": "Shop designer", "herdr.own-role.about": "you own how the shop looks", "herdr.who.session": "s-1", "herdr.lead": "shop"}
         for where in ({"herdr.space": "sp1", "herdr.tab": "tb1"}, {"herdr.space": "sp1", "herdr.chat": "p7"}):
             for env in ({}, {"HERDR_RESTART_RESUME": ""}, {"HERDR_RESTART_RESUME": "", "HERDR_RESTART_FRESH": "1"}):
                 r, args = self.restart({**where, **own}, env, template=None)
@@ -296,7 +296,7 @@ class NoTab(unittest.TestCase):
         _, args = self.restart({"herdr.space": "sp1", "herdr.tab": "tb1"}, template=None)
         self.assertFalse([a for a in args if "own-role" in a])
         _, args = self.restart({"herdr.space": "sp1", "herdr.role": "coordinator", **own})
-        self.assertFalse([a for a in args if "own-role" in a], "an Assistant has its own")
+        self.assertFalse([a for a in args if "own-role" in a or "herdr.lead" in a], "an Assistant has its own")
 
     def test_nowhere_to_go_says_why(self):
         r, args = self.restart({"herdr.role": "coordinator"})

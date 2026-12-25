@@ -140,8 +140,9 @@ if [ -n "$chat" ]; then
 fi
 # A role the person gave this session (mods/menu-tasks/role.js) goes on with the new one; an Assistant has its own. With the
 # conversation it had (herdr_task/who.py SESSION): one resumed here is not new, so a role just taken away doesn't come back.
+# A project's lead stays its lead (herdr_task/leads.py MARK).
 if [ "$role" != coordinator ]; then
-  for k in herdr.own-role herdr.own-role.about herdr.who.session; do
+  for k in herdr.own-role herdr.own-role.about herdr.who.session herdr.lead; do
     v=$(get ".labels[\"$k\"]"); [ -n "$v" ] && labels+=(--label "$k=$v")
   done
 fi

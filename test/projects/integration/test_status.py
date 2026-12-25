@@ -148,7 +148,7 @@ class Shapes(StatusCase):
             json.dump({"next": 3, "digests": [{"id": 1, "ts": "2026-11-19T11:00:00Z", "text": "a"},
                                               {"id": 2, "ts": "2026-11-19T11:01:00Z", "text": "b"}]}, f)
         out = self.status().stdout
-        self.assertIn('Lead: the tab "Coordinator" in apricot-site', out)
+        self.assertIn('Lead: the person\'s own session in apricot-site, picked in the tab "Coordinator"', out)
         self.assertIn("News: 2 digests in the lead tab's inbox", out)
 
     def test_cli26_pending_events_of_a_space_lead_are_counted(self):                          # T-ST-22

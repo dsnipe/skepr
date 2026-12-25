@@ -22,7 +22,7 @@ from .base import addon_off, hc_json, HOME, now, run, STORE
 from .settings import ASSISTANT_TEMPLATES, bare, read_settings
 from .agents import agent_running
 from .reactions import CARRY_ON
-from . import projects, revive
+from . import leads, projects, revive
 
 ASSISTANT, LEAD, WORKER, REVIEWER = "Assistant", "Lead", "Worker", "Reviewer"
 BOTH = " · "
@@ -152,10 +152,11 @@ def place_of(k, d, cfg):
             continue
         home = space_name(at.split("/")[-1] if at.startswith(f"{machine}/") else at, d, cfg, at.split("/")[0]) if at else None
         if m:
-            out["lead"] = f'the tab "{_word(m.group(3))}"' + (f" in {home}" if home else "")
-            raw = _names(d).get(bare(at)) or _names(d).get(at)  # as `where` has it: "~", not Home
-            out["leads"] = at == full(bare(space)) and projects.is_lead(
-                k, [(bare(at), projects._plain(raw) if isinstance(raw, str) else None, projects._plain(m.group(3)))])
+            tabs, kept = [t for t in projects.lead_tabs(d, every=True) if t["slug"] == slug], leads.read()
+            # once a session is the lead it may sit in any tab, so the tab it was picked in says nothing
+            its = any(leads.bound(t, kept) for t in tabs)
+            out["lead"] = ("its own session" if its else f'the tab "{_word(m.group(3))}"') + (f" in {home}" if home else "")
+            out["leads"] = at == full(bare(space)) and leads.is_lead(k, tabs, kept)
         elif at:
             out["lead"] = f"the Assistant of {home}" if home else "its Assistant"
             out["leads"] = at == full(bare(space)) and built_in(k) == ASSISTANT
@@ -221,6 +222,7 @@ def start_note(terminal, k, session=None):
         role, about = clean(had["role"], MAX_ROLE), clean(had.get("about"), MAX_ABOUT)
         if run(["hc", "label", terminal, f"{OWN}={role}", f"{OWN_ABOUT}={about}"]).returncode == 0:
             labels.update({OWN: role, OWN_ABOUT: about})
+    leads.resumed(terminal, k, session)
     at = place_of(k, projects.read(), read_settings())
     run(["hc", "label", terminal, f"{LABEL}={'-' if built_in(k, at['leads']) else mark(k)}", f"{SESSION}={session or ''}"])
     return line_of(k, at, revive.task_ref(k))
