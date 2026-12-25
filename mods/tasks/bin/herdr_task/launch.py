@@ -20,7 +20,7 @@ from contextlib import contextmanager
 
 from .base import ASK_HOME, ENTRY, Fail, git, hc_json, keep, now, run, stop_note, WORKTREES, title_line, TimedOut, MaybeStarted, NotAsked
 from .statusline import settings_statusline
-from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, trust_roots, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for
+from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, artifact_rules, codex_too_old, codex_update_words, trust_roots, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for
 from .templates import instructions
 from .agents import detail, LINE_MAX, live_agents, SUMMARY_MAX
 from .github import finish, remote_of
@@ -354,6 +354,10 @@ def helper_hc(words):
         if cmd[:len(base)] != base:
             continue
         rest = cmd[len(base):]
+        # a Claude reviewer's read rules, exactly the Reviewer line's (the artifacts' files): no other
+        rules = artifact_rules() if base[0] == "claude" else []
+        if rules and rest[:len(rules)] == rules:
+            rest = rest[len(rules):]
         k = 0
         while k < len(rest) - 1 and rest[k] in flags:
             if not flags[rest[k]].fullmatch(rest[k + 1]):

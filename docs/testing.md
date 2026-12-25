@@ -65,6 +65,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   `hc` that answers both its commands and `hc connect`, fake `ps` and `sysctl`) and counts every program a list
   starts. The list asks `hc` and reads the processes once (`base.one_look()`): a new read in it goes through that look,
   not through a program per task.
+- Pane zoom is visible only to window mods (`panes().zoomed`): `herdr-app ls` and `status` don't report it (`status`'s
+  `zoom` is the window's size), and `pane.zoom` is a toggle.
 - Reach map: `test/test_reach.py` puts logging fake ssh, tailscale and hc on PATH and runs the real probe; reuse it for
   anything that might contact other hosts.
 - herdr-browser's library check (`test/test_herdr_browser_libs.py`) fakes `ldd` and agent-browser; a real missing library
@@ -84,6 +86,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   needs its own): `home_guard` fails a child without one. `bin/skepr` can be imported with `SourceFileLoader`.
 - The suite sets `HP_BIN` (a stand-in `hp` path of a known length, so block sizes don't depend on the temporary folder);
   `test_hp_path.py` removes it to test the real default.
+- An empty `.claude` folder left under `mods/projects-sidebar` (an agent tool makes one) fails `test_fork_tree`'s same-files
+  test: delete it and run again.
 - Before ready: the full tier and `check_trace.py` ([Develop](develop.md), Projects), never two suites at once, and a run
   with a short and one with a long `TMPDIR`: text with the `hp` path in it depends on it (`self.sized(text)`,
   `home_alias()`).
@@ -147,8 +151,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   `env PATH=<scratch>/node_modules/.bin:<node's folder>:$PATH` (`hc run` children get a bare PATH and don't inherit yours); `codex debug models` shows that version's models and service tiers.
 - Codex's sandbox without an agent: `codex sandbox -c sandbox_mode='"workspace-write"' -- <cmd>` runs a command the way a
   worker does (a unix socket connect is refused there).
-- A Claude reviewer on `dontAsk` cannot run Bash and reads only its start folder: paste the diff and the template into
-  its prompt and start it with `hc run --cwd <worktree root>`. A sandboxed `hc run` can fail with "cannot open core start
+- A Claude reviewer on `dontAsk` cannot run Bash and reads only its start folder and the artifacts' files: paste the diff
+  and the template into its prompt and start it with `hc run --cwd <worktree root>`. A sandboxed `hc run` can fail with "cannot open core start
   lock": start reviewers outside the sandbox.
 - Autopilot wake: print `herdr_task.autopilot.message()` (patch `heartbeat_of` and `direction_of`), then
   `claude -p --append-system-prompt templates/assistant.md` in a scratch repository with fake herdr-task and hc on PATH.
