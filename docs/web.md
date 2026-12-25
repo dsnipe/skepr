@@ -108,7 +108,9 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
   an hour; each one is a line in `service.log`. With no window open (a web-only install) nobody does this.
 - It reads what the window reads, through herdr-core (`hc`): the spaces, Assistants, chats and task lists of every
   connected machine, and herdr-task's files. Shared choices (pins, sidebar sections, Notify, the Window switches)
-  live in its shared document, which the window keeps in step (`lib/bridge.js`).
+  live in its shared document, which the window keeps in step (`lib/bridge.js`). As the window does, it reads a task
+  list again only once its file changed, one read for a bunch of changes, and asks herdr-task for Autopilot only once
+  what that answers from changed (and every 5 minutes).
 - Background work runs once: the scheduler's tick, serving secrets to other machines and the ask flags go to the
   service when the window's layout is 3.1 (the window sees it in `/api/health` and leaves them to it).
 - The logic both sides share is in `core/` (plain JavaScript): the mods get copies (`bin/sync-shared`), the service

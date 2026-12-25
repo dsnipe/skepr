@@ -13,7 +13,7 @@ import sys
 import time
 
 from . import sandbox
-from .base import Fail, git, guard, keep, MaybeStarted, now, run, STORE, stop_note, TimedOut, VERSION, retitle, title_line, title_lines
+from .base import Fail, git, guard, keep, MaybeStarted, now, one_look, run, STORE, stop_note, TimedOut, VERSION, retitle, title_line, title_lines
 from .settings import (
     agent_argv, agent_key, bare, merge_policy, review_limits, set_opts, settings_block, settings_for, space_base,
     task_settings, worker_argv, worktrees_on,
@@ -70,6 +70,7 @@ def second_list_words(s, path, d):
             + (f": herdr-task show {ids} reads it." if ids else "."))
 
 
+@one_look()
 def list_groups(folders=None, archived=False, problems=None):
     """What `list --json` prints, as data: [{folder, name, kind, tasks, archived}], one group per folder (every folder with a list when
     `folders` is None; a folder that is gone is left out). `archived`: the archived tasks, newest first, and no count. hp (the Projects add-on's

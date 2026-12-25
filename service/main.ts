@@ -735,7 +735,7 @@ async function doAction(body: any): Promise<Response> {
         if (!there) return json({ ok: false, error: SC.BASE.missing(want) });
       }
       settings.set(body.key, value, level, sp ? { id: sp.id, name: sp.name, machine: sp.machine ?? null, folder } : null);
-      if (body.key.startsWith("autopilot.")) { await model.readAutopilot(); model.rebuild(); }
+      if (body.key.startsWith("autopilot.")) { await model.readAutopilot(true); model.rebuild(); }
       return json({ ok: true });
     } catch (err) { return json({ ok: false, error: (err as Error).message }); }
   }

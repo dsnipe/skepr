@@ -6,7 +6,7 @@ import os
 import re
 import time
 
-from .base import hc_json, HOME, now, RANK, SHELLS, run
+from .base import hc_json, HOME, now, process_rows, RANK, SHELLS, run
 
 
 # ---- live agents ----------------------------------------------------------------------------
@@ -1332,7 +1332,7 @@ def codex_working(k):
     if not fg.get("pid"):
         return True
     children, started = {}, {}
-    out = run(["ps", "-axo", "pid=,ppid=,lstart=,args="], env=dict(os.environ, LC_ALL="C", LANG="C")).stdout
+    out = process_rows(run)
     for line in out.splitlines():
         parts = line.split(None, 7)  # pid, ppid, the five words of lstart, args
         if len(parts) >= 7 and parts[1].isdigit():
