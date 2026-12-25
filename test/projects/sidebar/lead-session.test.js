@@ -64,6 +64,14 @@ test("T-LS-25 a lead and an Assistant, each behind its chat in one tab: both are
   const mixed = tabSessions({ id: "tA1" }, [{ address: "t1", pane: "p1" }], at, new Map([["tA1", [data.terminals[1]]]]));
   assert.deepEqual(mixed.map((x) => [(x.a ?? x.term).address, x.pane]), [["t1", undefined], ["t2", "c2"]]);
 });
+test("T-LS-32 the same on another machine: its labels name its own panes, the window's have the machine in front", () => {
+  const terminals = [live("vm-demo/t1", { ...ASSISTANT, "herdr.chat": "c1" }), live("vm-demo/t2", { ...LEAD, "herdr.chat": "c2" })];
+  const panes = [{ pane: "vm-demo/c1", tab: "vm-demo/tA1", mod: "chat" }, { pane: "vm-demo/c2", tab: "vm-demo/tA1", mod: "chat" }];
+  const found = detachedByTab(terminals, panes);
+  assert.deepEqual(found.get("vm-demo/tA1")?.map((k) => k.address), ["vm-demo/t1", "vm-demo/t2"]);
+  const rows = tabSessions({ id: "vm-demo/tA1" }, [], new Map([["vm-demo/c1", 0], ["vm-demo/c2", 1]]), found);
+  assert.deepEqual(rows.map((x) => [x.term.address, x.pane]), [["vm-demo/t1", "vm-demo/c1"], ["vm-demo/t2", "vm-demo/c2"]]);
+});
 
 const pick = (data, more = {}) => leadChoices({ project: "shop", spaces: data.spaces, projectsText: text, machine: "mac-a", data, bound: true, session: "t2", ...more });
 test("T-LS-26 the picker: a tab with several sessions has a row for each, the Assistant has its own row, the lead now is marked", () => {

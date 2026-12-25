@@ -71,14 +71,18 @@ function items(p, git, known) {
     case "tab": {
       // An agent tab can restart, or switch to another agent; a coordinator's also edits its role.
       // Restarting goes through this machine's core: agents here only.
-      const agent = agentIn(tg.id)?.address.includes("/") ? null : agentIn(tg.id);
-      const coord = coordinatorIn(tg.id);
+      // Opened from a session's row in the left panel (tg.terminal), it is about that one: a lead beside the Assistant isn't
+      // restarted as the Assistant.
+      const clicked = (tg.terminal && terminals().find((x) => x.address === tg.terminal && x.state === "live")) || null;
+      const shown = clicked && !isCoordinator(clicked) ? (panes().some((x) => x.terminal === clicked.address) ? clicked : null) : agentIn(tg.id);
+      const agent = shown?.address.includes("/") ? null : shown;
+      const coord = clicked && !isCoordinator(clicked) ? null : coordinatorIn(tg.id);
       // A coordinator tab, with its agent or still waiting for the person's first message.
-      const coordTab = isCoordinatorTab(tg.id);
+      const coordTab = isCoordinatorTab(tg.id) && (!clicked || isCoordinator(clicked));
       const restartable = agent && (taskOf(agent) || (coord ? !agent.labels?.["herdr.agent"] || entryFor(agent, known ?? []) : entryFor(agent, known ?? [])));
       // Its rows and words: core/menus.js's tabMenu (the web app's tab menu reads the same list).
       // The session it is about, behind a chat or on another machine too.
-      const session = tabAgent(tg.id);
+      const session = clicked ?? tabAgent(tg.id);
       const does = {
         role: ["role.menu", { terminal: session?.address }],
         rename: ["tab.rename", { id: tg.id }],

@@ -62,3 +62,16 @@ test("Calm look off: no new field, the snapshot is as it was", () => {
   const p = place({});
   for (const t of [p.assistantTab, ...p.tabs]) { expect(t).not.toHaveProperty("who"); expect(t).not.toHaveProperty("say"); }
 });
+
+test("a lead moved beside the Assistant's chat: the tab is there once, as the Assistant's, and its asks still come", () => {
+  // an Assistant opened from its slot has no terminal in the layout: a label, or only its chat's pane, ties it to its tab
+  for (const labels of [{ "herdr.coordinator.tab": "tb1" }, { "herdr.chat": "c1" }] as Record<string, string>[]) {
+    const c = new Compat() as any, ts: Record<string, any> = { t1: session("t1", "idle", { "herdr.role": "coordinator", ...labels }), t8: session("t8", "idle"), t6: session("t6", "idle") };
+    c.shared = { value: () => undefined, set: async () => {} };
+    c.terminalsOf = (a: string) => ts[a]; c.terminalsAll = () => Object.values(ts);
+    const tabs = [{ id: "tb1", name: "Assistant", terminals: ["t8"], chats: ["c1"] }, { id: "tb2", name: "Notes", terminals: ["t6"] }];
+    const p = c.snapshot({ host: "mini", user: "me", machines: [], sections: [], rows: [], spaces: [{ ...space, tabs }] }).places[0];
+    expect([p.assistantTab.id, p.tabs.map((t: any) => t.id)]).toEqual(["tb1", ["tb2"]]);
+    expect(c.addrOf("t:t8")).toBe("t8");
+  }
+});

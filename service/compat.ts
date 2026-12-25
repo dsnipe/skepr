@@ -364,22 +364,27 @@ export class Compat {
         const more = others.map((a) => wordOf((this as any).terminalsOf?.(a))).filter(Boolean);
         return { who: (whoIs as any)(k, { ...how, lead: (leads as any)(this.shared?.value(LEADS), k, tab), topics }), say: wordOf(k), ...(more.length ? { more } : {}) };
       };
-      const tabs =(s.tabs ?? []).map((t: any) => ({ id: t.id, raw: t.name, addr: (t.terminals ?? [])[0], others: (t.terminals ?? []).slice(1), chats: t.chats ?? [] })).filter((t: any) => t.addr && t.addr !== s.assistant)
+      // the Assistant's own tab (first in the bar): the tab its terminal or chat is in. It has one entry, the Assistant's, also
+      // with a session moved beside it (SF-210): a second one with this tab's id would close the Assistant too
+      const all: any[] = [...((this as any).terminalsAll?.() ?? [])];
+      const ak: any = s.assistant ? (this as any).terminalsOf?.(s.assistant) : null;
+      const atLabel = ak?.labels?.["herdr.coordinator.tab"] ?? ak?.labels?.["herdr.tab"];
+      const own = (s.tabs ?? []).find((t: any) => (t.terminals ?? []).includes(s.assistant) || (atLabel && (t.id === atLabel || t.id === `${s.machine}/${atLabel}`)))
+        ?? (ak ? (s.tabs ?? []).find((t: any) => SPc.parkedIn(t, [ak]).length) : undefined);
+      // what the others there ask still reaches the person, as a card
+      for (const a of own ? [...(own.terminals ?? []), ...SPc.parkedIn(own, all).map((k: any) => k.address)] : []) if (a !== s.assistant) chats.set(`t:${a}`, a);
+      const tabs =(s.tabs ?? []).filter((t: any) => t !== own).map((t: any) => ({ id: t.id, raw: t.name, addr: (t.terminals ?? [])[0], others: (t.terminals ?? []).slice(1), chats: t.chats ?? [] })).filter((t: any) => t.addr && t.addr !== s.assistant)
         .map((t: any) => {
           chats.set(`t:${t.addr}`, t.addr);
           const k: any = (this as any).terminalsOf?.(t.addr), cli = kindOfTerm(k), agent = agentIn(k);
           const prog = cli ? CLI_NAMES[cli] ?? cli : agent?.name ?? null;
           // whose topic and role the tab shows: its own session, or the one parked behind its chat
-          const seen = k && k.state !== "finished" ? k : SPc.parkedIn(t, (this as any).terminalsAll?.() ?? [])[0];
+          const seen = k && k.state !== "finished" ? k : SPc.parkedIn(t, all)[0];
           return { id: t.id, ...spoken(seen, t.id, { name: t.raw, program: prog }, t.others), name: (MNc as any).tabName(t.raw, prog, topics ? topicOf(seen) : null), named: Boolean(givenName(t.raw)), term: `t:${t.addr}`,
             ...(cli ? { cli } : {}), ...(agent || cli ? { agent: agent?.key ?? cli } : {}), state: stateOf(k, t.addr), ...(stateOf(k, t.addr) === "done" ? { turn: k.turn ?? 0 } : {}), where: shortHome(k?.foreground?.cwd ?? k?.cwd),
             // what its pane header calls it: the agent, else the program in front, else its title
             prog: prog ?? (k?.foreground?.name || k?.title || "Shell") };
         });
-      // the Assistant's own tab (first in the bar): the tab its terminal or chat is in
-      const ak: any = s.assistant ? (this as any).terminalsOf?.(s.assistant) : null;
-      const atLabel = ak?.labels?.["herdr.coordinator.tab"] ?? ak?.labels?.["herdr.tab"];
-      const own = (s.tabs ?? []).find((t: any) => (t.terminals ?? []).includes(s.assistant) || (atLabel && (t.id === atLabel || t.id === `${s.machine}/${atLabel}`)));
       const assistantTab = { ...(own ? { id: own.id } : {}), name: named(own?.name) ? own.name : "Assistant", named: named(own?.name), state: s.assistant ? stateOf(ak, s.assistant) : "idle", ...(s.assistant && stateOf(ak, s.assistant) === "done" ? { turn: ak.turn ?? 0 } : {}), live: !!s.assistant, ...spoken(ak, own?.id, { name: own?.name, waiting: !s.assistant }, (own?.terminals ?? []).filter((a: string) => a !== s.assistant)), ...(kindOfTerm(ak) ? { cli: kindOfTerm(ak) } : {}),
         ...(agentIn(ak) || kindOfTerm(ak) ? { agent: agentIn(ak)?.key ?? kindOfTerm(ak) } : {}) };
       const name = spaceName(s, { home: s.machine ? null : HOME, repo: s.git?.name ?? null });

@@ -500,8 +500,8 @@ export class Agents {
     return roleFirst(name, this.records.get(address) ?? null, { lead: this.led?.has(address), name, program, topics: this.topics });
   }
 
-  tabMenu(row, tab, space) {
-    return tabMenu(row, tab, space);
+  tabMenu(row, tab, space, session) {
+    return tabMenu(row, tab, space, session);
   }
 
   // What the list is of: the sessions of the Spaces list (agents in a pane and the detached ones tied to an open tab, in space and
@@ -743,7 +743,7 @@ export class Agents {
     const when = this.since(a);
     const say = this.calm ? this.says(a.address, a.status) : null;
     const since = this.calm ? this.wordSince(a.address, a.status, view.now) : null;
-    const row = this.tabMenu(h_flex(), a.tab, a.space)
+    const row = this.tabMenu(h_flex(), a.tab, a.space, a.address)
       .id(`ag-${a.address}`)
       .px(8)
       .h(this.twoLines(say) ? TWO_LINES : 30)
@@ -804,7 +804,7 @@ export class Agents {
     const pic =
       icon(program ?? l?.program, this.calm ? 14 : 16, t.dim) ?? (modIcon ? svg(modIcon).size(16).flex_none().text_color(t.dim) : null);
     const since = say ? this.wordSince(address, status, Date.now()) : null;
-    const row = this.tabMenu(h_flex(), tab.id, w.id)
+    const row = this.tabMenu(h_flex(), tab.id, w.id, address)
       .id(chat ? `tab-${tab.id}-${address}` : `tab-${tab.id}`)
       .px(8)
       .h(this.twoLines(say) ? TWO_LINES : 30)

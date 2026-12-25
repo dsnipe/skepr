@@ -191,7 +191,7 @@ export class Calm {
       const program = (a ?? term).program;
       const who = this.who(address, a ? a.tab_name : tab.name, program?.name, tab.id);
       const lit = this.lit(x);
-      const row = tabMenu(h_flex(), tab.id, w.id)
+      const row = tabMenu(h_flex(), tab.id, w.id, address)
         .id(`ag-${address}`)
         .ml(step ? 14 : 0)
         .pl(22)

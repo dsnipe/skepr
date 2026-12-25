@@ -5,7 +5,7 @@ import { fakeHerdr } from "./fake-herdr";
 import { built, byId, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 
 const CLAUDE = { key: "claude", name: "Claude Code", agent: true };
-let props: any, spaces: any[], panes: any[], terminals: any[], shared: any, front: any, fail: string[], away: string | null, steps: string[], toasts: any[], opened: any[], next: number;
+let props: any, spaces: any[], panes: any[], terminals: any[], shared: any, front: any, fail: string[], away: string | null, steps: string[], toasts: any[], opened: any[], next: number, known: any[] = [];
 const drop = (gone: any) => { panes = panes.filter((p) => p !== gone); if (!panes.some((p) => p.tab === gone.tab)) spaces = spaces.map((s) => ({ ...s, tabs: s.tabs.filter((t: any) => t.id !== gone.tab) })); };
 function command(name: string, a: any) {
   steps.push([name, a.pane ?? a.terminal, a.place].filter(Boolean).join(" "));
@@ -21,7 +21,7 @@ mock.module("herdr", () => fakeHerdr({
   spaces: () => spaces, panes: () => panes, terminals: () => terminals, agents: () => [], machines: () => [], keys: () => [],
   shared: (k: string) => shared[k], setShared: (k: string, v: any) => { shared[k] = v; }, focused: () => front && { tab: front.tab, pane: front.pane },
   window: () => ({ platform: "macos" }), theme: () => new Proxy({}, { get: (_t, k) => String(k) }), settings: () => ({ dark: true }), layout: () => null, layoutOptions: () => ({}),
-  props: () => props, appHome: () => "/app", home: () => "/h", knownAgents: async () => [], openOverlay: (o: any) => { opened.push(o); }, closeOverlay: () => {},
+  props: () => props, appHome: () => "/app", home: () => "/h", knownAgents: async () => known, openOverlay: (o: any) => { opened.push(o); }, closeOverlay: () => {},
   notify: (n: any) => { toasts.push(n); }, readTextFile: async () => null, writeTextFile: async () => {},
   run: (name: string, a: any) => { if (name.startsWith("tabs-tasks.")) steps.push(name); else command(name, a ?? {}); },
   exec: async (bin: string, argv: string[]) => {
@@ -133,6 +133,18 @@ test("the menus: the tab's and the pane's offer it, the second one lists the tab
   const words = (id: string) => { const out: string[] = []; for (let i = 0, r; (r = byId(`${id}-${i}`)); i++) out.push(text(r)); return out; };
   show({ tab: "tab", target: { id: "tb1", space: "sp1" } });
   expect(words("mi")).not.toContain("Move to tab…"); // the Assistant's tab
+  // a right click on the lead's row, beside the Assistant: about the lead, never the Assistant
+  const was = panes; panes = [panes[0], { ...panes[1], tab: "tb1" }, panes[2]];
+  show({ tab: "tab", target: { id: "tb1", space: "sp1", terminal: "t2" } });
+  expect(words("mi")).not.toContain("Edit instructions…");
+  handler(byId(`mi-${words("mi").indexOf("Move to tab…")}`)!, "on_click")!({}, cx);
+  expect(opened.at(-1).props).toEqual({ view: "move", terminal: "t2" });
+  known = [{ key: "claude", name: "Claude Code", run: ["claude"], installed: true }];
+  const { draw } = show({ tab: "tab", target: { id: "tb1", space: "sp1", terminal: "t2" } });
+  await Bun.sleep(1); draw();
+  handler(byId(`mi-${words("mi").findIndex((w) => w.startsWith("Switch agent"))}`)!, "on_click")!({}, cx);
+  expect(opened.at(-1).props).toEqual({ view: "agents", terminal: "t2" });
+  known = []; panes = was;
   show({ tab: "pane", target: { pane: "p3", terminal: "t3" } });
   expect(words("mi")).not.toContain("Move to tab…"); // a shell
   show({ tab: "pane", target: { pane: "p2", terminal: "t2" } });

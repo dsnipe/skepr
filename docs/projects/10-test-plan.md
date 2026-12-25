@@ -455,7 +455,7 @@ Test modules: `test/projects/unit/test_leadtab_schema.py`, `test_leadtab_rules.p
 
 #### 5.12a The lead is a session, not a tab's name
 
-Test modules: `test/projects/integration/test_lead_session.py` (T-LS-01..20), `test/projects/sidebar/lead-session.test.js` (T-LS-21..31). The mark and the file themselves (moved, ended, resumed, a new terminal, a restart of the computer, a space opened again, an old projects file) are herdr-task's: `test/test_leads.py`.
+Test modules: `test/projects/integration/test_lead_session.py` (T-LS-01..20), `test/projects/sidebar/lead-session.test.js` (T-LS-21..32). The mark and the file themselves (moved, ended, resumed, a new terminal, a restart of the computer, a space opened again, an old projects file) are herdr-task's: `test/test_leads.py`.
 
 | ID | What it checks | Input | Expected result | Lvl | Pri. | Req. |
 |---|---|---|---|---|---|---|
@@ -481,6 +481,7 @@ Test modules: `test/projects/integration/test_lead_session.py` (T-LS-01..20), `t
 | T-LS-20 | a repaired space keeps its lead | `hp project repair` | still bound | I | P0 | PJ-46, PC-25 |
 | T-LS-21..28 | the sidebar's pure part: `leadSeats`, the lead beside the Assistant, closed, with no agent, two chats in one tab, the picker's rows, "Choose a lead…", the words for hp | node | as described | U | P0 | PJ-46 |
 | T-LS-29..31 | the real views on stand-ins, in both looks: the header opens the lead; a closed lead says so and one press opens the picker; no file is the old rule | node | as described | U | P0 | PJ-46 |
+| T-LS-32 | two chats in one tab of a space on another machine (its labels carry no machine) | node | both have a row, each with its own chat | U | P0 | PJ-46 |
 
 ### 5.13 The quiet "news waiting" nudge
 
@@ -1524,7 +1525,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PJ-43 | T-FLD-01, T-FLD-02, T-FLD-03, T-FLD-04, T-FLD-05, T-FLD-10, T-FLD-12, T-ID-51, T-ID-70, L-39.1 |
 | PJ-44 | T-ID-00, T-ID-01, T-ID-21, T-ID-22, T-ID-30, T-ID-31, T-ID-32, T-ID-33, T-ID-40, T-ID-43, T-ID-44, T-ID-45, T-ID-53, T-ID-54, T-ID-55, T-ID-80, T-ID-81, T-ID-82, T-RI-05, T-RI-40, T-ID-23, T-RI-60, T-SB-53, T-SB-58, L-39.1, L-39.2 |
 | PJ-45 | T-PJ-24, T-PJ-25, T-PJ-26, T-PC-88, T-SB-80, L-SF32.1 |
-| PJ-46 | T-LS-01, T-LS-02, T-LS-03, T-LS-04, T-LS-05, T-LS-06, T-LS-07, T-LS-08, T-LS-09, T-LS-10, T-LS-20, T-LS-21..28, T-LS-29..31, L-17.3 |
+| PJ-46 | T-LS-01, T-LS-02, T-LS-03, T-LS-04, T-LS-05, T-LS-06, T-LS-07, T-LS-08, T-LS-09, T-LS-10, T-LS-20, T-LS-21..28, T-LS-29..31, T-LS-32, L-17.3 |
 | PJ-47 | T-LS-11 |
 | PJ-48 | T-LS-12, T-LS-13 |
 | PR-1 | T-PR-01 |

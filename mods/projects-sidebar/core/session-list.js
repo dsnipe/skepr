@@ -4,6 +4,7 @@
 // Shared core: the source is core/session-list.js; bin/sync-shared copies it into the mods in lib/COPIES.
 import { SAYS, itemWord, waits } from "./session-state.js";
 import { ROLE, ownerOf, roleOf } from "./roles.js";
+import { chatPane } from "./spaces.js";
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v.filter(isObject) : []);
@@ -29,11 +30,12 @@ export function detachedByTab(terminals, panes) {
     if (!k.program?.agent || k.parent || typeof k.address !== "string") continue;
     const label = k.labels?.["herdr.coordinator.tab"] ?? k.labels?.["herdr.tab"];
     const named = label && (k.address.includes("/") ? `${k.address.split("/")[0]}/${label}` : label);
-    const chat = paneTab.get(k.labels?.["herdr.chat"]);
+    const pane = chatPane(k); // as the window names it: another machine's label is without its machine
+    const chat = paneTab.get(pane);
     const tab = chat ?? named;
     if (!tab) continue;
     if (!seats.has(tab)) seats.set(tab, new Map());
-    const seat = chat ? k.labels["herdr.chat"] : null;
+    const seat = chat ? pane : null;
     const held = seats.get(tab).get(seat);
     if (!held || (ended(held) && !ended(k))) seats.get(tab).set(seat, k);
   }
@@ -52,7 +54,7 @@ const ended = (k) => Boolean(k.state) && k.state !== "live";
 // detached: detachedByTab(). pane: the chat pane of a { term } that has the tab with others, so that a click opens that one.
 export function tabSessions(tab, mine, paneAt, detached) {
   const behind = (tab.settled ? [] : detached.get(tab.id) ?? [])
-    .map((term) => ({ term, pane: term.labels?.["herdr.chat"] }))
+    .map((term) => ({ term, pane: chatPane(term) }))
     .filter(({ term, pane }) => !mine.length || (paneAt.has(pane) && !ended(term) && !mine.some((a) => a.address === term.address)));
   const at = (x) => paneAt.get(x.a ? x.a.pane : x.pane) ?? 0;
   const all = [...mine.map((a) => ({ a })), ...behind].sort((x, y) => at(x) - at(y));
