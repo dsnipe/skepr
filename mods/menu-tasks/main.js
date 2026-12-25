@@ -3,6 +3,7 @@
 // props { tab: "pane" | "tab" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
+// props().view "role" and "role-new": a tab's Role… (role.js).
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -11,7 +12,10 @@ import { terminals, spaces, panes, inRender } from "./live.js";
 import { TEXT, menuRow, openSettings } from "./ui.js";
 import { calm } from "./look.js";
 import { spaceMenu, tabMenu, appMenu } from "./core/menus.js";
-import { rectOf, besideRow, agentIn, coordinatorIn, isCoordinator, isCoordinatorTab, entryFor, restartAgent, closeTab, taskOf, switchTask, renameTab, renameSpace, closeSpace } from "./coordinator.js";
+import { rectOf, besideRow, agentIn, coordinatorIn, isCoordinator, isCoordinatorTab, entryFor, restartAgent, closeTab, taskOf, switchTask, renameTab, renameSpace, closeSpace, tabAgent } from "./coordinator.js";
+import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
+
+const PARTS = { role: RoleMenu, "role-new": RoleDialog };
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -62,14 +66,17 @@ function items(p, git, known) {
       const coordTab = isCoordinatorTab(tg.id);
       const restartable = agent && (taskOf(agent) || (coord ? !agent.labels?.["herdr.agent"] || entryFor(agent, known ?? []) : entryFor(agent, known ?? [])));
       // Its rows and words: core/menus.js's tabMenu (the web app's tab menu reads the same list).
+      // The session it is about, behind a chat or on another machine too.
+      const session = tabAgent(tg.id);
       const does = {
+        role: ["role.menu", { terminal: session?.address }],
         rename: ["tab.rename", { id: tg.id }],
         instructions: ["coordinator.edit", { tab: tg.id, terminal: coord?.address }],
         switch: ["coordinator.switch", { terminal: agent?.address }],
         restart: ["coordinator.restart", { terminal: agent?.address }],
         close: ["tab.close", { id: tg.id }],
       };
-      return tabMenu({ assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
+      return tabMenu({ role: !coordTab && mayHaveRole(session), assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
         .filter((it) => !it.sep).map((it) => [it.label, ...does[it.id]]);
     }
     case "space": {
@@ -95,7 +102,7 @@ function items(p, git, known) {
 }
 
 function menuIcon(command) {
-  const own = { "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
+  const own = { "role.menu": "mods/menu-tasks/user-round.svg", "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
   if (own) return own;
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
@@ -129,7 +136,10 @@ function keyText(keys) {
 }
 
 export default class Menu extends View {
-  init(_props, cx) {
+  init(given, cx) {
+    const Part = PARTS[props()?.view];
+    this.part = Part ? new Part() : null;
+    if (this.part) return void this.part.init(given, cx);
     this.at = 0;
     this.git = null;
     this.known = null;
@@ -150,11 +160,13 @@ export default class Menu extends View {
       });
   }
 
+  close() { this.part?.close?.(); }
+
   choose(i, cx) {
     const it = items(props(), this.git, this.known)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);
-    if (it[1].startsWith("coordinator.") || it[1] === "tab.close") this.agentAction(it[1], it[2]);
+    if (it[1].startsWith("coordinator.") || it[1] === "tab.close" || it[1] === "role.menu") this.agentAction(it[1], it[2]);
     // Our dialogs (the app's one footer), not Herdr's prompt and confirm.
     else if (it[1] === "tab.rename") renameTab(spaces().flatMap((s) => s.tabs).find((x) => x.id === it[2].id));
     else if (it[1] === "space.rename") renameSpace(it[2].id);
@@ -168,6 +180,9 @@ export default class Menu extends View {
   agentAction(command, args) {
     const k = terminals().find((x) => x.address === args.terminal);
     if (command === "tab.close") closeTab(args.id);
+    // Beside the Role… row, as Switch agent's; a popup is as tall as its rows, the height is only the most.
+    else if (command === "role.menu") openOverlay({ mod: "menu-tasks", kind: "popup", width: 210, height: 480,
+      at: this.rowAt ? besideRow(this.rowAt, 236, 210, props()?.right) : "pointer", props: { view: "role", terminal: args.terminal } });
     else if (command === "coordinator.edit") {
       // Beside the coordinator: the open instructions pane if there is one, else a new one.
       const open = panes().find((p) => p.tab === args.tab && p.mod === "coordinator");
@@ -191,7 +206,7 @@ export default class Menu extends View {
 
   // One copy of Herdr's live lists for the whole render (live.js): past ~50 ms Herdr stops it.
   render(cx) {
-    return inRender(() => this.draw(cx));
+    return inRender(() => (this.part ?? this).draw(cx));
   }
 
   // Calm look (SF-208): a tab has no program icon, so its menu names the program, in a line that does nothing.

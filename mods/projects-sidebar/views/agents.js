@@ -19,6 +19,7 @@ import {
   window,
   layout,
   notify,
+  openOverlay,
 } from "herdr";
 import { findNode } from "./find-node.js";
 import { pinTagText } from "../project-groups.js";
@@ -26,7 +27,7 @@ import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js
 import { calm } from "../look.js";
 import { stateMark } from "../state-mark.js";
 import { groupWord, sessionWord, waits } from "../core/session-state.js";
-import { LEADS, ROLE, ownerOf, roleOf, whoIs } from "../core/roles.js";
+import { LEADS, ROLE, ownerOf, roleFirst, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
 
@@ -496,9 +497,9 @@ export class Agents {
   look(all) {
     this.calm = calm();
     this.leads = null;
+    this.records = new Map(all.map((k) => [k.address, k]));
     if (!this.calm) return;
     this.slim = sidebarWidth() < SLIM;
-    this.records = new Map(all.map((k) => [k.address, k]));
     this.asks = shared("inbox.asks");
   }
 
@@ -509,20 +510,35 @@ export class Agents {
 
   // Calm look: who leads a project (leadsOf: views/lists.js, the one view that knows; an Agents block alone reads what a lists view
   // told, if one did), and which session each tab is named for. An Assistant's chat with none yet has its tab's name itself (null).
+  // Without that look the leads are only told on, and kept from a role of the person's own (named).
   roles(entries, data) {
+    this.topics = shared("tabbar.topics") !== false;
+    this.led = this.leadsOf ? this.leadsOf(data) : new Set(shared(LEADS) ?? []);
     if (!this.calm) return;
-    this.leads = this.leadsOf ? this.leadsOf(data) : new Set(shared(LEADS) ?? []);
+    this.leads = this.led;
     const byTab = new Map();
     for (const a of entries) if (a.tab) byTab.set(a.tab, [...(byTab.get(a.tab) ?? []), this.records.get(a.address) ?? a]);
     this.owners = new Map([...byTab].map(([tab, list]) => [tab, ownerOf(list).address]));
     for (const s of Object.values(data.slots ?? {}))
       if (byTab.has(s?.tab) && data.panes.some((p) => p.pane === s.pane && p.tab === s.tab) && !byTab.get(s.tab).some((k) => roleOf(k)?.startsWith(ROLE.assistant))) this.owners.set(s.tab, null);
-    this.topics = shared("tabbar.topics") !== false;
   }
 
   // Calm look: a session's role and what it is on (core/roles.js). name: its tab's.
   who(address, name, program, tab = null) {
     return whoIs(this.records.get(address) ?? null, { lead: this.leads.has(address), name: tab && this.owners.has(tab) && this.owners.get(tab) !== address ? null : name, program, topics: this.topics });
+  }
+
+  // The switch off: the row's name as ever, with the role the person gave in front (SF-186).
+  named(address, name, program) {
+    return roleFirst(name, this.records.get(address) ?? null, { lead: this.led?.has(address), name, program, topics: this.topics });
+  }
+
+  // A session's right-click menu: its tab's, as the tab bar opens it (mods/menu-tasks). A row without a tab has none.
+  tabMenu(row, tab, space) {
+    return row.when(Boolean(tab), (el) => el.on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation();
+      openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: 207, props: { tab: "tab", target: { id: tab, space } } });
+    }));
   }
 
   // What the list is of: the sessions of the Spaces list (agents in a pane and the detached ones tied to an open tab, in space and
@@ -770,7 +786,7 @@ export class Agents {
     const hovered = this.hovered === a.address;
     const when = this.since(a);
     const say = this.calm ? this.says(a.address, a.status) : null;
-    return h_flex()
+    return this.tabMenu(h_flex(), a.tab, a.space)
       .id(`ag-${a.address}`)
       .px(8)
       .h(30)
@@ -825,7 +841,7 @@ export class Agents {
     const say = this.calm && address ? this.says(address, status) : null;
     const pic =
       icon(program ?? l?.program, this.calm ? 14 : 16, t.dim) ?? (modIcon ? svg(modIcon).size(16).flex_none().text_color(t.dim) : null);
-    return h_flex()
+    return this.tabMenu(h_flex(), tab.id, w.id)
       .id(`tab-${tab.id}`)
       .px(8)
       .h(30)
@@ -849,7 +865,7 @@ export class Agents {
           .gap(5)
           .items_center()
           .child(this.calm && address ? whoName(`who-${address}`, this.who(address, name, prog, tab.id), { strong: lit || waits(say), lit })
-            : div().min_w(0).truncate().text_color(lit || waits(say) ? t.foreground : t.muted).child(name))
+            : div().min_w(0).truncate().text_color(lit || waits(say) ? t.foreground : t.muted).child(address ? this.named(address, name, prog) : name))
           .when(!address && Boolean(prog) && prog !== name, (el) => el.child(this.programName(prog, t))),
       )
       .when(Boolean(this.calm && address), (el) => el.child(this.calmEnd(t, { address, pic, say, lit, since: this.wordSince(address, status, Date.now()) })))
@@ -909,6 +925,7 @@ export class Agents {
     const name = a.tab_name || label;
     const prog = a.program?.name;
     const idle = this.calm ? !a.focused && !waits(say) : a.status === "idle" && !a.focused;
+    const shown = this.calm ? name : this.named(a.address, name, prog);
     return h_flex()
       .flex_1()
       .min_w(0)
@@ -918,10 +935,11 @@ export class Agents {
       .when(!this.calm, (el) => el.child(
         div()
           .min_w(0)
-          .max_w(namesSpace ? 140 : 200)
+          // a role in front gets the room for it
+          .max_w((namesSpace ? 140 : 200) + (shown === name ? 0 : 60))
           .truncate()
           .text_color(idle ? t.muted : t.foreground)
-          .child(name),
+          .child(shown),
       ))
       // A pinned session of a project's space: the project, as a tag (the lists view gives `pinTag`).
       .when(Boolean(view.pinTag?.(a)), (el) => {

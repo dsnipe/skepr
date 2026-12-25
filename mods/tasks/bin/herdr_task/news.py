@@ -135,9 +135,10 @@ def news_state(s, t, live):
     return v, event, stall
 
 
-def news_pass(report, folder=None):
+def news_pass(report, folder=None, every=None):
     """Notes each task's status; queues a line for each change worth telling, and sends the lines
-    that settled, one message per Assistant. Runs inside the tick lock (scheduler, tick)."""
+    that settled, one message per Assistant. Runs inside the tick lock (scheduler, tick). every: the
+    terminals' records this tick has read (revive_pass), for who_pass."""
     try:
         with open(NEWS) as f:
             state = json.load(f)
@@ -349,6 +350,13 @@ def news_pass(report, folder=None):
         reactions_pass(report, quiet)
     except Exception as e:  # never stops the news
         report["reactions_error"] = str(e)
+    # A role the person gave a session, changed or took away: that session told once (who.py).
+    try:
+        if every:
+            from .who import who_pass
+            who_pass(report, quiet, every)
+    except Exception as e:  # never stops the news
+        report["roles_error"] = str(e)
     news_read(quiet)
     held_pass(report)
     keep()

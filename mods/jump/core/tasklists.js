@@ -16,7 +16,7 @@
 // damaged or not. SF-136: any other .json file that can't be read, or that had copies and is gone, is said.
 export const OWN_FILES = [".assistant-settings.json", ".autopilot.json", ".feedback.json", ".found.json", ".held.json", ".home.json",
   ".machines.json", ".memory-guard.json", ".news-loop.json", ".news.json", ".newslog.json", ".planner.json",
-  ".reach.json", ".reactions.json", ".retries.json", ".scheduler.json", ".seen.json", ".stats-artifact.json", ".unsure.json"];
+  ".reach.json", ".reactions.json", ".retries.json", ".roles.json", ".scheduler.json", ".seen.json", ".stats-artifact.json", ".unsure.json"];
 const own = new Set(OWN_FILES);
 const WRONG = { damaged: "is damaged", unreadable: "can't be opened (no permission)", lost: "is lost: its file is gone" };
 const ARCHIVE = ".json.archive";

@@ -482,6 +482,24 @@ describe("roles in the tabs and the pane headers", () => {
       expect((x + 0.05) / (y + 0.05)).toBeGreaterThanOrEqual(4.5);
     }
   });
+  // SF-186: a role the person gave
+  test("a role of the person's own: bold before the name, whatever the tab is called", () => {
+    options = ON; lay();
+    terminals = [...RECORDS.slice(0, 4), record("t4", { "herdr.own-role": "Designer" })]; bar();
+    expect(tab(4)).toEqual([["Designer"], ["docs lookup"]]);
+    expect(head("p4")).toEqual([[["Designer"], []], "docs lookup", "· ~/dev/shop-site"]);
+    spaces[0].tabs[4].name = "designer"; bar();
+    expect(tab(4)).toEqual([["Designer"], ["Empty cart page"]]);
+  });
+  test("with the switch off it stands in front of the name, and only it", () => {
+    lay();
+    terminals = [record("t0", { "herdr.role": "coordinator", "herdr.tab": "tb0", "herdr.own-role": "Designer" }), record("t1", { "herdr.own-role": "Designer" }), ...RECORDS.slice(2, 4), record("t4", { "herdr.own-role": "Designer" })]; bar();
+    expect([0, 1, 2, 3, 4].map((i) => text(byId("tab-tb" + i)))).toEqual(["Assistant", "Lead", "card form", "card tests", "Designer · docs lookup"]);
+    const top = (i: number) => { built.length = 0; const v: any = new (Pane as any)(); v.me = () => panes[i]; v.draw(cx); return text(byId("pane-head-p" + i)); };
+    expect(top(4)).toStartWith("Designer · Claude Code ~/dev/shop-site");
+    expect(top(1)).toStartWith("Claude Code ~/dev/shop-site");
+    expect(top(0)).toStartWith("shop-site ~/dev/shop-site");
+  });
   test("with the switch off: the tab's name, the space's name, no role", () => {
     lay(); bar();
     expect([0, 1, 2, 3, 4].map((i) => text(byId("tab-tb" + i)))).toEqual(NAMES);

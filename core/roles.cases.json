@@ -1,0 +1,40 @@
+{
+  "about": "Who a session is: core/roles.js (roleOf, cleanRole) and herdr-task's who.py must agree (core/roles.test.js, test/test_who.py). Labels as hc keeps them.",
+  "roles": [
+    {"why":"nothing says a role","labels":{},"role":null},
+    {"why":"an Assistant","labels":{"herdr.role":"coordinator"},"role":"Assistant"},
+    {"why":"an Assistant by its template","labels":{},"template":"assistant","role":"Assistant"},
+    {"why":"an Assistant by the older template","labels":{},"template":"coordinator","role":"Assistant"},
+    {"why":"an Assistant that leads","labels":{"herdr.role":"coordinator"},"lead":true,"role":"Assistant · Lead"},
+    {"why":"a lead tab","labels":{},"lead":true,"role":"Lead"},
+    {"why":"a task's worker","labels":{"herdr.task":"SHOP-4"},"role":"Worker"},
+    {"why":"a reviewer","labels":{"herdr.role":"reviewer","herdr.task":"SHOP-4"},"role":"Reviewer"},
+    {"why":"a reviewer in the lead's tab","labels":{"herdr.role":"reviewer"},"lead":true,"role":"Reviewer"},
+    {"why":"a task's helper has none","labels":{"herdr.role":"helper","herdr.task":"SHOP-4"},"role":null},
+    {"why":"the person's own","labels":{"herdr.own-role":"Designer"},"role":"Designer"},
+    {"why":"an unknown core role leaves the person's own","labels":{"herdr.role":"helper","herdr.own-role":"Designer"},"role":"Designer"},
+    {"why":"a built-in role goes before the person's own","labels":{"herdr.task":"SHOP-4","herdr.own-role":"Designer"},"role":"Worker"},
+    {"why":"an Assistant keeps its role","labels":{"herdr.role":"coordinator","herdr.own-role":"Designer"},"role":"Assistant"},
+    {"why":"a lead keeps its role","labels":{"herdr.own-role":"Designer"},"lead":true,"role":"Lead"},
+    {"why":"a built-in word is not the person's to give","labels":{"herdr.own-role":"Lead"},"role":null},
+    {"why":"nor in other letters","labels":{"herdr.own-role":" assistant "},"role":null},
+    {"why":"nor both halves","labels":{"herdr.own-role":"Assistant · Lead"},"role":null},
+    {"why":"a longer name with the word in it is fine","labels":{"herdr.own-role":"Lead designer"},"role":"Lead designer"},
+    {"why":"an empty label","labels":{"herdr.own-role":"  "},"role":null}
+  ],
+  "clean": [
+    ["Designer","Designer"],
+    ["  Shop\n designer\t","Shop designer"],
+    ["a\u0007b","a b"],
+    ["<b>Tester</b>","b Tester /b"],
+    ["De\u202esigner","Designer"],
+    ["\u200b\ufeff",""],
+    ["👩\u200d🎨 Artist","👩\u200d🎨 Artist"],
+    ["\u200d",""],
+    ["Дизайнер","Дизайнер"],
+    ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+    ["🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨","🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨"],
+    ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yz","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+    [null,""]
+  ]
+}

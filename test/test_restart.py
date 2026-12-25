@@ -262,11 +262,11 @@ class NoTab(unittest.TestCase):
     stderr: all anyone saw was "It didn't restart". It restarts in the background under its space now, and a
     restart that can't says why, across machines too."""
 
-    def restart(self, labels, env=None, argv=("claude", "--resume", "s1")):
+    def restart(self, labels, env=None, argv=("claude", "--resume", "s1"), template="assistant"):
         d = tempfile.mkdtemp()
         os.makedirs(os.path.join(d, "bin"))
         hc = os.path.join(d, "bin", "hc")
-        rec = json.dumps({"address": "t2", "cwd": "/tmp", "template": "assistant", "labels": labels})
+        rec = json.dumps({"address": "t2", "cwd": "/tmp", "template": template, "labels": labels})
         with open(hc, "w") as f:
             f.write(LOCAL_HC.replace(LOCAL_HC.split("\n")[3], f"  get) echo '{rec}' ;;"))
         os.chmod(hc, 0o755)
@@ -283,6 +283,20 @@ class NoTab(unittest.TestCase):
         for label in ("herdr.space=sp1", "herdr.coordinator.space=sp1", "herdr.role=coordinator"):
             self.assertIn(label, args)
         self.assertFalse(any(a.startswith("herdr.tab=") for a in args), "no empty tab label")
+
+    def test_a_role_the_person_gave_goes_on(self):
+        """SF-186: the role is a label, and the new agent runs in a new terminal: in a tab, behind a chat, resumed or not."""
+        own = {"herdr.own-role": "Shop designer", "herdr.own-role.about": "you own how the shop looks"}
+        for where in ({"herdr.space": "sp1", "herdr.tab": "tb1"}, {"herdr.space": "sp1", "herdr.chat": "p7"}):
+            for env in ({}, {"HERDR_RESTART_RESUME": ""}, {"HERDR_RESTART_RESUME": "", "HERDR_RESTART_FRESH": "1"}):
+                r, args = self.restart({**where, **own}, env, template=None)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                for k, v in own.items():
+                    self.assertIn(f"{k}={v}", args)
+        _, args = self.restart({"herdr.space": "sp1", "herdr.tab": "tb1"}, template=None)
+        self.assertFalse([a for a in args if "own-role" in a])
+        _, args = self.restart({"herdr.space": "sp1", "herdr.role": "coordinator", **own})
+        self.assertFalse([a for a in args if "own-role" in a], "an Assistant has its own")
 
     def test_nowhere_to_go_says_why(self):
         r, args = self.restart({"herdr.role": "coordinator"})

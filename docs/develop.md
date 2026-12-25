@@ -88,7 +88,10 @@ file and the person's own sizes stay as they are.
 - A session's role comes from `core/roles.js` only (`roleOf`; `whoIs` adds what it is on), and `lib/who-name.js` draws the two in the
   left panel and the tabs. Who leads is in the projects' file, which only the left panel reads: it puts the leads' addresses in
   shared `projects-sidebar.leads` (`LEADS`) when they change, for the tabs and the pane headers. Without that panel nobody
-  tells them, so there is no Lead (after a change of layout what it told last can stay until Herdr restarts). Tests: `core/roles.test.js`, `service/window-calm-look.test.ts`, `test/projects/sidebar/calm-roles.test.js`.
+  tells them, so there is no Lead (after a change of layout what it told last can stay until Herdr restarts). A role the person gave
+  is the terminal's label `herdr.own-role` (`OWN`; `mods/menu-tasks/role.js` writes it, `mods/coordinator/restart.sh` carries it to
+  the terminal that takes over); `builtInRole` says who can't have one, `roleFirst` writes it with the look off. herdr-task tells a
+  session the same role (`who.py`): a change of the rule goes into both and into `core/roles.cases.json`, which both test. Tests: `core/roles.test.js`, `service/window-calm-look.test.ts`, `test/projects/sidebar/calm-roles.test.js`.
 - The web app: `lib/bridge.js` writes it to the service's shared document as `look.calm` when it changes (one way), and the
   snapshot has it as `look.calm` (`lookOf` in `service/compat.ts`).
 - Round `corners` are cut only over one plain colour with nothing rounded, framed or shadowed inside; keep a mod's own

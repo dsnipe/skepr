@@ -96,7 +96,7 @@ test("little room: what it is on is cut before the role", async () => {
   assert.deepEqual([role, on].map((el) => [el.arg("flex_shrink"), el.arg("min_w")]), [[1, 0], [1000, 0]]);
 });
 
-test("the switch off: the tab's name alone, the star, and nothing told", async () => {
+test("the switch off: the tab's name alone and the star; who leads is told all the same (a lead can't be given a role, SF-186)", async () => {
   for (const more of [{}, { options: { calm_look: false } }]) {
     const view = await open({ ...team(true), more });
     const root = view.draw();
@@ -105,6 +105,30 @@ test("the switch off: the tab's name alone, the star, and nothing told", async (
     const lead = await open({ ...fixture("tab-lead-working"), settings: { show_lead_tab_in_space: true }, more });
     lead.draw();
     lead.lists.spaces.publishLeads();
-    assert.equal(globalThis.fake.shared["projects-sidebar.leads"], undefined);
+    assert.deepEqual(globalThis.fake.shared["projects-sidebar.leads"], ["t2"]);
   }
+});
+
+// SF-186: a role the person gave.
+const given = (paned) => { const g = team(paned); for (const k of g.window.terminals) if (k.address !== "t5") k.labels["herdr.own-role"] = "Designer"; return g; };
+test("a role of the person's own: bold before the name; with the switch off in front of it; never over a role of Skepr's", async () => {
+  for (const paned of [true, false]) {
+    const on = (await open({ ...given(paned), more: ON })).draw();
+    assert.deepEqual(["t1", "t2", "t3", "t4"].map((a) => who(on, a)), [[["Assistant"], []], [["Worker"], ["card form"]], [["Reviewer"], ["card tests"]], [["Designer"], ["docs lookup"]]]);
+    const off = (await open(given(paned))).draw().text();
+    assert.match(off, /Designer · docs lookup/);
+    assert.equal(off.split("Designer").length - 1, 1);
+  }
+});
+
+test("a right click on a session's row opens its tab's menu, both looks, with a pane and without", async () => {
+  for (const paned of [true, false])
+    for (const more of [{}, ON]) {
+      const view = await open({ ...team(paned), more });
+      const row = view.draw().get(paned ? "ag-t4" : "tab-tabt4");
+      const press = row.calls.find((c) => c[0] === "on_mouse_down" && c[1] === "right");
+      press[2]({}, { stop_propagation() {} });
+      const [, spec] = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1);
+      assert.deepEqual([spec.mod, spec.kind, spec.props], ["menu-tasks", "popup", { tab: "tab", target: { id: "tabt4", space: "s1" } }]);
+    }
 });

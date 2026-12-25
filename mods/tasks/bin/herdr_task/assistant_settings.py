@@ -5,7 +5,8 @@ with. Its session gets the block at every start, resume, compaction and handoff 
 SessionStart hook, mods/chat/session-note.sh, asks `herdr-task _session-note`); a running one gets
 one hidden notice line per setting that changed for its space, several at once in one message,
 never for a save that changed nothing there. Other agents (task workers, automation runs, agent
-tabs) aren't told the block: their brief is fixed; they get only Reactions (reactions.py)."""
+tabs) aren't told the block: their brief is fixed; they get only Reactions (reactions.py). Every
+session's note begins with who it is (who.py)."""
 
 import hashlib
 import json
@@ -183,13 +184,23 @@ def notice(changed):
     return "\n".join(out)
 
 
-def session_note(terminal):
-    """What an Assistant's new session is told: its settings block, then the Reactions guide (when
-    and how with them on, never with them off); any other agent only the Reactions words
-    (reactions.agent_note); "" outside Herdr. Notes on its terminal what it was told."""
+def session_note(terminal, session=None):
+    """What a new session is told: who it is (who.py), then an Assistant its settings block and the Reactions guide (when
+    and how with them on, never with them off), any other agent only the Reactions words
+    (reactions.agent_note); "" outside Herdr. Notes on its terminal what it was told. session: its
+    conversation's id, when known."""
     k = hc_json("get", terminal) if terminal else None
     if not k:
         return ""
+    from .who import start_note
+    try:
+        line = start_note(terminal, k, session)
+    except Exception:  # the rest is told all the same
+        line = ""
+    return (f"{line}\n" if line else "") + rest_of_note(terminal, k)
+
+
+def rest_of_note(terminal, k):
     if not is_coordinator(k):
         return reactions.agent_note(terminal, k)
     rs = rows(space_of(k))
@@ -203,7 +214,8 @@ def cmd_session_note(args):
     """`herdr-task _session-note <terminal>`: the hook's extra words, as JSON string content
     (escaped, without the quotes) so the hook can put them in its own JSON as they are."""
     try:
-        text = session_note(args.terminal)
+        from .who import hook_session
+        text = session_note(args.terminal, hook_session())
     except Exception:  # a hook never fails a session's start
         text = ""
     if text:

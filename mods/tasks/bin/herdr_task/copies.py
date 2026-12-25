@@ -28,7 +28,7 @@ TMP_OLD = 3600          # seconds a half-written file is left alone
 # names (a test holds them together, and that every such file herdr-task writes is here).
 OWN = {".assistant-settings.json", ".autopilot.json", ".feedback.json", ".found.json", ".held.json", ".home.json",
        ".machines.json", ".memory-guard.json", ".news-loop.json", ".news.json", ".newslog.json", ".planner.json",
-       ".reach.json", ".reactions.json", ".retries.json", ".scheduler.json", ".seen.json", ".stats-artifact.json",
+       ".reach.json", ".reactions.json", ".retries.json", ".roles.json", ".scheduler.json", ".seen.json", ".stats-artifact.json",
        ".unsure.json"}
 # What a writer of ours leaves behind when it dies half way: <file>.<its pid>.tmp
 LEFTOVER = re.compile(r"^.+\.(?:json|json\.gz|jsonl|state|json\.archive)\.(\d+)\.tmp$")

@@ -6899,6 +6899,7 @@ class AgentReactions(unittest.TestCase):
         import herdr_task.reactions as reactions
         import herdr_task.assistant_settings as aset
         import herdr_task.news as news
+        import herdr_task.who as who
         self.settings, self.reactions, self.aset = settings, reactions, aset
         self.dir = tempfile.mkdtemp()
         self.file = os.path.join(self.dir, "skepr.json")
@@ -6922,6 +6923,7 @@ class AgentReactions(unittest.TestCase):
             (settings, "SETTINGS", self.file), (reactions, "SETTINGS", self.file),
             (reactions, "STATE", os.path.join(self.dir, ".reactions.json")),
             (reactions, "hc_json", hc_json), (aset, "hc_json", hc_json), (reactions, "run", run), (aset, "run", run),
+            (who, "run", run), (who.projects, "read", lambda: None),
             (reactions, "addon_off", lambda name: False),
             (news, "news_send", lambda addr, text, labels=None, **k: self.sent.append((addr, text)) or
              [run(["hc", "label", addr, f"{k}={v}"]) for k, v in labels.items()]),
@@ -6951,6 +6953,8 @@ class AgentReactions(unittest.TestCase):
         notes = {a: self.aset.session_note(a) for a in ("t9", "t10", "t11", "t12")}
         from herdr_task.feedback import AGENT_NOTE
         fb = "\n" + AGENT_NOTE  # Feedback offers (SHEP-78), on by default
+        # a task's agent is told first who it is (SF-186, test_who.py)
+        notes = {a: n.replace("You are a Worker.\n", "") for a, n in notes.items()}
         self.assertEqual(notes, {"t9": self.reactions.OFF + fb, "t10": self.reactions.GUIDE + fb, "t11": self.reactions.OFF + fb, "t12": self.reactions.GUIDE + fb})
         self.assertEqual([self.terminals[a]["labels"]["herdr.reactions"] for a in ("t9", "t10", "t11", "t12")], ["off", "on", "off", "on"])
         self.write({"everywhere": {"agents": {"reactions": False}}})
@@ -7005,6 +7009,7 @@ class AssistantSettings(unittest.TestCase):
         import herdr_task.settings as settings
         import herdr_task.assistant_settings as aset
         import herdr_task.news as news
+        import herdr_task.who as who  # its line has its own test (test_who.py)
         self.settings, self.aset, self.news = settings, aset, news
         self.dir = tempfile.mkdtemp()
         self.file = os.path.join(self.dir, "skepr.json")
@@ -7024,7 +7029,7 @@ class AssistantSettings(unittest.TestCase):
         for target, name, value in [
             (settings, "SETTINGS", self.file), (aset, "SETTINGS", self.file),
             (aset, "STATE", os.path.join(self.dir, ".assistant-settings.json")), (aset, "hc_json", hc_json),
-            (aset, "run", run), (aset.reactions, "run", run), (aset, "addon_off", lambda name: False),
+            (aset, "run", run), (aset.reactions, "run", run), (aset, "addon_off", lambda name: False), (who, "start_note", lambda *a: ""),
             (aset, "coordinators", lambda: list(self.terminals)),
             (aset, "autopilot_of", lambda space, cfg: self.auto.get(space, (False, "every 60 minutes", ""))),
             (news, "news_send", lambda addr, text, labels=None, **k: self.sent.append((addr, text)) or

@@ -475,7 +475,8 @@ def bring(k, kept, running, room, report):
 
 def revive_pass(report):
     """Records the session of each Assistant, task agent, lead and Claude Code of the person's that runs here, and brings back
-    the ones the core gave a plain shell: a few at a time, Assistants and leads first."""
+    the ones the core gave a plain shell: a few at a time, Assistants and leads first. Returns the records it read, for the
+    passes after it."""
     from . import comeback
     d = hc_json("ls") or {}
     here = [k for k in d.get("terminals") or [] if "/" not in k.get("address", "") and k.get("state") == "live"]
@@ -505,3 +506,4 @@ def revive_pass(report):
             back.append((3 if lead is False else 1, k, rec, lambda *a, lead=lead: comeback.bring(*a, lead=lead)))
     for _, k, rec, step in sorted(back, key=lambda b: b[0]):
         starting += step(k, rec, running, starting < AT_ONCE, report)
+    return every

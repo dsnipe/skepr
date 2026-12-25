@@ -3,7 +3,8 @@
 # ($HC_TERMINAL_ID), tells the agent how the chat's reactions travel (mods/chat log.js).
 # An Assistant also gets its "Your settings" block; every agent (Assistant, task worker, automation
 # run, agent tab) gets Skepr's Reactions for its space: when and how to react, or never
-# (herdr-task _session-note, which notes on its terminal what it was told). Outside Herdr it says nothing.
+# (herdr-task _session-note, which notes on its terminal what it was told), after one line on who it is: its role or
+# name, space, project and task (who.py; it reads the session's id from this hook's stdin). Outside Herdr it says nothing.
 [ -n "${HC_TERMINAL_ID:-}" ] || exit 0
 extra=""
 if command -v herdr-task >/dev/null 2>&1; then

@@ -90,5 +90,5 @@ insights-open.js: tabs-tasks tasks-menu
 look.js: tabs-tasks tasks artifacts skepr-insights pane-chat skepr-settings chat projects-sidebar jump menu-tasks
 core/session-state.js: projects-sidebar tabs-tasks pane-chat tasks
 state-mark.js: projects-sidebar tabs-tasks pane-chat
-core/roles.js: projects-sidebar tabs-tasks pane-chat tasks
+core/roles.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks
 who-name.js: projects-sidebar tabs-tasks
