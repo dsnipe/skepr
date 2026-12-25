@@ -69,6 +69,13 @@ the pane headers:
 | ready | It finished and you haven't looked yet, or a task of it waits for your yes | green dot |
 | working | It works: a grey word, in a tab or a narrow pane's header a grey ring; left out in a left panel narrower than 230 px | none |
 
+In the layout with projects, a project's heading is its colour's dot, its name and a quiet **Lead** button at the right.
+The button opens the lead; the rest of the heading folds the project (the arrow shows when it is folded, or under the
+pointer). The lead's own word and its news ("2 new") stand inside the button, what waits in the project by the name ("2
+waiting", "1 ready"). The circles and chips of the project strip have a dot and no number: red for a question or an
+error, green for ready work. A narrow panel writes "Lead" without the star. With flat projects, their shaded boxes and
+coloured edges are gone.
+
 Who a session is stands first, bolder, and then in grey what it is on, in the same three places. No bold word means no role:
 
 | Role | Which session |
