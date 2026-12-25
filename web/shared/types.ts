@@ -64,6 +64,8 @@ export interface PlaceTab {
   /** both only with Calm look on */
   who?: Who
   say?: Say | null
+  /** what the other sessions split into this tab say */
+  more?: Say[]
   id?: string
   name: string
   named?: boolean
@@ -94,7 +96,7 @@ export interface Place {
    *  as 3.0's tab bar: Herdr's tab id, whether a name was given, the agent CLI in it, its status and its folder */
   tabs?: PlaceTab[]
   /** Skepr 3: its Assistant's own tab, first in the tab bar (live: its agent runs) */
-  assistantTab?: { id?: string; name: string; named: boolean; state: TabState; turn?: number; live: boolean; cli?: string; agent?: string; who?: Who; say?: Say | null }
+  assistantTab?: { id?: string; name: string; named: boolean; state: TabState; turn?: number; live: boolean; cli?: string; agent?: string; who?: Who; say?: Say | null; more?: Say[] }
   /** Skepr 3: its Autopilot as the Assistant's header shows it (this computer's spaces): on, its next wake, queued
    *  (pending) or waking (inflight), its events, and blank: its heartbeat still unwritten */
   pilot?: { on: boolean; next_run: number | null; pending: boolean; inflight: boolean; events: string[]; blank: boolean }

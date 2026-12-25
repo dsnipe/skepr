@@ -36,7 +36,7 @@ import {
   type Pane,
 } from './kernel.ts'
 import { PANE_MIN } from './panes.ts'
-import { WhoWords } from './calm.tsx'
+import { headerWho, WhoWords } from './calm.tsx'
 import { ChatColumn, Frame, PanelColumn, PlacesColumn, PlacesToggle } from './Frame.tsx'
 import { PanelSheet, TabBody, TaskPanel, TaskTabs } from './Panel.tsx'
 import { openAccept, useAccepting } from './screens/Accept.tsx'
@@ -332,8 +332,8 @@ function SpaceColumn({ place, pane }: { place: Place; pane?: number }) {
   const tab = term?.startsWith('t:') ? place.tabs?.find((t) => t.term === term) : undefined
   const program = tab ? (tab.prog ?? 'Shell') : place.name
   // Calm look (SF-195): who is in the pane, as the window's header says it; an Assistant is on its space
-  const who = snap.look?.calm ? (tab ? tab.who : place.assistantTab?.who) : undefined
-  const name = who ? <WhoWords who={{ role: who.role, on: tab ? (who.on ?? (who.role ? null : program)) : place.name }} /> : program
+  const who = snap.look?.calm ? headerWho(place, tab) : null
+  const name = who ? <WhoWords who={who} /> : program
   const where = tab ? tab.where : placeKind(snap, place)
   // another agent tab switched to Chat shows its own chat (its terminal otherwise: the terminal plugin's chatBody)
   const tabChat = useUI((u) => (tab && u.tabView?.[tab.term] === 'chat' ? tab.term : null))

@@ -51,6 +51,13 @@ test("a finished turn read in the window says nothing; a card's question shows",
   expect(place({ "look.calm": true, "inbox.asks": [{ terminal: "t8" }] }).tabs[3].say.word).toBe("question");
 });
 
+test("a tab with two sessions says what either of them does, as the window's", () => {
+  const split = { tabs: [{ id: "tb2", name: "Session 0", terminals: ["t8", "t6"] }] };
+  // the tab's own session is idle: its pane header says nothing, the tab adds the other's word (web/src/calm.tsx tabSay)
+  const t = place({ "look.calm": true }, split).tabs[0];
+  expect([t.say, t.more.map((s: any) => s.word)]).toEqual([null, ["error"]]);
+});
+
 test("Calm look off: no new field, the snapshot is as it was", () => {
   const p = place({});
   for (const t of [p.assistantTab, ...p.tabs]) { expect(t).not.toHaveProperty("who"); expect(t).not.toHaveProperty("say"); }

@@ -183,9 +183,9 @@ function PhoneRunNow({ place }: { place: Place }) {
 }
 
 /** The pane header's status (3.0's): a spinner while its agent works, "Needs you" while it waits on you, a dot once done */
-function Spin({ className }: { className?: string }) {
+function Spin({ className, quiet }: { className?: string; quiet?: boolean }) {
   return (
-    <svg role="img" aria-label="Working" viewBox="0 0 16 16" className={clsx('size-3 shrink-0 animate-spin text-work motion-reduce:animate-none', className)}>
+    <svg role="img" aria-label="Working" viewBox="0 0 16 16" className={clsx('size-3 shrink-0 animate-spin motion-reduce:animate-none', quiet ? 'text-fg2' : 'text-work', className)}>
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
       <path d="M14 8a6 6 0 0 0-6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
@@ -214,7 +214,7 @@ function StatusMark({ place }: { place: Place }) {
     const narrow = say.kind === 'working'
     return (
       <span role="status" className="flex h-8 shrink-0 items-center gap-1.5 text-[0.8125rem]">
-        {narrow ? <Spin className="hidden @max-[34rem]/place:block" /> : null}
+        {narrow ? <Spin quiet className="hidden @max-[34rem]/place:block" /> : null}
         <StateWord say={say} capital className={narrow ? '@max-[34rem]/place:sr-only' : undefined} />
       </span>
     )
@@ -347,6 +347,7 @@ interface BarTab {
   /** Calm look: who it is and what its session says (web/src/calm.tsx) */
   who?: Who
   say?: Say | null
+  more?: Say[]
   /** the known agent it runs (knownAgents' key), none for a shell */
   agent?: string
   assistant: boolean
@@ -358,8 +359,8 @@ interface BarTab {
 function barTabs(snap: Snapshot, place: Place): BarTab[] {
   const a = place.assistantTab
   return [
-    { key: place.chat, id: a?.id, name: a?.name ?? 'Assistant', named: !!a?.named, state: a?.state ?? 'idle', who: a?.who, say: a?.say, agent: a?.agent ?? a?.cli, assistant: true, term: null, remote: place.machine !== snap.host },
-    ...(place.tabs ?? []).map((t: PlaceTab) => ({ key: t.term, id: t.id, name: t.name, named: !!t.named, state: t.state ?? 'idle', who: t.who, say: t.say, agent: t.agent ?? t.cli, assistant: false, term: t.term, remote: t.term.slice(2).includes('/') })),
+    { key: place.chat, id: a?.id, name: a?.name ?? 'Assistant', named: !!a?.named, state: a?.state ?? 'idle', who: a?.who, say: a?.say, more: a?.more, agent: a?.agent ?? a?.cli, assistant: true, term: null, remote: place.machine !== snap.host },
+    ...(place.tabs ?? []).map((t: PlaceTab) => ({ key: t.term, id: t.id, name: t.name, named: !!t.named, state: t.state ?? 'idle', who: t.who, say: t.say, more: t.more, agent: t.agent ?? t.cli, assistant: false, term: t.term, remote: t.term.slice(2).includes('/') })),
   ]
 }
 
@@ -425,7 +426,7 @@ function Tab({ place, t, on, i, drag }: { place: Place; t: BarTab; on: boolean; 
     >
       {t.agent ? <ModelIcon className={clsx(ic, 'text-fg3')} /> : t.assistant ? null : <TermIcon className={clsx(ic, 'text-fg3')} />}
       {calm && t.who ? <WhoWords who={t.who} tight className={t.who.role ? 'max-w-[230px]' : 'max-w-[170px]'} /> : <span className="max-w-[170px] truncate">{t.name}</span>}
-      {(calm ? say?.kind === 'working' : t.state === 'working') ? <Spin /> : null}
+      {(calm ? say?.kind === 'working' : t.state === 'working') ? <Spin quiet={calm} /> : null}
       {calm ? (say && say.kind !== 'working' ? <StateWord say={say} /> : null)
         : need || ready ? <AttentionBadge need={need} ready={ready} scope={t.name} /> : t.state === 'blocked' || t.state === 'done' ? <Dot s={t.state === 'blocked' ? 'need' : 'done'} className="shrink-0" /> : null}
       {on ? (

@@ -5,19 +5,29 @@ import clsx from 'clsx'
 import type { CSSProperties } from 'react'
 import { SAYS, groupWord, toneHex } from '@core/session-state.js'
 import { needsYou, waitingTasks } from '@shared/needs-you.ts'
-import type { Place, Say, Snapshot, Who } from '@shared/types.ts'
+import type { Place, PlaceTab, Say, Snapshot, Who } from '@shared/types.ts'
 
 /** A tab's one word (mods/tabs-tasks/tab-words.js): its session's own; the Assistant's adds what waits in its space, each
  *  unless its count is off in Settings › Window */
-export function tabSay(snap: Snapshot, place: Place, t: { assistant: boolean; say?: Say | null }): Say | null {
-  if (!t.assistant) return groupWord([t.say]) as Say | null
+export function tabSay(snap: Snapshot, place: Place, t: { assistant: boolean; say?: Say | null; more?: Say[] }): Say | null {
+  const more = t.more ?? []
+  if (!t.assistant) return groupWord([t.say, ...more]) as Say | null
   const waits = needsYou(snap)
-  const red = snap.look?.red === false ? [] : waits.filter((w) => w.place === place.id).map((w) => (w.kind === 'provider' ? SAYS.error : SAYS.question))
+  const red = snap.look?.red === false ? [] : waits.filter((w) => w.place === place.id).map((w) => (BROKE.has(w.kind) ? SAYS.error : SAYS.question))
   const held = waitingTasks(waits)
   const green = snap.look?.green === false ? [] : snap.tasks.filter((x) => x.place === place.id && !x.archived && x.status === 'ready' && !held.has(x.id)).map(() => SAYS.ready)
   // "2 ready" counts tasks to accept, not the Assistant that told of them
   const own = t.say?.kind === 'ready' && green.length ? null : t.say
-  return groupWord([...red, ...green, own]) as Say | null
+  return groupWord([...red, ...green, own, ...more]) as Say | null
+}
+/** the waits that are no question (core/waits.js kinds), as the window's inbox.js items */
+const BROKE = new Set(['provider', 'stopped', 'attention'])
+
+/** Who a space's pane header says: the Assistant on its space, another tab's role or what its agent is on. null: keep
+ *  the header's own name (Calm look off, or a plain terminal, which is named for the program in it) */
+export function headerWho(place: Place, tab?: PlaceTab): Who | null {
+  if (!tab) return place.assistantTab?.who ? { role: place.assistantTab.who.role, on: place.name } : null
+  return tab.who && (tab.who.role || tab.agent || tab.cli) ? tab.who : null
 }
 
 /** A state's word: a dot in its colour and the word in the text's own; work is the grey word alone */
