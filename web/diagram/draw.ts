@@ -19,7 +19,7 @@ export async function draw(source: string, { dark = false, bg = '#ffffff' }: { d
       startOnLoad: false, suppressErrorRendering: true, securityLevel: 'strict', logLevel: 'fatal', theme: dark ? 'dark' : 'neutral', fontFamily: FONT,
       // HTML inside an SVG is for a browser: words are SVG text here, whatever the source asks for
       htmlLabels: false, flowchart: { htmlLabels: false }, class: { htmlLabels: false }, gantt: { useWidth: 1000 },
-      secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'suppressErrorRendering', 'htmlLabels', 'fontFamily', 'altFontFamily', 'themeCSS'],
+      secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'suppressErrorRendering', 'htmlLabels', 'fontFamily', 'altFontFamily', 'themeCSS', 'legacyMathML', 'forceLegacyMathML'],
     } as Parameters<typeof mermaid.initialize>[0])
     set = dark
   }

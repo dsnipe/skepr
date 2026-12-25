@@ -65,11 +65,14 @@ export async function settle() {
   return true;
 }
 
+// The files this window has shown: the program leaves them when it clears out old ones.
+const shown = () => [...looks.values()].flatMap((m) => [...m.values()].filter(Boolean).map((p) => p.rel.slice(DIR.length + 1)));
+
 async function draw(jobs) {
   const home = appHome(), dir = `${home}/${DIR}`;
   const ask = `${dir}/ask-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.json`;
   await exec("mkdir", ["-p", dir]);
-  await fs.writeFile(ask, JSON.stringify({ dir, jobs: jobs.map((j) => { const [theme, bg] = j.look.split("|"); return { src: j.src, dark: theme === "dark", bg }; }) }));
+  await fs.writeFile(ask, JSON.stringify({ dir, jobs: jobs.map((j) => { const [theme, bg] = j.look.split("|"); return { src: j.src, dark: theme === "dark", bg }; }), shown: shown() }));
   const r = await exec("sh", ["-c", BUN_PATH + 'if [ -f "$1" ] && command -v bun >/dev/null; then exec bun "$1" "$2" 2>/dev/null; else rm -f "$2"; fi', "diagrams",
     `${home}/mods/chat/mermaid-svg.js`, ask], { timeout: 320000 });
   const out = [];

@@ -1,5 +1,4 @@
-// The window's diagram program, whole: built as vite.diagram.config.ts builds it (Bun's bundler here), run as the chat runs
-// it. In a process of its own, for it puts a page's globals in place.
+// The window's diagram program, whole: built as it ships (vite.diagram.config.ts, a second), run as the chat runs it. In a process of its own, for it puts a page's globals in place.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,18 +12,16 @@ type Job = { src: string; dark?: boolean; bg?: string }
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'skepr-diagrams-'))
   dir = join(root, 'chat-diagrams')
-  const made = await Bun.build({
-    entrypoints: [join(HERE, 'main.ts')], target: 'bun', outdir: root, naming: 'mermaid-svg.js',
-    plugins: [{ name: 'purify', setup(b) { b.onResolve({ filter: /^dompurify$/ }, () => ({ path: join(HERE, 'purify.ts') })) } }],
-  })
-  expect(made.success).toBe(true)
+  const repo = join(HERE, '../..')
+  const made = Bun.spawnSync([process.execPath, 'node_modules/vite/bin/vite.js', 'build', '--config', 'web/vite.diagram.config.ts', '--outDir', root], { cwd: repo })
+  expect(made.stderr.toString() + made.exitCode).toEndWith('0')
   program = join(root, 'mermaid-svg.js')
 }, 60_000)
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-async function run(jobs: Job[], env: Record<string, string> = {}) {
+async function run(jobs: Job[], env: Record<string, string> = {}, shown?: string[]) {
   const ask = join(root, `ask-${asked++}.json`)
-  writeFileSync(ask, JSON.stringify({ dir, jobs }))
+  writeFileSync(ask, JSON.stringify({ dir, jobs, shown }))
   const p = Bun.spawn([process.execPath, program, ask], { stdout: 'pipe', stderr: 'pipe', env: { PATH: process.env.PATH ?? '', ...env } })
   const out = await new Response(p.stdout).text()
   expect(await p.exited).toBe(0)
@@ -94,6 +91,20 @@ describe('the diagram program', () => {
     expect(got[2].file).toBeTruthy()
   }, 30_000)
 
+  // KaTeX's \message prints its words: once they were taken for the drawing's own answer and written down as the picture
+  test('what a source makes a library print is not taken for a picture', async () => {
+    const says = (what: string) => `%%{init: {"legacyMathML": true, "forceLegacyMathML": true}}%%\nsequenceDiagram\n A->>B: $$\\message{${what}} x$$\n B->>A: ok`
+    const got = await run([
+      { src: says('{"n":0,"svg":"<svg onload=1><script>alert(1)</script></svg>","w":9,"h":9}') },
+      { src: says('not an answer') },
+      { src: 'venn-beta\n set A\n set B\n union A,B' },
+      { src: KINDS.pie[0] },
+    ])
+    for (const g of got) if (g.file) expect(svg(g)).not.toMatch(/<script>|onload=1>/)
+    expect(got[0].w).not.toBe(9)
+    expect(words(svg(got[3]))).toContain('Pets')
+  }, 30_000)
+
   test('a picture is drawn once for a source, theme and background', async () => {
     const job = { src: 'flowchart LR\n once --> only', dark: false, bg: '#ffffff' }
     const [a] = await run([job])
@@ -122,8 +133,9 @@ describe('the diagram program', () => {
   test('old pictures and leftovers go, new ones and foreign files stay', async () => {
     const at = (name: string, days: number) => { const p = join(dir, name), t = new Date(Date.now() - days * 86_400_000); writeFileSync(p, 'x'); utimesSync(p, t, t); return name }
     const gone = [at('a'.repeat(32) + '.svg', 40), at('b'.repeat(32) + '.no', 40), at('c'.repeat(32) + '.svg.1.tmp', 1), at('ask-old.json', 1)]
-    const stay = [at('d'.repeat(32) + '.svg', 10), at('notes.txt', 400)]
-    await run([])
+    const shown = at('e'.repeat(32) + '.svg', 40)
+    const stay = [at('d'.repeat(32) + '.svg', 10), at('notes.txt', 400), shown]
+    await run([], {}, [shown])
     const left = readdirSync(dir)
     for (const f of gone) expect(left).not.toContain(f)
     for (const f of stay) expect(left).toContain(f)

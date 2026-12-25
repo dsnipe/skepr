@@ -5,15 +5,15 @@ import { fakeHerdr } from "./fake-herdr";
 import { fakeGpuiBase, fakeGpuiKit, built } from "./fake-gpui";
 
 const theme = new Proxy({ surface: "#222328" } as Record<string, string>, { get: (t, k: string) => t[k] ?? "#000000" });
-const runs: { file: string; jobs: { src: string; dark: boolean; bg: string }[] }[] = [];
+const runs: { file: string; jobs: { src: string; dark: boolean; bg: string }[]; shown: string[] }[] = [];
 const written = new Map<string, string>();
 const opened: any[] = [];
 let answers = (jobs: { src: string }[]) => jobs.map((j, i) => (j.src.includes("broken") ? { i, no: "Parse error" } : { i, file: `${"a".repeat(31)}${i}.svg`, w: 1200, h: 300 }));
 const exec = async (cmd: string, args: string[]) => {
   const file = args.at(-1)!;
   if (cmd !== "sh" || !written.has(file)) return { code: 0, stdout: "", stderr: "" };
-  const { jobs } = JSON.parse(written.get(file)!);
-  runs.push({ file, jobs });
+  const { jobs, shown } = JSON.parse(written.get(file)!);
+  runs.push({ file, jobs, shown });
   return { code: 0, stdout: answers(jobs).map((a) => JSON.stringify(a)).join("\n") + "\n", stderr: "" };
 };
 // (one mock per process: another test file's own writes go through)
@@ -144,6 +144,8 @@ describe("a mermaid block in the window's chat", () => {
       expect(D.pictureOf(src, D.lookOf("#f7f7f9"))).toBe(dark);
       await drawAll(c, rowsOf(c, "mermaid", src));
       expect(runs.at(-1)!.jobs).toEqual([{ src, dark: false, bg: "#f7f7f9" }]);
+      // (the program clears out old pictures, but not those this window still shows)
+      expect(runs.at(-1)!.shown).toContain(dark.rel.split("/").pop());
       expect(D.pictureOf(src, D.lookOf("#f7f7f9"))).not.toBe(dark);
     } finally { theme.surface = "#222328"; }
   });
