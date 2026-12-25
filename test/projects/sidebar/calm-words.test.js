@@ -109,6 +109,43 @@ test("a project's header: its lead's state and, folded, what waits inside, in wo
   assert.ok(!red(wrong.get("project-state-shop")));
 });
 
+test("a project's number: red counts what asks, tasks to accept are green and only when nothing asks", async () => {
+  const fixture = JSON.parse(readFileSync(new URL("../fixtures/sidebar/header-tab-lead-working.json", import.meta.url), "utf8"));
+  const row = (more = {}) => ({ machine: null, space: fixture.window.spaces[0].id, folder: "/f/x", ...more });
+  const READY = row({ ready: true }), ASK = row();
+  const pill = async (rows, more = ON, theme = {}) => {
+    const settings = { flat_projects: true, project_scope: true };
+    const view = await open({ ...fixture, settings, more: { ...more, ...theme } });
+    view.lists.spaces.feed.now = rows;
+    const root = view.draw();
+    const said = (id) => root.get(id)?.all().filter((e) => /^\d+$/.test(e.text()) && typeof e.arg("bg") === "string").map((e) => [e.arg("bg"), e.text()])[0] ?? null;
+    return [said("project-waits-shop"), said("scope-chip-shop")];
+  };
+  assert.deepEqual(await pill([READY]), [["#3dd68c", "1"], ["#3dd68c", "1"]]);
+  assert.deepEqual(await pill([READY, ASK, READY]), [["#ff7a7e", "1"], ["#ff7a7e", "1"]]);
+  assert.deepEqual(await pill([ASK]), [["#ff7a7e", "1"], ["#ff7a7e", "1"]]);
+  assert.deepEqual(await pill([]), [null, null]);
+  // the switch off: one red number of everything, as before
+  assert.deepEqual(await pill([READY, ASK, READY], {}), [["#ff0000", "3"], ["#ff0000", "3"]]);
+  assert.deepEqual(await pill([READY], {}), [["#ff0000", "1"], ["#ff0000", "1"]]);
+});
+
+test("the Agents tab: a session whose question a card holds stands under Needs you, not Working", async () => {
+  const stored = { "lists.tab": "agents" };
+  const sections = async (more) => {
+    const view = await show({ terminals: [chat("t1", "tA", { status: "working" })], stored, more });
+    globalThis.fake.shared["inbox.asks"] = [{ terminal: "t1" }];
+    return view.draw().text();
+  };
+  assert.match(await sections(ON), /Needs you.*question/);
+  assert.doesNotMatch(await sections(ON), /Working/);
+  assert.match(await sections({}), /Working/);
+});
+
+test("the time in a state is in its word's tooltip, on a chat's row in the Spaces list too", async () => {
+  for (const stored of [{}, { "lists.tab": "agents" }]) assert.match((await show({ stored })).draw().get("state-t2").arg("tooltip"), /^question for /);
+});
+
 test("the switch off: icons, the address and the tint as before, no words", async () => {
   for (const more of [{}, { options: {} }, { options: { calm_look: false } }]) {
     const root = (await show({ more })).draw();

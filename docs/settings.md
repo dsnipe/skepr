@@ -70,7 +70,9 @@ the pane headers:
 
 Several together are counted, like "2 waiting" on a closed space or on a tab whose tasks wait too. An idle session says
 nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header; a tab
-shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel. The Tasks panel, the web
+shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel (an idle one has
+no word, so it shows no time). A project's number there is red for what asks you something or is stuck; when nothing does, it is green and counts the
+tasks to accept. The Tasks panel, the web
 app and the left panel without projects still show the icons.
 
 Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves.

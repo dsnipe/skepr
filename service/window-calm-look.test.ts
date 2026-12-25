@@ -297,7 +297,7 @@ describe("the tabs say their sessions' state in a word", () => {
 });
 
 describe("the pane header says the state in a word", () => {
-  const draw = (hovered = false) => { built.length = 0; const v: any = new (Pane as any)(); v.width = 600; v.hovered = hovered; v.draw(cx); return byId("pane-head-p1"); };
+  const draw = (hovered = false, width = 600) => { built.length = 0; const v: any = new (Pane as any)(); v.width = width; v.hovered = hovered; v.draw(cx); return byId("pane-head-p1"); };
   const session = (status: string, own = status, more = {}) => {
     panes = [{ pane: "p1", terminal: "t1", tab: "tb1", cwd: "/dev", branch: "main", title: "", program: CLAUDE, status, ...more }];
     terminals = [{ address: "t1", state: "live", status: own, turn: 2, labels: {}, program: CLAUDE }];
@@ -336,6 +336,20 @@ describe("the pane header says the state in a word", () => {
     expect(byId("pane-address-p1")).toBeUndefined();
     expect(svgs(draw(true))).toContain("icons/claude.svg");
     expect(text(byId("pane-address-p1"))).toBe("t1");
+  });
+  test("a narrow pane: work is the ring alone, and the address has no room; a wider one cuts a long address", () => {
+    options = ON;
+    session("working");
+    const head = draw(true, 400);
+    expect(word()).toBe("");
+    expect(svgs(head)).toContain("mods/workspace-chrome/spinner.svg");
+    expect(byId("pane-address-p1")).toBeUndefined();
+    draw(true, 600);
+    const e = byId("pane-address-p1");
+    expect([said(e, "max_w"), said(e, "min_w"), e.calls.some(([n]: [string]) => n === "flex_none")]).toEqual([[80], [0], false]);
+    session("blocked");
+    draw(false, 400);
+    expect(word()).toBe("Question");
   });
   test("with the switch off it is as it was", () => {
     session("blocked", "error");

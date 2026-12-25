@@ -252,7 +252,12 @@ export class Agents {
   rank(a) {
     const sawDone =
       a.address === this.held?.address && this.held.rank === RANK.done && a.status === "idle";
-    return sawDone ? RANK.done : (RANK[a.status] ?? 0);
+    return sawDone ? RANK.done : this.rankOf(a.address, a.status);
+  }
+
+  // Calm look: a session whose question a card holds says "question" while Herdr calls it working: it stands with what waits.
+  rankOf(address, status) {
+    return this.calm && waits(this.says(address, status)) ? RANK.blocked : (RANK[status] ?? 0);
   }
 
   // Sort menu for the lists view's tab bar.
@@ -559,7 +564,7 @@ export class Agents {
   // An agent's urgency is its own or its most urgent sub-agent's.
   urgencies(list, index) {
     const kids = (a) =>
-      this.tree(index, a.address).map((s) => RANK[kidStatus(s.t, this.listed)] ?? 0);
+      this.tree(index, a.address).map((s) => this.rankOf(s.t.address, kidStatus(s.t, this.listed)));
     return new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...kids(a))]));
   }
 
@@ -816,7 +821,7 @@ export class Agents {
           .child(div().min_w(0).truncate().text_color(lit || waits(say) ? t.foreground : t.muted).child(name))
           .when(!address && Boolean(prog) && prog !== name, (el) => el.child(this.programName(prog, t))),
       )
-      .when(Boolean(this.calm && address), (el) => el.child(this.calmEnd(t, { address, pic, say, lit })))
+      .when(Boolean(this.calm && address), (el) => el.child(this.calmEnd(t, { address, pic, say, lit, since: this.changed[address]?.at ? duration(Date.now() - this.changed[address].at) : null })))
       .when(Boolean(address) && !this.calm, (el) =>
         el.child(
           h_flex().flex_none().items_center().gap(4).child(this.statusCell(t, { status: status ?? "idle" }, true)).child(this.addressChip(address, t)),
