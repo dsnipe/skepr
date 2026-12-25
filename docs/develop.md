@@ -285,7 +285,8 @@ again. Codex does; Claude Code doesn't and leaves a plain shell. So each tick (`
   status line.
   Codex writes its own into `$CODEX_HOME/sessions`. So the numbers are as old as the last turn there, and a Claude
   session Skepr didn't start (a terminal, the desktop app) doesn't move them. Each window keeps when its number was last true
-  (the same number again counts only from a session with a new API answer): `planMeter` keeps a number up to 15 minutes old (`FRESH`) coloured, greys it with a clock until 24 h (`GONE`), then shows only "Plan"; a read that failed or a refilled period shows no number.
+  (the same number again counts only from a session with a new API answer). How old it may be before the pill says so is
+  below; a read that failed or a refilled period shows no number.
 - Shown in Plan usage (a machine's details). In a chat's box, one pill and its popup (`core/machines.js planMeter` says
   what both show; `planPart` and `mods/chat-models/plan-popup.js`, `PlanPill`). The pill: a ring and the limit closest to
   its end, 5h or 7d, its percent only from 80; before that "Used up until …" (7d, then 5h) and "Tasks paused until …"

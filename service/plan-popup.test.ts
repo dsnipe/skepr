@@ -14,11 +14,13 @@ const read = { state: "ok", at: NOW, pause_at: 90, windows: [
 const shared = new Map<string, any>([["machines.stats", { "": { limits: { claude: read } } }]]);
 const closed: string[] = [], opened: any[] = [];
 let p: any;
+let coveredBy = () => false;
 mock.module("herdr", () => fakeHerdr({
   props: () => p, theme: () => new Proxy({}, { get: (_t, k) => String(k) }), home: () => "/nonexistent-home",
   shared: (k: string) => shared.get(k), setShared: (k: string, v: unknown) => { shared.set(k, v); },
   closeOverlay: (id: string) => { closed.push(id); }, openOverlay: (o: unknown) => { opened.push(o); return "o9"; },
-  readTextFile: async () => null, writeTextFile: async () => {}, exec: async () => ({ code: 1, stdout: "", stderr: "" }),
+  readTextFile: async () => null, writeTextFile: async () => {},
+  exec: async (cmd: string) => (cmd === "herdr-app" ? { code: 0, stdout: JSON.stringify({ overlays: coveredBy() ? [{ id: "other", kind: "popup" }] : [] }), stderr: "" } : { code: 1, stdout: "", stderr: "" }),
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
@@ -74,6 +76,28 @@ test("a press beside the card closes it, one on the card doesn't", () => {
   expect(closed).toEqual(["o1"]);
 });
 
+test("the keyboard's wait left from before the popup closed is forgotten: the next one asks at once", async () => {
+  const { takeKeys, dropWait } = await import("../mods/chat/keyholder.js");
+  const target = {}, takes: string[] = [], waits: (() => void)[] = [];
+  let open = true, asked = 0;
+  coveredBy = () => { asked++; return open; };
+  const kcx: any = { spawn: (f: any) => f(kcx), sleep: () => new Promise<void>((r) => waits.push(r)) };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  takeKeys(kcx, target, () => takes.push("old"), () => false);
+  await tick();
+  open = false;
+  takeKeys(kcx, target, () => takes.push("swapped"), () => false);
+  await tick();
+  expect([takes, asked]).toEqual([[], 1]); // the old one still sleeps
+  dropWait(target);
+  takeKeys(kcx, target, () => takes.push("new"), () => false);
+  await tick();
+  expect(takes).toEqual(["new"]);
+  waits.forEach((r) => r());
+  await tick();
+  expect(takes).toEqual(["new"]);
+});
+
 // ---- the chat's side ----------------------------------------------------------------------------
 const src = readFileSync(join(import.meta.dir, "../mods/chat/main.js"), "utf8");
 const method = (name: string) => {
@@ -86,7 +110,7 @@ const run = (name: string, self: any, given: Record<string, unknown>, ...a: unkn
   return new Function(...names, `return function (${args}) {\n${body}\n}`)(...names.map((n) => given[n])).apply(self, a);
 };
 const globals = () => ({
-  ...core, ROUND: 28, shared: (k: string) => shared.get(k), closeOverlay: (id: string) => { closed.push(id); },
+  ...core, ROUND: 28, shared: (k: string) => shared.get(k), setShared: (k: string, v: unknown) => { shared.set(k, v); }, closeOverlay: (id: string) => { closed.push(id); },
   openOverlay: (o: unknown) => { opened.push(o); }, div: () => element(), h_flex: () => element("h_flex"), svg: (s: string) => element(s),
 });
 const chat = (width = 600) => {
@@ -121,6 +145,7 @@ test("a press on the pill while it is open closes it and doesn't open it again, 
   const pill = press(self);
   click(pill);
   expect([closed, opened]).toEqual([["o1"], []]);
+  expect(shared.get(core.PLAN_OPEN)).toBeNull(); // even if the popup never says it closed
   // Herdr took the press for one beside the popup: gone before the click
   shared.set(core.PLAN_OPEN, null);
   shared.set(core.PLAN_CLOSED, { key: "p3", at: Date.now() });
@@ -129,13 +154,13 @@ test("a press on the pill while it is open closes it and doesn't open it again, 
 });
 
 test("closed, the keyboard goes back to the message box; not if the person went elsewhere", () => {
-  let taken = 0, elsewhere = false;
+  let taken = 0, elsewhere = false, dropped = 0;
   const self: any = { areaKey: () => "p3", takeBox: () => { taken++; }, cardKeys: () => false, pressMoved: false };
-  const g = { ...globals(), dialogHolds: () => false, KEY_HOLDER: "keyboard.holder", keysElsewhere: () => elsewhere, liveHolder: (h: unknown) => h };
+  const g = { ...globals(), dialogHolds: () => false, KEY_HOLDER: "keyboard.holder", keysElsewhere: () => elsewhere, liveHolder: (h: unknown) => h, dropWait: () => { dropped++; } };
   const gone = (focusedPane: boolean, showsBox = true) => { later.length = 0; run("planGone", self, g, focusedPane, showsBox, cx); later.forEach((f: any) => f(cx)); };
   shared.set(core.PLAN_CLOSED, { key: "p3", at: Date.now() });
   gone(true);
-  expect(taken).toBe(1);
+  expect([taken, dropped]).toEqual([1, 1]); // a wait left from before is forgotten: it asks at once
   gone(true); // once per close
   expect(taken).toBe(1);
   shared.set(core.PLAN_CLOSED, { key: "p3", at: Date.now() + 1 });

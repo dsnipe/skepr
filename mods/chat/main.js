@@ -52,7 +52,7 @@ import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
 import { openViewer, noteChatArea } from "./artview.js";
 import { dialogOn, openDialog, openTaskDialog, showTab } from "./task-dialog.js";
-import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, watch } from "./keyholder.js";
+import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, dropWait, watch } from "./keyholder.js";
 import { SecretCards } from "./secret-card.js";
 import * as secrets from "./secrets.js";
 import { taskDot, ownProgress } from "./dot.js";
@@ -4637,8 +4637,8 @@ export default class Chat extends View {
     const c = this.current();
     // Sized to its words, never cut: a narrow chat drops "· 1M" first.
     const model = String(c?.label ?? agent.modelName(c?.model) ?? "");
-    // (under 400 only the model: its level and speed stay in the menu)
-    const bare = (this.width ?? 600) < 400;
+    // (up to 400 only the model: its level and speed stay in the menu)
+    const bare = (this.width ?? 600) <= 400;
     const pick = [(this.width ?? 600) < 460 ? model.replace(/\s*·?\s*1M$/, "") : model, ...(bare ? [] : [agent.levelName(c?.effort), agent.speedName(c?.fast)])].filter(Boolean).join(" · ") || agent.NAMES[this.kind] || "Agent";
     // a switch on its way says what comes (after the turn, while it waits for one)
     const next = this.switching ?? this.switchWait?.pick;
@@ -4693,7 +4693,8 @@ export default class Chat extends View {
         const up = this.planPress ?? this.planUp();
         this.planPress = null;
         const at = shared(PLAN_OPEN);
-        if (at) closeOverlay(at.overlay);
+        // (cleared here too: a popup gone without its close() must not leave the pill only closing)
+        if (at) { setShared(PLAN_OPEN, null); closeOverlay(at.overlay); }
         else if (!up) this.openPlanPopup();
         cx.notify();
       })
@@ -5022,8 +5023,12 @@ export default class Chat extends View {
     if (!gone || gone.key !== this.areaKey() || gone.at === this.planGoneAt || Date.now() - gone.at > 3000) return;
     this.planGoneAt = gone.at;
     if (!paneFocused || !showsBox || this.call) return;
-    cx.timer.after(0, (cx) => this.takeBox(cx, () => !this.pressMoved && !this.cardKeys() && !dialogHolds(shared(KEY_HOLDER))
-      && !keysElsewhere(liveHolder(shared(KEY_HOLDER)), this.areaKey())));
+    cx.timer.after(0, (cx) => {
+      // a redraw while the popup was open may have left a wait behind, which would answer only at its next turn
+      dropWait(this.box);
+      this.takeBox(cx, () => !this.pressMoved && !this.cardKeys() && !dialogHolds(shared(KEY_HOLDER))
+        && !keysElsewhere(liveHolder(shared(KEY_HOLDER)), this.areaKey()));
+    });
   }
 
   // The keyboard into the message box without the person asking for it (keyholder.js takeKeys): never from under an

@@ -2265,7 +2265,7 @@ function Composer({ chatKey, placeholder, cli, suggest = null }: { chatKey: stri
                 </span>
               ) : null}
             </div>
-            <div data-btns className="flex items-center gap-1">
+            <div data-btns className="flex items-center gap-1 phone:@max-[401px]:gap-0.5">
               {registry.composerPlus ? (
                 // the window's plus: the device's file picker; a phone's also offers its camera (a menu)
                 <IconButton

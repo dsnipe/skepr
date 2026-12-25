@@ -57,9 +57,9 @@ export function PlanDetail({ m, onMachine }: { m: Plan; onMachine?: () => void }
         {m.popup.limits.map((l) => <Limit key={l.short} l={l} />)}
         {m.popup.note ? <p data-plan-note>{m.popup.note}</p> : null}
       </div>
-      <div className="flex min-h-9 shrink-0 items-center justify-between gap-2 border-t border-line px-3.5 text-xs">
+      <div className="flex min-h-9 shrink-0 items-center justify-between gap-2 border-t border-line px-3.5 text-xs phone:min-h-11">
         <span data-plan-updated className="min-w-0 truncate text-fg2">{m.popup.updated}</span>
-        {onMachine ? <button type="button" data-plan-machine onClick={onMachine} className="relative shrink-0 font-medium after:absolute after:-inset-3">Machine details ›</button> : null}
+        {onMachine ? <button type="button" data-plan-machine onClick={onMachine} className="relative shrink-0 self-stretch font-medium after:absolute after:-inset-x-3 after:inset-y-0">Machine details ›</button> : null}
       </div>
     </div>
   )
@@ -67,7 +67,7 @@ export function PlanDetail({ m, onMachine }: { m: Plan; onMachine?: () => void }
 
 /** While open it has the keyboard (Esc closes it and never reaches the agent); a press outside or on the pill closes it,
  *  and typing goes on in the box it was opened over. */
-function OpenPlan({ m, box, onClose, onMachine }: { m: Plan; box: HTMLElement | null; onClose: () => void; onMachine?: () => void }) {
+function OpenPlan({ m, pill, onClose, onMachine }: { m: Plan; pill: HTMLButtonElement | null; onClose: () => void; onMachine?: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(ref, onClose)
   const close = useRef(onClose)
@@ -80,19 +80,25 @@ function OpenPlan({ m, box, onClose, onMachine }: { m: Plan; box: HTMLElement | 
       e.stopImmediatePropagation()
       close.current()
     }
+    // a resized window (not a phone's keyboard going, which only changes the height) just closes it
+    const width = innerWidth
+    const resize = () => innerWidth !== width && close.current()
     addEventListener('keydown', key, true)
+    addEventListener('resize', resize)
     ref.current?.querySelector<HTMLElement>('[data-plan-detail]')?.focus({ preventScroll: true })
     return () => {
       removeEventListener('keydown', key, true)
+      removeEventListener('resize', resize)
       // once it is gone: unless the focus went somewhere else by the person's own press, the box takes it again (on a
       // touch screen only if it had it, or the keyboard would jump up)
-      const typing = box?.querySelector('textarea')
+      const typing = pill?.closest('[data-composer]')?.querySelector('textarea')
       setTimeout(() => {
         const now = document.activeElement
-        if ((now === document.body || now === null) && typing?.isConnected && (had === typing || !matchMedia('(pointer: coarse)').matches)) typing.focus({ preventScroll: true })
+        // a press on the pill left the focus on it
+        if ((now === document.body || now === null || now === pill) && typing?.isConnected && (had === typing || !matchMedia('(pointer: coarse)').matches)) typing.focus({ preventScroll: true })
       })
     }
-  }, [box])
+  }, [pill])
   return <div ref={ref} className="contents"><PlanDetail m={m} onMachine={onMachine} /></div>
 }
 
@@ -116,14 +122,14 @@ export const PlanPill = memo(function PlanPill({ chatKey, cli }: { chatKey: stri
   const { pill } = m
   const Details = registry.machinePopup
   return (
-    <span className="flex shrink-0">
+    <span className="flex shrink-0 phone:@max-[401px]:mr-1">
       <button ref={button} type="button" data-plan-pill={pill.kind} aria-label={planMeterWords(m)} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-        className={clsx('relative flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-transparent bg-hover px-2.5 text-[0.6875rem] font-medium whitespace-nowrap tabular-nums after:absolute after:inset-x-0 after:-inset-y-1 aria-expanded:border-fg2 phone:h-9', pill.strong ? 'text-fg' : 'text-fg2')}>
+        className={clsx('relative flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-transparent bg-hover px-2.5 text-[0.6875rem] font-medium phone:@max-[401px]:px-2 whitespace-nowrap tabular-nums after:absolute after:inset-x-0 after:-inset-y-1 aria-expanded:border-fg2 phone:h-9', pill.strong ? 'text-fg' : 'text-fg2')}>
         <Ring pill={pill} />
         {pill.text === pill.narrow ? <span>{pill.text}</span> : <><span className="@max-[456px]:hidden">{pill.text}</span><span className="hidden @max-[456px]:inline">{pill.narrow}</span></>}
       </button>
       {open ? (
-        <OpenPlan m={m} box={button.current?.closest<HTMLElement>('[data-composer]') ?? null} onClose={() => setOpen(false)}
+        <OpenPlan m={m} pill={button.current} onClose={() => setOpen(false)}
           onMachine={Details && machine?.stats?.health ? () => { setOpen(false); setMachineShown(true) } : undefined} />
       ) : null}
       {machineShown && Details && machine ? (

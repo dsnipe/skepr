@@ -567,10 +567,10 @@ export function AgentLine({ chatKey, cli }: { chatKey: string; cli: string }) {
 }
 
 /** what the model button leaves out on a phone and in a narrow box: all but the model (the rest is in its menu) */
-const MORE = 'phone:hidden @max-[400px]:hidden'
+const MORE = 'phone:hidden @max-[401px]:hidden'
 
 /** the box's model button: as tall as its round buttons, its words cut only when the row has no room left */
-const agentPick = 'flex h-[34px] min-w-0 items-center gap-1 rounded-full pr-2 pl-2.5 text-[0.75rem] font-medium whitespace-nowrap text-fg2 hover:bg-hover hover:text-fg phone:h-11 phone:pr-2.5 phone:pl-3 phone:text-[0.8125rem]'
+const agentPick = 'flex h-[34px] min-w-0 items-center gap-1 rounded-full pr-2 pl-2.5 text-[0.75rem] font-medium whitespace-nowrap text-fg2 hover:bg-hover hover:text-fg phone:h-11 phone:pr-2.5 phone:pl-3 phone:text-[0.8125rem] phone:@max-[401px]:pr-1 phone:@max-[401px]:pl-1.5'
 
 /** what it runs on, before the chat has heard it from the agent's log */
 function OldAgentLine({ chatKey, cli }: { chatKey: string; cli: string }) {
