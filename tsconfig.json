@@ -42,7 +42,9 @@
     "web/generated",
     "web/vite.config.ts",
     "web/vite.viewer.config.ts",
+    "web/vite.diagram.config.ts",
     "web/viewer",
+    "web/diagram",
     "web/build-plugins.ts",
     "core"
   ]

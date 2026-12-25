@@ -462,6 +462,10 @@ def source_items(src, root=None):
     viewer = os.path.join(src, "web", "dist", "artifact-viewer.html")
     if "artifacts" in mods and os.path.isfile(viewer):
         items.append(("artifacts", f"{APP}/mods/artifacts/viewer.html", viewer))
+    # the program that draws the chat's mermaid diagrams, one built file too (web/diagram/main.ts)
+    diagrams = os.path.join(src, "web", "dist", "mermaid-svg.js")
+    if "chat" in mods and os.path.isfile(diagrams):
+        items.append(("chat", f"{APP}/mods/chat/mermaid-svg.js", diagrams))
     for name in manifest["core"]["layouts"]:
         items.append(("layout", f"{APP}/layouts/{name}.json", os.path.join(src, "layouts", f"{name}.json")))
     for f in walk_files(os.path.join(src, "lib")):
