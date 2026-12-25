@@ -395,6 +395,14 @@ class Resolver:
                 found += terminals
         return [address for _shell, address in sorted(found)]
 
+    def _record(self, address):
+        """The `hc get` answer of a terminal, once per resolver; {} when it cannot be read."""
+        return self._once("get " + address, lambda: self.adapter.hc_get(address)) or {}
+
+    def is_task(self, address):
+        """Whether the terminal is a task's worker or reviewer (label herdr.task)."""
+        return bool((self._record(address).get("labels") or {}).get("herdr.task"))
+
     def _tabs(self, machine, space_id):
         """[(tab name, [(is_plain_shell, terminal address)])] of a live space; empty when `herdr-app ls` is unavailable. Every lookup of
         a tab's terminals goes through here, so an agent parked behind its chat counts everywhere (WHO-23)."""
@@ -427,13 +435,15 @@ class Resolver:
             prefix = _split_address(address)
             if (self._mkey(prefix) if prefix else None) != mkey:
                 continue
-            labels = (self._once("labels " + address, lambda: self.adapter.hc_get(address)) or {}).get("labels") or {}
+            record = self._record(address)
+            labels = record.get("labels") or {}
             placed = _bare(labels.get("herdr.space") or "")
             if (placed and placed != space_id) or (shared and not placed):
                 continue
             if labels.get("herdr.role") or labels.get("herdr.task") or not any(k.startswith("herdr.chat") for k in labels):
                 continue
-            found.setdefault(_normalized(tab), []).append((False, address))
+            status = record.get("status")            # no app in it: the agent exited and left its shell (the rule of a pane's terminal)
+            found.setdefault(_normalized(tab), []).append((not (isinstance(status, dict) and status.get("app")), address))
         return found
 
     def agent_terminals_of(self, space, tab):

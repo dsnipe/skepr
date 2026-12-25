@@ -70,6 +70,7 @@ class Engine:
         actor = Actor("tab", terminal=terminal, machine=machine, space=space,
                       space_name=self.resolver.space_name_of(space), tab=name)
         actor.role, actor.project = self.model.role_of_tab(space, name)
+        actor.task = self.resolver.is_task(terminal)
         return actor
 
     def _tab_candidates(self):

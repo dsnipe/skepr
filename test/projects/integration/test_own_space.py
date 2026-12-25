@@ -53,7 +53,7 @@ class ParkedLeadTab(SandboxTestCase):
         super().setUp()
         self.put_projects("tab-lead")
 
-    def parked(self, labels=None):
+    def parked(self, labels=None, agent="claude-code"):
         app = fixtures.ref("herdr-app-ls.json")
         for space in app["spaces"]:
             for tab in space["tabs"]:
@@ -63,7 +63,7 @@ class ParkedLeadTab(SandboxTestCase):
         listing["terminals"] = [t for t in listing["terminals"] if t["address"] != COORD]
         listing["terminals"].append({"address": LEAD_ADDRESS, "where": "apricot-site / Coordinator", "agent": "claude", "state": "live"})
         labels = dict({"herdr.chat": "pa1", "where": "apricot-site / Coordinator"}, **(labels or {}))
-        self.scenario(terminals={LEAD_ADDRESS: {"labels": labels}}, data={"herdr_app_ls": app, "hc_ls": listing})
+        self.scenario(terminals={LEAD_ADDRESS: {"labels": labels, "status": {"app": agent, "state": "idle"}}}, data={"herdr_app_ls": app, "hc_ls": listing})
 
     def test_doctor_finds_the_lead_tab(self):
         self.parked()
@@ -92,3 +92,14 @@ class ParkedLeadTab(SandboxTestCase):
         self.parked({"herdr.task": "shop#1"})
         out = self.hp("peers", terminal="t1cf").stdout
         self.assertNotIn(LEAD_ADDRESS, out)
+
+    def test_an_agent_that_left_its_shell_behind_the_chat_is_not_offered(self):
+        self.parked(agent=None)
+        out = self.hp("peers", terminal="t1cf").stdout
+        self.assertNotIn("  %s " % LEAD_ADDRESS, out)
+        self.assertIn("only a shell", out)
+
+    def test_a_tasks_agent_in_a_pane_of_the_lead_tab_is_no_own_space_peer(self):
+        labels = dict(fixtures.label_fixture("lead-tab"), **{"herdr.task": "shop#1"})
+        self.scenario(terminals={COORD: {"labels": labels}})
+        self.assertNotIn(COORD, self.hp("peers", terminal="t212").stdout)
