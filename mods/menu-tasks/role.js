@@ -97,7 +97,8 @@ export class RoleMenu {
     if (row.check) return void closeOverlay(overlay);
     // The popup goes once it is done: work begun in an overlay ends with it.
     this.busy = true;
-    cx.spawn(async () => { try { await giveRole(sessionOf(), row.role); } finally { closeOverlay(overlay); } });
+    const k = sessionOf();
+    cx.spawn(async () => { try { await giveRole(k, row.role); } finally { closeOverlay(overlay); } });
   }
 
   draw() {
@@ -154,13 +155,13 @@ export class RoleDialog {
     this.error = !name ? ROLE_DIALOG.empty : isBuiltIn(name) ? ROLE_DIALOG.builtIn : "";
     if (this.error) return void cx.notify();
     this.busy = true;
-    const { overlay } = props();
+    const { overlay } = props(), k = sessionOf();
     cx.spawn(async () => {
       try {
         await this.loaded;
         // A role used before keeps what it is for, unless the person wrote it anew.
         const known = this.used.find((r) => same(r.name, name));
-        await giveRole(sessionOf(), { name: known?.name ?? name, about: about || (this.edit ? "" : known?.about ?? "") });
+        await giveRole(k, { name: known?.name ?? name, about: about || (this.edit ? "" : known?.about ?? "") });
       } finally { closeOverlay(overlay); }
     });
   }
@@ -181,8 +182,9 @@ export class RoleDialog {
       .child(div().text_size(TEXT.title).font_semibold().truncate().child(this.edit ? ROLE_DIALOG.editTitle(this.role ?? "") : ROLE_DIALOG.title))
       .when(Boolean(this.name), (el) => el.child(words(ROLE_DIALOG.name, 16)).child(box(this.name)))
       .child(words(ROLE_DIALOG.about, this.name ? 12 : 16)).child(box(this.about))
-      .child(div().flex_1().min_h(12))
-      .child(dialogFooter({ onCancel: () => closeOverlay(p.overlay), note: this.error, error: Boolean(this.error),
+      // On a line of its own: beside the buttons there is no room for it.
+      .child(div().id("role-error").flex_1().min_h(12).pt(8).text_size(TEXT.label).text_color(t.foreground).child(this.error))
+      .child(dialogFooter({ onCancel: () => closeOverlay(p.overlay),
         primary: { id: "role-save", label: this.edit ? ROLE_DIALOG.editSave : ROLE_DIALOG.save, disabled: Boolean(this.busy), onClick: (_e, cx) => this.save(cx) } }));
   }
 }

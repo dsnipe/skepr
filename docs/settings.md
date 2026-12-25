@@ -308,7 +308,8 @@ What isn't known is left out: the project on a machine without the Projects add-
 
 **A role given, changed or taken away while it runs**, or new words for what it is for: herdr-task's tick on the session's machine tells
 it once, within some 15 seconds, as a `<herdr-setting name="role" …>` line that the chat hides, ending "carry on with what you were
-doing". It waits while you are writing to the session. The terminal's label `herdr.who` says what it was told last. With the Chat
+doing". It waits while you are writing to the session. The terminal's label `herdr.who` says what it was told last, and `herdr.who.session` which
+conversation it started with (Codex has no other record of it). With the Chat
 add-on off, or for another program than those two, nothing is told; the role shows all the same.
 
 ## What the Assistant is told

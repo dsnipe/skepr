@@ -30,6 +30,8 @@ OWN, OWN_ABOUT = "herdr.own-role", "herdr.own-role.about"
 MAX_ROLE, MAX_ABOUT, MAX_NAME = 40, 200, 80
 # Which role of the person's it was told last, on its terminal: "<hash>:<role>", or "-" for none.
 LABEL = "herdr.who"
+# The conversation its last start note was for, on its terminal: a person's Codex session has no herdr.resume record to ask.
+SESSION = "herdr.who.session"
 # {session id: {"role", "about", "at" (its terminal), "seen" (ms)}}: the conversations with a role of the person's.
 ROLES = os.path.join(STORE, ".roles.json")
 KEEP = 200
@@ -96,9 +98,25 @@ def space_of(k, cfg):
     return by_label(k, cfg)
 
 
+def _names(d):
+    return d["names"] if isinstance((d or {}).get("names"), dict) else {}
+
+
+def space_at(where, d):
+    """The space here that `where` ("<space> / <tab>") names, or None when none or several have that name. A session behind a chat
+    has no herdr.space."""
+    machine, found = (d or {}).get("machine"), {}
+    for i, name in _names(d).items():
+        own = i.rpartition("/")[0] in ("", machine)
+        if own and isinstance(name, str) and projects._plain(name) and where.startswith(f"{projects._plain(name)} / "):
+            found.setdefault(len(projects._plain(name)), set()).add(bare(i))
+    best = found[max(found)] if found else ()
+    return next(iter(best)) if len(best) == 1 else None
+
+
 def space_name(space, d, cfg, machine=None):
     """What the screens call it, or None: never "~" (core/spaces.js spaceName)."""
-    names = (d or {}).get("names") if isinstance((d or {}).get("names"), dict) else {}
+    names = _names(d)
     own = (cfg.get("spaces") or {}).get(space)
     own = own if isinstance(own, dict) else {}
     name = _word(names.get(space) or names.get(f"{machine}/{bare(space)}") or own.get("name")) if space else ""
@@ -108,10 +126,12 @@ def space_name(space, d, cfg, machine=None):
 def place_of(k, d, cfg):
     """Where it is: {"space", "tab" (the name given to its tab), "project", "lead" (who leads it, in words), "leads" (it does)}.
     d: projects.json (projects.read()) or None; cfg: Skepr's settings."""
-    space, machine = space_of(k, cfg), (d or {}).get("machine")
+    labels, machine = k.get("labels") or {}, (d or {}).get("machine")
+    said = any(labels.get(x) for x in ("herdr.space", "herdr.coordinator.space", "herdr.task.space", "herdr.task"))
+    space = (None if said else space_at(projects._plain(labels.get("where") or ""), d)) or space_of(k, cfg)
     name = space_name(space, d, cfg, machine)
     # herdr-app keeps `where` ("<space> / <tab>") on the terminals it shows, as it calls them now.
-    where = _word((k.get("labels") or {}).get("where"), 2 * MAX_NAME)
+    where = _word(labels.get("where"), 2 * MAX_NAME)
     if " / " in where:
         head = name if name and where.startswith(f"{name} / ") else where.partition(" / ")[0]
         name, tab = "Home" if head == "~" else head, where[len(head) + 3:]
@@ -133,7 +153,9 @@ def place_of(k, d, cfg):
         home = space_name(at.split("/")[-1] if at.startswith(f"{machine}/") else at, d, cfg, at.split("/")[0]) if at else None
         if m:
             out["lead"] = f'the tab "{_word(m.group(3))}"' + (f" in {home}" if home else "")
-            out["leads"] = at == full(bare(space)) and projects.is_lead(k, [(bare(at), projects._plain(home) if home else None, projects._plain(m.group(3)))])
+            raw = _names(d).get(bare(at)) or _names(d).get(at)  # as `where` has it: "~", not Home
+            out["leads"] = at == full(bare(space)) and projects.is_lead(
+                k, [(bare(at), projects._plain(raw) if isinstance(raw, str) else None, projects._plain(m.group(3)))])
         elif at:
             out["lead"] = f"the Assistant of {home}" if home else "its Assistant"
             out["leads"] = at == full(bare(space)) and built_in(k) == ASSISTANT
@@ -190,16 +212,17 @@ def hook_session():
 
 
 def start_note(terminal, k, session=None):
-    """The line for a session that starts in terminal k, which is marked as told. One resumed from another terminal gets the role it
-    had there, unless this terminal has one of its own."""
+    """The line for a session that starts in terminal k, which is marked as told. A conversation new to this terminal gets the role it
+    had in another, unless this terminal has one of its own. One already here doesn't (its context was compacted): the person may
+    have taken its role away."""
     labels = k["labels"] = dict(k.get("labels") or {})
-    had = read_roles().get(session) if session and not labels.get(OWN) else None
+    had = read_roles().get(session) if session and not labels.get(OWN) and labels.get(SESSION) != session else None
     if had and had.get("at") != terminal and not built_in(k) and own_role({"labels": {OWN: had.get("role")}}):
         role, about = clean(had["role"], MAX_ROLE), clean(had.get("about"), MAX_ABOUT)
         if run(["hc", "label", terminal, f"{OWN}={role}", f"{OWN_ABOUT}={about}"]).returncode == 0:
             labels.update({OWN: role, OWN_ABOUT: about})
     at = place_of(k, projects.read(), read_settings())
-    run(["hc", "label", terminal, f"{LABEL}={'-' if built_in(k, at['leads']) else mark(k)}"])
+    run(["hc", "label", terminal, f"{LABEL}={'-' if built_in(k, at['leads']) else mark(k)}", f"{SESSION}={session or ''}"])
     return line_of(k, at, revive.task_ref(k))
 
 
@@ -219,8 +242,9 @@ def notice(k, was, line):
 
 
 def remember(roles, k):
-    """Keeps the role of the conversation in k (its herdr.resume record names it) for a resume in another terminal."""
-    session = (revive.read_record(k) or {}).get("session")
+    """Keeps the role of the conversation in k (its herdr.resume record names it, else its start note's hook did) for a resume in
+    another terminal."""
+    session = (revive.read_record(k) or {}).get("session") or (k.get("labels") or {}).get(SESSION)
     if not session:
         return False
     have, role = roles.get(session), own_role(k)

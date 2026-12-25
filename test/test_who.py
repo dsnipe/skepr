@@ -138,6 +138,25 @@ class Line(World):
         self.assertEqual(self.line(self.term(herdr_space=SITE, herdr_role="coordinator")),
                          'You are the Assistant of shop-site (project Shop; its lead: the tab "Lead" in shop-site).')
 
+    def test_behind_a_chat(self):
+        """A session in Chat view has no herdr.space: `where` says it. Two spaces of one name: neither."""
+        chat = {"herdr_chat": "p1"}
+        place = "in shop-api (project Shop; its lead: the Assistant of shop-site)"
+        self.assertEqual(self.line(self.term(**chat, where="shop-api / Notes")), f'You are the session "Notes" {place}.')
+        k = self.term(**chat, where="shop-api / Notes")
+        self.give("t1", "Deployer")
+        self.assertEqual(self.line(k), f"You are the Deployer {place}.")
+        twice = {**PROJECTS["names"], OFF: "shop-api", f"vm-demo/{'sp' + 'd' * 32}": "shop-site"}
+        self.projects = {**PROJECTS, "names": twice}
+        self.assertEqual(self.line(self.term(**chat, where="shop-api / Notes")), 'You are the session "Notes" in shop-api.')
+        self.assertIn("(project Shop;", self.line(self.term(**chat, where="shop-site / Notes")))  # the other is on another machine
+        for space, name, shown in ((SITE, "shop-site", "shop-site"), (OFF, "~", "Home")):
+            self.projects = {**PROJECTS, "projects": {"shop": {"title": "Shop", "lead": f"tab:{space}#Lead", "members": []}}}
+            for labels in (chat, {"herdr_space": space}):
+                k = self.term(**labels, where=f"{name} / Lead")
+                self.give("t1", "Designer")
+                self.assertEqual(self.line(k), f"You are the Lead of project Shop, in {shown}.")
+
     def test_what_is_not_known_is_left_out(self):
         self.projects = None
         self.assertEqual(self.line(self.term(herdr_space=SITE, where="shop-site / Claude Code")), "You are a session in shop-site.")
@@ -264,6 +283,27 @@ class Resumed(World):
         self.term("t2", session=None)
         assistant_settings.session_note("t2", SID)
         self.assertNotIn(who.OWN, self.terms["t2"]["labels"])
+
+    def test_a_codex_conversation_too(self):
+        """It has no herdr.resume record: its hook's session id is on its terminal."""
+        self.term("t1", session=None)["status"] = {"app": "codex"}
+        assistant_settings.session_note("t1", SID)
+        self.give("t1", "Designer")
+        self.assertEqual(len(self.tick()["roles"]), 1)
+        self.term("t2", session=None)
+        self.assertTrue(assistant_settings.session_note("t2", SID).startswith("You are the Designer."))
+
+    def test_open_in_two_tabs_and_taken_away_in_one(self):
+        self.term("t1")
+        self.give("t1", "Designer")
+        self.tick()
+        self.term("t2", session=None)
+        assistant_settings.session_note("t2", SID)
+        self.give("t2", "")
+        self.tick()
+        assistant_settings.session_note("t2", SID)  # its context was compacted
+        self.assertNotIn(who.OWN, self.terms["t2"]["labels"])
+        self.assertEqual(self.terms["t1"]["labels"][who.OWN], "Designer")
 
     def test_the_file_is_kept_short_and_a_broken_one_is_none(self):
         with open(who.ROLES, "w") as f:
