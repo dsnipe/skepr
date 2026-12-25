@@ -931,7 +931,8 @@ export class Spaces {
       .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.dim).child(gone.lead)))
       .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).tooltip(gone.text).child(gone.text)))
       .when(Boolean(shownSay), (el) => el.child(stateMark(`project-state-${g.project}`, shownSay)))
-      .when(counted, (el) => el.child(this.waitsBadge(g, number, t)))
+      // narrow with the lead's word too: the number alone, so that the project's name keeps its room
+      .when(counted, (el) => el.child(this.waitsBadge(g, number, t, (this.width ?? Infinity) < SLIM && Boolean(leadSay))))
       .child(div().flex_1().min_w(0))
       .when(this.hovered === g.project, (el) => el.child(this.menuButton(g, menu, t)))
       .when(Boolean(lead.icon), (el) => el.child(this.leadButton(g, lead, leadSay, counted || Boolean(shownSay), t)));
@@ -1007,7 +1008,7 @@ export class Spaces {
   }
 
   // The number itself: a click opens Tasks on that project's Waits on you. It neither opens the lead nor starts a drag.
-  waitsBadge(g, { n, tone, ready }, t) {
+  waitsBadge(g, { n, tone, ready }, t, short = false) {
     const says = tone === "green" ? `${n} ready` : `${n} ${n === 1 ? "waits" : "wait"} on you${ready ? `, ${ready} ready` : ""}`;
     return div()
       .id(`project-waits-${g.project}`)
@@ -1023,7 +1024,7 @@ export class Spaces {
         cx.stop_propagation();
         openWaits(g.project);
       })
-      .child(this.calm ? stateMark(`project-waits-word-${g.project}`, { kind: "waiting", word: `${n} ${tone === "green" ? "ready" : "waiting"}`, tone }) : CountPill(n, this.pillColour(tone, t)));
+      .child(this.calm ? stateMark(`project-waits-word-${g.project}`, { kind: "waiting", word: short ? String(n) : `${n} ${tone === "green" ? "ready" : "waiting"}`, tone }) : CountPill(n, this.pillColour(tone, t)));
   }
 
   // The pointer is over a row (or another project's header) during a project drag: only a row of the dragged project's own machine counts

@@ -101,7 +101,7 @@ test("news is inside the button; a narrow panel drops the star, and the lead kee
   assert.deepEqual(button.icons().filter((i) => i !== "warning"), []);
   assert.match(button.text(), /Lead$/);
   assert.equal(narrow.root.get("project-lead-state-shop").text(), "", "the dot alone");
-  assert.equal(narrow.root.get("project-waits-shop").text(), "1 waiting");
+  assert.equal(narrow.root.get("project-waits-shop").text(), "1", "the number alone, the name keeps its room");
   const alone = await draw(asking("tab-lead-blocked", ["t2"]), at(212));
   assert.equal(alone.root.get("project-lead-state-shop").text(), "question");
 });
