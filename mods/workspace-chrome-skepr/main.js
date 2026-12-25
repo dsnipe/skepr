@@ -103,18 +103,21 @@ export default class WorkspaceChrome extends View {
     // row there; the agents list's » unfolds it.
     if (collapsed) return h_flex().size_full().bg(t.chrome).items_center().justify_center()
       .when(!lights, el => el.child(this.button("sidebar-toggle", logo(), toggleSidebar).accessibility_label("Skepr, open the sidebar")));
-    // The name (38 px) stands where it fits beside the buttons; a narrower sidebar keeps the mark and every button.
+    // What doesn't fit goes, one at a time, so nothing is cut off: the name first; a call's Mute and End never go. Widths
+    // in px with the gap before each; the name is 38 in the window's font.
     const left = lights ? 76 : 14;
-    const buttons = 2 * 30 + (call ? 62 : addonOn("voice") ? 30 : 0);
-    const named = sidebarWidth() >= left + 20 + 8 + 38 + buttons + 10;
+    const room = sidebarWidth() - left - 10;
+    const has = { mark: 20, name: 46, voice: call ? 62 : addonOn("voice") ? 30 : 0, search: 30, fold: 30 };
+    for (const part of call ? ["name", "search", "mark", "fold"] : ["name", "voice", "search"])
+      if (Object.values(has).reduce((a, b) => a + b, 0) > room) has[part] = 0;
     return h_flex().size_full().bg(t.chrome).pl(left).pr(10).gap(4).items_center().text_size(13.5)
-      .child(h_flex().id("skepr-brand").flex_1().gap(8).items_center().child(logo())
-        .when(named, el => el.child(div().font_semibold().text_color(t.foreground).child("Skepr"))))
+      .child(h_flex().id("skepr-brand").flex_1().gap(8).items_center().when(has.mark > 0, el => el.child(logo()))
+        .when(has.name > 0, el => el.child(div().font_semibold().text_color(t.foreground).child("Skepr"))))
       // SHEP-135: the voice call, beside Search: mods/spaces-chat starts it (shared "voice.startreq"); on a call, its
       // Mute and End in their place
       .when(Boolean(call), el => el.child(this.callControls(t, call)))
-      .when(addonOn("voice") && !call, el => el.child(this.button("voice", svg("mods/workspace-chrome-skepr/audio-lines.svg").size(15), () => setShared("voice.startreq", { at: Date.now() }))))
-      .child(this.button("search", svg("mods/workspace-chrome-skepr/search.svg").size(15), () => run("mod.open", { name: "jump" })))
-      .child(this.button("sidebar-toggle", svg("mods/workspace-chrome-skepr/sidebar.svg").size(15), toggleSidebar));
+      .when(has.voice > 0 && !call, el => el.child(this.button("voice", svg("mods/workspace-chrome-skepr/audio-lines.svg").size(15), () => setShared("voice.startreq", { at: Date.now() }))))
+      .when(has.search > 0, el => el.child(this.button("search", svg("mods/workspace-chrome-skepr/search.svg").size(15), () => run("mod.open", { name: "jump" }))))
+      .when(has.fold > 0, el => el.child(this.button("sidebar-toggle", svg("mods/workspace-chrome-skepr/sidebar.svg").size(15), toggleSidebar)));
   }
 }
