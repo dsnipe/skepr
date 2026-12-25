@@ -57,7 +57,7 @@ import { SH } from "./core/paths.js";
 import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
-import { TEXT, H, RADIUS, red, green, amber, onStatus, button, countBadge } from "./ui.js";
+import { TEXT, H, RADIUS, red, green, amber, calmAmber, onStatus, button, countBadge } from "./ui.js";
 import { calm } from "./look.js";
 // Calm look (SF-185): whose a waiting row is (core/roles.js), and the dots' colours (core/session-state.js).
 import { LEADS, leads, whoIs } from "./core/roles.js";
@@ -1383,6 +1383,8 @@ export default class Tasks extends View {
 
   // A project's ring: the dim track (dashed while its slots are not known), and the arc of slots taken from twelve
   // o'clock, green, amber when full with work queued. Pictures (mods/tasks/ring/), as dot.js's pies: one per 5%.
+  // Calm look (SF-208): the amber of work (ui.js calmAmber) while anything runs in it, full or not (a full one is closed);
+  // nothing running, grey. With its slots not known, the dashed ring itself says which.
   // While the views change, the fold's own rings stand for it.
   ringEl(b, size, t) {
     return div().relative().size(size).flex_none().when(Boolean(this.motion), (el) => el.opacity(0)).children(this.ringLayers(ringOf(b), t));
@@ -1390,8 +1392,8 @@ export default class Tasks extends View {
 
   ringLayers(r, t) {
     const layer = (path, colour) => svg(path).absolute().top(0).left(0).size_full().text_color(colour);
-    return [layer(`mods/tasks/ring/${r.tone === "unknown" ? "unknown" : "track"}.svg`, r.tone === "unknown" ? t.dim : t.border),
-      ...(r.step > 0 ? [layer(`mods/tasks/ring/${r.step}.svg`, calm() ? t.muted : r.tone === "amber" ? amber() : green())] : [])];
+    return [layer(`mods/tasks/ring/${r.tone === "unknown" ? "unknown" : "track"}.svg`, r.tone !== "unknown" ? t.border : calm() && r.taken ? calmAmber() : t.dim),
+      ...(r.step > 0 ? [layer(`mods/tasks/ring/${r.step}.svg`, calm() ? calmAmber() : r.tone === "amber" ? amber() : green())] : [])];
   }
 
   // A ring's accessible name (no hover tooltip, SHEP-25; picked, the header says its name): the project's full name, its slots and its queue.
@@ -1652,7 +1654,9 @@ export default class Tasks extends View {
   queuedRow(p, r, words, t, where = null) {
     const icon = (path, colour) => svg(path).size(14).flex_none().text_color(colour);
     const scheduled = r.kind === "scheduled";
-    const glyph = scheduled ? icon("mods/tasks/scheduled.svg", calm() ? t.muted : t.accent) : r.kind === "blocked" ? statusIcon("blocked", r.urgent ? waitColour("red") : t.dim)
+    // Calm look (SF-208): a queued task wears the same mark as in every other list, not its number.
+    const glyph = r.kind === "blocked" ? statusIcon("blocked", r.urgent ? waitColour("red") : t.dim)
+      : calm() ? taskDot(scheduled ? "scheduled" : "queued") : scheduled ? icon("mods/tasks/scheduled.svg", t.accent)
       : div().text_size(TEXT.label).text_color(t.dim).child(String(r.n));
     const when = scheduled && r.entry.startsAt ? day(r.entry.startsAt) : "";
     // at the end what it waits for in a word (SF-87): queued, blocked, or its start time
@@ -1677,8 +1681,8 @@ export default class Tasks extends View {
     if (p.section === "needs") return needDot();
     if (calm() && p.section === "ready") return waitDot("green");
     if (p.section === "ready" || p.section === "done") return statusIcon("check", p.section === "ready" ? green() : theme().dim);
-    if (p.section === "working" && !Number.isFinite(w?.done)) return statusIcon("working", busyColour(theme()));
-    return taskDot(p.section, { pct: w?.done, working: calm() ? theme().muted : null });
+    if (p.section === "working" && !Number.isFinite(w?.done)) return statusIcon("working", calm() ? calmAmber() : amber());
+    return taskDot(p.section, { pct: w?.done });
   }
 
   // An automation (herdr-task auto), by its name (no id), and on the right when it runs next

@@ -28,7 +28,9 @@ No other sizes. Use the names, not the numbers, so a change here reaches everyon
 ## Colors
 
 `red()` needs you and alerts, `green()` ready, `amber()` working: Skepr's own, light and
-dark, the same as the task dots (`dot.js` uses them). `onStatus()` is text on one of them
+dark, the same as the task dots (`dot.js` uses them). In the Calm look red and green wait for the person, amber works and
+grey rests: `calmAmber()` is the quieter amber of a working task's mark and a project's ring with work going on, never of
+words. `onStatus()` is text on one of them
 (white in light, black in dark). Everything else comes from `theme()`; never write hex in a mod.
 
 ## Parts

@@ -4,11 +4,12 @@
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, exec, knownAgents, window } from "herdr";
 import { terminals, spaces, panes, inRender } from "./live.js";
 import { TEXT, menuRow, openSettings } from "./ui.js";
+import { calm } from "./look.js";
 import { spaceMenu, tabMenu, appMenu } from "./core/menus.js";
 import { rectOf, besideRow, agentIn, coordinatorIn, isCoordinator, isCoordinatorTab, entryFor, restartAgent, closeTab, taskOf, switchTask, renameTab, renameSpace, closeSpace } from "./coordinator.js";
 
@@ -193,9 +194,22 @@ export default class Menu extends View {
     return inRender(() => this.draw(cx));
   }
 
+  // Calm look (SF-208): a tab has no program icon, so its menu names the program, in a line that does nothing.
+  programLine(t) {
+    const p = props();
+    if (p?.tab !== "tab" || !calm()) return null;
+    const own = panes().filter((x) => x.tab === p.target?.id);
+    const prog = (own.find((x) => x.program?.agent) ?? own.find((x) => x.program?.name))?.program;
+    if (!prog?.name) return null;
+    const pic = !prog.icon ? div().w(14).flex_none() : prog.tint ? svg(prog.icon).size(14).flex_none().text_color(t.muted) : image(prog.icon).w(14).h(14).flex_none();
+    return h_flex().id("mi-program").h(28).flex_none().px(8).gap(8).items_center().text_size(TEXT.label).text_color(t.muted)
+      .child(pic).child(div().min_w(0).truncate().child(prog.name));
+  }
+
   draw(cx) {
     const t = theme();
     const list = items(props(), this.git, this.known);
+    const program = this.programLine(t);
     return v_flex()
       .id("menu")
       .track_focus(this.handle)
@@ -213,6 +227,7 @@ export default class Menu extends View {
         else return;
         cx.notify();
       })
+      .when(Boolean(program), (el) => el.child(program))
       .children(
         list.map((it, i) =>
           v_flex()
