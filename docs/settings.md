@@ -26,6 +26,26 @@ later. On the first run nothing is typed, the names of that moment are only reme
 reviewer, helper and project lead tabs, tabs with two agents, Codex, and sessions with a `CLAUDE_CONFIG_DIR` of their
 own. Each machine's service keeps its own tabs; on a machine without it, topics show but names don't travel.
 
+## Calm look
+
+A switch in **Settings › Look** (Herdr's own page), on the card of the layout you use (`skepr` or `skepr-projects`). Off by
+default: the window is then as it always was. It is made for Herdr 0.1.21; layouts got such switches in 0.1.19, and an older
+Herdr doesn't show it.
+
+On, the pane you are in has no coloured frame, the panes and the side panel are one sheet with thin lines between them
+(the panes you are not in stay a little dimmed), and the bottom row is hidden. What that row said is still there:
+
+| It said | Now |
+|---|---|
+| The space's machine | in the sidebar, on another machine's spaces |
+| The branch | in a pane's header, after the folder, while the pointer is on the header (not for a chat whose agent works outside its space's own folder) |
+| Needs you | the red count on the Tasks button |
+| Commands | its key (Ctrl+Shift+? lists every key) |
+
+Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves. A layout you changed
+yourself is not touched by an update, so it has no switch: the new one is beside it as `.new` ([Upgrading](upgrading.md)).
+The value is kept per layout in Herdr's `settings.json` (`layouts.<name>.calm_look`). How it is built: [Develop](develop.md#calm-look-and-a-switch-that-changes-the-layout).
+
 ## The audit
 
 | Page | Setting | Level | Why |
@@ -57,6 +77,7 @@ own. Each machine's service keeps its own tabs; on a machine without it, topics 
 | Machines | When new tasks wait (memory, CPU, disk), low priority, memory cap per worker | All machines, machine | About a machine's hardware, not a space's work |
 | Machines | Home Assistant | Machine only | One per machine |
 | Window | Tabs, tab names by topic, sidebar, counts, filters, subagents, Assistant in new spaces | Everywhere only | How the screen looks; the last is about spaces not made yet |
+| Look (Herdr's own page) | Calm look (off) | One per layout, this window's | How the screen looks |
 | Window | Add-ons | Everywhere only | Which mods run: the window's, for every space |
 | Web | Serve from, link | Everywhere only | One web app for every machine |
 

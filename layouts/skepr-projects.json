@@ -5,6 +5,75 @@
     "version": "0.1.11"
   },
   "type": "row",
+  "options": {
+    "calm_look": {
+      "kind": "switch",
+      "label": "Calm look",
+      "description": "One sheet with thin lines: no coloured frame around the pane you are in, no bottom row.",
+      "default": false,
+      "set": {
+        "on": {
+          "root": {
+            "background": "chrome",
+            "divider": null
+          },
+          "work-body": {
+            "background": "background",
+            "corners": {
+              "radii": [
+                11,
+                11,
+                11,
+                11
+              ],
+              "outside": "chrome"
+            },
+            "padding": 0,
+            "gap": 0,
+            "divider": {
+              "width": 1,
+              "color": "border"
+            }
+          },
+          "main": {
+            "background": "border",
+            "content": {
+              "pane": {
+                "gap": 1,
+                "radius": 0,
+                "border": {
+                  "width": 1,
+                  "color": "background"
+                },
+                "focus": {
+                  "width": 1,
+                  "color": "background"
+                },
+                "veil": 0.18
+              }
+            }
+          },
+          "tasks-thread": {
+            "border": null,
+            "radius": null
+          },
+          "artifacts-view": {
+            "border": null,
+            "radius": null
+          },
+          "status": {
+            "hidden": true
+          },
+          "work-edge": {
+            "hidden": false
+          },
+          "work-bottom": {
+            "hidden": false
+          }
+        }
+      }
+    }
+  },
   "children": [
     {
       "id": "sidebar",
@@ -81,246 +150,262 @@
           "window_drag": true
         },
         {
-          "id": "work-body",
+          "id": "work-sheet",
           "type": "row",
           "children": [
             {
-              "id": "main",
-              "type": "block",
-              "content": {
-                "tab": "active",
-                "pane": {
-                  "header": {
-                    "content": {
-                      "mod": "pane-chat"
-                    },
-                    "reveal": "always",
-                    "height": 30,
-                    "position": "top"
-                  },
-                  "background": "background",
-                  "border": {
-                    "width": 1,
-                    "color": "border"
-                  },
-                  "focus": {
-                    "width": 2,
-                    "color": "accent"
-                  },
-                  "veil": 0.18,
-                  "radius": 10,
-                  "gap": 8,
-                  "lone": true
-                }
-              }
-            },
-            {
-              "id": "panel",
-              "type": "column",
+              "id": "work-body",
+              "type": "row",
               "children": [
                 {
-                  "id": "panel-body",
-                  "type": "stack",
-                  "size": {
-                    "weight": 1
-                  },
+                  "id": "main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "header": {
+                        "content": {
+                          "mod": "pane-chat"
+                        },
+                        "reveal": "always",
+                        "height": 30,
+                        "position": "top"
+                      },
+                      "background": "background",
+                      "border": {
+                        "width": 1,
+                        "color": "border"
+                      },
+                      "focus": {
+                        "width": 2,
+                        "color": "accent"
+                      },
+                      "veil": 0.18,
+                      "radius": 10,
+                      "gap": 8,
+                      "lone": true
+                    }
+                  }
+                },
+                {
+                  "id": "panel",
+                  "type": "column",
                   "children": [
                     {
-                      "id": "files",
-                      "type": "block",
-                      "content": {
-                        "mod": "files"
-                      }
-                    },
-                    {
-                      "id": "changes",
-                      "type": "block",
-                      "content": {
-                        "mod": "changes"
-                      }
-                    },
-                    {
-                      "id": "tasks",
+                      "id": "panel-body",
                       "type": "stack",
+                      "size": {
+                        "weight": 1
+                      },
                       "children": [
                         {
-                          "id": "tasks-list",
+                          "id": "files",
                           "type": "block",
                           "content": {
-                            "mod": "tasks"
+                            "mod": "files"
                           }
                         },
                         {
-                          "id": "tasks-thread",
-                          "type": "column",
+                          "id": "changes",
+                          "type": "block",
+                          "content": {
+                            "mod": "changes"
+                          }
+                        },
+                        {
+                          "id": "tasks",
+                          "type": "stack",
                           "children": [
                             {
-                              "id": "tasks-thread-head",
+                              "id": "tasks-list",
                               "type": "block",
                               "content": {
-                                "mod": "chat",
-                                "props": {
-                                  "panel": true,
-                                  "head": true
-                                }
-                              },
-                              "size": {
-                                "px": 127
+                                "mod": "tasks"
                               }
                             },
                             {
-                              "id": "tasks-thread-body",
-                              "type": "stack",
+                              "id": "tasks-thread",
+                              "type": "column",
                               "children": [
                                 {
-                                  "id": "tasks-thread-chat",
+                                  "id": "tasks-thread-head",
                                   "type": "block",
                                   "content": {
                                     "mod": "chat",
                                     "props": {
-                                      "panel": true
+                                      "panel": true,
+                                      "head": true
                                     }
+                                  },
+                                  "size": {
+                                    "px": 127
                                   }
                                 },
                                 {
-                                  "id": "tasks-thread-term",
-                                  "type": "block",
-                                  "content": {
-                                    "agent": "focused"
-                                  }
-                                },
-                                {
-                                  "id": "tasks-thread-pr",
-                                  "type": "block",
-                                  "content": {
-                                    "mod": "task-pr"
-                                  }
-                                },
-                                {
-                                  "id": "tasks-thread-browser",
-                                  "type": "column",
+                                  "id": "tasks-thread-body",
+                                  "type": "stack",
                                   "children": [
                                     {
-                                      "id": "tasks-thread-browser-host",
+                                      "id": "tasks-thread-chat",
                                       "type": "block",
-                                      "size": {
-                                        "weight": 1
-                                      },
                                       "content": {
-                                        "mod": "task-browser"
+                                        "mod": "chat",
+                                        "props": {
+                                          "panel": true
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "id": "tasks-thread-term",
+                                      "type": "block",
+                                      "content": {
+                                        "agent": "focused"
+                                      }
+                                    },
+                                    {
+                                      "id": "tasks-thread-pr",
+                                      "type": "block",
+                                      "content": {
+                                        "mod": "task-pr"
+                                      }
+                                    },
+                                    {
+                                      "id": "tasks-thread-browser",
+                                      "type": "column",
+                                      "children": [
+                                        {
+                                          "id": "tasks-thread-browser-host",
+                                          "type": "block",
+                                          "size": {
+                                            "weight": 1
+                                          },
+                                          "content": {
+                                            "mod": "task-browser"
+                                          }
+                                        }
+                                      ],
+                                      "resizable": false
+                                    },
+                                    {
+                                      "id": "tasks-thread-artifacts",
+                                      "type": "block",
+                                      "content": {
+                                        "mod": "task-artifacts"
                                       }
                                     }
                                   ],
-                                  "resizable": false
-                                },
-                                {
-                                  "id": "tasks-thread-artifacts",
-                                  "type": "block",
-                                  "content": {
-                                    "mod": "task-artifacts"
-                                  }
+                                  "active": "tasks-thread-chat"
                                 }
                               ],
-                              "active": "tasks-thread-chat"
+                              "background": "background",
+                              "border": {
+                                "width": 1,
+                                "color": "border"
+                              },
+                              "radius": 10,
+                              "resizable": false
                             }
                           ],
-                          "background": "background",
-                          "border": {
-                            "width": 1,
-                            "color": "border"
-                          },
-                          "radius": 10,
-                          "resizable": false
-                        }
-                      ],
-                      "active": "tasks-list"
-                    },
-                    {
-                      "id": "skepr-insights",
-                      "type": "block",
-                      "content": {
-                        "mod": "skepr-insights"
-                      }
-                    },
-                    {
-                      "id": "artifacts",
-                      "type": "stack",
-                      "children": [
+                          "active": "tasks-list"
+                        },
                         {
-                          "id": "artifacts-list",
+                          "id": "skepr-insights",
                           "type": "block",
                           "content": {
-                            "mod": "artifacts"
+                            "mod": "skepr-insights"
                           }
                         },
                         {
-                          "id": "artifacts-view",
-                          "type": "column",
+                          "id": "artifacts",
+                          "type": "stack",
                           "children": [
                             {
-                              "id": "artifacts-view-head",
-                              "type": "block",
-                              "content": {
-                                "mod": "artifacts",
-                                "props": {
-                                  "head": true
-                                }
-                              },
-                              "size": {
-                                "px": 42
-                              }
-                            },
-                            {
-                              "id": "artifacts-view-body",
+                              "id": "artifacts-list",
                               "type": "block",
                               "content": {
                                 "mod": "artifacts"
                               }
+                            },
+                            {
+                              "id": "artifacts-view",
+                              "type": "column",
+                              "children": [
+                                {
+                                  "id": "artifacts-view-head",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "artifacts",
+                                    "props": {
+                                      "head": true
+                                    }
+                                  },
+                                  "size": {
+                                    "px": 42
+                                  }
+                                },
+                                {
+                                  "id": "artifacts-view-body",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "artifacts"
+                                  }
+                                }
+                              ],
+                              "background": "background",
+                              "border": {
+                                "width": 1,
+                                "color": "border"
+                              },
+                              "radius": 10,
+                              "resizable": false
                             }
                           ],
-                          "background": "background",
-                          "border": {
-                            "width": 1,
-                            "color": "border"
-                          },
-                          "radius": 10,
-                          "resizable": false
+                          "active": "artifacts-list"
                         }
                       ],
-                      "active": "artifacts-list"
+                      "active": "tasks"
                     }
                   ],
-                  "active": "tasks"
+                  "resizable": false,
+                  "size": {
+                    "px": 510
+                  },
+                  "min": 280,
+                  "max": 900
                 }
               ],
-              "resizable": false,
-              "size": {
-                "px": 510
-              },
-              "min": 280,
-              "max": 900
-            }
-          ],
-          "padding": 8,
-          "gap": 8,
-          "floating": [
-            {
-              "id": "chat-call",
-              "content": {
-                "mod": "chat-call"
-              },
-              "edge": "top",
-              "align": "center"
+              "padding": 8,
+              "gap": 8,
+              "floating": [
+                {
+                  "id": "chat-call",
+                  "content": {
+                    "mod": "chat-call"
+                  },
+                  "edge": "top",
+                  "align": "center"
+                },
+                {
+                  "id": "toasts",
+                  "content": {
+                    "mod": "toasts"
+                  },
+                  "edge": "bottom",
+                  "align": "end"
+                }
+              ]
             },
             {
-              "id": "toasts",
-              "content": {
-                "mod": "toasts"
+              "id": "work-edge",
+              "type": "row",
+              "size": {
+                "px": 8
               },
-              "edge": "bottom",
-              "align": "end"
+              "hidden": true,
+              "children": []
             }
-          ]
+          ],
+          "resizable": false
         },
         {
           "id": "status",
@@ -331,6 +416,15 @@
           "size": {
             "px": 28
           }
+        },
+        {
+          "id": "work-bottom",
+          "type": "row",
+          "size": {
+            "px": 8
+          },
+          "hidden": true,
+          "children": []
         }
       ],
       "resizable": false

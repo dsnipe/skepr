@@ -10,6 +10,7 @@ import { serveRemote } from "./secrets.js";
 import { watchService } from "./service.js";
 import { startBridge } from "./bridge.js";
 import { countBadge, H, TEXT, RADIUS } from "./ui.js";
+import { calm } from "./look.js";
 import { openPlan } from "./plan-open.js";
 import { openInsights } from "./insights-open.js";
 import { on as addonOn } from "./addons.js";
@@ -210,7 +211,9 @@ export default class Tabs extends View {
         .when(roomy || on, el => el.child(label))
         .when(badge > 0, el => el.child(countBadge(need, ready, on ? t.selected : t.chrome)));
     };
-    return h_flex().id("tabs-bar").size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+    return h_flex().id("tabs-bar").size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome)
+      // Calm look (look.js): no line under the bar, the sheet below has its own edge
+      .when(!calm(), (el) => el.border_b(1).border_color(t.border))
       .on_size_change((size, cx) => { this.width = size.width; cx.notify(); })
       .on_mouse_up("left", () => { this.pressed = null; })
       // The bar runs to the window's right edge: menus opened from it place their submenus by it.

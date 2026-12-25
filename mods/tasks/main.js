@@ -58,6 +58,7 @@ import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
 import { TEXT, H, RADIUS, red, green, amber, onStatus, button } from "./ui.js";
+import { calm } from "./look.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 // A list read that hasn't ended by then (hung, or cut off by Herdr) no longer stops the next: longer than an exec's 30 s.
@@ -706,7 +707,9 @@ export default class Tasks extends View {
     return v_flex().id("tasks").relative().size_full().min_h(0).on_size_change((size, cx) => {
       const z = settings()?.zoom || 1, w = size.width / z, h = size.height / z;
       if (w !== this.width || h !== this.height) { this.width = w; this.height = h; cx.notify(); }
-    }).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+    }).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(13)
+      // Calm look (look.js): the panel is a part of the window's one sheet, no card of its own
+      .when(!calm(), (el) => el.rounded(10).border_1().border_color(t.border))
       // The panel's keys, wherever in it the keyboard is (the list, a view button, a ring); the search field keeps its own.
       .on_key_down((e, cx) => this.onKey(e, cx, view))
       .child(this.header(scope, everywhere.map((p) => this.entry(p)), waiting.map((x) => this.needEntry(x, truth)), scoped, t, goals, goalFilter, by, view))

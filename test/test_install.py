@@ -1060,7 +1060,7 @@ class ProjectsLayoutPaneAndFooter(unittest.TestCase):
 
     @staticmethod
     def pane(d):
-        return d["children"][1]["children"][1]["children"][0]["content"]["pane"]
+        return d["children"][1]["children"][1]["children"][0]["children"][0]["content"]["pane"]
 
     @staticmethod
     def footer(d):
@@ -1159,6 +1159,51 @@ class ProjectsLayoutPaneAndFooter(unittest.TestCase):
         # A footer the person turned back to three rows keeps its height.
         three = json.dumps({"children": [dict(foot, content={"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": False}})]})
         self.assertEqual(sh.move_layout_blocks(three, "skepr-projects"), (None, []))
+
+
+class CalmLookLayout(unittest.TestCase):
+    """SF-180: the layouts' Calm look option. A layout nobody changed is updated with it; one the person changed stays as
+    it is on update, without the option (so without the switch), and the new layout is put beside it."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="skepr-test-")
+        os.makedirs(os.path.join(self.root, APP))
+        self.src = tempfile.mkdtemp(prefix="skepr-src-")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+        shutil.rmtree(self.src, ignore_errors=True)
+
+    def test_a_changed_layout_is_not_touched_and_an_unchanged_one_gets_the_switch(self):
+        old = os.path.join(self.src, "s")
+        shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
+        for name in ("skepr", "skepr-projects"):   # as they were before it: no option, no row around the sheet, no margins
+            p = os.path.join(old, "layouts", name + ".json")
+            with open(p) as f:
+                d = json.load(f)
+            del d["options"]
+            work = next(c for c in d["children"] if c["id"] == "work")
+            work["children"] = [c["children"][0] if c["id"] == "work-sheet" else c for c in work["children"] if c["id"] != "work-bottom"]
+            with open(p, "w") as f:
+                f.write(json.dumps(d, indent=2) + "\n")
+        run("install", "--root", self.root, "--yes", "--source", old)
+        at = lambda name: os.path.join(self.root, APP, "layouts", name)
+        with open(at("skepr-projects.json")) as f:
+            d = json.load(f)
+        d["children"][0]["size"] = {"px": 321}
+        d["children"][1]["children"][1]["padding"] = 4
+        mine = json.dumps(d, indent=2) + "\n"
+        with open(at("skepr-projects.json"), "w") as f:
+            f.write(mine)
+        for _ in range(2):
+            run("update", "--root", self.root, "--source", ROOT)
+            with open(at("skepr-projects.json")) as f:
+                self.assertEqual(f.read(), mine)
+            for name in ("skepr-projects.json.new", "skepr.json"):
+                with open(at(name)) as f, open(os.path.join(ROOT, "layouts", name.replace(".new", ""))) as g:
+                    new = json.load(f)
+                    self.assertEqual(new, json.load(g), name)
+                    self.assertIn("calm_look", new["options"])
 
 
 class AudioTools(unittest.TestCase):

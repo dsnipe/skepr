@@ -65,6 +65,29 @@ is read only when something asks for it. So `s.data["tasks"]` and `read_list(p)`
 every few seconds. In JavaScript `taskLists` and `panelLists` (core/tasklists.js) give every list with all its tasks.
 Anything else that opens these files must know both. Tests: `test/test_task_archive_file.py`, `core/tasklists.test.js`.
 
+## Calm look, and a switch that changes the layout
+
+A mod can't change the layout by a switch of its own: `layout.set` rewrites the person's file. Herdr's way is a **layout
+option** (0.1.19 and newer; its `AGENTS.md` in the app home, "Layout options"): root `options` in `layouts/*.json`, drawn by
+Herdr in Settings › Look and kept in its `settings.json` per layout. A Herdr that has options but ignores `set` (its docs
+say there were some) would show the switch and change only what the mods draw. Its `set` patches nodes by id while the switch is on; the
+file and the person's own sizes stay as they are.
+
+- It can set: `hidden`, sizes, `gap`, `padding`, `divider`, `background`, `border`, `focus`, `radius`, `corners`, `shadow`,
+  fonts and terminal metrics, and the look of the tab block's `content.pane` and its header. `null` clears a field.
+- It can't: add, move or remove nodes, change a block's mod or props, or the theme. So a node only the calm look needs is
+  in the file from the start, `hidden` (`work-edge` and `work-bottom`, the sheet's margins; `work-sheet` is the row that
+  holds the first), and what a mod draws itself it changes by asking `calm()`.
+- `calm()` in `lib/look.js` is the one place that says whether it is on. Call it in the render: Herdr draws a mod again when
+  an option it read changes, so nothing polls. Never import `layoutOptions` from "herdr" by name (an older Herdr
+  lacks it and the mod would not load). On a layout without the option it is false.
+- The web app: `lib/bridge.js` writes it to the service's shared document as `look.calm` when it changes (one way), and the
+  snapshot has it as `look.calm` (`lookOf` in `service/compat.ts`).
+- Round `corners` are cut only over one plain colour with nothing rounded, framed or shadowed inside; keep a mod's own
+  background square there.
+- Both layouts declare the option alike. Tests: `test/test_calm_look.py` (the layouts), `service/window-calm-look.test.ts` and the
+  panels' render tests (the mods), `service/local.test.ts` (the bridge).
+
 ## A chat's polls
 
 A followed chat starts its programs for a reason (`core/chat-poll.js`).
