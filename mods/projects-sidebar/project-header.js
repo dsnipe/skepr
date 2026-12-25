@@ -3,6 +3,9 @@
 // Pure: no herdr import, no file, no clock; nothing here throws or writes. Contract: docs/projects/sidebar-contract.md section 9.
 import { parseLead, readRoot } from "./lead-icons.js";
 import { leadTabs } from "./project-groups.js";
+import { detachedByTab, detachedStatus, tabSessions } from "./core/session-list.js";
+// The sidebar's views take these from here; the rule itself is the core's, the plain sidebar's too.
+export { detachedByTab, detachedStatus, tabSessions };
 
 const MAX_UNITS = 1048576; // as for projects.json: longer than 1 MiB is not read
 const STATES = ["working", "blocked", "done", "idle"]; // the four words of herdr.d.ts Status; any other word is "cannot be read"
@@ -53,40 +56,6 @@ export const newsStale = (oldest, now) => oldest > 0 && now - oldest > NEWS_STAL
 // An Assistant's terminal, told apart as the tab bar and lists.js do (tabs-tasks/coordinator.js).
 const isAssistant = (k) =>
   k?.state === "live" && (k.labels?.["herdr.role"] === "coordinator" || k.template === "assistant" || k.template === "coordinator");
-
-// The status of a session with no pane (an agent parked behind its chat). Herdr never sees the person look at it, so the
-// chat notes the turn it showed (seen: shared "chat.seen"), and a web page or another device the turn it read (core label
-// herdr.chat.read): done up to that turn is idle.
-export function detachedStatus(k, seen) {
-  if (k?.status !== "done") return k?.status;
-  const read = Math.max(Number(k.labels?.["herdr.chat.read"]) || -1, seen?.[k.address] ?? -1);
-  return read >= (k.turn ?? 0) ? "idle" : "done";
-}
-
-// The one rule for which session belongs to which tab, used by both lists and by the header (SF-131).
-// A detached agent (no pane: a chat's, an Assistant's) is tied to its tab by the chat pane it is shown in (label herdr.chat), or
-// by a tab label. One per tab, a live one before a finished one. A child of another session (parent) is never a tab's session.
-export function detachedByTab(terminals, panes) {
-  const paneTab = new Map(list(panes).map((p) => [p.pane, p.tab]));
-  const found = new Map();
-  for (const k of list(terminals)) {
-    if (!k.program?.agent || k.parent || typeof k.address !== "string") continue;
-    const label = k.labels?.["herdr.coordinator.tab"] ?? k.labels?.["herdr.tab"];
-    const named = label && (k.address.includes("/") ? `${k.address.split("/")[0]}/${label}` : label);
-    const tab = paneTab.get(k.labels?.["herdr.chat"]) ?? named;
-    if (tab && (!found.has(tab) || (ended(found.get(tab)) && !ended(k)))) found.set(tab, k);
-  }
-  return found;
-}
-const ended = (k) => Boolean(k.state) && k.state !== "live";
-
-// The sessions with a row under one tab: its agents, in pane order, as { a }; for a tab without any, unless it is settled, the
-// detached one as { term }. mine: the agents() of this tab; paneAt: pane -> position; detached: detachedByTab().
-export function tabSessions(tab, mine, paneAt, detached) {
-  if (mine.length) return [...mine].sort((a, b) => (paneAt.get(a.pane) ?? 0) - (paneAt.get(b.pane) ?? 0)).map((a) => ({ a }));
-  const term = !tab.settled && detached.get(tab.id);
-  return term ? [{ term }] : [];
-}
 
 // The AI sessions of one space, tab by tab and pane by pane: { tab, pane | null, address, status | null, assistant, focused }.
 // data: { agents, terminals, panes, slots, tab, seen }: agents(), terminals(), panes(), shared("coordinator.slots"),

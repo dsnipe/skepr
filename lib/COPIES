@@ -88,9 +88,11 @@ core/plan-view.js: plan tasks
 task-new.js: task-new
 new-task-open.js: tasks plan
 insights-open.js: tabs-tasks tasks-menu
-look.js: tabs-tasks tasks artifacts skepr-insights pane-chat skepr-settings chat projects-sidebar jump menu-tasks
-core/session-state.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks
-state-mark.js: projects-sidebar tabs-tasks pane-chat menu-tasks
-core/roles.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks
-who-name.js: projects-sidebar tabs-tasks menu-tasks
+look.js: tabs-tasks tasks artifacts skepr-insights pane-chat skepr-settings chat projects-sidebar jump menu-tasks spaces-chat
+core/session-state.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks spaces-chat
+core/session-list.js: projects-sidebar spaces-chat
+state-mark.js: projects-sidebar tabs-tasks pane-chat menu-tasks spaces-chat
+session-row.js: projects-sidebar spaces-chat
+core/roles.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks spaces-chat
+who-name.js: projects-sidebar tabs-tasks menu-tasks spaces-chat
 rail-mark.js: projects-sidebar spaces-chat workspace-chrome-skepr

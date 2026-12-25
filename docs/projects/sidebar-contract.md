@@ -496,7 +496,7 @@ Golden: `test/projects/fixtures/sidebar-machine-tags-view/<case>.txt` (the list'
 
 Herdr's `agents()` holds only agents in a terminal pane. A chat session (an Assistant's too) and a task worker have no pane, so both lists also read `terminals()`.
 
-| Function (`project-header.js`, pure) | Gives |
+| Function (`core/session-list.js`, pure; `project-header.js` passes them on) | Gives |
 |---|---|
 | `detachedByTab(terminals, panes)` | tab id -> the detached agent tied to it: the pane that shows its chat (label `herdr.chat`), else the label `herdr.coordinator.tab` or `herdr.tab` (with the machine's prefix); only an agent program without a `parent`; a live one wins over a finished one |
 | `tabSessions(tab, mine, paneAt, detached)` | the rows of one tab: its `agents()` in pane order as `{ a }`, or, without any and unless the tab is settled, the detached one as `{ term }` |
@@ -525,6 +525,8 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 - With `machine_tags`, the name of a space whose machine is away is grey whatever its sessions said last; its tag has the reason, a worktree's row the reason alone (`space-away-<id>`).
 - No folder icon and no tree lines: sessions are indented, a worktree 14 px more with its branch icon. The lead's icon is on the space's row only when no word there says "Lead".
 - Tests: `test/projects/sidebar/calm-spaces.test.js`.
+
+**The panel without projects** (`mods/spaces-chat/calm.js`, SF-194) shows the same with the Calm look on, from the same code: `core/session-list.js` (which sessions, what hangs under them, a task's word, how long) and `session-row.js` (a row's right end, the arrow), with `core/session-state.js`, `core/roles.js`, `state-mark.js` and `who-name.js`. It has no projects and no Agents tab; what its inbox holds for a space and no session there says joins the space's line. Tests: `service/spaces-calm.test.ts`.
 
 **The sessions under a space with the Calm look on** (`calmRows` in `views/lists.js`, SF-190, SF-214):
 
