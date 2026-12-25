@@ -27,6 +27,7 @@ from .sessions import refresh_sessions
 from .github import (checks_stuck, already_merged, checks_missing, github_unreachable, pr_for_branch, checks_since, drop_branch, expected_checks, finish, gh, github, merged_here, needs_approval, note_checks, own_work, pr_adopt, pr_open,
                      merge_checks, pr_pending, pr_problem, pr_view, queue_refusal, remote_of, update_main, watch_main)
 from .github import CHECKS_RUNNING as PR_CHECKS_RUNNING
+from . import nomachine
 from .launch import (
     attempt, base_ref, brief, caller_labels, caller_space, changed, current_base, default_space, folder_for, handoff, launch, name_tabs,
     own_path, parent_for, resume_argv, retag_tabs, set_branch, settle_start, setup_for, space_for_folder, tab_title, task_tabs,
@@ -1703,7 +1704,7 @@ def merge_now(s, t, accept=False):
         return None
     if v.get("state") != "MERGED":
         # only the base branch's required checks hold a merge (#1221)
-        v = merge_checks(t, v)
+        v = nomachine.excused(t, merge_checks(t, v))
         problem = pr_problem(v) or queue_refusal(t, v)
         if problem:
             # #1174: never into GitHub's merge queue while it conflicts, nor again at the commit whose
@@ -1715,7 +1716,7 @@ def merge_now(s, t, accept=False):
             return IN_QUEUE
         # #1044: no checks yet while some will come is never "none set up": it merges once they ran.
         # SF-71: checks stuck in GitHub's queue don't stop the person's Accept: GitHub decides.
-        stuck = accept and bool(checks_stuck(v, t["pr"], now()))
+        stuck = accept and bool(checks_stuck(v, t["pr"], now()) or (v.get("no_machine") or {}).get("over"))
         if not stuck and (pr_pending(v) or checks_missing(v, checks_since(s, t, v), expected_checks(s, t, v.get("headRefOid"))) == "waiting"):
             return CHECKS_RUNNING
         if needs_approval(v):

@@ -8,6 +8,7 @@ import re
 
 from .base import Fail, git, WHERE
 from .github import BAD, CANT_READ_CHECKS, PENDING, pr_view
+from . import nomachine
 from .store import left, lists_of, project_id, read_list, slot_names, slug_of
 
 ARTIFACTS = WHERE.path("artifacts")
@@ -135,12 +136,15 @@ def checks_of(t):
     v = pr_view(t)
     if not v:
         return {"state": "unknown", "text": "Couldn't ask GitHub"}
+    v = nomachine.excused(t, v)
     rows = v.get("statusCheckRollup") or []
     word = lambda c: (c.get("conclusion") or c.get("state") or "").upper()
     bad = [c.get("name") or c.get("context") or "a check" for c in rows if word(c) in BAD]
     running = [c for c in rows if (c.get("status") or c.get("state") or "").upper() in PENDING and not c.get("conclusion")]
     if bad:
         return {"state": "failed", "text": f"{len(bad)} failing: " + ", ".join(bad[:FEW])}
+    if (v.get("no_machine") or {}).get("over"):
+        return {"state": "unknown", "text": "GitHub found no machine for " + ", ".join(v["no_machine"]["names"][:FEW])}
     if running:
         return {"state": "running", "text": f"{len(running)} of {len(rows)} still running"}
     if v.get("checks_unknown"):

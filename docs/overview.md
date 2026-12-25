@@ -119,7 +119,7 @@ One list in three sections: Answer, Accept, Stuck. In each, tasks that hold up o
 answered there, with the same card as in the chat ([waits](waits.md)). A reply's row shows what the agent asked, with its
 suggested answer as a button. A worker asks with `herdr-task ask` (you, or its Assistant); a task out of review rounds
 has **One more round** on its card. A task whose pull request's checks stay queued on GitHub for 20 minutes waits under Stuck
-as **Checks not starting**, with **Open checks**.
+as **Checks not starting**, with **Open checks**. A check GitHub found no machine for is run again by itself first.
 
 ![A task's question opened in Tasks, with its choices](overview/task-card.png)
 

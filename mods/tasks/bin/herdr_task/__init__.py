@@ -15,6 +15,7 @@ before it:
                resume.
   planner      The planner link (a package: interface, itsaplan adapter, settings, the pass, its commands).
   github       GitHub and merging: pull requests, checks, and finishing a merged task.
+  nomachine    A check GitHub found no machine for: told from a real failure, and run again by itself.
   statusline   A Claude agent's status line: light, as it runs very often.
   launch       Starting agents: their argv, labels, brief, tab and coordinator.
   takeover     The backup agent: a task whose CLI can't go on is taken over, once, by the other

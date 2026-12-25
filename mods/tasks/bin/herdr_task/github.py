@@ -2,6 +2,7 @@
 
 import contextlib
 import functools
+import datetime
 import json
 import os
 import re
@@ -398,6 +399,14 @@ def already_merged(s, task):
             task["pr"] = {"number": found["number"], "url": found["url"], "repo": repo}
             return {**task["pr"], "mergeCommit": found.get("mergeCommit")}
     return {} if landed(s, task) else None
+
+
+def when(text):
+    """GitHub's 2026-11-03T10:00:00Z as ms, or None."""
+    try:
+        return int(datetime.datetime.strptime(str(text), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp() * 1000)
+    except ValueError:
+        return None
 
 
 BAD = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
@@ -998,7 +1007,7 @@ def finish(s, task, even_if_busy=False):
     from Herdr) none running at all. Else tidy_done() removes them once its agents ended."""
     task["state"], task["done_at"] = "done", now()
     tokens.keep(s, task)
-    for k in ("attention", "merge_requested", "queue", "queued_at", "merge_queued", "kept_open", "base_hold", "queue_fail",
+    for k in ("attention", "merge_requested", "queue", "queued_at", "merge_queued", "kept_open", "base_hold", "queue_fail", "queue_machine",
               "queue_out", "queue_refused", "dequeued", "plan_note"):
         task.pop(k, None)
     s.dirty = True

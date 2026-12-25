@@ -541,15 +541,19 @@ most 20 jobs at once, 5 of them on macOS: five `macos` jobs fit, some Linux jobs
 **A job that got no runner.** When GitHub has no macOS runner free, it gives up after about 15 minutes: the run's page
 shows the job as cancelled, with no steps, saying "The job was not acquired by Runner of type hosted even after multiple attempts". That is
 not a test failure, but nothing was tested, so `check` is red and its log names the job and the result it got (GitHub may hand `check`
-another one than the page shows). Run the failed
-jobs again, which also runs `check` again: **Re-run jobs** › **Re-run failed jobs** on the run's page, or
+another one than the page shows). herdr-task runs the
+failed jobs again by itself, which also runs `check` again: on `main` while it watches it after a merge, and on a Ready task's pull
+request. It tries three times, 10, 30 and 60 minutes after each miss, and calls nobody meanwhile (`nomachine.py`). By hand: **Re-run jobs** › **Re-run failed jobs** on the run's page, or
 `gh run rerun <run id> --failed`. If `macos` gets no runner again, wait and repeat. A later merge's run checks the same
 code too, so a newer green run on `main` settles it.
 
-On `main` this run ends as `failure`, like a failed test, so herdr-task's news says that `main` went red. It says so
-once: until a push run on `main` is green again it reports nothing more, a real failure in a later merge included, so
-rerun the run and look at the later ones. Before you look for a broken test, look at the end of the log in that news or the run's page: `macos: "abandoned"` or `"cancelled"` in the
-log, and a `macos` job with no steps on the page, mean nothing was tested. Find the run with `gh run list --branch main --event push`, and rerun it (a run
+On `main` this run ends as `failure`, like a failed test, but it is no `main` went red news. herdr-task tells it apart by the
+job's annotation (the sentence above; a job someone cancelled, or one over its time limit, has another) and takes `check` for red
+only because of it when `check` is the one other red job and was made last, after every other job had ended. It starts nothing while a newer commit's run
+goes on or is about to (that result decides), nor again what a person cancelled. After the last try the Assistant gets one quiet line (`main-no-machine`); a pull request then shows **Checks not starting**. When GitHub gives no jobs or refuses the
+rerun, the news says that `main` went red, as for a real failure: until a push run on `main` is green again it reports nothing
+more, a real failure in a later merge included. Then look for `macos: "abandoned"` or `"cancelled"` in the
+log, or a `macos` job with no steps on the page: nothing was tested. Find the run with `gh run list --branch main --event push`, and rerun it (a run
 started by hand doesn't clear that news: herdr-task reads push runs only).
 
 **Known failures.** `test/known-failures/` lists tests that already fail on `main`: `darwin-fork.txt` (the `macos`
@@ -658,7 +662,7 @@ one) and set `git config user.email` to GitHub's noreply address.
 4. **Two runs per merge**, both on GitHub: the pull request's (Linux), and the push to `main` (Linux and macOS). The
    second is where macOS is checked, and catches two pull requests that pass alone and fail together (or require
    branches to be up to date, and they queue). herdr-task watches `main` for 3 hours after a merge and tells the space's
-   Assistant if it goes red ([no macOS runner](#ci-on-github) reads that way too).
+   Assistant if it goes red ([no macOS runner](#ci-on-github) is run again instead).
 
 **When GitHub is down.** `ready` can't open the pull request: the task says "Couldn't reach GitHub" and is not merged
 locally in its place; run `ready` again later. An open one can't be merged until GitHub answers. When only Actions is

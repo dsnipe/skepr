@@ -46,6 +46,11 @@ The task doesn't merge by itself meanwhile (your Accept still asks GitHub to mer
 itself when one of them starts, they finish or a new commit is pushed. A check that joined the queue later and starts before
 its own 20 minutes only drops off the list: the others keep their wait.
 
+**Checks GitHub found no machine for.** GitHub gives up on such a check after about 15 minutes and fails the run, though
+nothing ran. That waits on nobody: the task keeps saying the checks run, and the failed jobs are run again by themselves 10, 30
+and 60 minutes after each miss. Still no machine after the third: Stuck, **Checks not starting**, saying no machine was
+found; its agent isn't handed it. A merge-queue group without a machine goes back in the queue after the same pauses. A real failure beside it, or a check a person cancelled, is a failing check as ever.
+
 **The summary**:
 
 - One line per project with work **under way**: a task holding a slot, ready (its pull request's checks running too), merging,
