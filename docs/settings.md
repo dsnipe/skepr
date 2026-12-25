@@ -9,7 +9,8 @@ drops the space's own, and it inherits again. A few settings are one for every s
 - **Settings, the level switch.** At the top of each page a space can set its own of (Agents, Tasks, Autopilot,
   Notify, Secrets): *Applies to: Everywhere ⌄*. The picker lists Everywhere, then every space by machine (a Find box
   once there are many). Pages that are one for every space (Machines, Window, Web) say so instead.
-- **A space's menu › Space settings…** opens Settings on that space, in the window and on the web.
+- **A space's menu › Space settings…** (a right click on the space) opens Settings on that space, in the window (the list
+  with projects too) and on the web.
 - **Under each row, in a space:** *Inherited from Everywhere*, or *Set for this space · Reset*. On Everywhere, a row
   that some spaces set their own of says *2 spaces set their own*, which lists them (each opens that space's).
 - **The header's Autopilot switch** turns Autopilot on or off in its space; *Write a heartbeat* opens that space's

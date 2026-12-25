@@ -180,6 +180,7 @@ The window's mods can only be syntax-checked on a machine with no herdr-app wind
   it with a stub answering `/api/artifacts/<id>` and `/recipe`, or copy `mods/artifacts` to a scratch folder with that
   file beside it as `viewer.html` and run `herdr-artifact preview` with `HOME=<scratch>`. `web/src/styles.css` must list
   `./screens` (`@source`), or the viewer build drops classes such as `@lg:`.
+- `herdr-artifact preview` stops with the shell that started it: keep that shell open while you take the pictures.
 - Window panels as HTML: `docs/overview/make-pictures/tasks-panel.ts` draws the Tasks panel with the bun stand-ins.
 - Browser tools: give `herdr-browser screenshot` an absolute path, and keep its pages inside the worktree (it can't open
   files under `TMPDIR`). Headless Chrome has no hover: start it with

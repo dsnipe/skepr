@@ -165,7 +165,8 @@ This is a drawing, not a screenshot:
 ![The sidebar with each project as a group under a header row](projects/diagrams/04-sidebar-stage1.png)
 
 **The project menu** (right click on the header, or "…"): open the lead, status, rename, colour, add or remove a space,
-make lead, repair, pause, new project, undo, delete. Changes show their plan first or offer an undo. A drawing:
+make lead, repair, pause, new project, undo, delete. Changes show their plan first or offer an undo. A space's row has its
+own menu (right click): rename, Space settings…, worktrees, close. A drawing of the project menu:
 
 ![The project menu and its dialogs](projects/diagrams/10-ui-project-menu.png)
 

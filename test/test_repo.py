@@ -475,7 +475,7 @@ class Repo(unittest.TestCase):
         coordinators plugin), and the header's Autopilot words core/autopilot.js's: neither side keeps its own copy."""
         uses = {
             J("mods", "new-menu-tasks", "main.js"): ["NEW_MENU", "assistantRow", "agentChoices", "agentHint"],
-            J("mods", "menu-tasks", "main.js"): ["tabMenu", "appMenu"],
+            J("mods", "menu-tasks", "main.js"): ["spaceMenu", "tabMenu", "appMenu"],
             J("mods", "coordinator", "main.js"): ["SWITCH_AGENT"],
             J("mods", "pane-chat", "main.js"): ["endAgent"],
             J("web", "plugins", "coordinators", "client.tsx"): ["NEW_MENU", "assistantRow", "agentChoices", "agentHint", "tabMenu", "SWITCH_AGENT", "headerDetail", "appMenu", "openKeybinds"],
