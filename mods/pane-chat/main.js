@@ -359,7 +359,7 @@ export default class Pane extends View {
       // they move no word; a narrow pane has no room for them.
       .when(quiet && this.hovered && !reading && (this.width ?? Infinity) >= COMPACT_BELOW, (el) => el
         .when(Boolean(pic), (el) => el.child(pic))
-        .when(Boolean(address), (el) => el.child(div().id(`pane-address-${pane}`).flex_shrink_1().min_w(0).max_w(80).truncate().text_color(grey).child(address))))
+        .when(Boolean(address), (el) => el.child(div().id(`pane-address-${pane}`).flex_none().max_w(80).truncate().text_color(grey).child(address))))
       .when(Boolean(say), (el) => el.child(stateMark(`pane-state-${pane}`, say, { size: TEXT.label, capital: true, ring: (this.width ?? Infinity) < COMPACT_BELOW, grey })))
       // The status in words, right-aligned with the controls: "Working…" with its spinner, "Needs you", nothing at
       // rest (done is the normal state, no mark).

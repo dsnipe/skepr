@@ -95,6 +95,11 @@ describe("the number on a project's row is its Waits on you", () => {
     same(3, r);
     expect(r.panelB).toBe(2);
   });
+  test("a task to accept is marked ready, a question isn't: the Calm look counts them apart", () => {
+    const lists = [list("/w/shop", "shop", "SH", [task(1, "running"), task(2, "ready", { ready_at: NOW })])];
+    const rows = waitingRows(lists, { inbox: [ask("shop-1.1.1", "shop-1")], terminals: [worker("shop", 1)], agents: [], machines: [], spaces, answered: {} });
+    expect(rows.map((r: any) => Boolean(r.ready))).toEqual([false, true]);
+  });
   test("a paused project counts the same", () => {
     const lists = [list("/w/shop", "shop", "SH", [task(1, "ready", { ready_at: NOW })])];
     same(1, both(lists, [], [], true));

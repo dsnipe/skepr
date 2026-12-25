@@ -255,6 +255,12 @@ export class Agents {
     return sawDone ? RANK.done : this.rankOf(a.address, a.status);
   }
 
+  // How long a row has said its word, or null: a question a card holds came later than the state Herdr's word is stamped by.
+  wordSince(address, status, now) {
+    const at = this.changed[address]?.at;
+    return at && this.rankOf(address, status) === (RANK[status] ?? 0) ? duration(now - at) : null;
+  }
+
   // Calm look: a session whose question a card holds says "question" while Herdr calls it working: it stands with what waits.
   rankOf(address, status) {
     return this.calm && waits(this.says(address, status)) ? RANK.blocked : (RANK[status] ?? 0);
@@ -761,7 +767,7 @@ export class Agents {
       .child(this.agentName(a, view, t, say))
       .when(subs.length > 0, (el) => el.child(this.foldButton(a, subs, t)))
       .when(Boolean(this.calm), (el) =>
-        el.child(this.calmEnd(t, { address: a.address, pic, say, lit: a.focused, pin: hovered ? this.pinButton(a, t) : null, since: when ? duration(view.now - when) : null })),
+        el.child(this.calmEnd(t, { address: a.address, pic, say, lit: a.focused, pin: hovered ? this.pinButton(a, t) : null, since: this.wordSince(a.address, a.status, view.now) })),
       )
       // Time, status and ID sit together at the right edge, a few px apart.
       .when(!this.calm, (row) => row.child(
@@ -821,7 +827,7 @@ export class Agents {
           .child(div().min_w(0).truncate().text_color(lit || waits(say) ? t.foreground : t.muted).child(name))
           .when(!address && Boolean(prog) && prog !== name, (el) => el.child(this.programName(prog, t))),
       )
-      .when(Boolean(this.calm && address), (el) => el.child(this.calmEnd(t, { address, pic, say, lit, since: this.changed[address]?.at ? duration(Date.now() - this.changed[address].at) : null })))
+      .when(Boolean(this.calm && address), (el) => el.child(this.calmEnd(t, { address, pic, say, lit, since: this.wordSince(address, status, Date.now()) })))
       .when(Boolean(address) && !this.calm, (el) =>
         el.child(
           h_flex().flex_none().items_center().gap(4).child(this.statusCell(t, { status: status ?? "idle" }, true)).child(this.addressChip(address, t)),

@@ -47,8 +47,8 @@ Herdr doesn't show it.
 On, the pane you are in has no coloured frame: its name stands in a grey chip in the pane's header (no chip when the tab
 has one pane, or one is zoomed). The panes and the side panel are one sheet with thin lines between them (the panes you
 are not in stay a little dimmed), the message box has a grey edge, and the bottom row is hidden. In a pane's header only
-what waits on you has a colour: a red dot and **Needs you**, on the right. Autopilot's switch is grey. The program's icon shows beside
-the buttons while the pointer is on the header, if the pane is wide enough. What the bottom row said is still there:
+what waits on you or is ready has a colour: a dot beside its word, on the right (the words are below). Autopilot's switch is grey. The
+program's icon and the session's address show beside the buttons while the pointer is on the header, if the pane is wide enough. What the bottom row said is still there:
 
 | It said | Now |
 |---|---|
@@ -66,13 +66,13 @@ the pane headers:
 | error | It stopped on an error, or it is signed out | red dot |
 | Needs you | It waits for you, and Skepr can't tell which of the two | red dot |
 | ready | It finished and you haven't looked yet, or a task of it waits for your yes | green dot |
-| working | It works: a grey word, in a tab a grey ring; left out in a left panel narrower than 230 px | none |
+| working | It works: a grey word, in a tab or a narrow pane's header a grey ring; left out in a left panel narrower than 230 px | none |
 
 Several together are counted, like "2 waiting" on a closed space or on a tab whose tasks wait too. An idle session says
 nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header; a tab
-shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel (an idle one has
-no word, so it shows no time). A project's number there is red for what asks you something or is stuck; when nothing does, it is green and counts the
-tasks to accept. The Tasks panel, the web
+shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel (not for a
+sub-agent, nor for a question a card in the chat holds; an idle session has no word, so no time). A project's number there is red
+for what asks you something or is stuck; when nothing does, it is green and counts the tasks to accept. The Tasks panel, the web
 app and the left panel without projects still show the icons.
 
 Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves.

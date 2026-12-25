@@ -139,6 +139,9 @@ test("the Agents tab: a session whose question a card holds stands under Needs y
   };
   assert.match(await sections(ON), /Needs you.*question/);
   assert.doesNotMatch(await sections(ON), /Working/);
+  const view = await show({ terminals: [chat("t1", "tA", { status: "working" })], stored });
+  globalThis.fake.shared["inbox.asks"] = [{ terminal: "t1" }];
+  assert.equal(view.draw().get("state-t1").arg("tooltip"), undefined, "Herdr's stamp is the work's, not the question's");
   assert.match(await sections({}), /Working/);
 });
 

@@ -337,7 +337,7 @@ describe("the pane header says the state in a word", () => {
     expect(svgs(draw(true))).toContain("icons/claude.svg");
     expect(text(byId("pane-address-p1"))).toBe("t1");
   });
-  test("a narrow pane: work is the ring alone, and the address has no room; a wider one cuts a long address", () => {
+  test("a narrow pane: work is the ring alone, and the address has no room; a wider one shows it whole, the branch gives way", () => {
     options = ON;
     session("working");
     const head = draw(true, 400);
@@ -346,7 +346,7 @@ describe("the pane header says the state in a word", () => {
     expect(byId("pane-address-p1")).toBeUndefined();
     draw(true, 600);
     const e = byId("pane-address-p1");
-    expect([said(e, "max_w"), said(e, "min_w"), e.calls.some(([n]: [string]) => n === "flex_none")]).toEqual([[80], [0], false]);
+    expect([said(e, "max_w"), e.calls.some(([n]: [string]) => n === "flex_none")]).toEqual([[80], true]);
     session("blocked");
     draw(false, 400);
     expect(word()).toBe("Question");
