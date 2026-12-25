@@ -133,20 +133,24 @@ const agentOf = (chat) => terminals().find((x) => chatPane(x) === chat && x.stat
 // with it. Herdr doesn't say what split, terminal.keep and pane.close do to a zoom, and pane.zoom is a toggle: the state
 // is read first, and pressed only for a pane that isn't zoomed. Another pane zoomed by then is the person's choice.
 const zoomedIn = (tab) => panes().find((x) => x.tab === tab && x.zoomed)?.pane ?? null;
-// Zooms `next`, taking over from `old`: it has the zoom now, or it had it (`was`) and no pane has it. True: pressed.
+// Zooms `next`, taking over from `old`: it has the zoom now, or it had it (`was`) and no pane has it. True: the zoom went
+// from `old` to `next`, pressed here or taken along by Herdr.
 function passZoom(tab, old, next, was) {
   const now = zoomedIn(tab);
+  if (was && now === next) return true;
   if (now !== old && !(was && now === null)) return false;
   run("pane.zoom", { pane: next });
   return true;
 }
 // Another pane than `next` is zoomed: it isn't given the keyboard, which would pull it from what the person looks at.
 const theirZoom = (tab, next) => ![null, next].includes(zoomedIn(tab));
-// The new pane, once Herdr lists it (terminal.keep finishes in the background); null after 2 s.
-async function listed(cx, find) {
-  for (let i = 0; ; i++) {
+// Waits for the new pane to be listed (terminal.keep finishes in the background), 5 s at most. still: `old` kept its zoom
+// until then; a zoom that changed while nothing new had opened yet is the person's doing.
+async function listed(cx, find, tab, old) {
+  for (let i = 0, still = true; ; i++) {
     const found = panes().find(find);
-    if (found || i >= 40) return found?.pane ?? null;
+    if (found || i >= 100) return { pane: found?.pane ?? null, still };
+    still &&= zoomedIn(tab) === old;
     await cx.sleep(50);
   }
 }
@@ -243,8 +247,8 @@ export default class Pane extends View {
           chat = out.pane;
         }
         // Before anything else, and before the old pane goes: the other panes show for as short a time as can be.
-        if (was) await listed(cx, (x) => x.pane === chat);
-        if (passZoom(p.tab, p.pane, chat, was)) moved = chat;
+        const still = was && (await listed(cx, (x) => x.pane === chat, p.tab, p.pane)).still;
+        if (passZoom(p.tab, p.pane, chat, still)) moved = chat;
         // The agent knows its chat: if that pane goes with its tab or space, the agents list
         // ends the agent (parked.js sweep), as closing its own pane would have.
         await hc(["label", terminal, `${LABEL}=${chatLabel(chat)}`]);
@@ -294,8 +298,11 @@ export default class Pane extends View {
         await app("pane.focus", { pane: chat });
         const out = await app("terminal.keep", { terminal, place: "right" });
         const added = (x) => (out.pane ? x.pane === out.pane : x.terminal === terminal);
-        const next = was ? await listed(cx, added) : panes().find(added)?.pane ?? out.pane;
-        if (next && passZoom(tab, chat, next, was)) moved = next;
+        const got = was ? await listed(cx, added, tab, chat) : { pane: panes().find(added)?.pane ?? out.pane, still: false };
+        const next = got.pane;
+        // A zoomed chat isn't closed on a terminal that never showed: there would be neither.
+        if (was && !next) throw new Error("Herdr didn't open the terminal's pane");
+        if (next && passZoom(tab, chat, next, got.still)) moved = next;
         // Should closing the chat fail, the next Chat still finds it.
         remember(terminal, other ?? chat);
         await hc(["label", terminal, `${LABEL}=`]);

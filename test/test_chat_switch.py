@@ -19,7 +19,8 @@ const input = %(input)s;
 let next = 0;
 const world = { panes: input.panes, terminals: input.terminals, shared: input.shared ?? {}, focused: null, toasts: [], fail: input.fail ?? [] };
 // Herdr's zoom, one pane a tab. herdr.zoomOnOpen: what a pane opening does to it ("keep" or "drop"); herdr.focusMoves:
-// pane.focus takes the zoom along; herdr.late: terminal.keep's pane is listed only after that many sleeps.
+// or "move" (to the new pane); pane.focus takes the zoom along (herdr.focusMoves); herdr.late: terminal.keep's pane is
+// listed only after that many sleeps.
 const herdr = input.herdr ?? {};
 const pending = [];
 let unzoomed = 0;
@@ -27,7 +28,9 @@ const settleZoom = () => { for (const p of world.panes) if (world.panes.filter((
 const zoomTo = (pane) => { const at = world.panes.find((p) => p.pane === pane); for (const p of world.panes) if (p.tab === at.tab) p.zoomed = p === at; settleZoom(); };
 const open = (p) => {
   if (herdr.zoomOnOpen === "drop") for (const x of world.panes) if (x.tab === p.tab) x.zoomed = false;
+  const had = world.panes.some((x) => x.tab === p.tab && x.zoomed);
   world.panes.push(p);
+  if (herdr.zoomOnOpen === "move" && had) zoomTo(p.pane);
 };
 const panes = () => world.panes.map((p) => ({ ...p, zoomed: Boolean(p.zoomed) }));
 const terminals = () => world.terminals.map((k) => ({ ...k, labels: { ...k.labels } }));
@@ -101,7 +104,14 @@ const hc = async (argv) => {
 class View {}
 %(mod)s
 const spawned = [];
-const tick = async () => { for (const w of pending) if (--w.left === 0) open(w.added); };
+let ticks = 0;
+const tick = async () => {
+  // The person's own press while the switch waits for a pane.
+  for (const act of input.person ?? []) {
+    if (act.at === "sleep" && ++ticks === 2) for (const p of world.panes) p.zoomed = false;
+  }
+  for (const w of pending) if (--w.left === 0) open(w.added);
+};
 const cx = { spawn: (fn) => spawned.push(fn({ notify() {}, sleep: tick })), notify() {} };
 const settle = async () => {
   while (spawned.length) await spawned.shift();
@@ -224,7 +234,7 @@ class ChatSwitchKeepsOneChat(unittest.TestCase):
 
 
 # Every way Herdr might treat a zoom when a pane opens, and when the keyboard moves (it says neither).
-HERDRS = [{"zoomOnOpen": o, "focusMoves": f, "late": late} for o in ("keep", "drop") for f in (False, True) for late in (0, 3)]
+HERDRS = [{"zoomOnOpen": o, "focusMoves": f, "late": late} for o in ("keep", "drop", "move") for f in (False, True) for late in (0, 3)]
 OTHER = {"pane": "s2", "tab": "tab1", "terminal": "t9"}
 
 
@@ -265,6 +275,10 @@ class ChatSwitchKeepsZoom(unittest.TestCase):
 
     def test_another_pane_zoomed_stays_so(self):
         for herdr in HERDRS:
+            # towards the chat: the split is never late
+            if herdr["zoomOnOpen"] == "keep" and not herdr["focusMoves"]:
+                out = play(["chat"], [shell(), zoomed(OTHER)], [terminal()], herdr=herdr)
+                self.assertEqual((out["zoomed"], out["unzoomed"]), (["s2"], 0), herdr)
             # (a late pane lands after the chat closed here; a Herdr that moves a zoom with pane.focus moved it itself)
             if herdr["zoomOnOpen"] == "keep" and not herdr["late"] and not herdr["focusMoves"]:
                 out = play(["terminal"], [chat("c1"), zoomed(OTHER)], [terminal(chat="c1")], herdr=herdr)
@@ -286,6 +300,15 @@ class ChatSwitchKeepsZoom(unittest.TestCase):
                    person=[{"at": "pane.split", "do": "s2"}])
         self.assertEqual(out["front"], ["t9"])
         self.assertNotEqual(out["focused"], out["order"][-1])
+
+    def test_an_unzoom_while_the_terminal_is_still_opening_wins(self):
+        out = play(["terminal"], [zoomed(chat("c1")), OTHER], [terminal(chat="c1")], herdr={"late": 5},
+                   person=[{"at": "sleep"}])
+        self.assertEqual((out["zoomed"], out["unzoomed"], len(out["order"])), ([], 0, 2))
+
+    def test_a_terminal_pane_that_never_shows_keeps_the_zoomed_chat(self):
+        out = play(["terminal"], [zoomed(chat("c1")), OTHER], [terminal(chat="c1")], herdr={"late": 1000})
+        self.assertEqual((out["zoomed"], out["unzoomed"], out["label"], len(out["toasts"])), (["c1"], 0, "c1", 1))
 
     def test_a_switch_that_fails_half_way_leaves_the_old_pane_zoomed(self):
         for herdr in HERDRS:
