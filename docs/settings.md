@@ -57,6 +57,22 @@ the buttons while the pointer is on the header, if the pane is wide enough. What
 | Needs you | the red count on the Tasks button |
 | Commands | its key (Ctrl+Shift+? lists every key) |
 
+How a session is doing stands in words instead of icons, the same in the left panel (the layout with projects), the tabs and
+the pane headers:
+
+| Word | Means | Colour |
+|---|---|---|
+| question | It asks you something: an answer, a permission, a plan | red dot |
+| error | It stopped on an error, or it is signed out | red dot |
+| Needs you | It waits for you, and Skepr can't tell which of the two | red dot |
+| ready | It finished and you haven't looked yet, or a task of it waits for your yes | green dot |
+| working | It works: a grey word, in a tab a grey ring; left out in a left panel narrower than 230 px | none |
+
+Several together are counted, like "2 waiting" on a closed space or on a tab whose tasks wait too. An idle session says
+nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header; a tab
+shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel. The Tasks panel, the web
+app and the left panel without projects still show the icons.
+
 Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves.
 
 A layout you changed yourself gets the switch too: an update puts in only the pieces the switch needs, a copy of your file

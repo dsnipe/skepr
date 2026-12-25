@@ -27,6 +27,8 @@ import { apSpace, apWatch, apPoll, apGroup, apHeartbeatLink, COMPACT_BELOW } fro
 import { button as uiButton, segmented, TEXT, RADIUS, toast, plainError } from "./ui.js";
 import { on as addonOn } from "./addons.js";
 import { calm } from "./look.js";
+import { stateMark } from "./state-mark.js";
+import { sessionWord } from "./core/session-state.js";
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
 import { endAgent } from "./core/menus.js";
 
@@ -316,6 +318,10 @@ export default class Pane extends View {
     const reading = Boolean(branch && this.hovered && this.reading);
     // Autopilot's switch and words in the same greys: on is the filled track and its knob at the right, no colour
     const apT = !quiet ? t : { raised: t.raised, background: t.background, foreground: t.foreground, hover: t.hover, accent: grey, accent_foreground: t.background, muted: grey, dim: grey };
+    // The state in the words every place uses (core/session-state.js); the terminal's address shows with the program's icon.
+    const address = agent ?? self.terminal ?? null;
+    const word = quiet ? sessionWord(p === self ? st : null, terminals().find((x) => x.address === address), { seen: shared("chat.seen"), asks: shared("inbox.asks") }) : null;
+    const say = word?.kind === "ready" && self.focused ? null : word; // the person is looking at it
     const canSwitch = chatMode ? Boolean(entry) || Boolean(lazy) || Boolean(stray) : chatty(self);
     // An Assistant (chat or terminal): its Autopilot switch on the right, before the hover buttons (none while the
     // Autopilot add-on is off).
@@ -349,18 +355,18 @@ export default class Pane extends View {
         .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(reading ? 1 : 1000).min_w(0)
           .when(!reading, (el) => el.max_w(180)).truncate().child(`· ${branch}`)))))
       .child(div().flex_1())
-      // Calm look keeps the program's coloured icon for the pointer too, beside the buttons, where it moves no word; a narrow
-      // pane has no room for it.
-      .when(quiet && this.hovered && !reading && Boolean(pic) && (this.width ?? Infinity) >= COMPACT_BELOW, (el) => el.child(pic))
+      // Calm look keeps the program's coloured icon and the terminal's address for the pointer too, beside the buttons, where
+      // they move no word; a narrow pane has no room for them.
+      .when(quiet && this.hovered && !reading && (this.width ?? Infinity) >= COMPACT_BELOW, (el) => el
+        .when(Boolean(pic), (el) => el.child(pic))
+        .when(Boolean(address), (el) => el.child(div().id(`pane-address-${pane}`).flex_shrink_1().min_w(0).max_w(80).truncate().text_color(grey).child(address))))
+      .when(Boolean(say), (el) => el.child(stateMark(`pane-state-${pane}`, say, { size: TEXT.label, capital: true, ring: (this.width ?? Infinity) < COMPACT_BELOW, grey })))
       // The status in words, right-aligned with the controls: "Working…" with its spinner, "Needs you", nothing at
       // rest (done is the normal state, no mark).
-      .when(st === "working", el => el.child(h_flex().flex_none().gap(6).items_center().text_color(quiet ? grey : t.muted)
-        .child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(quiet ? grey : t.working).spin(900))
+      .when(!quiet && st === "working", el => el.child(h_flex().flex_none().gap(6).items_center().text_color(t.muted)
+        .child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900))
         .when((this.width ?? Infinity) >= COMPACT_BELOW, el => el.child(div().whitespace_nowrap().child("Working…")))))
-      // Calm look: a red dot and the word, no fill, so it is never taken for the chip on the left.
-      .when(st === "blocked" && quiet, el => el.child(h_flex().id(`pane-needs-${pane}`).flex_none().gap(6).items_center().whitespace_nowrap().text_color(t.foreground)
-        .child(div().size(7).flex_none().rounded(4).bg(t.blocked)).child("Needs you")))
-      .when(st === "blocked" && !quiet, el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(RADIUS.control).bg(t.blocked + "26").text_size(TEXT.id).font_semibold().text_color(t.blocked).child("Needs you")))
+      .when(!quiet && st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(RADIUS.control).bg(t.blocked + "26").text_size(TEXT.id).font_semibold().text_color(t.blocked).child("Needs you")))
       // Autopilot sits with the other controls on the right, not mid-bar after the folder.
       // "Write a heartbeat" before it, so nothing after the switch comes and goes with it.
       .when(Boolean(apFor), (el) => el.child((quiet ? apHeartbeatLink(this, apFor, pane)?.text_color(grey) : apHeartbeatLink(this, apFor, pane)) ?? div())

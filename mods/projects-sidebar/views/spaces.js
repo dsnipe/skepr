@@ -41,7 +41,10 @@ import { colourHex, pickedColour, regionFill } from "../project-colour.js";
 import { stripChips, scopeOf, picked, keyTarget, touchRecent, parseRecent, scopePlan, lineText, menuProjects, ringLetters, SIZES as SCOPE } from "../project-scope.js";
 import { findNode } from "./find-node.js";
 import { TEXT, Icon, IconButton, Badge, Rail, Chip, Ring, CountPill, MenuLabel } from "./ui.js";
-import { Agents } from "./agents.js";
+import { Agents, SLIM } from "./agents.js";
+import { calm } from "../look.js";
+import { stateMark } from "../state-mark.js";
+import { groupWord, sessionWord, waits as waitsOn } from "../core/session-state.js";
 
 const rowHeight = ({ tree }) => (tree ? 28 : 30);
 // The Projects add-on's switch (SB-50). Off, the sidebar knows no project. Asked at each draw, so a flip shows at once.
@@ -775,6 +778,14 @@ export class Spaces {
     const need = t.blocked ?? t.ansi1;
     const waits = this.waitsOf(g.project);
     const waiting = (folded && (sum.blocked > 0 || waits > 0)) || lead.state === "blocked";
+    // Calm look (look.js): the lead's state and, folded, what the spaces inside say, in words; no tint, no coloured title.
+    const quiet = Boolean(this.calm);
+    const leadWord = quiet && lead.session ? sessionWord(lead.state, (data?.terminals ?? []).find((k) => k.address === lead.session), { asks: shared("inbox.asks") }) : null;
+    const leadSay = this.fits(leadWord);
+    // The number beside it holds the questions already, but no session's error (Herdr's lists have none): that one is always said.
+    const insideSay = quiet && folded
+      ? groupWord(inside.flatMap((b) => b.rows).flatMap((r) => this.summary?.(r.w)?.says ?? []).filter((x) => x.address !== lead.session).map((x) => x.say)
+        .filter((say) => !waits || say?.kind === "error")) : null;
     const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
     const fold = flip ?? ((cx) => {
       this.projectFolded = toggleFolded(this.projectFolded, g.project);
@@ -797,11 +808,11 @@ export class Spaces {
       .items_center()
       .rounded(8)
       .text_size(TEXT.caption)
-      .text_color(waiting ? need : lit ? t.foreground : t.dim)
+      .text_color(quiet ? (waiting || waitsOn(leadSay) || waitsOn(insideSay) || lit ? t.foreground : t.muted) : waiting ? need : lit ? t.foreground : t.dim)
       .cursor_pointer()
       .when(lit, (el) => el.bg(t.selected))
-      .when(waiting, (el) => el.bg(tint(need, 0.07)).border_l(2).border_color(tint(need, 0.6)))
-      .when(!waiting && !lit, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(waiting && !quiet, (el) => el.bg(tint(need, 0.07)).border_l(2).border_color(tint(need, 0.6)))
+      .when((!waiting || quiet) && !lit, (el) => el.hover((s) => s.bg(t.hover)))
       .tooltip(lead.open ? `${g.title}\nOpen the lead` : g.title)
       .when(this.dragProject?.moved && this.dragProject.project === g.project && this.dragProject.machine === (inside[0]?.rows[0]?.w.machine ?? null), (el) => el.opacity(0.5))
       .on_click((_e, cx) => {
@@ -834,12 +845,14 @@ export class Spaces {
       .when(Boolean(this.machineTag(inside[0]?.rows[0]?.w.machine ?? null)), (el) => el.child(this.tagElement(`project-tag-${g.project}-${inside[0].rows[0].w.machine}`, this.machineTag(inside[0].rows[0].w.machine), t)))
       .when(Boolean(lead.icon), (el) => el.child(div().flex_none()
         .when(lead.news > 0, (s) => s.id(`project-star-${g.project}`).tooltip(`${lead.news} news waiting for the lead`)).child(lead.icon)))
-      .when(Boolean(lead.state), (el) => el.child(Agents.prototype.statusCell(t, { status: lead.state }, true)))
+      .when(Boolean(leadSay), (el) => el.child(stateMark(`project-lead-state-${g.project}`, leadSay, { lit })))
+      .when(!quiet && Boolean(lead.state), (el) => el.child(Agents.prototype.statusCell(t, { status: lead.state }, true)))
       .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.dim).child(gone.lead)))
-      .when(lead.stale === true, (el) => el.child(div().id(`project-stale-${g.project}`).flex_none().text_color(t.ansi3)
+      .when(lead.stale === true, (el) => el.child(div().id(`project-stale-${g.project}`).flex_none().text_color(quiet ? t.muted : t.ansi3)
         .tooltip(`${lead.news} news waiting for the lead for over 24 h. Write anything to the lead.`).child(Icon("warning", 12))))
       .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).tooltip(gone.text).child(gone.text)))
       .when(folded && !gone.text, (el) => el.child(div().flex_none().child(String(sum.count))))
+      .when(Boolean(insideSay) && insideSay?.tone !== "quiet", (el) => el.child(stateMark(`project-state-${g.project}`, insideSay, { lit })))
       // What waits on the person here, as Tasks lists it (SF-160): the same number as on the project's chip.
       .when(waits > 0, (el) => el.child(this.waitsBadge(g, waits, need)))
       .when(this.hovered === g.project, (el) => el.child(this.menuButton(g, menu, t)));
@@ -1058,13 +1071,14 @@ export class Spaces {
         ),
       )
       .when(connected, (el) => el.child(this.machineAddButton(m, t)))
-      .child(
+      // Calm look: green is only for what is ready; a machine that is away says so in words.
+      .when(!this.calm, (el) => el.child(
         div()
           .size(6)
           .rounded(3)
           .flex_none()
           .bg(connected ? t.ansi2 : t.dim),
-      )
+      ))
       .child(Icon(`chevron-${this.folded.has(m) ? "right" : "down"}`, 11));
   }
 
@@ -1262,10 +1276,19 @@ export class Spaces {
       .child(Icon(shut ? "folder" : "folder-open", 17).text_color(fill));
   }
 
+  // Calm look: in a narrow sidebar "working" gives its room to the name; what waits or is ready always shows.
+  fits(say) {
+    return say?.tone === "quiet" && (this.width ?? Infinity) < SLIM ? null : say;
+  }
+
   // On a closed space: how many sessions are inside, and a dot when one needs you (red) or has finished (green).
   closedMark(w, t) {
     const sum = this.summary?.(w);
     if (!sum || !sum.total) return div();
+    if (this.calm) {
+      const say = this.fits(groupWord(sum.says.map((x) => x.say)));
+      return say ? stateMark(`space-state-${w.id}`, say) : div();
+    }
     const color = sum.blocked ? (t.blocked ?? t.ansi1) : sum.done ? (t.done ?? t.ansi2) : sum.working ? (t.working ?? t.ansi3) : t.dim;
     return h_flex()
       .flex_none()
@@ -1308,7 +1331,9 @@ export class Spaces {
           .text_color(w.active ? t.foreground : t.muted)
           .child(String(i + 1)),
       )
-      .child(div().text_color(tone(t, w.status)).child(glyph(w.status)));
+      .when(!this.calm, (el) => el.child(div().text_color(tone(t, w.status)).child(glyph(w.status))))
+      // Calm look: the rail has room for the dot alone (red: something waits; which, the wide sidebar says).
+      .when(Boolean(this.calm && sessionWord(w.status)), (el) => el.child(stateMark(`space-state-${w.id}`, sessionWord(w.status), { short: true })));
   }
 
   // Share avatar colors with Herdr's own space menus. Do this during data
@@ -1336,6 +1361,7 @@ export class Spaces {
   render() {
     const t = theme();
     const collapsed = this.collapsed();
+    this.calm = calm(); // Calm look (look.js), asked once a draw
     this.waitsCache = null;
     this.scopeCache = null;
     return v_flex()
@@ -1354,7 +1380,9 @@ export class Spaces {
     const wasCollapsed = (this.width ?? Infinity) < 160;
     this.width = size.width;
     // The strip's chips go by what fits (SB-52): a new width can change them.
-    if (wasCollapsed !== this.width < 160 || (this.scopeOn() && Math.round(was ?? 0) !== Math.round(this.width))) cx.notify();
+    // The Calm look drops "working" below SLIM (fits).
+    const wasSlim = (was ?? Infinity) < SLIM;
+    if (wasCollapsed !== this.width < 160 || (this.calm && wasSlim !== this.width < SLIM) || (this.scopeOn() && Math.round(was ?? 0) !== Math.round(this.width))) cx.notify();
   }
 
   newSpaceButton() {

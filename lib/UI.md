@@ -55,6 +55,8 @@ dark, the same as the task dots (`dot.js` uses them). `onStatus()` is text on on
   `space`, that space's own settings. Never open it with your own size.
 - `toast({ title, body, level, action, timeout })`: every toast to the person goes through it; `toastWho(terminal, task)`
   names who it is from.
+- `stateMark(id, say, { ring, short, capital, lit })` (`state-mark.js`): a session's state in the Calm look, a dot and its word; `say`
+  comes from `core/session-state.js`, the one place that picks the word and the colour.
 - `plainError(error)`: an error in plain words for a toast's body ("" when it says nothing).
 
 ## Rules
