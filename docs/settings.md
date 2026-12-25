@@ -68,6 +68,19 @@ the pane headers:
 | ready | It finished and you haven't looked yet, or a task of it waits for your yes | green dot |
 | working | It works: a grey word, in a tab or a narrow pane's header a grey ring; left out in a left panel narrower than 230 px | none |
 
+Who a session is stands first, bolder, and then in grey what it is on, in the same three places. No bold word means no role:
+
+| Role | Which session |
+|---|---|
+| Assistant | the space's Assistant; in its pane's header the space's name follows |
+| Lead | the lead of a project (the layout with projects). An Assistant that leads its project is "Assistant · Lead" |
+| Worker | it works on a task |
+| Reviewer | it reviews a task's work |
+
+What it is on is the name you gave its tab, else the topic of its talk (unless Skepr settings › Window has tab topics off), else a
+worker's or a reviewer's own name or task. A name that only repeats the role ("Lead") isn't written twice. Of two sessions in
+one tab only one has the tab's name: the Assistant, else the first.
+
 Several together are counted, like "2 waiting" on a closed space or on a tab whose tasks wait too. An idle session says
 nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header; a tab
 shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel (not for a

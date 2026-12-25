@@ -85,6 +85,10 @@ file and the person's own sizes stay as they are.
   inbox item, `groupWord` for several), and `lib/state-mark.js` draws it. Give it the session's own `terminals()` record: Herdr's
   `agents()`, `panes()` and tab states have no `error`, and without the record a waiting session is "Needs you". Tests:
   `core/session-state.test.js`, `service/window-calm-look.test.ts`, `test/projects/sidebar/calm-words.test.js`.
+- A session's role comes from `core/roles.js` only (`roleOf`; `whoIs` adds what it is on), and `lib/who-name.js` draws the two in the
+  left panel and the tabs. Who leads is in the projects' file, which only the left panel reads: it puts the leads' addresses in
+  shared `projects-sidebar.leads` (`LEADS`) when they change, for the tabs and the pane headers. A layout without that panel
+  shows no Lead. Tests: `core/roles.test.js`, `service/window-calm-look.test.ts`, `test/projects/sidebar/calm-roles.test.js`.
 - The web app: `lib/bridge.js` writes it to the service's shared document as `look.calm` when it changes (one way), and the
   snapshot has it as `look.calm` (`lookOf` in `service/compat.ts`).
 - Round `corners` are cut only over one plain colour with nothing rounded, framed or shadowed inside; keep a mod's own
