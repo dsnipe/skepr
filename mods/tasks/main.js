@@ -1715,23 +1715,23 @@ export default class Tasks extends View {
     // Opened in place (SF-37): a click opens the card under it instead; a permission the row can show whole has its Allow.
     const allowable = opt?.spec.type === "card" ? this.allowButton(opt, t) : null;
     // Calm look: whose it is, from its agent or else its task's
-    const who = (address, ref) => calm() ? this.whoRow(address ?? this.sessionOfRef(x, ref), ref) : null;
-    const v = (glyph, title, go, ref = x.ref, sub = reasonOf(x), more = {}) => this.line(`need-${x.key}`, { glyph, ref, title, who: who(x.terminal, ref),
+    const whose = (address, ref) => calm() ? this.whoRow(address ?? this.sessionOfRef(x, ref), ref) : null;
+    const v = (glyph, title, go, ref = x.ref, sub = reasonOf(x), more = {}) => this.line(`need-${x.key}`, { glyph, ref, title, who: whose(x.terminal, ref),
       go: opt ? (cx) => this.toggleOpen(opt.key, opt.spec, cx) : go, where: at, sub: allowable ? allowable.line : sub, long: Boolean(allowable),
       warn: more.warn, detail: more.detail, action: allowable?.button ?? more.action, selected: Boolean(opt) && this.selKey === opt.key, meta: waitText(w.kind, w.since),
       unblocks: this.unblocked.get(`${x.machine ?? machineOf(x.terminal) ?? ""}:${ref}`), priority }, t);
     // An agent's item: its task's title when it works on one, else its name.
-    const named = (address) => this.taskTitle(address) ?? agentName(address);
+    const who = (address) => this.taskTitle(address) ?? agentName(address);
     switch (x.kind) {
       case "ask": {
         const w = this.asks.get(x.id);
-        return v(needDot(), named(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal), w?.reason ?? reasonOf(x));
+        return v(needDot(), who(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal), w?.reason ?? reasonOf(x));
       }
       // No card holds it (its hook is gone: it was answered nowhere, or waited past the hook's time, or Codex asked in its own
       // prompt): it waits only in the agent's terminal, so the row says so and opens the terminal (SF-36 T6).
-      case "blocked": return v(needDot(), named(x.terminal), () => this.toTerminal(x.terminal), this.taskRef(x.terminal), IN_TERMINAL,
+      case "blocked": return v(needDot(), who(x.terminal), () => this.toTerminal(x.terminal), this.taskRef(x.terminal), IN_TERMINAL,
         { action: this.terminalButton(x.key, x.terminal, t) });
-      case "provider": return v(needDot(), named(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal));
+      case "provider": return v(needDot(), who(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal));
       // A task's own item: the task opens, as its row anywhere does.
       case "check": {
         const list = this.lists.find((l) => (l.machine ?? null) === (x.machine ?? null) && l.folder === x.folder);
