@@ -6,7 +6,11 @@ import { open } from "./fake/window.js";
 // The Calm look's roles in the left panel (SF-184): the role, bolder, then in grey what the session is on; no bold word, no role.
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: true, agent: true };
 const ON = { options: { calm_look: true } };
-const fixture = (name) => JSON.parse(readFileSync(new URL("../fixtures/sidebar/header-" + name + ".json", import.meta.url), "utf8"));
+const fixture = (name) => {
+  const given = JSON.parse(readFileSync(new URL("../fixtures/sidebar/header-" + name + ".json", import.meta.url), "utf8"));
+  given.window.spaces.find((s) => s.id === "spA").active = true; // the open space: its sessions have rows
+  return given;
+};
 // One element's words: the bold ones, then the plain ones.
 const words = (el) => el.kids.reduce((out, k) => (out[k.calls.some((c) => c[0] === "font_medium") ? 0 : 1].push(k.text()), out), [[], []]);
 const who = (root, address) => { const el = root.get("who-" + address); return el ? words(el) : null; };
@@ -14,7 +18,7 @@ const TABS = [["t1", "Assistant", { "herdr.role": "coordinator" }], ["t2", "card
 const team = (paned) => ({
   projects: { version: 1, projects: {} },
   window: {
-    spaces: [{ id: "s1", name: "shop-site", tabs: TABS.map(([a, name]) => ({ id: "tab" + a, name })) }],
+    spaces: [{ id: "s1", name: "shop-site", active: true, tabs: TABS.map(([a, name]) => ({ id: "tab" + a, name })) }],
     agents: paned ? TABS.map(([a, name]) => ({ address: a, tab: "tab" + a, tab_name: name, pane: "p" + a, space: "s1", status: "idle" })) : [],
     panes: paned ? TABS.map(([a]) => ({ pane: "p" + a, tab: "tab" + a })) : [],
     terminals: TABS.map(([address, , labels]) => ({ address, state: "live", status: "idle", turn: 1, title: "Empty cart page", program: CLAUDE, labels: { ...(paned ? {} : { "herdr.tab": "tab" + address }), ...labels } })),

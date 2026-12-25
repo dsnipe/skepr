@@ -52,6 +52,7 @@ export class Lists {
     this.spaces.scopeCache = null;
     this.spaces.waitsCache = null;
     this.spaces.hiddenWaiting = null;
+    this.spaces.passed = null;
     // The rail has no room for tabs: both lists, as numbers.
     if (!this.spaces.settings.combined || collapsed)
       return root
@@ -89,8 +90,13 @@ export class Lists {
     // A session that waits for an answer from you: a red bar and a tint over the row, so it stands out in the list.
     const need = t.blocked ?? t.ansi1; // not in the Calm look: the row's word says it
     const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
-    const nest = (lines, row, asks = false) =>
-      h_flex()
+    const nest = (lines, row, asks = false) => {
+      // The Calm look has no lines: a session's row is indented, its background is as wide as the list; a worktree's one step more.
+      if (this.agents.calm)
+        return h_flex()
+          .children(lines.length > 1 ? [div().w(14).flex_none()] : [])
+          .child(row.h(26).pl(22).flex_1().min_w(0));
+      return h_flex()
         .children(lines.map((l) => Rail(l)))
         .child(
           h_flex()
@@ -100,6 +106,7 @@ export class Lists {
             .when(asks, (el) => el.bg(tint(need, 0.07)).border_l(2).border_color(tint(need, 0.6)))
             .child(row.flex_1().min_w(0)),
         );
+    };
     // A space's agents hang from its line; a main space's worktrees come after them,
     // so its line carries on, and a worktree's own agents sit one step further in.
     // Every tab shows: a tab with agents as its agents, any other as itself.
@@ -119,7 +126,15 @@ export class Lists {
         || slots.some((s) => s.tab === tab.id && panes().some((p) => p.pane === s.pane && p.tab === tab.id)));
     const terms = new Map(terminals().map((k) => [k.address, k]));
     const paneAt = new Map(panes().map((p, i) => [p.pane, i]));
-    const itemsOf = (w) =>
+    // Asked several times a row: worked out once a draw.
+    const once = (work) => {
+      const kept = new Map();
+      return (w) => {
+        if (!kept.has(w.id)) kept.set(w.id, work(w));
+        return kept.get(w.id);
+      };
+    };
+    const itemsOf = once((w) =>
       [...w.tabs]
         .sort((a, b) => coordTab(b) - coordTab(a))
         .flatMap((tab) =>
@@ -127,7 +142,7 @@ export class Lists {
             // A pinned one has its row above every space.
             .filter((x) => !pins.includes((x.a ?? x.term).address))
             .map((x) => (x.a ? x : { tab, term: x.term })),
-        );
+        ));
     // The sessions with a row of their own: all but the tab lead's, when the project's header is its row (project-header.js).
     const addressOf = (x) => (x.a ?? x.term).address;
     const rowsOf = (w) => itemsOf(w).filter((x) => !this.spaces.headLeads.get(w.id)?.hide.includes(addressOf(x)));
@@ -137,11 +152,25 @@ export class Lists {
     };
     this.spaces.pinnedLead = (address) => pins.includes(address);
     // For a closed space: how many sessions it holds, and how many need you or have finished.
-    this.spaces.summary = (w) => {
+    this.spaces.summary = once((w) => {
       const items = rowsOf(w);
       const count = (st) => items.filter((x) => statusOf(x) === st).length;
       const says = this.agents.calm ? items.map((x) => ({ address: addressOf(x), say: this.agents.says(addressOf(x), statusOf(x)) })) : [];
       return { total: items.length, blocked: count("blocked"), done: count("done"), working: count("working"), says };
+    });
+    // Calm look, a space on one line. Who speaks there: the session whose word (groupWord's) the line shows, its first one when
+    // there is no word, none when the word counts several ("2 waiting"). Its role, else what it is on.
+    this.spaces.speaker = (w, word) => {
+      const x = rowsOf(w)[word ? this.spaces.summary(w).says.findIndex((s) => s.say === word) : 0];
+      if (!x) return null;
+      const address = addressOf(x);
+      const { role, on } = x.a ? this.agents.who(address, x.a.tab_name || view.label(x.a), x.a.program?.name, x.a.tab) : this.agents.who(address, x.tab.name, x.term.program?.name, x.tab.id);
+      return { name: role ?? on, since: this.agents.wordSince(address, statusOf(x), view.now), lead: Boolean(this.agents.leads?.has(address)) };
+    };
+    this.spaces.leadListed = (w) => rowsOf(w).some((x) => this.agents.leads?.has(addressOf(x)));
+    // Its sessions keep their place in the walk of the next-agent keys.
+    this.spaces.passed = (w) => {
+      order.push(...rowsOf(w).filter((x) => x.a).map((x) => x.a.address));
     };
     // The tab a session row stands for: the row's own tab, or the tab of its agent.
     const tabOf = (w, x) => x.tab ?? w.tabs.find((tab) => tab.id === x.a.tab);

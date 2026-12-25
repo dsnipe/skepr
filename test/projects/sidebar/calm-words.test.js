@@ -9,7 +9,7 @@ const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", t
 const term = (address, more = {}) => ({ address, state: "live", status: "idle", turn: 1, program: CLAUDE, labels: {}, ...more });
 const chat = (address, tab, more = {}) => term(address, { labels: { "herdr.tab": tab }, ...more });
 const SPACES = [
-  { id: "s1", name: "shop-site", tabs: ["tA", "tB", "tC", "tD", "tE"].map((id) => ({ id, name: "Tab " + id })) },
+  { id: "s1", name: "shop-site", active: true, tabs: ["tA", "tB", "tC", "tD", "tE"].map((id) => ({ id, name: "Tab " + id })) },
   { id: "s2", name: "shop-api", tabs: [{ id: "tF", name: "Session F" }] },
 ];
 const STATES = [chat("t1", "tA", { status: "working" }), chat("t2", "tB", { status: "blocked" }), chat("t3", "tC", { status: "error" }), chat("t4", "tD", { status: "done" }), chat("t5", "tE")];
@@ -59,11 +59,11 @@ test("an agent in a pane that Herdr calls blocked: its record tells an error fro
   assert.equal(view.draw().get("state-a1").text(), "Needs you");
 });
 
-test("a closed space says what its sessions say together", async () => {
-  const closed = { "spaces.closed": '["s1"]' };
-  assert.equal((await show({ stored: closed })).draw().get("space-state-s1").text(), "2 waiting");
-  assert.equal((await show({ stored: closed, terminals: STATES.slice(3) })).draw().get("space-state-s1").text(), "ready");
-  assert.equal((await show({ stored: closed, terminals: STATES.slice(4) })).draw().get("space-state-s1"), undefined);
+test("a space that isn't open says what its sessions say together", async () => {
+  const spaces = [{ ...SPACES[0], active: false }, SPACES[1]];
+  assert.equal((await show({ spaces })).draw().get("space-state-s1").text(), "2 waiting");
+  assert.equal((await show({ spaces, terminals: STATES.slice(3) })).draw().get("space-state-s1").text(), "ready");
+  assert.equal((await show({ spaces, terminals: STATES.slice(4) })).draw().get("space-state-s1"), undefined);
 });
 
 test("a narrow panel: working gives its room to the name, what waits or is ready stays; the rail has dots only", async () => {

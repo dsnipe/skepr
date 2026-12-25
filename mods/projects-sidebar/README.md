@@ -19,7 +19,7 @@ A copy of [munza/herdr-mods `better-sidebar`](https://github.com/munza/herdr-mod
 Use it as `"mod": "projects-sidebar"` with `"props": {"view": "lists"}` on the spaces block of a layout.
 Changes are in `views/lists.js` and `tabRow()` in `views/agents.js`.
 - A session waiting for your answer (status `blocked`) gets a thin faint-red bar on its left and a very light red tint over the row.
-- Each space is a folder (open/closed folder icon in the space's colour). Click the icon to close or open it; the state is remembered. A closed folder shows how many sessions it holds, with a dot: red if one needs you, green if one finished, amber if one is working.
+- Each space is a folder (open/closed folder icon in the space's colour). Click the icon to close or open it; the state is remembered. A closed folder shows how many sessions it holds, with a dot: red if one needs you, green if one finished, amber if one is working. With the Calm look on, the open space lists its sessions and every other is one line, with an arrow where it holds more than one session ([Settings](../../docs/settings.md#calm-look)).
 - Inside a space, sessions are in the order of their tabs, an Assistant's tab first.
 
 ## Projects as groups
