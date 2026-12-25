@@ -27,7 +27,7 @@ import { taskDot } from "./dot.js";
 import { calm } from "./look.js";
 import { READ_PANEL, panelArgs, panelLists } from "./core/tasklists.js";
 import { SH } from "./core/paths.js";
-import { afterIds, busyAgain, onIt, readyWait } from "./core/tasks.js";
+import { afterIds, tasksById, busyAgain, onIt, readyWait } from "./core/tasks.js";
 // A space's name as the sidebar (and the web app) says it: never "~" (core/spaces.js).
 import { spaceName } from "./core/spaces.js";
 import { openViewer, showViewer, chatArea } from "./artview.js";
@@ -219,7 +219,7 @@ export default class Jump extends View {
       const at = Math.max(0, ...s.tabs.map((t) => t.changed_at ?? 0));
       out.push({ kind: "space", key: `s:${s.id}`, id: s.id, icon: icons[s.id] ?? "#", label: name, sub: where, at, active: s.active, status: s.status });
     }
-    for (const [, lists] of this.lists) for (const list of lists) for (const task of list.tasks) {
+    for (const [, lists] of this.lists) for (const list of lists) { const byId = tasksById(list); for (const task of list.tasks) {
       if (task.archived && !q) continue;
       const ref = `${list.prefix}-${task.id}`;
       const space = spaceAt(list.machine, list.folder);
@@ -229,9 +229,10 @@ export default class Jump extends View {
       const line = status === "working" ? task.progress?.text : status === "needs" ? task.waits ?? task.attention : task.summary;
       if (q && !matches(q, ref, task.title, task.progress?.text, task.summary, task.waits, task.attention, space ? this.nameOf(space, h) : null, list.name, machineName(list.machine))) continue;
       const at = Math.max(0, ...[task.archived, task.done_at, task.ready_at, task.progress?.at, task.started, task.created].filter((x) => typeof x === "number"));
-      out.push({ kind: "task", key: `t:${list.machine ?? ""}:${list.slug}#${task.id}`, ref, label: task.title, live, status, pct: task.progress?.done, held: status === "queued" && afterIds(list, task, list.machine).length > 0,
+      out.push({ kind: "task", key: `t:${list.machine ?? ""}:${list.slug}#${task.id}`, ref, label: task.title, live, status, pct: task.progress?.done, held: status === "queued" && afterIds(list, task, list.machine, byId).length > 0,
         at_: { machine: list.machine ?? null, folder: list.folder, slug: list.slug, id: task.id }, last: task.agents?.[task.agents.length - 1] ?? null,
         sub: [task.archived ? "Archived" : STATUS[status], line && capital(String(line).split("\n")[0]), place].filter(Boolean).join(" · "), at });
+    }
     }
     for (const [, arts] of this.arts) for (const a of arts) {
       const space = spaceAt(a.machine, a.folder ?? a.regFolder);

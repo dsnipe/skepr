@@ -9,6 +9,7 @@ let calm = true;
 let dark = true;
 let terms: any[] = [];
 let needs: any[] = [];
+let listFile: string | null = null; // what reading a task list file gives
 let shown: Record<string, any> = {};
 class Input { static new() { return new Input(); } on() {} value() { return ""; } set_value() {} focus() {} release() {} }
 mock.module("herdr", () => fakeHerdr({
@@ -16,7 +17,7 @@ mock.module("herdr", () => fakeHerdr({
   appHome: () => "/app", home: () => "/h", theme: () => new Proxy({}, { get: (_t, k) => String(k) }), settings: () => ({ dark }),
   shared: (k: string) => (k === "tasks.group" ? "you" : k === "addons.off" ? [] : shown[k]), setShared: (k: string, v: any) => { shown[k] = v; },
   run: () => {}, openOverlay: () => {}, closeOverlay: () => {}, layout: () => ({}), layoutOptions: () => ({ calm_look: calm }),
-  nextCommand: () => new Promise(() => {}), watchFolder: () => {}, readTextFile: async () => null, writeTextFile: async () => {},
+  nextCommand: () => new Promise(() => {}), watchFolder: () => {}, readTextFile: async () => listFile, writeTextFile: async () => {},
   exec: async () => ({ code: 0, stdout: "{}", stderr: "" }),
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
@@ -31,6 +32,7 @@ unhurried(Tasks);
 const { countBadge, calmAmber }: any = await import("../mods/tasks/ui.js"); // plain JS: its null default would type the colours away
 const { taskDot }: any = await import("../mods/tasks/dot.js");
 const { default: Jump } = await import("../mods/jump/main.js");
+const { PanelHost } = await import("../mods/chat/panel.js");
 const { TONES } = await import("../core/session-state.js");
 
 const cx: any = new Proxy({ spawn: () => {}, timer: { every: () => {}, after: () => {} }, focus_handle: () => ({ focus: () => {} }), sleep: async () => {} },
@@ -244,5 +246,28 @@ describe("Calm look: working is amber, queued is three dots", () => {
       const apart = Math.abs(hue(calmAmber()) - hue(TONES.red[theme]));
       expect(Math.min(apart, 360 - apart)).toBeGreaterThanOrEqual(30);
     }
+  });
+
+  test("Jump's items and the task dialog's head know a task queued behind another", async () => {
+    const list = { machine: null, folder: "/dev/shop-site", slug: "a", prefix: "SHOP", name: "shop-site", tasks: [task(1, "Receipt email", "queued"), task(2, "Refund screen", "queued", { after: [1] })] };
+    const jump: any = Object.create(Jump.prototype);
+    jump.lists = new Map([["", [list]]]); jump.arts = new Map(); jump.repos = new Map(); jump.more = new Set();
+    const marks = jump.build("").filter((r: any) => r.kind === "task").map((r: any) => [r.ref, src(jump.mark(r, {}))]);
+    expect(marks).toEqual([["SHOP-1", "mods/tasks/waiting.svg"], ["SHOP-2", "mods/tasks/v5/blocked.svg"]]);
+    listFile = JSON.stringify(list);
+    const head = async (id: number) => {
+      const h: any = Object.create((PanelHost as any).prototype);
+      h.cur = { key: { slug: "a", id } }; h.taskOf = () => null;
+      await h.loadTask(null, cx);
+      return src(h.dot(null, null, null));
+    };
+    expect([await head(1), await head(2)]).toEqual(["mods/tasks/waiting.svg", "mods/tasks/v5/blocked.svg"]);
+    listFile = null;
+  });
+
+  test("merging is Skepr's own work: amber, not green; off, green", () => {
+    expect(used(taskDot("merging"), "text_color")).toEqual([AMBER.dark]);
+    calm = false;
+    expect(used(taskDot("merging"), "text_color")).toEqual(["#3dd68c"]);
   });
 });

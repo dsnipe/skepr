@@ -102,7 +102,7 @@ row's width; when the second line is short of room the space is cut first, then 
 not on the rows: open the task to see it.
 
 Red and green wait for you, amber works, grey rests. A working task's mark is amber, a calm one: a pie filling with how much is
-done, or a pulse line when its agent gave no number. A queued task has three grey dots, one behind another task the blocked
+done, or a pulse line when its agent gave no number; a task merging by itself turns an amber ring. A queued task has three grey dots, one behind another task the blocked
 mark, a scheduled one a calendar, one to do an empty ring. The task's dialog and Jump show the same marks. A project's ring is
 amber while anything runs in it (closed when every slot is taken) and grey when nothing does. The words, times and everything
 else in the panel are grey; a project's dot keeps its colour.
