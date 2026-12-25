@@ -71,8 +71,6 @@ function branchOf(p, self, lazy) {
 // active pane's name; the text of the panes without the keyboard: Herdr's veil (0.18, layouts/*.json) fades it further,
 // and theme().muted would then be under 4.5 : 1. theme().dim is under it even without the veil.
 const CHIP = "2c", BESIDE = "c0";
-// How long the pointer rests on a header's folder and branch before a cut branch opens (rest()).
-const REST = 400;
 
 // Chat reads Claude Code's and Codex's own session logs; other agents have no chat.
 const chatty = (p) => Boolean(p?.terminal) && (["claude-code", "codex"].includes(p.app) || ["claude", "codex"].includes(p.program?.key));
@@ -164,31 +162,6 @@ export default class Pane extends View {
 
   me() {
     return panes().find((p) => p.pane === props()?.pane);
-  }
-
-  // The pointer moved over the folder and the branch, to x in them. The buttons come at once, as everywhere on the header;
-  // once it has rested there for REST ms the branch opens over their room, and moving on brings them back. Where the two
-  // filled the header the buttons now stand under a still pointer, and Herdr tells of no leaving until it moves: so x is
-  // compared with the width they have left. One timer at a time, only while the pointer moves.
-  rest(x, cx) {
-    if (this.reading) {
-      if (Math.abs(x - this.at.x) <= 8) return;
-      this.reading = false;
-      cx.notify();
-    }
-    this.at = { x, since: Date.now() };
-    if (this.resting) return;
-    this.resting = true;
-    const look = (cx) => {
-      this.resting = false;
-      if (!this.at) return;
-      const left = this.at.since + REST - Date.now();
-      if (left > 0) { this.resting = true; cx.timer.after(left, look); return; }
-      if (this.at.x > (this.whereWidth ?? 0)) return;
-      this.reading = true;
-      cx.notify();
-    };
-    cx.timer.after(REST, look);
   }
 
   // A 24 px icon button (split, zoom, close).
@@ -339,7 +312,7 @@ export default class Pane extends View {
     const beside = quiet && !self.focused && !alone;
     const grey = !quiet ? t.dim : beside ? t.foreground + BESIDE : t.muted;
     const branch = quiet ? branchOf(p, self, Boolean(lazy)) : null;
-    // the pointer rests on the folder and the branch (below)
+    // the pointer is on the pane's name: a cut branch can be read (below)
     const reading = Boolean(branch && this.hovered && this.reading);
     // Autopilot's switch and words in the same greys: on is the filled track and its knob at the right, no colour
     const apT = !quiet ? t : { raised: t.raised, background: t.background, foreground: t.foreground, hover: t.hover, accent: grey, accent_foreground: t.background, muted: grey, dim: grey };
@@ -358,23 +331,20 @@ export default class Pane extends View {
       .border_b(1)
       .border_color(t.border)
       .text_size(TEXT.label)
-      .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) { this.ending = this.reading = false; this.at = null; } cx.notify(); })
+      .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.ending = this.reading = false; cx.notify(); })
       .on_size_change((size, cx) => { if (Math.round(size.width) !== this.width) { this.width = Math.round(size.width); cx.notify(); } })
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(pic) && !quiet, (el) => el.child(pic))
       .when(!quiet, (el) => el.child(div().flex_none().max_w(260).min_w(0).truncate().font_medium().text_color(t.foreground).child(name)))
       // The chip's box is there without its fill too, so no word moves when the keyboard goes to another pane.
-      .when(quiet, (el) => el.child(div().id(`pane-name-${pane}`).flex_none().max_w(276).min_w(0).h(20).line_height("20px").px(8).ml(-6).rounded(RADIUS.control)
+      .when(quiet, (el) => el.child(div().id(`pane-name-${pane}`).on_hover((over, cx) => { this.reading = over; cx.notify(); }).flex_none().max_w(276).min_w(0).h(20).line_height("20px").px(8).ml(-6).rounded(RADIUS.control)
         .truncate().font_medium().text_color(beside ? grey : t.foreground).when(chip, (el) => el.bg(t.foreground + CHIP)).child(name)))
       // The folder gives way first; the switch keeps its width; the gap after pushes the rest right.
       .when(!quiet, (el) => el.child(div().flex_shrink_1().min_w(0).truncate().text_color(grey).child(folder(p.cwd))))
-      // Calm look has no bottom row, where the branch stood: it is written after the folder, and cut before it. A pointer
-      // resting on the two lets a cut branch be read (rest()): it takes the folder's room and the buttons' (no tooltip:
-      // nothing pops up on hover).
+      // Calm look has no bottom row, where the branch stood: it is written after the folder, and cut before it. With the
+      // pointer on the pane's name a cut branch can be read: it takes the folder's room, and the buttons wait. The name,
+      // because it never moves and the buttons never come under it, in a narrow pane too (no tooltip: nothing pops up).
       .when(quiet, (el) => el.child(h_flex().id(`pane-where-${pane}`).flex_shrink_1().min_w(0).gap(4).text_color(grey)
-        .on_hover((over, cx) => { this.at = null; if (this.reading) { this.reading = false; cx.notify(); } })
-        .on_mouse_move((e, cx) => this.rest(e.local_position.x, cx))
-        .on_size_change((size) => { this.whereWidth = size.width; })
         .child(div().flex_shrink(reading ? 1000 : 1).min_w(0).truncate().child(folder(p.cwd)))
         .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(reading ? 1 : 1000).min_w(0)
           .when(!reading, (el) => el.max_w(180)).truncate().child(`· ${branch}`)))))

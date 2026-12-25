@@ -2,7 +2,7 @@
 // themselves with it on and off: the tab bar's line, the pane header (the chip, the branch, what waits), the message box's edge. The panels' own frames are in their
 // render tests, the layouts in test/test_calm_look.py, how the web app hears of it (lib/bridge.js) in local.test.ts.
 // No window runs here: gpui and herdr are stand-ins.
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { built, byId, handler, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
@@ -64,7 +64,7 @@ describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
     expect([e.kids, said(e, "bg"), said(e, "text_color")]).toEqual([["npm"], [], ["foregroundc0"]]);
   });
   test("no word moves when the keyboard goes to another pane", () => {
-    const box = () => name().calls.filter(([n]: [string]) => !["bg", "text_color", "child"].includes(n));
+    const box = () => name().calls.filter(([n]: [string]) => !["bg", "text_color", "child", "on_hover"].includes(n));
     const active = box();
     panes = [terminal({ focused: false }), second({ focused: true })];
     expect(box()).toEqual(active);
@@ -188,62 +188,27 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
       expect(Boolean(byId("ph-r-p1"))).toBe(hovered);   // the buttons, as today
     }
   });
-  describe("a cut branch opens under a resting pointer", () => {
-    let timers: [number, (cx: any) => void][];
-    const ecx: any = { notify: () => {}, timer: { after: (ms: number, f: any) => { timers.push([ms, f]); } } };
-    const now = Date.now;
-    let clock = 0, v: any;
-    // the window: the header drawn again after each event, as notify() does
-    const again = () => { built.length = 0; v.draw(cx); };
-    const event = (id: string, name: string, arg: unknown) => { handler(byId(id), name)!(arg, ecx); again(); };
-    const move = (x: number) => event("pane-where-p1", "on_mouse_move", { local_position: { x, y: 9 } });
-    const pass = (ms: number) => { clock += ms; for (const [, f] of timers.splice(0)) f(ecx); again(); };
-    const buttons = () => Boolean(byId("ph-r-p1"));
-    const open = () => { const [folder, branch] = byId("pane-where-p1").kids; return [said(folder, "flex_shrink")[0], said(branch, "flex_shrink")[0], said(branch, "max_w")]; };
-    beforeEach(() => {
-      timers = []; clock = 1000; Date.now = () => clock;
-      options = ON;
-      panes = [terminal({ branch: "task/" + "long-name-".repeat(12), program: { name: "Claude Code", agent: true, icon: "claude.png" } })];
-      v = header(false, 900);
-      event("pane-head-p1", "on_hover", true);
-      event("pane-where-p1", "on_hover", true);
-      event("pane-where-p1", "on_size_change", { width: 200, height: 18 });
-    });
-    afterEach(() => { Date.now = now; });
-
-    test("the buttons first, then after a rest the branch in the folder's room and theirs; moving on brings them back", () => {
-      move(100);
-      expect([buttons(), open()]).toEqual([true, [1, 1000, [180]]]);
-      pass(400);
-      expect([buttons(), byId("pane-head-p1").kids.some((e: any) => e.kind === "image"), open()]).toEqual([false, false, [1000, 1, []]]);
-      move(104);   // a hand that shakes
-      expect(buttons()).toBe(false);
-      move(130);
-      expect([buttons(), open()]).toEqual([true, [1, 1000, [180]]]);
-    });
-    test("not while it moves, with one timer at a time", () => {
-      move(100); clock += 300; move(150);
-      expect(timers.length).toBe(1);
-      pass(100);
-      expect([buttons(), timers.map(([ms]) => ms)]).toEqual([true, [300]]);
-      pass(300);
-      expect([buttons(), timers.length]).toEqual([false, 0]);
-    });
-    test("where the buttons came under a still pointer they stay, to be pressed", () => {
-      move(260);   // the two filled the header; with the buttons drawn they are 200 wide
-      pass(400);
-      expect(buttons()).toBe(true);
-    });
-    test("the pointer gone before or after: nothing opens, or it closes", () => {
-      move(100);
-      event("pane-where-p1", "on_hover", false);
-      pass(400);
-      expect(buttons()).toBe(true);
-      event("pane-where-p1", "on_hover", true); move(100); pass(400);
-      expect(buttons()).toBe(false);
-      event("pane-head-p1", "on_hover", false);
-      expect([v.reading, buttons(), open()]).toEqual([false, false, [1, 1000, [180]]]);
-    });
+  test("the pointer on the pane's name: a cut branch takes the folder's room and the buttons wait; anywhere else the buttons", () => {
+    options = ON;
+    panes = [terminal({ branch: "task/" + "long-name-".repeat(12), program: { name: "Claude Code", agent: true, icon: "claude.png" } })];
+    for (const width of [360, 900]) {
+      const v = header(false, width);
+      const event = (id: string, over: boolean) => { handler(byId(id), "on_hover")!(over, cx); built.length = 0; v.draw(cx); };
+      const buttons = () => Boolean(byId("ph-r-p1")), icon = () => byId("pane-head-p1").kids.some((e: any) => e.kind === "image");
+      const open = () => { const [folder, branch] = byId("pane-where-p1").kids; return [said(folder, "flex_shrink")[0], said(branch, "flex_shrink")[0], said(branch, "max_w")]; };
+      const shut = [1, 1000, [180]];
+      event("pane-head-p1", true);
+      expect([buttons(), open()]).toEqual([true, shut]);
+      // only the name opens it: what the buttons push away or cover has no say, so they can always be reached
+      expect(handler(byId("pane-where-p1"), "on_hover")).toBeUndefined();
+      event("pane-name-p1", true);
+      expect([buttons(), icon(), open()]).toEqual([false, false, [1000, 1, []]]);
+      event("pane-name-p1", false);
+      expect([buttons(), open()]).toEqual([true, shut]);
+      event("pane-name-p1", true);
+      event("pane-head-p1", false);
+      expect([buttons(), open()]).toEqual([false, shut]);
+    }
   });
 });
 
