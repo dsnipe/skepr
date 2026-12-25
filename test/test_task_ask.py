@@ -871,11 +871,16 @@ class AReplyFromTheAssistantIsThePersons(Base):
 
     def test_show_says_the_merge_was_asked(self):
         # SF-204: what a worker checks a "Merge task" message against, tagged as another session's or not
-        line = "merge: asked (the person accepted it"
+        line = "merge: asked with herdr-task"
         self.assertNotIn(line, self.run_task("show", "1").stdout)
         self.put(state="ready", merge_requested=NOW)
         self.assertIn(line, self.run_task("show", "1").stdout)
         self.put(state="done")
+        self.assertNotIn(line, self.run_task("show", "1").stdout)
+        # an Accept taken back: reopened, the merge is no longer asked
+        self.put(state="ready", merge_requested=NOW, started=True)
+        r = self.run_task("reopen", "1")
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn(line, self.run_task("show", "1").stdout)
 
     def test_the_assistants_own_answer_goes_unmarked(self):
