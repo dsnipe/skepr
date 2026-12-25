@@ -97,7 +97,7 @@ test("closed, a worker that waits on the person still shows: a question, an erro
 test("closed, a worker whose task waits on the person shows too, though its session is idle: asked, ready, stopped", async () => {
   const kids = FOUR.map((k, i) => (i === 1 ? [...k.slice(0, 3), "idle", k[4]] : k));
   const reviewer = ["r1", "w2", "coupon tests", "idle", { "herdr.task": "SHOP-2", "herdr.role": "reviewer" }];
-  for (const [task, says] of [[{ kind: "waiting", needs: "question" }, "question"], [{ kind: "merge" }, "ready"], [{ kind: "stopped" }, "error"], [{ kind: "asks" }, null]]) {
+  for (const [task, says] of [[{ kind: "waiting", needs: "question" }, "question"], [{ kind: "merge" }, "ready"], [{ kind: "stopped" }, "error"], [{ kind: "asks" }, "question"]]) {
     const view = await show({ kids: [...kids, reviewer] });
     globalThis.fake.shared["inbox.tasks"] = [{ ref: "SHOP-2", live: ["w2", "r1"], ...task }];
     const root = view.draw();
@@ -105,7 +105,7 @@ test("closed, a worker whose task waits on the person shows too, though its sess
     assert.deepEqual([word(root, "w2"), word(root, "r1")], [says, null], "the task speaks for its worker, not for the reviewer");
   }
   // Its own question goes first, and one at work again isn't ready.
-  for (const [status, task, says] of [["blocked", { kind: "stopped" }, "question"], ["working", { kind: "merge" }, null], ["working", { kind: "waiting" }, "question"]]) {
+  for (const [status, task, says] of [["blocked", { kind: "stopped" }, "question"], ["working", { kind: "merge" }, null], ["working", { kind: "waiting" }, "question"], ["working", { kind: "asks" }, null]]) {
     const view = await show({ kids: FOUR.map((k, i) => (i === 1 ? [...k.slice(0, 3), status, k[4]] : k)) });
     globalThis.fake.shared["inbox.tasks"] = [{ ref: "SHOP-2", live: ["w2"], ...task }];
     assert.equal(word(view.draw(), "w2"), says);
@@ -144,6 +144,10 @@ test("a worker whose parent is gone stands under its task's space; a pinned Assi
   const kids = [worker("w1", "card form", "working", { "herdr.task.space": "shop-api" }, "gone")];
   const root = (await show({ kids, active: "shop-api" })).draw();
   assert.deepEqual(ids(root), ["ag-t9", "kid-w1"]);
+  // Sorted by urgency they keep their order here.
+  const two = await show({ kids: [worker("w1", "card form", "idle", { "herdr.task.space": "shop-api" }, "gone"), worker("w2", "coupon codes", "blocked", { "herdr.task.space": "shop-api" }, "gone")], active: "shop-api", stored: { "workers.opened": '["shop-api"]' } });
+  globalThis.fake.shared["agents.sort"] = "priority";
+  assert.deepEqual(ids(two.draw()), ["ag-t9", "workers-shop-api", "kid-w1", "kid-w2"]);
   const pinned = (await show({ kids: [FOUR[0]], stored: { pins: '["t1"]' } })).draw();
   assert.deepEqual(ids(pinned), ["ag-t1", "ag-t2", "ag-t3"]);
   assert.ok(pinned.get("sub-w1"), "under its Assistant's row, above every space");

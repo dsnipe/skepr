@@ -25,7 +25,7 @@ import { pinTagText } from "../project-groups.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
 import { calm } from "../look.js";
 import { stateMark } from "../state-mark.js";
-import { groupWord, itemWord, sessionWord, waits } from "../core/session-state.js";
+import { SAYS, groupWord, itemWord, sessionWord, waits } from "../core/session-state.js";
 import { LEADS, ROLE, ownerOf, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
@@ -504,10 +504,11 @@ export class Agents {
     this.records = new Map(all.map((k) => [k.address, k]));
     this.asks = shared("inbox.asks");
     // What each task's worker is waited on for, by address (lib/inbox.js reads the tasks): herdr-task ask, ready to accept, stopped.
-    // Its session is idle by then and says nothing. "asks": the session says that one itself.
+    // Its session is idle by then and says nothing. "asks": a session that asks, or one at Claude's folder question, which has no
+    // state yet.
     this.tasks = new Map();
     for (const x of shared("inbox.tasks") ?? [])
-      if (x.kind !== "asks") for (const address of x.live ?? []) if (roleOf(this.records.get(address)) === ROLE.worker) this.tasks.set(address, itemWord(x));
+      for (const address of x.live ?? []) if (roleOf(this.records.get(address)) === ROLE.worker) this.tasks.set(address, x.kind === "asks" ? { ...SAYS.question, unless: true } : itemWord(x));
   }
 
   // What a session says (core/session-state.js), or null.
@@ -519,12 +520,12 @@ export class Agents {
     return sessionWord(status, this.records?.get(address), { asks: this.asks });
   }
 
-  // What a worker's task says for it, or null: its own question or error goes first, and one at work again isn't ready.
+  // What a worker's task says for it, or null: its own question or error goes first, and one at work again isn't ready, nor still asking.
   taskSays(address, status) {
     const say = this.tasks?.get(address);
     if (!say) return null;
     const own = this.ownWord(address, status);
-    return waits(own) || (own?.tone === "quiet" && !waits(say)) ? null : say;
+    return waits(own) || (own && (say.unless || !waits(say))) ? null : say;
   }
 
   // Calm look: who leads a project (leadsOf: views/lists.js, the one view that knows; an Agents block alone reads what a lists view
