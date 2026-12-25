@@ -274,6 +274,16 @@ describe("the tabs say their sessions' state in a word", () => {
     bar();
     expect(words(2)).toEqual(["question", "ready"]);
   });
+  // SF-185: how much waits, two counts apart, red for what asks and green for what is ready
+  test("the Tasks button: a red badge and a green one apart, not one oval split in two", () => {
+    lay(["idle"]);
+    kept = { "inbox.tasks": [{ kind: "check", tab: "tb0", folder: "/f", ref: "SHOP-1" }, { kind: "merge", tab: "tb0", folder: "/f", ref: "SHOP-2" }] };
+    const fills = () => { bar(); const out: string[] = []; const walk = (e: any) => { if (!e?.calls) return; out.push(...said(e, "bg")); e.kids.forEach(walk); }; walk(byId("panel-tasks")); return out; };
+    const off = fills();
+    options = ON;
+    const on = fills();
+    expect([off.length > on.length, on.filter((c) => c.startsWith("#"))]).toEqual([true, ["#ff7a7e", "#3dd68c"]]);
+  });
   test("a chat's parked agent, which Herdr's lists leave out", () => {
     options = ON;
     lay(["idle"]);

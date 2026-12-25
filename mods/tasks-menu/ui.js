@@ -168,10 +168,15 @@ export function dialogFooter({ onCancel, primary, cancelLabel = "Cancel", note =
 // row never jumps when the badge changes kind; each count stops at 9+. 11px digits are an even
 // number of pixels tall, so they centre; a lone "1" is narrow with its flag on the left, so it
 // moves right a pixel to look centred.
-export function countBadge(need, ready, line) {
+// apart (Calm look): { red, green } — two separate badges in these colours, never one red sum's look.
+export function countBadge(need, ready, line, apart = null) {
   const num = (n) => div().line_height("16px").when(n === 1, (el) => el.ml(1)).child(n > 9 ? "9+" : String(n));
   const part = (n, bg) => div().h(16).flex().items_center().justify_center().bg(bg).child(num(n));
   const badge = h_flex().h(16).flex_none().text_color(onStatus()).text_size(TEXT.id).font_semibold();
+  if (apart) {
+    const one = (n, bg) => part(n, bg).min_w(16).px(n > 9 ? 4 : 0).rounded(8);
+    return badge.gap(4).when(need > 0, (el) => el.child(one(need, apart.red))).when(ready > 0, (el) => el.child(one(ready, apart.green)));
+  }
   if (need > 0 && ready > 0)
     return badge.child(part(need, red()).w(need > 9 ? 19 : 15).rounded_l(8)).child(div().w(1).h(16).bg(line))
       .child(part(ready, green()).w(ready > 9 ? 19 : 15).rounded_r(8));

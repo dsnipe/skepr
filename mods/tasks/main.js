@@ -57,8 +57,11 @@ import { SH } from "./core/paths.js";
 import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
-import { TEXT, H, RADIUS, red, green, amber, onStatus, button } from "./ui.js";
+import { TEXT, H, RADIUS, red, green, amber, onStatus, button, countBadge } from "./ui.js";
 import { calm } from "./look.js";
+// Calm look (SF-185): whose a waiting row is (core/roles.js), and the dots' colours (core/session-state.js).
+import { LEADS, leads, whoIs } from "./core/roles.js";
+import { toneHex } from "./core/session-state.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 // A list read that hasn't ended by then (hung, or cut off by Herdr) no longer stops the next: longer than an exec's 30 s.
@@ -1388,7 +1391,7 @@ export default class Tasks extends View {
   ringLayers(r, t) {
     const layer = (path, colour) => svg(path).absolute().top(0).left(0).size_full().text_color(colour);
     return [layer(`mods/tasks/ring/${r.tone === "unknown" ? "unknown" : "track"}.svg`, r.tone === "unknown" ? t.dim : t.border),
-      ...(r.step > 0 ? [layer(`mods/tasks/ring/${r.step}.svg`, r.tone === "amber" ? amber() : green())] : [])];
+      ...(r.step > 0 ? [layer(`mods/tasks/ring/${r.step}.svg`, calm() ? t.muted : r.tone === "amber" ? amber() : green())] : [])];
   }
 
   // A ring's accessible name (no hover tooltip, SHEP-25; picked, the header says its name): the project's full name, its slots and its queue.
@@ -1436,22 +1439,27 @@ export default class Tasks extends View {
   // Waits on you (SF-87): one line under the header, always there and always 46 tall, so nothing under it moves. With
   // something waiting: the red mark, how many, how long the oldest has waited (it gives way first when narrow) and a
   // chevron that opens or closes its rows right under it. Nothing: the muted check and 0, nothing to open.
+  // Calm look (SF-185): no mark and no one sum: a red count for questions and errors, a green one for ready work.
   waitsBar(items, key, open, t, lastAt) {
     const n = items.length;
+    const split = calm() && n > 0;
+    const ready = split ? items.filter((x) => x.kind === "ready").length : 0;
+    const counts = [n - ready && `${n - ready} to answer`, ready && `${ready} ready`].filter(Boolean).join(", ");
     // what's left for the age after the insets (8 + 8 each side), the mark, the label, the count, the chevron and gaps
     const room = (this.width ?? 360) - 2 - 32 - 16 - 8 * 4 - 12 * 8 - String(n).length * 8 - 14;
-    const calm = !n && lastAt > 0 ? `last answer ${waited(Date.now() - lastAt)} ago` : "";
-    const age = n ? waitsAge(items.map((x) => x.since), room) : calm.length * 7 <= room ? calm : "";
+    const quiet = !n && lastAt > 0 ? `last answer ${waited(Date.now() - lastAt)} ago` : "";
+    const age = n ? waitsAge(items.map((x) => x.since), room) : quiet.length * 7 <= room ? quiet : "";
     return div().id("task-waits-band").flex_none().px(8)
       .child(h_flex().id("task-waits").h(46).px(8).gap(8).items_center().border_b(1).border_color(t.border)
-        .accessibility_label(n ? `Waits on you: ${n}${age ? `, ${age}` : ""}` : "Nothing waits on you")
+        .accessibility_label(n ? `Waits on you: ${split ? counts : n}${age ? `, ${age}` : ""}` : "Nothing waits on you")
         .when(open, (el) => el.bg(t.hover))
         .when(n > 0, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => { this.setWaitsOpen(key, !open); cx.notify(); }))
-        .child(svg(`mods/tasks/v5/${n ? "waits-on-you" : "check"}.svg`).size(16).flex_none().text_color(n ? red() : t.dim))
+        .when(!split, (el) => el.child(svg(`mods/tasks/v5/${n ? "waits-on-you" : "check"}.svg`).size(16).flex_none().text_color(n ? red() : t.dim)))
         .child(div().flex_none().whitespace_nowrap().text_size(TEXT.body).font_semibold().text_color(n ? t.foreground : t.muted).child("Waits on you"))
-        .child(div().flex_none().text_size(13).text_color(t.muted).child(String(n)))
-        .when(Boolean(age), (el) => el.child(div().min_w(0).truncate().text_size(13).text_color(t.dim).child(`· ${age}`)))
+        .child(split ? countBadge(n - ready, ready, t.background, { red: waitColour("red"), green: waitColour("green") })
+          : div().flex_none().text_size(13).text_color(t.muted).child(String(n)))
+        .when(Boolean(age), (el) => el.child(div().min_w(0).truncate().text_size(13).text_color(calm() ? t.muted : t.dim).child(`· ${age}`)))
         .child(div().flex_1())
         .when(n > 0, (el) => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(14).flex_none().text_color(t.dim))));
   }
@@ -1474,7 +1482,7 @@ export default class Tasks extends View {
           .hover((s) => s.bg(on ? t.selected : t.hover))
           .on_click((_e, cx) => { this.pickRing(b.key); cx.notify(); })
           .child(this.ringEl(b, sizes.strip, t))
-          .child(div().min_w(0).max_w(120).truncate().text_size(13).text_color(b.full ? amber() : on ? t.foreground : t.muted).when(on, (el) => el.font_medium())
+          .child(div().min_w(0).max_w(120).truncate().text_size(13).text_color(b.full && !calm() ? amber() : on ? t.foreground : t.muted).when(on, (el) => el.font_medium())
             .child(labels.get(b.key)));
       }));
   }
@@ -1492,7 +1500,9 @@ export default class Tasks extends View {
   // its list. A long name gives way; the slots and the chevron never do.
   projectLine(b, size, t) {
     const slots = rowSlots(b), words = rowWords(b, { answer: b.answer, stuck: b.stuck, nextAt: b.soonest ? day(b.soonest) : "" });
-    const tone = (x) => (x === "accent" ? t.accent : x === "red" ? red() : x === "amber" ? amber() : t.muted);
+    // Calm look: what waits on the person in its colour (ready green, the rest red), a full project's queue grey
+    const tone = (w) => (w.tone === "accent" ? (!calm() ? t.accent : waitColour(w.text.endsWith("to review") ? "green" : "red"))
+      : w.tone === "red" ? waitColour("red") : w.tone === "amber" ? busyColour(t) : t.muted);
     return h_flex().id(`line-${b.key}`).h(59).px(8).gap(12).items_center().rounded(RADIUS.card).cursor_pointer()
       .accessibility_label(this.ringName(b))
       .hover((s) => s.bg(t.hover))
@@ -1504,9 +1514,9 @@ export default class Tasks extends View {
         .when(words.length > 0, (el) => el.child(h_flex().min_w(0).gap(4).overflow_hidden().text_size(TEXT.label)
           // the second part gives way first
           .children(words.flatMap((w, j) => [...(j ? [div().flex_none().text_color(t.dim).child("·")] : []),
-            div().min_w(0).truncate().flex_shrink(j ? 1000 : 1).text_color(tone(w.tone)).child(w.text)])))))
+            div().min_w(0).truncate().flex_shrink(j ? 1000 : 1).text_color(tone(w)).child(w.text)])))))
       .child(h_flex().flex_none().gap(4).items_center().text_size(13)
-        .child(div().font_semibold().text_color(b.full ? amber() : t.foreground).child(slots.count))
+        .child(div().font_semibold().text_color(b.full && !calm() ? amber() : t.foreground).child(slots.count))
         .child(div().text_color(t.muted).child(slots.word)))
       // the chevron's place, 20 wide: under the pointer it is a "+" that adds a task here (SF-67), so nothing moves
       .child(this.hoveredLine === b.key ? this.addButton(`line-add-${b.key}`, () => this.newTask({ key: b.key, ...this.folderOfLine(b.key) }), t)
@@ -1634,7 +1644,7 @@ export default class Tasks extends View {
   runningRow(p, e, usual, t, where = null) {
     const time = workingTime(e, usual);
     const w = reportOf(p.task, p.section, p.live);
-    return this.projectRow(p, t, { id: "run", glyph: this.glyph(p, w), sub: this.liveLine(p, this.statusLine(p, w)), left: leftOf(p, w), meta: time.text || null, metaColor: time.late ? amber() : null, where });
+    return this.projectRow(p, t, { id: "run", glyph: this.glyph(p, w), sub: this.liveLine(p, this.statusLine(p, w)), left: leftOf(p, w), meta: time.text || null, metaColor: time.late ? busyColour(t) : null, where });
   }
 
   // A queued task: its number (the blocked mark while another task holds it, a calendar with its time when scheduled), and what
@@ -1642,13 +1652,13 @@ export default class Tasks extends View {
   queuedRow(p, r, words, t, where = null) {
     const icon = (path, colour) => svg(path).size(14).flex_none().text_color(colour);
     const scheduled = r.kind === "scheduled";
-    const glyph = scheduled ? icon("mods/tasks/scheduled.svg", t.accent) : r.kind === "blocked" ? statusIcon("blocked", r.urgent ? red() : t.dim)
+    const glyph = scheduled ? icon("mods/tasks/scheduled.svg", calm() ? t.muted : t.accent) : r.kind === "blocked" ? statusIcon("blocked", r.urgent ? red() : t.dim)
       : div().text_size(TEXT.label).text_color(t.dim).child(String(r.n));
     const when = scheduled && r.entry.startsAt ? day(r.entry.startsAt) : "";
     // at the end what it waits for in a word (SF-87): queued, blocked, or its start time
     const meta = r.kind === "blocked" ? "Blocked" : scheduled ? null : "Queued";
     return this.projectRow(p, t, { id: "next", glyph, note: [when, words].filter(Boolean).join(" · ") || null,
-      noteColor: r.urgent ? red() : scheduled ? t.accent : null, meta, metaColor: r.kind === "blocked" ? amber() : null, where });
+      noteColor: r.urgent ? waitColour("red") : scheduled && !calm() ? t.accent : null, meta, metaColor: r.kind === "blocked" ? busyColour(t) : null, where });
   }
 
   // A row of the project view: as any row (a click opens the task, a right click its menu), its second line the id and a
@@ -1665,9 +1675,10 @@ export default class Tasks extends View {
   // row with a % done keeps dot.js's pie, which shows it; the kit's working mark is for one with none.
   glyph(p, w) {
     if (p.section === "needs") return needDot();
+    if (calm() && p.section === "ready") return waitDot("green");
     if (p.section === "ready" || p.section === "done") return statusIcon("check", p.section === "ready" ? green() : theme().dim);
-    if (p.section === "working" && !Number.isFinite(w?.done)) return statusIcon("working", amber());
-    return taskDot(p.section, { pct: w?.done });
+    if (p.section === "working" && !Number.isFinite(w?.done)) return statusIcon("working", busyColour(theme()));
+    return taskDot(p.section, { pct: w?.done, working: calm() ? theme().muted : null });
   }
 
   // An automation (herdr-task auto), by its name (no id), and on the right when it runs next
@@ -1703,22 +1714,24 @@ export default class Tasks extends View {
     const priority = priorityOf((x.ref && x.folder ? this.taskOfRef(x.machine ?? null, x.folder, x.ref) : x.terminal ? this.taskOfTerminal(x.terminal) : null)?.priority);
     // Opened in place (SF-37): a click opens the card under it instead; a permission the row can show whole has its Allow.
     const allowable = opt?.spec.type === "card" ? this.allowButton(opt, t) : null;
-    const v = (glyph, title, go, ref = x.ref, sub = reasonOf(x), more = {}) => this.line(`need-${x.key}`, { glyph, ref, title,
+    // Calm look: whose it is, from its agent or else its task's
+    const who = (address, ref) => calm() ? this.whoRow(address ?? this.sessionOfRef(x, ref), ref) : null;
+    const v = (glyph, title, go, ref = x.ref, sub = reasonOf(x), more = {}) => this.line(`need-${x.key}`, { glyph, ref, title, who: who(x.terminal, ref),
       go: opt ? (cx) => this.toggleOpen(opt.key, opt.spec, cx) : go, where: at, sub: allowable ? allowable.line : sub, long: Boolean(allowable),
       warn: more.warn, detail: more.detail, action: allowable?.button ?? more.action, selected: Boolean(opt) && this.selKey === opt.key, meta: waitText(w.kind, w.since),
       unblocks: this.unblocked.get(`${x.machine ?? machineOf(x.terminal) ?? ""}:${ref}`), priority }, t);
     // An agent's item: its task's title when it works on one, else its name.
-    const who = (address) => this.taskTitle(address) ?? agentName(address);
+    const named = (address) => this.taskTitle(address) ?? agentName(address);
     switch (x.kind) {
       case "ask": {
         const w = this.asks.get(x.id);
-        return v(needDot(), who(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal), w?.reason ?? reasonOf(x));
+        return v(needDot(), named(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal), w?.reason ?? reasonOf(x));
       }
       // No card holds it (its hook is gone: it was answered nowhere, or waited past the hook's time, or Codex asked in its own
       // prompt): it waits only in the agent's terminal, so the row says so and opens the terminal (SF-36 T6).
-      case "blocked": return v(needDot(), who(x.terminal), () => this.toTerminal(x.terminal), this.taskRef(x.terminal), IN_TERMINAL,
+      case "blocked": return v(needDot(), named(x.terminal), () => this.toTerminal(x.terminal), this.taskRef(x.terminal), IN_TERMINAL,
         { action: this.terminalButton(x.key, x.terminal, t) });
-      case "provider": return v(needDot(), who(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal));
+      case "provider": return v(needDot(), named(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal));
       // A task's own item: the task opens, as its row anywhere does.
       case "check": {
         const list = this.lists.find((l) => (l.machine ?? null) === (x.machine ?? null) && l.folder === x.folder);
@@ -1731,7 +1744,7 @@ export default class Tasks extends View {
       case "waiting":
       case "stopped": return v(needDot(), x.title ?? x.ref, () => this.openNeed(x));
       // An automation goes by its name, with no id.
-      case "auto": return v(svg("mods/tasks/repeat.svg").size(14).flex_none().text_color(red()),
+      case "auto": return v(svg("mods/tasks/repeat.svg").size(14).flex_none().text_color(waitColour("red")),
         x.title ?? x.ref, () => { this.setScope(""); this.setView("list"); this.fold("automations", false); }, null, x.error?.kind === "fire" ? "Didn't run" : x.error?.kind === "from" ? x.error.message : "Didn't start its task");
     }
     return null;
@@ -1751,6 +1764,13 @@ export default class Tasks extends View {
     else if (x.kind === "waiting") kind = kindOfNeeds(x.needs ?? "reply", x.why);
     else if (x.kind === "auto") kind = "failed";
     return { kind, since };
+  }
+
+  // The session of the task a Needs-you item is about, when the item names none.
+  sessionOfRef(x, ref) {
+    const task = ref && x.folder ? this.taskOfRef(x.machine ?? null, x.folder, ref) : null;
+    const list = task && this.index().listOfTask.get(task);
+    return list ? this.sessionOf(this.live(list, task)) : null;
   }
 
   // A task by its list's machine and folder and its id ("SHEP-4"), or null.
@@ -2266,6 +2286,7 @@ export default class Tasks extends View {
     // What it waits on you for (SF-36): its kind in a word and how long, at the row's end; a Ready row's "Ready 2h ago" is that.
     const wait = section === "needs" ? { kind: kindOfNeeds(p.needs, p.why), since: task.needs_since ?? task.attention_at ?? 0 }
       : section === "ready" ? { kind: "ready", since: task.ready_at ?? 0 } : null;
+    const who = wait && calm() ? this.whoRow(this.sessionOf(live), refOf(list, task)) : null;
     // a Ready row says its age at the end; the planner link's note keeps its line
     const line = section === "ready" && wait.since && !task.plan_note ? null : this.statusLine(p, w);
     const sub = this.liveLine(p, line);
@@ -2279,7 +2300,8 @@ export default class Tasks extends View {
       go: opt ? (cx) => this.toggleOpen(opt.key, opt.spec, cx) : this.target(p), ref: refOf(list, task),
       // held by another task: the kit's blocked mark, as in the project view (SF-59); its second line says after what
       glyph: section === "queued" && this.entry(p).after.length ? statusIcon("blocked", t.dim) : this.glyph(p, w), title: task.title, sub, left, leftColor: section === "scheduled" ? t.dim : null,
-      dim: section === "done", selected: focused || (Boolean(opt) && this.selKey === opt.key), where: bare ? null : this.whereOf(list.machine, placeName(list)),
+      dim: section === "done", selected: focused || (Boolean(opt) && this.selKey === opt.key), // Calm look: a waiting row says whose it is and its space, however the list is grouped (SF-185)
+      where: who ? this.whereOf(list.machine, placeName(list), true) : bare ? null : this.whereOf(list.machine, placeName(list)), who,
       meta: wait ? waitText(wait.kind, wait.since) : null,
       warn: Boolean(stuck), detail: stuck?.detail,
       action: section === "ready" ? this.acceptButton(p, t) : stuck ? this.stuckActions(key, stuck, p, t) : null,
@@ -2290,9 +2312,29 @@ export default class Tasks extends View {
     }, t);
   }
 
-  // A row's goal tag (SF-62): none unless goals show.
+  // A row's goal tag (SF-62): none unless goals show. Calm look: the goal is read inside the task (its dialog's head),
+  // not on its row (SF-185).
   goalTagOf(task) {
-    return this.goalsOn ? goalTag(goalName(task.goal)) : "";
+    return this.goalsOn && !calm() ? goalTag(goalName(task.goal)) : "";
+  }
+
+  // Calm look: whose a waiting row is, { role, on } as the panel, the tabs and the pane headers say it (SF-184). address:
+  // its session's (none, or gone: no role, no words). A task's session is often named for the task ("web-4-fix"): the
+  // row has the id and the title, so that says nothing more.
+  whoRow(address, ref = null) {
+    if (!address) return {};
+    const records = this.frame ? (this.frame.records ??= new Map(terminals().map((k) => [k.address, k]))) : null;
+    const k = records ? records.get(address) : terminals().find((x) => x.address === address);
+    if (!k) return {};
+    const who = whoIs(k, { lead: leads(shared(LEADS), k), name: k.name ?? null, topics: shared("tabbar.topics") !== false });
+    if (!who.role) return {};
+    const on = who.on?.toLowerCase(), id = ref?.toLowerCase();
+    return on && (on.includes("#") || (id && (on === id || on.startsWith(`${id}-`)))) ? { role: who.role } : who;
+  }
+
+  // The session a task's row speaks of: its worker, else whatever else of it is live.
+  sessionOf(live) {
+    return (live.find((a) => a.role !== "reviewer") ?? live[0])?.address ?? null;
   }
 
   // What the planner knows of goals (their numbers, the empty ones), read at most once a minute and only while goals
@@ -2388,14 +2430,16 @@ export default class Tasks extends View {
   // A row with nothing under its title is one line. Nothing shows on hover: no tooltips (SHEP-25).
   // `pin`: { key, on }: Pin / Unpin in the row's right-click menu.
   // `unblocks`: how many tasks this wait holds up, amber after the id (SF-39).
-  line(id, { go, glyph, ref, title, sub, left, leftColor, dim, selected, meta, metaColor, where, action, pin, long, unblocks: held, priority, note, noteColor, goal, warn, detail }, t) {
+  line(id, { go, glyph, ref, title, sub, left, leftColor, dim, selected, meta, metaColor, where, action, pin, long, unblocks: held, priority, note, noteColor, goal, warn, detail, who = null }, t) {
     // Every second line is at most 40 characters (herdr-task cuts an agent's own; this catches the
     // derived ones: a long queue, a check's message).
     const said = sub ? capital(sub) : null;
     // long: a permission's whole command, which its Allow must show: wrapped under the row, never cut
     const shown = said && !long ? fit(said) : null;
-    const two = Boolean(ref) || Boolean(shown) || Boolean(where) || Boolean(long) || Boolean(note);
-    const metaEl = meta ? div().flex_none().whitespace_nowrap().text_size(TEXT.label).text_color(metaColor ?? t.dim).child(meta) : null;
+    const two = Boolean(ref) || Boolean(shown) || Boolean(where) || Boolean(long) || Boolean(note) || Boolean(who);
+    // Calm look, a waiting row (who): the second line is whose it is, so the state word goes there, off the row's end
+    // where it took the title's room, and gives way before the name; what it says goes on a line of its own.
+    const metaEl = meta && !who ? div().flex_none().whitespace_nowrap().text_size(TEXT.label).text_color(metaColor ?? t.dim).child(meta) : null;
     // A Ready row's Review sits after how long it has waited (SF-36).
     // Under a detail the buttons get a line of their own (SF-71: two of them would cut the status line short).
     const below = detail ? action : null;
@@ -2409,22 +2453,34 @@ export default class Tasks extends View {
     const head = div().id(`${id}-title`).min_w(0).truncate().text_color(dim ? t.muted : t.foreground).child(title);
     if (!two) return row.h(32).child(mark).child(head.flex_1()).when(Boolean(end), (el) => el.child(end));
     // The words keep their room: where it is takes only what is left after them, and gives way first.
+    // Who and where after the id, a dot between, never what a grey can't carry. The space gives way first, then the state
+    // word, then what it is on; the role stays.
+    const spaced = who?.on && where?.split(" · ").includes(who.on) ? null : who?.on;
+    const parts = who ? [who.role && { key: "role", text: who.role, keep: true }, spaced && { key: "on", text: spaced, shrink: 1 },
+      where && { key: "where", text: where, shrink: 10000 }, meta && { key: "meta", text: meta, shrink: 100, colour: metaColor }].filter(Boolean) : [];
     const second = h_flex().h(16).min_w(0).gap(6).items_center().text_size(TEXT.label)
       .when(Boolean(priority), (el) => el.child(priorityMark(priority, t)))
-      .when(Boolean(ref), (el) => el.child(div().flex_none().font_family(ID_FONT).text_size(ID_SIZE).text_color(t.dim).child(ref)))
+      .when(Boolean(ref), (el) => el.child(div().flex_none().font_family(ID_FONT).text_size(ID_SIZE).text_color(who ? t.muted : t.dim).child(ref)))
       .when(Boolean(goal), (el) => el.child(div().id(`${id}-goal`).flex_none().h(16).px(5).rounded(4).border_1().border_color(t.border).bg(t.surface)
         .flex().items_center().text_color(t.dim).child(goal)))
-      .when(Boolean(held), (el) => el.child(div().flex_none().text_color(amber()).child(`unblocks ${held}`)))
+      .when(Boolean(held), (el) => el.child(div().flex_none().text_color(busyColour(t)).child(`unblocks ${held}`)))
       .when(Boolean(note), (el) => el.child(div().id(`${id}-note`).flex_shrink_1().min_w(0).truncate().text_color(noteColor ?? t.dim).child(`· ${note}`)))
-      .when(Boolean(shown), (el) => el.child(div().id(`${id}-sub`).flex_shrink_1().min_w(0).truncate().text_color(warn ? red() : t.muted).child(shown)))
-      .when(Boolean(where), (el) => el.child(div().flex_shrink(1000).min_w(0).truncate().text_color(t.dim)
-        .child(ref || shown ? `· ${where}` : where)));
+      .when(Boolean(shown) && !who, (el) => el.child(div().id(`${id}-sub`).flex_shrink_1().min_w(0).truncate().text_color(warn ? red() : t.muted).child(shown)))
+      .when(Boolean(where) && !who, (el) => el.child(div().flex_shrink(1000).min_w(0).truncate().text_color(t.dim)
+        .child(ref || shown ? `· ${where}` : where)))
+      .children(parts.map((p, i) => {
+        const word = div().id(`${id}-${p.key}`).text_color(p.colour ?? t.muted).when(p.keep, (el) => el.font_medium()).child(ref || i ? `· ${p.text}` : p.text);
+        return p.keep ? word.flex_none() : word.flex_shrink(p.shrink).min_w(0).truncate();
+      }));
+    // the reason of a waiting row (a permission's whole command is already on its own, below)
+    const said3 = who && !long ? shown : null;
     // The time left as tall as the second line (16), 2 under the glyph as the line is under the title.
     return row.py(8)
       .child(v_flex().w(14).flex_none().self_start().gap(2).child(mark)
         .when(Boolean(left), (el) => el.child(h_flex().w(14).h(16).items_center().justify_center().whitespace_nowrap()
-          .font_family(ID_FONT).text_size(ID_SIZE).font_semibold().text_color(leftColor ?? amber()).child(left))))
+          .font_family(ID_FONT).text_size(ID_SIZE).font_semibold().text_color(leftColor ?? busyColour(t)).child(left))))
       .child(v_flex().flex_1().min_w(0).gap(2).child(h_flex().h(20).min_w(0).items_center().child(head.flex_1())).child(second)
+        .when(Boolean(said3), (el) => el.child(div().id(`${id}-sub`).min_w(0).truncate().text_size(TEXT.label).text_color(warn ? waitColour("red") : t.muted).child(said3)))
         .when(Boolean(long), (el) => el.child(div().id(`${id}-long`).min_w(0).text_size(TEXT.label).text_color(t.muted).child(said)))
         .when(Boolean(detail), (el) => el.child(div().id(`${id}-detail`).min_w(0).text_size(TEXT.label).text_color(t.muted).child(detail)))
         .when(Boolean(below), (el) => el.child(h_flex().id(`${id}-actions`).min_w(0).pt(4).child(below))))
@@ -2435,7 +2491,7 @@ export default class Tasks extends View {
 
 // A row's priority (SF-42), before its id: 1 to 3 of 3 bars, urgent a filled red square.
 const priorityMark = (p, t) => p === "urgent"
-  ? h_flex().w(11).h(11).flex_none().items_center().justify_center().rounded(3).bg(red()).text_color(onStatus()).text_size(9).font_semibold().child("!")
+  ? h_flex().w(11).h(11).flex_none().items_center().justify_center().rounded(3).bg(calm() ? t.muted : red()).text_color(calm() ? t.background : onStatus()).text_size(9).font_semibold().child("!")
   : h_flex().h(10).flex_none().items_end().gap(1).children([1, 2, 3].map((n) => div().w(3).h(1 + n * 3).flex_none().rounded(1)
       .bg(n <= priorityBars(p) ? t.muted : t.border)));
 
@@ -2479,10 +2535,16 @@ function accepting(key) {
   return typeof at === "number" && Date.now() - at < 600000;
 }
 
+// Calm look (SF-185): colour is only for what waits on the person, red (a question, an error) or green (ready), in the
+// session words' own two colours; work, blocks and times are grey.
+const waitColour = (tone) => calm() ? toneHex(tone, settings()?.dark !== false) : tone === "red" ? red() : green();
+const busyColour = (t) => calm() ? t.muted : amber();
+
 // Needs you's mark, whatever is needed: Skepr's red dot. What is needed shows in the row's words only.
 // The kit's dot, 8px, in the 14px box every mark has.
-const needDot = () => div().size(14).flex_none().flex().items_center().justify_center()
-  .child(svg("mods/tasks/v5/dot.svg").size(8).flex_none().text_color(red()));
+const waitDot = (tone) => div().size(14).flex_none().flex().items_center().justify_center()
+  .child(svg("mods/tasks/v5/dot.svg").size(8).flex_none().text_color(waitColour(tone)));
+const needDot = () => waitDot("red");
 
 // A status icon of the design kit (v5/), 16px.
 const statusIcon = (name, colour) => svg(`mods/tasks/v5/${name}.svg`).size(16).flex_none().text_color(colour);

@@ -12,7 +12,7 @@ import { startBridge } from "./bridge.js";
 import { countBadge, H, TEXT, RADIUS } from "./ui.js";
 import { calm } from "./look.js";
 import { stateMark } from "./state-mark.js";
-import { sessionWord, waits } from "./core/session-state.js";
+import { sessionWord, toneHex, waits } from "./core/session-state.js";
 import { tabWords } from "./tab-words.js";
 import { LEADS, leads, whoIs } from "./core/roles.js";
 import { whoName } from "./who-name.js";
@@ -234,7 +234,7 @@ export default class Tabs extends View {
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
         }).child(svg(icon).size(14).flex_none())
         .when(roomy || on, el => el.child(label))
-        .when(badge > 0, el => el.child(countBadge(need, ready, on ? t.selected : t.chrome)));
+        .when(badge > 0, el => el.child(countBadge(need, ready, on ? t.selected : t.chrome, calm() ? { red: toneHex("red", settings()?.dark !== false), green: toneHex("green", settings()?.dark !== false) } : null)));
     };
     return h_flex().id("tabs-bar").size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome)
       // Calm look (look.js): no line under the bar, the sheet below has its own edge
