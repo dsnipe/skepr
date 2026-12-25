@@ -57,7 +57,7 @@ export function PlanDetail({ m, onMachine }: { m: Plan; onMachine?: () => void }
         {m.popup.limits.map((l) => <Limit key={l.short} l={l} />)}
         {m.popup.note ? <p data-plan-note>{m.popup.note}</p> : null}
       </div>
-      <div className="flex min-h-9 shrink-0 items-center justify-between gap-2 border-t border-line px-3.5 text-xs phone:min-h-11">
+      <div className="flex min-h-9 shrink-0 items-center justify-between gap-2 border-t border-line px-3.5 text-xs phone:min-h-[45px]">
         <span data-plan-updated className="min-w-0 truncate text-fg2">{m.popup.updated}</span>
         {onMachine ? <button type="button" data-plan-machine onClick={onMachine} className="relative shrink-0 self-stretch font-medium after:absolute after:-inset-x-3 after:inset-y-0">Machine details ›</button> : null}
       </div>
@@ -74,6 +74,8 @@ function OpenPlan({ m, pill, onClose, onMachine }: { m: Plan; pill: HTMLButtonEl
   close.current = onClose
   useEffect(() => {
     const had = document.activeElement
+    // looked up now: by the time it closes the pill may be gone
+    const typing = pill?.closest('[data-composer]')?.querySelector('textarea')
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
@@ -91,7 +93,6 @@ function OpenPlan({ m, pill, onClose, onMachine }: { m: Plan; pill: HTMLButtonEl
       removeEventListener('resize', resize)
       // once it is gone: unless the focus went somewhere else by the person's own press, the box takes it again (on a
       // touch screen only if it had it, or the keyboard would jump up)
-      const typing = pill?.closest('[data-composer]')?.querySelector('textarea')
       setTimeout(() => {
         const now = document.activeElement
         // a press on the pill left the focus on it
@@ -109,22 +110,26 @@ export const PlanPill = memo(function PlanPill({ chatKey, cli }: { chatKey: stri
   const [open, setOpen] = useState(false)
   const [machineShown, setMachineShown] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
-  if (!snap) return null
   const kind = /codex/i.test(cli) ? 'codex' : /claude/i.test(cli) ? 'claude' : null
-  if (!kind) return null
-  const at = chatPlace(snap, chatKey)
-  const place = snap.places.find((p) => p.id === at)
+  const at = snap && chatPlace(snap, chatKey)
+  const place = snap?.places.find((p) => p.id === at)
   // a chat whose place isn't in the snapshot has no known machine: no pill, never this computer's numbers
-  if (!place) return null
-  const machine = snap.machines.find((m) => m.machine === place.machine)
-  const m = planMeter(machine?.stats, kind)
+  const machine = place && snap?.machines.find((m) => m.machine === place.machine)
+  const m = kind && place ? planMeter(machine?.stats, kind) : null
+  // the reading gone: what was open over it is closed, not waiting to open again by itself
+  const gone = !m
+  useEffect(() => {
+    if (!gone) return
+    setOpen(false)
+    setMachineShown(false)
+  }, [gone])
   if (!m) return null
   const { pill } = m
   const Details = registry.machinePopup
   return (
     <span className="flex shrink-0 phone:@max-[401px]:mr-1">
       <button ref={button} type="button" data-plan-pill={pill.kind} aria-label={planMeterWords(m)} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-        className={clsx('relative flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-transparent bg-hover px-2.5 text-[0.6875rem] font-medium phone:@max-[401px]:px-2 whitespace-nowrap tabular-nums after:absolute after:inset-x-0 after:-inset-y-1 aria-expanded:border-fg2 phone:h-9', pill.strong ? 'text-fg' : 'text-fg2')}>
+        className={clsx('relative flex h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-transparent bg-hover px-2.5 text-[0.6875rem] font-medium phone:@max-[401px]:px-2 whitespace-nowrap tabular-nums after:absolute after:inset-x-0 after:-inset-y-[5px] aria-expanded:border-fg2 phone:h-9', pill.strong ? 'text-fg' : 'text-fg2')}>
         <Ring pill={pill} />
         {pill.text === pill.narrow ? <span>{pill.text}</span> : <><span className="@max-[456px]:hidden">{pill.text}</span><span className="hidden @max-[456px]:inline">{pill.narrow}</span></>}
       </button>
