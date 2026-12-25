@@ -26,6 +26,18 @@ later. On the first run nothing is typed, the names of that moment are only reme
 reviewer, helper and project lead tabs, tabs with two agents, Codex, and sessions with a `CLAUDE_CONFIG_DIR` of their
 own. Each machine's service keeps its own tabs; on a machine without it, topics show but names don't travel.
 
+## After a restart
+
+After a reboot or a crash the agents that were running open again on their own conversations: Assistants and project
+leads first, then tasks' agents, then the Claude Code sessions you opened in tabs yourself, a few at a time. Yours come
+back quiet, with the flags you started them with. **Your sessions come back** (Agents, on by default) turns that off for
+your own sessions only.
+
+Left closed: a session you had quit (one you quit in the last two minutes before the restart may still open, unless
+you left it with `/exit`), one whose conversation is already open somewhere else, a tab where you have begun to type or
+run something, and one whose shell prompt ends in no usual sign (`$`, `%`, `#`, `>`, `❯` and the like). Codex sessions
+come back by themselves, whatever the switch says. On another machine this works where Skepr has tasks or an Assistant.
+
 ## Calm look
 
 A switch in **Settings › Look** (Herdr's own page), on the card of the layout you use (`skepr` or `skepr-projects`). Off by
@@ -68,6 +80,7 @@ The value is kept per layout in Herdr's `settings.json` (`layouts.<name>.calm_lo
 | Agents | Reactions (every agent reacts with an emoji; on) | Everywhere, space | A space may want a plainer chat |
 | Agents | Feedback offers (an agent that hits a problem in Skepr itself offers to file it as a GitHub issue, only on your yes; on) | Everywhere, space | A space may not want the offers |
 | Agents | Feedback repo (`owner/name`; empty: Skepr's own, `dsnipe/skepr`) | Everywhere only | One place for every space's issues |
+| Agents | Your sessions come back (after a restart; on) | Everywhere only | A tab of yours is yours whatever its space works on |
 | Agents | Instructions (assistant.md, worker.md, reviewer.md) | Everywhere only | Repo rules belong in the repo's AGENTS.md or CLAUDE.md, which every agent there reads |
 | Tasks | Merge, Review, Must fix, Proof | Everywhere, space | How much care a repo needs differs |
 | Tasks | Tasks at once | Everywhere, space | It counts per folder already |

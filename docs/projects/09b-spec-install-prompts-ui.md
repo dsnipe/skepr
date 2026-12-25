@@ -65,7 +65,7 @@ Output is lines of `OK|INFO|WARN|FAIL <code> <message>` (INFO never changes the 
 1. `hp doctor` shows a FAIL with a code.
 2. Our hooks/files are missing: `skepr update`.
 3. Broken `projects.json`: `hp project undo`, or copy from `DATA/backups/projects.json.<UTC>-<n>`; then `hp validate`.
-4. News loop is dead: `hp news --ensure`.
+4. News loop is dead: herdr-task's tick starts it again within a minute or two (NEWS-37). Still dead after that: `hp news --ensure`, and `DATA/log/hp.log` says why.
 5. Things went really wrong: `skepr uninstall` (your data is kept), then `skepr install`.
 Every step of the doctor output contains a concrete command. `[INS-29]`
 
