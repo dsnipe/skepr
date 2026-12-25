@@ -41,7 +41,7 @@ the buttons while the pointer is on the header, if the pane is wide enough. What
 | It said | Now |
 |---|---|
 | The space's machine | in the sidebar, on another machine's spaces |
-| The branch | in a pane's header, in grey after the folder (not for a chat whose agent works outside its space's own folder). When there is little room it is cut first; put the pointer on it, and it takes the folder's and the buttons' room |
+| The branch | in a pane's header, in grey after the folder (not for a chat whose agent works outside its space's own folder). When there is little room it is cut first; rest the pointer on it, and it takes the folder's and the buttons' room |
 | Needs you | the red count on the Tasks button |
 | Commands | its key (Ctrl+Shift+? lists every key) |
 
