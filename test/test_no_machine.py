@@ -94,6 +94,9 @@ class GitHub:
         if a[:2] == ["pr", "view"]:
             return {**self.pr, "statusCheckRollup": self.rows(self.pr["headRefOid"])}
         path = next((x for x in a if x.startswith("repos/")), "")
+        one = next((r for r in self.runs if path.endswith(f"/actions/runs/{r['id']}")), None)
+        if one:
+            return {"status": one["status"], "conclusion": one["conclusion"] or None}
         if "/commits?sha=" in path:
             return self.unlisted + list(dict.fromkeys(r["sha"] for r in self.runs if r["event"] == "push"))
         if "/jobs" in path:
@@ -322,6 +325,23 @@ class Main(Base):
         self.assertIn('event="main-red"', self.sent[0])
         self.assertIn("found no machine", self.sent[0])
 
+    def test_skipped_jobs_change_nothing(self):
+        """One that needed the closing job, skipped after it; one that needed mac, skipped in the closing job's second."""
+        r = self.gh.push("bbb0000")
+        self.gh.finish(r, mac="lost")
+        r["jobs"] += [self.gh.job("deploy", "skipped", 0, self.clock[0] + 6000, self.clock[0] + 6000),
+                      self.gh.job("report", "skipped", 0, self.clock[0], self.clock[0])]
+        self.pass_(12)
+        self.assertEqual((self.reruns(), self.sent), (1, []))
+
+    def test_a_red_run_with_no_failed_job_is_news(self):
+        """GitHub failed the run outside its jobs."""
+        r = self.gh.push("bbb0000")
+        self.gh.finish(r)
+        r["conclusion"] = "failure"
+        self.pass_()
+        self.assertIn('event="main-red"', self.sent[0])
+
     def test_a_run_that_never_made_a_job_is_news(self):
         r = self.gh.push("bbb0000")
         r.update(status="completed", conclusion="startup_failure")
@@ -358,7 +378,7 @@ class Main(Base):
         """An older commit failed unit; the newest passed it and only lacked a machine."""
         self.gh.finish(self.gh.push("bbb0000"), unit="bad", lint="bad")
         self.gh.finish(self.gh.push("ccc0000"), mac="lost", lint="ok")
-        self.assertNotIn("unit", systemic.look(self.s, "o/r", "main")["checks"])
+        self.assertIsNone(systemic.look(self.s, "o/r", "main")["red"])
 
 
 class PullRequest(Base):
@@ -416,6 +436,24 @@ class PullRequest(Base):
         self.gh.pr["mergeStateStatus"] = "UNSTABLE"
         self.assertIn("not allowed", commands.merge_now(self.s, self.task, accept=True))
         self.assertEqual(merges, [("pr", "merge")] * 2, "Accept asks GitHub")
+
+    def test_no_answer_while_it_runs_again_is_no_failure(self):
+        self.gh.finish(self.run_, mac="lost")
+        self.pass_(12)
+        self.gh.down = {"/jobs"}
+        self.pass_(4)
+        self.assertEqual((self.reruns(), self.task.get("attention"), self.task["pr"].get("news")), (1, None, None))
+
+    def test_merging_by_itself_a_long_rerun_is_waited_for(self):
+        """Only the closing job is required: its old red row is all there is to see until the new one is made."""
+        self.task["auto_merge"] = "checks"
+        self.patch(github, "required_checks", lambda t: {"all green"})
+        self.gh.finish(self.run_, mac="lost")
+        self.pass_(100)
+        self.assertEqual((self.reruns(), self.task.get("attention")), (1, None))
+        self.gh.finish(self.run_, unit="bad")
+        self.pass_()
+        self.assertTrue(self.task["attention"].startswith("Checks failing"))
 
     def test_a_real_failure_beside_it_goes_to_the_agent(self):
         self.gh.finish(self.run_, mac="lost", unit="bad")

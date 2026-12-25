@@ -38,7 +38,8 @@ def lacked_machine(repo, job):
 
 def closing(job, jobs):
     """Whether this failed job is one that waits for all the others and wants each green: GitHub makes such a job last,
-    once they ended (those that got no machine too)."""
+    once they ended (those that got no machine too). A skipped job counts for nothing: it may be made at any time."""
+    jobs = [j for j in jobs if j.get("conclusion") != "skipped"]
     made = when(job.get("created_at"))
     before = [j for j in jobs if made and (when(j.get("created_at")) or made) < made]
     return len(before) == len(jobs) - 1 > 0 and all((when(j.get("completed_at")) or made * 2) <= made + 5000 for j in before)
@@ -66,7 +67,14 @@ def look(repo, runs):
             if no:
                 lost.append(j)
         rest = [j for j in failed if j not in lost]
-        if not jobs or (failed and not lost) or len(rest) > 1 or not all(closing(j, jobs) for j in rest):
+        if not failed and all(j.get("status") == "completed" for j in jobs):
+            # it began again and no job shows it yet, it is green by now, or GitHub failed it outside its jobs
+            it = ask(f"repos/{repo}/actions/runs/{run}")
+            if not isinstance(it, dict):
+                return None
+            if it.get("status") == "completed" and it.get("conclusion") != "success":
+                return {"real": True}
+        if (failed and not lost) or len(rest) > 1 or not all(closing(j, jobs) for j in rest):
             return {"real": True}
         out["names"] += [j.get("name") or "a job" for j in lost]
         out["also"] += [j.get("name") or "a job" for j in rest]
@@ -84,11 +92,13 @@ def record(old, sha):
 
 
 def seen(r, sig, repo, runs):
-    """look(), asked once per result (sig names it: the runs' attempts, or their jobs)."""
+    """look(), asked once per result (sig names it: the runs' attempts, or their jobs) and try. What was known before the
+    last try isn't its result."""
+    sig = f"{r['n']} {sig}"
     if r.get("sig") == sig:
         return r["found"]
     found = look(repo, runs)
-    if found and not found.get("running"):
+    if found and (found.get("real") or not found["running"] and found["ended"] > r.get("at", 0)):
         r["sig"], r["found"] = sig, found
     return found
 
@@ -141,6 +151,8 @@ def excused(t, v, s=None):
         return v  # not a check of GitHub Actions
     r = record(pr.get("no_machine"), v.get("headRefOid"))
     found = seen(r, ",".join(sorted(c["detailsUrl"] for c in bad)), pr["repo"], runs)
+    if not found and r["n"] and now() - r["at"] < LOST_MS:
+        found = {"names": [], "running": True}  # no answer while it runs again: that is no failure
     if not found:
         return v
     pr["no_machine"] = r

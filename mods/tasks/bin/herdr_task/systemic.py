@@ -46,18 +46,20 @@ def look(s, repo, base):
         return lk
     history, runs = got
     lk = {"at": now(), "head": history[0] if history else None, "red": None, "checks": []}
-    passed = set()  # by a newer commit that only lacked a machine: no longer failing
+    passed, last = set(), set()  # of newer commits that only lacked a machine: checks no longer failing, their closing jobs
     for sha in history:
         state, failed = verdict(runs, sha)
         if state == "pending":
             continue
         if state == "fail":
             rows, _ = check_rows(repo, sha)
-            if lacked(repo, run_ids(failed)):
+            found = lacked(repo, run_ids(failed))
+            if found:
+                last |= set(found["also"])
                 passed |= {c.get("name") or c.get("context") for c in rows if (c.get("conclusion") or c.get("state")) == "SUCCESS"}
                 continue
             left = [c for c in failing(rows) if c not in passed]
-            if failing(rows) and not left:
+            if failing(rows) and not set(left) - last:
                 break
             lk.update(red=sha, checks=left or sorted({r.get("workflowName") or "a run" for r in failed}),
                       url=failed[0].get("url"))
