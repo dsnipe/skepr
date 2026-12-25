@@ -106,6 +106,8 @@ export class Model {
     if (due.length) this.soon();
   }
   gitOf(s: any) { return this.git.get(`${s.machine ?? ""}|${s.folder}`)?.info ?? null; }
+  /** This computer's spaces and tabs from its document as last read, or null until it was. */
+  localSpaces() { const d = this.docs.get(null); return d ? spacesFromDoc(d) : null; }
   /** A space as last built (its id, name, machine, folder), or undefined. */
   spaceById(id: string) { return this.spaces.find((s) => s.id === id); }
 

@@ -46,6 +46,16 @@ const REF = /^[A-Z][A-Z0-9]*-\d+$/;
 const AFTER = /^(?:[\w.-]+:)?(?:[A-Za-z][A-Za-z0-9]*-)?\d+$/;
 const MACHINE = /^[\w.-]+$/;
 
+/** A tab's name: the window renames it; with none, its saved name. addr: its agent's terminal (another machine's). */
+export async function renameTab(hub: Hub, tab: string, name: string, addr: string | null = null) {
+  const r = await run(["herdr-app", "do", "tab.rename", "--id", tab, "--name", name]);
+  if (r.code === 0) return;
+  // no window: its saved name; a tab's place reads the space's machine ("vm/…"), the Assistant's label its own id
+  if (!name) throw new Error("Giving a tab Herdr's own name back needs the Herdr window open.");
+  const there = addr?.includes("/") && !tab.includes("/") ? `${addr.split("/")[0]}/${tab}` : tab;
+  if (!(await renameSaved(hub, there, name))) throw new Error("That tab isn't here any more.");
+}
+
 /** One page's message to its agent, its files' paths after its words. -> { ok, at } once it is in the agent's terminal
  *  (Claude Code's box clear: core/send.js settleBox), or { waiting } held for the agent's turn; else it throws. */
 async function sendNow(hub: Hub, b: any, compat: Compat, again = false) {
@@ -199,7 +209,7 @@ export async function findMachines(go: boolean) {
 }
 
 // hc for core/send.js, its sends as the person's (Hub.send: no <hc from=…> tag on another machine)
-const asPerson = (hub: Hub) => (args: string[]) => args[0] === "send" ? hub.send(args[1], args[2]) : hc(args);
+export const asPerson = (hub: Hub) => (args: string[]) => args[0] === "send" ? hub.send(args[1], args[2]) : hc(args);
 
 /** The machines added (hc machine ls), as Add machine marks them: not the temporary ones. */
 async function addedMachines() {
@@ -499,13 +509,7 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     const a = typeof b.place === "string" ? compat.addrOf(`p:${b.place.replace("/", ":")}`) : null, t: any = a ? hub.terminals.get(a) : null;
     const tab = typeof b.tab === "string" ? b.tab : t?.labels?.["herdr.coordinator.tab"], name = b.name.trim().slice(0, 80);
     if (!tab || !/^[\w./:-]{1,200}$/.test(tab)) throw new Error("This space has no Assistant tab.");
-    const r = await run(["herdr-app", "do", "tab.rename", "--id", tab, "--name", name]);
-    if (r.code !== 0) {
-      // no window: its saved name; a tab's place reads the space's machine ("vm/…"), the Assistant's label its own id
-      if (!name) throw new Error("Giving a tab Herdr's own name back needs the Herdr window open.");
-      const there = a?.includes("/") && !tab.includes("/") ? `${a.split("/")[0]}/${tab}` : tab;
-      if (!(await renameSaved(hub, there, name))) throw new Error("That tab isn't here any more.");
-    }
+    await renameTab(hub, tab, name, a);
     return { ok: true };
   }
   if ((b?.type === "tab-close" || b?.type === "tab-move" || b?.type === "tab-end") && typeof b.tab === "string" && /^[\w./:-]{1,200}$/.test(b.tab)) {

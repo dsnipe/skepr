@@ -191,6 +191,7 @@ hp status
 |---|---|---|
 | Set up work | Make a space for a folder. | Ctrl+Shift+N, or "+" in the sidebar |
 | Give work | Say what you want; the Assistant makes tasks. | the space's chat |
+| Tell tabs apart | An unnamed Claude Code tab shows its session's topic. A name you give the tab or the session (`/rename`) reaches the other. | double-click a tab, or F2 |
 | Add one task | Title, optional brief, where, priority; Next or For later. | **+** in Tasks or N; **New for later** in Plan |
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
