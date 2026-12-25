@@ -117,7 +117,8 @@ both hold totals per project, never a task's text.
 
 One list in three sections: Answer, Accept, Stuck. In each, tasks that hold up others come first, then the oldest. A question, permission or plan opens in its row and is
 answered there, with the same card as in the chat ([waits](waits.md)). A reply's row shows what the agent asked, with its
-suggested answer as a button. A worker asks with `herdr-task ask` (you, or its Assistant); a task out of review rounds
+suggested answer as a button. A worker asks with `herdr-task ask` (you, or its Assistant;
+[how sessions talk](messages.md)); a task out of review rounds
 has **One more round** on its card. A task whose pull request's checks stay queued on GitHub for 20 minutes waits under Stuck
 as **Checks not starting**, with **Open checks**. A check GitHub found no machine for is run again by itself first.
 
@@ -148,10 +149,10 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 - **Members** are spaces. A space belongs to one project. **Home** (optional) is a space that sees every project.
 - **The lead** is one voice over the project: a member space's Assistant, or your own session in a named tab. A project
   may have no lead; then it is only a group in the sidebar, with no rules.
-- **Who may write to whom**: a member and its lead, the sessions of one space among themselves, plus exceptions you
-  list in `projects.json` (`links`). By default
-  this is only **recorded**, not enforced (`enforcement: observe`; `hp enforcement` lists what would have been refused);
-  `block` refuses. It is a guard against mistakes, not a lock: an agent with a shell can get around it.
+- **Who may write to whom**: a member and its lead, the sessions of one space among themselves, a reply, plus
+  exceptions you list in `projects.json` (`links`). By default this is only **recorded**, not enforced; it is a guard
+  against mistakes, not a lock. The whole table, what an order is worth and how your answer reaches a worker:
+  [how sessions talk to each other](messages.md).
 - **Roles**: hooks tell each agent its role at start and after `/compact`, for Claude Code and Codex.
 - **News**: the lead gets a short digest when a member's task becomes ready, needs you, is done or fails (members on
   this machine only; checked every 60 s).

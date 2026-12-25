@@ -22,6 +22,11 @@ Changes are in `views/lists.js` and `tabRow()` in `views/agents.js`.
 - Each space is a folder (open/closed folder icon in the space's colour). Click the icon to close or open it; the state is remembered. A closed folder shows how many sessions it holds, with a dot: red if one needs you, green if one finished, amber if one is working. With the Calm look on, the open space lists its sessions and every other is one line, with an arrow where it holds more than one session; the workers and reviewers of tasks have no row there unless you opened one in a tab ([Settings](../../docs/settings.md#calm-look)).
 - Inside a space, sessions are in the order of their tabs, an Assistant's tab first.
 
+## Who may write to whom
+
+This mod only draws. The rules of a project, what an order from its lead is worth and what still needs you:
+[how sessions talk to each other](../../docs/messages.md).
+
 ## Projects as groups
 
 A project in `projects.json` with **two or more recorded spaces, at least one of them in the window** (see "Closed and reopened spaces" below) is drawn as a group in the Spaces list (combined and plain view; not in the narrow rail). A project of one space gets no header; a lead still marks its row.
