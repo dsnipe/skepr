@@ -368,7 +368,7 @@ export default class Pane extends View {
       // Calm look has no bottom row, where the branch stood: it is written after the folder, and cut before it. With the
       // pointer on the pane's name a cut branch can be read: it takes the folder's room, and the buttons wait. The name,
       // because it never moves and the buttons never come under it, in a narrow pane too (no tooltip: nothing pops up).
-      .when(quiet, (el) => el.child(h_flex().id(`pane-where-${pane}`).flex_shrink(who.role && who.on && !reading ? 1000 : 1).min_w(0).gap(4).text_color(grey)
+      .when(quiet, (el) => el.child(h_flex().id(`pane-where-${pane}`).flex_shrink(who.role && who.on && !reading ? 1000 : 1).when(Boolean(who.role && who.on), (el) => el.ml(-4)).min_w(0).gap(4).text_color(grey)
         .child(div().flex_shrink(reading ? 1000 : 1).min_w(0).truncate().child(who.role && who.on && p.cwd ? `· ${folder(p.cwd)}` : folder(p.cwd)))
         .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(reading ? 1 : 1000).min_w(0)
           .when(!reading, (el) => el.max_w(180)).truncate().child(`· ${branch}`)))))
