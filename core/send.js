@@ -255,8 +255,10 @@ export async function liftDraft(io, addr, kind, tries = 12) {
 // One at a time to an agent: a second send reading the prompt while the first is still being pasted would take its words
 // for a half-typed line.
 const lines = new Map();
-export function sendTyped(io, addr, kind, body, opts = SETTLE, again = false, lift = true) {
-  const run = (lines.get(addr) ?? Promise.resolve()).then(() => sendTyped1(io, addr, kind, body, opts, again, lift));
+// free: asked when its turn in that line comes, just before the paste; false: nothing is sent (-> held: true).
+export function sendTyped(io, addr, kind, body, opts = SETTLE, again = false, lift = true, free = null) {
+  const run = (lines.get(addr) ?? Promise.resolve()).then(async () =>
+    free && !(await free()) ? { code: 1, stdout: "", stderr: "", held: true } : sendTyped1(io, addr, kind, body, opts, again, lift));
   const tail = run.catch(() => {});
   lines.set(addr, tail);
   tail.then(() => { if (lines.get(addr) === tail) lines.delete(addr); });

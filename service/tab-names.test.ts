@@ -5,6 +5,7 @@ import { TabNames, type State, type TabNamesIO } from "./tab-names.ts";
 const EMPTY = "─────────────\n❯ \n─────────────\n  ? for shortcuts";
 let tabs: { id: string; name: string; terminals: string[] }[], terminals: Map<string, any>, sessions: Record<number, any>;
 let state: State | null, now: number, screen: string | null, code: number, projects: string, slots: any, seen: Record<string, number>;
+let queued: (() => unknown) | null;
 let sent: string[], renamed: [string, string][], reads: [string, number][];
 
 const agent = (address: string, pid: number, o: any = {}) => ({ address, state: "live", turn: 4, labels: {}, foreground: { pid }, status: { state: "idle", app: "claude-code" }, ...o });
@@ -20,7 +21,12 @@ const io: TabNamesIO = {
   switching: () => false,
   seen: () => seen,
   screen: async () => screen,
-  send: async (_a, text) => { sent.push(text); return { code }; },
+  send: async (_a, text, free) => {
+    await queued?.();
+    if (!(await free())) return { code: 1, held: true };
+    sent.push(text);
+    return { code };
+  },
   renameTab: async (id, name) => { renamed.push([id, name]); },
   markRead: async (a, turn) => { reads.push([a, turn]); },
   load: () => (state ? structuredClone(state) : null),
@@ -35,7 +41,7 @@ beforeEach(() => {
   terminals = new Map([["t1", agent("t1", 11)]]);
   sessions = { 11: session() };
   state = null; now = 1_000_000; screen = EMPTY; code = 0; projects = ""; slots = {}; seen = {};
-  sent = []; renamed = []; reads = [];
+  sent = []; renamed = []; reads = []; queued = null;
   names = new TabNames(io);
 });
 
@@ -180,6 +186,28 @@ test("left alone: an Assistant, a task, a reviewer, a lead's tab, two agents, an
     await tick().catch(() => {});
     expect([sent, renamed]).toEqual([[], []]);
   }
+});
+
+test("a send already on its way there: looked at again when its turn comes", async () => {
+  await tick();
+  tabs[0]!.name = "Web";
+  queued = () => { terminals.get("t1").status.state = "working"; };
+  await tick();
+  expect(sent).toEqual([]);
+  queued = null;
+  terminals.get("t1").status.state = "done";
+  await tick();
+  expect(sent).toEqual(["/rename Web"]);
+});
+
+test("an agent restarted in Chat view is found by its chat pane", async () => {
+  tabs[0] = { id: "tb1", name: "API", terminals: ["t1"], chats: ["p7"] } as any;
+  terminals = new Map([["t9", agent("t9", 99, { labels: { "herdr.chat": "p7" } })]]);
+  sessions = { 99: session() };
+  await tick();
+  tabs[0]!.name = "Web";
+  await tick();
+  expect(sent).toEqual(["/rename Web"]);
 });
 
 test("nothing is forgotten while the spaces aren't known", async () => {

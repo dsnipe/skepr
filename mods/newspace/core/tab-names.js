@@ -32,8 +32,10 @@ export const tabName = (name, program = null, topic = null) => givenName(name) ?
 export function decide(was, now) {
   const toSession = () => (now.tab && now.tab !== now.session ? { to: "session", name: now.tab } : null);
   const toTab = () => (now.session && now.session !== now.tab ? { to: "tab", name: now.session } : null);
-  if (!was) return now.tab && now.session ? null : toSession() ?? toTab();
-  const renamed = now.session && now.session !== was.session;
+  // both named: the later one (the same moment: left as they are)
+  if (!was) return now.tab && now.session ? (now.tabAt === now.since ? null : now.tabAt > now.since ? toSession() : toTab()) : toSession() ?? toTab();
+  // another session's name (a resumed one's old name) is news only when it was given after the tab's
+  const renamed = now.session && now.session !== was.session && (now.sid === was.sid || now.since > now.tabAt);
   // a new session in a named tab gets the tab's name, unless the person has just named the session
   if (now.sid !== was.sid && now.tab && !renamed) return toSession();
   const tabbed = now.tab && now.tab !== was.tab;

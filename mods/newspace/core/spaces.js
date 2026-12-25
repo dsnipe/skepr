@@ -53,6 +53,18 @@ function terminalsIn(node, out = []) {
   return out;
 }
 
+// Every chat block's pane id in a layout node (an agent restarted in Chat view is labelled for its pane, core herdr.chat).
+function chatsIn(node, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (node.content?.mod === "chat" && typeof node.id === "string") out.push(chatLabel(node.id));
+  for (const ch of node.children ?? []) chatsIn(ch, out);
+  return out;
+}
+
+/** The live agents parked behind a tab's chats, among all terminals (one restarted there isn't in its layout). */
+export const parkedIn = (tab, all) => [...all].filter((k) => k.state === "live" && tab.chats?.includes(chatLabel(k.labels?.[CHAT]))
+  && machineOf(k.address) === machineOf(tab.id));
+
 // One machine's spaces from its "herdr-app" document. machine: null here, else its name (ids then read
 // "<machine>/<id>", as the window's spaces() has them).
 export function spacesFromDoc(doc, machine = null) {
@@ -64,7 +76,10 @@ export function spacesFromDoc(doc, machine = null) {
     machine,
     name: s.name ?? "",
     folder: s.folder ?? "",
-    tabs: (s.tabs ?? []).map((t) => ({ id: at(t.id), name: t.name ?? "", terminals: terminalsIn(t.root).map(atTerm) })),
+    tabs: (s.tabs ?? []).map((t) => {
+      const chats = chatsIn(t.root);
+      return { id: at(t.id), name: t.name ?? "", terminals: terminalsIn(t.root).map(atTerm), ...(chats.length ? { chats } : {}) };
+    }),
   }));
 }
 

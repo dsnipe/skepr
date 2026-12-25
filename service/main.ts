@@ -361,7 +361,7 @@ new TabNames({
   seen: () => model.value("chat.seen") ?? {},
   screen: async (a) => { const r = await hcRun(["read", a, "--lines", "0"]).catch(() => null); return r && r.code === 0 ? r.stdout : null; },
   // as the person's words go in (no <hc from> tag); never lifting a line from the prompt, never answering a dialog
-  send: (a, text) => sendTyped(tabIO, a, "claude", text, SETTLE, false, false),
+  send: (a, text, free) => (sendTyped as any)(tabIO, a, "claude", text, SETTLE, false, false, free),
   renameTab: (id, name) => renameTab(hub, id, name),
   markRead: (a, turn) => hcRun(["label", a, `herdr.chat.read=${turn}`]),
   load: () => readJson(TAB_NAMES),

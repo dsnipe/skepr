@@ -14,7 +14,11 @@ test("decide", () => {
   expect(decide(at("API", "API"), at(null, "API"))).toBeNull();
   expect(decide(at("API", "API"), at("API", null, { sid: "s2" }))).toEqual({ to: "session", name: "API" });
   // the person renamed the new session before it was looked at: their /rename wins
-  expect(decide(at("API", "API"), at("API", "DNS", { sid: "s2" }))).toEqual({ to: "tab", name: "DNS" });
+  expect(decide(at("API", "API"), at("API", "DNS", { sid: "s2", tabAt: 3, since: 5 }))).toEqual({ to: "tab", name: "DNS" });
+  // an older named session resumed in a named tab, or in a new one, gets the tab's newer name
+  expect(decide(at("API", "API"), at("API", "Old", { sid: "s2", tabAt: 100, since: 1 }))).toEqual({ to: "session", name: "API" });
+  expect(decide(null, at("Deploy", "Old", { tabAt: 100, since: 1 }))).toEqual({ to: "session", name: "Deploy" });
+  expect(decide(null, at("Deploy", "DNS", { tabAt: 1, since: 100 }))).toEqual({ to: "tab", name: "DNS" });
   // a cleared tab name doesn't come back with a new session
   expect(decide(at(null, "API"), at(null, "API", { sid: "s2" }))).toBeNull();
 });

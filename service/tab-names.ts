@@ -5,6 +5,7 @@
 // State (tab-names.json in the service's data), by tab id: what was last seen, and the name that was acted on.
 import { cleanName, decide, givenName } from "../core/tab-names.js";
 import { draftOf } from "../core/send.js";
+import { parkedIn } from "../core/spaces.js";
 import { parseLead, readRoot } from "../lib/lead-icons.js";
 
 type Seen = { tab: string | null; tabAt: number; session: string | null; since: number; sid: string };
@@ -12,7 +13,7 @@ type Seen = { tab: string | null; tabAt: number; session: string | null; since: 
  *  seen of its session the last time it was acted on (none: no session yet) */
 type Entry = { name: string | null; base: string | null; at: number; last?: Seen };
 export type State = { since: number; tabs: Record<string, Entry> };
-type Tab = { id: string; name: string; terminals: string[] };
+type Tab = { id: string; name: string; terminals: string[]; chats?: string[] };
 
 export interface TabNamesIO {
   /** this machine's spaces, or null while they aren't known */
@@ -29,7 +30,9 @@ export interface TabNamesIO {
   /** shared "chat.seen": the turn the window's chat last saw, by terminal */
   seen(): Record<string, number>;
   screen(addr: string): Promise<string | null>;
-  send(addr: string, text: string): Promise<{ code: number }>;
+  /** types text and Enter; free is asked again just before the paste, behind any send already on its way there
+   *  (false: nothing goes, held) */
+  send(addr: string, text: string, free: () => Promise<boolean>): Promise<{ code: number; held?: boolean }>;
   renameTab(id: string, name: string): Promise<unknown>;
   markRead(addr: string, turn: number): Promise<unknown>;
   load(): State | null;
@@ -93,7 +96,8 @@ export class TabNames {
         const e: Entry = state.tabs[tab.id] ??= { name, base: name, at: now };
         if (e.name !== name) { e.name = name; e.at = now; }
 
-        const all = tab.terminals.map((a) => this.io.terminal(a)).filter((k) => k?.state === "live");
+        // its layout's terminals, and an agent restarted in Chat view (only its label says where it is)
+        const all = [...new Set([...tab.terminals.map((a) => this.io.terminal(a)), ...parkedIn(tab, this.io.terminals())])].filter((k) => k?.state === "live");
         const agents = all.filter((k) => k.status?.app);
         const k = agents[0];
         if (agents.length !== 1 || k.status.app !== "claude-code" || k.labels?.["herdr.role"] || k.labels?.["herdr.task"]) continue;
@@ -138,12 +142,17 @@ export class TabNames {
     };
     const later = () => { e.last ??= { tab: null, tabAt: 0, session: null, since: 0, sid: seen.sid }; };
     if (!free()) return later();
-    const screen = await this.io.screen(addr);
-    if (screen === null || draftOf(screen, "claude") !== "" || !free()) return later();
-    const t = this.io.terminal(addr), turn = Number(t.turn) || 0;
-    const read = t.status.state === "idle" || Math.max(Number(t.labels?.["herdr.chat.read"]) || -1, this.io.seen()[addr] ?? -1) >= turn;
-    const r = await this.io.send(addr, `/rename ${cleanName(d.name)}`);
-    if (r.code !== 0) { later(); this.wait.set(id, this.io.now() + AGAIN); return; }
+    let turn = 0, read = false;
+    const r = await this.io.send(addr, `/rename ${cleanName(d.name)}`, async () => {
+      if (!free()) return false;
+      const screen = await this.io.screen(addr);
+      if (screen === null || draftOf(screen, "claude") !== "" || !free()) return false;
+      const t = this.io.terminal(addr);
+      turn = Number(t.turn) || 0;
+      read = t.status.state === "idle" || Math.max(Number(t.labels?.["herdr.chat.read"]) || -1, this.io.seen()[addr] ?? -1) >= turn;
+      return true;
+    });
+    if (r.code !== 0) { later(); if (!r.held) this.wait.set(id, this.io.now() + AGAIN); return; }
     // what was seen, not what is expected: until the session or the tab show the new name, nothing reads as changed
     e.last = seen;
     save();

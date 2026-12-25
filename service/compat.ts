@@ -351,12 +351,12 @@ export class Compat {
       };
       // an unnamed Claude Code tab reads its session's topic (Settings' "Name tabs by topic", on unless false)
       const topics = this.shared?.value("tabbar.topics") !== false;
-      const tabs =(s.tabs ?? []).map((t: any) => ({ id: t.id, raw: t.name, addr: (t.terminals ?? [])[0] })).filter((t: any) => t.addr && t.addr !== s.assistant)
+      const tabs =(s.tabs ?? []).map((t: any) => ({ id: t.id, raw: t.name, addr: (t.terminals ?? [])[0], chats: t.chats ?? [] })).filter((t: any) => t.addr && t.addr !== s.assistant)
         .map((t: any) => {
           chats.set(`t:${t.addr}`, t.addr);
           const k: any = (this as any).terminalsOf?.(t.addr), cli = kindOfTerm(k), agent = agentIn(k);
           const prog = cli ? CLI_NAMES[cli] ?? cli : agent?.name ?? null;
-          return { id: t.id, name: (MNc as any).tabName(t.raw, prog, topics ? topicOf(k) : null), named: Boolean(givenName(t.raw)), term: `t:${t.addr}`,
+          return { id: t.id, name: (MNc as any).tabName(t.raw, prog, topics ? topicOf(k && k.state !== "finished" ? k : SPc.parkedIn(t, (this as any).terminalsAll?.() ?? [])[0]) : null), named: Boolean(givenName(t.raw)), term: `t:${t.addr}`,
             ...(cli ? { cli } : {}), ...(agent || cli ? { agent: agent?.key ?? cli } : {}), state: stateOf(k, t.addr), ...(stateOf(k, t.addr) === "done" ? { turn: k.turn ?? 0 } : {}), where: shortHome(k?.foreground?.cwd ?? k?.cwd),
             // what its pane header calls it: the agent, else the program in front, else its title
             prog: prog ?? (k?.foreground?.name || k?.title || "Shell") };
