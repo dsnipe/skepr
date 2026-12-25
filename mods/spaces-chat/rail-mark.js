@@ -17,8 +17,7 @@ export function railMark(width) {
   if (w?.platform !== "macos" || w?.fullscreen || !(width >= ROOM)) return null;
   const t = theme();
   return div().id("rail-mark").size(26).ml(-3).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer()
-    .hover((s) => s.bg(t.hover)).accessibility_label("Skepr, open the sidebar").tooltip("Open the sidebar")
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .hover((s) => s.bg(t.hover)).accessibility_label("Skepr, open the sidebar")    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click(() => run("layout.resize", { id: "sidebar", px: shared("sidebar.width") ?? 268 }))
     .child(logo());
 }
