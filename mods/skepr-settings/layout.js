@@ -9,6 +9,7 @@
 // - Status filters, Show space on task rows: shared "tasks.filters", "tasks.place" (mods/tasks).
 // - Show subagents above the chat box: shared "chat.helpers" (mods/chat).
 // - Assistant: shared "coordinator.auto" (coordinator.js watchNewSpaces, mods/newspace).
+// Above them, only when the shown layout has no Calm look switch: why, and how to get it (calm-row.js).
 // Under them, Add-ons: a switch for each add-on lib/addons.json gives one (lib/addons.js). Off is
 // shared "addons.off" (the mods follow at once) and Everywhere's "off" in ~/.config/skepr/settings.json
 // (herdr-task, here and on other machines). One that others need, or that needs one that's off,
@@ -21,6 +22,7 @@ import { shared, setShared, exec, machines } from "herdr";
 import { toggleSwitch, button } from "./ui.js";
 import { DELETE } from "./core/usage.js";
 import { on, blockers, flip } from "./addons.js";
+import { calmRow } from "./calm-row.js";
 // The switches, their words and an add-on's line: core/settings.js, shared with the web app.
 import { SWITCHES, ADDONS, SECTIONS, INSIGHTS, addonAbout } from "./core/settings.js";
 export { SWITCHES };
@@ -48,8 +50,10 @@ function deleteUsage(cx) {
 // once read (null until then).
 export function layoutSection(view, t) {
   const m = view.addons, title = (id) => m.addons.find((a) => a.id === id)?.title ?? id;
+  const calm = calmRow(view, t);
   return v_flex()
     .child(view.title(t, SECTIONS.find((s) => s.id === "window").title))
+    .children(calm ? [calm] : [])
     .children(SWITCHES.map((s) => {
       const st = flag(s.key);
       return view.row(t, s.title, s.about, toggleSwitch(`layout-${s.id}`, st.on, () => st.flip(st.on)));

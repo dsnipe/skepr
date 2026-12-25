@@ -48,7 +48,8 @@ What it records: `~/.config/herdr-app/data/skepr/installed.json`, a sha256 per f
 again changes only what changed; a file you edited since is kept (the new copy goes beside it as `.new`), except a
 mod file Skepr changed too: that one is replaced and yours goes to the backup folder. In a kept layout, a block
 Skepr moved to another mod or gave a needed setting, or whose setting still has the value an older Skepr shipped
-(`LAYOUT_MOVES`, `LAYOUT_PROPS` in `bin/skepr`), is changed in place; a value you picked stays.
+(`LAYOUT_MOVES`, `LAYOUT_PROPS` in `bin/skepr`), is changed in place, and the switch for [Calm look](settings.md#calm-look) is
+put in; a value you picked stays, and the file as it was is in the backup folder.
 
 What it retires: a file Skepr shipped before and no longer ships (or a mod `lib/addons.json` dropped) is removed on
 the next update, whether you edited it or not; a changed one is backed up first and the update says where. A one-file
@@ -140,6 +141,9 @@ skepr update          the same kind again (layout, or web only), from the checko
 skepr uninstall       [--root DIR] [--dry-run]: takes out what it installed and puts back what it replaced
 skepr doctor          [--root DIR]: checks files, links, shared copies, herdr-task and the programs it needs, agent-browser, one note on `hp doctor` when Projects is on (`projects: N FAIL, N WARN`; never a ✗), and says how to update
 ```
+
+`skepr calm-look [status|add|remove]` is for a window layout you changed by hand: whether it has the switch for Calm look, put
+it in, take it out ([Settings](settings.md#calm-look)).
 
 `--port N` moves the service off `127.0.0.1:7788`; `--https-port N` shares the web app on the tailnet's port N instead
 of 443, when something else here holds 443 (`skepr web https-port N` changes it later; [Web](web.md)). Updates keep both.

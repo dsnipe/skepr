@@ -102,6 +102,7 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   newly calls one breaks each stand-in that loads it, and `watchFolder` must return a promise); see
   `service/spaces-sidebar.test.ts`. A method that needs
   `cx.spawn`'s result: give the stub `cx` a spawn that keeps the promise.
+- A name a mod newly uses from the `"herdr"` module also goes into `NAMES` in `service/fake-herdr.ts`, or the bun tests fail.
 - A window-mod method can be tested by extracting its text from the mod's `main.js` and running it in node with stubs
   (`test/test_chat_refocus.py`, `test/test_chat_jobs.py` stubs `terminals()` and `subagentsOf`).
 - A fake `exec` must answer `lib/list-all.js`'s call too: cmd `python3`, `args[3]` is the machine (`""` for this one), the
