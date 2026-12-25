@@ -8,8 +8,8 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, exec, knownAgents, window } from "herdr";
 import { terminals, spaces, panes, inRender } from "./live.js";
-import { TEXT, menuRow } from "./ui.js";
-import { tabMenu, appMenu } from "./core/menus.js";
+import { TEXT, menuRow, openSettings } from "./ui.js";
+import { spaceMenu, tabMenu, appMenu } from "./core/menus.js";
 import { rectOf, besideRow, agentIn, coordinatorIn, isCoordinator, isCoordinatorTab, entryFor, restartAgent, closeTab, taskOf, switchTask, renameTab, renameSpace, closeSpace } from "./coordinator.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -71,13 +71,19 @@ function items(p, git, known) {
       return tabMenu({ assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
         .filter((it) => !it.sep).map((it) => [it.label, ...does[it.id]]);
     }
-    case "space":
-      return [
-        ["Rename\u2026", "space.rename", { id: tg.id }],
-        ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
-        ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
-        ["Close\u2026", "space.close", { id: tg.id }],
-      ];
+    case "space": {
+      // A space in the list with projects (mods/projects-sidebar). Its rows and words: core/menus.js's spaceMenu (the
+      // plain list's menu, mods/spaces-chat), without what that list alone keeps (Notify, Start Assistant, read, Pin).
+      const does = {
+        rename: ["space.rename", { id: tg.id }],
+        settings: ["space.settings", { space: tg.id }],
+        "worktree-new": ["worktree", { space: tg.id, action: "new" }],
+        "worktree-open": ["worktree", { space: tg.id, action: "open" }],
+        "worktree-remove": ["worktree", { space: tg.id, action: "remove" }],
+        close: ["space.close", { id: tg.id }],
+      };
+      return spaceMenu({ git }).filter((it) => does[it.id]).map((it) => [it.label, ...does[it.id]]);
+    }
     default:
       // Its rows and words: core/menus.js's appMenu (the web app's tab bar offers the same, but the themes).
       return appMenu().filter((it) => !it.sep).map((it) =>
@@ -90,7 +96,7 @@ function items(p, git, known) {
 function menuIcon(command) {
   const own = { "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
   if (own) return own;
-  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
+  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
@@ -152,6 +158,8 @@ export default class Menu extends View {
     else if (it[1] === "tab.rename") renameTab(spaces().flatMap((s) => s.tabs).find((x) => x.id === it[2].id));
     else if (it[1] === "space.rename") renameSpace(it[2].id);
     else if (it[1] === "space.close") closeSpace(it[2].id);
+    // Its own settings: the Settings window on this space (not a Herdr command).
+    else if (it[1] === "space.settings") openSettings(it[2]);
     else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else run(it[1], it[2]);
   }

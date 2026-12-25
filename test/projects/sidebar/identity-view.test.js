@@ -222,3 +222,15 @@ test("a recorded space that is open but not drawn yet is never called closed", a
   const root = view.draw();
   assert.equal(root.get(GONE_DOCS), undefined);
 });
+
+test("a right click on a space opens Skepr's menu for that space (it has Space settings…), not Herdr's own (SF-192)", async () => {
+  const { root } = await show([WEB, DOCS, API, NOTES]);
+  for (const id of ["spLead", "spDocs", "spOther"]) {
+    root.get("space-" + id).fire("on_mouse_down", "right");
+    const spec = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1)[1];
+    assert.equal(spec.mod, "menu-tasks");
+    assert.equal(spec.kind, "popup");
+    assert.deepEqual(spec.props, { tab: "space", target: { id } });
+    assert.ok(spec.height >= 6 * 32 + 9 + 10, "room for all six rows");
+  }
+});
