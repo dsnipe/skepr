@@ -167,15 +167,16 @@ test("a helper of a task stays under a pinned session", async () => {
   assert.ok((await show({ kids: [helper, FOUR[0]], stored: { pins: '["t1"]' } })).draw().get("sub-h1"));
 });
 
-test("ready work of a worker in an open project space is in the number by the name", async () => {
+test("ready work of a worker in an open project space is a word by the name while the number has not got it", async () => {
   const view = await show({ projects: SHOP, kids: FOUR.map((k, i) => (i === 1 ? [...k.slice(0, 3), "idle", k[4]] : k)) });
   globalThis.fake.shared["inbox.tasks"] = [{ ref: "SHOP-2", live: ["w2"], kind: "merge" }];
   assert.equal(view.draw().get("project-state-shop").text(), "ready", "while the number has not got it");
 });
 
-test("a space drag released on the word of a hidden one still moves the space", async () => {
-  const root = (await show({ kids: waiting(2) })).draw();
-  assert.equal(root.get("space-state-shop-site").fire("on_mouse_up", "left").stopped, false);
+test("a press on the word of a hidden one starts nothing, and a release there goes on to the row, as on the space's arrow", async () => {
+  const mark = (await show({ kids: waiting(2) })).draw().get("space-state-shop-site");
+  assert.equal(mark.fire("on_mouse_down", "left").stopped, true);
+  assert.equal(mark.fire("on_mouse_up", "left").stopped, false);
 });
 
 test("a worker whose parent is gone is counted under its task's space", async () => {

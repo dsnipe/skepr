@@ -10,7 +10,6 @@ import { Spaces } from "./spaces.js";
 import { Agents } from "./agents.js";
 import { TEXT, Badge, Rail } from "./ui.js";
 import { calm } from "../look.js";
-import { groupWord } from "../core/session-state.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
 
 const TABS = ["spaces", "agents"];
