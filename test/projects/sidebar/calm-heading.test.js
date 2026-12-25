@@ -82,6 +82,15 @@ test("open: what a row below says is not said again beside the name", async () =
   assert.equal(shut.root.get("project-waits-shop").text(), "1 waiting");
 });
 
+test("open: only the asking row's own question is left out; what no row says is still counted", async () => {
+  const view = await draw(asking("tab-lead-blocked", ["t5"]));
+  const row = (more) => ({ machine: null, space: "spB", folder: "/f/spB", ...more });
+  view.lists.spaces.feed.now = [row({ terminal: "t5" }), row({}), row({})];
+  assert.equal(view.draw().get("project-waits-shop").text(), "2 waiting");
+  view.lists.spaces.feed.now = [row({ terminal: "t5" }), row({ ready: true })];
+  assert.equal(view.draw().get("project-waits-shop").text(), "1 ready", "the row that asks doesn't hide a task to accept");
+});
+
 test("open, a task to accept that no row says is still counted, and its words open Tasks", async () => {
   const view = await show("tab-lead-idle");
   view.lists.spaces.feed.now = [{ machine: null, space: "spB", folder: "/f/spB", ready: true }];
@@ -144,6 +153,31 @@ test("a project's chip has a dot and no number: red for a question or a session'
   assert.deepEqual(await chip({ rows: [row(), row({ ready: true })] }), { dot: "#ff7a7e", text: "Shop" });
   assert.deepEqual(await chip({ error: "t2" }), { dot: "#ff7a7e", text: "Shop" });
   assert.deepEqual(await chip({ rows: [row()], options: { options: {} } }), { dot: null, text: "Shop 1" }, "the switch off: the number");
+});
+
+test("a ring and the +N menu carry the dot too", async () => {
+  const many = { version: 1, machine: "mac-a", projects: {} };
+  const ids = [];
+  for (const letter of "abcdefghij") {
+    many.projects[`project-${letter}`] = { title: `Project ${letter.toUpperCase()} with a long name`, lead: `${letter}1`, members: [`${letter}2`] };
+    ids.push(`${letter}1`, `${letter}2`);
+  }
+  const window = {
+    spaces: ids.map((id) => ({ id, name: id, machine: null, tabs: [{ id: `t-${id}`, name: "Assistant" }] })),
+    agents: ids.map((id) => ({ address: id, space: id, tab: `t-${id}`, pane: `p-${id}`, status: "idle", focused: false })),
+    terminals: ids.map((id) => ({ address: id, state: "live", program: { key: "claude", agent: true }, labels: {} })),
+    panes: ids.map((id) => ({ pane: `p-${id}`, tab: `t-${id}` })),
+    slots: {}, tab: null,
+  };
+  const view = await draw({ window, projects: many }, { settings: { flat_projects: true, project_scope: true }, width: 230 });
+  view.lists.spaces.feed.now = [{ machine: null, space: "b1", folder: "/f/b1" }];
+  const root = view.draw();
+  assert.equal(root.get("scope-ring-project-b-dot").arg("bg"), "#ff7a7e");
+  view.lists.spaces.moreOpen = true;
+  const open = view.draw();
+  const menu = open.all().find((el) => el.kind === "popover").arg("content");
+  assert.equal(menu.get("scope-menu-project-b-dot").arg("bg"), "#ff7a7e");
+  assert.equal(menu.get("scope-menu-project-a-dot"), undefined);
 });
 
 test("the narrow rail's circles have the same dot", async () => {

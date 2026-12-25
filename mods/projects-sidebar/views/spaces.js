@@ -821,7 +821,7 @@ export class Spaces {
     const quiet = Boolean(this.calm);
     const leadWord = quiet && lead.session ? sessionWord(lead.state, (data?.terminals ?? []).find((k) => k.address === lead.session), { asks: shared("inbox.asks") }) : null;
     const leadSay = this.fits(leadWord);
-    const number = waitsOn(leadSay) ? this.waitsOf(g.project, lead.session) : this.waitsOf(g.project);
+    const number = this.waitsOf(g.project);
     const waits = number.n;
     const waiting = (folded && (sum.blocked > 0 || (waits > 0 && number.tone === "red"))) || lead.state === "blocked";
     const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
@@ -837,7 +837,7 @@ export class Spaces {
     const lit = only && lead.focused;
     const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName }), stale: this.needsRepair(g), colour: pickedColour(this.projectsText, g.project) });
     const chevron = Icon(`chevron-${folded ? "right" : "down"}`, 11);
-    if (quiet) return this.calmHeader({ g, inside, folded, t, lead, leadSay, number, gone, fold, flip, menu, chevron });
+    if (quiet) return this.calmHeader({ g, inside, folded, t, lead, leadSay, gone, fold, flip, menu, chevron });
     return this.headerEvents(h_flex()
       .id(`project-${g.project}`)
       .h(edge ? 24 : 26)
@@ -901,13 +901,17 @@ export class Spaces {
 
   // The Calm look's heading (SF-191): the project's dot and name, what waits in it beside the name, and a quiet "Lead" button at the
   // right that opens the lead and holds the lead's own state. A click anywhere else folds; the arrow is drawn when folded or under the
-  // pointer. Folded, the spaces' words say what waits; open, their rows do, so the number is drawn only for what no row says.
-  calmHeader({ g, inside, folded, t, lead, leadSay, number, gone, fold, flip, menu, chevron }) {
-    const says = inside.flatMap((b) => b.rows).flatMap((r) => this.summary?.(r.w)?.says ?? []).filter((x) => x.address !== lead.session).map((x) => x.say);
+  // pointer. The number leaves out the lead's question (its button says it) and, open, the questions the rows below already say.
+  calmHeader({ g, inside, folded, t, lead, leadSay, gone, fold, flip, menu, chevron }) {
+    const rows = inside.flatMap((b) => b.rows).flatMap((r) => this.summary?.(r.w)?.says ?? []).filter((x) => x.address !== lead.session);
+    const said = new Set(folded ? [] : rows.filter((x) => waitsOn(x.say)).map((x) => x.address));
+    if (waitsOn(leadSay)) said.add(lead.session);
+    const number = this.waitsOf(g.project, said);
+    const says = rows.map((x) => x.say);
     // The number holds the questions already (a green one what is ready), but no session's error (Herdr's lists have none).
     const insideSay = folded ? groupWord(says.filter((say) => !number.n || say?.kind === "error" || (number.tone === "green" && waitsOn(say)))) : null;
     const shownSay = insideSay && insideSay.tone !== "quiet" ? insideSay : null;
-    const counted = number.n > 0 && (folded || !says.some((say) => say?.tone === number.tone));
+    const counted = number.n > 0;
     const tag = this.machineTag(inside[0]?.rows[0]?.w.machine ?? null);
     const colour = colourHex(g.project, darkTheme(), this.projectsText);
     return this.headerEvents(h_flex()
@@ -928,8 +932,8 @@ export class Spaces {
       .child(div().min_w(0).truncate().text_size(TEXT.body).font_semibold().text_color(t.foreground).child(g.title))
       .when(Boolean(tag), (el) => el.child(this.tagElement(`project-tag-${g.project}-${inside[0].rows[0].w.machine}`, tag, t)))
       .when(folded || this.hovered === g.project, (el) => el.child(this.foldButton(g, folded, chevron, fold, t)))
-      .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.dim).child(gone.lead)))
-      .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).tooltip(gone.text).child(gone.text)))
+      .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.muted).child(gone.lead)))
+      .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.muted).tooltip(gone.text).child(gone.text)))
       .when(Boolean(shownSay), (el) => el.child(stateMark(`project-state-${g.project}`, shownSay)))
       // narrow with the lead's word too: the number alone, so that the project's name keeps its room
       .when(counted, (el) => el.child(this.waitsBadge(g, number, t, (this.width ?? Infinity) < SLIM && Boolean(leadSay))))
@@ -993,10 +997,10 @@ export class Spaces {
     return asks || !ready ? { n: asks, tone: "red", ready } : { n: ready, tone: "green", ready };
   }
 
-  // without: a session whose own question is said elsewhere (the Calm heading's Lead button).
+  // without: sessions whose own question is said elsewhere (the Calm heading's button and rows).
   waitsOf(project, without = null) {
     const w = this.waits();
-    const by = without ? countByProject(w.asks.filter((r) => r.terminal !== without), this.projectsText) : w.by;
+    const by = without?.size ? countByProject(w.asks.filter((r) => !without.has(r.terminal)), this.projectsText) : w.by;
     return this.number(by.get(project) ?? 0, w.readyBy.get(project) ?? 0);
   }
 
