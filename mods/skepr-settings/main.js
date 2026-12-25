@@ -43,7 +43,7 @@ import { dirs } from "./dirs.js";
 // terminal), then what a task's agent is told to do first and last (tasks.start_notes / finish_notes): herdr-task
 // puts those into its starting prompt; then the command Herdr runs once a task is done (tasks.accept_command,
 // after_accept.py).
-import { SECTIONS, ROLES, NOTES, MERGE, MERGE_REBASE, MUST_FIX, ROUNDS, ARCHIVE, ABOUT, BACKUP, REACTIONS, upgradeReactions, NOTIFY_ABOUT, TITLE, SPACE_TITLE,
+import { SECTIONS, ROLES, NOTES, MERGE, MERGE_REBASE, MUST_FIX, ROUNDS, ARCHIVE, ABOUT, BACKUP, REACTIONS, COMEBACK, upgradeReactions, NOTIFY_ABOUT, TITLE, SPACE_TITLE,
   EVERYWHERE, CHANGED_HERE, RESET, EDIT_INSTRUCTIONS, USE_OTHER_CLI, LOADING_AGENTS, SAVED, sameAs as sameAsWords,
   spacesOwn, otherCliWords, backupProblem, notifyMachineAbout, machineLabel, TASK_ROWS, LEVEL, GOALS_ROW, OVERLOAD } from "./core/settings.js";
 
@@ -493,7 +493,7 @@ export default class SkeprSettings extends View {
       .child(this.backupRow(t))
       .child(this.reactionsRow(t))
       .child(feedbackRow(this, t))
-      .children([feedbackRepoRow(this, t)].filter(Boolean));
+      .children([feedbackRepoRow(this, t), this.comebackRow(t)].filter(Boolean));
   }
 
   // A role: its model button and, on Everywhere, "Edit instructions" (the same for every space).
@@ -516,6 +516,14 @@ export default class SkeprSettings extends View {
     const on = skeprFor(this.cfg, this.scope).agents.reactions !== false;
     return this.row(t, REACTIONS.title, REACTIONS.about,
       toggleSwitch("reactions", on, (next, _e, cx) => this.set("agents", "reactions", next, cx)), this.scoped("agents", "reactions"));
+  }
+
+  // Your own sessions after a restart (herdr-task's comeback.py): one for every space, so on Everywhere only.
+  comebackRow(t) {
+    if (this.scope) return null;
+    const on = skeprFor(this.cfg, null).agents.comeback !== false;
+    return this.row(t, COMEBACK.title, COMEBACK.about,
+      toggleSwitch("comeback", on, (next, _e, cx) => this.set("agents", "comeback", next, cx)), this.scoped("agents", "comeback"));
   }
 
   // Backup (herdr-task's takeover.py): the other CLI takes over a task, once, when its agent

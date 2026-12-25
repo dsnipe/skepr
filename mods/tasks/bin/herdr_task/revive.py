@@ -7,7 +7,9 @@ terminal (label herdr.resume) how to start it again on its own session: the agen
 exact session id and log (session_of(), as the chat finds them), its folder, and the terminal's
 own process. A terminal whose process changed since (the core gave it a new shell) and where no
 agent runs now gets its agent typed back into that shell: the same terminal, labels, chat and
-task, resuming that very session. Its session gone (no log, or the CLI says "No conversation
+task, resuming that very session. Codex tells herdr-core how to resume it (OSC 7577), and herdr-core then does so itself:
+a Codex is brought back here only when that didn't happen (CORE_MS). At most AT_ONCE are on their way up at a time, Assistants
+first, then the projects' leads, the tasks' agents and the person's own sessions (comeback.py: those two). Its session gone (no log, or the CLI says "No conversation
 found"): a new one starts there with a short handover (as the chat's lostSession), which its
 chat shows as a New session. Each machine's tick does its own terminals only, under the tick's
 lock, so one agent never comes back twice."""
@@ -36,6 +38,10 @@ FRESH = ("Your earlier session is gone, so this is a new one that remembers none
 # What a resumed agent hears when the restart cut its turn short.
 CUT = ("Herdr restarted (a crash, power loss or reboot) while you were working, and your session is resumed. "
        "Carry on where you left off.")
+# herdr-core brings a Codex back itself, a moment after its shell: nothing is typed there before this long.
+CORE_MS = 2 * 60000
+# How many brought back agents may be on their way up at once: after a reboot the machine is busy enough.
+AT_ONCE = 4
 # A resume that fails within this long is looked at once more (its screen says why).
 LOOK_MS = 10 * 60000
 
@@ -97,6 +103,8 @@ def base_argv(argv):
     i = 0
     while i < len(rest):
         a = rest[i]
+        if a == "--":
+            break  # its first message follows
         if kind == "claude":
             if a in ("--resume", "-r", "--session-id"):
                 i += 2 if i + 1 < len(rest) and not rest[i + 1].startswith("-") else 1
@@ -407,47 +415,92 @@ def needs_resume(k, rec):
     return NEEDS_RESUME
 
 
+def on_its_way(k, rec):
+    """Whether what was typed here may still be bringing its agent up."""
+    return bool(rec and rec.get("how") in ("resume", "fresh") and rec.get("pid") == k.get("pid") and now() - (rec.get("sent") or 0) < START_MS)
+
+
+def core_may(k, kept):
+    """Whether herdr-core may still bring this terminal's Codex back itself: no second one is typed beside it."""
+    rec = kept or {}
+    codex = rec.get("kind") == "codex" or (not rec.get("kind") and (k.get("labels") or {}).get("herdr.agent") == "codex")
+    if not codex or rec.get("pid") == k.get("pid"):
+        return False
+    wait = rec.get("wait") or {}
+    if wait.get("pid") != k.get("pid"):
+        write_record(k, {**rec, "wait": {"pid": k.get("pid"), "at": now()}})
+        return True
+    return now() - wait["at"] < CORE_MS
+
+
+def bring(k, kept, running, room, report):
+    """An Assistant's or a task agent's next step in the shell the core gave it; True when a line was typed. running: the
+    conversations open here; room: whether another agent may start now."""
+    if core_may(k, kept):
+        return False
+    rec = kept if kept and (kept.get("kind") or kept.get("how")) else None  # not one that only waits, or a closed own session's
+    step = plan(k, rec, running)
+    if not step:
+        why = needs_resume(k, rec)
+        if why:
+            report.setdefault("revive_needed", []).append({"task": k["labels"]["herdr.task"], "terminal": k["address"], "why": why})
+        return False
+    how, argv, direct = step
+    if argv and not room:
+        return False  # a later tick, once one of those on their way is up
+    rec = {x: v for x, v in dict(rec or {}, pid=k.get("pid"), how=how, sent=now()).items() if x != "wait"}
+    if argv:
+        shell = (k.get("argv") or [""])[0]
+        task = bool((k.get("labels") or {}).get("herdr.task"))
+        # a task's agent comes back guarded, as launch started it (guard.py): what is typed has no launch wrapper
+        line = shell_line(shell, rec.get("cwd") or k.get("cwd"), env_of(k),
+                          codex_no_login(argv) if task else argv, direct)
+        if task:
+            line = guarded(shell, line)
+        # Marked as handled with the line itself: the next tick types nothing here again.
+        if not send(k["address"], line, "own", {LABEL: json.dumps(rec, separators=(",", ":"))}, without_caller(), run=run):
+            report.setdefault("revive_failed", []).append({"terminal": k["address"], "why": "hc didn't take the line"})
+            if worker_of(k):
+                report.setdefault("revive_needed", []).append({"task": k["labels"]["herdr.task"], "terminal": k["address"],
+                                                                "why": NEEDS_RESUME})
+            return False
+        if rec.get("session"):
+            running.add(rec["session"])
+    else:
+        write_record(k, rec)
+    report.setdefault("revived", []).append({"terminal": k["address"], "how": how, "session": rec.get("session")})
+    return bool(argv)
+
+
 def revive_pass(report):
-    """Records each running Assistant's and task agent's session here, and brings back the ones the
-    core gave a plain shell."""
+    """Records the session of each Assistant, task agent, lead and Claude Code of the person's that runs here, and brings back
+    the ones the core gave a plain shell: a few at a time, Assistants and leads first."""
+    from . import comeback
     d = hc_json("ls") or {}
-    mine = [k for k in d.get("terminals") or [] if "/" not in k.get("address", "") and k.get("state") == "live"]
-    terms = [x for x in (hc_json("get", k["address"]) for k in mine) if x and watched(x)]
-    running, back = set(), []
+    here = [k for k in d.get("terminals") or [] if "/" not in k.get("address", "") and k.get("state") == "live"]
+    every = [x for x in (hc_json("get", k["address"]) for k in here) if x]
+    terms = [x for x in every if watched(x)]
+    running, back, starting = set(), [], 0
     for k in terms:
         rec = read_record(k)
+        up = False
         if agent_running(k):
             new = record_of(k)
             if new:
+                up = True
                 running.add(new["session"])
                 if {x: v for x, v in (rec or {}).items() if x not in ("how", "sent")} != new:
                     write_record(k, new)
         elif restarted(k):
-            back.append((k, rec))
-    for k, rec in back:
-        step = plan(k, rec, running)
-        if not step:
-            why = needs_resume(k, rec)
-            if why:
-                report.setdefault("revive_needed", []).append({"task": k["labels"]["herdr.task"], "terminal": k["address"], "why": why})
-            continue
-        how, argv, direct = step
-        rec = dict(rec or {}, pid=k.get("pid"), how=how, sent=now())
-        if argv:
-            shell = (k.get("argv") or [""])[0]
-            task = bool((k.get("labels") or {}).get("herdr.task"))
-            # a task's agent comes back guarded, as launch started it (guard.py): what is typed has no launch wrapper
-            line = shell_line(shell, rec.get("cwd") or k.get("cwd"), env_of(k),
-                              codex_no_login(argv) if task else argv, direct)
-            if task:
-                line = guarded(shell, line)
-            # Marked as handled with the line itself: the next tick types nothing here again.
-            if not send(k["address"], line, "own", {LABEL: json.dumps(rec, separators=(",", ":"))}, without_caller(), run=run):
-                report.setdefault("revive_failed", []).append({"terminal": k["address"], "why": "hc didn't take the line"})
-                if worker_of(k):
-                    report.setdefault("revive_needed", []).append({"task": k["labels"]["herdr.task"], "terminal": k["address"],
-                                                                    "why": NEEDS_RESUME})
-                continue
-        else:
-            write_record(k, rec)
-        report.setdefault("revived", []).append({"terminal": k["address"], "how": how, "session": rec.get("session")})
+            back.append((0 if not (k.get("labels") or {}).get("herdr.task") else 2, k, rec, bring))
+        starting += not up and on_its_way(k, rec)
+    lost, more = comeback.watch([x for x in every if not watched(x) and comeback.mine(x)], running)
+    starting += more
+    if lost:
+        is_lead = comeback.leads()
+        running |= comeback.open_now(lost)
+        for k, rec in lost:
+            lead = is_lead(k)
+            back.append((1 if lead else 3, k, rec, lambda *a, lead=lead: comeback.bring(*a, lead=lead)))
+    for _, k, rec, step in sorted(back, key=lambda b: b[0]):
+        starting += step(k, rec, running, starting < AT_ONCE, report)

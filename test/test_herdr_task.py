@@ -6414,6 +6414,10 @@ class Revive(unittest.TestCase):
         self.worker()
         self.tick()
         self.crash("t5")
+        self.assertNotIn("revived", self.tick(), "herdr-core brings a Codex back itself, a moment later (SF-197)")
+        rec = json.loads(self.terms["t5"]["labels"]["herdr.resume"])
+        rec["wait"]["at"] -= self.r.CORE_MS
+        self.terms["t5"]["labels"]["herdr.resume"] = json.dumps(rec)
         report = self.tick()
         self.assertEqual(report["revived"][0]["how"], "resume")
         self.assertNotIn("revive_needed", self.tick(), "it may still be starting")

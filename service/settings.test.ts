@@ -283,6 +283,24 @@ test("Feedback offers and its repo", () => {
   expect(JSON.parse(readFileSync(file, "utf8")).everywhere?.agents).toBeUndefined();
 });
 
+// SF-197: the person's own sessions after a restart: on by default, one switch for every space
+test("Your sessions come back: Everywhere's only, on unless turned off", () => {
+  writeFileSync(file, "{}");
+  const s = new Settings();
+  s.start();
+  const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
+  const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows.find((r) => r.key === "agents.comeback");
+  expect(row("all")).toMatchObject({ label: "Your sessions come back", value: "on", options: ["on", "off"] });
+  expect(row("sp7")).toBeUndefined();
+  s.set("agents.comeback", "off", "all");
+  expect(JSON.parse(readFileSync(file, "utf8")).everywhere.agents).toEqual({ comeback: false });
+  expect(row("all")).toMatchObject({ value: "off" });
+  expect(() => s.set("agents.comeback", "off", "sp7", sp)).toThrow();
+  expect(() => s.set("agents.comeback", "maybe", "all")).toThrow();
+  s.set("agents.comeback", "on", "all");
+  expect(JSON.parse(readFileSync(file, "utf8")).everywhere?.agents).toBeUndefined();
+});
+
 test("Extra flags (#1222): a box per CLI, Everywhere's or a space's own, kept as herdr-task's list", () => {
   const s = new Settings();
   s.start();
