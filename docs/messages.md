@@ -17,14 +17,14 @@ towards them. Without the Projects add-on, or without a `projects.json`, nothing
 | The lead that is an Assistant | its own space; the members' Assistants and workers | a member's own tabs, other projects, spaces outside projects, home |
 | The lead that is your session in a named tab | the other tabs of its space; every member's Assistant (its own space's too) and workers | a member's own tabs, other projects, spaces outside projects, home |
 | A member's Assistant | its own space; the lead | another member, other projects, spaces outside projects, home |
-| A tab of yours in a project's space | the Assistant and the other tabs of that space | task workers and reviewers, the lead in another space, everything else |
+| A tab of yours in a project's space | the Assistant and the other tabs of that space | task workers, the lead in another space, everything else |
 | A task's worker | by the rules, what its space's Assistant may (`policy.worker_as_space`, on by default); it is told less (below) | |
-| A task's reviewer | it is told only to report to its worker; the rules can't place it, so by default they let it through | |
+| A task's reviewer | it is told only to report to its worker; the rules can't place it, so they let through messages to it, and by default from it | |
 | A session of a space in no project | sessions of spaces in no project, and home | any project that has a lead |
 | Home: an Assistant or a worker | anyone | |
 
 - **Its own space** is every session in it. A tab there may write to the Assistant and to the other tabs, not to a task's
-  worker or reviewer.
+  worker.
 - **Lead** means one Assistant or one named tab, never every session of its space. A lead that is an Assistant shares the
   lead's rights with its space's task workers, not with the tabs there. Where the lead is a tab, its space's Assistant
   and workers are ordinary members, and every other tab there is a tab like any other.
@@ -96,8 +96,8 @@ answer. Details: [answering from the command line](waits.md#answering-from-the-c
 **By the Projects rules,** for `hc send` and `tell-assistant`. By default they refuse nothing: the message goes and a line
 is logged (`enforcement: observe`). With `"enforcement": "block"` in `projects.json` the send is refused, with why, who
 can be reached and the link that would open it. So is a send that writes a `<herdr-assistant` tag by hand (home aside).
-A tagged message that arrives is dropped when neither side may send it, or when its tag looks forged; its sender is not
-told.
+A tagged message that arrives is dropped when neither of the two may write to the other, or when its tag looks forged;
+its sender is not told.
 
 ```bash
 hp peers                        # whom may I write to now (task workers aren't listed)
