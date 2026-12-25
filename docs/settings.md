@@ -88,6 +88,12 @@ where a space has more than one session, opens and closes that list; it is remem
 switch off are as you left them when you turn it off again. In a panel narrower than 230 px a line with a word leaves out who
 says it. The narrow rail, and a panel set to two lists (`combined` off), have no such lines.
 
+Under a space stands its team. The lead of a project has a row of its own there, and one agent that is both is one row,
+"Assistant · Lead". The workers of tasks and their reviewers are listed too, also those with no tab: a click shows such a
+session. Several workers are one row, "Workers  4 tasks", and its arrow opens it; closed, a worker that asks, stopped on an error or is
+ready still shows under it. In a panel narrower than 230 px "question" and "error" stand on a second line, so the name has the
+whole row; when in a project both the lead and something else wait, the lead keeps only its dot in the project's header.
+
 Several together are counted, like "2 waiting" on a space's line or on a tab whose tasks wait too. An idle session says
 nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header; a tab
 shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel (not for a

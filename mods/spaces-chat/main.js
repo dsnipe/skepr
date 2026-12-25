@@ -33,6 +33,7 @@ import { coordinatorTab } from "./coordinator.js";
 import { WORKTREE_RE, SH } from "./core/paths.js";
 import { dirsReady } from "./dirs.js";
 import { Once } from "./once.js";
+import { railMark } from "./rail-mark.js";
 
 const POPUPS = { add: Menu, space: Menu, section: Menu, icon: IconPicker, rename: Rename, machine: MachinePopup };
 
@@ -862,10 +863,12 @@ export default class Spaces extends View {
     if (changed) setShared("space.colors", kept);
     // null on a wide sidebar (SHEP-135) or with voice off: child(null) throws (GitHub #869)
     const voice = this.voiceRow(t, collapsed);
+    const mark = collapsed ? railMark(find(layout(), "sidebar")?.size?.px) : null; // a normal Mac window (rail-mark.js)
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .when(Boolean(voice), (el) => el.child(voice))
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(TEXT.label).font_medium().text_color(t.dim)
         .when(!collapsed, el => el.child("Spaces"))
+        .when(Boolean(mark), el => el.child(mark))
         // As a machine's +: New space, New section, on the shown space's machine.
         .child(div().id("space-new").size(H.sm).flex_none().flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer()
           .hover(s => s.bg(t.hover).text_color(t.foreground))

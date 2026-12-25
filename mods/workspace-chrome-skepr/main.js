@@ -1,9 +1,10 @@
 // Changed from the Herdr app's workspace-chrome mod (Apache-2.0, LICENSE-herdr): see NOTICE.
-import { View, div, image, svg } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, props, window, shared, setShared, settings, updates, layout } from "herdr";
+import { theme, run, props, window, shared, setShared, updates, layout } from "herdr";
 import { openSettings, red } from "./ui.js";
 import { on as addonOn } from "./addons.js";
+import { logo } from "./rail-mark.js"; // Skepr's mark in the window's corner (SF-193)
 
 // SHEP-135: the voice call on (mods/chat's shared "chat.calls", its heartbeat in the last 45 s), as spaces-chat's liveCall
 function liveCall() {
@@ -22,9 +23,6 @@ function find(node, id) {
 
 // A footer icon: 14 px as Lucide's; Skepr's own mark at the 16 px it is drawn for (docs/brand.md), in the same room.
 const mark = (name) => { const el = svg(`mods/workspace-chrome-skepr/${name}.svg`).flex_none(); return name === "skepr" ? el.size(16).mx(-1) : el.size(14); };
-
-// SF-193: Skepr's mark in the window's corner, in its own two colours: the cut drawn for 20 px, one for each theme.
-const logo = () => image(`mods/workspace-chrome-skepr/skepr-on-${settings()?.dark === false ? "light" : "dark"}.svg`).size(20).flex_none();
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const sidebarWidth = () => find(layout(), "sidebar")?.size?.px ?? Infinity;
@@ -100,7 +98,7 @@ export default class WorkspaceChrome extends View {
     }
     const lights = window()?.platform === "macos" && !window()?.fullscreen;
     // SF-193: the rail shows the mark alone, and a click on it unfolds the sidebar. On macOS the traffic lights fill the
-    // row there; the agents list's » unfolds it.
+    // row there: the mark is in the list's first row (lib/rail-mark.js).
     if (collapsed) return h_flex().size_full().bg(t.chrome).items_center().justify_center()
       .when(!lights, el => el.child(this.button("sidebar-toggle", logo(), toggleSidebar).accessibility_label("Skepr, open the sidebar")));
     // What doesn't fit goes, one at a time, so nothing is cut off: the name first; a call's Mute and End never go. Widths

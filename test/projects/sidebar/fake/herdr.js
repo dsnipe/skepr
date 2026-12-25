@@ -10,7 +10,7 @@ export const focused = () => f().focused ?? null;
 export const shared = (key) => f().shared[key];
 export const setShared = (key, value) => void (f().shared[key] = value);
 export const theme = () => f().theme;
-export const window = () => ({ platform: "macos", active: true });
+export const window = () => f().win ?? { platform: "macos", active: true };
 export const layout = () => f().layout ?? {};
 export const layoutOptions = () => f().options ?? {}; // { calm_look: true }: the Calm look is on
 export const props = () => f().props ?? {};
