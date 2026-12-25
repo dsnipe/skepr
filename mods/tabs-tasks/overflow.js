@@ -8,6 +8,7 @@ import { groupWord } from "./core/session-state.js";
 // between them. before: how many tabs besides the open one were drawn last time (null: none hidden, or not known). A tab
 // comes back only with `slack` to spare, so a title that grows and shrinks by a little moves no tab in and out.
 // Returns { shown, hidden (indices, in bar order), count (what to pass as `before` next time) }.
+/** @param {{ widths: number[], open?: number, avail: number, more: number, gap?: number, extra?: number, slack?: number, before?: number | null }} room */
 export function fit({ widths, open = -1, avail, more, gap = 0, extra = 0, slack = 0, before = null }) {
   const all = widths.map((_w, i) => i);
   const wide = (i) => widths[i] + (i === open ? extra : 0);
