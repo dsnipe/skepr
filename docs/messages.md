@@ -47,7 +47,7 @@ The main paths as a picture: [the project model](projects/diagrams/01-project-mo
 | To another Assistant, also on a linked machine | `herdr-task tell-assistant <space> "…"` | `<herdr-assistant from="…" space="…" …>`; held while you are typing there |
 | A member to a lead that is a tab | `hc send <terminal> "<your space>: …"` | as above; `tell-assistant` can't address a tab |
 | A worker to you | its question card, or `herdr-task ask "…"` | in the chat and in [Waits on you](waits.md) |
-| A worker to its Assistant | `herdr-task ask "…" --to assistant` | `<herdr-ask task="…">`; unanswered for 10 minutes, it waits on you |
+| A worker to its Assistant | `herdr-task ask "…" --to assistant` | `<herdr-ask task="…">`; unanswered for 10 minutes, it waits on you (a request for one more review round does at once) |
 | An Assistant to its worker | `herdr-task reply`, or `hc send` for its own answer | words in the worker's chat |
 | A reviewer to its worker | its last message | the worker reads its chat |
 
@@ -88,17 +88,19 @@ answer. Details: [answering from the command line](waits.md#answering-from-the-c
 
 **By `herdr-task`, always:**
 
-- a task's agent (worker or reviewer) can't `answer` a card, and a reviewer can't `ask`;
+- a task's agent (worker or reviewer) can't `answer` a card, a reviewer can't `ask`, and neither a task's own agent nor
+  a reviewer can give it a review round (`review-more`);
 - `reply` is refused when no worker is live, or it waits on a card or a dialog: use `answer`, or its terminal;
 - allowing a permission or a plan names the card (`answer … --ask <id> --allow`).
 
 **By the Projects rules,** for `hc send` and `tell-assistant`. By default they refuse nothing: the message goes and a line
 is logged (`enforcement: observe`). With `"enforcement": "block"` in `projects.json` the send is refused, with why, who
-can be reached and the link that would open it; a tagged message that neither side may send is dropped, and its sender
-is not told.
+can be reached and the link that would open it. So is a send that writes a `<herdr-assistant` tag by hand (home aside).
+A tagged message that arrives is dropped when neither side may send it, or when its tag looks forged; its sender is not
+told.
 
 ```bash
-hp peers                        # whom may I write to now
+hp peers                        # whom may I write to now (task workers aren't listed)
 hp allowed t3 t7 --explain      # may t3 write to t7, and by which rule
 hp enforcement                  # what was refused, or would have been
 ```
@@ -119,8 +121,10 @@ It goes into `projects.<project>.links`; add `"bidirectional": true` for both di
   not checked), so whoever it reaches can't verify its sender.
 - When the check can't tell who is sending or receiving, or something fails, the message goes through. One exception:
   with `policy.unknown_caller` set to `deny` (and `block`), a send by an unidentified session is refused.
-- `herdr-task answer` refuses only a task's own agents. Any other session can run it, and the worker takes the answered
+- `herdr-task answer` refuses only tasks' agents (workers and reviewers). Any other session can run it, and the worker takes the answered
   card as yours; that an Assistant uses it only on your word is its instruction, not a check.
+- `herdr-task accept`, `merge` and `done` don't check who runs them. That they are left to you (or to your settings and
+  heartbeat) is what agents are told.
 - Whose yes counts is what agents are told; `herdr-task` marks a relayed answer by the sender's terminal labels. Neither
   stops a session that sets out to fake them.
 
