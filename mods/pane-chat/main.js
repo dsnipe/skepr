@@ -129,6 +129,32 @@ const lazySlot = (pane) => Object.values(shared("coordinator.slots") ?? {}).find
 // The agent a chat pane shows.
 const agentOf = (chat) => terminals().find((x) => chatPane(x) === chat && x.state === "live")?.address ?? null;
 
+// Zoom (SF-207): Herdr zooms one pane of a tab, and a switch puts another pane in the old one's place, so the zoom goes
+// with it. Herdr doesn't say what split, terminal.keep and pane.close do to a zoom, and pane.zoom is a toggle: the state
+// is read first, and pressed only for a pane that isn't zoomed. Another pane zoomed by then is the person's choice.
+const zoomedIn = (tab) => panes().find((x) => x.tab === tab && x.zoomed)?.pane ?? null;
+// Zooms `next`, taking over from `old`: it has the zoom now, or it had it (`was`) and no pane has it. True: the zoom went
+// from `old` to `next`, pressed here or taken along by Herdr.
+function passZoom(tab, old, next, was) {
+  const now = zoomedIn(tab);
+  if (was && now === next) return true;
+  if (now !== old && !(was && now === null)) return false;
+  run("pane.zoom", { pane: next });
+  return true;
+}
+// Another pane than `next` is zoomed: it isn't given the keyboard, which would pull it from what the person looks at.
+const theirZoom = (tab, next) => ![null, next].includes(zoomedIn(tab));
+// Waits for the new pane to be listed (terminal.keep finishes in the background), 5 s at most. still: `old` kept its zoom
+// until then; a zoom that changed while nothing new had opened yet is the person's doing.
+async function listed(cx, find, tab, old) {
+  for (let i = 0, still = true; ; i++) {
+    const found = panes().find(find);
+    if (found || i >= 100) return { pane: found?.pane ?? null, still };
+    still &&= zoomedIn(tab) === old;
+    await cx.sleep(50);
+  }
+}
+
 // One app command, waited for (the swap's steps must go in order).
 async function app(name, args) {
   const r = await exec("herdr-app", ["do", name, ...Object.entries(args).flatMap(([k, v]) => [`--${k}`, typeof v === "string" ? v : JSON.stringify(v)])]);
@@ -210,7 +236,9 @@ export default class Pane extends View {
     if (this.busy || swapping(terminal)) return;
     this.busy = true;
     swaps.set(terminal, { at: Date.now(), pane: p.pane });
+    const was = zoomedIn(p.tab) === p.pane;
     cx.spawn(async (cx) => {
+      let moved = null;
       try {
         let chat = here[0];
         if (!chat) {
@@ -218,15 +246,20 @@ export default class Pane extends View {
           if (!out.pane) throw new Error("Herdr didn't open the chat");
           chat = out.pane;
         }
+        // Before anything else, and before the old pane goes: the other panes show for as short a time as can be.
+        const still = was && (await listed(cx, (x) => x.pane === chat, p.tab, p.pane)).still;
+        if (passZoom(p.tab, p.pane, chat, still)) moved = chat;
         // The agent knows its chat: if that pane goes with its tab or space, the agents list
         // ends the agent (parked.js sweep), as closing its own pane would have.
         await hc(["label", terminal, `${LABEL}=${chatLabel(chat)}`]);
         remember(terminal, chat);
-        run("pane.focus", { pane: chat });
+        if (!theirZoom(p.tab, chat)) run("pane.focus", { pane: chat });
         // Last: parking removes this pane, and this header with it. The chat turns core keep
         // back on once the park has gone through (mods/chat).
         await app("terminal.park", { terminal });
       } catch (e) {
+        // Half-way: the old pane is zoomed as it was, unless the person has changed it since.
+        if (moved && zoomedIn(p.tab) === moved) run("pane.zoom", { pane: p.pane });
         toast({ title: "Chat didn't open", body: plainError(e), level: "error" });
       }
       swaps.delete(terminal);
@@ -247,27 +280,37 @@ export default class Pane extends View {
     // Another copy stays on screen: the next Chat goes back to it.
     const other = live ? chatsOf(terminal, tab).find((c) => c !== chat) : null;
     if (!live || own) {
-      const zoomed = panes().find((x) => x.pane === chat)?.zoomed;
       if (other) remember(terminal, other);
+      // Its own pane in this tab takes the chat's place, its zoom too.
+      if (own && own.tab === tab) passZoom(tab, chat, own.pane, zoomedIn(tab) === chat);
       run("pane.close", { pane: chat });
       if (terminal) hc(["label", terminal, `${LABEL}=`]);
-      if (own) { if (zoomed && own.zoomed) run("pane.zoom", { pane: own.pane }); run("pane.focus", { pane: own.pane }); }
+      if (own) run("pane.focus", { pane: own.pane });
       return;
     }
     if (this.busy) return;
     this.busy = true;
     swaps.set(terminal, { at: Date.now(), pane: chat });
+    const was = zoomedIn(tab) === chat;
     cx.spawn(async (cx) => {
+      let moved = null;
       try {
         await app("pane.focus", { pane: chat });
         const out = await app("terminal.keep", { terminal, place: "right" });
+        const added = (x) => (out.pane ? x.pane === out.pane : x.terminal === terminal);
+        const got = was ? await listed(cx, added, tab, chat) : { pane: panes().find(added)?.pane ?? out.pane, still: false };
+        const next = got.pane;
+        // A zoomed chat isn't closed on a terminal that never showed: there would be neither.
+        if (was && !next) throw new Error("Herdr didn't open the terminal's pane");
+        if (next && passZoom(tab, chat, next, got.still)) moved = next;
         // Should closing the chat fail, the next Chat still finds it.
         remember(terminal, other ?? chat);
         await hc(["label", terminal, `${LABEL}=`]);
-        if (out.pane) run("pane.focus", { pane: out.pane });
+        if (next && !theirZoom(tab, next)) run("pane.focus", { pane: next });
         // Last: closing the chat removes this header too.
         await app("pane.close", { pane: chat });
       } catch (e) {
+        if (moved && zoomedIn(tab) === moved) run("pane.zoom", { pane: chat });
         toast({ title: "Terminal didn't come back", body: plainError(e), level: "error" });
       }
       swaps.delete(terminal);
