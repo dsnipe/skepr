@@ -22,10 +22,12 @@ HARNESS = r"""
 const shared = () => null, dialogHolds = () => false, keysElsewhere = () => false, liveHolder = (h) => h;
 const KEY_HOLDER = "keyboard.holder";
 const obj = { %(method)s };
+// nothing open over the chat (test_chat_overlay_keys.py has that)
+const takeBox = (_cx, still) => { if (still()) self.box.focus(); };
 const input = %(input)s;
 const focusCalls = [];
 const timers = [];
-const self = Object.assign({ box: { focus: () => focusCalls.push(1) }, wasFocused: false, hadBox: false,
+const self = Object.assign({ takeBox, box: { focus: () => focusCalls.push(1) }, wasFocused: false, hadBox: false,
   focused: false, call: null, press: null, refocusAt: 0, areaKey: () => "pane", cardKeys: () => !!input.self.cardBox }, input.self);
 const cx = { timer: { after: (ms, fn) => timers.push([ms, fn]) } };
 obj.refocus.call(self, input.paneFocused, input.showsBox, cx);

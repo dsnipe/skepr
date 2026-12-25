@@ -18,7 +18,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { machines, exec, readTextFile, watchFolder, appHome, home, run, theme, window, nextCommand, shared, setShared, openOverlay, closeOverlay, layout, settings } from "herdr";
-import { holdKeys } from "./keyholder.js";
+import { holdKeys, takeKeys, watch } from "./keyholder.js";
 import { spaces, panes, agents, terminals, inRender } from "./live.js";
 // What needs the person, from every space and machine (lib/inbox.js, shared; the tab
 // bar runs its engine): agents asking or waiting, task problems, failed automations, merges.
@@ -221,7 +221,7 @@ export default class Tasks extends View {
         cmd = null;
         if (c === "search") this.openSearch();
         // pane.go landed on this panel (mod.json "focusable"): the list takes the keyboard (F: the search field).
-        else if (c === "focus") { holdKeys("tasks"); this.listFocus.focus(); }
+        else if (c === "focus") { holdKeys("tasks"); takeKeys(cx, this.listFocus, () => this.listFocus.focus()); }
         else if (GROUP_BY.includes(c) || ["folder", "machine", "machine-space"].includes(c)) setShared("tasks.group", groupBy(c));
         // tasks.filter-all, tasks.filter-needs, ...: the filter row's chip.
         else if (c.startsWith("filter-") && (c === "filter-all" || ORDER.includes(c.slice(7)))) {
@@ -1961,11 +1961,13 @@ export default class Tasks extends View {
     else this.openReply(a.key, a.spec, cx, false);
   }
 
-  closeOpen() {
+  // `moved` (keyholder.js watch(), from the press): closed by an answer that came back later, not by that press itself.
+  closeOpen(cx, moved) {
     this.keepOpen(null);
     this.openKey = null;
     this.cards.keyed = null;
-    this.listFocus.focus();
+    if (moved) takeKeys(cx, this.listFocus, () => this.listFocus.focus(), moved);
+    else this.listFocus.focus();
   }
 
   // The card's keys (1-9, arrows, Tab) come in here; Esc closes the row (it never dismisses the ask).
@@ -1976,10 +1978,11 @@ export default class Tasks extends View {
     });
   }
 
-  focusCard(ask, cx) {
+  // `moved` (keyholder.js watch()): the ask came in later (another machine's), so not straight from the person's press.
+  focusCard(ask, cx, moved = null) {
     if (!ask) return;
     this.cards.keyed = ask;
-    cx.timer.after(0, () => this.cardFocus.focus());
+    cx.timer.after(0, (cx) => { if (moved) takeKeys(cx, this.cardFocus, () => this.cardFocus.focus(), moved); else this.cardFocus.focus(); });
   }
 
   // The ask a card row holds: this machine's (read by readAsks), or another's (read when its row opened).
@@ -1991,11 +1994,12 @@ export default class Tasks extends View {
 
   loadRemoteAsk(spec, cx, focus = true) {
     const [machine, local] = [machineOf(spec.terminal), spec.terminal.split("/").pop()];
+    const moved = watch(() => `${this.openKey}|${this.searching}`);  // another row, or typing in the search field
     cx.spawn(async (cx) => {
       const found = await listRemote(machine, local);
       const ask = found ? { id: found.id, req: found.req, words: words(found.req), terminal: spec.terminal, machine } : false;
       this.remoteAsks.set(spec.terminal, ask);
-      if (ask && focus) this.focusCard(ask, cx);
+      if (ask && focus) this.focusCard(ask, cx, moved);
       else if (ask) this.cards.keyed = ask;
       cx.notify();
     });
@@ -2041,10 +2045,11 @@ export default class Tasks extends View {
     if (!r || r.busy) return;
     r.busy = true;
     r.error = null;
+    const moved = watch(() => this.searching);  // or typing in the search field since
     cx.spawn(async (cx) => {
       try {
         await cli(spec.machine, ["plan", spec.ref, how, ...(note ? [`--note=${note}`] : []), ...(spec.ask.at ? [`--asked=${spec.ask.at}`] : [])], spec.folder);
-        this.finish(key, spec, cx);
+        this.finish(key, spec, cx, moved);
       } catch (e) {
         r.error = String(e?.message ?? e);
       }
@@ -2086,6 +2091,7 @@ export default class Tasks extends View {
     }
     r.busy = true;
     r.error = null;
+    const moved = watch(() => this.searching);  // or typing in the search field since
     cx.spawn(async (cx) => {
       // as the person, with no caller: another machine would call a plain hc send another agent's words (core/person.js)
       const sent = await sendAsPerson({ hc: (args) => exec("hc", args), exec }, spec.terminal, text).catch((e) => ({ code: 1, stderr: String(e) }));
@@ -2095,7 +2101,7 @@ export default class Tasks extends View {
         // the person wrote to it: Autopilot waits while they chat (herdr.said, as core/send.js markSaid)
         exec("hc", ["label", spec.terminal, `herdr.said=${Date.now()}`]).catch(() => {});
         r.box.set_value("");
-        this.finish(key, spec, cx);
+        this.finish(key, spec, cx, moved);
       }
       cx.notify();
     });
@@ -2107,10 +2113,11 @@ export default class Tasks extends View {
     if (!r || r.busy) return;
     r.busy = true;
     r.error = null;
+    const moved = watch(() => this.searching);  // or typing in the search field since
     cx.spawn(async (cx) => {
       try {
         await addRound(spec);
-        this.finish(key, spec, cx);
+        this.finish(key, spec, cx, moved);
       } catch (e) {
         r.error = String(e?.message ?? e);
       }
@@ -2130,7 +2137,7 @@ export default class Tasks extends View {
   }
 
   // Answered: the row leaves, and the selection moves to the next one.
-  finish(key, spec, cx) {
+  finish(key, spec, cx, moved) {
     const at = this.answerable.findIndex((y) => y.key === key);
     const next = [...this.answerable.slice(at + 1), ...this.answerable.slice(0, Math.max(0, at))].find((y) => y.key !== key && !this.justAnswered(y.key, y.spec.of));
     this.answered.set(key, { at: Date.now(), of: spec.of });
@@ -2138,7 +2145,7 @@ export default class Tasks extends View {
     setShared("tasks.answered", Object.fromEntries(this.answered)); // the sidebar's number drops with the row
     this.remoteAsks.delete(spec.terminal);
     this.selKey = next?.key ?? null;
-    if (this.openKey === key) this.closeOpen();
+    if (this.openKey === key) this.closeOpen(cx, moved);
     // still waiting after all: the row comes back by itself
     cx.timer.after(ANSWERED_MS + 100, (cx) => cx.notify());
     cx.notify();
