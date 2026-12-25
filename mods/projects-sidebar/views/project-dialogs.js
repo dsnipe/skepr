@@ -3,7 +3,7 @@
 // file. The plan card (views/project-menu.js) shows hp's own plan, and only its button changes a project (Q-41, Q-42).
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { appHome, checking, closeOverlay, openOverlay, props, readTextFile, spaces, theme } from "herdr";
+import { agents, appHome, checking, closeOverlay, openOverlay, panes, props, readTextFile, shared, spaces, terminals, theme } from "herdr";
 import { MOD } from "../project-menu.js";
 import { checkName, checkNew, filterChoices, leadChoices, spaceChoices } from "../project-pick.js";
 import { Icon, TEXT } from "./ui.js";
@@ -15,7 +15,8 @@ const close = () => closeOverlay(props().overlay);
 const dialog = (width, height, view) => openOverlay({ mod: MOD, kind: "dialog", modal: true, width, height, props: view });
 export const openRename = (title) => dialog(380, 190, { view: "project-rename", project: title });
 export const openPick = (mode, { project, title, machine }) => dialog(420, 420, { view: "project-pick", mode, project, title, machine: machine ?? null });
-export const openLeadPick = ({ project, title, machine }) => dialog(460, 460, { view: "project-lead", project, title, machine: machine ?? null });
+// now: { bound, session }, who leads as the sidebar knows it (leadChoices)
+export const openLeadPick = ({ project, title, machine, now }) => dialog(460, 460, { view: "project-lead", project, title, machine: machine ?? null, ...(now ? { now } : {}) });
 export const openNewProject = (machine) => dialog(460, 480, { view: "project-new", machine: machine ?? null });
 // The plan card of a change: action, and for a change that names things the project and args that hpWrite takes.
 export function openPlan(action, { changed = false, project, args } = {}) {
@@ -258,8 +259,9 @@ export class LeadDialog extends Picker {
   }
 
   choices() {
-    const { project, machine } = props();
-    return leadChoices({ project, spaces: spaces(), projectsText: this.text, machine });
+    const { project, machine, now } = props();
+    const data = { agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots") };
+    return leadChoices({ project, spaces: spaces(), projectsText: this.text, machine, data, ...now });
   }
 
   rows() {
@@ -277,7 +279,7 @@ export class LeadDialog extends Picker {
     if (!row?.pickable) return;
     const { title } = props();
     const was = this.rows().current;
-    const args = row.kind === "none" ? { kind: "none" } : row.kind === "tab" ? { kind: "tab", space: row.space, tab: row.tab } : { kind: "space", space: row.space };
+    const args = row.kind === "none" ? { kind: "none" } : row.kind === "session" ? { kind: "session", terminal: row.terminal, space: row.space, tab: row.tab } : row.kind === "tab" ? { kind: "tab", space: row.space, tab: row.tab } : { kind: "space", space: row.space };
     close();
     openPlan("lead", { project: title, args: was ? { ...args, was } : args });
   }
@@ -295,7 +297,9 @@ export class LeadDialog extends Picker {
     const { shown, empty } = this.rows();
     const lit = this.lit();
     const rows = shown.map((r) => this.row(t, `lead-${r.id}`, r, { lit: r.id === lit?.id, onClick: () => this.take(r) }));
-    return this.draw(t, `Make a lead for ${props().title}`, [this.frame(t, this.filter), this.list(t, rows, empty)], [button("card-close", "Cancel", t, false, close)]);
+    const { title, now } = props();
+    const lost = now?.bound && !now.session ? [div().id("lead-lost").flex_none().text_size(TEXT.label).text_color(t.dim).child("The lead's session is closed, so the project has no lead. Choose who leads now.")] : [];
+    return this.draw(t, `Make a lead for ${title}`, [...lost, this.frame(t, this.filter), this.list(t, rows, empty)], [button("card-close", "Cancel", t, false, close)]);
   }
 }
 

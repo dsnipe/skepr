@@ -122,7 +122,7 @@ export class ProjectMenu {
   }
 
   choose(id) {
-    const { project, title, open, machine, lead, colour } = props();
+    const { project, title, open, machine, lead, now, colour } = props();
     close();
     if (id === "open") openLead(open);
     else if (id === "status") openStatus(title);
@@ -130,7 +130,7 @@ export class ProjectMenu {
     else if (id === "colour") openColour({ project, title, colour });
     else if (id === "add" || id === "remove") openPick(id, { project, title, machine });
     else if (id === "lead" && typeof lead?.disabled === "string") notify({ title: `${lead.label} is not available`, body: lead.disabled, level: "info", timeout: 8000 }); // the reason, not an empty dialog
-    else if (id === "lead") openLeadPick({ project, title, machine });
+    else if (id === "lead") openLeadPick({ project, title, machine, ...(now ? { now } : {}) });
     else if (id === "new") openNewProject(machine);
     else if (id === "repair") openPlan("repair", { project: title });
     else if (id === "delete") openPlan("delete", { project: title });

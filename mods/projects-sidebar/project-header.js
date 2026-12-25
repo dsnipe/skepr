@@ -3,6 +3,7 @@
 // Pure: no herdr import, no file, no clock; nothing here throws or writes. Contract: docs/projects/sidebar-contract.md section 9.
 import { parseLead, readRoot } from "./lead-icons.js";
 import { leadTabs } from "./project-groups.js";
+import { MARK } from "./project-lead.js";
 
 const MAX_UNITS = 1048576; // as for projects.json: longer than 1 MiB is not read
 const STATES = ["working", "blocked", "done", "idle"]; // the four words of herdr.d.ts Status; any other word is "cannot be read"
@@ -65,32 +66,50 @@ export function detachedStatus(k, seen) {
 
 // The one rule for which session belongs to which tab, used by both lists and by the header (SF-131).
 // A detached agent (no pane: a chat's, an Assistant's) is tied to its tab by the chat pane it is shown in (label herdr.chat), or
-// by a tab label. One per tab, a live one before a finished one. A child of another session (parent) is never a tab's session.
+// by a tab label. tab -> its detached sessions: one for each chat pane there (a lead's chat beside the Assistant's), in pane order; with none, the
+// one a label ties. Live ones before finished ones: a finished one only alone. A child of another session (parent) is never a tab's session.
 export function detachedByTab(terminals, panes) {
   const paneTab = new Map(list(panes).map((p) => [p.pane, p.tab]));
-  const found = new Map();
+  const paneAt = new Map(list(panes).map((p, i) => [p.pane, i]));
+  const seats = new Map(); // tab -> Map(its chat pane, or null for one tied by a label -> session)
   for (const k of list(terminals)) {
     if (!k.program?.agent || k.parent || typeof k.address !== "string") continue;
     const label = k.labels?.["herdr.coordinator.tab"] ?? k.labels?.["herdr.tab"];
     const named = label && (k.address.includes("/") ? `${k.address.split("/")[0]}/${label}` : label);
-    const tab = paneTab.get(k.labels?.["herdr.chat"]) ?? named;
-    if (tab && (!found.has(tab) || (ended(found.get(tab)) && !ended(k)))) found.set(tab, k);
+    const chat = paneTab.get(k.labels?.["herdr.chat"]);
+    const tab = chat ?? named;
+    if (!tab) continue;
+    if (!seats.has(tab)) seats.set(tab, new Map());
+    const seat = chat ? k.labels["herdr.chat"] : null;
+    const held = seats.get(tab).get(seat);
+    if (!held || (ended(held) && !ended(k))) seats.get(tab).set(seat, k);
+  }
+  const found = new Map();
+  for (const [tab, held] of seats) {
+    const live = [...held].filter(([, k]) => !ended(k));
+    const chats = live.filter(([pane]) => pane !== null).sort(([a], [b]) => paneAt.get(a) - paneAt.get(b));
+    found.set(tab, (chats.length ? chats : (live.length ? live : [...held]).slice(0, 1)).map(([, k]) => k));
   }
   return found;
 }
 const ended = (k) => Boolean(k.state) && k.state !== "live";
 
-// The sessions with a row under one tab: its agents, in pane order, as { a }; for a tab without any, unless it is settled, the
-// detached one as { term }. mine: the agents() of this tab; paneAt: pane -> position; detached: detachedByTab().
+// The sessions with a row under one tab, in pane order: its agents as { a }, and, unless the tab is settled, its detached ones as { term }: those
+// in a chat pane there, or, in a tab without any other, the one a label ties. mine: the agents() of this tab; paneAt: pane -> position;
+// detached: detachedByTab(). pane: the chat pane of a { term } that has the tab with others, so that a click opens that one.
 export function tabSessions(tab, mine, paneAt, detached) {
-  if (mine.length) return [...mine].sort((a, b) => (paneAt.get(a.pane) ?? 0) - (paneAt.get(b.pane) ?? 0)).map((a) => ({ a }));
-  const term = !tab.settled && detached.get(tab.id);
-  return term ? [{ term }] : [];
+  const behind = (tab.settled ? [] : detached.get(tab.id) ?? [])
+    .map((term) => ({ term, pane: term.labels?.["herdr.chat"] }))
+    .filter(({ term, pane }) => !mine.length || (paneAt.has(pane) && !ended(term) && !mine.some((a) => a.address === term.address)));
+  const at = (x) => paneAt.get(x.a ? x.a.pane : x.pane) ?? 0;
+  const all = [...mine.map((a) => ({ a })), ...behind].sort((x, y) => at(x) - at(y));
+  return all.length > 1 ? all : all.map(({ a, term }) => (a ? { a } : { term }));
 }
 
-// The AI sessions of one space, tab by tab and pane by pane: { tab, pane | null, address, status | null, assistant, focused }.
+// The AI sessions of one space, tab by tab and pane by pane: { tab, pane | null, address, status | null, assistant, focused, lead, task }.
+// pane: null for one behind its chat, unless others are in its tab: then the chat's. lead: the project its mark names; task: a task's agent.
 // data: { agents, terminals, panes, slots, tab, seen }: agents(), terminals(), panes(), shared("coordinator.slots"),
-// focused().tab and shared("chat.seen"). As in lists.js, a tab's agents are its sessions; a tab without any has the detached one tied to it by label.
+// focused().tab and shared("chat.seen"). The sessions of a tab are tabSessions()'s, as in lists.js, but a settled tab's detached one counts.
 export function windowSessions(space, data) {
   const agents = list(data?.agents);
   const terminals = list(data?.terminals);
@@ -98,31 +117,40 @@ export function windowSessions(space, data) {
   const byAddress = new Map(terminals.map((k) => [k.address, k]));
   const paneAt = new Map(panes.map((p, i) => [p.pane, i]));
   const detached = detachedByTab(terminals, panes);
-  return list(space?.tabs).flatMap((tab) => {
-    const mine = agents.filter((a) => a.tab === tab.id).sort((a, b) => (paneAt.get(a.pane) ?? 0) - (paneAt.get(b.pane) ?? 0));
-    if (mine.length)
-      return mine.map((a) => ({
-        tab: tab.id, pane: a.pane ?? null, address: a.address, status: a.status, assistant: isAssistant(byAddress.get(a.address)), focused: a.focused === true,
-      }));
-    const k = detached.get(tab.id);
-    if (!k) return [];
-    return [{ tab: tab.id, pane: null, address: k.address, status: k.state === "live" ? detachedStatus(k, data?.seen) : null, assistant: isAssistant(k), focused: data.tab === tab.id }];
-  });
+  const more = (k) => ({ assistant: isAssistant(k), lead: k?.labels?.[MARK] || null, task: Boolean(k?.labels?.["herdr.task"]) });
+  return list(space?.tabs).flatMap((tab) =>
+    tabSessions({ ...tab, settled: false }, agents.filter((a) => a.tab === tab.id), paneAt, detached).map(({ a, term: k, pane }) =>
+      a
+        ? { tab: tab.id, pane: a.pane ?? null, address: a.address, status: a.status, focused: a.focused === true, ...more(byAddress.get(a.address)) }
+        : {
+            tab: tab.id, pane: pane ?? null, address: k.address, status: k.state === "live" ? detachedStatus(k, data?.seen) : null, ...more(k),
+            focused: data?.tab === tab.id && (pane === undefined || panes.some((p) => p.pane === pane && p.focused === true)),
+          }));
 }
 
-// Which session leads, in the lead's space: { session: one of windowSessions() | undefined, tabs: the ids of its tabs }.
-// tabName: the lead tab's name, null when the lead is the space's Assistant (its chat may have no session yet: tabs has it).
-export function leadIn(space, tabName, data) {
+// Which session leads, in the lead's space: { session: one of windowSessions() | undefined, tabs: the ids of its tabs, lost }.
+// lead: { tab, project, bound }: tab is the lead tab's name, null when the lead is the space's Assistant (its chat may have no session yet: tabs
+// has it); bound (project-lead.js): the session with the project's mark leads, wherever in the space. lost: its session is closed, so nobody leads.
+export function leadIn(space, lead, data) {
   const all = windowSessions(space, data);
-  if (tabName) {
-    const tabs = leadTabs(space.tabs, tabName).map((tab) => tab.id);
-    return { tabs, session: all.find((s) => tabs.includes(s.tab) && !s.assistant) };
+  if (lead?.tab && lead.bound) {
+    const session = all.find((s) => s.lead === lead.project && !s.assistant && s.status !== null);
+    if (session) return { tabs: [session.tab], session, lost: false };
+    // its terminal runs on with no agent in it (it can still be resumed there), or has no place in the window yet
+    const terminals = list(data?.terminals);
+    const k = terminals.find((x) => x.state === "live" && x.labels?.[MARK] === lead.project && !isAssistant(x));
+    const at = k && (list(data?.panes).find((p) => p.terminal === k.address)?.tab ?? k.labels["herdr.tab"]);
+    return { tabs: list(space.tabs).some((tab) => tab.id === at) ? [at] : [], session: undefined, lost: terminals.length > 0 && !k };
+  }
+  if (lead?.tab) {
+    const tabs = leadTabs(space.tabs, lead.tab).map((tab) => tab.id);
+    return { tabs, session: all.find((s) => tabs.includes(s.tab) && !s.assistant), lost: false };
   }
   const slots = isObject(data?.slots) ? list(Object.values(data.slots)) : [];
   const tabs = list(space.tabs)
     .map((tab) => tab.id)
     .filter((id) => slots.some((s) => s.tab === id && list(data.panes).some((p) => p.pane === s.pane && p.tab === id)));
-  return { tabs, session: all.find((s) => s.assistant) };
+  return { tabs, session: all.find((s) => s.assistant), lost: false };
 }
 
 // What the header row of one project shows and does:
@@ -135,9 +163,10 @@ export function leadIn(space, tabName, data) {
 //   session  the address of the lead's session the header stands for, or null
 //   hide/dim the addresses whose row under the lead space goes away / is dimmed: a tab lead's session, nothing else
 //   focused  that session has the focus
-// group: one of projectGroups(); space: the lead space's SpaceInfo; data: see windowSessions; news: inboxCount of the project.
+//   lost     true, only then: the lead's session is closed, so the project has no lead until the person picks one
+// bound: herdr-task keeps which session leads (project-lead.js). group: one of projectGroups(); space: the lead space's SpaceInfo; data: see windowSessions; news: inboxCount of the project.
 export function headerModel(given) {
-  const { group, space, data, news, stale, showLeadTab } = isObject(given) ? given : {};
+  const { group, space, data, news, stale, showLeadTab, bound } = isObject(given) ? given : {};
   const none = {
     project: group?.project, title: group?.title, icon: null, lead: null, state: null, news: 0, open: null, session: null, hide: [], dim: [], focused: false,
   };
@@ -148,7 +177,8 @@ export function headerModel(given) {
     const count = tabName && Number.isInteger(news) && news > 0 ? news : 0;
     const base = { ...none, lead: kind, news: count, ...(count && stale === true ? { stale: true } : {}) };
     if (!isObject(space)) return base;
-    const { session, tabs } = leadIn(space, tabName, data);
+    const { session, tabs, lost } = leadIn(space, { tab: tabName, project: group.project, bound: bound === true }, data);
+    if (lost) return { ...base, lost: true };
     if (tabName && !tabs.length) return base; // no lead until a tab of that name exists (WHO-17)
     const at = session?.tab ?? tabs[0];
     const own = kind === "tab" && typeof session?.address === "string" ? [session.address] : [];
