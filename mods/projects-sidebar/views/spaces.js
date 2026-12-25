@@ -136,6 +136,13 @@ export class Spaces {
     } catch {
       /* Ignore invalid saved UI state. */
     }
+    // Calm look: the spaces whose arrow opened them (see `listed`). A list of its own: the folders' stays for the switch off.
+    this.opened = new Set();
+    try {
+      this.opened = new Set(JSON.parse(localStorage.getItem("spaces.opened") ?? "[]"));
+    } catch {
+      /* Ignore invalid saved UI state. */
+    }
     this.tagged = false; // machine_tags is in force for the last drawing (SB-57)
     this.folded = new Set();
     try {
@@ -419,7 +426,7 @@ export class Spaces {
     if (m.tab === null) return m.icon;
     if (this.headLeads.has(w.id)) return undefined;
     if (!leadTabs(w.tabs, m.tab).length) return undefined;
-    const own = this.under && !this.closed.has(w.id) && this.tabRowShown?.(w, m.tab);
+    const own = this.under && this.listed(w) && this.tabRowShown?.(w, m.tab);
     return own ? undefined : m.icon;
   }
 
@@ -558,7 +565,12 @@ export class Spaces {
     this.window = this.openWindow();
     this.aliases = this.readAliases(this.window);
     // `under`, set by the lists view, adds rows beneath a space: its agents.
-    const draw = (r) => (collapsed ? [this.compact(r, t)] : [this.row(r, t), ...(this.closed.has(r.w.id) ? [] : (this.under?.(r) ?? []))]);
+    const draw = (r) => {
+      if (collapsed) return [this.compact(r, t)];
+      if (this.listed(r.w)) return [this.row(r, t), ...(this.under?.(r) ?? [])];
+      if (this.calmLines()) this.passed?.(r.w);
+      return [this.row(r, t)];
+    };
     const remote = [
       ...new Set([
         ...rows.map((r) => r.w.machine).filter(Boolean),
@@ -743,7 +755,7 @@ export class Spaces {
       .gap(2)
       .items_center()
       .text_size(TEXT.caption)
-      .text_color(t.dim)
+      .text_color(this.calm ? t.muted : t.dim)
       .tooltip(`${n} pinned above`)
       .child(Icon("pin", 11))
       .when(n > 1, (el) => el.child(String(n)));
@@ -1146,6 +1158,23 @@ export class Spaces {
 
   // ── Expanded/compact rows and sidebar rendering ──────────────────────────
 
+  // Calm look with the sessions under their spaces (the lists view): the open space always lists its own, any other is one
+  // line that says what waits in it, until its arrow opens it.
+  calmLines() {
+    return Boolean(this.calm && this.under);
+  }
+
+  // Only another space with more than one session has an arrow.
+  hasArrow(w) {
+    return !w.active && (this.summary?.(w)?.total ?? 0) > 1;
+  }
+
+  // Do the sessions of this space have rows under it?
+  listed(w) {
+    if (!this.calmLines()) return !this.closed.has(w.id);
+    return Boolean(w.active) || (this.opened.has(w.id) && this.hasArrow(w));
+  }
+
   row({ w, i, tree }, t) {
     // One row is lit: under the lists view, the focused agent beneath takes it.
     const lit = w.active && !this.quiet?.(w);
@@ -1168,6 +1197,7 @@ export class Spaces {
     const dragged = this.withDragging(row, w, i);
     // Nested under the lists view, a worktree hangs from its main space's line.
     if (!(tree && this.under)) return dragged;
+    if (this.calm) return h_flex().child(div().w(14).flex_none()).child(dragged.flex_1().min_w(0)); // no lines, a step to the right
     return h_flex().child(Rail(tree.startsWith("└") ? "└" : "├", 14)).child(dragged.flex_1().min_w(0));
   }
 
@@ -1231,12 +1261,78 @@ export class Spaces {
       .max_w(96)
       .gap(3)
       .text_size(TEXT.caption)
-      .text_color(t.dim)
+      .text_color(this.calm ? t.muted : t.dim)
       .child(div().min_w(0).truncate().child(tag.name))
       .when(Boolean(tag.state), (el) => el.child(div().flex_none().child(`· ${tag.state}`)));
   }
 
+  // Calm look: the space's name, its arrow, its machine; on one line also who speaks there and, at the right, what it says.
+  calmTitle(w, tree, t) {
+    const tag = this.machineTag(w.machine, tree);
+    const listed = this.listed(w);
+    const word = groupWord((this.summary?.(w)?.says ?? []).map((x) => x.say));
+    const say = listed ? null : this.fits(word);
+    const speaker = listed ? null : this.speaker?.(w, word);
+    // Little room: the word first, then who says it.
+    const who = say && (this.width ?? Infinity) < SLIM ? null : speaker?.name;
+    const strong = w.active || (word && word.tone !== "quiet");
+    // The project's icon only where no word says "Lead".
+    const star = (listed ? this.leadListed?.(w) : who && speaker.lead) ? undefined : this.leadIcon(w);
+    const solo = this.soloOf(w);
+    return h_flex()
+      .gap(7)
+      .items_center()
+      .when(Boolean(tree), (el) => el.child(Icon("branch", 13).text_color(t.muted)))
+      .child(div().id(`space-name-${w.id}`).min_w(0).truncate().tooltip(this.isReopened(w) ? `${w.name}\n${REOPENED_HINT}` : w.name).text_color(strong ? t.foreground : t.muted).child(w.name))
+      .when(this.hasArrow(w), (el) => el.child(this.spaceArrow(w, listed, t)))
+      .when(Boolean(tag), (el) => el.child(this.tagElement(`machine-tag-${w.id}`, tag, t).flex_shrink(30)))
+      .when(Boolean(star), (el) => el.child(div().flex_none().child(star)))
+      .when(!tree, (el) => {
+        const mark = this.pinMark(w, t);
+        return mark ? el.child(mark) : el;
+      })
+      // with little room this is cut first, then the machine, the space's name last
+      .when(Boolean(who), (el) => el.child(div().id(`space-who-${w.id}`).flex_shrink(1000).min_w(0).truncate().text_color(t.muted).child(who)))
+      .child(div().flex_1().min_w(0)) // pushes what follows to the right
+      .when(Boolean(say), (el) => el.child(stateMark(`space-state-${w.id}`, say)))
+      .when(Boolean(solo), (el) => el.child(this.colourSquare(`solo-square-${w.id}`, solo.colour, `Project ${solo.title}`)));
+  }
+
+  // The arrow of another space: it alone opens and closes the sessions there; the row still selects the space.
+  spaceArrow(w, open, t) {
+    return div()
+      .id(`space-arrow-${w.id}`)
+      .flex_none()
+      .p(3)
+      .rounded(4)
+      .text_color(t.muted)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(open ? "Close" : "Open")
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.dragProject = null; // a press on a button is a fresh press: a drag left over from a release outside the window ends here
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        cx.stop_propagation();
+        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over this button still ends
+      })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (open) this.opened.delete(w.id);
+        else this.opened.add(w.id);
+        try {
+          localStorage.setItem("spaces.opened", JSON.stringify([...this.opened]));
+        } catch {
+          /* It still opens for this session. */
+        }
+        cx.notify();
+      })
+      .child(Icon(`chevron-${open ? "down" : "right"}`, 11));
+  }
+
   rowTitle(w, tree, t) {
+    if (this.calmLines()) return this.calmTitle(w, tree, t);
     const tag = this.machineTag(w.machine, tree);
     const away = this.tagged && w.machine ? this.machineAway(w.machine) : null; // a worktree row of an asleep machine is dim too
     return h_flex()
@@ -1333,10 +1429,6 @@ export class Spaces {
   closedMark(w, t) {
     const sum = this.summary?.(w);
     if (!sum || !sum.total) return div();
-    if (this.calm) {
-      const say = this.fits(groupWord(sum.says.map((x) => x.say)));
-      return say ? stateMark(`space-state-${w.id}`, say) : div();
-    }
     const color = sum.blocked ? (t.blocked ?? t.ansi1) : sum.done ? (t.done ?? t.ansi2) : sum.working ? (t.working ?? t.ansi3) : t.dim;
     return h_flex()
       .flex_none()

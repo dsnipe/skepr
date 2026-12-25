@@ -82,7 +82,13 @@ What it is on is the name you gave its tab, else the topic of its talk (unless S
 worker's or a reviewer's own name or task. A name that only repeats the role ("Lead") isn't written twice. Of two sessions in
 one tab only one has the tab's name: the Assistant, else the first.
 
-Several together are counted, like "2 waiting" on a closed space or on a tab whose tasks wait too. An idle session says
+In the left panel of the layout with projects, the space you are in always lists its sessions. Every other space is one line:
+its name, who speaks there, and on the right its word ("shop-api  Reviewer  question"). A small arrow after the name, only
+where a space has more than one session, opens and closes that list; it is remembered, and the folders you closed with the
+switch off are as you left them when you turn it off again. In a panel narrower than 230 px a line with a word leaves out who
+says it. The narrow rail, and a panel set to two lists (`combined` off), have no such lines.
+
+Several together are counted, like "2 waiting" on a space's line or on a tab whose tasks wait too. An idle session says
 nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header; a tab
 shows the icon. How long a session has been in its state is in the tooltip of its word in the left panel (not for a
 sub-agent, nor for a question a card in the chat holds; an idle session has no word, so no time). A project's number there is red

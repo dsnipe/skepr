@@ -505,6 +505,20 @@ Herdr's `agents()` holds only agents in a terminal pane. A chat session (an Assi
 
 The view is run on stand-ins by `test/projects/sidebar/agents-tab.test.js`.
 
-**With the Calm look on** (`look.js` `calm()`, asked once a draw) every state mark of both lists, a closed space, the rail and a project's header is a word of `core/session-state.js` drawn by `state-mark.js`: no tint, no red bar, no coloured title. A row's address and program icon are there only while the pointer is on it. A project's number (header, chip, ring, menu, rail, scope line) is red for what asks or is stuck and green for tasks to accept, those only when nothing asks. A folded project's word leaves out the questions its red number counts, never an error. Tests: `test/projects/sidebar/calm-words.test.js`.
+**With the Calm look on** (`look.js` `calm()`, asked once a draw) every state mark of both lists, a space's line, the rail and a project's header is a word of `core/session-state.js` drawn by `state-mark.js`: no tint, no red bar, no coloured title. A row's address and program icon are there only while the pointer is on it. A project's number (header, chip, ring, menu, rail, scope line) is red for what asks or is stuck and green for tasks to accept, those only when nothing asks. A folded project's word leaves out the questions its red number counts, never an error. Tests: `test/projects/sidebar/calm-words.test.js`.
 
 A session's row says its role, bolder, then what it is on (`core/roles.js`, drawn by `who-name.js`): Lead for the session `leadIn` of `project-header.js` finds (the header's own rule; a project of one space too), Assistant, Worker and Reviewer by label. The lead's row then has no star. The leads' addresses (for an Assistant that has not started, its tab's id) go to shared `projects-sidebar.leads` when they change, for the tab bar and the pane headers. Tests: `test/projects/sidebar/calm-roles.test.js`.
+
+**The Spaces list with the Calm look on** (`calmLines` in `views/spaces.js`: the switch, and the combined view; not the rail, not `combined: false`). `listed(w)` says whether a space's sessions have rows: always for the open one (`active`), for another only when its arrow opened it. The rest is one line, `calmTitle`:
+
+| Part | Element | Rule |
+|---|---|---|
+| name | `space-name-<id>` | the text's colour when the space is open, or something in it waits or is ready; else grey |
+| arrow | `space-arrow-<id>` | another space with more than one session (`summary`'s total: not the pinned ones, nor the lead its header stands for); it alone opens and closes, a press on it starts no drag |
+| who | `space-who-<id>` | the session whose word the line shows, its first one without a word, nobody when the word counts several; its role, else what it is on. Cut first; not there beside a word below 230 px |
+| word | `space-state-<id>` | `groupWord` of its sessions |
+
+- What the arrows opened is `spaces.opened` in `localStorage`; `spaces.closed` (the folders) is the switch off's alone, and neither changes the other. A project's, a machine's and the project filter's folds are as they were, also around the open space.
+- The sessions of a line stay in `setAgentOrder` at their place (`passed`), so the next-agent keys walk the same order with the switch on or off, unless a folder was closed.
+- No folder icon and no tree lines: sessions are indented, a worktree 14 px more with its branch icon. The lead's icon is on the space's row only when no word there says "Lead".
+- Tests: `test/projects/sidebar/calm-spaces.test.js`.
