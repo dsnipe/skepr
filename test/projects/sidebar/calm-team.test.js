@@ -94,6 +94,32 @@ test("closed, a worker that waits on the person still shows: a question, an erro
   }
 });
 
+test("closed, a worker whose task waits on the person shows too, though its session is idle: asked, ready, stopped", async () => {
+  const kids = FOUR.map((k, i) => (i === 1 ? [...k.slice(0, 3), "idle", k[4]] : k));
+  const reviewer = ["r1", "w2", "coupon tests", "idle", { "herdr.task": "SHOP-2", "herdr.role": "reviewer" }];
+  for (const [task, says] of [[{ kind: "waiting", needs: "question" }, "question"], [{ kind: "merge" }, "ready"], [{ kind: "stopped" }, "error"], [{ kind: "asks" }, null]]) {
+    const view = await show({ kids: [...kids, reviewer] });
+    globalThis.fake.shared["inbox.tasks"] = [{ ref: "SHOP-2", live: ["w2", "r1"], ...task }];
+    const root = view.draw();
+    assert.deepEqual(ids(root).slice(3), ["workers-shop-site", ...(says ? ["kid-w2"] : []), "kid-r1"]);
+    assert.deepEqual([word(root, "w2"), word(root, "r1")], [says, null], "the task speaks for its worker, not for the reviewer");
+  }
+  // Its own question goes first, and one at work again isn't ready.
+  for (const [status, task, says] of [["blocked", { kind: "stopped" }, "question"], ["working", { kind: "merge" }, null], ["working", { kind: "waiting" }, "question"]]) {
+    const view = await show({ kids: FOUR.map((k, i) => (i === 1 ? [...k.slice(0, 3), status, k[4]] : k)) });
+    globalThis.fake.shared["inbox.tasks"] = [{ ref: "SHOP-2", live: ["w2"], ...task }];
+    assert.equal(word(view.draw(), "w2"), says);
+  }
+});
+
+test("a sub-agent's row has one line and keeps its word there, in the Agents tab and under a pinned Assistant", async () => {
+  for (const stored of [{ "lists.tab": "agents" }, { pins: '["t1"]' }]) {
+    const root = (await show({ kids: waiting(0), px: 212, stored })).draw();
+    assert.ok(root.get("sub-w1"));
+    assert.deepEqual([word(root, "w1"), root.get("two-w1"), root.get("sub-w1").arg("h")], ["question", undefined, 26]);
+  }
+});
+
 test("a worker in a tab of its own goes with the others, where the first of them is; ready or open it shows", async () => {
   const tabs = [TABS[0], ["t5", "receipt text", "working", { "herdr.task": "SHOP-5" }], TABS[2]];
   const root = (await show({ tabs })).draw();
@@ -166,6 +192,8 @@ test("little room, the lead and a task wait: the lead keeps a dot in the header,
   // No count of spaces where something waits and there is little room: the name comes first.
   const bare = (root) => root.get("project-shop").kids.some((k) => k.text?.() === "2" && !k.arg("id") && !k.get?.("project-waits-shop"));
   assert.deepEqual([bare(stuck), bare((await header({ px: 212, tabs: TABS })).draw()), bare((await header({ api: "error" })).draw())], [false, true, true]);
+  const failed = (await header({ px: 212, api: "blocked", tabs: [TABS[0], [...TABS[1].slice(0, 2), "error", {}]] }));
+  assert.equal(failed.draw().get("project-lead-state-shop").arg("tooltip"), "Lead: error", "the number does not hold an error of its session");
   assert.equal((await header({ px: 212 })).draw().get("project-lead-state-shop").text(), "question", "alone it has the room");
   assert.equal((await header({ api: "blocked" })).draw().get("project-lead-state-shop").text(), "question", "a wide panel too");
   const unfolded = (await header({ px: 212, api: "blocked", stored: {} })).draw();

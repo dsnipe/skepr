@@ -831,16 +831,18 @@ export class Spaces {
     const waiting = (folded && (sum.blocked > 0 || (waits > 0 && number.tone === "red"))) || lead.state === "blocked";
     // Calm look (look.js): the lead's state and, folded, what the spaces inside say, in words; no tint, no coloured title.
     const quiet = Boolean(this.calm);
-    const leadWord = quiet && lead.session ? sessionWord(lead.state, (data?.terminals ?? []).find((k) => k.address === lead.session), { asks: shared("inbox.asks") }) : null;
+    const leadTerm = quiet && lead.session ? (data?.terminals ?? []).find((k) => k.address === lead.session) : null;
+    const leadWord = quiet && lead.session ? sessionWord(lead.state, leadTerm, { asks: shared("inbox.asks") }) : null;
     const leadSay = this.fits(leadWord);
     // The number beside it holds the questions already (a green one what is ready), but no session's error (Herdr's lists have
-    // none): that one is always said.
+    // none): that one is always said. What a task says for its worker is in the number.
     const insideSay = quiet && folded
-      ? groupWord(inside.flatMap((b) => b.rows).flatMap((r) => this.summary?.(r.w)?.says ?? []).filter((x) => x.address !== lead.session).map((x) => x.say)
+      ? groupWord(inside.flatMap((b) => b.rows).flatMap((r) => this.summary?.(r.w)?.says ?? []).filter((x) => x.address !== lead.session && !(waits && x.task)).map((x) => x.say)
         .filter((say) => !waits || say?.kind === "error" || (number.tone === "green" && waitsOn(say)))) : null;
     // Little room, and something else waits here too: the lead keeps its dot, the tooltip has the word. The red number counts the
-    // lead's own question or error as well: that one is not something else.
-    const others = waits - (waitsOn(leadSay) && number.tone === "red" && waits > 0 ? 1 : 0);
+    // lead too when its session is blocked or a card holds its question (not when it stopped on an error): that one is not something else.
+    const leadCounted = number.tone === "red" && waitsOn(leadSay) && (leadTerm?.status === "blocked" || leadSay.kind === "question");
+    const others = waits - (leadCounted && waits > 0 ? 1 : 0);
     const slim = quiet && (this.width ?? Infinity) < SLIM;
     const insideWaits = Boolean(insideSay) && insideSay.tone !== "quiet";
     const leadShort = slim && Boolean(leadSay) && leadSay.tone !== "quiet" && (others > 0 || insideWaits);

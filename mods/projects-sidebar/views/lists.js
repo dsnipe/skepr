@@ -168,7 +168,7 @@ export class Lists {
     this.spaces.summary = once((w) => {
       const items = rowsOf(w);
       const count = (st) => items.filter((x) => statusOf(x) === st).length;
-      const says = this.agents.calm ? items.map((x) => ({ address: addressOf(x), say: this.agents.says(addressOf(x), statusOf(x)) })) : [];
+      const says = this.agents.calm ? items.map((x) => ({ address: addressOf(x), say: this.agents.says(addressOf(x), statusOf(x)), task: Boolean(this.agents.taskSays(addressOf(x), statusOf(x))) })) : [];
       return { total: items.length, blocked: count("blocked"), done: count("done"), working: count("working"), says };
     });
     // Calm look, a space on one line. Who speaks there: the session whose word (groupWord's) the line shows, its first one when

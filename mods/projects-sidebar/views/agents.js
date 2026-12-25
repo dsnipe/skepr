@@ -25,7 +25,7 @@ import { pinTagText } from "../project-groups.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
 import { calm } from "../look.js";
 import { stateMark } from "../state-mark.js";
-import { groupWord, sessionWord, waits } from "../core/session-state.js";
+import { groupWord, itemWord, sessionWord, waits } from "../core/session-state.js";
 import { LEADS, ROLE, ownerOf, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
@@ -267,7 +267,8 @@ export class Agents {
 
   // Calm look: a session whose question a card holds says "question" while Herdr calls it working: it stands with what waits.
   rankOf(address, status) {
-    return this.calm && waits(this.says(address, status)) ? RANK.blocked : (RANK[status] ?? 0);
+    const tone = this.calm ? this.says(address, status)?.tone : null;
+    return tone === "red" ? RANK.blocked : tone === "green" ? RANK.done : (RANK[status] ?? 0);
   }
 
   // Sort menu for the lists view's tab bar.
@@ -371,7 +372,7 @@ export class Agents {
           .text_color(on || waits(say) ? t.foreground : t.muted)
           .child(k.name || k.labels?.["herdr.task"] || k.template || k.program?.name || k.address),
       ))
-      .child(this.calm ? this.calmEnd(t, { address: k.address, pic, say, lit: on }) : this.status(t, { status: st }, compact));
+      .child(this.calm ? this.calmEnd(t, { address: k.address, pic, say, lit: on, stacked: false }) : this.status(t, { status: st }, compact));
   }
 
   // compact: a ! for blocked where a header already says "Needs you".
@@ -502,11 +503,28 @@ export class Agents {
     this.slim = sidebarWidth() < SLIM;
     this.records = new Map(all.map((k) => [k.address, k]));
     this.asks = shared("inbox.asks");
+    // What each task's worker is waited on for, by address (lib/inbox.js reads the tasks): herdr-task ask, ready to accept, stopped.
+    // Its session is idle by then and says nothing. "asks": the session says that one itself.
+    this.tasks = new Map();
+    for (const x of shared("inbox.tasks") ?? [])
+      if (x.kind !== "asks") for (const address of x.live ?? []) if (roleOf(this.records.get(address)) === ROLE.worker) this.tasks.set(address, itemWord(x));
   }
 
   // What a session says (core/session-state.js), or null.
   says(address, status) {
+    return this.taskSays(address, status) ?? this.ownWord(address, status);
+  }
+
+  ownWord(address, status) {
     return sessionWord(status, this.records?.get(address), { asks: this.asks });
+  }
+
+  // What a worker's task says for it, or null: its own question or error goes first, and one at work again isn't ready.
+  taskSays(address, status) {
+    const say = this.tasks?.get(address);
+    if (!say) return null;
+    const own = this.ownWord(address, status);
+    return waits(own) || (own?.tone === "quiet" && !waits(say)) ? null : say;
   }
 
   // Calm look: who leads a project (leadsOf: views/lists.js, the one view that knows; an Agents block alone reads what a lists view
@@ -535,7 +553,8 @@ export class Agents {
     if (this.lostOf !== view.list) {
       this.lostOf = view.list;
       this.lost = new Map();
-      for (const a of view.list) if (!a.pane && !a.tab && a.space && !this.pins.includes(a.address)) this.lost.set(a.space, [...(this.lost.get(a.space) ?? []), a]);
+      // By address: the list may be sorted by urgency, and rows here stay put.
+      for (const a of [...view.list].sort((x, y) => x.address.localeCompare(y.address, "en", { numeric: true }))) if (!a.pane && !a.tab && a.space && !this.pins.includes(a.address)) this.lost.set(a.space, [...(this.lost.get(a.space) ?? []), a]);
     }
     const lost = (this.lost.get(space) ?? []).flatMap((a) => [{ kid: this.records.get(a.address), st: a.status }, ...under(a.address)]);
     return [...own.flatMap(under), ...lost].filter((x) => [ROLE.worker, ROLE.reviewer].includes(this.role(x.kid?.address)));
@@ -760,9 +779,10 @@ export class Agents {
 
   // Calm look: a row's right end. Its word, unless it has a line of its own; the program's icon and the address only under the
   // pointer, before the word, so neither the word nor the start of the name moves. since: how long it has been so, in the word's tooltip.
-  calmEnd(t, { address, pic, say, lit = false, pin = null, since = null }) {
+  // stacked: the row is drawn by parts(), which gives the word that line; a sub-agent's row has one line and keeps it here.
+  calmEnd(t, { address, pic, say, lit = false, pin = null, since = null, stacked = true }) {
     const over = this.hovered === address;
-    const word = say && !(this.slim && say.tone === "quiet") && !this.twoLines(say) ? say : null;
+    const word = say && !(this.slim && say.tone === "quiet") && !(stacked && this.twoLines(say)) ? say : null;
     return h_flex()
       .flex_none()
       .items_center()
