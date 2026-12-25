@@ -704,6 +704,13 @@ describe("the tabs that don't fit go into +N (SF-188)", () => {
     expect(o.props.rows.map((r: any) => [r.id, r.say?.word ?? null])).toEqual([["tb3", "question"], ["tb5", "error"], ["tb2", null], ["tb4", "working"]]);
     expect(o.height).toBe(10 + 32 * 4 + 9);
   });
+  test("a hidden tab's own role (Role…) stands in the list and is measured", () => {
+    bar(400);
+    terminals[4] = { ...terminals[4], labels: { "herdr.own-role": "Designer" } };
+    redraw();
+    expect(text(byId("w-tab-who-tb4"))).toContain("Designer");
+    expect(list().props.rows.find((r: any) => r.id === "tb4").role).toBe("Designer");
+  });
   test("a tab closed while the list is open leaves it, and a click picks the tab that is there", () => {
     bar(400);
     const o = list();
