@@ -105,7 +105,8 @@ test("a project's header: its lead's state and, folded, what waits inside, in wo
   // the lead's own error, and a member's, which the number doesn't hold
   const { root: wrong } = await draw([["t2", "error"], ["t1", "error"]]);
   assert.equal(wrong.get("project-lead-state-shop").text(), "error");
-  assert.equal(wrong.get("project-state-shop").text(), "error");
+  const member = wrong.get("project-state-shop"); // beside the number and the lead's word: its dot, the word in the tooltip
+  assert.deepEqual([member.text(), member.kids[0].arg("bg"), member.arg("tooltip")], ["", "#ff7a7e", "In its spaces: error"]);
   assert.ok(!red(wrong.get("project-state-shop")));
 });
 

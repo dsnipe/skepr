@@ -9,6 +9,8 @@ import { Spaces } from "./spaces.js";
 import { Agents } from "./agents.js";
 import { TEXT, Badge, Rail } from "./ui.js";
 import { calm } from "../look.js";
+import { groupWord } from "../core/session-state.js";
+import { ROLE } from "../core/roles.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
 
 const TABS = ["spaces", "agents"];
@@ -90,12 +92,13 @@ export class Lists {
     // A session that waits for an answer from you: a red bar and a tint over the row, so it stands out in the list.
     const need = t.blocked ?? t.ansi1; // not in the Calm look: the row's word says it
     const tint = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + Math.round(a * 255).toString(16).padStart(2, "0") : c);
-    const nest = (lines, row, asks = false) => {
+    // calm: { say: the row's, step: px more to the right }
+    const nest = (lines, row, asks = false, { say = null, step = 0 } = {}) => {
       // The Calm look has no lines: a session's row is indented, its background is as wide as the list; a worktree's one step more.
       if (this.agents.calm)
         return h_flex()
           .children(lines.length > 1 ? [div().w(14).flex_none()] : [])
-          .child(row.h(26).pl(22).flex_1().min_w(0));
+          .child(row.h(this.agents.rowHeight(say)).pl(22 + step).flex_1().min_w(0));
       return h_flex()
         .children(lines.map((l) => Rail(l)))
         .child(
@@ -117,7 +120,7 @@ export class Lists {
     const hasAgents = (tab) => all.some((a) => a.tab === tab.id);
     const plain = (tab) => !hasAgents(tab);
     // A space's sessions in the order its tabs are in the tab bar, so rows stay put as their state changes.
-    const statusOf = (x) => (x.a ? x.a.status : detachedStatus(x.term, shared("chat.seen"))) ?? "idle";
+    const statusOf = (x) => (x.kid ? x.st : x.a ? x.a.status : detachedStatus(x.term, shared("chat.seen"))) ?? "idle";
     // An Assistant's (coordinator's) tab, which the tab bar puts first (tabs-tasks/coordinator.js isCoordinatorTab).
     const slots = Object.values(shared("coordinator.slots") ?? {});
     const isCoord = (k) => k?.state === "live" && (k.labels?.["herdr.role"] === "coordinator" || k.template === "assistant" || k.template === "coordinator");
@@ -144,8 +147,18 @@ export class Lists {
             .map((x) => (x.a ? x : { tab, term: x.term })),
         ));
     // The sessions with a row of their own: all but the tab lead's, when the project's header is its row (project-header.js).
-    const addressOf = (x) => (x.a ?? x.term).address;
-    const rowsOf = (w) => itemsOf(w).filter((x) => !this.spaces.headLeads.get(w.id)?.hide.includes(addressOf(x)));
+    // With the Calm look the lead has its own too, and so have the workers and reviewers of tasks with no tab (Agents.team), after
+    // the space's tabs; several workers stand together, where the first of them is.
+    const addressOf = (x) => (x.a ?? x.term ?? x.kid).address;
+    const isWorker = (x) => this.agents.role(addressOf(x)) === ROLE.worker;
+    const teamOf = once((w) => {
+      const own = itemsOf(w);
+      const items = [...own, ...this.agents.team(w.id, own.map(addressOf), nested)];
+      const workers = items.filter(isWorker);
+      const at = items.findIndex(isWorker);
+      return workers.length > 1 ? [...items.slice(0, at), ...workers, ...items.slice(at).filter((x) => !isWorker(x))] : items;
+    });
+    const rowsOf = (w) => (this.agents.calm ? teamOf(w) : itemsOf(w).filter((x) => !this.spaces.headLeads.get(w.id)?.hide.includes(addressOf(x))));
     // That header takes the lead's place in the order of the next-agent keys.
     this.spaces.leadRowShown = (address) => {
       if (all.some((a) => a.address === address)) order.push(address);
@@ -155,7 +168,7 @@ export class Lists {
     this.spaces.summary = once((w) => {
       const items = rowsOf(w);
       const count = (st) => items.filter((x) => statusOf(x) === st).length;
-      const says = this.agents.calm ? items.map((x) => ({ address: addressOf(x), say: this.agents.says(addressOf(x), statusOf(x)) })) : [];
+      const says = this.agents.calm ? items.map((x) => ({ address: addressOf(x), say: this.agents.says(addressOf(x), statusOf(x)), task: Boolean(this.agents.taskSays(addressOf(x), statusOf(x))) })) : [];
       return { total: items.length, blocked: count("blocked"), done: count("done"), working: count("working"), says };
     });
     // Calm look, a space on one line. Who speaks there: the session whose word (groupWord's) the line shows, its first one when
@@ -164,7 +177,7 @@ export class Lists {
       const x = rowsOf(w)[word ? this.spaces.summary(w).says.findIndex((s) => s.say === word) : 0];
       if (!x) return null;
       const address = addressOf(x);
-      const { role, on } = x.a ? this.agents.who(address, x.a.tab_name || view.label(x.a), x.a.program?.name, x.a.tab) : this.agents.who(address, x.tab.name, x.term.program?.name, x.tab.id);
+      const { role, on } = x.kid ? this.agents.kidWho(x.kid) : x.a ? this.agents.who(address, x.a.tab_name || view.label(x.a), x.a.program?.name, x.a.tab) : this.agents.who(address, x.tab.name, x.term.program?.name, x.tab.id);
       return { name: role ?? on, since: this.agents.wordSince(address, statusOf(x), view.now), lead: Boolean(this.agents.leads?.has(address)) };
     };
     this.spaces.leadListed = (w) => rowsOf(w).some((x) => this.agents.leads?.has(addressOf(x)));
@@ -173,23 +186,44 @@ export class Lists {
       order.push(...rowsOf(w).filter((x) => x.a).map((x) => x.a.address));
     };
     // The tab a session row stands for: the row's own tab, or the tab of its agent.
-    const tabOf = (w, x) => x.tab ?? w.tabs.find((tab) => tab.id === x.a.tab);
+    const tabOf = (w, x) => x.tab ?? w.tabs.find((tab) => tab.id === x.a?.tab);
     // Does the lead tab of a project (by name) have a row of its own under this space? If not, the space row carries the icon.
     this.spaces.tabRowShown = (w) => itemsOf(w).some((x) => this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}) !== undefined);
+    // The Calm look's rows. Several workers are one row, "Workers > 4 tasks", that opens to all of them. Closed, whoever waits on the
+    // person or is ready still shows under it, and the one the person is in.
+    const litOf = (x) => (x.kid ? x.kid.address === view.shown : x.a ? x.a.focused : x.tab.id === shownTab);
+    const sayOf = (x) => this.agents.says(addressOf(x), statusOf(x));
+    const calmRows = (w, items, before) => {
+      const lines = [...before, ""];
+      const workers = items.filter(isWorker);
+      const one = (x, bare) => {
+        const row = x.kid ? this.agents.kidRow(x, nested, t, { bare })
+          : x.a ? this.agents.agentRow(x.a, [], { ...nested, bare }, t)
+          : this.agents.tabRow(w, x.tab, litOf(x), t, x.term.program, x.term.address, statusOf(x), bare);
+        const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {});
+        if (mark !== undefined && !this.agents.leads.has(addressOf(x))) row.child(div().flex_none().child(mark)); // the lead's own row says "Lead"
+        return nest(lines, row, false, { say: sayOf(x), step: bare ? 14 : 0 });
+      };
+      if (workers.length < 2) return items.map((x) => one(x, false));
+      const open = this.spaces.workersOpen.has(w.id);
+      const stays = (x) => open || litOf(x) || ["red", "green"].includes(sayOf(x)?.tone);
+      const head = nest(lines, this.agents.workersRow(w.id, workers.length, open, groupWord(workers.filter((x) => !stays(x)).map(sayOf)), t, (cx) => this.spaces.toggleWorkers(w.id, cx)));
+      return items.flatMap((x) => (!isWorker(x) ? [one(x, false)] : [...(x === workers[0] ? [head] : []), ...(stays(x) ? [one(x, true)] : [])]));
+    };
     this.spaces.under = ({ w, tree, kids }) => {
       const items = rowsOf(w);
       order.push(...items.filter((x) => x.a).map((x) => x.a.address));
       const before = tree ? [tree.startsWith("└") ? "" : "│"] : [];
+      if (this.agents.calm) return calmRows(w, items, before);
       return items.flatMap((x, i) => {
         const last = i === items.length - 1 && !kids;
         const [row, ...subs] = x.a
           ? this.agents.agentWithSubs(x.a, i, nested, t)
           : [this.agents.tabRow(w, x.tab, x.tab.id === shownTab, t, x.term.program, x.term.address, statusOf(x))];
-        const asks = !this.agents.calm && statusOf(x) === "blocked";
+        const asks = statusOf(x) === "blocked";
         // The project lead's tab: its row carries the project's icon (projects.json, sidebar contract section 8).
         const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {});
-        // The Calm look's row says "Lead" itself.
-        if (mark !== undefined && !this.agents.leads?.has(addressOf(x))) row.child(div().flex_none().child(mark));
+        if (mark !== undefined) row.child(div().flex_none().child(mark));
         // Its row under the space as well as the header (the setting show_lead_tab_in_space): dimmed.
         if (this.spaces.headLeads.get(w.id)?.dim.includes(addressOf(x))) row.opacity(0.55);
         return [nest([...before, last ? "└" : "├"], row, asks), ...subs.map((s) => nest([...before, last ? "" : "│"], s))];
