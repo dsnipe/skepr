@@ -54,9 +54,9 @@ async function app(name, args) {
   return out;
 }
 
-// Waits until the window says so, 3 s at most.
+// Waits until the window says so, 5 s at most.
 async function until(cx, test) {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 100; i++) {
     if (test()) return true;
     await cx.sleep(50);
   }
@@ -111,9 +111,12 @@ async function moveTerminal(terminal, tab, beside, cx, failed) {
     return void failed(kept ? `It has a tab of its own now. ${plainError(e)}` : `It still runs, with no tab: ${terminal}. ${plainError(e)}`);
   }
   // Parking turned core keep off: on again, so it survives a restart of Herdr's core like any pane's terminal.
-  await hc(["keep", terminal]);
+  const kept = (await hc(["keep", terminal])).code === 0;
   const shown = () => panes().find((p) => p.terminal === terminal);
-  if (await until(cx, () => Boolean(shown())) && shown().tab !== tab)
+  // Herdr finishes keeping in the background.
+  if (!(await until(cx, () => Boolean(shown())))) return void failed(`It still runs, with no tab yet: ${terminal}.`);
+  if (!kept) toast({ title: "The session may not outlive a restart", body: `It moved, but Herdr's core couldn't be told to keep it. Run: hc keep ${terminal}`, level: "warning" });
+  if (shown().tab !== tab)
     toast({ title: "The session is in another tab", body: "You went to another tab while it moved, so it opened there.", level: "warning" });
-  if (shown()) run("pane.focus", { pane: shown().pane });
+  run("pane.focus", { pane: shown().pane });
 }

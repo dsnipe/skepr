@@ -5,6 +5,11 @@ import os
 from ._scenario import Fail, record, scenario
 
 
+def hold(path=None):
+    record("herdr_task.leads hold")
+    return lambda: record("herdr_task.leads release")
+
+
 def choose(known, slug, terminal=None, follow=None, path=None):
     record("herdr_task.leads choose %s %s%s" % (slug, terminal or "-", " was %s" % follow if follow else ""))
     if scenario().get("choose"):

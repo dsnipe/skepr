@@ -2,6 +2,7 @@
 agent in the tab the person picked becomes it; then it stays the lead wherever it sits, and nobody becomes one by sitting in that tab.
 hc is faked (terminals are dicts), the files are a throwaway folder's."""
 import home_guard  # noqa: F401
+import fcntl
 import json
 import os
 import unittest
@@ -23,14 +24,23 @@ class Leads(World):
     def setUp(self):
         super().setUp()
         self.projects = shop()
-        for mod, name, value in ((leads, "run", lambda args, **k: who.run(args, **k) if args[2] in self.terms else mock.Mock(returncode=1)), (leads, "FILE", os.path.join(self.dir, ".leads.json")), (base, "hc_json", who.hc_json)):
+        for mod, name, value in ((leads, "run", self.hc), (leads, "FILE", os.path.join(self.dir, ".leads.json")), (base, "hc_json", who.hc_json)):
             p = mock.patch.object(mod, name, value)
             p.start()
             self.addCleanup(p.stop)
 
-    def look(self):
+    def hc(self, args, **k):
+        if args[2] not in self.terms:
+            return mock.Mock(returncode=1)
+        return mock.Mock(returncode=0, stdout=json.dumps(self.terms[args[2]])) if args[1] == "get" else who.run(args, **k)
+
+    def seen(self):
+        return json.loads(json.dumps([k for k in self.terms.values() if k["state"] == "live"]))
+
+    def look(self, every=None):
+        """every: the terminals as the tick read them, when something changed since."""
         report = {}
-        leads.lead_pass(report, json.loads(json.dumps([k for k in self.terms.values() if k["state"] == "live"])))
+        leads.lead_pass(report, self.seen() if every is None else every)
         return report
 
     def at(self, addr, tab="Lead", space=SITE, name="shop-site", session=SID, **labels):
@@ -221,6 +231,26 @@ class Stays(Leads):
         self.look()
         self.assertEqual((self.marked(), leads.read()["shop"]["at"]), (["t2"], "t2"))
 
+    def test_restarted_with_no_conversation_known(self):
+        """A lead from before its conversation was kept on the terminal, or switched to another agent: only restart.sh says who is who."""
+        self.at("t2", session=None, herdr_lead="shop", herdr_lead_from="t1")
+        self.look()
+        self.look()
+        self.assertEqual(self.marked(), ["t1", "t2"])
+        del self.terms["t1"]
+        self.look()
+        self.assertEqual((self.marked(), leads.read()["shop"]["at"]), (["t2"], "t2"))
+
+    def test_the_tick_is_behind_a_restart(self):
+        """The new agent's start note wrote its terminal after this tick read the terminals: the old one is still there."""
+        every = self.seen()
+        self.at("t2", session=None, herdr_lead="shop", herdr_lead_from="t1")
+        who.start_note("t2", self.terms["t2"], OTHER)
+        self.look(every)
+        self.assertEqual(leads.read()["shop"]["at"], "t2")
+        self.look()
+        self.assertEqual((self.marked(), self.who_leads()), (["t2"], ["t2"]))
+
     def test_the_file_lost(self):
         os.unlink(leads.FILE)
         self.move("t1", "Notes")
@@ -271,6 +301,59 @@ class Chosen(Leads):
         leads.choose(self.projects, "shop")
         self.look()
         self.assertEqual(self.marked(), ["t2"])
+
+    def test_chosen_while_a_tick_runs(self):
+        """The tick read the terminals before the person picked: the pick stands."""
+        self.at("t1")
+        self.at("t2", tab="Notes", session=OTHER)
+        self.look()
+        every = self.seen()
+        self.projects = shop(f"tab:{SITE}#Notes")
+        leads.choose(self.projects, "shop", "t2")
+        self.look(every)
+        self.assertEqual((self.marked(), leads.read()["shop"]["at"]), (["t2"], "t2"))
+        every = self.seen()
+        self.projects = shop(None)
+        leads.choose(self.projects, "shop")
+        self.look(every)
+        self.assertEqual((self.marked(), leads.read()), ([], {}))
+
+    def test_the_tab_it_sits_in_picked_while_a_tick_runs(self):
+        self.at("t1")
+        self.look()
+        self.move("t1", "Notes")
+        every = self.seen()
+        self.projects = shop(f"tab:{SITE}#Notes")
+        leads.choose(self.projects, "shop")
+        self.look(every)
+        self.assertEqual((self.marked(), self.who_leads()), (["t1"], ["t1"]))
+
+    def test_a_tick_waits_for_the_choice(self):
+        """hp project holds the file from before it writes projects.json until the choice is noted."""
+        self.at("t1")
+        self.look()
+        release = leads.hold()
+        with open(leads.FILE + ".lock", "a") as other, self.assertRaises(BlockingIOError):
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        leads.choose(self.projects, "shop", "t1")
+        release()
+        with open(leads.FILE + ".lock", "a") as other:
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_a_reopened_space_seen_before_the_choice_was_noted(self):
+        """hp could not note it: the lead beside the Assistant stays, not whoever sits in the tab it was picked in."""
+        self.at("t1")
+        self.look()
+        new = "sp" + "e" * 32
+        self.projects = shop(f"tab:{new}#Lead", names={new: "shop-site"})
+        self.terms["t1"]["labels"]["herdr.space"] = new
+        self.move("t1", "Assistant")
+        self.at("t9", space=new, session=OTHER)
+        self.look()
+        self.assertEqual((self.marked(), self.who_leads(), leads.read()["shop"]["lead"]), (["t1"], ["t1"], f"{new}#Lead"))
+        leads.choose(self.projects, "shop", follow=TAB)
+        self.look()
+        self.assertEqual(self.who_leads(), ["t1"])
 
     def test_no_lead(self):
         self.at("t1")

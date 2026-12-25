@@ -22,6 +22,7 @@ from .agents import agent_running
 from . import projects, revive
 
 MARK = "herdr.lead"
+FROM = "herdr.lead.from"  # restart.sh, on the terminal that takes over from a lead's: the one it takes over from
 FILE = os.path.join(STORE, ".leads.json")
 AGENTS = ("claude-code", "codex")
 
@@ -35,19 +36,39 @@ def read(path=None):
     return {s: r for s, r in d.items() if isinstance(r, dict)} if isinstance(d, dict) else {}
 
 
+_held = {}  # the files this process holds (hold), by path: its lock
+
+
+def hold(path=None):
+    """Takes the file's lock until the function it returns is called. hp project does, from before it writes projects.json until
+    choose(): a tick between the two would read the new words as another choice, and give it to whoever sits in the tab."""
+    path = path or FILE
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    lock = open(path + ".lock", "a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    _held[path] = lock
+
+    def release():
+        _held.pop(path, None)
+        lock.close()
+    return release
+
+
 @contextmanager
 def kept(path=None):
     """The file's entries, under its lock; written back when they changed."""
     from .sent import write_json
     path = path or FILE
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    release = None if path in _held else hold(path)
+    try:
         d = read(path)
         was = json.dumps(d, sort_keys=True)
         yield d
         if json.dumps(d, sort_keys=True) != was:
             write_json(path, d)
+    finally:
+        if release:
+            release()
 
 
 def mark_of(k):
@@ -110,9 +131,23 @@ def _entry(tab, k, session):
     return {"lead": tab["key"], "at": k["address"], "session": session}
 
 
+def _now(address):
+    """A terminal's record as it is now, past what this tick keeps of it (base.hc_json), or None."""
+    r = run(["hc", "get", address, "--json"])
+    try:
+        return json.loads(r.stdout) if r.returncode == 0 else None
+    except ValueError:
+        return None
+
+
+def _marked(k, slug):
+    return bool(k) and k.get("state") == "live" and mark_of(k) == slug and not revive.watched(k)
+
+
 def _take(d, tab, k, session):
     """k is the project's lead from now on."""
-    if mark_of(k) != tab["slug"] and not label(k["address"], tab["slug"]):
+    # known by its entry, not by its record alone: that can be older than a choice that took its mark away
+    if (mark_of(k) != tab["slug"] or (d.get(tab["slug"]) or {}).get("at") != k["address"]) and not label(k["address"], tab["slug"]):
         return False
     k.setdefault("labels", {})[MARK] = tab["slug"]
     d[tab["slug"]] = _entry(tab, k, session)
@@ -130,11 +165,22 @@ def lead_pass(report, every):
     if not tabs and not any(mark_of(k) for k in every) and not os.path.exists(FILE):
         return
     with kept() as d:
+        known = projects.read()  # as it is under the lock: hp project holds it while it writes both files
+        if not known:
+            return
+        tabs = projects.lead_tabs(known, every=True)
         for slug in set(d) - {t["slug"] for t in tabs}:
             del d[slug]
         for tab in tabs:
             slug, rec = tab["slug"], d.get(tab["slug"])
-            held = [k for k in every if mark_of(k) == slug and not revive.watched(k)]
+            held = [k for k in every if _marked(k, slug)]
+            if held and rec and rec.get("at") and all(k["address"] != rec["at"] for k in held):
+                # every was read before the lock: a choice or a restart since then is in the file, and on the terminals
+                held = [k for k in map(_now, [rec["at"], *(k["address"] for k in held)]) if _marked(k, slug)]
+            if not bound(tab, d) and rec and (rec.get("lead") or "").partition("#")[2] == tab["tab"]:
+                same = next((k for k in held if k["address"] == rec.get("at") and in_space(k, tab)), None)
+                if same:  # only its space reads otherwise (hp project repair): the session stays
+                    rec = d[slug] = {**rec, "lead": tab["key"]}
             if not bound(tab, d) and (rec or not held):
                 # a new choice, or one from before the marks: the one agent in the tab. A session still on its way back after a
                 # reboot counts, or whoever is back first would be taken for the lead.
@@ -156,8 +202,9 @@ def lead_pass(report, every):
                 d[slug] = _entry(tab, keep, (conversation(keep) if _agent(keep) else None) or session)
         for k in every:
             rec = d.get(mark_of(k)) or {}
-            # a restart (restart.sh) has the mark on both terminals for a moment, with the one conversation
-            taking_over = rec.get("session") and conversation(k) == rec["session"] and not revive.restarted(k) and not revive.watched(k)
+            # a restart (restart.sh) has the mark on both terminals until the old one goes; the new one says which that is
+            taking_over = rec.get("at") and k["labels"].get(FROM) == rec["at"] or \
+                rec.get("session") and conversation(k) == rec["session"] and not revive.restarted(k) and not revive.watched(k)
             if mark_of(k) and rec.get("at") != k["address"] and not taking_over:
                 label(k["address"], None)
 

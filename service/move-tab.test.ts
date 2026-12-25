@@ -13,7 +13,7 @@ function command(name: string, a: any) {
   if (name === "pane.focus") front = panes.find((p) => p.pane === a.pane) ?? front;
   if (name === "pane.close") drop(panes.find((p) => p.pane === a.pane));
   if (name === "terminal.park") { drop(panes.find((p) => p.terminal === a.terminal)); terminals.find((k) => k.address === a.terminal).keep = false; if (away) front = panes.find((p) => p.pane === away); }
-  if (name === "terminal.keep") { const pane = `n${++next}`; panes = [...panes, { pane, terminal: a.terminal, tab: a.place ? front.tab : "own", program: CLAUDE }]; return { pane }; }
+  if (name === "terminal.keep") { const pane = `n${++next}`; if (!fail.includes("silent")) panes = [...panes, { pane, terminal: a.terminal, tab: a.place ? front.tab : "own", program: CLAUDE }]; return { pane }; }
   if (name === "pane.split") { const pane = `n${++next}`; panes = [...panes, { pane, mod: a.mod, tab: panes.find((p) => p.pane === a.pane).tab, terminal: null }]; return { pane }; }
   return {};
 }
@@ -101,6 +101,16 @@ test("Herdr can't put it there: a tab of its own, or at least its address, and i
   expect([at("t2"), terminals[1].keep, toasts[0].body]).toEqual([null, true, expect.stringContaining("t2")]);
 });
 const beforeEachAgain = () => { fail = []; steps = []; toasts = []; panes = [panes.find((p) => p.pane === "c1"), { pane: "p2", tab: "tb2", terminal: "t2", program: CLAUDE }]; spaces[0].tabs = [{ id: "tb1", name: "Assistant" }, { id: "tb2", name: "Lead" }]; front = panes[1]; };
+
+test("a move that didn't finish is said: no pane shown, or not kept in Herdr's core", async () => {
+  fail = ["silent"];
+  await moveSession({ terminal: "t2", tab: "tb1" }, cx);
+  expect([at("t2"), toasts[0].title, toasts[0].body]).toEqual([null, "The session wasn't moved", expect.stringContaining("t2")]);
+  beforeEachAgain();
+  fail = ["keep"];
+  await moveSession({ terminal: "t2", tab: "tb1" }, cx);
+  expect([at("t2"), toasts.map((t) => t.title)]).toEqual(["tb1", ["The session may not outlive a restart"]]);
+});
 
 test("the person went to another tab meanwhile: it opened there, and says so", async () => {
   away = "p3";

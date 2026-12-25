@@ -453,20 +453,31 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
             'Nothing written. Run it again with --yes to write it (a backup is kept; "hp project undo" puts it back).']
         cli.emit(ctx.args, data, "\n".join(tail if shown else lines + tail))
         return 0
-    backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, consume=consume) if changed else None
+    release = None
+    if action != "undo" and (action == "lead" or any(p.bound for p in (model.projects.values() if model else ()))):
+        try:
+            release = ctx.adapter.hold_leads(leads.path(ctx.adapter))        # herdr-task sees both files change at once (PJ-46)
+        except ExternalError:
+            pass                                                             # keep_session says so below, when it matters
+    try:
+        backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, consume=consume) if changed else None
+        failed = None if action == "undo" else keep_session(ctx, new, change.slug if action == "lead" else None, getattr(ctx.args, "session", None), model)
+    finally:
+        if release:
+            release()
     for name in skipped:                                  # an undo's skipped backups equal the file it replaced: dropped, so the next undo goes one more change back
         try:
             os.unlink(os.path.join(ctx.data, "backups", name))
         except OSError:
             pass
     data["written"] = True
-    failed = None if action == "undo" else keep_session(ctx, new, change.slug if action == "lead" else None, getattr(ctx.args, "session", None), model)
     data["backup"] = os.path.join(ctx.data, "backups", backup) if backup else None
     tail = ["Written: %s%s." % (ctx.display_path(ctx.projects_path),
                                " (backup: %s)" % ctx.display_path(data["backup"]) if backup else
                                " (the backup was used up; what it replaced is in %s)" % ctx.display_path(os.path.join(ctx.data, "backups", "undone")) if consume else "")] if changed else []
     if failed:
-        data["notes"].append("The session that leads could not be noted: %s. The agent in that tab is taken for the lead once it is the only one there." % failed)
+        data["notes"].append("The session that leads could not be noted: %s. %s" % (failed, "The agent in that tab is taken for the lead once it is the only one there."
+                                                                                   if action == "lead" else "It stays the lead while it runs; hp doctor says who leads."))
     if change.roles:
         data["notes"].append(ROLES_LINE)
     if change.tab_lead:

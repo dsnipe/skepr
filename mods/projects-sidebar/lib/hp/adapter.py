@@ -256,6 +256,10 @@ class Adapter:
             if self.trace is not None:
                 self.trace.call("reach map", t0, result)
 
+    def hold_leads(self, path):
+        """`herdr_task.leads.hold`: nobody else decides who leads until the function it returns is called."""
+        return self._imported("which session leads", "leads", lambda leads: leads.hold(path), self.send_timeout)
+
     def choose_lead(self, projects, slug, terminal, follow, path):
         """`herdr_task.leads.choose`: which session leads the project from now on (hp project)."""
         return self._imported("which session leads", "leads", lambda leads: leads.choose(projects, slug, terminal, follow, path), self.send_timeout)

@@ -221,7 +221,7 @@ class Pick(LeadSessionCase):
             self.bind()
             done = self.lead("--tab", "apricot-site#Coordinator")
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(self.calls()[-1], "herdr_task.leads choose apricot -")
+            self.assertEqual(self.calls()[-3:], ["herdr_task.leads hold", "herdr_task.leads choose apricot -", "herdr_task.leads release"])
         self.window(lead_in="Coordinator")
         self.bind()
         self.assertIn("already like that", self.lead("--tab", "apricot-site#Coordinator").stdout)

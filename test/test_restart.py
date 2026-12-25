@@ -293,8 +293,9 @@ class NoTab(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 for k, v in own.items():
                     self.assertIn(f"{k}={v}", args)
+                self.assertIn("herdr.lead.from=t2", args)
         _, args = self.restart({"herdr.space": "sp1", "herdr.tab": "tb1"}, template=None)
-        self.assertFalse([a for a in args if "own-role" in a])
+        self.assertFalse([a for a in args if "own-role" in a or "herdr.lead" in a])
         _, args = self.restart({"herdr.space": "sp1", "herdr.role": "coordinator", **own})
         self.assertFalse([a for a in args if "own-role" in a or "herdr.lead" in a], "an Assistant has its own")
 
