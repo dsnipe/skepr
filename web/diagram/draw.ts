@@ -14,6 +14,7 @@ let drawn = 0
 
 export async function draw(source: string, { dark = false, bg = '#ffffff' }: { dark?: boolean; bg?: string } = {}): Promise<Picture> {
   if (source.length > MOST_SOURCE) throw new Error('too long')
+  if (/\$\$.*\$\$/.test(source)) throw new Error('a formula needs a browser')
   if (set !== dark) {
     mermaid.initialize({
       startOnLoad: false, suppressErrorRendering: true, securityLevel: 'strict', logLevel: 'fatal', theme: dark ? 'dark' : 'neutral', fontFamily: FONT,

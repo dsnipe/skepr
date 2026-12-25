@@ -66,11 +66,12 @@ describe('the diagram program', () => {
   }, 60_000)
 
   test('a broken or unknown diagram has no picture, and the others still do', async () => {
-    const got = await run([{ src: 'flowchart LR\n A[Plan --> B{' }, { src: 'hello there' }, { src: KINDS.flowchart[0] }, { src: `flowchart LR\n A[${'x'.repeat(20_001)}]` }])
+    const got = await run([{ src: 'flowchart LR\n A[Plan --> B{' }, { src: 'hello there' }, { src: KINDS.flowchart[0] }, { src: `flowchart LR\n A[${'x'.repeat(20_001)}]` }, { src: 'flowchart LR\n A["$$x^2$$"] --> B' }])
     expect(got[0].no).toBeTruthy()
     expect(got[1].no).toBeTruthy()
     expect(got[2].file).toMatch(/^[0-9a-f]{32}\.svg$/)
     expect(got[3].no).toBeTruthy()
+    expect(got[4].no).toContain('formula')
   }, 30_000)
 
   test('nothing in a source reaches out of the picture', async () => {
