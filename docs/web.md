@@ -190,9 +190,9 @@ first line, not who wrote it. The block's bar has **Source** (then **Picture**) 
   quadrant, mindmap, journey, kanban, git and timeline diagrams are drawn. One with a mistake in it, or not finished yet, stays code.
 
 In the window, Skepr draws the diagram on this machine with Bun, never in a browser or by an outside service. Until the picture
-is there you see the code, and a click opens the picture large. A diagram over 20,000 characters, one with a formula (`$$…$$`), or one that takes longer than
-15 seconds, stays code. Links in a diagram don't work there. The pictures are kept in `data/chat-diagrams` in
-Herdr's app folder, at most 500, and one not shown for 30 days is removed. There is nothing to install or turn on.
+is there you see the code, and a click opens the picture large. A diagram over 20,000 characters,
+one with a formula (`$$…$$`), or one that takes longer than 15 seconds, stays code. Links in a diagram don't work there.
+The pictures are kept in `data/chat-diagrams` in Herdr's app folder, at most 500, and one not shown for 30 days is removed. There is nothing to install or turn on.
 
 ## Install
 
