@@ -28,7 +28,8 @@ import { startPolling } from "../machines.js";
 import { leadMarks, leadKey } from "../lead-icons.js";
 import { projectDrop } from "../project-drag.js";
 import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, groupSummary, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces } from "../project-groups.js";
-import { headerModel, inboxCount, inboxOldest, inboxSlugs, newsStale } from "../project-header.js";
+import { headerModel, inboxCount, inboxOldest, inboxSlugs, leadIn, newsStale } from "../project-header.js";
+import { LEADS } from "../core/roles.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
 import { Once } from "../once.js";
 import { projectStatus } from "../project-menu.js";
@@ -209,6 +210,7 @@ export class Spaces {
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const ps = panes();
     this.publishParents(sp, ps);
+    this.publishLeads();
     const due = this.due(now, sp, ps);
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
@@ -482,6 +484,32 @@ export class Spaces {
     if (text === this.parentsText) return;
     this.parentsText = text;
     setShared("projects-sidebar.space-parents", parents);
+  }
+
+  // Calm look: the sessions that lead a project, by address (an Assistant with none yet: its tab's id; core/roles.js). data: the
+  // lists the draw already holds.
+  leadSessions(data) {
+    const found = new Set();
+    if (Object.keys(this.leads ?? {}).length) {
+      this.aliases = this.readAliases(this.openWindow());
+      for (const w of data.spaces) {
+        const mark = this.leadMark(w);
+        if (!mark) continue;
+        const { session, tabs } = leadIn(w, mark.tab, data);
+        const id = session?.address ?? (mark.tab === null ? tabs[0] : null);
+        if (id) found.add(id);
+      }
+    }
+    this.leadsNow = [...found];
+    return found;
+  }
+
+  // Tells the tab bar and the pane headers, which don't read the projects' file. From checkNew, never a draw: setShared draws again.
+  publishLeads() {
+    const text = JSON.stringify(this.leadsNow ?? null);
+    if (!this.leadsNow || text === this.leadsText) return;
+    this.leadsText = text;
+    setShared(LEADS, this.leadsNow);
   }
 
   menu(w) {

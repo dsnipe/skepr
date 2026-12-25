@@ -26,6 +26,8 @@ import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js
 import { calm } from "../look.js";
 import { stateMark } from "../state-mark.js";
 import { groupWord, sessionWord, waits } from "../core/session-state.js";
+import { LEADS, ownerOf, whoIs } from "../core/roles.js";
+import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -358,13 +360,15 @@ export class Agents {
         ),
       )
       .when(Boolean(pic) && !this.calm, (el) => el.child(div().mr(8).child(pic)))
-      .child(
+      .when(Boolean(this.calm), (el) =>
+        el.child(whoName(`who-${k.address}`, this.who(k.address, k.name, k.labels?.["herdr.task"] || k.template || k.program?.name || k.address), { strong: on || waits(say), lit: on }).flex_1()))
+      .when(!this.calm, (el) => el.child(
         div()
           .flex_1()
           .truncate()
           .text_color(on || waits(say) ? t.foreground : t.muted)
           .child(k.name || k.labels?.["herdr.task"] || k.template || k.program?.name || k.address),
-      )
+      ))
       .child(this.calm ? this.calmEnd(t, { address: k.address, pic, say, lit: on }) : this.status(t, { status: st }, compact));
   }
 
@@ -491,6 +495,7 @@ export class Agents {
   // Calm look (look.js): asked once a draw, with each session's own record, which alone knows an error.
   look(all) {
     this.calm = calm();
+    this.leads = null;
     if (!this.calm) return;
     this.slim = sidebarWidth() < SLIM;
     this.records = new Map(all.map((k) => [k.address, k]));
@@ -500,6 +505,22 @@ export class Agents {
   // What a session says (core/session-state.js), or null.
   says(address, status) {
     return sessionWord(status, this.records?.get(address), { asks: this.asks });
+  }
+
+  // Calm look: who leads a project (leadsOf: views/lists.js; a list alone in its block reads what the spaces' block told), and the
+  // sessions whose tab is named for them (null: a tab's name is every session's in it).
+  roles(entries, data) {
+    if (!this.calm) return;
+    this.leads = this.leadsOf ? this.leadsOf(data) : new Set(shared(LEADS) ?? []);
+    const byTab = new Map();
+    for (const a of entries) if (a.tab) byTab.set(a.tab, [...(byTab.get(a.tab) ?? []), this.records.get(a.address) ?? a]);
+    this.owners = new Set([...byTab.values()].map((list) => ownerOf(list).address));
+    this.topics = shared("tabbar.topics") !== false;
+  }
+
+  // Calm look: a session's role and what it is on (core/roles.js). name: its tab's.
+  who(address, name, program, tab = null) {
+    return whoIs(this.records.get(address) ?? null, { lead: this.leads.has(address), name: !tab || this.owners.has(address) ? name : null, program, topics: this.topics });
   }
 
   // What the list is of: the sessions of the Spaces list (agents in a pane and the detached ones tied to an open tab, in space and
@@ -548,6 +569,7 @@ export class Agents {
       const space = spaceOf.get(k.address.includes("/") ? `${k.address.split("/")[0]}/${id}` : id);
       entries.push(this.entry(k, space, null, paneless(k, seen), false));
     }
+    this.roles(entries, { spaces: known, agents: paneAgents, terminals: all, panes: allPanes, slots: shared("coordinator.slots"), tab: at, seen });
     return { paneAgents, entries, index };
   }
 
@@ -824,7 +846,8 @@ export class Agents {
           .min_w(0)
           .gap(5)
           .items_center()
-          .child(div().min_w(0).truncate().text_color(lit || waits(say) ? t.foreground : t.muted).child(name))
+          .child(this.calm && address ? whoName(`who-${address}`, this.who(address, name, prog, tab.id), { strong: lit || waits(say), lit })
+            : div().min_w(0).truncate().text_color(lit || waits(say) ? t.foreground : t.muted).child(name))
           .when(!address && Boolean(prog) && prog !== name, (el) => el.child(this.programName(prog, t))),
       )
       .when(Boolean(this.calm && address), (el) => el.child(this.calmEnd(t, { address, pic, say, lit, since: this.wordSince(address, status, Date.now()) })))
@@ -889,14 +912,15 @@ export class Agents {
       .min_w(0)
       .gap(5)
       .items_center()
-      .child(
+      .when(Boolean(this.calm), (el) => el.child(whoName(`who-${a.address}`, this.who(a.address, name, prog, a.tab), { strong: !idle, lit: a.focused }).max_w(namesSpace ? 180 : 260)))
+      .when(!this.calm, (el) => el.child(
         div()
           .min_w(0)
           .max_w(namesSpace ? 140 : 200)
           .truncate()
           .text_color(idle ? t.muted : t.foreground)
           .child(name),
-      )
+      ))
       // A pinned session of a project's space: the project, as a tag (the lists view gives `pinTag`).
       .when(Boolean(view.pinTag?.(a)), (el) => {
         const tag = view.pinTag(a);
