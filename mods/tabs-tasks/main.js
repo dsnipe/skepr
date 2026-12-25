@@ -24,6 +24,12 @@ import { inRender } from "./live.js";
 import { dirsReady } from "./dirs.js";
 import { PanelWidths } from "./widths.js";
 
+// Calm look: a tab's height (the bar is 42 in the layouts, the sheet starts right under it), and the bar's width under
+// which Insights and Artifacts go into More.
+const SHEET = 34, NARROW = 800;
+// ... and what the bar centres beside the tabs is moved down by the room over them, to stand level with their names.
+const LEVEL = 8;
+
 function find(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
@@ -161,6 +167,10 @@ export default class Tabs extends View {
     const space = spaces().find(p => p.active);
     // A coordinator's tab is pinned first.
     const shown = [...(space?.tabs ?? [])].sort((a, b) => isCoordinatorTab(b.id) - isCoordinatorTab(a.id));
+    // Another tab opened (a key, a click): the pointer was not heard on it yet.
+    const open = shown.find(c => c.active)?.id;
+    if (this.open && open !== this.open) this.over = null;
+    this.open = open;
     // The tab menu's height: Rename, Close, and the rows the tab gets (menu-tasks): Role… (a coordinator tab has
     // Edit instructions there), an agent's Switch agent and Restart.
     // Calm look adds the line that names the tab's program (menu-tasks, 28).
@@ -186,13 +196,20 @@ export default class Tabs extends View {
       const say = quiet ? words.get(c.id) ?? sessionWord(c.status) : null;
       const zoom = (name) => (c.zoomed ? `${name} Z` : name);
       const [k, how] = sessionIn(c, program?.name);
+      // Calm look: the open tab is a sheet that runs into the one below (work-body's colour), the others are quiet words;
+      // the Assistant's tab has Skepr's mark.
+      const lead = quiet && isCoordinatorTab(c.id);
       const who = quiet ? whoIs(k, how) : null;
       // Without the Calm look a role the person gave stands before the name (SF-186), and gets the room for it.
       const wide = !quiet && ownRole(k) && !builtInRole(k, how);
       if (who?.on) who.on = zoom(who.on); else if (who) who.role = zoom(who.role);
-      return h_flex().id(`tab-${c.id}`).h(H.sm).px(8).gap(6).rounded(RADIUS.control).items_center().flex_none().text_size(TEXT.body)
-        .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active || waits(say) ? t.foreground : t.muted)
-        .cursor_pointer().hover(s => s.bg(t.hover))
+      return h_flex().id(`tab-${c.id}`).h(quiet ? SHEET : H.sm).gap(quiet ? 8 : 6).items_center().flex_none().text_size(TEXT.body)
+        .when(!quiet, el => el.px(8).rounded(RADIUS.control).border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).hover(s => s.bg(t.hover)))
+        .when(quiet, el => el.pl(14).pr(c.active ? 8 : 14).rounded_t(10))
+        .when(quiet && c.active, el => el.bg(t.background).on_hover((over, cx) => { this.over = over ? c.id : null; cx.notify(); }))
+        .when(quiet && !c.active, el => el.hover(s => s.bg(t.hover)))
+        .text_color(c.active || waits(say) ? t.foreground : t.muted)
+        .cursor_pointer()
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) renameTab(c); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
@@ -201,6 +218,7 @@ export default class Tabs extends View {
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: menuHeight(c.id), props: { tab: "tab", target: { id: c.id, space: space.id }, right: this.right } }); })
         .when(Boolean(mark) && !quiet, el => el.child(mark))
+        .when(lead, el => el.child(svg("mods/workspace-chrome-skepr/skepr.svg").size(16).flex_none().text_color(c.active ? t.foreground : t.muted)))
         .when(!quiet, el => el.child(div().max_w(wide ? 230 : 170).truncate().child(zoom(roleFirst(tabTitle(c, program?.name), k, how)))))
         // Calm look: no program icon, nothing comes over a name (SF-208); the pane's header and the tab's menu say it.
         .when(quiet, el => el.child(div().max_w(who.role ? 230 : 170).min_w(14).child(whoName(`tab-who-${c.id}`, who, { strong: c.active || waits(say), lit: c.active }))))
@@ -208,7 +226,12 @@ export default class Tabs extends View {
         .when(!quiet && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(needs.get(c.id) > 0 || readies.get(c.id) > 0, el => el.child(countBadge(needs.get(c.id), readies.get(c.id), c.active ? t.raised : t.chrome)))
         .when(!quiet && !(needs.get(c.id) > 0 || readies.get(c.id) > 0) && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).cursor_pointer().text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); closeTab(c.id); }).child(svg("mods/pane/close.svg").size(12))));
+        // Calm look: the mark shows under the pointer, its room is always there, so no tab moves
+        .when(c.active, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(t.dim)
+          // a hidden mark takes no click: it lies where the tab was narrower before it opened
+          .when(quiet && this.over !== c.id, el => el.opacity(0))
+          .when(!quiet || this.over === c.id, el => el.cursor_pointer().on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); closeTab(c.id); }))
+          .child(svg("mods/pane/close.svg").size(12))));
     };
     const root = layout(), sidebar = find(root, "sidebar"), w = window();
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
@@ -225,21 +248,41 @@ export default class Tabs extends View {
     // (the open one keeps its label); a count after the icon (Tasks': what needs the person, red,
     // and what's Ready, green: [need, ready]).
     const roomy = (this.width ?? 0) >= 1100;
+    const shownPanel = panel && !panel.hidden ? body?.active : null;
+    const showPanel = (id, on, open) => {
+      if (on) run("layout.hide", { id: "panel" });
+      else if (open) open();
+      else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
+    };
+    const badgeFills = () => (quiet ? { red: toneHex("red", settings()?.dark !== false), green: toneHex("green", settings()?.dark !== false) } : null);
+    // Calm look: words, no icons; the open panel's word is the bright one.
+    const word = (id, label, on, action) => h_flex().id(id).h(H.sm).px(8).gap(6).flex_none().items_center().rounded(RADIUS.control).mt(LEVEL)
+      .text_size(TEXT.body).text_color(on ? t.foreground : t.muted).cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", stop).on_click(action).child(label);
     const panelButton = (id, label, icon, [need, ready] = [0, 0], open = null) => {
       const badge = need + ready;
-      const on = panel && !panel.hidden && body?.active === id;
+      const on = shownPanel === id;
+      if (quiet) return word(`panel-${id}`, label, on, () => showPanel(id, on, open))
+        .when(badge > 0, el => el.child(countBadge(need, ready, t.chrome, badgeFills())));
       return h_flex().id(`panel-${id}`).h(H.sm).pl(5).pr(roomy || on || badge ? 8 : 5).gap(5).flex_none().items_center().rounded(RADIUS.control)
         .text_size(TEXT.label).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
         .cursor_pointer().hover(s => s.bg(on ? t.selected : t.hover).text_color(t.foreground)).on_mouse_down("left", stop)
-        .on_click(() => {
-          if (on) run("layout.hide", { id: "panel" });
-          else if (open) open();
-          else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
-        }).child(svg(icon).size(14).flex_none())
+        .on_click(() => showPanel(id, on, open)).child(svg(icon).size(14).flex_none())
         .when(roomy || on, el => el.child(label))
-        .when(badge > 0, el => el.child(countBadge(need, ready, on ? t.selected : t.chrome, calm() ? { red: toneHex("red", settings()?.dark !== false), green: toneHex("green", settings()?.dark !== false) } : null)));
+        .when(badge > 0, el => el.child(countBadge(need, ready, on ? t.selected : t.chrome)));
     };
-    return h_flex().id("tabs-bar").size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome)
+    // Calm look: Files and Changes are under More (menu-tasks draws its list); in a narrow window Insights and Artifacts too.
+    const narrow = quiet && this.width > 0 && this.width < NARROW;
+    const more = !quiet ? [] : [
+      ["files", "Files", "mods/files/file.svg", enabled.includes("files")],
+      ["changes", "Changes", "mods/changes/changes.svg", enabled.includes("changes")],
+      ["skepr-insights", "Insights", "mods/skepr-insights/insights.svg", narrow],
+      ["artifacts", "Artifacts", "mods/artifacts/artifacts.svg", narrow && enabled.includes("artifacts")],
+    ].filter(([, , , offered]) => offered).map(([id, label, icon]) => ({ id, label, icon, on: shownPanel === id }));
+    const moreButton = () => word("panel-more", "More", more.some(m => m.on), () => openOverlay({ mod: "menu-tasks", kind: "popup", width: 190, height: 10 + 32 * more.length, props: { tab: "more", rows: more } }))
+      .child(svg("mods/workspace-chrome-skepr/chevron-down.svg").size(12).flex_none());
+    // Calm look: the open tab starts past the sheet's round corner
+    return h_flex().id("tabs-bar").size_full().min_w(0).px(10).pl(quiet ? Math.max(14, lightsPadding) : lightsPadding).gap(3).items_center().bg(t.chrome)
       // Calm look (look.js): no line under the bar, the sheet below has its own edge
       .when(!calm(), (el) => el.border_b(1).border_color(t.border))
       .on_size_change((size, cx) => { this.width = size.width; cx.notify(); })
@@ -247,13 +290,14 @@ export default class Tabs extends View {
       // The bar runs to the window's right edge: menus opened from it place their submenus by it.
       .on_mouse_move((e) => { this.right = e.position.x - e.local_position.x + e.bounds.width; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().children(tabsShown ? shown.map(item) : []))
-      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu-tasks", kind: "popup", width: 250, height: 543, props: { right: this.right } })))
-      .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
-      .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().when(quiet, el => el.items_end()).gap(3).overflow_x_scrollbar().children(tabsShown ? shown.map(item) : []))
+      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu-tasks", kind: "popup", width: 250, height: 543, props: { right: this.right } })).when(quiet, el => el.mt(LEVEL)))
+      .when(!quiet && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
+      .when(!quiet && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .child(panelButton("tasks", "Tasks", "mods/tasks/tasks.svg", [counts ? inboxCount() : 0, greens ? readyCount() : 0]))
-      .child(panelButton("skepr-insights", "Insights", "mods/skepr-insights/insights.svg", [0, 0], openInsights))
-      .when(enabled.includes("artifacts"), el => el.child(panelButton("artifacts", "Artifacts", "mods/artifacts/artifacts.svg")))
+      .when(!narrow, el => el.child(panelButton("skepr-insights", "Insights", "mods/skepr-insights/insights.svg", [0, 0], openInsights)))
+      .when(!narrow && enabled.includes("artifacts"), el => el.child(panelButton("artifacts", "Artifacts", "mods/artifacts/artifacts.svg")))
+      .when(more.length > 0, el => el.child(moreButton()))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-tasks/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-tasks/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-tasks/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
