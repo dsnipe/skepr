@@ -1007,7 +1007,7 @@ def finish(s, task, even_if_busy=False):
     from Herdr) none running at all. Else tidy_done() removes them once its agents ended."""
     task["state"], task["done_at"] = "done", now()
     tokens.keep(s, task)
-    for k in ("attention", "merge_requested", "queue", "queued_at", "merge_queued", "kept_open", "base_hold", "queue_fail",
+    for k in ("attention", "merge_requested", "queue", "queued_at", "merge_queued", "kept_open", "base_hold", "queue_fail", "queue_machine",
               "queue_out", "queue_refused", "dequeued", "plan_note"):
         task.pop(k, None)
     s.dirty = True

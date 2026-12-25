@@ -17,6 +17,7 @@ from .sent import done
 PR_NEWS_EVERY = 120000      # how often a Ready task's pull request is read for news (ms)
 MAIN_EVERY = 120000         # how often a watched base branch's runs are read (ms)
 NOTICE_KEEP_MS = 6 * 3600000
+UNLISTED_MS = 10 * 60000    # a merged commit's run may take this long to show in GitHub's list
 TAIL = 3000                 # the end of a failed log, in characters
 GREEN = {"success", "neutral", "skipped"}
 RED = {"failure", "timed_out", "action_required", "startup_failure", "stale"}
@@ -249,12 +250,21 @@ def run_ids(failed):
     return ids if all(ids) else []
 
 
+def newer_runs(w, newer, runs):
+    """Whether a run of these newer commits goes on, or is about to: one just merged may not be listed yet."""
+    if any(r.get("headSha") in newer and r.get("status") != "completed" for r in runs):
+        return True
+    last = max((m.get("at") or 0 for m in w.get("merged") or []), default=0)
+    return now() - last < UNLISTED_MS and bool(set(newer) - {r.get("headSha") for r in runs})
+
+
 def no_machine(s, base, w, sha, failed, busy):
     """The newest finished commit is red: whether that is only for want of a machine, and nothing more to tell now. Its
     failed jobs then run again by themselves (nomachine.py), not while a newer commit's runs go on (busy: their result
     decides), and one quiet line says so once every try was made. False: it is news, as a real failure is."""
     ids = run_ids(failed)
-    r = nomachine.record(w.get("retry"), sha)
+    # an earlier watch's tries count too (main_pass)
+    r = nomachine.record(next((x for x in (w.get("retry"), (s.data.get("main_tried") or {}).get(base)) if x and x["sha"] == sha), None), sha)
     found = nomachine.seen(r, ",".join(f"{i}:{f.get('attempt')}" for i, f in zip(ids, failed)), w["repo"], ids)
     if not found:
         return False
@@ -273,7 +283,8 @@ def no_machine(s, base, w, sha, failed, busy):
                        "text": f'<herdr-news event="main-no-machine" branch="{attr(base)}">' + esc(
                            f"{base} at commit {sha[:7]}: GitHub found no machine for {', '.join(found['names'][:5])} in "
                            f"{r['n'] + 1} tries ({failed[0].get('url')}). The code is not at fault: "
-                           "nothing ran there. Green: " + (", ".join(found["green"][:20]) or "none") + ".") + "</herdr-news>"}
+                           "nothing ran there. " + (f"{', '.join(found['also'])}, the last job, is red with it. " if found.get("also") else "")
+                           + "Green: " + (", ".join(found["green"][:20]) or "none") + ".") + "</herdr-news>"}
     return True
 
 
@@ -304,8 +315,9 @@ def main_check(s, base, w, report):
             w.pop("red", None)
             w.pop("notice", None)
             w.pop("retry", None)
+            (s.data.get("main_tried") or {}).pop(base, None)
             return
-        if no_machine(s, base, w, sha, failed, any(r.get("headSha") in history[:i] and r.get("status") != "completed" for r in runs)):
+        if no_machine(s, base, w, sha, failed, newer_runs(w, history[:i], runs)):
             return
         if w.get("red"):
             return  # told once; again only after it was green
@@ -352,6 +364,8 @@ def main_pass(s, report):
         if now() > (w.get("until") or 0) and not w.get("red") and not nomachine.going(w.get("retry")) \
                 and not (n.get("event") and not n.get("sent") and not n.get("dropped")):
             watch.pop(base)
+            if (w.get("retry") or {}).get("n"):
+                s.data.setdefault("main_tried", {})[base] = w["retry"]  # the next watch never starts that commit again anew
             s.dirty = True
             continue
         if now() - (w.get("checked") or 0) >= MAIN_EVERY and w.get("repo"):

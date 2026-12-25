@@ -523,8 +523,8 @@ code too, so a newer green run on `main` settles it.
 
 On `main` this run ends as `failure`, like a failed test, but it is no `main` went red news. herdr-task tells it apart by the
 job's annotation (the sentence above; a job someone cancelled, or one over its time limit, has another) and takes `check` for red
-only because of it when `check` was made after every other job had ended. It starts nothing while a newer commit's run
-goes on (that result decides), nor again what a person cancelled. After the last try the Assistant gets one quiet line (`main-no-machine`); a pull request then shows **Checks not starting**. When GitHub gives no jobs or refuses the
+only because of it when `check` is the one other red job and was made last, after every other job had ended. It starts nothing while a newer commit's run
+goes on or is about to (that result decides), nor again what a person cancelled. After the last try the Assistant gets one quiet line (`main-no-machine`); a pull request then shows **Checks not starting**. When GitHub gives no jobs or refuses the
 rerun, the news says that `main` went red, as for a real failure: until a push run on `main` is green again it reports nothing
 more, a real failure in a later merge included. Then look for `macos: "abandoned"` or `"cancelled"` in the
 log, or a `macos` job with no steps on the page: nothing was tested. Find the run with `gh run list --branch main --event push`, and rerun it (a run

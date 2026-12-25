@@ -37,18 +37,20 @@ def lacked_machine(repo, job):
 
 
 def closing(job, jobs):
-    """Whether this failed job is one that waits for all the others and wants each green: GitHub makes such a job only
-    once they ended (those that got no machine too), so everything made before it had ended by then."""
+    """Whether this failed job is one that waits for all the others and wants each green: GitHub makes such a job last,
+    once they ended (those that got no machine too)."""
     made = when(job.get("created_at"))
     before = [j for j in jobs if made and (when(j.get("created_at")) or made) < made]
-    return bool(before) and all((when(j.get("completed_at")) or made * 2) <= made + 5000 for j in before)
+    return len(before) == len(jobs) - 1 > 0 and all((when(j.get("completed_at")) or made * 2) <= made + 5000 for j in before)
 
 
 def look(repo, runs):
     """Why these failed Actions runs (ids) failed: None when GitHub couldn't say, {"real": True} when anything but a
-    missing machine is behind it, else {"names": the jobs without one, "green": those that passed, "ended": when the last
-    one ended (ms), "running": some job hasn't ended}."""
-    out = {"names": [], "green": [], "ended": 0, "running": False}
+    missing machine is behind it, else {"names": the jobs without one, "also": the last job, red with them, "green": those
+    that passed, "ended": when the last one ended (ms), "running": some job hasn't ended, or the run began again and
+    nothing in it failed yet}. The one job excused beside them is the run's last: two red ones, or one made before the
+    others ended, are failures of their own."""
+    out = {"names": [], "also": [], "green": [], "ended": 0, "running": False}
     for run in runs:
         pages = ask("--paginate", "--slurp", f"repos/{repo}/actions/runs/{run}/jobs?per_page=100")
         try:
@@ -63,13 +65,14 @@ def look(repo, runs):
                 return None
             if no:
                 lost.append(j)
-        first = min((when(j.get("completed_at")) or 0 for j in lost), default=0)
-        if not lost or any(j not in lost and not ((when(j.get("created_at")) or 0) + 5000 >= first and closing(j, jobs)) for j in failed):
+        rest = [j for j in failed if j not in lost]
+        if not jobs or (failed and not lost) or len(rest) > 1 or not all(closing(j, jobs) for j in rest):
             return {"real": True}
         out["names"] += [j.get("name") or "a job" for j in lost]
+        out["also"] += [j.get("name") or "a job" for j in rest]
         out["green"] += [j.get("name") or "a job" for j in jobs if j.get("conclusion") == "success"]
         out["ended"] = max([out["ended"], *(when(j.get("completed_at")) or 0 for j in failed)])
-        out["running"] = out["running"] or any(j.get("status") != "completed" for j in jobs)
+        out["running"] = out["running"] or not failed or any(j.get("status") != "completed" for j in jobs)
     return out if runs else None
 
 
@@ -95,11 +98,13 @@ def step(r, found):
     machine) or "refused" (GitHub didn't run them again)."""
     if r.get("refused"):
         return "refused"
+    if found["running"]:
+        return "wait"
     if r["n"] and found["ended"] <= r["at"]:  # the last try's result isn't there yet
         return "refused" if now() - r["at"] > LOST_MS else "wait"
     if r["n"] >= len(PAUSES):
-        return "wait" if found["running"] else "over"
-    return "wait" if found["running"] or now() < found["ended"] + PAUSES[r["n"]] * 60000 else "try"
+        return "over"
+    return "wait" if now() < found["ended"] + PAUSES[r["n"]] * 60000 else "try"
 
 
 def run_again(s, r, repo, runs):

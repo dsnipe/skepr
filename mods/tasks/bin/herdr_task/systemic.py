@@ -35,8 +35,8 @@ def place(s, base):
 
 def look(s, repo, base):
     """The base branch on GitHub, read at most every LOOK_EVERY: {"head": newest commit, "red": the newest
-    finished commit when its push runs failed (for want of a machine alone isn't failed), else None, "checks": its failed checks}; None when GitHub
-    didn't answer."""
+    finished commit when its push runs failed (for want of a machine alone isn't failed), else None, "checks": its
+    failed checks no newer commit passed}; None when GitHub didn't answer."""
     p = place(s, base)
     lk = p.get("look")
     if lk and now() - (lk.get("at") or 0) < LOOK_EVERY:
@@ -46,15 +46,20 @@ def look(s, repo, base):
         return lk
     history, runs = got
     lk = {"at": now(), "head": history[0] if history else None, "red": None, "checks": []}
+    passed = set()  # by a newer commit that only lacked a machine: no longer failing
     for sha in history:
         state, failed = verdict(runs, sha)
         if state == "pending":
             continue
         if state == "fail":
-            if lacked(repo, run_ids(failed)):
-                continue
             rows, _ = check_rows(repo, sha)
-            lk.update(red=sha, checks=failing(rows) or sorted({r.get("workflowName") or "a run" for r in failed}),
+            if lacked(repo, run_ids(failed)):
+                passed |= {c.get("name") or c.get("context") for c in rows if (c.get("conclusion") or c.get("state")) == "SUCCESS"}
+                continue
+            left = [c for c in failing(rows) if c not in passed]
+            if failing(rows) and not left:
+                break
+            lk.update(red=sha, checks=left or sorted({r.get("workflowName") or "a run" for r in failed}),
                       url=failed[0].get("url"))
         break
     p["look"] = lk
@@ -63,9 +68,38 @@ def look(s, repo, base):
 
 
 def lacked(repo, runs):
-    """These failed runs failed only because GitHub found no machine (nomachine.look())."""
+    """What nomachine.look() says of these failed runs when they failed only because GitHub found no machine, else None."""
     found = nomachine.look(repo, runs)
-    return bool(found) and not found.get("real")
+    return found if found and not found.get("real") else None
+
+
+def no_machine(s, t, head, g, found, since, report):
+    """Task t's merge-queue group g failed only for want of a machine: it goes back in the queue after the same pauses as
+    a check runs again (nomachine.PAUSES), Merging meanwhile; after the last try it waits on the person. Never its
+    agent's to fix, nor a failure other tasks share."""
+    m = t.get("queue_machine") or {}
+    if m.get("head") != head:
+        m = {"head": head, "n": 0}
+    t["queue_machine"], s.dirty = m, True
+    t["merge_queued"] = since
+    if m.get("group") != g["sha"]:
+        m["group"] = g["sha"]
+        m["due"] = (found["ended"] or now()) + nomachine.PAUSES[m["n"]] * 60000 if m["n"] < len(nomachine.PAUSES) else 0
+    if now() < m["due"]:
+        return
+    err = None
+    if m["due"]:
+        ok, err = queue_merge(t, head)
+        if ok:
+            m["n"], m["due"], t["merge_queued"] = m["n"] + 1, 0, now()
+            report.setdefault("requeued", []).append(s.ref(t))
+            return
+    t.pop("merge_queued")
+    t.pop("queue_machine")
+    t["attention"] = f"{QUEUE_REMOVED}: no machine was found for {', '.join(found['names'][:3]) or 'its checks'}. The code is not at fault" \
+        + (f"; queuing it again failed: {err}." if err else ".")
+    t["attention_at"] = now()
+    report.setdefault("attention", []).append(t["id"])
 
 
 def covered(s, t, names):
@@ -163,10 +197,14 @@ def dropped_too(repo, prs):
 def dropped(s, t, v, since, report):
     """The merge queue dropped task t's pull request for failed checks. True when that is handled here:
     queued again once (its own checks pass, and its group held another pull request the queue dropped
-    too: that one failed it, or GitHub found no machine for it), or held (the same check fails its base, or fails groups of other pull
-    requests too). False: its own failure, Needs you as before. since: when it was queued (ms)."""
+    too: that one failed it), queued again after a pause (GitHub found no machine for it: no_machine()), or held
+    (the same check fails its base, or fails groups of other pull requests too). False: its own failure, Needs you as before. since: when it was queued (ms)."""
     pr, head = t["pr"], v.get("headRefOid")
     base = t.get("base") or "main"
+    m = t.get("queue_machine") or {}
+    if head and m.get("head") == head and now() < m.get("due", 0):
+        t["merge_queued"] = since  # its pause goes on
+        return True
     g = group_of(pr["repo"], base, pr["number"], since or 0)
     if not g:
         # Its group can't be found: its base red on GitHub explains a failed group well enough.
@@ -175,8 +213,12 @@ def dropped(s, t, v, since, report):
             return False
         hold(s, t, start(s, base, pr["repo"], lk["checks"], lk, red=lk["red"]), dropped=head)
         return True
+    found = lacked(pr["repo"], g["runs"]) if head and not pr_problem(v) else None
+    if found:
+        no_machine(s, t, head, g, found, since, report)
+        return True
     others = dropped_too(pr["repo"], [n for n in g["prs"] if n != pr["number"]])
-    if head and t.get("requeued") != head and not pr_problem(v) and (others or lacked(pr["repo"], g["runs"])):
+    if others and head and t.get("requeued") != head and not pr_problem(v):
         ok, _ = queue_merge(t, head)
         if ok:
             t["requeued"], t["merge_queued"] = head, now()
