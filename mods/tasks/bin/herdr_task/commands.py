@@ -444,6 +444,9 @@ def cmd_show(args):
     if v.get("relayed"):
         text.append("relayed answers (the person's words, sent by this space's Assistant with herdr-task reply):")
         text += [f"  id {x['id']}: " + x["text"].replace("\n", "\n      ") for x in v["relayed"]]
+    if t.get("merge_requested") and t["state"] != "done":
+        # SF-204: what a worker checks a "Merge task" message against, however it is tagged
+        text.append("merge: asked (the person accepted it, or its Settings say merge at once)")
     if v["priority"] != "none":
         text.append(f"priority: {v['priority']}")
     if v.get("goal"):

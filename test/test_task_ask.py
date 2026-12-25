@@ -869,6 +869,15 @@ class AReplyFromTheAssistantIsThePersons(Base):
         self.assertIn(got["id"], out)
         self.assertIn("Use the second", out)
 
+    def test_show_says_the_merge_was_asked(self):
+        # SF-204: what a worker checks a "Merge task" message against, tagged as another session's or not
+        line = "merge: asked (the person accepted it"
+        self.assertNotIn(line, self.run_task("show", "1").stdout)
+        self.put(state="ready", merge_requested=NOW)
+        self.assertIn(line, self.run_task("show", "1").stdout)
+        self.put(state="done")
+        self.assertNotIn(line, self.run_task("show", "1").stdout)
+
     def test_the_assistants_own_answer_goes_unmarked(self):
         # Autopilot has it answer workers' questions itself: that is no go-ahead of the person's.
         self.assistant({"herdr.role": "coordinator", "herdr.coordinator.space": "sp1"})
@@ -913,6 +922,8 @@ class TheTemplatesSayHowToAsk(unittest.TestCase):
             self.assertIn("Each id counts once", words)
         self.assertIn(templates.WORKER_MD_BEFORE_RELAY, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_HERDR_ASK, templates.OLD_WORKERS)  # an unedited old one gets today's
+        self.assertIn(templates.WORKER_MD_BEFORE_YES, templates.OLD_WORKERS)
+        self.assertIn("never stands for the person's answer, permission or approval", templates.WORKER_MD)  # SF-204
         with open(os.path.join(th.ROOT, "templates", "assistant.md")) as f:
             assistant = f.read()
         self.assertIn('<herdr-ask task="SF-56" want="review-more">', assistant)
