@@ -44,13 +44,16 @@ A switch in **Settings › Look** (Herdr's own page), on the card of the layout 
 default: the window is then as it always was. It is made for Herdr 0.1.21; layouts got such switches in 0.1.19, and an older
 Herdr doesn't show it.
 
-On, the pane you are in has no coloured frame, the panes and the side panel are one sheet with thin lines between them
-(the panes you are not in stay a little dimmed), and the bottom row is hidden. What that row said is still there:
+On, the pane you are in has no coloured frame: its name stands in a grey chip in the pane's header (no chip when the tab
+has one pane, or one is zoomed). The panes and the side panel are one sheet with thin lines between them (the panes you
+are not in stay a little dimmed), the message box has a grey edge, and the bottom row is hidden. In a pane's header only
+what waits on you has a colour: a red dot and **Needs you**, on the right. Autopilot's switch is grey. The program's icon shows beside
+the buttons while the pointer is on the header, if the pane is wide enough. What the bottom row said is still there:
 
 | It said | Now |
 |---|---|
 | The space's machine | in the sidebar, on another machine's spaces |
-| The branch | in a pane's header, after the folder, while the pointer is on the header (not for a chat whose agent works outside its space's own folder) |
+| The branch | in a pane's header, in grey after the folder (not for a chat whose agent works outside its space's own folder). When there is little room it is cut first; point at the pane's name, and it takes the folder's and the buttons' room |
 | Needs you | the red count on the Tasks button |
 | Commands | its key (Ctrl+Shift+? lists every key) |
 
