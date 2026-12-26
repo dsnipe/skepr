@@ -21,6 +21,7 @@ mods/tasks/bin/herdr_task/layout.py   where Skepr's data lives, and the move the
 core/paths.js, lib/dirs.js            the same paths for the service, the web app and the window's mods
 mods/artifacts/bin/      herdr-artifact
 templates/               assistant.md, worker.md, reviewer.md (herdr-core templates)
+mods/tasks/bin/herdr_task/help.py     the parts of those instructions that are rarely needed (`herdr-task help insights|home|mods`)
 guard/herdr-app          the window guard (--guard)
 keys.json                Skepr's keys, merged into the person's
 mods/projects-sidebar/   the Projects add-on's mod (docs/projects/): the window sidebar (main.js, views/, git/, icons/), `hp` (bin/hp with
@@ -35,6 +36,11 @@ RECIPE.md                the herdr.dev listing (repo topic herdr-layout)
 ## Rules
 
 - Edit `lib/<file>` or `core/<file>`, never a mod's copy, then run `bin/sync-shared`; `bin/sync-shared --check` must pass.
+- Changing a mod right in an installed home (`~/.config/herdr-app`): `herdr-task help mods` first, as each save there reloads
+  the running app. The brief of a task in that folder says so.
+- An agent's prompt keeps what it needs every day. A part it rarely needs is a topic in `help.py`, and the prompt keeps one
+  line saying when to run it, with the person's own words quoted ("How are my projects doing?"): in trials with a small
+  model a line that only named the subject was passed over.
 - A new mod: add it to an add-on in `lib/addons.json` (the tests fail otherwise), write its `mod.json` before or
   with `main.js`, and list it in `lib/COPIES` for each shared module it imports.
 - Nothing personal: no absolute home paths (use `home()`, `appHome()`, `$HOME`), no machine or account names, no

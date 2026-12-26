@@ -1,5 +1,6 @@
 # Shared modules: lib/<file> is the source, copied by bin/sync-shared into each mod listed.
 # A mod can only import files in its own folder, so each needs its own copy.
+# In an installed Herdr home, run `herdr-task help mods` before you change a mod.
 # core/<file>: the shared core (core/ beside lib/), copied to mods/<mod>/core/<file>; the service and the web app
 # load the same file from core/.
 coordinator.js: coordinator menu-tasks new-menu-tasks newspace skepr-settings spaces-chat tabs-tasks tasks

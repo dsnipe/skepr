@@ -4,7 +4,7 @@
 // machine unless the person's own agent reads it over their own machines' link.
 // Only what Skepr keeps nowhere else is written here: views opened and the time on them, space and tab switches,
 // clicks on main controls, features used, errors shown. Tasks, messages, asks and Autopilot wakes are read where
-// they already live (the insights skill, templates/insights.md, says where).
+// they already live (`herdr-task help insights` says where).
 // Never words: kinds, ids, counts and times only. clean() keeps the fields below and drops everything else, so a
 // caller can't put a message's words in by mistake.
 // Shared core: the source is core/usage.js; bin/sync-shared copies it into the mods in lib/COPIES. The window writes

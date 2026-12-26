@@ -35,7 +35,7 @@ dropped before it is written (`core/usage.js`).
 
 What Skepr already keeps is read where it lives, not copied: tasks and their timings (`herdr-task list --all
 --json`), Autopilot's wakes (`~/.local/share/skepr/tasks/.autopilot.json`) and when you wrote to agents (their own logs). The
-Assistant's instructions (`templates/assistant.md`, Usage insights) say where each is.
+Assistant reads where each is with `herdr-task help insights`, once you ask.
 
 ## Kept on each task
 
