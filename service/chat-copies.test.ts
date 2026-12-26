@@ -1,0 +1,532 @@
+// One chat open in several tabs (mods/chat, one-draft.js): one draft, a held message sent once, an answer read once, and
+// no copy ends or silences the agent. The real Chat class runs its own init(), loops and close() on a clock of its own;
+// Herdr, gpui and the agent's terminal are stand-ins, the files are real.
+import { afterAll, beforeEach, expect, mock, setSystemTime, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fakeHerdr } from "./fake-herdr";
+import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
+
+let app = "", props: any = {}, terms: any[] = [], panes: any[] = [], at: any = {}, active = true;
+let sh: Record<string, any> = {}, programs: string[][] = [], sent: string[] = [], runs: any[] = [], toasts: any[] = [], sounds = 0;
+let onSend: (text: string) => void = () => {};
+let slow = 0;
+
+// ---- a clock the test moves ----
+let now = 1_800_000_000_000;
+let timers: { at: number; every?: number; fn: () => void; of: any }[] = [];
+const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
+const disk = async () => { for (let i = 0; i < 6; i++) await Bun.sleep(1); }; // the files are real: their time is too
+async function pass(ms: number) {
+  const end = now + ms;
+  let second = now;
+  await disk();
+  for (;;) {
+    timers.sort((a, b) => a.at - b.at);
+    const t = timers[0];
+    if (!t || t.at > end) break;
+    now = Math.max(now, t.at);
+    setSystemTime(new Date(now));
+    if (t.every) t.at = now + t.every; else timers.shift();
+    t.fn();
+    await settle();
+    if (now - second >= 1000) { second = now; await Bun.sleep(1); }
+  }
+  now = end;
+  setSystemTime(new Date(now));
+  await disk();
+}
+const after = (ms: number, fn: () => void, of: any = null, every?: number) => { timers.push({ at: now + ms, fn, of, every }); };
+const sleep = (ms: number, of: any = null) => new Promise<void>((r) => after(ms, r, of));
+
+const read = (p: string) => (existsSync(p) ? readFileSync(p, "utf8") : null);
+const own = (name: string) => terms.find((t) => t.address === name);
+mock.module("herdr", () => fakeHerdr({
+  appHome: () => app, home: () => app, shared: (k: string) => sh[k], setShared: (k: string, v: any) => { sh[k] = v; },
+  terminals: () => terms, agents: () => [], panes: () => panes, spaces: () => [], machines: () => [], knownAgents: () => [],
+  focused: () => at, window: () => ({ active, visible: true, platform: "linux" }), settings: () => ({}),
+  theme: () => new Proxy({}, { get: () => "#000000" }), props: () => props, playSound: () => { sounds++; }, notify: (t: any) => { toasts.push(t); },
+  run: (...a: any[]) => { runs.push(a); }, nextCommand: () => new Promise(() => {}), watchFolder: () => Object.assign(new Promise(() => {}), { cancel() {} }),
+  readTextFile: async (p: string) => read(p),
+  // Herdr's own: only over what the caller read, null makes a new file
+  writeTextFile: async (p: string, text: string, was?: string | null) => {
+    if (was !== undefined && read(p) !== was) throw new Error("stale");
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(`${p}.new`, text);
+    renameSync(`${p}.new`, p);
+  },
+  exec: async (bin: string, a: string[] = []) => {
+    programs.push([bin, ...a]);
+    if (bin === "herdr-app") return { code: 0, stdout: '{"overlays":[]}', stderr: "" };
+    // the model menu's restart (mods/coordinator/restart.sh): the old agent ends a while before the new one runs
+    if (a.some((x) => String(x).endsWith("restart.sh"))) {
+      const was = terms[0];
+      runs.push(["restarted behind", a[3]]);
+      terms = [{ ...was, state: "exited" }];
+      await sleep(9000);
+      terms = [{ ...was, address: "t9", turn: 0 }];
+      return { code: 0, stdout: "t9\n", stderr: "" };
+    }
+    if (bin === "sleep") await sleep(Number(a[0]) * 1000);
+    // the agent hasn't written its log yet: an empty chat, ready
+    if (a[2] === "chat") return { code: 0, stdout: "pending\n", stderr: "" };
+    if (String(a[1]).includes("turn_id")) runs.push(["asks released"]);
+    if (String(a[1]).includes('rm -f "$1/open')) runs.push(["flag removed"]);
+    return { code: 0, stdout: "", stderr: "" };
+  },
+  hc: async (a: string[]) => {
+    programs.push(["hc", ...a]);
+    const t = own(a[1]);
+    if (a[0] === "get") return t ? { code: 0, stdout: JSON.stringify(t), stderr: "" } : { code: 1, stdout: '{"error":{"kind":"not_found"}}', stderr: "" };
+    if (a[0] === "label" && t) for (const kv of a.slice(2)) { const [k, ...v] = kv.split("="); if (v.join("=")) t.labels[k] = v.join("="); else delete t.labels[k]; }
+    if (a[0] === "send") { if (slow) await sleep(slow); sent.push(a[2]); onSend(a[2]); }
+    return { code: 0, stdout: "{}", stderr: "" };
+  },
+}));
+const el: any = new Proxy(() => {}, { get: (_t, k) => (k === "then" ? undefined : k === "when" ? (c: any, f: any) => (c ? f(el) : el) : () => el) });
+const state = () => {
+  const on: Record<string, any> = {};
+  let v = "";
+  const s: any = {
+    value: () => v, on: (name: string, fn: any) => { on[name] = fn; }, focus: () => on.focus?.({}, s.cx), release() { s.released = true; }, set_rows() {}, set_selected_range() {}, set_placeholder() {},
+    // as the textarea: a value set by the chat says "change" too
+    set_value: (x: string) => { const was = v; v = x; if (x !== was) on.change?.({}, s.cx); },
+    emit: (name: string) => on[name]?.({}, s.cx),
+  };
+  return s;
+};
+mock.module("gpui-kit", () => fakeGpuiKit({ View: class {}, div: () => el, svg: () => el, image: () => el }));
+mock.module("gpui-base", () => fakeGpuiBase({ v_flex: () => el, h_flex: () => el, TextareaState: { new: state }, InputState: { new: state } }));
+(globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+
+const { default: Chat } = await import(process.env.CHAT_MAIN ?? "../mods/chat/main.js");
+const { Talks, talks } = await import("../mods/chat/one-draft.js");
+
+// A chat as the window makes it. win: another window (its own memory, the same files).
+let open: any[] = [];
+function chat(P: any, win: any = null): any {
+  props = P;
+  const c: any = new (Chat as any)();
+  const cx: any = {
+    notify() {}, focus_handle: () => ({ focus() {} }), bind_keys() {}, stop_propagation() {},
+    sleep: (ms: number) => new Promise<void>((r) => after(ms, () => { if (!c.gone) r(); }, c)),
+    spawn: (f: any) => f(cx),
+    timer: { after: (ms: number, f: any) => after(ms, () => { if (!c.gone) f(cx); }, c), every: (ms: number, f: any) => after(ms, () => f(cx), c, ms) },
+  };
+  if (win) c.drafts = win;
+  c.cx = cx;
+  c.sizeBox = () => {};
+  c.init({}, cx);
+  c.box.cx = cx;
+  open.push(c);
+  return c;
+}
+const LEAD = { terminal: "t1" }, COPY = { terminal: "t1", copy: true };
+// The person types in a copy's box, a key at a time.
+const type = async (c: any, words: string) => { for (const k of words) { c.box.set_value(c.box.value() + k); await settle(); } };
+// The person goes to a tab: Herdr shows it and draws what is in it.
+const go = async (tab: string, c: any = null) => { at = { tab, pane: panes.find((p) => p.tab === tab)?.pane }; if (c) { draw(c); c.box.emit("focus"); await pass(10); } };
+// (only what draw() does before it builds the picture is asked here)
+const draw = (c: any) => { try { c.draw(c.cx); } catch {} };
+const shut = async (c: any) => { const done = c.close(c.cx); await pass(5000); await done; c.gone = true; timers = timers.filter((t) => t.of !== c); };
+const status = (s: string) => { terms = terms.map((t) => (t.address === "t1" ? { ...t, status: s, turn: s === "working" ? t.turn : t.turn + 1 } : t)); };
+const texts = (c: any) => c.queue.map((m: any) => m.text);
+
+beforeEach(() => {
+  app = mkdtempSync(join(tmpdir(), "chat-copies-"));
+  talks.all.clear();
+  timers = []; open = []; programs = []; sent = []; runs = []; toasts = []; sounds = 0; sh = {}; active = true; slow = 0; onSend = () => {};
+  setSystemTime(new Date(now));
+  terms = [{ address: "t1", state: "live", status: "idle", turn: 3, keep: true, labels: { "herdr.chat": "p1", "herdr.chat.origin": "t1" }, foreground: { name: "claude", pid: 7, argv: ["claude"] }, cwd: "/work" }];
+  panes = [{ pane: "p1", tab: "lead", mod: "chat" }, { pane: "p2", tab: "shop-site", mod: "chat" }, { pane: "p3", tab: "shop-api", mod: "chat" }];
+  at = { tab: "lead", pane: "p1" };
+});
+afterAll(() => setSystemTime());
+
+// The lead's own chat and one more tab in two spaces, each drawn once in its own tab.
+async function three() {
+  const lead = chat(LEAD), site = chat(COPY), api = chat(COPY);
+  await pass(100);
+  await go("shop-site", site); await go("shop-api", api); await go("lead", lead);
+  await pass(5000);
+  return [lead, site, api];
+}
+
+// ---- the trial's losses ----
+
+test("a half-written text goes on in another tab, and back", async () => {
+  const [lead, site, api] = await three();
+  await go("shop-site", site);
+  await type(site, "Please move the release to");
+  await go("shop-api", api); // at once: nothing was saved to the disk yet
+  expect(api.box.value()).toBe("Please move the release to");
+  await type(api, " Friday");
+  await go("shop-site", site);
+  expect(site.box.value()).toBe("Please move the release to Friday");
+  await go("lead", lead);
+  expect(lead.box.value()).toBe("Please move the release to Friday");
+  await pass(1000);
+  for (const c of [site, api, lead]) await shut(c);
+  const again = chat(COPY);
+  await pass(100);
+  expect(again.box.value()).toBe("Please move the release to Friday");
+});
+
+test("a held message goes once with three copies open", async () => {
+  const [lead, site] = await three();
+  status("working");
+  site.box.set_value("Then tell the shop-api worker");
+  site.send(site.cx, true);
+  await pass(5000);
+  expect(sent).toEqual([]);
+  expect(texts(lead)).toEqual(["Then tell the shop-api worker"]); // held in every copy
+  status("done");
+  await pass(30_000);
+  expect(sent).toEqual(["Then tell the shop-api worker"]);
+  expect(open.map((c) => c.queue.length)).toEqual([0, 0, 0]);
+});
+
+test("an answer read in one copy is read", async () => {
+  const [, site] = await three();
+  status("working");
+  await go("shop-site", site);
+  await pass(5000);
+  status("done");
+  await pass(5000);
+  expect(sh["chat.seen"]?.t1).toBe(4);
+});
+
+// ---- the draft ----
+
+test("two copies side by side show each key at once", async () => {
+  panes[2].tab = "shop-site";
+  const [, site, api] = await three();
+  await go("shop-site", site);
+  await type(site, "one");
+  expect(api.box.value()).toBe("one");
+});
+
+test("closing a copy loses no key typed a moment before", async () => {
+  const [, site] = await three();
+  await type(site, "typed and closed");
+  await shut(site);
+  const again = chat(COPY);
+  await pass(100);
+  expect(again.box.value()).toBe("typed and closed");
+});
+
+test("words sent from one copy leave the box of every copy", async () => {
+  const [lead, site, api] = await three();
+  await type(site, "ship it");
+  site.send(site.cx);
+  await pass(1000);
+  for (const [tab, c] of [["lead", lead], ["shop-api", api]] as const) { await go(tab, c); expect(c.box.value()).toBe(""); }
+  expect(sent).toEqual(["ship it"]);
+});
+
+test("a long draft stays text in another copy, not a file", async () => {
+  const [, site, api] = await three();
+  let long = "";
+  while (long.length < 9000) { long += "a line of the draft\n"; site.box.set_value(long); }
+  await go("shop-api", api);
+  expect(api.box.value()).toBe(long);
+  expect(api.files).toEqual([]);
+});
+
+// ---- what waits to be sent ----
+
+test("a held message goes once when the lead's own tab was never opened, and when its copy closed", async () => {
+  const site = chat(COPY), api = chat(COPY);
+  await pass(100);
+  await go("shop-site", site); await go("shop-api", api);
+  status("working");
+  site.box.set_value("after this, run the tests");
+  site.send(site.cx, true);
+  await shut(site);
+  status("done");
+  await pass(40_000);
+  expect(sent).toEqual(["after this, run the tests"]);
+});
+
+test("with every copy closed it waits, and goes once when one is opened", async () => {
+  const site = chat(COPY);
+  await pass(100);
+  await go("shop-site", site);
+  status("working");
+  site.box.set_value("later");
+  site.send(site.cx, true);
+  await shut(site);
+  expect(toasts.length + programs.filter((p) => p.join(" ").includes("held message")).length).toBeGreaterThan(0);
+  status("done");
+  await pass(10_000);
+  expect(sent).toEqual([]);
+  chat(COPY); chat(COPY);
+  await pass(10_000);
+  expect(sent).toEqual(["later"]);
+});
+
+test("a copy that closes while it sends sends once, whole", async () => {
+  const [, site] = await three();
+  slow = 1500;
+  site.box.set_value("slow one");
+  site.send(site.cx);
+  await pass(100);
+  await shut(site);
+  await pass(20_000);
+  expect(sent).toEqual(["slow one"]);
+  expect(open[0].box.value()).toBe("");
+});
+
+test("a message that couldn't be sent is back in the draft when its copy closes", async () => {
+  const [lead, site] = await three();
+  onSend = () => { throw new Error("no connection"); };
+  site.box.set_value("keep me");
+  site.send(site.cx);
+  await pass(20_000);
+  await shut(site);
+  await go("lead", lead);
+  expect(lead.box.value()).toBe("keep me");
+});
+
+test("a held message edited or cancelled in one copy is gone from all", async () => {
+  const [lead, site, api] = await three();
+  status("working");
+  for (const x of ["first", "second"]) { site.box.set_value(x); site.send(site.cx, true); await pass(10); }
+  api.editQueued(api.queue[0], api.cx);
+  await pass(1000);
+  expect(texts(lead)).toEqual(["second"]);
+  await go("lead", lead);
+  expect(lead.box.value()).toBe("first");
+  lead.cancelQueued(lead.queue[0], lead.cx);
+  await pass(1000);
+  status("done");
+  await pass(30_000);
+  expect(sent).toEqual([]);
+});
+
+test("a model switch waits for every copy and is made once", async () => {
+  const [lead, site, api] = await three();
+  const made: string[] = [];
+  for (const c of open) c.makeSwitch = (w: any) => made.push(w.pick.model);
+  status("working");
+  site.waitSwitch({ addr: "t1", pick: { model: "opus" } });
+  await pass(5000);
+  expect([lead, api].map((c) => c.switchWait?.pick.model)).toEqual(["opus", "opus"]);
+  status("done");
+  await pass(30_000);
+  expect(made).toEqual(["opus"]);
+});
+
+test("a message another mod sends to the lead's pane goes once", async () => {
+  const [lead, site, api] = await three();
+  sh["chat.sendreq"] = { pane: "p1", at: Date.now(), text: "from the Inbox" };
+  for (const c of [lead, site, api]) draw(c);
+  await pass(4000);
+  expect(sent).toEqual(["from the Inbox"]);
+});
+
+test("held messages an earlier version kept in the draft go once", async () => {
+  mkdirSync(join(app, "data/chat-drafts"), { recursive: true });
+  writeFileSync(join(app, "data/chat-drafts/t1.json"), JSON.stringify({ text: "still writing", files: [], quote: null, queue: [{ id: "m1", text: "held before", files: [], quote: null }] }));
+  const [, site] = await three();
+  await pass(10_000);
+  expect(sent).toEqual(["held before"]);
+  expect(site.box.value()).toBe("still writing");
+});
+
+// ---- two windows ----
+
+test("two windows: both write, no word is lost", async () => {
+  const w1 = chat(LEAD), w2 = chat(LEAD, new Talks());
+  await pass(1000);
+  await type(w1, "from the first");
+  await type(w2, "from the second");
+  await pass(3000);
+  await shut(w1); await shut(w2);
+  const again = chat(LEAD, new Talks());
+  await pass(100);
+  expect(again.box.value()).toContain("from the first");
+  expect(again.box.value()).toContain("from the second");
+});
+
+test("two windows: the draft is read again when a window comes to the front", async () => {
+  const w1 = chat(LEAD), w2 = chat(LEAD, new Talks());
+  await pass(1000);
+  active = false; draw(w2);
+  await type(w1, "written in the first");
+  await pass(1000);
+  active = true; draw(w2);
+  await pass(100);
+  expect(w2.box.value()).toBe("written in the first");
+});
+
+test("two windows: a held message goes once", async () => {
+  status("working");
+  const w1 = chat(LEAD);
+  await pass(1000);
+  w1.box.set_value("once only");
+  w1.send(w1.cx, true);
+  await pass(1000);
+  const w2 = chat(LEAD, new Talks());
+  await pass(1000);
+  expect(texts(w2)).toEqual(["once only"]);
+  status("done");
+  await pass(30_000);
+  expect(sent).toEqual(["once only"]);
+  expect(readdirSync(join(app, "data/chat-held/t1"))).toEqual([]);
+});
+
+test("a message left half-sent by a window that went away comes back to the draft, never sent again", async () => {
+  const dir = join(app, "data/chat-held/t1");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "m1.json"), JSON.stringify({ id: "m1", text: "was it sent?", files: [], quote: null, heldAt: 1 }));
+  writeFileSync(join(dir, "m1.taken"), JSON.stringify({ at: Date.now() - 3600_000 }));
+  const lead = chat(LEAD);
+  await pass(30_000);
+  expect(sent).toEqual([]);
+  expect(lead.box.value()).toBe("was it sent?");
+});
+
+// ---- read ----
+
+test("a copy drawn in a hidden tab, or in a window behind, reads nothing", async () => {
+  const [, site, api] = await three();
+  await go("elsewhere");
+  status("done");
+  for (const c of [site, api]) draw(c);
+  await pass(10_000);
+  expect(sh["chat.seen"]?.t1).toBeUndefined();
+  active = false;
+  await go("shop-site", site);
+  await pass(10_000);
+  expect(sh["chat.seen"]?.t1).toBeUndefined();
+});
+
+test("the lead finishing is told once, and not while a copy is looked at", async () => {
+  const [, site] = await three();
+  await go("elsewhere");
+  status("working"); await pass(5000);
+  sounds = 0;
+  status("done"); await pass(40_000);
+  expect(sounds).toBe(1);
+  await go("shop-site", site);
+  status("working"); await pass(5000);
+  sounds = 0;
+  status("done"); await pass(40_000);
+  expect(sounds).toBe(0);
+});
+
+// ---- the lead is left alone ----
+
+test("a copy never takes the lead's chat label", async () => {
+  delete terms[0].labels["herdr.chat"];
+  panes = panes.slice(1);
+  const site = chat(COPY);
+  await go("shop-site", site);
+  await pass(60_000);
+  expect(terms[0].labels["herdr.chat"]).toBeUndefined();
+  expect(programs.some((p) => p[1] === "keep")).toBe(false);
+});
+
+test("closing a copy leaves a waiting question and the open flag; the lead's own chat releases it", async () => {
+  const [lead, site] = await three();
+  runs = [];
+  await shut(site);
+  expect(runs).toEqual([]);
+  await shut(open[2]);
+  expect(runs).toEqual([]);
+  await shut(lead);
+  expect(runs).toEqual([["asks released"], ["flag removed"]]);
+});
+
+test("the last copy closing never clears a question either", async () => {
+  const site = chat(COPY);
+  await go("shop-site", site);
+  await pass(1000);
+  runs = [];
+  await shut(site);
+  expect(runs).toEqual([["flag removed"]]);
+});
+
+test("Copy on a message still copies, in a copy too", async () => {
+  const [lead, site] = await three();
+  const got: string[] = [];
+  for (const c of [lead, site]) c.copy("some words", "m1", { write_to_clipboard: (t: string) => got.push(t), timer: { after() {} } });
+  expect(got).toEqual(["some words", "some words"]);
+});
+
+test("Terminal in a copy opens the lead's terminal and moves nothing", async () => {
+  const [, site] = await three();
+  runs = [];
+  site.toTerminal();
+  expect(runs).toEqual([["terminal.peek", { terminal: "t1" }]]);
+});
+
+// ---- hidden copies ----
+
+test("hidden copies start no programs, and catch up when shown", async () => {
+  const [lead, site, api] = await three();
+  await pass(10_000);
+  const by = new Set<any>();
+  for (const c of [site, api]) for (const f of ["locate", "readAsks", "flag", "pull", "loadSpaceTasks"]) { const was = c[f]; c[f] = (...a: any[]) => { by.add(f); return was.apply(c, a); }; }
+  await pass(120_000);
+  expect([...by]).toEqual([]);
+  expect(lead.asleep).toBe(false);
+  await go("shop-site", site);
+  await pass(500);
+  expect(by.has("locate")).toBe(true);
+});
+
+// ---- what the lead does ----
+
+test("the lead restarted: every copy goes on with the new one", async () => {
+  const [lead, site, api] = await three();
+  terms = [{ ...terms[0], address: "t9", turn: 0 }];
+  await pass(20_000);
+  await go("shop-site", site); await pass(5000);
+  await go("shop-api", api); await pass(5000);
+  expect([lead, site, api].map((c) => c.addr)).toEqual(["t9", "t9", "t9"]);
+});
+
+test("restarted from a copy, the lead stays behind its own pane, which doesn't close meanwhile", async () => {
+  const [lead, site, api] = await three();
+  await go("shop-site", site);
+  runs = [];
+  site.restartOn({ agent: "claude", model: "opus", perm: "plan" }, site.cx);
+  await pass(30_000);
+  await go("shop-api", api); await pass(5000);
+  expect(runs).toEqual([["restarted behind", "p1"]]);
+  expect([lead, site, api].map((c) => c.addr)).toEqual(["t9", "t9", "t9"]);
+});
+
+test("a copy drawn while hidden gives the pane it took by mistake back to the copy that is there", async () => {
+  const [, site, api] = [chat(LEAD), chat(COPY), chat(COPY)];
+  await pass(100);
+  at = { tab: "shop-site", pane: "p2" };
+  draw(api);
+  await pass(3000);
+  await go("shop-site", site);
+  expect([site.myPane(), api.myPane()]).toEqual(["p2", null]);
+  await go("shop-api", api);
+  expect([site.myPane(), api.myPane()]).toEqual(["p2", "p3"]);
+});
+
+test("the lead ended: a copy stays to read, starts nothing, and goes on when the lead is back", async () => {
+  const [lead, site] = await three();
+  await shut(lead);
+  await go("shop-site", site);
+  await type(site, "unsent");
+  await pass(1000);
+  const was = terms[0];
+  terms = []; runs = [];
+  await pass(20_000);
+  expect(runs).toEqual([]); // its pane isn't closed
+  expect([site.phase, site.ended]).toEqual(["ready", true]);
+  programs = [];
+  await pass(60_000);
+  expect(programs).toEqual([]);
+  terms = [{ ...was, address: "t9", turn: 0 }];
+  await pass(20_000);
+  expect([site.addr, site.ended, site.box.value()]).toEqual(["t9", false, "unsent"]);
+});

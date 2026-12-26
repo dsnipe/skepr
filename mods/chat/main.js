@@ -9,6 +9,9 @@
 // (the template) parked behind this chat with that message as its task; shared
 // "coordinator.slots"[slot] = { space, tab, pane, folder } says which pane and tab it is. When
 // that agent ends, the chat is empty again.
+// Or, one more tab of a chat that has its own: { terminal, copy: true }. The same conversation, draft, held messages and
+// cards (one-draft.js), in a pane that is only this copy's: it never takes the agent's herdr.chat, closing it leaves the
+// agent and its questions alone, it stays to read when the agent ends, and hidden it rests.
 //
 // The box takes pasted or dropped files (attach.js), suggests slash commands (slash.js),
 // dictates (dictate.js) and keeps an unsent draft per agent in data/chat-drafts. Under it,
@@ -50,6 +53,7 @@ import { answerAsk, answerRemote, REMOTE_LIST } from "./ask-answer.js";
 import { addRound } from "./review-round.js";
 import { readAll } from "./list-all.js";
 import { Once } from "./once.js";
+import { talks, alike, EMPTY } from "./one-draft.js";
 import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
 import { openViewer, noteChatArea } from "./artview.js";
@@ -86,6 +90,10 @@ import { note } from "./usage.js";
 
 // Messages a page of history holds: the newest page first, earlier ones as the person scrolls up.
 const openFlags = new OpenFlags(); // one touch for every chat here (core/chat-poll.js)
+// A request another mod left in shared (chat.sendreq and the like) is done by the first chat here that takes it.
+const doneReqs = new Map();
+const firstTo = (what, at) => doneReqs.get(what) !== at && Boolean(doneReqs.set(what, at));
+const newId = (letter) => `${letter}${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const PAGE = 200;
 // At most this many log records (and opened tool outputs) kept in memory per chat: past it, the
 // oldest go (scrolling to the top reads them again).
@@ -284,6 +292,10 @@ export default class Chat extends View {
     // its Resume.
     this.endedLog = this.thread ? P?.log ?? null : null;
     this.taskKey = this.thread ? P?.key ?? null : null;
+    // One more tab of this chat (props copy: true, one-draft.js): its own pane, once known, and whether it rests (resting()).
+    this.extra = P?.copy === true;
+    this.pane = null;
+    this.asleep = false;
     // Its task's id (HERD-12), for the box's "Message HERD-12".
     this.taskRef = P?.task ?? null;
     // Shown in the task's dialog (close()). Back on screen, it sends its own held messages.
@@ -319,8 +331,8 @@ export default class Chat extends View {
     this.box.set_rows(1);
     // Ctrl+Enter (the textarea's secondary submit): held until the agent is free.
     this.box.on("submit", (e, cx) => { if (!e?.shift) this.enter(cx, Boolean(e?.secondary)); });
-    this.box.on("focus", (_e, cx) => { this.focused = true; noteChatArea(this.areaKey(), { focus: true, at: Date.now() }); holdKeys(this.areaKey()); cx.notify(); });
-    this.box.on("blur", (_e, cx) => { this.focused = false; noteChatArea(this.areaKey(), { focus: false, at: Date.now() }); cx.notify(); });
+    this.box.on("focus", (_e, cx) => { this.focused = true; this.claimFocused(); this.reread(cx); noteChatArea(this.areaKey(), { focus: true, at: Date.now() }); holdKeys(this.areaKey()); cx.notify(); });
+    this.box.on("blur", (_e, cx) => { this.focused = false; this.saveNow(cx); noteChatArea(this.areaKey(), { focus: false, at: Date.now() }); cx.notify(); });
     this.box.on("change", (_e, cx) => {
       // A big paste (over 8 KB or 200 lines) becomes a text file to send, not text in the box.
       const was = this.lastValue ?? "", now = this.box.value();
@@ -391,9 +403,6 @@ export default class Chat extends View {
     // The box's extras: files to send, a quoted message, messages held until the agent is free.
     this.files = [];
     this.quote = null;
-    this.queue = [];
-    this.switchWait = null;
-    this.switching = null;
     this.recall = -1;
     this.slashSel = 0;
     this.slashOff = null;
@@ -469,7 +478,7 @@ export default class Chat extends View {
     if (shared("chat.showThinking") != null) cx.timer.after(0, () => setShared("chat.showThinking", null));
     this.uses = {};
     // Settings › Agents › Suggested next message, as the web app reads it (Everywhere's): off shows none.
-    const readSuggest = (cx) => cx.spawn(async (cx) => {
+    const readSuggest = (cx) => !this.asleep && cx.spawn(async (cx) => {
       let on = true;
       try { on = JSON.parse(await readTextFile((await dirsReady()).settings))?.everywhere?.agents?.suggestions !== false; } catch {}
       if (on !== (this.suggestOn !== false)) { this.suggestOn = on; cx.notify(); }
@@ -491,7 +500,7 @@ export default class Chat extends View {
     let ticks = 0;
     cx.timer.every(1000, (cx) => {
       this.forgetHidden();
-      if (this.call) return;
+      if (this.call || this.asleep) return;
       ticks++;
       const rows = [...this.helpers(), ...this.jobs()];
       if (this.status() === "working" || rows.some((r) => Date.now() - (r.at ?? 0) < 61000) || (rows.length && ticks % 30 === 0)) cx.notify();
@@ -502,7 +511,7 @@ export default class Chat extends View {
     // Neither can stick (once.js): a read that hangs or is cut off no longer stops the next.
     const tasksOnce = new Once(90000), workersOnce = new Once(2 * 60000);
     cx.timer.every(500, (cx) => {
-      if (!this.assistant()) return;
+      if (this.asleep || !this.assistant()) return;
       const n = tasksOnce.take();
       if (!n) return;
       cx.spawn(async (cx) => {
@@ -514,7 +523,7 @@ export default class Chat extends View {
     // ... and its workers' start screens and lost sessions, as their own chats would (those are
     // seldom open): only workers that look starting, or that ended at a shell after a resume.
     cx.timer.every(2500, (cx) => {
-      if (!this.assistant()) return;
+      if (this.asleep || !this.assistant()) return;
       const by = this.workerTasks();
       const look = terminals().filter((k) => by.has(k.address) && (starting(k) || openCard(k.address) || this.lostCandidate(k)));
       if (!look.length) return;
@@ -537,10 +546,10 @@ export default class Chat extends View {
     // Chat ⇄ Terminal, restarts from here, and app restarts.
     const labels = terminals().find((x) => x.address === this.addr)?.labels ?? {};
     this.originKey = labels["herdr.chat.origin"] || (this.slot ? `slot:${this.slot}` : null) || this.addr || "none";
-    this.typing = labels["herdr.typing"] ? { addr: this.addr, at: Number(labels["herdr.typing"]) || 0 } : null;
+    if (this.addr || this.role) this.joinTalk();
+    if (labels["herdr.typing"]) this.typing ??= { addr: this.addr, at: Number(labels["herdr.typing"]) || 0 };
     this.dict = new Dictation(this.originKey);
     if (addonOn("voice")) warmAudio();
-    this.draftFile = `${appHome()}/data/chat-drafts/${safe(this.originKey)}.json`;
     if (!this.addr && this.role) this.phase = "fresh";
     if (this.phase === "fresh") this.loadChoice(cx);
     this.loadFirst(cx, labels);
@@ -550,7 +559,7 @@ export default class Chat extends View {
     // copy saw it) takes the slot's live agent as soon as one shows, instead of staying empty.
     if (this.slot && !this.thread) cx.timer.every(2000, (cx) => this.adoptSlot(cx));
     // a call still on from before this copy (the mod reloaded): carried on (SHEP-173)
-    if (this.addr) cx.timer.after(7000, (cx) => { cx.spawn(async (cx) => this.adoptCall(cx)); });
+    if (this.addr && !this.extra) cx.timer.after(7000, (cx) => { cx.spawn(async (cx) => this.adoptCall(cx)); });
     // The list drew nothing while it has rows (scrolled past its end, a height gone wrong):
     // forget the heights and go to the newest again. Checked rarely; redraws only then.
     cx.timer.every(1500, (cx) => {
@@ -565,11 +574,15 @@ export default class Chat extends View {
     // At most 5 s per wait (one pending nextCommand), so a reload's old build ends at its next
     // cx use instead of staying in memory.
     cx.spawn(async (cx) => {
-      let cmd = null;
+      let cmd = null, nap = null, told = null;
       for (;;) {
         cmd ??= nextCommand();
-        const c = await Promise.race([cmd, cx.sleep(5000)]);
-        if (c === undefined) continue;
+        nap ??= cx.sleep(5000);
+        // another copy wrote the draft, or held or sent a message (tell())
+        told ??= new Promise((done) => { this.onTold = () => done("told"); });
+        const c = await Promise.race([cmd, nap, told]);
+        if (c === "told") { told = null; this.syncDraft(); cx.notify(); continue; }
+        if (c === undefined) { nap = null; continue; }
         cmd = null;
         // From the shell: data/chat-sendreq.json = { pane, text, files? }, then `herdr-app do
         // chat.send` (with fill: true, the words go into the box instead; with thread:
@@ -601,10 +614,11 @@ export default class Chat extends View {
             this.takeBox(cx);
             cx.notify();
           } else if (req?.pane && req.pane === me && String(req.text ?? "").trim()) {
-            await fs.unlink(f).catch(() => {});
+            // whoever removes the file sends it: another window's copy of this chat reads it too
+            if (!(await fs.unlink(f).then(() => true, () => false))) continue;
             // files: paths to go with it, as a drop gives them.
             const files = attach.paths(Array.isArray(req.files) ? req.files.map(String) : []);
-            this.deliver({ id: `m${Date.now()}`, text: String(req.text).trim(), files, quote: null }, cx);
+            this.deliver({ id: newId("m"), text: String(req.text).trim(), files, quote: null }, cx);
             this.pinned = true;
             this.stick = true;
             cx.notify();
@@ -658,61 +672,199 @@ export default class Chat extends View {
   // asks are released (Codex waits on the hook), so it asks in its terminal instead. Claude's stay
   // on the web's cards: its terminal shows its own prompt meanwhile. A call or a recording ends with it.
   // A task's chat in its dialog is made again for every look at it (another tab, the dialog closed): that only detaches
-  // it. A Codex agent's ask stays waiting (Waits on you answers it). Held messages (Ctrl+Enter) are kept in its draft and
-  // go out once the chat shows again: nothing sends them meanwhile, so it says so.
+  // it, as closing one more tab of a chat (copy) does. A Codex agent's ask stays waiting (Waits on you, or another copy,
+  // answers it). Held messages (Ctrl+Enter) go out from any other copy; with none left they wait, and it says so.
   async close(cx) {
     if (this.host) return this.host.close(cx);
     this.closed = true;
     this.watching?.next.cancel?.();
     this.watching = null;
-    if (this.detaches) {
-      if ((this.queue.length || this.switchWait) && this.addr) {
-        await fs.writeFile(this.draftFile, JSON.stringify({ text: this.box.value(), files: this.files, quote: this.quote, queue: this.queue, switchWait: this.switchWait })).catch(() => {});
-        const n = this.queue.length;
-        if (n) toast({ title: n === 1 ? "1 held message is waiting" : `${n} held messages are waiting`, body: "Sent once this task's chat is open again." });
-        if (this.switchWait) toast({ title: "A model switch is waiting", body: "Made once this task's chat is open again." });
-      }
+    const last = !this.peers().length;
+    await this.leaveTalk().catch(() => {});
+    if ((this.detaches || this.extra) && this.addr && last) {
+      const n = this.queue.length, again = this.extra ? "this chat" : "this task's chat";
+      if (n) toast({ title: n === 1 ? "1 held message is waiting" : `${n} held messages are waiting`, body: `Sent once ${again} is open again.` });
+      if (this.switchWait) toast({ title: "A model switch is waiting", body: `Made once ${again} is open again.` });
     }
+    // One of them has what this one did while it hid: the alerts, the sending.
+    for (const c of this.peers()) c.wakeUp();
     this.box.release();
     this.findBox.release();
     this.scroll.release();
     this.dict.cancel();
     if (this.call) await this.hangup();
     if (!this.addr || this.machine) return;
-    openFlags.drop(this.addr);
-    if (this.detaches) return void await exec("sh", ["-c", 'rm -f "$1/open/$2"', "x", this.askDir, this.addr]);
-    await exec("sh", ["-c", 'rm -f "$1/open/$2"; for f in "$1/req/$2".*.json; do [ -f "$f" ] && grep -q \'"turn_id"\' "$f" && : > "$1/ans/${f##*/}"; done; true', "x", this.askDir, this.addr]);
+    // Another chat here still shows this agent: its flag stays. Its questions go back to the terminal only when the
+    // chat that has the agent's own place closes, or the last one of a thread.
+    const others = this.drafts.chats().filter((c) => c !== this && !c.closed && c.addr === this.addr);
+    const own = !this.detaches && !this.extra && !(this.thread ? others.length : others.some((c) => !c.extra && !c.thread));
+    if (!others.length) openFlags.drop(this.addr);
+    const flag = others.length ? "" : 'rm -f "$1/open/$2"; ';
+    if (!own) return void (flag && await exec("sh", ["-c", flag + "true", "x", this.askDir, this.addr]));
+    await exec("sh", ["-c", flag + 'for f in "$1/req/$2".*.json; do [ -f "$f" ] && grep -q \'"turn_id"\' "$f" && : > "$1/ans/${f##*/}"; done; true', "x", this.askDir, this.addr]);
   }
 
-  // ---- drafts -----------------------------------------------------------------------------
+  // ---- one draft for every copy (one-draft.js) ----------------------------------------------
+
+  // This window's drafts: every chat here shares them.
+  get drafts() { return this.ownDrafts ?? talks; }
+  set drafts(v) { this.ownDrafts = v; }
+
+  // What waits to be sent, a switch being typed and the "unsent words" label are the conversation's, not this copy's.
+  get queue() { return this.talk ? this.talk.messages : this.alone?.queue ?? []; }
+  set queue(v) { (this.alone ??= {}).queue = v; }
+  get switchWait() { return this.talk ? this.talk.wait?.switch ?? null : this.alone?.switchWait ?? null; }
+  set switchWait(v) { (this.alone ??= {}).switchWait = v; }
+  get switching() { return (this.talk ?? this.alone)?.switching ?? null; }
+  set switching(v) { (this.talk ?? (this.alone ??= {})).switching = v; }
+  get typing() { return (this.talk ?? this.alone)?.typing ?? null; }
+  set typing(v) { (this.talk ?? (this.alone ??= {})).typing = v; }
+
+  joinTalk() {
+    this.talk = this.drafts.join(safe(this.originKey), this);
+    this.had = { rev: -1, draft: EMPTY };
+  }
+
+  // The other open chats of this conversation, here.
+  peers() { return [...(this.talk?.copies ?? [])].filter((c) => c !== this && !c.closed); }
+
+  // The one that speaks for the conversation (sounds, notices) and never rests: the agent's own chat, else the first copy.
+  speaks() {
+    const all = [...(this.talk?.copies ?? [])].filter((c) => !c.closed && !c.thread);
+    return !all.length || (all.find((c) => !c.extra) ?? all[0]) === this;
+  }
+
+  draftNow() { return { text: this.box.value(), files: [...this.files], quote: this.quote }; }
+
+  // What this box holds is the draft now, for every copy; joined with what another wrote since this one last looked.
+  share() {
+    const talk = this.talk;
+    if (!talk) return;
+    const was = talk.rev, behind = this.had.rev !== was;
+    const d = talk.put(this.draftNow(), this.had);
+    const picks = { picked: this.picked, pickedTasks: this.pickedTasks, pickedSessions: this.pickedSessions };
+    talk.picks = behind && talk.picks ? Object.fromEntries(Object.entries(picks).map(([k, v]) => [k, [...new Set([...talk.picks[k], ...v])]])) : picks;
+    this.adopt(d);
+    if (talk.rev !== was) this.tell();
+  }
+
+  // The draft into this box, unless it is what the box holds.
+  adopt(d) {
+    this.had = { rev: this.talk.rev, draft: d };
+    if (this.box.value() !== d.text) {
+      this.lastValue = d.text; // not a paste, however long
+      this.box.set_value(d.text);
+      this.box.set_selected_range({ start: d.text.length, end: d.text.length });
+      this.recall = -1;
+    }
+    this.files = [...d.files];
+    this.quote = d.quote;
+    Object.assign(this, this.talk.picks ?? {});
+  }
+
+  // Words here that no copy has yet are shared; else this box takes what another wrote.
+  syncDraft() {
+    if (!this.talk || this.closed) return;
+    if (!alike(this.draftNow(), this.had.draft)) this.share();
+    else if (this.had.rev !== this.talk.rev) this.adopt(this.talk.now);
+  }
+
+  // The other copies look again: at once where one is drawn, a resting one when it comes on screen (draw()).
+  tell() { for (const c of this.peers()) if (!c.asleep) c.onTold?.(); }
+
+  // The files say what another window wrote, held or sent.
+  reread(cx) {
+    const talk = this.talk;
+    if (!talk || talk.rereading) return;
+    talk.rereading = true;
+    cx.spawn(async (cx) => {
+      try {
+        const draft = await talk.read(), held = await talk.list();
+        if (draft || held) { this.syncDraft(); this.tell(); cx.notify(); }
+      } finally { talk.rereading = false; }
+    });
+  }
 
   async loadDraft(cx) {
-    const text = await fs.readFile(this.draftFile, "utf8").catch(() => null);
-    let d = null;
-    try { d = JSON.parse(text ?? "null"); } catch {}
-    if (!d) return;
-    if (d.text && !this.box.value()) this.box.set_value(d.text);
-    this.files = Array.isArray(d.files) ? d.files : [];
-    this.quote = d.quote ?? null;
-    this.queue = Array.isArray(d.queue) ? d.queue : [];
-    this.switchWait = d.switchWait ?? null;
+    await this.talk?.load();
+    this.syncDraft();
+    this.tell();
     cx.notify();
   }
 
   saveSoon(cx) {
+    this.share();
     this.saveAt = Date.now();
-    cx.timer.after(400, (cx) => { if (Date.now() - this.saveAt >= 380) cx.spawn(async () => this.saveDraft()); });
+    cx.timer.after(400, (cx) => { if (Date.now() - this.saveAt >= 380) this.saveNow(cx); });
   }
 
+  saveNow(cx) { if (this.talk && !this.closed) cx.spawn(async () => this.saveDraft()); }
+
   async saveDraft() {
-    const d = { text: this.box.value(), files: this.files, quote: this.quote, queue: this.queue, ...(this.switchWait ? { switchWait: this.switchWait } : {}) };
-    this.markTyping(!!(d.text.trim() || d.files.length || d.quote));
-    const empty = !d.text.trim() && !d.files.length && !d.quote && !d.queue.length && !d.switchWait;
+    const talk = this.talk;
+    if (!talk) return;
+    this.share();
+    this.markTyping(!!(talk.now.text.trim() || talk.now.files.length || talk.now.quote));
+    if (await talk.save()) { this.syncDraft(); this.tell(); }
+  }
+
+  // Closing: the words of this box, and of every message that never reached the agent, stay in the draft.
+  async leaveTalk() {
+    const talk = this.talk;
+    if (!talk) return;
+    this.share();
+    for (const p of this.pending) if (!p.typed) p.gone = true; // not begun: deliver() stops there
+    // one being typed into the terminal right now is let finish
+    const typing = this.pending.filter((p) => p.typed && !p.delivered && !p.failed);
+    if (typing.length) await Promise.race([Promise.all(typing.map((p) => p.typed)), exec("sleep", ["3"])]);
+    for (const p of this.pending) {
+      if (!p.msg || p.delivered || p.msg.stuck || (p.typed && !p.failed)) continue;
+      if (talk.isOut(p.msg) && !p.failed) talk.hold(p.msg);
+      else { talk.back(p.msg); talk.sent(p.msg); }
+    }
+    if (talk.rev !== this.had.rev) this.tell();
+    await talk.save();
+    await talk.work;
+    this.drafts.leave(talk, this);
+  }
+
+  // A chat that opened before Herdr listed its agent's labels took the address for the draft's name: the right one now.
+  rekey(labels, cx) {
+    const key = labels?.["herdr.chat.origin"];
+    if (!key || !this.talk || key === this.originKey) return;
+    const old = this.talk, mine = this.draftNow();
+    this.drafts.leave(old, this);
+    this.originKey = key;
+    this.joinTalk();
+    // only what was typed here since goes along
+    if (alike(mine, old.disk)) { this.box.set_value(""); this.files = []; this.quote = null; }
+    else this.had = { rev: -1, draft: old.disk };
+    cx.spawn(async (cx) => this.loadDraft(cx));
+  }
+
+  // Held until the agent is free (or its card, its switch is done).
+  hold(msg) {
+    if (this.talk) this.talk.hold(msg); else this.queue.push(msg);
+    this.tell();
+  }
+
+  // Take it, then act on it: whichever copy or window comes second does nothing.
+  async taking(msg, act) {
+    const talk = this.talk;
+    if (!talk) { this.queue = this.queue.filter((m) => m !== msg); act(); return true; }
+    talk.busy = (talk.busy ?? 0) + 1;
     try {
-      if (empty) { if (await fs.exists(this.draftFile)) await fs.unlink(this.draftFile); return; }
-      await fs.mkdir(`${appHome()}/data/chat-drafts`, { recursive: true });
-      await fs.writeFile(this.draftFile, JSON.stringify(d));
-    } catch {}
+      const mine = await talk.take(msg);
+      if (mine) act();
+      return mine;
+    } finally { talk.busy--; this.tell(); }
+  }
+
+  // Something of this conversation is on its way already, from any copy.
+  sending() {
+    const waits = (c) => c.pending?.some((p) => !p.failed && !p.late);
+    const other = Number(terminals().find((x) => x.address === this.addr)?.labels?.["herdr.switching"]) || 0;
+    return Boolean(this.talk?.busy || this.switching || waits(this) || this.peers().some((c) => waits(c) || c.swapping) || Math.abs(Date.now() - other) < 60000);
   }
 
   // While the box holds unsent words, its agent's terminal says so (herdr.typing=<ms>, again each
@@ -745,7 +897,7 @@ export default class Chat extends View {
   // from here may ask in its first seconds, and without the flag the hook leaves it to the CLI.
   // One touch serves every chat that shows (core/chat-poll.js): module memory is shared by all the chats here.
   async flag() {
-    if (this.machine || !this.addr || this.phase === "ended") return;
+    if (this.machine || !this.addr || this.phase === "ended" || (this.extra && this.ended)) return;
     const all = openFlags.take(this.addr);
     if (!all) return;
     const r = await exec("sh", ["-c", 'd=$1; shift; mkdir -p "$d/open" "$d/req" "$d/ans" && for t; do touch "$d/open/$t"; done', "x", this.askDir, ...all]).catch(() => null);
@@ -760,7 +912,8 @@ export default class Chat extends View {
     this.askLoop = true;
     await exec("sh", ["-c", 'mkdir -p "$1/open" "$1/req" "$1/ans"', "x", this.askDir]).catch(() => {});
     for (;;) {
-      if (!this.addr) { await cx.sleep(3000); continue; }
+      await this.rest(cx);
+      if (!this.addr || (this.extra && this.ended)) { await cx.sleep(3000); continue; }
       if (this.machine) {
         await Promise.race([this.readRemoteAsks(cx).catch(() => {}), cx.sleep(ASKS_LIMIT)]);
         await cx.sleep(3000);
@@ -849,9 +1002,9 @@ export default class Chat extends View {
   // A new ask: the agent waits on the person, as when it's blocked.
   askAlert() {
     // A thread's worker alerts from its own tab's chat or the Inbox, not twice.
-    if (this.thread) return;
-    const mine = this.myPane();
-    const looking = Boolean(mine) && focused()?.pane === mine && window()?.active;
+    if (this.thread || !this.speaks()) return;
+    const mine = this.place();
+    const looking = this.lookedAt();
     const k = terminals().find((x) => x.address === this.addr);
     if (assistant(k) && !notifies(k, "need")) return;
     if (settings()?.sounds?.enabled !== false) playSound("blocked");
@@ -1073,10 +1226,11 @@ export default class Chat extends View {
   screenAlert(card) {
     const k = terminals().find((x) => x.address === card.addr);
     const task = this.workerTasks().get(card.addr);
+    if (!this.thread && !this.speaks()) return;
     if (card.addr === this.addr && assistant(k) && !notifies(k, "need")) return;
     if (settings()?.sounds?.enabled !== false) playSound("blocked");
-    const mine = this.myPane();
-    if (Boolean(mine) && focused()?.pane === mine && window()?.active) return;
+    const mine = this.place();
+    if (this.lookedAt()) return;
     const tab = mine && panes().find((p) => p.pane === mine)?.tab;
     toast({ title: `${task?.ref ?? toastWho(k)} · Needs you`, body: `${card.cli} is waiting on its start screen.`, level: "alert",
       action: tab ? { name: "tab.select", args: { id: tab } } : undefined });
@@ -1179,7 +1333,7 @@ export default class Chat extends View {
         const r = await hc(["send", t.address, [...fresh, msg].map(shellWord).join(" ")]);
         if (r.code !== 0) throw new Error(refusal(r).message);
       } else {
-        const pane = this.myPane();
+        const pane = this.homePane();
         if (!mine || !pane) return;
         // herdr-task would resume the same gone session again: its task starts it anew.
         if (t.labels?.["herdr.task"]) throw new Error("ask the Assistant to resume its task.");
@@ -1202,7 +1356,9 @@ export default class Chat extends View {
   // The agent's process and its log, again every few seconds: a /clear, a resume or a new
   // agent started in the same terminal writes another file.
   async locate(cx) {
-    if (this.swapping) return;
+    // Not while a copy restarts it: the old one's end is not the agent's.
+    if (this.swapping || this.peers().some((c) => c.swapping)) return;
+    if (this.extra && this.ended) { const next = this.nextAgent(); if (next) this.follow_to(next.address); return; }
     const r = await hc(["get", this.addr, "--json"]);
     let t = null;
     try { t = JSON.parse(r.stdout || "null"); } catch {}
@@ -1212,12 +1368,12 @@ export default class Chat extends View {
     if (!gone && (!t || t.error)) return;
     if (gone || t?.state !== "live") {
       // Restarted from here (perhaps before Herdr restarted): the new agent carries the origin.
-      const next = terminals().find((x) => x.state === "live" && x.address !== this.addr && x.labels?.["herdr.chat.origin"] === this.originKey);
+      const next = this.nextAgent();
       if (next) { this.follow_to(next.address); return; }
       // It ended because the session it resumed is gone: a new one starts by itself.
-      if (!gone && t && !this.thread && await this.checkLost(this.addr, cx, t)) return;
-      // A thread's worker that ended: its conversation stays to read, the box goes (composer()).
-      if (this.thread) {
+      if (!gone && t && !this.thread && !this.extra && await this.checkLost(this.addr, cx, t)) return;
+      // A thread's worker that ended, or the agent of one more tab: its conversation stays to read, the box goes (composer()).
+      if (this.thread || this.extra) {
         // Read once from its own log, when the list gave one (read-only, with Resume).
         const log = this.endedLog;
         this.endedLog = null;
@@ -1232,16 +1388,18 @@ export default class Chat extends View {
     // Parked behind this chat, the terminal lost core keep (terminal.park turns it off): turn it
     // back on, so the agent survives a lost core like any pane's terminal.
     // A thread only shows a task worker, which has no pane by design: its keep is Herdr's.
-    if (!this.thread && t.keep === false && !t.labels?.["herdr.tab"] && !panes().some((p) => p.terminal === this.addr)) await hc(["keep", this.addr]);
+    this.rekey(t.labels, cx);
+    if (!this.thread && !this.extra && t.keep === false && !t.labels?.["herdr.tab"] && !panes().some((p) => p.terminal === this.addr)) await hc(["keep", this.addr]);
     // The agent lost its link to this chat (herdr.chat) while it has no pane of its own: link it
     // again, or the header, the agents list and the sweep take it for an agent without a chat.
-    // Only to the pane this chat last knew as its own, while that is still a chat pane.
+    // Only to the pane this chat last knew as its own, while that is still a chat pane. Never to a copy's: closing that
+    // pane would end the agent.
     const pane = this.lastPane ?? (this.slot && this.slotRec()?.pane) ?? null;
-    if (!this.thread && !this.inner && !this.swapping && !t.labels?.["herdr.chat"] && pane && !panes().some((p) => p.terminal === this.addr)
+    if (!this.thread && !this.extra && !this.inner && !this.swapping && !t.labels?.["herdr.chat"] && pane && !panes().some((p) => p.terminal === this.addr)
       && panes().some((p) => p.pane === pane && p.mod === "chat")) await hc(["label", this.addr, `herdr.chat=${chatLabel(pane)}`]);
     const kind = KINDS[t.status?.app] ?? KINDS[t.foreground?.name];
     // Back at its shell because the session it resumed is gone: a new agent starts there.
-    if (!kind) { if (!(await this.checkLost(this.addr, cx, t))) this.set("unsupported", cx); return; }
+    if (!kind) { if (this.extra || !(await this.checkLost(this.addr, cx, t))) this.set("unsupported", cx); return; }
     this.t = t;
     this.loadFirst(cx, t.labels);
     this.argv = t.foreground?.argv ?? t.argv ?? null;
@@ -1301,7 +1459,7 @@ export default class Chat extends View {
   // The banner's one action: this terminal's agent ends and a new one starts in its place on a conversation of its
   // own, with its flags. Only from the person's click.
   startSession(cx) {
-    const mine = this.myPane();
+    const mine = this.homePane();
     if (this.restarting || !mine || !this.addr || !this.twin || this.kind !== "claude") return;
     const addr = this.addr;
     this.restarting = true;
@@ -1331,7 +1489,7 @@ export default class Chat extends View {
   }
 
   twinBar(t) {
-    const act = !this.thread && !this.t?.labels?.["herdr.task"] && Boolean(this.myPane());
+    const act = !this.thread && !this.t?.labels?.["herdr.task"] && Boolean(this.homePane());
     return h_flex().id("chat-twin").flex_none().mx(12).mt(8).px(12).py(7).gap(10).items_center().rounded(9)
       .border_1().border_color(t.input).bg(t.hover)
       .child(div().flex_1().min_w(0).text_size(12.5).text_color(t.muted).child(twinWords(this.twin.where)))
@@ -1341,6 +1499,7 @@ export default class Chat extends View {
   // Shows another terminal from now on (the agent was restarted).
   follow_to(addr) {
     this.addr = addr;
+    this.ended = false;
     this.flag();
     // The box comes back once the new agent's conversation shows: give it the keyboard again.
     this.wasFocused = false;
@@ -1349,6 +1508,11 @@ export default class Chat extends View {
     this.dfltFor = null;
     this.reset();
     this.phase = "finding";
+  }
+
+  // The agent this conversation goes on with after a restart, from any copy: it carries the first one's address.
+  nextAgent() {
+    return terminals().find((x) => x.state === "live" && x.address !== this.addr && x.labels?.["herdr.chat.origin"] === this.originKey);
   }
 
   set(phase, cx) {
@@ -1593,6 +1757,7 @@ export default class Chat extends View {
   async follow(cx) {
     let last = 0;
     for (;;) {
+      await this.rest(cx);
       const heard = this.heard ?? 0;
       try {
         if (this.lookDue(last)) {
@@ -1606,6 +1771,8 @@ export default class Chat extends View {
         if (this.phase === "ended" && !this.swapping) {
           // A thread stays open on its notice; ✕ closes it.
           if (this.thread) return;
+          // So does one more tab of a chat: the agent may come back (locate()).
+          if (this.extra) { await cx.sleep(4000); continue; }
           // An Assistant that ran and ended (its /exit, GitHub #1039): its tab stays, with Restart Assistant (the same
           // conversation, resumed) where its chat was. Closing it is the person's call.
           if (this.resumable()) { this.endedAssistant = true; cx.notify(); return; }
@@ -1628,7 +1795,8 @@ export default class Chat extends View {
         }
         this.armWatch();
         // A read that fails is tried again on the next pass.
-        const read = Boolean(this.path) && this.readDue(this.working());
+        // (an ended agent writes no more: only what came with its end)
+        const read = Boolean(this.path) && !(this.extra && this.ended && this.start !== null && !this.wrote) && this.readDue(this.working());
         if (read) await this.pull(cx).catch((e) => { this.wrote = true; throw e; });
         // Its helpers' files: with the log, and while one runs (what it is doing changes without the log).
         if (read || this.conv?.running().length) await this.lookHelpers(cx);
@@ -1685,7 +1853,7 @@ export default class Chat extends View {
     // Whatever goes (a picture alone too) answers the suggested next message.
     const next = this.nextMessage();
     if (next) this.suggestSpent = next.id;
-    const msg = { id: `m${Date.now()}`, text, files: this.files, quote: this.quote };
+    const msg = { id: newId("m"), text, files: this.files, quote: this.quote };
     this.box.set_value("");
     // If the textarea still adds Enter's new line after this, take it out again.
     cx.timer.after(30, () => { if (!this.box.value().trim()) this.box.set_value(""); });
@@ -1697,7 +1865,7 @@ export default class Chat extends View {
     const mm = !msg.files.length && /^\/model(?:\s+(\S+))?\s*$/i.exec(text);
     if (mm) { this.quote = msg.quote; this.modelCommand(mm[1] ?? null, cx); this.saveSoon(cx); cx.notify(); return; }
     note("send", { n: msg.files.length });
-    if (hold && this.status() === "working") this.queue.push(msg);
+    if (hold && this.status() === "working") this.hold(msg);
     else this.deliver(msg, cx);
     this.saveSoon(cx);
     this.pinned = true;
@@ -1759,31 +1927,43 @@ export default class Chat extends View {
 
   // A held message goes once the agent stops working (and isn't asking something).
   drainQueue(cx) {
-    if (!this.queue.length || this.phase !== "ready" || this.switchWait || this.switching) return;
     const st = this.status();
-    if (st === "working" || st === "blocked" || this.asks.length || openCard(this.addr) || this.pending.some((p) => !p.failed && !p.late)) return;
-    const msg = this.queue.shift();
-    if (msg.raw) personHc(["send", this.addr, msg.text]);
-    else this.deliver(msg, cx);
-    this.saveSoon(cx);
-    cx.notify();
+    const free = this.phase === "ready" && !this.ended && st !== "working" && st !== "blocked";
+    // Free again: another window may have left one behind.
+    if (free && !this.wasFree && this.speaks()) this.reread(cx);
+    this.wasFree = free;
+    if (!free || !this.queue.length || this.switchWait || this.asks.length || openCard(this.addr) || this.sending()) return;
+    this.sendTaken(this.queue[0], cx);
+  }
+
+  // Each copy asks the same of a held message: the one that takes it sends it.
+  sendTaken(msg, cx) {
+    cx.spawn(async (cx) => {
+      await this.taking(msg, () => {
+        if (!msg.raw) return this.deliver(msg, cx);
+        personHc(["send", this.addr, msg.text]);
+        this.talk?.sent(msg);
+      });
+      cx.notify();
+    });
   }
 
   deliver(msg, cx) {
     // /model never reaches the CLI by any way in (held, or sent by another mod): send() says why.
     const mm = !msg.files?.length && /^\/model(?:\s+(\S+))?\s*$/i.exec(msg.text ?? "");
-    if (mm) { this.modelCommand(mm[1] ?? null, cx); return; }
+    if (mm) { this.modelCommand(mm[1] ?? null, cx); this.talk?.sent(msg); return; }
     if (this.phase === "fresh") { this.startAgent(msg, cx); return; }
     // The CLI shows its own start screen (a card here): typed words could pick one of its
     // choices, so they wait until it is answered (drainQueue()).
-    if (openCard(this.addr)) { this.queue.push(msg); return; }
+    if (openCard(this.addr)) { this.hold(msg); return; }
     // A model switch is typing its commands: the words wait for it (drainQueue()).
-    if (this.switching) { this.queue.push(msg); return; }
+    if (this.switching) { this.hold(msg); return; }
     // A card asks (a question, a permission, a plan): the words answer it, as typing in the
     // CLI would (cards.js replyWith); the card's buttons still work too.
     if (this.asks.length && msg.text && !msg.files?.length) {
       this.replied = [...this.replied.slice(-20), { id: msg.id, text: msg.text, at: Date.now() }];
       this.cards.replyWith(this.asks[0], msg.text, cx);
+      this.talk?.sent(msg);
       return;
     }
     // Herdr tag lines before the words: the message it replies to, the tasks it mentions.
@@ -1797,9 +1977,12 @@ export default class Chat extends View {
     const unknown = !menu && !msg.files.length && (this.kind === "claude" || this.kind === "codex") ? slash.unknownSlash(this.kind, msg.text) : null;
     if (menu) this.note = { id: `note-${msg.id}`, text: `/${menu} opens a menu in the terminal. Switching to it.` };
     cx.spawn(async (cx) => {
-      let r;
+      let r, typed;
       try {
         const paths = await attach.deliver(msg.files, this.addr, this.machine);
+        // this copy closed meanwhile: the message went back to the draft (leaveTalk())
+        if (p.gone) return;
+        p.typed = new Promise((done) => { typed = done; });
         p.sent = [body, ...paths].filter(Boolean).join("\n\n");
         // (a message with pictures: its Enter again if Claude Code lost it, sendTyped(); one that stayed in its box
         // last time gets only its Enter now, never typed twice)
@@ -1815,10 +1998,12 @@ export default class Chat extends View {
         r = { code: 1, stderr: String(e?.message ?? e) };
       }
       // Kept as a bubble that sends again when pressed (clickRow), so nothing is lost.
-      if (r.code !== 0) { p.failed = refusal(r).message; cx.notify(); return; }
+      if (r.code !== 0) { p.failed = refusal(r).message; typed?.(); cx.notify(); return; }
       // In the agent's terminal now: it's sent. The log has it only once taken, so it shows as
       // sent from here.
       p.delivered = true;
+      this.talk?.sent(msg);
+      typed?.();
       cx.notify();
       // Mid-turn, Claude Code holds a typed message until its turn ends ("ctrl+enter to send
       // now"): send it now, so the agent takes it at once (it steers).
@@ -1901,10 +2086,7 @@ export default class Chat extends View {
 
   // A held message sent at once (the agent takes it mid-turn).
   sendQueued(msg, cx) {
-    this.queue = this.queue.filter((m) => m !== msg);
-    if (msg.raw) personHc(["send", this.addr, msg.text]);
-    else this.deliver(msg, cx);
-    this.saveSoon(cx);
+    this.sendTaken(msg, cx);
   }
 
   // Stop: the CLI's own interrupt. The working line says "Stopping…" until it is idle.
@@ -1925,13 +2107,25 @@ export default class Chat extends View {
 
   // A held message back into the box, to change it before it goes.
   editQueued(msg, cx) {
-    this.queue = this.queue.filter((m) => m !== msg);
-    const now = this.box.value().trim();
-    this.box.set_value(now ? `${msg.text}\n\n${now}` : msg.text);
-    this.addFiles(msg.files);
-    if (msg.quote && !this.quote) this.quote = msg.quote;
-    this.box.focus();
-    this.saveSoon(cx);
+    cx.spawn(async (cx) => {
+      await this.taking(msg, () => {
+        const now = this.box.value().trim();
+        this.box.set_value(now ? `${msg.text}\n\n${now}` : msg.text);
+        this.addFiles(msg.files);
+        if (msg.quote && !this.quote) this.quote = msg.quote;
+        this.box.focus();
+        this.saveSoon(cx);
+        this.dropTaken(msg);
+      });
+      cx.notify();
+    });
+  }
+
+  // Held no more, by the person's choice: its file goes once the draft (which may have its words now) is saved.
+  dropTaken(msg) { this.talk?.save().then(() => this.talk.sent(msg)); }
+
+  cancelQueued(msg, cx) {
+    cx.spawn(async (cx) => { await this.taking(msg, () => this.dropTaken(msg)); cx.notify(); });
   }
 
   // Up in an empty box (or one showing a recalled message): the previous message again.
@@ -2061,7 +2255,7 @@ export default class Chat extends View {
     if (rec?.pane && panes().some((p) => p.pane === rec.pane)) return rec.pane;
     const taken = new Set(terminals().filter((k) => k.state === "live").map(chatPane).filter(Boolean));
     const tab = rec?.tab ?? focused()?.tab;
-    const free = panes().filter((p) => p.mod === "chat" && p.tab === tab && !taken.has(p.pane));
+    const free = panes().filter((p) => p.mod === "chat" && p.tab === tab && !taken.has(p.pane) && !this.drafts.chats().some((c) => c.extra && c.pane === p.pane));
     return free.length === 1 ? free[0].pane : null;
   }
 
@@ -2525,6 +2719,8 @@ export default class Chat extends View {
   toTerminal() {
     // A thread's worker has no pane: the Tasks panel's header switches to its terminal there.
     if (this.thread) { if (!this.ended) requestWorkerTerminal(this.addr); return; }
+    // One more tab isn't the agent's place either: its terminal opens over it.
+    if (this.extra) { if (this.addr && !this.ended) run("terminal.peek", { terminal: this.addr }); return; }
     const mine = this.myPane();
     if (!mine) return;
     run("pane.focus", { pane: mine });
@@ -2718,8 +2914,7 @@ export default class Chat extends View {
     const line = reactionLine(emoji, text, on);
     const st = this.status();
     if (st === "blocked" || this.asks.length) {
-      this.queue.push({ id: `r${Date.now()}`, text: line, files: [], quote: null, raw: true, label: on ? `${emoji} reaction` : `${emoji} reaction removed` });
-      this.saveSoon(cx);
+      this.hold({ id: newId("r"), text: line, files: [], quote: null, raw: true, label: on ? `${emoji} reaction` : `${emoji} reaction removed` });
     } else personHc(["send", this.addr, line]);
     cx.notify();
   }
@@ -3218,15 +3413,19 @@ export default class Chat extends View {
   applyPick(pick, cx) {
     if (this.addr && LS.liveOK(this.runsOn(), pick)) {
       // back to what runs: nothing to type, and a switch still waiting is dropped
-      if (!Object.keys(LS.liveChanges(this.runsOn(), pick)).length) { this.switchWait = null; this.saveSoon(cx); cx.notify(); return; }
-      this.switchWait = { addr: this.addr, pick };
+      if (!Object.keys(LS.liveChanges(this.runsOn(), pick)).length) { this.waitSwitch(null); cx.notify(); return; }
+      this.waitSwitch({ addr: this.addr, pick });
       this.drainSwitch(cx);
-      this.saveSoon(cx);
       cx.notify();
       return;
     }
-    this.switchWait = null;
+    this.waitSwitch(null);
     this.restartOn(pick, cx);
+  }
+
+  // The switch every copy waits with, or none.
+  waitSwitch(to) {
+    if (this.talk) this.talk.setSwitch(to).then(() => this.tell()); else this.switchWait = to;
   }
 
   // What the agent runs on now, in the model menu's words (core/live-switch.js's `from`).
@@ -3238,11 +3437,20 @@ export default class Chat extends View {
   // A switch waits, as a held message does, until the agent isn't working or asking anything.
   drainSwitch(cx) {
     const w = this.switchWait;
-    if (!w || this.switching || this.phase !== "ready") return;
-    if (w.addr !== this.addr) { this.switchWait = null; return; }
+    if (!w || this.switching || this.phase !== "ready" || this.ended) return;
+    if (w.addr !== this.addr) {
+      // (a copy that hasn't followed a restart yet is not the one to drop it)
+      if (!terminals().some((x) => x.address === w.addr && x.state === "live")) this.waitSwitch(null);
+      return;
+    }
     const st = this.status();
-    if (st === "working" || st === "blocked" || this.asks.length || openCard(this.addr) || this.pending.some((p) => !p.failed && !p.late)) return;
-    this.switchWait = null;
+    if (st === "working" || st === "blocked" || this.asks.length || openCard(this.addr) || this.sending()) return;
+    const item = this.talk?.wait;
+    if (!item) { this.switchWait = null; this.makeSwitch(w, cx); return; }
+    cx.spawn(async (cx) => { await this.taking(item, () => { this.makeSwitch(w, cx); this.talk.sent(item); }); cx.notify(); });
+  }
+
+  makeSwitch(w, cx) {
     this.switching = w.pick;
     cx.spawn(async (cx) => {
       // while the switch types its commands, the service types nothing of its own there (service/tab-names.ts)
@@ -3261,7 +3469,7 @@ export default class Chat extends View {
       }
       await hc(["label", labelled, "herdr.switching="]).catch(() => {});
       this.switching = null;
-      this.saveSoon(cx);
+      this.tell();
       cx.notify();
     });
   }
@@ -3306,7 +3514,8 @@ export default class Chat extends View {
   // Restarts the agent with what the picker chose; this chat follows the new one.
   restartOn(pick, cx) {
     if (this.thread) return this.switchTask(pick, cx);
-    const mine = this.myPane();
+    const mine = this.homePane();
+    if (this.extra && !mine) { toast({ title: "The agent didn't restart", body: "Show its own tab as Chat first.", level: "error" }); return; }
     if (this.restarting || !mine || !this.t) return;
     this.restarting = true;
     cx.spawn(async (cx) => {
@@ -4497,7 +4706,7 @@ export default class Chat extends View {
         .child(ghost(`queued-edit-${m.id}`, "Edit", (cx) => this.editQueued(m, cx)))
         .child(div().id(`queued-x-${m.id}`).size(22).flex_none().flex().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim)
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click((_e, cx) => { cx.stop_propagation(); this.queue = this.queue.filter((x) => x !== m); this.saveSoon(cx); cx.notify(); })
+          .on_click((_e, cx) => { cx.stop_propagation(); this.cancelQueued(m, cx); cx.notify(); })
           .child(svg("mods/chat/x.svg").size(12)))));
   }
 
@@ -4925,6 +5134,9 @@ export default class Chat extends View {
       .child(h_flex().w_full().h(36).px(12).gap(8).items_center().rounded(10).border_1().border_color(t.border)
         .text_size(12.5).text_color(t.dim).child(div().size(6).flex_none().rounded(3).bg(t.dim)).child(div().flex_1().child(WORDS.ended))
         .when(Boolean(this.taskKey), (el) => el.child(this.button("chat-resume", this.resuming ? WORDS.resuming : "Resume",null, "primary", t, (cx) => this.resumeTask(cx)))));
+    if (this.extra && this.ended) return div().flex_none().w_full().max_w(COLUMN + 28).mx_auto().px(14).pt(8)
+      .child(h_flex().w_full().h(36).px(12).gap(8).items_center().rounded(10).border_1().border_color(t.border)
+        .text_size(12.5).text_color(t.dim).child(div().size(6).flex_none().rounded(3).bg(t.dim)).child(div().flex_1().child(`${WORDS.agentEnded}.`)));
     // An open card, or the agent's own dialog in its terminal, doesn't lock the box: words
     // written there answer it ("Reply instead…").
     const ready = this.phase === "ready" || this.phase === "fresh";
@@ -4965,7 +5177,7 @@ export default class Chat extends View {
           if (this.recallStep(k === "up" ? 1 : -1)) { cx.stop_propagation(); cx.notify(); }
           return;
         }
-        if (k === "escape" && this.quote) { this.quote = null; cx.stop_propagation(); cx.notify(); return; }
+        if (k === "escape" && this.quote) { this.quote = null; this.saveSoon(cx); cx.stop_propagation(); cx.notify(); return; }
         // Enter sends, before the textarea makes it a new line; Shift+Enter stays a new line.
         if (k !== "enter" || m.shift) return;
         cx.stop_propagation();
@@ -5023,18 +5235,21 @@ export default class Chat extends View {
   alerts(cx) {
     const k = terminals().find((x) => x.address === this.addr);
     // An Assistant's chat on screen is read (unread.js): its space's row in the sidebar goes back to normal.
-    if (!this.thread && unread(k) && onScreen(k)) markRead(k);
+    // One more tab of it: when the person looks at that one, as the agent's own place isn't on screen then.
+    const here = this.looking();
+    if (!this.thread && unread(k) && (onScreen(k) || (this.extra && here))) markRead(k);
     const st = k?.status ?? null;
-    const mine = this.myPane();
+    const mine = this.place();
     const parked = Boolean(k) && !panes().some((p) => p.terminal === this.addr);
-    const looking = Boolean(mine) && focused()?.pane === mine && window()?.active;
-    if (parked && looking && !this.thread && st === "done") {
+    if ((parked || this.extra) && here && !this.thread && st === "done") {
       const seen = shared("chat.seen") ?? {};
       if (seen[this.addr] !== k.turn) setShared("chat.seen", { ...seen, [this.addr]: k.turn });
     }
     const before = this.lastStatus;
     this.lastStatus = st;
-    if (!parked || before === undefined || before === st || !mine) return;
+    // One of the copies speaks for all, and not while any of them is looked at.
+    if (!parked || before === undefined || before === st || !mine || (!this.thread && !this.speaks())) return;
+    const looking = this.lookedAt();
     if (st !== "blocked" && !(st === "done" && !looking)) return;
     // An Assistant follows its space's Notify (notify.js): a new reply only on All, nothing on Off.
     if (assistant(k) && !notifies(k, st === "done" ? "message" : "need")) return;
@@ -5094,6 +5309,89 @@ export default class Chat extends View {
     if (!this.addr && this.role) return this.slotPane();
     // A thread's pane is the one its opener recorded for this worker (openThread()).
     if (this.thread) return threadOf(this.addr);
+    if (this.extra) return this.copyPane();
+    return this.homePane();
+  }
+
+  // Where this copy is. A mod isn't told its own pane, so one more tab finds it: once drawn, it is the chat pane of the
+  // tab on screen that no agent, thread or other copy has; and the focused one, once its box has the keyboard.
+  copyPane() {
+    if (this.pane && !panes().some((p) => p.pane === this.pane && p.mod === "chat")) this.pane = null;
+    return this.pane;
+  }
+
+  // From draw().
+  findPane(now = Date.now()) {
+    this.drawnAt = now;
+    if (this.copyPane()) return;
+    const tab = focused()?.tab;
+    if (!tab) return;
+    const taken = new Set([...terminals().filter((k) => k.state === "live").map(chatPane), ...Object.values(shared("coordinator.slots") ?? {}).map((r) => r?.pane), ...Object.keys(threads())]);
+    const others = this.drafts.chats().filter((c) => c !== this && c.extra && c.pane);
+    // one that took its pane while hidden, by mistake, isn't drawn while this one is
+    const held = (p) => others.some((c) => c.pane === p.pane && (c.sure || Math.abs(now - (c.drawnAt ?? 0)) < 1500));
+    const free = panes().filter((p) => p.mod === "chat" && p.tab === tab && !taken.has(p.pane) && !held(p));
+    if (free.length === 1) this.takePane(free[0].pane);
+  }
+
+  takePane(pane, sure = false) {
+    for (const c of this.drafts.chats()) if (c !== this && c.pane === pane) { c.pane = null; c.sure = false; }
+    this.pane = pane;
+    this.sure = sure;
+  }
+
+  // The keyboard is in this copy's box: the focused pane is its own.
+  claimFocused() {
+    const f = focused()?.pane;
+    if (!this.extra || (this.sure && this.pane === f) || !panes().some((p) => p.pane === f && p.mod === "chat")) return;
+    if (chatPane(terminals().find((x) => x.address === this.addr)) !== f) this.takePane(f, true);
+  }
+
+  // The person looks at this very copy; at any copy of the conversation.
+  looking() {
+    const mine = this.myPane();
+    return Boolean(mine) && focused()?.pane === mine && Boolean(window()?.active);
+  }
+  lookedAt() { return this.looking() || this.peers().some((c) => c.looking()); }
+
+  // One more tab nobody sees rests: no program, no file read, until it is drawn on screen again. Never the one that
+  // speaks for the conversation, nor one in the middle of something.
+  resting() {
+    if (!this.extra || !this.copyPane() || this.closed || this.speaks()) return false;
+    if (this.call || this.swapping || this.restarting || this.switching || this.pending.length || this.dict.state !== "idle") return false;
+    if (this.phase !== "ready" && this.phase !== "ended") return false;
+    const tab = focused()?.tab, p = panes().find((x) => x.pane === this.pane);
+    return Boolean(tab && p?.tab) && (p.tab !== tab || window()?.visible === false);
+  }
+
+  // Where its loops wait meanwhile.
+  async rest(cx) {
+    while (this.resting()) {
+      this.asleep = true;
+      this.watching?.next.cancel?.();
+      this.watching = null;
+      this.bed ??= {};
+      this.bed.wake ??= new Promise((done) => { this.bed.up = done; });
+      await Promise.race([this.bed.wake, cx.sleep(30000)]);
+    }
+    if (this.asleep) this.wakeUp();
+  }
+
+  // Everything may have moved on meanwhile: looked for and read again at once.
+  wakeUp() {
+    this.asleep = false;
+    this.wrote = true;
+    this.newLog = true;
+    this.bed?.up?.();
+    this.bed = null;
+    this.ring();
+  }
+
+  // Where its notices lead: the agent's own chat pane, else this one's.
+  place() { return (this.thread ? null : this.homePane()) ?? this.myPane(); }
+
+  // The agent's own chat pane, which its restart needs, whichever copy asks.
+  homePane() {
     const c = chatPane(terminals().find((x) => x.address === this.addr));
     if (c && panes().some((p) => p.pane === c && p.mod === "chat")) this.lastPane = c;
     return c || (this.swapping ? this.lastPane : null);
@@ -5184,10 +5482,23 @@ export default class Chat extends View {
   // whenever another area held it (#1059). Forgotten while hidden (the 1 s timer runs for hidden copies too), so the
   // first draw back puts the keyboard in the box. A task's chat in the Tasks panel has no tab of its own: left alone.
   forgetHidden(ps = panes(), tab = focused()?.tab) {
-    if (!this.wasFocused || this.thread || this.inner || !tab) return;
+    if (this.away || this.thread || this.inner || !tab) return;
     const mine = this.myPane();
     const p = mine && ps.find((x) => x.pane === mine);
-    if (p?.tab && p.tab !== tab) this.wasFocused = false;
+    // (away: its first draw back reads the draft again too)
+    if (p?.tab && p.tab !== tab) { this.wasFocused = false; this.away = true; }
+  }
+
+  // From draw(): what the other copies did while this one wasn't drawn. The draft another wrote; and, back on screen or
+  // looked at again, what another window did (its files, read once each time).
+  catchUp(mine, cx) {
+    const f = focused(), front = Boolean(window()?.active) && Boolean(mine) && f?.pane === mine;
+    const shown = this.away && (!mine || !f?.tab || panes().find((p) => p.pane === mine)?.tab === f.tab);
+    if (this.asleep && !this.resting()) this.wakeUp();
+    if (this.talk && this.had.rev !== this.talk.rev) cx.timer.after(0, (cx) => { this.syncDraft(); cx.notify(); });
+    if (shown || (front && !this.wasFront)) cx.timer.after(0, (cx) => this.reread(cx));
+    if (shown) this.away = false;
+    this.wasFront = front;
   }
 
   render(cx) {
@@ -5197,11 +5508,13 @@ export default class Chat extends View {
   draw(cx) {
     if (this.host) return this.host.render(cx);
     // The pane getting focus (opened, clicked, gone to) puts the keyboard in the message box.
+    if (this.extra) this.findPane();
     const mine = this.myPane();
+    this.catchUp(mine, cx);
     const paneFocused = Boolean(mine && focused()?.pane === mine);
     // Herdr settles pane focus a moment later, so ask again after it (as the help mod does).
     // The box also comes back after a notice (opening, restarting): it gets the keyboard then too.
-    const showsBox = Boolean(this.addr) && this.phase === "ready";
+    const showsBox = Boolean(this.addr) && this.phase === "ready" && !(this.extra && this.ended);
     this.refocus(paneFocused, showsBox, cx);
     this.planGone(paneFocused, showsBox, cx);
     this.wasFocused = paneFocused;
@@ -5210,34 +5523,38 @@ export default class Chat extends View {
     // The sidebar's Skepr row (mods/spaces-chat voiceRow, SHEP-105) starts, mutes and ends the call it runs here
     // through shared "chat.callreq" = { pane, at, action: "start" | "mute" | "end" } (none: start or end).
     const req = shared("chat.callreq");
-    if (req && req.pane === mine && req.at !== this.callReqAt && Date.now() - req.at < 5000) {
+    if (req && req.pane === mine && req.at !== this.callReqAt && Date.now() - req.at < 5000 && firstTo("call", req.at)) {
       this.callReqAt = req.at;
       if (req.action === "mute") { if (this.call) cx.timer.after(0, (cx) => { this.callMute(cx); }); }
       else if (req.action === "end" ? this.call : req.action === "start" ? !this.call : true) cx.timer.after(0, (cx) => { this.toggleCall(cx); cx.notify(); });
     }
     // The model picker's Restart (mods/chat-models): shared "chat.restartreq" = { pane, at, pick }.
     const rr = shared("chat.restartreq"), pk = this.pickKey();
-    if (rr && pk && rr.pane === pk && rr.at !== this.restartReqAt && Date.now() - rr.at < 5000) {
+    if (rr && pk && rr.pane === pk && rr.at !== this.restartReqAt && Date.now() - rr.at < 5000 && firstTo("restart", rr.at)) {
       this.restartReqAt = rr.at;
       cx.timer.after(0, (cx) => { this.applyPick(rr.pick, cx); cx.notify(); });
     }
     // The header's Terminal on a chat with no agent yet (pane-chat): start it, then show its
     // terminal. Shared "chat.startreq" = { pane, at }.
     const stq = shared("chat.startreq");
-    if (stq && stq.pane === mine && stq.at !== this.startReqAt && Date.now() - stq.at < 5000 && this.phase === "fresh") {
+    if (stq && stq.pane === mine && stq.at !== this.startReqAt && Date.now() - stq.at < 5000 && this.phase === "fresh" && firstTo("start", stq.at)) {
       this.startReqAt = stq.at;
       cx.timer.after(0, (cx) => { this.startAgent(null, cx, true); });
     }
     // Another mod sending a message as if typed here: shared "chat.sendreq" = { pane, at, text }.
     const sq = shared("chat.sendreq");
-    if (sq && sq.pane === mine && sq.at !== this.sendReqAt && Date.now() - sq.at < 5000 && String(sq.text ?? "").trim()) {
+    if (sq && sq.pane === mine && sq.at !== this.sendReqAt && Date.now() - sq.at < 5000 && String(sq.text ?? "").trim() && firstTo("send", sq.at)) {
       this.sendReqAt = sq.at;
-      cx.timer.after(0, (cx) => { this.deliver({ id: `m${Date.now()}`, text: String(sq.text).trim(), files: [], quote: null }, cx); this.pinned = true; this.stick = true; cx.notify(); });
+      cx.timer.after(0, (cx) => cx.spawn(async (cx) => {
+        // another window's copy of this chat may see it too
+        if (this.talk && !(await this.talk.claim(`q${sq.at}`, (drop) => cx.timer.after(10000, drop)))) return;
+        this.deliver({ id: newId("m"), text: String(sq.text).trim(), files: [], quote: null }, cx); this.pinned = true; this.stick = true; cx.notify();
+      }));
     }
     // Words put in the box for the person to send (the Inbox's "Merge HAT-1"): shared
     // "chat.prefillreq" = { pane, at, text }. What they had typed stays, below.
     const pq = shared("chat.prefillreq");
-    if (pq && pq.pane === mine && pq.at !== this.prefillReqAt && Date.now() - pq.at < 10000 && String(pq.text ?? "").trim()) {
+    if (pq && pq.pane === mine && pq.at !== this.prefillReqAt && Date.now() - pq.at < 10000 && String(pq.text ?? "").trim() && firstTo("prefill", pq.at)) {
       this.prefillReqAt = pq.at;
       cx.timer.after(0, (cx) => {
         const had = this.box.value().trim();
@@ -5264,7 +5581,7 @@ export default class Chat extends View {
       }
     }
     const rq = shared("chat.reactreq");
-    if (rq && rq.pane === mine && rq.at !== this.reactReqAt && Date.now() - rq.at < 5000) {
+    if (rq && rq.pane === mine && rq.at !== this.reactReqAt && Date.now() - rq.at < 5000 && firstTo("react", rq.at)) {
       this.reactReqAt = rq.at;
       cx.timer.after(0, (cx) => { this.toggleReaction(rq.target, rq.text, rq.emoji, cx); });
     }

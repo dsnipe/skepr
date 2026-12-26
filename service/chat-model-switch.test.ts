@@ -25,13 +25,13 @@ function chat(state = "idle") {
     if (cmd !== "sh") ran.push(`herdr-task ${args.join(" ")}`);
     return { code: cmd === "sh" ? 1 : 0, stdout: "", stderr: "" };
   };
-  const deps = { LS, agent: { ...agent, NAMES: agent.NAMES }, hc, personHc: hc, exec, openCard: () => null, toast: (x: any) => ran.push(`toast ${x.body}`), plainError: (e: any) => e.message, appHome: () => "/app" };
-  const names = ["applyPick", "runsOn", "drainSwitch", "switchIo", "keepPick", "drainQueue"];
+  const deps = { LS, agent: { ...agent, NAMES: agent.NAMES }, hc, personHc: hc, exec, openCard: () => null, toast: (x: any) => ran.push(`toast ${x.body}`), plainError: (e: any) => e.message, appHome: () => "/app", terminals: () => [] };
+  const names = ["applyPick", "runsOn", "drainSwitch", "switchIo", "keepPick", "drainQueue", "waitSwitch", "makeSwitch", "sendTaken", "taking", "sending"];
   const obj = new Function(...Object.keys(deps), `return { ${names.map(method).join(",\n")} };`)(...Object.values(deps));
   const self: any = Object.assign(obj, {
     addr: "t2", kind: "claude", phase: "ready", asks: [], pending: [], queue: [], dflt: {}, path: "/x/11111111-2222-3333-4444-555555555555.jsonl", machine: null, thread: false, switchWait: null, switching: null,
     state, status() { return this.state; }, current: () => ({ agent: "claude", model: "claude-opus-5-5", alias: "claude-opus-5-5", effort: "high", fast: false, perm: "bypassPermissions" }),
-    restartOn: (p: unknown) => restarted.push(p), saveSoon: () => {}, deliver: (m: any) => ran.push(`deliver ${m.text}`),
+    restartOn: (p: unknown) => restarted.push(p), saveSoon: () => {}, peers: () => [], tell: () => {}, speaks: () => false, deliver: (m: any) => ran.push(`deliver ${m.text}`),
   });
   const jobs: Promise<unknown>[] = [];
   const cx: any = { notify: () => {}, sleep: async () => {}, timer: { after: () => {} }, spawn: (f: any) => jobs.push(f(cx)) };

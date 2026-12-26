@@ -109,6 +109,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 - In the sidebar's node tests (`test/projects/sidebar`) a drawn stand-in element answers to every name, `then` too: never return
   one from an async function (wrap it, `{ root }`), or the test hangs.
 - A name a mod newly uses from the `"herdr"` module also goes into `NAMES` in `service/fake-herdr.ts`, or the bun tests fail.
+- The whole window chat, with its loops, on a clock the test moves (several copies, two windows, real files):
+  `service/chat-copies.test.ts`.
 - A window-mod method can be tested by extracting its text from the mod's `main.js` and running it in node with stubs
   (`test/test_chat_refocus.py`, `test/test_chat_jobs.py` stubs `terminals()` and `subagentsOf`).
 - A fake `exec` must answer `lib/list-all.js`'s call too: cmd `python3`, `args[3]` is the machine (`""` for this one), the

@@ -14,6 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAIN = os.path.join(ROOT, "mods", "chat", "main.js")
 SRC = open(MAIN, encoding="utf-8").read()
 MATCH = re.search(r"\n  alerts\(cx\) \{\n.*?\n  \}\n", SRC, re.S)
+LOOKING = re.search(r"\n  looking\(\) \{\n.*?\n  \}\n", SRC, re.S)
 
 HARNESS = r"""
 const input = %(input)s;
@@ -28,8 +29,8 @@ const window = () => ({ active: input.active });
 const unread = () => false, onScreen = () => false, markRead = () => {};
 const assistant = () => false, notifies = () => true, settings = () => ({}), playSound = () => {};
 const toast = () => {}, toastWho = () => "";
-const obj = { %(method)s };
-const self = { addr: "t1", thread: input.thread, lastStatus: input.status, myPane: () => "p1", asking: () => null };
+const obj = { %(method)s, %(looking)s };
+const self = { looking: obj.looking, lookedAt: obj.looking, place: () => "p1", speaks: () => true, addr: "t1", thread: input.thread, lastStatus: input.status, myPane: () => "p1", asking: () => null };
 obj.alerts.call(self, {});
 console.log(JSON.stringify(seen));
 """
@@ -38,7 +39,7 @@ console.log(JSON.stringify(seen));
 def run(status="done", turn=3, focused="p1", active=True, thread=None, inPane=False, seen=None):
     inp = {"status": status, "turn": turn, "focused": focused, "active": active, "thread": thread, "inPane": inPane,
            "seen": seen or {}}
-    script = HARNESS % {"method": MATCH.group(0).strip(), "input": json.dumps(inp)}
+    script = HARNESS % {"method": MATCH.group(0).strip(), "looking": LOOKING.group(0).strip(), "input": json.dumps(inp)}
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "alerts.mjs")
         with open(path, "w") as f:

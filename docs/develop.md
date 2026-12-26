@@ -66,6 +66,25 @@ is read only when something asks for it. So `s.data["tasks"]` and `read_list(p)`
 every few seconds. In JavaScript `taskLists` and `panelLists` (core/tasklists.js) give every list with all its tasks.
 Anything else that opens these files must know both. Tests: `test/test_task_archive_file.py`, `core/tasklists.test.js`.
 
+## One chat open in several places
+
+The window's chat (`mods/chat`) of one agent can be open more than once: its own tab, its task's window, another window, and more
+tabs made with the props `{ terminal, copy: true }` (in the code: `this.extra`). `mods/chat/one-draft.js` holds what they share, one `Talk` per
+draft (the agent's first address, `herdr.chat.origin`):
+
+- **The draft** is shared in memory at each key and kept in `data/chat-drafts/<key>.json`. Another window shares only the file: it is
+  read again when a chat comes on screen, and written with `writeTextFile`'s `expected`, so what two windows wrote is joined.
+- **A held message** (and a waiting model switch) is a file, `data/chat-held/<key>/<id>.json`. Whoever makes `<id>.taken` first sends
+  it, then removes both. One left taken by a window that went away returns to the draft after 5 minutes, at the next start:
+  nobody can say whether it went, so it is never sent again by itself. Anything new that sends on its own goes through `taking()`.
+- **One copy speaks** (`speaks()`): the agent's own chat, else the first copy. It alone plays sounds and shows notices; any copy the
+  person looks at counts as reading.
+- **A copy is only a view**: it never sets `herdr.chat` (closing that pane ends the agent), restarts the agent behind the agent's own
+  pane (`homePane()`), leaves waiting questions alone when it closes, and stays to read when the agent ends. Out of sight it rests
+  (`resting()`): it starts no programs until it is drawn on screen again.
+
+Tests: `service/chat-copies.test.ts`.
+
 ## Calm look, and a switch that changes the layout
 
 A mod can't change the layout by a switch of its own: `layout.set` rewrites the person's file. Herdr's way is a **layout
