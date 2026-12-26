@@ -20,6 +20,7 @@ import { toast, plainError, TEXT, RADIUS } from "./ui.js";
 import { calm } from "./look.js";
 import { every, go, within } from "./repeat.js";
 import { dirs } from "./dirs.js";
+import { guardStart } from "./host-full.js";
 
 const ICON = "mods/artifacts/artifacts.svg";
 const modOf = (machine, id) => (machine ? `art-${machine.replace(/[^A-Za-z0-9_-]+/g, "-")}-${id}` : `art-${id}`);
@@ -434,3 +435,5 @@ function ago(ms) {
   if (m < 1) return "just now";
   return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
 }
+
+guardStart(Artifacts);

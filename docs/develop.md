@@ -167,6 +167,12 @@ with the display off: no catch, no finally) or when it waits for something a vie
 - `go(cx, job)`: background work that a timer, a loop or a drawing starts. It holds no place itself, only its calls do.
 - `within(cx, ms, wait, late)`: a time limit. `Promise.race` with a `cx.sleep` keeps the sleep counted after the answer.
 
+Once it is used up, `lib/host-full.js` says it: one card for the window (shared `host.full`, drawn by `mods/toasts`
+and cleared when that mod starts), the same words wherever an error is shown (`errorText`, `plainError`, `toast`), and in
+a view that can't start (`guardStart(View)` after each mod's class; a new mod calls it too). Nothing on that way may
+start a host task, and nor may a module at its top without catching the refusal (`lib/dirs.js`). Tests:
+`service/host-full.test.ts`.
+
 `cx.spawn` stays for one loop that lives as long as its view and for what a press starts. A `readTextFile` has no time limit in Herdr.
 `service/host-tasks.test.ts` keeps every mod with a timer level; add a new one to its list.
 

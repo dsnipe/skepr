@@ -8,6 +8,7 @@ import { H, TEXT, RADIUS } from "./ui.js";
 // The rows' words, the Assistant's row and the agents offered: core/menus.js (the web app's + menu reads the same).
 import { NEW_MENU, assistantRow, agentChoices, agentHint } from "./core/menus.js";
 import { launchArgv } from "./core/agents.js";
+import { guardStart } from "./host-full.js";
 
 function shortcut(name) {
   const k = keys().find(b => b.section === "global" && b.action === name);
@@ -85,3 +86,5 @@ export default class NewMenu extends View {
       .child(this.row("worktree-open", svg("mods/workspace-chrome/branch.svg").size(14), NEW_MENU.worktreeOpen, () => openOverlay({ mod: "worktree", kind: "dialog", width: 560, height: 480, props: { space: space?.id, folder: panes().find(p => p.focused)?.cwd, action: "open" } }), "", Boolean(space)));
   }
 }
+
+guardStart(NewMenu);

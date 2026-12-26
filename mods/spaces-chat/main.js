@@ -38,6 +38,7 @@ import { calm } from "./look.js";
 import { Calm } from "./calm.js";
 import { every, go, within } from "./repeat.js";
 import { stateMark } from "./state-mark.js";
+import { guardStart } from "./host-full.js";
 
 const POPUPS = { add: Menu, space: Menu, section: Menu, icon: IconPicker, rename: Rename, machine: MachinePopup };
 
@@ -937,3 +938,5 @@ export default class Spaces extends View {
         .children(list));
   }
 }
+
+guardStart(Spaces);

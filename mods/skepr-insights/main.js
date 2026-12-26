@@ -20,6 +20,7 @@ import * as share from "./share.js";
 import * as compare from "./compare.js";
 import { every, go } from "./repeat.js";
 import { modes, choices, stepper, empty as nothing, projectsView, modelsView, modelScreen, changeView, pipelineScreen } from "./compare-screens.js";
+import { guardStart, errorText } from "./host-full.js";
 
 const PERIODS = [7, 30, 90];
 const STALE = 60000; // numbers older than this are read again while the panel shows
@@ -168,9 +169,9 @@ export default class Insights extends View {
         const r = await exec(`${appHome()}/mods/tasks/bin/herdr-task`,
           ["stats", "--insights", String(days), "--split", date, ...(of ? ["--of", of] : []), "--json"]);
         try { answer = JSON.parse(r.stdout || "null"); } catch {}
-        if (r.code !== 0 || !answer?.rows) error = answer?.error || r.stderr?.trim() || "herdr-task stats gave no answer.";
+        if (r.code !== 0 || !answer?.rows) error = errorText(answer?.error || r.stderr?.trim() || "herdr-task stats gave no answer.");
       } catch (e) {
-        error = String(e?.message ?? e);
+        error = errorText(e);
       }
       this.changes[key] = { answer: error ? had?.answer : answer, error, at: Date.now() };
       cx.notify();
@@ -189,9 +190,9 @@ export default class Insights extends View {
       try {
         const r = await exec(`${appHome()}/mods/tasks/bin/herdr-task`, ["stats", "--insights", String(days), "--json"]);
         try { data = JSON.parse(r.stdout || "null"); } catch {}
-        if (r.code !== 0 || !data?.projects) error = data?.error || r.stderr?.trim() || "herdr-task stats gave no answer.";
+        if (r.code !== 0 || !data?.projects) error = errorText(data?.error || r.stderr?.trim() || "herdr-task stats gave no answer.");
       } catch (e) {
-        error = String(e?.message ?? e);
+        error = errorText(e);
       }
       this.loading[days] = 0;
       // a failed read keeps the older numbers, said as old
@@ -721,3 +722,5 @@ export default class Insights extends View {
       .child(div().flex_1().min_w(0).truncate().child(said ? (old ? `${said.text} · couldn't refresh` : said.text) : ""));
   }
 }
+
+guardStart(Insights);

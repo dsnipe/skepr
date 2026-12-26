@@ -19,6 +19,7 @@ import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
 import { MoveMenu } from "./move-menu.js";
 import { chatPane } from "./core/spaces.js";
 import { placesFor } from "./move.js";
+import { guardStart } from "./host-full.js";
 
 const PARTS = { role: RoleMenu, "role-new": RoleDialog, move: MoveMenu };
 
@@ -349,3 +350,5 @@ export default class Menu extends View {
       );
   }
 }
+
+guardStart(Menu);

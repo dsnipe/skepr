@@ -11,6 +11,7 @@ import * as secrets from "./secrets.js";
 import { terminals } from "./live.js";
 import { headStrip } from "./cards.js";
 import { green } from "./ui.js";
+import { errorText } from "./host-full.js";
 
 const KEPT_FOR = 6000;
 const key = (address, name) => `${address}|${name}`;
@@ -76,7 +77,7 @@ export class SecretCards {
         st.box?.set_value("");
         this.kept.set(key(ask.address, ask.name), { address: ask.address, name: ask.name, why: ask.why, where: lv.label, at: Date.now() });
         this.onEnd?.(ask, `Kept for ${lv.label}`);
-      } catch (e) { st.err = String(e?.message ?? e); }
+      } catch (e) { st.err = errorText(e); }
       st.busy = false;
       cx.notify();
     });

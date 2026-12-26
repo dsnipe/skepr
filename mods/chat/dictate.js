@@ -7,6 +7,7 @@
 // works while it writes too: each recording has its own files, so a dropped one can't touch the next.
 
 import { exec, appHome, readTextFile } from "herdr";
+import { errorText } from "./host-full.js";
 
 const DIR = () => `${appHome()}/data/chat-dictation`;
 
@@ -89,7 +90,7 @@ export class Dictation {
       if (typeof said?.text === "string") return said.text;
       throw new Error(typeof said?.error === "string" && said.error ? said.error : "Couldn't write that down. Try again.");
     } catch (e) {
-      if (mine()) this.error = String(e?.message ?? e);
+      if (mine()) this.error = errorText(e);
       return "";
     } finally {
       if (this.n === n) this.state = "idle";

@@ -27,6 +27,7 @@ import { theme, props, setShared, closeOverlay, home, readTextFile, writeTextFil
 import { modelSections, parsePicks, pickKey, withPin, withRecent, PICKS_FILE, permAcross, speedFor, speedName } from "./core/agents.js";
 import { dirs } from "./dirs.js";
 import { openedPlan, closedPlan, drawPlan } from "./plan-popup.js";
+import { guardStart } from "./host-full.js";
 
 const AGENTS = ["claude", "codex"];
 const LEVEL = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra", none: "None" };
@@ -359,3 +360,5 @@ export default class ModelMenu extends View {
         .child(svg(x.pinned ? "mods/chat-models/star-on.svg" : "mods/chat-models/star.svg").size(13).text_color(x.pinned ? t.muted : at ? t.dim : t.border))));
   }
 }
+
+guardStart(ModelMenu);

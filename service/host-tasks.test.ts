@@ -6,7 +6,6 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 import { HOST_LIMIT, hostTasks, type Answer } from "./host-tasks";
-import { every, go, within } from "../lib/repeat.js";
 import { SH_PRINT } from "../core/paths.js";
 
 const theme = new Proxy({}, { get: () => "#222328" }) as any;
@@ -36,6 +35,8 @@ mock.module("herdr", () => fakeHerdr({
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
+// lib/repeat.js imports "herdr" (lib/host-full.js): loaded after the stand-ins above.
+const { every, go, within } = await import("../lib/repeat.js");
 (globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const realFetch = globalThis.fetch;
 

@@ -23,6 +23,7 @@ import { heading, RADIUS } from "./ui.js";
 import { Once } from "./once.js";
 import { every, go } from "./repeat.js";
 import { dirs } from "./dirs.js";
+import { errorText } from "./host-full.js";
 // The meters, their levels and the start limits: core/machines.js, shared with the web app.
 // What they say (the details' words, plan rows) too: the web's machine popup reads the same.
 import { HOLD, ALERT, settingsKey, holdOf, nextRead, healthMeters, healthLevel, healthWords, planLevelOf, planRows, planLevel, span,
@@ -92,7 +93,7 @@ export async function pollNow({ limits = false, force = false, only, limitsOlder
           }
         }
       } catch (e) {
-        out.error = String(e?.message ?? e).slice(0, 120);
+        out.error = errorText(e).slice(0, 120);
         out.at = Date.now(); // tried: wait a round before trying again
       }
       next[mkey(m)] = out;

@@ -1,11 +1,18 @@
 // The window's model menu (mods/chat applyPick, SF-95): the pick goes into the running agent as its own commands, after
 // its turn when it is busy; only another agent or permission mode restarts it. The methods are run as main.js has them.
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
+import { fakeHerdr } from "./fake-herdr";
+import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as LS from "../core/live-switch.js";
 import * as agent from "../core/agents.js";
-import { within } from "../lib/repeat.js";
+
+// lib/repeat.js imports "herdr" (lib/host-full.js): loaded after the stand-ins.
+mock.module("herdr", () => fakeHerdr({}));
+mock.module("gpui-kit", () => fakeGpuiKit());
+mock.module("gpui-base", () => fakeGpuiBase());
+const { within } = await import("../lib/repeat.js");
 
 const src = readFileSync(join(import.meta.dir, "..", "mods", "chat", "main.js"), "utf8");
 const method = (name: string) => {

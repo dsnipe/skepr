@@ -62,6 +62,7 @@ service.js: chat skepr-settings tabs-tasks
 bridge.js: tabs-tasks
 local.js: chat skepr-settings tabs-tasks
 machines.js: spaces-chat skepr-settings projects-sidebar
+host-full.js: accept-card artifacts chat chat-call chat-image chat-models chat-react coordinator jump toasts menu-tasks new-menu-tasks newspace pane-chat skepr-settings spaces-chat tabs-tasks task-browser task-pr tasks tasks-menu workspace-chrome-skepr workspace-status-chat confirm-chat prompt-chat machine-add-chat keybinds task-artifacts plan task-new skepr-insights projects-sidebar
 ui.js: accept-card artifacts chat chat-call chat-image chat-models chat-react coordinator jump toasts menu-tasks new-menu-tasks newspace pane-chat skepr-settings spaces-chat tabs-tasks task-browser task-pr tasks tasks-menu workspace-chrome-skepr workspace-status-chat confirm-chat prompt-chat machine-add-chat keybinds task-artifacts plan task-new skepr-insights projects-sidebar
 artview.js: accept-card artifacts chat chat-image jump task-artifacts
 artifact-sidebar.js: chat-image jump

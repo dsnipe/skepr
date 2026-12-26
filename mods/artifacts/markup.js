@@ -13,6 +13,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, props, exec, appHome, home, agents } from "herdr";
 import * as A from "./artifact.js";
 import { dirs } from "./dirs.js";
+import { errorText } from "./host-full.js";
 
 const KEY = "artifacts.markup";
 const MOD = A.dir.slice("mods/".length);
@@ -206,8 +207,8 @@ function send(m, cx) {
     try {
       const r = await exec(CLI(), args);
       try { out = JSON.parse(r.stdout.trim().split("\n").pop() || "null"); } catch {}
-      if (r.code !== 0 || !out || out.error) err = out?.error || r.stderr.trim() || "That didn't go through. Try again.";
-    } catch (e) { err = String(e?.message ?? e); }
+      if (r.code !== 0 || !out || out.error) err = errorText(out?.error || r.stderr.trim() || "That didn't go through. Try again.");
+    } catch (e) { err = errorText(e); }
     m.sending = false;
     if (err) { m.said = err; m.failed = true; }
     else {

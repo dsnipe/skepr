@@ -285,6 +285,17 @@ herdr-task archive-files --one               # back into each list's own file, a
 herdr-task archive-files --own               # a file of their own again
 ```
 
+## Herdr's window needs a restart
+
+Herdr gives a window room for 1024 unfinished pieces of background work, and only a restart empties it. When it runs
+out, a card at the bottom right says so: **Herdr's window needs a restart. It has run out of room for background work.
+Your agents keep running.** Its **Restart Herdr** button runs Herdr's own `app.restart` (from a terminal:
+`herdr-app app.restart`). A view that opens meanwhile shows the same words instead of an error, and the card stays
+until the window restarts or you close it.
+
+Agents and chats run in herdr-core, not in the window, so they go on through the restart. What you typed in a chat box
+since the window ran out may not have been saved: copy it first.
+
 ## Uninstall
 
 `skepr uninstall` removes the files it installed that you haven't changed (a mod you changed stays whole), its

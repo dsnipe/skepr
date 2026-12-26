@@ -9,6 +9,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared, setShared, theme } from "herdr";
 import { TEXT, RADIUS } from "./ui.js";
+import { guardStart } from "./host-full.js";
 
 export default class CallBar extends View {
   render(_cx) {
@@ -29,3 +30,5 @@ export default class CallBar extends View {
         .child(svg("mods/chat/x.svg").size(12)));
   }
 }
+
+guardStart(CallBar);

@@ -39,6 +39,7 @@ import { webDue, webSection } from "./web-section.js";
 import { SH } from "./core/paths.js";
 import { every, go } from "./repeat.js";
 import { dirs } from "./dirs.js";
+import { guardStart } from "./host-full.js";
 // Every page's, row's and button's words, and the rows' choices: core/settings.js, shared with the web app.
 // herdr-task's merge policy (MERGE): "ask" waits for the person's Accept (which merges), the others merge without it.
 // NOTES: the command run in each new worktree before its agent (tasks.setup: herdr-task runs it in the agent's
@@ -745,3 +746,5 @@ export default class SkeprSettings extends View {
     return div().id("sh-root").size_full().flex().items_center().justify_center().on_click(() => this.close()).child(card);
   }
 }
+
+guardStart(SkeprSettings);

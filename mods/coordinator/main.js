@@ -16,6 +16,7 @@ import { SWITCH_AGENT } from "./core/menus.js";
 // The instructions view's words (its note per role, Saved., Done): core/settings.js (the web app's editor reads the same).
 import { within } from "./repeat.js";
 import { INSTRUCTIONS } from "./core/settings.js";
+import { guardStart, errorText } from "./host-full.js";
 
 // The instructions view edits props.file (default: the assistant template); props.role picks its note.
 // Panes saved before the roles became templates name the old files: they open the templates.
@@ -94,7 +95,7 @@ export default class Coordinator extends View {
         this.error = null;
         this.status = INSTRUCTIONS.saved;
       } catch (e) {
-        this.error = INSTRUCTIONS.notSaved(e?.message ?? e);
+        this.error = INSTRUCTIONS.notSaved(errorText(e));
       }
       cx.notify();
     });
@@ -207,3 +208,5 @@ export default class Coordinator extends View {
       .child(dialogFooter({ onCancel: () => closeOverlay(p.overlay), primary: { id: "confirm", label: "Close Assistant", onClick: confirm } }));
   }
 }
+
+guardStart(Coordinator);

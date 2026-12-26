@@ -14,10 +14,12 @@
 // cx.spawn stays right for one loop that lives as long as its view, and for what a press starts.
 // Shared: the source is lib/repeat.js; bin/sync-shared copies it into each mod in lib/COPIES.
 
+import { hostFull } from "./host-full.js";
+
 // Longer than one call may take (exec and hc: 30 s unless told otherwise).
 export const TURN_LIMIT = 60000;
 
-const failed = (e) => console.error("background work failed:", e?.stack ?? e?.message ?? e);
+const failed = (e) => { if (!hostFull(e)) console.error("background work failed:", e?.stack ?? e?.message ?? e); };
 
 export function every(cx, ms, job, { limit = TURN_LIMIT } = {}) {
   let since = 0, turn = 0;
@@ -26,7 +28,8 @@ export function every(cx, ms, job, { limit = TURN_LIMIT } = {}) {
     // abs: a clock set back mustn't hold it until the clock catches up
     if (since && Math.abs(now - since) < limit) return;
     since = 0;
-    const p = job(cx);
+    let p;
+    try { p = job(cx); } catch (e) { hostFull(e); throw e; }
     if (typeof p?.then !== "function") return;
     const n = ++turn;
     since = now;
@@ -38,7 +41,7 @@ export function every(cx, ms, job, { limit = TURN_LIMIT } = {}) {
 export function go(cx, job) {
   let p;
   // Not async itself: Herdr takes it as finished at once, and the cx it gives works on for the view's life.
-  cx.spawn((cx) => { p = Promise.resolve(job(cx)); p.catch(failed); });
+  try { cx.spawn((cx) => { p = Promise.resolve(job(cx)); p.catch(failed); }); } catch (e) { hostFull(e); throw e; }
   return p;
 }
 

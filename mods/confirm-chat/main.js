@@ -9,6 +9,7 @@ import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { run, props, closeOverlay, theme } from "herdr";
 import { dialogFooter, TEXT } from "./ui.js";
+import { guardStart } from "./host-full.js";
 
 export default class Confirm extends View {
   init(_props, cx) {
@@ -48,3 +49,5 @@ export default class Confirm extends View {
         primary: { id: "yes", label: p.verb ?? "OK", onClick: () => this.yes() } }));
   }
 }
+
+guardStart(Confirm);

@@ -14,6 +14,7 @@ import { note } from "./usage.js";
 import { TOASTS, TEXT, RADIUS, red, amber, green } from "./ui.js";
 // How many, how wide, how long and in which color: core/toasts.js, shared with the web app's toasts.
 import { every } from "./repeat.js";
+import { HOST_FULL, TITLE, BODY, hostFull } from "./host-full.js";
 import { SHOWN, WIDTH, LINES, BODY_MAX, tone, clip, unexpired } from "./core/toasts.js";
 
 const LINE = 18;    // the body's line height: LINES (3) lines at most
@@ -23,17 +24,19 @@ const color = (level, t) => ({ red: red(), amber: amber(), green: green() }[tone
 export default class Toasts extends View {
   init(_props, cx) {
     this.hovered = null;
+    // The window has just started (or this mod was saved anew): it has room again until the next refusal.
+    if (shared(HOST_FULL)) setShared(HOST_FULL, null);
     // Usage insights (lib/usage.js): each error toast shown, once (its kind only, never its words).
     this.seen = new Set();
     // Expiry: once a second, and only writes when one goes.
-    every(cx, 1000, () => {
+    try { every(cx, 1000, () => {
       const list = shared(TOASTS) ?? [];
       for (const n of list) if (n.level === "error" && !this.seen.has(n.id)) { this.seen.add(n.id); note("error", { type: "toast" }); }
       for (const id of this.seen) if (!list.some((n) => n.id === id)) this.seen.delete(id);
       if (placement()?.hovered) return;
       const left = unexpired(list);
       if (left.length !== list.length) setShared(TOASTS, left);
-    });
+    }); } catch (e) { if (!hostFull(e)) throw e; }
   }
 
   dismiss(id) {
@@ -61,10 +64,30 @@ export default class Toasts extends View {
           .child(svg("mods/workspace-chrome/x.svg").size(14))));
   }
 
+  // Out of host tasks (lib/host-full.js): one card that stays until the window restarts or the person closes it.
+  full(t) {
+    return v_flex().id("toast-host-full").w_full().px(12).py(10).gap(6).rounded(RADIUS.card)
+      .child(h_flex().w_full().gap(10).items_start()
+        .child(div().size(8).mt(5).flex_none().rounded(4).bg(color("error", t)))
+        .child(div().flex_1().min_w(0).text_size(TEXT.body).font_semibold().text_color(t.foreground).child(TITLE))
+        .child(div().id("toast-host-full-x").size(20).flex_none().flex().items_center().justify_center().rounded(RADIUS.control)
+          .cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => { setShared(HOST_FULL, { ...shared(HOST_FULL), closed: true }); cx.notify(); })
+          .child(svg("mods/workspace-chrome/x.svg").size(14))))
+      .child(div().pl(18).line_height(`${LINE}px`).text_size(TEXT.label).text_color(t.muted).child(BODY))
+      .child(h_flex().pl(18).child(div().id("toast-host-full-restart").px(10).py(3).rounded(RADIUS.control).border(1).border_color(t.border)
+        .cursor_pointer().text_size(TEXT.label).text_color(t.foreground).hover((s) => s.bg(t.hover))
+        .on_click(() => run("app.restart"))
+        .child("Restart Herdr")));
+  }
+
   render() {
     const list = (shared(TOASTS) ?? []).slice(-SHOWN);
-    if (!list.length) return div();
+    const full = shared(HOST_FULL), up = Boolean(full && !full.closed);
+    if (!list.length && !up) return div();
     const t = theme();
-    return v_flex().id("toasts").w(WIDTH).children(list.map((n, i) => this.item(n, i === 0, t)));
+    return v_flex().id("toasts").w(WIDTH)
+      .when(up, (el) => el.child(this.full(t)))
+      .children(list.map((n, i) => this.item(n, i === 0 && !up, t)));
   }
 }

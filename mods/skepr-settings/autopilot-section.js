@@ -19,6 +19,7 @@ import { TEXT, RADIUS, H, segmented } from "./ui.js";
 import * as AP from "./core/autopilot.js";
 import { every } from "./repeat.js";
 import { dirs } from "./dirs.js";
+import { errorText } from "./host-full.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 const STATE = () => `${dirs().tasks}/.autopilot.json`;
@@ -84,7 +85,7 @@ function saveEvery(view, cx) {
     let out = null;
     try { out = JSON.parse(r.stdout); } catch {}
     if (r.code !== 0 || !out || out.error) {
-      ap.err = out?.error ?? (r.stderr || "herdr-task failed").replace(/^herdr-task: /, "").trim();
+      ap.err = errorText(out?.error ?? (r.stderr || "herdr-task failed").replace(/^herdr-task: /, "").trim());
     } else {
       ap.err = "";
       view.set("autopilot", "every", out.every ?? "", cx);

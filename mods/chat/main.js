@@ -88,6 +88,7 @@ import { on as addonOn } from "./addons.js";
 import { calm } from "./look.js";
 import { every, go, within } from "./repeat.js";
 import { note } from "./usage.js";
+import { guardStart, errorText } from "./host-full.js";
 
 // Messages a page of history holds: the newest page first, earlier ones as the person scrolls up.
 const openFlags = new OpenFlags(); // one touch for every chat here (core/chat-poll.js)
@@ -371,7 +372,7 @@ export default class Chat extends View {
     });
     // A paste with no text: the clipboard's image or copied files become attachments.
     this.box.on("paste_other", (_e, cx) => cx.spawn(async (cx) => {
-      const got = await attach.fromClipboard().catch((e) => { this.error = String(e?.message ?? e); cx.notify(); return []; });
+      const got = await attach.fromClipboard().catch((e) => { this.error = errorText(e); cx.notify(); return []; });
       if (got.length) { this.error = null; this.attachFiles(got, cx); this.saveSoon(cx); cx.notify(); }
     }));
     this.wasFocused = false;
@@ -1331,7 +1332,7 @@ export default class Chat extends View {
     this.screenErr.delete(card.id);
     cx.notify();
     cx.spawn(async (cx) => {
-      const err = await this.screens.press(card, i).catch((e) => String(e?.message ?? e));
+      const err = await this.screens.press(card, i).catch((e) => errorText(e));
       this.screenBusy.delete(card.id);
       if (err) this.screenErr.set(card.id, err);
       cx.notify();
@@ -1394,7 +1395,7 @@ export default class Chat extends View {
       }
       if (mine) this.note = { id: `note-${Date.now()}`, text: sessionStarted };
     } catch (e) {
-      if (mine) this.note = { id: `note-${Date.now()}`, text: sessionFailed(String(e?.message ?? e)) };
+      if (mine) this.note = { id: `note-${Date.now()}`, text: sessionFailed(errorText(e)) };
     } finally {
       this.swapping = false;
     }
@@ -1672,7 +1673,7 @@ export default class Chat extends View {
         this.anchor = first ? { id: first, until: Date.now() + 3000 } : null;
         this.reanchor = true;
       } catch (e) {
-        this.error = String(e?.message ?? e);
+        this.error = errorText(e);
       } finally {
         this.loadingEarlier = false;
         cx.notify();
@@ -1874,7 +1875,7 @@ export default class Chat extends View {
         if (this.start && (this.range?.start ?? 9) <= 1) this.loadEarlier(cx);
         if (this.error) { this.error = null; cx.notify(); }
       } catch (e) {
-        this.error = String(e?.message ?? e);
+        this.error = errorText(e);
         cx.notify();
       }
       if (!this.machine && this.path) {
@@ -2060,7 +2061,7 @@ export default class Chat extends View {
       // Kept as a bubble that sends again when pressed (clickRow), so nothing is lost.
       // (that bubble is where a held one is now: its file goes, or another window would bring it back too)
       if (r.code !== 0) {
-        p.failed = refusal(r).message;
+        p.failed = errorText(refusal(r).message);
         // no bubble once this chat is closed: back in the draft, however late it failed
         if (this.closed && !p.gone && !msg.stuck) await this.backToDraft(msg);
         this.talk?.sent(msg);
@@ -2420,7 +2421,7 @@ export default class Chat extends View {
       if (late) out = { address: late, first_message: { sent: false } };
       if (out.address && out.first_message?.sent === false && words) this.firstSend = [words, task].filter(Boolean).join("\n\n");
       if (r.code !== 0 && !late || !out.address) {
-        p.failed = (r.stderr || r.stdout || "It didn't start.").trim();
+        p.failed = errorText((r.stderr || r.stdout || "It didn't start.").trim());
         toast({ title: `The ${this.role === "coordinator" ? "Assistant" : this.role} didn't start`, body: msg ? `${p.failed} Your message is back in the box.` : p.failed, level: "error" });
         // the fresh chat shows no pending rows: the message goes back in the box rather than vanish (GitHub #839)
         if (msg) { this.pending = this.pending.filter((x) => x !== p); if (!this.box.value().trim()) this.box.set_value(msg.text); }
@@ -4491,7 +4492,7 @@ export default class Chat extends View {
           if (sent.code !== 0) error = "It didn't go through: open its chat.";
           else exec("hc", ["label", row.worker, `herdr.said=${Date.now()}`]).catch(() => {});
         }
-      } catch (e) { error = String(e?.message ?? e); }
+      } catch (e) { error = errorText(e); }
       this.askBusy.delete(row.ref);
       if (error) toast({ title: `${row.ref} · ${row.act === "round" ? WORDS.moreRound : WORDS.sendSuggested}`, body: error, level: "alert" });
       cx.notify();
@@ -5899,3 +5900,5 @@ export default class Chat extends View {
         .child(this.row(rows[i], t, `m${this.measureGen}-`)))));
   }
 }
+
+guardStart(Chat);

@@ -18,6 +18,7 @@ import { theme, props, closeOverlay, readTextFile, settings, exec, appHome, wind
 import { initArtifactBar, artifactBar, closeArtifactBar } from "./artifact-bar.js";
 import { go } from "./repeat.js";
 import { toast, TEXT, RADIUS } from "./ui.js";
+import { guardStart } from "./host-full.js";
 
 const BAR = 48;                      // the toolbar's height
 const MARGIN = 24;                   // room around a fitted image
@@ -322,3 +323,5 @@ export default class ImageViewer extends View {
             .bg(t.raised).text_size(TEXT.label).text_color(t.foreground).child(`${this.i + 1} / ${this.images.length}`))));
   }
 }
+
+guardStart(ImageViewer);

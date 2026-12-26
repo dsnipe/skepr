@@ -17,6 +17,7 @@ import { button, TEXT, RADIUS, H, red, green } from "./ui.js";
 // the web app's Add machine.
 import { every, go } from "./repeat.js";
 import { WORDS as W, parseConfig, hostSub, failure, needsTerminal, isAdded, terminalName, command, MAC_CHECK, MAC_SETTING } from "./core/machine-add.js";
+import { guardStart, errorText } from "./host-full.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 
@@ -89,7 +90,7 @@ export default class MachineAdd extends View {
       } else if (needsTerminal(why)) {
         this.state[target] = "terminal";
         await this.inTerminal(target);
-      } else this.state[target] = why.message || W.failed;
+      } else this.state[target] = why.message ? errorText(why) : W.failed;
       await this.refresh();
       cx.notify();
     });
@@ -294,3 +295,5 @@ export default class MachineAdd extends View {
       .when(Boolean(this.typed.trim() && this.note(t, this.typed.trim(), 0)), (el) => el.child(this.note(t, this.typed.trim(), 0).pt(6)));
   }
 }
+
+guardStart(MachineAdd);

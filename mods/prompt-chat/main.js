@@ -7,6 +7,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, InputState, Input } from "gpui-base";
 import { run, props, closeOverlay, theme } from "herdr";
 import { dialogFooter, TEXT, RADIUS, H } from "./ui.js";
+import { guardStart } from "./host-full.js";
 
 export default class Prompt extends View {
   init(_props, cx) {
@@ -50,3 +51,5 @@ export default class Prompt extends View {
         primary: { id: "pm-save", label: p.verb ?? "Save", onClick: () => this.submit() } }));
   }
 }
+
+guardStart(Prompt);
