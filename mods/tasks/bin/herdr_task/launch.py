@@ -721,8 +721,9 @@ def closing_line(s, task, parent=None, argv=None):
     if not argv or agent_key(argv) == "claude":
         # Claude's alone: a Codex worker's permission hook takes the reviewer line only exactly as its brief writes it
         text += " A Codex reviewer's line has $VARs beside braces {…}: write their values out, or your sandbox holds it."
-    if (os.path.realpath(s.loc["folder"]) + os.sep).startswith(os.path.realpath(APP_HOME) + os.sep):
-        text += f" You change the mods of the running app: run `{ht} help mods` before your first edit and do what it says."
+    app, folder = os.path.realpath(APP_HOME), os.path.realpath(s.loc["folder"])
+    if os.path.commonpath([app, folder]) in (app, folder):  # in the running app's folder, or around it (a task in ~)
+        text += f" Before you change a mod in ~/.config/herdr-app, run `{ht} help mods` and do what it says."
     text += browser_line()
     if secret_path():
         asks = ("these run without asking too." if argv and agent_key(argv) == "codex" else

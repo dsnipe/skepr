@@ -66,7 +66,7 @@ class Help(unittest.TestCase):
     def test_the_assistant_is_told_when(self):
         text = words("templates/assistant.md")
         for name, cues in (("insights", ("How are my projects doing?", "how the person uses Skepr", "tips")),
-                           ("home", ("<herdr-health …>", "<herdr-overview …>", "why is this computer slow?"))):
+                           ("home", ("<herdr-health …>", "<herdr-overview …>", "why is this computer slow?", "in the space at ~, \"what needs me?\""))):
             [line] = [x for x in text.splitlines() if f"herdr-task help {name}" in x]
             for cue in cues:
                 self.assertIn(cue, line)
@@ -78,10 +78,10 @@ class Help(unittest.TestCase):
                 mock.patch.object(launch, "APP_HOME", os.path.join(self.dir, "herdr-app")):
             return launch.closing_line(s, {"mode": "here", "space": "sp1"}, argv=["claude"])
 
-    def test_only_a_worker_on_the_running_apps_mods_is_told_of_them(self):
+    def test_a_worker_who_can_reach_the_running_apps_mods_is_told_of_them(self):
         app = os.path.join(self.dir, "herdr-app")
-        for folder in (app, os.path.join(app, "mods", "chat")):
-            self.assertIn("`/u/bin/herdr-task help mods` before your first edit", self.brief(folder))
+        for folder in (app, os.path.join(app, "mods", "chat"), self.dir, "/"):  # around it too: a task in ~
+            self.assertIn("`/u/bin/herdr-task help mods` and do what it says", self.brief(folder))
         for folder in ("/repo", app + "-old"):
             self.assertNotIn("help mods", self.brief(folder))
         self.assertNotIn("herdr-app, every save", words("templates/worker.md"))

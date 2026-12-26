@@ -194,7 +194,7 @@ herdr-task tell "the Assistant of shop" "…"  # message one, by its space's nam
 
 ## Home space
 
-Any `<herdr-health …>` or `<herdr-overview …>` line, or a question like "why is this computer slow?": before anything else run `herdr-task help home` and do what it says. An overview line is about another space, whose own Assistant acts on it: most need no reply.
+Any `<herdr-health …>` or `<herdr-overview …>` line, or a question like "why is this computer slow?" or, in the space at ~, "what needs me?": before anything else run `herdr-task help home` and do what it says. An overview line is about another space, whose own Assistant acts on it: most need no reply.
 
 ## If you were restarted
 

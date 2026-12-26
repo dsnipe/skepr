@@ -37,7 +37,7 @@ RECIPE.md                the herdr.dev listing (repo topic herdr-layout)
 
 - Edit `lib/<file>` or `core/<file>`, never a mod's copy, then run `bin/sync-shared`; `bin/sync-shared --check` must pass.
 - Changing a mod right in an installed home (`~/.config/herdr-app`): `herdr-task help mods` first, as each save there reloads
-  the running app. The brief of a task in that folder says so.
+  the running app. The brief of a task in that folder, or in one around it (`~`), says so.
 - An agent's prompt keeps what it needs every day. A part it rarely needs is a topic in `help.py`, and the prompt keeps one
   line saying when to run it, with the person's own words quoted ("How are my projects doing?"): in trials with a small
   model a line that only named the subject was passed over.
