@@ -391,7 +391,7 @@ describe("what a closed or switched dialog leaves as it was", () => {
   const chat = (queue: any[]) => {
     const c: any = Object.create(Chat.prototype);
     const rel = { release() {}, value: () => "" };
-    Object.assign(c, { host: null, detaches: true, queue, addr: "t15", askDir: "/asks", draftFile: "/no/such/dir/t15.json",
+    Object.assign(c, { host: null, detaches: true, queue, addr: "t15", askDir: "/asks",
       box: rel, findBox: rel, scroll: rel, dict: { cancel() {} }, call: null, machine: null, files: [], quote: null });
     return c;
   };
@@ -406,12 +406,10 @@ describe("what a closed or switched dialog leaves as it was", () => {
     expect(execs[0].join(" ")).toContain("turn_id");
   });
 
-  test("held messages are kept in its draft, not sent behind the person's back", async () => {
-    const path = `${process.env.TMPDIR || "/tmp"}/sf78-held-${process.pid}.json`;
-    await Object.assign(chat([{ text: "and then run the tests", files: [] }]), { draftFile: path }).close(cx);
-    expect((await Bun.file(path).json()).queue).toEqual([{ text: "and then run the tests", files: [] }]);
+  // (kept as files of their own, and sent once by whichever chat shows next: chat-copies.test.ts)
+  test("held messages wait, not sent behind the person's back", async () => {
+    await chat([{ text: "and then run the tests", files: [] }]).close(cx);
     expect(execs.every((e) => e[0] !== "hc")).toBe(true);
-    await Bun.file(path).delete();
   });
 
   test("a chip's task with no worker finds its list's record", async () => {
