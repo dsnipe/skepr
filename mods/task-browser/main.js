@@ -68,7 +68,7 @@ export default class TaskBrowser extends View {
     this.addr = null;       // the viewer's terminal
     this.state = "idle";    // idle | starting | live | error
     this.why = "";
-    this.busy = false;
+    this.busy = 0;
     this.failedAt = 0;
     every(cx, BEAT_MS, (cx) => this.tick(cx));
   }
@@ -92,7 +92,8 @@ export default class TaskBrowser extends View {
     if (this.handed) return;
     const tg = shown(BROWSER) ? this.target() : { why: null };
     if (!tg.key && this.state === "idle" && (tg.why ?? "") !== this.why) { this.why = tg.why ?? ""; cx.notify(); }
-    if (this.busy) return;
+    // since when; a start or stop that Herdr cut off doesn't stop the next for good
+    if (this.busy && Math.abs(Date.now() - this.busy) < 120000) return;
     if (this.addr && this.key === tg.key) {
       const k = terminals().find((x) => x.address === this.addr);
       // not waited for: the viewer ends after 15 s without one, so a lost one mustn't hold up the next
@@ -109,7 +110,7 @@ export default class TaskBrowser extends View {
   }
 
   start(tg, cx) {
-    this.busy = true;
+    this.busy = Date.now();
     this.key = tg.key;
     this.state = "starting";
     cx.notify();
@@ -138,7 +139,7 @@ export default class TaskBrowser extends View {
         this.failedAt = Date.now();
         if (this.addr) { hc(["kill", this.addr]).catch(() => {}); this.addr = null; }
       } finally {
-        this.busy = false;
+        this.busy = 0;
         cx.notify();
       }
     });
@@ -147,7 +148,7 @@ export default class TaskBrowser extends View {
   // Hidden, or another task shows: the viewer ends and the column shows this mod again.
   stop(cx) {
     const addr = this.addr;
-    this.busy = true;
+    this.busy = Date.now();
     this.addr = null;
     this.key = null;
     this.state = "idle";
@@ -156,7 +157,7 @@ export default class TaskBrowser extends View {
         if (addr) { await hc(["kill", addr]).catch(() => {}); hc(["rm", addr]).catch(() => {}); }
         if (!this.dialog) await pointView(null, cx);
       } catch {}
-      this.busy = false;
+      this.busy = 0;
       cx.notify();
     });
   }

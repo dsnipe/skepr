@@ -162,12 +162,32 @@ test("the folders are asked for again when their answer never came (lib/dirs.js)
   host.end();
   let n = 0;
   host = hostTasks({ answer: (api, args) => (api === "exec" && !n++ ? "cut" : MODE.quick!(api, args)) });
-  const { dirsReady } = await import("../mods/plan/dirs.js");
+  const { dirs, dirsReady } = await import("../mods/plan/dirs.js");
   await host.advance(36_000);
+  expect(n).toBe(1);
+  dirs(); // a mod that never waits for the answer has it asked again too
+  expect(n).toBe(2);
   let got: any;
   dirsReady().then((d: any) => { got = d; });
   await host.advance(1000);
+  expect(n).toBe(2);
   expect(got?.tasks).toContain(HOME);
+});
+
+test("a look at the service that was cut off isn't the last one (lib/service.js)", async () => {
+  begin("quick");
+  host.end();
+  let looks = 0;
+  host = hostTasks({ answer: (api, args) => {
+    if (api !== "readTextFile" || !String(args[0]).endsWith("service.json")) return MODE.quick!(api, args);
+    return looks++ ? MODE.quick!(api, args) : "cut";
+  } });
+  const { watchService } = await import("../mods/tabs-tasks/service.js");
+  host.open({ init: (_g: unknown, cx: any) => watchService(cx) });
+  await host.advance(110_000);
+  expect(looks).toBe(1);
+  await host.advance(60_000);
+  expect(looks).toBeGreaterThan(1);
 });
 
 test("a task read that never ends doesn't stop the dialog's live browser", async () => {

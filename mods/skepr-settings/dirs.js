@@ -42,7 +42,7 @@ dirsReady();   // asked at once, so the window's first writes already go to the 
 
 /** This computer's paths now: exact once dirsReady() answered, else Skepr's usual folders. */
 export function dirs() {
-  if (!known && !asking) dirsReady();
+  if (!known) dirsReady(); // the question under way, or a new one when its answer never came
   // asked again every 10 s, so a move (or a rollback) while the window runs is followed; until then the old paths
   // lead to the same data, and what it wrote at the new ones just after a rollback is taken back (layout.heal_back)
   else if (known && Date.now() - at > 10_000) { at = Date.now(); dirsReady(true); }

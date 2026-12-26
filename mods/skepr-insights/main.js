@@ -160,8 +160,8 @@ export default class Insights extends View {
 
   loadChange(cx, { days, date, of, key }) {
     const had = this.changes[key];
-    if (had?.loading) return;
-    this.changes[key] = { ...had, loading: true };
+    if (had?.loading && Math.abs(Date.now() - had.loading) < 60000) return;
+    this.changes[key] = { ...had, loading: Date.now() };
     return go(cx, async (cx) => {
       let answer = null, error = null;
       try {
@@ -178,8 +178,9 @@ export default class Insights extends View {
   }
 
   load(cx, days) {
-    if (this.loading[days]) return;
-    this.loading[days] = true;
+    // since when; one that Herdr cut off, or that hangs, doesn't stop the next for good
+    if (this.loading[days] && Math.abs(Date.now() - this.loading[days]) < 60000) return;
+    this.loading[days] = Date.now();
     this.tried[days] = Date.now();
     return go(cx, async (cx) => {
       let data = null, error = null;
@@ -192,7 +193,7 @@ export default class Insights extends View {
       } catch (e) {
         error = String(e?.message ?? e);
       }
-      this.loading[days] = false;
+      this.loading[days] = 0;
       // a failed read keeps the older numbers, said as old
       if (error) this.errors[days] = error;
       else { delete this.errors[days]; this.data[days] = { data, at: Date.now() }; }
