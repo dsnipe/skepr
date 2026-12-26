@@ -50,11 +50,13 @@ const openCard = async () => {
   card = await overlay(ran().filter(([n]) => n === "openOverlay").at(-1)[1]);
   await wait(() => card.view.part.card);
 };
+// A project's header is what the menu opens on: the block around it, its dot, line and Lead button have ids like its own.
+const onRight = (el) => el.calls.find((c) => c[0] === "on_mouse_down" && c[1] === "right")?.[2];
+const headers = (all) => all.filter((el) => el.arg("id")?.startsWith("project-") && onRight(el));
 const menu = async () => {
   globalThis.fake.files[CONF] = text();
   await view.reread();
-  const header = view.draw().all().find((el) => /^project-(?!more|fold|new)/.test(el.arg("id") ?? ""));
-  header.calls.find((c) => c[0] === "on_mouse_down" && c[1] === "right")[2]({}, { stop_propagation() {} });
+  onRight(headers(view.draw().all())[0])({}, { stop_propagation() {} });
   return overlay(ran().filter(([n]) => n === "openOverlay").at(-1)[1]);
 };
 // The dialog the last click opened, once it has read projects.json.
@@ -170,7 +172,7 @@ for (const step of steps) {
     globalThis.fake.files[CONF] = text();
     await view.reread();
     const all = view.draw().all();
-    out({ step, headers: all.map((el) => el.arg("id") ?? "").filter((id) => /^project-(?!more|fold|new)/.test(id)), icon: all.some((el) => el.arg("id") === "project-new") });
+    out({ step, headers: headers(all).map((el) => el.arg("id")), icon: all.some((el) => el.arg("id") === "project-new") });
   } else if (step.startsWith("key:")) {
     card.draw().arg("on_key_down")({ key: step.slice(4) }, { stop_propagation() {}, notify() {} });
     out({ step, requests: (globalThis.fake.shared["projects-sidebar.menu"] ?? []).length });
