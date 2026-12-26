@@ -16,6 +16,8 @@ import { WEB, SECTIONS, REMOTE, webState } from "./core/settings.js";
 import { SERVE } from "./core/host.js";
 
 let web = null, readAt = 0, loaded = false;
+// counts the answers that changed what the page shows, and the count it was last drawn with
+let answers = 0, drawn = 0;
 // image() takes a path inside the app's folder: the service writes the QR picture's whole path
 const inApp = (p) => (p.startsWith(`${appHome()}/`) ? p.slice(appHome().length + 1) : p);
 // the list open, the line picked (waiting for Move it), and what the service said to it
@@ -27,10 +29,17 @@ let copied = false;
 function current(view) {
   if (Date.now() - readAt > (web?.serve?.moving ? 1000 : 5000)) {
     readAt = Date.now();
-    dirsReady().then((d) => readTextFile(`${d.service}/web.json`)).then((s) => { web = JSON.parse(s ?? "null"); }).catch(() => { web = null; })
-      .finally(() => { loaded = true; });
+    dirsReady().then((d) => readTextFile(`${d.service}/web.json`)).then((s) => JSON.parse(s ?? "null")).catch(() => null)
+      .then((now) => { if (!loaded || JSON.stringify(now) !== JSON.stringify(web)) answers++; web = now; loaded = true; });
   }
   return web;
+}
+
+// Asked every second while the page shows (main.js): reads again when it is time, and says whether the page has
+// something new to draw. Nothing else redraws the window for an answer that came after its last draw.
+export function webDue() {
+  current();
+  return answers !== drawn;
 }
 
 // Asks this machine's service to move it (the same as the web app's Settings › Web).
@@ -115,6 +124,7 @@ function remoteRow(view, t, r) {
 
 export function webSection(view, t) {
   const w = current(view);
+  drawn = answers;
   const off = !on("web");
   const state = webState(off, loaded, w);
   return v_flex()

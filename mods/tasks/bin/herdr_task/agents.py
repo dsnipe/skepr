@@ -413,7 +413,9 @@ REASONS = {"plan": "Plan to approve", "permission": "Asks permission", "question
 
 # Claude Code's folder-trust dialog (#755): shown before it reports any status, so to Herdr the
 # agent looked like it was starting, then Working, until it stalled. Read off its screen.
-TRUST = re.compile(r"Quick safety check|Do you trust the files in this folder|Yes, I trust this folder", re.I)
+# (any space may be a line's end on a narrow terminal)
+TRUST = re.compile("|".join(x.replace(" ", r"\s+") for x in (
+    "Quick safety check", "Do you trust the files in this folder", "Yes, I trust this folder")), re.I)
 _trust_seen = {}
 
 

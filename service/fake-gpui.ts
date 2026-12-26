@@ -50,7 +50,7 @@ export const handler = (e: Element, name: string): ((...a: any[]) => any) | unde
   e.calls.filter(([n]: Call) => n === name).map(([, a]: Call) => a[a.length - 1]).pop();
 
 // A state or handle (InputState, VirtualListScrollHandle …): any method does nothing.
-const inert = (): any => new Proxy({}, { get: (_t, k) => (k === "then" ? undefined : () => undefined) });
+const inert = (): any => new Proxy({}, { get: (_t, k) => (k === "then" ? undefined : k === "value" ? () => "" : () => undefined) });
 class Stub { constructor(..._a: unknown[]) {} static new(..._a: unknown[]) { return inert(); } }
 
 // A mouse event at `target` as gpui sends it: its handlers for `name` from it up through its parents, until one calls

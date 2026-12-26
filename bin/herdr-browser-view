@@ -392,7 +392,7 @@ function tell(text, onlyIfWorking) {
     if (ws.claude && ws.working) {
       for (let i = 0; i < 4; i++) {
         const s = await run("hc", ["read", worker, "--lines", "40"]);
-        if (/ctrl\+enter to send now/i.test(s.stdout)) { await run("hc", ["keys", worker, "ctrl+enter"]); break; }
+        if (/ctrl\+enter\s+to\s+send\s+now/i.test(s.stdout)) { await run("hc", ["keys", worker, "ctrl+enter"]); break; }
         await sleep(150);
       }
     }

@@ -15,7 +15,7 @@ const spaceOf = (id) => spaces().find((s) => s.id === id);
 
 // Made in the window's init (an input needs a live host call).
 export function baseInit(view) {
-  const b = { box: InputState.new({ placeholder: "" }), scope: undefined, current: {}, err: "", focus: false, setting: false };
+  const b = { box: InputState.new({ placeholder: "" }), scope: undefined, current: {}, came: false, err: "", focus: false, setting: false };
   b.box.on("change", (_e, cx) => { if (!b.setting) { b.err = ""; cx.notify(); } });
   b.box.on("focus", (_e, cx) => { b.focus = true; cx.notify(); });
   b.box.on("blur", (_e, cx) => { b.focus = false; save(view, b, cx); });
@@ -44,6 +44,13 @@ function save(view, b, cx) {
   });
 }
 
+// Whether a branch came since this was last asked (main.js asks every second): the row has it to draw.
+export function baseDue(view) {
+  const came = view.bb.came;
+  view.bb.came = false;
+  return came;
+}
+
 // The row, only for a space (a base branch belongs to one repo); null elsewhere.
 export function baseRow(view, t) {
   const id = view.scope;
@@ -58,7 +65,7 @@ export function baseRow(view, t) {
     b.setting = false;
     if (!(id in b.current)) {
       b.current[id] = "";
-      git(view, ["symbolic-ref", "--short", "HEAD"]).then((r) => { if (r?.code === 0) b.current[id] = r.stdout.trim(); });
+      git(view, ["symbolic-ref", "--short", "HEAD"]).then((r) => { if (r?.code === 0) { b.current[id] = r.stdout.trim(); b.came = true; } });
     }
   }
   const empty = !b.box.value();
