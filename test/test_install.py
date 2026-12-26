@@ -702,6 +702,90 @@ class Install(unittest.TestCase):
             shutil.rmtree(src, ignore_errors=True)
             shutil.rmtree(root, ignore_errors=True)
 
+    def in_step(self, *web):
+        """SF-231: a person's edited role instruction is kept with Skepr's beside it (.new); once they take that one over,
+        or their own already says the same, it is Skepr's again: the next release updates it and leaves no .new."""
+        src, root = tempfile.mkdtemp(prefix="skepr-src-"), self.root
+        self.addCleanup(shutil.rmtree, src, True)
+        s = os.path.join(src, "s")
+        shutil.copytree(ROOT, s, ignore=shutil.ignore_patterns(".git", "node_modules"))
+        tpl = os.path.join(root, ".config/herdr-core/templates")
+        texts = {}
+
+        def release(n):
+            for f in ("worker.md", "reviewer.md"):
+                with open(os.path.join(s, "templates", f), "a") as fh:
+                    fh.write(f"release {n}\n")
+                with open(os.path.join(s, "templates", f)) as fh:
+                    texts[f] = fh.read()
+            return run("update", *web, "--root", root, "--source", s, "--yes", "--force").stdout
+
+        def got(f):
+            with open(os.path.join(tpl, f)) as fh:
+                return fh.read()
+
+        def put(f, text):
+            with open(os.path.join(tpl, f), "w") as fh:
+                fh.write(text)
+        run("install", *web, "--root", root, "--source", s, "--yes", "--force")
+        mine = {f: got(f) + "my own rule\n" for f in ("worker.md", "reviewer.md")}
+        for f in mine:
+            put(f, mine[f])
+        out = release(1)
+        for f in mine:
+            self.assertEqual(got(f), mine[f], "the person's stays")
+            self.assertEqual(got(f + ".new"), texts[f])
+            self.assertIn(f"kept your .config/herdr-core/templates/{f}; Skepr's is beside it", out)
+            self.assertIn(f"{f}.new: merge it in", run("doctor", "--root", root, ok=False).stdout)
+        # worker.md: they move the .new over theirs. reviewer.md: they copy it, and the .new stays.
+        os.replace(os.path.join(tpl, "worker.md.new"), os.path.join(tpl, "worker.md"))
+        put("reviewer.md", got("reviewer.md.new"))
+        self.assertNotIn("changed since install", run("doctor", "--root", root, ok=False).stdout)
+        out = release(2)
+        for f in mine:
+            self.assertEqual(got(f), texts[f], "taken over: the next release updates it")
+            self.assertFalse(os.path.exists(os.path.join(tpl, f + ".new")))
+        self.assertNotIn("kept your .config", out)
+        self.assertIn("reviewer.md.new beside it is removed", out)
+        # Edited again, then the release says the very same: nothing to merge. The person wrote in the other's .new:
+        # that one is kept in the backup folder.
+        for f in mine:
+            put(f, texts[f] + "release 4\n")
+        release(3)
+        self.assertTrue(os.path.exists(os.path.join(tpl, "worker.md.new")))
+        with open(os.path.join(tpl, "reviewer.md.new"), "a") as fh:
+            fh.write("my notes\n")
+        for f in mine:
+            put(f, texts[f] + "release 4\n")
+        out = release(4)
+        for f in mine:
+            self.assertEqual(got(f), texts[f])
+            self.assertFalse(os.path.exists(os.path.join(tpl, f + ".new")))
+        with open(re.search(r"reviewer\.md\.new beside it is moved to (\S+)", out).group(1)) as fh:
+            self.assertTrue(fh.read().endswith("my notes\n"))
+        release(5)
+        for f in mine:
+            self.assertEqual(got(f), texts[f], "in step from then on")
+        # An edit after that is the person's again.
+        put("worker.md", "mine\n")
+        release(6)
+        self.assertEqual(got("worker.md"), "mine\n")
+        self.assertEqual(got("worker.md.new"), texts["worker.md"])
+        self.assertEqual(got("reviewer.md"), texts["reviewer.md"])
+        # Uninstall: what they took over goes as Skepr's, their own stays.
+        put("reviewer.md", "mine\n")
+        release(7)
+        os.replace(os.path.join(tpl, "reviewer.md.new"), os.path.join(tpl, "reviewer.md"))
+        run("uninstall", "--root", root)
+        self.assertFalse(os.path.exists(os.path.join(tpl, "reviewer.md")))
+        self.assertEqual(got("worker.md"), "mine\n")
+
+    def test_a_template_taken_over_is_in_step(self):
+        self.in_step()
+
+    def test_a_template_taken_over_is_in_step_web_only(self):
+        self.in_step("--web")
+
     def test_update_runs_the_new_installer(self):
         """`skepr update` is the installed (old) copy: after a release it hands over to the source's installer, so
         one run records the new version (SHEP-28 had to run it twice)."""

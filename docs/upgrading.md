@@ -12,7 +12,8 @@ A web-only install (`./install.sh --web`) updates the same way: `skepr update` r
 updates web only. `skepr doctor` says how this install updates. The web app is rebuilt when it's out of date.
 
 Only files Skepr put there and you haven't changed are replaced; yours stay, with the new copy beside them as
-`.new`. A mod file you changed that Skepr changed too is the exception: your copy could stop the new mod from
+`.new`. Put that copy in place of yours, and the file is Skepr's again: the next update changes it and leaves no `.new`.
+A web-only install keeps only the role instructions you edited this way. A mod file you changed that Skepr changed too is the exception: your copy could stop the new mod from
 loading, so Skepr's goes in and yours goes to the backup folder (the update says where). A layout you (or Herdr, saving your sizes)
 changed is kept too, but a block Skepr moved to another mod, or gave a setting it now needs (the lists view of the
 Projects sidebar in `skepr-projects`; there also the panes' veil and the one-row sidebar footer), or a

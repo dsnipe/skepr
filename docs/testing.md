@@ -168,6 +168,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 - A Claude reviewer on `dontAsk` cannot run Bash and reads only its start folder and the artifacts' files: paste the diff
   and the template into its prompt and start it with `hc run --cwd <worktree root>`. A sandboxed `hc run` can fail with "cannot open core start
   lock": start reviewers outside the sandbox.
+- A changed reviewer.md: give the old and the new words the same small invented diffs (one with a planted bug, one with a test
+  that can't fail, one clean), as a worker's prompt gives them, on two models: compare what each finds and what it makes up.
 - Autopilot wake: print `herdr_task.autopilot.message()` (patch `heartbeat_of` and `direction_of`), then
   `claude -p --append-system-prompt templates/assistant.md` in a scratch repository with fake herdr-task and hc on PATH.
 - Claude Code may log an agent's message only as a thinking block: replay a real log through `core/chat-log.js` before

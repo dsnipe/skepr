@@ -20,7 +20,8 @@ mods/tasks/bin/herdr_task/planner/    the planner link (docs/planner.md): one in
 mods/tasks/bin/herdr_task/layout.py   where Skepr's data lives, and the move there from ~/.herdr (the one source)
 core/paths.js, lib/dirs.js            the same paths for the service, the web app and the window's mods
 mods/artifacts/bin/      herdr-artifact
-templates/               assistant.md, worker.md, reviewer.md (herdr-core templates)
+templates/               assistant.md, worker.md, reviewer.md (herdr-core templates); a change to worker.md's Review rule or to
+                         reviewer.md goes into herdr_task/templates.py too, its words before into the old ones there
 mods/tasks/bin/herdr_task/help.py     the parts of those instructions that are rarely needed (`herdr-task help insights|home|mods`)
 guard/herdr-app          the window guard (--guard)
 keys.json                Skepr's keys, merged into the person's
