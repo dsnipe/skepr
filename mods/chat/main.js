@@ -678,6 +678,7 @@ export default class Chat extends View {
   async close(cx) {
     if (this.host) return this.host.close(cx);
     this.closed = true;
+    for (const wake of [...(this.naps ?? [])]) wake();
     this.watching?.next.cancel?.();
     this.watching = null;
     const last = !this.peers().length;
@@ -829,19 +830,21 @@ export default class Chat extends View {
   }
 
   // What this chat is typing into the terminal as it closes goes on without it: closing waits for none of it, and the other
-  // copies send nothing in between. A limit, as nobody says whether a closed chat's work always ends.
+  // copies send nothing in between. One that fails goes back to the draft by itself (deliver()). A limit, as nobody says
+  // whether a closed chat's work always ends: by then, a message whose hc send never began is taken back, and never sent.
   finishLater(talk) {
     const typing = this.pending.filter((p) => p.typed && !p.delivered && !p.failed);
     if (typing.length) {
       talk.busy = (talk.busy ?? 0) + 1;
-      Promise.race([Promise.all(typing.map((p) => p.typed)), exec("sleep", ["20"])]).catch(() => {}).then(() => {
+      Promise.race([Promise.all(typing.map((p) => p.typed)), exec("sleep", ["60"])]).catch(() => {}).then(async () => {
         talk.busy--;
-        // the draft as it is open now, perhaps in a chat made since
-        const now = this.drafts.all.get(talk.key) ?? talk;
-        const lost = typing.filter((p) => p.failed && !p.msg.stuck);
-        for (const p of lost) now.back(p.msg);
-        if (lost.length) now.save();
-        for (const c of now.copies) if (!c.closed && !c.asleep) c.onTold?.();
+        for (const p of typing) {
+          if (p.begun || p.delivered || p.failed || p.msg.stuck) continue;
+          p.gone = true;
+          await this.backToDraft(p.msg);
+          talk.sent(p.msg);
+        }
+        this.tellOpen(talk);
       });
     }
     if (talk.switcher !== this) return;
@@ -853,6 +856,24 @@ export default class Chat extends View {
       hc(["label", addr, "herdr.switching="]).catch(() => {});
       this.tell();
     });
+  }
+
+  // Words that come back once this chat is closed: into the draft as it is open now, perhaps in a chat made since.
+  async backToDraft(msg) {
+    const key = this.talk?.key;
+    if (!key) return;
+    const talk = this.drafts.all.get(key) ?? this.talk;
+    await talk.read(); // a draft nobody has open here may be old: what is written since stays
+    talk.back(msg);
+    await talk.save();
+    const open = this.drafts.all.get(key);
+    if (open && open !== talk) await open.read(); // opened meanwhile
+    this.tellOpen(talk);
+  }
+
+  // The chats open on this draft now draw it again.
+  tellOpen(talk) {
+    for (const c of (this.drafts.all.get(talk.key) ?? talk).copies) if (!c.closed && !c.asleep) c.onTold?.();
   }
 
   // A chat that opened before Herdr listed its agent's labels took the address for the draft's name: the right one now.
@@ -2016,11 +2037,19 @@ export default class Chat extends View {
         p.sent = [body, ...paths].filter(Boolean).join("\n\n");
         // (a message with pictures: its Enter again if Claude Code lost it, sendTyped(); one that stayed in its box
         // last time gets only its Enter now, never typed twice)
-        markSaid(this.sendIo(cx), this.addr);
-        r = await sendTyped(this.sendIo(cx), this.addr, this.kind, p.sent, SETTLE, !!msg.stuck);
+        const io = this.sendIo(cx), hc = io.hc;
+        // its hc send begins, unless the message went back to the draft (finishLater()): never both
+        io.hc = (a, ...rest) => {
+          if (a[0] === "send") { if (p.gone) return Promise.resolve({ code: 1, stdout: "", stderr: "" }); p.begun = true; }
+          return hc(a, ...rest);
+        };
+        markSaid(io, this.addr);
+        r = await sendTyped(io, this.addr, this.kind, p.sent, SETTLE, !!msg.stuck);
         msg.stuck = !!r.stuck;
         // the line they had half-typed in the terminal was lifted out of the way (SF-48): it comes back in this box
-        if (r.draft) this.giveBack(r.draft, cx);
+        // (closed meanwhile: in the draft)
+        if (r.draft && this.closed) await this.backToDraft({ text: r.draft });
+        else if (r.draft) this.giveBack(r.draft, cx);
         // Its own dialog is open in its terminal (a question or a permission with no card
         // here): the words answer it the "Reply instead…" way.
         if (r.code !== 0 && refusal(r).kind === "blocked" && (this.kind === "claude" || this.kind === "codex")) r = await this.replyInstead(p.sent, cx);
@@ -2029,7 +2058,15 @@ export default class Chat extends View {
       }
       // Kept as a bubble that sends again when pressed (clickRow), so nothing is lost.
       // (that bubble is where a held one is now: its file goes, or another window would bring it back too)
-      if (r.code !== 0) { p.failed = refusal(r).message; this.talk?.sent(msg); typed?.(); cx.notify(); return; }
+      if (r.code !== 0) {
+        p.failed = refusal(r).message;
+        // no bubble once this chat is closed: back in the draft, however late it failed
+        if (this.closed && !p.gone && !msg.stuck) await this.backToDraft(msg);
+        this.talk?.sent(msg);
+        typed?.();
+        cx.notify();
+        return;
+      }
       // In the agent's terminal now: it's sent. The log has it only once taken, so it shows as
       // sent from here.
       p.delivered = true;
@@ -2039,6 +2076,7 @@ export default class Chat extends View {
       // Mid-turn, Claude Code holds a typed message until its turn ends ("ctrl+enter to send
       // now"): send it now, so the agent takes it at once (it steers).
       if (this.kind === "claude") await this.steerNow(cx);
+      if (this.closed) return; // nothing left to show
       if (menu) {
         // A command with its own menu: show it where it works, the terminal.
         await cx.sleep(900);
@@ -2074,7 +2112,20 @@ export default class Chat extends View {
 
   // What core/send.js needs from here: hc, a sleep, the agent's status now.
   sendIo(cx) {
-    return { hc: personHc, sleep: (ms) => cx.sleep(ms), status: () => this.status() };
+    return { hc: personHc, sleep: (ms) => this.nap(ms, cx), status: () => this.status() };
+  }
+
+  // A wait in the middle of typing into the terminal. A closed chat's cx may never wake it, and the message would stay
+  // half sent: from the close on (close()) it waits by a program instead.
+  nap(ms, cx) {
+    const slept = () => exec("sleep", [String(ms / 1000)]);
+    if (this.closed) return slept();
+    return new Promise((done) => {
+      const end = () => { this.naps.delete(wake); done(); };
+      const wake = () => { slept().then(end, end); };
+      (this.naps ??= new Set()).add(wake);
+      cx.sleep(ms).then(end, wake);
+    });
   }
 
   // A message that didn't go, pressed: it goes again.

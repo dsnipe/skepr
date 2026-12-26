@@ -11,7 +11,7 @@ import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 let app = "", props: any = {}, terms: any[] = [], panes: any[] = [], at: any = {}, active = true;
 let sh: Record<string, any> = {}, programs: string[][] = [], sent: string[] = [], runs: any[] = [], toasts: any[] = [], sounds = 0;
 let onSend: (text: string) => void = () => {};
-let slow = 0;
+let slow = 0, screen = "", stopSleep = false, stuck: (() => void)[] = [];
 
 // ---- a clock the test moves ----
 let now = 1_800_000_000_000;
@@ -68,7 +68,7 @@ mock.module("herdr", () => fakeHerdr({
       terms = [{ ...was, address: "t9", turn: 0 }];
       return { code: 0, stdout: "t9\n", stderr: "" };
     }
-    if (bin === "sleep") await sleep(Number(a[0]) * 1000);
+    if (bin === "sleep") { if (stopSleep && Number(a[0]) < 20) await new Promise<void>((r) => stuck.push(r)); await sleep(Number(a[0]) * 1000); }
     // the agent hasn't written its log yet: an empty chat, ready
     if (a[2] === "chat") return { code: 0, stdout: "pending\n", stderr: "" };
     if (String(a[1]).includes("turn_id")) runs.push(["asks released"]);
@@ -80,6 +80,8 @@ mock.module("herdr", () => fakeHerdr({
     const t = own(a[1]);
     if (a[0] === "get") return t ? { code: 0, stdout: JSON.stringify(t), stderr: "" } : { code: 1, stdout: '{"error":{"kind":"not_found"}}', stderr: "" };
     if (a[0] === "label" && t) for (const kv of a.slice(2)) { const [k, ...v] = kv.split("="); if (v.join("=")) t.labels[k] = v.join("="); else delete t.labels[k]; }
+    if (a[0] === "read" && screen) return { code: 0, stdout: screen, stderr: "" };
+    if (a[0] === "keys" && a.includes("ctrl+u")) screen = screen && prompt("");
     if (a[0] === "send") { if (slow) await sleep(slow); sent.push(a[2]); onSend(a[2]); }
     return { code: 0, stdout: "{}", stderr: "" };
   },
@@ -133,13 +135,18 @@ const go = async (tab: string, c: any = null) => { at = { tab, pane: panes.find(
 const draw = (c: any) => { try { c.draw(c.cx); } catch {} };
 const shut = async (c: any) => { const done = c.close(c.cx); await pass(5000); await done; c.gone = true; timers = timers.filter((t) => t.of !== c); };
 const status = (s: string) => { terms = terms.map((t) => (t.address === "t1" ? { ...t, status: s, turn: s === "working" ? t.turn : t.turn + 1 } : t)); };
+// Claude Code's screen with this in its prompt.
+const prompt = (words: string) => `${"─".repeat(60)}\n❯ ${words}\n${"─".repeat(60)}`;
+// Closed, and nothing it asked its cx for comes back any more.
+const kill = async (c: any) => { c.close(c.cx); c.gone = true; await pass(100); };
+const saved = () => JSON.parse(read(join(app, "data/chat-drafts/t1.json")) ?? "{}").text ?? "";
 const file = (name: string) => ({ name, path: `/tmp/${name}`, image: false });
 const texts = (c: any) => c.queue.map((m: any) => m.text);
 
 beforeEach(() => {
   app = mkdtempSync(join(tmpdir(), "chat-copies-"));
   talks.all.clear();
-  timers = []; open = []; programs = []; sent = []; runs = []; toasts = []; sounds = 0; sh = {}; active = true; slow = 0; onSend = () => {};
+  timers = []; open = []; programs = []; sent = []; runs = []; toasts = []; sounds = 0; sh = {}; active = true; slow = 0; screen = ""; stopSleep = false; onSend = () => {};
   setSystemTime(new Date(now));
   terms = [{ address: "t1", state: "live", status: "idle", turn: 3, keep: true, labels: { "herdr.chat": "p1", "herdr.chat.origin": "t1" }, foreground: { name: "claude", pid: 7, argv: ["claude"] }, cwd: "/work" }];
   panes = [{ pane: "p1", tab: "lead", mod: "chat" }, { pane: "p2", tab: "shop-site", mod: "chat" }, { pane: "p3", tab: "shop-api", mod: "chat" }];
@@ -423,6 +430,64 @@ test("a message that fails after its copy closed is back in the draft", async ()
   expect(lead.sending()).toBe(true);
   await pass(20_000);
   expect([lead.box.value(), lead.sending()]).toEqual(["nearly gone", false]);
+});
+
+test("a message goes though its chat closed in the middle of typing it, and a half-typed line is in the draft", async () => {
+  screen = prompt("half a line in the terminal");
+  const c = chat(LEAD);
+  await pass(1000);
+  c.box.set_value("on its way");
+  c.send(c.cx);
+  await pass(10);
+  expect(sent).toEqual([]); // the line is still being lifted out
+  await kill(c);
+  await pass(30_000);
+  expect(sent).toEqual(["on its way"]);
+  expect(saved()).toBe("half a line in the terminal");
+});
+
+test("a message whose sending never began after a close is back in the draft, and never goes", async () => {
+  screen = prompt("half a line in the terminal");
+  const c = chat(LEAD);
+  await pass(1000);
+  stopSleep = true;
+  c.box.set_value("never began");
+  c.send(c.cx);
+  await pass(10);
+  await kill(c);
+  expect(saved()).toBe("");
+  await pass(61_000);
+  expect([sent, saved()]).toEqual([[], "never began"]);
+  // it wakes after all: too late to go, and the line it lifted is kept
+  stopSleep = false;
+  for (const wake of stuck.splice(0)) wake();
+  await pass(10_000);
+  expect([sent, saved()]).toEqual([[], "half a line in the terminal\n\nnever began"]);
+});
+
+test("a message that fails long after its chat closed is in the draft, before what was written since", async () => {
+  status("working");
+  const c = chat(LEAD);
+  await pass(1000);
+  c.box.set_value("held, then late");
+  c.send(c.cx, true);
+  await pass(1000);
+  slow = 90_000;
+  onSend = () => { throw new Error("no connection"); };
+  c.sendQueued(c.queue[0], c.cx);
+  await pass(100);
+  await kill(c);
+  const next = chat(LEAD);
+  await pass(1000);
+  await type(next, "written since");
+  await pass(1000);
+  await shut(next);
+  await pass(100_000);
+  expect(saved()).toBe("held, then late\n\nwritten since");
+  expect(readdirSync(join(app, "data/chat-held/t1"))).toEqual([]);
+  const last = chat(LEAD);
+  await pass(1000);
+  expect(last.box.value()).toBe("held, then late\n\nwritten since");
 });
 
 test("two windows: a held message that failed is in one place", async () => {

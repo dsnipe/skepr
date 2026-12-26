@@ -77,6 +77,10 @@ draft (the agent's first address, `herdr.chat.origin`):
 - **A held message** (and a waiting model switch) is a file, `data/chat-held/<key>/<id>.json`. Whoever makes `<id>.taken` first sends
   it, then removes both. One left taken by a window that went away returns to the draft once it is 5 minutes old and a chat looks again
   (shown, or its agent free): nobody can say whether it went, so it is never sent again by itself. Anything new that sends on its own goes through `taking()`.
+- **Closing in the middle of a send**: a message already being typed into the terminal still goes, as its waits (`nap()`) no longer
+  depend on the closed chat. If it fails, however late, it returns to the draft (`backToDraft()`), and so does a half-typed line lifted
+  out of the terminal. If its `hc send` hasn't begun after a minute, it returns to the draft and is never sent. While the chat is open,
+  a failed message is only a bubble in memory: a crash of the window loses it.
 - **One copy speaks** (`speaks()`): the agent's own chat, else the first copy. It alone plays sounds and shows notices; any copy the
   person looks at counts as reading.
 - **A copy is only a view**: it never sets `herdr.chat` (closing that pane ends the agent), restarts the agent behind the agent's own
