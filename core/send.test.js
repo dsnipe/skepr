@@ -500,7 +500,8 @@ test("a half-typed link cut in the middle of a row comes back whole", () => {
     const screen = ["● ok", "─".repeat(width), ...rows.map((r, i) => (i ? "  " : "❯ ") + r), "─".repeat(width)].join("\n");
     expect(draftOf(screen, "claude")).toBe(link);
   }
-  // a row full of whole words, then a link on a row of its own: two words
-  const words = "please look at this page once more now", url = "https://shop-site.example/issues/482";
-  expect(draftOf(["● ok", "─".repeat(40), "❯ " + words, "  " + url, "─".repeat(40)].join("\n"), "claude")).toBe(words + " " + url);
+  // a row full of whole words, then a link or a path on a row of its own: two words
+  const words = "please look at this page once more now";
+  for (const next of ["https://shop-site.example/issues/482", "/srv/shop-site/config/production.json", "~/shop-site/config/production.json.x"])
+    expect(draftOf(["● ok", "─".repeat(40), "❯ " + words, "  " + next, "─".repeat(40)].join("\n"), "claude")).toBe(words + " " + next);
 });
