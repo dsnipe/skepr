@@ -64,9 +64,9 @@ class Resolver:
                     return True
         return False
 
-    def window_cut(self):
-        """Whether the window was asked and did not answer in time: a block built then may carry the id of a space from before it was reopened."""
-        return getattr(self._memo.get("app_ls", (None, None))[1], "result", None) in ("timeout", "deadline")
+    def window_failed(self):
+        """Whether the window was asked and gave no answer: a block built then may carry the id of a space from before it was reopened."""
+        return self._memo.get("app_ls", (None, None))[1] is not None
 
     def _assistants(self):
         return self._once("assistants", self._directory()) or []
@@ -356,6 +356,10 @@ class Resolver:
         if app:
             found |= {sid for (mkey, sid), s in app["spaces"].items() if mkey == self._mkey(machine) and s["name"] == name}
         found |= {a["space"] for a in self._assistants() if a.get("space_name") == name}
+        if self.sparing and not found and self.window_failed() and self.model is not None:       # no Assistant runs there: the name the file has, when it is one space's (WHO-24)
+            named = {_bare(rid) for rid in self._recorded()[0]
+                     if rid.rpartition("/")[0] == machine and identity.norm(self.model.names.get(rid)) == identity.norm(name)}
+            found = named if len(named) == 1 else found
         return sorted(found)
 
     def _by_where_or_cwd(self, address, machine, where=None):

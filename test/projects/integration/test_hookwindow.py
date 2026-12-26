@@ -150,6 +150,23 @@ class NoAnswer(WindowCase):
             self.assertEqual(box.pending_slugs(), [])
         self.each(prompt)
 
+    def test_who24_nor_does_it_need_an_assistant_in_its_space(self):                                               # T-HW-16
+        rows = [r for r in fixtures.ref("assistants.json") if r["space"] != SITE]
+        for window in WINDOWS:
+            with self.subTest(window=window):
+                self.world(window, data={"assistants": rows})
+                self.assertEqual(self.role_of(self.begin(CHAT_LEAD)), [("apricot", "lead")])
+                box = self.news()
+                self.assertIn("hp-news", self.added(self.say(CHAT_LEAD, HP_ROLE_REFRESH="0")))
+                self.assertEqual(box.pending_slugs(), [])
+
+    def test_who24_a_name_two_recorded_spaces_share_is_not_guessed(self):                                         # T-HW-17
+        data = json.loads(fixtures.project_text("tab-lead"))
+        data["names"][INFRA] = data["names"][SITE]
+        self.put_projects(json.dumps(data), raw=True)
+        self.world("fails", data={"assistants": []})
+        self.assertEqual(self.begin(CHAT_LEAD), "")
+
     def test_hkto5_one_prompt_asks_once_for_the_message_the_news_and_the_role(self):                               # T-HW-12
         self.news()
         self.world("hangs")
@@ -158,9 +175,9 @@ class NoAnswer(WindowCase):
 
     def test_hkto5_a_send_is_judged_and_refused_as_with_the_window(self):                                          # T-HW-13
         rows = {"data": {"assistants": fixtures.ref("assistants.json") + [OTHER_PROJECT_ROW]}}
-        self.world(**rows)
         said = lambda terminal: reason_of(self.send("herdr-task tell-assistant herdr-projects hi", terminal)).split("\n")[0]      # the list of whom it may write to is shorter without the window
         for terminal in ("t31a", "t31c", "t31f"):
+            self.world(**rows)
             want = said(terminal)
             for window in WINDOWS:
                 with self.subTest(terminal=terminal, window=window):
@@ -201,17 +218,21 @@ class LookedAtAgain(WindowCase):
         self.put_projects(json.dumps(data), raw=True)
 
     def test_hkrr15_the_ids_are_put_right_by_a_later_prompt(self):                                                 # T-HW-20
-        self.world("hangs")
-        first = self.begin(LEAD)
-        self.assertIn(DEAD, first)
-        self.assertGreater(self.state(LEAD)["retry_after"], time.time())
-        self.world()
-        self.assertEqual(self.say(LEAD), "")                             # not before a minute has passed
-        self.due(LEAD)
-        again = self.added(self.say(LEAD))
-        self.assertIn(AMBER, again)
-        self.assertNotIn(DEAD, again)
-        self.assertNotIn("retry_after", self.state(LEAD))
+        for window in WINDOWS:
+            with self.subTest(window=window):
+                self.world(window)
+                self.assertIn(DEAD, self.begin(LEAD))
+                self.assertGreater(self.state(LEAD)["retry_after"], time.time())
+                self.due(LEAD)
+                self.assertEqual(self.say(LEAD), "")                     # still no answer: nothing new, and once more later
+                self.assertGreater(self.state(LEAD)["retry_after"], time.time())
+                self.world()
+                self.assertEqual(self.say(LEAD), "")                     # not before a minute has passed
+                self.due(LEAD)
+                again = self.added(self.say(LEAD))
+                self.assertIn(AMBER, again)
+                self.assertNotIn(DEAD, again)
+                self.assertNotIn("retry_after", self.state(LEAD))
 
     def test_hkrr15_a_block_built_with_the_window_is_not_looked_at_again(self):                                    # T-HW-21
         self.assertIn(AMBER, self.begin(LEAD))

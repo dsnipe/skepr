@@ -1012,7 +1012,9 @@ Test module: `test/projects/integration/test_hookwindow.py`. "The window's four 
 | T-HW-13 | a send is refused as with the window | worker, tab, Assistant; the four failures | the same refusal line, no `unknown-caller` entry | I | P0 | HK-TO-5, WHO-24, HK-PT-11 |
 | T-HW-14 | the window's own limit, and no second try | the adapter | one call with 1 s, or the smaller `HP_TIMEOUT` | U | P0 | HK-TO-5 |
 | T-HW-15 | a command that is no hook asks every time with its own limit | the adapter | two calls | U | P1 | HK-TO-5 |
-| T-HW-20 | a block with a reopened member's old id is put right by a later prompt | hangs at the start, answers later | the new id after `retry_after` | I | P0 | HK-RR-15 |
+| T-HW-16 | nor does it need an Assistant in its space | the directory has no row for the lead's space; the four failures | block and news | I | P0 | WHO-24, WHO-23 |
+| T-HW-17 | a name two recorded spaces share is not guessed | the same `names` for two ids, no window, no directory row | nothing | I | P1 | WHO-24 |
+| T-HW-20 | a block with a reopened member's old id is put right by a later prompt | the four failures at the start and once more, then an answer | the new id after `retry_after` | I | P0 | HK-RR-15 |
 | T-HW-21 | a block built with the window is not looked at again | the window answers | no `retry_after` | I | P1 | HK-RR-15 |
 | T-HW-22 | the right block is not said twice | hangs at the start, nothing reopened | silence, `retry_after` gone | I | P0 | HK-RR-15 |
 | T-HW-30 | a space renamed since the directory was written is no forgery | the window has the new name | the message passes, one call | I | P0 | WHO-24, HK-UP-4 |
@@ -1599,6 +1601,6 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | WHO-20 | T-RI-22, T-RI-30, T-RI-33, T-RI-35, T-RI-40, T-RI-50, T-RI-54, T-RI-71, T-RI-80, T-RI-60, T-NI-20, L-40.1, L-40.3 |
 | WHO-21 | T-RI-06, T-RI-12, T-IH-05, T-IH-14, T-IH-15, L-40.3 |
 | WHO-22 | T-RJ-09, T-RJ-19, T-DIR-01, T-DIR-02, T-DIR-03, T-DIR-04, T-DIR-05, T-DIR-06, T-DIR-08, T-DIR-09, T-DIR-10, T-DIR-11, T-DIR-12 |
-| WHO-23 | T-WHO-23, T-HW-11 |
-| WHO-24 | T-HW-01, T-HW-02, T-HW-03, T-HW-04, T-HW-05, T-HW-06, T-HW-13, T-HW-30, T-HW-31, T-IH-30 |
+| WHO-23 | T-WHO-23, T-HW-11, T-HW-16 |
+| WHO-24 | T-HW-01, T-HW-02, T-HW-03, T-HW-04, T-HW-05, T-HW-06, T-HW-13, T-HW-16, T-HW-17, T-HW-30, T-HW-31, T-IH-30 |
 <!-- TRACE:END -->
