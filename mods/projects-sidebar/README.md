@@ -57,7 +57,7 @@ A file with no recorded folders never reads "reopened" (run `hp project repair` 
 
 ## The header is the lead's row
 
-With the Calm look on, the heading is a dot, the name and a quiet "Lead" button: the button opens the lead and holds its state, the rest of the heading folds ([Settings](../../docs/settings.md#calm-look)). It says no number of spaces when folded. What follows is the look with the switch off.
+With the Calm look on, the heading is a dot, the name and a quiet "Lead" button: the button opens the lead and holds its state, the rest of the heading folds ([Settings](../../docs/settings.md#calm-look)). It says no number of spaces when folded. A thin line in the project's colour runs beside its rows, which stand a step to the right, so you see where the project ends; a project of one space has its square at the left of the row. What follows is the look with the switch off.
 
 For a project with a lead in the window (a bare-space lead: its space; a tab lead: its space with the lead's session in it):
 
