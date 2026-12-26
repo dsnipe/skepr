@@ -63,8 +63,8 @@ beforeEach(() => {
 });
 
 const tab = { tab: "tab", target: { id: "tb1", space: "sp1" } };
-test("Role… is the tab menu's first row, with the look on and off, for a session with no role of Skepr's own", async () => {
-  for (const calm of [{}, { "layout.options": { calm_look: true } }]) { shared = calm; expect((await show(tab)).words("mi")[0]).toBe("Role…"); }
+test("Role… is the tab menu's first row, for a session with no role of Skepr's own", async () => {
+  expect((await show(tab)).words("mi")[0]).toBe("Role…");
   // behind a chat, and on another machine
   terminals = [session("vm-demo/t1", { "herdr.chat": "p1" })]; panes = [{ pane: "vm-demo/p1", tab: "tb1", mod: "chat" }];
   expect((await show(tab)).words("mi")[0]).toBe("Role…");

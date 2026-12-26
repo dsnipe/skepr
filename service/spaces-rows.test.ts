@@ -1,11 +1,10 @@
-// SF-194: the plain sidebar (mods/spaces-chat) with the Calm look on shows what the panel with projects does: the sessions of the
-// space you are in, every other space on one line, states as words, each session's role. With the look off nothing changes.
+// SF-194: the plain sidebar (mods/spaces-chat) shows what the panel with projects does: the sessions of the
+// space you are in, every other space on one line, states as words, each session's role.
 // No window runs here: gpui and herdr are stand-ins that keep what was built.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { built, byId, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 
-let calmOn = true;
 let px = 300;
 let data: any = {};
 let ran: unknown[][] = [];
@@ -14,7 +13,6 @@ const state = new Map<string, unknown>();
 const stored = new Map<string, string>();
 mock.module("herdr", () => fakeHerdr({
   props: () => ({}), theme: () => new Proxy({}, { get: (_t, k) => `#${String(k)}` }), window: () => ({ platform: "linux" }),
-  layoutOptions: () => (calmOn ? { calm_look: true } : {}),
   shared: (k: string) => state.get(k), setShared: (k: string, v: unknown) => { state.set(k, v); },
   run: (...a: unknown[]) => { ran.push(a); }, openOverlay: (a: unknown) => { ran.push(["openOverlay", a]); },
   setAgentOrder: (list: string[]) => { order.push(list); },
@@ -44,7 +42,7 @@ const draw = () => { const s: any = new Spaces(); s.init({}, cx); built.length =
 const redraw = (s: any) => { built.length = 0; order = []; return s.render(cx); };
 
 beforeEach(() => {
-  calmOn = true; px = 300; ran = []; order = []; state.clear(); stored.clear();
+  px = 300; ran = []; order = []; state.clear(); stored.clear();
   data = {
     spaces: [
       space("s1", "shop-site", [tab("t1", "design", false), tab("t2", "Assistant")], true),
@@ -189,22 +187,9 @@ describe("what waits with no row is still said", () => {
   });
 });
 
-describe("the keys and the switch off", () => {
+describe("the keys", () => {
   test("next agent walks the rows as drawn, other spaces' too", () => {
     draw();
     expect(order).toEqual([["a2", "a1", "a3", "a4", "a5"]]);
-  });
-
-  test("off, no session rows, words or order; on then off gives Herdr's order back", () => {
-    calmOn = false;
-    draw();
-    expect(ids().some((id) => /^(ag-|space-state-|space-who-|space-arrow-)/.test(id))).toBe(false);
-    expect(ids()).toContain("space-s1");
-    expect(order).toEqual([]);
-    calmOn = true;
-    const { s } = draw();
-    calmOn = false;
-    redraw(s);
-    expect(order).toEqual([[]]);
   });
 });

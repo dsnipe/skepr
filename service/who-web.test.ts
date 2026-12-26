@@ -1,11 +1,11 @@
-// SF-195: the web app speaks the window's words. With Calm look on, each tab's session comes with who it is (core/roles.js)
-// and what it says (core/session-state.js); off, the snapshot is as before.
+// SF-195: the web app speaks the window's words: each tab's session comes with who it is (core/roles.js)
+// and what it says (core/session-state.js).
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-process.env.HERDR_APP_HOME = mkdtempSync(join(tmpdir(), "skepr-calm-web-"));
+process.env.HERDR_APP_HOME = mkdtempSync(join(tmpdir(), "skepr-who-web-"));
 const { Compat } = await import("./compat.ts");
 
 const session = (address: string, state: string, labels: Record<string, string> = {}, more: object = {}) =>
@@ -28,39 +28,34 @@ function place(shared: Record<string, unknown>, over: object = {}) {
 }
 const brief = (x: any) => [x.who?.role ?? null, x.who?.on ?? null, x.say?.word ?? null];
 
-test("Calm look on: the role and the state word of each tab, as the window has them", () => {
-  const p = place({ "look.calm": true });
+test("the role and the state word of each tab, as the window has them", () => {
+  const p = place({});
   expect(brief(p.assistantTab)).toEqual(["Assistant", null, "working"]);
   expect(p.tabs.map(brief)).toEqual([["Worker", "Session 0", "question"], ["Reviewer", "Session 1", "error"],
     ["Designer", "Session 2", "ready"], [null, "docs lookup", null]]);
 });
 
 test("a lead is who the window's left panel says, one that is the Assistant says both", () => {
-  const p = place({ "look.calm": true, "projects-sidebar.leads": ["t1", "t8"] });
+  const p = place({ "projects-sidebar.leads": ["t1", "t8"] });
   expect(p.assistantTab.who.role).toBe("Assistant · Lead");
   expect(p.tabs[3].who).toEqual({ role: "Lead", on: "docs lookup" });
 });
 
 test("an Assistant with no session yet is still the Assistant, and says nothing", () => {
-  const p = place({ "look.calm": true }, { assistant: null, tabs: [] });
+  const p = place({}, { assistant: null, tabs: [] });
   expect(brief(p.assistantTab)).toEqual(["Assistant", null, null]);
 });
 
 test("a finished turn read in the window says nothing; a card's question shows", () => {
-  expect(place({ "look.calm": true, "chat.seen": { t7: 1 } }).tabs[2].say).toBeNull();
-  expect(place({ "look.calm": true, "inbox.asks": [{ terminal: "t8" }] }).tabs[3].say.word).toBe("question");
+  expect(place({ "chat.seen": { t7: 1 } }).tabs[2].say).toBeNull();
+  expect(place({ "inbox.asks": [{ terminal: "t8" }] }).tabs[3].say.word).toBe("question");
 });
 
 test("a tab with two sessions says what either of them does, as the window's", () => {
   const split = { tabs: [{ id: "tb2", name: "Session 0", terminals: ["t8", "t6"] }] };
-  // the tab's own session is idle: its pane header says nothing, the tab adds the other's word (web/src/calm.tsx tabSay)
-  const t = place({ "look.calm": true }, split).tabs[0];
+  // the tab's own session is idle: its pane header says nothing, the tab adds the other's word (web/src/who.tsx tabSay)
+  const t = place({}, split).tabs[0];
   expect([t.say, t.more.map((s: any) => s.word)]).toEqual([null, ["error"]]);
-});
-
-test("Calm look off: no new field, the snapshot is as it was", () => {
-  const p = place({});
-  for (const t of [p.assistantTab, ...p.tabs]) { expect(t).not.toHaveProperty("who"); expect(t).not.toHaveProperty("say"); }
 });
 
 test("a lead moved beside the Assistant's chat: the tab is there once, as the Assistant's, and its asks still come", () => {

@@ -1,5 +1,5 @@
-// Calm look, the tabs that don't fit (SF-188, mods/tabs-tasks/overflow.js): which tabs are drawn, what the button says of
-// the rest, the order of its list. Pure functions; the bar that draws them is in window-calm-look.test.ts.
+// The tabs that don't fit (SF-188, mods/tabs-tasks/overflow.js): which tabs are drawn, what the button says of
+// the rest, the order of its list. Pure functions; the bar that draws them is in window-look.test.ts.
 import { describe, expect, test } from "bun:test";
 import { fit, listOrder, moreWord } from "../mods/tabs-tasks/overflow.js";
 import { SAYS } from "../core/session-state.js";

@@ -1,4 +1,4 @@
-// The web app's Calm look (SF-195), as the window draws it (SF-183, SF-184, SF-182): a session's state in a word and a dot
+// Who a session is and what it says (SF-195), as the window draws it (SF-183, SF-184, SF-182): a session's state in a word and a dot
 // (core/session-state.js), who it is as the role, bolder, then what it is on (core/roles.js, filled in by the service), and
 // the chip around the name in the active pane (styles.css: data-chip, data-who-name).
 import clsx from 'clsx'
@@ -24,7 +24,7 @@ export function tabSay(snap: Snapshot, place: Place, t: { assistant: boolean; sa
 const BROKE = new Set(['provider', 'stopped', 'attention'])
 
 /** Who a space's pane header says: the Assistant on its space, another tab's role or what its agent is on. null: keep
- *  the header's own name (Calm look off, or a plain terminal, which is named for the program in it) */
+ *  the header's own name (a plain terminal, which is named for the program in it) */
 export function headerWho(place: Place, tab?: PlaceTab): Who | null {
   if (!tab) return place.assistantTab?.who ? { role: place.assistantTab.who.role, on: place.name } : null
   return tab.who && (tab.who.role || tab.agent || tab.cli) ? tab.who : null

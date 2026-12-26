@@ -56,12 +56,12 @@ export function nameProblem(name: string, taken: string[] = []): string | undefi
 
 /** what a tab's agent is doing, as Herdr's status: a spinner, needs you, done (a dot), or nothing */
 export type TabState = 'working' | 'blocked' | 'done' | 'idle'
-/** Calm look (SF-195): who a session is (core/roles.js whoIs) and what it says (core/session-state.js sessionWord) */
+/** Who a session is (SF-195) (core/roles.js whoIs) and what it says (core/session-state.js sessionWord) */
 export interface Who { role: string | null; on: string | null }
 export interface Say { kind: 'question' | 'error' | 'needs' | 'waiting' | 'ready' | 'working'; word: string; tone: 'red' | 'green' | 'quiet' }
 /** a space's tab other than its Assistant's (Skepr 3's tab bar) */
 export interface PlaceTab {
-  /** both only with Calm look on */
+  /** who it is and what it says; a service older than SF-196 may leave them out */
   who?: Who
   say?: Say | null
   /** what the other sessions split into this tab say */
@@ -1309,7 +1309,7 @@ export interface Snapshot {
   settings: SettingSection[]
   /** Settings › Window's look switches, as the window follows them: the space's tabs, worktree spaces in the sidebar,
    *  bold unread spaces, red and green counts, the Tasks status filters, the space on task rows, subagents above the box */
-  look?: { tabs: boolean; worktrees: boolean; unread: boolean; red: boolean; green: boolean; filters: boolean; place: boolean; helpers: boolean; calm?: boolean }
+  look?: { tabs: boolean; worktrees: boolean; unread: boolean; red: boolean; green: boolean; filters: boolean; place: boolean; helpers: boolean }
   /** Settings › Tasks › Goals: auto, on or off (core/tasks.js goalsShow) */
   goals?: 'auto' | 'on' | 'off'
   /** while goals show: the planner's (`planner view`'s goals, projects and here; via: the machine asked; view null: not

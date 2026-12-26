@@ -142,9 +142,7 @@ export function fromOf(a: any, spaces: Space[], spaceName: (s: Space) => string 
 
 /** Settings › Window's look switches, each on unless set to false (as the window reads them). */
 export const LOOK = { tabs: "tabbar.tabs", topics: "tabbar.topics", worktrees: "sidebar.worktrees", unread: "sidebar.unread", red: "counts.red", green: "counts.green", filters: "tasks.filters", place: "tasks.place", helpers: "chat.helpers" } as const;
-/** calm: Calm look (Settings › Look), the one that is off unless true. It is an option of the window's layout (lib/look.js),
- *  which the window writes here for the web app (lib/bridge.js). */
-export const lookOf = (value: (k: string) => unknown) => ({ ...Object.fromEntries(Object.entries(LOOK).map(([k, key]) => [k, value(key) !== false])), calm: value("look.calm") === true }) as Record<keyof typeof LOOK | "calm", boolean>;
+export const lookOf = (value: (k: string) => unknown) => Object.fromEntries(Object.entries(LOOK).map(([k, key]) => [k, value(key) !== false])) as Record<keyof typeof LOOK, boolean>;
 
 /** Where a space's artifacts are kept, as herdr-artifact's locate(): a repo's main folder (a worktree's too), else its
  *  own folder; named by its last part ("~" at home), as the window's Artifacts header names it. */
@@ -359,12 +357,10 @@ export class Compat {
       };
       // an unnamed Claude Code tab reads its session's topic (Settings' "Name tabs by topic", on unless false)
       const topics = this.shared?.value("tabbar.topics") !== false;
-      // Calm look (SF-195): who each tab's session is and what it says, by the window's own two functions
-      const calmOn = lookOf((k) => this.shared?.value(k)).calm;
+      // who each tab's session is and what it says, by the window's own two functions
       // say: the session the tab is named for, as the pane header says it; more: the others split into the tab
       const wordOf = (k: any) => (sessionWord as any)(null, k, { seen: this.shared?.value("chat.seen"), asks: [...(this.shared?.value("inbox.asks") ?? []), ...(this.asks?.open.values() ?? [])] });
       const spoken = (k: any, tab: string | undefined, how: { name?: string | null; program?: string | null; waiting?: boolean }, others: string[] = []) => {
-        if (!calmOn) return {};
         const more = others.map((a) => wordOf((this as any).terminalsOf?.(a))).filter(Boolean);
         return { who: (whoIs as any)(k, { ...how, lead: (leads as any)(this.shared?.value(LEADS), k, tab), topics }), say: wordOf(k), ...(more.length ? { more } : {}) };
       };

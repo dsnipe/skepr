@@ -7,7 +7,6 @@ import { byId, built, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 import { sample, split, AT, HOUR } from "./insights-sample";
 
 let shared: Record<string, any> = {};
-let calm = false;
 let shown = { hidden: false, active: "skepr-insights" };
 let ran: [string, any][] = [];
 let execs: string[][] = [];
@@ -22,7 +21,6 @@ const theme = new Proxy({}, { get: () => "#101010" });
 mock.module("herdr", () => fakeHerdr({
   appHome: () => "/app", theme: () => theme, settings: () => ({ dark: true }), window: () => ({ platform: "macos" }),
   spaces: () => [{ id: "sp1", active: true }], shared: (k: string) => shared[k], setShared: (k: string, v: any) => { shared[k] = v; },
-  layoutOptions: () => ({ calm_look: calm }),
   layout: () => ({ id: "root", children: [{ id: "panel", hidden: shown.hidden, children: [{ id: "panel-body", active: shown.active, children: [{ id: "tasks-list" }] }] }] }),
   run: (name: string, args: any) => { ran.push([name, args]); }, closeOverlay: (id: string) => { closed.push(id); },
   readTextFile: async () => null, home: () => "/h", notify: (n: any) => { told.push(n); },
@@ -84,11 +82,9 @@ beforeEach(async () => {
   panel.init({}, cx);
 });
 
-test("the panel is a card of its own, but not with Calm look on", async () => {
+test("the panel is no card of its own: it lies on the layout's surface", async () => {
   const frame = async () => { await draw(); return ["rounded", "border_1", "border_color"].filter((n) => called(byId("insights")!, n)); };
-  expect(await frame()).toEqual(["rounded", "border_1", "border_color"]);
-  calm = true;
-  try { expect(await frame()).toEqual([]); } finally { calm = false; }
+  expect(await frame()).toEqual([]);
 });
 
 describe("the home screen", () => {

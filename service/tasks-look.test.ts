@@ -1,11 +1,10 @@
-// Calm look in the Tasks panel (SF-185): the waits row's two counts, whose each waiting row is, and no colour but for what
-// waits on the person. With the switch off the panel draws as before (its other tests). No window runs here.
+// The Tasks panel's look (SF-185): the waits row's two counts, whose each waiting row is, and no colour but for what
+// waits on the person. No window runs here.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { built, byId, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 import { unhurried } from "../test/limit";
 
-let calm = true;
 let dark = true;
 let terms: any[] = [];
 let needs: any[] = [];
@@ -16,7 +15,7 @@ mock.module("herdr", () => fakeHerdr({
   agents: () => [], panes: () => [], terminals: () => terms, spaces: () => [], machines: () => [], props: () => undefined,
   appHome: () => "/app", home: () => "/h", theme: () => new Proxy({}, { get: (_t, k) => String(k) }), settings: () => ({ dark }),
   shared: (k: string) => (k === "tasks.group" ? "you" : k === "addons.off" ? [] : shown[k]), setShared: (k: string, v: any) => { shown[k] = v; },
-  run: () => {}, openOverlay: () => {}, closeOverlay: () => {}, layout: () => ({}), layoutOptions: () => ({ calm_look: calm }),
+  run: () => {}, openOverlay: () => {}, closeOverlay: () => {}, layout: () => ({}),
   nextCommand: () => new Promise(() => {}), watchFolder: () => {}, readTextFile: async () => listFile, writeTextFile: async () => {},
   exec: async () => ({ code: 0, stdout: "{}", stderr: "" }),
 }));
@@ -29,7 +28,7 @@ mock.module("../mods/tasks/inbox.js", () => ({
 (globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const { default: Tasks } = await import("../mods/tasks/main.js");
 unhurried(Tasks);
-const { countBadge, calmAmber }: any = await import("../mods/tasks/ui.js"); // plain JS: its null default would type the colours away
+const { countBadge, workAmber }: any = await import("../mods/tasks/ui.js"); // plain JS: its null default would type the colours away
 const { taskDot }: any = await import("../mods/tasks/dot.js");
 const { default: Jump } = await import("../mods/jump/main.js");
 const { PanelHost } = await import("../mods/chat/panel.js");
@@ -60,11 +59,11 @@ const used = (e: any, name: string) => { const out: any[] = []; const walk = (x:
 const row = (ref: string) => built.findLast((e: any) => e.calls.some(([n, a]: any) => n === "id" && /^(need|task)-/.test(a[0])) && words(e).includes(ref));
 
 beforeEach(() => {
-  calm = true; dark = true; needs = []; shown = { "tasks.view": "list" };
+  dark = true; needs = []; shown = { "tasks.view": "list" };
   terms = [session("t1", "a#1", { name: "card layout", status: "blocked" }), session("t2", "a#2", { name: "shop-2-search", status: "idle" }), session("t3", "a#3")];
 });
 
-describe("Calm look: how much waits, in two counts", () => {
+describe("how much waits, in two counts", () => {
   test("a red count for what is to answer, a green one for ready work, and no one sum or red mark", () => {
     panel(false);
     const bar = byId("task-waits")!;
@@ -77,26 +76,17 @@ describe("Calm look: how much waits, in two counts", () => {
     expect(used(byId("task-waits"), "bg")).toEqual(["#b8292f", "#17693f"]);
   });
 
-  test("off: the mark and the one number, as before", () => {
-    calm = false;
-    panel(false);
-    const bar = byId("task-waits")!;
-    expect(words(bar).filter((w) => w !== "Waits on you" && !w.startsWith("·"))).toEqual(["2"]);
-    expect(used(bar, "src").some((s) => s.includes("waits-on-you"))).toBe(true);
-  });
-
   test("the badge: two ovals apart, not one split in the middle; one alone stays one", () => {
     const colours = { red: "R", green: "G" };
-    expect(used(countBadge(4, 1, "line", colours), "bg")).toEqual(["R", "G"]);
-    expect(words(countBadge(4, 1, "line", colours))).toEqual(["4", "1"]);
-    expect(used(countBadge(0, 12, "line", colours), "bg")).toEqual(["G"]);
-    expect(used(countBadge(4, 1, "line"), "bg")).toContain("line");
-    expect(words(countBadge(0, 12, "line", { ...colours, whole: true }))).toEqual(["12"]);
-    expect(words(countBadge(0, 12, "line", colours))).toEqual(["9+"]);
+    expect(used(countBadge(4, 1, colours), "bg")).toEqual(["R", "G"]);
+    expect(words(countBadge(4, 1, colours))).toEqual(["4", "1"]);
+    expect(used(countBadge(0, 12, colours), "bg")).toEqual(["G"]);
+    expect(words(countBadge(0, 12, { ...colours, whole: true }))).toEqual(["12"]);
+    expect(words(countBadge(0, 12, colours))).toEqual(["9+"]);
   });
 });
 
-describe("Calm look: whose a waiting row is", () => {
+describe("whose a waiting row is", () => {
   test("role, what it is on and the space on one line; the state word on the next, off the row's end", () => {
     panel();
     const said = words(row("SHOP-1"));
@@ -140,22 +130,14 @@ describe("Calm look: whose a waiting row is", () => {
     expect(said.filter((w) => w.includes("shop-site"))).toHaveLength(1);
   });
 
-  test("the goal's label is not on the row; off, it is", () => {
+  test("the goal's label is not on the row", () => {
     panel();
     expect(words(row("SHOP-2"))).not.toContain("Checkout");
-    calm = false;
-    panel();
-    expect(words(row("SHOP-2"))).toContain("Checkout");
   });
 
-  test("off: rows say no role", () => {
-    calm = false;
-    panel();
-    expect(words(row("SHOP-1")).join(" ")).not.toContain("Worker");
-  });
 });
 
-describe("Calm look: colour only for what waits on the person", () => {
+describe("colour only for what waits on the person", () => {
   test("a queued task behind one that waits, and the overview's project lines: the two colours or grey", () => {
     const rows = lists();
     rows[0].tasks.push(task(4, "Balance check", "queued", { position: 1, after: [1] }));
@@ -184,7 +166,7 @@ describe("Calm look: colour only for what waits on the person", () => {
 const AMBER = { dark: "#d9a445", light: "#a87616" };
 const src = (e: any) => used(e, "src")[0];
 
-describe("Calm look: working is amber, queued is three dots", () => {
+describe("working is amber, queued is three dots", () => {
   test("a working task: a pie by how far it is, the pulse line with no number; in the list and in Jump the same", () => {
     for (const pct of [0, 30, 80]) {
       const e = taskDot("working", { pct });
@@ -195,14 +177,10 @@ describe("Calm look: working is amber, queued is three dots", () => {
     expect(used((Jump.prototype as any).mark({ kind: "task", status: "working", pct: 30 }, {}), "text_color")).toEqual([AMBER.dark]);
   });
 
-  test("queued, blocked, scheduled, to do and paused are grey and no two alike; off, queued keeps its clock", () => {
+  test("queued, blocked, scheduled, to do and paused are grey and no two alike", () => {
     const marks = ["queued", "blocked", "scheduled", "todo", "off"].map((s) => taskDot(s));
     expect(marks.map(src)).toEqual(["waiting", "v5/blocked", "scheduled", "circle", "off"].map((n) => `mods/tasks/${n}.svg`));
     expect(marks.flatMap((e) => used(e, "text_color"))).toEqual(Array(5).fill("dim"));
-    calm = false;
-    expect(src(taskDot("queued"))).toBe("mods/tasks/queued.svg");
-    expect(src(taskDot("working"))).toBe("mods/tasks/pie/50.svg");
-    expect(used(taskDot("working"), "text_color")).toEqual(["#f5b544"]);
   });
 
   test("the same queued mark in the list, the project view and Jump; behind another task, blocked", () => {
@@ -241,9 +219,9 @@ describe("Calm look: working is amber, queued is three dots", () => {
     const hue = (h: string) => { const [r, g, b] = rgb(h), max = Math.max(r, g, b), d = max - Math.min(r, g, b); return ((max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60 + 360) % 360; };
     for (const [theme, surfaces] of [["dark", ["#17191d", "#2c2e31", "#3a3c40"]], ["light", ["#ffffff", "#f6f6f6", "#e8e8ea"]]] as const) {
       dark = theme === "dark";
-      expect(calmAmber()).toBe(AMBER[theme]);
-      for (const bg of surfaces) expect(ratio(calmAmber(), bg)).toBeGreaterThanOrEqual(3);
-      const apart = Math.abs(hue(calmAmber()) - hue(TONES.red[theme]));
+      expect(workAmber()).toBe(AMBER[theme]);
+      for (const bg of surfaces) expect(ratio(workAmber(), bg)).toBeGreaterThanOrEqual(3);
+      const apart = Math.abs(hue(workAmber()) - hue(TONES.red[theme]));
       expect(Math.min(apart, 360 - apart)).toBeGreaterThanOrEqual(30);
     }
   });
@@ -265,9 +243,7 @@ describe("Calm look: working is amber, queued is three dots", () => {
     listFile = null;
   });
 
-  test("merging is Skepr's own work: amber, not green; off, green", () => {
+  test("merging is Skepr's own work: amber, not green", () => {
     expect(used(taskDot("merging"), "text_color")).toEqual([AMBER.dark]);
-    calm = false;
-    expect(used(taskDot("merging"), "text_color")).toEqual(["#3dd68c"]);
   });
 });

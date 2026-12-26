@@ -1,52 +1,39 @@
-// Calm look (SF-180), a switch in Settings › Look: an option of the window's layout (lib/look.js). What the mods draw
-// themselves with it on and off: the tab bar's line, the pane header (the chip, the branch, what waits), the message box's edge. The panels' own frames are in their
-// render tests, the layouts in test/test_calm_look.py, how the web app hears of it (lib/bridge.js) in local.test.ts.
+// Skepr's look (SF-180, SF-196), the part the mods draw themselves: the tab bar, the pane header (the chip, the branch, what waits), the message box's edge. The panels' own frames are in their
+// render tests, the layouts in test/test_look.py.
 // No window runs here: gpui and herdr are stand-ins.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { built, byId, handler, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 
-let options: unknown = {};
 let given: any = { pane: "p1", terminal: "t1" };
 let ran: any[] = [], opened: any[] = [], shownLayout: any = {};
 let panes: any[] = [], spaces: any[] = [], terminals: any[] = [], agents: any[] = [], slots: any, kept: Record<string, unknown> = {};
 mock.module("herdr", () => fakeHerdr({
   home: () => "/h", appHome: () => "/app", exec: async () => ({ code: 1, stdout: "", stderr: "" }), readTextFile: async () => null,
-  shared: (k: string) => (k === "coordinator.slots" ? slots : kept[k]), setShared: () => {}, layoutOptions: () => options, layout: () => shownLayout, settings: () => ({}), machines: () => [], agents: () => agents, focused: () => null,
+  shared: (k: string) => (k === "coordinator.slots" ? slots : kept[k]), setShared: () => {}, layout: () => shownLayout, settings: () => ({}), machines: () => [], agents: () => agents, focused: () => null,
   theme: () => new Proxy({}, { get: (_t, k) => String(k) }), window: () => ({ platform: "macos" }), props: () => given,
   panes: () => panes, spaces: () => spaces, terminals: () => terminals, run: (...a: unknown[]) => { ran.push(a); }, keys: () => [], openOverlay: (s: unknown) => { opened.push(s); }, closeOverlay: () => {}, nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
 
-const { calm } = await import("../lib/look.js");
 const { default: Pane } = await import("../mods/pane-chat/main.js");
 const { default: Chat } = await import("../mods/chat/main.js");
 const { default: Tabs } = await import("../mods/tabs-tasks/main.js");
 const { default: Menu } = await import("../mods/menu-tasks/main.js");
 const { lookOf } = await import("./compat.ts");
-const ON = { calm_look: true }, OFF = { calm_look: false };
 const cx: any = new Proxy({ sleep: (ms: number) => Bun.sleep(ms), spawn: () => {}, timer: { every: () => {}, after: () => {} } }, { get: (t, k) => (t as any)[k] ?? (() => {}) });
 const said = (e: any, name: string) => e.calls.filter(([n]: [string]) => n === name).map(([, a]: [string, unknown[]]) => a[0]);
 
-beforeEach(() => { options = {}; kept = {}; agents = []; built.length = 0; ran = []; opened = []; });
+beforeEach(() => { kept = {}; agents = []; built.length = 0; ran = []; opened = []; });
 
-test("on only when the shown layout has the option and it is on", () => {
-  for (const [given, want] of [[ON, true], [OFF, false], [{}, false], [undefined, false], [{ calm_look: "yes" }, false]] as const) {
-    options = given;
-    expect(calm()).toBe(want);
-  }
+test("the web's look: every switch on unless set off; a leftover of the old switch is no field", () => {
+  expect(lookOf(() => undefined)).toMatchObject({ tabs: true, red: true });
+  expect(lookOf((k) => k === "look.calm")).not.toHaveProperty("calm");
 });
 
-test("the web's look: every switch on unless set off, Calm look off unless set on", () => {
-  expect(lookOf(() => undefined)).toMatchObject({ tabs: true, red: true, calm: false });
-  expect(lookOf((k) => k === "look.calm").calm).toBe(true);
-});
-
-test("the tab bar has a line under it, but not with Calm look on", () => {
+test("the tab bar has no line under it", () => {
   const line = () => { built.length = 0; const v: any = new (Tabs as any)(); v.panels = {}; v.width = 900; v.syncPanel = () => {}; v.widths = { sync() {} }; v.draw(cx); return said(byId("tabs-bar"), "border_b"); };
-  expect(line()).toEqual([1]);
-  options = ON;
   expect(line()).toEqual([]);
 });
 
@@ -57,7 +44,7 @@ const has = (e: any, name: string) => e.calls.some(([n]: [string]) => n === name
 describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
   const second = (more = {}) => terminal({ pane: "p2", terminal: "t2", title: "vim", focused: false, ...more });
   const name = (hovered = false) => { header(hovered); return byId("pane-name-p1"); };
-  beforeEach(() => { terminals = []; slots = undefined; spaces = []; panes = [terminal(), second()]; options = ON; });
+  beforeEach(() => { terminals = []; slots = undefined; spaces = []; panes = [terminal(), second()]; });
 
   test("the active pane has it, another pane has none and is a little quieter", () => {
     let e = name();
@@ -117,7 +104,7 @@ describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
       for (const text of [ratio(fg, filled), ratio(rgb(t.muted), bg), ratio(veiled(over(fg, bg, beside)), bg), ratio(rgb(t.muted), pill), ratio(veiled(over(fg, pill, beside)), veiled(pill))]) expect(text).toBeGreaterThanOrEqual(4.5);
     }
   });
-  test("an Assistant's Autopilot, on: its switch and words in the header's greys; with Calm look off as before", () => {
+  test("an Assistant's Autopilot, on: its switch and words in the header's greys", () => {
     const on = { apFor: "sp1", apBump: 0, apBlank: true, ap: { on: true, next_run: Date.now() + 420000 } };
     terminals = [{ address: "t1", state: "live", labels: { "herdr.role": "coordinator", "herdr.space": "sp1" } }];
     spaces = [{ id: "sp1", name: "shop-site", tabs: [{ id: "tb1" }] }];
@@ -128,19 +115,6 @@ describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
     expect(said(byId("ap-beat-p1"), "text_color").at(-1)).toBe("foregroundc0");
     panes = [terminal(), second()];
     expect(colours().filter((c) => ["accent", "dim"].includes(c as string))).toEqual([]);
-    options = OFF;
-    expect(colours()).toContain("accent");
-  });
-  test("with the switch off: no chip, the words, fill and colours of before", () => {
-    options = OFF;
-    panes = [terminal({ status: "blocked" }), second()];
-    expect(name()).toBeUndefined();
-    expect(byId("pane-state-p1")).toBeUndefined();
-    expect(built.find((e) => e.kids[0] === "Needs you").calls).toContainEqual(["bg", ["blocked26"]]);
-    expect(said(built.find((e) => e.kids[0] === "/dev/shop-site"), "text_color")).toEqual(["dim"]);
-    panes = [terminal({ status: "working", program: { name: "Claude Code", agent: true, icon: "claude.png" } }), second()];
-    name();
-    expect([built.some((e) => e.kind === "image"), built.some((e) => said(e, "text_color").includes("working"))]).toEqual([true, true]);
   });
 });
 
@@ -148,13 +122,7 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
   const draw = (hovered = true) => { header(hovered); return byId("pane-branch-p1")?.kids; };
   beforeEach(() => { panes = [terminal()]; terminals = []; slots = undefined; spaces = [{ id: "sp1", folder: "/dev/shop-site", branch: "main", tabs: [{ id: "tb1" }] }]; });
 
-  test("with the switch off the header is as it was", () => {
-    expect(draw()).toBeUndefined();
-    options = OFF;
-    expect(draw()).toBeUndefined();
-  });
-  test("Calm look: written after the folder, with the pointer on the header and without", () => {
-    options = ON;
+  test("written after the folder, with the pointer on the header and without", () => {
     expect(draw(false)).toEqual(["· main"]);
     expect(draw()).toEqual(["· main"]);
     expect(byId("pane-where-p1").kids[0].kids).toEqual(["/dev/shop-site"]);
@@ -162,7 +130,6 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
     expect(draw()).toBeUndefined();
   });
   test("a chat pane, whose parked agent has no branch in Herdr's lists: its space's folder's, never another folder's", () => {
-    options = ON;
     panes = [{ pane: "p1", mod: "chat", terminal: null, tab: "tb1", title: "chat" }];
     const agent = (cwd: string) => [{ address: "t1", state: "live", status: "idle", cwd, title: "", program: { name: "Claude Code", agent: true }, labels: { "herdr.chat": "p1" } }];
     terminals = agent("/dev/shop-site");
@@ -173,14 +140,12 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
     }
   });
   test("an Assistant not started yet: its space's branch; a mod's pane without a folder: none", () => {
-    options = ON;
     panes = [{ pane: "p1", mod: "chat", terminal: null, tab: "tb1", title: "chat" }];
     expect(draw()).toBeUndefined();
     slots = { sp1: { pane: "p1" } };
     expect(draw()).toEqual(["· main"]);
   });
   test("a long branch is cut before the folder, both before the name and the state", () => {
-    options = ON;
     panes = [terminal({ branch: "task/" + "long-name-".repeat(12), status: "blocked" })];
     for (const hovered of [false, true]) {
       draw(hovered);
@@ -192,7 +157,6 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
     }
   });
   test("the pointer on the pane's name: a cut branch takes the folder's room and the buttons wait; anywhere else the buttons", () => {
-    options = ON;
     panes = [terminal({ branch: "task/" + "long-name-".repeat(12), program: { name: "Claude Code", agent: true, icon: "claude.png" } })];
     for (const width of [360, 900]) {
       const v = header(false, width);
@@ -215,7 +179,7 @@ describe("the pane header's branch, which the hidden bottom row said", () => {
   });
 });
 
-test("the message box's edge: grey with Calm look on, the accent with it off; the same when it isn't typed in", () => {
+test("the message box's edge: grey, a shade stronger while it is typed in", () => {
   // the composer alone: whatever else the chat asks itself for answers nothing
   const edge = (focused: boolean) => {
     built.length = 0;
@@ -223,10 +187,7 @@ test("the message box's edge: grey with Calm look on, the accent with it off; th
     (Chat as any).prototype.composer.call(own, new Proxy({}, { get: (_t, k) => String(k) }), "idle", cx);
     return said(byId("chat-composer"), "border_color");
   };
-  for (const [given, on, off] of [[ON, "foreground42", "input"], [OFF, "accent", "input"], [{}, "accent", "input"]] as const) {
-    options = given;
-    expect([edge(true), edge(false)]).toEqual([[on], [off]]);
-  }
+  expect([edge(true), edge(false)]).toEqual([["foreground42"], ["input"]]);
 });
 
 // SF-183: one set of words for a session's state (core/session-state.js)
@@ -248,7 +209,6 @@ describe("the tabs say their sessions' state in a word", () => {
   const words = (n: number) => Array.from({ length: n }, (_, i) => { const e = byId("tab-state-tb" + i); return e ? text(e) : null; });
 
   test("question, error, ready; working is a grey ring; idle nothing", () => {
-    options = ON;
     lay(["blocked", "error", "done", "working", "idle"]);
     bar();
     expect(words(5)).toEqual(["question", "error", "ready", "", null]);
@@ -258,7 +218,6 @@ describe("the tabs say their sessions' state in a word", () => {
     expect(used).toContain("#ff7a7e");
   });
   test("no program icon, so nothing comes over a name, under the pointer or not (SF-208)", () => {
-    options = ON;
     lay(["idle", "idle"]);
     for (const over of [null, "tb0"]) {
       bar(over);
@@ -268,12 +227,10 @@ describe("the tabs say their sessions' state in a word", () => {
       expect(byId("tab-tb1").calls.some(([n]: [string]) => n === "on_hover")).toBe(false);
     }
   });
-  test("the tab's menu names its program, on a line of its own; off, or with none, no line", () => {
+  test("the tab's menu names its program, on a line of its own; with none, no line", () => {
     const line = () => { built.length = 0; return (Menu.prototype as any).programLine({ muted: "muted" }); };
     lay(["idle"]);
     given = { tab: "tab", target: { id: "tb0" } };
-    expect(line()).toBeNull();
-    options = ON;
     expect(text(line())).toContain("Claude Code");
     expect(svgs(line())).toEqual(["icons/claude.svg"]);
     given = { tab: "tab", target: { id: "tb9" } };
@@ -281,7 +238,6 @@ describe("the tabs say their sessions' state in a word", () => {
     given = { pane: "p1", terminal: "t1" };
   });
   test("what waits in a tab's tasks counts too, once each, unless Red counts is off", () => {
-    options = ON;
     lay(["blocked", "done"]);
     kept = { "inbox.tasks": [{ kind: "check", tab: "tb0", folder: "/f", ref: "SHOP-1" }, { kind: "merge", tab: "tb1", folder: "/f", ref: "SHOP-2" }] };
     bar();
@@ -295,13 +251,9 @@ describe("the tabs say their sessions' state in a word", () => {
     lay(["idle"]);
     kept = { "inbox.tasks": [{ kind: "check", tab: "tb0", folder: "/f", ref: "SHOP-1" }, { kind: "merge", tab: "tb0", folder: "/f", ref: "SHOP-2" }] };
     const fills = () => { bar(); const out: string[] = []; const walk = (e: any) => { if (!e?.calls) return; out.push(...said(e, "bg")); e.kids.forEach(walk); }; walk(byId("panel-tasks")); return out; };
-    const off = fills();
-    options = ON;
-    const on = fills();
-    expect([off.length > on.length, on.filter((c) => c.startsWith("#"))]).toEqual([true, ["#ff7a7e", "#3dd68c"]]);
+    expect(fills().filter((c) => c.startsWith("#"))).toEqual(["#ff7a7e", "#3dd68c"]);
   });
   test("a chat's parked agent, which Herdr's lists leave out", () => {
-    options = ON;
     lay(["idle"]);
     panes = [{ pane: "p0", tab: "tb0", mod: "chat", terminal: null }];
     agents = [];
@@ -310,15 +262,6 @@ describe("the tabs say their sessions' state in a word", () => {
       bar();
       expect(words(1)).toEqual([want]);
     }
-  });
-  test("with the switch off: the icon, the count, the spinner, as before", () => {
-    lay(["blocked", "done", "working"]);
-    bar("tb0");
-    expect(words(3)).toEqual([null, null, null]);
-    expect(svgs(byId("tab-tb0"))).toContain("icons/claude.svg");
-    expect(svgs(byId("tab-tb2"))).toContain("mods/workspace-chrome/spinner.svg");
-    expect(byId("tab-tb0").calls.some(([n]: [string]) => n === "on_hover")).toBe(false);
-    expect(text(byId("tab-tb0"))).toBe("Tab 0 1");
   });
 });
 
@@ -332,7 +275,6 @@ describe("the pane header says the state in a word", () => {
   const word = () => { const e = byId("pane-state-p1"); return e ? text(e) : null; };
 
   test("question, error, ready, working; the pane the person is in is never ready", () => {
-    options = ON;
     for (const [status, own, want] of [["blocked", "blocked", "Question"], ["blocked", "error", "Error"], ["done", "done", "Ready"], ["working", "working", "Working"], ["idle", "idle", null]] as const) {
       session(status, own);
       draw();
@@ -346,7 +288,6 @@ describe("the pane header says the state in a word", () => {
     expect(word()).toBe("Needs you");
   });
   test("a chat's agent: ready until its chat was read", () => {
-    options = ON;
     panes = [{ pane: "p1", mod: "chat", terminal: null, tab: "tb1", title: "chat" }];
     terminals = [{ address: "t1", state: "live", status: "done", turn: 2, title: "", cwd: "/dev", labels: { "herdr.chat": "p1" }, program: CLAUDE }];
     draw();
@@ -356,7 +297,6 @@ describe("the pane header says the state in a word", () => {
     expect(word()).toBe(null);
   });
   test("the program's icon only while the pointer is on the header, and never an address", () => {
-    options = ON;
     session("idle");
     expect(svgs(draw())).not.toContain("icons/claude.svg");
     expect(svgs(draw(true))).toContain("icons/claude.svg");
@@ -364,7 +304,6 @@ describe("the pane header says the state in a word", () => {
     expect(text(draw(true))).not.toContain("t1");
   });
   test("a narrow pane: work is the ring alone", () => {
-    options = ON;
     session("working");
     const head = draw(true, 400);
     expect(word()).toBe("");
@@ -372,16 +311,6 @@ describe("the pane header says the state in a word", () => {
     session("blocked");
     draw(false, 400);
     expect(word()).toBe("Question");
-  });
-  test("with the switch off it is as it was", () => {
-    session("blocked", "error");
-    const head = draw(true);
-    expect(word()).toBe(null);
-    expect(byId("pane-address-p1")).toBeUndefined();
-    expect(svgs(head)).toContain("icons/claude.svg");
-    expect(text(head)).toContain("Needs you");
-    session("working");
-    expect(text(draw())).toContain("Working…");
   });
 });
 
@@ -406,7 +335,7 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
   const more = () => { handler(byId("panel-more"), "on_click")!({}, cx); return opened.at(-1).props.rows.map((r: any) => r.label); };
 
   test("the open tab has the sheet's colour and round top corners and no frame; the others no fill at all", () => {
-    options = ON; lay(1); bar();
+    lay(1); bar();
     expect([classes("tab-tb1", "bg"), classes("tab-tb1", "rounded_t"), classes("tab-tb1", "border")]).toEqual([["background"], [10], []]);
     expect([classes("tab-tb0", "bg"), classes("tab-tb0", "border"), classes("tab-tb0", "text_color")]).toEqual([[], [], ["muted"]]);
     expect([classes("tab-tb1", "h"), classes("tab-tb0", "h")]).toEqual([[34], [34]]);
@@ -414,7 +343,6 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
     expect(classes("tabs-bar", "pl")).toEqual([14]);
   });
   test("the Assistant's tab, open or not, has Skepr's mark; another tab has none", () => {
-    options = ON;
     for (const open of [0, 1]) {
       lay(open); bar();
       expect(svgs(byId("tab-tb0"))[0]).toBe("mods/workspace-chrome-skepr/skepr.svg");
@@ -422,14 +350,14 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
     }
   });
   test("the open tab's close mark shows under the pointer and keeps its room otherwise, so no tab moves", () => {
-    options = ON; lay(1);
+    lay(1);
     const shape = (over: string | null) => { bar(1000, over); return [classes("close-tb1", "opacity"), byId("close-tb1").calls.filter(([n]: [string]) => n !== "opacity").map(([n]: [string]) => n)]; };
     const [hidden, box] = shape(null), [shown, same] = shape("tb1");
     expect([hidden, shown]).toEqual([[0], []]);
     expect(same.filter((n: string) => !["cursor_pointer", "on_mouse_down", "on_click"].includes(n))).toEqual(box);
   });
   test("a hidden close mark takes no click; another tab opening forgets the pointer", () => {
-    options = ON; lay(1);
+    lay(1);
     const v = bar(1000, null);
     expect(handler(byId("close-tb1"), "on_click")).toBeUndefined();
     bar(1000, "tb1");
@@ -439,22 +367,18 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
   });
   const click = (id: string) => handler(byId(id), "on_click")!({}, cx);
   const SHOW = (id: string) => [["layout.select", { stack: "panel-body", child: id }], ["layout.show", { id: "panel" }]];
-  test("a click on a word, or with the switch off on a button, shows its panel", () => {
-    for (const [given, ids] of [[ON, ["tasks", "artifacts"]], [OFF, ["files", "changes", "tasks", "artifacts"]]] as const) {
-      options = given; lay();
-      for (const id of ids) { bar(); ran = []; click("panel-" + id); expect(ran).toEqual(SHOW(id)); }
-    }
+  test("a click on a word shows its panel", () => {
+    lay();
+    for (const id of ["tasks", "artifacts"]) { bar(); ran = []; click("panel-" + id); expect(ran).toEqual(SHOW(id)); }
   });
   test("a click on the open panel's word hides it; Insights counts afresh and shows", () => {
-    for (const given of [ON, OFF]) {
-      options = given; lay(); shownLayout = { id: "root", children: [{ id: "panel", hidden: false }, { id: "panel-body", active: "tasks" }] };
-      bar(1200); ran = []; click("panel-tasks");
-      expect(ran).toEqual([["layout.hide", { id: "panel" }]]);
-      if (given === ON) expect(classes("panel-tasks", "text_color")).toEqual(["foreground"]);
-      ran = []; click("panel-skepr-insights");
-      expect(ran.map((r) => r[0])).toContain("layout.show");
-      shownLayout = {};
-    }
+    lay(); shownLayout = { id: "root", children: [{ id: "panel", hidden: false }, { id: "panel-body", active: "tasks" }] };
+    bar(1200); ran = []; click("panel-tasks");
+    expect(ran).toEqual([["layout.hide", { id: "panel" }]]);
+    expect(classes("panel-tasks", "text_color")).toEqual(["foreground"]);
+    ran = []; click("panel-skepr-insights");
+    expect(ran.map((r) => r[0])).toContain("layout.show");
+    shownLayout = {};
   });
   test("More's list starts the keyboard at the open panel", () => {
     given = { tab: "more", rows: [{ id: "files", label: "Files", on: false }, { id: "changes", label: "Changes", on: true }] };
@@ -464,24 +388,23 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
     given = { pane: "p1", terminal: "t1" };
   });
   test("words without icons; Files and Changes under More; the open panel's word is the bright one", () => {
-    options = ON; lay(); bar();
+    lay(); bar();
     expect(right()).toEqual(["panel-tasks", "panel-skepr-insights", "panel-artifacts", "panel-more"]);
     for (const id of ["panel-tasks", "panel-skepr-insights", "panel-artifacts"]) expect([svgs(byId(id)), classes(id, "bg"), classes(id, "text_color")]).toEqual([[], [], ["muted"]]);
     expect(more()).toEqual(["Files", "Changes"]);
   });
   test("a narrow bar: Insights and Artifacts are under More too", () => {
-    options = ON; lay(); bar(600);
+    lay(); bar(600);
     expect(right()).toEqual(["panel-tasks", "panel-more"]);
     expect(more()).toEqual(["Files", "Changes", "Insights", "Artifacts"]);
   });
   test("the artifacts add-on off: no word and no row for it", () => {
-    options = ON; lay(); kept["addons.off"] = ["artifacts"]; bar();
+    lay(); kept["addons.off"] = ["artifacts"]; bar();
     expect(right()).toEqual(["panel-tasks", "panel-skepr-insights", "panel-more"]);
     bar(600);
     expect(more()).toEqual(["Files", "Changes", "Insights"]);
   });
   test("More's list: a row shows its panel, the open one's hides it; Insights counts afresh through the tab bar", () => {
-    options = ON;
     const rows = [{ id: "files", label: "Files", icon: "f.svg", on: false }, { id: "changes", label: "Changes", icon: "c.svg", on: true }, { id: "skepr-insights", label: "Insights", icon: "i.svg", on: false }];
     given = { tab: "more", rows, overlay: "o1" };
     const menu: any = new (Menu as any)();
@@ -492,19 +415,9 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
     expect(ran).toEqual([["layout.select", { stack: "panel-body", child: "files" }], ["layout.show", { id: "panel" }], ["layout.hide", { id: "panel" }], ["tabs-tasks.insights"]]);
     given = { pane: "p1", terminal: "t1" };
   });
-  test("with the switch off: framed tabs, icons with words for every panel, no More, no mark", () => {
-    lay(0); bar(1200);
-    expect([classes("tab-tb0", "border"), classes("tab-tb0", "bg"), classes("tab-tb0", "h"), classes("tab-tb0", "rounded_t")]).toEqual([[1], ["raised"], [24], []]);
-    expect(right()).toEqual(["panel-files", "panel-changes", "panel-tasks", "panel-skepr-insights", "panel-artifacts"]);
-    expect(svgs(byId("panel-tasks"))).toEqual(["mods/tasks/tasks.svg"]);
-    expect(svgs(byId("tab-tb0"))).not.toContain("mods/workspace-chrome-skepr/skepr.svg");
-    expect(classes("close-tb0", "opacity")).toEqual([]);
-    bar(600);
-    expect(right()).toHaveLength(5);
-  });
   test("every word of the bar reads at 4.5 : 1 or more, both themes", () => {
     // the colours the bar really asks for, against what is under each: the bar (chrome), the open tab (background)
-    options = ON; lay(1); bar();
+    lay(1); bar();
     const pairs: [string, string][] = [
       ...["tab-tb0", "panel-tasks", "panel-skepr-insights", "panel-artifacts", "panel-more"].map((id): [string, string] => [classes(id, "text_color")[0] as string, "chrome"]),
       [classes("tab-tb1", "text_color")[0] as string, classes("tab-tb1", "bg")[0] as string],
@@ -541,7 +454,7 @@ describe("roles in the tabs and the pane headers", () => {
   };
 
   test("the tabs: the role bold, the name grey; no bold word, no role; Lead isn't written twice", () => {
-    options = ON; lay(); bar();
+    lay(); bar();
     expect([0, 1, 2, 3, 4].map(tab)).toEqual([[["Assistant"], []], [["Lead"], ["Empty cart page"]], [["Worker"], ["card form"]], [["Reviewer"], ["card tests"]], [[], ["docs lookup"]]]);
     const [role, on] = byId("tab-who-tb2").kids;
     expect([said(role, "text_color"), said(on, "text_color")]).toEqual([["muted"], ["muted"]]);
@@ -550,7 +463,7 @@ describe("roles in the tabs and the pane headers", () => {
     expect(tab(1)).toEqual([["Lead"], []]);
   });
   test("one agent that is both; an Assistant that hasn't started yet, leading too; a zoomed tab keeps its Z", () => {
-    options = ON; lay();
+    lay();
     kept["projects-sidebar.leads"] = ["t0"]; bar();
     expect(tab(0)).toEqual([["Assistant · Lead"], []]);
     panes[0] = { pane: "p0", tab: "tb0", mod: "chat", terminal: null }; terminals = RECORDS.slice(1);
@@ -562,13 +475,13 @@ describe("roles in the tabs and the pane headers", () => {
     expect([tab(0), tab(2)]).toEqual([[["Assistant Z"], []], [["Worker"], ["card form Z"]]]);
   });
   test("the pane header: the role, then the space of an Assistant, what another session is on, then the folder", () => {
-    options = ON; lay();
+    lay();
     expect(NAMES.map((_, i) => head("p" + i))).toEqual([
       [[["Assistant"], []], "shop-site", "· ~/dev/shop-site"], [[["Lead"], []], "Empty cart page", "· ~/dev/shop-site"], [[["Worker"], []], "card form", "· ~/dev/shop-site"],
       [[["Reviewer"], []], "card tests", "· ~/dev/shop-site"], [[[], ["docs lookup"]], null, "~/dev/shop-site"]]);
   });
   test("two panes in the Assistant's tab: the role in the active one's chip, and only the Assistant has the tab's name", () => {
-    options = ON; lay();
+    lay();
     panes = [{ ...panes[3], tab: "tb0", focused: true }, panes[0]];
     terminals = [RECORDS[0], record("t3", { "herdr.role": "reviewer", "herdr.task": "SHOP-4" }, { name: "shop-4-review" })];
     expect(head("p3").slice(0, 2)).toEqual([[["Reviewer"], []], "shop-4-review"]);
@@ -579,7 +492,7 @@ describe("roles in the tabs and the pane headers", () => {
     expect(tab(0)).toEqual([["Assistant"], []]);
   });
   test("little room: the folder is cut first, then what it is on, the role stays; a shell or a mod's pane has no bold word", () => {
-    options = ON; lay();
+    lay();
     head("p2", 300);
     const [name, on, where] = ["pane-name-p2", "pane-on-p2", "pane-where-p2"].map(byId);
     expect([has(name, "flex_none"), said(on, "flex_shrink"), said(where, "flex_shrink"), said(on, "min_w")]).toEqual([true, [1], [1000], [0]]);
@@ -590,7 +503,7 @@ describe("roles in the tabs and the pane headers", () => {
     expect(head("p1")).toEqual([[[], ["dev server"]], null, "~/dev"]);
   });
   test("a session with no role: its long topic is cut after the folder, so the buttons keep their room; the pointer on it moves nothing", () => {
-    options = ON; lay();
+    lay();
     panes[4].program = CLAUDE; spaces[0].tabs[4].name = "Claude Code"; terminals = [...RECORDS.slice(0, 4), record("t4", {}, { title: "A long topic ".repeat(6) })];
     for (const reading of [false, true]) {
       built.length = 0;
@@ -600,7 +513,7 @@ describe("roles in the tabs and the pane headers", () => {
     }
   });
   test("the greys beside a role on a selected tab or row read at 4.5 : 1 or more, both themes", () => {
-    options = ON; lay(); bar();
+    lay(); bar();
     spaces[0].tabs = spaces[0].tabs.map((x: any) => ({ ...x, active: x.id === "tb2" })); bar();
     const grey = said(byId("tab-who-tb2").kids[1], "text_color")[0] as string;
     expect(grey).toBe("foregroundc0");
@@ -614,31 +527,12 @@ describe("roles in the tabs and the pane headers", () => {
   });
   // SF-186: a role the person gave
   test("a role of the person's own: bold before the name, whatever the tab is called", () => {
-    options = ON; lay();
+    lay();
     terminals = [...RECORDS.slice(0, 4), record("t4", { "herdr.own-role": "Designer" })]; bar();
     expect(tab(4)).toEqual([["Designer"], ["docs lookup"]]);
     expect(head("p4")).toEqual([[["Designer"], []], "docs lookup", "· ~/dev/shop-site"]);
     spaces[0].tabs[4].name = "designer"; bar();
     expect(tab(4)).toEqual([["Designer"], ["Empty cart page"]]);
-  });
-  test("with the switch off it stands in front of the name, and only it", () => {
-    lay();
-    terminals = [record("t0", { "herdr.role": "coordinator", "herdr.tab": "tb0", "herdr.own-role": "Designer" }), record("t1", { "herdr.own-role": "Designer" }), ...RECORDS.slice(2, 4), record("t4", { "herdr.own-role": "Designer" })]; bar();
-    expect([0, 1, 2, 3, 4].map((i) => text(byId("tab-tb" + i)))).toEqual(["Assistant", "Lead", "card form", "card tests", "Designer · docs lookup"]);
-    const top = (i: number) => { built.length = 0; const v: any = new (Pane as any)(); v.me = () => panes[i]; v.draw(cx); return text(byId("pane-head-p" + i)); };
-    expect(top(4)).toStartWith("Designer · Claude Code ~/dev/shop-site");
-    expect(top(1)).toStartWith("Claude Code ~/dev/shop-site");
-    expect(top(0)).toStartWith("shop-site ~/dev/shop-site");
-  });
-  test("with the switch off: the tab's name, the space's name, no role", () => {
-    lay(); bar();
-    expect([0, 1, 2, 3, 4].map((i) => text(byId("tab-tb" + i)))).toEqual(NAMES);
-    expect(built.some((e) => e.kids.includes("Worker"))).toBe(false);
-    built.length = 0;
-    const v: any = new (Pane as any)(); v.me = () => panes[0]; v.draw(cx);
-    expect(byId("pane-on-p0")).toBeUndefined();
-    expect(text(byId("pane-head-p0"))).toStartWith("shop-site ~/dev/shop-site");
-    expect(built.some((e) => e.kids.includes("Assistant"))).toBe(false);
   });
 });
 
@@ -668,7 +562,7 @@ describe("the tabs that don't fit go into +N (SF-188)", () => {
   const drawn = () => STATES.map((_, i) => i).filter((i) => byId("tab-tb" + i));
   const more = () => { const e = byId("tabs-more"); return e ? text(e) : null; };
   const list = () => { handler(byId("tabs-more"), "on_click")!({}, cx); return opened.at(-1); };
-  beforeEach(() => { options = ON; kept["counts.red"] = true; });
+  beforeEach(() => { kept["counts.red"] = true; });
 
   test("room for all: every tab, no button", () => {
     bar(700);
@@ -757,14 +651,5 @@ describe("the tabs that don't fit go into +N (SF-188)", () => {
     redraw();
     expect([drawn(), more()]).toEqual([[0, 1, 2], null]);
     expect(view.tabWidths.size).toBe(3);
-  });
-  test("with the switch off: every tab, the bar scrolls, nothing measured", () => {
-    options = OFF;
-    lay(0);
-    view = new (Tabs as any)();
-    Object.assign(view, { panels: {}, width: 300, syncPanel: () => {}, widths: { sync() {} }, tabWidths: new Map(), moreWidth: 0, room: 0, kept: null });
-    redraw();
-    expect([drawn(), more(), byId("tabs-ruler")]).toEqual([[0, 1, 2, 3, 4, 5], null, undefined]);
-    expect(byId("tab-scroll").calls.map(([n]: [string]) => n)).toContain("overflow_x_scrollbar");
   });
 });

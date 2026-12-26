@@ -4,7 +4,7 @@
 // - Tabs: shared "tabbar.tabs" (mods/tabs-tasks). Only the tabs go: the bar also holds +, the
 //   side panels' buttons, and work for the rest of the app (new spaces, tasks' watcher).
 // - Worktrees: shared "sidebar.worktrees" (mods/spaces-chat).
-// - Red counts / Green counts: shared "counts.red" / "counts.green" (mods/spaces-chat, mods/tabs-tasks).
+// - Red counts / Green counts: shared "counts.red" / "counts.green" (mods/tabs-tasks, the web app).
 // - Bold unread spaces: shared "sidebar.unread" (mods/spaces-chat).
 // - Status filters, Show space on task rows: shared "tasks.filters", "tasks.place" (mods/tasks).
 // - Show subagents above the chat box: shared "chat.helpers" (mods/chat).

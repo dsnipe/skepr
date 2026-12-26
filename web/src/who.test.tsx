@@ -1,9 +1,9 @@
-// SF-195: the web's Calm look: a tab's one word, who a session is, and the dot's colour, as the window draws them.
+// SF-195: a tab's one word, who a session is, and the dot's colour, as the window draws them.
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Place, Snapshot } from '@shared/types.ts'
 import { SAYS } from '@core/session-state.js'
-import { StateWord, WhoWords, headerWho, tabSay } from './calm.tsx'
+import { StateWord, WhoWords, headerWho, tabSay } from './who.tsx'
 
 const place = { id: 'sp1' } as Place
 const task = (id: string, status: string, more = {}) => ({ id, status, place: 'sp1', ...more })
