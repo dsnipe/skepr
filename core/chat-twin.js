@@ -37,8 +37,8 @@ done
 true`;
 
 // What a terminal is called beside a warning: its tab's name ("Assistant Skepr Fork" of "skepr-fork / Assistant
-// Skepr Fork"), else its name, else its address.
-export const tabName = (t) => String(t?.where ?? "").split(" / ").slice(1).join(" / ") || t?.name || t?.labels?.where || t?.address;
+// Skepr Fork"), else its name, else its program, else its address.
+export const tabName = (t) => String(t?.where ?? "").split(" / ").slice(1).join(" / ") || t?.name || t?.labels?.where || t?.program?.name || t?.address;
 
 // The terminal that ran this session before <addr>'s agent did, as { address, where }, or null (its own session, the
 // first of them, or no other live terminal has it). out: what TWIN printed; terminals: herdr-core's records.

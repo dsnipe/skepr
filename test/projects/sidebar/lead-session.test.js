@@ -83,8 +83,22 @@ test("T-LS-26 the picker: a tab with several sessions has a row for each, the As
   assert.deepEqual(rows.filter((r) => r.space === "shop-site").map((r) => [r.id, r.pickable, r.current]), [
     ["space:spA", true, false], ["session:t2", false, true], ["session:t4", true, false], ["tab:spA#Lead", true, false], ["tab:spA#Other", true, false],
   ]);
-  assert.equal(current, "Claude Code t2 in tab Assistant, shop-site");
+  assert.equal(current, "Claude Code (1) in tab Assistant, shop-site");
   assert.equal(pick(beside).current, "tab Assistant in shop-site"); // the only session of the person's there
+});
+test("T-LS-26b two sessions of a tab are told apart by what each is called, never by an address", () => {
+  const two = (first, second, more = {}) => {
+    const data = windowOf({
+      agents: [...beside.agents, { address: "t4", tab: "tA1", pane: "p4" }], panes: [...beside.panes, { pane: "p4", tab: "tA1" }],
+      terminals: [beside.terminals[0], { ...beside.terminals[1], ...first }, beside.terminals[2], { ...live("t4"), ...second }],
+    });
+    return pick(data, more).rows.filter((r) => r.kind === "session").map((r) => r.label.replace(" in tab Assistant, shop-site", ""));
+  };
+  const topic = { title: "Cart page", report: { app: "claude-code" } };
+  assert.deepEqual(two({ name: "Builder" }, { name: "Painter" }), ["Builder", "Painter"]);
+  assert.deepEqual(two({ labels: { ...LEAD, "herdr.own-role": "Designer" } }, {}), ["Designer", "Claude Code"]);
+  assert.deepEqual(two(topic, topic), ["Cart page (1)", "Cart page (2)"]);
+  assert.deepEqual(two(topic, {}, { topics: false }), ["Claude Code (1)", "Claude Code (2)"]);
 });
 test("T-LS-27 a closed lead: the menu says Choose a lead…, also when its tab is gone, and no row is the lead now", () => {
   const none = pick(closed, { session: null });
@@ -100,8 +114,8 @@ test("T-LS-28 a session is given to hp by its terminal, and said so on the card 
   assert.deepEqual(hpWrite("lead", "Shop", "write", args), ["project", "lead", "--json", "--yes", "--session=t4", "--", "Shop"]);
   for (const terminal of [undefined, "", "-x", "t4 --yes", "a;b"]) assert.equal(hpWrite("lead", "Shop", "write", { ...args, terminal }), null);
   const answer = { code: 0, stdout: JSON.stringify({ plan: ["Plan: x"], diff: [], changed: true, written: true }), stderr: "" };
-  assert.match(planCard("lead", answer, args).notes.join(), /session t4 gets the lead block .*shop-site's Assistant becomes a member/);
-  assert.equal(resultToast("lead", "Shop", answer, args).title, "Session t4 in tab Assistant, shop-site now leads Shop");
+  assert.match(planCard("lead", answer, args).notes.join(), /the session you picked gets the lead block .*shop-site's Assistant becomes a member/);
+  assert.equal(resultToast("lead", "Shop", answer, args).title, "The session you picked in tab Assistant, shop-site now leads Shop");
 });
 
 for (const options of [{}, { calm_look: true }]) {

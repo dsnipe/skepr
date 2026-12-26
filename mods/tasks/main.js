@@ -2516,7 +2516,7 @@ function bindSearchKeys(cx, context) {
 // An agent's name: the one it was given (hc --name), else its program's.
 function agentName(address) {
   const k = terminals().find((x) => x.address === address);
-  return k?.name || k?.program?.name || address;
+  return k?.name || k?.program?.name || "Agent";
 }
 
 // Task threads: a click opens the task in its own dialog (SF-78, task-dialog.js), or, with that switched off, drills into

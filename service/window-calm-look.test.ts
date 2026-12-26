@@ -355,24 +355,20 @@ describe("the pane header says the state in a word", () => {
     draw();
     expect(word()).toBe(null);
   });
-  test("the program's icon and the address only while the pointer is on the header", () => {
+  test("the program's icon only while the pointer is on the header, and never an address", () => {
     options = ON;
     session("idle");
     expect(svgs(draw())).not.toContain("icons/claude.svg");
-    expect(byId("pane-address-p1")).toBeUndefined();
     expect(svgs(draw(true))).toContain("icons/claude.svg");
-    expect(text(byId("pane-address-p1"))).toBe("t1");
+    expect(byId("pane-address-p1")).toBeUndefined();
+    expect(text(draw(true))).not.toContain("t1");
   });
-  test("a narrow pane: work is the ring alone, and the address has no room; a wider one shows it whole, the branch gives way", () => {
+  test("a narrow pane: work is the ring alone", () => {
     options = ON;
     session("working");
     const head = draw(true, 400);
     expect(word()).toBe("");
     expect(svgs(head)).toContain("mods/workspace-chrome/spinner.svg");
-    expect(byId("pane-address-p1")).toBeUndefined();
-    draw(true, 600);
-    const e = byId("pane-address-p1");
-    expect([said(e, "max_w"), e.calls.some(([n]: [string]) => n === "flex_none")]).toEqual([[80], true]);
     session("blocked");
     draw(false, 400);
     expect(word()).toBe("Question");

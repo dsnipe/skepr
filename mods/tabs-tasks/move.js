@@ -9,13 +9,15 @@ import { exec, focused, hc, run, setShared, shared } from "herdr";
 import { panes, spaces, terminals } from "./live.js";
 import { chatLabel, chatPane } from "./core/spaces.js";
 import { builtInRole } from "./core/roles.js";
-import { plainError, toast } from "./ui.js";
+import { plainError, toast, toastWho } from "./ui.js";
 
 const ASK = "tabs-tasks.move";
 const FRESH = 10_000;
 const KNOWN = "pane-chat.chats"; // which chat pane shows an agent (mods/pane-chat)
 
 const find = (address) => terminals().find((k) => k.address === address);
+// What a toast calls a session: the name it was given, else what toastWho says.
+const nameOf = (terminal) => find(terminal)?.name || toastWho(find(terminal));
 // The pane that shows a session: its terminal's own, else its chat's.
 export const paneOf = (k) => panes().find((p) => p.terminal === k?.address) ?? panes().find((p) => p.mod === "chat" && p.pane === chatPane(k)) ?? null;
 
@@ -109,13 +111,13 @@ async function moveTerminal(terminal, tab, beside, cx, failed) {
     // It runs on without a pane: give it a tab of its own rather than leave it out of sight.
     const kept = await app("terminal.keep", { terminal }).then(() => true, () => false);
     await hc(["keep", terminal]);
-    return void failed(kept ? `It has a tab of its own now. ${plainError(e)}` : `It still runs, with no tab: ${terminal}. ${plainError(e)}`);
+    return void failed(kept ? `It has a tab of its own now. ${plainError(e)}` : `It still runs, with no tab: ${nameOf(terminal)}. ${plainError(e)}`);
   }
   // Parking turned core keep off: on again, so it survives a restart of Herdr's core like any pane's terminal.
   const kept = (await hc(["keep", terminal])).code === 0;
   const shown = () => panes().find((p) => p.terminal === terminal);
   // Herdr finishes keeping in the background.
-  if (!(await until(cx, () => Boolean(shown())))) return void failed(`It still runs, with no tab yet: ${terminal}.`);
+  if (!(await until(cx, () => Boolean(shown())))) return void failed(`It still runs, with no tab yet: ${nameOf(terminal)}.`);
   if (!kept) toast({ title: "The session may not outlive a restart", body: `It moved, but Herdr's core couldn't be told to keep it. Run: hc keep ${terminal}`, level: "warning" });
   if (shown().tab !== tab)
     toast({ title: "The session is in another tab", body: "You went to another tab while it moved, so it opened there.", level: "warning" });

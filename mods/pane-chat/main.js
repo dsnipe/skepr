@@ -381,7 +381,7 @@ export default class Pane extends View {
     const reading = Boolean(branch && this.hovered && this.reading);
     // Autopilot's switch and words in the same greys: on is the filled track and its knob at the right, no colour
     const apT = !quiet ? t : { raised: t.raised, background: t.background, foreground: t.foreground, hover: t.hover, accent: grey, accent_foreground: t.background, muted: grey, dim: grey };
-    // The state in the words every place uses (core/session-state.js); the terminal's address shows with the program's icon.
+    // The state in the words every place uses (core/session-state.js).
     const address = agent ?? self.terminal ?? null;
     const word = quiet ? sessionWord(p === self ? st : null, terminals().find((x) => x.address === address), { seen: shared("chat.seen"), asks: shared("inbox.asks") }) : null;
     const say = word?.kind === "ready" && self.focused ? null : word; // the person is looking at it
@@ -422,11 +422,10 @@ export default class Pane extends View {
         .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(reading ? 1 : 1000).min_w(0)
           .when(!reading, (el) => el.max_w(180)).truncate().child(`· ${branch}`)))))
       .child(div().flex_1())
-      // Calm look keeps the program's coloured icon and the terminal's address for the pointer too, beside the buttons, where
-      // they move no word; a narrow pane has no room for them.
+      // Calm look keeps the program's coloured icon for the pointer too, beside the buttons, where it moves no word; a narrow
+      // pane has no room for it.
       .when(quiet && this.hovered && !reading && (this.width ?? Infinity) >= COMPACT_BELOW, (el) => el
-        .when(Boolean(pic), (el) => el.child(pic))
-        .when(Boolean(address), (el) => el.child(div().id(`pane-address-${pane}`).flex_none().max_w(80).truncate().text_color(grey).child(address))))
+        .when(Boolean(pic), (el) => el.child(pic)))
       .when(Boolean(say), (el) => el.child(stateMark(`pane-state-${pane}`, say, { size: TEXT.label, capital: true, ring: (this.width ?? Infinity) < COMPACT_BELOW, grey })))
       // The status in words, right-aligned with the controls: "Working…" with its spinner, "Needs you", nothing at
       // rest (done is the normal state, no mark).

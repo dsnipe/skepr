@@ -36,17 +36,17 @@ test("red only on a question and an error, green only on ready; no tint, no bar,
   assert.ok(!all.some((c) => c.startsWith("#ff0000") || c === "working" || c === "done"), String(new Set(all)));
 });
 
-test("the address and the program's icon show only under the pointer, and the word stays", async () => {
+test("the program's icon shows only under the pointer, no address at all, and the word stays", async () => {
   for (const [stored, id] of [[{}, "tab-tB"], [{ "lists.tab": "agents" }, "ag-t2"]]) {
     const view = await show({ stored });
     const rest = view.draw().get(id);
-    assert.equal(rest.get("addr-t2"), undefined);
+    assert.doesNotMatch(rest.text(), /t2/);
     assert.deepEqual(rest.icons(), []);
     const row = over(view, id).get(id);
-    assert.equal(row.get("addr-t2").text(), "t2");
+    assert.equal(row.get("addr-t2"), undefined);
+    assert.doesNotMatch(row.text(), /t2/);
     assert.deepEqual(row.icons().filter((n) => n !== "pin"), ["claude"]);
     assert.equal(row.get("state-t2").text(), "question");
-    row.get("addr-t2").arg("on_click"); // still copies: the chip is the same one
   }
 });
 
@@ -156,11 +156,12 @@ test("the time in a state is in its word's tooltip, on a chat's row in the Space
   for (const stored of [{}, { "lists.tab": "agents" }]) assert.match((await show({ stored })).draw().get("state-t2").arg("tooltip"), /^question for /);
 });
 
-test("the switch off: icons, the address and the tint as before, no words", async () => {
+test("the switch off: icons and the tint as before, no words, no address", async () => {
   for (const more of [{}, { options: {} }, { options: { calm_look: false } }]) {
     const root = (await show({ more })).draw();
     assert.equal(root.get("state-t2"), undefined);
-    assert.equal(root.get("addr-t2").text(), "t2");
+    assert.equal(root.get("addr-t2"), undefined);
+    assert.doesNotMatch(root.get("tab-tB").text(), /t2/);
     assert.match(root.get("tab-tB").text(), /!/);
     assert.ok(root.get("tab-tB").icons().includes("claude"));
     assert.ok(colours(root.get("spaces-list")).some((c) => c.startsWith("#ff0000")));
