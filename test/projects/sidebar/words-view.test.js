@@ -144,4 +144,3 @@ test("the Agents tab: a session whose question a card holds stands under Needs y
 test("the time in a state is in its word's tooltip, on a chat's row in the Spaces list too", async () => {
   for (const stored of [{}, { "lists.tab": "agents" }]) assert.match((await show({ stored })).draw().get("state-t2").arg("tooltip"), /^question for /);
 });
-

@@ -263,4 +263,3 @@ test("a draw asks Herdr for its lists no more often with every space open than w
   };
   assert.equal(await count({ "spaces.opened": '["shop-api","atlas-docs"]' }), await count({}));
 });
-
