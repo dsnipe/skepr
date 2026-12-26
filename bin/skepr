@@ -1752,6 +1752,16 @@ def put_beside(r, rec, rel, data, mode):
     rec.setdefault("beside", {})[rel] = fsha(rel, data)
 
 
+def is_ours(rec, rel, sha):
+    """Whether a file with this sha is Skepr's: as it installed it, or as it put it beside the person's, who took it over."""
+    return sha is not None and sha in (rec.get("files", {}).get(rel), rec.get("beside", {}).get(rel))
+
+
+def kept_line(r, rel):
+    return f"changed since install (kept): {rel}" + (f"; Skepr's newer one is beside it as {os.path.basename(rel)}.new:"
+                                                     " merge it in, then remove the .new" if os.path.exists(r.p(rel) + ".new") else "")
+
+
 def drop_beside(r, rec, rel, data):
     """The file is Skepr's own (again): the .new beside it has nothing left to merge and goes. One that isn't as Skepr
     wrote it (the person's words in it, or from before the sha was kept) goes to the backup folder."""
@@ -2566,8 +2576,8 @@ def cmd_uninstall_web(a, root):
         p = r.p(f"{BIN}/{name}")
         if os.path.islink(p) and os.path.realpath(p) == os.path.realpath(dest) and not a.dry_run:
             os.remove(p)
-    for rel, sha in rec.get("files", {}).items():
-        if fsha(rel, read(r.p(rel))) == sha and not a.dry_run:
+    for rel in rec.get("files", {}):
+        if is_ours(rec, rel, fsha(rel, read(r.p(rel)))) and not a.dry_run:
             os.remove(r.p(rel))
     # what the installs replaced, back where it was (the oldest copy of each)
     for b in reversed(rec.get("backups", [])) if not a.dry_run else []:
@@ -2834,9 +2844,8 @@ def install_checks(r, rec):
         have = layout_text(r.p(rel)) if rel.startswith(f"{APP}/layouts/") else read(r.p(rel))
         if have is None:
             bad.append(f"missing: {rel}")
-        elif fsha(rel, have) not in (sha, rec.get("beside", {}).get(rel)):
-            warn.append(f"changed since install (kept): {rel}" + (f"; Skepr's newer one is beside it as {os.path.basename(rel)}.new:"
-                                                                     " merge it in, then remove the .new" if os.path.exists(r.p(rel) + ".new") else ""))
+        elif not is_ours(rec, rel, fsha(rel, have)):
+            warn.append(kept_line(r, rel))
     for name, dest in rec.get("links", {}).items():
         path = r.p(f"{BIN}/{name}")
         if not os.path.islink(path) or os.path.realpath(path) != os.path.realpath(dest):
@@ -2885,7 +2894,8 @@ def cmd_doctor(a):
             s_bad, s_notes = s_bad + c_bad, s_notes + c_notes
         d_bad, d_notes = data_check(root)
         bad += d_bad + rename_check(rec, root)
-        s_notes = d_notes + s_notes
+        s_notes = [kept_line(r, rel) for rel in sorted(rec.get("beside", {}))
+                   if read(r.p(rel)) is not None and not is_ours(rec, rel, fsha(rel, read(r.p(rel))))] + d_notes + s_notes
         if home and has_unit(root):
             up, why = service_answers(root)
             s_bad += [] if up else [why]
@@ -3018,13 +3028,14 @@ def cmd_uninstall(a):
             continue
         if not a.dry_run:
             r.backup(f"{APP}/mods/{m}", move=True)
-    for rel, sha in files.items():
+    for rel in files:
         if rel.startswith(f"{APP}/mods/") or rel == f"{BIN}/herdr-app":
             continue
         path = r.p(rel)
-        if fsha(rel, read(path)) == sha and not a.dry_run:
+        ours = is_ours(rec, rel, fsha(rel, read(path)))
+        if ours and not a.dry_run:
             r.backup(rel, move=True)
-        elif read(path) is not None and fsha(rel, read(path)) != sha:
+        elif read(path) is not None and not ours:
             kept.append(rel)
     for rel, sha in rec.get("old_layouts", {}).items():
         if fsha(rel, read(r.p(rel))) == sha and not a.dry_run:

@@ -736,11 +736,11 @@ class Install(unittest.TestCase):
             self.assertEqual(got(f), mine[f], "the person's stays")
             self.assertEqual(got(f + ".new"), texts[f])
             self.assertIn(f"kept your .config/herdr-core/templates/{f}; Skepr's is beside it", out)
+            self.assertIn(f"{f}.new: merge it in", run("doctor", "--root", root, ok=False).stdout)
         # worker.md: they move the .new over theirs. reviewer.md: they copy it, and the .new stays.
         os.replace(os.path.join(tpl, "worker.md.new"), os.path.join(tpl, "worker.md"))
         put("reviewer.md", got("reviewer.md.new"))
-        if not web:
-            self.assertNotIn("changed since install", run("doctor", "--root", root, ok=False).stdout)
+        self.assertNotIn("changed since install", run("doctor", "--root", root, ok=False).stdout)
         out = release(2)
         for f in mine:
             self.assertEqual(got(f), texts[f], "taken over: the next release updates it")
@@ -772,6 +772,13 @@ class Install(unittest.TestCase):
         self.assertEqual(got("worker.md"), "mine\n")
         self.assertEqual(got("worker.md.new"), texts["worker.md"])
         self.assertEqual(got("reviewer.md"), texts["reviewer.md"])
+        # Uninstall: what they took over goes as Skepr's, their own stays.
+        put("reviewer.md", "mine\n")
+        release(7)
+        os.replace(os.path.join(tpl, "reviewer.md.new"), os.path.join(tpl, "reviewer.md"))
+        run("uninstall", "--root", root)
+        self.assertFalse(os.path.exists(os.path.join(tpl, "reviewer.md")))
+        self.assertEqual(got("worker.md"), "mine\n")
 
     def test_a_template_taken_over_is_in_step(self):
         self.in_step()
