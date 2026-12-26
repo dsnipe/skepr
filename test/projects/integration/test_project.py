@@ -411,7 +411,7 @@ class Writes(ProjectCase):
         done = self.write("lead", "apricot", "--space", "Amber")
         self.assertEqual(self.read()["projects"]["apricot"]["lead"], "spb757738aa67e5ea8971a86d16a2d7916")
         self.assertIn("roles refresh on each terminal's next prompt", done.stdout)
-        self.assertNotIn("open that tab's session", done.stdout)
+        self.assertNotIn("stays the lead wherever in its space it is put", done.stdout)
 
     def test_pc9_a_new_lead_makes_the_old_lead_space_a_member_and_none_strips_the_lead(self):   # T-PC-42
         self.put_projects("tab-lead")

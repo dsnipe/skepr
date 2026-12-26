@@ -511,6 +511,37 @@ class MovedLead(Case):
         self.move(there=False)
         self.assertIn("The project's lead in shop-site is gone", self.no("t11", "tell", "--answer", i, "Done"))
 
+    def test_an_answer_goes_to_who_asked_and_to_no_other_lead(self):
+        """Two agents in an unbound lead's tab, another lead picked since, and the one who answers picked itself: never one who didn't ask."""
+        ask = lambda: (self.ok("t2", "tell", "the Designer", "Which blue?"), self.last()[1]["id"])[1]
+        os.remove(os.path.join(self.w.store, ".leads.json"))
+        lead = lambda conversation: (SITE, "Lead", {}, conversation)
+        rest = {a: s for a, s in self.w.sessions.items() if a not in ("t2", "t5")}
+        self.w.sessions = {"t5": lead("conv-0005"), **rest, "t2": lead("conv-0002")}      # the other one is first in hc's list
+        self.w.save()
+        i = ask()
+        self.w.sessions["t2"] = lead("conv-new")
+        self.w.save()
+        self.ok("t3", "tell", "--answer", i, "The dark one")
+        self.assertEqual(self.last()[0], "t2")
+        for now in ("t4", "t3"):                                                          # the lead picked since; t3 is the one who answers
+            with self.subTest(now):
+                self.move()
+                i = ask()
+                self.move("conv-new")
+                self.w.sessions["t2"] = (SITE, "Assistant", {}, "conv-new")
+                space, tab, labels, conversation = tell_world.SESSIONS[now]
+                self.w.sessions[now] = (space, tab, {**labels, "herdr.lead": "shop"}, conversation)
+                self.w.save()
+                with open(os.path.join(self.w.store, ".leads.json"), "w") as f:
+                    json.dump({"shop": {"lead": "%s#Lead" % SITE, "at": now, "session": conversation}}, f)
+                self.ok("t3", "tell", "--answer", i, "The dark one")
+                self.assertEqual(self.last()[0], "t2")
+                del self.w.sessions["t2"]
+                self.w.save()
+                self.assertIn("is gone", self.no("t3", "tell", "--answer", i, "The dark one"))
+                self.w.sessions[now] = tell_world.SESSIONS[now]
+
     def test_closed_its_old_tab_is_not_taken_for_it(self):
         self.move(there=False)
         for me, to in (("t5", "the Assistant of shop-api"), ("t1", "the Assistant of shop-api"), ("t11", "the \"Lead\" tab in shop-site")):

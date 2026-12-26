@@ -470,7 +470,7 @@ Test modules: `test/projects/unit/test_leadtab_schema.py`, `test_leadtab_rules.p
 
 #### 5.12a The lead is a session, not a tab's name
 
-Test modules: `test/projects/integration/test_lead_session.py` (T-LS-01..20), `test/projects/sidebar/lead-session.test.js` (T-LS-21..32). The mark and the file themselves (moved, ended, resumed, a new terminal, a restart of the computer, a space opened again, an old projects file) are herdr-task's: `test/test_leads.py`.
+Test modules: `test/projects/integration/test_lead_session.py` (T-LS-01..20, T-LS-33), `test/projects/sidebar/lead-session.test.js` (T-LS-21..32). The mark and the file themselves (moved, ended, resumed, a new terminal, a restart of the computer, a space opened again, an old projects file) are herdr-task's: `test/test_leads.py`.
 
 | ID | What it checks | Input | Expected result | Lvl | Pri. | Req. |
 |---|---|---|---|---|---|---|

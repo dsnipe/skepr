@@ -791,8 +791,8 @@ def now_at(side):
     if row:
         return row, None
     if side.get("leads") and side.get("kind") == "tab" and not any(side.get("session") and r.get("session") == side["session"] for r in rows):
-        # a new conversation (/clear): whoever leads the project now, in whatever tab, and never a stranger in the lead's old one
-        row = next((r for r in rows if r.get("leads") and r["kind"] == "tab" and (r["space_id"], r.get("project")) == (side.get("space_id"), side.get("project"))), None)
+        # a new conversation (/clear): only the very terminal, in whatever tab it is now, never whoever else leads or sits in its old tab
+        row = next((r for r in rows if r["address"] == side.get("terminal") and r["space_id"] == side.get("space_id") and r["kind"] == "tab"), None)
         if not row:
             raise Fail(f"{cap(side['words'])} is gone. Nothing was sent.")
         return row, "it is in another conversation now"
