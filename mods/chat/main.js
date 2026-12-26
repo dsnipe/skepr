@@ -296,6 +296,7 @@ export default class Chat extends View {
     this.extra = P?.copy === true;
     this.pane = null;
     this.asleep = false;
+    this.findingAt = Date.now();
     // Its task's id (HERD-12), for the box's "Message HERD-12".
     this.taskRef = P?.task ?? null;
     // Shown in the task's dialog (close()). Back on screen, it sends its own held messages.
@@ -823,7 +824,8 @@ export default class Chat extends View {
       if (talk.isOut(p.msg) && !p.failed) talk.hold(p.msg);
       else { talk.back(p.msg); talk.sent(p.msg); }
     }
-    // Closed in the middle of a model switch: nothing else would say it is over.
+    // Closed in the middle of a model switch: its commands are let finish, then nothing else would say it is over.
+    if (talk.switcher === this && talk.switched) await Promise.race([talk.switched, exec("sleep", ["10"])]);
     if (talk.switcher === this) { this.switching = null; hc(["label", this.addr, "herdr.switching="]).catch(() => {}); }
     if (talk.rev !== this.had.rev) this.tell();
     await talk.save();
@@ -858,6 +860,8 @@ export default class Chat extends View {
     talk.busy = (talk.busy ?? 0) + 1;
     try {
       const mine = await talk.take(msg);
+      // closed while it was taken: for another copy, or the next one
+      if (mine && this.closed) { talk.hold(msg); return false; }
       if (mine) act();
       return mine;
     } finally { talk.busy--; this.tell(); }
@@ -1502,6 +1506,7 @@ export default class Chat extends View {
   // Shows another terminal from now on (the agent was restarted).
   follow_to(addr) {
     this.addr = addr;
+    this.findingAt = Date.now();
     this.ended = false;
     this.flag();
     // The box comes back once the new agent's conversation shows: give it the keyboard again.
@@ -2001,7 +2006,8 @@ export default class Chat extends View {
         r = { code: 1, stderr: String(e?.message ?? e) };
       }
       // Kept as a bubble that sends again when pressed (clickRow), so nothing is lost.
-      if (r.code !== 0) { p.failed = refusal(r).message; typed?.(); cx.notify(); return; }
+      // (that bubble is where a held one is now: its file goes, or another window would bring it back too)
+      if (r.code !== 0) { p.failed = refusal(r).message; this.talk?.sent(msg); typed?.(); cx.notify(); return; }
       // In the agent's terminal now: it's sent. The log has it only once taken, so it shows as
       // sent from here.
       p.delivered = true;
@@ -3455,6 +3461,8 @@ export default class Chat extends View {
 
   makeSwitch(w, cx) {
     this.switching = w.pick;
+    let over;
+    if (this.talk) this.talk.switched = new Promise((done) => { over = done; });
     cx.spawn(async (cx) => {
       // while the switch types its commands, the service types nothing of its own there (service/tab-names.ts)
       const labelled = this.addr;
@@ -3472,6 +3480,7 @@ export default class Chat extends View {
       }
       await hc(["label", labelled, "herdr.switching="]).catch(() => {});
       this.switching = null;
+      over?.();
       this.tell();
       cx.notify();
     });
@@ -5368,7 +5377,8 @@ export default class Chat extends View {
   resting() {
     if (!this.extra || this.closed || this.speaks()) return false;
     if (this.call || this.swapping || this.restarting || this.switching || this.pending.length || this.dict.state !== "idle") return false;
-    if (this.phase !== "ready" && this.phase !== "ended") return false;
+    // (a first look for the agent is let finish; one that can't be reached is not looked for again and again)
+    if (this.phase === "finding" && Math.abs(Date.now() - this.findingAt) < 10000) return false;
     // (its pane not known yet: the tab it was last drawn in, if it ever was)
     const tab = focused()?.tab, pane = this.copyPane();
     const at = pane ? panes().find((x) => x.pane === pane)?.tab : this.drawnTab;
@@ -5390,8 +5400,9 @@ export default class Chat extends View {
 
   // Everything may have moved on meanwhile: looked for and read again at once.
   wakeUp() {
+    // another copy told of what changed meanwhile
+    if (this.asleep) this.lastStatus = terminals().find((x) => x.address === this.addr)?.status ?? null;
     this.asleep = false;
-    this.lastStatus = terminals().find((x) => x.address === this.addr)?.status ?? null; // another copy told of it
     this.wrote = true;
     this.newLog = true;
     this.bed?.up?.();

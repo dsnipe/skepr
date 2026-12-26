@@ -380,6 +380,33 @@ test("a copy closed in the middle of a model switch doesn't stop the others from
   expect(sent).toEqual(["go on"]);
 });
 
+test("the others wait while a closed copy's model switch is still typed", async () => {
+  const [lead, site] = await three();
+  site.switching = { model: "opus" };
+  site.talk.switched = sleep(3000);
+  const closing = shut(site);
+  await settle();
+  expect(lead.sending()).toBe(true);
+  await closing;
+  expect(lead.sending()).toBe(false);
+});
+
+test("two windows: a held message that failed is in one place", async () => {
+  status("working");
+  const w1 = chat(LEAD);
+  await pass(1000);
+  w1.box.set_value("only here");
+  w1.send(w1.cx, true);
+  await pass(1000);
+  const w2 = chat(LEAD, new Talks());
+  onSend = () => { throw new Error("no connection"); };
+  status("done");
+  await pass(400_000);
+  const [ours, theirs] = w1.pending.length ? [w1, w2] : [w2, w1];
+  await theirs.talk.list();
+  expect([ours.pending.length, theirs.pending.length, theirs.queue.length, theirs.talk.now.text]).toEqual([1, 0, 0, ""]);
+});
+
 test("a message another mod sends to the lead's pane goes once", async () => {
   const [lead, site, api] = await three();
   sh["chat.sendreq"] = { pane: "p1", at: Date.now(), text: "from the Inbox" };
@@ -577,6 +604,29 @@ test("a copy never drawn rests too", async () => {
   expect(hidden.asleep).toBe(true);
   await go("shop-site", hidden);
   expect(hidden.asleep).toBe(false);
+});
+
+test("hidden copies rest when the lead is back at its shell, or can't be reached", async () => {
+  for (const how of ["shell", "away"]) {
+    talks.all.clear();
+    terms = [{ ...terms[0], foreground: how === "shell" ? { name: "zsh", pid: 9 } : null, error: how === "away" ? "unreachable" : undefined }];
+    chat(LEAD);
+    const hidden = chat(COPY);
+    await pass(30_000);
+    expect([how, hidden.phase, hidden.asleep]).toEqual([how, how === "shell" ? "unsupported" : "finding", true]);
+  }
+});
+
+test("a chat that wasn't resting still tells of a change when a copy closes", async () => {
+  const [lead, site] = await three();
+  await go("elsewhere");
+  status("working"); await pass(5000);
+  sounds = 0;
+  status("done");
+  await shut(site);
+  await pass(5000);
+  expect(sounds).toBe(1);
+  expect(lead.lastStatus).toBe("done");
 });
 
 test("a copy never takes the pane of another agent's chat for its own", async () => {
