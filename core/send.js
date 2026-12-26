@@ -68,6 +68,8 @@ export async function watchDialog(io, addr, opts = WATCH) {
   return false;
 }
 
+// Its words may be cut at any space on a narrow terminal, which keeps the last viewer's width.
+const SEND_NOW = /ctrl\+enter\s+to\s+send\s+now/i;
 // Claude Code's "send now" for a message it queued while working: Ctrl+Enter, only when its screen offers it
 // (pressed on an empty prompt it would do something else). Also a queued message's own Send now (#662), for one left
 // in its queue when the screen didn't offer it in time. -> whether it was pressed.
@@ -75,7 +77,7 @@ export async function steerNow(io, addr) {
   for (let i = 0; i < 4; i++) {
     await io.sleep(i ? 300 : 150);
     const r = await io.hc(["read", addr, "--lines", "40"]).catch(() => null);
-    if (/ctrl\+enter to send now/i.test(r?.stdout ?? "")) { await io.hc(["keys", addr, "ctrl+enter"]); return true; }
+    if (SEND_NOW.test(r?.stdout ?? "")) { await io.hc(["keys", addr, "ctrl+enter"]); return true; }
     if (io.status() !== "working") return false;
   }
   return false;
@@ -87,10 +89,17 @@ const PICTURE = /^[/~]\S*\.(png|jpe?g|gif|webp|bmp|heic)$/im;
 // Claude Code's input box: the last line of its screen starting with its prompt mark, right under the box's top rule
 // (a past message in the conversation has the same mark, never the rule over it; a dialog shows no box at all).
 export function inputLine(screen) {
+  return boxRows(screen)?.[0].trim() ?? null;
+}
+
+// The box's rows, down to its bottom rule (no rule under it: its first row alone).
+function boxRows(screen) {
   const lines = String(screen ?? "").split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].startsWith("❯")) continue;
-    return /^\s*─/.test(lines[i - 1] ?? "") ? lines[i].trim() : null;
+    if (!/^\s*─/.test(lines[i - 1] ?? "")) return null;
+    const end = lines.findIndex((l, n) => n > i && /^\s*─/.test(l));
+    return lines.slice(i, end < 0 ? i + 1 : end);
   }
   return null;
 }
@@ -104,27 +113,30 @@ function wordsLine(body) {
 }
 const PICTURE_LINE = /^[/~]\S*\.(png|jpe?g|gif|webp|bmp|heic)$/i;
 const MARKS = /\[(Image|Pasted text) #\d+[^\]]*\]/g;
+// Words without their spaces: a narrow box cuts them at a space, or a long word anywhere.
+const tight = (s) => String(s ?? "").replace(/\s+/g, "");
 
 // Claude Code's box still holds this message, not taken in: its first words in it, or a picture or paste marker (just
-// typed by this send, so the box is its own). exact: only this very message (its words line and markers, nothing
-// else), for one sent again after it stayed in the box.
+// typed by this send, so the box is its own). exact: only this very message (its words and markers, nothing else), for
+// one sent again after it stayed in the box. box: all its rows, however narrow the terminal cut them.
 export function holds(box, body, exact = false) {
   const rest = String(box ?? "").replace(/^❯\s?/, "").trim();
   if (!rest) return false;
   const words = wordsLine(body);
   if (exact) {
-    const bare = rest.replace(MARKS, " ").replace(/\s+/g, " ").trim();
-    return bare === words.replace(/\s+/g, " ") || (!bare && /\[(Image|Pasted text) #\d+/.test(rest));
+    const bare = tight(rest.replace(MARKS, " "));
+    const whole = tight(String(body ?? "").split("\n").filter((l) => !PICTURE_LINE.test(l.trim())).join(""));
+    return bare === tight(words) || bare === whole || (!bare && /\[(Image|Pasted text) #\d+/.test(rest));
   }
-  if (words && rest.includes(words.slice(0, 24))) return true;
+  if (words && tight(rest).includes(tight(words).slice(0, 24))) return true;
   return /\[(Image|Pasted text) #\d+/.test(rest);
 }
 
-// Claude Code's box: its line (null: no box on screen, a dialog), or undefined when the screen couldn't be read
+// Claude Code's box: its words, every row (null: no box on screen, a dialog), or undefined when the screen couldn't be read
 async function boxOf(io, addr) {
   const r = await io.hc(["read", addr, "--lines", "0"]).catch(() => null);
   if (!r || r.code !== 0) return undefined;
-  return inputLine(r.stdout);
+  return boxRows(r.stdout)?.map((l) => l.trim()).join(" ").trim() ?? null;
 }
 
 // How long a message may sit in Claude Code's box after hc send before it counts as stuck, and how many Enters it gets.
@@ -199,7 +211,9 @@ export function draftOf(screen, kind) {
   let out = rows[0];
   for (let i = 1; i < rows.length; i++) {
     const prev = rows[i - 1], next = rows[i].split(" ")[0];
-    const sep = !prev || !rows[i] || !room ? "\n" : cols(prev) >= room && !prev.includes(" ") ? "" : cols(prev) + 1 + cols(next) > room ? " " : "\n";
+    // (a word cut in two is longer than a row: its parts on both rows together are, as no two whole words are)
+    const cut = cols(prev) >= room && cols(prev.split(" ").pop()) + cols(next) > room;
+    const sep = !prev || !rows[i] || !room ? "\n" : cut ? "" : cols(prev) + 1 + cols(next) > room ? " " : "\n";
     out += sep + rows[i];
   }
   out = out.trim();

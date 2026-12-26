@@ -439,6 +439,10 @@ def sent_in(address, text, how="news"):
         codex_settle(address, text)
 
 
+# at any width: a narrow terminal cuts the words at a space
+SEND_NOW = re.compile(r"ctrl\+enter\s+to\s+send\s+now", re.I)
+
+
 def send_now(address, text):
     """After a send: a CLI that only took the message into its input box mid-turn is told to send it."""
     k = hc_json("get", address) or {}
@@ -448,7 +452,7 @@ def send_now(address, text):
         for i in range(4):
             time.sleep(0.3 if i else 0.15)
             screen = run(["hc", "read", address, "--lines", "40"]).stdout
-            if re.search(r"ctrl\+enter to send now", screen, re.I):
+            if SEND_NOW.search(screen):
                 run(["hc", "keys", address, "ctrl+enter"])
                 break
 

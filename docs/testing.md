@@ -106,6 +106,10 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   newly calls one breaks each stand-in that loads it, and `watchFolder` must return a promise); see
   `service/spaces-sidebar.test.ts`. A method that needs
   `cx.spawn`'s result: give the stub `cx` a spawn that keeps the promise.
+- When a view is drawn again: Herdr after 0.1.21 redraws a mod for its own `cx.notify()` and for a shared key that very
+  view read, never for another mod's change. So an answer that comes after the draw which asked for it needs a
+  `cx.notify()`, or a timer that looks for it. `service/fake-redraws.ts` draws by that rule, on top of `fake-herdr.ts`;
+  `service/late-answers.test.ts` uses it. A test that calls `render()` itself can't see a missing redraw.
 - In the sidebar's node tests (`test/projects/sidebar`) a drawn stand-in element answers to every name, `then` too: never return
   one from an async function (wrap it, `{ root }`), or the test hangs.
 - A name a mod newly uses from the `"herdr"` module also goes into `NAMES` in `service/fake-herdr.ts`, or the bun tests fail.
@@ -142,6 +146,9 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   Without it the line goes to the real `~/.local/bin/herdr-task`. A fake agent's log needs milliseconds in its timestamps.
 - A dropped link: `hc machine add --via <script>`, make the script fail while a flag file exists and kill the core's
   `herdr-core connect` child; `hc machine login` only retries with a terminal (give it a pty).
+- What is read off a screen must hold at any width: a terminal keeps its last viewer's size in herdr-core after 0.1.23 (40
+  columns after a phone). `hc read` joins the lines the terminal wrapped, not those a CLI wrapped itself, so match a
+  phrase with `\s+` between its words and test it at every width (`test/test_narrow_screens.py`, `core/send.test.js`).
 - A real `herdr-task switch`: a fake `hc` on PATH exporting `HC_SESSION`, `HERDR_TASK_STORE=<tmp>`, a scratch repository,
   `add --here` and `start --space <any>`; answer the trust prompt with `hc keys <t> down enter`. Claude refuses a plain
   sleep, so give the brief a busy step. `herdr-task` refuses `hc` under a changed `HC_SESSION`: feed it saved

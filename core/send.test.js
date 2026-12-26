@@ -434,3 +434,70 @@ test("two sends to one agent go one after the other: the second never reads the 
   await Promise.all([sendTyped(c.io, "t9", "claude", "one"), sendTyped(c.io, "t9", "claude", "two")]);
   expect(seen).toEqual(["start:one", "end:one", "start:two", "end:two"]);
 });
+
+// A terminal keeps its last viewer's width (herdr-core after 0.1.23), and Claude Code wraps its lines to it: 40 columns
+// after a phone. Every width a person has must give the same answers.
+const WIDTHS = Array.from({ length: 91 }, (_, i) => 30 + i);
+const cutAt = (line, width, indent = "  ") => {
+  const rows = [];
+  let row = "";
+  for (const w of line.split(" ")) {
+    if (row && (row + " " + w).length > width - 2) { rows.push(row); row = indent + w; } else row = row ? row + " " + w : w;
+  }
+  return [...rows, row].join("\n");
+};
+
+test("Send now is pressed at every width, wherever the terminal cuts its hint", async () => {
+  const missed = [];
+  for (const width of WIDTHS) {
+    const keys = [];
+    const hint = cutAt("  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ctrl+enter to send now", width);
+    const io = { sleep: async () => {}, status: () => "working", hc: async (a) => { if (a[0] === "keys") keys.push(a[2]); return { code: 0, stdout: `● working\n❯ \n${hint}` }; } };
+    if (!(await steerNow(io, "t1")) || keys.join() !== "ctrl+enter") missed.push(width);
+  }
+  expect(missed).toEqual([]);
+});
+
+// A message whose Enter Claude Code lost, shown in a box of `width` columns.
+const stuck = (body, width) => {
+  const calls = [];
+  let box = body;
+  return { calls, io: { sleep: async () => {}, status: () => "idle", hc: async (a) => {
+    calls.push(a.join(" "));
+    if (a[0] === "keys" && a[2] === "enter") box = "";
+    return { code: 0, stdout: a[0] === "read" ? claudeScreen(box, width) : "{}" };
+  } } };
+};
+
+test("a wrapped message still in Claude Code's box gets its Enter when sent again, at every width", async () => {
+  const missed = [];
+  for (const width of WIDTHS) {
+    const c = stuck(DRAFT, width);
+    const r = await sendTyped(c.io, "t1", "claude", DRAFT, { looks: 3, every: 1, enters: 0 }, true);
+    if (r.code !== 0 || c.calls.filter((x) => x === "keys t1 enter").length !== 1 || c.calls.some((x) => x.startsWith("send"))) missed.push(width);
+  }
+  expect(missed).toEqual([]);
+});
+
+test("a box whose first row is one short word still holds its message", async () => {
+  const { settleBox } = await import("./send.js");
+  const body = "See https://shop-site.example/issues/482-login-page-fails-when-the-session-cookie-has-expired";
+  // the long link starts on a row of its own
+  expect(await settleBox(stuck(body, 60).io, "t1", body, { looks: 3, every: 1, enters: 0 })).toBe(false);
+});
+
+test("sent again, a message of several lines is known by all of them, and never taken for another", async () => {
+  const { holds } = await import("./send.js");
+  expect(holds("❯ first line second line", "first line\nsecond line", true)).toBe(true);
+  expect(holds("❯ first line another end", "first line\nsecond line", true)).toBe(false);
+});
+
+test("a half-typed link cut in the middle of a row comes back whole", () => {
+  const link = "See https://shop-site.example/issues/482-login-page-fails-when-the-session-cookie-has-expired";
+  for (const width of [40, 60, 80]) {
+    const room = width - 2, rows = [link.slice(0, room)];
+    for (let i = room; i < link.length; i += room) rows.push(link.slice(i, i + room));
+    const screen = ["● ok", "─".repeat(width), ...rows.map((r, i) => (i ? "  " : "❯ ") + r), "─".repeat(width)].join("\n");
+    expect(draftOf(screen, "claude")).toBe(link);
+  }
+});

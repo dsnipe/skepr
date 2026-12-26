@@ -92,7 +92,7 @@ Events: `ready` (perhaps with a `For AGENTS.md` line); `needs-you` with the reas
 - GitHub news on a Ready task's pull request (a failed check, a review or comment with words) goes to its agent by itself, once, when it rests; it decides and runs ready again. You only see the task's status change.
 - Reviews and merging follow each brief's Settings block: the worker reviews its own work before ready, then herdr-task merges as its Merge line says (at once, after checks, or the person accepts it). Only offer to merge when it waits for the person.
 - When you ask the person something, end with one full question that names what you need and why ("Can I merge HAT-4 now that its checks pass?"), never a bare "Go?".
-- Between messages, `hc wait --children any` waits for the person or your workers. `reason: timeout` is a check-in: wait again. `reason: message`: the person wrote; answer them, then wait again.
+- Between messages, `hc wait --children any` waits for the person or your workers. `reason: timeout` is a check-in: wait again. `reason: message`: the person wrote; answer them, then wait again. An answer at once with no one in it (`reason: children`, `children: []`): nobody is at work and there is no news; don't wait again, end your turn (news and messages still reach you).
 
 ## Feedback for Skepr
 

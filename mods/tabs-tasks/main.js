@@ -56,7 +56,9 @@ export default class Tabs extends View {
   init(_props, cx) {
     // Agents parked behind a chat whose tab or space closed end, as their pane would have (the
     // Agents list did this; the layout has none now).
-    cx.timer.every(5000, () => sweep());
+    // Another machine's agent waiting for a secret is looked at again too: at a start, which machine keeps them (keptOn())
+    // is only known after the draw that asked.
+    cx.timer.every(5000, () => { sweep(); serveRemote(); });
     this.pressed = null;
     // Calm look: measured widths by tab id, the "+6" button's, the room for tabs, and what was drawn last (overflow.js).
     this.tabWidths = new Map();

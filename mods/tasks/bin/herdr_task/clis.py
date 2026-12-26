@@ -48,7 +48,8 @@ BLOCKED = {OPENCODE: re.compile(r"Permission required|Allow once|Allow always", 
 ERROR_LINE = re.compile(r"^\s*(?:[^\w\s]\s*)?(?:Error\b|Retry failed after\b|APIError\b|API error\b|Request failed\b)", re.I)
 ERROR_LINES = 4
 # opencode says it on a line of its own (in a box, maybe): a sentence that mentions it is only talk
-FREE_LIMIT = re.compile(r"[\W_]*(?:error:?\s*)?free usage limit reached[\W_]*", re.I)
+# (cut in two lines on a narrow terminal, at a space, with its box's sides between)
+FREE_LIMIT = re.compile(r"[\W_]*(?:error[\W_]*)?free[\W_]+usage[\W_]+limit[\W_]+reached[\W_]*", re.I)
 LIMIT = re.compile(r"\b(?:rate|usage|quota)[ _-]?limit|insufficient[ _](?:credits?|balance|quota)|exceeded your (?:current )?quota|"
                    r"credit balance is too low|\b429\b", re.I)
 AUTH = re.compile(r"\b401\b|invalid[ _]x-api-key|invalid[ _]api[ _]key|incorrect api key|authentication[_ ]error|"
@@ -63,12 +64,17 @@ def _tail(screen):
     return "\n".join(lines[-TAIL:])
 
 
+def _flat(text):
+    """Its words on one line: a narrow terminal keeps its last viewer's width, and the CLI cuts its lines to it."""
+    return re.sub(r"[\s│┃]+", " ", text)
+
+
 def state(kind, screen):
     """'working', 'blocked' or 'idle' by what `kind`'s screen shows; None when there's no screen to read."""
     tail = _tail(screen)
     if not tail:
         return None
-    last = "\n".join(tail.split("\n")[-12:])
+    last = _flat("\n".join(tail.split("\n")[-12:]))
     if kind in BLOCKED and BLOCKED[kind].search(last):
         return "blocked"
     if WORKING.get(kind) and WORKING[kind].search(last):
@@ -83,13 +89,13 @@ def problem(kind, screen):
         return None
     last = "\n".join(_tail(screen).split("\n")[-12:])
     name = NAMES.get(kind, kind)
-    if any(FREE_LIMIT.fullmatch(x) for x in last.split("\n")):
-        return f"{name}: free limit reached"
     lines = last.split("\n")
+    if any(FREE_LIMIT.fullmatch("\n".join(lines[i:i + n])) for i in range(len(lines)) for n in (1, 2, 3)):
+        return f"{name}: free limit reached"
     at = max((i for i, x in enumerate(lines) if ERROR_LINE.match(x)), default=None)
     if at is None:
         return None
-    block = "\n".join(lines[at:at + ERROR_LINES])
+    block = _flat("\n".join(lines[at:at + ERROR_LINES]))
     if AUTH.search(block):
         low = block.lower()
         who = next((label for key, label in PROVIDERS if key in low), None)
