@@ -18,6 +18,7 @@ import { Outside, type Came } from "./outside.ts";
 import { cloudflaredPeer, refusedWhy, trustedPeer } from "./peer.ts";
 import { whoami, share, served, unshare, restoreShare, httpsPort, webLink, webOrigin, deviceOf, forwardedFrom, HTTPS_PORT_FILE, type Me } from "./tailscale.ts";
 import { qrFile } from "./qr.ts";
+import * as T from "../core/toasts.js";
 import { Hub } from "./hub.ts";
 import { Store } from "./store.ts";
 import { Host } from "./host.ts";
@@ -299,7 +300,10 @@ function secretsPage(spaces: any[]) {
     const l = t?.labels ?? {};
     const sp = l["herdr.space"] || l["herdr.task.space"] || l["herdr.coordinator.space"];
     const space = sp ? (machine && !String(sp).includes("/") ? `${machine}/${sp}` : sp) : null;
-    return { address: a.address, name: a.name, why: a.why ?? "", who: t?.name || t?.program?.name || "Agent", scope: space ?? `m:${machine ?? ""}` };
+    // who asks, as the window's Settings says it (lib/ui.js toastWho): never the address
+    const ref = l["herdr.task"] ? (/^([a-z][a-z0-9]*-\d+)/.exec(t?.name ?? "")?.[1] ?? "").toUpperCase() : "";
+    const who = t?.name || (ref ? T.taskWho(ref, machine) : l["herdr.role"] === "coordinator" ? T.assistantWho(space ? spaces.find((s) => s.id === space)?.name : null) : t?.program?.name ?? "Agent");
+    return { address: a.address, name: a.name, why: a.why ?? "", who, scope: space ?? `m:${machine ?? ""}` };
   });
   const kept = { ...home.view(), moving: secretsMoving && !secretsMoving.error ? secretsMoving.to : null, error: secretsMoving?.error ?? null };
   return { vault, asks, kept };

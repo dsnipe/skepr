@@ -241,16 +241,16 @@ function splitsWrong(name, named) {
 }
 
 // What a session's row is called: its role and what it is on, else what it runs ("Claude Code"). Never its address.
-const sessionName = (data, address) => {
+const sessionName = (data, address, topics) => {
   const list = (x) => (Array.isArray(x) ? x : []);
   const program = [...list(data.agents), ...list(data.terminals)].find((x) => x?.address === address && isText(x.program?.name))?.program.name ?? "Session";
   const record = list(data.terminals).find((x) => x?.address === address) ?? null;
-  const { role, on } = whoIs(record, { program, name: record?.name ?? null });
+  const { role, on } = whoIs(record, { program, name: record?.name ?? null, topics });
   return [role, on].filter(Boolean).join(" · ") || program;
 };
 // The names of a tab's sessions (in pane order), two of one name told apart by their place in it: "Claude Code (2)".
-const sessionNames = (data, sessions) => {
-  const names = sessions.map((x) => sessionName(data, x.address));
+const sessionNames = (data, sessions, topics) => {
+  const names = sessions.map((x) => sessionName(data, x.address, topics));
   return names.map((n, i) => (names.indexOf(n) === names.lastIndexOf(n) ? n : `${n} (${names.slice(0, i + 1).filter((m) => m === n).length})`));
 };
 
@@ -265,7 +265,7 @@ export function leadChoices(given) {
     const ground = readLeadGround(given);
     if (ground.problem) return { rows: [], current: null, empty: ground.problem };
     const { lead, machine, all: named, own } = ground;
-    const { data, bound, session } = given;
+    const { data, bound, session, topics } = given;
     if (!own.length) return { rows: [], current: null, empty: NO_SPACE_HERE };
     const rows = [];
     let current = null;
@@ -285,7 +285,7 @@ export function leadChoices(given) {
         const mine = inTab(tab);
         const leads = (x) => here && bound === true && x.address === session;
         if (mine.length > 1 && tabs.filter((t) => t === tab).length === 1) {
-          const called = sessionNames(data, mine);
+          const called = sessionNames(data, mine, topics);
           for (const [i, x] of mine.entries()) {
             const label = `${called[i]} in tab ${tab}, ${name}`;
             if (leads(x)) current = label;

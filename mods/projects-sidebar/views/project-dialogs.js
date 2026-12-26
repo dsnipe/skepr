@@ -261,7 +261,7 @@ export class LeadDialog extends Picker {
   choices() {
     const { project, machine, now } = props();
     const data = { agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots") };
-    return leadChoices({ project, spaces: spaces(), projectsText: this.text, machine, data, ...now });
+    return leadChoices({ project, spaces: spaces(), projectsText: this.text, machine, data, topics: shared("tabbar.topics") !== false, ...now });
   }
 
   rows() {

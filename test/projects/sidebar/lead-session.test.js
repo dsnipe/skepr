@@ -86,16 +86,19 @@ test("T-LS-26 the picker: a tab with several sessions has a row for each, the As
   assert.equal(current, "Claude Code (1) in tab Assistant, shop-site");
   assert.equal(pick(beside).current, "tab Assistant in shop-site"); // the only session of the person's there
 });
-test("T-LS-26b two sessions of a tab are told apart by what they are on, never by an address", () => {
-  const two = windowOf({
-    agents: [...beside.agents], panes: beside.panes,
-    terminals: [beside.terminals[0], { ...beside.terminals[1], labels: { ...LEAD, "herdr.task": "x#1", "herdr.role": "reviewer" } }, beside.terminals[2]],
-  });
-  const labels = pick(two).rows.filter((r) => r.kind === "session").map((r) => r.label);
-  assert.ok(labels.every((l) => !/\bt\d/.test(l)), String(labels));
-  const named = windowOf({ ...two, agents: beside.agents, panes: beside.panes, terminals: [beside.terminals[0], { ...beside.terminals[1], name: "Builder" }, { ...beside.terminals[2] }] });
-  const both = windowOf({ agents: [...beside.agents, { address: "t4", tab: "tA1", pane: "p4" }], terminals: [...named.terminals, { ...live("t4"), name: "Painter" }], panes: [...beside.panes, { pane: "p4", tab: "tA1" }] });
-  assert.deepEqual(pick(both).rows.filter((r) => r.kind === "session").map((r) => r.label), ["Builder in tab Assistant, shop-site", "Painter in tab Assistant, shop-site"]);
+test("T-LS-26b two sessions of a tab are told apart by what each is called, never by an address", () => {
+  const two = (first, second, more = {}) => {
+    const data = windowOf({
+      agents: [...beside.agents, { address: "t4", tab: "tA1", pane: "p4" }], panes: [...beside.panes, { pane: "p4", tab: "tA1" }],
+      terminals: [beside.terminals[0], { ...beside.terminals[1], ...first }, beside.terminals[2], { ...live("t4"), ...second }],
+    });
+    return pick(data, more).rows.filter((r) => r.kind === "session").map((r) => r.label.replace(" in tab Assistant, shop-site", ""));
+  };
+  const topic = { title: "Cart page", report: { app: "claude-code" } };
+  assert.deepEqual(two({ name: "Builder" }, { name: "Painter" }), ["Builder", "Painter"]);
+  assert.deepEqual(two({ labels: { ...LEAD, "herdr.own-role": "Designer" } }, {}), ["Designer", "Claude Code"]);
+  assert.deepEqual(two(topic, topic), ["Cart page (1)", "Cart page (2)"]);
+  assert.deepEqual(two(topic, {}, { topics: false }), ["Claude Code (1)", "Claude Code (2)"]);
 });
 test("T-LS-27 a closed lead: the menu says Choose a lead…, also when its tab is gone, and no row is the lead now", () => {
   const none = pick(closed, { session: null });
