@@ -989,10 +989,36 @@ Test modules: `test/projects/unit/test_identity.py` (the pure rule `mods/project
 | T-HT-21 | old lines without a breakdown: the old message | 1 old line | no "slowest" | E | P0 | DOC-22, HK-TO-4 |
 | T-HT-22 | a damaged breakdown is ignored | wrong types | INFO, no "slowest" | E | P1 | DOC-22 |
 | T-RJ-09 | a hook that cannot read the Assistants directory (no reach map) is undecided, for a block and for a withdrawal alike: nothing is handed over, the old sha is kept, `retry_after` is set, no `pending`, no `herdr-task` call; the role arrives when the map can be read | the scenario makes the directory fail | old sha kept, later the new text | E | P0 | HK-RR-13, WHO-22 |
-| T-RJ-22 | a call that timed out (here `herdr-app ls`) makes the judging undecided: no text, the old sha kept, `retry_after` set; the role arrives when the tool answers | one tool slower than `HP_TIMEOUT` | old sha kept, later the new text | E | P0 | HK-RR-13, HK-RR-10 |
+| T-RJ-22 | a call that timed out (here `herdr-app ls`) makes the judging of a member whose space was reopened undecided: no text, the old sha kept, `retry_after` set; the role arrives when the tool answers | one tool slower than `HP_TIMEOUT` | old sha kept, later the new text | E | P0 | HK-RR-13, HK-RR-10 |
 | T-RJ-19 | an answer of the wrong shape from `herdr-task assistants` (the CLI's call) is an `ExternalError` | the tool prints garbage | the error | E | P1 | WHO-22 |
 | T-RJ-20 | `hp role-judge` is an unknown command (no entry in `COMMANDS`, code 2, the state untouched); `HP_ROLE_BG=1` changes nothing: an undecided judging starts nothing behind the prompt, no `pending`, `retry_after` set | garbage from the tools | no later calls | E | P0 | HK-RR-13 |
 | T-RJ-21 | a role state file with the old `pending` field (any content) is read without it and the next write leaves it out | state files with `pending` | `get` without the field | U | P0 | HK-RR-12 |
+
+### 5.22a Which hook runs ask the window
+
+Test module: `test/projects/integration/test_hookwindow.py`. "The window's four failures" are a stand-in `herdr-app` that hangs, answers after the limit, fails, and is not there. The limits are tested by the calls made, not by the clock.
+
+| id | what | input | expected | level | prio | covers |
+|---|---|---|---|---|---|---|
+| T-HW-01 | the start and the prompts of a session that is no lead's ask the window nothing, with a digest waiting for the lead: a worker, its reviewer, a member's tab, an outsider's tab, a session and an Assistant behind their chats, an unlabelled program | their labels, tab-led project | no `herdr-app ls`; one only for the start of a member's Assistant, whose block prints the lead space's id | I | P0 | WHO-24 |
+| T-HW-02 | they get what they got | as above | the member's block for the Assistant, nothing for the others | I | P0 | WHO-24 |
+| T-HW-03 | the send check of a placed session asks the window nothing | an allowed send | no `herdr-app ls` | I | P0 | WHO-24 |
+| T-HW-04 | a lead tab with its place on its labels gets its news without the window | a digest | delivered, no `herdr-app ls` | I | P0 | WHO-24 |
+| T-HW-05 | a `where` with the separator inside a name is not guessed | "a / b / Coordinator" | the window is asked | I | P1 | WHO-24 |
+| T-HW-06 | a member of a project led by an Assistant starts without the window | star | its block, no `herdr-app ls` | I | P0 | WHO-24 |
+| T-HW-10 | a lead tab starts with the same block | the window's four failures | the same text, at most one call | I | P0 | HK-TO-5, WHO-14 |
+| T-HW-11 | a lead behind its chat starts with its block and gets its news | the four failures | both, at most one call a run | I | P0 | HK-TO-5, WHO-23 |
+| T-HW-12 | a prompt with a message, news and a role to judge asks once | the window hangs | one call | I | P0 | HK-TO-5 |
+| T-HW-13 | a send is refused as with the window | worker, tab, Assistant; the four failures | the same refusal line, no `unknown-caller` entry | I | P0 | HK-TO-5, WHO-24, HK-PT-11 |
+| T-HW-14 | the window's own limit, and no second try | the adapter | one call with 1 s, or the smaller `HP_TIMEOUT` | U | P0 | HK-TO-5 |
+| T-HW-15 | a command that is no hook asks every time with its own limit | the adapter | two calls | U | P1 | HK-TO-5 |
+| T-HW-16 | nor does it need an Assistant in its space | the directory has no row for the lead's space; the four failures | block and news | I | P0 | WHO-24, WHO-23 |
+| T-HW-17 | a name two recorded spaces share is not guessed | the same `names` for two ids, no window, no directory row | nothing | I | P1 | WHO-24 |
+| T-HW-20 | a block with a reopened member's old id is put right by a later prompt | the four failures at the start and once more, then an answer | the new id after `retry_after` | I | P0 | HK-RR-15 |
+| T-HW-21 | a block built with the window is not looked at again | the window answers | no `retry_after` | I | P1 | HK-RR-15 |
+| T-HW-22 | the right block is not said twice | hangs at the start, nothing reopened | silence, `retry_after` gone | I | P0 | HK-RR-15 |
+| T-HW-30 | a space renamed since the directory was written is no forgery | the window has the new name | the message passes, one call | I | P0 | WHO-24, HK-UP-4 |
+| T-HW-31 | a forged name is still dropped | another space's name | dropped, with the window's name in the reason | I | P0 | WHO-24, HK-UP-4 |
 
 ### 5.23 Space identity: hooks, rules and news
 
@@ -1034,7 +1060,7 @@ Test modules: `test/projects/unit/test_identity_alias.py` (the resolver's alias,
 | T-IH-14 | with no answer from the window a reopened member's send is let through and logged as unknown | `herdr-app ls` fails | allowed, `unknown-caller` line | I | P0 | WHO-21, WHO-11 |
 | T-IH-15 | two open spaces of the name and folder: no block, the send is let through (outsiders) | a twin space | no block | I | P0 | WHO-21 |
 | T-IH-20 | `resolve-caller` says the recorded space, `reopened-as=` and `--json` `live_space`; a live member has no such key; `allowed` says member→lead; `peers` lists the reopened member and its lead, with the project | the processes | the lines | I | P0 | CLI-31, WHO-18 |
-| T-IH-30 | a prompt of a live member makes one `herdr-app ls` and no `hc ls` | the call log | the counts | I | P0 | WHO-19 |
+| T-IH-30 | the start of a live member makes no `herdr-app ls` and no `hc ls` | the call log | none of either | I | P0 | WHO-19, WHO-24 |
 | T-IS-01 | `settle`: the first sighting is not enough; the same match a tick later goes; two runs at once are one tick; a tick a little early counts; another live space or a clock set back starts again; the count is bounded | the pure rule | the entries | U | P0 | NEWS-33 |
 | T-IS-10 | the memory file: missing is empty, broken or wrongly shaped is empty and logged, a written file reads back and is atomic, it is bounded, a failing write is logged and never raised | a temp directory | the data | U | P0 | NEWS-35 |
 | T-NI-01 | the first tick after a reopen sends nothing, the digest waits, no attempt is counted, the memory has tick 1 | `news --once` | "waiting", no tell | I | P0 | NEWS-33, NEWS-34 |
@@ -1326,7 +1352,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | HK-PT-8 | T-PT-10, T-LT-60, L-4.2 |
 | HK-PT-9 | T-PT-01, T-PT-04, T-PT-06, T-PT-18 |
 | HK-PT-10 | T-PT-01, T-PT-16, T-PT-20 |
-| HK-PT-11 | T-WHO-19, T-PT-08, T-PT-12, T-PT-13, T-PT-21, T-LT-60 |
+| HK-PT-11 | T-WHO-19, T-PT-08, T-PT-12, T-PT-13, T-PT-21, T-LT-60, T-HW-13 |
 | HK-PT-12 | T-PT-14 |
 | HK-PT-13 | T-LT-60, L-17.2 |
 | HK-RR-1 | T-RR-01, T-RR-07, T-RR-12 |
@@ -1343,6 +1369,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | HK-RR-12 | T-RR-12, T-RJ-21 |
 | HK-RR-13 | T-RR-13, T-RJ-09, T-RJ-22, T-RJ-20, T-IH-03, T-IH-05 |
 | HK-RR-14 | T-DL-41, T-DL-43 |
+| HK-RR-15 | T-HW-20, T-HW-21, T-HW-22 |
 | HK-SS-1 | T-SS-01, T-SS-18 |
 | HK-SS-2 | T-SS-01, T-PR-04, T-PR-10 |
 | HK-SS-3 | T-SS-13 |
@@ -1364,10 +1391,11 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | HK-TO-2 | T-TO-01, T-TO-40, T-TO-41, T-TO-42, T-TO-46, T-HT-11 |
 | HK-TO-3 | T-TO-40, T-TO-41, T-TO-42, T-TO-43, T-TO-44, T-TO-45, T-TO-47, T-HT-04, T-HT-10 |
 | HK-TO-4 | T-HT-01, T-HT-02, T-HT-03, T-HT-04, T-HT-10, T-HT-11, T-HT-21 |
+| HK-TO-5 | T-HW-10, T-HW-11, T-HW-12, T-HW-13, T-HW-14, T-HW-15 |
 | HK-UP-1 | T-WHO-18, T-UP-01, T-UP-09 |
 | HK-UP-2 | T-UP-01 |
 | HK-UP-3 | T-UP-07, T-UP-08, T-UP-16, L-5.3 |
-| HK-UP-4 | T-UP-01, T-UP-02, T-UP-03, T-UP-04, T-UP-05, T-UP-06, T-UP-15, T-UP-13, T-NEWS-20 |
+| HK-UP-4 | T-UP-01, T-UP-02, T-UP-03, T-UP-04, T-UP-05, T-UP-06, T-UP-15, T-UP-13, T-NEWS-20, T-HW-30, T-HW-31 |
 | HK-UP-5 | T-UP-02 |
 | HK-UP-6 | T-UP-10, T-UP-15, T-UP-18 |
 | HK-UP-7 | T-UP-11, L-4.3 |
@@ -1564,7 +1592,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | WHO-11 | T-WHO-09, T-WHO-19, T-ALW-15, T-UP-19, T-DOC-03, T-RI-12, T-IH-14 |
 | WHO-12 | T-WHO-13 |
 | WHO-13 | T-WHO-15 |
-| WHO-14 | T-WHO-19, T-LT-34, L-2.5 |
+| WHO-14 | T-WHO-19, T-LT-34, T-HW-10, L-2.5 |
 | WHO-15 | T-WHO-18 |
 | WHO-16 | T-LT-12, T-LT-30, T-LT-34, T-LT-36, T-LT-50, L-17.1 |
 | WHO-17 | T-LT-30, T-LT-34, T-LT-40, T-LT-50, T-LT-140, L-17.3 |
@@ -1573,5 +1601,6 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | WHO-20 | T-RI-22, T-RI-30, T-RI-33, T-RI-35, T-RI-40, T-RI-50, T-RI-54, T-RI-71, T-RI-80, T-RI-60, T-NI-20, L-40.1, L-40.3 |
 | WHO-21 | T-RI-06, T-RI-12, T-IH-05, T-IH-14, T-IH-15, L-40.3 |
 | WHO-22 | T-RJ-09, T-RJ-19, T-DIR-01, T-DIR-02, T-DIR-03, T-DIR-04, T-DIR-05, T-DIR-06, T-DIR-08, T-DIR-09, T-DIR-10, T-DIR-11, T-DIR-12 |
-| WHO-23 | T-WHO-23 |
+| WHO-23 | T-WHO-23, T-HW-11, T-HW-16 |
+| WHO-24 | T-HW-01, T-HW-02, T-HW-03, T-HW-04, T-HW-05, T-HW-06, T-HW-13, T-HW-16, T-HW-17, T-HW-30, T-HW-31, T-IH-30 |
 <!-- TRACE:END -->

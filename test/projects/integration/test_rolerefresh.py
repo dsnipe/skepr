@@ -578,10 +578,18 @@ class NoBackgroundJudging(RefreshCase):
         self.due("t18h")
         self.assertTrue(NONE_RE.search(self.added(self.prompt(terminal="t18h"))))
 
+    @staticmethod
+    def reopened(data):
+        """The member apricot-site as a space that was closed and opened again since: only the window can say it is the same one."""
+        dead, project = "sp" + "9" * 32, data["projects"]["apricot"]
+        project.update(title="Apricot Two", members=[dead if m == SITE else m for m in project["members"]])
+        data["names"][dead] = data["names"].pop(SITE)
+        data["folders"] = {dead: "/Users/robin/Code/Acme Vendors/apricot-site"}
+
     @real_process("a fake herdr-app that outlives its limit")
     def test_rj22_a_call_that_timed_out_makes_the_judging_undecided_nothing_is_guessed(self):                    # T-RJ-22
         self.start("t18h")
-        self.retitle()
+        self.edit_projects(lambda d: self.reopened(d))
         before = self.state("t18h")
         shutil.rmtree(os.path.join(self.data, "state", "cache"), ignore_errors=True)
         self.scenario(delays={"herdr-app ls": 3.0})                  # only this tool is slow: without it a reopened space is not recognised, the member would read as an outsider

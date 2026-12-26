@@ -10,6 +10,7 @@ SLOW_S = 3.0                 # a run that takes longer than this (or hits its de
 MAX_LOG_BYTES = 100_000      # hook-timing.jsonl is cut to its last KEEP_LINES lines when it grows past this (HK-TO-3)
 KEEP_LINES = 300
 CALL_S = 3                   # one external call (adapter timeout of a hook run), unchanged since step 3
+WINDOW_S = 1.0               # the one `herdr-app ls` of a hook run (HK-TO-5): a window macOS put to sleep answers late or not at all
 
 
 def deadline_s(event):

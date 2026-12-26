@@ -261,7 +261,12 @@ class FailOpenTests(PreToolCase):
 
     def test_pt12_herdr_app_failing_makes_a_tab_an_unknown_caller_never_a_refusal(self):
         self.put_projects("links-tabs")
-        self.scenario(commands={"herdr-app ls": {"exit": 1, "stderr": "window closed"}}, data={"hc_ls": {"terminals": []}})
+        labels = fixtures.ref_labels("t1bn")
+        down = {"commands": {"herdr-app ls": {"exit": 1, "stderr": "window closed"}}, "data": {"hc_ls": {"terminals": []}}}
+        self.scenario(terminals={"t1bn": {"labels": labels}}, **down)       # its labels name the tab: judged as with the window (WHO-24)
+        self.assertDenied(self.run_hook("herdr-task tell-assistant apricot-site hi", terminal="t1bn"))
+        del labels["where"]
+        self.scenario(terminals={"t1bn": {"labels": labels}}, **down)
         self.assertAllowed(self.run_hook("herdr-task tell-assistant apricot-site hi", terminal="t1bn"))
         self.assertIn("unknown-caller", "\n".join(self.log_lines("unknown-caller.jsonl")))
 

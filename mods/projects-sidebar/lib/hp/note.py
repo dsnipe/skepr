@@ -41,6 +41,12 @@ def _tab_links(actor, model):
             if src.kind == "tab" and src.space == actor.space and src.name == actor.tab and link.src == src]
 
 
+def role_tabs(model):
+    """The tab names that can have a role block: the lead tabs, and the tabs a link lets send (the only two a tab gets one for, HK-SS-13)."""
+    return ([p.lead_tab for p in model.projects.values() if p.lead_tab]
+            + [src.name for link, src, _dst in model.directed_links() if src.kind == "tab" and link.src == src])
+
+
 def select(actor, model):
     """'lead' | 'member' | 'tab' | None. Exactly one block, priority lead > member > tab (HK-SS-4);
     workers, people, outsiders, unknown and unclear terminals get nothing (HK-SS-13)."""

@@ -57,6 +57,8 @@ class Context:
             task_list_timeout=task_list_timeout, status_timeout=status_timeout,
             cache_dir=os.path.join(self.data, "state", "cache"), now=self.now.timestamp if environ.get("HP_NOW") else time.time,
             use_cache=not args.no_cache, **self.directory_place(args, environ))
+        if hook:
+            self.adapter.window_timeout = hooklimits.WINDOW_S        # HK-TO-5
         if args.command == "hook":
             try:        # HK-TO-2: a hook run stops asking others at a share of the host's limit (HP_HOOK_DEADLINE, seconds, for tests)
                 limit = float(environ.get("HP_HOOK_DEADLINE", hooklimits.deadline_s(args.event)))
@@ -165,7 +167,7 @@ READS_REACH_MAP = FAIL_OPEN      # the hooks: the Assistants directory from the 
 
 def make_resolver(ctx, model):
     resolver = Resolver(ctx.adapter, ctx.local_machine, model, pwd=ctx.environ.get("PWD"))
-    resolver.cached_directory = ctx.args.command in READS_REACH_MAP
+    resolver.cached_directory = resolver.sparing = ctx.args.command in READS_REACH_MAP
     return resolver
 
 
