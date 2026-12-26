@@ -406,7 +406,8 @@ class PersonsWords(Case):
             with self.subTest(name):
                 self.w.more["t2"], self.w.sessions["t2"] = more, (*tell_world.SESSIONS["t2"][:2], labels, "conv-0002")
                 self.log(*lines)
-                self.assertIn("was started with", self.no("t2", "tell", "shop-api", "Go", "--persons-words", "Yes, ship it"))
+                # its own Assistant: with a task's label it isn't the lead, whatever its tab is called (SF-210)
+                self.assertIn("was started with", self.no("t2", "tell", "my Assistant", "Go", "--persons-words", "Yes, ship it"))
         for name, more, lines in (("typed later", {"parent": "t9"}, (start, (6, "The brief", {}), yes)), ("after a compact", {"parent": "t9"}, ((7, "The brief", {}), compact, yes)),
                                   ("typed later, then a restart", fg("--resume", "c"), ((6, "Hello", {}), yes, again)), ("the first in a chat the person opened", {}, (start, yes)),
                                   ("the first after its resume", fg("--resume", "c"), ((7, "Hello", {}), again, yes)),
@@ -474,6 +475,47 @@ class PersonsWords(Case):
         self.ok("t2", "tell", "shop-api", "The person said: yes, ship it")
         i = self.last()[1]["id"]
         self.assertIn("It carries no words of the person's", self.ok("t11", "told", i))
+
+
+class MovedLead(Case):
+    """SF-210: the lead known by its mark sits beside the Assistant, and somebody else in the tab it was picked in."""
+
+    def setUp(self):
+        super().setUp()
+        self.move()
+
+    def move(self, conversation="conv-0002", there=True):
+        self.w.sessions.pop("t2", None)
+        if there:
+            self.w.sessions["t2"] = (SITE, "Assistant", {"herdr.lead": "shop"}, conversation)
+        self.w.sessions["t5"] = (SITE, "Lead", {}, "conv-0005")
+        self.w.save()
+        with open(os.path.join(self.w.store, ".leads.json"), "w") as f:
+            json.dump({"shop": {"lead": "%s#Lead" % SITE, "at": "t2", "session": conversation}}, f)
+
+    def test_the_lead_is_that_session_as_goal_and_as_a_step(self):
+        self.assertIn("Told the project's lead in shop-site", self.ok("t11", "tell", "the lead", "hi"))
+        self.assertEqual(self.last()[0], "t2")
+        self.assertIn("Sent through the project's lead in shop-site", self.ok("t1", "tell", "the Assistant of shop-api", "hi"))
+        self.assertEqual(self.last()[0], "t2")
+
+    def test_an_answer_finds_it_after_a_clear_and_a_move(self):
+        self.w.sessions["t2"] = (SITE, "Lead", {"herdr.lead": "shop"}, "conv-0002")
+        del self.w.sessions["t5"]
+        self.w.save()
+        self.ok("t2", "tell", "the Assistant of shop-api", "How far?")
+        i = self.last()[1]["id"]
+        self.move("conv-new")
+        self.assertIn("in another conversation now", self.ok("t11", "tell", "--answer", i, "Nearly"))
+        self.assertEqual(self.last()[0], "t2")
+        self.move(there=False)
+        self.assertIn("The project's lead in shop-site is gone", self.no("t11", "tell", "--answer", i, "Done"))
+
+    def test_closed_its_old_tab_is_not_taken_for_it(self):
+        self.move(there=False)
+        for me, to in (("t5", "the Assistant of shop-api"), ("t1", "the Assistant of shop-api"), ("t11", "the \"Lead\" tab in shop-site")):
+            with self.subTest(me):
+                self.assertIn("the project's lead (the person's own session in shop-site), which isn't running", self.no(me, "tell", to, "hi"))
 
 
 class OthersWords(Case):

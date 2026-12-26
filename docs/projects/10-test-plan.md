@@ -496,6 +496,7 @@ Test modules: `test/projects/integration/test_lead_session.py` (T-LS-01..20), `t
 | T-LS-20 | a repaired space keeps its lead | `hp project repair` | still bound | I | P0 | PJ-46, PC-25 |
 | T-LS-21..28 | the sidebar's pure part: `leadSeats`, the lead beside the Assistant, closed, with no agent, two chats in one tab, the picker's rows, "Choose a lead…", the words for hp | node | as described | U | P0 | PJ-46 |
 | T-LS-29..31 | the real views on stand-ins, in both looks: the header opens the lead; a closed lead says so and one press opens the picker; no file is the old rule | node | as described | U | P0 | PJ-46 |
+| T-LS-33 | a link to another project's bound lead | plum, its tab, apricot's lead | its line names the project, not "the project's lead" | I | P0 | PJ-47 |
 | T-LS-32 | two chats in one tab of a space on another machine (its labels carry no machine) | node | both have a row, each with its own chat | U | P0 | PJ-46 |
 
 ### 5.13 The quiet "news waiting" nudge
@@ -756,7 +757,7 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-PC-37 | `remove` takes a member out; the lead and a stranger are refused | `star.json` | members shrink; "is the lead" with the command; "is not in Apricot" | I | P0 | PC-6 |
 | T-PC-38 | `rename` changes the title only | `rename apricot "Apricot 2"` | same id; found by the new title | I | P1 | PC-7 |
 | T-PC-39 | `delete` removes the entry only | `two-projects.json` | the other project stays; valid; "nothing in the spaces changes" | I | P0 | PC-8 |
-| T-PC-40 | `lead --tab` writes the tab endpoint, the lead space leaves the members, and the roles line and the open-the-tab line print | `lead apricot --tab apricot-site#Coordinator` | `tab:<id>#Coordinator`; members shrink; valid; both lines | I | P0 | PC-9, PC-19 |
+| T-PC-40 | `lead --tab` writes the tab endpoint, the lead space leaves the members, and the roles line and the line about the person's session print | `lead apricot --tab apricot-site#Coordinator` | `tab:<id>#Coordinator`; members shrink; valid; both lines | I | P0 | PC-9, PC-19 |
 | T-PC-41 | `lead --space` prints the roles line and no tab line | `--space Amber` | the id; one line | I | P1 | PC-9, PC-19 |
 | T-PC-42 | a new lead keeps the old lead's space as a member; `--none` strips the lead | `tab-lead.json` | members include the old lead space; no `lead` key; valid | I | P0 | PC-9 |
 | T-PC-43 | the same lead again: nothing to do; a space in another project is refused | `tab-lead.json`, then `new Shop --space Home` | no backup; code 2, "is in Shop" | I | P1 | PC-9 |
@@ -931,7 +932,7 @@ Test modules: `test/projects/unit/test_stale.py` (the pure code: `mods/projects-
 | T-STL-106 | nothing closed and every folder recorded is "Nothing to do" | `no-lead-two-spaces` with `names` and `folders` | code 0, no backup, no log line | I | P0 | PC-25 |
 | T-STL-107 | a closed entry with no twin stays and the plan says why | a recorded name nobody has | "no open space is called ...", "stays as it is"; the member is not replaced | I | P0 | PC-25, PC-24 |
 | T-STL-108 | two open spaces with the name are never guessed between | a second open space called `apricot-site` | "2 open spaces are called", the member is not replaced | I | P0 | PC-25, PC-24 |
-| T-STL-109 | a tab lead follows its space and keeps its tab name; the plan says to open the tab's session | `tab:<dead>#Coordinator` | the new id, the tab line | I | P0 | PC-25, PC-19 |
+| T-STL-109 | a tab lead follows its space and keeps its tab name; the plan says the session hears it with its next prompt | `tab:<dead>#Coordinator` | the new id, the tab line | I | P0 | PC-25, PC-19 |
 | T-STL-110 | links follow and the result validates | a link from the dead member | both ends right, `hp validate` 0 | I | P0 | PC-25 |
 | T-STL-111 | a twin that another project holds is not taken | the twin in project `other` | "is in project Other already", the member is not replaced | I | P0 | PC-25, PC-24 |
 | T-STL-112 | while `herdr-app ls` does not answer nothing is judged: code 6, file untouched | `herdr-app ls` fails, the Assistants answer | code 6, "herdr-app ls is not answering" | I | P0 | PC-24, PC-25, PC-20 |
@@ -1073,7 +1074,7 @@ Test modules: `test/projects/unit/test_identity_alias.py` (the resolver's alias,
 | T-RI-22 | the rule alone never asks the Assistants directory; `hc ls` only when an id of another machine is named | `Resolver.identity` | the call lists | U | P0 | WHO-19, WHO-20 |
 | T-RI-25 | `live_of` of a space the window lists asks for no machine list, even when the file names a space of another machine | a remote member in the file | no `hc ls` | U | P0 | WHO-19 |
 | T-RI-30 | `live_of` gives the live space of a reopened id, the id itself when open, closed, ambiguous or not named by the file; `recorded_of` is the other direction | the three cases | the ids | U | P0 | WHO-20 |
-| T-RI-33 | `folders_of`, `space_name_of`, `tabs_of_space`, `agent_terminals_of` and `terminals_of` take the recorded id and answer for the live space; a closed member has no folders | the reopened member | the live folder, name, terminals | U | P0 | WHO-20 |
+| T-RI-33 | `folders_of`, `space_name_of`, `tabs_of_space`, `lead_terminals` and `terminals_of` take the recorded id and answer for the live space; a closed member has no folders | the reopened member | the live folder, name, terminals | U | P0 | WHO-20 |
 | T-RI-35 | the lead's peers list the reopened member with its project; a reopened member may message its lead; the assistant row of the reopened member is the recorded member | `Engine.peers`, `decide`, `assistant_actor` | the rows, allowed | U | P0 | WHO-20, CLI-31 |
 | T-RI-40 | a connected machine's space is judged and found reopened; a machine that is not connected is away; a connected machine with no space listed yet is cannot tell; a failing `hc ls` leaves it away | `hc ls` machines | the states | U | P0 | WHO-20, PJ-44 |
 | T-RI-50 | `DOC-NAMES` does not call a reopened member "not in Herdr"; a closed one still is a WARN; `DOC-STALE-SPACE` still says reopened; `DOC-LEAD-TAB` finds the tab of a reopened space | a reopened member, a closed one, a tab lead | OK / WARN / OK | I | P0 | DOC-23, WHO-20 |
@@ -1573,7 +1574,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PJ-44 | T-ID-00, T-ID-01, T-ID-21, T-ID-22, T-ID-30, T-ID-31, T-ID-32, T-ID-33, T-ID-40, T-ID-43, T-ID-44, T-ID-45, T-ID-53, T-ID-54, T-ID-55, T-ID-80, T-ID-81, T-ID-82, T-RI-05, T-RI-40, T-ID-23, T-RI-60, T-SB-53, T-SB-58, L-39.1, L-39.2 |
 | PJ-45 | T-PJ-24, T-PJ-25, T-PJ-26, T-PC-88, T-SB-80, L-SF32.1 |
 | PJ-46 | T-RT-07, T-LS-01, T-LS-02, T-LS-03, T-LS-04, T-LS-05, T-LS-06, T-LS-07, T-LS-08, T-LS-09, T-LS-10, T-LS-20, T-LS-21..28, T-LS-29..31, T-LS-32, T-HW-07, T-HW-08, T-HW-09, L-17.3 |
-| PJ-47 | T-LS-11 |
+| PJ-47 | T-LS-11, T-LS-33 |
 | PJ-48 | T-LS-12, T-LS-13 |
 | PR-1 | T-PR-01 |
 | PR-2 | T-PR-07 |

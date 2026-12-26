@@ -160,6 +160,19 @@ class WhoLeads(LeadSessionCase):
         self.assertEqual([a for a, _t, r in self.peers("t1bn") if r.startswith("link")], [COORD])
         self.assertIn("- the project's lead: Deployer reports", contexts(self.hook(terminal="t1bn").stdout))
 
+    def test_pj47_another_projects_lead_is_named_with_its_project(self):                             # T-LS-33
+        data = json.loads(fixtures.project_text("tab-lead-links"))
+        apricot = data["projects"]["apricot"]
+        apricot["members"] = [m for m in apricot["members"] if m != INFRA]
+        links, apricot["links"] = apricot["links"], []
+        data["projects"]["plum"] = {"title": "Plum", "lead": INFRA, "members": [], "links": links[:1]}
+        self.put_projects(json.dumps(data), raw=True)
+        self.window()
+        self.bind()
+        text = contexts(self.hook(terminal="t1bn").stdout)
+        self.assertIn("- the lead of project Apricot: Deployer reports", text)
+        self.assertNotIn("- the project's lead", text)
+
 
 class Told(LeadSessionCase):
     def prompt(self, terminal):

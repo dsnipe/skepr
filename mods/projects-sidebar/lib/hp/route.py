@@ -33,6 +33,8 @@ def _lead(model, resolver, slug):
     now = resolver.lead_terminals(project)           # wherever in its space it sits now (PJ-46)
     if now:
         actor.tab, actor.terminal = now[0]
+    elif project.bound:
+        actor.tab = None                              # closed: whoever sits in the tab it was picked in is not it
     return actor
 
 
