@@ -10,7 +10,6 @@ let query = "";
 let viewed: string | null = null;
 let viewedBase: string | undefined;
 let openMods: string[] = [];
-let calm = false;
 const space = { id: "sp1", active: true, folder: "/h/shop-site", machine: null, tabs: [{ id: "t1" }] };
 class Input { static new() { return new Input(); } on() {} value() { return query; } set_value(v: string) { query = v; } focus() {} }
 // every call of Herdr copies what it gives back, so it is counted
@@ -20,7 +19,7 @@ const herdr: Record<string, (...a: any[]) => any> = {
   panes: () => [{ tab: "t1", terminal: true, cwd: "/h/shop-site", focused: true }, ...openMods.map((mod) => ({ tab: "t1", mod }))],
   agents: () => [{ address: "w1", program: { name: "Claude Code" } }],
   shared: (k: string) => (k === "artifacts.view" && viewed ? { mod: viewed, base: viewedBase } : undefined),
-  layoutOptions: () => ({ calm_look: calm }), home: () => "/h", props: () => undefined, theme: () => new Proxy({}, { get: () => "#000" }),
+  home: () => "/h", props: () => undefined, theme: () => new Proxy({}, { get: () => "#000" }),
 };
 mock.module("herdr", () => fakeHerdr({
   ...Object.fromEntries(Object.entries(herdr).map(([k, f]) => [k, (...a: any[]) => { calls[k] = (calls[k] ?? 0) + 1; return f(...a); }])),
@@ -67,12 +66,9 @@ describe("Artifacts: a render's work does not grow with the list", () => {
     });
   }
 
-  test("a card of its own, but not with Calm look on", () => {
+  test("no card of its own: the panel lies on the layout's surface", () => {
     const frame = () => { render(panel(1)); return byId("artifacts")!.calls.map(([n]: [string]) => n).filter((n: string) => ["rounded", "border_1", "border_color"].includes(n)); };
-    expect(frame()).toEqual(["rounded", "border_1", "border_color"]);
-    calm = true;
     expect(frame()).toEqual([]);
-    calm = false;
   });
 
   test("Show more draws the next rows, and a new search starts from the newest again", () => {

@@ -12,10 +12,6 @@
     "pane": "vps/pR1"
    },
    "session": "vps/t2",
-   "hide": [
-    "vps/t2"
-   ],
-   "dim": [],
    "focused": false
   }
  ],

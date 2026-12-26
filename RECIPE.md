@@ -9,28 +9,31 @@ and asks you on a card when it needs a decision. Skepr 3.1.46, for herdr-app 0.1
 
 ## What you see
 
-Left to right, on the theme's `canvas` background, no title bar:
+Left to right, on the theme's `canvas` background, no title bar, thin lines between the parts and no frames:
 
 - **Sidebar** (391px, 44–480, the theme's `chrome`): Skepr's mark and name on top (46px, `workspace-chrome-skepr`), with
   a voice call, Search and the sidebar's fold button.
   Then Spaces, grouped by machine ("This computer" first, then each connected machine with a load meter), Pinned and
-  sections of your own you can drag spaces into; each space is `#` or an emoji, bold when its Assistant has something
-  new, with a red count of what needs you and a green count of what's Ready. At the foot (97px): Settings (Herdr's
+  sections of your own you can drag spaces into. The space you are in lists its sessions, each with who it is (Assistant,
+  or a role you gave) and what it is on; every other space is one line: its emoji and name, who speaks there, and what it
+  says in a word, with a red dot when it waits for you ("question", "error") and a green one when it is ready. At the foot (97px): Settings (Herdr's
   own), Skepr (its settings) and Add machine.
-- **Tab bar** (42px): the space's tabs, then on the right `+`, the side panels' buttons (Files, Changes, Tasks with its
-  red/green counts, Artifacts) and the layout switcher.
-- **Main** (the active tab): each pane has a 30px header (`pane-chat`): an Assistant's space name and folder
-  ("shop ~"), an Autopilot switch on an Assistant, and Chat | Terminal. Chat shows the agent's conversation as
+- **Tab bar** (42px): the space's tabs with the same roles and words, the open one a sheet that runs into the panes
+  below, the others plain words; those that don't fit are in one button ("+6 · 2 waiting"). On the right `+` and the side
+  panels as words: Tasks with its red and green counts, Insights, Artifacts, and More, which holds Files and Changes.
+- **Main** (the active tab): each pane has a 30px header (`pane-chat`): its session's role and name, in a grey chip in
+  the pane you are in when there are several, the folder and branch in grey, an Autopilot switch on an Assistant, a word when
+  it waits or is ready, and Chat | Terminal. Chat shows the agent's conversation as
   bubbles with question, permission and secret cards in the timeline, a box with attach, model choice, dictation and
-  Send. Panes are 10px rounded with a 1px border, accent when focused, 8px apart.
-- **Side panel** (510px, 280–900): one of Files, Changes, Tasks or Artifacts, with Insights beside Tasks. Tasks has a
+  Send. Panes and the side panel are one sheet with thin lines between them.
+- **Side panel** (510px, 280–900): one of Files, Changes, Tasks, Insights or Artifacts. Tasks has a
   projects overview and a task list, with Waits on you above both; To do tasks are in Plan (a dialog over the window).
   A working task's dot fills like a pie with its % done, its second line is its ref, machine and space, and its third
   line, when there is one, is what its agent is doing (at most 40 characters).
   A task opens in place: a 127px head (‹ Tasks, base branch, Pin, Accept; the task and its status line; the switcher)
-  over its Chat, Terminal, Files, Changes, Pull request and Browser. Artifacts lists agents' reports and draft
+  over its Chat, Terminal, Pull request, Artifacts and Browser. Artifacts lists agents' reports and draft
   screens; one opens in place under a 42px head.
-- **Status bar** (28px): the machine, and Ctrl+Shift+P Commands.
+- No bottom row: the machine is in the sidebar, the branch in a pane's header.
 - Floating: a call's error note at the top center, toasts at the bottom right. On a call, the brand row's voice button
   turns into Mute and End.
 
@@ -54,11 +57,10 @@ Left to right, on the theme's `canvas` background, no title bar:
 ## Built from
 
 - `layouts/skepr.json`: root row → `sidebar` column (`brand` workspace-chrome-skepr, `spaces` spaces-chat,
-  `sidebar-footer` workspace-chrome-skepr `{footer: true}`) and `work` column (`tabs` tabs-tasks, `work-sheet` row → `work-body` row
+  `sidebar-footer` workspace-chrome-skepr `{footer: true}`) and `work` column (`tabs` tabs-tasks, `work-sheet` row → margin `work-edge`, `work-body` row
   of `main` `{tab: "active"}` with the pane-chat header and `panel` column → `panel-body` stack of files, changes,
   `tasks` stack (`tasks-list` tasks; `tasks-thread`: chat `{panel, head}`, then a stack of chat `{panel}`, a terminal
-  block, task-pr, task-browser) and `artifacts` stack; `status` workspace-status-chat).
-  Its option Calm look (Settings › Look, off) hides `status` and shows the margins `work-edge` and `work-bottom`.
+  block, task-pr, task-browser) and `artifacts` stack; `status` workspace-status-chat, hidden; margin `work-bottom`).
   Floating `chat-call` (top, center) and `toasts` (bottom, end).
 - 32 mods in `mods/` (lib/addons.json lists them by add-on), plus Herdr's shipped `files`, `changes` and
   `workspace-chrome`. Shared modules have one source in `lib/` and are copied into each mod (`bin/sync-shared`).
@@ -89,8 +91,8 @@ Left to right, on the theme's `canvas` background, no title bar:
 ## Done when
 
 - `skepr doctor` says "whole", and `bin/sync-shared --check` passes.
-- Ctrl+Shift+L shows the Skepr layout: the sidebar lists your spaces by machine, the tab bar has Tasks and
-  Artifacts, the status bar shows the machine.
+- Ctrl+Shift+L shows the Skepr layout: the sidebar lists your spaces by machine, the tab bar has Tasks,
+  Insights, Artifacts and More, and there is no bottom row.
 - A new space's Assistant opens as a chat; asking it for a task adds a row under Working in Tasks with a pie dot,
   and the task's Ready row has Accept.
 - An agent's permission prompt shows as a card in its chat.

@@ -349,7 +349,7 @@ export function items() {
 
 export const count = () => items().length;
 
-// The tab an item is in, for the red counts on tabs and spaces: its agent's (where its chat
+// The tab an item is in, for the words on tabs and spaces: its agent's (where its chat
 // shows it, else its pane), or its task's. Task agents have no tab (herdr-task runs them with no
 // pane, as hc children of the space's coordinator): theirs is their parent's, else their space's
 // coordinator's (labels herdr.task.space, or a task's space).
@@ -373,21 +373,9 @@ function coordinatorOf(space) {
     && [k.labels?.["herdr.space"], k.labels?.["herdr.coordinator.space"]].includes(id)) ?? null;
 }
 
-// tab id -> how many items are in it.
-export function countsByTab() {
-  const m = new Map();
-  for (const it of items()) { const tab = tabOf(it); if (tab) m.set(tab, (m.get(tab) ?? 0) + 1); }
-  return m;
-}
-
-// The tasks in Tasks' Ready, for the green counts (beside the red ones), and per tab.
+// The tasks in Tasks' Ready, for the green counts (beside the red ones).
 export const ready = () => (shared("inbox.tasks") ?? []).filter((x) => x.kind === "merge");
 export const readyCount = () => ready().length;
-export function readyByTab() {
-  const m = new Map();
-  for (const it of ready()) { const tab = tabOf(it); if (tab) m.set(tab, (m.get(tab) ?? 0) + 1); }
-  return m;
-}
 
 // When an agent started waiting: the first time this window saw it so (its tab's last change
 // when that is later is no better, so the first sight it is).

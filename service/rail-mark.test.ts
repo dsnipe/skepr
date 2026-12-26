@@ -1,6 +1,6 @@
 // SF-190: in a normal Mac window the three window buttons fill the collapsed panel's top row, so Skepr's mark stands in the row with
 // the +, left of it (lib/rail-mark.js). Here in mods/spaces-chat; the panel with projects is in
-// test/projects/sidebar/calm-team.test.js. No window runs here: gpui and herdr are stand-ins.
+// test/projects/sidebar/team-view.test.js. No window runs here: gpui and herdr are stand-ins.
 import { beforeEach, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { built, byId, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";

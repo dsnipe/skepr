@@ -72,14 +72,6 @@ async function panel(goals: boolean, scope = "") {
 beforeEach(() => { execs.length = 0; opened.length = 0; urls.length = 0; shown = {}; view = planned; });
 
 describe("Tasks with goals", () => {
-  test("a row's second line carries the goal as a tag, cut at 18 characters", async () => {
-    await panel(true, "s:shop");
-    const all = texts();
-    expect(all).toContain("Chat improvements");
-    expect(all).toContain("A very long goal…");
-    expect(all).not.toContain("A very long goal name for the tag");
-  });
-
   test("the scope menu lists a project's goals under 'All of <project>', with what is open; a goal narrows Tasks", async () => {
     const t = await panel(true, "");
     await click(t, "task-scope");

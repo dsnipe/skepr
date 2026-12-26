@@ -26,7 +26,7 @@ What is new since Shepherdr 3.1.46, where this product began.
 - Group spaces into a project with one lead, and tell the lead what you want done across all of them.
 - Each agent is told its role, members talk to their lead, and the lead gets a short note when a task of a member on the same machine is ready, needs you, is done or failed.
 - With the Projects layout, the sidebar shows each project as a group, with a menu to make, rename, colour, change or delete it.
-- Optional looks for the sidebar: coloured project regions, project chips with shortcuts, and machine tags.
+- Optional in the sidebar: a strip of project chips with shortcuts, and machine tags.
 
 ### Insights
 - A new Insights tab shows what changed lately, how long tasks take and where time and tokens go, for each project.

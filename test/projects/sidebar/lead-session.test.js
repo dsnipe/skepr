@@ -38,12 +38,12 @@ test("T-LS-21 leadSeats: bound only when the file has the words of the choice; j
 });
 test("T-LS-22 beside the Assistant the marked session leads, not the one now in its old tab", () => {
   const m = model(beside);
-  assert.deepEqual([m.icon, m.session, m.open, m.state, m.hide, m.lost], ["⭐", "t2", { pane: "p2" }, "working", ["t2"], undefined]);
+  assert.deepEqual([m.icon, m.session, m.open, m.state, m.lost], ["⭐", "t2", { pane: "p2" }, "working", undefined]);
   assert.equal(model(beside, false).session, "t3"); // before the lead has its session: the tab's name
 });
 test("T-LS-23 the lead's session is closed: no lead, whoever sits in its old tab", () => {
   const m = model(closed);
-  assert.deepEqual([m.lost, m.icon, m.session, m.open, m.hide], [true, null, null, null, []]);
+  assert.deepEqual([m.lost, m.icon, m.session, m.open], [true, null, null, null]);
   assert.equal(model(windowOf({})).lost, undefined); // the terminals are not known yet
 });
 test("T-LS-24 its terminal runs on with no agent: still its place, not lost", () => {
@@ -118,40 +118,37 @@ test("T-LS-28 a session is given to hp by its terminal, and said so on the card 
   assert.equal(resultToast("lead", "Shop", answer, args).title, "The session you picked in tab Assistant, shop-site now leads Shop");
 });
 
-for (const options of [{}, { calm_look: true }]) {
-  const look = options.calm_look ? "Calm look" : "the old look";
-  const show = async (data, file = kept) => {
-    const view = await open({ window: data, projects, more: { options } });
-    globalThis.fake.files[KEPT] = file;
-    await view.reread();
-    return view;
-  };
-  test(`T-LS-29 ${look}: the header opens the lead beside the Assistant`, async () => {
-    const root = (await show(beside)).draw();
-    root.get(options.calm_look ? "project-lead-shop" : "project-shop").click();
-    assert.deepEqual(globalThis.fake.ran.filter(([n]) => n === "pane.focus"), [["pane.focus", { pane: "p2" }]]);
-    const rows = root.all().map((el) => el.arg("id")).filter((id) => /^(ag|who)-t\d$/.test(id ?? "")).map((id) => id.slice(-2)).filter((a, i, all) => all.indexOf(a) === i);
-    assert.deepEqual(rows, options.calm_look ? ["t1", "t2", "t3"] : ["t1", "t3"]);
-  });
-  test(`T-LS-30 ${look}: a closed lead is said on the header, and one press opens the picker`, async () => {
-    const root = (await show(closed)).draw();
-    const button = root.get("project-lead-shop");
-    assert.equal(button.text(), "No lead");
-    assert.match(button.arg("tooltip"), /its session is closed/);
-    button.click();
-    const spec = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1)[1];
-    assert.deepEqual(spec.props, { view: "project-lead", project: "shop", title: "Shop", machine: "mac-a", now: { bound: true, session: null } });
-    const dialog = await overlay(spec);
-    await dialog.settle();
-    assert.match(dialog.draw().text(), /The lead's session is closed, so the project has no lead\. Choose who leads now\./);
-  });
-}
+const show = async (data, file = kept) => {
+  const view = await open({ window: data, projects });
+  globalThis.fake.files[KEPT] = file;
+  await view.reread();
+  return view;
+};
+test("T-LS-29 the header opens the lead beside the Assistant", async () => {
+  const root = (await show(beside)).draw();
+  root.get("project-lead-shop").click();
+  assert.deepEqual(globalThis.fake.ran.filter(([n]) => n === "pane.focus"), [["pane.focus", { pane: "p2" }]]);
+  const rows = root.all().map((el) => el.arg("id")).filter((id) => /^(ag|who)-t\d$/.test(id ?? "")).map((id) => id.slice(-2)).filter((a, i, all) => all.indexOf(a) === i);
+  assert.deepEqual(rows, ["t1", "t2", "t3"]);
+});
+test("T-LS-30 a closed lead is said on the header, and one press opens the picker", async () => {
+  const root = (await show(closed)).draw();
+  const button = root.get("project-lead-shop");
+  assert.equal(button.text(), "No lead");
+  assert.match(button.arg("tooltip"), /its session is closed/);
+  button.click();
+  const spec = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1)[1];
+  assert.deepEqual(spec.props, { view: "project-lead", project: "shop", title: "Shop", machine: "mac-a", now: { bound: true, session: null } });
+  const dialog = await overlay(spec);
+  await dialog.settle();
+  assert.match(dialog.draw().text(), /The lead's session is closed, so the project has no lead\. Choose who leads now\./);
+});
 test("T-LS-31 no file, or one that cannot be read: the tab's name, as before", async () => {
   for (const file of [null, "{", new Error("no")]) {
     const view = await open({ window: beside, projects });
     globalThis.fake.files[KEPT] = file;
     await view.reread();
-    view.draw().get("project-shop").click();
+    view.draw().get("project-lead-shop").click();
     assert.deepEqual(globalThis.fake.ran.filter(([n]) => n === "pane.focus"), [["pane.focus", { pane: "p3" }]]);
   }
 });

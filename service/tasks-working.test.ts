@@ -69,11 +69,10 @@ describe("Tasks: a Working row says what its worker is doing", () => {
     expect(sub(3)).toBe("Quiet 5 m · Writing tests");
   });
 
-  test("a long line ends in an ellipsis and gives way, not the time or the goal", () => {
-    draw([running(4, { goal: "Chat", progress: { text: "Reading a very long file name" } })]);
+  test("a long line ends in an ellipsis and gives way, not the time", () => {
+    draw([running(4, { progress: { text: "Reading a very long file name" } })]);
     const line = byId("run-:/w/shop#4-sub");
     for (const name of ["truncate", "min_w", "flex_shrink_1"]) expect(line.calls.map(([n]: any) => n)).toContain(name);
-    expect(row(4)).toContain("Chat");
     expect(row(4)).toContain("12 m");
   });
 });

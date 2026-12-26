@@ -1,8 +1,7 @@
 // Changed from the Herdr app's spaces mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // Workspace spaces: stable colored avatars, worktrees under their checkout,
-// grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: its branch. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder. Under each machine, its sections
+// grouped by machine when more than one is known. Under the space you are in, its sessions; any
+// other is one line that says what waits there (sessions.js). Click to switch, right-click for its menu, drag to reorder. Under each machine, its sections
 // (sections.js): the + on its header makes one, spaces drag in and out of them (only by
 // dragging; a folded one opens while a space is dragged over it). Above the machines, Pinned
 // (Pin / Unpin in a space's menu, or a drag in and out). A machine header's right-click renames
@@ -16,7 +15,6 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { machines, run, props, exec, hc, home, theme, shared, setShared, watchFolder, window, layout, nextCommand, readTextFile, setAgentOrder } from "herdr";
 import { panes, spaces as allSpaces, inRender } from "./live.js";
-import { countsByTab, readyByTab } from "./inbox.js";
 import { spacesWithChats } from "./parked.js";
 import { sectionsOf, sectionOf, iconOf, placeSpace, foldSection, prune, data, pin, foldPinned, machineLook, restoreSection } from "./sections.js";
 import { Menu, openMenu, rectOf } from "./popups.js";
@@ -26,16 +24,15 @@ import { unreadSpaces, readShown } from "./unread.js";
 import { muted } from "./notify.js";
 import { MachinePopup, openMachine, openMachineSettings } from "./machine-popup.js";
 import { startPolling, allStats, healthMeters, bars } from "./machines.js";
-import { countBadge, red, green, H, TEXT, RADIUS, toast } from "./ui.js";
+import { red, green, H, TEXT, RADIUS, toast } from "./ui.js";
 import { on as addonOn } from "./addons.js";
-import { spaceName, gitTail, tilde, sharedNames, inOrder, withOrder, machinesInOrder, machineOrderOf, withMachineOrder } from "./core/spaces.js";
+import { spaceName, tilde, sharedNames, inOrder, withOrder, machinesInOrder, machineOrderOf, withMachineOrder } from "./core/spaces.js";
 import { coordinatorTab } from "./coordinator.js";
 import { WORKTREE_RE, SH } from "./core/paths.js";
 import { dirsReady } from "./dirs.js";
 import { Once } from "./once.js";
 import { railMark } from "./rail-mark.js";
-import { calm } from "./look.js";
-import { Calm } from "./calm.js";
+import { Sessions } from "./sessions.js";
 import { every, go, within } from "./repeat.js";
 import { stateMark } from "./state-mark.js";
 
@@ -80,19 +77,6 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
-
-// What a stored color name looks like on an avatar (the same in every mod
-// that draws space avatars): one strong color per hue, light and dark alike.
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-
-// A space speaks up only when something in it needs you.
-export function glyph(status) {
-  return status === "blocked" || status === "done" ? "●" : "·";
-}
-
-export function tone(t, status) {
-  return t[status] ?? t.unknown;
-}
 
 // A space's name (or its number on the rail): bold and bright while its Assistant has something
 // new (unread.js), as Slack's unread channels. A hidden bold copy holds the width either way, so
@@ -139,8 +123,7 @@ export default class Spaces extends View {
     // worktree appears under its repo instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
-    this.calmLook = new Calm(); // the Calm look's rows (calm.js); this.calm is it while the look is on, else null
-    this.calm = null;
+    this.sessions = new Sessions(); // what each space says, and its sessions' rows (sessions.js)
     this.pressed = null; // the space being dragged (its id)
     this.movingMachine = undefined; // the machine whose header is being dragged (null: this computer; undefined: none)
     this.machineOver = undefined; // the machine header it is over
@@ -231,14 +214,12 @@ export default class Spaces extends View {
     });
   }
 
-  // A space's Autopilot mark after its name (SHEP-5): a small rocket, as its chat's wake lines have, dim while on, in
-  // the working colour and breathing while a wake runs or waits. A linked machine's spaces too (#1010), by pilotKey().
+  // A space's Autopilot mark after its name (SHEP-5): a small rocket, as its chat's wake lines have: grey (colour is
+  // only for what waits), and breathing while a wake runs or waits. A linked machine's spaces too (#1010), by pilotKey().
   pilotMark(w, t) {
     const p = this.pilots?.get(pilotKey(w));
     if (!p) return null;
-    // Calm look: grey either way (colour is only for what waits); it still breathes while a wake runs.
-    const color = this.calm ? (p === "waking" ? t.foreground : t.muted) : p === "waking" ? t.working : t.dim;
-    return div().id(`pilot-${w.id}`).flex_none().text_color(color)
+    return div().id(`pilot-${w.id}`).flex_none().text_color(p === "waking" ? t.foreground : t.muted)
       .when(p === "waking", (el) => el.loop("opacity", { from: 0.35, to: 1, period: 1200 }))
       .child(svg("mods/spaces-chat/rocket.svg").size(12).flex_none());
   }
@@ -561,7 +542,7 @@ export default class Spaces extends View {
     const members = pins.map((id) => byId.get(id)).filter(Boolean);
     if (!members.length) return [];
     const open = !data().pinnedFolded || (this.pressed !== null && this.peek === "pinned");
-    const mark = this.headMark(open, members, "pinned-state", t.chrome);
+    const mark = this.headMark(open, members, "pinned-state");
     const head = this.groupHead("section-pinned", t)
       .on_click(() => foldPinned())
       .on_mouse_move((_e, cx) => this.drag("pinned", ANY, cx))
@@ -605,7 +586,7 @@ export default class Spaces extends View {
     // Over it, the line shows where the space lands: under the section's last row ("Drag spaces
     // here" when empty), or under the header while it's folded.
     const line = this.pressed !== null && this.over === `section:${s.id}` && !open;
-    const mark = this.headMark(open, members, `section-state-${s.id}`, t.chrome);
+    const mark = this.headMark(open, members, `section-state-${s.id}`);
     return this.groupHead(`section-${s.id}`, t)
       .on_click(() => foldSection(s.id))
       .on_mouse_down("right", (e) => openMenu("section", { section: s.id, row: rectOf(e) }))
@@ -738,52 +719,17 @@ export default class Spaces extends View {
     }
   }
 
-  // What needs the person in a space, for its red count, and its tasks in Ready, for its green
-  // count (none while Skepr settings' "Red counts" / "Green counts" is off: shared
-  // "counts.red" / "counts.green" false).
-  needs(w) {
-    if (shared("counts.red") === false) return 0;
-    const m = countsByTab();
-    return w.tabs.reduce((n, tab) => n + (m.get(tab.id) ?? 0), 0);
-  }
-
-  readyIn(w) {
-    if (shared("counts.green") === false) return 0;
-    const m = readyByTab();
-    return w.tabs.reduce((n, tab) => n + (m.get(tab.id) ?? 0), 0);
-  }
-
-  // Only what's unusual, after the name: "herdr \u00b7 spike". The repo or
-  // branch goes when the name already says it (a worktree is named after its branch),
-  // and master/main go: nearly every space is on one.
-  gitTail(g, tree, name, t, tag) {
-    // the words are the shared core's (the web's row says the same)
-    const { where } = gitTail(g, { name, tree: Boolean(tree), tag });
-    return h_flex()
-      .flex_1()
-      .min_w(0)
-      .gap(5)
-      .justify_end()
-      .items_center()
-      .text_size(TEXT.label)
-      .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)));
-  }
-
   // `pinned`: in Pinned, `tag` its machine there; `end`: the drag key (a section's, Pinned) a
-  // drop under this last row goes to.
+  // drop under this last row goes to. The space's line, then its sessions' rows (sessions.js), as one element of the list.
   row({ w, i, g, tree, end, pinned, tag, at, name }, t) {
-    // Calm look: one row is lit, so a session row under the space takes it.
-    const on = w.active && !this.calm?.quiet(w);
+    // One row is lit: a session row under the space takes it.
+    const on = w.active && !this.sessions.quiet(w);
     // Another space here has its name: its folder, dim, says which.
     const label = [tag, this.dup?.has(w.id) && at ? tilde(at) : null].filter(Boolean).join(" \u00b7 ") || null;
     const fresh = this.unread.has(w.id);
     // Notify Off (notify.js): muted, as Slack's muted channels: dimmed, a crossed-out bell; its
-    // counts still show.
+    // word still shows.
     const quiet = muted(w.id);
-    const colors = shared("space.colors") ?? {};
-    const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
     const row = v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -804,32 +750,8 @@ export default class Spaces extends View {
       })
       .on_mouse_move((_e, cx) => this.drag(`space:${w.id}`, pinned ? ANY : w.machine, cx))
       .on_mouse_down("right", (e) => this.menu(w, g, name, e));
-    if (this.calm) return this.calmRow(row, { w, tree, pinned, name }, { label, fresh, quiet }, t);
-    return row
-      .child(
-        h_flex()
-          .gap(9)
-          .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).text_color(t.dim)))
-          // Slack's channels: a quiet # and the name, bright when it's the shown space.
-          // Or the emoji picked for it (Change icon), in the same slot so names stay aligned.
-          .when(!tree, el => el.child(div().w(18).flex_none().text_center().text_size(iconOf(w.id) ? 14 : 15).text_color(fresh ? t.foreground : w.active && !quiet ? t.muted : t.dim)
-            .when(quiet && Boolean(iconOf(w.id)), (el) => el.opacity(0.5)).child(iconOf(w.id) ?? "#")))
-          .child(nameText(name, fresh, quiet ? t.dim : w.active ? t.foreground : t.muted, t))
-          .when(Boolean(this.pilotMark(w, t)), (el) => el.child(this.pilotMark(w, t)))
-          .child(g ? this.gitTail(g, tree, name, t, label) : h_flex().flex_1().min_w(0).justify_end().text_size(TEXT.label).text_color(t.dim)
-            .when(Boolean(label), (el) => el.child(div().min_w(0).truncate().child(label))))
-          .when(quiet, (el) => el.child(svg("mods/spaces-chat/bell-off.svg").size(13).flex_none().text_color(t.dim)))
-          // What needs the person in this space (the Inbox's items in its tabs), red, and its
-          // tasks in Ready, green.
-          .when(this.needs(w) > 0 || this.readyIn(w) > 0, el => el.child(countBadge(this.needs(w), this.readyIn(w), on ? t.selected : t.chrome))),
-      );
-  }
-
-  // Calm look (calm.js): the space's line, then its sessions' rows, as one element of the list.
-  calmRow(row, { w, tree, pinned, name }, { label, fresh, quiet }, t) {
     const pressed = () => { this.pressed = null; this.over = null; };
-    row.child(this.calm.title(w, {
+    row.child(this.sessions.title(w, {
       before: [
         ...(tree ? [div().w(14).flex_none(), svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.muted)] : []),
         ...(!tree && iconOf(w.id) ? [div().flex_none().when(quiet, (el) => el.opacity(0.5)).child(iconOf(w.id))] : []),
@@ -841,8 +763,8 @@ export default class Spaces extends View {
         quiet ? svg("mods/spaces-chat/bell-off.svg").size(13).flex_none().text_color(t.muted) : null,
       ].filter(Boolean),
     }, pressed));
-    this.calm.order.push(...(this.calm.spaces.get(w.id)?.rows ?? []).filter((x) => x.a).map((x) => x.address));
-    const sessions = this.calm.sessions(w, { step: Boolean(tree), over: (cx) => this.drag(`space:${w.id}`, pinned ? ANY : w.machine, cx) });
+    this.sessions.order.push(...(this.sessions.spaces.get(w.id)?.rows ?? []).filter((x) => x.a).map((x) => x.address));
+    const sessions = this.sessions.rows(w, { step: Boolean(tree), over: (cx) => this.drag(`space:${w.id}`, pinned ? ANY : w.machine, cx) });
     return sessions.length ? v_flex().flex_none().child(row).children(sessions) : row;
   }
 
@@ -861,21 +783,14 @@ export default class Spaces extends View {
       .hover((s) => s.bg(t.hover))
       .on_click(() => run("space.select", { id: w.id }))
       .child(nameText(String(i + 1), this.unread.has(w.id), muted(w.id) ? t.dim : w.active ? t.foreground : t.muted, t))
-      .when(!this.calm, (el) => el.child(div().text_color(tone(t, w.status)).child(glyph(w.status))))
-      // Calm look: the rail has room for the dot alone (red: something waits; which, the wide sidebar says).
-      .when(Boolean(this.calm?.group([w])), (el) => el.child(stateMark(`space-state-${w.id}`, this.calm.group([w]), { short: true })));
+      // The rail has room for the dot alone (red: something waits; which, the wide sidebar says).
+      .when(Boolean(this.sessions.group([w])), (el) => el.child(stateMark(`space-state-${w.id}`, this.sessions.group([w]), { short: true })));
   }
 
-  // What a folded heading shows of the spaces inside it: counts; with the Calm look a word. null: nothing, or it is open.
-  headMark(open, members, id, line) {
-    if (open) return null;
-    if (this.calm) {
-      const say = this.calm.group(members.map((r) => r.w));
-      return say ? stateMark(id, say) : null;
-    }
-    const needs = members.reduce((n, r) => n + this.needs(r.w), 0);
-    const ready = members.reduce((n, r) => n + this.readyIn(r.w), 0);
-    return needs > 0 || ready > 0 ? countBadge(needs, ready, line) : null;
+  // What the spaces inside a folded heading say, in a word. null: nothing, or it is open.
+  headMark(open, members, id) {
+    const say = open ? null : this.sessions.group(members.map((r) => r.w));
+    return say ? stateMark(id, say) : null;
   }
 
   close() { this.popup?.close?.(); }
@@ -909,17 +824,10 @@ export default class Spaces extends View {
     if (changed) setShared("space.colors", kept);
     // null on a wide sidebar (SHEP-135) or with voice off: child(null) throws (GitHub #869)
     const voice = this.voiceRow(t, collapsed);
-    this.calm = calm() ? this.calmLook : null;
-    this.calm?.look(sp, find(layout(), "sidebar")?.size?.px ?? Infinity);
+    this.sessions.look(sp, find(layout(), "sidebar")?.size?.px ?? Infinity);
     const list = this.grouped(t, collapsed);
-    // The next-agent keys walk the rows as drawn; agents with no row drawn follow. Off again: Herdr's own order.
-    if (this.calm && !collapsed) {
-      setAgentOrder(this.calm.order);
-      this.ordering = true;
-    } else if (!this.calm && this.ordering) {
-      setAgentOrder([]); // none listed: all follow in Herdr's own order
-      this.ordering = false;
-    }
+    // The next-agent keys walk the rows as drawn; agents with no row drawn follow.
+    if (!collapsed) setAgentOrder(this.sessions.order);
     const mark = collapsed ? railMark(find(layout(), "sidebar")?.size?.px) : null; // a normal Mac window (rail-mark.js)
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .when(Boolean(voice), (el) => el.child(voice))

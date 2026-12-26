@@ -17,7 +17,6 @@ import { note } from "./usage.js";
 import { showInSidebar, backToList } from "./sidebar.js";
 import { artifactCli as cli, showViewer, baseMod } from "./artview.js";
 import { toast, plainError, TEXT, RADIUS } from "./ui.js";
-import { calm } from "./look.js";
 import { every, go, within } from "./repeat.js";
 import { dirs } from "./dirs.js";
 
@@ -205,8 +204,7 @@ export default class Artifacts extends View {
     }));
     const rest = list.length - shown.length;
     return v_flex().id("artifacts").size_full().min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(TEXT.body)
-      // Calm look (look.js): the panel is a part of the window's one sheet, no card of its own
-      .when(!calm(), (el) => el.rounded(RADIUS.card).border_1().border_color(t.border))
+      // the panel is a part of the window's one sheet, no card of its own
       .child(h_flex().h(42).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Artifacts"))
         .child(div().flex_1().min_w(0).truncate().text_size(TEXT.label).text_color(t.dim).child(this.all ? "All folders" : this.store?.name ?? ""))

@@ -65,7 +65,6 @@ export function GroupHeader({
   id,
   label,
   count,
-  labelColor,
   folded = false,
   divided = false,
   action,
@@ -91,7 +90,7 @@ export function GroupHeader({
         .min_w(0)
         .truncate()
         .font_medium()
-        .text_color(labelColor ?? t.muted)
+        .text_color(t.muted)
         .child(label),
     )
     .child(Badge(count))
@@ -99,30 +98,30 @@ export function GroupHeader({
     .when(Boolean(action), (el) => el.child(action));
 }
 
-// A red count: what waits for you (14 px high on a chip, 12 on a ring). need: its colour, or { bg, ink } with the digits' own.
-export function CountPill(count, need, size = 14) {
+// A count of what waits for you, on the dashed line of the spaces a project scope folds away. colour: { bg, ink }.
+export function CountPill(count, colour) {
   return div()
     .flex_none()
-    .min_w(size)
-    .h(size)
+    .min_w(14)
+    .h(14)
     .px(3)
-    .rounded(size / 2)
-    .bg(need?.bg ?? need)
+    .rounded(7)
+    .bg(colour.bg)
     .flex()
     .items_center()
     .justify_center()
-    .text_size(size === 14 ? 9.5 : 8.5)
+    .text_size(9.5)
     .font_bold()
-    .text_color(need?.ink ?? "#ffffff")
+    .text_color(colour.ink)
     .child(String(count));
 }
 
-// The Calm look's mark on a project's circle or chip: a dot, no number (red: a question or an error; green: ready work).
+// The mark on a project's circle or chip: a dot, no number (red: a question or an error; green: ready work).
 export const Dot = (id, colour) => div().id(id).flex_none().size(7).rounded_full().bg(colour);
 
 // A chip of the project strip (SB-52): 20 px high, radius 10, 8 px padding, 11 px text, a 7 px dot in the project's colour (none on
-// "All"), the red count of what waits. Picked: filled, with a border. It only picks the scope: it never opens anything.
-export function Chip({ id, label, colour = null, count = 0, picked = false, tip, need, dot = null, onClick }) {
+// "All"), a dot when something waits. Picked: filled, with a border. It only picks the scope: it never opens anything.
+export function Chip({ id, label, colour = null, picked = false, tip, dot = null, onClick }) {
   const t = theme();
   return h_flex()
     .id(id)
@@ -145,13 +144,12 @@ export function Chip({ id, label, colour = null, count = 0, picked = false, tip,
     .on_click((_e, cx) => onClick(cx))
     .when(Boolean(colour), (el) => el.child(div().flex_none().size(7).rounded_full().bg(colour)))
     .child(label)
-    .when(Boolean(dot), (el) => el.child(Dot(`${id}-dot`, dot)))
-    .when(!dot && count > 0, (el) => el.child(CountPill(count, need)));
+    .when(Boolean(dot), (el) => el.child(Dot(`${id}-dot`, dot)));
 }
 
 // A project's ring in the strip (SB-52), when names no longer fit: 20 px, a ring in the project's colour with one letter, the full
-// name in the tooltip (colour is never the only cue), its red count beside it.
-export function Ring({ id, letter, colour, count = 0, picked = false, tip, need, dot = null, onClick }) {
+// name in the tooltip (colour is never the only cue), its dot at the corner when something waits.
+export function Ring({ id, letter, colour, picked = false, tip, dot = null, onClick }) {
   const t = theme();
   return h_flex()
     .id(id)
@@ -179,25 +177,7 @@ export function Ring({ id, letter, colour, count = 0, picked = false, tip, need,
         .when(!picked, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
         .child(letter),
     )
-    .when(Boolean(dot), (el) => el.child(Dot(`${id}-dot`, dot).absolute().right(-1).top(-1)))
-    .when(!dot && count > 0, (el) => el.child(CountPill(count, need, 12)));
-}
-
-// One step of a tree's line, in front of a nested row: "│" carries on past it,
-// "├" branches to it, "└" ends at it, "" leaves the column blank. `mid` is how far
-// down the row its title sits, where the branch turns.
-export function Rail(kind, mid = 15) {
-  const t = theme();
-  const line = () => div().absolute().left(17.5).top(0).border_color(t.input);
-  return div()
-    .relative()
-    .w(24)
-    .flex_none()
-    .self_stretch()
-    .when(kind === "│" || kind === "├", (el) => el.child(line().bottom(0).border_l(1.5)))
-    .when(kind === "├" || kind === "└", (el) =>
-      el.child(line().h(mid).w(7).border_l(1.5).border_b(1.5).rounded_bl(6)),
-    );
+    .when(Boolean(dot), (el) => el.child(Dot(`${id}-dot`, dot).absolute().right(-1).top(-1)));
 }
 
 // A popup anchored to its trigger.

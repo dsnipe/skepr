@@ -107,10 +107,10 @@ test("an orphan worker is listed under its space, else in a last group, and coun
   assert.deepEqual(globalThis.fake.ran, [["terminal.peek", { terminal: "w1" }]]);
 });
 
-test("a detached session that finished and was read is idle; unread it is done", async () => {
+test("a detached session that finished and was read is idle; unread it is ready", async () => {
   const terminals = [chat("t1", "tA", { status: "done", turn: 3 }), chat("t2", "tB", { status: "done", turn: 3 })];
   const root = (await show({ terminals, seen: { t1: 3 } })).draw();
-  assert.match(root.text(), /Done.*Idle/);
+  assert.match(root.text(), /Ready.*Idle/);
   assert.deepEqual(rows(root), ["ag-t2", "ag-t1"]);
 });
 
@@ -142,7 +142,7 @@ test("a pinned detached session stays pinned, and above the Spaces tab it shows 
   const spaces = view.draw();
   assert.equal(spaces.all().filter((el) => el.arg("id") === "ag-t2").length, 1);
   assert.equal(spaces.all().filter((el) => el.arg("id") === "tab-tB").length, 0);
-  assert.ok(spaces.get("tab-tA"));
+  assert.equal(spaces.get("space-s1").text(), "Alpha Assistant", "the space's line speaks for the one that is not pinned");
   assert.deepEqual(globalThis.fake.order, [], "no detached address reaches the next-agent keys");
 });
 
@@ -183,9 +183,9 @@ test("another machine's task worker whose parent is gone is an orphan there, not
   assert.match(root.text(), /Alpha.*Far/);
 });
 
-test("an orphan worker that finished unread is done, read it is idle", async () => {
+test("an orphan worker that finished unread is ready, read it is idle", async () => {
   const terminals = [worker("w1", "gone", "s1", { status: "done", turn: 2 }), worker("w2", "gone", "s1", { status: "done", turn: 2 })];
   const root = (await show({ terminals, seen: { w2: 2 } })).draw();
-  assert.match(root.text(), /Done.*Idle/);
+  assert.match(root.text(), /Ready.*Idle/);
   assert.deepEqual(rows(root), ["ag-w1", "ag-w2"]);
 });

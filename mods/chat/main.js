@@ -85,7 +85,6 @@ import { ScreenWatch, screenStrips, openCard, cardsOf, starting, cliOf } from ".
 import { dayLabel, dayOf } from "./days.js";
 import { CallScreen } from "./call-screen.js";
 import { on as addonOn } from "./addons.js";
-import { calm } from "./look.js";
 import { every, go, within } from "./repeat.js";
 import { note } from "./usage.js";
 
@@ -5276,8 +5275,8 @@ export default class Chat extends View {
       .on_drop((e, cx) => { this.attachFiles(attach.paths(e.paths ?? []), cx); this.saveSoon(cx); this.box.focus(); cx.notify(); })
       // Where the box is in the window, for a typed /model's picker (modelCommand()).
       .on_mouse_move((e) => { if (e.bounds) this.composerAt = e.bounds; })
-      // Calm look (look.js): the same thin line a little stronger, no colour; the caret says the keyboard is here.
-      .border_color(!this.focused ? t.input : calm() ? t.foreground + "42" : t.accent).bg(t.background)
+      // With the keyboard here the same thin line is a little stronger, no colour; the caret says the keyboard is here.
+      .border_color(this.focused ? t.foreground + "42" : t.input).bg(t.background)
       .child(this.slashList(t, list) ?? div())
       .child(this.tiles(t) ?? div())
       // The padding is around the textarea, not on it: its own height is then exactly its rows

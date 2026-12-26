@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { LEADS, OWN, builtInRole, cleanAbout, cleanRole, isBuiltIn, leads, ownerOf, roleFirst, roleOf, whoIs } from "./roles.js";
+import { LEADS, OWN, builtInRole, cleanAbout, cleanRole, isBuiltIn, leads, ownerOf, roleOf, whoIs } from "./roles.js";
 import CASES from "./roles.cases.json";
 
 const k = (labels = {}, more = {}) => ({ address: "t1", state: "live", status: "idle", program: { key: "claude" }, title: "Empty cart page", labels, ...more });
@@ -60,11 +60,4 @@ test("the person's own role stands before the name or the topic; neither takes i
   expect(whoIs(OWNED, { name: "designer" })).toEqual({ role: "Designer", on: "Empty cart page" });
   expect(whoIs(OWNED, { name: "Claude Code", program: "Claude Code", topics: false })).toEqual({ role: "Designer", on: null });
   expect([builtInRole(OWNED), builtInRole(WORKER), builtInRole(OWNED, { lead: true })]).toEqual([null, "Worker", "Lead"]);
-});
-
-test("without the Calm look only the person's own role shows, in front of the name", () => {
-  expect(roleFirst("Gift cards", OWNED, { name: "Gift cards" })).toBe("Designer · Gift cards");
-  expect(roleFirst("Designer", OWNED, { name: "Designer", topics: false })).toBe("Designer");
-  for (const x of [ASSISTANT, WORKER, REVIEWER, k(), null]) expect(roleFirst("as today", x, { name: "card form" })).toBe("as today");
-  expect(roleFirst("as today", OWNED, { lead: true })).toBe("as today");
 });

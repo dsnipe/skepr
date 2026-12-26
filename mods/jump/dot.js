@@ -3,20 +3,18 @@
 // Shared: the source is lib/dot.js; bin/sync-shared copies it into each mod in lib/COPIES.
 // Edit lib/dot.js, never a mod's copy, then run bin/sync-shared.
 //   working  the ring in amber, a pie inside filling with the % done (5% steps,
-//            min 5%; half full while it reports none)
+//            min 5%); while it reports none, the kit's working mark
 //   needs    a 10px red dot (halo: a faint ring around it, as Skepr's chat header)
 //   ready    green, a white tick        done     the same in grey
-//   merging  the green ring with a quarter gap, turning
-//   queued   the grey ring with a clock's two hands      todo  the grey ring      off  dashed
+//   merging  the amber ring with a quarter gap, turning (Skepr's work, nothing for the person)
+//   queued   three grey dots, no ring, so it is never taken for a pie that has barely begun
+//   blocked  queued behind another task: the kit's blocked mark      todo  the grey ring      off  dashed
 //   scheduled  a small grey calendar (SHEP-38: starts by itself at a time)
-// Calm look (SF-208): red and green wait for the person, amber works, grey rests. Working is a calmer amber (ui.js
-// calmAmber), its pie or with no % done the kit's working mark; queued is three grey dots, no ring, so it is never taken
-// for a pie that has barely begun; merging is Skepr's work, so its turning ring is amber too; blocked (queued behind another task) is the kit's blocked mark.
+// Red and green wait for the person, amber works (ui.js workAmber), grey rests (SF-208).
 import { div, svg } from "gpui-kit";
 import { theme } from "herdr";
 import { terminals } from "./live.js";
-import { red, green, amber, calmAmber } from "./ui.js";
-import { calm } from "./look.js";
+import { red, green, workAmber } from "./ui.js";
 
 // Skepr's own red, green and amber, light and dark: one source for the app, in ui.js. The
 // greys are the theme's.
@@ -31,12 +29,11 @@ const pie = (pct) => `mods/tasks/pie/${Math.min(100, Math.max(5, Math.round(pct 
 const box = () => div().relative().size(14).flex_none();
 const ring = (color, file = "circle") => svg(`mods/tasks/${file}.svg`).size(14).flex_none().text_color(color);
 
-// s: needs, working, merging, ready, queued, blocked (Calm look only), scheduled, todo, done, off. pct: the % done (working).
+// s: needs, working, merging, ready, queued, blocked, scheduled, todo, done, off. pct: the % done (working).
 export function taskDot(s, { pct = null, halo = false } = {}) {
-  const t = theme(), quiet = calm();
+  const t = theme();
   switch (s) {
-    case "working": return svg(quiet && !Number.isFinite(pct) ? "mods/tasks/v5/working.svg" : pie(Number.isFinite(pct) ? pct : 50))
-      .size(14).flex_none().text_color(quiet ? calmAmber() : amber());
+    case "working": return svg(Number.isFinite(pct) ? pie(pct) : "mods/tasks/v5/working.svg").size(14).flex_none().text_color(workAmber());
     case "blocked": return svg("mods/tasks/v5/blocked.svg").size(14).flex_none().text_color(t.dim);
     case "needs": return box().items_center().justify_center().flex()
       .child(div().size(10).flex_none().rounded(5).bg(needColor()))
@@ -44,8 +41,8 @@ export function taskDot(s, { pct = null, halo = false } = {}) {
     case "ready":
     case "done": return box().rounded(7).bg(s === "ready" ? readyColor() : t.dim)
       .child(svg("mods/tasks/tick.svg").size(14).flex_none().text_color("#ffffff"));
-    case "merging": return ring(quiet ? calmAmber() : readyColor(), "merging").spin(1400);
-    case "queued": return ring(t.dim, quiet ? "waiting" : "queued");
+    case "merging": return ring(workAmber(), "merging").spin(1400);
+    case "queued": return ring(t.dim, "waiting");
     case "scheduled": return ring(t.dim, "scheduled");
     case "off": return ring(t.dim, "off");
   }

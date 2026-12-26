@@ -1,4 +1,4 @@
-// What each tab says in the Calm look (SF-183), by tab id: its sessions' states and what waits in it (inbox.js), a list of
+// What each tab says (SF-183), by tab id: its sessions' states and what waits in it (inbox.js), a list of
 // words that main.js puts in one.
 // Called in the tab bar's render: it reads only live.js's lists and shared state.
 import { shared } from "herdr";

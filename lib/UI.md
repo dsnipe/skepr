@@ -28,8 +28,8 @@ No other sizes. Use the names, not the numbers, so a change here reaches everyon
 ## Colors
 
 `red()` needs you and alerts, `green()` ready, `amber()` working: Skepr's own, light and
-dark, the same as the task dots (`dot.js` uses them). In the Calm look red and green wait for the person, amber works and
-grey rests: `calmAmber()` is the quieter amber of a working task's mark and a project's ring with work going on, never of
+dark, the same as the task dots (`dot.js` uses them). Red and green wait for the person, amber works and
+grey rests: `workAmber()` is the quieter amber of a working task's mark and a project's ring with work going on, never of
 words. `onStatus()` is text on one of them
 (white in light, black in dark). Everything else comes from `theme()`; never write hex in a mod.
 
@@ -52,14 +52,15 @@ words. `onStatus()` is text on one of them
   optional dim note left (red when `error`), plain Cancel (or `cancelLabel`), then the solid primary. No "Esc" hint.
 - `clickable(el, onClick, { radius })`: pointer + rounded 8 hover + click for a whole row (`el`
   needs an id).
-- `countBadge(need, ready, line)`: the red / green / split count badge (Tasks, tabs, spaces). A fourth argument `{ red, green }` (Calm look) draws two badges apart in those colours (`whole: true`: no "9+").
+- `countBadge(need, ready, { red, green, whole })`: a red and a green count badge side by side (Tasks), in those shades or in `red()` and
+  `green()`; `whole: true`: no "9+".
 - `openSettings({ space?, section? })`: Skepr's settings window (mods/skepr-settings, the foot's Skepr); with
   `space`, that space's own settings. Never open it with your own size.
 - `toast({ title, body, level, action, timeout })`: every toast to the person goes through it; `toastWho(terminal, task)`
   names who it is from.
-- `stateMark(id, say, { ring, short, capital, lit, grey })` (`state-mark.js`): a session's state in the Calm look, a dot and its word; `say`
+- `stateMark(id, say, { ring, short, capital, lit, grey })` (`state-mark.js`): a session's state, a dot and its word; `say`
   comes from `core/session-state.js`, the one place that picks the word and the colour.
-- `whoName(id, who, { strong, lit })` (`who-name.js`): who a session is in the Calm look, its role bolder and then what it is on;
+- `whoName(id, who, { strong, lit })` (`who-name.js`): who a session is, its role bolder and then what it is on;
   `who` comes from `core/roles.js` (`whoIs`), the one place that says a session's role, the person's own included.
 - `plainError(error)`: an error in plain words for a toast's body ("" when it says nothing).
 

@@ -340,10 +340,10 @@ class SidebarSettings(DoctorCase):
         c, _ = self.check("DOC-SIDEBAR-SETTINGS")
         self.assertEqual(c["level"], "OK")
         self.assertIn("nothing differs from the defaults", c["message"])
-        self.put('{"combined": true, "show_lead_tab_in_space": true}')
+        self.put('{"combined": true, "project_scope": true, "flat_projects": true}')
         c, _ = self.check("DOC-SIDEBAR-SETTINGS")
         self.assertEqual(c["level"], "OK")
-        self.assertIn("set differently from the defaults: show_lead_tab_in_space", c["message"])
+        self.assertIn("set differently from the defaults: project_scope", c["message"])
         self.assertNotIn("combined", c["message"])
 
     def test_t_sb_26_a_broken_file_is_one_warn_row_that_names_the_problems(self):

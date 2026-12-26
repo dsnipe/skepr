@@ -57,7 +57,7 @@ mock.module("../mods/tasks/inbox.js", () => ({
 const { default: Tasks } = await import("../mods/tasks/main.js");
 unhurried(Tasks);
 const { default: TasksMenu } = await import("../mods/tasks-menu/main.js");
-const { amber, green } = await import("../mods/tasks/ui.js");
+const { workAmber } = await import("../mods/tasks/ui.js");
 
 const spawned: ((cx: any) => Promise<unknown>)[] = [];
 const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (ms: number, f: any) => { if (!ms) f(cx); } }, focus_handle: () => ({ focus: () => {} }), sleep: async () => {} },
@@ -171,7 +171,7 @@ describe("Tasks: a wait answered in its row", () => {
     needs = [{ key: "blocked:t4", kind: "blocked", terminal: "t4", at: 1000 }];
     const t = await panel();
     expect(byId("terminal-blocked:t4")).toBeTruthy();
-    expect(texts()).toContain("Answer in the terminal");
+    expect(texts().join(" ")).toContain("· Answer in the terminal");
   });
 
   test("another machine's ask is read when its row opens, and answered there", async () => {
@@ -541,12 +541,12 @@ describe("Tasks: the minimal panel", () => {
     expect(words(a)).toEqual(["Project A", "2 to review", "·", "1 waiting for a slot", "2 / 2", "slots"]);
     expect(words(b)).toEqual(["Project B", "1 working", "1 / 3", "slots"]);
     expect(call(a, "h")).toEqual([59]);
-    // the ring: the track, and the arc of slots taken; full with a queue, amber
+    // the ring: the track, and the arc of slots taken; amber while anything works
     expect(srcs(a).filter((s) => s.includes("/ring/"))).toEqual(["mods/tasks/ring/track.svg", "mods/tasks/ring/100.svg"]);
     expect(srcs(b).filter((s) => s.includes("/ring/"))).toEqual(["mods/tasks/ring/track.svg", "mods/tasks/ring/35.svg"]);
     const arc = (e: any, n: string) => { let f: any = null; const walk = (x: any) => { if (x?.calls?.some(([k, v]: any) => k === "src" && v[0] === n)) f = x; x?.kids?.forEach(walk); }; walk(e); return call(f, "text_color")[0]; };
-    expect(arc(a, "mods/tasks/ring/100.svg")).toBe(amber());
-    expect(arc(b, "mods/tasks/ring/35.svg")).toBe(green());
+    expect(arc(a, "mods/tasks/ring/100.svg")).toBe(workAmber());
+    expect(arc(b, "mods/tasks/ring/35.svg")).toBe(workAmber());
     expect(words(find(root, "task-next-line"))).toEqual(["Next 1", "· 1 blocked"]);
     expect(words(find(root, "task-list"))).not.toContain("Add a login page");
   });
@@ -582,7 +582,7 @@ describe("Tasks: the minimal panel", () => {
     list[1].tasks.push(task(2, "Sync the feeds", "running", { space: "sp2", needs_since: 3000 }));
     const t = await open(list, { waits: false });
     const root = tree(t);
-    expect(words(find(root, "task-waits"))).toContain("3");
+    expect(words(find(root, "task-waits")).slice(0, 3)).toEqual(["Waits on you", "1", "2"]);   // to answer, ready
     expect(words(find(root, "line-p:b"))).toEqual(["Project B", "1 stuck", "1 / 3", "slots"]);
   });
 
@@ -597,7 +597,6 @@ describe("Tasks: the minimal panel", () => {
       expect(find(find(root, "task-list"), "task-waits")).toBeNull();
       expect(call(bar(root), "h")).toEqual([46]);
       expect(words(bar(root)).slice(0, 2)).toEqual(["Waits on you", "2"]);
-      expect(srcs(bar(root))).toContain("mods/tasks/v5/waits-on-you.svg");
       // none: the same row and height, a muted check, 0, nothing to open
       const calm = lists();
       for (const x of calm[0].tasks as any[]) if (x.state === "ready") x.state = "done";
@@ -1042,7 +1041,7 @@ describe("Tasks: the project view", () => {
     expect(srcs(find(root, "run-:/a#3"))).not.toContain("mods/tasks/v5/working.svg");
     expect(srcs(find(root, "next-:/a#6"))).toContain("mods/tasks/v5/blocked.svg");
     expect(srcs(root)).toContain("mods/tasks/v5/dot.svg");
-    expect(srcs(find(root, "task-:/a#1"))).toContain("mods/tasks/v5/check.svg");
+    expect(srcs(find(root, "task-:/a#1"))).toEqual(["mods/tasks/v5/dot.svg"]);   // ready: a green dot; the check is a done task's
     await click(t, "task-project-done-line");
     expect(srcs(find(tree(t), "task-:/a#8"))).toContain("mods/tasks/v5/check.svg");
     for (const src of srcs(root).filter((s) => s.startsWith("mods/tasks/"))) expect(existsSync(new URL(`../${src}`, import.meta.url))).toBe(true);
@@ -1221,7 +1220,7 @@ describe("Tasks: checks that don't start on GitHub (SF-71)", () => {
     needs = [item];
     const t = await panel(stuckList());
     expect(texts()).toContain("Stuck 1");
-    expect(texts()).toContain("Checks not starting");
+    expect(texts().join(" ")).toContain("· Checks not starting");
     expect(texts()).toContain("lint, test queued for 25 min (runner namespace-profile-default).");
     expect(texts()).toContain("Open checks");
     expect(texts()).toContain("Review"); // it can still be accepted: GitHub decides
@@ -1231,13 +1230,13 @@ describe("Tasks: checks that don't start on GitHub (SF-71)", () => {
   test("a stuck task that needs you for something else shows that, not the checks", async () => {
     terms = [{ address: "w0", state: "live", status: "blocked", labels: { "herdr.task": "f#7" } }];
     await panel(stuckList());
-    expect(texts()).not.toContain("Checks not starting");
+    expect(texts().join(" ")).not.toContain("Checks not starting");
     expect(texts()).not.toContain("Open checks");
   });
 
   test("the same before the inbox has it: the task's own row", async () => {
     const t = await panel(stuckList());
-    expect(texts()).toContain("Checks not starting");
+    expect(texts().join(" ")).toContain("· Checks not starting");
     expect(texts()).toContain("lint, test queued for 25 min (runner namespace-profile-default).");
     expect(texts()).toContain("Review");
     await opensChecks(t, "checks-:/f#7");

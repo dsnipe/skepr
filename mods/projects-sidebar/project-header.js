@@ -113,14 +113,13 @@ export function leadIn(space, lead, data) {
 //   stale    true, only then: the oldest of them waits over a day (a warning mark)
 //   open     what a click opens: { pane } | { space, tab } | { space }; null: the header folds as it does without a lead
 //   session  the address of the lead's session the header stands for, or null
-//   hide/dim the addresses whose row under the lead space goes away / is dimmed: a tab lead's session, nothing else
 //   focused  that session has the focus
 //   lost     true, only then: the lead's session is closed, so the project has no lead until the person picks one
 // bound: herdr-task keeps which session leads (project-lead.js). group: one of projectGroups(); space: the lead space's SpaceInfo; data: see windowSessions; news: inboxCount of the project.
 export function headerModel(given) {
-  const { group, space, data, news, stale, showLeadTab, bound } = isObject(given) ? given : {};
+  const { group, space, data, news, stale, bound } = isObject(given) ? given : {};
   const none = {
-    project: group?.project, title: group?.title, icon: null, lead: null, state: null, news: 0, open: null, session: null, hide: [], dim: [], focused: false,
+    project: group?.project, title: group?.title, icon: null, lead: null, state: null, news: 0, open: null, session: null, focused: false,
   };
   try {
     if (!isObject(group?.lead)) return none;
@@ -133,15 +132,12 @@ export function headerModel(given) {
     if (lost) return { ...base, lost: true };
     if (tabName && !tabs.length) return base; // no lead until a tab of that name exists (WHO-17)
     const at = session?.tab ?? tabs[0];
-    const own = kind === "tab" && typeof session?.address === "string" ? [session.address] : [];
     return {
       ...base,
       icon: group.icon,
       state: STATES.includes(session?.status) ? session.status : null,
       open: session?.pane ? { pane: session.pane } : at ? { space: space.id, tab: at } : { space: space.id },
       session: session?.address ?? null,
-      hide: showLeadTab === true ? [] : own,
-      dim: showLeadTab === true ? own : [],
       focused: session?.focused === true,
     };
   } catch {

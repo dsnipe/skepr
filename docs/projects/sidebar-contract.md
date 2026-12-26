@@ -131,7 +131,7 @@ Order caveat (not covered by the fixtures): the projects are walked in the order
 
 Never throws, never writes. A non-list `ids` counts as empty; entries that are not non-empty strings are dropped.
 
-**What the view does with it** (`views/spaces.js`): the rows are cut into blocks (a row and the worktree rows hanging from it move together; `indexSpaceRows`), the block ids go in, and the layout is drawn: a plain block as before, a group as the header row (section 9) and then the lead space's block and the members' blocks, each one step in. The structure is worked out per machine section, so a project spanning machines shows, in each section, the spaces that are there (a header in each when two or more are there). Folding: `parseFolded`, `toggleFolded` (a list of slugs, saved under `projects.folded`) and `groupSummary` are pure; a folded group draws only its header, with the number of spaces, the waiting highlight and the lead's state (section 9). The narrow rail and every fallback draw the rows exactly as before.
+**What the view does with it** (`views/spaces.js`): the rows are cut into blocks (a row and the worktree rows hanging from it move together; `indexSpaceRows`), the block ids go in, and the layout is drawn: a block that belongs to no project, a group as the heading (section 9) and then the lead space's block and the members' blocks beside the project's line (section 20). The structure is worked out per machine section, so a project spanning machines shows, in each section, the spaces that are there (a header in each when two or more are there). Folding: `parseFolded` and `toggleFolded` (a list of slugs, saved under `projects.folded`) are pure; a folded group draws only its heading, which says what waits inside (section 23). The narrow rail and every fallback draw the rows without projects.
 
 ### 8.4 Golden fixtures
 
@@ -140,18 +140,18 @@ Never throws, never writes. A non-list `ids` counts as empty; entries that are n
 
 If the contract changes, the fixtures change first and both sides follow in the same commit.
 
-## 9. The header row is the lead's row: what waits on the person, and the lead's news (spec SB-2, SB-9, SB-12, SB-13, SB-14)
+## 9. The header row holds the lead's button: what waits on the person, and the lead's news (spec SB-2, SB-9, SB-12, SB-13, SB-14)
 
-The person's choice (variant A): the group's header row (8.3) stands for the project's lead. Pure code: `mods/projects-sidebar/project-header.js` (no `herdr` import, nothing throws or writes): `headerModel`, `windowSessions`, `inboxSlugs`, `inboxCount`. The view only draws what `headerModel` returns.
+The person's choice (variant A): the group's header row (8.3) holds the button of the project's lead; a click beside it folds. Pure code: `mods/projects-sidebar/project-header.js` (no `herdr` import, nothing throws or writes): `headerModel`, `windowSessions`, `inboxSlugs`, `inboxCount`. The view only draws what `headerModel` returns.
 
 ### 9.1 The header model
 
 ```js
-headerModel({ group, space, data, news, stale, showLeadTab, bound })
-// -> { project, title, icon, lead, state, news, stale?, open, session, hide, dim, focused, lost? }
+headerModel({ group, space, data, news, stale, bound })
+// -> { project, title, icon, lead, state, news, stale?, open, session, focused, lost? }
 ```
 
-`group` is one entry of `projectGroups().groups`, `space` the lead space's `SpaceInfo` (or nothing when it is not in the window), `data` the window as Herdr reports it: `{ agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots"), tab: focused()?.tab }`, `news` the count of 9.2, `stale` true when its oldest digest is over 24 h old, `showLeadTab` the setting `show_lead_tab_in_space` (section 10) (only `true` turns it on), `bound` the one of `leadSeats` (section 8.1; only `true` counts).
+`group` is one entry of `projectGroups().groups`, `space` the lead space's `SpaceInfo` (or nothing when it is not in the window), `data` the window as Herdr reports it: `{ agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots"), tab: focused()?.tab }`, `news` the count of 9.2, `stale` true when its oldest digest is over 24 h old, `bound` the one of `leadSeats` (section 8.1; only `true` counts).
 
 `windowSessions(space, data)` lists a space's AI sessions as the rows under it do: the sessions of each tab by `tabSessions` (section 23; a settled tab counts too, unlike in the lists), each with `lead` (the project its mark names, or `null`), `task` (a task's agent) and, for one behind its chat with others in its tab, its chat's `pane`. **The lead's session** is the first one, in tab order, that
 
@@ -163,19 +163,17 @@ headerModel({ group, space, data, news, stale, showLeadTab, bound })
 |---|---|
 | `icon` | the group's icon; `null` when there is no lead to stand for: no usable lead, its space not in the window, or (a tab lead) no tab of that name in it, or its session is closed (`lost`) |
 | `lead` | the kind of the group's lead, `"tab"` or `"space"`; `null` when `group.lead` is `null`: no usable lead, or its space is not among the group's spaces here (not in the window, or in another machine's section). A lead tab that is not found is still `"tab"` |
-| `state` | the session's `working`, `blocked`, `done` or `idle`, word for word (a session without a pane, parked behind its chat, reads `idle` instead of `done` once the chat has shown that turn: `detachedStatus`, shared `chat.seen`); **anything else is `null` and nothing is drawn** (an unknown word, no session, a terminal that is not live): never a guessed one. `done` is kept because the lead's own row showed it: its green dot would be lost with the row |
-| `news` | the number of 9.2 when `lead` is `"tab"`, also when the tab itself is not found; else 0: only on the header that holds the lead's space. The star's tooltip says it |
+| `state` | the session's `working`, `blocked`, `done` or `idle`, word for word (a session without a pane, parked behind its chat, reads `idle` instead of `done` once the chat has shown that turn: `detachedStatus`, shared `chat.seen`); **anything else is `null` and nothing is drawn** (an unknown word, no session, a terminal that is not live): never a guessed one. `done` is what the heading's button says as "ready" |
+| `news` | the number of 9.2 when `lead` is `"tab"`, also when the tab itself is not found; else 0: only on the header that holds the lead's space. The Lead button says it |
 | `stale` | `true`, and only then present, when there is news and its oldest digest has waited over 24 h: the warning mark |
-| `open` | what a click opens: `{pane}` (`pane.focus`) for a session in a pane; else `{space, tab}` (`space.select`, `tab.select`) for a detached session or a lead tab without one; for a bare-space lead without an Assistant session its chat slot's tab, else `{space}`; **`null`: a click folds**, as on a header without a lead |
+| `open` | what the Lead button opens: `{pane}` (`pane.focus`) for a session in a pane; else `{space, tab}` (`space.select`, `tab.select`) for a detached session or a lead tab without one; for a bare-space lead without an Assistant session its chat slot's tab, else `{space}`; `null`: nothing to open |
 | `session` | the address of the lead's session, or `null` |
-| `hide` | the addresses whose row under the lead space is not drawn: a tab lead's session and nothing else; empty without a session and with the setting on |
-| `dim` | with the setting on, that session: its row is drawn, dimmed, without an icon |
 | `lost` | `true`, and only then present: the lead is bound and no live terminal has its mark (`terminals()` not empty), so the project has no lead until the person picks one. `icon`, `state`, `open` and `session` are `null`; the view draws the button "No lead" (`project-lead-<slug>`), which opens the picker of section 15. A marked terminal with no agent in it is not lost: `open` is its tab |
-| `focused` | that session has the focus: the header is the lit row when the lead has no other row here (combined view, not pinned, hidden or folded) |
+| `focused` | that session has the focus: the Lead button is lit |
 
-A second session beside the lead (or, while it is not bound, a second tab of that name) keeps its own row: the header can open only one, and nothing is hidden that it cannot open. A bare-space lead hides nothing and its space row keeps its icon.
+A second session beside the lead (or, while it is not bound, a second tab of that name) has its own row, as the lead's session has: the heading hides no row.
 
-**What the view does with it** (`projectHeader`, `views/spaces.js`; `rowsOf`, `views/lists.js`): left to right the chevron, the title, the icon, the state (the agent rows' own mark), the warning mark of `stale` news, folded the number of spaces, and the red number of 9.4. `blocked` gives the header the waiting row's bar, tint and colour, open or folded. With `open` the chevron alone folds. The lead takes its place in the next-agent order at the header when that is its only row (as for `focused`). Pins, the Agents tab, the narrow rail and every fallback of section 4 are as before.
+**What the view does with it** (`projectHeader`, `views/spaces.js`; `sessionRows`, `views/lists.js`): the heading and its Lead button, section 23. A click on the button opens `open`; a click anywhere else on the heading folds. The lead takes its place in the next-agent order at the heading when that is its only row (the project is folded). Pins, the Agents tab, the narrow rail and every fallback of section 4 do not depend on it.
 
 ### 9.2 The lead inbox: the second file the mod reads
 
@@ -192,7 +190,7 @@ The Python twins are `sidebar.inbox_slugs` and `sidebar.inbox_count` (the latter
 
 ### 9.3 Golden fixtures
 
-`test/projects/fixtures/sidebar/header-*.json` with `.expected.json`: a case is `{ projects, inbox: {slug: text or null}, window: { spaces, agents, terminals, panes, slots, tab }, show_lead_tab_in_space? }`, the window in the shapes of `herdr.d.ts`; expected is `{ machine, headers: [the model of every group, in order], news: {slug: count} }`. `test/projects/sidebar/project-header.test.js` runs all of it; `test/projects/unit/test_sidebar_header.py` and `test/projects/integration/test_sidebar_header.py` run `news` (and check the count against `LeadInbox` itself). `test/projects/sidebar/header-view.test.js` draws the real views from the same cases on stand-ins for `herdr` and `gpui` (`test/projects/sidebar/fake/`): what a click runs, which rows are there, how many stars. Cases: a tab lead working, blocked, idle, done, with an unreadable state, detached, ended, with two sessions, with none, with the Assistant in the tab, not found, shown by the setting; the lead space not in the window; a bare-space lead with a pane, a chat, only a slot, no Assistant; no lead; a one-space project; a remote lead in a pane and detached; two projects; junk window data; the inbox shapes and the slugs.
+`test/projects/fixtures/sidebar/header-*.json` with `.expected.json`: a case is `{ projects, inbox: {slug: text or null}, window: { spaces, agents, terminals, panes, slots, tab } }`, the window in the shapes of `herdr.d.ts`; expected is `{ machine, headers: [the model of every group, in order], news: {slug: count} }`. `test/projects/sidebar/project-header.test.js` runs all of it; `test/projects/unit/test_sidebar_header.py` and `test/projects/integration/test_sidebar_header.py` run `news` (and check the count against `LeadInbox` itself). `test/projects/sidebar/header-view.test.js` draws the real views from the same cases on stand-ins for `herdr` and `gpui` (`test/projects/sidebar/fake/`): what a click runs, which rows are there, how many stars. Cases: a tab lead working, blocked, idle, done, with an unreadable state, detached, ended, with two sessions, with none, with the Assistant in the tab, not found; the lead space not in the window; a bare-space lead with a pane, a chat, only a slot, no Assistant; no lead; a one-space project; a remote lead in a pane and detached; two projects; junk window data; the inbox shapes and the slugs.
 
 If the contract changes, the fixtures change first and both sides follow in the same commit.
 
@@ -212,21 +210,20 @@ both (shared `tasks.answered`). The click on the number sets `tasks.view`, `task
 `~/.config/herdr-projects/sidebar.json` (next to `projects.json`: the folder beside Herdr's app folder), a file of the person's: read by the mod with `readTextFile` at the same moments as `projects.json` (at most every 5 s), judged by `hp doctor`, written by neither and never by the installer. One JSON object, every key optional:
 
 ```json
-{"show_lead_tab_in_space": false, "combined": true, "flat_projects": false, "machine_tags": false, "project_scope": false}
+{"combined": true, "machine_tags": false, "project_scope": false}
 ```
 
 | Key | Kind | Default | What it does |
 |---|---|---|---|
-| `show_lead_tab_in_space` | `true` / `false` | `false` | a tab lead's row under its space too, dimmed (9.1) |
 | `combined` | `true` / `false` | `true` | in a block showing both lists: Spaces and Agents under tabs; `false`: spaces above agents |
-| `flat_projects` | `true` / `false` | `false` | a group is drawn as a region in the project's colour with its spaces flush, a one-space project's row gets a square in its colour (SB-51, section 20); with the Calm look on it changes nothing in the list (only the strip asks it) |
 | `machine_tags` | `true` / `false` | `false` | with two or more machines: a dim tag with the machine's name after a space of another machine, no machine header row (SB-57, section 22); one machine only: nothing changes |
-| `project_scope` | `true` / `false` | `false` | with `flat_projects` also `true`: the strip of project chips above the spaces, a pick folds the other projects (SB-52, section 21); alone it does nothing |
+| `project_scope` | `true` / `false` | `false` | the strip of project chips above the spaces, a pick folds the other projects (SB-52, section 21) |
 
 `readSettings(text) -> { settings, problems }` (`mods/projects-sidebar/settings.js`, pure; its keys are `DEFAULTS`) and its twin `sidebar.read_settings(text)` (its keys are `sidebar.SETTINGS`; both twins know the same keys and defaults, checked by `test_sidebar_settings.py`, so `hp doctor` never calls a key of the mod "not a setting"):
 
 - `null` (no file): the defaults, no problem;
 - empty, not JSON, not an object, over 1 MiB (UTF-16 units): the defaults and one problem;
+- a **retired** key, `flat_projects` or `show_lead_tab_in_space` (settings of the look before SF-196): passed over whatever its value, no problem, so a file that still has one is fine;
 - an unknown key (a name every object inherits too), or a value of the wrong kind: that key keeps its default, the others apply, one problem each, with the key's name;
 - never throws; the result never shares the defaults.
 
@@ -388,7 +385,7 @@ A group needs one kept open space and two kept entries in all. `groups[]` has th
 
 The mod imports its copy of `lib/addons.js` (`addons.js`, listed in `lib/COPIES`; never edit the copy) and asks `on("projects")` at each draw. While it is false, `views/spaces.js` gives the rest of the views empty lead marks and an empty file text, so everything built from `projects.json` is absent (section 8: "drawn exactly as before"), and the New project icon (section 12) is left out. The mod's own saved state (folded projects) is kept for when the switch is on again.
 
-## 20. The flat look and the project colour (spec SB-51)
+## 20. The project's colour and its line (spec SB-51)
 
 **The colour** (`mods/projects-sidebar/project-colour.js`, pure: no `herdr` import, nothing throws):
 
@@ -401,7 +398,8 @@ pickedColours(text)      // -> { <slug>: <name> } (frozen): every project whose 
                          //    unusable file (section 2's checks); the last text's answer is kept, so a view may ask on every draw
 pickedColour(text, id)   // -> that project's picked name, or null
 COLOUR_NAMES             // the eight names, in index order (hp's schema.COLORS is the same list)
-regionFill(foreground)   // -> foreground + "08" (3 % over the chrome) for a "#rrggbb", else null (no fill: the region keeps its edge)
+lineColour(hex, dark)    // -> the project's line: that colour at 45 % (dark) or 40 % (light)
+quietFill(foreground)    // -> the grey behind the Lead button, or null
 COLOURS                  // the eight, in index order, frozen
 ```
 
@@ -416,9 +414,9 @@ COLOURS                  // the eight, in index order, frozen
 | 6 | pink | 345° | `#e08bbc` | `#a54f83` |
 | 7 | copper | 50° | `#e79363` | `#ac571d` |
 
-The id is the project's slug in `projects.json`; the hash is over its UTF-8 bytes, so the web app or another machine gets the same colour from the same id, with no state. Contrast (WCAG 1.4.11, 3 : 1): dark 7.3 to 8.2 : 1 on the chrome `#17171a`; light 4.0 to 4.8 : 1 on the chrome `#f6f6f7` and 3.7 to 4.5 : 1 on the region `#eeeef1`. Golden: `test/projects/fixtures/project-colour/ids.json` (`{ colours: { <id>: { hash, index, name } } }`, computed by a separate Python implementation; the example ids `project-a`..`project-h` get eight different colours), run by `test/projects/sidebar/project-colour.test.js`.
+The id is the project's slug in `projects.json`; the hash is over its UTF-8 bytes, so the web app or another machine gets the same colour from the same id, with no state. Contrast (WCAG 1.4.11, 3 : 1): dark 7.3 to 8.2 : 1 on the chrome `#17171a`; light 4.0 to 4.8 : 1 on the chrome `#f6f6f7`. Golden: `test/projects/fixtures/project-colour/ids.json` (`{ colours: { <id>: { hash, index, name } } }`, computed by a separate Python implementation; the example ids `project-a`..`project-h` get eight different colours), run by `test/projects/sidebar/project-colour.test.js`.
 
-**A colour picked by hand** (spec PJ-45, SB-55, SB-56). `projects.<slug>.color`, one of the eight names, wins over the hash: every caller that draws a project's colour passes the `projects.json` text as the third argument of `colourHex` (`views/spaces.js`: the region's edge, the label's square, the one-space square; the chips of the scope strip take it from the same function). The hash stays the automatic colour; nothing writes a colour but `hp project set <project> color <name>` and the menu's Colour… (section 11), which runs it. Golden: `test/projects/fixtures/project-colour/picked.json` (`{ cases: [{ name, projects: <text>, picked, colours: { <id>: { name, index, picked } } }] }`, computed by `mods/projects-sidebar/lib/hp/schema.py` `COLORS` / `auto_color`), run by `project-colour.test.js` and `test/projects/unit/test_project_color.py`; the latter also checks `auto_color` on `ids.json` and that `COLORS` is the palette of `project-colour.js`. The web app's Tasks view draws the picked colour too.
+**A colour picked by hand** (spec PJ-45, SB-55, SB-56). `projects.<slug>.color`, one of the eight names, wins over the hash: every caller that draws a project's colour passes the `projects.json` text as the third argument of `colourHex` (`views/spaces.js`: the heading's square, the project's line, the one-space square; the chips of the scope strip take it from the same function). The hash stays the automatic colour; nothing writes a colour but `hp project set <project> color <name>` and the menu's Colour… (section 11), which runs it. Golden: `test/projects/fixtures/project-colour/picked.json` (`{ cases: [{ name, projects: <text>, picked, colours: { <id>: { name, index, picked } } }] }`, computed by `mods/projects-sidebar/lib/hp/schema.py` `COLORS` / `auto_color`), run by `project-colour.test.js` and `test/projects/unit/test_project_color.py`; the latter also checks `auto_color` on `ids.json` and that `COLORS` is the palette of `project-colour.js`. The web app's Tasks view draws the picked colour too.
 
 **The projects that are not a group** (`project-groups.js`):
 
@@ -428,27 +426,20 @@ soloProjects(jsonText, machine, ids, window)  // -> { <canonical id>: { project,
 
 The open spaces of the projects that section 8.3 / 18 leave ungrouped (fewer than two recorded spaces, with or without a lead), each with the first such project in the file's order that has it; a space a group took is never listed. Same arguments and identity rule as `projectGroups`; `{}` for anything unusable; never throws. `projectGroups`' own result is unchanged.
 
-**What the view does** (`views/spaces.js`), only while `flat_projects` is `true` (section 10), the Calm look is off (with it on, see the end of this section), not in the narrow rail and not while the add-on is off (section 19):
-
-- `projectRows`: a group's rows (its header, then the space blocks and the dim closed rows of 18.4) go into one `v_flex` `project-region-<slug>`: `mt(3) mb(3) rounded(9)`, `pb(3)` unless folded, `bg(regionFill(theme.foreground))` when there is one, `border_l(2) border_color(<colour>)`. The rows are not wrapped in the 14 px indent; the session rows drawn under a space (`under`) keep their own. A project drag's drop line (section 17) wraps the region as it wrapped the rows.
-- `projectHeader(…, edge)`: `h(24)` instead of 26, and `project-square-<slug>` (9 px, radius 3, the colour) between the chevron and the title. Everything else of sections 9, 11, 13, 17 and 18 is unchanged.
-- `rowTitle`: a row whose canonical id `soloProjects` names gets `solo-square-<space id>` (9 px, radius 3, the colour, tooltip "Project <title>") as its last child. With no group in a machine's rows but such a project, the rows are still drawn through `projectRows` so the square shows.
-- The theme is dark unless Herdr's `settings().dark` is `false` (as every mod's `ui.js` reads it).
-
-Golden renderings of the region (open, folded, a space folded shut by its folder icon, a recorded member that is closed with its dim row, a pinned session, colours picked by hand; dark and light): `test/projects/fixtures/sidebar-flat-view/<case>-<theme>.txt`, drawn by `test/projects/sidebar/flat-view.test.js` on the stand-ins (`UPDATE_GOLDEN=1` writes them again after a deliberate change; a missing golden fails).
-
-**Which spaces belong to a project, with the Calm look on** (SF-226; `calmProject`, `calmLoose`, `strip` and `blockGap` in `views/spaces.js`), the same list with `flat_projects` on or off (the rail's line needs the project scope, so `flat_projects`):
+**Which spaces belong to a project** (SF-226; `projectBlock`, `looseBlock`, `strip` and `blockGap` in `views/spaces.js`), not while the add-on is off (section 19); the rail has only the last-named line:
 
 - An open project is one wrapper `project-body-<slug>` with its heading, its rows and the line `project-line-<slug>`: 2 px, at 11 px from the left (under the centre of the heading's square), from just under the heading to 6 px above the end, in the project's colour at 45 % (dark) or 40 % (light) (`lineColour` in `project-colour.js`). A folded project has the wrapper and no line. A heading has no margin of its own.
 - Every row of a project (spaces, closed spaces' dim rows, sessions) starts 15 px further right. The strip left of it (`strip-space-<id>`, `strip-gone-…`, `strip-ag-<address>`, `strip-tab-…`) is part of the row: a click, a right click, a space's drag and a project's drag do what they do on the row. A worktree keeps its further 14 px.
-- A project of one space has an 8 px square (`solo-square-<id>`, tooltip "Project <title>") on the left of its space's row instead of the 9 px one at the right; its rows are set in the same way, and it has no line. A space of no project stands at the left edge with no mark.
+- A project of one space has an 8 px square (`solo-square-<id>`, tooltip "Project <title>") on the left of its space's row; its rows are set in the same way, and it has no line. A space of no project stands at the left edge with no mark.
 - Gaps above a block, by what stands above it: after an open project 8 px. Else, with nothing above, 6 px before a heading and none before a space; else 8 px before an open heading, 6 before a folded one and none before a space. With `machine_tags` what stands above carries over from machine to machine; under a machine's header it starts anew. The dashed line of the scope keeps its own margin.
-- In the narrow rail a soft 2 px line (`project-line-<first space id>`) runs beside each run of neighbouring numbers of one project, in place of the 3 px edge on every number; the numbers keep Herdr's order. As the edge was, it is drawn only with the project scope on.
-- Tests: `test/projects/sidebar/calm-line.test.js`.
+- In the narrow rail a soft 2 px line (`project-line-<first space id>`) runs beside each run of neighbouring numbers of one project; the numbers keep Herdr's order. It is drawn only with the project scope on.
+- The theme is dark unless Herdr's `settings().dark` is `false` (as every mod's `ui.js` reads it).
+- Tests: `test/projects/sidebar/project-line-view.test.js`.
+
 
 ## 21. The project scope: the chip strip (spec SB-52)
 
-On only while `project_scope` **and** `flat_projects` are `true` (section 10), the add-on is on (section 19) and `projects.json` is usable; else nothing of this section is drawn and the keys do nothing.
+On only while `project_scope` is `true` (section 10), the add-on is on (section 19) and `projects.json` is usable; else nothing of this section is drawn and the keys do nothing.
 
 **The pure part** (`mods/projects-sidebar/project-scope.js`; no import, no file, no clock, never throws):
 
@@ -478,9 +469,9 @@ parseRecent(text)  menuProjects(projects, filter)  lineText(title, names)  chipN
   rows `scope-menu-<slug>`; Enter in its filter picks the project when only one is left), `scope-line`, `scope-avatar-all`, `scope-avatar-<slug>`, `scope-rail-line`. Tooltips: the full title and
   "Ctrl+Alt+n" for the first nine.
 - `projectRows` draws a machine's items in `scopePlan`'s order (also a machine with no project: all its spaces go into the line); a project drag is off
-  under a scope (no drop line, a label press starts none), and so is a space row's drag (a click still selects the space); a folded label shows `CountPill(<waiting>)` (the chip's number) instead of the 7 px
-  red number (9.4) on every header; `resized` redraws on any width change then (the chips go by what fits); a scope-folded label's chevron calls `flipForNow`; the line is `scopeLine`.
-  `compact(r, t, colour)` puts `border_l(3)` in the project's colour on a rail number (with the Calm look on, a line per run instead, see the end of section 20); `railAvatars` and `railRows` draw the rail.
+  under a scope (no drop line, a label press starts none), and so is a space row's drag (a click still selects the space); a folded label is a folded
+  heading (section 23) and the line shows its number (`CountPill`); `resized` redraws on any width change then (the chips go by what fits); a scope-folded label's chevron calls `flipForNow`; the line is `scopeLine`.
+  `railAvatars` and `railRows` draw the rail (a project's numbers have its line beside them, section 20).
 - State in `localStorage`: `lists.scope` (the slug, `""` for All) and `lists.scope.recent` (a JSON list, at most 20); the person's own folds
   stay in `projects.folded`, untouched by the scope.
 - Commands: `projects-sidebar.scope-0` … `scope-9` through the mod's `nextCommand()` loop (`MenuRunner`'s `onOther`); `keys.json` binds
@@ -493,16 +484,16 @@ the view draws them), 2, 5 and 12 projects, 268 and 391 px, nothing picked and P
 
 ## 22. Machines as a small tag (spec SB-57)
 
-On only while `machine_tags` is `true` (section 10) and the sidebar knows another machine than this computer (a space of it is open, or `hc machine ls` lists it); with one machine nothing of this section is drawn. It works with `flat_projects` and `project_scope` on or off; nothing else is switched on by it.
+On only while `machine_tags` is `true` (section 10) and the sidebar knows another machine than this computer (a space of it is open, or `hc machine ls` lists it); with one machine nothing of this section is drawn. It works with `project_scope` on or off; nothing else is switched on by it.
 
-- **No header row.** The 26 px row of a machine (its icon, name, state, "+", dot and chevron) is not drawn, on this computer and on the others, in the wide sidebar and on the 76 px rail (the rail draws avatars and numbers only). The rows keep their order: this computer's first, then each other machine's in name order, each machine's projects, regions and dashed line as before (a project on two machines is a group on each).
+- **No header row.** The 26 px row of a machine (its icon, name, state, "+", dot and chevron) is not drawn, on this computer and on the others, in the wide sidebar and on the 76 px rail (the rail draws avatars and numbers only). The rows keep their order: this computer's first, then each other machine's in name order, each machine's projects and dashed line as before (a project on two machines is a group on each).
 - **The tag.** After the name of a space of another machine (not a worktree row under its main space, on the same machine): the machine's name as it is in `hc machine ls`, 11 px (`TEXT.caption`), dim, at most 96 px, the name cut with "…" before the reason; element id `machine-tag-<space id>`. The space's name is cut at 104 px instead of 150 px to make room. A space of this computer has no tag. **The same tag stands after a project's label and after the dashed line of a scope when they are another machine's** (a project on two machines is a group on each, and the header no longer tells them apart; ids `project-tag-<project>-<machine>`, `scope-line-tag-<machine>`).
 - **A machine that is not connected** (asleep, connecting, … and one `hc machine ls` does not list, as the old header judged it): its spaces keep a dim look, a worktree row too: the name is dim and the tag says why, "vm-2 · asleep".
 - **Gone with the header:** the fold (`machines.folded` in the mod store is not read while tags are on, and is not written or cleared, so it applies again when the setting is off) and the "+" (a space on another machine is made through New space, whose Machine choice is there with two or more machines). This sidebar's header never had a menu; the machine's rename and order menu belongs to spaces-chat, which the layout `skepr-projects` does not load, so nothing is lost here.
 - **A machine with no open space** is one 28 px dim line after all the rows (nothing on the rail): "vm-2 · asleep" (or its other state), "vm-2 · Loading…", or, when it is connected and empty, "+ New space on vm-2" (a click opens New space aimed at it, as the old "New space there" did). This computer's own placeholder stays where it was ("Loading…", "+ New space").
 - **Not changed:** the web app, the layout `skepr` (no Projects), the brand block, Search, voice, the chip strip, colours, the "Needs you" block.
 
-Golden: `test/projects/fixtures/sidebar-machine-tags-view/<case>.txt` (the list's rows as words, one per case: tags with flat and scope, flat only, plain, off with flat and scope, off plain, asleep, connecting, the rail); `UPDATE_GOLDEN=1` writes them again.
+Golden: `test/projects/fixtures/sidebar-machine-tags-view/<case>.txt` (the list's rows as words, one per case: tags with the scope, plain, off with the scope, off plain, asleep, connecting, an unlisted machine, a project on two machines open and folded, the rail); `UPDATE_GOLDEN=1` writes them again.
 
 ## 23. Which sessions the lists show (spec SB-58)
 
@@ -517,13 +508,13 @@ Herdr's `agents()` holds only agents in a terminal pane. A chat session (an Assi
 
 The view is run on stand-ins by `test/projects/sidebar/agents-tab.test.js`.
 
-**With the Calm look on** (`look.js` `calm()`, asked once a draw) every state mark of both lists, a space's line, the rail and a project's header is a word of `core/session-state.js` drawn by `state-mark.js`: no tint, no red bar, no coloured title. A row's program icon is there only while the pointer is on it. No row shows a session's address. A project's number (heading, scope line) and its dot (chip, ring, menu, rail) are red for what asks or is stuck and green for tasks to accept, those only when nothing asks. A folded project's word leaves out the questions its red number counts, never an error. Tests: `test/projects/sidebar/calm-words.test.js`.
+**Words for states.** Every state mark of both lists, a space's line, the rail and a project's header is a word of `core/session-state.js` drawn by `state-mark.js`: no tint, no red bar, no coloured title. A row's program icon is there only while the pointer is on it. No row shows a session's address. A project's number (heading, scope line) and its dot (chip, ring, menu, rail) are red for what asks or is stuck and green for tasks to accept, those only when nothing asks. A folded project's word leaves out the questions its red number counts, never an error. Tests: `test/projects/sidebar/words-view.test.js`.
 
-**A project's heading with the Calm look on** (SF-191, `calmHeader` and `leadButton` in `views/spaces.js`): the dot in the project's colour (`project-dot-<slug>`), the name, the chevron (only folded, or under the pointer), what waits (`project-waits-<slug>`, "2 waiting" or "1 ready", a click opens Tasks; `project-state-<slug>`, a session's word when folded), and at the right the button `project-lead-<slug>`, only with a lead in the window ("No lead" when its session is closed, section 9). The button alone opens the lead; a click elsewhere on the heading folds. Inside it: the lead's own word (`project-lead-state-<slug>`), "3 new" (`project-news-<slug>`), the over-a-day warning, a star and "Lead"; the button is lit while the lead has the focus. The number leaves out the lead's question when its button says it and, open, the questions the rows below say; tasks to accept stay. Below 230 px there is no star, and with something waiting by the name the lead's word is its dot alone; with a word of the lead's, the number by the name is the digits alone. A folded heading says no number of spaces. With `flat_projects` there is no shaded box and no edge. On the strip's chips and rings, the "+N" menu and the rail's avatars a dot replaces the number (`<id>-dot`): red for what asks or is stuck, a session's error included, green for tasks to accept; the dashed line keeps its number. Tests: `test/projects/sidebar/calm-heading.test.js`.
+**A project's heading** (SF-191, `projectHeader` and `leadButton` in `views/spaces.js`): the dot in the project's colour (`project-dot-<slug>`), the name, the chevron (only folded, or under the pointer), what waits (`project-waits-<slug>`, "2 waiting" or "1 ready", a click opens Tasks; `project-state-<slug>`, a session's word when folded), and at the right the button `project-lead-<slug>`, only with a lead in the window ("No lead" when its session is closed, section 9). The button alone opens the lead; a click elsewhere on the heading folds. Inside it: the lead's own word (`project-lead-state-<slug>`), "3 new" (`project-news-<slug>`), the over-a-day warning, a star and "Lead"; the button is lit while the lead has the focus. The number leaves out the lead's question when its button says it and, open, the questions the rows below say; tasks to accept stay. Below 230 px there is no star, and with something waiting by the name the lead's word is its dot alone; with a word of the lead's, the number by the name is the digits alone. A folded heading says no number of spaces. On the strip's chips and rings, the "+N" menu and the rail's avatars a dot replaces the number (`<id>-dot`): red for what asks or is stuck, a session's error included, green for tasks to accept; the dashed line keeps its number. Tests: `test/projects/sidebar/heading-view.test.js`.
 
-A session's row says its role, bolder, then what it is on (`core/roles.js`, drawn by `who-name.js`): Lead for the session `leadIn` of `project-header.js` finds (the header's own rule; a project of one space too), Assistant, Worker and Reviewer by label. The lead's row then has no star. The leads' addresses (for an Assistant that has not started, its tab's id) go to shared `projects-sidebar.leads` when they change, for the tab bar and the pane headers. Tests: `test/projects/sidebar/calm-roles.test.js`.
+A session's row says its role, bolder, then what it is on (`core/roles.js`, drawn by `who-name.js`): Lead for the session `leadIn` of `project-header.js` finds (the header's own rule; a project of one space too), Assistant, Worker and Reviewer by label. The lead's row then has no star. The leads' addresses (for an Assistant that has not started, its tab's id) go to shared `projects-sidebar.leads` when they change, for the tab bar and the pane headers. Tests: `test/projects/sidebar/roles-view.test.js`.
 
-**The Spaces list with the Calm look on** (`calmLines` in `views/spaces.js`: the switch, and the combined view; not the rail, not `combined: false`). `listed(w)` says whether a space's sessions have rows: always for the open one (`active`), for another only when its arrow opened it. The rest is one line, `calmTitle`:
+**The Spaces list** (`views/spaces.js`, in the combined view; not the rail, not `combined: false`). `listed(w)` says whether a space's sessions have rows: always for the open one (`active`), for another only when its arrow opened it. The rest is one line, `lineTitle`:
 
 | Part | Element | Rule |
 |---|---|---|
@@ -532,26 +523,26 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 | who | `space-who-<id>` | the session whose word the line shows, its first one without a word, nobody when the word counts several or is that of a worker or reviewer with no row; its role, else what it is on. Cut first; not there beside a word below 230 px |
 | word | `space-state-<id>` | `groupWord` of its sessions and of its workers and reviewers with no row; when one session with a row says it, how long is in its tooltip. On a listed space only theirs, and only without a project's heading (below) |
 
-- What the arrows opened is `spaces.opened` in `localStorage`; `spaces.closed` (the folders) is the switch off's alone, and neither changes the other. A project's, a machine's and the project filter's folds are as they were, also around the open space.
-- The sessions of a line stay in `setAgentOrder` at their place (`passed`), so the next-agent keys walk the same order with the switch on or off, unless a folder was closed.
+- What the arrows opened is `spaces.opened` in `localStorage`. A project's, a machine's and the project filter's folds hold also around the open space.
+- The sessions of a line stay in `setAgentOrder` at their place (`passed`), so the next-agent keys walk every session, listed or not.
 - With `machine_tags`, the name of a space whose machine is away is grey whatever its sessions said last; its tag has the reason, a worktree's row the reason alone (`space-away-<id>`).
-- No folder icon and no tree lines: sessions are indented, a worktree 14 px more with its branch icon. The lead's icon is on the space's row only when no word there says "Lead".
-- Tests: `test/projects/sidebar/calm-spaces.test.js`.
+- Sessions are indented, a worktree 14 px more with its branch icon. The lead's icon is on the space's row only when no word there says "Lead".
+- Tests: `test/projects/sidebar/spaces-view.test.js`.
 
-**The panel without projects** (`mods/spaces-chat/calm.js`, SF-194) shows the same with the Calm look on, from the same code: `core/session-list.js` (which sessions, what hangs under them, a task's word, how long) and `session-row.js` (a row's right end, the arrow), with `core/session-state.js`, `core/roles.js`, `state-mark.js` and `who-name.js`. It has no projects and no Agents tab; what its inbox holds for a space and no session there says joins the space's line. Tests: `service/spaces-calm.test.ts`.
+**The panel without projects** (`mods/spaces-chat/sessions.js`, SF-194) shows the same from the same code: `core/session-list.js` (which sessions, what hangs under them, a task's word, how long) and `session-row.js` (a row's right end, the arrow), with `core/session-state.js`, `core/roles.js`, `state-mark.js` and `who-name.js`. It has no projects and no Agents tab; what its inbox holds for a space and no session there says joins the space's line. Tests: `service/spaces-rows.test.ts`.
 
-**The sessions under a space with the Calm look on** (`calmRows` in `views/lists.js`, SF-190, SF-214):
+**The sessions under a space** (`sessionRows` in `views/lists.js`, SF-190, SF-214):
 
 | Row | Element | Rule |
 |---|---|---|
 | a session in a tab | `ag-<address>`, `tab-<tab>` | in the tabs' order; a worker or reviewer in a tab of its own is that tab's session |
-| lead | `ag-<address>` | a session's row like any other, in its tab's place, never hidden or dimmed (`hide` and `dim` of the header's model are the switch off's); its project's heading keeps the Lead button. In a folded project the heading is its only row |
+| lead | `ag-<address>` | a session's row like any other, in its tab's place, never hidden or dimmed; its project's heading keeps the Lead button. In a folded project the heading is its only row |
 | worker, reviewer without a tab | none | also not under a pinned session, where other sub-agents stay; the Agents tab has them all. `Agents.team` finds them (under the space's sessions, the pinned ones too, by `parent`, or, when their parent isn't listed, by `herdr.task.space`), and `summary`'s `says` holds their words, marked `hidden` |
 
 - A worker's word is its session's, or, when that says nothing, its task's (`Agents.taskSays`, from `shared("inbox.tasks")`): asked with `herdr-task ask`, at Claude's folder question, quiet or stopped is red, ready to accept is green (a planner's or a board's question isn't in that list: the project's number alone has it). Its own question or error goes first, and one at work again isn't ready. The same in the Agents tab, also for its order by priority.
 - All of them count on the space's line, and in a folded project's word (there not what a task says beside the project's number, which counts it). In an open space, what a hidden one says is said once: in the number by the project's name when it is a question or a task's; else in `project-state-<slug>`; without a project's heading, in `space-state-<id>`. A click on that word runs `terminal.peek` on the first session that says it (`openHidden`). Work is not said there.
 - Below 230 px a session's red word stands on a second line under its name (`two-<address>`, the row 42 px instead of 26), in the Agents tab too, but a sub-agent's row there has one line and keeps its word on it. In a folded heading that narrow `project-state-<slug>` is a dot too when a number or the lead's word stands beside it, and at any width when both do; its tooltip has the word.
 - While the lead's row stands below its heading, the row alone says its word, at any width: the Lead button has only the dot of what waits or is ready, with the word in its tooltip. Folded, with the lead pinned, or with its space on one line, the button says it.
-- Tests: `test/projects/sidebar/calm-team.test.js`.
+- Tests: `test/projects/sidebar/team-view.test.js`.
 
-**The collapsed panel in a normal Mac window** (the Calm look or not): the window's buttons fill the top row, so Skepr's mark stands in the row with the `+`, left of it (`railMark` in `rail-mark.js`, shared with `spaces-chat`); a click opens the panel. In full screen and on other systems the top row has it. Tests: `calm-team.test.js`, `service/rail-mark.test.ts`.
+**The collapsed panel in a normal Mac window**: the window's buttons fill the top row, so Skepr's mark stands in the row with the `+`, left of it (`railMark` in `rail-mark.js`, shared with `spaces-chat`); a click opens the panel. In full screen and on other systems the top row has it. Tests: `team-view.test.js`, `service/rail-mark.test.ts`.

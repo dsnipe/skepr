@@ -347,12 +347,15 @@ def inbox_count(text):
 
 # ---- sidebar.json: the sidebar's settings (docs/projects/sidebar-contract.md section 10, SB-19) -------------------------------
 
-SETTINGS = {"combined": True, "flat_projects": False, "machine_tags": False, "project_scope": False, "show_lead_tab_in_space": False}  # every setting is true or false (settings.js DEFAULTS)
+SETTINGS = {"combined": True, "machine_tags": False, "project_scope": False}  # every setting is true or false (settings.js DEFAULTS)
+RETIRED = ("flat_projects", "show_lead_tab_in_space")  # of the look before SF-196: a file that still has one is fine (settings.js RETIRED)
 
 
 def _merge(given, problems):
     result = dict(SETTINGS)
     for key, value in given.items():
+        if key in RETIRED:
+            continue
         if key not in SETTINGS:
             problems.append("%s is not a setting" % key)
         elif isinstance(value, bool):

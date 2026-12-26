@@ -13,64 +13,32 @@ const show = async (name, more = {}) => {
 };
 const stars = (root) => root.text().split("⭐").length - 1;
 const ids = (root) => root.all().map((el) => el.arg("id")).filter((id) => /^(project-shop|project-tools|space-sp|ag-|tab-)/.test(id ?? ""));
-// The lead's unread news (SF-160): the tooltip of its star, "" with none.
-const newsTip = (header) => header.all().find((el) => el.arg("id") === "project-star-shop")?.arg("tooltip") ?? "";
+// The "Lead" button, and the lead's unread news (SF-160) in its tooltip, "" with none.
+const button = (header) => header.get("project-lead-shop");
+const newsTip = (header) => button(header)?.arg("tooltip").match(/\d+ news waiting for the lead/)?.[0] ?? "";
+const FOLDED = { "projects.folded": '["shop"]' };
+const active = (name, space) => { const given = fixture(name); given.window.spaces.find((s) => s.id === space).active = true; return { window: given.window }; };
+test("a tab lead: the heading has the title and the Lead button, and the lead has its own row under its open space", async () => {
+  const { root, header } = await show("tab-lead-working", active("tab-lead-working", "spA"));
+  assert.match(header.text(), /^Shop/);
+  assert.equal(button(header).text(), "Lead");
+  assert.equal(stars(root), 0, "no star in words: the button has its icon");
+  assert.deepEqual(ids(root), ["project-shop", "space-spA", "ag-t1", "ag-t2", "space-spB", "space-spC"]);
+  const folded = await show("tab-lead-working", { stored: FOLDED });
+  assert.equal(button(folded.header).text(), "working Lead", "folded, the button says it");
+});
 const waitsOf = (header) => header.all().find((el) => el.arg("id") === "project-waits-shop")?.text() ?? "";
 const ran = () => globalThis.fake.ran.filter(([n]) => n !== "tabs-tasks.newspace-on");
 
-test("a tab lead: the header has the title, the star and the working mark, the lead's row is not under its space", async () => {
-  const { root, header } = await show("tab-lead-working");
-  assert.match(header.text(), /^Shop ⭐/);
-  assert.deepEqual(header.icons(), ["chevron-down", "spinner"]);
-  assert.equal(stars(root), 1);
-  assert.deepEqual(ids(root), ["project-shop", "space-spA", "ag-t1", "space-spB", "ag-t5", "space-spC"]);
-});
-test("a click on the header focuses the lead's pane and folds nothing", async () => {
-  const { header, store } = await show("tab-lead-working");
-  header.click();
-  assert.deepEqual(ran(), [["pane.focus", { pane: "pA2" }]]);
-  assert.equal(store.get("projects.folded"), undefined);
-});
-test("the chevron folds, is remembered, and does not open the lead", async () => {
-  const view = await show("tab-lead-blocked");
-  const event = view.root.get("project-fold-shop").click();
-  assert.equal(event.stopped, true);
-  assert.equal(view.store.get("projects.folded"), '["shop"]');
-  assert.deepEqual(ran(), []);
-  const root = view.draw();
-  assert.deepEqual(ids(root), ["project-shop"]);
-  const header = root.get("project-shop");
-  assert.equal(header.icons()[0], "chevron-right");
-  assert.match(header.text(), /^Shop ⭐ ! 3 2$/); // star, waiting mark, 3 spaces inside, 2 wait on you
-  assert.equal(newsTip(header), "3 news waiting for the lead");
-  assert.equal(waitsOf(header), "2");
-  root.get("project-fold-shop").click();
-  assert.equal(view.store.get("projects.folded"), "[]");
-});
-test("a lead that waits gives the header the waiting highlight, open or folded", async () => {
-  for (const stored of [{}, { "projects.folded": '["shop"]' }]) {
-    const { header } = await show("tab-lead-blocked", { stored });
-    assert.equal(header.arg("text_color"), "#ff0000");
-    assert.equal(header.arg("border_color"), "#ff000099");
-  }
-  const { header } = await show("tab-lead-idle");
-  assert.notEqual(header.arg("text_color"), "#ff0000");
-});
-test("a folded header keeps the highlight of a member that waits and shows the lead's own state", async () => {
-  const { header } = await show("tab-lead-working", { stored: { "projects.folded": '["shop"]' } });
-  assert.equal(header.arg("text_color"), "#ff0000"); // t5 in spB is blocked
-  assert.ok(header.icons().includes("spinner"));
-});
-test("the lead's unread news is in the star's tooltip, never a number on the row; none, no tooltip", async () => {
+test("the lead's unread news is in the button's tooltip; none, no such line", async () => {
   const { header } = await show("tab-lead-blocked");
   assert.equal(newsTip(header), "3 news waiting for the lead");
-  assert.equal(waitsOf(header), "2"); // the two agents stuck asking, not the news
   for (const inbox of [{}, { shop: "{" }, { shop: "" }, { shop: new Error("no") }, { shop: '{"next":1,"digests":[]}' }])
     assert.equal(newsTip((await show("tab-lead-working", { inbox })).header), "");
 });
 const digest = (id, ago) => ({ id, ts: new Date(Date.now() - ago).toISOString().replace(/\.\d+Z$/, "Z"), text: "x" });
 const inboxOf = (...digests) => ({ shop: JSON.stringify({ next: 9, digests }) });
-const stale = (header) => header.all().find((el) => el.arg("id") === "project-stale-shop")?.arg("tooltip");
+const stale = (header) => (header.get("project-stale-shop") ? button(header).arg("tooltip").split("\n").at(-1) : undefined);
 test("a warning mark only once the lead has not read its oldest news for over 24 hours", async () => {
   const hour = 3600000;
   assert.equal(stale((await show("tab-lead-working", { inbox: inboxOf(digest(1, 23 * hour), digest(2, hour)) })).header), undefined);
@@ -89,7 +57,7 @@ test("the inbox is read with projects.json, for tab leads only, and a new count 
   assert.equal(globalThis.fake.read.filter((p) => p === CONF).length, 2);
 });
 test("a click on the number opens Tasks on the project's Waits on you: nothing folds, the lead does not open", async () => {
-  const view = await show("tab-lead-blocked");
+  const view = await show("tab-lead-blocked", { stored: FOLDED });
   const badge = view.header.get("project-waits-shop");
   const event = badge.click();
   assert.equal(event.stopped, true);
@@ -99,33 +67,23 @@ test("a click on the number opens Tasks on the project's Waits on you: nothing f
   assert.equal(shared["tasks.scope"], "p:shop");
   assert.equal(shared["tasks.view"], "list");
   assert.equal(shared["tasks.scopereq"].waits, "p:shop");
-  assert.equal(view.store.get("projects.folded"), undefined);
+  assert.equal(view.store.get("projects.folded"), '["shop"]');
 });
 test("nothing waits: no number on the row", async () => {
   const { header } = await show("tab-lead-idle");
   assert.equal(header.get("project-waits-shop"), undefined);
 });
-test("the setting shows the lead's row again: dimmed, without a star", async () => {
-  const { root } = await show("tab-lead-working", { settings: { show_lead_tab_in_space: true } });
-  const row = root.get("ag-t2");
-  assert.ok(row);
-  assert.equal(row.arg("opacity"), 0.55);
-  assert.doesNotMatch(row.text(), /⭐/);
-  assert.equal(stars(root), 1);
-  assert.equal(root.get("ag-t1").arg("opacity"), undefined);
-});
 test("the settings are sidebar.json: read with projects.json, re-read, and never mod.json", async () => {
   const view = await show("tab-lead-working");
-  assert.equal(view.root.get("ag-t2"), undefined); // no file: the defaults
+  assert.equal(view.root.get("scope-strip"), undefined); // no file: the defaults
   const files = globalThis.fake.files;
   const drawn = async (text) => {
     files[SETTINGS] = text;
     await view.reread();
-    return Boolean(view.draw().get("ag-t2"));
+    return Boolean(view.draw().get("scope-strip"));
   };
-  assert.equal(await drawn('{"show_lead_tab_in_space": true}'), true);
-  for (const bad of [null, "", "{", "[]", '{"show_lead_tab_in_space": "yes"}', new Error("no")]) {
-    assert.equal(await drawn('{"show_lead_tab_in_space": true}'), true);
+  for (const bad of [null, "", "{", "[]", '{"project_scope": "yes"}', new Error("no")]) {
+    assert.equal(await drawn('{"project_scope": true}'), true);
     assert.equal(await drawn(bad), false, String(bad)); // a missing, broken or wrong file: the defaults
   }
   assert.equal(globalThis.fake.read.filter((p) => p.endsWith("mod.json")).length, 0);
@@ -161,104 +119,74 @@ test("a new setting redraws once; nothing new draws nothing", async () => {
   await read();
   assert.equal(drawn, 1);
 });
-test("an unreadable state draws no mark", async () => {
-  const { header } = await show("tab-lead-state-unknown");
-  assert.deepEqual(header.icons(), ["chevron-down"]);
-  assert.doesNotMatch(header.text(), /!|Needs/);
+test("a state Herdr's lists don't have is said from the session's own record", async () => {
+  const { header } = await show("tab-lead-state-unknown", { stored: FOLDED });
+  assert.equal(header.get("project-lead-state-shop").text(), "error");
 });
-test("a detached lead: the header selects its space and tab, its row is hidden", async () => {
-  const { root, header } = await show("tab-lead-detached-chat");
-  assert.equal(root.get("tab-tA2"), undefined);
-  assert.ok(root.get("tab-tA1")); // the Assistant's row stays
-  header.click();
+test("a detached lead: the button selects its space and tab, and its row is among the space's", async () => {
+  const { root, header } = await show("tab-lead-detached-chat", active("tab-lead-detached-chat", "spA"));
+  assert.ok(root.get("tab-tA1") && root.get("tab-tA2"));
+  button(header).click();
   assert.deepEqual(ran(), [["space.select", { id: "spA" }], ["tab.select", { id: "tA2" }]]);
-  assert.equal(header.arg("bg"), "selected"); // its tab is shown: the header is the lit row
+  assert.equal(button(header).arg("bg"), "selected"); // its tab is shown
 });
-test("a lead tab without an AI session: the star and the tab to open, nothing hidden", async () => {
-  const { root, header } = await show("tab-lead-no-session");
-  assert.equal(stars(root), 1);
-  assert.match(header.text(), /⭐/);
-  assert.ok(root.get("ag-t1"));
-  header.click();
+test("a lead tab without an AI session: the button opens the tab", async () => {
+  const { header } = await show("tab-lead-no-session");
+  button(header).click();
   assert.deepEqual(ran(), [["space.select", { id: "spA" }], ["tab.select", { id: "tA2" }]]);
 });
-test("a lead tab that is not there: no star, no state, the header folds, the other rows stay", async () => {
-  const view = await show("tab-lead-not-found");
+test("a lead tab that is not there: no button, no state, the header folds, the other rows stay", async () => {
+  const view = await show("tab-lead-not-found", active("tab-lead-not-found", "spA"));
   assert.equal(stars(view.root), 0);
   assert.ok(view.root.get("ag-t2"));
-  assert.equal(view.root.get("project-fold-shop"), undefined);
+  assert.equal(button(view.header), undefined);
   view.header.click();
   assert.equal(view.store.get("projects.folded"), '["shop"]');
 });
-test("a bare-space lead: the header opens the Assistant; the space row and the Assistant row stay as they were", async () => {
-  const { root, header } = await show("space-lead");
-  assert.match(header.text(), /^Shop ⭐ 1$/); // one agent stuck asking in a member
-  assert.deepEqual(header.icons(), ["chevron-down", "spinner"]);
+test("a bare-space lead: the button opens the Assistant", async () => {
+  const { root, header } = await show("space-lead", active("space-lead", "spA"));
   assert.ok(root.get("ag-t1") && root.get("ag-t2"));
-  assert.match(root.get("space-spA").text(), /⭐/);
-  header.click();
+  assert.equal(button(header).text(), "Lead");
+  button(header).click();
   assert.deepEqual(ran(), [["pane.focus", { pane: "pA1" }]]);
 });
-test("a project without a lead keeps its header: no star, no state, a click folds; what waits still counts", async () => {
-  const view = await show("leadless");
-  assert.equal(view.header.text(), "Shop 1");
-  assert.deepEqual(view.header.icons(), ["chevron-down"]);
-  assert.ok(view.root.get("ag-t2"));
-  view.header.click();
-  assert.deepEqual(ran(), []);
-  assert.equal(view.store.get("projects.folded"), '["shop"]');
-});
-test("a one-space project has no header and its rows are the ones of today", async () => {
-  const { root } = await show("one-space-project");
+test("a one-space project has no header; its lead's row says Lead", async () => {
+  const { root } = await show("one-space-project", active("one-space-project", "spA"));
   assert.equal(root.get("project-shop"), undefined);
-  assert.match(root.get("ag-t2").text(), /⭐/);
+  assert.match(root.get("ag-t2").text(), /Lead/);
 });
-test("the header carries the lead in the next-agent order, where its row would have been", async () => {
+test("the next-agent keys reach the lead at its row, and at the folded heading that stands for it", async () => {
   await show("tab-lead-working");
-  assert.deepEqual(globalThis.fake.order, ["t2", "t1", "t5"]);
+  assert.deepEqual(globalThis.fake.order, ["t1", "t2", "t5"]);
   await show("tab-lead-working", { stored: { "projects.folded": '["shop"]' } });
   assert.deepEqual(globalThis.fake.order, ["t2"]);
-  await show("tab-lead-working", { settings: { show_lead_tab_in_space: true } });
-  assert.deepEqual(globalThis.fake.order, ["t1", "t2", "t5"]);
 });
 test("a pinned lead stays in the Pinned group and is not listed twice", async () => {
   const { root } = await show("tab-lead-working", { stored: { pins: '["t2"]' } });
   assert.equal(root.all().filter((el) => el.arg("id") === "ag-t2").length, 1);
   assert.deepEqual(globalThis.fake.order, ["t2", "t1", "t5"]);
 });
-test("a closed lead space counts the sessions it still lists, not the lead's", async () => {
-  const { root } = await show("tab-lead-working", { stored: { "spaces.closed": '["spA"]' } });
-  assert.match(root.get("space-spA").text(), /1$/);
-  assert.equal(stars(root), 1); // on the header, not on the closed space
-});
-test("a renamed tab brings the row back within one read and takes the star away", async () => {
+test("a renamed tab takes the button away at the next draw", async () => {
   const view = await show("tab-lead-working");
+  assert.ok(button(view.header));
   globalThis.fake.spaces[1].tabs[1].name = "Other";
-  const root = view.draw();
-  assert.ok(root.get("ag-t2"));
-  assert.equal(stars(root), 0);
+  assert.equal(button(view.draw().get("project-shop")), undefined);
 });
 test("the narrow rail and an unusable projects.json hide nothing and draw no header", async () => {
   const rail = await show("tab-lead-working", { width: 60 });
   assert.equal(rail.header, undefined);
   for (const projects of ["", "{", '{"version":2}']) {
-    const { root } = await show("tab-lead-working", { projects });
+    const { root } = await show("tab-lead-working", { ...active("tab-lead-working", "spA"), projects });
     assert.equal(root.get("project-shop"), undefined);
     assert.ok(root.get("ag-t2"));
     assert.equal(stars(root), 0);
   }
 });
-test("the plain list (combined off): the header is the lead's, the space's avatar carries no second star", async () => {
+test("the plain list (combined off): the header has the lead's button, the space's avatar no star", async () => {
   const { root, header } = await show("tab-lead-working", { settings: { combined: false } });
-  assert.match(header.text(), /^Shop ⭐/);
-  assert.equal(stars(root), 1);
-  header.click();
+  assert.equal(stars(root), 0);
+  button(header).click();
   assert.deepEqual(ran(), [["pane.focus", { pane: "pA2" }]]);
-});
-test("an explicitly focused lead lights the header, not its space", async () => {
-  const { root, header } = await show("tab-lead-idle");
-  assert.equal(header.arg("bg"), "selected");
-  assert.notEqual(root.get("space-spA").arg("bg"), "selected");
 });
 test("only one row is lit: a focused lead that is pinned, or listed below in the plain view, leaves the header unlit", async () => {
   for (const more of [{ stored: { pins: '["t2"]' } }, { settings: { combined: false } }]) {
@@ -285,28 +213,27 @@ test("a badge read that fails in any way never stops the next read", async () =>
 const parkedDone = (turn, seen) => {
   const f = fixture("tab-lead-detached-chat");
   for (const k of f.window.terminals) if (k.address !== "t3") Object.assign(k, { status: "done", turn });
+  f.window.spaces.find((s) => s.id === "spA").active = true;
   return open({ ...f, more: { shared: { "coordinator.slots": f.window.slots, "space.colors": {}, "chat.seen": seen } } });
 };
-const dot = (el) => el.all().some((x) => x.arg("bg") === "done");
-test("a done agent behind a chat that nobody read has its dot, on its row and on the lead's header", async () => {
+const said = (root) => [root.get("state-t1")?.text(), root.get("project-lead-state-shop")?.kids[0].arg("bg")]; // the row's word, the button's dot
+const READY = ["ready", "#3dd68c"], READ = [undefined, undefined];
+test("a done agent behind a chat that nobody read says so, on its row and on the lead's button", async () => {
   const root = (await parkedDone(4, {})).draw();
-  assert.ok(dot(root.get("tab-tA1")));
-  assert.ok(dot(root.get("project-shop")));
+  assert.deepEqual(said(root), READY);
 });
-test("read in its chat: the dot goes, on the row and on the header", async () => {
+test("read in its chat: the word goes, on the row and on the button", async () => {
   const root = (await parkedDone(4, { t1: 4, t2: 4 })).draw();
-  assert.ok(!dot(root.get("tab-tA1")));
-  assert.ok(!dot(root.get("project-shop")));
+  assert.deepEqual(said(root), READ);
 });
-test("a newer reply than the one read brings the dot back", async () => {
+test("a newer reply than the one read brings the word back", async () => {
   const root = (await parkedDone(5, { t1: 4, t2: 4 })).draw();
-  assert.ok(dot(root.get("tab-tA1")));
-  assert.ok(dot(root.get("project-shop")));
+  assert.deepEqual(said(root), READY);
 });
-test("read on another device (the label herdr.chat.read): the dot goes too", async () => {
+test("read on another device (the label herdr.chat.read): the word goes too", async () => {
   const f = fixture("tab-lead-detached-chat");
+  f.window.spaces.find((s) => s.id === "spA").active = true;
   for (const k of f.window.terminals) if (k.address !== "t3") Object.assign(k, { status: "done", turn: 4, labels: { ...k.labels, "herdr.chat.read": "4" } });
   const root = (await open(f)).draw();
-  assert.ok(!dot(root.get("tab-tA1")));
-  assert.ok(!dot(root.get("project-shop")));
+  assert.deepEqual(said(root), READ);
 });

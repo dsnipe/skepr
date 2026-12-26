@@ -59,7 +59,7 @@ function both(lists: any[], inbox: any[], terminals: any[], paused = false) {
   built.length = 0;
   t.render(cx);
   const bar = built.flatMap((e: any) => e.calls).find(([n, a]: any) => n === "accessibility_label" && /Waits on you|Nothing waits/.test(a[0]));
-  const panel = Number(/^Waits on you: (\d+)/.exec(bar[1][0])?.[1] ?? 0);
+  const panel = [...bar[1][0].matchAll(/(\d+) (?:to answer|ready)/g)].reduce((n: number, [, m]: any) => n + Number(m), 0);
   const rows = waitingRows(lists, { inbox, terminals, agents: [], machines: [], spaces, answered: {} });
   return { panel, sidebar: countByProject(rows, projects(paused)).get("a") ?? 0, panelB: countByProject(rows, projects(paused)).get("b") ?? 0 };
 }
@@ -95,7 +95,7 @@ describe("the number on a project's row is its Waits on you", () => {
     same(3, r);
     expect(r.panelB).toBe(2);
   });
-  test("a task to accept is marked ready, a question isn't: the Calm look counts them apart", () => {
+  test("a task to accept is marked ready, a question isn't: they are counted apart", () => {
     const lists = [list("/w/shop", "shop", "SH", [task(1, "running"), task(2, "ready", { ready_at: NOW })])];
     const rows = waitingRows(lists, { inbox: [ask("shop-1.1.1", "shop-1")], terminals: [worker("shop", 1)], agents: [], machines: [], spaces, answered: {} });
     expect(rows.map((r: any) => Boolean(r.ready))).toEqual([false, true]);

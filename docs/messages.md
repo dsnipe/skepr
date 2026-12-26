@@ -17,7 +17,7 @@ Every agent does it with one command, which you can also run yourself:
 herdr-task tell "the designer in shop-site" "Round the product card's corners"
 ```
 
-**Whom.** A session's [role](settings.md#calm-look) or its tab's name, with or without its space or project: "the lead",
+**Whom.** A session's [role](settings.md#how-the-window-looks) or its tab's name, with or without its space or project: "the lead",
 "Deployer", "the Assistant of shop-api". Or a link:
 
 - **Copy link** in a session's menu (right click on its tab, its row or its pane; in the web app on its tab), pasted into any chat or terminal;

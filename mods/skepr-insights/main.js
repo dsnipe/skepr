@@ -10,7 +10,6 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { exec, readTextFile, writeTextFile, home as homeDir, appHome, theme, settings, shared, setShared, run, layout, spaces, window } from "herdr";
 import { TEXT, RADIUS, toast, plainError } from "./ui.js";
-import { calm } from "./look.js";
 import { colourHex } from "./project-colour.js";
 import { home, sources, dates, keyOf } from "./model.js";
 import * as detail from "./detail.js";
@@ -230,8 +229,7 @@ export default class Insights extends View {
         else state.list = null;
         cx.notify();
       })
-      // Calm look (look.js): the panel is a part of the window's one sheet, no card of its own
-      .when(!calm(), (el) => el.rounded(10).border_1().border_color(c.border))
+      // the panel is a part of the window's one sheet, no card of its own
       .text_color(c.foreground).text_size(13)
       .on_size_change((s, cx) => {
         const z = settings()?.zoom || 1, width = s.width / z;

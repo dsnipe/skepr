@@ -9,20 +9,19 @@
 import clsx from 'clsx'
 import { LinkIcon, PlayIcon } from '@heroicons/react/16/solid'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode, type WheelEvent } from 'react'
-import { attentionCounts } from '@client/attention.ts'
 import { openRole } from '@client/screens/Role.tsx'
 import { openWorktree } from '@client/screens/Worktree.tsx'
 import { copyLater } from '@client/copy.ts'
 import { act, definePlugin, getState, has, registry, removeSpace, setUI, useSnap, useStore, useUI } from '@client/kernel.ts'
 import { Dialog } from '@client/rowmenu.tsx'
 import { sectionOf, Switch } from '@client/Settings.tsx'
-import { AttentionBadge, DiffIcon, Dot, field, FolderIcon, ic, IconButton, KeyboardIcon, Menu, MenuItem, MenuLabel, MenuSeparator, ModelIcon, MoreIcon, PageIcon, PlanIcon, PlusIcon, Primary, RenameIcon, RestartIcon, SplitIcon, TasksIcon, TermIcon, XIcon } from '@client/ui.tsx'
+import { AttentionBadge, DiffIcon, field, FolderIcon, ic, IconButton, KeyboardIcon, Menu, MenuItem, MenuLabel, MenuSeparator, ModelIcon, MoreIcon, PageIcon, PlanIcon, PlusIcon, Primary, RenameIcon, RestartIcon, SplitIcon, TasksIcon, TermIcon, XIcon } from '@client/ui.tsx'
 import { openAddSpace } from '@plugins/places/add.tsx'
 import { toast } from '@plugins/alerts/toasts.tsx'
 import { openKeybinds } from '@plugins/keyboard/client.tsx'
 import { DiffView, FilesView } from '@plugins/worktree/client.tsx'
-import type { Place, PlaceTab, Say, Snapshot, Task, TabState, Who } from '@shared/types.ts'
-import { StateWord, tabSay, WhoWords } from '@client/calm.tsx'
+import type { Place, PlaceTab, Say, Snapshot, Task, Who } from '@shared/types.ts'
+import { StateWord, tabSay, WhoWords } from '@client/who.tsx'
 import * as CF from '@core/confirm.js'
 import * as MNc from '@core/menus.js'
 import * as APc from '@core/autopilot.js'
@@ -183,10 +182,10 @@ function PhoneRunNow({ place }: { place: Place }) {
   )
 }
 
-/** The pane header's status (3.0's): a spinner while its agent works, "Needs you" while it waits on you, a dot once done */
-function Spin({ className, quiet }: { className?: string; quiet?: boolean }) {
+/** work: a grey ring, never a colour (colour is for what waits) */
+function Spin({ className }: { className?: string }) {
   return (
-    <svg role="img" aria-label="Working" viewBox="0 0 16 16" className={clsx('size-3 shrink-0 animate-spin motion-reduce:animate-none', quiet ? 'text-fg2' : 'text-work', className)}>
+    <svg role="img" aria-label="Working" viewBox="0 0 16 16" className={clsx('size-3 shrink-0 animate-spin motion-reduce:animate-none', 'text-fg2', className)}>
       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
       <path d="M14 8a6 6 0 0 0-6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
@@ -198,43 +197,23 @@ function shownTab(place: Place, term: string | null) {
   return term?.startsWith('t:') ? (place.tabs ?? []).find((t) => t.term === term) ?? null : null
 }
 
-/** The pane header's status, in words: "Working…" with its spinner while its agent works, "Needs you" while it waits
- *  on you, nothing at rest (idle or done is the normal state). Never a control: ending or closing is the tab's (its ×
+/** The pane header's status, in the window's words: "Working", "Question", "Error", "Ready", nothing at rest (idle or done is the normal state). Never a control: ending or closing is the tab's (its ×
  *  and its menu in the tab bar). */
 function StatusMark({ place }: { place: Place }) {
   const term = useUI((u) => u.term)
   // a phone's header is the window's narrow pane: only the switch shows there
   const phone = useUI((u) => u.device === 'phone')
   const tab = shownTab(place, term)
-  const calm = useStore((s) => !!s.snap?.look?.calm)
   if (phone) return null
-  // Calm look (SF-195): the window's words, as its pane header says them
-  if (calm) {
-    const say = tab ? tab.say : place.assistantTab?.say
-    if (!say) return null
-    const narrow = say.kind === 'working'
-    return (
-      <span role="status" className="flex h-8 shrink-0 items-center gap-1.5 text-[0.8125rem]">
-        {narrow ? <Spin quiet className="hidden @max-[34rem]/place:block" /> : null}
-        <StateWord say={say} capital className={narrow ? '@max-[34rem]/place:sr-only' : undefined} />
-      </span>
-    )
-  }
-  const state: TabState = tab ? tab.state ?? 'idle' : place.assistantTab?.state ?? (place.status === 'need' ? 'blocked' : place.status === 'work' ? 'working' : 'idle')
-  if (state === 'working')
-    return (
-      <span role="status" className="flex h-8 shrink-0 items-center gap-1.5 text-[0.8125rem] text-fg2">
-        <Spin />
-        <span className="whitespace-nowrap @max-[34rem]/place:sr-only">Working…</span>
-      </span>
-    )
-  if (state === 'blocked')
-    return (
-      <span role="status" className="inline-flex h-6 shrink-0 items-center rounded-full bg-need/15 px-2 text-[0.75rem] font-semibold whitespace-nowrap text-need-fg">
-        Needs you
-      </span>
-    )
-  return null
+  const say = tab ? tab.say : place.assistantTab?.say
+  if (!say) return null
+  const narrow = say.kind === 'working'
+  return (
+    <span role="status" className="flex h-8 shrink-0 items-center gap-1.5 text-[0.8125rem]">
+      {narrow ? <Spin className="hidden @max-[34rem]/place:block" /> : null}
+      <StateWord say={say} capital className={narrow ? '@max-[34rem]/place:sr-only' : undefined} />
+    </span>
+  )
 }
 
 /* ---------- the tab bar's + (3.0's new-menu) ---------- */
@@ -344,8 +323,7 @@ interface BarTab {
   id?: string
   name: string
   named: boolean
-  state: TabState
-  /** Calm look: who it is and what its session says (web/src/calm.tsx) */
+  /** who it is and what its session says (web/src/who.tsx) */
   who?: Who
   say?: Say | null
   more?: Say[]
@@ -362,15 +340,9 @@ interface BarTab {
 function barTabs(snap: Snapshot, place: Place): BarTab[] {
   const a = place.assistantTab
   return [
-    { key: place.chat, id: a?.id, name: a?.name ?? 'Assistant', named: !!a?.named, state: a?.state ?? 'idle', who: a?.who, say: a?.say, more: a?.more, agent: a?.agent ?? a?.cli, assistant: true, term: null, remote: place.machine !== snap.host },
-    ...(place.tabs ?? []).map((t: PlaceTab) => ({ key: t.term, id: t.id, name: t.name, named: !!t.named, state: t.state ?? 'idle', who: t.who, say: t.say, more: t.more, beside: t.beside, agent: t.agent ?? t.cli, assistant: false, term: t.term, remote: t.term.slice(2).includes('/') })),
+    { key: place.chat, id: a?.id, name: a?.name ?? 'Assistant', named: !!a?.named, who: a?.who, say: a?.say, more: a?.more, agent: a?.agent ?? a?.cli, assistant: true, term: null, remote: place.machine !== snap.host },
+    ...(place.tabs ?? []).map((t: PlaceTab) => ({ key: t.term, id: t.id, name: t.name, named: !!t.named, who: t.who, say: t.say, more: t.more, beside: t.beside, agent: t.agent ?? t.cli, assistant: false, term: t.term, remote: t.term.slice(2).includes('/') })),
   ]
-}
-
-/** a tab's counts (3.0's): the Assistant's has what needs you in its space and its Ready tasks; another its own agent
- *  waiting on you */
-function countsOf(snap: Snapshot, place: Place, t: BarTab) {
-  return t.assistant ? attentionCounts(snap, [place.id]) : { need: t.state === 'blocked' ? 1 : 0, ready: 0 }
 }
 
 /** shows a tab: the Assistant's chat (as it was, chat or terminal), or another's terminal */
@@ -387,12 +359,8 @@ const openTabMenu = (m: MenuAt | null) => { menuAt = m; menuListeners.forEach((f
 
 function Tab({ place, t, on, i, drag }: { place: Place; t: BarTab; on: boolean; i: number; drag: { current: number | null } }) {
   const snap = useSnap()!
-  const counts = countsOf(snap, place, t)
-  // Calm look (SF-195): who it is and one word, instead of the name, the counts, the spinner and the dot
-  const calm = !!snap.look?.calm
-  const say = calm ? tabSay(snap, place, t) : null
-  // Settings › Window's Red and Green counts off: none (a waiting agent's dot shows instead)
-  const need = snap.look?.red === false ? 0 : counts.need, ready = snap.look?.green === false ? 0 : counts.ready
+  // who it is and one word: what waits, else what it does
+  const say = tabSay(snap, place, t)
   const menu = (e: ReactMouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -428,10 +396,8 @@ function Tab({ place, t, on, i, drag }: { place: Place; t: BarTab; on: boolean; 
       )}
     >
       {t.agent ? <ModelIcon className={clsx(ic, 'text-fg3')} /> : t.assistant ? null : <TermIcon className={clsx(ic, 'text-fg3')} />}
-      {calm && t.who ? <WhoWords who={t.who} tight className={t.who.role ? 'max-w-[230px]' : 'max-w-[170px]'} /> : <span className="max-w-[170px] truncate">{t.name}</span>}
-      {(calm ? say?.kind === 'working' : t.state === 'working') ? <Spin quiet={calm} /> : null}
-      {calm ? (say && say.kind !== 'working' ? <StateWord say={say} /> : null)
-        : need || ready ? <AttentionBadge need={need} ready={ready} scope={t.name} /> : t.state === 'blocked' || t.state === 'done' ? <Dot s={t.state === 'blocked' ? 'need' : 'done'} className="shrink-0" /> : null}
+      {t.who ? <WhoWords who={t.who} tight className={t.who.role ? 'max-w-[230px]' : 'max-w-[170px]'} /> : <span className="max-w-[170px] truncate">{t.name}</span>}
+      {say?.kind === 'working' ? <Spin /> : say ? <StateWord say={say} /> : null}
       {on ? (
         <>
           {/* a touch screen has no right-click: the shown tab's menu is here */}

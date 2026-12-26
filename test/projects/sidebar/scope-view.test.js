@@ -4,12 +4,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { open, deliver, SETTINGS } from "./fake/window.js";
 
-// The project scope in the view (SB-52, setting project_scope with flat_projects, contract section 21), drawn by the real views on
+// The project scope in the view (SB-52, setting project_scope, contract section 21), drawn by the real views on
 // the stand-ins: the strip of chips under the tabs, the scope's folds, the dashed line, the keys, the rail's avatars and "+N".
 // Golden: test/projects/fixtures/sidebar-scope-view/strips.txt, the strips as the view draws them (UPDATE_GOLDEN=1 writes it again).
 // The look itself (pixels) can only be seen in the window (L-SF31.1).
 const GOLDEN = fileURLToPath(new URL("../fixtures/sidebar-scope-view/", import.meta.url));
-const ON = { flat_projects: true, project_scope: true };
+const ON = { project_scope: true };
 const L = (i) => String.fromCharCode(97 + i);
 
 // A window of n projects of two spaces each (project-a: spaces a1, a2; ...), the spaces "home" and "notes" of no project, and
@@ -40,7 +40,7 @@ const show = async (n, { settings = ON, stored = {}, width = 391, ...more } = {}
   return view;
 };
 
-// The strip as words: [x] picked, (n) a red count, "o" a ring with its letter, "+N ▾" the menu.
+// The strip as words: [x] picked, • a dot (something waits), "o" a ring with its letter, "+N ▾" the menu.
 function strip(root) {
   const el = root.get("scope-strip");
   if (!el) return "(no strip)";
@@ -49,23 +49,20 @@ function strip(root) {
       const id = k.arg("id") ?? k.arg("trigger")?.arg("id") ?? "";
       const on = k.calls.some((c) => c[0] === "bg") || (id.startsWith("scope-ring-") && k.kids[0]?.calls?.some((c) => c[0] === "bg"));
       if (id === "scope-more" || k.kind === "popover") return k.arg("trigger").text().trim() + " ▾";
-      if (id.startsWith("scope-ring-")) {
-        const [ring, count] = k.kids;
-        return (on ? `[o${ring.text()}]` : `o${ring.text()}`) + (count ? `(${count.text()})` : "");
-      }
-      const [label, count] = k.kids.filter((x) => typeof x === "string" || x.kids?.length);
-      const words = typeof label === "string" ? label : label.text();
-      return (on ? `[${words}]` : words) + (count ? `(${count.text()})` : "");
+      const words = (id.startsWith("scope-ring-") ? "o" : "") + k.text().trim();
+      return (on ? `[${words}]` : words) + (k.get(`${id}-dot`) ? "•" : "");
     })
     .join("  ");
 }
-// The list's top-level rows by id: a region with its kids' ids, folded or open.
+// The list's top-level rows by id: a project with its spaces' ids, folded or open.
 const rows = (root) =>
   root
     .get("spaces-list")
     .kids.map((k) => {
       const id = k.arg("id") ?? "";
-      if (id.startsWith("project-region-")) return `${id.slice(15)}${k.kids.length === 1 ? " (folded)" : ` [${k.kids.slice(1).map((x) => x.arg("id")).filter(Boolean).join(" ")}]`}`;
+      const inside = k.all().map((el) => el.arg("id") ?? "").filter((x) => /^space-(?!name-|who-|state-|arrow-|away-)/.test(x)).join(" ");
+      if (id.startsWith("project-body-")) return `${id.slice(13)}${k.kids.length === 1 ? " (folded)" : ` [${inside}]`}`;
+      if (inside) return inside;
       if (id === "scope-line") return `line "${k.text()}"`;
       return id;
     })
@@ -89,18 +86,19 @@ test("golden: the strip as the view draws it, 2, 5 and 12 projects, at 268 and 3
   assert.equal(got, readFileSync(file, "utf8"));
 });
 
-test("off, the default, or without flat_projects: no strip, and the sidebar is drawn exactly as without the setting", async () => {
-  const plain = JSON.stringify((await show(3, { settings: { flat_projects: true } })).draw().all().map((e) => e.calls));
-  const off = await show(3, { settings: { flat_projects: true, project_scope: false }, stored: { "lists.scope": "project-b" } });
+test("off, the default: no strip, and the sidebar is drawn exactly as without the setting", async () => {
+  const plain = JSON.stringify((await show(3, { settings: {} })).draw().all().map((e) => e.calls));
+  const off = await show(3, { settings: { project_scope: false }, stored: { "lists.scope": "project-b" } });
   assert.equal(off.draw().get("scope-strip"), undefined);
   assert.equal(JSON.stringify(off.draw().all().map((e) => e.calls)), plain);
-  const indented = JSON.stringify((await show(3, { settings: {} })).draw().all().map((e) => e.calls));
-  const alone = await show(3, { settings: { project_scope: true }, stored: { "lists.scope": "project-b" } });
-  assert.equal(alone.draw().get("scope-strip"), undefined);
-  assert.equal(JSON.stringify(alone.draw().all().map((e) => e.calls)), indented);
   deliver("scope-1");
-  await alone.settle();
-  assert.equal(alone.store.get("lists.scope"), "project-b", "a key does nothing while it is off");
+  await off.settle();
+  assert.equal(off.store.get("lists.scope"), "project-b", "a key does nothing while it is off");
+});
+
+test("project_scope alone turns the strip on, with or without the retired flat_projects beside it", async () => {
+  for (const settings of [{ project_scope: true }, { project_scope: true, flat_projects: false }, { project_scope: true, flat_projects: true }])
+    assert.equal(strip((await show(2, { settings })).draw()), "[All]  Project A  Project B");
 });
 
 test("the strip sits under the tabs, 26 px, never wrapping; All first and picked by default", async () => {
@@ -152,7 +150,7 @@ test("under a scope the chevron opens or closes a project for the moment; the da
   view.draw().get("project-fold-project-a").click();
   assert.deepEqual(rows(view.draw()).slice(0, 2), ["project-b [space-b1 space-b2]", "project-a [space-a1 space-a2]"]);
   assert.equal(view.store.get("projects.folded"), undefined, "no own fold written");
-  view.draw().get("project-fold-project-b").click();
+  view.draw().get("project-project-b").click();
   assert.equal(rows(view.draw())[0], "project-b (folded)");
   view.draw().get("scope-line").click();
   assert.deepEqual(rows(view.draw()).slice(-3), ['line "Not in Project B: home · notes"', "space-home", "space-notes"]);
@@ -171,12 +169,11 @@ test("a one-space project has a chip; picked, its space stands alone at the top,
   assert.deepEqual(rows(view.draw()).at(-1), 'line "Not in Project A: home · c1 · notes"');
 });
 
-test("nothing that waits leaves the screen: red counts on chips, folded labels and the line; the keys still walk to it", async () => {
+test("nothing that waits leaves the screen: a dot on chips, words on folded labels, a count on the line; the keys still walk to it", async () => {
   const view = await show(3, { waiting: ["a2", "home"], stored: { "lists.scope": "project-b" } });
   const root = view.draw();
-  assert.equal(strip(root), "All  Project A(1)  [Project B]  Project C");
-  // the folded label keeps its red count, the line its count
-  assert.match(root.get("project-project-a").text(), /1$/);
+  assert.equal(strip(root), "All  Project A•  [Project B]  Project C");
+  assert.equal(root.get("project-waits-project-a").text(), "1 waiting");
   assert.match(root.get("scope-line").text(), /1$/);
   // next-agent keys: what is shown (b1, b2), then every waiting session (a2, home); not a1, c1, c2, notes
   assert.deepEqual([...globalThis.fake.order].sort(), ["a2", "b1", "b2", "home"]);
@@ -220,7 +217,7 @@ test("the scope is kept per window like the lists' tab: a reload starts with it;
 test("12 projects: rings, waiting ones first, and +N opens a menu of every project with a filter field", async () => {
   const view = await show(12, { width: 268, waiting: ["k1"], active: "e1" });
   let root = view.draw();
-  assert.equal(strip(root), "[All]  oK(1)  oE  oA  oB  oC  oD  +6 ▾");
+  assert.equal(strip(root), "[All]  oK•  oE  oA  oB  oC  oD  +6 ▾");
   assert.equal(root.get("scope-ring-project-k").arg("tooltip"), "Project K");
   assert.equal(root.get("scope-ring-project-e").arg("tooltip"), "Project E\nCtrl+Alt+5");
   const menu = root.all().find((e) => e.kind === "popover");
@@ -235,21 +232,22 @@ test("12 projects: rings, waiting ones first, and +N opens a menu of every proje
   assert.equal(view.lists.spaces.moreOpen, false);
 });
 
-test("the rail (76 px): All and one avatar per project with its colour and red count, a line, then the numbers with the colour on their edge; scoped, only that project's", async () => {
+test("the rail (76 px): All and one avatar per project with its colour and dot, a line, then the numbers beside their project's line; scoped, only that project's", async () => {
   const view = await show(3, { width: 76, waiting: ["c2"] });
   let root = view.draw();
   assert.equal(root.get("scope-strip"), undefined);
   const ids = root.get("spaces-list").kids.map((k) => k.arg("id"));
-  assert.deepEqual(ids, ["scope-avatar-all", "scope-avatar-project-a", "scope-avatar-project-b", "scope-avatar-project-c", "scope-rail-line", "space-home", "space-a1", "space-a2", "space-b1", "space-b2", "space-c1", "space-c2", "space-notes"]);
-  assert.equal(root.get("space-a1").arg("border_l"), 3);
-  assert.equal(root.get("space-home").arg("border_l"), undefined);
-  assert.match(root.get("scope-avatar-project-c").text(), /C 1/);
+  assert.deepEqual(ids, ["scope-avatar-all", "scope-avatar-project-a", "scope-avatar-project-b", "scope-avatar-project-c", "scope-rail-line", "space-home", "project-run-a1", "project-run-b1", "project-run-c1", "space-notes"]);
+  assert.ok(root.get("project-line-a1"));
+  assert.ok(root.get("scope-avatar-project-c-dot"));
+  assert.equal(root.get("scope-avatar-project-a-dot"), undefined);
   root.get("scope-avatar-project-b").click();
   root = view.draw();
-  assert.deepEqual(root.get("spaces-list").kids.map((k) => k.arg("id")).slice(5), ["space-b1", "space-b2"]);
-  assert.match(root.get("scope-avatar-project-c").text(), /C 1/, "the avatars keep every wait in sight");
+  assert.deepEqual(root.get("spaces-list").kids.map((k) => k.arg("id")).slice(5), ["project-run-b1"]);
+  assert.ok(root.get("space-b1") && root.get("space-b2"));
+  assert.ok(root.get("scope-avatar-project-c-dot"), "the avatars keep every wait in sight");
   // the plain rail (off) has none of it
-  const off = await show(3, { width: 76, settings: { flat_projects: true } });
+  const off = await show(3, { width: 76, settings: {} });
   assert.equal(off.draw().get("scope-avatar-all"), undefined);
 });
 
@@ -261,7 +259,7 @@ test("the add-on switched off: no strip, no avatars", async () => {
   const rail = await show(3, { width: 76 });
   globalThis.fake.shared["addons.off"] = ["projects"];
   assert.equal(rail.draw().get("scope-avatar-all"), undefined);
-  assert.equal(rail.draw().get("space-a1").arg("border_l"), undefined);
+  assert.equal(rail.draw().get("project-run-a1"), undefined);
 });
 
 test("another machine with no project: under a scope its spaces fold into its own dashed line too", async () => {
@@ -280,13 +278,12 @@ test("another machine with no project: under a scope its spaces fold into its ow
   assert.equal(view.draw().get("scope-line-vm-b"), undefined);
 });
 
-test("under a scope a folded label shows the red count its chip has, and a label press starts no project drag", async () => {
+test("under a scope a folded label says how many wait where its chip has a dot, and a label press starts no project drag", async () => {
   const view = await show(3, { waiting: ["a1", "a2"], stored: { "lists.scope": "project-b" } });
   const root = view.draw();
-  assert.equal(strip(root), "All  Project A(2)  [Project B]  Project C");
+  assert.equal(strip(root), "All  Project A•  [Project B]  Project C");
   const label = root.get("project-project-a");
-  assert.match(label.text(), /2$/, "the count at the label's end");
-  assert.equal(label.kids.some((k) => k?.calls?.some?.((c) => c[0] === "size" && c[1] === 7)), false, "no dot beside the count");
+  assert.equal(label.get("project-waits-project-a").text(), "2 waiting");
   label.fire("on_mouse_down", "left");
   assert.equal(view.lists.spaces.dragProject, null);
   // without a scope the press starts a drag as before
@@ -300,7 +297,7 @@ test("the strip is drawn again when the sidebar's width changes (the chips go by
   let notified = 0;
   view.lists.spaces.resized({ width: 300 }, { notify: () => (notified += 1) });
   assert.equal(notified, 1);
-  const off = await show(5, { width: 391, settings: { flat_projects: true } });
+  const off = await show(5, { width: 391, settings: {} });
   let quiet = 0;
   off.lists.spaces.resized({ width: 300 }, { notify: () => (quiet += 1) });
   assert.equal(quiet, 0, "off: only the rail's switch redraws, as before");
@@ -332,7 +329,7 @@ test("the +N menu's filter: Enter picks the project when only one is left", asyn
 });
 
 // SF-32 (SB-55): a colour picked in projects.json is the chips' colour too, on the strip and on the rail, not the hash.
-test("a colour picked by hand is the chip's dot, the rail's avatar and the rail number's edge (SB-55)", async () => {
+test("a colour picked by hand is the chip's dot, the rail's avatar and the line beside the rail's numbers (SB-55)", async () => {
   const colours = (el) => el.all().map((x) => x.arg("bg")).filter(Boolean);
   const picked = async (width) => {
     const w = world(3);
@@ -345,5 +342,5 @@ test("a colour picked by hand is the chip's dot, the rail's avatar and the rail 
   assert.ok(colours(root.get("scope-chip-project-b")).includes("#31c3b5")); // no pick: its hash, teal
   root = (await picked(76)).draw();
   assert.ok(root.get("scope-avatar-project-a").all().some((x) => x.arg("border_color") === "#c096e5")); // the avatar's 3 px underline
-  assert.equal(root.get("space-a1").arg("border_color"), "#c096e5");
+  assert.equal(root.get("project-line-a1").arg("bg"), "#c096e573");
 });

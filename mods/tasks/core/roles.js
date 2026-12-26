@@ -66,12 +66,5 @@ export function whoIs(k, { lead = false, waiting = false, name = null, program =
   return { role, on: [givenName(name), topic, ...own].find((n) => n && !repeats(role, n)) ?? null };
 }
 
-// The window without the Calm look: only a role the person gave shows, in front of the name (`shown`, what the window says today).
-export function roleFirst(shown, k, how = {}) {
-  if (builtInRole(k, how) || !ownRole(k)) return shown;
-  const { role, on } = whoIs(k, how);
-  return on ? role + BOTH + on : role;
-}
-
 // Which of a tab's sessions (records, in pane order) the tab is named for: its Assistant, else the first.
 export const ownerOf = (sessions) => sessions.find(isAssistant) ?? sessions[0] ?? null;

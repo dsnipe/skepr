@@ -94,14 +94,7 @@ test("leaving one header after entering the next keeps the next one's button", a
   assert.ok(head("tools").get("project-more-tools"));
   assert.equal(head("shop").get("project-more-shop"), undefined);
 });
-test("a plain click still opens the lead and the chevron still folds", async () => {
-  const view = await sidebar("tab-lead-working");
-  view.header().click();
-  assert.deepEqual(view.ran(), [["pane.focus", { pane: "pA2" }]]);
-  view.draw().get("project-fold-shop").click();
-  assert.equal(view.store.get("projects.folded"), '["shop"]');
-});
-test("Open the lead runs what a click on the header runs; a project without a lead has no such entry", async () => {
+test("Open the lead runs what the header's Lead button runs; a project without a lead has no such entry", async () => {
   let view = await choose(await sidebar("tab-lead-working"), "open");
   assert.deepEqual(view.ran().slice(1), [["closeOverlay", "o1"], ["pane.focus", { pane: "pA2" }]]);
   view = await choose(await sidebar("tab-lead-detached-chat"), "open");
@@ -963,13 +956,14 @@ test("a colour picked in projects.json is the one marked, and the menu passes it
   assert.equal(pop.draw().get("colour-current-auto"), undefined);
   assert.ok(pop.draw().get("colour-current-violet"));
 });
-test("a swatch applies at once: one hp project set call by the project's name, a toast with Undo, no card, and the region is drawn in it", async () => {
+test("a swatch applies at once: one hp project set call by the project's name, a toast with Undo, no card, and the project is drawn in it", async () => {
   const file = (text) => () => {
     globalThis.fake.files[Object.keys(globalThis.fake.files).find((k) => k.endsWith("projects.json"))] = text;
     return ok({ plan: ["Plan: set color of Shop to violet", "  Shop will have: lead: tab Coordinator in shop-site; members: shop-api, shop-docs"] });
   };
-  const view = await sidebar("tab-lead-working", { [COLOURED]: file(JSON.stringify(withColour("violet"))) }, { settings: { flat_projects: true } });
-  assert.equal(view.draw().get("project-region-shop").arg("border_color"), "#31c3b5"); // the hash: teal
+  const view = await sidebar("tab-lead-working", { [COLOURED]: file(JSON.stringify(withColour("violet"))) });
+  const colours = () => { const root = view.draw(); return [root.get("project-dot-shop").arg("bg"), root.get("project-line-shop").arg("bg")]; };
+  assert.deepEqual(colours(), ["#31c3b5", "#31c3b573"]); // the hash: teal; the square and the line
   await choose(view, "colour");
   const pop = await overlay(view.overlays().at(-1));
   pop.draw().get("colour-violet").click();
@@ -978,8 +972,7 @@ test("a swatch applies at once: one hp project set call by the project's name, a
   assert.deepEqual(view.overlays().map((o) => o.props.view), ["project-menu", "project-colour"]); // no plan card
   assert.deepEqual(view.toasts(), [{ title: "Shop is violet now", body: "Click to undo", level: "success", timeout: 12000, action: { name: "projects-sidebar.undo" } }]);
   await view.settle();
-  assert.equal(view.draw().get("project-region-shop").arg("border_color"), "#c096e5");
-  assert.equal(view.draw().get("project-square-shop").arg("bg"), "#c096e5");
+  assert.deepEqual(colours(), ["#c096e5", "#c096e573"]);
   // the toast's click is Undo: the plan card of hp project undo, as after a pause
   assert.equal(deliver("undo"), true);
   await view.settle();

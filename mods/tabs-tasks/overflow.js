@@ -1,4 +1,4 @@
-// Calm look: the tabs that don't fit (SF-188). Which ones are drawn, what the "+6" button says of the rest, and the order of
+// The tabs that don't fit (SF-188). Which ones are drawn, what the "+6" button says of the rest, and the order of
 // its list. Pure: the widths come in as measured by main.js, and nothing here reads or draws anything.
 // The order of the tabs never changes: the drawn ones are the first few, plus the open one wherever it stands.
 import { groupWord } from "./core/session-state.js";

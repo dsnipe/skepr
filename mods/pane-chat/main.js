@@ -26,10 +26,9 @@ import { spaceName, chatPane, chatLabel } from "./core/spaces.js";
 import { apSpace, apWatch, apPoll, apGroup, apHeartbeatLink, COMPACT_BELOW } from "./autopilot.js";
 import { button as uiButton, segmented, TEXT, RADIUS, toast, plainError } from "./ui.js";
 import { on as addonOn } from "./addons.js";
-import { calm } from "./look.js";
 import { stateMark } from "./state-mark.js";
 import { sessionWord } from "./core/session-state.js";
-import { LEADS, builtInRole, leads, ownerOf, ownRole, whoIs } from "./core/roles.js";
+import { LEADS, leads, ownerOf, whoIs } from "./core/roles.js";
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
 import { every, within } from "./repeat.js";
 import { endAgent } from "./core/menus.js";
@@ -71,7 +70,7 @@ function branchOf(p, self, lazy) {
     ?? spaces().find((s) => s.folder === p.cwd && s.tabs?.some((x) => x.id === self.tab))?.branch ?? null;
 }
 
-// Calm look: who is in this pane, { role, on } (core/roles.js). k: its session's record, null for an Assistant's chat with none
+// Who is in this pane, { role, on } (core/roles.js). k: its session's record, null for an Assistant's chat with none
 // yet (`lazy`); an Assistant is on its space. The tab's name is only the session's the tab is named for: a Reviewer beside the
 // Assistant isn't called "Assistant".
 function whoHere(self, k, lazy, space, program) {
@@ -83,7 +82,7 @@ function whoHere(self, k, lazy, space, program) {
   return space ? { ...who, on: spaceName(space, { home: home() }) } : who;
 }
 
-// Calm look's greys, each the theme's text colour let through a little, so they follow every theme. The chip around the
+// The header's greys, each the theme's text colour let through a little, so they follow every theme. The chip around the
 // active pane's name; the text of the panes without the keyboard: Herdr's veil (0.18, layouts/*.json) fades it further,
 // and theme().muted would then be under 4.5 : 1. theme().dim is under it even without the veil.
 const CHIP = "2c", BESIDE = "c0";
@@ -356,34 +355,30 @@ export default class Pane extends View {
     const art = self.mod?.startsWith("art-") ? shared("artifacts.titles")?.[self.mod] ?? self.title : null;
     const prog = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "Shell";
     // An Assistant reads as its space ("tor-gameboy"), never what it runs (SHEP-36: the composer's model menu says which
-    // agent): the space's name, then its folder, quieter. In the Calm look its role stands before the space.
+    // agent): its role, the space's name, then its folder, quieter.
     const record = terminals().find((x) => x.address === (agent ?? self.terminal)) ?? null;
     const isAssistant = Boolean(lazy) || record?.labels?.["herdr.role"] === "coordinator";
     const space = isAssistant ? spaces().find((s) => s.tabs?.some((x) => x.id === self.tab)) : null;
-    // A role the person gave stands before the name (SF-186); the Calm look writes it its own way (whoHere).
-    const role = art === null && !calm() && !builtInRole(record, { lead: leads(shared(LEADS), record) }) ? ownRole(record) : null;
-    const name = art ?? (isAssistant ? spaceName(space, { home: home() }) : (role ? `${role} · ` : "") + (chatMode && p === self ? "Chat" : prog));
+    const name = art ?? (isAssistant ? spaceName(space, { home: home() }) : chatMode && p === self ? "Chat" : prog);
     const pic = art !== null ? svg("mods/artifacts/artifacts.svg").size(14).flex_none().text_color(t.dim) : icon(p.program, 14, t.dim);
-    const st = p.status;
     const pane = self.pane;
-    // Calm look (look.js): no frame says which pane has the keyboard, so its name stands in a grey chip. Alone in its tab,
-    // or zoomed over the others, there is nothing to tell apart: no chip.
-    const quiet = calm();
+    // No frame says which pane has the keyboard, so its name stands in a grey chip. Alone in its tab, or zoomed over the
+    // others, there is nothing to tell apart: no chip.
     // The role, bolder, then what the session is on, in grey; a pane with no session keeps its one name, and no bold word.
-    const session = quiet && art === null && Boolean(lazy || (record?.state === "live" && record.program?.agent));
+    const session = art === null && Boolean(lazy || (record?.state === "live" && record.program?.agent));
     const who = session ? whoHere(self, lazy ? null : record, Boolean(lazy), space, prog) : { role: null, on: name };
     const alone = self.zoomed || panes().filter((x) => x.tab === self.tab).length < 2;
-    const chip = quiet && self.focused && !alone;
-    const beside = quiet && !self.focused && !alone;
-    const grey = !quiet ? t.dim : beside ? t.foreground + BESIDE : t.muted;
-    const branch = quiet ? branchOf(p, self, Boolean(lazy)) : null;
+    const chip = self.focused && !alone;
+    const beside = !self.focused && !alone;
+    const grey = beside ? t.foreground + BESIDE : t.muted;
+    const branch = branchOf(p, self, Boolean(lazy));
     // the pointer is on the pane's name: a cut branch can be read (below)
     const reading = Boolean(branch && this.hovered && this.reading);
     // Autopilot's switch and words in the same greys: on is the filled track and its knob at the right, no colour
-    const apT = !quiet ? t : { raised: t.raised, background: t.background, foreground: t.foreground, hover: t.hover, accent: grey, accent_foreground: t.background, muted: grey, dim: grey };
+    const apT = { raised: t.raised, background: t.background, foreground: t.foreground, hover: t.hover, accent: grey, accent_foreground: t.background, muted: grey, dim: grey };
     // The state in the words every place uses (core/session-state.js).
     const address = agent ?? self.terminal ?? null;
-    const word = quiet ? sessionWord(p === self ? st : null, terminals().find((x) => x.address === address), { seen: shared("chat.seen"), asks: shared("inbox.asks") }) : null;
+    const word = sessionWord(p === self ? p.status : null, terminals().find((x) => x.address === address), { seen: shared("chat.seen"), asks: shared("inbox.asks") });
     const say = word?.kind === "ready" && self.focused ? null : word; // the person is looking at it
     const canSwitch = chatMode ? Boolean(entry) || Boolean(lazy) || Boolean(stray) : chatty(self);
     // An Assistant (chat or terminal): its Autopilot switch on the right, before the hover buttons (none while the
@@ -403,39 +398,30 @@ export default class Pane extends View {
       .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.ending = this.reading = false; cx.notify(); })
       .on_size_change((size, cx) => { if (Math.round(size.width) !== this.width) { this.width = Math.round(size.width); cx.notify(); } })
       .on_click(() => run("pane.focus", { pane }))
-      .when(Boolean(pic) && !quiet, (el) => el.child(pic))
-      .when(!quiet, (el) => el.child(div().flex_none().max_w(260).min_w(0).truncate().font_medium().text_color(t.foreground).child(name)))
       // The chip's box is there without its fill too, so no word moves when the keyboard goes to another pane.
-      .when(quiet, (el) => el.child(div().id(`pane-name-${pane}`).on_hover((over, cx) => { this.reading = over; cx.notify(); })
+      .child(div().id(`pane-name-${pane}`).on_hover((over, cx) => { this.reading = over; cx.notify(); })
         // a topic can be long: with no role before it, it is cut too, after the folder
         .when(!session || Boolean(who.role), (el) => el.flex_none()).when(session && !who.role, (el) => el.flex_shrink(1)).max_w(276).min_w(0).h(20).line_height("20px").px(8).ml(-6).rounded(RADIUS.control)
-        .truncate().when(Boolean(who.role), (el) => el.font_medium()).text_color(beside ? grey : t.foreground).when(chip, (el) => el.bg(t.foreground + CHIP)).child(who.role ?? who.on)))
+        .truncate().when(Boolean(who.role), (el) => el.font_medium()).text_color(beside ? grey : t.foreground).when(chip, (el) => el.bg(t.foreground + CHIP)).child(who.role ?? who.on))
       // Cut after the folder and the branch, except while a cut branch is read.
-      .when(quiet && Boolean(who.role && who.on), (el) => el.child(div().id(`pane-on-${pane}`).flex_shrink(reading ? 1000 : 1).max_w(260).min_w(0).truncate().text_color(grey).child(who.on ?? "")))
+      .when(Boolean(who.role && who.on), (el) => el.child(div().id(`pane-on-${pane}`).flex_shrink(reading ? 1000 : 1).max_w(260).min_w(0).truncate().text_color(grey).child(who.on ?? "")))
       // The folder gives way first; the switch keeps its width; the gap after pushes the rest right.
-      .when(!quiet, (el) => el.child(div().flex_shrink_1().min_w(0).truncate().text_color(grey).child(folder(p.cwd))))
-      // Calm look has no bottom row, where the branch stood: it is written after the folder, and cut before it. With the
+      // The branch is written after the folder (there is no bottom row for it), and cut before it. With the
       // pointer on the pane's name a cut branch can be read: it takes the folder's room, and the buttons wait. The name,
       // because it never moves and the buttons never come under it, in a narrow pane too (no tooltip: nothing pops up).
-      .when(quiet, (el) => el.child(h_flex().id(`pane-where-${pane}`).flex_shrink(session && !(who.role && (reading || !who.on)) ? 1000 : 1).when(Boolean(who.role && who.on), (el) => el.ml(-4)).min_w(0).gap(4).text_color(grey)
+      .child(h_flex().id(`pane-where-${pane}`).flex_shrink(session && !(who.role && (reading || !who.on)) ? 1000 : 1).when(Boolean(who.role && who.on), (el) => el.ml(-4)).min_w(0).gap(4).text_color(grey)
         .child(div().flex_shrink(reading ? 1000 : 1).min_w(0).truncate().child(who.role && who.on && p.cwd ? `· ${folder(p.cwd)}` : folder(p.cwd)))
         .when(Boolean(branch), (el) => el.child(div().id(`pane-branch-${pane}`).flex_shrink(reading ? 1 : 1000).min_w(0)
-          .when(!reading, (el) => el.max_w(180)).truncate().child(`· ${branch}`)))))
+          .when(!reading, (el) => el.max_w(180)).truncate().child(`· ${branch}`))))
       .child(div().flex_1())
-      // Calm look keeps the program's coloured icon for the pointer too, beside the buttons, where it moves no word; a narrow
-      // pane has no room for it.
-      .when(quiet && this.hovered && !reading && (this.width ?? Infinity) >= COMPACT_BELOW, (el) => el
+      // The program's coloured icon shows under the pointer, beside the buttons, where it moves no word; a narrow pane has no
+      // room for it.
+      .when(this.hovered && !reading && (this.width ?? Infinity) >= COMPACT_BELOW, (el) => el
         .when(Boolean(pic), (el) => el.child(pic)))
       .when(Boolean(say), (el) => el.child(stateMark(`pane-state-${pane}`, say, { size: TEXT.label, capital: true, ring: (this.width ?? Infinity) < COMPACT_BELOW, grey })))
-      // The status in words, right-aligned with the controls: "Working…" with its spinner, "Needs you", nothing at
-      // rest (done is the normal state, no mark).
-      .when(!quiet && st === "working", el => el.child(h_flex().flex_none().gap(6).items_center().text_color(t.muted)
-        .child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900))
-        .when((this.width ?? Infinity) >= COMPACT_BELOW, el => el.child(div().whitespace_nowrap().child("Working…")))))
-      .when(!quiet && st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(RADIUS.control).bg(t.blocked + "26").text_size(TEXT.id).font_semibold().text_color(t.blocked).child("Needs you")))
       // Autopilot sits with the other controls on the right, not mid-bar after the folder.
       // "Write a heartbeat" before it, so nothing after the switch comes and goes with it.
-      .when(Boolean(apFor), (el) => el.child((quiet ? apHeartbeatLink(this, apFor, pane)?.text_color(grey) : apHeartbeatLink(this, apFor, pane)) ?? div())
+      .when(Boolean(apFor), (el) => el.child(apHeartbeatLink(this, apFor, pane)?.text_color(grey) ?? div())
         .child(apGroup(this, apT, apFor, pane, (this.width ?? Infinity) < COMPACT_BELOW)))
       // Ending a chat's agent asks first, in place of the hover buttons.
       .when(Boolean(entry) && this.ending === true, el => el

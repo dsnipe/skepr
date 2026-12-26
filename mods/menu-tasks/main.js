@@ -10,7 +10,6 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, exec, knownAgents, window, notify } from "herdr";
 import { terminals, spaces, panes, inRender } from "./live.js";
 import { TEXT, RADIUS, menuRow, openSettings } from "./ui.js";
-import { calm } from "./look.js";
 import { stateMark } from "./state-mark.js";
 import { whoName } from "./who-name.js";
 import { spaceMenu, tabMenu, appMenu, COPY_LINK } from "./core/menus.js";
@@ -40,7 +39,7 @@ function items(p, git, known) {
   p = p ?? {};
   const tg = p.target ?? {};
   switch (p.tab) {
-    // The tab bar's More (Calm look): the side panels it has no word for, each shown, or hidden when it is the open one.
+    // The tab bar's More: the side panels it has no word for, each shown, or hidden when it is the open one.
     case "more":
       return (p.rows ?? []).map((r) => [r.label, "panel", r]);
     case "pane": {
@@ -114,7 +113,7 @@ function items(p, git, known) {
       };
       return spaceMenu({ git }).filter((it) => does[it.id]).map((it) => [it.label, ...does[it.id]]);
     }
-    // The tab bar's "+6" (Calm look, SF-188): the tabs that don't fit, in the order the bar gave them; one closed since
+    // The tab bar's "+6" (SF-188): the tabs that don't fit, in the order the bar gave them; one closed since
     // the list opened is gone from it.
     case "overflow": {
       const open = new Set(spaces().flatMap((s) => (s.tabs ?? []).map((c) => c.id)));
@@ -283,10 +282,10 @@ export default class Menu extends View {
     return inRender(() => (this.part ?? this).draw(cx));
   }
 
-  // Calm look (SF-208): a tab has no program icon, so its menu names the program, in a line that does nothing.
+  // SF-208: a tab has no program icon, so its menu names the program, in a line that does nothing.
   programLine(t) {
     const p = props();
-    if (p?.tab !== "tab" || !calm()) return null;
+    if (p?.tab !== "tab") return null;
     const own = panes().filter((x) => x.tab === p.target?.id);
     const prog = (own.find((x) => x.program?.agent) ?? own.find((x) => x.program?.name))?.program;
     if (!prog?.name) return null;

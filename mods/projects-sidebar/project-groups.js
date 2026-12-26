@@ -52,8 +52,8 @@ export function projectGroups(jsonText, machine, ids, window) {
 
 // (jsonText, machine, ids, window) -> { <canonical id>: { project, title } }: the open spaces of the projects that are NOT a group
 // in these rows (a project of one space, with or without a lead: no header, SB-2 / SB-10), each with the first such project in
-// the file's order that has it. A space a group took is never listed. The flat look draws a square in the project's colour on
-// such a row (SB-51). The same arguments and identity rule as projectGroups; {} for anything unusable. Never throws.
+// the file's order that has it. A space a group took is never listed. Such a row has a square in the project's colour on
+// its left (SB-51). The same arguments and identity rule as projectGroups; {} for anything unusable. Never throws.
 export function soloProjects(jsonText, machine, ids, window) {
   return build(jsonText, machine, ids, window).solo;
 }
@@ -251,22 +251,6 @@ export function toggleFolded(folded, slug) {
   const list = Array.isArray(folded) ? folded.filter(isText) : [];
   if (!isText(slug)) return list;
   return list.includes(slug) ? list.filter((x) => x !== slug) : [...list, slug];
-}
-
-// What a folded header shows: how many spaces are inside and how many are waiting for you.
-//   statusOf(id): the space's own status; waitingOf(id): the number of its sessions that wait (optional).
-export function groupSummary(ids, statusOf, waitingOf) {
-  const list = Array.isArray(ids) ? ids : [];
-  let blocked = 0;
-  for (const id of list) {
-    try {
-      if (statusOf?.(id) === "blocked") blocked += 1;
-      blocked += Number(waitingOf?.(id)) || 0;
-    } catch {
-      /* A status that cannot be read counts as not waiting. */
-    }
-  }
-  return { count: list.length, blocked };
 }
 
 // The rows of the space list as blocks: a row and the worktree rows (those with `tree`) that hang from it move together.

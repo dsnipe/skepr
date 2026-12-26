@@ -1,4 +1,4 @@
-// Draws what core/session-state.js says of a session, for the Calm look: a small dot in the state's colour and its word in the
+// Draws what core/session-state.js says of a session: a small dot in the state's colour and its word in the
 // text's own; work is the grey word alone. The left panel, the tabs and the pane header all draw it here.
 // Shared: the source is lib/state-mark.js; bin/sync-shared copies it into each mod in lib/COPIES.
 // Edit lib/state-mark.js, never a mod's copy, then run bin/sync-shared.
