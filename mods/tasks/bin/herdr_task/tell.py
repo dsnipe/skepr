@@ -653,17 +653,22 @@ def typed(d):
 
 
 def _starts(d):
-    """A log line that a program's start leaves: the next message may be the one it was started with."""
-    a = d.get("attachment")
-    return d.get("type") == "session_meta" or (isinstance(a, dict) and re.match(r"SessionStart:(startup|resume)", str(a.get("hookName") or "")) is not None)
+    """What a log line says began there: "startup" or "resume" (the next message may be what the program was started with), "clear" (it ran
+    already, so it isn't), else None."""
+    if d.get("type") == "session_meta":   # Codex's: the conversation's first line
+        return "startup"
+    m = re.match(r"SessionStart:(startup|resume|clear)", str((d.get("attachment") or {}).get("hookName") or "")) if isinstance(d.get("attachment"), dict) else None
+    return m and m.group(1)
 
 
 def _given(k):
-    """(whether another session or a task started this one, its command line now, whether that took up an earlier conversation)."""
+    """(whether another session or a task started this one, its command lines, whether the one now is known, whether that took up an earlier
+    conversation). -c is that for Claude Code, but a setting for Codex, which has a word for it."""
     texts = lambda x: [str(y) for y in x] if isinstance(x, list) else []
     now_, first = texts((k.get("foreground") or {}).get("argv")), texts(k.get("argv"))
-    back = not now_ or any(re.match(r"(--resume|-r|--continue|-c|resume|--fork-session|fork)(=|$)", x) for x in now_)   # unknown: as if it did
-    return bool(k.get("parent") or (k.get("labels") or {}).get("herdr.task")), now_ + first, back
+    codex = any(revive.kind_of(x) == "codex" for x in now_[:3])
+    back = any(x in ("resume", "fork") if codex else re.match(r"(--resume|-r|--continue|-c|--fork-session|--session|-s)(=|$)", x) for x in now_)
+    return bool(k.get("parent") or (k.get("labels") or {}).get("herdr.task")), now_ + first, bool(now_), back
 
 
 def persons(k, quote_, log=None):
@@ -678,13 +683,17 @@ def persons(k, quote_, log=None):
     log = log or (revive.read_record(k) or {}).get("log") or session_of((k.get("foreground") or {}).get("pid") or "")[1]
     if not log or not os.path.exists(log):
         raise Fail("This session's own log can't be read, so the person's words can't be checked. Nothing was sent.")
-    started, argv, resumed = _given(k)
+    started, argv, known, resumed = _given(k)
     argv = [one_line(x) for x in argv]
-    why, found = None, None
+    why, found, later = None, None, False   # later: the program was started again after the lines read now
     for d in log_back(log, 0):
-        if found and _starts(d):
-            if started:
+        began = _starts(d)
+        if began:
+            if found:   # it is the first message since then: the person's when the command line of that very start is known, and it isn't on it
+                if began == "clear" or (known and not started and not later and (began == "resume" or not resumed)):
+                    return found
                 why, found = "started", None
+            later = later or began != "clear"
             continue
         text = typed(d)
         when = _ms(d.get("timestamp")) if d.get("timestamp") else None
@@ -705,7 +714,7 @@ def persons(k, quote_, log=None):
             why = "started"
         else:
             found = {"words": own.strip(), "at": when}
-    if found and not started and not resumed:
+    if found and known and not started and not resumed and not later:
         return found       # the first message of a chat that the person opened
     raise Fail({
         "started": "Those words are what this session was started with, and Skepr can't tell who chose them.",

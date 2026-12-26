@@ -390,6 +390,7 @@ class PersonsWords(Case):
         """The log shows a prompt given on the command line as typed; an agent that starts a helper, or writes a brief, chose it."""
         start = (6, "", {"type": "attachment", "attachment": {"type": "hook_success", "hookName": "SessionStart:startup"}})
         again = (4, "", {"type": "attachment", "attachment": {"type": "hook_success", "hookName": "SessionStart:resume"}})
+        clear = (5, "", {"type": "attachment", "attachment": {"type": "hook_success", "hookName": "SessionStart:clear"}})
         compact = (4, "", {"type": "attachment", "attachment": {"type": "hook_success", "hookName": "SessionStart:compact"}})
         yes = (5, "Yes, ship it", {})
         fg = lambda *argv: {"foreground": {"name": "claude", "pid": 999999, "argv": ["claude", *argv]}}
@@ -398,13 +399,18 @@ class PersonsWords(Case):
                 ("a task's brief", {}, {"herdr.task": "x"}, (start, yes)), ("a helper after a restart", {"parent": "t9", **fg("--resume", "c")}, {}, (start, yes, again)),
                 ("told as it came back", {"parent": "t9"}, {}, (start, (7, "The brief", {}), again, (3, "Yes, ship it", {}))),
                 ("on its command line", fg("--model", "opus", "Yes, ship it"), {}, (yes,)), ("its command line is gone", fg("--resume", "c"), {}, (yes,)),
+                ("given with a resume, then a restart", fg("--resume", "c"), {}, ((7, "Hello", {}), again, yes, again)),
+                ("a resumed Codex", {"foreground": {"name": "codex", "pid": 999999, "argv": ["codex", "resume", "c"]}}, {}, (yes,)),
                 ("its command line is unknown", {"foreground": {"name": "claude", "pid": 999999}}, {}, (yes,))):
             with self.subTest(name):
                 self.w.more["t2"], self.w.sessions["t2"] = more, (*tell_world.SESSIONS["t2"][:2], labels, "conv-0002")
                 self.log(*lines)
                 self.assertIn("was started with", self.no("t2", "tell", "shop-api", "Go", "--persons-words", "Yes, ship it"))
         for name, more, lines in (("typed later", {"parent": "t9"}, (start, (6, "The brief", {}), yes)), ("after a compact", {"parent": "t9"}, ((7, "The brief", {}), compact, yes)),
-                                  ("typed later, then a restart", fg("--resume", "c"), ((6, "Hello", {}), yes, again)), ("the first in a chat the person opened", {}, (start, yes))):
+                                  ("typed later, then a restart", fg("--resume", "c"), ((6, "Hello", {}), yes, again)), ("the first in a chat the person opened", {}, (start, yes)),
+                                  ("the first after its resume", fg("--resume", "c"), ((7, "Hello", {}), again, yes)),
+                                  ("after /clear in a helper", {"parent": "t9"}, (clear, yes)), ("after /clear in a resumed chat", fg("--resume", "c"), (clear, yes)),
+                                  ("a new Codex", {"foreground": {"name": "codex", "pid": 999999, "argv": ["codex", "--no-daemon", "-c", 'service_tier="default"']}}, (yes,))):
             with self.subTest(name):
                 self.w.more["t2"] = more
                 self.log(*lines)
