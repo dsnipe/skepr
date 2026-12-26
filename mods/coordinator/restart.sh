@@ -140,10 +140,13 @@ if [ -n "$chat" ]; then
 fi
 # A role the person gave this session (mods/menu-tasks/role.js) goes on with the new one; an Assistant has its own. With the
 # conversation it had (herdr_task/who.py SESSION): one resumed here is not new, so a role just taken away doesn't come back.
+# A project's lead stays its lead (herdr_task/leads.py MARK).
 if [ "$role" != coordinator ]; then
-  for k in herdr.own-role herdr.own-role.about herdr.who.session; do
+  for k in herdr.own-role herdr.own-role.about herdr.who.session herdr.lead; do
     v=$(get ".labels[\"$k\"]"); [ -n "$v" ] && labels+=(--label "$k=$v")
   done
+  # Both have the mark until the old one goes: the tick leaves the new one's alone by this (leads.py FROM).
+  [ -n "$v" ] && labels+=(--label "herdr.lead.from=$old")
 fi
 # The new agent never inherits a parent Claude Code session's markers the holder may carry (SHEP-86):
 # the same line as core/clean-env.js CLEAN_ENV (test_repo keeps them equal).

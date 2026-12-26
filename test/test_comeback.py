@@ -14,7 +14,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "mods", "tasks", "bin"))
 
-from herdr_task import comeback, projects, revive, sessions  # noqa: E402
+from herdr_task import comeback, leads, projects, revive, sessions  # noqa: E402
 
 LEAD_SPACE = "sp" + "a" * 32
 PROJECTS = {"version": 1, "machine": "mac-a", "names": {LEAD_SPACE: "shop-site"},
@@ -542,7 +542,7 @@ class Leads(World):
 
     def test_which_tab_is_the_lead(self):
         tabs = projects.lead_tabs(PROJECTS)
-        at = lambda **labels: projects.is_lead({"labels": labels}, tabs)
+        at = lambda **labels: leads.is_lead({"labels": labels}, tabs, {})
         self.assertTrue(at(where="shop-site / Lead"))
         self.assertTrue(at(**{"where": "renamed / Lead", "herdr.space": LEAD_SPACE}))
         self.assertFalse(at(where="shop-site / Research"))

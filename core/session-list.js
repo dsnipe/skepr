@@ -4,6 +4,7 @@
 // Shared core: the source is core/session-list.js; bin/sync-shared copies it into the mods in lib/COPIES.
 import { SAYS, itemWord, waits } from "./session-state.js";
 import { ROLE, ownerOf, roleOf } from "./roles.js";
+import { chatPane } from "./spaces.js";
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v.filter(isObject) : []);
@@ -19,27 +20,45 @@ export function detachedStatus(k, seen) {
 
 // The one rule for which session belongs to which tab, used by both lists and by the header (SF-131).
 // A detached agent (no pane: a chat's, an Assistant's) is tied to its tab by the chat pane it is shown in (label herdr.chat), or
-// by a tab label. One per tab, a live one before a finished one. A child of another session (parent) is never a tab's session.
+// by a tab label. tab -> its detached sessions: one for each chat pane there (a lead's chat beside the Assistant's), in pane order; with none, the
+// one a label ties. Live ones before finished ones: a finished one only alone. A child of another session (parent) is never a tab's session.
 export function detachedByTab(terminals, panes) {
   const paneTab = new Map(list(panes).map((p) => [p.pane, p.tab]));
-  const found = new Map();
+  const paneAt = new Map(list(panes).map((p, i) => [p.pane, i]));
+  const seats = new Map(); // tab -> Map(its chat pane, or null for one tied by a label -> session)
   for (const k of list(terminals)) {
     if (!k.program?.agent || k.parent || typeof k.address !== "string") continue;
     const label = k.labels?.["herdr.coordinator.tab"] ?? k.labels?.["herdr.tab"];
     const named = label && (k.address.includes("/") ? `${k.address.split("/")[0]}/${label}` : label);
-    const tab = paneTab.get(k.labels?.["herdr.chat"]) ?? named;
-    if (tab && (!found.has(tab) || (ended(found.get(tab)) && !ended(k)))) found.set(tab, k);
+    const pane = chatPane(k); // as the window names it: another machine's label is without its machine
+    const chat = paneTab.get(pane);
+    const tab = chat ?? named;
+    if (!tab) continue;
+    if (!seats.has(tab)) seats.set(tab, new Map());
+    const seat = chat ? pane : null;
+    const held = seats.get(tab).get(seat);
+    if (!held || (ended(held) && !ended(k))) seats.get(tab).set(seat, k);
+  }
+  const found = new Map();
+  for (const [tab, held] of seats) {
+    const live = [...held].filter(([, k]) => !ended(k));
+    const chats = live.filter(([pane]) => pane !== null).sort(([a], [b]) => paneAt.get(a) - paneAt.get(b));
+    found.set(tab, (chats.length ? chats : (live.length ? live : [...held]).slice(0, 1)).map(([, k]) => k));
   }
   return found;
 }
 const ended = (k) => Boolean(k.state) && k.state !== "live";
 
-// The sessions with a row under one tab: its agents, in pane order, as { a }; for a tab without any, unless it is settled, the
-// detached one as { term }. mine: the agents() of this tab; paneAt: pane -> position; detached: detachedByTab().
+// The sessions with a row under one tab, in pane order: its agents as { a }, and, unless the tab is settled, its detached ones as { term }: those
+// in a chat pane there, or, in a tab without any other, the one a label ties. mine: the agents() of this tab; paneAt: pane -> position;
+// detached: detachedByTab(). pane: the chat pane of a { term } that has the tab with others, so that a click opens that one.
 export function tabSessions(tab, mine, paneAt, detached) {
-  if (mine.length) return [...mine].sort((a, b) => (paneAt.get(a.pane) ?? 0) - (paneAt.get(b.pane) ?? 0)).map((a) => ({ a }));
-  const term = !tab.settled && detached.get(tab.id);
-  return term ? [{ term }] : [];
+  const behind = (tab.settled ? [] : detached.get(tab.id) ?? [])
+    .map((term) => ({ term, pane: chatPane(term) }))
+    .filter(({ term, pane }) => !mine.length || (paneAt.has(pane) && !ended(term) && !mine.some((a) => a.address === term.address)));
+  const at = (x) => paneAt.get(x.a ? x.a.pane : x.pane) ?? 0;
+  const all = [...mine.map((a) => ({ a })), ...behind].sort((x, y) => at(x) - at(y));
+  return all.length > 1 ? all : all.map(({ a, term }) => (a ? { a } : { term }));
 }
 
 // ---- sub-agents ----------------------------------------------------------------------------

@@ -68,6 +68,8 @@ class Project:
     lead_tab: str = None      # the lead tab's name (NFC, trimmed) when the lead is a tab (PJ-32), else None
     notes_dir: str = None     # where the lead keeps CONTRACTS.md and DECISIONS.md, as written ("/abs" or "~/..."); None: nowhere (PJ-36)
     news_nudge: bool = True   # projects.<slug>.policy.news_nudge: the quiet nudge for an idle lead tab (NEWS-29)
+    bound: bool = False       # the tab lead's choice has its session (hp.leads, PJ-46): that session leads, wherever in the space it is
+    lead_at: str = None       # that session's terminal, as herdr-task last saw it
     color: str = None         # projects.<slug>.color: the colour picked by hand, one of COLORS; None: the automatic one, auto_color (PJ-45)
 
 
@@ -112,16 +114,32 @@ class Model:
                 return project.slug
         return None
 
-    def role_of_tab(self, space, tab):
-        """`role_of` for a terminal in tab `tab` of `space`: `lead` only when it is the lead tab of its project (WHO-16); any other tab of
-        the lead's space is a member's tab, since the lead is the Assistant or the named tab, never the whole space."""
-        if tab:
-            name = unicodedata.normalize("NFC", tab.strip())
-            for project in self.projects.values():
-                if project.lead_tab and project.lead == space and project.lead_tab == name:
-                    return "lead", project.slug
+    def role_of_tab(self, space, tab, terminal=None, labels=None):
+        """`role_of` for a session in tab `tab` of `space` (WHO-16): `lead` only for the project's lead. Once the choice is bound (PJ-46)
+        that is the session with its mark, whatever tab it is in (`labels`: the terminal's, None when they were not read: the terminal
+        herdr-task noted); until then, and for a tab named by an endpoint (no `terminal`), the tab of that name. Any other tab of the lead's
+        space is a member's, since the lead is the Assistant or that session, never the whole space."""
+        name = unicodedata.normalize("NFC", tab.strip()) if tab else None
+        for project in self.projects.values():
+            if not project.lead_tab or project.lead != space:
+                continue
+            if project.bound and terminal:
+                leads = labels.get("herdr.lead") == project.slug if labels else terminal == project.lead_at
+            else:
+                leads = project.lead_tab == name
+            if leads:
+                return "lead", project.slug
         role, slug = self.role_of(space)
         return ("member" if role == "lead" else role), slug
+
+    def in_endpoint(self, actor, endpoint):
+        """Whether a tab's session is what a `tab:` endpoint names. The words of a bound lead mean the lead, wherever it is now, and nobody who
+        sits in that tab instead (PJ-47)."""
+        if actor.kind != "tab" or actor.space != endpoint.space:
+            return False
+        if any(p.bound and p.lead == endpoint.space and p.lead_tab == endpoint.name for p in self.projects.values()):
+            return actor.role == "lead"
+        return bool(actor.tab) and unicodedata.normalize("NFC", actor.tab.strip()) == endpoint.name
 
 
 @dataclass
@@ -280,7 +298,7 @@ class _Validator:
             self.problems.append(_warn("W-NO-MEMBERS", path + ".members", "the project has no members"))
         links = self.links(slug, raw, path, lead, members, lead_tab)
         return Project(slug, title, status, lead, members, links, icon, lead_tab, self.notes_dir(raw, path),
-                       self.project_policy(raw, path), self.color(raw, path))
+                       self.project_policy(raw, path), color=self.color(raw, path))
 
     def color(self, raw, path):
         """The optional `color` (PJ-45): one of the eight names of COLORS, as written (lower case); anything else is an error."""

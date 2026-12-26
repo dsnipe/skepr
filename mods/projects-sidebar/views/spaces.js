@@ -26,6 +26,8 @@ import {
 import { on } from "../addons.js";
 import { startPolling } from "../machines.js";
 import { leadMarks, leadKey } from "../lead-icons.js";
+import { leadSeats } from "../project-lead.js";
+import { dirs } from "../dirs.js";
 import { projectDrop } from "../project-drag.js";
 import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, groupSummary, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces } from "../project-groups.js";
 import { headerModel, inboxCount, inboxOldest, inboxSlugs, leadIn, newsStale, windowSessions } from "../project-header.js";
@@ -35,7 +37,7 @@ import { Once } from "../once.js";
 import { projectStatus } from "../project-menu.js";
 import { closedEntries, leadEntry } from "../project-pick.js";
 import { MenuRunner, openLead, openProjectMenu } from "./project-menu.js";
-import { openNewProject, openPlan } from "./project-dialogs.js";
+import { openLeadPick, openNewProject, openPlan } from "./project-dialogs.js";
 import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { DEFAULTS, readSettings } from "../settings.js";
 import { colourHex, pickedColour, regionFill } from "../project-colour.js";
@@ -159,7 +161,7 @@ export class Spaces {
     // numbers, and in this layout no other sidebar reads them (SF-119).
     startPolling(cx);
     // What projects.json said when last read; the views ask `leads` and `projectsText`, which are empty while the add-on is off.
-    this.file = { leads: {}, text: "" }; // leads: canonical lead space id -> { tab, icon }; text: "" = nothing usable, no groups
+    this.file = { leads: {}, text: "" }; // leads: canonical lead space id -> { tab, icon, project, bound }; text: "" = nothing usable, no groups
     this.news = {}; // project slug -> { count, oldest } of the digests that wait in its tab lead's inbox (contract section 9)
     // What waits on the person (SF-160): the number on a project's row, chip and avatar.
     this.feed = new WaitsFeed();
@@ -200,6 +202,15 @@ export class Spaces {
 
   // The person's settings, ~/.config/herdr-projects/sidebar.json: a missing or broken file is the defaults, told in the
   // console once (`hp doctor` tells the person). Never throws.
+  // Which session each lead is (.leads.json); null: no such file, or it could not be read.
+  async readKept() {
+    try {
+      return await readTextFile(`${dirs().tasks}/.leads.json`);
+    } catch {
+      return null;
+    }
+  }
+
   async readSettingsFile() {
     let read;
     try {
@@ -322,7 +333,8 @@ export class Spaces {
 
   // The project lead icons: ~/.config/herdr-projects/projects.json, read at most once per
   // 5 s (see lead-icons.js). Any failure leaves {} and the sidebar draws as before. With it, the lead inboxes of the projects
-  // whose lead is a tab (project-header.js): a missing or unreadable one is no news. And the settings (sidebar.json).
+  // whose lead is a tab (project-header.js): a missing or unreadable one is no news. Which session each of those leads is
+  // (project-lead.js), from the task store's own file. And the settings (sidebar.json).
   readLeads(cx) {
     const n = this.leadsOnce.take();
     if (!n) return;
@@ -338,6 +350,8 @@ export class Spaces {
         const dir = appHome().replace(/\/[^/]+\/?$/, ""); // ~/.config
         text = await readTextFile(`${dir}/herdr-projects/projects.json`);
         icons = leadMarks(text, this.coreName ?? "");
+        const seats = leadSeats(text, this.coreName ?? "", await this.readKept());
+        for (const [id, seat] of Object.entries(seats)) if (icons[id]) Object.assign(icons[id], seat);
       } catch {
         /* Unreadable: no icons, no groups. */
         text = "";
@@ -421,22 +435,24 @@ export class Spaces {
 
   // The icon on a space's own row. A bare-space lead marks that row. A tab lead marks the row of its tab instead (leadTabIcon);
   // the space row carries it only when that tab has no row of its own (closed space, tab without an AI session, plain
-  // view), and no one when the space has no tab of that name (the project has no lead until it exists). A header that stands
+  // view), and no one when nobody leads (no tab of that name, or the lead's session is closed). A header that stands
   // for a tab lead carries the icon alone.
   leadIcon(w) {
     const m = this.leadMark(w);
     if (!m) return undefined;
     if (m.tab === null) return m.icon;
     if (this.headLeads.has(w.id)) return undefined;
-    if (!leadTabs(w.tabs, m.tab).length) return undefined;
+    if (m.bound ? !leadIn(w, m, this.windowData()).tabs.length : !leadTabs(w.tabs, m.tab).length) return undefined;
     const own = this.under && this.listed(w) && this.tabRowShown?.(w, m.tab);
     return own ? undefined : m.icon;
   }
 
-  // The icon for one tab's row, when that tab is its space's lead tab and no header stands for it.
-  leadTabIcon(w, tab) {
+  // The icon for one session's row, when it is its space's lead (its tab is the lead tab, before the lead has its session) and no
+  // header stands for it.
+  leadTabIcon(w, tab, address) {
     if (this.headLeads.has(w.id)) return undefined;
     const m = this.leadMark(w);
+    if (m?.tab && m.bound) return leadIn(w, m, this.windowData()).session?.address === address ? m.icon : undefined;
     return m?.tab && leadTabs([tab], m.tab).length ? m.icon : undefined;
   }
 
@@ -505,7 +521,7 @@ export class Spaces {
       for (const w of data.spaces) {
         const mark = this.leadMark(w);
         if (!mark) continue;
-        const { session, tabs } = leadIn(w, mark.tab, data);
+        const { session, tabs } = leadIn(w, mark, data);
         const id = session?.address ?? (mark.tab === null ? tabs[0] : null);
         if (id) found.add(id);
       }
@@ -743,7 +759,7 @@ export class Spaces {
       for (const g of structure.groups) {
         groups.push(g);
         const space = byId.get(g.lead?.space)?.rows[0]?.w;
-        const session = headerModel({ group: g, space, data, news: 0, showLeadTab: this.settings.show_lead_tab_in_space }).session;
+        const session = headerModel({ group: g, space, data, news: 0, showLeadTab: this.settings.show_lead_tab_in_space, bound: Boolean(space && this.leadMark(space)?.bound) }).session;
         if (session) leads.add(session);
       }
     }
@@ -810,7 +826,7 @@ export class Spaces {
   projectHeader(g, inside, folded, t, data, gone, edge = null, flip = null) {
     const w = inside.find((b) => b.id === g.lead?.space)?.rows[0]?.w;
     const unread = this.news[g.project];
-    const lead = headerModel({ group: g, space: w, data, news: unread?.count, stale: newsStale(unread?.oldest, Date.now()), showLeadTab: this.settings.show_lead_tab_in_space });
+    const lead = headerModel({ group: g, space: w, data, news: unread?.count, stale: newsStale(unread?.oldest, Date.now()), showLeadTab: this.settings.show_lead_tab_in_space, bound: Boolean(w && this.leadMark(w)?.bound) });
     // Calm look: the lead has a row of its own among the sessions, never dimmed.
     if (this.calmLines()) Object.assign(lead, { hide: [], dim: [] });
     if (lead.icon) this.headLeads.set(w.id, lead);
@@ -842,7 +858,9 @@ export class Spaces {
       cx.notify();
     });
     const lit = only && lead.focused;
-    const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName }), stale: this.needsRepair(g), colour: pickedColour(this.projectsText, g.project) });
+    // Who leads now, for the picker: it can't tell from projects.json.
+    const now = w && this.leadMark(w)?.bound ? { now: { bound: true, session: lead.session } } : {};
+    const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g), colour: pickedColour(this.projectsText, g.project) });
     const chevron = Icon(`chevron-${folded ? "right" : "down"}`, 11);
     // Does the lead's own row stand below (lists.js)? It says the word then, and the button keeps the dot of what waits or is ready.
     const rowed = this.calmLines() && !folded && Boolean(lead.session) && !this.pinnedLead?.(lead.session) && this.listed(w) && Boolean(this.leadListed?.(w));
@@ -871,6 +889,7 @@ export class Spaces {
         .when(lead.news > 0, (s) => s.id(`project-star-${g.project}`).tooltip(`${lead.news} news waiting for the lead`)).child(lead.icon)))
       .when(Boolean(lead.state), (el) => el.child(Agents.prototype.statusCell(t, { status: lead.state }, true)))
       .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.dim).child(gone.lead)))
+      .when(lead.lost === true, (el) => el.child(this.noLeadButton(g, t)))
       .when(lead.stale === true, (el) => el.child(div().id(`project-stale-${g.project}`).flex_none().text_color(t.ansi3)
         .tooltip(`${lead.news} news waiting for the lead for over 24 h. Write anything to the lead.`).child(Icon("warning", 12))))
       .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.dim).tooltip(gone.text).child(gone.text)))
@@ -958,7 +977,42 @@ export class Spaces {
       .when(counted, (el) => el.child(this.waitsBadge(g, number, t, (this.width ?? Infinity) < SLIM && Boolean(leadSay))))
       .child(div().flex_1().min_w(0))
       .when(this.hovered === g.project, (el) => el.child(this.menuButton(g, menu, t)))
-      .when(Boolean(lead.icon), (el) => el.child(this.leadButton(g, lead, rowed && leadSay?.tone === "quiet" ? null : leadSay, { short: rowed, others: counted || Boolean(shownSay) }, t)));
+      .when(Boolean(lead.icon), (el) => el.child(this.leadButton(g, lead, rowed && leadSay?.tone === "quiet" ? null : leadSay, { short: rowed, others: counted || Boolean(shownSay) }, t)))
+      .when(lead.lost === true, (el) => el.child(this.noLeadButton(g, t)));
+  }
+
+  // The lead's session is closed, so nobody leads until the person picks (PJ-46): said where the lead's button or star is, and a click
+  // opens the picker.
+  noLeadButton(g, t) {
+    return h_flex()
+      .id(`project-lead-${g.project}`)
+      .flex_none()
+      .h(20)
+      .px(7)
+      .items_center()
+      .rounded(6)
+      .whitespace_nowrap()
+      .text_size(TEXT.caption)
+      .text_color(t.muted)
+      .border_1()
+      .border_color(t.border)
+      .cursor_pointer()
+      .accessibility_label("No lead. Choose one")
+      .tooltip("No lead: its session is closed.\nClick to choose one")
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.dragProject = null; // a press on a button is a fresh press
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        cx.stop_propagation();
+        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over the button still ends
+      })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        openLeadPick({ project: g.project, title: g.title, machine: this.coreName ?? null, now: { bound: true, session: null } });
+      })
+      .child("No lead");
   }
 
   // The "Lead" button of a Calm heading: opens the lead. Inside it, left of the word, what the lead says for itself (a question, an

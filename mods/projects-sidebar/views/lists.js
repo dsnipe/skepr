@@ -121,15 +121,13 @@ export class Lists {
     // Only AI sessions show. A tab counts when an agent runs in one of its panes, or a detached agent (an Assistant's
     // chat tab) is tied to it; a tab holding only terminals is left out. The rule is project-header.js's, as in the Agents tab.
     const detached = detachedByTab(terminals(), panes());
-    const hasAgents = (tab) => all.some((a) => a.tab === tab.id);
-    const plain = (tab) => !hasAgents(tab);
     // A space's sessions in the order its tabs are in the tab bar, so rows stay put as their state changes.
     const statusOf = (x) => (x.kid ? x.st : x.a ? x.a.status : detachedStatus(x.term, shared("chat.seen"))) ?? "idle";
     // An Assistant's (coordinator's) tab, which the tab bar puts first (tabs-tasks/coordinator.js isCoordinatorTab).
     const slots = Object.values(shared("coordinator.slots") ?? {});
     const isCoord = (k) => k?.state === "live" && (k.labels?.["herdr.role"] === "coordinator" || k.template === "assistant" || k.template === "coordinator");
     const coordTab = (tab) =>
-      Boolean((detached.has(tab.id) && isCoord(detached.get(tab.id))) || all.some((a) => a.tab === tab.id && isCoord(terms.get(a.address)))
+      Boolean(detached.get(tab.id)?.some(isCoord) || all.some((a) => a.tab === tab.id && isCoord(terms.get(a.address)))
         || slots.some((s) => s.tab === tab.id && panes().some((p) => p.pane === s.pane && p.tab === tab.id)));
     const terms = new Map(terminals().map((k) => [k.address, k]));
     const paneAt = new Map(panes().map((p, i) => [p.pane, i]));
@@ -148,7 +146,7 @@ export class Lists {
           tabSessions(tab, all.filter((a) => a.tab === tab.id), paneAt, detached)
             // A pinned one has its row above every space.
             .filter((x) => !pins.includes((x.a ?? x.term).address))
-            .map((x) => (x.a ? x : { tab, term: x.term })),
+            .map((x) => (x.a ? x : { ...x, tab })),
         ));
     // The sessions with a row of their own: all but the tab lead's, when the project's header is its row (project-header.js).
     // With the Calm look the lead has its own too.
@@ -192,14 +190,16 @@ export class Lists {
     };
     // The tab a session row stands for: the row's own tab, or the tab of its agent.
     const tabOf = (w, x) => x.tab ?? w.tabs.find((tab) => tab.id === x.a?.tab);
-    // Does the lead tab of a project (by name) have a row of its own under this space? If not, the space row carries the icon.
-    this.spaces.tabRowShown = (w) => itemsOf(w).some((x) => this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}) !== undefined);
+    // A session behind a chat is lit with its tab; beside others there, with its chat's pane.
+    const litTerm = (x) => x.tab.id === shownTab && (!x.pane || panes().some((p) => p.pane === x.pane && p.focused));
+    // Does the lead of a project have a row of its own under this space? If not, the space row carries the icon.
+    this.spaces.tabRowShown = (w) => itemsOf(w).some((x) => this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}, addressOf(x)) !== undefined);
     // The Calm look's rows: the space's own sessions.
     const calmRows = (w, items, before) => {
       const lines = [...before, ""];
       return items.map((x) => {
-        const row = x.a ? this.agents.agentRow(x.a, [], nested, t) : this.agents.tabRow(w, x.tab, x.tab.id === shownTab, t, x.term.program, x.term.address, statusOf(x));
-        const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {});
+        const row = x.a ? this.agents.agentRow(x.a, [], nested, t) : this.agents.tabRow(w, x.tab, litTerm(x), t, x.term.program, x.term.address, statusOf(x), x.pane);
+        const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}, addressOf(x));
         if (mark !== undefined && !this.agents.leads.has(addressOf(x))) row.child(div().flex_none().child(mark)); // the lead's own row says "Lead"
         return nest(lines, row, false, { say: this.agents.says(addressOf(x), statusOf(x)) });
       });
@@ -213,10 +213,10 @@ export class Lists {
         const last = i === items.length - 1 && !kids;
         const [row, ...subs] = x.a
           ? this.agents.agentWithSubs(x.a, i, nested, t)
-          : [this.agents.tabRow(w, x.tab, x.tab.id === shownTab, t, x.term.program, x.term.address, statusOf(x))];
+          : [this.agents.tabRow(w, x.tab, litTerm(x), t, x.term.program, x.term.address, statusOf(x), x.pane)];
         const asks = statusOf(x) === "blocked";
         // The project lead's tab: its row carries the project's icon (projects.json, sidebar contract section 8).
-        const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {});
+        const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}, addressOf(x));
         if (mark !== undefined) row.child(div().flex_none().child(mark));
         // Its row under the space as well as the header (the setting show_lead_tab_in_space): dimmed.
         if (this.spaces.headLeads.get(w.id)?.dim.includes(addressOf(x))) row.opacity(0.55);
@@ -230,7 +230,7 @@ export class Lists {
     };
     // One row lit: a space whose focused agent or tab shows beneath it leaves it to that row.
     this.spaces.quiet = (w) =>
-      all.some((a) => a.space === w.id && a.focused) || w.tabs.some((tab) => tab.id === shownTab && detached.has(tab.id) && plain(tab));
+      all.some((a) => a.space === w.id && a.focused) || itemsOf(w).some((x) => x.term && litTerm(x));
     const strip = this.spaces.scopeStrip(t);
     if (strip) root.child(strip);
     const body = this.spaces.body(t, false);

@@ -30,7 +30,11 @@ def _lead(model, resolver, slug):
     actor = endpoint_actor(schema.Endpoint("tab", project.lead, project.lead_tab), model)
     actor.space_name = resolver.space_name_of(project.lead) or model.names.get(project.lead)
     actor.machine = project.lead.rpartition("/")[0]
-    actor.terminal = next(iter(resolver.agent_terminals_of(project.lead, project.lead_tab)), None)
+    now = resolver.lead_terminals(project)           # wherever in its space it sits now (PJ-46)
+    if now:
+        actor.tab, actor.terminal = now[0]
+    elif project.bound:
+        actor.tab = None                              # closed: whoever sits in the tab it was picked in is not it
     return actor
 
 
@@ -79,7 +83,7 @@ def _names(actor):
     lead = actor.role == "lead"
     where = actor.space_name or (actor.space or "?").rpartition("/")[2]
     if actor.kind == "tab":
-        return 'the project\'s lead (the tab "%s" in %s)' % (actor.tab, where) if lead else 'the tab "%s" in %s' % (actor.tab, where)
+        return "the project's lead (the person's own session in %s)" % where if lead else 'the tab "%s" in %s' % (actor.tab, where)
     return "the project's lead (the Assistant of %s)" % where if lead else "the Assistant of %s" % where
 
 

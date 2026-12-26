@@ -102,6 +102,7 @@ def build_parser():
     p.add_argument("project", metavar="PROJECT")
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--tab", metavar="SPACE#TAB", help="the person's own session: a tab, by names")
+    group.add_argument("--session", metavar="TERMINAL", help="the person's own session, by its terminal: one of several in a tab")
     group.add_argument("--space", dest="lead_space", metavar="SPACE NAME", help="the Assistant of this space")
     group.add_argument("--none", action="store_true", help="no lead: the spaces stay a group")
     p = psub.add_parser("set", parents=[common, writing], help="set notes_dir, icon, status, policy.news_nudge or color")

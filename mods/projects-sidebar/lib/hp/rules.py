@@ -5,7 +5,6 @@ asks an injected `replies(sender, recipient)` callable whether the recipient
 recently wrote to the sender, and `answers(sender, recipient)` whether its words
 were passed on to the sender; this module itself touches no files.
 """
-import unicodedata
 from collections import namedtuple
 from dataclasses import dataclass, field
 
@@ -19,10 +18,6 @@ class Decision:
     project: str = None
     deny_code: str = None            # a-e for rule 11
     trace: list = field(default_factory=list)   # (rule number, name, matched)
-
-
-def _norm(name):
-    return unicodedata.normalize("NFC", name.strip()) if name else name
 
 
 def _has_space_rights(model, actor):
@@ -86,18 +81,18 @@ def _r6(c):
 def _matches_sender(model, actor, endpoint):
     if endpoint.kind == "space":
         return _has_space_rights(model, actor) and actor.space == endpoint.space
-    return actor.kind == "tab" and actor.space == endpoint.space and _norm(actor.tab) == endpoint.name
+    return model.in_endpoint(actor, endpoint)
 
 
-def _matches_recipient(actor, endpoint):
+def _matches_recipient(model, actor, endpoint):
     if endpoint.kind == "space":
         return _is_assistant_like(actor) and actor.space == endpoint.space
-    return actor.kind == "tab" and actor.space == endpoint.space and _norm(actor.tab) == endpoint.name
+    return model.in_endpoint(actor, endpoint)
 
 
 def _r7(c):
     for link, src, dst in c.model.directed_links():
-        if _matches_sender(c.model, c.sender, src) and _matches_recipient(c.recipient, dst):
+        if _matches_sender(c.model, c.sender, src) and _matches_recipient(c.model, c.recipient, dst):
             return _allow("link:%s#%d" % (link.project, link.index), link.project)
     return None
 

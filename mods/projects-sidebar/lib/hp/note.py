@@ -38,7 +38,7 @@ def inconsistency(actor, model):
 def _tab_links(actor, model):
     """Directed rules whose sender is this tab (`from` of a link; HK-SS-13)."""
     return [(link, dst) for link, src, dst in model.directed_links()
-            if src.kind == "tab" and src.space == actor.space and src.name == actor.tab and link.src == src]
+            if src.kind == "tab" and link.src == src and model.in_endpoint(actor, src)]
 
 
 def role_tabs(model):
@@ -96,15 +96,19 @@ def _ref(space, actor, live_of=None):
     return bare if machine == actor.machine else space
 
 
-def _label(endpoint, name_of):
+def _label(endpoint, name_of, model, own):
+    """An end of a link in words that `herdr-task tell` takes too. own: the slug of the reader's project."""
+    leads = next((p for p in model.projects.values() if p.bound and (p.lead, p.lead_tab) == (endpoint.space, endpoint.name)), None)
+    if leads:                                   # wherever it sits now (PJ-47)
+        return "the project's lead" if leads.slug == own else "the lead of project %s" % _one_line(leads.title or leads.slug)
     if endpoint.kind == "tab":
         return 'tab "%s" in %s' % (_one_line(endpoint.name), _one_line(name_of(endpoint.space)))
     return "the Assistant of %s" % _one_line(name_of(endpoint.space))
 
 
-def _link_line(link, name_of):
+def _link_line(link, name_of, model, own):
     verb = "and %s may message each other" if link.bidirectional else "may message %s"
-    line = "- %s %s" % (_label(link.src, name_of), verb % _label(link.dst, name_of))
+    line = "- %s %s" % (_label(link.src, name_of, model, own), verb % _label(link.dst, name_of, model, own))
     return line + (": %s" % _one_line(link.note, NOTE_MAX) if link.note else "")
 
 
@@ -144,26 +148,26 @@ def values_for(kind, model, actor, name_of, hp_path, cap=None, home=None, live_o
               "space_name": clean_name(actor.space)}
     values.update(_notes_values(project, home))
     if project.lead_tab:
-        values.update(lead_tab=_one_line(project.lead_tab), lead_space_name=clean_name(project.lead),
+        values.update(lead_space_name=clean_name(project.lead),
                       lead_assistant="%s, space %s" % (clean_name(project.lead), ref(project.lead, actor)),
-                      lead_name='the tab "%s" in %s' % (_one_line(project.lead_tab), clean_name(project.lead)),
-                      lead_is='the tab "%s" in %s, the person\'s own session' % (
-                          _one_line(project.lead_tab), "your own space" if actor.space == project.lead else clean_name(project.lead)))
+                      lead_name="the person's own session in %s" % clean_name(project.lead),
+                      lead_is="the person's own session in %s, in whatever tab they put it" % (
+                          "your own space" if actor.space == project.lead else "the space %s" % clean_name(project.lead)))
     mine = [l for l in project.links if actor.space in (l.src.space, l.dst.space)]
     if kind in ("lead", "lead-tab"):
         # a tab lead: the lead space's Assistant is a member too, listed first (PJ-33)
         everyone = ([project.lead] if project.lead_tab else []) + list(project.members)
         members = ["- %s (space %s)" % (clean_name(m), ref(m, actor)) for m in everyone]
         values["members"] = _rows(members, cap, "- (none yet)", hp_path)
-        values["links"] = _rows([_link_line(l, name_of) for l in project.links], cap, "- (none)", hp_path)
+        values["links"] = _rows([_link_line(l, name_of, model, project.slug) for l in project.links], cap, "- (none)", hp_path)
     elif kind == "member":
-        values["links"] = _rows([_link_line(l, name_of) for l in mine], cap, "- (none: only the project lead)", hp_path)
+        values["links"] = _rows([_link_line(l, name_of, model, project.slug) for l in mine], cap, "- (none: only the project lead)", hp_path)
     else:
         values["tab"] = _one_line(actor.tab)
         # Q-8, SF-205: its own space is always open, so it is named once, and a link inside it adds nothing
         own = "- your own space, %s: its Assistant and its other tabs (always allowed)" % clean_name(actor.space)
         values["targets"] = _rows(
-            [own] + ["- %s%s" % (_label(dst, name_of), ": %s" % _one_line(link.note, NOTE_MAX) if link.note else "")
+            [own] + ["- %s%s" % (_label(dst, name_of, model, project.slug), ": %s" % _one_line(link.note, NOTE_MAX) if link.note else "")
                      for link, dst in _tab_links(actor, model) if dst.space != actor.space],
             cap, "- (nobody)", hp_path)
     return values

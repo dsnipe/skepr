@@ -76,26 +76,27 @@ class Engine:
         machine, _, _ = space.rpartition("/")
         actor = Actor("tab", terminal=terminal, machine=machine, space=space,
                       space_name=self.resolver.space_name_of(space), tab=name)
-        actor.role, actor.project = self.model.role_of_tab(space, name)
+        actor.role, actor.project = self.model.role_of_tab(space, name, terminal)
         actor.task = self.resolver.is_task(terminal)
         return actor
 
     def _tab_candidates(self):
         seen = set()
         for _link, _src, dst in self.model.directed_links():
-            if dst.kind != "tab" or (dst.space, dst.name) in seen:
-                continue
+            if dst.kind != "tab" or (dst.space, dst.name) in seen or any(
+                    p.bound and (p.lead, p.lead_tab) == (dst.space, dst.name) for p in self.model.projects.values()):
+                continue                    # the words of a bound lead name the lead, a candidate already (PJ-47)
             seen.add((dst.space, dst.name))
             terminals = self.resolver.terminals_of(Actor("tab", space=dst.space, tab=dst.name))
             if terminals:
                 yield self._tab_actor(dst.space, dst.name, terminals[0])
 
     def _lead_tab_candidates(self):
-        """Every agent terminal of every lead tab (CLI-24); a tab that does not exist gives none."""
+        """The session of every lead that is one of its own (CLI-24); one that is not there gives none."""
         for project in self.model.projects.values():
             if project.lead_tab:
-                for terminal in self.resolver.agent_terminals_of(project.lead, project.lead_tab):
-                    yield self._tab_actor(project.lead, project.lead_tab, terminal)
+                for tab, terminal in self.resolver.lead_terminals(project):
+                    yield self._tab_actor(project.lead, tab, terminal)
 
     def _own_space_candidates(self, me):
         """The person's sessions in the caller's own space: every agent of a tab there, a task's aside (CLI-14)."""

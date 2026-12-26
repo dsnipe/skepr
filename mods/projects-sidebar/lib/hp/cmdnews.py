@@ -100,7 +100,7 @@ def nudge_lead(ctx, resolver, slug, project, inbox, log):
 
     def terminals():
         found = []
-        for address in resolver.agent_terminals_of(project.lead, project.lead_tab):
+        for _tab, address in resolver.lead_terminals(project):
             try:
                 found.append((address, nudge.status_word(ctx.adapter.hc_get(address))))
             except ExternalError as e:

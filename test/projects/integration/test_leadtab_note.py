@@ -30,7 +30,7 @@ class RolePerTerminalTests(LeadTabNoteCase):
         self.assertEqual([(p, r) for p, r, _ in self.roles(done.stdout)], [("apricot", "lead")])
         self.assertEqual(text.count("<hp-role"), 1)
         self.assertLessEqual(self.sized(text), 6000)
-        self.assertIn('the tab "Coordinator" of the space apricot-site', text)
+        self.assertIn("the person's own session in the space apricot-site", text)
         for name in ("apricot-infra", "Amber", "apricot-site"):
             self.assertIn(name, text)
         self.assertIn("<hp-news", text)
@@ -39,7 +39,7 @@ class RolePerTerminalTests(LeadTabNoteCase):
         done = self.hook(terminal="t18h")
         text = contexts(done.stdout)
         self.assertEqual([(p, r) for p, r, _ in self.roles(done.stdout)], [("apricot", "member")])
-        self.assertIn('the lead of project apricot is the tab "Coordinator" in your own space', text)
+        self.assertIn("the lead of project apricot is the person's own session in your own space, in whatever tab they put it", text)
         self.assertLessEqual(self.sized(text), 2500)
 
     def test_hkss14_the_other_members_get_a_member_block_that_finds_the_lead(self):       # T-LT-82
@@ -47,7 +47,7 @@ class RolePerTerminalTests(LeadTabNoteCase):
             done = self.hook(terminal=terminal)
             text = contexts(done.stdout)
             self.assertEqual([(p, r) for p, r, _ in self.roles(done.stdout)], [("apricot", "member")], terminal)
-            self.assertIn('the tab "Coordinator" in apricot-site', text)
+            self.assertIn("the person's own session in the space apricot-site", text)
             self.assertIn('herdr-task tell "the lead"', text)
 
     def test_hkss14_both_terminals_of_the_lead_tab_get_the_block(self):                        # T-LT-83
@@ -88,7 +88,7 @@ class RolePerTerminalTests(LeadTabNoteCase):
         self.scenario(terminals={**fixtures.lead_tab_scenario_terminals()})
         text = contexts(self.hook(terminal="t1bn").stdout)
         self.assertIn("tab", [r for _p, r, _ in self.roles(self.hook(terminal="t1bn").stdout)])
-        self.assertIn('(lead: the tab "Coordinator" in apricot-site)', text)
+        self.assertIn("(lead: the person's own session in apricot-site)", text)
         self.assertIn('tab "Coordinator" in apricot-site: Deployer reports deploy results to the lead tab', text)
 
 

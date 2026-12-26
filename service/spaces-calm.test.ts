@@ -86,8 +86,21 @@ describe("the open space lists its sessions, each with its role", () => {
     handler(byId("ag-a1")!, "on_click")!({}, cx);
     handler(byId("ag-a1")!, "on_mouse_down")!({}, { stop_propagation: () => {} });
     expect(ran[0]).toEqual(["pane.focus", { pane: "p-a1" }]);
-    expect(ran[1]).toEqual(["openOverlay", { mod: "menu-tasks", kind: "popup", width: 236, height: 239, props: { tab: "tab", target: { id: "t1", space: "s1" } } }]);
+    expect(ran[1]).toEqual(["openOverlay", { mod: "menu-tasks", kind: "popup", width: 236, height: 271, props: { tab: "tab", target: { id: "t1", space: "s1", terminal: "a1" } } }]);
   });
+});
+
+test("two chats side by side in a tab: a row for each, each opens its own, and one is lit", () => {
+  data.agents = data.agents.filter((a: any) => a.address !== "a1" && a.address !== "a2");
+  data.terminals[0].labels["herdr.chat"] = "c1"; data.terminals[1].labels["herdr.chat"] = "c2";
+  data.panes = [{ pane: "c2", tab: "t2", mod: "chat" }, { pane: "c1", tab: "t2", mod: "chat" }, ...data.panes.slice(2)];
+  data.focused = { tab: "t2", pane: "c1" };
+  draw();
+  expect(ids().filter((id) => id.startsWith("ag-"))).toEqual(["ag-a2", "ag-a1"]);
+  const bg = (id: string) => (byId(id) as any).calls.some(([n]: [string]) => n === "bg");
+  expect([bg("ag-a2"), bg("ag-a1")]).toEqual([false, true]);
+  handler(byId("ag-a2")!, "on_click")!({}, cx);
+  expect(ran[0]).toEqual(["pane.focus", { pane: "c2" }]);
 });
 
 describe("another space is one line", () => {

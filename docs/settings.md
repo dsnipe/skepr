@@ -24,8 +24,18 @@ session names the tab; the last one wins. The switch turns only the topics off.
 
 The name is typed into a session only when its agent has finished or waits and its prompt is empty; otherwise it goes
 later. On the first run nothing is typed, the names of that moment are only remembered. Left alone: Assistant, task,
-reviewer, helper and project lead tabs, tabs with two agents, Codex, and sessions with a `CLAUDE_CONFIG_DIR` of their
+reviewer and helper tabs, the tab a project's lead sits in, tabs with two agents, Codex, and sessions with a `CLAUDE_CONFIG_DIR` of their
 own. Each machine's service keeps its own tabs; on a machine without it, topics show but names don't travel.
+
+## Move a session to another tab
+
+**Move to tab…**, in the right-click menu of a session's tab or pane, lists the other tabs of its space. The session goes to the
+right of what the tab you choose shows, still running, with its conversation; one you watch in Chat view takes its chat along.
+So a project's lead can sit beside the Assistant and stays the lead. An Assistant and a task's agents have no such entry.
+To give a session a tab of its own again, open a new tab first and move it there.
+The web app shows one chat for each tab: the Assistant's in its own tab, else the first one. A session you moved beside another
+has no tab there until it has one of its own again; its questions come there only as alerts, so answer them in the window.
+Closing a tab there names the other sessions in it first, as they would end too.
 
 ## After a restart
 
@@ -92,7 +102,7 @@ Who a session is stands first, bolder, and then in grey what it is on, in the sa
 | Role | Which session |
 |---|---|
 | Assistant | the space's Assistant; in its pane's header the space's name follows |
-| Lead | the lead of a project (the layout with projects). An Assistant that leads its project is "Assistant · Lead" |
+| Lead | the session that leads a project, in whatever tab of its space it is (the layout with projects). An Assistant that leads its project is "Assistant · Lead" |
 | Worker | it works on a task |
 | Reviewer | it reviews a task's work |
 | a word of yours | you gave it with **Role…** (below) |

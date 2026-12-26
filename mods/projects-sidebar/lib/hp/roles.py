@@ -23,10 +23,11 @@ _NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*")
 _SHA = re.compile(r'^<hp-role [^>]*\bsha="([0-9a-f]{8})"')
 
 
-def state_key(projects_path, prompts_dir):
+def state_key(projects_path, prompts_dir, leads=b""):
     """What a terminal was judged against: the first 16 characters of the sha256 of the projects.json bytes and of every prompt
     (`*.md`, name and bytes) in the prompts folder, or None when projects.json cannot be read. A changed prompt changes the
-    block's text and so its sha, which is why the prompts are part of the key (a `skepr update` reaches running sessions)."""
+    block's text and so its sha, which is why the prompts are part of the key (a `skepr update` reaches running sessions). `leads`
+    (leads.state): which session leads each project, so a new lead and the one it was before hear it with their next prompt."""
     try:
         with open(projects_path, "rb") as f:
             digest = hashlib.sha256(f.read())
@@ -39,6 +40,7 @@ def state_key(projects_path, prompts_dir):
                     digest.update(b"\0" + name.encode("utf-8") + b"\0" + f.read())
     except OSError:
         pass
+    digest.update(leads)
     return digest.hexdigest()[:16]
 
 

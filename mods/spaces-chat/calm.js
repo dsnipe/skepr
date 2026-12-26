@@ -54,15 +54,15 @@ export class Calm {
     const say = (address, status) => taskOver(tasks.get(address), own(address, status)) ?? own(address, status);
     // An Assistant's tab is first, as in the tab bar.
     const slots = Object.values(shared("coordinator.slots") ?? {});
-    const coordTab = (tab) => Boolean(isAssistant(detached.get(tab.id))
+    const coordTab = (tab) => Boolean(detached.get(tab.id)?.some(isAssistant)
       || (byTab.get(tab.id) ?? []).some((a) => isAssistant(records.get(a.address)))
       || slots.some((s) => s.tab === tab.id && allPanes.some((p) => p.pane === s.pane && p.tab === tab.id)));
     const rows = new Map(spaces.map((w) => [w.id, [...(w.tabs ?? [])]
       .sort((a, b) => coordTab(b) - coordTab(a))
-      .flatMap((tab) => tabSessions(tab, byTab.get(tab.id) ?? [], paneAt, detached).map(({ a, term }) => {
+      .flatMap((tab) => tabSessions(tab, byTab.get(tab.id) ?? [], paneAt, detached).map(({ a, term, pane }) => {
         const address = (a ?? term).address;
         const status = a ? a.status : detachedStatus(term, seen) ?? "idle";
-        return { tab, a, term, address, status, say: say(address, status) };
+        return { tab, a, term, pane, address, status, say: say(address, status) };
       }))]));
     const entries = [...rows.values()].flat();
     this.owners = tabOwners(entries.map((x) => ({ address: x.address, tab: x.tab.id })), records, shared("coordinator.slots"), allPanes);
@@ -134,7 +134,8 @@ export class Calm {
   }
 
   lit(x) {
-    return x.a ? Boolean(x.a.focused) : x.tab.id === focused()?.tab;
+    // pane: its chat's, when others are in its tab (core/session-list.js)
+    return x.a ? Boolean(x.a.focused) : x.tab.id === focused()?.tab && (!x.pane || x.pane === focused().pane);
   }
 
   // What several spaces say together: a folded heading's word.
@@ -186,11 +187,11 @@ export class Calm {
     if (!this.listed(w)) return [];
     const t = theme();
     return (this.spaces.get(w.id)?.rows ?? []).map((x) => {
-      const { a, term, tab, address, say } = x;
+      const { a, term, tab, pane, address, say } = x;
       const program = (a ?? term).program;
       const who = this.who(address, a ? a.tab_name : tab.name, program?.name, tab.id);
       const lit = this.lit(x);
-      const row = tabMenu(h_flex(), tab.id, w.id)
+      const row = tabMenu(h_flex(), tab.id, w.id, address)
         .id(`ag-${address}`)
         .ml(step ? 14 : 0)
         .pl(22)
@@ -209,7 +210,7 @@ export class Calm {
           cx.notify();
         })
         .on_click(() => {
-          if (a?.pane) return void run("pane.focus", { pane: a.pane });
+          if (a?.pane || pane) return void run("pane.focus", { pane: a?.pane ?? pane });
           run("space.select", { id: w.id });
           run("tab.select", { id: tab.id });
         });

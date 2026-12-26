@@ -48,7 +48,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <rect x="344" y="96" width="298" height="196" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
 <text x="360" y="126" class="ui" style="font-size:15px;font-weight:700">Status of Shop</text>
 <text x="360" y="154" class="uim m">Project shop "Shop" (active)</text>
-<text x="360" y="172" class="uim m">  Lead: the tab "Main" in app</text>
+<text x="360" y="172" class="uim m">  Lead: the person's own session in app…</text>
 <text x="360" y="190" class="uim m">  News: nothing waiting</text>
 <text x="360" y="208" class="uim m">  app  needs-you 1, ready 0</text>
 <text x="360" y="226" class="uim m">  api  needs-you 0, ready 2</text>

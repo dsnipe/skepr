@@ -5,18 +5,19 @@ import os
 import re
 import sys
 
-from hp import schema, stale
+from hp import leads, schema, stale
 from hp.adapter import ExternalError
 from hp.fsutil import atomic_write
 from hp.projectops import (Change, Denied, Doc, Refused, Spaces, SETTINGS, diff_lines, dumps, norm, op_add, op_delete, op_lead, op_new,
                            op_remove, op_remove_named, op_rename, op_repair, op_repair_as, op_set, op_status, describe_lead)
+from hp.resolve import NO_NAME
 
 BACKUPS_KEPT = 20
 WRITES = ("new", "add", "remove", "rename", "delete", "lead", "set", "pause", "resume", "repair", "undo")
 NO_SPACES = ("pause", "resume")        # these name no space and change none, so they work without the window (PC-23)
 BACKUP_RE = re.compile(r"^projects\.json\.\d{8}T\d{6}Z-\d+$")
 ROLES_LINE = "The roles refresh on each terminal's next prompt: nothing needs a restart."
-TAB_LINE = "The lead is a tab: the person may need to open that tab's session once so it gets the lead role."
+TAB_LINE = "The lead is a session of the person's: it hears that with its next prompt, and stays the lead wherever in its space it is put."
 
 
 # ---- the guard (PC-17, PC-18) -------------------------------------------------------------------
@@ -112,6 +113,33 @@ def find_tab_lead(resolver, spaces, text):
         name = spaces.find_tab(text[at + 1:], spaces.name(canonical) or canonical, [t for t, _terms in tabs])
         return ("tab", canonical, name)
     raise first_error
+
+
+def find_session_lead(resolver, spaces, terminal):
+    """("tab", canonical space, tab name) for a terminal that runs a session of the person's (PC-31)."""
+    actor = resolver.resolve(terminal).actor
+    if actor.unidentified or actor.kind != "tab" or actor.task or not actor.space:
+        raise Refused("%s can't be a lead: it is not a session of the person's in a tab (an Assistant leads by its space: --space <space name>)" % terminal)
+    if not norm(actor.tab) or actor.tab == NO_NAME:
+        raise Refused("the tab of %s has no name: name it in Herdr first" % terminal)
+    space = actor.live_space or actor.space
+    return ("tab", space, norm(actor.tab))
+
+
+def keep_session(ctx, new, slug, terminal, before):
+    """Once projects.json is written: herdr-task binds the choice to its session (PJ-46). For `hp project lead` (`slug`): to `terminal`, or
+    to whoever is found in the tab. For any other write: a lead whose space got its new id (repair, add) stays the session it was; `before`
+    is the model from before the write. Returns why it could not be done, or None."""
+    after = schema.load_text(dumps(new.data), ctx.local_machine).model
+    todo = [(slug, terminal, None)] if slug else [
+        (p.slug, None, leads.key(p.lead, p.lead_tab)) for p in (before.projects.values() if before else ()) if p.bound
+        and p.slug in after.projects and after.projects[p.slug].lead_tab and after.projects[p.slug].lead != p.lead]
+    try:
+        for one, address, was in todo:
+            ctx.adapter.choose_lead(new.data if new.data.get("machine") else dict(new.data, machine=new.machine), one, address, was, leads.path(ctx.adapter))
+    except ExternalError as e:
+        return str(e)
+    return None
 
 
 # ---- files: backup, log, atomic write ------------------------------------------------------------
@@ -277,7 +305,7 @@ def cmd_show(ctx, cli, doc, resolver):
             return "%s (closed; a space of that name is open, but its folder was never recorded: hp project repair %s)" % (named.name(c), slug)
         return "%s (%s)" % (named.name(c), identity_words(item))
     lead_text = "none yet: the spaces are a group; hp project lead %s --tab/--space ..." % slug if lead is None else \
-        ('your session, the tab "%s" in %s' % (lead[2], mark(lead[1])) if lead[0] == "tab" else "the Assistant of %s" % mark(lead[1]))
+        ('your session, picked in the tab "%s" in %s' % (lead[2], mark(lead[1])) if lead[0] == "tab" else "the Assistant of %s" % mark(lead[1]))
     lines = ["Project %s (%s)" % (project.get("title", slug), slug),
              "  Status:  %s" % project.get("status", "active"),
              "  Lead:    %s" % lead_text,
@@ -340,6 +368,8 @@ def apply_edit(ctx, cli, doc, spaces, resolver):
                 target = None
             elif args.lead_space:
                 target = ("space", spaces.find(args.lead_space), None)
+            elif args.session:
+                target = find_session_lead(resolver, spaces, args.session)
             else:
                 target = find_tab_lead(resolver, spaces, args.tab)
             change = op_lead(new, spaces, slug, target)
@@ -393,13 +423,18 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
         plan.append("  %s will have: lead: %s; members: %s" % (new.title(change.slug), describe_lead(new, new.lead(change.slug), spaces),
                                                               ", ".join(_named(new, spaces, c) for c in new.members(change.slug)) or "none"))
     changed = change.changed and after_text != before_text
+    again = not changed and action == "lead" and picks_again(ctx, model, resolver, change.slug)      # the same words, another session
+    if again:
+        change.notes[:] = []
+        change.roles = change.tab_lead = True
+        plan = ["Plan: " + change.headline, "  projects.json stays as it is; which session leads changes"]
     diff = diff_lines(before_text, after_text) if changed else []
-    data = {"command": command, "plan": plan, "diff": diff, "changed": changed, "written": False, "backup": None, "notes": []}
-    if not changed:
+    data = {"command": command, "plan": plan, "diff": diff, "changed": changed or again, "written": False, "backup": None, "notes": []}
+    if not changed and not again:
         text = "\n".join(plan + ["Nothing to do: the file is already like that."])
         cli.emit(ctx.args, data, text)
         return 0
-    lines = plan + ["Changes to projects.json:"] + ["  " + d for d in diff]
+    lines = plan + (["Changes to projects.json:"] + ["  " + d for d in diff] if changed else [])
     shown = False                      # the plan is on the screen before anyone is asked (PC-11)
     if ctx.args.dry_run:
         confirmed = False
@@ -418,7 +453,18 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
             'Nothing written. Run it again with --yes to write it (a backup is kept; "hp project undo" puts it back).']
         cli.emit(ctx.args, data, "\n".join(tail if shown else lines + tail))
         return 0
-    backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, consume=consume)
+    release = None
+    if action != "undo" and (action == "lead" or any(p.bound for p in (model.projects.values() if model else ()))):
+        try:
+            release = ctx.adapter.hold_leads(leads.path(ctx.adapter))        # herdr-task sees both files change at once (PJ-46)
+        except ExternalError:
+            pass                                                             # keep_session says so below, when it matters
+    try:
+        backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, consume=consume) if changed else None
+        failed = None if action == "undo" else keep_session(ctx, new, change.slug if action == "lead" else None, getattr(ctx.args, "session", None), model)
+    finally:
+        if release:
+            release()
     for name in skipped:                                  # an undo's skipped backups equal the file it replaced: dropped, so the next undo goes one more change back
         try:
             os.unlink(os.path.join(ctx.data, "backups", name))
@@ -428,13 +474,28 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     data["backup"] = os.path.join(ctx.data, "backups", backup) if backup else None
     tail = ["Written: %s%s." % (ctx.display_path(ctx.projects_path),
                                " (backup: %s)" % ctx.display_path(data["backup"]) if backup else
-                               " (the backup was used up; what it replaced is in %s)" % ctx.display_path(os.path.join(ctx.data, "backups", "undone")) if consume else "")]
+                               " (the backup was used up; what it replaced is in %s)" % ctx.display_path(os.path.join(ctx.data, "backups", "undone")) if consume else "")] if changed else []
+    if failed:
+        data["notes"].append("The session that leads could not be noted: %s. %s" % (failed, "The agent in that tab is taken for the lead once it is the only one there."
+                                                                                   if action == "lead" else "It stays the lead while it runs; hp doctor says who leads."))
     if change.roles:
         data["notes"].append(ROLES_LINE)
     if change.tab_lead:
         data["notes"].append(TAB_LINE)
     cli.emit(ctx.args, data, "\n".join((tail if shown else lines + tail) + data["notes"]))
     return 0
+
+
+def picks_again(ctx, model, resolver, slug):
+    """Whether `hp project lead` with the words projects.json already has still changes who leads: another session, or the tab again after the
+    lead's session was closed or put elsewhere."""
+    project = model.projects.get(slug) if model else None
+    if not project or not project.lead_tab:
+        return False
+    if ctx.args.session:
+        return not project.bound or project.lead_at != ctx.args.session
+    leads_now = resolver.lead_terminals(project)
+    return project.bound and (not leads_now or norm(leads_now[0][0]) != project.lead_tab)      # closed, or put in another tab since
 
 
 def _command_words(ctx):
@@ -449,7 +510,7 @@ def _command_words(ctx):
     words += ["--space " + s for s in getattr(a, "spaces", None) or []]
     if getattr(a, "id", None):
         words.append("--id " + a.id)
-    for flag, key in (("--tab", "tab"), ("--space", "lead_space")):
+    for flag, key in (("--tab", "tab"), ("--session", "session"), ("--space", "lead_space")):
         if getattr(a, key, None):
             words.append("%s %s" % (flag, getattr(a, key)))
     for flag, key in (("--none", "none"), ("--unset", "unset")):

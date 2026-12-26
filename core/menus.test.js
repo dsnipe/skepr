@@ -39,6 +39,9 @@ test("a tab's menu (the tab bar's): Rename…, Edit instructions… on an Assist
   // Copy link: for a tab with an agent's session
   expect(words(tabMenu({ role: true, link: true, restartable: true }))).toEqual(["Role…", "Rename…", "Copy link", "Restart", "—", "Close tab"]);
   expect(words(tabMenu({ role: true, switchable: true }))).toEqual(["Role…", "Rename…", "Switch agent", "—", "Close tab"]);
+  // SF-210: a session with another tab to go to
+  expect(words(tabMenu({ role: true, movable: true, link: true }))).toEqual(["Role…", "Rename…", "Move to tab…", "Copy link", "—", "Close tab"]);
+  expect(words(tabMenu({ role: true, movable: true, restartable: true }))).toEqual(["Role…", "Rename…", "Move to tab…", "Restart", "—", "Close tab"]);
   expect(SWITCH_AGENT).toEqual({ title: "Switch agent", loading: "Checking installed agents…", current: "Current" });
 });
 

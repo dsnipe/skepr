@@ -26,7 +26,7 @@ COPY_EVERY_MS = 60 * 60000
 TMP_OLD = 3600          # seconds a half-written file is left alone
 # herdr-task's own files beside the lists, by name: never a task list, damaged or not. core/tasklists.js has the same
 # names (a test holds them together, and that every such file herdr-task writes is here).
-OWN = {".assistant-settings.json", ".autopilot.json", ".feedback.json", ".found.json", ".held.json", ".home.json",
+OWN = {".assistant-settings.json", ".autopilot.json", ".feedback.json", ".found.json", ".held.json", ".home.json", ".leads.json",
        ".machines.json", ".memory-guard.json", ".news-loop.json", ".news.json", ".newslog.json", ".planner.json",
        ".reach.json", ".reactions.json", ".retries.json", ".roles.json", ".scheduler.json", ".seen.json", ".stats-artifact.json",
        ".unsure.json"}
