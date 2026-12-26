@@ -244,7 +244,8 @@ function splitsWrong(name, named) {
 const sessionName = (data, address) => {
   const list = (x) => (Array.isArray(x) ? x : []);
   const program = [...list(data.agents), ...list(data.terminals)].find((x) => x?.address === address && isText(x.program?.name))?.program.name ?? "Session";
-  const { role, on } = whoIs(list(data.terminals).find((x) => x?.address === address) ?? null, { program });
+  const record = list(data.terminals).find((x) => x?.address === address) ?? null;
+  const { role, on } = whoIs(record, { program, name: record?.name ?? null });
   return [role, on].filter(Boolean).join(" · ") || program;
 };
 // The names of a tab's sessions (in pane order), two of one name told apart by their place in it: "Claude Code (2)".

@@ -93,6 +93,9 @@ test("T-LS-26b two sessions of a tab are told apart by what they are on, never b
   });
   const labels = pick(two).rows.filter((r) => r.kind === "session").map((r) => r.label);
   assert.ok(labels.every((l) => !/\bt\d/.test(l)), String(labels));
+  const named = windowOf({ ...two, agents: beside.agents, panes: beside.panes, terminals: [beside.terminals[0], { ...beside.terminals[1], name: "Builder" }, { ...beside.terminals[2] }] });
+  const both = windowOf({ agents: [...beside.agents, { address: "t4", tab: "tA1", pane: "p4" }], terminals: [...named.terminals, { ...live("t4"), name: "Painter" }], panes: [...beside.panes, { pane: "p4", tab: "tA1" }] });
+  assert.deepEqual(pick(both).rows.filter((r) => r.kind === "session").map((r) => r.label), ["Builder in tab Assistant, shop-site", "Painter in tab Assistant, shop-site"]);
 });
 test("T-LS-27 a closed lead: the menu says Choose a lead…, also when its tab is gone, and no row is the lead now", () => {
   const none = pick(closed, { session: null });
