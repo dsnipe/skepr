@@ -17,6 +17,7 @@ import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui
 import { exec, appHome, home, readTextFile } from "herdr";
 import { TEXT, RADIUS, H, segmented } from "./ui.js";
 import * as AP from "./core/autopilot.js";
+import { every } from "./repeat.js";
 import { dirs } from "./dirs.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
@@ -53,7 +54,7 @@ export function autopilotInit(view, cx) {
     cx.notify();
   });
   // "Saved" goes again a moment after a save.
-  cx.timer.every(1000, (cx) => { if (b.savedAt && Date.now() - b.savedAt < 3000) cx.notify(); });
+  every(cx, 1000, (cx) => { if (b.savedAt && Date.now() - b.savedAt < 3000) cx.notify(); });
   return ap;
 }
 

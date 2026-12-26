@@ -27,7 +27,7 @@ mock.module("../mods/tasks/inbox.js", () => ({
 const { default: Tasks } = await import("../mods/tasks/main.js");
 unhurried(Tasks);
 
-const cx: any = new Proxy({ spawn: () => {}, timer: { every: () => {}, after: (_: number, f: any) => f(cx) },
+const cx: any = new Proxy({ spawn: () => {}, timer: { every: () => {}, after: (ms: number, f: any) => { if (!ms) f(cx); } },
   focus_handle: () => ({ focus: () => {} }), sleep: async () => {} }, { get: (t, k) => (t as any)[k] ?? (() => {}) });
 const projects = JSON.stringify({ version: 1, projects: { a: { title: "Shop", members: ["sp1"] } } });
 

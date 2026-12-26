@@ -9,6 +9,7 @@
 import { exec, home, focused, shared, window as win } from "herdr";
 import { on } from "./addons.js";
 import { lines, sinceDelete, APPEND, DELETED_AT, CAP } from "./core/usage.js";
+import { every } from "./repeat.js";
 import { dirs } from "./dirs.js";
 
 const dir = () => dirs().service;
@@ -45,5 +46,5 @@ function look() {
 
 // Every 2 s: a switch of space or tab, or the window left, ends the last one with its time.
 export function watchViews(cx) {
-  cx.timer.every(2000, () => { try { look(); } catch { /* a reload's old build */ } });
+  every(cx, 2000, () => { try { look(); } catch { /* a reload's old build */ } });
 }

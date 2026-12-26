@@ -37,6 +37,7 @@ import { machinesSection } from "./machines-section.js";
 import { TEXT, RADIUS, H, button, link, toggleSwitch, segmented, menuRow } from "./ui.js";
 import { webDue, webSection } from "./web-section.js";
 import { SH } from "./core/paths.js";
+import { every, go } from "./repeat.js";
 import { dirs } from "./dirs.js";
 // Every page's, row's and button's words, and the rows' choices: core/settings.js, shared with the web app.
 // herdr-task's merge policy (MERGE): "ask" waits for the person's Accept (which merges), the others merge without it.
@@ -103,17 +104,17 @@ export default class SkeprSettings extends View {
     this.fr = feedbackInit(this);
     // What these pages ask while they are drawn comes after that draw. Herdr redraws a mod for its own notify() and for
     // shared keys it read, not for another mod's changes, so the answer is looked for here.
-    cx.timer.every(1000, (cx) => {
+    every(cx, 1000, (cx) => {
       if (this.section === "web" ? webDue() : this.section === "secrets" ? keptDue() : baseDue(this)) cx.notify();
     });
     // Autopilot: one setting for every space, kept by herdr-task (autopilot-section.js).
     this.ap = autopilotInit(this, cx);
     // The add-ons Window's switches offer (lib/addons.json, layout.js).
     this.addons = null;
-    cx.spawn(async (cx) => { this.addons = await manifest(); cx.notify(); });
+    go(cx, async (cx) => { this.addons = await manifest(); cx.notify(); });
     // Why the shown layout has no Calm look switch, when it has none (calm-row.js).
     this.calm = null;
-    cx.spawn(async (cx) => { this.calm = await calmMissing(); if (this.calm) cx.notify(); });
+    go(cx, async (cx) => { this.calm = await calmMissing(); if (this.calm) cx.notify(); });
     // The notes' text boxes (and Before the agent starts' command): saved a moment after typing stops, on leaving the box, and on
     // close; "Saved" shows dim for a moment after.
     this.notes = {};

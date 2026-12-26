@@ -5,13 +5,14 @@ import json, os, re, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 J = lambda *p: os.path.join(ROOT, *p)
-FILES = ["core/usage.js", "lib/usage.js", "service/usage.ts", "web/src/usage.ts"]
+FILES = ["core/usage.js", "lib/usage.js", "lib/repeat.js", "service/usage.ts", "web/src/usage.ts"]
 NETWORK = [r"\bXMLHttpRequest\b", r"\bWebSocket\b", r"\bsendBeacon\b", r"\bEventSource\b", r"https?://", r"\bBun\.connect\b",
            r"\bBun\.listen\b", r"\bBun\.serve\b", r"\bnode:(net|http|https|http2|dgram|tls|dns)\b", r"\brequire\(", r"\bimport\(",
            r"\bcurl\b", r"\bwget\b", r"\bnc\b", r"\bssh\b"]
 # what each may import: local files and node's file system only
 IMPORTS = {"herdr", "node:fs", "node:path", "./addons.js", "./core/usage.js", "./paths.ts", "../core/usage.js", "./window.ts",
-           "./paths.js", "./dirs.js", "./core/paths.js"}  # Skepr's folders (core/paths.js, lib/dirs.js): paths only
+           "./paths.js", "./dirs.js", "./core/paths.js",  # Skepr's folders (core/paths.js, lib/dirs.js): paths only
+           "./repeat.js"}  # its timer (lib/repeat.js, checked here too)
 TELEMETRY = ["posthog", "segment", "sentry", "mixpanel", "amplitude", "analytics", "telemetry", "datadog", "plausible", "heap"]
 
 

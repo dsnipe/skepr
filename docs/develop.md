@@ -20,7 +20,8 @@ mods/tasks/bin/herdr_task/planner/    the planner link (docs/planner.md): one in
 mods/tasks/bin/herdr_task/layout.py   where Skepr's data lives, and the move there from ~/.herdr (the one source)
 core/paths.js, lib/dirs.js            the same paths for the service, the web app and the window's mods
 mods/artifacts/bin/      herdr-artifact
-templates/               assistant.md, worker.md, reviewer.md (herdr-core templates)
+templates/               assistant.md, worker.md, reviewer.md (herdr-core templates); a change to worker.md's Review rule or to
+                         reviewer.md goes into herdr_task/templates.py too, its words before into the old ones there
 mods/tasks/bin/herdr_task/help.py     the parts of those instructions that are rarely needed (`herdr-task help insights|home|mods`)
 guard/herdr-app          the window guard (--guard)
 keys.json                Skepr's keys, merged into the person's
@@ -153,6 +154,21 @@ A followed chat starts its programs for a reason (`core/chat-poll.js`).
   every 4 s, and looks for the log as the window does (without `hc get`).
 
 Tests: `core/chat-poll.test.js`, `service/chat-poll-window.test.ts`.
+
+## Herdr's host tasks
+
+Herdr (0.1.21) counts every unfinished `cx.spawn`, `cx.sleep`, timer and call of the whole window and refuses the next one of any mod at
+1024 ("exceeded the per-runtime outstanding host task limit"); only a restart clears it. A closed view's go with it. A `cx.spawn(async …)`
+counts until its promise settles, and it never does when Herdr stops the script (over 500 ms of clock time, which a few ms of work can take
+with the display off: no catch, no finally) or when it waits for something a view closed since had begun. One every second is 1024 in
+17 minutes. So what comes again and again goes through `lib/repeat.js`, never through `cx.timer.every` or a `cx.spawn` in a timer:
+
+- `every(cx, ms, job)`: a timer that skips its turn while the last one still runs (for at most a minute).
+- `go(cx, job)`: background work that a timer, a loop or a drawing starts. It holds no place itself, only its calls do.
+- `within(cx, ms, wait, late)`: a time limit. `Promise.race` with a `cx.sleep` keeps the sleep counted after the answer.
+
+`cx.spawn` stays for one loop that lives as long as its view and for what a press starts. A `readTextFile` has no time limit in Herdr.
+`service/host-tasks.test.ts` keeps every mod with a timer level; add a new one to its list.
 
 ## One read of all tasks
 

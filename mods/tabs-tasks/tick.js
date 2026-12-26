@@ -10,6 +10,7 @@ import { terminals, spaces } from "./live.js";
 import { coordinatorTab } from "./coordinator.js";
 import { serviceRuns } from "./service.js";
 import { SH, remoteMachines } from "./core/paths.js";
+import { every, go } from "./repeat.js";
 import { Once } from "./once.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
@@ -49,8 +50,8 @@ async function tick() {
 }
 
 export function startTick(cx) {
-  cx.timer.every(15000, (cx) => cx.spawn(async () => tick()));
-  cx.spawn(async () => tick());
+  every(cx, 15000, async () => tick());
+  go(cx, async () => tick());
 }
 
 // From render: a task agent that finishes, stops or ends gets a tick two seconds later.
@@ -62,7 +63,7 @@ export function tickOnChange(cx) {
   seen = now;
   if (first || soon) return;
   soon = true;
-  cx.timer.after(2000, (cx) => { soon = false; cx.spawn(async () => tick()); });
+  cx.timer.after(2000, (cx) => { soon = false; go(cx, async () => tick()); });
 }
 
 // An unnamed space is called after its first terminal and follows it. In a space with a

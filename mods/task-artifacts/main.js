@@ -8,6 +8,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, shared, props } from "herdr";
 import { openViewer } from "./artview.js";
 import { titleInTask } from "./core/task-artifacts.js";
+import { every } from "./repeat.js";
 import { TEXT, RADIUS } from "./ui.js";
 
 const ICON = "mods/artifacts/artifacts.svg";
@@ -30,7 +31,7 @@ export default class TaskArtifacts extends View {
     this.opening = null;
     this.dialog = props()?.dialog === true;
     // "2h ago" moves on
-    cx.timer.every(60000, (cx) => cx.notify());
+    every(cx, 60000, (cx) => cx.notify());
   }
 
   open(a, machine, cx) {

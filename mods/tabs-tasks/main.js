@@ -23,6 +23,7 @@ import { on as addonOn } from "./addons.js";
 import { watchViews } from "./usage.js";
 import { inRender } from "./live.js";
 import { dirsReady } from "./dirs.js";
+import { every, within } from "./repeat.js";
 import { PanelWidths } from "./widths.js";
 import { askedMove, moveSession, placesFor } from "./move.js";
 
@@ -59,7 +60,7 @@ export default class Tabs extends View {
     // Agents list did this; the layout has none now).
     // Another machine's agent waiting for a secret is looked at again too: at a start, which machine keeps them (keptOn())
     // is only known after the draw that asked.
-    cx.timer.every(5000, () => { sweep(); serveRemote(); });
+    every(cx, 5000, () => { sweep(); serveRemote(); });
     this.pressed = null;
     // Calm look: measured widths by tab id, the "+6" button's, the room for tabs, and what was drawn last (overflow.js).
     this.tabWidths = new Map();
@@ -70,7 +71,7 @@ export default class Tabs extends View {
     // A width per side panel (widths.js), the old my-tabs widths brought in once.
     this.widths = new PanelWidths();
     this.widths.importOld();
-    cx.timer.every(700, () => { const l = layout(); this.widths.sync(find(l, "panel"), find(l, "panel-body")); });
+    every(cx, 700, () => { const l = layout(); this.widths.sync(find(l, "panel"), find(l, "panel-body")); });
     // Skepr's service, which does the background work while it runs (lib/service.js).
     watchService(cx);
     // The person's pins, sidebar sections, icons and Notify, in step with the web app (lib/bridge.js).
@@ -95,7 +96,7 @@ export default class Tabs extends View {
       let cmd = null;
       for (;;) {
         cmd ??= nextCommand();
-        const c = await Promise.race([cmd, cx.sleep(5000)]);
+        const c = await within(cx, 5000, cmd);
         if (c === undefined) continue;
         cmd = null;
         const tab = spaces().find(s => s.active)?.tabs.find(t => t.active);

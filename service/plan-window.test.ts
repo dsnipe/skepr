@@ -55,7 +55,7 @@ const { openPlan } = await import("../mods/tasks/plan-open.js");
 
 const spawned: ((cx: any) => Promise<unknown>)[] = [];
 const urls: string[] = [];
-const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (_: number, f: any) => f(cx) },
+const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (ms: number, f: any) => { if (!ms) f(cx); } },
   focus_handle: () => ({ focus: () => {} }), sleep: () => new Promise(() => {}), open_url: (u: string) => urls.push(u) },
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
 // the folder watch runs for the window's life: started, never awaited

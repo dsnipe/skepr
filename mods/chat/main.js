@@ -86,6 +86,7 @@ import { dayLabel, dayOf } from "./days.js";
 import { CallScreen } from "./call-screen.js";
 import { on as addonOn } from "./addons.js";
 import { calm } from "./look.js";
+import { every, go, within } from "./repeat.js";
 import { note } from "./usage.js";
 
 // Messages a page of history holds: the newest page first, earlier ones as the person scrolls up.
@@ -267,7 +268,7 @@ export default class Chat extends View {
         let cmd = null;
         for (;;) {
           cmd ??= nextCommand();
-          const c = await Promise.race([cmd, cx.sleep(5000)]);
+          const c = await within(cx, 5000, cmd);
           if (c === undefined) continue;
           cmd = null;
           if (c === "focus") run("pane.go", { direction: "down" });
@@ -479,13 +480,13 @@ export default class Chat extends View {
     if (shared("chat.showThinking") != null) cx.timer.after(0, () => setShared("chat.showThinking", null));
     this.uses = {};
     // Settings › Agents › Suggested next message, as the web app reads it (Everywhere's): off shows none.
-    const readSuggest = (cx) => !this.asleep && cx.spawn(async (cx) => {
+    const readSuggest = (cx) => !this.asleep && go(cx, async (cx) => {
       let on = true;
       try { on = JSON.parse(await readTextFile((await dirsReady()).settings))?.everywhere?.agents?.suggestions !== false; } catch {}
       if (on !== (this.suggestOn !== false)) { this.suggestOn = on; cx.notify(); }
     });
     readSuggest(cx);
-    cx.timer.every(10_000, readSuggest);
+    every(cx, 10_000, readSuggest);
     cx.spawn(async (cx) => {
       try { this.uses = JSON.parse(await fs.readFile(`${appHome()}/data/chat-emoji-uses.json`, "utf8")) ?? {}; } catch {}
       cx.notify();
@@ -499,7 +500,7 @@ export default class Chat extends View {
     // The working line's clock, once a second while the agent works; the rows over the box (its
     // subagents, its background shells) count seconds for their first minute, then minutes.
     let ticks = 0;
-    cx.timer.every(1000, (cx) => {
+    every(cx, 1000, (cx) => {
       this.forgetHidden();
       if (this.call || this.asleep) return;
       ticks++;
@@ -511,11 +512,11 @@ export default class Chat extends View {
     // (list-all.js), which answers from memory until it is 7.5 s old.
     // Neither can stick (once.js): a read that hangs or is cut off no longer stops the next.
     const tasksOnce = new Once(90000), workersOnce = new Once(2 * 60000);
-    cx.timer.every(500, (cx) => {
+    every(cx, 500, (cx) => {
       if (this.asleep || !this.assistant()) return;
       const n = tasksOnce.take();
       if (!n) return;
-      cx.spawn(async (cx) => {
+      return go(cx, async (cx) => {
         let changed = false;
         try { changed = await this.loadSpaceTasks(); } finally { tasksOnce.done(n); }
         if (changed) cx.notify();
@@ -523,14 +524,14 @@ export default class Chat extends View {
     });
     // ... and its workers' start screens and lost sessions, as their own chats would (those are
     // seldom open): only workers that look starting, or that ended at a shell after a resume.
-    cx.timer.every(2500, (cx) => {
+    every(cx, 2500, (cx) => {
       if (this.asleep || !this.assistant()) return;
       const by = this.workerTasks();
       const look = terminals().filter((k) => by.has(k.address) && (starting(k) || openCard(k.address) || this.lostCandidate(k)));
       if (!look.length) return;
       const n = workersOnce.take();
       if (!n) return;
-      cx.spawn(async (cx) => {
+      return go(cx, async (cx) => {
         try {
           for (const k of look) {
             if (this.lostCandidate(k)) await this.checkLost(k.address, cx);
@@ -558,12 +559,12 @@ export default class Chat extends View {
     if (this.addr) cx.spawn(async (cx) => this.follow(cx));
     // A Coordinator tab's chat that missed its agent (started, or Herdr restarted, before this
     // copy saw it) takes the slot's live agent as soon as one shows, instead of staying empty.
-    if (this.slot && !this.thread) cx.timer.every(2000, (cx) => this.adoptSlot(cx));
+    if (this.slot && !this.thread) every(cx, 2000, (cx) => this.adoptSlot(cx));
     // a call still on from before this copy (the mod reloaded): carried on (SHEP-173)
-    if (this.addr && !this.extra) cx.timer.after(7000, (cx) => { cx.spawn(async (cx) => this.adoptCall(cx)); });
+    if (this.addr && !this.extra) cx.timer.after(7000, (cx) => { go(cx, async (cx) => this.adoptCall(cx)); });
     // The list drew nothing while it has rows (scrolled past its end, a height gone wrong):
     // forget the heights and go to the newest again. Checked rarely; redraws only then.
-    cx.timer.every(1500, (cx) => {
+    every(cx, 1500, (cx) => {
       if (!this.blank) return;
       this.blank = false;
       this.heights.clear(); this.measuredAt.clear(); this.measureGen++;
@@ -801,7 +802,7 @@ export default class Chat extends View {
     cx.timer.after(400, (cx) => { if (Date.now() - this.saveAt >= 380) this.saveNow(cx); });
   }
 
-  saveNow(cx) { if (this.talk && !this.closed) cx.spawn(async () => this.saveDraft()); }
+  saveNow(cx) { if (this.talk && !this.closed) go(cx, async () => this.saveDraft()); }
 
   async saveDraft() {
     const talk = this.talk;
@@ -836,7 +837,7 @@ export default class Chat extends View {
     const typing = this.pending.filter((p) => p.typed && !p.delivered && !p.failed);
     if (typing.length) {
       talk.busy = (talk.busy ?? 0) + 1;
-      Promise.race([Promise.all(typing.map((p) => p.typed)), exec("sleep", ["60"])]).catch(() => {}).then(async () => {
+      Promise.race([Promise.all(typing.map((p) => p.typed)), exec("sleep", ["60"], { timeout: 70000 })]).catch(() => {}).then(async () => {
         talk.busy--;
         for (const p of typing) {
           if (p.begun || p.delivered || p.failed || p.msg.stuck) continue;
@@ -848,9 +849,9 @@ export default class Chat extends View {
       });
     }
     if (talk.switcher !== this) return;
-    // longer than the longest switch (core/live-switch.js: five steps of 8 s)
+    // longer than the longest switch (core/live-switch.js: five steps of 8 s), and than exec's own 30 s
     const run = talk.switched, addr = this.addr;
-    Promise.race([run, run && exec("sleep", ["60"])]).catch(() => {}).then(() => {
+    Promise.race([run, run && exec("sleep", ["60"], { timeout: 70000 })]).catch(() => {}).then(() => {
       if (talk.switched !== run || talk.switcher !== this) return;
       this.switching = null;
       hc(["label", addr, "herdr.switching="]).catch(() => {});
@@ -932,7 +933,7 @@ export default class Chat extends View {
   // Files from a drop, a paste or the picker: macOS's fleeting TemporaryItems ones copied first (attach.keep, #1095).
   attachFiles(list, cx) {
     if (!list.some(attach.fleeting)) { this.addFiles(list); return; }
-    cx.spawn(async (cx) => { this.addFiles(await attach.keep(list)); this.saveSoon(cx); cx.notify(); });
+    go(cx, async (cx) => { this.addFiles(await attach.keep(list)); this.saveSoon(cx); cx.notify(); });
   }
 
   addFiles(list) {
@@ -965,15 +966,15 @@ export default class Chat extends View {
       await this.rest(cx);
       if (!this.addr || (this.extra && this.ended)) { await cx.sleep(3000); continue; }
       if (this.machine) {
-        await Promise.race([this.readRemoteAsks(cx).catch(() => {}), cx.sleep(ASKS_LIMIT)]);
+        await within(cx, ASKS_LIMIT, this.readRemoteAsks(cx).catch(() => {}));
         await cx.sleep(3000);
         continue;
       }
       // Not waited for past a while: a read that hangs or is cut off (once.js) mustn't end this loop.
-      await Promise.race([this.readAsks(cx).catch(() => {}), cx.sleep(ASKS_LIMIT)]);
+      await within(cx, ASKS_LIMIT, this.readAsks(cx).catch(() => {}));
       // One watch at a time, as for the log.
       this.askWatch ??= watchFolder(`${this.askDir}/req`).finally(() => { this.askWatch = null; });
-      await Promise.race([this.askWatch, cx.sleep(5000)]);
+      await within(cx, 5000, this.askWatch);
     }
   }
 
@@ -1124,7 +1125,7 @@ export default class Chat extends View {
       for (const a of gone) this.shownAsks.delete(a.id);
       for (const a of unread) this.readingAsks.add(a.id);
       this.workerCards.keep([...this.shownAsks.keys(), ...unread.map((a) => a.id)]);
-      cx.timer.after(0, (cx) => cx.spawn(async (cx) => {
+      cx.timer.after(0, (cx) => go(cx, async (cx) => {
         for (const a of gone) {
           if (a.answered) continue;
           const how = (await readTextFile(`${this.askDir}/end/${a.id}`).catch(() => null))?.trim();
@@ -1458,11 +1459,11 @@ export default class Chat extends View {
     // What the agent's own settings say (model, effort, speed), once per process.
     if (this.dfltFor !== `${kind}|${pid}`) {
       this.dfltFor = `${kind}|${pid}`;
-      cx.spawn(async (cx) => { this.dflt = await agent.defaults(kind, this.machine); cx.notify(); });
-      cx.spawn(async (cx) => { this.cmds = await slash.commands(kind, this.machine, t.foreground?.cwd ?? t.cwd); cx.notify(); });
-      cx.spawn(async (cx) => { await this.loadTasks(); cx.notify(); });
-      cx.spawn(async (cx) => { await this.loadReach(); cx.notify(); });
-      if (this.assistant()) cx.spawn(async (cx) => { await this.loadSpaceTasks(); cx.notify(); });
+      go(cx, async (cx) => { this.dflt = await agent.defaults(kind, this.machine); cx.notify(); });
+      go(cx, async (cx) => { this.cmds = await slash.commands(kind, this.machine, t.foreground?.cwd ?? t.cwd); cx.notify(); });
+      go(cx, async (cx) => { await this.loadTasks(); cx.notify(); });
+      go(cx, async (cx) => { await this.loadReach(); cx.notify(); });
+      if (this.assistant()) go(cx, async (cx) => { await this.loadSpaceTasks(); cx.notify(); });
     }
     const f = await exec("sh", ["-c", FIND, "chat", kind, String(pid)], { on: this.machine });
     let path = f.stdout.trim().split("\n").pop() ?? "";
@@ -1489,7 +1490,7 @@ export default class Chat extends View {
       this.reset();
       this.pinned = true;
     }
-    if (kind === "claude") cx.spawn(async (cx) => this.lookTwin(cx, pid));
+    if (kind === "claude") go(cx, async (cx) => this.lookTwin(cx, pid));
   }
 
   // Whether another live tab writes this agent's conversation too, looked at every few seconds (never in render).
@@ -1817,7 +1818,7 @@ export default class Chat extends View {
           await this.locate(cx);
         } else if (this.kind === "claude" && this.path && this.t?.foreground?.pid) {
           const pid = this.t.foreground.pid;
-          cx.spawn(async (cx) => this.lookTwin(cx, pid));
+          go(cx, async (cx) => this.lookTwin(cx, pid));
         }
         if (this.phase === "ended" && !this.swapping && !this.peers().some((c) => c.swapping)) {
           // A thread stays open on its notice; ✕ closes it.
@@ -1881,7 +1882,7 @@ export default class Chat extends View {
         // pass ran: no wait.
         this.armWatch();
         if ((this.heard ?? 0) !== heard) await cx.sleep(100);
-        else await Promise.race([this.rung(heard), cx.sleep(4000)]);
+        else await within(cx, 4000, this.rung(heard));
       } else {
         await cx.sleep(this.working() ? 1500 : 4000);
       }
@@ -3238,7 +3239,7 @@ export default class Chat extends View {
       const woke = this.callWatch.next;
       this.callWhere();
       await this.callNav();
-      await Promise.race([woke, cx.sleep(1000)]);
+      await within(cx, 1000, woke);
     }
   }
 
@@ -3570,7 +3571,7 @@ export default class Chat extends View {
       // a send returns once a turn starts or ~5 s pass, and a command starts none: its answer on screen is what
       // counts, so each is waited for only as long as a refusal takes
       send: async (text) => {
-        const r = await Promise.race([personHc(["send", addr, text]), cx.sleep(800).then(() => null)]);
+        const r = await within(cx, 800, personHc(["send", addr, text]), null);
         if (r && r.code !== 0) throw new Error("It couldn't be reached to switch.");
       },
       keys: async (...keys) => { await hc(["keys", addr, ...keys]); },
@@ -3943,7 +3944,7 @@ export default class Chat extends View {
     const sources = rows.filter((r) => r.diagram).map((r) => r.code);
     if (!sources.length || !diagrams.want(sources, diagrams.lookOf(theme().surface)) || this.drawing) return;
     this.drawing = true;
-    cx.timer.after(0, (cx) => cx.spawn(async (cx) => {
+    cx.timer.after(0, (cx) => go(cx, async (cx) => {
       while (await diagrams.settle()) cx.notify();
       this.drawing = false;
     }));
@@ -4675,7 +4676,7 @@ export default class Chat extends View {
           cx.stop_propagation();
           this.jobOpen = on ? null : h.id;
           cx.notify();
-          if (!on) cx.spawn(async (cx) => this.lookJobs(cx));
+          if (!on) go(cx, async (cx) => this.lookJobs(cx));
         })
         .child(svg(h.kind === "monitor" ? "mods/chat/eye.svg" : "mods/workspace-chrome/terminal.svg").size(12).flex_none().text_color(t.working))
         .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(h.label))
@@ -4879,7 +4880,7 @@ export default class Chat extends View {
     if (!want.length) return;
     for (const p of want) this.viewAsked.add(p);
     // Asked from render: start it right after.
-    cx.timer.after(0, (cx) => cx.spawn(async (cx) => {
+    cx.timer.after(0, (cx) => go(cx, async (cx) => {
       Object.assign(this.views, await attach.viewable(want));
       cx.notify();
     }));
@@ -4960,7 +4961,7 @@ export default class Chat extends View {
     const want = rows.filter((r) => r.kind === "artifact" && r.art && !r.line && !r.pending && !this.peeks.has(`${r.art}:${r.version}`));
     if (!want.length) return;
     for (const r of want) this.peeks.set(`${r.art}:${r.version}`, null);
-    cx.timer.after(0, (cx) => cx.spawn(async (cx) => {
+    cx.timer.after(0, (cx) => go(cx, async (cx) => {
       for (const r of want) {
         const dir = `${(await dirsReady()).artifacts}/files/${r.art}/v${r.version}`;
         try {
@@ -5470,7 +5471,7 @@ export default class Chat extends View {
       this.watching = null;
       this.bed ??= {};
       this.bed.wake ??= new Promise((done) => { this.bed.up = done; });
-      await Promise.race([this.bed.wake, cx.sleep(30000)]);
+      await within(cx, 30000, this.bed.wake);
     }
     if (this.asleep) this.wakeUp();
   }
@@ -5646,7 +5647,7 @@ export default class Chat extends View {
     const sq = shared("chat.sendreq");
     if (sq && sq.pane === mine && sq.at !== this.sendReqAt && Date.now() - sq.at < 5000 && String(sq.text ?? "").trim() && firstTo("send", sq.at)) {
       this.sendReqAt = sq.at;
-      cx.timer.after(0, (cx) => cx.spawn(async (cx) => {
+      cx.timer.after(0, (cx) => go(cx, async (cx) => {
         // another window's copy of this chat may see it too
         if (this.talk && !(await this.talk.claim(`q${sq.at}`, (drop) => cx.timer.after(10000, drop)))) return;
         this.deliver({ id: newId("m"), text: String(sq.text).trim(), files: [], quote: null }, cx); this.pinned = true; this.stick = true; cx.notify();

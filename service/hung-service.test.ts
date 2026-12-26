@@ -40,7 +40,8 @@ const s = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch() {
 } });
 writeFileSync("${DATA}/service.json", JSON.stringify({ port: s.port, id: "id-1", pid: process.pid }));
 `);
-const cx: any = { sleep: (ms: number) => Bun.sleep((ms / 10) * patience) };
+const cx: any = { sleep: (ms: number) => Bun.sleep((ms / 10) * patience),
+  timer: { after: (ms: number, f: () => void) => { const t = setTimeout(f, (ms / 10) * patience); return { cancel: () => clearTimeout(t) }; } } };
 const procs: ReturnType<typeof Bun.spawn>[] = [];
 afterAll(() => { for (const p of procs) p.kill(9); rmSync(HOME, { recursive: true, force: true }); });
 

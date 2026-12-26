@@ -43,7 +43,8 @@ const other = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
   seen.push({ app: "other", path: u.pathname, auth: req.headers.get("authorization") });
   return Response.json(u.pathname === "/api/state" ? { value: {} } : { ok: true, jobs: true });
 } });
-const cx: any = { sleep: (ms: number) => Bun.sleep(ms) };
+const cx: any = { sleep: (ms: number) => Bun.sleep(ms),
+  timer: { after: (ms: number, f: () => void) => { const t = setTimeout(f, ms); return { cancel: () => clearTimeout(t) }; } } };
 const say = (port: number | undefined, id = "id-1") => writeFileSync(join(DATA, "service.json"), JSON.stringify({ port, id }));
 
 beforeAll(() => { mkdirSync(DATA, { recursive: true }); writeFileSync(join(DATA, "token"), "secret-token\n"); });
@@ -79,7 +80,12 @@ describe("lib/bridge.js", () => {
     say(other.port);
     seen.length = 0;
     let tick: (() => Promise<void>) | null = null;
-    startBridge({ timer: { every: (_ms: number, f: (c: any) => void) => { tick = () => new Promise<void>((done) => f({ spawn: (g: any) => g(cx).then(done) })); } } } as any);
+    // a turn gives nothing to wait for (lib/repeat.js): it is over once no request has been under way for 100 ms
+    const real = globalThis.fetch;
+    let asked = 0;
+    globalThis.fetch = ((...a: Parameters<typeof fetch>) => { asked++; return real(...a).finally(() => { asked--; }); }) as typeof fetch;
+    const quiet = async () => { for (let n = 0; n < 5; n = asked ? 0 : n + 1) await Bun.sleep(20); };
+    startBridge({ timer: { every: (_ms: number, f: (c: any) => void) => { tick = async () => { f(cx); await quiet(); }; } } } as any);
     await tick!();
     expect(seen.filter((x) => x.app === "other").map((x) => x.path)).toEqual(["/api/health"]);
     expect(seen.some((x) => x.auth)).toBe(false);

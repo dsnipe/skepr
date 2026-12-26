@@ -63,7 +63,7 @@ const { default: NewTask } = await import("../mods/task-new/main.js");
 const lib = await import("../lib/task-new.js");
 
 const spawned: ((cx: any) => Promise<unknown>)[] = [];
-const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (_: number, f: any) => f(cx) },
+const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (ms: number, f: any) => { if (!ms) f(cx); } },
   focus_handle: () => ({ focus: () => {} }), sleep: () => new Promise(() => {}) },
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
 const flush = async () => { for (let i = 0; i < 5; i++) { while (spawned.length) spawned.shift()!(cx); await new Promise((r) => setTimeout(r, 1)); } };

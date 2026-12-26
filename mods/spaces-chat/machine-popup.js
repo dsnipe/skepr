@@ -11,6 +11,7 @@ import { openSettings, TEXT, RADIUS } from "./ui.js";
 import { machineDetails, pollNow, statsOf } from "./machines.js";
 // Its header's words are the shared core's (the web's machine popup says the same).
 import { freshWords } from "./core/machines.js";
+import { go } from "./repeat.js";
 import { machineLook } from "./sections.js";
 
 export const MACHINE_POPUP = { width: 320, height: 480 };
@@ -33,7 +34,7 @@ export class MachinePopup {
     const m = props().machine ?? null;
     const s = statsOf(m);
     this.reading = !s?.limitsAt || Date.now() - s.limitsAt > 60000;
-    if (this.reading) cx.spawn(async (cx) => { await pollNow({ limitsOlder: 60000, only: m }); this.reading = false; cx.notify(); });
+    if (this.reading) go(cx, async (cx) => { await pollNow({ limitsOlder: 60000, only: m }); this.reading = false; cx.notify(); });
   }
 
   render() {

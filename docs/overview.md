@@ -25,7 +25,7 @@ list, so your time goes to decisions. This Skepr is separate from upstream; the 
 | **Space** | A folder on a machine, with its own Assistant. | [add-ons](addons.md) |
 | **Assistant** (coordinator) | Turns what you write into tasks, watches them, tells you the news. It never writes code. | [assistant.md](../templates/assistant.md) |
 | **Task** and **worker** | One piece of work with its own agent (Claude Code or Codex; pi and opencode opt-in, [pi-opencode.md](pi-opencode.md)), in its own git worktree and branch. | [worker.md](../templates/worker.md) |
-| **Reviewer** | A second agent that only reads the change and reports findings; the worker fixes them. | [reviewer.md](../templates/reviewer.md) |
+| **Reviewer** | A second agent that only reads the change and reports findings, each with its proof and a level (blocker, major, minor), and whether each thing the task asked for was met; the worker fixes them. | [reviewer.md](../templates/reviewer.md) |
 | **herdr-task** | The command and scheduler behind tasks: add, queue, start, merge, automations. | [commands](../templates/assistant.md), [queue](waits.md#priority-and-the-queue) |
 | **herdr-core** (`hc`) | Keeps the agents running when the window closes and links your machines. | [web](web.md#how-it-runs) |
 

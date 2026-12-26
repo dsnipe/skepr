@@ -36,6 +36,7 @@ import { spaces, inRender } from "./live.js";
 import { dialogFooter, button, TEXT, RADIUS } from "./ui.js";
 import { NEWSPACE as K, readSkepr, skeprFor, LOCAL_MACHINE, autoCoordinator, recentFolders, homeOf } from "./coordinator.js";
 import * as N from "./core/newspace.js";
+import { every } from "./repeat.js";
 import * as S from "./core/spaces.js";
 
 // The suggestions' width (the field's: the dialog's 460 less its padding, the icon, Browse… and the gaps).
@@ -99,7 +100,7 @@ export default class NewSpace extends View {
     cx.timer.after(300, () => this.input.focus());
     // The keyboard is this dialog's while it is open: the chat behind it takes nothing back (#752).
     keepKeys(HOLDER);
-    cx.timer.every(2000, () => { if (!this.closed) keepKeys(HOLDER); });
+    every(cx, 2000, () => { if (!this.closed) keepKeys(HOLDER); });
     this.check(cx);
   }
 

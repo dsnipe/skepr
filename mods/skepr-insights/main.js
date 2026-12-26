@@ -18,6 +18,7 @@ import { projectScreen, reviewsScreen, waitsScreen, missedScreen, metricsScreen,
 import * as help from "./help.js";
 import * as share from "./share.js";
 import * as compare from "./compare.js";
+import { every, go } from "./repeat.js";
 import { modes, choices, stepper, empty as nothing, projectsView, modelsView, modelScreen, changeView, pipelineScreen } from "./compare-screens.js";
 
 const PERIODS = [7, 30, 90];
@@ -61,7 +62,7 @@ export default class Insights extends View {
     this.width = 360;
     this.publishing = false;
     this.projectsText = "";
-    cx.timer.every(5000, () => this.tick(cx));
+    every(cx, 5000, (cx) => this.tick(cx));
   }
 
   // What this space's Insights shows, kept while another tab is up.
@@ -159,9 +160,9 @@ export default class Insights extends View {
 
   loadChange(cx, { days, date, of, key }) {
     const had = this.changes[key];
-    if (had?.loading) return;
-    this.changes[key] = { ...had, loading: true };
-    cx.spawn(async (cx) => {
+    if (had?.loading && Math.abs(Date.now() - had.loading) < 60000) return;
+    this.changes[key] = { ...had, loading: Date.now() };
+    return go(cx, async (cx) => {
       let answer = null, error = null;
       try {
         const r = await exec(`${appHome()}/mods/tasks/bin/herdr-task`,
@@ -177,10 +178,11 @@ export default class Insights extends View {
   }
 
   load(cx, days) {
-    if (this.loading[days]) return;
-    this.loading[days] = true;
+    // since when; one that Herdr cut off, or that hangs, doesn't stop the next for good
+    if (this.loading[days] && Math.abs(Date.now() - this.loading[days]) < 60000) return;
+    this.loading[days] = Date.now();
     this.tried[days] = Date.now();
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       let data = null, error = null;
       // projects.json: a project's hand-picked colour (none without the file)
       try { this.projectsText = (await readTextFile(`${appHome().replace(/\/[^/]+\/?$/, "")}/herdr-projects/projects.json`)) ?? ""; } catch {}
@@ -191,7 +193,7 @@ export default class Insights extends View {
       } catch (e) {
         error = String(e?.message ?? e);
       }
-      this.loading[days] = false;
+      this.loading[days] = 0;
       // a failed read keeps the older numbers, said as old
       if (error) this.errors[days] = error;
       else { delete this.errors[days]; this.data[days] = { data, at: Date.now() }; }

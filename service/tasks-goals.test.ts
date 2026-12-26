@@ -38,11 +38,13 @@ mock.module("../mods/tasks/inbox.js", () => ({
 const { default: Tasks } = await import("../mods/tasks/main.js");
 unhurried(Tasks);
 
+// lib/repeat.js's go gives cx.spawn nothing to wait for: a moment for it to end
+const moment = () => new Promise((r) => setTimeout(r, 5));
 const spawned: ((cx: any) => Promise<unknown>)[] = [];
-const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (_: number, f: any) => f(cx) },
+const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (ms: number, f: any) => { if (!ms) f(cx); } },
   focus_handle: () => ({ focus: () => {} }), sleep: async () => {}, open_url: (u: string) => urls.push(u) },
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
-const flush = async () => { while (spawned.length) await spawned.shift()!(cx); };
+const flush = async () => { while (spawned.length) await (spawned.shift()!(cx) ?? moment()); };
 const draw = async (t: any) => { built.length = 0; t.render(cx); await flush(); built.length = 0; t.render(cx); };
 const byId = (id: string) => built.findLast((e: any) => e.calls.some(([n, a]: any) => n === "id" && a[0] === id));
 const texts = () => built.flatMap((e: any) => e.kids.filter((k: any) => typeof k === "string"));

@@ -15,6 +15,7 @@ import { button, TEXT, RADIUS, H, red, green } from "./ui.js";
 
 // The words, the ssh config's hosts and when an add needs a terminal: core/machine-add.js, shared with
 // the web app's Add machine.
+import { every, go } from "./repeat.js";
 import { WORDS as W, parseConfig, hostSub, failure, needsTerminal, isAdded, terminalName, command, MAC_CHECK, MAC_SETTING } from "./core/machine-add.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -44,9 +45,9 @@ export default class MachineAdd extends View {
       cx.notify();
     });
     // While a terminal finishes an add, the list catches up.
-    cx.timer.every(3000, (cx) => {
+    every(cx, 3000, (cx) => {
       if (!Object.values(this.state).includes("terminal")) return;
-      cx.spawn(async (cx) => {
+      return go(cx, async (cx) => {
         await this.refresh();
         cx.notify();
       });

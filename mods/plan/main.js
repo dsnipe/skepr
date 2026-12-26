@@ -23,6 +23,7 @@ import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
 import { openNewTask } from "./new-task-open.js";
+import { every, go, within } from "./repeat.js";
 import { TEXT, H, RADIUS, red, amber, green, onStatus, button, toast } from "./ui.js";
 
 // A list read that hasn't ended by then no longer stops the next: longer than an exec's 30 s.
@@ -74,8 +75,9 @@ export default class Plan extends View {
     if (this.overlay && !props().dialog) { cx.timer.after(0, () => closeOverlay(this.overlay)); return; }
     if (this.overlay) setShared("plan.shown", this.overlay);
     cx.timer.after(0, () => this.handle.focus());
-    cx.spawn(async (cx) => this.refresh(cx));
-    cx.timer.every(EVERY, (cx) => cx.spawn(async (cx) => this.refresh(cx)));
+    go(cx, async (cx) => this.refresh(cx));
+    // not waited for: each machine's read has its own guard (load()), so a slow one doesn't hold up the rest
+    every(cx, EVERY, (cx) => { go(cx, async (cx) => this.refresh(cx)); });
     this.watch(cx);
   }
 
@@ -92,10 +94,10 @@ export default class Plan extends View {
       for (;;) {
         // at most 5 s a wait, so a reload's old build ends at its next cx use
         w ??= watchFolder(dirs().tasks).then(() => true, () => false);
-        const got = await Promise.race([w, cx.sleep(5000).then(() => "wait")]);
+        const got = await within(cx, 5000, w, "wait");
         if (got === "wait") continue;
         w = null;
-        if (got) cx.spawn(async (cx) => this.load(cx, null)); // on its own: a read cut off mustn't end this loop
+        if (got) go(cx, async (cx) => this.load(cx, null)); // on its own: a read cut off mustn't end this loop
         else await cx.sleep(5000);
       }
     });
@@ -105,10 +107,10 @@ export default class Plan extends View {
     const names = machines().filter((m) => m.name && m.layout !== "unavailable").map((m) => m.name);
     for (const m of [...this.byMachine.keys()]) if (m && !names.includes(m)) { this.byMachine.delete(m); this.raw.delete(m); this.files.delete(m); this.waits.delete(m); }
     const loads = names.map((m) => this.load(cx, m));
-    cx.spawn(async (cx) => this.readView(cx));
+    go(cx, async (cx) => this.readView(cx));
     await this.load(cx, null);
-    cx.spawn(async (cx) => this.readWaits(cx));
-    for (const l of loads) cx.spawn(async (cx) => { await l; await this.readWaits(cx); });
+    go(cx, async (cx) => this.readWaits(cx));
+    for (const l of loads) go(cx, async (cx) => { await l; await this.readWaits(cx); });
   }
 
   // What a Start would wait for (list --json's start_waits), for each machine that has a To do.
@@ -207,7 +209,7 @@ export default class Plan extends View {
     } finally {
       this.viewOnce.done(n);
     }
-    cx.spawn(async (cx) => this.readProjects(cx));
+    go(cx, async (cx) => this.readProjects(cx));
   }
 
   async readProjects(cx) {
@@ -340,7 +342,7 @@ export default class Plan extends View {
       this.addedAt = a.at;
       if (a.later && a.ref) {
         this.added = { machine: a.machine ?? null, folder: a.folder, ref: a.ref, unfold: true, at: Date.now() };
-        cx.spawn(async (cx) => this.load(cx, a.machine ?? null));
+        go(cx, async (cx) => this.load(cx, a.machine ?? null));
       }
     }
     const want = this.added;
@@ -573,7 +575,7 @@ export default class Plan extends View {
         toast({ level: "error", title: `Couldn't ${args[0] === "plan" ? "add" : "start"} ${r.ref}`, body: String(e?.message ?? e) });
       }
       // (a read that never ends mustn't leave the row on "Starting…")
-      await Promise.race([this.load(cx, r.list.machine ?? null), cx.sleep(LIST_LIMIT)]);
+      await within(cx, LIST_LIMIT, this.load(cx, r.list.machine ?? null));
       this.busy.delete(r.id);
       cx.notify();
       await this.readWaitsOf(cx, r.list.machine ?? "", true);

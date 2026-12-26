@@ -64,7 +64,7 @@ function big(nLists: number, per: number) {
   return { lists, projects: JSON.stringify({ version: 1, projects }) };
 }
 const spawned: any[] = [];
-const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (_: number, f: any) => f(cx) }, focus_handle: () => ({ focus: () => {} }), sleep: async () => {} },
+const cx: any = new Proxy({ spawn: (f: any) => spawned.push(f), timer: { every: () => {}, after: (ms: number, f: any) => { if (!ms) f(cx); } }, focus_handle: () => ({ focus: () => {} }), sleep: async () => {} },
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
 const flush = async () => { while (spawned.length) await spawned.shift()!(cx); };
 

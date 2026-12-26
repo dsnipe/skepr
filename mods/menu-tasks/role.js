@@ -11,6 +11,7 @@ import { terminals } from "./live.js";
 import { TEXT, H, RADIUS, menuRow, heading, dialogFooter, toast, plainError } from "./ui.js";
 import { ROLE_MENU, ROLE_DIALOG } from "./core/menus.js";
 import { LEADS, OWN, OWN_ABOUT, builtInRole, cleanAbout, cleanRole, isBuiltIn, leads, ownRole } from "./core/roles.js";
+import { go } from "./repeat.js";
 import { SKEPR_FILE } from "./coordinator.js";
 
 // How many roles the menu remembers.
@@ -69,7 +70,7 @@ export class RoleMenu {
     this.used = [];
     this.handle = cx.focus_handle();
     this.handle.focus();
-    cx.spawn(async (cx) => { this.used = await readRoles(); cx.notify(); });
+    go(cx, async (cx) => { this.used = await readRoles(); cx.notify(); });
   }
 
   // The rows: { label, icon, check, role } or, with `open`, one that opens the dialog; line: a line over it.

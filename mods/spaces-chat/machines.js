@@ -21,6 +21,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { exec, shared, setShared, appHome, home, machines, knownAgents, readTextFile } from "herdr";
 import { heading, RADIUS } from "./ui.js";
 import { Once } from "./once.js";
+import { every, go } from "./repeat.js";
 import { dirs } from "./dirs.js";
 // The meters, their levels and the start limits: core/machines.js, shared with the web app.
 // What they say (the details' words, plan rows) too: the web's machine popup reads the same.
@@ -107,8 +108,8 @@ export async function pollNow({ limits = false, force = false, only, limitsOlder
 
 // From one copy's init: a light check every 30 s, each machine read only when it's due.
 export function startPolling(cx) {
-  cx.spawn(async () => pollNow());
-  cx.timer.every(ROUND, (cx) => cx.spawn(async () => pollNow()));
+  go(cx, async () => pollNow());
+  every(cx, ROUND, async () => pollNow());
 }
 
 // ---- what the numbers mean ------------------------------------------------------------------
