@@ -41,6 +41,13 @@ class Way(unittest.TestCase):
         for x, y in zip(a, a[1:]):
             self.assertTrue(rules.decide(self.m, x, y).allowed)
 
+    def test_t_rt_06_a_right_to_reply_is_not_for_others_words(self):
+        self.adapter.told = lambda: [{"at": NOW.timestamp() * 1000 - 60000, "to": ["t1cf"], "origin": {"at": "t18h"}, "goal": {"at": "t1cf"}}]
+        me, to = actor("t1cf", self.m), actor("t18h", self.m)
+        self.assertEqual(self.way(me, to)["rule"], "answer")
+        relay = Engine(self.adapter, self.m, self.resolver, None)   # what --relay does
+        self.assertEqual(route.answer(relay, me, to, "p")["rule"], "through")
+
     def test_t_rt_05_another_project_has_no_way(self):
         two = model("two-projects")
         e = Engine(self.adapter, two, Resolver(self.adapter, lambda: MACHINE, two), None)

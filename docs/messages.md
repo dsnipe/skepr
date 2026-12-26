@@ -121,10 +121,16 @@ A session that waits for your yes can get it through another one. You write "Yes
 runs `herdr-task tell "the deployer" "…" --persons-words "Yes, put 1.4 live"`. Skepr, not that agent, then looks in that
 session's own log for a message of yours with exactly these words, from the last week:
 
-- found: the receiver gets **the whole message**, with its time and the chat it was written in, marked as yours, and that it was
-  passed on before when it was. `herdr-task told <id>` shows the same from Skepr's own record. The receiver judges from all of it whether it
+- found, also when you sent it while the agent worked: the receiver gets **the whole message** (without what you pasted into
+  it), with its time and the chat it was written in, marked as yours, and that it was passed on before when it was. `herdr-task told <id>` shows the same from Skepr's own record. The receiver judges from all of it whether it
   answers *this*: a yes to 1.3 is no yes to 1.4;
-- not found, changed, older than a week, sent by another session, or inside something you pasted: nothing is sent.
+- not found, changed, older than a week, sent by another session, put there by a program, or inside something you pasted: nothing is sent;
+- the words a session was **started with** (a prompt on its command line, a task's brief) don't count either: the log shows them as typed,
+  but an agent may have chosen them. For the same reason the first message of your own chat stops counting once that chat was closed and
+  resumed.
+
+Claude Code can mark a long message of yours, or one of several lines, as pasted, also when you wrote it in Skepr's own box. Skepr can't tell
+it from a pasted mail and refuses it. So say a yes in one short line.
 
 It works for Claude Code and Codex, and to another machine. It never answers a card, a permission prompt or a plan, and accepts
 no task: those stay with you.
@@ -142,8 +148,8 @@ looks like you. So for what can't be undone, say yes in that session's own chat.
 | In its space's Assistant's chat, about an open card | the Assistant runs `herdr-task answer` on your word: the card is answered |
 | In its space's Assistant's chat, in words | the Assistant runs `herdr-task reply … --persons-words`: a `<herdr-answer …>`, kept on the task |
 
-A `reply` without `--persons-words`, from anyone else, or to a task on another machine, arrives unmarked and is not your
-answer. Details: [answering from the command line](waits.md#answering-from-the-command-line).
+A `reply` without `--persons-words`, from anyone else, or to a task on another machine, arrives as that session's message and is
+not your answer. Details: [answering from the command line](waits.md#answering-from-the-command-line).
 
 ## What is refused, and what to do
 

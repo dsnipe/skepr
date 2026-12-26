@@ -2494,6 +2494,19 @@
      },
      {
       "choices": null,
+      "default": false,
+      "dest": "relay",
+      "help": "for somebody else's words, handed on: FROM's own right to reply doesn't count",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--relay"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
       "default": null,
       "dest": "home",
       "help": "replaces $HOME for every path (same as HP_HOME)",

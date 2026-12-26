@@ -256,8 +256,8 @@ export function MentionList({ items, sel, pick, from }: { items: Item[]; sel: nu
                 ) : i.kind === 'session' ? (
                   <>
                     <span aria-hidden="true" className="grid w-6 shrink-0 place-items-center text-fg3 phone:w-7"><ChatIcon className="size-3.5" /></span>
-                    <span className="min-w-0 truncate font-medium">{i.session.title}</span>
-                    <span className="ml-auto min-w-0 shrink-[2] truncate text-[0.75rem] text-fg3">{i.session.about || i.session.machine || ''}</span>
+                    <span className="max-w-[80%] shrink-0 truncate font-medium">{i.session.title}</span>
+                    <span className="ml-auto min-w-0 truncate text-[0.75rem] text-fg3">{i.session.about || i.session.machine || ''}</span>
                   </>
                 ) : null}
               </button>

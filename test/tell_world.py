@@ -96,7 +96,7 @@ class World:
             os.chmod(p, 0o755)
         self.projects(projects)
         self.sessions = dict(SESSIONS if sessions is None else sessions)
-        self.status, self.logs, self.names = {}, {}, {}
+        self.status, self.logs, self.names, self.more = {}, {}, {}, {}
         self.save()
 
     def projects(self, d):
@@ -114,9 +114,9 @@ class World:
         for a, (space, tab, labels, conv) in self.sessions.items():
             resume = {"own": True, "session": conv, **({"log": self.logs[a]} if a in self.logs else {})}
             terms[a] = {"address": a, "state": "live", "turn": 3, "cwd": "/w/" + SPACES[space], "status": {"app": "claude-code", "state": self.status.get(a, "idle")},
-                        "foreground": {"name": "claude", "pid": 999999}, "name": self.names.get(a, a),
+                        "foreground": {"name": "claude", "pid": 999999, "argv": ["claude"]}, "name": self.names.get(a, a),
                         "labels": {"herdr.space": space, "herdr.tab": "tb" + a, "where": "%s / %s" % (SPACES[space], tab),
-                                   "herdr.resume": json.dumps(resume), **labels}}
+                                   "herdr.resume": json.dumps(resume), **labels}, **self.more.get(a, {})}
             tabs[space].append({"id": "tb" + a, "name": tab, "terminals": [{"terminal": a, "app": "claude-code"}]})
         app = {"spaces": [{"id": s, "name": n, "folder": "/w/" + n, "tabs": tabs[s]} for s, n in SPACES.items()]}
         with open(os.path.join(self.dir, "world.json"), "w") as f:

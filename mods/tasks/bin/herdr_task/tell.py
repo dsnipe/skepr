@@ -435,12 +435,13 @@ def _party(row):
     return f"tab:{where}#{row['tab']}" if row["kind"] == "tab" and row.get("tab") else f"space:{where}"
 
 
-def way(me, goal):
+def way(me, goal, relay=False):
     """Who gets the words of session me next and after, the last one goal. A Fail, before anything is sent, when the project rules allow none: whatever
-    "enforcement" says, the command itself keeps to them. No add-on, no projects.json: straight."""
+    "enforcement" says, the command itself keeps to them. No add-on, no projects.json: straight. relay: these are somebody else's words, so me's own
+    right to reply doesn't count."""
     if not me or not projects.here() or not os.path.exists(projects.projects_file()):
         return [goal]
-    r = run([sys.executable, projects.hp_path(), "route", _party(me), _party(goal), "--json"], timeout=45)
+    r = run([sys.executable, projects.hp_path(), "route", _party(me), _party(goal), "--json", *(["--relay"] if relay else [])], timeout=45)
     try:
         a = json.loads(r.stdout)
     except ValueError:
@@ -572,8 +573,8 @@ def _side(row, core):
             **{x: row.get(x) for x in ("space", "space_id", "tab", "project", "leads", "kind", "session")}}
 
 
-def bring(entry, me, stops, note=None):
-    """Sends the record's words to the first of stops, writes down that it did, and says so."""
+def bring(entry, me, stops, note=None, passed=False):
+    """Sends the record's words to the first of stops, writes down that it did, and says so. passed: me passes them on, which counts once they went."""
     to, last = stops[0], len(stops) == 1
     before = _read().get(entry["id"])
     entry = {**entry, "to": sorted({*entry["to"], at(to)})}
@@ -588,6 +589,10 @@ def bring(entry, me, stops, note=None):
             if before:
                 d[entry["id"]] = before
         raise
+    if passed:
+        with _record() as d:
+            if entry["id"] in d:
+                d[entry["id"]]["passed"] = {**d[entry["id"]].get("passed", {}), at(me): words(to)}
     held = got == "held"
     if last:
         said = f"Held for {words(to)}: {why}." if held else f"Told {words(to)}, directly."
@@ -602,20 +607,70 @@ def bring(entry, me, stops, note=None):
 
 # ---- the person's own words ------------------------------------------------------------------------------
 
-FOREIGN = re.compile(r"<(herdr-[a-z-]+|hc|hp-[a-z-]+)\b[^>]*(?<!/)>[\s\S]*?</\1\s*>|<(?:herdr-[a-z-]+|hc|hp-[a-z-]+)\b[^>]*/>", re.I)
-OPEN_TAG = re.compile(r"</?(?:herdr-|hp-)[a-z]|<hc\s+from=", re.I)
-PASTED = re.compile(r"<pasted_content\b[^>]*>[\s\S]*?</pasted_content[^>]*>", re.I)
+# Blocks in a log's "user" line that aren't the person's typing: Skepr's own tags, and what the CLIs put there (core/chat-log.js INJECTED).
+_BLOCK = (r"(?:herdr-[a-z-]+|hp-[a-z-]+|hc|system-reminder|task-notification|local-command-[a-z]+|command-[a-z]+|bash-[a-z]+|user-memory-input|"
+          r"user-prompt-submit-hook|environment_context|user_instructions|user_shell_command|turn_aborted|subagent_notification|skill|INSTRUCTIONS)")
+_ATTRS = r'(?:\s(?:"[^"]*"|[^>"])*)?'
+FOREIGN = re.compile(rf"<({_BLOCK}){_ATTRS}(?<!/)>[\s\S]*?</\1\s*>|<{_BLOCK}{_ATTRS}/>", re.I)
+OPEN_TAG = re.compile(rf"</?{_BLOCK}(?![\w-])|</?pasted_content|^\s*(?:Caveat: The messages below|# AGENTS\.md instructions)", re.I)
+PASTE = re.compile(r'<pasted_content\b(?:[^>]*?\bid="([^">]*)")?[^>]*>', re.I)
+PASTE_END = re.compile(r'</pasted_content\b(?:[^>]*?\bid="([^">]*)")?[^>]*>', re.I)
+LEFT_OUT = "[what was pasted in here is left out]"
 
 
 def one_line(s):
     return " ".join(str(s).split())
 
 
-def persons(k, quote_, log=None):
-    """The person's message in this session's own log that holds exactly these words: {"words" (all of it), "at" (ms)}. A Fail when there is
-    none. Left out: what another session or Skepr sent, what was pasted in, the CLI's own lines."""
-    from .agents import _ms, another_session, herdr_says, log_back
+def unpasted(text):
+    """The words without what was pasted in. A paste ends at the last closing tag of its own id, or of all when none has it: what is pasted
+    may hold such tags too. One without an end runs to the end of the message."""
+    out, i = [], 0
+    while True:
+        m = PASTE.search(text, i)
+        if not m:
+            return "".join(out) + text[i:]
+        ends = list(PASTE_END.finditer(text, m.end()))
+        ends = [e for e in ends if m.group(1) and e.group(1) == m.group(1)] or ends
+        out += [text[i:m.start()], f"\n{LEFT_OUT}\n"]
+        if not ends:
+            return "".join(out)
+        i = ends[-1].end()
+
+
+def typed(d):
+    """A log line that may be the person's: its words, else None. One sent while the agent worked is an "attachment" in Claude Code's log."""
     from .ask import wrote
+    a = d.get("attachment") if d.get("type") == "attachment" else None
+    if isinstance(a, dict) and a.get("type") == "queued_command" and a.get("commandMode") in (None, "prompt"):
+        if a.get("isMeta"):
+            return None
+        d = {**d, "type": "user", "origin": a.get("origin"), "message": {"content": a.get("prompt")}}
+    origin = d.get("origin")
+    if isinstance(origin, dict) and origin.get("kind") not in (None, "human"):
+        return None
+    return wrote(d)
+
+
+def _starts(d):
+    """A log line that a program's start leaves: the next message may be the one it was started with."""
+    a = d.get("attachment")
+    return d.get("type") == "session_meta" or (isinstance(a, dict) and re.match(r"SessionStart:(startup|resume)", str(a.get("hookName") or "")) is not None)
+
+
+def _given(k):
+    """(whether another session or a task started this one, its command line now, whether that took up an earlier conversation)."""
+    texts = lambda x: [str(y) for y in x] if isinstance(x, list) else []
+    now_, first = texts((k.get("foreground") or {}).get("argv")), texts(k.get("argv"))
+    back = not now_ or any(re.match(r"(--resume|-r|--continue|-c|resume|--fork-session|fork)(=|$)", x) for x in now_)   # unknown: as if it did
+    return bool(k.get("parent") or (k.get("labels") or {}).get("herdr.task")), now_ + first, back
+
+
+def persons(k, quote_, log=None):
+    """The person's message in this session's own log that holds exactly these words: {"words" (all of it but what was pasted in), "at" (ms)}. A
+    Fail when there is none. Left out: what another session or Skepr sent, what was pasted in, the CLI's own lines, and the words a program was
+    started with: the log shows those as typed, but whoever started it chose them."""
+    from .agents import _ms, another_session, herdr_says, log_back
     from .sessions import session_of
     want = one_line(quote_)
     if not want:
@@ -623,21 +678,42 @@ def persons(k, quote_, log=None):
     log = log or (revive.read_record(k) or {}).get("log") or session_of((k.get("foreground") or {}).get("pid") or "")[1]
     if not log or not os.path.exists(log):
         raise Fail("This session's own log can't be read, so the person's words can't be checked. Nothing was sent.")
-    pasted = others = False
-    for d in log_back(log, now() - PERSON_BACK_MS):
-        text = wrote(d)
-        when = _ms(d.get("timestamp")) if d.get("timestamp") else None
-        if text is None or when is None or now() - when > PERSON_BACK_MS:
+    started, argv, resumed = _given(k)
+    argv = [one_line(x) for x in argv]
+    why, found = None, None
+    for d in log_back(log, 0):
+        if found and _starts(d):
+            if started:
+                why, found = "started", None
             continue
-        own = FOREIGN.sub(" ", text)
+        text = typed(d)
+        when = _ms(d.get("timestamp")) if d.get("timestamp") else None
+        if text is None or when is None:
+            continue
+        if found:
+            return found   # a message before it in the same run: it was no program's first
+        if now() - when > PERSON_BACK_MS:
+            break
+        if want not in one_line(text):
+            continue
+        own = FOREIGN.sub(" ", unpasted(text))
         if another_session(text, []) or herdr_says(text) or OPEN_TAG.search(own):
-            others = others or want in one_line(text)
-        elif want in one_line(PASTED.sub(" ", own)):
-            return {"words": own.strip(), "at": when}
+            why = why or "others"
+        elif not any(want in one_line(part) for part in own.split(LEFT_OUT)):
+            why = why or ("pasted" if PASTE.search(text) else "others")
+        elif any(words_ == x or (len(words_) >= 40 and words_ in x) for words_ in [one_line(text)] for x in argv):
+            why = "started"
         else:
-            pasted = pasted or want in one_line(own)
-    why = ": they are in something that was pasted in" if pasted else ": another session sent them" if others else " in the last week, or not in exactly these words"
-    raise Fail(f"The person didn't write that in this chat{why}. Nothing was sent. Without --persons-words you can say it as your own words.")
+            found = {"words": own.strip(), "at": when}
+    if found and not started and not resumed:
+        return found       # the first message of a chat that the person opened
+    raise Fail({
+        "started": "Those words are what this session was started with, and Skepr can't tell who chose them.",
+        "others": "The person didn't write that in this chat: another session or a program put it there.",
+        "pasted": "Those words are marked as pasted in, so they may be somebody else's. A long message of the person's can be marked so too: "
+                  "ask them to say it in one short line."}.get("started" if found else why, "The person didn't write that in this chat in the last week, "
+                                                              "or not in exactly these words.") +
+               " Nothing was sent. Without --persons-words you can say it as your own words.")
 
 
 def quoted(me, k, quote_):
@@ -677,7 +753,7 @@ def tell(name, text, persons_words=None, via=None):
     entry = new(text, me, goal)
     if via:
         middle, _ = find(via, me)
-        stops = [*way(me, middle), *way(middle, goal)] if at(middle) != at(goal) else way(me, goal)
+        stops = [*way(me, middle), *way(middle, goal, relay=True)] if at(middle) != at(goal) else way(me, goal)
     else:
         stops = way(me, goal)
     if persons_words is not None:
@@ -686,14 +762,14 @@ def tell(name, text, persons_words=None, via=None):
 
 
 def now_at(side):
-    """Where one end of a message is now: its terminal, else its conversation or its tab (a restart gives it another address)."""
+    """(where one end of a message is now, what to add): its terminal, else its conversation or its tab (a restart gives it another address)."""
     rows = here() if side.get("core") == core_id() else of_machine(with_core(side.get("core"))) or []
     row = next((r for r in rows if r["address"] == side.get("terminal") and r["space_id"] == side.get("space_id")
                 and (not side.get("session") or not r.get("session") or r["session"] == side["session"])), None)
     if row:
-        return row
+        return row, None
     try:
-        return by_link("session", target_of(side), rows)[0]
+        return by_link("session", target_of(side), rows)
     except Fail:
         raise Fail(f"{cap(side['words'])} is gone. Nothing was sent.") from None
 
@@ -706,9 +782,8 @@ def pass_on(id):
         raise Fail("That message is for you: do it or answer it. Nothing was sent.")
     if at(me) in e["passed"]:
         raise Fail(f"You passed it on already, to {e['passed'][at(me)]}. Nothing was sent again.")
-    goal = now_at(e["goal"])
-    stops = way(me, goal)
-    return bring({**e, "goal": _side(goal, core_id()), "passed": {**e["passed"], at(me): words(stops[0])}}, me, stops)
+    goal, note = now_at(e["goal"])
+    return bring({**e, "goal": _side(goal, core_id())}, me, way(me, goal, relay=True), note, passed=True)
 
 
 def answer(id, text):
@@ -717,11 +792,11 @@ def answer(id, text):
     e = brought(id, me)
     if not e["origin"].get("terminal"):
         raise Fail("That came from a shell of the person's: answer in your own chat. Nothing was sent.")
-    goal = now_at(e["origin"])
+    goal, note = now_at(e["origin"])
     window = ((projects.read() or {}).get("policy") or {}).get("reply_window_s")
     window = window * 1000 if isinstance(window, int) and not isinstance(window, bool) else ANSWER_MS
     stops = [goal] if now() - e["at"] <= window else way(me, goal)
-    return bring(new(text, me, goal, answers=one_line(e["text"])[:80]), me, stops)
+    return bring(new(text, me, goal, answers=one_line(e["text"])[:80]), me, stops, note)
 
 
 def cmd_tell(args):
@@ -794,8 +869,13 @@ def cmd_sessions(args):
     if args.list:
         core, d = core_id(), projects.read()
         rows += [a for n in reached() for a in _assistants_of(n, d)]
-        rows = [{"title": title(r), "target": target_of({**r, "core": r.get("core") or core}),
-                 **{x: r.get(x) for x in ("role", "tab", "space", "space_id", "project", "about", "ref", "kind", "machine")}, "address": at(r)} for r in rows]
+        names = [title(r) for r in rows]
+        # two of one name are told apart: the box knows a picked session by it
+        more = lambda r: re.sub(r"[\[\]()\n]", " ", r["tab"] if r.get("tab") and fold(r["tab"]) != fold(r.get("role")) else r.get("machine") or "")
+        names = [f"{n[:50]}, {more(r)[:24]}" if names.count(n) > 1 and more(r) else n for n, r in zip(names, rows)]
+        names = [f"{n}, {at(r)}" if names.count(n) > 1 else n for n, r in zip(names, rows)]
+        rows = [{"title": n, "target": target_of({**r, "core": r.get("core") or core}),
+                 **{x: r.get(x) for x in ("role", "tab", "space", "space_id", "project", "about", "ref", "kind", "machine")}, "address": at(r)} for n, r in zip(names, rows)]
     if args.json or args.list:
         print(json.dumps(rows))
         return

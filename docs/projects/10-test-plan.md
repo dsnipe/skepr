@@ -157,6 +157,7 @@ Legend: priority **P0** (must have), **P1** important, **P2** desirable. "Level"
 | T-RT-03 | a tab → a tab of another member: its Assistant, the lead, the other Assistant | same | the four steps in this order | U | P0 | CLI-32 |
 | T-RT-04 | every step is allowed by itself | same | `decide` allows each | U | P0 | CLI-32 |
 | T-RT-05 | another project has no way without a link | `two-projects.json` | refused, with a hint | U | P0 | CLI-32 |
+| T-RT-06 | `--relay`: a right to reply opens no way for somebody else's words | a member answered to, with and without `--relay` | `answer`, then `through` | U | P0 | CLI-32 |
 
 #### `hp peers`, `hp validate`, general
 | ID | What it checks | Input | Expected result | Lvl | Pri. | Req. |
@@ -1258,7 +1259,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | CLI-29 | T-ENF-60, L-21.1 |
 | CLI-30 | T-PC-80, T-STL-116 |
 | CLI-31 | T-RI-35, T-RI-54, T-IH-20, L-40.1 |
-| CLI-32 | T-RT-01, T-RT-02, T-RT-03, T-RT-04, T-RT-05, T-PF-42, T-PF-1, T-PF-2, T-PF-3, T-PF-4, T-PF-5, T-PF-6, T-PF-7, T-PF-8, T-PF-9, T-PF-10, T-PF-11, T-PF-12, T-PF-13, T-PF-14, T-PF-15, T-PF-16, T-PF-17, T-PF-18, T-PF-19, T-PF-38, T-PF-39, T-PF-40, T-PF-41, T-PF-20, T-PF-21, T-PF-22, T-PF-23, T-PF-24, T-PF-25, T-PF-26, T-PF-27, T-PF-28, T-PF-29, T-PF-30, T-PF-31, T-PF-32, T-PF-33, T-PF-34, T-PF-35, T-PF-36, T-PF-37 |
+| CLI-32 | T-RT-01, T-RT-02, T-RT-03, T-RT-04, T-RT-05, T-RT-06, T-PF-42, T-PF-1, T-PF-2, T-PF-3, T-PF-4, T-PF-5, T-PF-6, T-PF-7, T-PF-8, T-PF-9, T-PF-10, T-PF-11, T-PF-12, T-PF-13, T-PF-14, T-PF-15, T-PF-16, T-PF-17, T-PF-18, T-PF-19, T-PF-38, T-PF-39, T-PF-40, T-PF-41, T-PF-20, T-PF-21, T-PF-22, T-PF-23, T-PF-24, T-PF-25, T-PF-26, T-PF-27, T-PF-28, T-PF-29, T-PF-30, T-PF-31, T-PF-32, T-PF-33, T-PF-34, T-PF-35, T-PF-36, T-PF-37 |
 | DOC-1 | T-GEN-03, T-UP-11, T-UP-16, T-NEWS-12, T-DOC-01, T-DOC-04, T-DOC-05 |
 | DOC-2 | T-DOC-01 |
 | DOC-3 | T-DOC-01, T-TO-35 |

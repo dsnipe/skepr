@@ -185,7 +185,7 @@ def cmd_route(ctx):
     resolver.cached_directory = True
     sender, recipient = parse_party(ctx, resolver, model, args.sender), parse_party(ctx, resolver, model, args.recipient)
     inbox = Inbox(os.path.join(ctx.data, "state", "inbox"), ctx.now, model.policy["reply_window_s"])
-    data = route.find(Engine(ctx.adapter, model, resolver, inbox), sender, recipient, ctx.display_path(ctx.projects_path))
+    data = route.find(Engine(ctx.adapter, model, resolver, None if args.relay else inbox), sender, recipient, ctx.display_path(ctx.projects_path))
     data["reply_window_s"] = model.policy["reply_window_s"]
     if data["allowed"]:
         text = "straight" if len(data["way"]) == 1 else "through " + ", then ".join(x["words"] for x in data["way"][:-1])

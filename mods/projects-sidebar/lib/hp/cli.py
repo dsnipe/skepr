@@ -46,6 +46,7 @@ def build_parser():
     way = sub.add_parser("route", parents=[common], help="the way a message from FROM to TO may go, and through whom (code 1: none)")
     way.add_argument("sender", metavar="FROM", help="same forms as for `allowed`")
     way.add_argument("recipient", metavar="TO", help="same forms as FROM")
+    way.add_argument("--relay", action="store_true", help="for somebody else's words, handed on: FROM's own right to reply doesn't count")
     sub.add_parser("peers", parents=[common], help="whom may I talk to")
     note = sub.add_parser("note", parents=[common], help="the role block for a terminal (always code 0)")
     note.add_argument("target", nargs="?", metavar="TERMINAL", help="default: the caller")
