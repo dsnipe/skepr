@@ -331,7 +331,7 @@ export default class Chat extends View {
     this.box.set_rows(1);
     // Ctrl+Enter (the textarea's secondary submit): held until the agent is free.
     this.box.on("submit", (e, cx) => { if (!e?.shift) this.enter(cx, Boolean(e?.secondary)); });
-    this.box.on("focus", (_e, cx) => { this.focused = true; this.claimFocused(); this.reread(cx); noteChatArea(this.areaKey(), { focus: true, at: Date.now() }); holdKeys(this.areaKey()); cx.notify(); });
+    this.box.on("focus", (_e, cx) => { this.focused = true; if (this.extra && Date.now() - (this.gave ?? 0) > 1000) cx.timer.after(700, () => this.claimFocused()); this.reread(cx); noteChatArea(this.areaKey(), { focus: true, at: Date.now() }); holdKeys(this.areaKey()); cx.notify(); });
     this.box.on("blur", (_e, cx) => { this.focused = false; this.saveNow(cx); noteChatArea(this.areaKey(), { focus: false, at: Date.now() }); cx.notify(); });
     this.box.on("change", (_e, cx) => {
       // A big paste (over 8 KB or 200 lines) becomes a text file to send, not text in the box.
@@ -716,7 +716,7 @@ export default class Chat extends View {
   get switchWait() { return this.talk ? this.talk.wait?.switch ?? null : this.alone?.switchWait ?? null; }
   set switchWait(v) { (this.alone ??= {}).switchWait = v; }
   get switching() { return (this.talk ?? this.alone)?.switching ?? null; }
-  set switching(v) { (this.talk ?? (this.alone ??= {})).switching = v; }
+  set switching(v) { Object.assign(this.talk ?? (this.alone ??= {}), { switching: v, switcher: v ? this : null }); }
   get typing() { return (this.talk ?? this.alone)?.typing ?? null; }
   set typing(v) { (this.talk ?? (this.alone ??= {})).typing = v; }
 
@@ -751,15 +751,16 @@ export default class Chat extends View {
   // The draft into this box, unless it is what the box holds.
   adopt(d) {
     this.had = { rev: this.talk.rev, draft: d };
+    // before the box, whose "change" shares what this copy has
+    this.files = [...d.files];
+    this.quote = d.quote;
+    Object.assign(this, this.talk.picks ?? {});
     if (this.box.value() !== d.text) {
       this.lastValue = d.text; // not a paste, however long
       this.box.set_value(d.text);
       this.box.set_selected_range({ start: d.text.length, end: d.text.length });
       this.recall = -1;
     }
-    this.files = [...d.files];
-    this.quote = d.quote;
-    Object.assign(this, this.talk.picks ?? {});
   }
 
   // Words here that no copy has yet are shared; else this box takes what another wrote.
@@ -822,6 +823,8 @@ export default class Chat extends View {
       if (talk.isOut(p.msg) && !p.failed) talk.hold(p.msg);
       else { talk.back(p.msg); talk.sent(p.msg); }
     }
+    // Closed in the middle of a model switch: nothing else would say it is over.
+    if (talk.switcher === this) { this.switching = null; hc(["label", this.addr, "herdr.switching="]).catch(() => {}); }
     if (talk.rev !== this.had.rev) this.tell();
     await talk.save();
     await talk.work;
@@ -1768,7 +1771,7 @@ export default class Chat extends View {
           const pid = this.t.foreground.pid;
           cx.spawn(async (cx) => this.lookTwin(cx, pid));
         }
-        if (this.phase === "ended" && !this.swapping) {
+        if (this.phase === "ended" && !this.swapping && !this.peers().some((c) => c.swapping)) {
           // A thread stays open on its notice; ✕ closes it.
           if (this.thread) return;
           // So does one more tab of a chat: the agent may come back (locate()).
@@ -5320,17 +5323,22 @@ export default class Chat extends View {
     return this.pane;
   }
 
+  // The chat panes that may be a copy's: no agent, slot or thread has them.
+  loosePanes() {
+    const taken = new Set([...terminals().filter((k) => k.state === "live").map(chatPane), ...Object.values(shared("coordinator.slots") ?? {}).map((r) => r?.pane), ...Object.keys(threads())]);
+    return panes().filter((p) => p.mod === "chat" && !taken.has(p.pane));
+  }
+
   // From draw().
   findPane(now = Date.now()) {
-    this.drawnAt = now;
-    if (this.copyPane()) return;
     const tab = focused()?.tab;
-    if (!tab) return;
-    const taken = new Set([...terminals().filter((k) => k.state === "live").map(chatPane), ...Object.values(shared("coordinator.slots") ?? {}).map((r) => r?.pane), ...Object.keys(threads())]);
+    this.drawnAt = now;
+    this.drawnTab = tab ?? this.drawnTab;
+    if (this.copyPane() || !tab) return;
     const others = this.drafts.chats().filter((c) => c !== this && c.extra && c.pane);
     // one that took its pane while hidden, by mistake, isn't drawn while this one is
     const held = (p) => others.some((c) => c.pane === p.pane && (c.sure || Math.abs(now - (c.drawnAt ?? 0)) < 1500));
-    const free = panes().filter((p) => p.mod === "chat" && p.tab === tab && !taken.has(p.pane) && !held(p));
+    const free = this.loosePanes().filter((p) => p.tab === tab && !held(p));
     if (free.length === 1) this.takePane(free[0].pane);
   }
 
@@ -5340,11 +5348,12 @@ export default class Chat extends View {
     this.sure = sure;
   }
 
-  // The keyboard is in this copy's box: the focused pane is its own.
+  // The keyboard is in this copy's box: the focused pane is its own. (Asked a moment after the box got it: Herdr
+  // settles pane focus late.)
   claimFocused() {
     const f = focused()?.pane;
-    if (!this.extra || (this.sure && this.pane === f) || !panes().some((p) => p.pane === f && p.mod === "chat")) return;
-    if (chatPane(terminals().find((x) => x.address === this.addr)) !== f) this.takePane(f, true);
+    if (!this.focused || this.closed || (this.sure && this.pane === f)) return;
+    if (this.loosePanes().some((p) => p.pane === f)) this.takePane(f, true);
   }
 
   // The person looks at this very copy; at any copy of the conversation.
@@ -5357,11 +5366,13 @@ export default class Chat extends View {
   // One more tab nobody sees rests: no program, no file read, until it is drawn on screen again. Never the one that
   // speaks for the conversation, nor one in the middle of something.
   resting() {
-    if (!this.extra || !this.copyPane() || this.closed || this.speaks()) return false;
+    if (!this.extra || this.closed || this.speaks()) return false;
     if (this.call || this.swapping || this.restarting || this.switching || this.pending.length || this.dict.state !== "idle") return false;
     if (this.phase !== "ready" && this.phase !== "ended") return false;
-    const tab = focused()?.tab, p = panes().find((x) => x.pane === this.pane);
-    return Boolean(tab && p?.tab) && (p.tab !== tab || window()?.visible === false);
+    // (its pane not known yet: the tab it was last drawn in, if it ever was)
+    const tab = focused()?.tab, pane = this.copyPane();
+    const at = pane ? panes().find((x) => x.pane === pane)?.tab : this.drawnTab;
+    return window()?.visible === false || Boolean(tab && at !== tab);
   }
 
   // Where its loops wait meanwhile.
@@ -5380,6 +5391,7 @@ export default class Chat extends View {
   // Everything may have moved on meanwhile: looked for and read again at once.
   wakeUp() {
     this.asleep = false;
+    this.lastStatus = terminals().find((x) => x.address === this.addr)?.status ?? null; // another copy told of it
     this.wrote = true;
     this.newLog = true;
     this.bed?.up?.();
@@ -5442,9 +5454,10 @@ export default class Chat extends View {
   }
 
   // The keyboard into the message box without the person asking for it (keyholder.js takeKeys): never from under an
-  // open window, and not after a press in the chat meanwhile.
+  // open window, and not after a press in the chat meanwhile. (gave: a focus the person didn't make says nothing about
+  // which pane is this copy's, claimFocused().)
   takeBox(cx, still = () => true, moved = this.watchBox()) {
-    takeKeys(cx, this.box, () => { if (still()) this.box.focus(); }, moved);
+    takeKeys(cx, this.box, () => { if (still()) { this.gave = Date.now(); this.box.focus(); } }, moved);
   }
 
   // Where the person is now, a press in the chat included (keyholder.js watch()).

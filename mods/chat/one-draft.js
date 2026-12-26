@@ -15,7 +15,6 @@ const LEFT = 5 * 60000;
 export const EMPTY = { text: "", files: [], quote: null };
 const parse = (s) => { try { return JSON.parse(s ?? "null"); } catch { return null; } };
 const draftOf = (d) => ({ text: String(d?.text ?? ""), files: Array.isArray(d?.files) ? d.files : [], quote: d?.quote ?? null });
-const blank = (d) => !d.text.trim() && !d.files.length && !d.quote;
 export const alike = (a, b) => a.text === b.text && (a.quote?.text ?? null) === (b.quote?.text ?? null)
   && a.files.length === b.files.length && a.files.every((f, i) => f.path === b.files[i].path);
 const join = (a, b) => (a.trim() && b.trim() ? `${a}\n\n${b}` : a.trim() ? a : b);
@@ -93,18 +92,18 @@ export class Talk {
       for (let i = 0; i < 4; i++) {
         changed = (await this.readNow()) || changed;
         const d = this.now;
-        if (alike(d, this.disk) && !this.old?.queue && !this.old?.switchWait) break;
+        if (alike(d, this.disk)) break;
         if (this.text === null && i === 0) await fs.mkdir(this.drafts, { recursive: true }).catch(() => {});
         try { await writeTextFile(this.file, JSON.stringify({ ...d, ...this.kept() }), this.text ?? null); } catch { continue; }
+        // an empty draft stays as a file: taking it away could take what another window writes there right then
         this.disk = d;
-        if (blank(d) && !this.old?.queue && !this.old?.switchWait) await fs.unlink(this.file).catch(() => {});
         break;
       }
       return changed;
     });
   }
   // An earlier version's held messages, until load() has moved them out.
-  kept() { return { ...(this.old?.queue ? { queue: this.old.queue } : {}), ...(this.old?.switchWait ? { switchWait: this.old.switchWait } : {}) }; }
+  kept() { return { ...(this.old?.queue?.length ? { queue: this.old.queue } : {}), ...(this.old?.switchWait ? { switchWait: this.old.switchWait } : {}) }; }
 
   // The first copy here reads the files; the rest wait for the same read.
   load() {
@@ -120,16 +119,17 @@ export class Talk {
           if (old.switchWait) await this.write({ id: `s${Date.now()}`, heldAt: Date.now(), switch: old.switchWait });
         }
       } else this.old = null;
-      await this.listNow(true);
+      await this.listNow();
     }));
   }
 
   // ---- what waits to be sent ----
 
-  // The files of held messages: another window's too. first: ones left half-sent go back into the draft, since nobody can say
-  // whether they went.
-  list() { return this.job(() => this.listNow(false)); }
-  async listNow(first) {
+  // The files of held messages: another window's too. One left half-sent goes back into the draft, since nobody can say
+  // whether it went. Resolves true when something changed.
+  list() { return this.job(() => this.listNow()); }
+  async listNow() {
+    const rev = this.rev;
     const names = await fs.readdir(this.dir).catch(() => []);
     const taken = new Set(names.filter((n) => n.endsWith(".taken")).map((n) => n.slice(0, -6)));
     const there = new Set(), was = this.held.map((m) => m.id).join();
@@ -142,12 +142,15 @@ export class Talk {
       if (!m) continue;
       if (!taken.has(id)) { this.held.push(m); continue; }
       const at = parse(await readTextFile(`${this.dir}/${id}.taken`).catch(() => null))?.at;
-      if (first && Number.isFinite(at) && Math.abs(Date.now() - at) > LEFT) { await this.gone(id); if (!m.switch && !m.raw) this.back(m); }
+      if (!Number.isFinite(at) || Math.abs(Date.now() - at) <= LEFT) continue;
+      const mine = await fs.unlink(`${this.dir}/${n}`).then(() => true, () => false);
+      await this.gone(id);
+      if (mine && !m.switch && !m.raw) this.back(m);
     }
     // Sent or taken by another window since.
     this.held = this.held.filter((m) => m.unsaved || m.saving || (there.has(m.id) && !taken.has(m.id)))
       .sort((a, b) => (a.heldAt ?? 0) - (b.heldAt ?? 0));
-    return this.held.map((m) => m.id).join() !== was;
+    return this.rev !== rev || this.held.map((m) => m.id).join() !== was;
   }
 
   async write(m) {

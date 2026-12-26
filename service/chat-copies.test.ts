@@ -105,8 +105,9 @@ const { Talks, talks } = await import("../mods/chat/one-draft.js");
 
 // A chat as the window makes it. win: another window (its own memory, the same files).
 let open: any[] = [];
+// In the task's dialog a chat is made by its panel, with its own props.
 function chat(P: any, win: any = null): any {
-  props = P;
+  props = P.inner ? {} : P;
   const c: any = new (Chat as any)();
   const cx: any = {
     notify() {}, focus_handle: () => ({ focus() {} }), bind_keys() {}, stop_propagation() {},
@@ -117,11 +118,12 @@ function chat(P: any, win: any = null): any {
   if (win) c.drafts = win;
   c.cx = cx;
   c.sizeBox = () => {};
-  c.init({}, cx);
+  c.init(P.inner ? P : {}, cx);
   c.box.cx = cx;
   open.push(c);
   return c;
 }
+const DIALOG = { inner: true, thread: true, detaches: true, terminal: "t1" };
 const LEAD = { terminal: "t1" }, COPY = { terminal: "t1", copy: true };
 // The person types in a copy's box, a key at a time.
 const type = async (c: any, words: string) => { for (const k of words) { c.box.set_value(c.box.value() + k); await settle(); } };
@@ -131,6 +133,7 @@ const go = async (tab: string, c: any = null) => { at = { tab, pane: panes.find(
 const draw = (c: any) => { try { c.draw(c.cx); } catch {} };
 const shut = async (c: any) => { const done = c.close(c.cx); await pass(5000); await done; c.gone = true; timers = timers.filter((t) => t.of !== c); };
 const status = (s: string) => { terms = terms.map((t) => (t.address === "t1" ? { ...t, status: s, turn: s === "working" ? t.turn : t.turn + 1 } : t)); };
+const file = (name: string) => ({ name, path: `/tmp/${name}`, image: false });
 const texts = (c: any) => c.queue.map((m: any) => m.text);
 
 beforeEach(() => {
@@ -202,7 +205,7 @@ test("an answer read in one copy is read", async () => {
 test("two copies side by side show each key at once", async () => {
   panes[2].tab = "shop-site";
   const [, site, api] = await three();
-  await go("shop-site", site);
+  await go("shop-site", site); draw(api);
   await type(site, "one");
   expect(api.box.value()).toBe("one");
 });
@@ -232,6 +235,54 @@ test("a long draft stays text in another copy, not a file", async () => {
   await go("shop-api", api);
   expect(api.box.value()).toBe(long);
   expect(api.files).toEqual([]);
+});
+
+test("files, a quote and picked mentions go along with the words", async () => {
+  const [, site, api] = await three();
+  await type(site, "look at ");
+  site.addFiles([file("plan.txt")]);
+  site.quote = { text: "as you said" };
+  site.pick({ task: { id: 4, ref: "SHOP-4", title: "Checkout", folder: "/elsewhere" }, name: "@SHOP-4" }, site.cx);
+  site.saveSoon(site.cx);
+  await go("shop-api", api);
+  expect(api.box.value()).toBe(site.box.value());
+  expect(api.files.map((f: any) => f.name)).toEqual(["plan.txt"]);
+  expect(api.quote.text).toBe("as you said");
+  expect(api.pickedTasks.map((t: any) => t.ref)).toEqual(["SHOP-4"]);
+  await type(api, "now");
+  await go("shop-site", site);
+  expect(site.files.map((f: any) => f.name)).toEqual(["plan.txt"]);
+  expect(site.pickedTasks.length).toBe(1);
+});
+
+test("a task's window and the task's own tab are one chat too", async () => {
+  const tab = chat(LEAD), dialog = chat(DIALOG);
+  await pass(1000);
+  await type(dialog, "from the dialog");
+  await pass(10);
+  expect(tab.box.value()).toBe("from the dialog");
+  status("working");
+  dialog.send(dialog.cx, true);
+  await shut(dialog);
+  expect(texts(tab)).toEqual(["from the dialog"]);
+  status("done");
+  await pass(30_000);
+  expect(sent).toEqual(["from the dialog"]);
+});
+
+test("the task's window closed alone keeps its held message for the next look", async () => {
+  const dialog = chat(DIALOG);
+  await pass(1000);
+  status("working");
+  dialog.box.set_value("and then run the tests");
+  dialog.send(dialog.cx, true);
+  await shut(dialog);
+  status("done");
+  await pass(10_000);
+  expect(sent).toEqual([]);
+  chat(DIALOG);
+  await pass(10_000);
+  expect(sent).toEqual(["and then run the tests"]);
 });
 
 // ---- what waits to be sent ----
@@ -318,6 +369,17 @@ test("a model switch waits for every copy and is made once", async () => {
   expect(made).toEqual(["opus"]);
 });
 
+test("a copy closed in the middle of a model switch doesn't stop the others from sending", async () => {
+  const [lead, site] = await three();
+  site.switching = { model: "opus" };
+  await shut(site);
+  expect(lead.switching).toBe(null);
+  lead.box.set_value("go on");
+  lead.send(lead.cx);
+  await pass(5000);
+  expect(sent).toEqual(["go on"]);
+});
+
 test("a message another mod sends to the lead's pane goes once", async () => {
   const [lead, site, api] = await three();
   sh["chat.sendreq"] = { pane: "p1", at: Date.now(), text: "from the Inbox" };
@@ -386,6 +448,36 @@ test("a message left half-sent by a window that went away comes back to the draf
   await pass(30_000);
   expect(sent).toEqual([]);
   expect(lead.box.value()).toBe("was it sent?");
+});
+
+test("one taken only a moment ago is left alone, and is back in the draft once it is old", async () => {
+  const dir = join(app, "data/chat-held/t1");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "m1.json"), JSON.stringify({ id: "m1", text: "was it sent?", files: [], quote: null, heldAt: 1 }));
+  writeFileSync(join(dir, "m1.taken"), JSON.stringify({ at: Date.now() - 1000 }));
+  const lead = chat(LEAD);
+  await pass(30_000);
+  expect([sent, lead.box.value()]).toEqual([[], ""]);
+  await pass(300_000);
+  await go("elsewhere"); await pass(2000);
+  await go("lead", lead); await pass(100);
+  expect([sent, lead.box.value()]).toEqual([[], "was it sent?"]);
+});
+
+test("two windows: words saved while another window empties its draft stay", async () => {
+  const w1 = chat(LEAD), w2 = chat(LEAD, new Talks());
+  await pass(1000);
+  await type(w1, "sent now");
+  await pass(1000);
+  w1.send(w1.cx);
+  await pass(1000);
+  await type(w2, "still here");
+  await pass(2000);
+  await type(w1, "x"); await pass(1000);
+  w1.box.set_value(w1.box.value().replace("x", "")); await pass(1000);
+  await pass(2000);
+  expect(w2.box.value()).toContain("still here");
+  expect(JSON.parse(read(join(app, "data/chat-drafts/t1.json"))!).text).toContain("still here");
 });
 
 // ---- read ----
@@ -478,6 +570,26 @@ test("hidden copies start no programs, and catch up when shown", async () => {
   expect(by.has("locate")).toBe(true);
 });
 
+test("a copy never drawn rests too", async () => {
+  chat(LEAD);
+  const hidden = chat(COPY);
+  await pass(10_000);
+  expect(hidden.asleep).toBe(true);
+  await go("shop-site", hidden);
+  expect(hidden.asleep).toBe(false);
+});
+
+test("a copy never takes the pane of another agent's chat for its own", async () => {
+  const [, site] = await three();
+  terms.push({ address: "t5", state: "live", status: "idle", turn: 1, labels: { "herdr.chat": "p5" } });
+  panes.push({ pane: "p5", tab: "shop-site", mod: "chat" });
+  await pass(2000);
+  at = { tab: "shop-site", pane: "p5" };
+  site.box.emit("focus");
+  await pass(1000);
+  expect(site.myPane()).toBe("p2");
+});
+
 // ---- what the lead does ----
 
 test("the lead restarted: every copy goes on with the new one", async () => {
@@ -509,6 +621,19 @@ test("a copy drawn while hidden gives the pane it took by mistake back to the co
   await go("shop-site", site);
   expect([site.myPane(), api.myPane()]).toEqual(["p2", null]);
   await go("shop-api", api);
+  expect([site.myPane(), api.myPane()]).toEqual(["p2", "p3"]);
+});
+
+test("two copies in one tab: the one the person types in learns its own pane", async () => {
+  panes[2].tab = "shop-site";
+  const [, site, api] = [chat(LEAD), chat(COPY), chat(COPY)];
+  await pass(100);
+  at = { tab: "shop-site", pane: "p3" };
+  draw(site); draw(api);
+  expect([site.myPane(), api.myPane()]).toEqual([null, null]);
+  api.box.emit("focus");
+  await pass(1000);
+  draw(site);
   expect([site.myPane(), api.myPane()]).toEqual(["p2", "p3"]);
 });
 
