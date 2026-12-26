@@ -10,6 +10,7 @@
 
 import { home, exec } from "herdr";
 import { pathsFrom, SH_PRINT } from "./core/paths.js";
+import { hostFull } from "./host-full.js";
 
 let known = null;
 let asking = null;
@@ -28,7 +29,11 @@ export function dirsReady(again = false) {
   if (again || (askedAt && Math.abs(Date.now() - askedAt) > ANSWER_LIMIT)) asking = null;
   if (asking) return asking;
   const mine = askedAt = Date.now();
-  asking = exec("sh", ["-c", SH_PRINT]).then((r) => {
+  let question;
+  // Out of host tasks (lib/host-full.js): asked as a module loads, a refusal here would fail the whole mod.
+  try { question = exec("sh", ["-c", SH_PRINT]); }
+  catch (e) { askedAt = 0; if (!hostFull(e)) throw e; return Promise.resolve(known ?? fallback()); }
+  asking = question.then((r) => {
     if (askedAt === mine) askedAt = 0;
     const j = JSON.parse(String(r?.stdout ?? "").trim().split("\n").pop() || "null");
     at = Date.now();

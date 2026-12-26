@@ -5,6 +5,7 @@ import { theme, run, props, window, shared, setShared, updates, layout } from "h
 import { openSettings, red } from "./ui.js";
 import { on as addonOn } from "./addons.js";
 import { logo } from "./rail-mark.js"; // Skepr's mark in the window's corner (SF-193)
+import { guardStart } from "./host-full-view.js";
 
 // SHEP-135: the voice call on (mods/chat's shared "chat.calls", its heartbeat in the last 45 s), as spaces-chat's liveCall
 function liveCall() {
@@ -119,3 +120,5 @@ export default class WorkspaceChrome extends View {
       .when(has.fold > 0, el => el.child(this.button("sidebar-toggle", svg("mods/workspace-chrome-skepr/sidebar.svg").size(15), toggleSidebar)));
   }
 }
+
+guardStart(WorkspaceChrome);

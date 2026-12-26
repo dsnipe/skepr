@@ -32,6 +32,7 @@ import { LEADS, leads, ownerOf, whoIs } from "./core/roles.js";
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
 import { every, within } from "./repeat.js";
 import { endAgent } from "./core/menus.js";
+import { guardStart } from "./host-full-view.js";
 
 const CHAT = "chat";
 const LABEL = "herdr.chat";
@@ -441,3 +442,5 @@ export default class Pane extends View {
         (cx) => (lazy && !shownBy(pane) ? setShared("chat.startreq", { pane, at: Date.now() }) : this.toTerminal(pane, cx)))));
   }
 }
+
+guardStart(Pane);

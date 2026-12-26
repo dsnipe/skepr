@@ -19,6 +19,8 @@ import { showTab } from "./task-dialog.js";
 import { shown, BROWSER } from "./taskwhere.js";
 import { every, go } from "./repeat.js";
 import { dirs } from "./dirs.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const HOST = "tasks-thread-browser-host", VIEW = "tasks-thread-browser-view";
 const BEAT_MS = 2000;
@@ -135,7 +137,7 @@ export default class TaskBrowser extends View {
         this.why = "";
       } catch (e) {
         this.state = "error";
-        this.why = String(e?.message ?? e);
+        this.why = errorText(e);
         this.failedAt = Date.now();
         if (this.addr) { hc(["kill", this.addr]).catch(() => {}); this.addr = null; }
       } finally {
@@ -177,3 +179,5 @@ export default class TaskBrowser extends View {
       .child(div().text_center().max_w(380).child(line));
   }
 }
+
+guardStart(TaskBrowser);

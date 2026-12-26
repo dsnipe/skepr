@@ -8,6 +8,7 @@ import { theme, run, window, keys, shared } from "herdr";
 import { spaces, inRender } from "./live.js";
 import { count as needsYou } from "./inbox.js";
 import { countBadge, TEXT, RADIUS } from "./ui.js";
+import { guardStart } from "./host-full-view.js";
 
 // A machine as the sidebar shows it (mods/spaces-chat sections.js machineLook): the name it was
 // given there, else its own.
@@ -45,3 +46,5 @@ export default class WorkspaceStatus extends View {
         .on_click(() => run("app.palette")).child(this.hint()));
   }
 }
+
+guardStart(WorkspaceStatus);

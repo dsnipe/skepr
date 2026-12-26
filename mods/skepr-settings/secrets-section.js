@@ -15,6 +15,7 @@ import { TEXT, RADIUS, H, toastWho } from "./ui.js";
 import { over } from "./over.js";
 // Every word on the page: core/settings.js, shared with the web app.
 import { SECRETS as W, SECTIONS, EVERYWHERE as EVERYWHERE_WORD } from "./core/settings.js";
+import { errorText } from "./host-full.js";
 
 const EVERYWHERE = { scope: "everywhere", machine: null, space: null };
 
@@ -29,7 +30,7 @@ export function secretsInit(cx) {
   s.value.on("change", (_e, cx) => { s.err = ""; cx.notify(); });
   s.value.on("submit", (_e, cx) => save(s, cx));
   s.reload = (cx) => cx.spawn(async (cx) => {
-    try { s.list = await vault.entries(); } catch (e) { s.list = []; s.err = String(e?.message ?? e); }
+    try { s.list = await vault.entries(); } catch (e) { s.list = []; s.err = errorText(e); }
     cx.notify();
   });
   s.reload(cx);
@@ -49,7 +50,7 @@ function save(s, cx) {
       s.name.set_value("");
       s.note = W.keptNote(name, vault.where(s.scope));
       s.err = "";
-    } catch (e) { s.err = String(e?.message ?? e); }
+    } catch (e) { s.err = errorText(e); }
     s.busy = false;
     s.reload(cx);
   });
@@ -64,7 +65,7 @@ function moveTo(s, m, cx) {
     const r = await exec("sh", ["-c", 'PATH="$HOME/.local/bin:$PATH"; exec skepr secrets move-to "$1" --json', "x", m || "here"]).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
     let out = null;
     try { out = JSON.parse(r.stdout.trim().split("\n").pop()); } catch {}
-    if (r.code !== 0 || !out?.ok) s.moveErr = out?.error || r.stderr.trim().split("\n").pop()?.replace(/^skepr: /, "") || "The move didn't finish.";
+    if (r.code !== 0 || !out?.ok) s.moveErr = errorText(out?.error || r.stderr.trim().split("\n").pop()?.replace(/^skepr: /, "") || "The move didn't finish.");
     s.moving = null;
     await vault.whereNow?.();
     s.reload(cx);
@@ -158,7 +159,7 @@ export function secretsSection(view, t) {
         ? h_flex().gap(4).child(small(`sec-rm-yes-${k}`, W.remove, (cx) => {
             s.confirm = null;
             cx.spawn(async (cx) => {
-              try { await vault.remove(e.name, e); s.note = W.removedNote(e.name, vault.where(e)); } catch (err) { s.err = String(err?.message ?? err); }
+              try { await vault.remove(e.name, e); s.note = W.removedNote(e.name, vault.where(e)); } catch (err) { s.err = errorText(err); }
               s.reload(cx);
             });
           }, "danger")).child(small(`sec-rm-no-${k}`, W.keep, () => { s.confirm = null; }, "ghost"))

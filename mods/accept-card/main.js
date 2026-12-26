@@ -21,6 +21,8 @@ import { dialogFooter, green, red, amber, H, RADIUS, TEXT } from "./ui.js";
 // The card's words, the summary cut and the details as bullets: core/accept.js, shared with the web app's card.
 import { ACCEPT, acceptLabel, docOpen, docsMore, words, readable, commitsLine, filesLine, moreLine, proofTitle, whereNow } from "./core/accept.js";
 import { detach, settle } from "./core/pending.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 export { words, readable };
 
@@ -155,7 +157,7 @@ export default class AcceptCard extends View {
     }
     cx.spawn(async (cx) => {
       try { this.t = await task(p, ["show", p.ref, "--evidence"]); }
-      catch (e) { this.error = String(e?.message ?? e); }
+      catch (e) { this.error = errorText(e); }
       cx.notify();
     });
   }
@@ -187,7 +189,7 @@ export default class AcceptCard extends View {
         this.close();
       } catch (e) {
         mark(false);
-        this.error = String(e?.message ?? e);
+        this.error = errorText(e);
         // Accepted (or changed) from elsewhere meanwhile: show where it is now, not the refusal.
         const now = await task(p, ["show", p.ref]).catch(() => null);
         if (now && now.state !== "ready") {
@@ -371,3 +373,5 @@ export default class AcceptCard extends View {
             primary: { id: "accept", label: this.busy ? ACCEPT.accepting : acceptLabel(e), disabled: !(ready && !this.busy), onClick: (_e, cx) => this.accept(cx) } })));
   }
 }
+
+guardStart(AcceptCard);

@@ -18,6 +18,8 @@ import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
 import { MoveMenu } from "./move-menu.js";
 import { chatPane } from "./core/spaces.js";
 import { placesFor } from "./move.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const PARTS = { role: RoleMenu, "role-new": RoleDialog, move: MoveMenu };
 
@@ -236,7 +238,7 @@ export default class Menu extends View {
       const link = r.code === 0 ? String(r.stdout ?? "").trim() : "";
       if (link) cx.write_to_clipboard(link);
       notify(link ? { title: COPY_LINK.done, body: COPY_LINK.hint, timeout: 2500 }
-        : { title: COPY_LINK.failed, body: String(r.stderr ?? "").trim().split("\n").pop(), level: "error" });
+        : { title: COPY_LINK.failed, body: errorText(String(r.stderr ?? "").trim().split("\n").pop()), level: "error" });
       closeOverlay(props()?.overlay);
     });
   }
@@ -348,3 +350,5 @@ export default class Menu extends View {
       );
   }
 }
+
+guardStart(Menu);

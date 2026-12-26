@@ -9,6 +9,8 @@ import { where, shown, PR } from "./taskwhere.js";
 // gh's answer in words, as the web app's Pull request reads it (core/worktree.js).
 import { every, go } from "./repeat.js";
 import { PR_FIELDS, prOf, checksLine } from "./core/worktree.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const EVERY = 30000;
 
@@ -50,7 +52,7 @@ export default class PullRequest extends View {
     this.asking = Date.now();
     return go(cx, async (cx) => {
       let res;
-      try { res = await ask(w); } catch (e) { res = { error: String(e?.message ?? e) }; }
+      try { res = await ask(w); } catch (e) { res = { error: errorText(e) }; }
       this.asking = 0;
       if (JSON.stringify(where()) !== key) return cx.notify();
       this.res = res;
@@ -131,3 +133,5 @@ export default class PullRequest extends View {
           }))));
   }
 }
+
+guardStart(PullRequest);

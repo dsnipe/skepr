@@ -15,6 +15,8 @@ import { detach, settle } from "./core/pending.js";
 import { addArgs, addedAnyway, assistantMessage, choices, chosen, goalNames, openTasks, preset, PRIORITIES, spaceIn, splitAfter, whenWords } from "./task-new.js";
 import { go } from "./repeat.js";
 import { button, segmented, toggleSwitch, TEXT, H, RADIUS, red } from "./ui.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 const PRIORITY_WORDS = [["", "None"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["urgent", "Urgent"]];
@@ -82,7 +84,7 @@ export default class NewTask extends View {
         const groups = await cli(machine, ["list", "--all", "--json"]);
         this.byMachine.set(machine ?? "", groups.map((g) => ({ ...g, machine })));
       } catch (e) {
-        if (!machine) this.readError = String(e?.message ?? e);
+        if (!machine) this.readError = errorText(e);
       }
       if (!machine) this.reading = false;
       cx.notify();
@@ -152,7 +154,7 @@ export default class NewTask extends View {
           this.close_();
         }
       } catch (e) {
-        const why = String(e?.message ?? e);
+        const why = errorText(e);
         const ref = addedAnyway(why);
         if (ref) { this.done = ref; this.added(folder, ref, fields.later); }
         this.error = why;
@@ -292,3 +294,5 @@ export default class NewTask extends View {
       .child(foot);
   }
 }
+
+guardStart(NewTask);

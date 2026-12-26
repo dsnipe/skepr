@@ -25,6 +25,8 @@ import { Once } from "./once.js";
 import { openNewTask } from "./new-task-open.js";
 import { every, go, within } from "./repeat.js";
 import { TEXT, H, RADIUS, red, amber, green, onStatus, button, toast } from "./ui.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // A list read that hasn't ended by then no longer stops the next: longer than an exec's 30 s.
 const LIST_LIMIT = 45000;
@@ -184,7 +186,7 @@ export default class Plan extends View {
       }
     } catch (e) {
       if (late()) return;
-      if (!machine) this.viewError = `Couldn't read the task lists: ${e?.message ?? e}`;
+      if (!machine) this.viewError = `Couldn't read the task lists: ${errorText(e)}`;
     }
     if (!machine) this.ready = true;
   }
@@ -205,7 +207,7 @@ export default class Plan extends View {
       this.viewError = null;
     } catch (e) {
       if (!this.viewOnce.fresh(n)) return;
-      this.viewError = String(e?.message ?? e);
+      this.viewError = errorText(e);
     } finally {
       this.viewOnce.done(n);
     }
@@ -582,3 +584,5 @@ export default class Plan extends View {
     });
   }
 }
+
+guardStart(Plan);

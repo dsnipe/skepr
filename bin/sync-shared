@@ -27,7 +27,7 @@ LIB, MODS = os.path.join(HOME, "lib"), os.path.join(HOME, "mods")
 src_of = lambda name: os.path.join(HOME, name) if name.startswith("core/") else os.path.join(LIB, name)
 LAST = os.path.join(LIB, ".last")
 # A published artifact's mod (art-<id>, art-<id>--v<n>) is generated: herdr-artifact copies the markup helpers
-# (dirs.js, core/paths.js) into it as they were then. Those are frozen copies, not ones to sync (GitHub #1008).
+# (dirs.js, host-full.js, core/paths.js) into it as they were then. Those are frozen copies, not ones to sync (GitHub #1008).
 GENERATED_PREFIX = "art-"
 
 

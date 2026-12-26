@@ -35,6 +35,7 @@ import { railMark } from "./rail-mark.js";
 import { Sessions } from "./sessions.js";
 import { every, go, within } from "./repeat.js";
 import { stateMark } from "./state-mark.js";
+import { guardStart } from "./host-full-view.js";
 
 const POPUPS = { add: Menu, space: Menu, section: Menu, icon: IconPicker, rename: Rename, machine: MachinePopup };
 
@@ -845,3 +846,5 @@ export default class Spaces extends View {
         .children(list));
   }
 }
+
+guardStart(Spaces);

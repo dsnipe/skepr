@@ -62,6 +62,8 @@ import { TEXT, H, RADIUS, red, workAmber, button, countBadge } from "./ui.js";
 import { LEADS, leads, whoIs } from "./core/roles.js";
 import { every, go, within } from "./repeat.js";
 import { toneHex } from "./core/session-state.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 // A list read that hasn't ended by then (hung, or cut off by Herdr) no longer stops the next: longer than an exec's 30 s.
@@ -310,7 +312,7 @@ export default class Tasks extends View {
     try { text = (await exec("sh", ["-c", READ_PANEL, ...panelArgs(this.files.get(k))], { on: machine ?? undefined })).stdout; }
     catch (e) {
       // Another machine out of reach keeps its last lists, quietly.
-      if (!machine && r.once.fresh(n)) { this.error = `Couldn't read the task lists: ${e?.message ?? e}`; this.ready = true; cx.notify(); }
+      if (!machine && r.once.fresh(n)) { this.error = `Couldn't read the task lists: ${errorText(e)}`; this.ready = true; cx.notify(); }
       return;
     } finally {
       r.once.done(n);
@@ -2071,7 +2073,7 @@ export default class Tasks extends View {
         await cli(spec.machine, ["plan", spec.ref, how, ...(note ? [`--note=${note}`] : []), ...(spec.ask.at ? [`--asked=${spec.ask.at}`] : [])], spec.folder);
         this.finish(key, spec, cx, moved);
       } catch (e) {
-        r.error = String(e?.message ?? e);
+        r.error = errorText(e);
       }
       r.busy = false;
       cx.notify();
@@ -2139,7 +2141,7 @@ export default class Tasks extends View {
         await addRound(spec);
         this.finish(key, spec, cx, moved);
       } catch (e) {
-        r.error = String(e?.message ?? e);
+        r.error = errorText(e);
       }
       r.busy = false;
       cx.notify();
@@ -2544,3 +2546,5 @@ const statusIcon = (name, colour) => svg(`mods/tasks/v5/${name}.svg`).size(16).f
 export function reportOf(task, section, live = []) {
   return report(task, section, ownProgress(live.map((a) => a.address)));
 }
+
+guardStart(Tasks);

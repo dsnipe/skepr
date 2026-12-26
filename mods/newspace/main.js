@@ -38,6 +38,8 @@ import { NEWSPACE as K, readSkepr, skeprFor, LOCAL_MACHINE, autoCoordinator, rec
 import * as N from "./core/newspace.js";
 import { every } from "./repeat.js";
 import * as S from "./core/spaces.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // The suggestions' width (the field's: the dialog's 460 less its padding, the icon, Browse… and the gaps).
 const LIST_W = 290;
@@ -318,7 +320,7 @@ export default class NewSpace extends View {
         this.close();
         return;
       } catch (e) {
-        this.error = String(e?.message ?? e);
+        this.error = errorText(e);
       }
       this.busy = false;
       cx.notify();
@@ -439,3 +441,5 @@ export default class NewSpace extends View {
     return v_flex().size_full().justify_center().child(panel);
   }
 }
+
+guardStart(NewSpace);
