@@ -38,7 +38,7 @@ from .ask import exclude
 
 # How long Codex waits on the permission hook: as the chat's card waits (ask-hook.sh).
 ASK_TIMEOUT = 30000  # seconds: ask-hook.sh waits up to 8 hours (HERDR_ASK_WAIT) and ends itself first (SF-36)
-OWN = ["ready", "reviewed", "status", "ask", "alert", "feedback", "show", "list", "where", "tell-assistant"]
+OWN = ["ready", "reviewed", "status", "ask", "alert", "feedback", "show", "list", "where", "tell-assistant", "tell", "told"]
 # herdr-secret's agent commands (~/.config/herdr-app/bin/herdr-secret), written by its full path or
 # its bare name. Reviewers get none (launch() skips own_argv for them; herdr-secret refuses them).
 # A Claude worker's `run` (any command, outside the sandbox: SF-63) and `env` (a secret into a file)

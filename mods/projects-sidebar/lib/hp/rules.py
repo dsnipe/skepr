@@ -2,7 +2,8 @@
 
 Rules are applied top to bottom; the first that matches decides. Rule 8 (reply)
 asks an injected `replies(sender, recipient)` callable whether the recipient
-recently wrote to the sender; this module itself touches no files.
+recently wrote to the sender, and `answers(sender, recipient)` whether its words
+were passed on to the sender; this module itself touches no files.
 """
 import unicodedata
 from collections import namedtuple
@@ -139,7 +140,7 @@ def _deny_code(model, s, r):
     return "e" if r.project == s.project else "b"
 
 
-def decide(model, sender, recipient, replies=None):
+def decide(model, sender, recipient, replies=None, answers=None):
     decision = _run(_BASE_RULES, model, sender, recipient)
     if decision.rule != "none":
         return decision
@@ -152,6 +153,12 @@ def decide(model, sender, recipient, replies=None):
     trace.append((8, "reply", hit))
     if hit:
         return Decision(True, "reply", sender.project, trace=trace)
+
+    # SF-201: the recipient's words were passed on to the sender by `herdr-task tell`, along a way these rules allowed: the answer goes straight back.
+    hit = bool(answers is not None and answers(sender, recipient))
+    trace.append((8, "answer", hit))
+    if hit:
+        return Decision(True, "answer", sender.project, trace=trace)
 
     hit = recipient.role == "home" and model.policy["member_to_home"] == "allow"
     trace.append((9, "to-home", hit))

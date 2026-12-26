@@ -172,6 +172,31 @@ def cmd_allowed(ctx):
     return EXIT_OK if decision.allowed else EXIT_DENIED
 
 
+def cmd_route(ctx):
+    """hp route FROM TO: the way a message may go, through whom, or why there is none (CLI-32)."""
+    from hp import route
+    args = ctx.args
+    loaded = load_file(ctx)
+    if loaded.exit_code():
+        print(loaded.error_message(), file=sys.stderr)
+        return loaded.exit_code()
+    model = usable_model(ctx, loaded)
+    resolver = make_resolver(ctx, model)
+    resolver.cached_directory = True
+    sender, recipient = parse_party(ctx, resolver, model, args.sender), parse_party(ctx, resolver, model, args.recipient)
+    inbox = Inbox(os.path.join(ctx.data, "state", "inbox"), ctx.now, model.policy["reply_window_s"])
+    data = route.find(Engine(ctx.adapter, model, resolver, None if args.relay else inbox), sender, recipient, ctx.display_path(ctx.projects_path))
+    data["reply_window_s"] = model.policy["reply_window_s"]
+    if data["allowed"]:
+        text = "straight" if len(data["way"]) == 1 else "through " + ", then ".join(x["words"] for x in data["way"][:-1])
+    elif data["missing"]:
+        text = "no way now: %s isn't running" % " and ".join(data["missing"])
+    else:
+        text = "no way: %s\nTo open one: %s" % (data["why"], data["hint"])
+    emit(args, data, text)
+    return EXIT_OK if data["allowed"] else EXIT_DENIED
+
+
 # ---- peers -------------------------------------------------------------------------------------
 
 def you_are(model, me):
@@ -241,8 +266,8 @@ def cmd_peers(ctx):
     lines = [you_are(model, me), "You may message:"]
     lines += [peer_row(p, p.rule) for p in found.peers] or ["  (nobody)"]
     if any(p.kind == "tab" and p.role == "lead" for p in found.peers) and me.kind != "tab":
-        # the lead is a tab, which `tell-assistant` cannot address (CLI-24): say how to reach it
-        lines.append('The lead is a tab: message it with hc send <terminal> "<your space name>: ..." (tell-assistant cannot address a tab).')
+        # the lead is a tab (CLI-24): say how to reach it
+        lines.append('The lead is a tab: message it with herdr-task tell "the lead" "...".')
     lead_line = unreachable_lead_line(model, resolver, me, found.peers)
     if lead_line:
         lines.append(lead_line)

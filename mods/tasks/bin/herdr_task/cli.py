@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from . import link
+from . import link, tell
 from .base import bundle, ENTRY, Fail, guard, run, STORE, sync_held, VERSION
 from .agents import LINE_MAX, SUMMARY_MAX
 from .launch import cmd_allow, name_tabs
@@ -692,6 +692,26 @@ def main():
     c.add_argument("text")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_tell)
+    c = sub.add_parser("tell", help="tell any session something by its role or name: tell \"the Designer in shop-site\" \"...\"; it takes the way the project rules allow and prints whom it told and how")
+    c.add_argument("who", nargs="?", help="its role, its tab's name or its task (ABC-12), with its space when you know it (\"the Designer in shop-site\", \"the lead\", \"shop-api\"), or its link")
+    c.add_argument("text", nargs="?")
+    c.add_argument("--via", metavar="WHO", help="through this session, when the person said through whom")
+    c.add_argument("--pass", dest="pass_on", metavar="ID", help="send a message that was brought to you for somebody else on to them, word for word")
+    c.add_argument("--answer", metavar="ID", help="answer whoever began a message that was brought to you, straight back: tell --answer ID \"...\"")
+    c.add_argument("--persons-words", metavar="WORDS", help="the exact words the person wrote to you in this chat: they are looked up in its log and go along, the whole message with its time")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=tell.cmd_tell)
+    c = sub.add_parser("told", help="what Skepr itself wrote down of a message brought to you: who began it, for whom, and the person's message when it checked one")
+    c.add_argument("id")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=tell.cmd_told)
+    c = sub.add_parser("sessions", help="the sessions of this machine that have a role or a name")
+    c.add_argument("--list", action="store_true", help="as the chat's list wants them (JSON), with the Assistants on other machines")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=tell.cmd_sessions)
+    c = sub.add_parser("session-link", help="a link to the session in a terminal: any agent it is given to can tell it something, also after a restart")
+    c.add_argument("terminal")
+    c.set_defaults(fn=tell.cmd_link, json=False)
     c = cmd("fix", cmd_fix, "ask the task's agent to fix what keeps its pull request from merging")
     agent_opts(c)
     c.add_argument("--space")

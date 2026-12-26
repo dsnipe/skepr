@@ -86,7 +86,7 @@ describe("the open space lists its sessions, each with its role", () => {
     handler(byId("ag-a1")!, "on_click")!({}, cx);
     handler(byId("ag-a1")!, "on_mouse_down")!({}, { stop_propagation: () => {} });
     expect(ran[0]).toEqual(["pane.focus", { pane: "p-a1" }]);
-    expect(ran[1]).toEqual(["openOverlay", { mod: "menu-tasks", kind: "popup", width: 236, height: 207, props: { tab: "tab", target: { id: "t1", space: "s1" } } }]);
+    expect(ran[1]).toEqual(["openOverlay", { mod: "menu-tasks", kind: "popup", width: 236, height: 239, props: { tab: "tab", target: { id: "t1", space: "s1" } } }]);
   });
 });
 

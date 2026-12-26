@@ -90,7 +90,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:13px;fill:#14202b}
 <text x="674" y="574" text-anchor="middle" class="mut" style="font-size:11px">block mode: dropped, person sees why</text>
 <line x1="14" y1="606" x2="786" y2="606" stroke="#c9d2da" stroke-width="1"/>
 <text x="14" y="628" style="font-weight:600;font-size:13px">A lead can be a tab (the person's own session)</text>
-<text x="14" y="646" class="mut" style="font-size:12px">Members send with hc send &lt;terminal&gt;, the same hook decides (lead = member rule); the lead sends with tell-assistant.</text>
+<text x="14" y="646" class="mut" style="font-size:12px">Members and the lead reach each other with herdr-task tell: it asks hp route for the way first, and signs what it brings.</text>
 <text x="14" y="662" class="mut" style="font-size:12px">Plain hc send text has no tag: the receiving side cannot verify its sender (soft boundary).</text>
 <text x="14" y="684" class="mut" style="font-size:12px">Default is observe-only: both hooks log what they would refuse (hp enforcement lists it); enforcement: block refuses as in the boxes.</text>
 </svg>

@@ -6,6 +6,7 @@
 // agent can't reach (or the viewer doesn't see) shows locked, like Slack's private channel links.
 // Shared core: the source is core/mentions.js; bin/sync-shared copies it into the mods in lib/COPIES.
 
+// Sessions are the third kind (sessionToken()): `[@Designer · shop](session:…)`, offered in both lists.
 // Where each machine's herdr-task keeps its reach map (refreshed by its scheduler every 5 minutes).
 import { SH } from "./paths.js";
 export const REACH_FILE = SH + 'cat "${HERDR_TASK_STORE:-$SHEP_TASKS}/.reach.json" 2>/dev/null';
@@ -68,7 +69,7 @@ export const targetOf = (route, id) => (route ? `${route}/${id}` : id);
 
 // The "#word" being typed at the end of the box, else null.
 export function typing(text) {
-  const m = /(?:^|\s)#([\w.-]*)$/.exec(String(text ?? "").replace(/\n+$/, ""));
+  const m = /(?:^|\s)#([\p{L}\p{N}_.-]*)$/u.exec(String(text ?? "").replace(/\n+$/, ""));
   return m ? m[1] : null;
 }
 
@@ -85,32 +86,32 @@ export const token = (s) => `[#${s.name}](space:${s.target})`;
 
 // The box with the "#word" being typed swapped for a picked space's short form ("#shop "); the full token goes in at
 // send (expand()), so the box stays readable.
-export const pickInto = (text, s) => String(text ?? "").replace(/\n+$/, "").replace(/#[\w.-]*$/, `#${s.name} `);
+export const pickInto = (text, s) => String(text ?? "").replace(/\n+$/, "").replace(/#[\p{L}\p{N}_.-]*$/u, () => `#${s.name} `);
 
 // At send: each "#name" the person picked becomes its token (picked: [{ name, target }], the last pick of a name wins).
 export function expand(text, picked) {
-  if (!picked?.length) return text;
-  const by = new Map(picked.map((s) => [s.name, s]));
-  return String(text).replace(/(^|[\s(])#([\w.-]+)(?![\w.-]|\]\()/g, (all, pre, name) => {
-    const s = by.get(name) ?? by.get(name.replace(/[.]+$/, ""));
-    if (!s) return all;
-    const tail = name.slice(s.name.length);
-    return `${pre}${token(s)}${tail}`;
-  });
+  return swap(text, "#", new Map((picked ?? []).map((s) => [s.name, token(s)])));
 }
 
-// Spaces as [#name](space:target), tasks as [@REF](task:target) (taskTarget()).
-const RE = /\[([#@])([^\]\n]{1,80})\]\((space|task):([^)\s]+)\)/g;
+// Each "<sign><name>" of these names, whole and not already inside a mention, as its token. Any name: with spaces, in any script.
+function swap(text, sign, tokens) {
+  if (!tokens.size) return text;
+  const names = [...tokens.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"));
+  return String(text).replace(new RegExp(`(^|[\\s(])${sign}(${names.join("|")})(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}_]|\\]\\()`, "gu"), (_, pre, name) => pre + tokens.get(name));
+}
+
+// Spaces as [#name](space:target), tasks as [@REF](task:target) (taskTarget()), sessions as [@name](session:target).
+const RE = /\[([#@])([^\]\n]{1,80})\]\((space|task|session):([^)\s]+)\)/g;
 
 // A message's words and the mentions in it: [{ text } | { mention: { name, target, id, route } } | { task: { ref, target,
-// route, folder } }].
+// route, folder } } | { session: { title, target, space, tab, assistant } }].
 export function split(text) {
   const out = [], s = String(text ?? "");
   let at = 0;
   for (const m of s.matchAll(RE)) {
     if ((m[1] === "#") !== (m[3] === "space")) continue;
     if (m.index > at) out.push({ text: s.slice(at, m.index) });
-    out.push(m[3] === "space" ? { mention: parse(m[2], m[4]) } : { task: parseTask(m[4]) });
+    out.push(m[3] === "space" ? { mention: parse(m[2], m[4]) } : m[3] === "task" ? { task: parseTask(m[4]) } : { session: parseSession(m[2], m[4]) });
     at = m.index + m[0].length;
   }
   if (at < s.length) out.push({ text: s.slice(at) });
@@ -122,7 +123,7 @@ export function parse(name, target) {
   return { name, target, id: i < 0 ? target : target.slice(i + 1), route: i < 0 ? "" : target.slice(0, i) };
 }
 
-export const hasMention = (text) => /\[#[^\]\n]+\]\(space:[^)\s]+\)|\[@[^\]\n]+\]\(task:[^)\s]+\)/.test(String(text ?? ""));
+export const hasMention = (text) => /\[#[^\]\n]+\]\(space:[^)\s]+\)|\[@[^\]\n]+\]\((?:task|session):[^)\s]+\)/.test(String(text ?? ""));
 
 // The words a locked chip says, and why (in its label).
 export const LOCKED = { label: "Out of reach", why: "This chat's agent can't reach that space, so it can't act on it." };
@@ -139,6 +140,7 @@ export function plain(text, reach, machineOf, titleOf) {
       const title = titleOf?.(p.task), where = p.task.route.split(">").pop();
       return "`@" + p.task.ref + (title ? ` · ${short(title)}` : "") + (where ? ` · ${where}` : "") + "`";
     }
+    if (p.session) return "`@" + p.session.title + "`";
     const m = p.mention, ok = !reach || reach.has(m.id);
     const where = machineOf?.(m) || m.route.split(">").pop() || "";
     return "`#" + m.name + (where ? ` · ${where}` : "") + (ok ? "" : ` · ${LOCKED.label.toLowerCase()}`) + "`";
@@ -155,7 +157,7 @@ export function plain(text, reach, machineOf, titleOf) {
 
 // The "@word" being typed at the end of the box, else null (an email's "a@b" isn't one).
 export function typingTask(text) {
-  const m = /(?:^|\s)@([\w.-]*)$/.exec(String(text ?? "").replace(/\n+$/, ""));
+  const m = /(?:^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(String(text ?? "").replace(/\n+$/, ""));
   return m ? m[1] : null;
 }
 
@@ -177,7 +179,7 @@ export function parseTask(target) {
 }
 
 // The box with the "@word" being typed swapped for a picked task's short form ("@SHEP-4 "); its token goes in at send.
-export const pickTaskInto = (text, t) => String(text ?? "").replace(/\n+$/, "").replace(/@[\w.-]*$/, `@${t.ref} `);
+export const pickTaskInto = (text, t) => String(text ?? "").replace(/\n+$/, "").replace(/@[\p{L}\p{N}_.-]*$/u, () => `@${t.ref} `);
 
 // At send: each "@REF" the person picked becomes its token (picked: [{ ref, route, folder }]).
 export function expandTasks(text, picked) {
@@ -203,6 +205,37 @@ export function matchTasks(list, word, n = 8) {
   const live = all.filter((t) => t.status !== "done");
   return (w ? all : [...live, ...all.filter((t) => t.status === "done")]).slice(0, n);
 }
+
+/* ---------- sessions: @Designer · shop ---------- */
+// Both lists offer the agent sessions the chat's agent can tell something (`herdr-task sessions --list` on its machine, read
+// when a list opens): [{ title: "Designer · shop", target, role, tab, space, space_id, about, machine, address }]. A picked
+// one goes as `[@Designer · shop](session:<core>/<space>/<tab>?c=<conversation>)`, which `herdr-task tell` takes whole; it
+// names the tab and the conversation, not the terminal, so it still finds the session after a restart. The same words are
+// what Copy link copies (herdr-task session-link).
+
+export const SESSIONS = ["sessions", "--list"];
+export const sessionToken = (s) => `[@${s.title}](session:${s.target})`;
+
+export function parseSession(title, target) {
+  const [path] = String(target).split("?");
+  let [, space = "", tab = ""] = path.split("/");
+  try { tab = decodeURIComponent(tab); } catch {}
+  const assistant = tab === "~assistant";
+  return { title, target, space, tab: assistant ? "" : tab, assistant };
+}
+
+// Sessions for what is typed: a role, tab or space that starts with it first, then names that contain it. own: the
+// address of the chat's own session, never offered.
+export function matchSessions(list, word, { own = null, n = 4 } = {}) {
+  const w = String(word ?? "").toLowerCase();
+  const all = (list ?? []).filter((s) => s.title && s.target && s.address !== own);
+  const starts = (s) => [s.role, s.tab, s.space, s.ref].some((x) => String(x ?? "").toLowerCase().startsWith(w));
+  return [...all.filter(starts), ...all.filter((s) => !starts(s) && s.title.toLowerCase().includes(w))].slice(0, n);
+}
+
+// The box with the "#word" or "@word" being typed swapped for a picked session's name; its token goes in at send.
+export const pickSessionInto = (text, s) => String(text ?? "").replace(/\n+$/, "").replace(/[#@][\p{L}\p{N}_.-]*$/u, () => `@${s.title} `);
+export const expandSessions = (text, picked) => swap(text, "@", new Map((picked ?? []).map((s) => [s.title, sessionToken(s)])));
 
 // A title short enough for a chip.
 export const short = (title, n = 28) => { const t = String(title ?? "").trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };

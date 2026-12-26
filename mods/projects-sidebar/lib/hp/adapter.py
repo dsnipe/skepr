@@ -256,6 +256,15 @@ class Adapter:
             if self.trace is not None:
                 self.trace.call("reach map", t0, result)
 
+    def told(self):
+        """The record of the messages `herdr-task tell` brought: a list, empty when there is none (a file read, never a process)."""
+        try:
+            directory = import_directory()
+            found = directory.load(os.path.join(directory.store(home=self.directory_home, env=self.directory_env), directory.TOLD_FILE))
+        except Exception:       # an older herdr_task, no herdr_task: nothing was passed on
+            return []
+        return [e for e in found.values() if isinstance(e, dict)] if isinstance(found, dict) else []
+
     def core_name(self):
         data = self._json("hc", ["server", "status", "--json"])
         core = data.get("core") if isinstance(data, dict) else None

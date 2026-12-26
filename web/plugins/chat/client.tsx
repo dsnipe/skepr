@@ -35,7 +35,7 @@ import { AskedRow, Band, BriefRow, Chips, EndedRow, ErrorRow, NoteRow, Notice, H
 import { AgentLine, openModelMenu, openRestart, RestartSheet } from '@client/restart.tsx'
 import { ContextRing, PlanPill } from './meters.tsx'
 import { Sheet, SheetClose } from '@client/Stack.tsx'
-import { expandPicked, forMarkdown, mentionItems, MentionList, pickable, takeItem, useReach, withChips, type Item } from './mentions.tsx'
+import { expandPicked, forMarkdown, mentionItems, MentionList, pickable, takeItem, useReach, useSessions, withChips, type Item } from './mentions.tsx'
 import * as MNc from '@core/mentions.js'
 const mentionTyping = (text: string): string | null => (MNc as any).typingTask(text) ?? (MNc as any).typing(text)
 
@@ -2092,7 +2092,8 @@ function Composer({ chatKey, placeholder, cli, suggest = null }: { chatKey: stri
   const word = mentionTyping(text)
   const [mclosed, setMclosed] = useState<string | null>(null)
   const reach = useReach(chatKey, word !== null)
-  const mentions = word !== null && mclosed !== text ? mentionItems(snap, chatKey, text, reach) : []
+  const sessions = useSessions(chatKey, word !== null)
+  const mentions = word !== null && mclosed !== text ? mentionItems(snap, chatKey, text, reach, sessions) : []
   const choosable = pickable(mentions)
   const [msel, setMsel] = useState(0)
   useEffect(() => setMsel(0), [word, (MNc as any).typingTask(text) === null])

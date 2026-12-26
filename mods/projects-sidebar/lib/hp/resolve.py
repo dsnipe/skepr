@@ -39,6 +39,10 @@ class Resolver:
                 self._memo[key] = (None, e)
         return self._memo[key]
 
+    def forget(self, key):
+        """What was fetched under this key is asked for again."""
+        self._memo.pop(key, None)
+
     def _once(self, key, fetch):
         return self._fetch(key, fetch)[0]
 

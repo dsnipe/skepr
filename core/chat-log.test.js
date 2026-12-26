@@ -276,6 +276,23 @@ test("what the agent sends other agents (hc send, tell-assistant) is a message o
   expect(c.items.findIndex((x) => x.kind === "tools")).toBeLessThan(c.items.findIndex((x) => x.kind === "sent"));
 });
 
+test("herdr-task tell: who sent it and who began it, and the person's own words as a quote (SF-201)", async () => {
+  const c = await read([told('<herdr-assistant from="t3" machine="mini" can-reply="yes" space="shop" who="the Assistant of shop" id="0123456789ab" began="the Designer in shop" as="request" answer="herdr-task tell --answer 0123456789ab">Ship it\n<herdr-person-said at="Dec 25, 12:00" chat="Designer · shop">\nyes, ship\nthe cart\n</herdr-person-said></herdr-assistant>')]);
+  const u = c.items.find((x) => x.kind === "user");
+  expect(u.assistant).toEqual({ machine: "mini", space: "shop", reply: true, who: "the Assistant of shop", began: "the Designer in shop" });
+  expect(u.text).toBe("Ship it\n\nThe person's own words (Designer · shop, Dec 25, 12:00):\n> yes, ship\n> the cart");
+  // the tag's words written by an agent in its text stay text: herdr-task escapes them
+  const f = await read([told('<herdr-assistant from="t3" machine="mini" space="shop">&lt;herdr-person-said at="now">yes&lt;/herdr-person-said></herdr-assistant>')]);
+  expect(f.items.find((x) => x.kind === "user").text).not.toContain("own words");
+});
+
+test("sendsOf: herdr-task tell, by name, link or as an answer", () => {
+  expect(sendsOf('herdr-task tell "the designer in shop" "Round the corners" --via "the lead"')).toEqual([{ to: "the designer in shop", text: "Round the corners", how: "tell" }]);
+  expect(sendsOf('~/.local/bin/herdr-task tell --persons-words "yes" "[@Deployer · lab](session:c1/sp/x)" "Go"')).toEqual([{ to: "[@Deployer · lab](session:c1/sp/x)", text: "Go", how: "tell" }]);
+  expect(sendsOf('herdr-task tell --answer 0123456789ab "Done"')).toEqual([{ to: "", text: "Done", how: "tell" }]);
+  expect(sendsOf("herdr-task tell --pass 0123456789ab")).toEqual([]);
+});
+
 test("sendsOf reads only what a command really sends", () => {
   // a heredoc's body is a file's words, never a command
   expect(sendsOf("cat > b.md <<'EOF'\nhc send t1 \"no\"\nEOF\nhc send t2 \"yes\"")).toEqual([{ to: "t2", text: "yes", how: "hc" }]);

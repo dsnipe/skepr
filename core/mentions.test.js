@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { expand, expandTasks, hasMention, match, matchTasks, parseTask, pickInto, pickTaskInto, plain, reachable, split, taskToken, token, typing, typingTask } from "./mentions.js";
+import { expand, expandSessions, expandTasks, hasMention, match, matchSessions, matchTasks, parseSession, pickSessionInto, sessionToken, parseTask, pickInto, pickTaskInto, plain, reachable, split, taskToken, token, typing, typingTask } from "./mentions.js";
 import { mentionedIn } from "./send.js";
 
 // A reach map as herdr-task draws it: here (mini) links to vm-demo over herdr-core, and through it to vm-x; laptop is a
@@ -146,4 +146,50 @@ test("a picked task still gets its tag line: @SHEP-4 and its token count as ment
   expect(mentionedIn("ask [@SHEP-4](task:SHEP-4)", tasks)).toHaveLength(1);
   expect(mentionedIn("ask @SHEP-4", tasks)).toHaveLength(1);
   expect(mentionedIn("me@SHEP-4", tasks)).toHaveLength(0);
+});
+
+// ---- sessions: @Designer · shop (SF-201) ----
+
+const sessions = [
+  { title: "Designer · shop", target: "c1/sp-shop/Shop%20look?c=abc", role: "Designer", tab: "Shop look", space: "shop", address: "t4" },
+  { title: "Deployer · lab", target: "c1/sp-lab/Deployer", role: "Deployer", tab: "Deployer", space: "lab", address: "t5" },
+  { title: "Assistant · shop", target: "c1/sp-shop/~assistant", role: "Assistant", tab: null, space: "shop", address: "t6" },
+  { title: "Дизайн · shop", target: "c1/sp-shop/x", role: "Дизайн", tab: null, space: "shop", address: "t7" },
+];
+
+test("sessions for what is typed: by role, tab or space, never the chat's own", () => {
+  const titles = (w, o) => matchSessions(sessions, w, o).map((s) => s.title);
+  expect(titles("des")).toEqual(["Designer · shop"]);
+  expect(titles("shop")).toEqual(["Designer · shop", "Assistant · shop", "Дизайн · shop"]);
+  expect(titles("", { n: 2 })).toEqual(["Designer · shop", "Deployer · lab"]);
+  expect(titles("des", { own: "t4" })).toEqual([]);
+  expect(titles("диз")).toEqual(["Дизайн · shop"]);
+  expect(matchSessions(null, "x")).toEqual([]);
+  expect(typingTask("ask @диз")).toBe("диз");
+});
+
+test("a picked session: its name in the box, its exact target in the message, from either list", () => {
+  const [designer, , , cyr] = sessions;
+  expect(pickSessionInto("pass this to @des", designer)).toBe("pass this to @Designer · shop ");
+  expect(pickSessionInto("pass this to #sho", designer)).toBe("pass this to @Designer · shop ");
+  expect(expandSessions("pass this to @Designer · shop please, not @Designer · shopping", [designer])).toBe(
+    "pass this to [@Designer · shop](session:c1/sp-shop/Shop%20look?c=abc) please, not @Designer · shopping");
+  expect(expandSessions("скажи @Дизайн · shop.", [cyr])).toBe("скажи [@Дизайн · shop](session:c1/sp-shop/x).");
+  // sent through all three, a token stays one token
+  const box = "ask @Designer · shop about @SHOP-2";
+  expect(expandTasks(expand(expandSessions(box, [designer]), [{ name: "shop", target: "sp-shop" }]), [{ ref: "SHOP-2", route: "", folder: "" }])).toBe(
+    "ask [@Designer · shop](session:c1/sp-shop/Shop%20look?c=abc) about [@SHOP-2](task:SHOP-2)");
+});
+
+test("a session in a message: its name shows, its address nowhere", () => {
+  const text = `tell ${sessionToken(sessions[0])} and ${sessionToken(sessions[2])}`;
+  expect(hasMention(text)).toBe(true);
+  expect(split(text)[1]).toEqual({ session: { title: "Designer · shop", target: "c1/sp-shop/Shop%20look?c=abc", space: "sp-shop", tab: "Shop look", assistant: false } });
+  expect(parseSession("a", "c1/sp-shop/~assistant")).toMatchObject({ assistant: true, tab: "", space: "sp-shop" });
+  expect(plain(text)).toBe("tell `@Designer · shop` and `@Assistant · shop`");
+});
+
+test("a space whose name has a space or another script is picked and sent like any", () => {
+  const s = { name: "Мой магазин", target: "sp9" };
+  expect(expand(pickInto("в #мой", s) + "готово?", [s])).toBe("в [#Мой магазин](space:sp9) готово?");
 });

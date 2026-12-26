@@ -38,6 +38,19 @@ export function copyText(text: string, at: Element | null = null, env: CopyEnv =
   )
 }
 
+/** words that are still being fetched when the tap comes: the browser is given their promise inside the tap (Safari forgets
+ *  the tap after an await); one that takes no promise gets the words when they are there, by copyText's ways */
+export function copyLater(words: Promise<string>, at: Element | null = null): Promise<boolean> {
+  const secure = typeof isSecureContext === 'undefined' || isSecureContext
+  const later = () => words.then((t) => copyText(t, at))
+  if (!secure || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return later()
+  try {
+    return navigator.clipboard.write([new ClipboardItem({ 'text/plain': words.then((t) => new Blob([t], { type: 'text/plain' })) })]).then(() => true, later)
+  } catch {
+    return later()
+  }
+}
+
 /** a button's "Copied" for a moment, set only once the copy really worked. copy(text, key, e): key says which */
 export function useCopy(ms = 1500) {
   const [copied, setCopied] = useState<string | null>(null)

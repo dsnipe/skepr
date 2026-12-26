@@ -47,15 +47,20 @@ class Assistants(unittest.TestCase):
 class Tag(unittest.TestCase):
     """DOC-TAG: the <herdr-assistant> tag has the attributes the receive filter reads."""
 
-    def test_doc_tag_the_tag_and_its_four_attributes_are_in_machines_py(self):                       # T-INS-18
-        text = source(MACHINES)
-        self.assertIn("<herdr-assistant ", text)
-        self.assertEqual([a for a in TAG_ATTRIBUTES if not re.search(r"[\"']%s[\"']" % re.escape(a), text)], [])
+    def test_doc_tag_its_four_attributes_are_what_both_senders_write(self):                       # T-INS-18
+        for text in (source(MACHINES), source(os.path.join(TASKS_BIN, "herdr_task", "tell.py"))):
+            self.assertEqual([a for a in TAG_ATTRIBUTES if not re.search(r"[\"']%s[\"']" % re.escape(a), text)], [])
 
-    def test_doc_tag_hp_parses_a_tag_written_the_way_machines_py_writes_it(self):
+    def test_doc_tag_hp_parses_a_tag_as_it_is_written(self):
+        """tell.tag() writes them all, tell-assistant's too; what it says besides is no trouble."""
+        sys.path.insert(0, TASKS_BIN)
+        self.addCleanup(sys.path.remove, TASKS_BIN)
+        from herdr_task import tell
         from hp import receive
-        tag = receive.parse_tag('<herdr-assistant from="vm-demo/t3" machine="vm-demo" space="Site" can-reply="yes">hello</herdr-assistant>')
+        tag = receive.parse_tag(tell.tag({"from": "vm-demo/t3", "machine": "vm-demo", "space": "Site", "can-reply": "yes", "who": 'the "A" <b>',
+                                          "pass-on": "herdr-task tell --pass 1"}, "hello"))
         self.assertTrue(tag.complete)
+        self.assertFalse(tag.repeated)
         self.assertEqual({k: tag.attrs[k] for k in TAG_ATTRIBUTES}, {"from": "vm-demo/t3", "machine": "vm-demo", "space": "Site", "can-reply": "yes"})
 
 

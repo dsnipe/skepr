@@ -11,8 +11,8 @@ from hp.schema import Endpoint
 
 # The hard ceiling and the lint thresholds of HK-SS-2 / PR-12 (characters of the delivered text).
 LIMITS = {"lead": (6000, 8000), "member": (2500, 2500), "tab": (1200, 1200),     # kind -> (warn above, fail above)
-          "lead-tab": (6000, 8000), "member-tab-lead": (2500, 2500), "member-lead-space": (2500, 2500)}   # a tab lead (HK-SS-14)
-ROLE_ATTR = {"lead-tab": "lead", "member-tab-lead": "member", "member-lead-space": "member"}   # role="..." of the <hp-role> block
+          "lead-tab": (6000, 8000)}                                                       # a tab lead (HK-SS-14)
+ROLE_ATTR = {"lead-tab": "lead"}                                                # role="..." of the <hp-role> block
 ADDON_ID = "projects"                                                           # GEN-8
 
 
@@ -53,9 +53,7 @@ def select(actor, model):
         if actor.role != role or inconsistency(actor, model):
             return None
         project = _project_of(actor, model)[1]
-        if project.lead_tab:       # the lead is a tab: the lead space's Assistant is an implicit member (HK-SS-14)
-            return "member-lead-space" if actor.space == project.lead else "member-tab-lead"
-        return role
+        return "member" if project.lead_tab else role      # the lead is a tab: the lead space's Assistant is a member too (HK-SS-14)
     if actor.role == "lead" and _project_of(actor, model)[1].lead_tab:     # a terminal of the lead tab
         return "lead-tab"
     return "tab" if actor.tab and _tab_links(actor, model) else None
@@ -136,15 +134,15 @@ def values_for(kind, model, actor, name_of, hp_path, cap=None, home=None, live_o
     ref = lambda space, who: _ref(space, who, live_of)
     clean_name = lambda space: _one_line(name_of(space))
     values = {"project": project.slug, "title": _one_line(project.title or project.slug), "hp_path": hp_path,
-              "lead_name": clean_name(project.lead), "lead_space": ref(project.lead, actor),
-              "space_name": clean_name(actor.space),
-              "lead_hint": "the lead is space %s" % ref(project.lead, actor)}
+              "lead_name": clean_name(project.lead), "lead_is": "the Assistant of %s" % clean_name(project.lead),
+              "space_name": clean_name(actor.space)}
     values.update(_notes_values(project, home))
     if project.lead_tab:
         values.update(lead_tab=_one_line(project.lead_tab), lead_space_name=clean_name(project.lead),
                       lead_assistant="%s, space %s" % (clean_name(project.lead), ref(project.lead, actor)),
                       lead_name='the tab "%s" in %s' % (_one_line(project.lead_tab), clean_name(project.lead)),
-                      lead_hint="the project lead is a tab: its terminal is in `%s peers`" % hp_path)
+                      lead_is='the tab "%s" in %s, the person\'s own session' % (
+                          _one_line(project.lead_tab), "your own space" if actor.space == project.lead else clean_name(project.lead)))
     mine = [l for l in project.links if actor.space in (l.src.space, l.dst.space)]
     if kind in ("lead", "lead-tab"):
         # a tab lead: the lead space's Assistant is a member too, listed first (PJ-33)
@@ -152,7 +150,7 @@ def values_for(kind, model, actor, name_of, hp_path, cap=None, home=None, live_o
         members = ["- %s (space %s)" % (clean_name(m), ref(m, actor)) for m in everyone]
         values["members"] = _rows(members, cap, "- (none yet)", hp_path)
         values["links"] = _rows([_link_line(l, name_of) for l in project.links], cap, "- (none)", hp_path)
-    elif kind in ("member", "member-tab-lead", "member-lead-space"):
+    elif kind == "member":
         values["links"] = _rows([_link_line(l, name_of) for l in mine], cap, "- (none: only the project lead)", hp_path)
     else:
         values["tab"] = _one_line(actor.tab)

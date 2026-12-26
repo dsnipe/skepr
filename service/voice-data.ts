@@ -46,6 +46,8 @@ export const NOT_DATA: Record<string, string> = {
   "api:push": "this device's own notification subscription (the notification settings are in the snapshot's settings)",
   "api:commands": "the / picker's command list above the message box",
   "api:reach": "the # picker's spaces above the message box (the same spaces as the snapshot's places)",
+  "api:sessions": "the sessions the # and @ pickers offer above the message box (the same as the snapshot's tabs)",
+  "api:session-link": "makes the link a tab's Copy link puts on the clipboard, nothing shown",
   "api:machines": "Find machines (Settings › Machines): reading it lists hosts nobody linked, pressing it logs in to them; only the person starts it (#967)",
   "action:earlier": "a chat's older messages: look chat reads further back itself",
   "action:task-lists": "the New task form's folders and open tasks: look tasks reads the tasks themselves",

@@ -43,6 +43,10 @@ def build_parser():
     allowed.add_argument("recipient", metavar="TO", help="same forms as FROM")
     allowed.add_argument("--strict", action="store_true", help="exit 3 when the sender is unknown")
     allowed.add_argument("--explain", action="store_true", help="print the rules checked")
+    way = sub.add_parser("route", parents=[common], help="the way a message from FROM to TO may go, and through whom (code 1: none)")
+    way.add_argument("sender", metavar="FROM", help="same forms as for `allowed`")
+    way.add_argument("recipient", metavar="TO", help="same forms as FROM")
+    way.add_argument("--relay", action="store_true", help="for somebody else's words, handed on: FROM's own right to reply doesn't count")
     sub.add_parser("peers", parents=[common], help="whom may I talk to")
     note = sub.add_parser("note", parents=[common], help="the role block for a terminal (always code 0)")
     note.add_argument("target", nargs="?", metavar="TERMINAL", help="default: the caller")
@@ -125,7 +129,7 @@ def _lazy(module, name):
 
 
 COMMANDS = {"validate": _lazy("hp.cmdread", "cmd_validate"), "resolve-caller": _lazy("hp.cmdread", "cmd_resolve"),
-            "allowed": _lazy("hp.cmdread", "cmd_allowed"), "peers": _lazy("hp.cmdread", "cmd_peers"),
+            "allowed": _lazy("hp.cmdread", "cmd_allowed"), "route": _lazy("hp.cmdread", "cmd_route"), "peers": _lazy("hp.cmdread", "cmd_peers"),
             "note": _lazy("hp.cmdread", "cmd_note"), "hook": _lazy("hp.hookcmd", "cmd_hook"),
             "enforcement": _lazy("hp.cmdproject", "cmd_enforcement"), "news": _lazy("hp.cmdnews", "cmd_news"),
             "doctor": _lazy("hp.cmdproject", "cmd_doctor"), "sidebar": _lazy("hp.cmdproject", "cmd_sidebar"),

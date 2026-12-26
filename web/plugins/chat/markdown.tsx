@@ -8,7 +8,7 @@ import { copyText } from '@client/copy.ts'
 import { goPlace, openTask, useSnap } from '@client/kernel.ts'
 import { figureEl, markDrawn, showDrawn, swapDrawn, takeMark } from './drawn.ts'
 import * as MNs from '@core/mentions.js'
-import { forMarkdown, hasMention, parseMention, parseTask, stateOf, taskStateOf, TITLE, useReach } from './mentions.tsx'
+import { forMarkdown, hasMention, openSession, parseMention, parseSession, parseTask, SESSION_CHIP, sessionStateOf, stateOf, taskStateOf, TITLE, useReach } from './mentions.tsx'
 const shortTitle = (MNs as any).short as (t: string) => string
 
 marked.setOptions({ gfm: true, breaks: false })
@@ -33,11 +33,11 @@ const DONE = svg(['M12.416 3.376a.75.75 0 0 1 .208 1.04l-5 7.5a.75.75 0 0 1-1.15
 /** the reply as safe HTML: a copy button on each code block, and a bit of inline code copies when tapped. The marks
     go onto the sanitized elements themselves, never into the HTML as text, so nothing in the reply can turn into them.
     A link's or picture's title goes: nothing pops up on hover */
-export function toHtml(text: string, mention?: (a: HTMLAnchorElement, name: string, target: string, kind: 'space' | 'task') => void) {
+export function toHtml(text: string, mention?: (a: HTMLAnchorElement, name: string, target: string, kind: 'space' | 'task' | 'session') => void) {
   const root = DOMPurify.sanitize(marked.parse(text, { async: false, walkTokens: markDrawn }) as string, { RETURN_DOM: true, FORBID_ATTR: ['title'] }) as HTMLElement
-  if (mention) for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href^="#space="], a[href^="#task="]')) {
-    const task = a.getAttribute('href')!.startsWith('#task=')
-    mention(a, (a.textContent ?? '').replace(/^[#@]/, ''), decodeURIComponent(a.getAttribute('href')!.slice(task ? 6 : 7)), task ? 'task' : 'space')
+  if (mention) for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href^="#space="], a[href^="#task="], a[href^="#session="]')) {
+    const [, kind, target] = /^#(\w+)=(.*)$/.exec(a.getAttribute('href')!)!
+    mention(a, (a.textContent ?? '').replace(/^[#@]/, ''), decodeURIComponent(target), kind as 'space' | 'task' | 'session')
   }
   for (const pre of root.querySelectorAll('pre')) {
     const code = pre.querySelector('code')
@@ -226,10 +226,19 @@ function WithMentions({ text, chat }: { text: string; chat: string }) {
   for (const m of text.matchAll(/\[#([^\]\n]{1,80})\]\(space:([^)\s]+)\)/g)) states.set(m[2], stateOf(parseMention(m[1], m[2]), snap, got))
   const tasks = new Map<string, ReturnType<typeof taskStateOf>>()
   for (const m of text.matchAll(/\[@([^\]\n]{1,80})\]\(task:([^)\s]+)\)/g)) tasks.set(m[2], taskStateOf(parseTask(m[2]), snap, got, chat))
-  const key = [...states].map(([t, s]) => `${t}:${s.ok}:${s.machine}:${s.place?.id ?? ''}`).join('|') + '|' +
+  const sessions = [...text.matchAll(/\]\(session:([^)\s]+)\)/g)].map((m) => sessionStateOf(parseSession('', m[1]), snap).place?.id ?? '')
+  const key = sessions.join('|') + '|' + [...states].map(([t, s]) => `${t}:${s.ok}:${s.machine}:${s.place?.id ?? ''}`).join('|') + '|' +
     [...tasks].map(([t, s]) => `${t}:${s.ok}:${s.task?.id ?? ''}:${s.task?.status ?? ''}:${s.task?.report?.progress ?? ''}:${s.task?.name ?? ''}`).join('|')
   const html = useMemo(() => toHtml(forMarkdown(text), (a, name, target, kind) => {
     if (kind === 'task') return a.replaceWith(taskChip(parseTask(target).ref, tasks.get(target) ?? taskStateOf(parseTask(target), snap, got, chat)))
+    if (kind === 'session') {
+      const open = !!sessionStateOf(parseSession(name, target), snap).place
+      const chip = document.createElement(open ? 'button' : 'span')
+      if (open) { chip.setAttribute('type', 'button'); chip.setAttribute('data-session', target); chip.setAttribute('aria-label', `Open ${name}`) }
+      chip.className = `${SESSION_CHIP} ${open ? 'bg-accent/12 text-accent hover:bg-accent/20' : 'bg-fg/6 text-fg2'}`
+      chip.textContent = `@${name}`
+      return a.replaceWith(chip)
+    }
     const s = states.get(target) ?? stateOf(parseMention(name, target), snap, got)
     const chip = document.createElement(s.ok ? 'button' : 'span')
     const words = document.createElement('span')
@@ -255,6 +264,8 @@ function WithMentions({ text, chat }: { text: string; chat: string }) {
     a.replaceWith(chip)
   }), [text, key])
   const click = (e: MouseEvent) => {
+    const c = (e.target as Element).closest('[data-session]')
+    if (c && e.currentTarget.contains(c)) { e.stopPropagation(); return openSession(sessionStateOf(parseSession('', c.getAttribute('data-session')!), snap)) }
     const t = (e.target as Element).closest('[data-task]')
     if (t && e.currentTarget.contains(t)) { e.stopPropagation(); return openTask(t.getAttribute('data-task')!) }
     const el = (e.target as Element).closest('[data-place]')

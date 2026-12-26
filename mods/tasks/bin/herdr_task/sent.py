@@ -165,8 +165,9 @@ def send(address, text, how="send", labels=None, env=None, held=False, run=run_,
         text = left_to_say(address, text, what)
         if not text:
             return True
+    by = (env or os.environ).get("HC_TERMINAL_ID")   # whose message it is, should another process hold it (_hold)
     note = {"to": address, "text": text, "how": how, "at": now(), "labels": labels or {}, "by": ME, "pid": os.getpid(),
-            "id": secrets.token_hex(4), **({"what": what} if what else {})}
+            "id": secrets.token_hex(4), **({"what": what} if what else {}), **({"from": by} if by and how == "send" else {})}
 
     def waits():
         _put(note, "sending")
@@ -299,7 +300,7 @@ def _hold(x):
     from .news import held_messages, hold
     with held_messages():
         if any(_is(y, x) and y["state"] == x["state"] for y in open_sends()):
-            hold(x["to"], x["text"], x["how"], note=x["id"])
+            hold(x["to"], x["text"], x["how"], note=x["id"], by=x.get("from"))
             _put(x)
 
 

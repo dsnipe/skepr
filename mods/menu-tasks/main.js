@@ -7,13 +7,13 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, exec, knownAgents, window } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, exec, knownAgents, window, notify } from "herdr";
 import { terminals, spaces, panes, inRender } from "./live.js";
 import { TEXT, RADIUS, menuRow, openSettings } from "./ui.js";
 import { calm } from "./look.js";
 import { stateMark } from "./state-mark.js";
 import { whoName } from "./who-name.js";
-import { spaceMenu, tabMenu, appMenu } from "./core/menus.js";
+import { spaceMenu, tabMenu, appMenu, COPY_LINK } from "./core/menus.js";
 import { rectOf, besideRow, agentIn, coordinatorIn, isCoordinator, isCoordinatorTab, entryFor, restartAgent, closeTab, taskOf, switchTask, renameTab, renameSpace, closeSpace, tabAgent } from "./coordinator.js";
 import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
 
@@ -76,12 +76,13 @@ function items(p, git, known) {
       const does = {
         role: ["role.menu", { terminal: session?.address }],
         rename: ["tab.rename", { id: tg.id }],
+        link: ["session.link", { terminal: session?.address }],
         instructions: ["coordinator.edit", { tab: tg.id, terminal: coord?.address }],
         switch: ["coordinator.switch", { terminal: agent?.address }],
         restart: ["coordinator.restart", { terminal: agent?.address }],
         close: ["tab.close", { id: tg.id }],
       };
-      return tabMenu({ role: !coordTab && mayHaveRole(session), assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
+      return tabMenu({ link: Boolean(session), role: !coordTab && mayHaveRole(session), assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
         .filter((it) => !it.sep).map((it) => [it.label, ...does[it.id]]);
     }
     case "space": {
@@ -114,7 +115,7 @@ function items(p, git, known) {
 
 function menuIcon(command, args) {
   if (command === "panel") return args.icon;
-  const own = { "role.menu": "mods/menu-tasks/user-round.svg", "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
+  const own = { "role.menu": "mods/menu-tasks/user-round.svg", "session.link": "mods/menu-tasks/link.svg", "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
   if (own) return own;
   const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
@@ -194,6 +195,7 @@ export default class Menu extends View {
   choose(i, cx) {
     const it = items(props(), this.git, this.known)[i];
     if (!it) return;
+    if (it[1] === "session.link") return void this.copyLink(it[2].terminal, cx);
     closeOverlay(props()?.overlay);
     if (it[1] === "panel") this.panel(it[2]);
     else if (it[1] === "overflow-tab") run("tab.select", { id: it[2].id });
@@ -206,6 +208,22 @@ export default class Menu extends View {
     else if (it[1] === "space.settings") openSettings(it[2]);
     else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else run(it[1], it[2]);
+  }
+
+  // Copy link: the menu stays until the link is on the clipboard (its machine's herdr-task makes it).
+  copyLink(address, cx) {
+    if (this.copying) return;
+    this.copying = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const [machine, own] = address.includes("/") ? [address.slice(0, address.lastIndexOf("/")), address.slice(address.lastIndexOf("/") + 1)] : [null, address];
+      const r = await exec("herdr-task", [...(machine ? ["--on", machine] : []), "session-link", own]).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+      const link = r.code === 0 ? String(r.stdout ?? "").trim() : "";
+      if (link) cx.write_to_clipboard(link);
+      notify(link ? { title: COPY_LINK.done, body: COPY_LINK.hint, timeout: 2500 }
+        : { title: COPY_LINK.failed, body: String(r.stderr ?? "").trim().split("\n").pop(), level: "error" });
+      closeOverlay(props()?.overlay);
+    });
   }
 
   panel({ id, on }) {
@@ -306,7 +324,7 @@ export default class Menu extends View {
           v_flex()
             .when(i > 0 && (it[1].endsWith(".close") || it[0] === "Keybinds" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
             // lib/ui.js's 32 menu row; the keyboard's row is selected too.
-            .child(menuRow(`mi-${i}`, it[0], { icon: menuIcon(it[1], it[2]), hint: shortcut(it[1], it[2]), onClick: (_e, cx) => this.choose(i, cx) })
+            .child(menuRow(`mi-${i}`, this.copying && it[1] === "session.link" ? COPY_LINK.loading : it[0], { icon: menuIcon(it[1], it[2]), hint: shortcut(it[1], it[2]), onClick: (_e, cx) => this.choose(i, cx) })
               .on_mouse_down("left", (e) => { this.rowAt = rectOf(e); })
               .when(i === this.at, (el) => el.bg(t.selected))),
         ),

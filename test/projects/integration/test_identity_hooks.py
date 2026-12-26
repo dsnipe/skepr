@@ -148,7 +148,7 @@ class Blocks(Reopened):
     def test_who20_the_role_blocks_name_the_live_ids_a_message_can_reach(self):                           # T-RI-80
         self.lead_reopened()
         member = contexts(self.start("t18h").stdout)
-        self.assertIn("tell-assistant %s " % AMBER, member)                                      # the lead's id now, not the recorded one
+        self.assertIn("is the Assistant of Amber", member)                                       # herdr-task tell finds it: no id in the text
         self.assertNotIn(self.DEAD_LEAD, member)
         lead = contexts(self.start("t1v").stdout)
         self.assertIn("space %s" % SITE, lead)                                                    # the reopened member's id now
@@ -156,7 +156,7 @@ class Blocks(Reopened):
 
     def test_who20_a_block_of_a_space_that_was_never_closed_is_the_same_as_before(self):                  # T-RI-81
         self.put_projects("star")
-        self.assertIn("tell-assistant %s " % AMBER, contexts(self.start("t1cf").stdout))
+        self.assertIn("is the Assistant of Amber", contexts(self.start("t1cf").stdout))
 
 
 class Commands(Reopened):

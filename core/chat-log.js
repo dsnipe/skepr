@@ -427,8 +427,14 @@ function cleanWords(t) {
   if (peer) {
     const at = (k) => unattr(new RegExp(`\\b${k}="([^"]*)"`).exec(peer[1])?.[1] ?? "");
     const from = at("from");
-    if (from) return { text: peer[2].replace(/&lt;\/herdr-assistant/g, "</herdr-assistant").trim(), from,
-      assistant: { machine: at("machine"), space: at("space"), reply: at("can-reply") === "yes" } };
+    // herdr-task tell says more: who sent it ("the Designer in shop"), who began it when it came through others (began=),
+    // and the person's own words, which Skepr looked up in their chat (<herdr-person-said>): a quote under the message.
+    const said = /\n?<herdr-person-said\b([^>]*)>\n?([\s\S]*?)\n?<\/herdr-person-said>\s*$/.exec(peer[2]);
+    const words = (said ? peer[2].slice(0, said.index) : peer[2]).replace(/&lt;\/herdr-assistant/g, "</herdr-assistant").trim();
+    const of = (k) => unattr(new RegExp(`\\b${k}="([^"]*)"`).exec(said[1])?.[1] ?? "");
+    const quote = said ? `\n\nThe person's own words (${[of("chat"), of("at")].filter(Boolean).join(", ")}):\n${said[2].split("\n").map((l) => `> ${l}`).join("\n")}` : "";
+    if (from) return { text: words + quote, from,
+      assistant: { machine: at("machine"), space: at("space"), reply: at("can-reply") === "yes", ...(at("who") ? { who: at("who") } : {}), ...(at("began") ? { began: at("began") } : {}) } };
   }
   // Task mentions (#4) come with a tag line each for the agent; the chat shows the "#4".
   t = replaceOutsideCode(t, /<hc task="[^"]*"[^>]*>[\s\S]*?<\/hc>\n?/g, "");
@@ -499,13 +505,14 @@ const clip = (s, n = 90) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); r
 const ARTIFACT = /\bherdr-artifact\b[^\n|;&]*\b(publish|update)\b/;
 
 // The messages a shell command sends other agents: [{ to, text, how }], how "hc" (`hc send [flags] <terminal>
-// <text>`, to a terminal) or "assistant" (`herdr-task tell-assistant <address or space> <text>`). Read with a small
+// <text>`, to a terminal), "assistant" (`herdr-task tell-assistant <address or space> <text>`) or "tell" (`herdr-task tell
+// <who> <text>`; with --answer, to: "", whoever asked). Read with a small
 // shell lexer: quotes, escapes, `;` `&&` `||` `|` and new lines between commands, heredoc bodies skipped, and a text
 // given as "$VAR" taken from a VAR=… set earlier in the same command. A text it can't know is left out.
-const VALUED = new Set(["--if", "--timeout", "--on"]);
+const VALUED = new Set(["--if", "--timeout", "--on", "--via", "--persons-words"]);
 export function sendsOf(command) {
   const s = String(command ?? "");
-  if (!/\b(hc|herdr-task)\b/.test(s) || !/\b(send|tell-assistant)\b/.test(s)) return [];
+  if (!/\b(hc|herdr-task)\b/.test(s) || !/\b(send|tell|tell-assistant)\b/.test(s)) return [];
   const cmds = [], vars = new Map();
   let words = [], w = null, i = 0, heredocs = [];
   // w: { text, var? (the word was only $NAME) }
@@ -568,17 +575,18 @@ export function sendsOf(command) {
     let rest = null, how = null;
     if (prog === "hc" && a[1] === "send") { rest = a.slice(2); how = "hc"; }
     else if (prog === "herdr-task" && a.includes("tell-assistant")) { rest = a.slice(a.indexOf("tell-assistant") + 1); how = "assistant"; }
-    if (!rest) continue;
-    const args = [];
+    else if (prog === "herdr-task" && a.includes("tell")) { rest = a.slice(a.indexOf("tell") + 1); how = "tell"; }
+    if (!rest || (how === "tell" && rest.includes("--pass"))) continue;
+    const args = how === "tell" && rest.includes("--answer") ? [""] : [];
     for (let j = 0; j < rest.length; j++) {
       const x = rest[j];
       if (x === null) { args.push(null); continue; }
       if (/^\d*>/.test(x) || x === ">" ) { if (!/^\d*>&?\S/.test(x)) j++; continue; }
-      if (x.startsWith("--")) { if (VALUED.has(x)) j++; continue; }
+      if (x.startsWith("--")) { if (VALUED.has(x) || (how === "tell" && x === "--answer")) j++; continue; }
       args.push(x);
     }
     const [to, text] = args;
-    if (to && typeof text === "string" && text.trim()) out.push({ to, text: text.trim(), how });
+    if ((to || (how === "tell" && to === "")) && typeof text === "string" && text.trim()) out.push({ to, text: text.trim(), how });
   }
   return out;
 }

@@ -13,11 +13,11 @@ HP_PATH = "/home/x/.local/share/herdr-projects/bin/hp"      # a stand-in path fo
 
 LEAD_SECTIONS = ["Role", "Rules", "Your project", "Delegating", "News", "Contracts and decision log",
                  "Summary for the person", "Limits", "If you were restarted or compacted"]
-MEMBER_SECTIONS = ["Role", "Who you may message", "Reporting", "Incoming", "Limits", "If you were restarted"]
+MEMBER_SECTIONS = []                                        # PR-8: one short list, no sections
 BOUNDARY = ("This is a guard against mistakes, not a security boundary: do not try to bypass it "
             "(sh -c, python, hc exec).")
 # commands the prompts may mention (PR-13): tool -> subcommands that exist
-COMMANDS = {"herdr-task": {"tell-assistant", "list", "show", "add", "start", "assistants", "ready"},
+COMMANDS = {"herdr-task": {"tell", "list", "show", "add", "start", "assistants", "ready"},
             "hc": {"read", "ls", "get", "wait", "send"}}
 HP_SUBS = {"peers", "resolve-caller", "allowed", "status", "project"}
 # real names of the user's setup must not leak into the product (AGENTS.md)
@@ -125,11 +125,11 @@ class PromptLintTests(unittest.TestCase):
             for m in re.finditer(r"\{\{hp_path\}\} ([a-z][\w-]*)", raw):
                 self.assertIn(m.group(1), HP_SUBS, "%s: hp %s" % (name, m.group(1)))
         self.assertIn("--after", read("lead.md"))
-        self.assertIn("herdr-task tell-assistant", read("lead.md"))
+        self.assertIn("herdr-task tell ", read("lead.md"))
         self.assertIn("herdr-task list", read("lead.md"))
         self.assertIn("peers", read("lead.md"))
-        for name in ("lead.md", "lead-tab.md", "member.md", "member-tab-lead.md", "member-lead-space.md"):      # PR-23 (Q-31)
-            for word in ("herdr-task assistants", "hc ls", "herdr-task list --all", "{{hp_path}} peers"):
+        for name in ("lead.md", "lead-tab.md", "member.md"):            # PR-23 (Q-31)
+            for word in ("herdr-task assistants", "hc ls", "herdr-task list --all"):
                 self.assertIn(word, read(name), name + ": " + word)
         for name in ("lead.md", "lead-tab.md"):                        # CLI-26 (Q-30): the current state comes from hp status, not from the whole listing
             self.assertIn("{{hp_path}} status", read(name), name)
@@ -160,7 +160,8 @@ class PromptLintTests(unittest.TestCase):
             self.assertIn(name, self.lead)
         self.assertIn("Amber", self.member)                       # who the lead is
         self.assertIn(HP_PATH, self.lead)
-        self.assertIn(AMBER, self.member)                         # the lead's space id for tell-assistant
+        self.assertIn("the lead of project apricot is the Assistant of Amber", self.member)
+        self.assertNotIn(AMBER, self.member)                      # herdr-task tell finds the lead: no address in the text
         self.assertIn("Deployer reports deploy results to the project lead", self.tab)
         self.assertIn("Deployer", self.tab)
         self.assertIn("apricot-infra", self.tab)
@@ -176,12 +177,15 @@ class PromptLintTests(unittest.TestCase):
         self.assertIn("CONTRACTS.md", self.lead)
         self.assertRegex(self.lead, r"(?i)decision log")
 
-    def test_pr9_the_tab_fragment_says_how_to_reach_a_tab_target(self):
-        self.assertIn("hc send", read("tab.md"))
+    def test_every_kind_finds_a_session_with_the_one_command(self):               # T-PR-11
+        for name in ("lead.md", "lead-tab.md", "member.md", "tab.md"):
+            self.assertIn("herdr-task tell ", read(name), name)
+            self.assertNotRegex(read(name), r"tell-assistant|hc send", name)
+        self.assertEqual(sorted(os.listdir(PROMPTS)), ["lead-tab.md", "lead.md", "member.md", "tab.md"])   # no second copy
 
     def test_pr9_the_tab_fragment_says_who_it_is_whom_it_may_message_and_to_ask_the_person_if_blocked(self):
         self.assertRegex(self.tab, r"(?i)tab")
-        self.assertRegex(self.tab, r"(?i)blocked")
+        self.assertRegex(self.tab, r"(?i)refused")
         self.assertRegex(self.tab, r"(?i)person")
 
     def test_pr8_names_with_markup_cannot_inject_tags(self):                      # T-PR-08
