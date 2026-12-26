@@ -43,10 +43,10 @@ THE_ASSISTANT = "~assistant"          # a link's third part for a space's Assist
 NOTE = ('Other sessions: when the person asks you to pass on, tell or ask somebody something ("pass this to the designer", "ask the deployer"), run '
         '`herdr-task tell "<who, in their words, or the link they gave>" "<message>"` (`--via "<who>"` when they said through whom). It finds the '
         'session, takes the way the project allows and prints whom it told and how: say that to the person in one line, without addresses. When it '
-        "refuses, say why in one line and don't try another way. A message with for=\"…\" is for somebody else: run its pass-on command, which sends "
-        'the very words on, and neither do nor answer it. Answer a message only when you have something to say, with its answer command. When a '
-        "session waits for the person's yes and they gave it to you here, add `--persons-words \"<their exact words>\"`: Skepr looks the message up "
-        'and sends it along.')
+        "refuses, do what it says would help, or say why in one line; don't try another way. A message with for=\"…\" is for somebody else: run its pass-on command, which sends "
+        'the very words on, and neither do nor answer it. Answer a message only when you have something to say, with its answer command. When what '
+        "you pass on needs the person's own word (a yes a session waits for, an order against somebody else's), add `--persons-words \"<their exact "
+        'words to you>\"`: Skepr looks that message up and sends it along.')
 
 
 def note_for(k):
@@ -322,7 +322,8 @@ def near_words(rows, me):
     """Who is near, in words: the own space and project only (GOAL-2: nobody is told who else there is)."""
     near = [r for r in rows if not r.get("hidden") and ring(r, me) < 2 and at(r) != (at(me) if me else None)]
     said = [title(r) + (f" ({r['about']})" if r.get("about") else "") for r in sorted(near, key=lambda r: (ring(r, me), title(r)))]
-    return ("Near you: " + "; ".join(said[:20]) + ".") if said else "No other session is in your space or project."
+    return ("Near you: " + "; ".join(said[:20]) + ". If one of them is clearly meant (in another language, say), run it again with that name.") \
+        if said else "No other session is in your space or project."
 
 
 def by_link(kind, target, rows):

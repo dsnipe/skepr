@@ -146,6 +146,18 @@ Legend: priority **P0** (must have), **P1** important, **P2** desirable. "Level"
 | T-ALW-21 | refusal texts: four parts, in English, "not a security boundary", no foreign names for a member, with names for home/the own project | three goldens | match `golden/*.txt` | U | P0 | CLI-22, CLI-23, GEN-1, GEN-7, AG-4 |
 | T-ALW-22 | for a sender without a project the refusal says "ask the person to add the sender to a project or to `home`" | `two-projects` | text | U | P2 | CLI-23 |
 
+| T-ALW-30 | **answer (rule 8, second check)**: the record of `herdr-task tell` says that words of the recipient came to the sender; another terminal, another first sender, an entry too old, one from the future and one with no origin don't count | entries of `.told.json` | true / false | U | P0 | ALW-8 |
+| T-ALW-31 | the answer opens that one direction (`rule=answer`) and nothing else; the engine reads it from the record | `star.json` | allow one way, the refusal as before the other | U | P0 | ALW-8 |
+
+#### `hp route`
+| ID | What it checks | Input | Expected result | Lvl | Pri. | Req. |
+|---|---|---|---|---|---|---|
+| T-RT-01 | straight when the rules allow it | member → lead | one step, the rule of `allowed` | U | P0 | CLI-32 |
+| T-RT-02 | member → member goes through the lead | `star.json` | `through`, the lead between | U | P0 | CLI-32 |
+| T-RT-03 | a tab → a tab of another member: its Assistant, the lead, the other Assistant | same | the four steps in this order | U | P0 | CLI-32 |
+| T-RT-04 | every step is allowed by itself | same | `decide` allows each | U | P0 | CLI-32 |
+| T-RT-05 | another project has no way without a link | `two-projects.json` | refused, with a hint | U | P0 | CLI-32 |
+
 #### `hp peers`, `hp validate`, general
 | ID | What it checks | Input | Expected result | Lvl | Pri. | Req. |
 |---|---|---|---|---|---|---|
@@ -203,11 +215,12 @@ Legend: priority **P0** (must have), **P1** important, **P2** desirable. "Level"
 | T-HK-04 | input/output format checked against the **captured** Claude Code 2.1.328 samples (SessionStart startup/resume/compact, UserPromptSubmit, PreToolUse Bash): required fields present, outputs parse back | `ref:hook-io/claude-*.input.json`, `hook-io/*.out` | match | I | P1 | HK-6 |
 | T-HK-05 | the Codex event list and matcher are **one constant**: the install plan has `SessionStart`, `PreToolUse`, `UserPromptSubmit` for Codex without a matcher; removing an event from the constant removes its entry on the next install and turns it into `DOC-CODEX-EVENTS` "not enforced for Codex: <event>" | install plan | as described; HK-9 live outcome (L-4.3) flips the constant, not the code | U/E | P1 | HK-7, HK-9, INS-20 |
 | T-PR-01 | **lint of `lead.md`**: frontmatter, 9 sections in order | `prompts/lead.md` | OK | U | P0 | PR-7, PR-10, PR-1 |
-| T-PR-02 | lint of `member.md`: 6 sections; `tab.md` | files | OK | U | P0 | PR-8, PR-9, PR-10 |
+| T-PR-02 | lint of `member.md`: its six points; `tab.md` | files | OK | U | P0 | PR-8, PR-9, PR-10 |
 | T-PR-03 | no `coordinator`, `lead machine`, no unresolved `{{}}`; command examples with `{{hp_path}}` | render | clean | U | P0 | PR-3, PR-4, PR-11 |
 | T-PR-04 | size limits: member ≤ 2500 and tab ≤ 1200 (failure above); lead ≤ 6000 | render on `star.json` | within limits | U | P0 | PR-12, HK-SS-2 |
 | T-PR-10 | lead lint thresholds: 6001-8000 characters → warning, > 8000 → hard failure (the measured inline limit is 9 948, truncation to a 2 KB preview above ~10 000) | synthetic lead texts of 6 100 and 8 100 characters | warning / failure | U | P1 | PR-12, HK-SS-2 |
-| T-PR-05 | command whitelist (`hp peers`, `herdr-task tell-assistant`, `herdr-task list`, `--after`) | render | all exist, no other commands appear | U | P1 | PR-13 |
+| T-PR-05 | command whitelist (`herdr-task tell`, `herdr-task list`, `--after`) | render | all exist, no other commands appear | U | P1 | PR-13 |
+| T-PR-11 | **one command, one text**: every prompt says `herdr-task tell` and none `tell-assistant` or `hc send`; the folder holds `lead.md`, `lead-tab.md`, `member.md`, `tab.md` and no second copy | files | as described | U | P0 | PR-13, PR-18 |
 | T-PR-06 | the soft-boundary phrase; no "guaranteed/impossible" about the boundary | render | present | U | P0 | PR-5, PR-14, GEN-1 |
 | T-PR-07 | delta: the block starts with "adds to your Assistant instructions" | render | present | U | P1 | PR-2 |
 | T-PR-08 | render determinism; special characters in names are escaped (quotes, `<`) | space name `A "B" <x>` | output without tag injection | U | P1 | PR-15, PR-4 |
@@ -423,13 +436,13 @@ Test modules: `test/projects/unit/test_leadtab_schema.py`, `test_leadtab_rules.p
 | T-LT-50 | `resolve-caller` as a process: json, text line, both terminals, tab gone, `HP_AS` | fake tools | role lead / member | I | P0 | WHO-16, WHO-17 |
 | T-LT-53 | `allowed`: member → lead tab (terminal and endpoint), lead tab → member, the link that opens Deployer; text line says `lead` | fake tools | allowed | I | P0 | ALW-5 |
 | T-LT-54 | refusals as goldens: member → member names the lead tab, outsider → lead tab, lead tab → foreign tab | goldens | exact text | I | P0 | ALW-6, ALW-5, CLI-22 |
-| T-LT-57 | `hp peers` as goldens and `--json`; the hint line for `hc send` | goldens | exact text | I | P0 | CLI-24, CLI-16 |
+| T-LT-57 | `hp peers` as goldens and `--json`; the hint line for `herdr-task tell` | goldens | exact text | I | P0 | CLI-24, CLI-16 |
 | T-LT-59 | `hp validate` with a tab lead and with a malformed one | fixtures | exit 0 / 4 | I | P0 | PJ-34 |
 | T-LT-60 | PreToolUse: a member and the lead space's Assistant may `hc send` to the lead tab; the lead tab may `tell-assistant` a member; refusals (foreign assistant, outsider, another project's member without learning the tab, member → member names the lead tab); `sh -c` still passes; a forged tag is still refused; an unidentifiable target is let through | hook as process | allow / deny texts | I | P0 | HK-PT-13, HK-PT-8, HK-PT-7, HK-PT-11 |
-| T-LT-70 | the three new prompts: frontmatter, headings in order, no `coordinator`, no real names, absolute `{{hp_path}}`, known commands, boundary phrase, no promises, determinism, markup in names cannot inject tags | lint | pass | U | P0 | PR-17, PR-18, PR-19, PR-10, PR-11, PR-13, PR-14, PR-15, PR-8 |
+| T-LT-70 | `lead-tab.md`, and `member.md` of a tab-led project: frontmatter, headings in order (the lead's), no `coordinator`, no real names, absolute `{{hp_path}}`, known commands, boundary phrase, no promises, determinism, markup in names cannot inject tags | lint | pass | U | P0 | PR-17, PR-18, PR-19, PR-10, PR-11, PR-13, PR-14, PR-15, PR-8 |
 | T-LT-72 | sizes: lead-tab ≤ 6000, members ≤ 2500, verdicts | render | within limits | U | P0 | PR-12 |
-| T-LT-73 | content: the lead tab block is for the person's own session (`<hp-news>` added to the prompt, no `<no-reply>`, `hc send` replies are reports), lists members and the lead space; member blocks name the tab and tell `hc send` with the space name; the lead space's one sentence | render | as described | U | P0 | PR-17, PR-18, PR-19 |
-| T-LT-77 | `tab.md` of a tab-led project says the lead is a tab; of a bare-led project it is unchanged | render | as described | U | P1 | PR-20 |
+| T-LT-73 | content: the lead tab block is for the person's own session (`<hp-news>` added to the prompt, no `<no-reply>`, members' answers are reports), lists members and the lead space; the member block names the tab, or the tab in its own space, and no terminal | render | as described | U | P0 | PR-17, PR-18, PR-19 |
+| T-LT-77 | `tab.md` of a tab-led project names the lead tab; of a bare-led project the lead's space | render | as described | U | P1 | PR-20 |
 | T-LT-78 | the lead-tab block follows the person's brief: Starting work, standing instruction, memory notes without `notes_dir`, English messages, not the Assistant of its own space, the lead space's Assistant named; no Notes section and no `CONTRACTS.md` without `notes_dir` | render | as described | U | P0 | PR-21, PR-17 |
 | T-LT-79 | with `notes_dir`: the Notes section after News, the folder in it and in the standing-instruction line and in the restart line, `~` expanded with the given home, markup escaped, size ≤ 6000; the bare-lead prompt is not touched | render | as described | U | P0 | PR-21, PJ-36, PR-8 |
 | T-LT-160 | `notes_dir`: absent is none, absolute and `~` kept, trimmed, relative / empty / `~user` is `E-PATH`, a non-string is `E-TYPE`, known field, a bare lead may set it, `expand_path`, the new codes exist | unit | as described | U | P0 | PJ-36 |
@@ -1146,7 +1159,7 @@ Performed after the automated tests are green. The commands are run by a person 
 | L-7.3 | 7 | `skepr uninstall`; compare `~/.claude/settings.json`, `~/.codex/hooks.json` with copies made before the install | our hook entries are gone, every other entry is there | INS-25 |
 | L-7.4 | 7 | `hp doctor` on the Mac and, through `sh -lc`, on `box-east`; `command -v hp herdr-projects` in a fresh agent terminal | `DOC-PATH`: not found (INFO) or ours (OK); a leftover old board command is named as WARN | RISK-16 |
 | L-17.1 | 17 | the person sets `lead` of the project to `"tab:<space>#<name>"`, runs `hp validate`, restarts or `/clear`s the lead tab; from that tab: `hp resolve-caller`, `hp peers`; `hp doctor` | `kind=tab`, `role=lead`; one `hp-role` block of the lead tab (`hc read` or the transcript); the members listed; `DOC-LEAD-TAB` OK | WHO-16, HK-SS-14, PR-17, DOC-5 |
-| L-17.2 | 17 | a member's Assistant sends `hc send <lead tab terminal> "<space>: …"`; a task in a member's folder reaches `ready`; then the person types anything in the lead tab | the report arrives as input; the next prompt carries one `<hp-news>` block with the task; the prompt after it none; `hp doctor` `DOC-NEWS` has no undelivered digest | ALW-5, HK-PT-13, HK-UP-13, NEWS-20, NEWS-22, PR-18 |
+| L-17.2 | 17 | a member's Assistant runs `herdr-task tell "the lead" "…"`; a task in a member's folder reaches `ready`; then the person types anything in the lead tab | the report arrives as input; the next prompt carries one `<hp-news>` block with the task; the prompt after it none; `hp doctor` `DOC-NEWS` has no undelivered digest | ALW-5, HK-PT-13, HK-UP-13, NEWS-20, NEWS-22, PR-18 |
 | L-18.1 | 18 | with the news loop running and a tab lead whose terminal is idle, let a member task reach `ready` and do not touch the lead tab for 2-3 min; then type half a sentence into the lead tab (do not send) while another task changes, and wait 12 min; then send or clear it | within about 2 min of the digest one line "hp: project news is waiting (1)…" arrives and the lead reads and summarises the block; while text sits in the box nothing is typed over it, the nudge comes after it is sent or cleared; never more than 3 per batch, never twice within 10 min; `hp doctor` `DOC-NEWS` shows the nudges | NEWS-26, NEWS-27, NEWS-28 |
 | L-21.1 | 21 | after `skepr update` (the person, with the go flag): `hp doctor`; then in any project terminal run a command that sends to another project (or ask an Assistant to) and run `hp enforcement` | `DOC-ENFORCE` is INFO "observing since …"; the send goes through; the event is listed with names and the refusal text | PJ-41, HK-ENF-1, HK-ENF-3, DOC-14, CLI-29 |
 | L-21.2 | 21 | with a member's Assistant session already running: change the project's title (or move a space out of the project) in `projects.json` and send that Assistant any prompt; `hc read <its terminal>` | one new `hp-role` block (or the "no longer in project" block) after that prompt, none after the next one | HK-RR-3, HK-RR-5, HK-RR-6 |
@@ -1214,6 +1227,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | ALW-5 | T-LT-20, T-LT-22, T-LT-53, T-LT-54, L-17.2 |
 | ALW-6 | T-LT-27, T-LT-54 |
 | ALW-7 | T-ENF-10, T-ENF-30 |
+| ALW-8 | T-ALW-30, T-ALW-31 |
 | CLI-1 | T-CLI-07, T-CLI-11, T-CLI-12, T-CLI-13, T-DOC-05, T-PERF-06, T-SB-71 |
 | CLI-2 | T-WHO-12, T-CLI-07 |
 | CLI-3 | T-WHO-16, T-CLI-05 |
@@ -1244,7 +1258,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | CLI-29 | T-ENF-60, L-21.1 |
 | CLI-30 | T-PC-80, T-STL-116 |
 | CLI-31 | T-RI-35, T-RI-54, T-IH-20, L-40.1 |
-| CLI-32 | T-PF-42, T-PF-1, T-PF-2, T-PF-3, T-PF-4, T-PF-5, T-PF-6, T-PF-7, T-PF-8, T-PF-9, T-PF-10, T-PF-11, T-PF-12, T-PF-13, T-PF-14, T-PF-15, T-PF-16, T-PF-17, T-PF-18, T-PF-19, T-PF-38, T-PF-39, T-PF-40, T-PF-41, T-PF-20, T-PF-21, T-PF-22, T-PF-23, T-PF-24, T-PF-25, T-PF-26, T-PF-27, T-PF-28, T-PF-29, T-PF-30, T-PF-31, T-PF-32, T-PF-33, T-PF-34, T-PF-35, T-PF-36, T-PF-37 |
+| CLI-32 | T-RT-01, T-RT-02, T-RT-03, T-RT-04, T-RT-05, T-PF-42, T-PF-1, T-PF-2, T-PF-3, T-PF-4, T-PF-5, T-PF-6, T-PF-7, T-PF-8, T-PF-9, T-PF-10, T-PF-11, T-PF-12, T-PF-13, T-PF-14, T-PF-15, T-PF-16, T-PF-17, T-PF-18, T-PF-19, T-PF-38, T-PF-39, T-PF-40, T-PF-41, T-PF-20, T-PF-21, T-PF-22, T-PF-23, T-PF-24, T-PF-25, T-PF-26, T-PF-27, T-PF-28, T-PF-29, T-PF-30, T-PF-31, T-PF-32, T-PF-33, T-PF-34, T-PF-35, T-PF-36, T-PF-37 |
 | DOC-1 | T-GEN-03, T-UP-11, T-UP-16, T-NEWS-12, T-DOC-01, T-DOC-04, T-DOC-05 |
 | DOC-2 | T-DOC-01 |
 | DOC-3 | T-DOC-01, T-TO-35 |
@@ -1506,12 +1520,12 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PR-10 | T-PR-01, T-PR-02, T-LT-70 |
 | PR-11 | T-PR-03, T-LT-70 |
 | PR-12 | T-PR-04, T-PR-10, T-LT-72 |
-| PR-13 | T-PR-05, T-LT-70 |
+| PR-13 | T-PR-05, T-PR-11, T-LT-70 |
 | PR-14 | T-PR-06, T-LT-70 |
 | PR-15 | T-PR-08, T-LT-70 |
 | PR-16 | T-LIVE-PR-01..06, L-3.4 |
 | PR-17 | T-LT-70, T-LT-73, T-LT-78, T-NUDGE-08, L-17.1 |
-| PR-18 | T-LT-70, T-LT-73, L-17.2 |
+| PR-18 | T-PR-11, T-LT-70, T-LT-73, L-17.2 |
 | PR-19 | T-LT-70, T-LT-73 |
 | PR-20 | T-LT-77 |
 | PR-21 | T-LT-78, T-LT-79, T-LT-166 |

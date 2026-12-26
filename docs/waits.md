@@ -206,7 +206,8 @@ herdr-task reply HAT-4 "Use the second endpoint"     # words to its live worker 
   (Autopilot) goes without it. Anyone else's `reply`, any plain `hc send`, and a `reply` to a task on another machine
   (`--on`: no terminal is known there) go unmarked. The mark rests on the caller's terminal labels: it keeps an agent
   from being talked into something by another session, not from one that sets out to fake its terminal. The worker takes
-  each id once, so a copy sent again is no answer. A card answered with `answer` needs no
+  each id once, so a copy sent again is no answer. A session that isn't on a task gets your word another way, looked up in the
+  chat you wrote it in: [your own yes, passed on](messages.md#your-own-yes-passed-on). A card answered with `answer` needs no
   mark: it reaches the agent as its own question tool's result. Whose words count as yours, for every session:
   [how sessions talk](messages.md#what-an-order-is-worth).
 

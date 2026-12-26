@@ -150,7 +150,8 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 - **The lead** is one voice over the project: a member space's Assistant, or your own session in a named tab. A project
   may have no lead; then it is only a group in the sidebar, with no rules.
 - **Who may write to whom**: a member and its lead, the sessions of one space among themselves, a reply, plus
-  exceptions you list in `projects.json` (`links`). By default this is only **recorded**, not enforced; it is a guard
+  exceptions you list in `projects.json` (`links`). `herdr-task tell` always keeps to it and goes through the lead or an
+  Assistant where it must; for the other ways to send it is by default only **recorded**, not enforced; it is a guard
   against mistakes, not a lock. The whole table, what an order is worth and how your answer reaches a worker:
   [how sessions talk to each other](messages.md).
 - **Roles**: hooks tell each agent its role at start and after `/compact`, for Claude Code and Codex.
@@ -168,7 +169,7 @@ This is a drawing, not a screenshot:
 
 **The project menu** (right click on the header, or "…"): open the lead, status, rename, colour, add or remove a space,
 make lead, repair, pause, new project, undo, delete. Changes show their plan first or offer an undo. A space's row has its
-own menu (right click): rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Rename…). A drawing of the project menu:
+own menu (right click): rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Rename…, Copy link). A drawing of the project menu:
 
 ![The project menu and its dialogs](projects/diagrams/10-ui-project-menu.png)
 
@@ -196,6 +197,7 @@ hp status
 | Give work | Say what you want; the Assistant makes tasks. | the space's chat |
 | Tell tabs apart | An unnamed Claude Code tab shows its session's topic. A name you give the tab or the session (`/rename`) reaches the other. | double-click a tab, or F2 |
 | Give a session a role | "Designer", "Copywriter" or any word of yours; the session is told ([more](settings.md#calm-look)). | right-click its tab, **Role…** |
+| Tell another session | "Pass this to the designer in shop-site", said to any agent: it finds the session and says whom it told. Or pick it from the list behind # or @, or paste its link ([more](messages.md#tell-a-session-by-name)). | the chat; right-click a session, **Copy link** |
 | Add one task | Title, optional brief, where, priority; Next or For later. | **+** in Tasks or N; **New for later** in Plan |
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
