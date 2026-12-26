@@ -73,7 +73,7 @@ class ChatBoxTakesKeysAfterSpaceSwitch(unittest.TestCase):
         self.assertEqual(run(hidden=False, timer=True), 0)
 
     def test_the_timer_runs_forget_hidden(self):
-        self.assertRegex(SRC, r"cx\.timer\.every\(1000, \(cx\) => \{\n\s+this\.forgetHidden\(\);")
+        self.assertRegex(SRC, r"\bevery\(cx, 1000, \(cx\) => \{\n\s+this\.forgetHidden\(\);")
 
 
 if __name__ == "__main__":
