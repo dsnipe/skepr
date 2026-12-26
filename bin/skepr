@@ -1412,7 +1412,7 @@ def move_layout_blocks(text, name):
                 if why and len(kids) > 1:
                     kids.remove(k)
                     if n.get("active") == k["id"]:
-                        del n["active"]
+                        n["active"] = dig(kids[0], ("id",))
                     if why not in said:
                         said.append(why)
             for v in n.values():
@@ -1702,9 +1702,10 @@ def keep_layout(r, rec, rel, data, mode):
             said.append("the switch for the look, which is gone" if why else "Skepr's new look")
     theirs, ours = json_or_none(text), json_or_none(data)
     lacks = layout_lacks(theirs, ours) if not why and isinstance(theirs, dict) else []
-    told = (rec.get("blocks") or {}).get(name) or []
-    if not os.path.lexists(r.p(rel) + ".new") and all(i in told for i in lacks):
-        lacks = []   # they had it and took it out, or removed the .new that showed it
+    told = set((rec.get("blocks") or {}).get(name) or [])
+    if os.path.lexists(r.p(rel) + ".new"):
+        told -= set((rec.get("lacks") or {}).get(name) or [])   # asked about, and not answered yet
+    lacks = [i for i in lacks if i not in told]   # the rest they had and took out, or removed the .new that showed it
     if r.dry:
         if text != raw:
             say(f"  change  {rel}: {', '.join(said)}")
@@ -1732,6 +1733,7 @@ def keep_layout(r, rec, rel, data, mode):
     if waits:
         rec.setdefault("look", {})[name] = True
     rec.setdefault("blocks", {})[name] = sorted(layout_blocks(ours))
+    rec.setdefault("lacks", {})[name] = lacks
     if lacks:
         put_beside(r, rec, rel, data, mode)
         r.notes.append(f"your {rel} has no {', '.join(lacks)}, which Skepr's has: Skepr's is beside it as {name}.json.new. "

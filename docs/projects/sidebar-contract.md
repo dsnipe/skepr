@@ -140,9 +140,9 @@ Never throws, never writes. A non-list `ids` counts as empty; entries that are n
 
 If the contract changes, the fixtures change first and both sides follow in the same commit.
 
-## 9. The header row is the lead's row: what waits on the person, and the lead's news (spec SB-2, SB-9, SB-12, SB-13, SB-14)
+## 9. The header row holds the lead's button: what waits on the person, and the lead's news (spec SB-2, SB-9, SB-12, SB-13, SB-14)
 
-The person's choice (variant A): the group's header row (8.3) stands for the project's lead. Pure code: `mods/projects-sidebar/project-header.js` (no `herdr` import, nothing throws or writes): `headerModel`, `windowSessions`, `inboxSlugs`, `inboxCount`. The view only draws what `headerModel` returns.
+The person's choice (variant A): the group's header row (8.3) holds the button of the project's lead; a click beside it folds. Pure code: `mods/projects-sidebar/project-header.js` (no `herdr` import, nothing throws or writes): `headerModel`, `windowSessions`, `inboxSlugs`, `inboxCount`. The view only draws what `headerModel` returns.
 
 ### 9.1 The header model
 

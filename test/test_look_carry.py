@@ -429,7 +429,7 @@ class Installed(unittest.TestCase):
         self.assertNotIn("every block", said)
         have = by_id(json.loads(self.text()))
         self.assertFalse({"tasks-thread-files", "tasks-thread-changes", "tasks-thread-artifacts"} & set(have))
-        self.assertNotIn("active", have["tasks-thread-body"])
+        self.assertEqual(have["tasks-thread-body"]["active"], have["tasks-thread-body"]["children"][0]["id"])
         self.assertEqual((have["work-body"]["padding"], have["sidebar"]["size"]), (0, {"px": 321}), "the look went in all the same")
         # said again, and by doctor, while the .new is there
         self.assertIn("has no tasks-thread-artifacts", self.update())
@@ -459,6 +459,17 @@ class Installed(unittest.TestCase):
         self.put(d)
         self.assertNotIn("tasks-thread-artifacts", self.update())
         self.assertEqual(self.beside(), [])
+        # nor beside one that is new to them, now or while the .new stands
+        drop(d, "skepr-insights")
+        drop(d, "tasks-thread-pr")
+        self.put(d)
+        rec = self.record()
+        rec["blocks"]["skepr"].remove("tasks-thread-pr")
+        with open(os.path.join(self.root, APP, "data", "skepr", "installed.json"), "w") as f:
+            json.dump(rec, f)
+        for _ in range(2):
+            self.assertIn("has no tasks-thread-pr, which Skepr's has", self.update())
+            self.assertEqual(self.beside(), ["skepr.json.new"])
 
     def test_a_dry_run_says_what_can_not_be_done(self):
         d = self.mine()

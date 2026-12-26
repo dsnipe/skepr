@@ -43,7 +43,7 @@ The lower strip of the picture is the receiving side: a UserPromptSubmit hook lo
 
 ## 4. The Spaces panel
 
-![Spaces panel: the project as a group, its header the lead's row](diagrams/04-sidebar-stage1.png)
+![Spaces panel: the project as a group, its header with the Lead button](diagrams/04-sidebar-stage1.png)
 
 A drawing with invented space names. `projects-sidebar`, in the layout `skepr-projects`, draws a project of two or more spaces as a group: a header with the project's colour, what waits on you and a Lead button that opens the lead (a click elsewhere on it folds), and the spaces beside a line in that colour, all from `projects.json`. See `diagrams/09-ui-header-states.png` and `diagrams/10-ui-project-menu.png`. The web app and the stock sidebar use `spaces-chat.icons`, set once in the sidebar menu.
 
