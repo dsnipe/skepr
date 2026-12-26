@@ -760,6 +760,8 @@ export class Agents {
         cx.notify();
       })
       .on_click(() => openEntry(a));
+    // Under a project's space, the strip left of the row does what the row does (lists.js, calmRows).
+    if (view.strip) this.tabMenu(view.strip, a.tab, a.space, a.address).cursor_pointer().on_click(() => openEntry(a));
     if (this.calm)
       return this.parts(row, [
         this.agentName(a, view, t, say),
@@ -793,7 +795,8 @@ export class Agents {
 
   // A tab with no agent, under its space in the lists view: its program and its name.
   // chat: the pane of its session's chat, when others are in the tab: a click opens that one.
-  tabRow(w, tab, lit, t, program = null, address = null, status = null, chat = null) {
+  // strip: the space left of the row under a project's space, which does what the row does.
+  tabRow(w, tab, lit, t, program = null, address = null, status = null, chat = null, strip = null) {
     const l = lead(tab);
     // The tab's title, as Herdr's tab bar shows it.
     const name = tab.name;
@@ -804,6 +807,11 @@ export class Agents {
     const pic =
       icon(program ?? l?.program, this.calm ? 14 : 16, t.dim) ?? (modIcon ? svg(modIcon).size(16).flex_none().text_color(t.dim) : null);
     const since = say ? this.wordSince(address, status, Date.now()) : null;
+    const open = () => {
+      if (chat) return run("pane.focus", { pane: chat });
+      run("space.select", { id: w.id });
+      run("tab.select", { id: tab.id });
+    };
     const row = this.tabMenu(h_flex(), tab.id, w.id, address)
       .id(chat ? `tab-${tab.id}-${address}` : `tab-${tab.id}`)
       .px(8)
@@ -815,11 +823,8 @@ export class Agents {
       .when(lit, (el) => el.bg(t.selected))
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .on_click(() => {
-        if (chat) return run("pane.focus", { pane: chat });
-        run("space.select", { id: w.id });
-        run("tab.select", { id: tab.id });
-      });
+      .on_click(open);
+    if (strip) this.tabMenu(strip, tab.id, w.id, address).cursor_pointer().on_click(open);
     if (this.calm && address)
       return this.parts(this.trackHover(row, address), [
         h_flex().flex_1().min_w(0).gap(5).items_center().child(whoName(`who-${address}`, this.who(address, name, prog, tab.id), { strong: lit || waits(say), lit })),

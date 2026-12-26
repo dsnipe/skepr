@@ -219,7 +219,7 @@ both (shared `tasks.answered`). The click on the number sets `tasks.view`, `task
 |---|---|---|---|
 | `show_lead_tab_in_space` | `true` / `false` | `false` | a tab lead's row under its space too, dimmed (9.1) |
 | `combined` | `true` / `false` | `true` | in a block showing both lists: Spaces and Agents under tabs; `false`: spaces above agents |
-| `flat_projects` | `true` / `false` | `false` | a group is drawn as a region in the project's colour with its spaces flush, a one-space project's row gets a square in its colour (SB-51, section 20) |
+| `flat_projects` | `true` / `false` | `false` | a group is drawn as a region in the project's colour with its spaces flush, a one-space project's row gets a square in its colour (SB-51, section 20); with the Calm look on it changes nothing in the list (only the strip asks it) |
 | `machine_tags` | `true` / `false` | `false` | with two or more machines: a dim tag with the machine's name after a space of another machine, no machine header row (SB-57, section 22); one machine only: nothing changes |
 | `project_scope` | `true` / `false` | `false` | with `flat_projects` also `true`: the strip of project chips above the spaces, a pick folds the other projects (SB-52, section 21); alone it does nothing |
 
@@ -428,7 +428,7 @@ soloProjects(jsonText, machine, ids, window)  // -> { <canonical id>: { project,
 
 The open spaces of the projects that section 8.3 / 18 leave ungrouped (fewer than two recorded spaces, with or without a lead), each with the first such project in the file's order that has it; a space a group took is never listed. Same arguments and identity rule as `projectGroups`; `{}` for anything unusable; never throws. `projectGroups`' own result is unchanged.
 
-**What the view does** (`views/spaces.js`), only while `flat_projects` is `true` (section 10), not in the narrow rail and not while the add-on is off (section 19):
+**What the view does** (`views/spaces.js`), only while `flat_projects` is `true` (section 10), the Calm look is off (with it on, see the end of this section), not in the narrow rail and not while the add-on is off (section 19):
 
 - `projectRows`: a group's rows (its header, then the space blocks and the dim closed rows of 18.4) go into one `v_flex` `project-region-<slug>`: `mt(3) mb(3) rounded(9)`, `pb(3)` unless folded, `bg(regionFill(theme.foreground))` when there is one, `border_l(2) border_color(<colour>)`. The rows are not wrapped in the 14 px indent; the session rows drawn under a space (`under`) keep their own. A project drag's drop line (section 17) wraps the region as it wrapped the rows.
 - `projectHeader(…, edge)`: `h(24)` instead of 26, and `project-square-<slug>` (9 px, radius 3, the colour) between the chevron and the title. Everything else of sections 9, 11, 13, 17 and 18 is unchanged.
@@ -436,6 +436,15 @@ The open spaces of the projects that section 8.3 / 18 leave ungrouped (fewer tha
 - The theme is dark unless Herdr's `settings().dark` is `false` (as every mod's `ui.js` reads it).
 
 Golden renderings of the region (open, folded, a space folded shut by its folder icon, a recorded member that is closed with its dim row, a pinned session, colours picked by hand; dark and light): `test/projects/fixtures/sidebar-flat-view/<case>-<theme>.txt`, drawn by `test/projects/sidebar/flat-view.test.js` on the stand-ins (`UPDATE_GOLDEN=1` writes them again after a deliberate change; a missing golden fails).
+
+**Which spaces belong to a project, with the Calm look on** (SF-226; `calmProject`, `calmLoose`, `strip` and `blockGap` in `views/spaces.js`), the same list with `flat_projects` on or off (the rail's line needs the project scope, so `flat_projects`):
+
+- An open project is one wrapper `project-body-<slug>` with its heading, its rows and the line `project-line-<slug>`: 2 px, at 11 px from the left (under the centre of the heading's square), from just under the heading to 6 px above the end, in the project's colour at 45 % (dark) or 40 % (light) (`lineColour` in `project-colour.js`). A folded project has the wrapper and no line. A heading has no margin of its own.
+- Every row of a project (spaces, closed spaces' dim rows, sessions) starts 15 px further right. The strip left of it (`strip-space-<id>`, `strip-gone-…`, `strip-ag-<address>`, `strip-tab-…`) is part of the row: a click, a right click, a space's drag and a project's drag do what they do on the row. A worktree keeps its further 14 px.
+- A project of one space has an 8 px square (`solo-square-<id>`, tooltip "Project <title>") on the left of its space's row instead of the 9 px one at the right; its rows are set in the same way, and it has no line. A space of no project stands at the left edge with no mark.
+- Gaps above a block, by what stands above it: after an open project 8 px. Else, with nothing above, 6 px before a heading and none before a space; else 8 px before an open heading, 6 before a folded one and none before a space. With `machine_tags` what stands above carries over from machine to machine; under a machine's header it starts anew. The dashed line of the scope keeps its own margin.
+- In the narrow rail a soft 2 px line (`project-line-<first space id>`) runs beside each run of neighbouring numbers of one project, in place of the 3 px edge on every number; the numbers keep Herdr's order. As the edge was, it is drawn only with the project scope on.
+- Tests: `test/projects/sidebar/calm-line.test.js`.
 
 ## 21. The project scope: the chip strip (spec SB-52)
 
@@ -471,7 +480,7 @@ parseRecent(text)  menuProjects(projects, filter)  lineText(title, names)  chipN
 - `projectRows` draws a machine's items in `scopePlan`'s order (also a machine with no project: all its spaces go into the line); a project drag is off
   under a scope (no drop line, a label press starts none), and so is a space row's drag (a click still selects the space); a folded label shows `CountPill(<waiting>)` (the chip's number) instead of the 7 px
   red number (9.4) on every header; `resized` redraws on any width change then (the chips go by what fits); a scope-folded label's chevron calls `flipForNow`; the line is `scopeLine`.
-  `compact(r, t, colour)` puts `border_l(3)` in the project's colour on a rail number; `railAvatars` and `railRows` draw the rail.
+  `compact(r, t, colour)` puts `border_l(3)` in the project's colour on a rail number (with the Calm look on, a line per run instead, see the end of section 20); `railAvatars` and `railRows` draw the rail.
 - State in `localStorage`: `lists.scope` (the slug, `""` for All) and `lists.scope.recent` (a JSON list, at most 20); the person's own folds
   stay in `projects.folded`, untouched by the scope.
 - Commands: `projects-sidebar.scope-0` … `scope-9` through the mod's `nextCommand()` loop (`MenuRunner`'s `onOther`); `keys.json` binds

@@ -195,20 +195,23 @@ export class Lists {
     // Does the lead of a project have a row of its own under this space? If not, the space row carries the icon.
     this.spaces.tabRowShown = (w) => itemsOf(w).some((x) => this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}, addressOf(x)) !== undefined);
     // The Calm look's rows: the space's own sessions.
-    const calmRows = (w, items, before) => {
+    // step: under a space of a project, the rows stand right of its line, and the strip there acts as its row.
+    const calmRows = (w, items, before, step) => {
       const lines = [...before, ""];
       return items.map((x) => {
-        const row = x.a ? this.agents.agentRow(x.a, [], nested, t) : this.agents.tabRow(w, x.tab, litTerm(x), t, x.term.program, x.term.address, statusOf(x), x.pane);
+        const strip = step ? this.spaces.strip(x.a ? `strip-ag-${x.a.address}` : `strip-tab-${x.tab.id}-${x.term.address}`) : null;
+        const row = x.a ? this.agents.agentRow(x.a, [], { ...nested, strip }, t) : this.agents.tabRow(w, x.tab, litTerm(x), t, x.term.program, x.term.address, statusOf(x), x.pane, strip);
         const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}, addressOf(x));
         if (mark !== undefined && !this.agents.leads.has(addressOf(x))) row.child(div().flex_none().child(mark)); // the lead's own row says "Lead"
-        return nest(lines, row, false, { say: this.agents.says(addressOf(x), statusOf(x)) });
+        const line = nest(lines, row, false, { say: this.agents.says(addressOf(x), statusOf(x)) });
+        return strip ? this.spaces.stepped(strip, line) : line;
       });
     };
-    this.spaces.under = ({ w, tree, kids }) => {
+    this.spaces.under = ({ w, tree, kids, step }) => {
       const items = rowsOf(w);
       order.push(...items.filter((x) => x.a).map((x) => x.a.address));
       const before = tree ? [tree.startsWith("└") ? "" : "│"] : [];
-      if (this.agents.calm) return calmRows(w, items, before);
+      if (this.agents.calm) return calmRows(w, items, before, step);
       return items.flatMap((x, i) => {
         const last = i === items.length - 1 && !kids;
         const [row, ...subs] = x.a

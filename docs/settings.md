@@ -97,6 +97,12 @@ waiting", "1 ready"). The circles and chips of the project strip have a dot and 
 error, green for ready work. A narrow panel writes "Lead" without the star. With flat projects, their shaded boxes and
 coloured edges are gone.
 
+A thin line in the project's colour runs from the square in its heading down to its last row, so you see which spaces
+belong to it: they stand a step to the right of the line, and a space of no project stands at the left edge, after a gap. A
+project of one space has its square at the left of the row. A folded project has no line. In the narrow rail a soft line
+stands beside the numbers of one project. The list is the same with flat projects on or off; the rail's line needs the
+project strip, and so flat projects.
+
 Who a session is stands first, bolder, and then in grey what it is on, in the same three places. No bold word means no role:
 
 | Role | Which session |
