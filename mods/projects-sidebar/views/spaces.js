@@ -1878,7 +1878,7 @@ export class Spaces {
   }
 
   // The dashed line under a scope (section 2.2): the spaces of no project and of the one-space projects not picked, folded into one
-  // line with their names and the red count of what waits in them; a click opens them for the moment, another folds them again.
+  // line with their names and the count of what waits in them; a click opens them for the moment, another folds them again.
   scopeLine(blocks, open, t, machine = null) {
     const rows = blocks.flatMap((b) => b?.rows ?? []);
     const inLine = rows.map((r) => r.w);

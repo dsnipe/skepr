@@ -5,8 +5,10 @@ const now = Date.now(), min = 60000, hour = 60 * min
 const id = (c) => 'sp' + c.repeat(32)
 const WEB = id('a'), API = id('b'), DOCS = id('c'), HOME = id('d')
 const F = { web: '/work/web', api: '/work/api', docs: '/work/docs' }
-const place = (pid, name, extra = {}) => ({ id: pid, name, machine: 'dev', level: 2, status: 'idle', mode: 'regular', chat: 'p:' + pid, header: 'Assistant · Claude Code', where: '/work/' + name, cwd: '/work/' + name, ...extra })
-const places = [place(HOME, 'home', { home: true }), place(WEB, 'web', { status: 'need', emoji: '⭐' }), place(API, 'api', { status: 'work' }), place(DOCS, 'docs', { status: 'ready' })]
+const place = (pid, name, extra = {}) => ({ id: pid, name, machine: 'dev', level: 2, status: 'idle', mode: 'regular', chat: 'p:' + pid, header: 'Assistant · Claude Code', where: '/work/' + name, cwd: '/work/' + name, assistantTab: { id: 'tab-' + name, name: 'Assistant', named: false, state: 'idle', live: true, cli: 'claude', agent: 'claude', who: { role: 'Assistant', on: null }, say: null }, ...extra })
+// a session of the person's in a tab of its own
+const session = { id: 'tab-texts', name: 'Texts', term: 't-texts', cli: 'claude', agent: 'claude', state: 'working', who: { role: null, on: 'Texts' }, say: { kind: 'working', word: 'working', tone: 'quiet' } }
+const places = [place(HOME, 'home', { home: true }), place(WEB, 'web', { status: 'need', emoji: '⭐', tabs: [session] }), place(API, 'api', { status: 'work' }), place(DOCS, 'docs', { status: 'ready' })]
 const t = (tid, name, status, folder, space, extra = {}) => ({ id: tid, name, status, taskFolder: F[folder], listName: folder, place: space, space, on: 'dev', slots: 3, age: '1h', state: status === 'need' || status === 'work' ? 'running' : status, created: 'today', started: now - hour, ...extra })
 const agent = (tid, status, note) => ({ chat: tid + '/worker', role: 'worker', cli: 'claude', status, running: true, age: '20m', note })
 const tasks = [
