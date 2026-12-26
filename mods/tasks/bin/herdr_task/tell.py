@@ -663,12 +663,22 @@ def _starts(d):
 
 def _given(k):
     """(whether another session or a task started this one, its command lines, whether the one now is known, whether that took up an earlier
-    conversation, whether it is Codex). -c is that for Claude Code, but a setting for Codex, which has a word for it."""
+    conversation). -c is that for Claude Code, but a setting for Codex, which has a word for it."""
     texts = lambda x: [str(y) for y in x] if isinstance(x, list) else []
     now_, first = texts((k.get("foreground") or {}).get("argv")), texts(k.get("argv"))
-    codex = any(revive.kind_of(x) == "codex" for x in now_[:3])
+    kind = next(filter(None, map(revive.kind_of, now_[:3])), None)   # None: a shell in front hides it (fish -ic "codex …")
+    codex = kind == "codex"
     back = any(x in ("resume", "fork") if codex else re.match(r"(--resume|-r|--continue|-c|--fork-session|--session|-s)(=|$)", x) for x in now_)
-    return bool(k.get("parent") or (k.get("labels") or {}).get("herdr.task")), now_ + first, bool(now_), back, codex
+    return bool(k.get("parent") or (k.get("labels") or {}).get("herdr.task")), now_ + first, bool(kind), back
+
+
+def _codex_log(log):
+    """Whether a session's log is Codex's: by its first line."""
+    try:
+        with open(log, encoding="utf-8", errors="replace") as f:
+            return json.loads(f.readline()).get("type") in ("session_meta", "event_msg", "response_item", "turn_context")
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def persons(k, quote_, log=None):
@@ -683,9 +693,9 @@ def persons(k, quote_, log=None):
     log = log or (revive.read_record(k) or {}).get("log") or session_of((k.get("foreground") or {}).get("pid") or "")[1]
     if not log or not os.path.exists(log):
         raise Fail("This session's own log can't be read, so the person's words can't be checked. Nothing was sent.")
-    started, argv, known, resumed, codex = _given(k)
-    if codex and started and resumed:   # its log has no line where it was taken up again, so none tells what it was given then
-        raise Fail("Another session or a task started this Codex, and it was resumed since: its log doesn't tell the person's words from those it was "
+    started, argv, known, resumed = _given(k)
+    if started and _codex_log(log) and (resumed or not known):   # its log has no line where it was taken up again, so none tells what it was given then
+        raise Fail("Another session or a task started this Codex, and it was resumed since, or may have been: its log doesn't tell the person's words from those it was "
                    "resumed with. Nothing was sent. Without --persons-words you can say it as your own words.")
     argv = [one_line(x) for x in argv]
     why, found, later = None, None, False   # later: the program was started again after the lines read now

@@ -424,7 +424,10 @@ class PersonsWords(Case):
         for name, more, lines, good in (
                 ("a new chat", fg(), (meta, yes), True), ("later in a helper", {**helper, **fg()}, (meta, hello, yes), True), ("later in a resumed chat", fg(*resume), (meta, hello, yes), True),
                 ("a helper's first", {**helper, **fg()}, (meta, yes), False), ("on its command line", fg("Yes, ship it"), (meta, yes), False),
-                ("a resumed chat's first", fg(*resume), (meta, yes), False), ("a helper given it with a resume, then a restart", {**helper, **fg(*resume)}, (meta, hello, yes), False)):
+                ("a resumed chat's first", fg(*resume), (meta, yes), False), ("a helper given it with a resume, then a restart", {**helper, **fg(*resume)}, (meta, hello, yes), False),
+                ("a helper behind fish", {**helper, "foreground": {"name": "fish", "pid": 999999, "argv": ["fish", "-ic", "codex resume c 'Yes, ship it'; exec fish -i"]}}, (meta, hello, yes), False),
+                ("a helper of unknown command line", {**helper, "foreground": {"name": "codex", "pid": 999999}}, (meta, hello, yes), False),
+                ("the person's first behind fish", {"foreground": {"name": "fish", "pid": 999999, "argv": ["fish", "-ic", "codex 'Yes, ship it'"]}}, (meta, yes), False)):
             with self.subTest(name):
                 self.w.more["t2"] = more
                 self.log(*lines, codex=True)

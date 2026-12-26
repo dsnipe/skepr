@@ -129,7 +129,7 @@ session's own log for a message of yours with exactly these words, from the last
   but an agent may have chosen them. For the same reason the first message after a start or a resume doesn't count in a session that
   another one, or a task, started; in a chat you opened yourself it counts until that chat is resumed again. A later one, or one after
   `/clear`, does. Codex's log shows less: there the first message after `/clear` may not count, but the next one does, and in a Codex that
-  another session or a task started nothing counts once it was resumed.
+  another session or a task started nothing counts once it was resumed, or when a shell in front of it (fish) hides how it was started.
 
 Claude Code can mark a long message of yours, or one of several lines, as pasted, also when you wrote it in Skepr's own box. Skepr can't tell
 it from a pasted mail and refuses it. So say a yes in one short line.
@@ -139,7 +139,7 @@ no task: those stay with you.
 
 **What it can't prove.** Skepr sees that the words stand in that chat and that no session signed them. It can't see whose fingers
 typed them. A program that types into a chat as your keyboard does (`hc keys`, `hc connect`, or `hc send` run outside a session)
-looks like you. So for what can't be undone, say yes in that session's own chat.
+looks like you. In a Codex chat you opened, so can a text that an agent gave it with an earlier resume. So for what can't be undone, say yes in that session's own chat.
 
 ## How your answer reaches a worker
 
