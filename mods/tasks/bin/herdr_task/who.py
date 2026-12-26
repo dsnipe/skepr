@@ -114,6 +114,17 @@ def space_at(where, d):
     return next(iter(best)) if len(best) == 1 else None
 
 
+def plain_where(labels):
+    return projects._plain(labels.get("where") or "")
+
+
+def space_id(k, d, cfg):
+    """The space terminal k is in."""
+    labels = k.get("labels") or {}
+    said = any(labels.get(x) for x in ("herdr.space", "herdr.coordinator.space", "herdr.task.space", "herdr.task"))
+    return bare((None if said else space_at(plain_where(labels), d)) or space_of(k, cfg))
+
+
 def space_name(space, d, cfg, machine=None):
     """What the screens call it, or None: never "~" (core/spaces.js spaceName)."""
     names = _names(d)
@@ -127,8 +138,7 @@ def place_of(k, d, cfg):
     """Where it is: {"space", "tab" (the name given to its tab), "project", "lead" (who leads it, in words), "leads" (it does)}.
     d: projects.json (projects.read()) or None; cfg: Skepr's settings."""
     labels, machine = k.get("labels") or {}, (d or {}).get("machine")
-    said = any(labels.get(x) for x in ("herdr.space", "herdr.coordinator.space", "herdr.task.space", "herdr.task"))
-    space = (None if said else space_at(projects._plain(labels.get("where") or ""), d)) or space_of(k, cfg)
+    space = space_id(k, d, cfg)
     name = space_name(space, d, cfg, machine)
     # herdr-app keeps `where` ("<space> / <tab>") on the terminals it shows, as it calls them now.
     where = _word(labels.get("where"), 2 * MAX_NAME)

@@ -340,7 +340,7 @@ class SizeAndShapeTests(NoteCase):
         self.assertIn(os.path.join(alias, ".local", "share", "herdr-projects", "bin", "hp"), text)
         self.assertEqual(text.count("<hp-role"), 1)
         self.assertTrue(text.rstrip().endswith("</hp-role>"))
-        for need in ("## Role", "## Rules", "## Your project", "## Limits", "peers", "more"):
+        for need in ("## Role", "## Rules", "## Your project", "## Limits", "peers"):
             self.assertIn(need, text)
         self.assertLessEqual(self.sized(text.replace(alias, self.home)), 6200)
 

@@ -99,13 +99,22 @@ class AMessageToTheAssistantShows(Base):
         self.assertEqual(w["suggest"], "give it one more round")
 
     def test_a_send_by_the_parents_name_and_tell_assistant_to_its_space(self):
-        for command in ('hc send boss "Which one?"', 'herdr-task tell-assistant sp1 "Which one?"'):
+        for command in ('hc send boss "Which one?"', 'herdr-task tell-assistant sp1 "Which one?"', 'herdr-task tell "the Assistant" "Which one?"',
+                        'herdr-task tell --persons-words "yes" "my assistant" "Which one?"'):
             self.write(bash(command))
             self.assertEqual(self.wait()["text"], "Which one?", command)
 
     def test_a_send_to_its_own_reviewer_or_elsewhere_is_no_question(self):
-        self.write(said("Waiting for the review."), bash('hc send x-review "look again"'))
-        self.assertEqual(self.wait()["text"], "Waiting for the review.")
+        for command in ('hc send x-review "look again"', 'herdr-task tell "the designer" "look again"', 'herdr-task tell "the Assistant of lab" "look again"'):
+            self.write(said("Waiting for the review."), bash(command))
+            self.assertEqual(self.wait()["text"], "Waiting for the review.", command)
+
+    def test_an_answer_to_what_the_assistant_sent_is_to_the_assistant(self):
+        for asker, shown in (("t9", "Which one?"), ("t5", "Waiting.")):
+            with open(os.path.join(self.store, ".told.json"), "w") as f:
+                json.dump({"0123456789ab": {"at": NOW, "to": ["t1"], "origin": {"at": asker}, "goal": {}}}, f)
+            self.write(said("Waiting."), bash('herdr-task tell --answer 0123456789ab "Which one?"'))
+            self.assertEqual(self.wait()["text"], shown)
 
     def test_its_words_after_the_send_come_first(self):
         self.write(bash('hc send t9 "Which one?"'), said("Sent. I wait.", NOW - 10_000))

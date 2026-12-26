@@ -207,6 +207,10 @@ describe("agent to agent as a group chat (SHEP-27)", () => {
     expect(fromName(x, () => "nope", { machineName: (m) => (m === "mac" ? "Mac mini" : null) })).toBe("Assistant on Mac mini · Home");
     expect(fromName(x, () => "nope", { here: "mac" })).toBe("Assistant · Home");
     expect(fromName({ from: "t3", text: "x" }, (f) => `name of ${f}`)).toBe("name of t3");
+    // herdr-task tell: the session's own words, and who began it when it came through others
+    const told = { from: "t3", text: "x", assistant: { machine: "mac", space: "Home", who: "the Assistant of shop" } };
+    expect(fromName(told)).toBe("Assistant of shop");
+    expect(fromName({ ...told, assistant: { ...told.assistant, began: "the Designer in shop" } })).toBe("Designer in shop, through the Assistant of shop");
     expect(briefLabel(x, 5, { machineName: () => "Mac mini" })).toBe("Message from Assistant on Mac mini · Home");
   });
   test("whom a sent message went to", () => {
@@ -214,6 +218,10 @@ describe("agent to agent as a group chat (SHEP-27)", () => {
     expect(sentTo({ to: "t10s", how: "hc" }, sender)).toBe("SHEP-4");
     expect(sentTo({ to: "mac/t13", how: "assistant" }, sender)).toBe("Assistant on mac");
     expect(sentTo({ to: "Home", how: "assistant" }, sender)).toBe("Assistant · Home");
+    expect(sentTo({ to: "the designer in shop", how: "tell" })).toBe("Designer in shop");
+    expect(sentTo({ to: "[@Designer · shop](session:c1/sp/x)", how: "tell" })).toBe("Designer · shop");
+    expect(sentTo({ to: "[#shop](space:sp1)", how: "tell" })).toBe("shop");
+    expect(sentTo({ to: "", how: "tell" })).toBe("Whoever asked");
   });
   test("who the chat's own agent is, and initials", () => {
     expect(selfName({ assistant: true })).toBe("Assistant");

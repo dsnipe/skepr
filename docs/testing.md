@@ -65,6 +65,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   `hc` that answers both its commands and `hc connect`, fake `ps` and `sysctl`) and counts every program a list
   starts. The list asks `hc` and reads the processes once (`base.one_look()`): a new read in it goes through that look,
   not through a program per task.
+- Pane zoom is visible only to window mods (`panes().zoomed`): `herdr-app ls` and `status` don't report it (`status`'s
+  `zoom` is the window's size), and `pane.zoom` is a toggle.
 - Reach map: `test/test_reach.py` puts logging fake ssh, tailscale and hc on PATH and runs the real probe; reuse it for
   anything that might contact other hosts.
 - herdr-browser's library check (`test/test_herdr_browser_libs.py`) fakes `ldd` and agent-browser; a real missing library
@@ -84,6 +86,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   needs its own): `home_guard` fails a child without one. `bin/skepr` can be imported with `SourceFileLoader`.
 - The suite sets `HP_BIN` (a stand-in `hp` path of a known length, so block sizes don't depend on the temporary folder);
   `test_hp_path.py` removes it to test the real default.
+- An empty `.claude` folder left under `mods/projects-sidebar` (an agent tool makes one) fails `test_fork_tree`'s same-files
+  test: delete it and run again.
 - Before ready: the full tier and `check_trace.py` ([Develop](develop.md), Projects), never two suites at once, and a run
   with a short and one with a long `TMPDIR`: text with the `hp` path in it depends on it (`self.sized(text)`,
   `home_alias()`).
@@ -102,9 +106,15 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   newly calls one breaks each stand-in that loads it, and `watchFolder` must return a promise); see
   `service/spaces-sidebar.test.ts`. A method that needs
   `cx.spawn`'s result: give the stub `cx` a spawn that keeps the promise.
+- When a view is drawn again: Herdr after 0.1.21 redraws a mod for its own `cx.notify()` and for a shared key that very
+  view read, never for another mod's change. So an answer that comes after the draw which asked for it needs a
+  `cx.notify()`, or a timer that looks for it. `service/fake-redraws.ts` draws by that rule, on top of `fake-herdr.ts`;
+  `service/late-answers.test.ts` uses it. A test that calls `render()` itself can't see a missing redraw.
 - In the sidebar's node tests (`test/projects/sidebar`) a drawn stand-in element answers to every name, `then` too: never return
   one from an async function (wrap it, `{ root }`), or the test hangs.
 - A name a mod newly uses from the `"herdr"` module also goes into `NAMES` in `service/fake-herdr.ts`, or the bun tests fail.
+- The whole window chat, with its loops, on a clock the test moves (several copies, two windows, real files):
+  `service/chat-copies.test.ts`.
 - A window-mod method can be tested by extracting its text from the mod's `main.js` and running it in node with stubs
   (`test/test_chat_refocus.py`, `test/test_chat_jobs.py` stubs `terminals()` and `subagentsOf`).
 - A fake `exec` must answer `lib/list-all.js`'s call too: cmd `python3`, `args[3]` is the machine (`""` for this one), the
@@ -138,6 +148,9 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   Without it the line goes to the real `~/.local/bin/herdr-task`. A fake agent's log needs milliseconds in its timestamps.
 - A dropped link: `hc machine add --via <script>`, make the script fail while a flag file exists and kill the core's
   `herdr-core connect` child; `hc machine login` only retries with a terminal (give it a pty).
+- What is read off a screen must hold at any width: a terminal keeps its last viewer's size in herdr-core after 0.1.23 (40
+  columns after a phone). `hc read` joins the lines the terminal wrapped, not those a CLI wrapped itself, so match a
+  phrase with `\s+` between its words and test it at every width (`test/test_narrow_screens.py`, `core/send.test.js`).
 - A real `herdr-task switch`: a fake `hc` on PATH exporting `HC_SESSION`, `HERDR_TASK_STORE=<tmp>`, a scratch repository,
   `add --here` and `start --space <any>`; answer the trust prompt with `hc keys <t> down enter`. Claude refuses a plain
   sleep, so give the brief a busy step. `herdr-task` refuses `hc` under a changed `HC_SESSION`: feed it saved
@@ -147,8 +160,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   `env PATH=<scratch>/node_modules/.bin:<node's folder>:$PATH` (`hc run` children get a bare PATH and don't inherit yours); `codex debug models` shows that version's models and service tiers.
 - Codex's sandbox without an agent: `codex sandbox -c sandbox_mode='"workspace-write"' -- <cmd>` runs a command the way a
   worker does (a unix socket connect is refused there).
-- A Claude reviewer on `dontAsk` cannot run Bash and reads only its start folder: paste the diff and the template into
-  its prompt and start it with `hc run --cwd <worktree root>`. A sandboxed `hc run` can fail with "cannot open core start
+- A Claude reviewer on `dontAsk` cannot run Bash and reads only its start folder and the artifacts' files: paste the diff
+  and the template into its prompt and start it with `hc run --cwd <worktree root>`. A sandboxed `hc run` can fail with "cannot open core start
   lock": start reviewers outside the sandbox.
 - Autopilot wake: print `herdr_task.autopilot.message()` (patch `heartbeat_of` and `direction_of`), then
   `claude -p --append-system-prompt templates/assistant.md` in a scratch repository with fake herdr-task and hc on PATH.

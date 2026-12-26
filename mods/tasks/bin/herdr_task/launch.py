@@ -18,9 +18,9 @@ import tempfile
 import time
 from contextlib import contextmanager
 
-from .base import ASK_HOME, ENTRY, Fail, git, hc_json, keep, now, run, stop_note, WORKTREES, title_line, TimedOut, MaybeStarted, NotAsked
+from .base import APP_HOME, ASK_HOME, ENTRY, Fail, git, hc_json, keep, now, run, stop_note, WORKTREES, title_line, TimedOut, MaybeStarted, NotAsked
 from .statusline import settings_statusline
-from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, codex_too_old, codex_update_words, trust_roots, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for
+from .settings import agent_key, ASSISTANT_TEMPLATES, cli_env, CLAUDE_PROFILE, REVIEW_TOOLS, artifact_rules, codex_too_old, codex_update_words, trust_roots, bare, BRANCH_PATTERN, branch_pattern_problem, keep_review, notes, notes_part, review_limits, settings_block, settings_for
 from .templates import instructions
 from .agents import detail, LINE_MAX, live_agents, SUMMARY_MAX
 from .github import finish, remote_of
@@ -38,7 +38,7 @@ from .ask import exclude
 
 # How long Codex waits on the permission hook: as the chat's card waits (ask-hook.sh).
 ASK_TIMEOUT = 30000  # seconds: ask-hook.sh waits up to 8 hours (HERDR_ASK_WAIT) and ends itself first (SF-36)
-OWN = ["ready", "reviewed", "status", "ask", "alert", "feedback", "show", "list", "where", "tell-assistant"]
+OWN = ["ready", "reviewed", "status", "ask", "alert", "feedback", "show", "list", "where", "tell-assistant", "tell", "told", "help"]
 # herdr-secret's agent commands (~/.config/herdr-app/bin/herdr-secret), written by its full path or
 # its bare name. Reviewers get none (launch() skips own_argv for them; herdr-secret refuses them).
 # A Claude worker's `run` (any command, outside the sandbox: SF-63) and `env` (a secret into a file)
@@ -354,6 +354,10 @@ def helper_hc(words):
         if cmd[:len(base)] != base:
             continue
         rest = cmd[len(base):]
+        # a Claude reviewer's read rules, exactly the Reviewer line's (the artifacts' files): no other
+        rules = artifact_rules() if base[0] == "claude" else []
+        if rules and rest[:len(rules)] == rules:
+            rest = rest[len(rules):]
         k = 0
         while k < len(rest) - 1 and rest[k] in flags:
             if not flags[rest[k]].fullmatch(rest[k + 1]):
@@ -717,6 +721,9 @@ def closing_line(s, task, parent=None, argv=None):
     if not argv or agent_key(argv) == "claude":
         # Claude's alone: a Codex worker's permission hook takes the reviewer line only exactly as its brief writes it
         text += " A Codex reviewer's line has $VARs beside braces {…}: write their values out, or your sandbox holds it."
+    app, folder = os.path.realpath(APP_HOME), os.path.realpath(s.loc["folder"])
+    if os.path.commonpath([app, folder]) in (app, folder):  # in the running app's folder, or around it (a task in ~)
+        text += f" Before you change a mod in ~/.config/herdr-app, run `{ht} help mods` and do what it says."
     text += browser_line()
     if secret_path():
         asks = ("these run without asking too." if argv and agent_key(argv) == "codex" else
@@ -725,7 +732,7 @@ def closing_line(s, task, parent=None, argv=None):
                  f"(then end your turn), `herdr-secret run NAME -- <command>`, `herdr-secret list`; {asks}")
     if argv and agent_key(argv) == "codex":
         # #1136 #1142: run in the sandbox, hc can't open Herdr's core and the browser's socket folder is read-only
-        verbs = "/".join(v for v in OWN if v not in ("show", "list", "where"))
+        verbs = "/".join(v for v in OWN if v not in ("show", "list", "where", "help"))
         text += (f" Codex's sandbox can't reach Herdr nor write git's data, so give those commands, herdr-task's {verbs}, "
                  "herdr-browser's (your task's browser), herdr-artifact's (your proof), `git add`/`git commit` and your review's `hc run`/`hc wait`/`hc read`/"
                  "`hc get`/`hc kill` (its prompt in single quotes) "

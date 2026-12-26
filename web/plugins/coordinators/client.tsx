@@ -7,11 +7,12 @@
 // heartbeat" follows it while the heartbeat is empty. Every word is core/menus.js's or core/confirm.js's, as the window's.
 // On a phone the tabs, the shown tab's menu and the + menu's items are in the header's ⋯.
 import clsx from 'clsx'
-import { PlayIcon } from '@heroicons/react/16/solid'
+import { LinkIcon, PlayIcon } from '@heroicons/react/16/solid'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode, type WheelEvent } from 'react'
 import { attentionCounts } from '@client/attention.ts'
 import { openRole } from '@client/screens/Role.tsx'
 import { openWorktree } from '@client/screens/Worktree.tsx'
+import { copyLater } from '@client/copy.ts'
 import { act, definePlugin, getState, has, registry, removeSpace, setUI, useSnap, useStore, useUI } from '@client/kernel.ts'
 import { Dialog } from '@client/rowmenu.tsx'
 import { sectionOf, Switch } from '@client/Settings.tsx'
@@ -545,9 +546,9 @@ function TabBar({ place }: { place: Place }) {
 
 /* ---------- a tab's menu (3.0's menu-tasks: core/menus.js tabMenu) ---------- */
 
-const MENU_ICONS: Record<string, (p: { className?: string }) => ReactNode> = { 'square-pen': RenameIcon, 'file-text': PlanIcon, 'arrow-left-right': ModelIcon, 'rotate-ccw': RestartIcon, x: XIcon }
+const MENU_ICONS: Record<string, (p: { className?: string }) => ReactNode> = { 'square-pen': RenameIcon, link: LinkIcon, 'file-text': PlanIcon, 'arrow-left-right': ModelIcon, 'rotate-ccw': RestartIcon, x: XIcon }
 
-/** Rename…, Edit instructions… (an Assistant's), Switch agent ›, Restart, Close tab; Switch agent opens its list in
+/** Rename…, Copy link (an agent's session), Edit instructions… (an Assistant's), Switch agent ›, Restart, Close tab; Switch agent opens its list in
  *  the menu's place */
 export function TabMenuItems({ place, tab, close }: { place: Place; tab: BarTab; close: () => void }) {
   const snap = useSnap()!
@@ -559,7 +560,7 @@ export function TabMenuItems({ place, tab, close }: { place: Place; tab: BarTab;
   const chat = tab.term ?? place.chat
   // an agent runs in it, on this machine (the window restarts through this machine's core)
   const agent = !tab.remote && (tab.assistant ? !!place.assistantTab?.live : !!tab.agent)
-  const items = MN.tabMenu({ assistant: tab.assistant, switchable: agent && installed.length > 0, restartable: agent })
+  const items = MN.tabMenu({ link: tab.assistant ? !!place.assistantTab?.live : !!tab.agent, assistant: tab.assistant, switchable: agent && installed.length > 0, restartable: agent })
   // Restart, and Switch agent, as the window's (restart.sh): at once, in its tab; as it runs now (an Assistant from
   // its template again, so edited instructions apply), or as the agent picked
   const restartAs = (kind?: string) => {
@@ -595,6 +596,14 @@ export function TabMenuItems({ place, tab, close }: { place: Place; tab: BarTab;
   }
   const acts: Record<string, () => void> = {
     rename: () => { close(); openTabRename({ place: place.id, key: tab.key }) },
+    link: () => {
+      const words = fetch(`api/session-link?chat=${encodeURIComponent(chat)}`).then((r) => r.json()).then((r: { link?: string; error?: string }) => {
+        if (!r.link) throw new Error(r.error)
+        return r.link
+      })
+      close()
+      void copyLater(words).then((ok) => { if (ok) toast({ title: MN.COPY_LINK.done, body: MN.COPY_LINK.hint, timeout: 2500 }) }).catch(failed(MN.COPY_LINK.failed))
+    },
     instructions: () => { close(); openRole({ kind: 'file', role: 'coordinator', title: 'What every Assistant is told first', file: 'assistant.md' }) },
     switch: () => setSub(true),
     restart,
@@ -624,7 +633,7 @@ function TabMenu() {
   if (!at || !place || (!tab && at.key !== APP)) return null
   const close = () => openTabMenu(null)
   return (
-    <div className="fixed z-30" style={{ left: Math.max(8, Math.min(at.x, innerWidth - 248)), top: Math.max(8, Math.min(at.y, innerHeight - 240)) }}>
+    <div className="fixed z-30" style={{ left: Math.max(8, Math.min(at.x, innerWidth - 248)), top: Math.max(8, Math.min(at.y, innerHeight - 272)) }}>
       <Menu label={tab?.name ?? 'Menu'} onClose={close} className="w-60">
         {tab ? <TabMenuItems place={place} tab={tab} close={close} /> : <AppMenuItems place={place} close={close} />}
       </Menu>

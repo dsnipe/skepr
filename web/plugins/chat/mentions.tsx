@@ -2,19 +2,23 @@
 // machine's reach map, what tell-assistant follows) with this space's tasks under them, and a sent one draws as a chip
 // that opens its space; a space the agent can't reach, or one the person doesn't see here, draws locked, like Slack's
 // link to a private channel. "@" does the same for tasks: the tasks in the spaces this chat's agent reaches, and a sent
-// one draws as a chip (its status dot, ID and short title) that opens the task, locked by the same rule.
+// one draws as a chip (its status dot, ID and short title) that opens the task, locked by the same rule. Both lists offer
+// the sessions the agent can tell something too ("Designer · shop"), read as a list opens; a sent one is a chip as well.
 import clsx from 'clsx'
 import { useEffect, useState, type ReactNode } from 'react'
 import { LockClosedIcon } from '@heroicons/react/16/solid'
 import * as MN from '@core/mentions.js'
-import { goPlace, manyMachines, openTask, taskOf, useSnap } from '@client/kernel.ts'
-import { Dot } from '@client/ui.tsx'
+import { goPlace, manyMachines, openTask, setUI, taskOf, useSnap } from '@client/kernel.ts'
+import { ChatIcon, Dot } from '@client/ui.tsx'
 import { machineName, taskChatId, type Place, type Snapshot, type Task } from '@shared/types.ts'
 
 const M = MN as any
 
 export type Reach = { id: string; name: string; route: string; machine: string; target: string; emoji?: string; assistant: boolean }
 type Got = { from: string | null; spaces: Reach[]; checked: number | null }
+/** a session the chat's agent can tell something (herdr-task sessions --list) */
+export type Session = { title: string; target: string; role?: string | null; tab?: string | null; space?: string | null; about?: string | null; ref?: string | null; machine?: string | null; address: string }
+export type Sessions = { own: string | null; sessions: Session[] }
 
 /* ---------- what this chat's agent reaches ---------- */
 
@@ -44,6 +48,26 @@ export function useReach(chatKey: string, want = true): Got | null {
   return known.get(chatKey) ?? null
 }
 
+const sessionLists = new Map<string, { at: number; got: Sessions | null }>()
+/** the sessions this chat's agent can tell something: asked for as a list opens, at most once a minute */
+export function useSessions(chatKey: string, want: boolean): Sessions | null {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!want) return
+    const was = sessionLists.get(chatKey)
+    if (was && Date.now() - was.at < 60_000) return
+    let live = true
+    sessionLists.set(chatKey, { at: Date.now(), got: was?.got ?? null })
+    void fetch(`api/sessions?chat=${encodeURIComponent(chatKey)}`).then((r) => r.json()).then((got: Sessions) => {
+      if (!Array.isArray(got?.sessions)) return
+      sessionLists.set(chatKey, { at: Date.now(), got })
+      if (live) tick((n) => n + 1)
+    }).catch(() => {})
+    return () => { live = false }
+  }, [chatKey, want])
+  return sessionLists.get(chatKey)?.got ?? null
+}
+
 /** a space by its own id: the snapshot's place for it (another machine's place ids are "machine/id") */
 export const placeOf = (snap: Snapshot | null | undefined, id: string): Place | undefined =>
   snap?.places.find((p) => p.id === id || p.id.endsWith(`/${id}`))
@@ -59,6 +83,7 @@ export type TaskPick = { ref: string; route: string; folder: string }
 /** what the person picked in each chat's box: at send, its "#name" or "@REF" becomes the full mention */
 const picks = new Map<string, Reach[]>()
 const taskPicks = new Map<string, TaskPick[]>()
+const sessionPicks = new Map<string, Session[]>()
 export const pickedIn = (chatKey: string) => picks.get(chatKey) ?? []
 export function remember(chatKey: string, s: Reach) {
   picks.set(chatKey, [...pickedIn(chatKey).filter((x) => x.name !== s.name), s])
@@ -68,9 +93,10 @@ function rememberTask(chatKey: string, t: TaskPick) {
 }
 /** the words to send: each picked "#name" and "@REF" as its mention (core/mentions.js expand, expandTasks) */
 export const expandPicked = (chatKey: string, text: string): string => {
-  const out = M.expandTasks(M.expand(text, pickedIn(chatKey)), taskPicks.get(chatKey) ?? [])
+  const out = M.expandTasks(M.expand(M.expandSessions(text, sessionPicks.get(chatKey) ?? []), pickedIn(chatKey)), taskPicks.get(chatKey) ?? [])
   picks.delete(chatKey)
   taskPicks.delete(chatKey)
+  sessionPicks.delete(chatKey)
   return out
 }
 
@@ -79,6 +105,7 @@ export type Item =
   | { kind: 'locked'; key: string; place: Place }
   | { kind: 'task'; key: string; task: Task; pick: TaskPick; where: string }
   | { kind: 'lockedTask'; key: string; task: Task; where: string }
+  | { kind: 'session'; key: string; session: Session }
 
 /** the space a chat is in: a task's chat's task's, else the place whose chat it is */
 const placeHere = (snap: Snapshot, chatKey: string) => {
@@ -94,13 +121,19 @@ function whereOf(snap: Snapshot, t: Task) {
   return manyMachines(snap) && m ? [name, machineName(snap.machines, m)].filter(Boolean).join(' · ') : name
 }
 
+const sessionItems = (all: Sessions | null | undefined, q: string): Item[] =>
+  (M.matchSessions(all?.sessions, q, { own: all?.own ?? null }) as Session[]).map((s) => ({ kind: 'session', key: `c:${s.target}`, session: s }))
+
 /** the "#" list for what is typed: reachable spaces, then a few the agent can't reach (never picked: they say why).
  *  The "@" list: the tasks in spaces this chat's agent reaches (waiting on you and at work first, Done last), then a
- *  few in spaces it can't. Keys move over the reachable ones. */
-export function mentionItems(snap: Snapshot | null | undefined, chatKey: string, text: string, got: Got | null): Item[] {
+ *  few in spaces it can't. Sessions: under the spaces, and over the tasks once a name is typed. Keys move over the reachable ones. */
+export function mentionItems(snap: Snapshot | null | undefined, chatKey: string, text: string, got: Got | null, all?: Sessions | null): Item[] {
   if (!snap) return []
   const tq = M.typingTask(text)
-  if (tq !== null) return taskItems(snap, chatKey, tq, got)
+  if (tq !== null) {
+    const tasks = taskItems(snap, chatKey, tq, got), found = sessionItems(all, tq)
+    return tq ? [...found, ...tasks] : [...tasks.filter((i) => i.kind === 'task'), ...found, ...tasks.filter((i) => i.kind !== 'task')]
+  }
   const q = M.typing(text)
   if (q === null) return []
   const spaces: Item[] = (got ? (M.match(got.spaces, q) as Reach[]) : []).map((s) => ({ kind: 'space', key: `s:${s.id}`, space: s, place: placeOf(snap, s.id) }))
@@ -113,7 +146,7 @@ export function mentionItems(snap: Snapshot | null | undefined, chatKey: string,
         .slice(0, ql ? 3 : 2)
         .map((p) => ({ kind: 'locked', key: `l:${p.id}`, place: p }))
     : []
-  return [...spaces, ...locked]
+  return [...spaces, ...sessionItems(all, q), ...locked]
 }
 
 /** where this chat's agent reaches a task: its space's entry in the reach list (the chat's own space before the list
@@ -141,7 +174,7 @@ function taskItems(snap: Snapshot, chatKey: string, q: string, got: Got | null):
     : []
   return [...ok, ...locked]
 }
-export const pickable = (items: Item[]) => items.filter((i) => i.kind === 'space' || i.kind === 'task')
+export const pickable = (items: Item[]) => items.filter((i) => i.kind === 'space' || i.kind === 'task' || i.kind === 'session')
 
 function SpaceMark({ emoji, dim }: { emoji?: string; dim?: boolean }) {
   return (
@@ -168,15 +201,20 @@ export function MentionList({ items, sel, pick, from }: { items: Item[]; sel: nu
   const chosen = ok[Math.min(sel, ok.length - 1)]?.key
   const head = (text: string) => <div className="px-2.5 pt-1.5 pb-1 text-[0.75rem] text-fg3">{text}</div>
   const tasks = items.some((i) => i.kind === 'task' || i.kind === 'lockedTask')
+  const found: [string, Item[]] = ['Sessions', items.filter((i) => i.kind === 'session')]
+  // in the order the keys move over them: items' own
   const groups: [string, Item[]][] = tasks ? [
+    ...(items[0]?.kind === 'session' ? [found] : []),
     [from ? `Tasks ${from} can reach` : 'Tasks this agent can reach', items.filter((i) => i.kind === 'task')],
+    ...(items[0]?.kind === 'session' ? [] : [found]),
     ['Out of reach for this agent', items.filter((i) => i.kind === 'lockedTask')],
   ] : [
     [from ? `Spaces ${from} can reach` : 'Spaces this agent can reach', items.filter((i) => i.kind === 'space')],
+    found,
     ['Out of reach for this agent', items.filter((i) => i.kind === 'locked')],
   ]
   return (
-    <div role="listbox" aria-label={tasks ? 'Mention a task' : 'Mention a space'} className="max-h-[min(22rem,40dvh)] overflow-y-auto overscroll-contain rounded-box bg-bg p-1 shadow-menu">
+    <div role="listbox" aria-label={tasks ? 'Mention a task or session' : 'Mention a space or session'} className="max-h-[min(22rem,40dvh)] overflow-y-auto overscroll-contain rounded-box bg-bg p-1 shadow-menu">
       {groups.filter(([, g]) => g.length).map(([title, g]) => (
         <div key={title} role="group" aria-label={title}>
           {head(title)}
@@ -215,6 +253,12 @@ export function MentionList({ items, sel, pick, from }: { items: Item[]; sel: nu
                     <span className="shrink-0 font-medium tabular-nums">{refOf(i.task.id)}</span>
                     <TitleWhere title={i.task.name} where={i.where} quiet />
                   </>
+                ) : i.kind === 'session' ? (
+                  <>
+                    <span aria-hidden="true" className="grid w-6 shrink-0 place-items-center text-fg3 phone:w-7"><ChatIcon className="size-3.5" /></span>
+                    <span className="max-w-[80%] shrink-0 truncate font-medium">{i.session.title}</span>
+                    <span className="ml-auto min-w-0 truncate text-[0.75rem] text-fg3">{i.session.about || i.session.machine || ''}</span>
+                  </>
                 ) : null}
               </button>
             )
@@ -234,6 +278,10 @@ export function takeItem(chatKey: string, text: string, i: Item): string {
   if (i.kind === 'task') {
     rememberTask(chatKey, i.pick)
     return M.pickTaskInto(text, i.pick)
+  }
+  if (i.kind === 'session') {
+    sessionPicks.set(chatKey, [...(sessionPicks.get(chatKey) ?? []).filter((x) => x.title !== i.session.title), i.session])
+    return M.pickSessionInto(text, i.session)
   }
   return text
 }
@@ -328,23 +376,55 @@ export function TaskChip({ m, chatKey }: { m: TaskMention; chatKey: string }) {
   )
 }
 
-/** the person's words with each mention as a chip */
-export function withChips(text: string, chatKey: string): ReactNode {
-  if (!M.hasMention(text)) return text
-  return (M.split(text) as ({ text: string } | { mention: Mention } | { task: TaskMention })[]).map((p, i) =>
-    'mention' in p ? <Chip key={i} m={p.mention} chatKey={chatKey} /> : 'task' in p ? <TaskChip key={i} m={p.task} chatKey={chatKey} /> : p.text,
+/* ---------- a session in a message ---------- */
+
+export type SessionMention = { title: string; target: string; space: string; tab: string; assistant: boolean }
+
+/** the session a mention names, as the person sees it here: its space, and its tab's terminal when that tab is open by the
+ *  same name (an Assistant's is its space's chat) */
+export function sessionStateOf(m: SessionMention, snap: Snapshot | null | undefined) {
+  const place = m.space ? placeOf(snap, m.space) : undefined
+  return { place, term: m.assistant ? null : place?.tabs?.find((t) => t.name === m.tab)?.term ?? null }
+}
+export function openSession({ place, term }: { place?: Place; term: string | null }) {
+  if (!place) return
+  goPlace(place.id)
+  if (term) setUI({ term })
+}
+export const SESSION_CHIP = 'inline-flex max-w-full items-baseline rounded-md px-1.5 align-baseline whitespace-nowrap font-medium'
+
+export function SessionChip({ m }: { m: SessionMention }) {
+  const snap = useSnap()
+  const at = sessionStateOf(m, snap)
+  if (!at.place) return <span data-mention="session" className={clsx(SESSION_CHIP, 'bg-fg/6 text-fg2')}><span className="truncate">@{m.title}</span></span>
+  return (
+    <button type="button" data-mention="open" aria-label={`Open ${m.title}`} onClick={(e) => { e.stopPropagation(); openSession(at) }}
+      className={clsx(SESSION_CHIP, 'bg-accent/12 text-accent hover:bg-accent/20')}>
+      <span className="truncate">@{m.title}</span>
+    </button>
   )
 }
 
-/** an agent's markdown before it is drawn: each mention as a link toHtml() turns into a chip ("#space=" and "#task="
+/** the person's words with each mention as a chip */
+export function withChips(text: string, chatKey: string): ReactNode {
+  if (!M.hasMention(text)) return text
+  return (M.split(text) as ({ text: string } | { mention: Mention } | { task: TaskMention } | { session: SessionMention })[]).map((p, i) =>
+    'session' in p ? <SessionChip key={i} m={p.session} /> : 'mention' in p ? <Chip key={i} m={p.mention} chatKey={chatKey} /> : 'task' in p ? <TaskChip key={i} m={p.task} chatKey={chatKey} /> : p.text,
+  )
+}
+
+/** an agent's markdown before it is drawn: each mention as a link toHtml() turns into a chip ("#space=", "#task=" and "#session="
  *  survive the sanitizer; "space:" wouldn't) */
 export const forMarkdown = (text: string) =>
   M.hasMention(text)
     ? text
         .replace(/\[#([^\]\n]{1,80})\]\(space:([^)\s]+)\)/g, (_: string, n: string, t: string) => `[#${n}](#space=${encodeURIComponent(t)})`)
         .replace(/\[@([^\]\n]{1,80})\]\(task:([^)\s]+)\)/g, (_: string, n: string, t: string) => `[@${n}](#task=${encodeURIComponent(t)})`)
+        .replace(/\[@([^\]\n]{1,80})\]\(session:([^)\s]+)\)/g, (_: string, n: string, t: string) => `[@${n}](#session=${encodeURIComponent(t)})`)
     : text
 export const parseTask = (target: string): TaskMention => M.parseTask(target)
+
+export const parseSession = (title: string, target: string): SessionMention => M.parseSession(title, target)
 
 export const hasMention = (text: string): boolean => M.hasMention(text)
 export const parseMention = (name: string, target: string): Mention => M.parse(name, target)

@@ -23,6 +23,8 @@ RECORDED_HP = {"hp", "hp.actor", "hp.adapter", "hp.bashparse", "hp.cli", "hp.enf
                "hp.render", "hp.resolve", "hp.roles", "hp.rules", "hp.schema"}
 # The modules that hold what moved out of cli.py and what the hooks run (the allowed difference).
 MOVED_IN = {"hp.cmdbase", "hp.hookcmd", "hp.hookrole"}
+# Added since with the maintainer's yes: which session leads a project (PJ-46). About 0.07 ms to load, one small file read, no outside call.
+ADDED = {"hp.leads"}
 # The top-level modules outside hp that a hook run added to a fresh interpreter's, before the split.
 RECORDED_OTHER = ["argparse", "bisect", "bz2", "collections", "contextlib", "copy", "dataclasses", "datetime", "errno", "fcntl", "fnmatch",
                   "hashlib", "importlib", "inspect", "locale", "lzma", "math", "pwd", "random", "select", "selectors", "shutil", "signal",
@@ -62,7 +64,7 @@ class HookModules(SandboxTestCase):
 
     def assert_same_modules(self, result):
         self.assertEqual(result["code"], 0)
-        self.assertEqual(set(result["hp"]), RECORDED_HP | MOVED_IN, "the hp modules this hook run imported are not the recorded ones")
+        self.assertEqual(set(result["hp"]), RECORDED_HP | MOVED_IN | ADDED, "the hp modules this hook run imported are not the recorded ones")
         extra = sorted(set(result["other"]) - self.allowed_other)
         self.assertEqual(extra, [], "this hook run imports modules it did not import before the split: %s" % extra)
 

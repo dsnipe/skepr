@@ -39,16 +39,16 @@ class RolePerTerminalTests(LeadTabNoteCase):
         done = self.hook(terminal="t18h")
         text = contexts(done.stdout)
         self.assertEqual([(p, r) for p, r, _ in self.roles(done.stdout)], [("apricot", "member")])
-        self.assertIn("the lead of project apricot is the person's own session in your space", text)
+        self.assertIn("the lead of project apricot is the person's own session in your own space, in whatever tab they put it", text)
         self.assertLessEqual(self.sized(text), 2500)
 
-    def test_hkss14_the_other_members_get_a_member_block_with_the_hc_send_instruction(self):       # T-LT-82
+    def test_hkss14_the_other_members_get_a_member_block_that_finds_the_lead(self):       # T-LT-82
         for terminal in ("t1cf", "t1v"):
             done = self.hook(terminal=terminal)
             text = contexts(done.stdout)
             self.assertEqual([(p, r) for p, r, _ in self.roles(done.stdout)], [("apricot", "member")], terminal)
             self.assertIn("the person's own session in the space apricot-site", text)
-            self.assertIn("hc send <terminal>", text)
+            self.assertIn('herdr-task tell "the lead"', text)
 
     def test_hkss14_both_terminals_of_the_lead_tab_get_the_block(self):                        # T-LT-83
         self.scenario_tab(data={"herdr_app_ls": fixtures.app_ls_fixture("lead-tab-two-terminals")})
@@ -81,14 +81,14 @@ class RolePerTerminalTests(LeadTabNoteCase):
         self.assertNotIn("<hp-news", lead)
         self.assertIn("<herdr-projects-news", lead)
         self.assertEqual([r for _p, r, _ in self.roles(self.hook(terminal="t18h").stdout)], ["member"])
-        self.assertIn("tell-assistant", contexts(self.hook(terminal="t18h").stdout))
+        self.assertIn("is the Assistant of Amber", contexts(self.hook(terminal="t18h").stdout))
 
     def test_pr9_a_deployer_tab_of_a_tab_led_project_is_told_the_lead_is_a_tab(self):           # T-LT-87
         self.put_projects("tab-lead-links")
         self.scenario(terminals={**fixtures.lead_tab_scenario_terminals()})
         text = contexts(self.hook(terminal="t1bn").stdout)
         self.assertIn("tab", [r for _p, r, _ in self.roles(self.hook(terminal="t1bn").stdout)])
-        self.assertIn("the project lead is the person's own session", text)
+        self.assertIn("(lead: the person's own session in apricot-site)", text)
         self.assertIn('tab "Coordinator" in apricot-site: Deployer reports deploy results to the lead tab', text)
 
 

@@ -54,10 +54,11 @@ def machine_of(address):
 
 # ---- the sender --------------------------------------------------------------------------------------------------------
 
-def hand(address, text, how="send", what=None, hows=None, later=False):
+def hand(address, text, how="send", what=None, hows=None, later=False, told=None):
     """Hands a line to the agent's machine. "sent": typed there. "held": it is written down here and goes in a later round
     (why(): what it waits for). None: that agent has ended. how: "send" (this terminal's message) or "news" (nobody's).
-    what: as sent.send()'s. hows: how each machine on the way is reached (machines.tell). later: only written down now."""
+    what: as sent.send()'s. hows: how each machine on the way is reached (machines.tell). later: only written down now.
+    told: tell.py's record of the message, which that machine keeps too."""
     text = sent.left_to_say(address, text, what)
     if not text:  # a killed process had written just this down
         if not later:
@@ -65,7 +66,7 @@ def hand(address, text, how="send", what=None, hows=None, later=False):
         return "held" if _out(address) else "sent"
     note = {"to": address, "text": text, "how": "send" if how == "send" else "news", "at": now(), "labels": {}, "by": sent.ME,
             "pid": os.getpid(), "id": secrets.token_hex(12), "from": os.environ.get("HC_TERMINAL_ID") or None,
-            **({"what": what} if what else {}), **({"hows": hows} if hows and set(hows) != {"herdr-core"} else {})}
+            **({"what": what} if what else {}), **({"told": told} if told else {}), **({"hows": hows} if hows and set(hows) != {"herdr-core"} else {})}
     if not sent.write_down(note, "out"):
         raise Fail("nothing can be written down here, so it wasn't sent")
     if later:
@@ -288,7 +289,7 @@ def _hand_over(x):
         return here
     silent = lambda words: {"is": None, "why": words, "slow": True}
 
-    ask = {"v": 1, "id": x["id"], "to": address, "text": x["text"], "how": x["how"]}
+    ask = {"v": 1, "id": x["id"], "to": address, "text": x["text"], "how": x["how"], **({"told": x["told"]} if x.get("told") else {})}
     if x["how"] == "send" and x.get("from"):
         try:
             ask["from"] = {"core": _core(), "terminal": x["from"]}
@@ -369,6 +370,9 @@ def cmd_take(text):
         print("herdr-task: _take takes one line as another machine's herdr-task hands it over")
         return 1
     try:
+        if ask.get("told"):
+            from .tell import arrived
+            arrived(ask["told"], address)  # before it is typed: the agent may answer at once
         a = take(id, address, words, how, ask.get("from"))
     except (TimedOut, Fail, OSError) as e:
         a = _waiting(str(e), open=True)

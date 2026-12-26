@@ -197,7 +197,8 @@ def session_note(terminal, session=None):
         line = start_note(terminal, k, session)
     except Exception:  # the rest is told all the same
         line = ""
-    return (f"{line}\n" if line else "") + rest_of_note(terminal, k)
+    from .tell import note_for
+    return "\n".join(x for x in (line, note_for(k), rest_of_note(terminal, k)) if x)
 
 
 def rest_of_note(terminal, k):

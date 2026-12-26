@@ -103,6 +103,8 @@ class Adapter:
         self.deadline = None     # time.monotonic() value after which no call is started and a running one is cut (HK-TO-2): the run's own
         self.deadline_hit = False    # a call was refused or cut by the deadline (HK-TO-3)
         self.trace = None            # a hooktrace.Trace of a hook run: every outside call is timed into it (HK-TO-4)
+        self.window_timeout = None   # a hook run (HK-TO-5): `herdr-app ls` gets this limit and is asked once a run, whoever asks again
+        self._window = None          # its answer, or its failure
 
     def _json(self, tool, args, timeout=None):
         t0, result = time.monotonic(), "ok"
@@ -215,7 +217,20 @@ class Adapter:
         return data
 
     def herdr_app_ls(self):
-        data = self._json("herdr-app", ["ls"])
+        if self.window_timeout is None:
+            return self._herdr_app_ls()
+        if self._window is None:         # a failure is kept too: the three parts of a prompt's hook must not wait for the window one after another
+            try:
+                self._window = (self._herdr_app_ls(min(self.timeout, self.window_timeout)), None)
+            except ExternalError as e:
+                self._window = (None, e)
+        data, error = self._window
+        if error is not None:
+            raise error
+        return data
+
+    def _herdr_app_ls(self, timeout=None):
+        data = self._json("herdr-app", ["ls"], timeout)
         spaces = data.get("spaces") if isinstance(data, dict) else None
         _expect(isinstance(spaces, list) and all(
             isinstance(s, dict) and isinstance(s.get("id"), str) and all(
@@ -263,6 +278,15 @@ class Adapter:
     def choose_lead(self, projects, slug, terminal, follow, path):
         """`herdr_task.leads.choose`: which session leads the project from now on (hp project)."""
         return self._imported("which session leads", "leads", lambda leads: leads.choose(projects, slug, terminal, follow, path), self.send_timeout)
+
+    def told(self):
+        """The record of the messages `herdr-task tell` brought: a list, empty when there is none (a file read, never a process)."""
+        try:
+            directory = import_directory()
+            found = directory.load(os.path.join(directory.store(home=self.directory_home, env=self.directory_env), directory.TOLD_FILE))
+        except Exception:       # an older herdr_task, no herdr_task: nothing was passed on
+            return []
+        return [e for e in found.values() if isinstance(e, dict)] if isinstance(found, dict) else []
 
     def core_name(self):
         data = self._json("hc", ["server", "status", "--json"])

@@ -57,7 +57,9 @@ export default class Tabs extends View {
   init(_props, cx) {
     // Agents parked behind a chat whose tab or space closed end, as their pane would have (the
     // Agents list did this; the layout has none now).
-    cx.timer.every(5000, () => sweep());
+    // Another machine's agent waiting for a secret is looked at again too: at a start, which machine keeps them (keptOn())
+    // is only known after the draw that asked.
+    cx.timer.every(5000, () => { sweep(); serveRemote(); });
     this.pressed = null;
     // Calm look: measured widths by tab id, the "+6" button's, the room for tabs, and what was drawn last (overflow.js).
     this.tabWidths = new Map();
@@ -185,9 +187,9 @@ export default class Tabs extends View {
     if (this.open && open !== this.open) this.over = null;
     this.open = open;
     // The tab menu's height: Rename, Close, and the rows the tab gets (menu-tasks): Role… (a coordinator tab has
-    // Edit instructions there), an agent's Switch agent and Restart.
+    // Edit instructions there), a session's Copy link, an agent's Switch agent and Restart.
     // Calm look adds the line that names the tab's program (menu-tasks, 28).
-    const menuHeight = (id) => 19 + 32 * (2 + (isCoordinatorTab(id) || tabAgent(id) ? 1 : 0) + (placesFor(tabAgent(id)).length ? 1 : 0) + (agentIn(id) && !agentIn(id).address.includes("/") ? 2 : 0))
+    const menuHeight = (id) => 19 + 32 * (2 + (isCoordinatorTab(id) || tabAgent(id) ? 1 : 0) + (tabAgent(id) ? 1 : 0) + (placesFor(tabAgent(id)).length ? 1 : 0) + (agentIn(id) && !agentIn(id).address.includes("/") ? 2 : 0))
       + (calm() && panes().some((p) => p.tab === id && p.program?.name) ? 28 : 0);
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, action) => div().id(id).size(H.sm).flex_none().flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))

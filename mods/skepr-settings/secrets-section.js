@@ -79,6 +79,10 @@ function scopes() {
   return out;
 }
 
+// Kept on as last drawn, and whether it has been answered anew since (main.js asks every second while the page shows).
+let drawnKept = null;
+export const keptDue = () => JSON.stringify(vault.keptOn()) !== JSON.stringify(drawnKept);
+
 // `view`: the settings window, for its heading and row.
 export function secretsSection(view, t) {
   const s = view.sec;
@@ -162,7 +166,7 @@ export function secretsSection(view, t) {
   });
 
   // Kept on: the machine whose vault every machine uses, and the others to move it to
-  const kept = vault.keptOn();
+  const kept = drawnKept = vault.keptOn();
   const ms = machines();
   const keptWhere = !kept ? W.loading : kept.here ? W.keptHere : kept.name || W.notLinked;
   // following Serve from: kept there already, or still where they were (they move on their own)

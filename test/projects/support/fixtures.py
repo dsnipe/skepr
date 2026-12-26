@@ -122,6 +122,9 @@ class StubAdapter:
         self._maybe_fail("assistants")
         return self._assistants
 
+    def told(self):
+        return []
+
     def core_name(self):
         self._maybe_fail("core_name")
         return self._core

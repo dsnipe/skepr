@@ -1003,6 +1003,7 @@ def tell(target, text, sender=None):
         raise Fail(f"no live Assistant {target!r} reachable from here (herdr-task assistants lists them)" + (f". {note}" if note else ""))
     if len(hits) > 1:
         raise Fail(f"{target!r} is more than one Assistant: " + ", ".join(a["target"] for a in hits))
+    from .tell import inert, signature, tag
     to = hits[0]
     me = sender or os.environ.get("HC_TERMINAL_ID")
     graph = d["graph"]
@@ -1012,8 +1013,8 @@ def tell(target, text, sender=None):
     back = _path_back(graph, (receiver.get("core") or {}).get("id"), here.get("id")) if to["route"] else []
     attrs = {"from": f"{'>'.join(back)}/{me}" if back else (me if back == [] else f"{here.get('name')}/{me}"),
              "machine": here.get("name"), "space": (mine or {}).get("space_name") or (mine or {}).get("space") or "", "can-reply": "yes" if back is not None and me else "no"}
-    esc = lambda s: str(s).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
-    msg = "<herdr-assistant " + " ".join(f'{k}="{esc(v)}"' for k, v in attrs.items()) + ">" + text.replace("</herdr-assistant", "&lt;/herdr-assistant") + "</herdr-assistant>"
+    attrs.update(signature(me, to))
+    msg = tag(attrs, inert(text))
     # While the person writes to it, it waits for them (news.py's held_pass); so does one its machine can't take now (far.py).
     if to["route"]:
         at = f"{to['route']}/{to['address']}"

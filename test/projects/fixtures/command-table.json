@@ -10,6 +10,7 @@
   "portfolio",
   "project",
   "resolve-caller",
+  "route",
   "sidebar",
   "status",
   "validate"
@@ -30,6 +31,7 @@
      "portfolio",
      "project",
      "resolve-caller",
+     "route",
      "sidebar",
      "status",
      "validate"
@@ -2475,6 +2477,113 @@
     "commands": {},
     "exclusive": [],
     "prog": "hp resolve-caller"
+   },
+   "route": {
+    "arguments": [
+     {
+      "choices": null,
+      "default": false,
+      "dest": "json",
+      "help": "machine output (schema 1) on stdout",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--json"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "no_cache",
+      "help": "do not use the 10 s cache of hc ls / assistants",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--no-cache"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": false,
+      "dest": "relay",
+      "help": "for somebody else's words, handed on: FROM's own right to reply doesn't count",
+      "kind": "_StoreTrueAction",
+      "metavar": null,
+      "nargs": 0,
+      "options": [
+       "--relay"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "home",
+      "help": "replaces $HOME for every path (same as HP_HOME)",
+      "kind": "_StoreAction",
+      "metavar": "DIR",
+      "nargs": null,
+      "options": [
+       "--home"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "projects",
+      "help": "projects.json (default: $HP_PROJECTS or CONF)",
+      "kind": "_StoreAction",
+      "metavar": "PATH",
+      "nargs": null,
+      "options": [
+       "--projects"
+      ],
+      "required": false
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "recipient",
+      "help": "same forms as FROM",
+      "kind": "_StoreAction",
+      "metavar": "TO",
+      "nargs": null,
+      "options": [],
+      "required": true
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "sender",
+      "help": "same forms as for `allowed`",
+      "kind": "_StoreAction",
+      "metavar": "FROM",
+      "nargs": null,
+      "options": [],
+      "required": true
+     },
+     {
+      "choices": null,
+      "default": null,
+      "dest": "terminal",
+      "help": "act as this terminal (default: $HC_TERMINAL_ID)",
+      "kind": "_StoreAction",
+      "metavar": "ID",
+      "nargs": null,
+      "options": [
+       "--terminal"
+      ],
+      "required": false
+     }
+    ],
+    "commands": {},
+    "exclusive": [],
+    "prog": "hp route"
    },
    "sidebar": {
     "arguments": [

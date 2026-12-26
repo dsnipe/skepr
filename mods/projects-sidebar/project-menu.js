@@ -248,9 +248,9 @@ function roleNote(args) {
   if (args.kind === "none") return `Roles: no session gets a lead block, the spaces stay a group${was}`;
   if (args.kind === "space" && isName(args.space)) return `Roles: ${args.space}'s Assistant gets the lead block (lead.md)${was}`;
   if (args.kind === "tab" && isName(args.space) && isName(args.tab))
-    return `Roles: tab ${args.tab} in ${args.space} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member-lead-space.md)${was}`;
+    return `Roles: tab ${args.tab} in ${args.space} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member.md)${was}`;
   if (args.kind === "session" && isName(args.space))
-    return `Roles: session ${args.terminal} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member-lead-space.md)${was}`;
+    return `Roles: session ${args.terminal} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member.md)${was}`;
   return null;
 }
 

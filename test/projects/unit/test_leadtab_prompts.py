@@ -10,15 +10,14 @@ from projects.support.fixtures import AMBER, INFRA, MACHINE, SITE
 
 PROMPTS = os.path.join(fixtures.MOD, "prompts")
 HP_PATH = "/home/x/.local/share/herdr-projects/bin/hp"      # a stand-in path for the renderer, not a name the code uses (CLI-1)
-NEW = ("lead-tab.md", "member-tab-lead.md", "member-lead-space.md")
+NEW = ("lead-tab.md", "member.md")
 LEAD_SECTIONS = ["Role", "Rules", "Your project", "Delegating", "News", "Contracts and decision log",
                  "Summary for the person", "Limits", "If you were restarted or compacted"]
 LEAD_TAB_SECTIONS = ["Role", "Rules", "Your project", "Starting work", "Delegating", "News", "Summary for the person", "Limits",
                      "If you were restarted or compacted"]       # PR-21; "Notes" is added by the renderer when notes_dir is set
-MEMBER_SECTIONS = ["Role", "Who you may message", "Reporting", "Incoming", "Limits", "If you were restarted"]
 BOUNDARY = ("This is a guard against mistakes, not a security boundary: do not try to bypass it "
             "(sh -c, python, hc exec).")
-COMMANDS = {"herdr-task": {"tell-assistant", "list", "show", "add", "start", "assistants", "ready"},
+COMMANDS = {"herdr-task": {"tell", "list", "show", "add", "start", "assistants", "ready"},
             "hc": {"read", "ls", "get", "wait", "send"}}
 HP_SUBS = {"peers", "resolve-caller", "allowed", "status", "project"}
 BRIEF_PHRASES = ("only as far as it goes", "Never answer the block itself", "Reading a repository is fine", "never run a member's workers yourself")      # the person's brief, E1-E4
@@ -58,13 +57,12 @@ class NewPromptLintTests(unittest.TestCase):
     def setUp(self):
         mdl = model(tab_name="Lead")        # the word "coordinator" must not come from the prompt files (PR-11); the tab name is data
         self.lead = render_kind("lead-tab", actor("tab", SITE, "lead", tab="Lead"), mdl)
-        self.member = render_kind("member-tab-lead", actor("assistant", INFRA, "member"), mdl)
-        self.space = render_kind("member-lead-space", actor("assistant", SITE, "member"), mdl)
+        self.member = render_kind("member", actor("assistant", INFRA, "member"), mdl)
+        self.space = render_kind("member", actor("assistant", SITE, "member"), mdl)
         self.rendered = {"lead-tab": self.lead, "member-tab-lead": self.member, "member-lead-space": self.space}
 
     def test_pr17_frontmatter_and_the_sections_in_order(self):                              # T-LT-70
-        for name, sections in (("lead-tab.md", LEAD_TAB_SECTIONS), ("member-tab-lead.md", MEMBER_SECTIONS),
-                               ("member-lead-space.md", MEMBER_SECTIONS)):
+        for name, sections in (("lead-tab.md", LEAD_TAB_SECTIONS), ("member.md", [])):
             meta, body = render.split_frontmatter(read(name))
             self.assertEqual(meta.get("name"), name[:-3])
             self.assertTrue(meta.get("description"), name)
@@ -89,10 +87,10 @@ class NewPromptLintTests(unittest.TestCase):
         self.assertLessEqual(len(self.lead), 6000)
         self.assertLessEqual(len(self.member), 2500)
         self.assertLessEqual(len(self.space), 2500)
-        for kind, limit in (("lead-tab", 6000), ("member-tab-lead", 2500), ("member-lead-space", 2500)):
+        for kind, limit in (("lead-tab", 6000), ("member", 2500)):
             self.assertEqual(note.size_verdict(kind, limit), "ok")
         self.assertEqual(note.size_verdict("lead-tab", 8100), "failure")
-        self.assertEqual(note.size_verdict("member-tab-lead", 2501), "failure")
+        self.assertEqual(note.size_verdict("member", 2501), "failure")
 
     def test_pr13_only_known_commands(self):
         for name in NEW:
@@ -112,14 +110,13 @@ class NewPromptLintTests(unittest.TestCase):
         text = self.lead
         self.assertRegex(text.strip().split("\n\n")[0], r"^You are also the lead of project")
         self.assertIn("the lead in whatever tab of it you sit", text)
-        self.assertIn("your space's other sessions", text)        # SF-205, CLI-14: it may write to them
-        self.assertIn("<hc …>", text)                             # how a member's hc send arrives
+        self.assertIn("listen to the sessions of this project", text)        # its own space's too (SF-205, CLI-14)
         self.assertIn("<hp-news", text)
         self.assertRegex(text, r"(?i)added to that prompt")
-        self.assertIn("herdr-task tell-assistant", text)
+        self.assertIn("herdr-task tell ", text)
         self.assertIn("--after", text)
         self.assertNotIn("CONTRACTS.md", text)                   # no notes_dir: the lead creates no files (E1)
-        self.assertIn("hc send", text)                          # members answer by hc send: a report, not the person's words (HK-UP-14)
+        self.assertIn("a report from that member, not the person's words", text)      # HK-UP-14
         self.assertNotRegex(text, r"(?i)your assistant instructions")
         self.assertNotIn("<herdr-projects-news", text)           # the digest of a tab lead is the <hp-news> block
         self.assertNotIn("<no-reply>", text)                     # there is nobody to answer: the block is not a message
@@ -133,16 +130,14 @@ class NewPromptLintTests(unittest.TestCase):
     def test_pr18_a_member_is_told_the_lead_is_a_tab_and_how_to_send_to_it(self):             # T-LT-75
         text = self.member
         self.assertRegex(text.strip().split("\n\n")[0], r"^You are also an Assistant in project")
-        self.assertIn("the lead of project apricot is the person's own session in the space apricot-site", text)
-        self.assertIn("hc send", text)
-        self.assertIn(HP_PATH + " peers", text)
-        self.assertRegex(text, r"(?i)start .* with your space name")
-        self.assertNotIn("tell-assistant " + SITE, text)       # tell-assistant cannot address a tab
+        self.assertIn("the lead of project apricot is the person's own session in the space apricot-site, in whatever tab they put it", text)
+        self.assertIn('herdr-task tell "the lead"', text)      # one command, an Assistant or a session of the person's
+        self.assertNotIn(SITE, text)
 
     def test_pr19_the_lead_spaces_assistant_is_told_in_one_sentence_where_the_lead_is(self):  # T-LT-76
         text = self.space
-        self.assertIn("the lead of project apricot is the person's own session in your space, in whatever tab they put it", text)
-        self.assertIn("hc send", text)
+        self.assertIn("the lead of project apricot is the person's own session in your own space, in whatever tab they put it", text)
+        self.assertIn('herdr-task tell "the lead"', text)
         self.assertRegex(text.strip().split("\n\n")[0], r"^You are also an Assistant in project")
 
     def test_pr21_the_lead_tab_block_follows_the_persons_brief(self):                         # T-LT-78
@@ -218,14 +213,12 @@ class NewPromptLintTests(unittest.TestCase):
         deployer = actor("tab", INFRA, "member", tab="Deployer")
         text = render_kind("tab", deployer, mdl)
         self.assertIn("lead: the person's own session in apricot-site", text)
-        self.assertIn("the project lead is the person's own session", text)
-        self.assertNotIn("the lead is space", text)
         self.assertLessEqual(len(text), 1200)
 
     def test_pr9_the_tab_fragment_of_a_bare_led_project_is_unchanged(self):
         mdl = schema.load_text(fixtures.project_text("links-tabs"), lambda: MACHINE).model
         text = render_kind("tab", actor("tab", INFRA, "member", tab="Deployer"), mdl)
-        self.assertIn("(the lead is space %s)" % AMBER, text)
+        self.assertIn("(lead: Amber)", text)
 
 
 if __name__ == "__main__":

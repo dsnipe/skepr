@@ -446,6 +446,10 @@ def sent_in(address, text, how="news"):
         codex_settle(address, text)
 
 
+# at any width: a narrow terminal cuts the words at a space
+SEND_NOW = re.compile(r"ctrl\+enter\s+to\s+send\s+now", re.I)
+
+
 def send_now(address, text):
     """After a send: a CLI that only took the message into its input box mid-turn is told to send it."""
     k = hc_json("get", address) or {}
@@ -455,7 +459,7 @@ def send_now(address, text):
         for i in range(4):
             time.sleep(0.3 if i else 0.15)
             screen = run(["hc", "read", address, "--lines", "40"]).stdout
-            if re.search(r"ctrl\+enter to send now", screen, re.I):
+            if SEND_NOW.search(screen):
                 run(["hc", "keys", address, "ctrl+enter"])
                 break
 
@@ -496,9 +500,10 @@ def codex_settle(address, text, tries=3):
     return None
 
 
-def plain_send(address, text, held=False):
-    """An agent's message (hc send) to `address`; for Codex, its input box checked after (codex_settle)."""
-    if not send(address, text, held=held, run=run):
+def plain_send(address, text, held=False, by=None):
+    """An agent's message (hc send) to `address`; for Codex, its input box checked after (codex_settle). by: the session it is
+    from, when another process sends it: hc marks it with that."""
+    if not send(address, text, held=held, run=run, **({"env": {**os.environ, "HC_TERMINAL_ID": by}} if by else {})):
         return False
     if "/" in address:
         return True
@@ -692,19 +697,21 @@ def held_messages():
             write_json(HELD, held)
 
 
-def hold(address, text, how="send", note=None):
+def hold(address, text, how="send", note=None, by=None):
     """Keeps a message for an agent the person is writing to, or one waiting on a question (a Mark up note, #1213);
     held_pass sends it once they've stopped, or it's answered. how: "send" (a plain hc send, as an agent's message)
     or "news" (news_send). note: the id of the note it comes from (sent.settle): held once, however often it is asked. For an
-    agent on another machine it is written down to be handed to that machine (far.py)."""
+    agent on another machine it is written down to be handed to that machine (far.py). by: the session whose message it is, when
+    not this one: kept, so that hc marks it as that session's later too, and nobody takes it for the person's own (SF-201)."""
     if "/" in address:
         from .far import hand
         hand(address, text, how, later=True)
         return
+    by = (by or (None if note else os.environ.get("HC_TERMINAL_ID"))) if how == "send" else None
     with held_messages() as held:
         items = held.setdefault(address, [])
         if not note or all(x.get("note") != note for x in items):
-            items.append({"text": text, "how": how, "at": now(), **({"note": note} if note else {})})
+            items.append({"text": text, "how": how, "at": now(), **({"note": note} if note else {}), **({"from": by} if by else {})})
 
 
 def drop_held(address, text):
@@ -786,12 +793,10 @@ def held_for(addr, items, held, report):
         return
     if typing(addr, k) or codex_busy(k) or status_word(k) == "blocked":
         return  # blocked: on a question card (#1213), and hc send would answer its dialog
-    for how in ("news", "send"):
-        batch = [x for x in items if x.get("how", "send") == how]
-        if not batch:
-            continue
+    for how, by in dict.fromkeys(sorted(((x.get("how", "send"), x.get("from")) for x in items), key=lambda x: x[0] != "news")):
+        batch = [x for x in items if (x.get("how", "send"), x.get("from")) == (how, by)]
         text = "\n\n".join(x["text"] for x in batch)
-        ok = news_send(addr, text, check=False) if how == "news" else plain_send(addr, text)
+        ok = news_send(addr, text, check=False) if how == "news" else plain_send(addr, text, **({"by": by} if by else {}))
         if ok:
             items[:] = [x for x in items if x not in batch]
             write_json(HELD, held)

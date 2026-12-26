@@ -25,8 +25,8 @@ import { calmMissing } from "./calm-row.js";
 import { manifest } from "./addons.js";
 import { note } from "./usage.js";
 import { over } from "./over.js";
-import { secretsInit, secretsSection } from "./secrets-section.js";
-import { baseInit, baseRow } from "./base-branch.js";
+import { keptDue, secretsInit, secretsSection } from "./secrets-section.js";
+import { baseDue, baseInit, baseRow } from "./base-branch.js";
 import { branchInit, branchRow } from "./branch-names.js";
 import { feedbackInit, feedbackRow, feedbackRepoRow } from "./feedback-repo.js";
 import { autopilotInit, autopilotSection, autopilotFlush } from "./autopilot-section.js";
@@ -35,7 +35,7 @@ import { NOTIFY, NOTIFY_DEFAULT, notifyMachine, notifyMachineOwn, notifyOf, noti
   setNotifyEverywhere, setNotifyMachine, setNotify } from "./notify.js";
 import { machinesSection } from "./machines-section.js";
 import { TEXT, RADIUS, H, button, link, toggleSwitch, segmented, menuRow } from "./ui.js";
-import { webSection } from "./web-section.js";
+import { webDue, webSection } from "./web-section.js";
 import { SH } from "./core/paths.js";
 import { dirs } from "./dirs.js";
 // Every page's, row's and button's words, and the rows' choices: core/settings.js, shared with the web app.
@@ -101,6 +101,11 @@ export default class SkeprSettings extends View {
     // Tasks > Branch names, Everywhere's or a space's (branch-names.js).
     this.bn = branchInit(this);
     this.fr = feedbackInit(this);
+    // What these pages ask while they are drawn comes after that draw. Herdr redraws a mod for its own notify() and for
+    // shared keys it read, not for another mod's changes, so the answer is looked for here.
+    cx.timer.every(1000, (cx) => {
+      if (this.section === "web" ? webDue() : this.section === "secrets" ? keptDue() : baseDue(this)) cx.notify();
+    });
     // Autopilot: one setting for every space, kept by herdr-task (autopilot-section.js).
     this.ap = autopilotInit(this, cx);
     // The add-ons Window's switches offer (lib/addons.json, layout.js).

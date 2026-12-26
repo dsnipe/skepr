@@ -6955,6 +6955,10 @@ class AgentReactions(unittest.TestCase):
         fb = "\n" + AGENT_NOTE  # Feedback offers (SHEP-78), on by default
         # a task's agent is told first who it is (SF-186, test_who.py)
         notes = {a: n.replace("You are a Worker.\n", "") for a, n in notes.items()}
+        # and how to tell another session something (SF-201, test_who.py)
+        from herdr_task.tell import NOTE
+        self.assertTrue(all(n.startswith(NOTE + "\n") for n in notes.values()))
+        notes = {a: n[len(NOTE) + 1:] for a, n in notes.items()}
         self.assertEqual(notes, {"t9": self.reactions.OFF + fb, "t10": self.reactions.GUIDE + fb, "t11": self.reactions.OFF + fb, "t12": self.reactions.GUIDE + fb})
         self.assertEqual([self.terminals[a]["labels"]["herdr.reactions"] for a in ("t9", "t10", "t11", "t12")], ["off", "on", "off", "on"])
         self.write({"everywhere": {"agents": {"reactions": False}}})
@@ -7078,7 +7082,8 @@ class AssistantSettings(unittest.TestCase):
     def test_the_block_by_default(self):
         self.assistant()
         note = self.aset.session_note("t5")
-        self.assertTrue(note.startswith("Your settings: "))
+        from herdr_task.tell import NOTE
+        self.assertTrue(note.startswith(NOTE + "\nYour settings: "))
         for label, words in [("Review", "off"), ("Merge", "ask the person first"), ("Proof", "on"), ("Task agent", "claude"),
                              ("Base branch", "the folder's checked-out branch"), ("Worktrees", "on"), ("Tasks at once", "10 per folder"),
                              ("Hold when overloaded", "new tasks wait while the queue for the processor is over 25× its cores"), ("Task notes", "none"), ("Before the agent starts", "none"), ("Autopilot", "off"), ("Reactions", "on"),
@@ -7087,7 +7092,7 @@ class AssistantSettings(unittest.TestCase):
         # nothing differs from Herdr's default: no line says who set it
         self.assertNotIn("; set for", note)
         self.assertNotIn("; your setting", note)
-        self.assertEqual(len(note.split("\n")), 16)  # head, 14 lines (Suggested next message included), the Reactions guide
+        self.assertEqual(len(note.split("\n")), 17)  # how to tell another session (SF-201), head, 14 lines (Suggested next message included), the Reactions guide
         self.assertIn("- Suggested next message: on (end each reply", note)
 
     def test_the_block_for_a_space_with_its_own(self):
@@ -7130,7 +7135,8 @@ class AssistantSettings(unittest.TestCase):
         note = self.aset.session_note("t9")
         self.assertNotIn("Your settings", note)
         from herdr_task.feedback import AGENT_NOTE
-        self.assertEqual(note, self.aset.reactions.GUIDE + "\n" + AGENT_NOTE)  # and Feedback (SHEP-78), on by default
+        from herdr_task.tell import NOTE
+        self.assertEqual(note, NOTE + "\n" + self.aset.reactions.GUIDE + "\n" + AGENT_NOTE)  # and Feedback (SHEP-78), on by default
         self.assertEqual(self.terminals["t9"]["labels"], {"herdr.task": "SHEP-1", "herdr.reactions": "on"})
         self.assertEqual(self.aset.session_note("nope"), "")  # not a terminal here
 
@@ -7142,7 +7148,8 @@ class AssistantSettings(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.aset.cmd_session_note(type("A", (), {"terminal": "t5"})())
         ctx = json.loads('{"c":"base.' + out.getvalue() + '"}')["c"]
-        self.assertTrue(ctx.startswith("base. Your settings: "))
+        from herdr_task.tell import NOTE
+        self.assertTrue(ctx.startswith("base. " + NOTE + "\nYour settings: "))
         self.assertIn("\n- Review: off\n", ctx)
         self.assertIn('<hc react="👀"', ctx)
 
@@ -11033,9 +11040,11 @@ class CodexBatch278(unittest.TestCase):
         self.assertNotEqual(bad.returncode, 0)
 
     def test_claude_in_the_system_folders_needs_nothing(self):
+        import shlex
         self.patch(self.settings.shutil, "which", lambda name: f"/usr/bin/{name}")
         self.assertEqual(self.settings.reviewer_command("claude"),
-                         'env ${CLAUDE_CONFIG_DIR:+"CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR"} claude --permission-mode dontAsk --tools=Read,Grep,Glob,Bash')
+                         'env ${CLAUDE_CONFIG_DIR:+"CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR"} claude --permission-mode dontAsk --tools=Read,Grep,Glob,Bash '
+                         + shlex.join(self.settings.artifact_rules()))
 
     # ---- #1131 #1181 -----------------------------------------------------------------------------
     def test_a_claude_reviewer_gets_the_workers_profile_never_plan_mode(self):
@@ -11052,6 +11061,35 @@ class CodexBatch278(unittest.TestCase):
             self.assertEqual(out.splitlines()[0], want, out)
             self.assertIn("arg=--tools=Read,Grep,Glob,Bash", out)
             self.assertEqual(out.splitlines()[-1], "arg=review it")
+
+    def test_a_claude_reviewer_reads_the_artifacts_files_and_nothing_wider(self):
+        """SF-209: a brief may point at an artifact, outside the folder a don't-ask reviewer reads: its command allows
+        reading the artifacts' files (also in a custom home and through a linked store), never --add-dir, and a Codex
+        worker may run it with those rules only."""
+        import shlex
+        from herdr_task import layout
+        root, disk = os.path.join(self.dir, "my home"), os.path.realpath(tempfile.mkdtemp(dir=self.dir))
+        os.makedirs(os.path.join(root, "data"))
+        with open(os.path.join(root, "data", "LAYOUT"), "w") as f:
+            f.write("3\n")
+        self.patch(self.settings, "WHERE", layout.Where(env={"SKEPR_HOME": root}))
+        self.patch(self.settings.shutil, "which", lambda name: f"/usr/bin/{name}")
+        files = os.path.join(root, "data", "artifacts", "files")
+        rule = lambda p: f"--allowedTools=Read(/{p}/**)"  # noqa: E731
+        allowed = lambda: [w for w in shlex.split(self.settings.reviewer_command("claude", "opus", "high"))  # noqa: E731
+                           if w.startswith(("--allowedTools", "--add-dir"))]
+        self.assertEqual(allowed(), list(dict.fromkeys((rule(files), rule(os.path.realpath(files))))))
+        os.symlink(disk, os.path.join(root, "data", "artifacts"))
+        self.assertEqual(allowed(), [rule(files), rule(os.path.join(disk, "files"))])
+        for who in ("codex", "pi"):
+            self.assertNotIn("artifacts", self.settings.reviewer_command(who))
+        head = "hc run --bg --name x-1-review -- claude --permission-mode dontAsk --tools=Read,Grep,Glob,Bash "
+        own = lambda words: self.launch.own_command("/x/herdr-task", head + shlex.join(words) + " --model opus 'review'", sandboxed=True)  # noqa: E731
+        self.assertTrue(own(allowed()))
+        for other in (root, os.path.dirname(files), files + "/..", ""):
+            self.assertFalse(own([rule(other)]), other)
+        self.assertFalse(own(allowed() + [rule("")]))
+        self.assertFalse(own(["--allowedTools=Edit(/" + files + "/**)"]))
 
     def test_a_codex_worker_s_review_run_is_still_its_own(self):
         bin_dir = self.nvm()

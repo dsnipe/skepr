@@ -148,7 +148,7 @@ class Blocks(Reopened):
     def test_who20_the_role_blocks_name_the_live_ids_a_message_can_reach(self):                           # T-RI-80
         self.lead_reopened()
         member = contexts(self.start("t18h").stdout)
-        self.assertIn("tell-assistant %s " % AMBER, member)                                      # the lead's id now, not the recorded one
+        self.assertIn("is the Assistant of Amber", member)                                       # herdr-task tell finds it: no id in the text
         self.assertNotIn(self.DEAD_LEAD, member)
         lead = contexts(self.start("t1v").stdout)
         self.assertIn("space %s" % SITE, lead)                                                    # the reopened member's id now
@@ -156,7 +156,7 @@ class Blocks(Reopened):
 
     def test_who20_a_block_of_a_space_that_was_never_closed_is_the_same_as_before(self):                  # T-RI-81
         self.put_projects("star")
-        self.assertIn("tell-assistant %s " % AMBER, contexts(self.start("t1cf").stdout))
+        self.assertIn("is the Assistant of Amber", contexts(self.start("t1cf").stdout))
 
 
 class Commands(Reopened):
@@ -198,9 +198,8 @@ class Commands(Reopened):
         member = self.hp("peers", terminal="t18h")
         self.assertNotIn("No Assistant running", member.stdout)
 
-    def test_who19_a_prompt_of_a_live_member_makes_no_more_calls_than_before(self):                       # T-IH-30
+    def test_who19_the_start_of_a_live_member_asks_neither_the_window_nor_hc_ls(self):                       # T-IH-30
         with open(os.path.join(fixtures.FIX, "hook-io", "ss-startup.json"), encoding="utf-8") as f:
             self.hp("hook", "session-start", terminal="t1cf", input_text=f.read())
-        live = [c for c in self.calls() if c.startswith("herdr-app ls")]
-        self.assertEqual(len(live), 1, self.calls())
-        self.assertFalse([c for c in self.calls() if c.startswith("hc ls")], self.calls())
+        self.assertTrue(self.calls())
+        self.assertFalse([c for c in self.calls() if c.startswith(("herdr-app ls", "hc ls"))], self.calls())

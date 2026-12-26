@@ -38,7 +38,7 @@ let notified = 0;
 const jobs = [];
 const cx = { notify: () => { notified++; }, timer: { after() {} }, spawn: (f) => { jobs.push(f(cx)); } };
 const self = { ...obj, addr: input.addr, path: "/x.jsonl", kind: "claude", machine: null, twin: null, twinAt: 0, twinKey: null,
-  myPane: () => "p1", follow_to(a) { this.addr = a; } };
+  homePane: () => "p1", follow_to(a) { this.addr = a; } };
 if (input.act === "look") {
   await self.lookTwin(cx, 42);
   await self.lookTwin(cx, 42);

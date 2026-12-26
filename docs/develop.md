@@ -21,6 +21,7 @@ mods/tasks/bin/herdr_task/layout.py   where Skepr's data lives, and the move the
 core/paths.js, lib/dirs.js            the same paths for the service, the web app and the window's mods
 mods/artifacts/bin/      herdr-artifact
 templates/               assistant.md, worker.md, reviewer.md (herdr-core templates)
+mods/tasks/bin/herdr_task/help.py     the parts of those instructions that are rarely needed (`herdr-task help insights|home|mods`)
 guard/herdr-app          the window guard (--guard)
 keys.json                Skepr's keys, merged into the person's
 mods/projects-sidebar/   the Projects add-on's mod (docs/projects/): the window sidebar (main.js, views/, git/, icons/), `hp` (bin/hp with
@@ -35,6 +36,11 @@ RECIPE.md                the herdr.dev listing (repo topic herdr-layout)
 ## Rules
 
 - Edit `lib/<file>` or `core/<file>`, never a mod's copy, then run `bin/sync-shared`; `bin/sync-shared --check` must pass.
+- Changing a mod right in an installed home (`~/.config/herdr-app`): `herdr-task help mods` first, as each save there reloads
+  the running app. The brief of a task in that folder, or in one around it (`~`), says so.
+- An agent's prompt keeps what it needs every day. A part it rarely needs is a topic in `help.py`, and the prompt keeps one
+  line saying when to run it, with the person's own words quoted ("How are my projects doing?"): in trials with a small
+  model a line that only named the subject was passed over.
 - A new mod: add it to an add-on in `lib/addons.json` (the tests fail otherwise), write its `mod.json` before or
   with `main.js`, and list it in `lib/COPIES` for each shared module it imports.
 - Nothing personal: no absolute home paths (use `home()`, `appHome()`, `$HOME`), no machine or account names, no
@@ -65,6 +71,29 @@ is read only when something asks for it. So `s.data["tasks"]` and `read_list(p)`
 `s.find(id)` or `s.archived()` on an open list, `task_in(p, n)` or `read_whole(p)` for a file, and never does so in a pass that runs
 every few seconds. In JavaScript `taskLists` and `panelLists` (core/tasklists.js) give every list with all its tasks.
 Anything else that opens these files must know both. Tests: `test/test_task_archive_file.py`, `core/tasklists.test.js`.
+
+## One chat open in several places
+
+The window's chat (`mods/chat`) of one agent can be open more than once: its own tab, its task's window, another window, and more
+tabs made with the props `{ terminal, copy: true }` (in the code: `this.extra`). `mods/chat/one-draft.js` holds what they share, one `Talk` per
+draft (the agent's first address, `herdr.chat.origin`):
+
+- **The draft** is shared in memory at each key and kept in `data/chat-drafts/<key>.json`. Another window shares only the file: it is
+  read again when a chat comes on screen, and written with `writeTextFile`'s `expected`, so what two windows wrote is joined.
+- **A held message** (and a waiting model switch) is a file, `data/chat-held/<key>/<id>.json`. Whoever makes `<id>.taken` first sends
+  it, then removes both. One left taken by a window that went away returns to the draft once it is 5 minutes old and a chat looks again
+  (shown, or its agent free): nobody can say whether it went, so it is never sent again by itself. Anything new that sends on its own goes through `taking()`.
+- **Closing in the middle of a send**: a message already being typed into the terminal still goes, as its waits (`nap()`) no longer
+  depend on the closed chat. If it fails, however late, it returns to the draft (`backToDraft()`), and so does a half-typed line lifted
+  out of the terminal. If its `hc send` hasn't begun after a minute, it returns to the draft and is never sent. While the chat is open,
+  a failed message is only a bubble in memory: a crash of the window loses it.
+- **One copy speaks** (`speaks()`): the agent's own chat, else the first copy. It alone plays sounds and shows notices; any copy the
+  person looks at counts as reading.
+- **A copy is only a view**: it never sets `herdr.chat` (closing that pane ends the agent), restarts the agent behind the agent's own
+  pane (`homePane()`), leaves waiting questions alone when it closes, and stays to read when the agent ends. Out of sight it rests
+  (`resting()`): it starts no programs until it is drawn on screen again.
+
+Tests: `service/chat-copies.test.ts`.
 
 ## Calm look, and a switch that changes the layout
 

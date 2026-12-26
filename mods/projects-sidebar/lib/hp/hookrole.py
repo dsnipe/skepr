@@ -14,7 +14,8 @@ from hp import roles
 from hp.cmdbase import HP_SCRIPT, PROMPTS_DIR, hp_name, load_file, make_resolver, space_namer
 
 
-Role = namedtuple("Role", "block kind status")    # status: block | none | never | unknown (HK-RR-5)
+# status: block | none | never | unknown (HK-RR-5); recheck: a block built while the window did not answer (HK-RR-15)
+Role = namedtuple("Role", "block kind status recheck", defaults=(False,))
 
 
 def role_block(ctx, terminal, strict=False):
@@ -37,7 +38,7 @@ def role_block(ctx, terminal, strict=False):
             return unknown
         model = loaded.model
         resolver = make_resolver(ctx, model)
-        actor = resolver.resolve(terminal).actor
+        actor = resolver.resolve(terminal, tabs=notes.role_tabs(model)).actor
         kind = notes.select(actor, model)
         if kind is None:
             problem = notes.inconsistency(actor, model)
@@ -54,7 +55,7 @@ def role_block(ctx, terminal, strict=False):
         block = notes.build_block(prompts, kind, model, actor, hp_name(ctx.environ), space_namer(model, resolver), home=ctx.home, live_of=resolver.live_of)
         if strict and resolver.unsure():
             return unknown
-        return Role(block, kind, "block")
+        return Role(block, kind, "block", resolver.window_failed())
     except Exception as e:      # ExternalError, NoteError, RenderError, anything: the hook stays silent
         log("note %s: %s: %s" % (terminal, type(e).__name__, e))
         return unknown
@@ -88,7 +89,8 @@ def record_role(ctx, terminal, role):
         states = role_states(ctx)
         key = current_key(ctx)
         if role.block and key:
-            states.put(terminal, key, roles.block_sha(role.block), role_project(role.block))
+            states.put(terminal, key, roles.block_sha(role.block), role_project(role.block),
+                       time.time() + REFRESH_RETRY_S if role.recheck else None)
         else:
             states.drop(terminal)
     except (OSError, ValueError) as e:
@@ -141,7 +143,8 @@ def refresh_from(ctx, states, terminal, current, prev, now, role):
         sha = roles.block_sha(role.block)
         project = role_project(role.block)
         text = None if prev and prev["sha"] == sha else role.block
-        return Refresh(text, lambda: states.put(terminal, current, sha, project), bool(text) and role.kind in ("lead", "lead-tab"))
+        again = now + REFRESH_RETRY_S if role.recheck else None          # HK-RR-15
+        return Refresh(text, lambda: states.put(terminal, current, sha, project, again), bool(text) and role.kind in ("lead", "lead-tab"))
     text = roles.none_block(prev["project"]) if role.status == "none" and prev and prev["sha"] else None
     return Refresh(text, lambda: states.put(terminal, current, None, None), False)
 

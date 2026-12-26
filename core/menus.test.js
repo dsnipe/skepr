@@ -36,6 +36,8 @@ test("a tab's menu (the tab bar's): Rename…, Edit instructions… on an Assist
   expect(words(tabMenu({ assistant: true, switchable: true, restartable: true }))).toEqual(
     ["Rename…", "Edit instructions…", "Switch agent", "Restart", "—", "Close tab"]);
   // SF-186: Role… first, only where the person may give one
+  // Copy link: for a tab with an agent's session
+  expect(words(tabMenu({ role: true, link: true, restartable: true }))).toEqual(["Role…", "Rename…", "Copy link", "Restart", "—", "Close tab"]);
   expect(words(tabMenu({ role: true, switchable: true }))).toEqual(["Role…", "Rename…", "Switch agent", "—", "Close tab"]);
   // SF-210: a session with another tab to go to
   expect(words(tabMenu({ role: true, movable: true, restartable: true }))).toEqual(["Role…", "Rename…", "Move to tab…", "Restart", "—", "Close tab"]);
