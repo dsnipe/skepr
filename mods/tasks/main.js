@@ -63,7 +63,8 @@ import { calm } from "./look.js";
 import { LEADS, leads, whoIs } from "./core/roles.js";
 import { every, go, within } from "./repeat.js";
 import { toneHex } from "./core/session-state.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 // A list read that hasn't ended by then (hung, or cut off by Herdr) no longer stops the next: longer than an exec's 30 s.

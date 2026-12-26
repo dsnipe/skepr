@@ -169,7 +169,7 @@ with the display off: no catch, no finally) or when it waits for something a vie
 
 Once it is used up, `lib/host-full.js` says it: one card for the window (shared `host.full`, drawn by `mods/toasts`
 and cleared when that mod starts), the same words wherever an error is shown (`errorText`, `plainError`, `toast`), and in
-a view that can't start (`guardStart(View)` after each mod's class; a new mod calls it too). Nothing on that way may
+a view that can't start (`guardStart(View)`, `lib/host-full-view.js`, after each mod's class; a new mod calls it too). Nothing on that way may
 start a host task, and nor may a module at its top without catching the refusal (`lib/dirs.js`). Tests:
 `service/host-full.test.ts`.
 

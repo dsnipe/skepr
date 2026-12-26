@@ -20,7 +20,7 @@ import { toast, plainError, TEXT, RADIUS } from "./ui.js";
 import { calm } from "./look.js";
 import { every, go, within } from "./repeat.js";
 import { dirs } from "./dirs.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const ICON = "mods/artifacts/artifacts.svg";
 const modOf = (machine, id) => (machine ? `art-${machine.replace(/[^A-Za-z0-9_-]+/g, "-")}-${id}` : `art-${id}`);

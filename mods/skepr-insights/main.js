@@ -20,7 +20,8 @@ import * as share from "./share.js";
 import * as compare from "./compare.js";
 import { every, go } from "./repeat.js";
 import { modes, choices, stepper, empty as nothing, projectsView, modelsView, modelScreen, changeView, pipelineScreen } from "./compare-screens.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const PERIODS = [7, 30, 90];
 const STALE = 60000; // numbers older than this are read again while the panel shows

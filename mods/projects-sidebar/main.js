@@ -8,7 +8,7 @@ import { Agents } from "./views/agents.js";
 import { Lists } from "./views/lists.js";
 import { ColourMenu, PlanCard, ProjectMenu, StatusCard } from "./views/project-menu.js";
 import { LeadDialog, NewProjectDialog, PickDialog, RenameDialog } from "./views/project-dialogs.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const PARTS = { lists: Lists, agents: Agents, "project-menu": ProjectMenu, "project-colour": ColourMenu, "project-status": StatusCard, "project-plan": PlanCard, "project-rename": RenameDialog, "project-pick": PickDialog, "project-lead": LeadDialog, "project-new": NewProjectDialog };
 

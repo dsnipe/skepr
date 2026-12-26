@@ -26,7 +26,7 @@ import { dirsReady } from "./dirs.js";
 import { every, within } from "./repeat.js";
 import { PanelWidths } from "./widths.js";
 import { askedMove, moveSession, placesFor } from "./move.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // Calm look: a tab's height (the bar is 42 in the layouts, the sheet starts right under it), and the bar's width under
 // which Insights and Artifacts go into More.

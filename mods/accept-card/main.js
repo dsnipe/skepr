@@ -21,7 +21,8 @@ import { dialogFooter, green, red, amber, H, RADIUS, TEXT } from "./ui.js";
 // The card's words, the summary cut and the details as bullets: core/accept.js, shared with the web app's card.
 import { ACCEPT, acceptLabel, docOpen, docsMore, words, readable, commitsLine, filesLine, moreLine, proofTitle, whereNow } from "./core/accept.js";
 import { detach, settle } from "./core/pending.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 export { words, readable };
 

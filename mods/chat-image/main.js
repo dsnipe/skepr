@@ -18,7 +18,7 @@ import { theme, props, closeOverlay, readTextFile, settings, exec, appHome, wind
 import { initArtifactBar, artifactBar, closeArtifactBar } from "./artifact-bar.js";
 import { go } from "./repeat.js";
 import { toast, TEXT, RADIUS } from "./ui.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const BAR = 48;                      // the toolbar's height
 const MARGIN = 24;                   // room around a fitted image

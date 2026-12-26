@@ -9,7 +9,7 @@ import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { run, props, closeOverlay, theme } from "herdr";
 import { dialogFooter, TEXT } from "./ui.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 export default class Confirm extends View {
   init(_props, cx) {

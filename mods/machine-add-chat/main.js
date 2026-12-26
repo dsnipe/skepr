@@ -17,7 +17,8 @@ import { button, TEXT, RADIUS, H, red, green } from "./ui.js";
 // the web app's Add machine.
 import { every, go } from "./repeat.js";
 import { WORDS as W, parseConfig, hostSub, failure, needsTerminal, isAdded, terminalName, command, MAC_CHECK, MAC_SETTING } from "./core/machine-add.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 

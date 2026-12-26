@@ -9,7 +9,8 @@ import { where, shown, PR } from "./taskwhere.js";
 // gh's answer in words, as the web app's Pull request reads it (core/worktree.js).
 import { every, go } from "./repeat.js";
 import { PR_FIELDS, prOf, checksLine } from "./core/worktree.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const EVERY = 30000;
 

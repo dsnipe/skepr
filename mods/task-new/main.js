@@ -15,7 +15,8 @@ import { detach, settle } from "./core/pending.js";
 import { addArgs, addedAnyway, assistantMessage, choices, chosen, goalNames, openTasks, preset, PRIORITIES, spaceIn, splitAfter, whenWords } from "./task-new.js";
 import { go } from "./repeat.js";
 import { button, segmented, toggleSwitch, TEXT, H, RADIUS, red } from "./ui.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 const PRIORITY_WORDS = [["", "None"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["urgent", "Urgent"]];

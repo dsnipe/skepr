@@ -38,7 +38,8 @@ import { NEWSPACE as K, readSkepr, skeprFor, LOCAL_MACHINE, autoCoordinator, rec
 import * as N from "./core/newspace.js";
 import { every } from "./repeat.js";
 import * as S from "./core/spaces.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // The suggestions' width (the field's: the dialog's 460 less its padding, the icon, Browse… and the gaps).
 const LIST_W = 290;

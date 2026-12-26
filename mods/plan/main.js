@@ -25,7 +25,8 @@ import { Once } from "./once.js";
 import { openNewTask } from "./new-task-open.js";
 import { every, go, within } from "./repeat.js";
 import { TEXT, H, RADIUS, red, amber, green, onStatus, button, toast } from "./ui.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // A list read that hasn't ended by then no longer stops the next: longer than an exec's 30 s.
 const LIST_LIMIT = 45000;

@@ -10,7 +10,7 @@ import { openViewer } from "./artview.js";
 import { titleInTask } from "./core/task-artifacts.js";
 import { every } from "./repeat.js";
 import { TEXT, RADIUS } from "./ui.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const ICON = "mods/artifacts/artifacts.svg";
 

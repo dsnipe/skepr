@@ -5,7 +5,7 @@ import { theme, run, props, window, shared, setShared, updates, layout } from "h
 import { openSettings, red } from "./ui.js";
 import { on as addonOn } from "./addons.js";
 import { logo } from "./rail-mark.js"; // Skepr's mark in the window's corner (SF-193)
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // SHEP-135: the voice call on (mods/chat's shared "chat.calls", its heartbeat in the last 45 s), as spaces-chat's liveCall
 function liveCall() {

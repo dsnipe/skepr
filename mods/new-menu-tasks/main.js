@@ -8,7 +8,7 @@ import { H, TEXT, RADIUS } from "./ui.js";
 // The rows' words, the Assistant's row and the agents offered: core/menus.js (the web app's + menu reads the same).
 import { NEW_MENU, assistantRow, agentChoices, agentHint } from "./core/menus.js";
 import { launchArgv } from "./core/agents.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 function shortcut(name) {
   const k = keys().find(b => b.section === "global" && b.action === name);

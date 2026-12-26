@@ -146,7 +146,8 @@ console.log(JSON.stringify({
 """
 
 # The mod without its imports, as a plain script (its class is all that's exported).
-MOD = re.sub(r"(?m)^import .*\n", "", SRC).replace("export default class", "class")
+# (guardStart, lib/host-full-view.js, only wraps a view that can't start)
+MOD = "const guardStart = (V) => V;\n" + re.sub(r"(?m)^import .*\n", "", SRC).replace("export default class", "class")
 
 SLOTS = {"coordinator.slots": {"coord-1": {"pane": "c1", "tab": "tab1"}}}
 

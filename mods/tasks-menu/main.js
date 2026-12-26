@@ -27,7 +27,7 @@ import { taskMenu } from "./core/menus.js";
 import { detach, settle } from "./core/pending.js";
 import { openPlan } from "./plan-open.js";
 import { openInsights } from "./insights-open.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // Skepr's GROUP_WORDS (core/tasks.js GROUP_BY).
 const GROUPS = [{ key: "you", label: "For you" }, { key: "space", label: "Space" }, { key: "status", label: "Status" }];

@@ -19,7 +19,8 @@ import { showTab } from "./task-dialog.js";
 import { shown, BROWSER } from "./taskwhere.js";
 import { every, go } from "./repeat.js";
 import { dirs } from "./dirs.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const HOST = "tasks-thread-browser-host", VIEW = "tasks-thread-browser-view";
 const BEAT_MS = 2000;

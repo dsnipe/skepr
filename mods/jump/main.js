@@ -35,7 +35,7 @@ import { dialogOn, openTaskDialog } from "./task-dialog.js";
 import { showInSidebar, hasSidebarView } from "./artifact-sidebar.js";
 import { go } from "./repeat.js";
 import { TEXT, RADIUS } from "./ui.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // Our layout with the Tasks panel, for a task picked where the shown one has none.
 const TASKS_LAYOUT = "skepr";

@@ -16,7 +16,8 @@ import { SWITCH_AGENT } from "./core/menus.js";
 // The instructions view's words (its note per role, Saved., Done): core/settings.js (the web app's editor reads the same).
 import { within } from "./repeat.js";
 import { INSTRUCTIONS } from "./core/settings.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // The instructions view edits props.file (default: the assistant template); props.role picks its note.
 // Panes saved before the roles became templates name the old files: they open the templates.

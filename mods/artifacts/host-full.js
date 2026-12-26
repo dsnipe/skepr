@@ -4,9 +4,7 @@
 // host task: shared, setShared, layout, notify and run answer at once, and are not counted.
 // Shared: the source is lib/host-full.js; bin/sync-shared copies it into each mod in lib/COPIES.
 
-import { div } from "gpui-kit";
-import { v_flex } from "gpui-base";
-import { layout, notify, shared, setShared, theme } from "herdr";
+import { layout, notify, shared, setShared } from "herdr";
 
 export const HOST_FULL = "host.full";
 export const TITLE = "Herdr's window needs a restart";
@@ -35,25 +33,3 @@ export function hostFull(e) {
 
 // An error as a view shows it: the short words for that refusal, else as it was.
 export const errorText = (e) => (hostFull(e) ? WORDS : String(e?.message ?? e));
-
-const box = () => {
-  const t = theme();
-  return v_flex().id("host-full-view").size_full().min_w(0).p(12).gap(4).overflow_hidden()
-    .child(div().font_semibold().text_color(t.foreground).child(TITLE))
-    .child(div().text_color(t.muted).child(BODY));
-};
-
-// A view that can't start shows the words, not Herdr's "did not load": call once, after the class.
-export function guardStart(View) {
-  const { init, render } = View.prototype;
-  if (init) View.prototype.init = function (...a) {
-    try { return init.apply(this, a); }
-    catch (e) { if (!hostFull(e)) throw e; this.hostFull = true; }
-  };
-  View.prototype.render = function (...a) {
-    if (this.hostFull) return box();
-    try { return render.apply(this, a); }
-    catch (e) { if (!hostFull(e)) throw e; return box(); }
-  };
-  return View;
-}

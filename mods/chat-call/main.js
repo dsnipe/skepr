@@ -9,7 +9,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared, setShared, theme } from "herdr";
 import { TEXT, RADIUS } from "./ui.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 export default class CallBar extends View {
   render(_cx) {

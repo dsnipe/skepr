@@ -27,7 +27,7 @@ import { theme, props, setShared, closeOverlay, home, readTextFile, writeTextFil
 import { modelSections, parsePicks, pickKey, withPin, withRecent, PICKS_FILE, permAcross, speedFor, speedName } from "./core/agents.js";
 import { dirs } from "./dirs.js";
 import { openedPlan, closedPlan, drawPlan } from "./plan-popup.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const AGENTS = ["claude", "codex"];
 const LEVEL = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra", none: "None" };

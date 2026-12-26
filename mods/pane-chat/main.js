@@ -33,7 +33,7 @@ import { LEADS, builtInRole, leads, ownerOf, ownRole, whoIs } from "./core/roles
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
 import { every, within } from "./repeat.js";
 import { endAgent } from "./core/menus.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const CHAT = "chat";
 const LABEL = "herdr.chat";

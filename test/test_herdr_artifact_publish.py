@@ -124,7 +124,7 @@ class Publish(unittest.TestCase):
         self.assertTrue(out["installed"])
         self.assertEqual(len(self.calls()), 2)  # dark and light
         mod = os.path.join(self.dir, "app", "mods", out["mod"])
-        for f in ("recipe-view.js", "recipe.js", "artifact-markup.js", "dirs.js", "core/paths.js", "recipe.json"):
+        for f in ("recipe-view.js", "recipe.js", "artifact-markup.js", "dirs.js", "host-full.js", "core/paths.js", "recipe.json"):
             self.assertTrue(os.stat(os.path.join(mod, f)).st_mode & stat.S_IWUSR, f)
 
     def test_a_checker_that_does_not_connect_still_publishes_a_recipe(self):

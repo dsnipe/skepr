@@ -56,7 +56,7 @@ describe("a view that can't start", () => {
   });
 
   test("another error still stops the view, as before", async () => {
-    const { guardStart } = await load("accept-card/host-full.js");
+    const { guardStart } = await load("accept-card/host-full-view.js");
     class Broken { init() { throw new TypeError("nothing to read"); } render() { return "drawn"; } }
     guardStart(Broken);
     expect(() => new Broken().init()).toThrow("nothing to read");
@@ -147,6 +147,7 @@ describe("the card", () => {
     const { el } = await drawn();
     expect(text(el)).toContain(TITLE);
     expect(text(el)).toContain(BODY);
+    expect(text(el)).toContain("Copy anything you typed");
     handler(byId("toast-host-full-restart")!, "on_click")!({}, {});
     expect(ran).toEqual(["app.restart"]);
     handler(byId("toast-host-full-x")!, "on_click")!({}, { notify() {} });

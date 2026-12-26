@@ -88,7 +88,8 @@ import { on as addonOn } from "./addons.js";
 import { calm } from "./look.js";
 import { every, go, within } from "./repeat.js";
 import { note } from "./usage.js";
-import { guardStart, errorText } from "./host-full.js";
+import { errorText } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 // Messages a page of history holds: the newest page first, earlier ones as the person scrolls up.
 const openFlags = new OpenFlags(); // one touch for every chat here (core/chat-poll.js)

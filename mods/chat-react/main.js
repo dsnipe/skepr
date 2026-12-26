@@ -11,7 +11,7 @@ import { h_flex, v_flex, InputState, Input, VirtualListScrollHandle, v_virtual_l
 import { theme, props, setShared, closeOverlay, appHome, settings } from "herdr";
 import * as fs from "fs/promises";
 import DATA from "./emoji-data.js";
-import { guardStart } from "./host-full.js";
+import { guardStart } from "./host-full-view.js";
 
 const PER = 9, CELL = 36, HEAD = 28, PAD = 6;
 

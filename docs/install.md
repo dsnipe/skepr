@@ -294,7 +294,7 @@ Your agents keep running.** Its **Restart Herdr** button runs Herdr's own `app.r
 until the window restarts or you close it.
 
 Agents and chats run in herdr-core, not in the window, so they go on through the restart. What you typed in a chat box
-since the window ran out may not have been saved: copy it first.
+since the window ran out may not have been saved: copy it first (the card says so too).
 
 ## Uninstall
 

@@ -75,6 +75,8 @@ export default class Toasts extends View {
           .on_click((_e, cx) => { setShared(HOST_FULL, { ...shared(HOST_FULL), closed: true }); cx.notify(); })
           .child(svg("mods/workspace-chrome/x.svg").size(14))))
       .child(div().pl(18).line_height(`${LINE}px`).text_size(TEXT.label).text_color(t.muted).child(BODY))
+      // drafts are saved by a timer, which a full window refuses
+      .child(div().pl(18).text_size(TEXT.label).text_color(t.dim).child("Copy anything you typed and didn't send first."))
       .child(h_flex().pl(18).child(div().id("toast-host-full-restart").px(10).py(3).rounded(RADIUS.control).border(1).border_color(t.border)
         .cursor_pointer().text_size(TEXT.label).text_color(t.foreground).hover((s) => s.bg(t.hover))
         .on_click(() => run("app.restart"))
