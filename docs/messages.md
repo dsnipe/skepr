@@ -128,7 +128,8 @@ session's own log for a message of yours with exactly these words, from the last
 - the words a session was **started with** (a prompt on its command line, a task's brief) don't count either: the log shows them as typed,
   but an agent may have chosen them. For the same reason the first message after a start or a resume doesn't count in a session that
   another one, or a task, started; in a chat you opened yourself it counts until that chat is resumed again. A later one, or one after
-  `/clear`, always does.
+  `/clear`, does. Codex's log shows less: there the first message after `/clear` may not count, but the next one does, and in a Codex that
+  another session or a task started nothing counts once it was resumed.
 
 Claude Code can mark a long message of yours, or one of several lines, as pasted, also when you wrote it in Skepr's own box. Skepr can't tell
 it from a pasted mail and refuses it. So say a yes in one short line.

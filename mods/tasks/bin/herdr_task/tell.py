@@ -612,7 +612,7 @@ _BLOCK = (r"(?:herdr-[a-z-]+|hp-[a-z-]+|hc|system-reminder|task-notification|loc
           r"user-prompt-submit-hook|environment_context|user_instructions|user_shell_command|turn_aborted|subagent_notification|skill|INSTRUCTIONS)")
 _ATTRS = r'(?:\s(?:"[^"]*"|[^>"])*)?'
 FOREIGN = re.compile(rf"<({_BLOCK}){_ATTRS}(?<!/)>[\s\S]*?</\1\s*>|<{_BLOCK}{_ATTRS}/>", re.I)
-OPEN_TAG = re.compile(rf"</?{_BLOCK}(?![\w-])|</?pasted_content|^\s*(?:Caveat: The messages below|# AGENTS\.md instructions)", re.I)
+OPEN_TAG = re.compile(rf"</?{_BLOCK}(?![\w-])|</?pasted_content|^\s*(?:Caveat: The messages below|Implement the following plan:|# AGENTS\.md instructions)", re.I)
 PASTE = re.compile(r'<pasted_content\b(?:[^>]*?\bid="([^">]*)")?[^>]*>', re.I)
 PASTE_END = re.compile(r'</pasted_content\b(?:[^>]*?\bid="([^">]*)")?[^>]*>', re.I)
 LEFT_OUT = "[what was pasted in here is left out]"
@@ -657,18 +657,18 @@ def _starts(d):
     already, so it isn't), else None."""
     if d.get("type") == "session_meta":   # Codex's: the conversation's first line
         return "startup"
-    m = re.match(r"SessionStart:(startup|resume|clear)", str((d.get("attachment") or {}).get("hookName") or "")) if isinstance(d.get("attachment"), dict) else None
-    return m and m.group(1)
+    m = re.match(r"SessionStart:(startup|resume|fork|clear)", str((d.get("attachment") or {}).get("hookName") or "")) if isinstance(d.get("attachment"), dict) else None
+    return m and {"fork": "resume"}.get(m.group(1), m.group(1))
 
 
 def _given(k):
     """(whether another session or a task started this one, its command lines, whether the one now is known, whether that took up an earlier
-    conversation). -c is that for Claude Code, but a setting for Codex, which has a word for it."""
+    conversation, whether it is Codex). -c is that for Claude Code, but a setting for Codex, which has a word for it."""
     texts = lambda x: [str(y) for y in x] if isinstance(x, list) else []
     now_, first = texts((k.get("foreground") or {}).get("argv")), texts(k.get("argv"))
     codex = any(revive.kind_of(x) == "codex" for x in now_[:3])
     back = any(x in ("resume", "fork") if codex else re.match(r"(--resume|-r|--continue|-c|--fork-session|--session|-s)(=|$)", x) for x in now_)
-    return bool(k.get("parent") or (k.get("labels") or {}).get("herdr.task")), now_ + first, bool(now_), back
+    return bool(k.get("parent") or (k.get("labels") or {}).get("herdr.task")), now_ + first, bool(now_), back, codex
 
 
 def persons(k, quote_, log=None):
@@ -683,7 +683,10 @@ def persons(k, quote_, log=None):
     log = log or (revive.read_record(k) or {}).get("log") or session_of((k.get("foreground") or {}).get("pid") or "")[1]
     if not log or not os.path.exists(log):
         raise Fail("This session's own log can't be read, so the person's words can't be checked. Nothing was sent.")
-    started, argv, known, resumed = _given(k)
+    started, argv, known, resumed, codex = _given(k)
+    if codex and started and resumed:   # its log has no line where it was taken up again, so none tells what it was given then
+        raise Fail("Another session or a task started this Codex, and it was resumed since: its log doesn't tell the person's words from those it was "
+                   "resumed with. Nothing was sent. Without --persons-words you can say it as your own words.")
     argv = [one_line(x) for x in argv]
     why, found, later = None, None, False   # later: the program was started again after the lines read now
     for d in log_back(log, 0):
