@@ -125,7 +125,7 @@ test("no lead: no button, and a click folds", async () => {
   assert.equal(view.store.get("projects.folded"), '["shop"]');
 });
 
-test("flat projects: no shaded box and no edge, the spaces flush; the switch off keeps them", async () => {
+test("flat projects: no shaded box and no edge; the switch off keeps them", async () => {
   const settings = { flat_projects: true };
   const calm = await show("tab-lead-idle", { settings });
   assert.equal(calm.root.get("project-region-shop"), undefined);

@@ -98,6 +98,13 @@ export function colourHex(id, dark, jsonText) {
   return colour ? (dark ? colour.dark : colour.light) : null;
 }
 
+// The Calm look's line under a project's heading (SF-226): the project's colour, 45 % on dark and 40 % on light ("#rrggbbaa"), or
+// null for anything that isn't "#rrggbb". That is 2.5 : 1 against the panel on dark and 1.7 : 1 on light, below the 3 : 1 above, on
+// purpose: the line only repeats what the full-colour square and the indent already say, and it must stay quieter than what waits.
+export function lineColour(hex, dark) {
+  return typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex) ? hex + (dark ? "73" : "66") : null;
+}
+
 // A project's region (flat_projects): one shade above the sidebar, the theme's text colour at 3 % over the chrome
 // (dark #17171a gives about #1d1d21, light #f6f6f7 about #eeeef1, the report's). "#rrggbbaa", or null when the text colour is
 // not "#rrggbb" (then no fill is drawn: a region still has its edge).
