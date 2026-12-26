@@ -127,7 +127,8 @@ session's own log for a message of yours with exactly these words, from the last
 - not found, changed, older than a week, sent by another session, put there by a program, or inside something you pasted: nothing is sent;
 - the words a session was **started with** (a prompt on its command line, a task's brief) don't count either: the log shows them as typed,
   but an agent may have chosen them. For the same reason the first message after a start or a resume doesn't count in a session that
-  another one, or a task, started; in a chat you opened yourself it counts until that chat is resumed again. A later one, or one after
+  another one, or a task, started; in a chat you opened yourself it counts until that chat is resumed again
+  (never behind the fish shell, which hides how it was started; the next one does). A later one, or one after
   `/clear`, does. Codex's log shows less: there the first message after `/clear` may not count, but the next one does, and in a Codex that
   another session or a task started nothing counts once it was resumed, or when a shell in front of it (fish) hides how it was started.
 

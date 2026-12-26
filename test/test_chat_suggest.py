@@ -21,14 +21,14 @@ def method(sig):
 METHODS = [method(s) for s in ("nextMessage()", "ghost()", "takeGhost(cx)", "enter(cx, hold)", "send(cx, hold = false)")]
 
 HARNESS = r"""
-const mentions = { expand: (t) => t, expandTasks: (t) => t }, note = () => {}, openCard = () => input.self?.card;
+const mentions = { expand: (t) => t, expandTasks: (t) => t, expandSessions: (t) => t }, note = () => {}, openCard = () => input.self?.card;
 const input = %(input)s;
 const obj = { %(methods)s };
 const out = { delivered: [], queued: [] };
 let value = input.value ?? "";
 const self = Object.assign(obj, {
   box: { value: () => value, set_value: (v) => { value = v; }, focus: () => {} },
-  conv: { items: input.items }, asks: [], pending: [], files: [], queue: [], picked: [], pickedTasks: [],
+  conv: { items: input.items }, asks: [], pending: [], files: [], queue: [], picked: [], pickedTasks: [], pickedSessions: [],
   quote: null, recall: -1, suggestions: () => [], status: () => input.status,
   deliver: (m) => out.delivered.push(m.text), saveSoon: () => {}, modelCommand: () => {},
 }, input.self ?? {});

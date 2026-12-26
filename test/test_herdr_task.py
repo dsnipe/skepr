@@ -6955,6 +6955,10 @@ class AgentReactions(unittest.TestCase):
         fb = "\n" + AGENT_NOTE  # Feedback offers (SHEP-78), on by default
         # a task's agent is told first who it is (SF-186, test_who.py)
         notes = {a: n.replace("You are a Worker.\n", "") for a, n in notes.items()}
+        # and how to tell another session something (SF-201, test_who.py)
+        from herdr_task.tell import NOTE
+        self.assertTrue(all(n.startswith(NOTE + "\n") for n in notes.values()))
+        notes = {a: n[len(NOTE) + 1:] for a, n in notes.items()}
         self.assertEqual(notes, {"t9": self.reactions.OFF + fb, "t10": self.reactions.GUIDE + fb, "t11": self.reactions.OFF + fb, "t12": self.reactions.GUIDE + fb})
         self.assertEqual([self.terminals[a]["labels"]["herdr.reactions"] for a in ("t9", "t10", "t11", "t12")], ["off", "on", "off", "on"])
         self.write({"everywhere": {"agents": {"reactions": False}}})
@@ -7078,7 +7082,8 @@ class AssistantSettings(unittest.TestCase):
     def test_the_block_by_default(self):
         self.assistant()
         note = self.aset.session_note("t5")
-        self.assertTrue(note.startswith("Your settings: "))
+        from herdr_task.tell import NOTE
+        self.assertTrue(note.startswith(NOTE + "\nYour settings: "))
         for label, words in [("Review", "off"), ("Merge", "ask the person first"), ("Proof", "on"), ("Task agent", "claude"),
                              ("Base branch", "the folder's checked-out branch"), ("Worktrees", "on"), ("Tasks at once", "10 per folder"),
                              ("Hold when overloaded", "new tasks wait while the queue for the processor is over 25× its cores"), ("Task notes", "none"), ("Before the agent starts", "none"), ("Autopilot", "off"), ("Reactions", "on"),
@@ -7087,7 +7092,7 @@ class AssistantSettings(unittest.TestCase):
         # nothing differs from Herdr's default: no line says who set it
         self.assertNotIn("; set for", note)
         self.assertNotIn("; your setting", note)
-        self.assertEqual(len(note.split("\n")), 16)  # head, 14 lines (Suggested next message included), the Reactions guide
+        self.assertEqual(len(note.split("\n")), 17)  # how to tell another session (SF-201), head, 14 lines (Suggested next message included), the Reactions guide
         self.assertIn("- Suggested next message: on (end each reply", note)
 
     def test_the_block_for_a_space_with_its_own(self):
@@ -7130,7 +7135,8 @@ class AssistantSettings(unittest.TestCase):
         note = self.aset.session_note("t9")
         self.assertNotIn("Your settings", note)
         from herdr_task.feedback import AGENT_NOTE
-        self.assertEqual(note, self.aset.reactions.GUIDE + "\n" + AGENT_NOTE)  # and Feedback (SHEP-78), on by default
+        from herdr_task.tell import NOTE
+        self.assertEqual(note, NOTE + "\n" + self.aset.reactions.GUIDE + "\n" + AGENT_NOTE)  # and Feedback (SHEP-78), on by default
         self.assertEqual(self.terminals["t9"]["labels"], {"herdr.task": "SHEP-1", "herdr.reactions": "on"})
         self.assertEqual(self.aset.session_note("nope"), "")  # not a terminal here
 
@@ -7142,7 +7148,8 @@ class AssistantSettings(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.aset.cmd_session_note(type("A", (), {"terminal": "t5"})())
         ctx = json.loads('{"c":"base.' + out.getvalue() + '"}')["c"]
-        self.assertTrue(ctx.startswith("base. Your settings: "))
+        from herdr_task.tell import NOTE
+        self.assertTrue(ctx.startswith("base. " + NOTE + "\nYour settings: "))
         self.assertIn("\n- Review: off\n", ctx)
         self.assertIn('<hc react="👀"', ctx)
 
