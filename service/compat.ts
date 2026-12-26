@@ -382,7 +382,7 @@ export class Compat {
       const besideIn = (t: any, but?: string): string[] => inTab(t).filter((a) => a !== but).map((a) => (this as any).terminalsOf?.(a)).filter((k: any) => k?.state === "live" && (kindOfTerm(k) || agentIn(k))).map((k: any) => {
         const cli = kindOfTerm(k), prog = cli ? CLI_NAMES[cli] ?? cli : agentIn(k)?.name ?? null;
         const w = (whoIs as any)(k, { program: prog, lead: (leads as any)(this.shared?.value(LEADS), k, t.id), topics });
-        return [w.role, w.on].filter(Boolean).join(" · ") || prog || k.address;
+        return [w.role, w.on].filter(Boolean).join(" · ") || prog || "Agent";
       });
       if (own && s.assistant) this.ownTabs.set(s.assistant, { tab: own.id, beside: besideIn(own) });
       const tabs =(s.tabs ?? []).filter((t: any) => t !== own).map((t: any) => ({ id: t.id, raw: t.name, addr: (t.terminals ?? [])[0], others: (t.terminals ?? []).slice(1), chats: t.chats ?? [], beside: besideIn(t, (t.terminals ?? [])[0]) })).filter((t: any) => t.addr && t.addr !== s.assistant)

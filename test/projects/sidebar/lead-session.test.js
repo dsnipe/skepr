@@ -83,8 +83,16 @@ test("T-LS-26 the picker: a tab with several sessions has a row for each, the As
   assert.deepEqual(rows.filter((r) => r.space === "shop-site").map((r) => [r.id, r.pickable, r.current]), [
     ["space:spA", true, false], ["session:t2", false, true], ["session:t4", true, false], ["tab:spA#Lead", true, false], ["tab:spA#Other", true, false],
   ]);
-  assert.equal(current, "Claude Code t2 in tab Assistant, shop-site");
+  assert.equal(current, "Claude Code (1) in tab Assistant, shop-site");
   assert.equal(pick(beside).current, "tab Assistant in shop-site"); // the only session of the person's there
+});
+test("T-LS-26b two sessions of a tab are told apart by what they are on, never by an address", () => {
+  const two = windowOf({
+    agents: [...beside.agents], panes: beside.panes,
+    terminals: [beside.terminals[0], { ...beside.terminals[1], labels: { ...LEAD, "herdr.task": "x#1", "herdr.role": "reviewer" } }, beside.terminals[2]],
+  });
+  const labels = pick(two).rows.filter((r) => r.kind === "session").map((r) => r.label);
+  assert.ok(labels.every((l) => !/\bt\d/.test(l)), String(labels));
 });
 test("T-LS-27 a closed lead: the menu says Choose a lead…, also when its tab is gone, and no row is the lead now", () => {
   const none = pick(closed, { session: null });
@@ -100,8 +108,8 @@ test("T-LS-28 a session is given to hp by its terminal, and said so on the card 
   assert.deepEqual(hpWrite("lead", "Shop", "write", args), ["project", "lead", "--json", "--yes", "--session=t4", "--", "Shop"]);
   for (const terminal of [undefined, "", "-x", "t4 --yes", "a;b"]) assert.equal(hpWrite("lead", "Shop", "write", { ...args, terminal }), null);
   const answer = { code: 0, stdout: JSON.stringify({ plan: ["Plan: x"], diff: [], changed: true, written: true }), stderr: "" };
-  assert.match(planCard("lead", answer, args).notes.join(), /session t4 gets the lead block .*shop-site's Assistant becomes a member/);
-  assert.equal(resultToast("lead", "Shop", answer, args).title, "Session t4 in tab Assistant, shop-site now leads Shop");
+  assert.match(planCard("lead", answer, args).notes.join(), /the session you picked gets the lead block .*shop-site's Assistant becomes a member/);
+  assert.equal(resultToast("lead", "Shop", answer, args).title, "The session you picked in tab Assistant, shop-site now leads Shop");
 });
 
 for (const options of [{}, { calm_look: true }]) {

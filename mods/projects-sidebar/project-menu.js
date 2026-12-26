@@ -181,7 +181,7 @@ function leadDone(name, args) {
   if (args?.kind === "none") return `${name} has no lead now`;
   if (args?.kind === "space" && isName(args.space)) return `${args.space}'s Assistant now leads ${name}`;
   if (args?.kind === "tab" && isName(args.space) && isName(args.tab)) return `Tab ${args.tab} in ${args.space} now leads ${name}`;
-  if (args?.kind === "session" && isName(args.space) && isName(args.tab)) return `Session ${args.terminal} in tab ${args.tab}, ${args.space} now leads ${name}`;
+  if (args?.kind === "session" && isName(args.space) && isName(args.tab)) return `The session you picked in tab ${args.tab}, ${args.space} now leads ${name}`;
   return `The lead of ${name} changed`;
 }
 
@@ -250,7 +250,7 @@ function roleNote(args) {
   if (args.kind === "tab" && isName(args.space) && isName(args.tab))
     return `Roles: tab ${args.tab} in ${args.space} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member.md)${was}`;
   if (args.kind === "session" && isName(args.space))
-    return `Roles: session ${args.terminal} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member.md)${was}`;
+    return `Roles: the session you picked gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member.md)${was}`;
   return null;
 }
 

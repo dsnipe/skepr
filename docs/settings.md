@@ -59,7 +59,7 @@ On, the pane you are in has no coloured frame: its name stands in a grey chip in
 has one pane, or one is zoomed). The panes and the side panel are one sheet with thin lines between them (the panes you
 are not in stay a little dimmed), the message box has a grey edge, and the bottom row is hidden. In a pane's header only
 what waits on you or is ready has a colour: a dot beside its word, on the right (the words are below). Autopilot's switch is grey. The
-program's icon and the session's address show beside the buttons while the pointer is on the header, if the pane is wide enough. What the bottom row said is still there:
+program's icon shows beside the buttons while the pointer is on the header, if the pane is wide enough. What the bottom row said is still there:
 
 | It said | Now |
 |---|---|
@@ -157,8 +157,8 @@ emoji you picked for it (no `#` without one) and leaves out the branch; a folded
 its counts, and the narrow rail has a dot.
 
 Several together are counted, like "2 waiting" on a space's line or on a tab whose tasks wait too. An idle session says
-nothing. A session's address (`t21`) and its program's icon show while the pointer is on its row or on the pane's header. A tab
-shows neither, so nothing comes over its name: its right-click menu names the program on its first line. How long a session has been in its state is in the tooltip of its word in the left panel (not for a
+nothing. A session's program's icon shows while the pointer is on its row or on the pane's header. A tab
+shows none, so nothing comes over its name: its right-click menu names the program on its first line. How long a session has been in its state is in the tooltip of its word in the left panel (not for a
 sub-agent, nor for a question a card in the chat holds; an idle session has no word, so no time). A project's number there is red
 for what asks you something or is stuck; when nothing does, it is green and counts the tasks to accept. The web
 app still shows the icons.

@@ -171,7 +171,8 @@ This is a drawing, not a screenshot:
 
 **The project menu** (right click on the header, or "…"): open the lead, status, rename, colour, add or remove a space,
 make lead, repair, pause, new project, undo, delete. Changes show their plan first or offer an undo. A space's row has its
-own menu (right click): rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Rename…, Move to tab…, Copy link). A drawing of the project menu:
+own menu (right click): rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Rename…, Move to tab…, Copy link); a row without a tab (a worker, a reviewer) and a
+pane's menu have Copy link too. A drawing of the project menu:
 
 ![The project menu and its dialogs](projects/diagrams/10-ui-project-menu.png)
 

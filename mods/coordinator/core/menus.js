@@ -77,7 +77,7 @@ export const tabMenu = ({ role = false, movable = false, link = false, assistant
   ...(role ? [{ id: "role", label: "Role…", icon: "user-round" }] : []),
   { id: "rename", label: "Rename…", icon: "square-pen" },
   ...(movable ? [{ id: "move", label: "Move to tab…", icon: "panel-right" }] : []),
-  ...(link ? [{ id: "link", label: "Copy link", icon: "link" }] : []),
+  ...(link ? [{ id: "link", label: COPY_LINK.row, icon: "link" }] : []),
   ...(assistant ? [{ id: "instructions", label: "Edit instructions…", icon: "file-text" }] : []),
   ...(switchable ? [{ id: "switch", label: "Switch agent", icon: "arrow-left-right", submenu: true }] : []),
   ...(restartable ? [{ id: "restart", label: "Restart", icon: "rotate-ccw" }] : []),
@@ -96,7 +96,7 @@ export const appMenu = () => [
 ];
 
 // Copy link: said while the link is made (the menu stays open), once it is copied, and when it can't be.
-export const COPY_LINK = { loading: "Copying link…", done: "Link copied", hint: "Paste it to any agent to have it tell this session something.", failed: "Couldn't copy the link" };
+export const COPY_LINK = { row: "Copy link", loading: "Copying link…", done: "Link copied", hint: "Paste it to any agent to have it tell this session something.", failed: "Couldn't copy the link" };
 
 // Switch agent's submenu: its heading, while the installed agents are looked up, and the one the tab runs now.
 export const SWITCH_AGENT = { title: "Switch agent", loading: "Checking installed agents…", current: "Current" };

@@ -1,6 +1,6 @@
 // Changed from the Herdr app's menu mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // Context menus (Herdr's items). Opened as a popup with
-// props { tab: "pane" | "tab" | "space" | "global", target }.
+// props { tab: "pane" | "tab" | "session" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
 // props().view "role" and "role-new": a tab's Role… (role.js); "move": Move to tab… (move-menu.js).
@@ -64,10 +64,15 @@ function items(p, git, known) {
                 : ["Send right-clicks to pane", "terminal.right_click", { terminal: term.address, to: "program" }],
             ]
           : []),
-        ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]] : []),
+        ...(parent ? [[`Send back to ${parent.name || parent.program?.name || "its parent"}`, "terminal.park", { terminal: term.address }]] : []),
+        // the pane header names no address: its menu has the link to each session, a tab's second one too
+        ...(session?.program?.agent ? [[COPY_LINK.row, "session.link", { terminal: session.address }]] : []),
         ["Close pane", "pane.close", { pane: tg.pane }],
       ];
     }
+    // A session's row without a tab (a worker, a reviewer): its link is all there is to do.
+    case "session":
+      return [[COPY_LINK.row, "session.link", { terminal: tg.terminal }]];
     case "tab": {
       // An agent tab can restart, or switch to another agent; a coordinator's also edits its role.
       // Restarting goes through this machine's core: agents here only.

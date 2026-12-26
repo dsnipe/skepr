@@ -299,7 +299,7 @@ function secretsPage(spaces: any[]) {
     const l = t?.labels ?? {};
     const sp = l["herdr.space"] || l["herdr.task.space"] || l["herdr.coordinator.space"];
     const space = sp ? (machine && !String(sp).includes("/") ? `${machine}/${sp}` : sp) : null;
-    return { address: a.address, name: a.name, why: a.why ?? "", who: t?.name || a.address, scope: space ?? `m:${machine ?? ""}` };
+    return { address: a.address, name: a.name, why: a.why ?? "", who: t?.name || t?.program?.name || "Agent", scope: space ?? `m:${machine ?? ""}` };
   });
   const kept = { ...home.view(), moving: secretsMoving && !secretsMoving.error ? secretsMoving.to : null, error: secretsMoving?.error ?? null };
   return { vault, asks, kept };

@@ -133,3 +133,15 @@ test("a right click on a session's row opens its tab's menu, both looks, with a 
       assert.deepEqual([spec.mod, spec.kind, spec.props], ["menu-tasks", "popup", { tab: "tab", target: { id: "tabt4", space: "s1", terminal: "t4" } }]);
     }
 });
+
+test("a right click on a worker's row without a tab has its Copy link", async () => {
+  for (const more of [{}, ON]) {
+    const given = team(true);
+    given.window.terminals.push({ address: "t9", parent: "t1", state: "live", status: "idle", turn: 1, name: "shop-9-worker", title: "", program: CLAUDE, labels: { "herdr.task": "SHOP-9" } });
+    const view = await open({ ...given, stored: { "lists.tab": "agents" }, more });
+    const press = view.draw().get("sub-t9").calls.find((c) => c[0] === "on_mouse_down" && c[1] === "right");
+    press[2]({}, { stop_propagation() {} });
+    const [, spec] = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1);
+    assert.deepEqual([spec.mod, spec.props], ["menu-tasks", { tab: "session", target: { terminal: "t9" } }]);
+  }
+});

@@ -4,6 +4,7 @@
 import { canonical, leadKey, parseLead, readRoot } from "./lead-icons.js";
 import { windowAliases } from "./project-groups.js";
 import { windowSessions } from "./project-header.js";
+import { whoIs } from "./core/roles.js";
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && v !== "";
@@ -239,10 +240,17 @@ function splitsWrong(name, named) {
   return null;
 }
 
-// What a session runs, for its row: "Claude Code", "Codex".
-const programOf = (data, address) => {
-  const name = [...(Array.isArray(data.agents) ? data.agents : []), ...(Array.isArray(data.terminals) ? data.terminals : [])].find((x) => x?.address === address && isText(x.program?.name))?.program.name;
-  return name ?? "Session";
+// What a session's row is called: its role and what it is on, else what it runs ("Claude Code"). Never its address.
+const sessionName = (data, address) => {
+  const list = (x) => (Array.isArray(x) ? x : []);
+  const program = [...list(data.agents), ...list(data.terminals)].find((x) => x?.address === address && isText(x.program?.name))?.program.name ?? "Session";
+  const { role, on } = whoIs(list(data.terminals).find((x) => x?.address === address) ?? null, { program });
+  return [role, on].filter(Boolean).join(" · ") || program;
+};
+// The names of a tab's sessions (in pane order), two of one name told apart by their place in it: "Claude Code (2)".
+const sessionNames = (data, sessions) => {
+  const names = sessions.map((x) => sessionName(data, x.address));
+  return names.map((n, i) => (names.indexOf(n) === names.lastIndexOf(n) ? n : `${n} (${names.slice(0, i + 1).filter((m) => m === n).length})`));
 };
 
 // { rows, current, empty }: what "Make lead…" offers, for the project with this slug. A row is { id, kind, space, tab, label, note, pickable, current }:
@@ -276,8 +284,9 @@ export function leadChoices(given) {
         const mine = inTab(tab);
         const leads = (x) => here && bound === true && x.address === session;
         if (mine.length > 1 && tabs.filter((t) => t === tab).length === 1) {
-          for (const x of mine) {
-            const label = `${programOf(data, x.address)} ${x.address} in tab ${tab}, ${name}`;
+          const called = sessionNames(data, mine);
+          for (const [i, x] of mine.entries()) {
+            const label = `${called[i]} in tab ${tab}, ${name}`;
             if (leads(x)) current = label;
             const note = (CONTROL.test(tab) ? CONTROL_NOTE : null) ?? (leads(x) ? "the lead now" : null);
             rows.push({ ...row(`session:${x.address}`, "session", name, tab, label, note, !note, leads(x)), terminal: x.address });

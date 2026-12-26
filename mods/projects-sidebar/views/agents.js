@@ -31,7 +31,7 @@ import { LEADS, ROLE, roleFirst, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
 import { duration, family, kidStatus, paneless, stamp, tabOwners, taskOver, taskSpace, taskWords, under } from "../core/session-list.js";
-import { LINE, SLIM, TWO_LINES, addressChip, programIcon as icon, rowEnd, rowParts, tabMenu, twoLines } from "../session-row.js";
+import { LINE, SLIM, TWO_LINES, programIcon as icon, rowEnd, rowParts, tabMenu, twoLines } from "../session-row.js";
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const sidebarWidth = () => findNode(layout(), "sidebar")?.size?.px ?? Infinity;
@@ -267,7 +267,7 @@ export class Agents {
     const pic = icon(k.program, 14, t.foreground);
     const on = k.address === shown;
     const say = this.calm ? this.says(k.address, st) : null;
-    return h_flex()
+    return this.tabMenu(h_flex(), null, null, k.address)
       .id(`sub-${k.address}`)
       .pl(39)
       .pr(8)
@@ -296,13 +296,13 @@ export class Agents {
       )
       .when(Boolean(pic) && !this.calm, (el) => el.child(div().mr(8).child(pic)))
       .when(Boolean(this.calm), (el) =>
-        el.child(whoName(`who-${k.address}`, this.who(k.address, k.name, k.labels?.["herdr.task"] || k.template || k.program?.name || k.address), { strong: on || waits(say), lit: on }).flex_1()))
+        el.child(whoName(`who-${k.address}`, this.who(k.address, k.name, k.labels?.["herdr.task"] || k.template || k.program?.name || "Agent"), { strong: on || waits(say), lit: on }).flex_1()))
       .when(!this.calm, (el) => el.child(
         div()
           .flex_1()
           .truncate()
           .text_color(on || waits(say) ? t.foreground : t.muted)
-          .child(k.name || k.labels?.["herdr.task"] || k.template || k.program?.name || k.address),
+          .child(k.name || k.labels?.["herdr.task"] || k.template || k.program?.name || "Agent"),
       ))
       .child(this.calm ? this.calmEnd(t, { address: k.address, pic, say, lit: on, stacked: false }) : this.status(t, { status: st }, compact));
   }
@@ -487,7 +487,7 @@ export class Agents {
 
   // Who one of those is.
   kidWho(k) {
-    return this.who(k.address, k.name, k.labels?.["herdr.task"] || k.address);
+    return this.who(k.address, k.name, k.labels?.["herdr.task"] || k.program?.name || "Agent");
   }
 
   // Calm look: a session's role and what it is on (core/roles.js). name: its tab's.
@@ -772,7 +772,7 @@ export class Agents {
       .when(Boolean(pic), (el) => el.child(this.agentIcon(a, pic, subs)))
       .child(this.agentName(a, view, t, say))
       .when(subs.length > 0, (el) => el.child(this.foldButton(a, subs, t)))
-      // Time, status and ID sit together at the right edge, a few px apart.
+      // Time and status sit together at the right edge, a few px apart.
       .child(
         h_flex()
           .flex_none()
@@ -783,8 +783,7 @@ export class Agents {
             el.child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(duration(view.now - when))),
           )
           // Under its space a session that needs you is tinted red already: the status is the compact one.
-          .child(this.statusCell(t, a, view.nested || (view.byPriority && !this.pins.includes(a.address))))
-          .child(addressChip(a.address)),
+          .child(this.statusCell(t, a, view.nested || (view.byPriority && !this.pins.includes(a.address)))),
       );
   }
 
@@ -841,11 +840,7 @@ export class Agents {
           .child(div().min_w(0).truncate().text_color(lit ? t.foreground : t.muted).child(address ? this.named(address, name, prog) : name))
           .when(!address && Boolean(prog) && prog !== name, (el) => el.child(this.programName(prog, t))),
       )
-      .when(Boolean(address), (el) =>
-        el.child(
-          h_flex().flex_none().items_center().gap(4).child(this.statusCell(t, { status: status ?? "idle" }, true)).child(addressChip(address)),
-        ),
-      );
+      .when(Boolean(address), (el) => el.child(this.statusCell(t, { status: status ?? "idle" }, true)));
   }
 
   // The program, quietly after a row's name under its space.

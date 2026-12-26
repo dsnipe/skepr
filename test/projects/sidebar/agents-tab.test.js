@@ -36,7 +36,7 @@ test("only detached sessions: agents() empty, the tab lists them and counts them
   assert.deepEqual(rows(root).sort(), ["ag-t1", "ag-t2"]);
   assert.equal(count(root), "2");
   assert.match(root.get("ag-t1").text(), /Assistant.*Alpha/);
-  assert.ok(root.get("addr-t1"), "the address chip");
+  assert.equal(root.get("addr-t1"), undefined, "no address on a row");
 });
 
 test("a click on a detached session opens its space and tab", async () => {
@@ -140,7 +140,7 @@ test("a pinned detached session stays pinned, and above the Spaces tab it shows 
   assert.equal(view.store.get("pins"), '["t2"]');
   view.lists.pick("spaces", view.cx);
   const spaces = view.draw();
-  assert.equal(spaces.all().filter((el) => ["addr-t2"].includes(el.arg("id"))).length, 1);
+  assert.equal(spaces.all().filter((el) => el.arg("id") === "ag-t2").length, 1);
   assert.equal(spaces.all().filter((el) => el.arg("id") === "tab-tB").length, 0);
   assert.ok(spaces.get("tab-tA"));
   assert.deepEqual(globalThis.fake.order, [], "no detached address reaches the next-agent keys");

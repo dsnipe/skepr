@@ -11,7 +11,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { machines, exec, home } from "herdr";
 import { spaces, terminals } from "./live.js";
 import * as vault from "./secrets.js";
-import { TEXT, RADIUS, H } from "./ui.js";
+import { TEXT, RADIUS, H, toastWho } from "./ui.js";
 import { over } from "./over.js";
 // Every word on the page: core/settings.js, shared with the web app.
 import { SECRETS as W, SECTIONS, EVERYWHERE as EVERYWHERE_WORD } from "./core/settings.js";
@@ -113,7 +113,7 @@ export function secretsSection(view, t) {
 
   // Agents waiting on one: the form fills with its name and their narrowest scope.
   const asks = vault.allAsks();
-  const who = (a) => terminals().find((x) => x.address === a.address)?.name || a.address;
+  const who = (a) => { const k = terminals().find((x) => x.address === a.address); return k?.name || toastWho(k); };
   const askRows = asks.map((a) => h_flex().w_full().gap(12).py(10).items_center().border_b(1).border_color(t.border)
     .child(div().size(7).flex_none().rounded(4).bg(t.blocked))
     .child(v_flex().flex_1().min_w(0).gap(2)

@@ -1,10 +1,10 @@
 // The parts of a Calm look row in the left panel, drawn the same by mods/projects-sidebar and mods/spaces-chat: the word at its
-// right end (on a second line when there is little room), the program's icon and the address under the pointer, a space's arrow.
+// right end (on a second line when there is little room), the program's icon under the pointer, a space's arrow.
 // Shared: the source is lib/session-row.js; bin/sync-shared copies it into each mod in lib/COPIES.
 // Edit lib/session-row.js, never a mod's copy, then run bin/sync-shared.
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { notify, openOverlay, run, shared, theme } from "herdr";
+import { openOverlay, run, shared, theme } from "herdr";
 import { stateMark } from "./state-mark.js";
 import { waits } from "./core/session-state.js";
 
@@ -12,7 +12,6 @@ import { waits } from "./core/session-state.js";
 export const SLIM = 230;
 // The heights of a session's row under its space: one line, and two ("question" or "error" with little room).
 export const LINE = 26, TWO_LINES = 42;
-const SMALL = 11; // the address's text
 
 // With little room a question or an error stands on a line of its own under the name, which keeps the row's width.
 export const twoLines = (slim, say) => Boolean(slim && waits(say));
@@ -33,7 +32,7 @@ export function rowParts(row, list, { address, say, lit, tell, slim }) {
     .child(wordMark(address, say, lit, tell)));
 }
 
-// A row's right end. Its word, unless it has a line of its own; the program's icon and the address only under the pointer
+// A row's right end. Its word, unless it has a line of its own; the program's icon only under the pointer
 // (over), before the word, so neither the word nor the start of the name moves. stacked: the row is drawn by rowParts(), which
 // gives the word that line; a row of one line keeps it here.
 export function rowEnd({ address, pic, say, lit = false, pin = null, tell = null, stacked = true, slim, over }) {
@@ -44,32 +43,7 @@ export function rowEnd({ address, pic, say, lit = false, pin = null, tell = null
     .gap(4)
     .when(over && Boolean(pin), (el) => el.child(pin))
     .when(over && Boolean(pic), (el) => el.child(div().id(`icon-${address}`).flex_none().child(pic)))
-    .when(over, (el) => el.child(addressChip(address).text_color(lit ? theme().foreground : theme().muted)))
     .when(Boolean(word), (el) => el.child(wordMark(address, word, lit, tell)));
-}
-
-// The terminal's address (`t51`, `vps/t51` on another machine): a click copies it in full, to point another agent at
-// it, without picking the row (after herdr-terminal-ids).
-export function addressChip(address) {
-  const t = theme();
-  return div()
-    .id(`addr-${address}`)
-    .flex_none()
-    .min_w(30)
-    .max_w(80)
-    .truncate()
-    .text_right()
-    .px(4)
-    .rounded(4)
-    .text_size(SMALL)
-    .text_color(t.accent)
-    .hover((s) => s.bg(t.hover).text_color(t.foreground))
-    .on_click((_e, cx) => {
-      cx.stop_propagation();
-      cx.write_to_clipboard(address);
-      notify({ title: "Address copied", body: address, timeout: 1600 });
-    })
-    .child(address);
 }
 
 // The agent's icon from the app's program table: a one-color glyph or a picture.
@@ -81,11 +55,12 @@ export function programIcon(p, size, color) {
 }
 
 // A session's right-click menu: its tab's, as the tab bar opens it (mods/menu-tasks), about this session (its address) where the
-// tab has several. A row without a tab has none.
+// tab has several. A session without a tab (a worker, a reviewer) has Copy link alone; a row with neither has no menu.
 export function tabMenu(row, tab, space, session = null) {
-  return row.when(Boolean(tab), (el) => el.on_mouse_down("right", (_e, cx) => {
+  return row.when(Boolean(tab || session), (el) => el.on_mouse_down("right", (_e, cx) => {
     cx.stop_propagation();
-    openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: 271, props: { tab: "tab", target: { id: tab, space, ...(session ? { terminal: session } : {}) } } });
+    const props = tab ? { tab: "tab", target: { id: tab, space, ...(session ? { terminal: session } : {}) } } : { tab: "session", target: { terminal: session } };
+    openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: 271, props });
   }));
 }
 

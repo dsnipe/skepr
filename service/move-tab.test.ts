@@ -91,21 +91,21 @@ test("nothing is parked until the tab is in front", async () => {
   expect([steps, at("t2"), toasts.length]).toEqual([["pane.focus c1"], "tb2", 1]);
 });
 
-test("Herdr can't put it there: a tab of its own, or at least its address, and it is kept", async () => {
+test("Herdr can't put it there: a tab of its own, or at least its name, and it is kept", async () => {
   fail = ["terminal.keep right"];
   await moveSession({ terminal: "t2", tab: "tb1" }, cx);
   expect([at("t2"), terminals[1].keep, toasts[0].body]).toEqual(["own", true, expect.stringContaining("a tab of its own")]);
   beforeEachAgain();
   fail = ["terminal.keep"];
   await moveSession({ terminal: "t2", tab: "tb1" }, cx);
-  expect([at("t2"), terminals[1].keep, toasts[0].body]).toEqual([null, true, expect.stringContaining("t2")]);
+  expect([at("t2"), terminals[1].keep, toasts[0].body]).toEqual([null, true, expect.stringContaining("Claude Code")]);
 });
 const beforeEachAgain = () => { fail = []; steps = []; toasts = []; panes = [panes.find((p) => p.pane === "c1"), { pane: "p2", tab: "tb2", terminal: "t2", program: CLAUDE }]; spaces[0].tabs = [{ id: "tb1", name: "Assistant" }, { id: "tb2", name: "Lead" }]; front = panes[1]; };
 
 test("a move that didn't finish is said: no pane shown, or not kept in Herdr's core", async () => {
   fail = ["silent"];
   await moveSession({ terminal: "t2", tab: "tb1" }, cx);
-  expect([at("t2"), toasts[0].title, toasts[0].body]).toEqual([null, "The session wasn't moved", expect.stringContaining("t2")]);
+  expect([at("t2"), toasts[0].title, toasts[0].body]).toEqual([null, "The session wasn't moved", expect.stringContaining("Claude Code")]);
   beforeEachAgain();
   fail = ["keep"];
   await moveSession({ terminal: "t2", tab: "tb1" }, cx);
