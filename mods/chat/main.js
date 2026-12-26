@@ -816,21 +816,43 @@ export default class Chat extends View {
     if (!talk) return;
     this.share();
     for (const p of this.pending) if (!p.typed) p.gone = true; // not begun: deliver() stops there
-    // one being typed into the terminal right now is let finish
-    const typing = this.pending.filter((p) => p.typed && !p.delivered && !p.failed);
-    if (typing.length) await Promise.race([Promise.all(typing.map((p) => p.typed)), exec("sleep", ["3"])]);
     for (const p of this.pending) {
       if (!p.msg || p.delivered || p.msg.stuck || (p.typed && !p.failed)) continue;
       if (talk.isOut(p.msg) && !p.failed) talk.hold(p.msg);
       else { talk.back(p.msg); talk.sent(p.msg); }
     }
-    // Closed in the middle of a model switch: its commands are let finish, then nothing else would say it is over.
-    if (talk.switcher === this && talk.switched) await Promise.race([talk.switched, exec("sleep", ["10"])]);
-    if (talk.switcher === this) { this.switching = null; hc(["label", this.addr, "herdr.switching="]).catch(() => {}); }
+    this.finishLater(talk);
     if (talk.rev !== this.had.rev) this.tell();
     await talk.save();
     await talk.work;
     this.drafts.leave(talk, this);
+  }
+
+  // What this chat is typing into the terminal as it closes goes on without it: closing waits for none of it, and the other
+  // copies send nothing in between. A limit, as nobody says whether a closed chat's work always ends.
+  finishLater(talk) {
+    const typing = this.pending.filter((p) => p.typed && !p.delivered && !p.failed);
+    if (typing.length) {
+      talk.busy = (talk.busy ?? 0) + 1;
+      Promise.race([Promise.all(typing.map((p) => p.typed)), exec("sleep", ["20"])]).catch(() => {}).then(() => {
+        talk.busy--;
+        // the draft as it is open now, perhaps in a chat made since
+        const now = this.drafts.all.get(talk.key) ?? talk;
+        const lost = typing.filter((p) => p.failed && !p.msg.stuck);
+        for (const p of lost) now.back(p.msg);
+        if (lost.length) now.save();
+        for (const c of now.copies) if (!c.closed && !c.asleep) c.onTold?.();
+      });
+    }
+    if (talk.switcher !== this) return;
+    // longer than the longest switch (core/live-switch.js: five steps of 8 s)
+    const run = talk.switched, addr = this.addr;
+    Promise.race([run, run && exec("sleep", ["60"])]).catch(() => {}).then(() => {
+      if (talk.switched !== run || talk.switcher !== this) return;
+      this.switching = null;
+      hc(["label", addr, "herdr.switching="]).catch(() => {});
+      this.tell();
+    });
   }
 
   // A chat that opened before Herdr listed its agent's labels took the address for the draft's name: the right one now.
@@ -3462,7 +3484,8 @@ export default class Chat extends View {
   makeSwitch(w, cx) {
     this.switching = w.pick;
     let over;
-    if (this.talk) this.talk.switched = new Promise((done) => { over = done; });
+    const run = new Promise((done) => { over = done; });
+    if (this.talk) this.talk.switched = run;
     cx.spawn(async (cx) => {
       // while the switch types its commands, the service types nothing of its own there (service/tab-names.ts)
       const labelled = this.addr;
@@ -3478,9 +3501,12 @@ export default class Chat extends View {
       } catch (e) {
         toast({ title: "It didn't switch", body: plainError(e), level: "error" });
       }
-      await hc(["label", labelled, "herdr.switching="]).catch(() => {});
-      this.switching = null;
-      over?.();
+      // (given up on, and another one runs by now: that one's to end)
+      if (!this.talk || this.talk.switched === run) {
+        await hc(["label", labelled, "herdr.switching="]).catch(() => {});
+        this.switching = null;
+      }
+      over();
       this.tell();
       cx.notify();
     });
@@ -5376,7 +5402,7 @@ export default class Chat extends View {
   // speaks for the conversation, nor one in the middle of something.
   resting() {
     if (!this.extra || this.closed || this.speaks()) return false;
-    if (this.call || this.swapping || this.restarting || this.switching || this.pending.length || this.dict.state !== "idle") return false;
+    if (this.call || this.swapping || this.restarting || this.switching || this.pending.some((p) => !p.failed && !p.late) || this.dict.state !== "idle") return false;
     // (a first look for the agent is let finish; one that can't be reached is not looked for again and again)
     if (this.phase === "finding" && Math.abs(Date.now() - this.findingAt) < 10000) return false;
     // (its pane not known yet: the tab it was last drawn in, if it ever was)

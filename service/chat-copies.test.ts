@@ -391,6 +391,40 @@ test("the others wait while a closed copy's model switch is still typed", async 
   expect(lead.sending()).toBe(false);
 });
 
+test("closing waits for no switch and no message on its way: the draft is saved at once", async () => {
+  const [lead, site, api] = await three();
+  for (const [c, words] of [[site, "typed before a switch"], [api, " and before a send"]] as const) {
+    if (c === site) { c.switching = { model: "opus" }; c.talk.switched = new Promise(() => {}); }
+    else { slow = 2000; c.box.set_value("on its way"); c.send(c.cx); slow = 0; }
+    await settle();
+    await go(c === site ? "shop-site" : "shop-api", c);
+    await type(c, words);
+    let done = false;
+    c.close(c.cx).then(() => { done = true; });
+    await pass(50);
+    expect(done).toBe(true);
+    expect(JSON.parse(read(join(app, "data/chat-drafts/t1.json"))!).text).toContain(words);
+  }
+  expect(lead.sending()).toBe(true); // the switch may still be typed
+  await pass(61_000);
+  expect(lead.switching).toBe(null);
+});
+
+test("a message that fails after its copy closed is back in the draft", async () => {
+  const [lead, site] = await three();
+  slow = 2000;
+  onSend = () => { throw new Error("no connection"); };
+  site.box.set_value("nearly gone");
+  site.send(site.cx);
+  await pass(100);
+  site.close(site.cx);
+  await pass(100);
+  expect(lead.box.value()).toBe("");
+  expect(lead.sending()).toBe(true);
+  await pass(20_000);
+  expect([lead.box.value(), lead.sending()]).toEqual(["nearly gone", false]);
+});
+
 test("two windows: a held message that failed is in one place", async () => {
   status("working");
   const w1 = chat(LEAD);
@@ -595,6 +629,15 @@ test("hidden copies start no programs, and catch up when shown", async () => {
   await go("shop-site", site);
   await pass(500);
   expect(by.has("locate")).toBe(true);
+});
+
+test("a hidden copy with a message that failed rests", async () => {
+  const [, site] = await three();
+  onSend = () => { throw new Error("no connection"); };
+  site.box.set_value("failed");
+  site.send(site.cx);
+  await pass(40_000);
+  expect([Boolean(site.pending[0].failed), site.asleep]).toEqual([true, true]);
 });
 
 test("a copy never drawn rests too", async () => {
