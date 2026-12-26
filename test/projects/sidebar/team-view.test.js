@@ -2,9 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { open } from "./fake/window.js";
 
-// The Calm look's sessions under a space (SF-190, SF-214): the lead's own row, no row for a task's worker or reviewer without a tab,
+// The sessions under a space (SF-190, SF-214): the lead's own row, no row for a task's worker or reviewer without a tab,
 // what those say by the project's name or on the space's line, and a second line for "question" and "error" where there is little room. And the collapsed panel's mark on a Mac, whatever the switch says.
-const ON = { calm_look: true };
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: true, agent: true };
 const LEAD = { "herdr.role": "coordinator" };
 // The tabs of shop-site: [address, name, status, labels], each in a pane; the others are one session each.
@@ -25,8 +24,8 @@ const window = ({ tabs = TABS, kids = FOUR, active = "shop-site", api = "idle" }
   };
 };
 const SHOP = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", lead: "tab:shop-site#Lead", members: ["shop-api"] } } };
-const show = ({ options = ON, projects = { version: 1, projects: {} }, px, more = {}, stored, settings, ...rest } = {}) =>
-  open({ window: window(rest), projects, stored, settings, width: px, more: { options, ...(px ? { layout: { id: "sidebar", size: { px } } } : {}), ...more } });
+const show = ({ projects = { version: 1, projects: {} }, px, more = {}, stored, settings, ...rest } = {}) =>
+  open({ window: window(rest), projects, stored, settings, width: px, more: { ...(px ? { layout: { id: "sidebar", size: { px } } } : {}), ...more } });
 const ids = (root) => root.get("spaces-list").all().map((el) => el.arg("id") ?? "").filter((id) => /^(ag-|kid-|sub-|workers-)/.test(id));
 const who = (root, a) => root.get("who-" + a)?.text() ?? null;
 const word = (root, a) => root.get("state-" + a)?.text() ?? null;
@@ -44,7 +43,7 @@ test("the lead has a row of its own among the sessions, and the heading's button
 });
 
 test("the lead's row is never dimmed, whatever its setting; focused, it is the one row lit, with the heading's button", async () => {
-  const view = await show({ projects: SHOP, settings: { show_lead_tab_in_space: true } });
+  const view = await show({ projects: SHOP });
   for (const a of globalThis.fake.agents) a.focused = a.address === "t2";
   globalThis.fake.focused = { tab: "tab-t2" };
   const root = view.draw();
@@ -253,31 +252,19 @@ test("only red and green, the numbers grey", async () => {
   assert.deepEqual(new Set(set), new Set(["#ff7a7e"]));
 });
 
-test("the switch off: no lead's row, no second line, no word for workers", async () => {
-  for (const options of [{}, { calm_look: false }]) {
-    const root = (await show({ options, projects: SHOP, kids: waiting(2), px: 212 })).draw();
-    assert.deepEqual(ids(root), ["ag-t1", "ag-t3", "ag-t9"]);
-    assert.ok(!root.all().some((el) => /^two-|^project-state-|^space-state-/.test(el.arg("id") ?? "")));
-    assert.equal(root.get("ag-t1").arg("h"), 30);
-    assert.deepEqual(globalThis.fake.order, ["t2", "t1", "t3", "t9"], "the header is the lead's row there");
-  }
-});
-
 test("the collapsed panel of a normal Mac window has Skepr's mark left of the +, a click opens the panel; nowhere else", async () => {
-  const draw = (px, win, options, appSettings) => show({ px, options, more: { win, appSettings } });
-  for (const options of [{}, ON]) {
-    const root = (await draw(76, undefined, options)).draw();
-    const row = root.all().find((el) => el.kids.some((k) => k.arg?.("id") === "rail-mark"));
-    assert.equal(row.kids[0].arg("id"), "rail-mark");
-    assert.ok(row.kids[1].get("space-new"), "the + follows");
-    assert.match(root.get("rail-mark").kids[0].kind, /skepr-on-dark/);
-    globalThis.fake.shared["sidebar.width"] = 300;
-    root.get("rail-mark").click();
-    assert.deepEqual(globalThis.fake.ran, [["layout.resize", { id: "sidebar", px: 300 }]]);
-  }
-  assert.match((await draw(76, undefined, {}, { dark: false })).draw().get("rail-mark").kids[0].kind, /skepr-on-light/);
+  const draw = (px, win, appSettings) => show({ px, more: { win, appSettings } });
+  const dark = (await draw(76)).draw();
+  const row = dark.all().find((el) => el.kids.some((k) => k.arg?.("id") === "rail-mark"));
+  assert.equal(row.kids[0].arg("id"), "rail-mark");
+  assert.ok(row.kids[1].get("space-new"), "the + follows");
+  assert.match(dark.get("rail-mark").kids[0].kind, /skepr-on-dark/);
+  globalThis.fake.shared["sidebar.width"] = 300;
+  dark.get("rail-mark").click();
+  assert.deepEqual(globalThis.fake.ran, [["layout.resize", { id: "sidebar", px: 300 }]]);
+  assert.match((await draw(76, undefined, { dark: false })).draw().get("rail-mark").kids[0].kind, /skepr-on-light/);
   for (const [px, win] of [[391], [60], [76, { platform: "macos", fullscreen: true }], [76, { platform: "linux" }]]) {
-    const root = (await draw(px, win, {})).draw();
+    const root = (await draw(px, win)).draw();
     assert.equal(root.get("rail-mark"), undefined);
     assert.ok(root.get("space-new"));
   }

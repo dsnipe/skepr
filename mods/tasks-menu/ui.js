@@ -25,9 +25,9 @@ const dark = () => settings()?.dark !== false;
 export const red = () => (dark() ? "#ff6369" : "#e5484d");
 export const green = () => (dark() ? "#3dd68c" : "#30a46c");
 export const amber = () => (dark() ? "#f5b544" : "#e2a336");
-// Calm look (SF-208): the amber of work going on, a working task's mark and a project's ring. Quieter than amber(), at
-// least 3 : 1 on the window's surfaces in both themes, and far from the reds (service/tasks-calm-look.test.ts).
-export const calmAmber = () => (dark() ? "#d9a445" : "#a87616");
+// The amber of work going on, a working task's mark and a project's ring (SF-208). Quieter than amber(), at
+// least 3 : 1 on the window's surfaces in both themes, and far from the reds (service/tasks-look.test.ts).
+export const workAmber = () => (dark() ? "#d9a445" : "#a87616");
 // Text on a red, green or amber fill: white on light's deep fills, black on dark's bright ones
 // (Skepr's AttentionBadge).
 export const onStatus = () => (dark() ? "#000000" : "#ffffff");
@@ -165,27 +165,17 @@ export function dialogFooter({ onCancel, primary, cancelLabel = "Cancel", note =
 }
 
 // Count badge ------------------------------------------------------------------------------
-// The count badge on Tasks, tabs and spaces, as Skepr's AttentionBadge: Needs you alone a red
-// dot, Ready alone a green one, both one oval split down the middle (red Needs you left, green
-// Ready right, a 1px line between in `line`, the color behind the badge). Always 16 tall, so a
-// row never jumps when the badge changes kind; each count stops at 9+. 11px digits are an even
+// The count badges on Tasks: Needs you a red one, Ready a green one, side by side, never one red
+// sum. Always 16 tall, so a row never jumps; each count stops at 9+. 11px digits are an even
 // number of pixels tall, so they centre; a lone "1" is narrow with its flag on the left, so it
 // moves right a pixel to look centred.
-// apart (Calm look): { red, green } — two separate badges in these colours, never one red sum's look; whole: a count
-// past 9 stays whole (Waits on you has the room, and closed it is the only place that says how many).
-export function countBadge(need, ready, line, apart = null) {
-  const num = (n) => div().line_height("16px").when(n === 1, (el) => el.ml(1)).child(n > 9 && !apart?.whole ? "9+" : String(n));
-  const part = (n, bg) => div().h(16).flex().items_center().justify_center().bg(bg).child(num(n));
-  const badge = h_flex().h(16).flex_none().text_color(onStatus()).text_size(TEXT.id).font_semibold();
-  if (apart) {
-    const one = (n, bg) => part(n, bg).min_w(16).px(n > 9 ? 4 : 0).rounded(8);
-    return badge.gap(4).when(need > 0, (el) => el.child(one(need, apart.red))).when(ready > 0, (el) => el.child(one(ready, apart.green)));
-  }
-  if (need > 0 && ready > 0)
-    return badge.child(part(need, red()).w(need > 9 ? 19 : 15).rounded_l(8)).child(div().w(1).h(16).bg(line))
-      .child(part(ready, green()).w(ready > 9 ? 19 : 15).rounded_r(8));
-  const n = need || ready;
-  return badge.child(part(n, need ? red() : green()).min_w(16).px(n > 9 ? 4 : 0).rounded(8));
+// colours: { red, green }, the shades to use; whole: a count past 9 stays whole (Waits on you has the room, and closed it
+// is the only place that says how many).
+export function countBadge(need, ready, colours = {}) {
+  const num = (n) => div().line_height("16px").when(n === 1, (el) => el.ml(1)).child(n > 9 && !colours.whole ? "9+" : String(n));
+  const one = (n, bg) => div().h(16).flex().items_center().justify_center().bg(bg).child(num(n)).min_w(16).px(n > 9 ? 4 : 0).rounded(8);
+  return h_flex().h(16).flex_none().gap(4).text_color(onStatus()).text_size(TEXT.id).font_semibold()
+    .when(need > 0, (el) => el.child(one(need, colours.red ?? red()))).when(ready > 0, (el) => el.child(one(ready, colours.green ?? green())));
 }
 
 // Settings ---------------------------------------------------------------------------------

@@ -24,10 +24,9 @@ import {
 import { findNode } from "./find-node.js";
 import { pinTagText } from "../project-groups.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
-import { calm } from "../look.js";
 import { stateMark } from "../state-mark.js";
 import { groupWord, sessionWord, waits } from "../core/session-state.js";
-import { LEADS, ROLE, roleFirst, roleOf, whoIs } from "../core/roles.js";
+import { LEADS, ROLE, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
 import { duration, family, kidStatus, paneless, stamp, tabOwners, taskOver, taskSpace, taskWords, under } from "../core/session-list.js";
@@ -89,9 +88,7 @@ const SORTS = [
   { id: "prefix", label: "Grouped by prefix", icon: "tag" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
-const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
-const CALM_SECTION = { ...SECTION, 3: "Ready" }; // the Calm look's word for it (core/session-state.js)
-const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
+const SECTION = { 4: "Needs you", 3: "Ready", 2: "Working", 1: "Idle" };
 
 // PR-12, INS-4 and PLAT-work, also after a folder such as feature/INS-4: capitals
 // need nothing more, while lower case needs a number so my-mods is no prefix.
@@ -209,9 +206,9 @@ export class Agents {
     return at && this.rankOf(address, status) === (RANK[status] ?? 0) ? duration(now - at) : null;
   }
 
-  // Calm look: a session whose question a card holds says "question" while Herdr calls it working: it stands with what waits.
+  // A session whose question a card holds says "question" while Herdr calls it working: it stands with what waits.
   rankOf(address, status) {
-    const tone = this.calm ? this.says(address, status)?.tone : null;
+    const tone = this.says(address, status)?.tone;
     return tone === "red" ? RANK.blocked : tone === "green" ? RANK.done : (RANK[status] ?? 0);
   }
 
@@ -262,13 +259,13 @@ export class Agents {
   }
 
   // Live sub-agents of `addr`, depth first, each with the tree lines in front of it. `index` is byParent().
-  subRow(t, s, shown, compact) {
+  subRow(t, s, shown) {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const pic = icon(k.program, 14, t.foreground);
     const on = k.address === shown;
-    const say = this.calm ? this.says(k.address, st) : null;
-    return this.tabMenu(h_flex(), null, null, k.address)
+    const say = this.says(k.address, st);
+    return this.trackHover(this.tabMenu(h_flex(), null, null, k.address), k.address)
       .id(`sub-${k.address}`)
       .pl(39)
       .pr(8)
@@ -280,7 +277,6 @@ export class Agents {
       .text_size(12.5)
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
-      .when(Boolean(this.calm), (el) => this.trackHover(el, k.address))
       .on_click(() => this.peek(k.address))
       .children(
         s.lines.map((l) =>
@@ -295,65 +291,8 @@ export class Agents {
             .when(l === "└" || l === "├", (el) => el.border_b(1.5).rounded_bl(6)),
         ),
       )
-      .when(Boolean(pic) && !this.calm, (el) => el.child(div().mr(8).child(pic)))
-      .when(Boolean(this.calm), (el) =>
-        el.child(whoName(`who-${k.address}`, this.who(k.address, k.name, k.labels?.["herdr.task"] || k.template || k.program?.name || "Agent"), { strong: on || waits(say), lit: on }).flex_1()))
-      .when(!this.calm, (el) => el.child(
-        div()
-          .flex_1()
-          .truncate()
-          .text_color(on || waits(say) ? t.foreground : t.muted)
-          .child(k.name || k.labels?.["herdr.task"] || k.template || k.program?.name || "Agent"),
-      ))
-      .child(this.calm ? this.calmEnd(t, { address: k.address, pic, say, lit: on, stacked: false }) : this.status(t, { status: st }, compact));
-  }
-
-  // compact: a ! for blocked where a header already says "Needs you".
-  status(t, a, compact = false) {
-    const color = t[a.status] ?? t.dim;
-    if (a.status === "working")
-      return Icon("spinner").size(12).mx(1).flex_none().text_color(t.working).spin(900);
-    if (a.status === "blocked" && compact)
-      return div()
-        .size(14)
-        .flex_none()
-        .rounded(4)
-        .bg(t.blocked + "26")
-        .text_size(TEXT.avatar)
-        .font_bold()
-        .text_color(t.blocked)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child("!");
-    if (a.status === "blocked")
-      return div()
-        .flex_none()
-        .px(6)
-        .h(18)
-        .rounded(5)
-        .bg(t.blocked + "26")
-        .text_size(TEXT.avatar)
-        .font_semibold()
-        .text_color(t.blocked)
-        .flex()
-        .items_center()
-        .child("Needs you");
-    // Idle: a ring; done: a dot.
-    if (a.status === "idle")
-      return div()
-        .size(7)
-        .mx(3)
-        .flex_none()
-        .rounded(4)
-        .border(1.5)
-        .border_color(t.idle ?? t.dim);
-    return div()
-      .size(7)
-      .mx(3)
-      .flex_none()
-      .rounded(4)
-      .bg(a.status === "done" ? color : t.dim + "00");
+      .child(whoName(`who-${k.address}`, this.who(k.address, k.name, k.labels?.["herdr.task"] || k.template || k.program?.name || "Agent"), { strong: on || waits(say), lit: on }).flex_1())
+      .child(this.rowEnd({ address: k.address, pic, say, lit: on, stacked: false }));
   }
 
   // opts, from the lists view: `view` already read, `heading: false` under its tabs.
@@ -424,16 +363,13 @@ export class Agents {
       shown: focused()?.agent,
       list,
       label,
-      groups: this.makeGroups(pinned, rest, groupOf, byPriority, urgency),
+      groups: this.makeGroups(pinned, rest, groupOf, urgency),
     };
   }
 
-  // Calm look (look.js): asked once a draw, with each session's own record, which alone knows an error.
+  // What the rows' words need, once a draw: each session's own record (which alone knows an error), the cards' questions.
   look(all) {
-    this.calm = calm();
-    this.leads = null;
     this.records = new Map(all.map((k) => [k.address, k]));
-    if (!this.calm) return;
     this.slim = sidebarWidth() < SLIM;
     this.asks = shared("inbox.asks");
     // What each task's worker is waited on for, by address (lib/inbox.js reads the tasks).
@@ -455,23 +391,20 @@ export class Agents {
     return say ? taskOver(say, this.ownWord(address, status)) : null;
   }
 
-  // Calm look: who leads a project (leadsOf: views/lists.js, the one view that knows; an Agents block alone reads what a lists view
+  // Who leads a project (leadsOf: views/lists.js, the one view that knows; an Agents block alone reads what a lists view
   // told, if one did), and which session each tab is named for. An Assistant's chat with none yet has its tab's name itself (null).
-  // Without that look the leads are only told on, and kept from a role of the person's own (named).
   roles(entries, data) {
     this.topics = shared("tabbar.topics") !== false;
-    this.led = this.leadsOf ? this.leadsOf(data) : new Set(shared(LEADS) ?? []);
-    if (!this.calm) return;
-    this.leads = this.led;
+    this.leads = this.leadsOf ? this.leadsOf(data) : new Set(shared(LEADS) ?? []);
     this.owners = tabOwners(entries, this.records, data.slots, data.panes);
   }
 
-  // Calm look: a session's role alone, or null.
+  // A session's role alone, or null.
   role(address) {
     return roleOf(this.records.get(address), { lead: this.leads.has(address) });
   }
 
-  // Calm look, a space's team: the workers and reviewers of tasks that have no tab of their own there, as { kid: record,
+  // A space's team: the workers and reviewers of tasks that have no tab of their own there, as { kid: record,
   // st: state }. The Spaces list draws no row for them and counts what they say (lists.js). They are found where the Agents tab
   // has them: under a session of the space (own: their addresses), or, when their parent isn't listed, by the space their task is of.
   team(space, own, view) {
@@ -491,14 +424,9 @@ export class Agents {
     return this.who(k.address, k.name, k.labels?.["herdr.task"] || k.program?.name || "Agent");
   }
 
-  // Calm look: a session's role and what it is on (core/roles.js). name: its tab's.
+  // A session's role and what it is on (core/roles.js). name: its tab's.
   who(address, name, program, tab = null) {
     return whoIs(this.records.get(address) ?? null, { lead: this.leads.has(address), name: tab && this.owners.has(tab) && this.owners.get(tab) !== address ? null : name, program, topics: this.topics });
-  }
-
-  // The switch off: the row's name as ever, with the role the person gave in front (SF-186).
-  named(address, name, program) {
-    return roleFirst(name, this.records.get(address) ?? null, { lead: this.led?.has(address), name, program, topics: this.topics });
   }
 
   tabMenu(row, tab, space, session) {
@@ -578,16 +506,15 @@ export class Agents {
 
   // Groups in list order: spaces (grouped) or priority sections. Agents of a
   // space are next to each other in agents(), so neighbours make a group.
-  makeGroups(pinned, rest, groupOf, byPriority, urgency) {
+  makeGroups(pinned, rest, groupOf, urgency) {
     const groups = pinned.length
-      ? [{ id: "pinned", label: "Pinned", status: null, members: pinned }]
+      ? [{ id: "pinned", label: "Pinned", members: pinned }]
       : [];
     for (const a of rest) {
       const rank = urgency.get(a.address) || RANK.idle;
-      const group = groupOf ? groupOf(a) : { id: `sec-${rank}`, label: (this.calm ? CALM_SECTION : SECTION)[rank] };
+      const group = groupOf ? groupOf(a) : { id: `sec-${rank}`, label: SECTION[rank] };
       if (groups.at(-1)?.id === group.id) groups.at(-1).members.push(a);
-      else
-        groups.push({ ...group, status: byPriority ? SECTION_STATUS[rank] : null, members: [a] });
+      else groups.push({ ...group, members: [a] });
     }
     return groups;
   }
@@ -643,36 +570,29 @@ export class Agents {
     const members = this.folded.has(group.id)
       ? []
       : group.members.flatMap((a, i) => this.agentWithSubs(a, i, view, t));
-    return [this.groupHeader(group, index, view, t), ...members];
+    return [this.groupHeader(group, index, view), ...members];
   }
 
-  // Folded, a group's header also says its most urgent state.
-  groupHeader(group, index, view, t) {
+  groupHeader(group, index, view) {
     const folded = this.folded.has(group.id);
-    const top = group.members.reduce(
-      (most, a) => ((RANK[a.status] ?? 0) > (RANK[most] ?? 0) ? a.status : most),
-      null,
-    );
-    const showTop = folded && !view.byPriority && top && top !== "idle";
     return GroupHeader({
       id: group.id,
       label: group.label,
       count: group.members.length,
-      labelColor: this.calm ? undefined : t[group.status],
       folded,
       divided: index > 0,
-      action: this.calm ? this.calmGroup(group, folded && !view.byPriority) : showTop ? this.status(t, { status: top }, true) : null,
+      action: this.groupState(group, folded && !view.byPriority),
       onClick: (cx) => this.toggleFold(group.id, cx),
     });
   }
 
-  // Calm look: what a folded group's sessions say together.
-  calmGroup(group, shown) {
+  // What a folded group's sessions say together.
+  groupState(group, shown) {
     const say = shown ? groupWord(group.members.map((a) => this.says(a.address, a.status))) : null;
     return say ? stateMark(`group-state-${group.id}`, say) : null;
   }
 
-  // Calm look: a row under the pointer (the same field agentRow keeps).
+  // A row under the pointer (the same field agentRow keeps).
   trackHover(el, address) {
     return el.on_hover((on, cx) => {
       if (on) this.hovered = address;
@@ -681,9 +601,9 @@ export class Agents {
     });
   }
 
-  // Calm look with little room: a question or an error stands on a line of its own (session-row.js).
+  // With little room a question or an error stands on a line of its own (session-row.js).
   twoLines(say) {
-    return Boolean(this.calm) && twoLines(this.slim, say);
+    return twoLines(this.slim, say);
   }
 
   rowHeight(say) {
@@ -691,10 +611,10 @@ export class Agents {
   }
 
   parts(row, list, { address, say, lit, since }) {
-    return rowParts(row, list, { address, say, lit, tell: howLong(since), slim: Boolean(this.calm) && this.slim });
+    return rowParts(row, list, { address, say, lit, tell: howLong(since), slim: this.slim });
   }
 
-  calmEnd(t, { address, pic, say, lit = false, pin = null, since = null, stacked = true }) {
+  rowEnd({ address, pic, say, lit = false, pin = null, since = null, stacked = true }) {
     return rowEnd({ address, pic, say, lit, pin, tell: howLong(since), stacked, slim: this.slim, over: this.hovered === address });
   }
 
@@ -705,7 +625,7 @@ export class Agents {
     const subs = under(view.index, a.address);
     const row = this.agentRow(a, subs, view, t);
     if (this.folded.has(a.address)) return [row];
-    return [row, ...subs.map((s) => this.subRow(t, s, view.shown, view.byPriority))];
+    return [row, ...subs.map((s) => this.subRow(t, s, view.shown))];
   }
 
   railRow(a, i, t) {
@@ -733,17 +653,15 @@ export class Agents {
           .flex_none()
           .items_center()
           .justify_center()
-          .when(!this.calm, (el) => el.child(this.status(t, a, true)))
-          .when(Boolean(this.calm && this.says(a.address, a.status)), (el) => el.child(stateMark(`state-${a.address}`, this.says(a.address, a.status), { short: true }))),
+          .when(Boolean(this.says(a.address, a.status)), (el) => el.child(stateMark(`state-${a.address}`, this.says(a.address, a.status), { short: true }))),
       );
   }
 
   agentRow(a, subs, view, t) {
-    const pic = icon(a.program, this.calm ? 14 : 16, t.foreground);
+    const pic = icon(a.program, 14, t.foreground);
     const hovered = this.hovered === a.address;
-    const when = this.since(a);
-    const say = this.calm ? this.says(a.address, a.status) : null;
-    const since = this.calm ? this.wordSince(a.address, a.status, view.now) : null;
+    const say = this.says(a.address, a.status);
+    const since = this.wordSince(a.address, a.status, view.now);
     const row = this.tabMenu(h_flex(), a.tab, a.space, a.address)
       .id(`ag-${a.address}`)
       .px(8)
@@ -761,51 +679,28 @@ export class Agents {
         cx.notify();
       })
       .on_click(() => openEntry(a));
-    // Under a project's space, the strip left of the row does what the row does (lists.js, calmRows).
+    // Under a project's space, the strip left of the row does what the row does (lists.js, sessionRows).
     if (view.strip) this.tabMenu(view.strip, a.tab, a.space, a.address).cursor_pointer().on_click(() => openEntry(a));
-    if (this.calm)
-      return this.parts(row, [
-        this.agentName(a, view, t, say),
-        ...(subs.length > 0 ? [this.foldButton(a, subs, t)] : []),
-        this.calmEnd(t, { address: a.address, pic, say, lit: a.focused, pin: hovered ? this.pinButton(a, t) : null, since }),
-      ], { address: a.address, say, lit: a.focused, since });
-    return row
-      .when(Boolean(pic), (el) => el.child(this.agentIcon(a, pic, subs)))
-      .child(this.agentName(a, view, t, say))
-      .when(subs.length > 0, (el) => el.child(this.foldButton(a, subs, t)))
-      // Time and status sit together at the right edge, a few px apart.
-      .child(
-        h_flex()
-          .flex_none()
-          .items_center()
-          .gap(4)
-          .when(hovered, (el) => el.child(this.pinButton(a, t)))
-          .when(!hovered && Boolean(when), (el) =>
-            el.child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(duration(view.now - when))),
-          )
-          // Under its space a session that needs you is tinted red already: the status is the compact one.
-          .child(this.statusCell(t, a, view.nested || (view.byPriority && !this.pins.includes(a.address)))),
-      );
+    return this.parts(row, [
+      this.agentName(a, view, t, say),
+      ...(subs.length > 0 ? [this.foldButton(a, subs, t)] : []),
+      this.rowEnd({ address: a.address, pic, say, lit: a.focused, pin: hovered ? this.pinButton(a, t) : null, since }),
+    ], { address: a.address, say, lit: a.focused, since });
   }
 
-  // The status mark in a column of its own, so the marks line up row under row.
-  statusCell(t, a, compact) {
-    return h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, compact));
-  }
-
-  // A tab with no agent, under its space in the lists view: its program and its name.
+  // A session behind a chat, under its space in the lists view: its tab's name, its program.
   // chat: the pane of its session's chat, when others are in the tab: a click opens that one.
   // strip: the space left of the row under a project's space, which does what the row does.
-  tabRow(w, tab, lit, t, program = null, address = null, status = null, chat = null, strip = null) {
+  tabRow(w, tab, lit, t, program, address, status = null, chat = null, strip = null) {
     const l = lead(tab);
     // The tab's title, as Herdr's tab bar shows it.
     const name = tab.name;
     const prog = (program ?? l?.program)?.name;
     // A mod's pane runs no program, but the mod may publish an icon, as Better Tabs reads it.
     const modIcon = shared("mod-icons")?.[panes().find((p) => p.tab === tab.id && p.mod)?.mod];
-    const say = this.calm && address ? this.says(address, status) : null;
+    const say = this.says(address, status);
     const pic =
-      icon(program ?? l?.program, this.calm ? 14 : 16, t.dim) ?? (modIcon ? svg(modIcon).size(16).flex_none().text_color(t.dim) : null);
+      icon(program ?? l?.program, 14, t.dim) ?? (modIcon ? svg(modIcon).size(16).flex_none().text_color(t.dim) : null);
     const since = say ? this.wordSince(address, status, Date.now()) : null;
     const open = () => {
       if (chat) return run("pane.focus", { pane: chat });
@@ -825,67 +720,25 @@ export class Agents {
       .hover((s) => s.bg(t.hover))
       .on_click(open);
     if (strip) this.tabMenu(strip, tab.id, w.id, address).cursor_pointer().on_click(open);
-    if (this.calm && address)
-      return this.parts(this.trackHover(row, address), [
-        h_flex().flex_1().min_w(0).gap(5).items_center().child(whoName(`who-${address}`, this.who(address, name, prog, tab.id), { strong: lit || waits(say), lit })),
-        this.calmEnd(t, { address, pic, say, lit, since }),
-      ], { address, say, lit, since });
-    return row
-      .when(!this.calm, (el) => el.child(pic ?? div().w(16).flex_none()))
-      .child(
-        h_flex()
-          .flex_1()
-          .min_w(0)
-          .gap(5)
-          .items_center()
-          .child(div().min_w(0).truncate().text_color(lit ? t.foreground : t.muted).child(address ? this.named(address, name, prog) : name))
-          .when(!address && Boolean(prog) && prog !== name, (el) => el.child(this.programName(prog, t))),
-      )
-      .when(Boolean(address), (el) => el.child(this.statusCell(t, { status: status ?? "idle" }, true)));
+    return this.parts(this.trackHover(row, address), [
+      h_flex().flex_1().min_w(0).gap(5).items_center().child(whoName(`who-${address}`, this.who(address, name, prog, tab.id), { strong: lit || waits(say), lit })),
+      this.rowEnd({ address, pic, say, lit, since }),
+    ], { address, say, lit, since });
   }
 
-  // The program, quietly after a row's name under its space.
-  programName(prog, t) {
-    return div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(prog);
-  }
-
-  // With sub-agents, clicking the icon folds them.
-  agentIcon(a, pic, subs) {
-    return div()
-      .id(`agent-fold-${a.address}`)
-      .when(subs.length > 0, (el) =>
-        el.on_click((_e, cx) => {
-          cx.stop_propagation();
-          this.toggleFold(a.address, cx);
-        }),
-      )
-      .child(pic);
-  }
-
-  // The tab's title, then quietly its space; nested under its space's row, its program.
+  // Who the session is, then quietly its space; nested under its space's row, not that.
   agentName(a, view, t, say = null) {
     const label = view.label(a);
     const namesSpace = !view.nested;
     // A row is its tab's title, as Herdr's tab bar shows it; the icon says which agent.
     const name = a.tab_name || label;
     const prog = a.program?.name;
-    const idle = this.calm ? !a.focused && !waits(say) : a.status === "idle" && !a.focused;
-    const shown = this.calm ? name : this.named(a.address, name, prog);
     return h_flex()
       .flex_1()
       .min_w(0)
       .gap(5)
       .items_center()
-      .when(Boolean(this.calm), (el) => el.child(whoName(`who-${a.address}`, this.who(a.address, name, prog, a.tab), { strong: !idle, lit: a.focused }).max_w(namesSpace ? 180 : 260)))
-      .when(!this.calm, (el) => el.child(
-        div()
-          .min_w(0)
-          // a role in front gets the room for it
-          .max_w((namesSpace ? 140 : 200) + (shown === name ? 0 : 60))
-          .truncate()
-          .text_color(idle ? t.muted : t.foreground)
-          .child(shown),
-      ))
+      .child(whoName(`who-${a.address}`, this.who(a.address, name, prog, a.tab), { strong: a.focused || waits(say), lit: a.focused }).max_w(namesSpace ? 180 : 260))
       // A pinned session of a project's space: the project, as a tag (the lists view gives `pinTag`).
       .when(Boolean(view.pinTag?.(a)), (el) => {
         const tag = view.pinTag(a);
@@ -908,12 +761,10 @@ export class Agents {
       );
   }
 
-  // The fold chevron; folded, the count too, colored by the most urgent one.
+  // The fold chevron; folded, the count too.
   foldButton(a, subs, t) {
-    const statuses = subs.map((s) => kidStatus(s.t, this.listed));
-    const top = statuses.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
     const open = !this.folded.has(a.address);
-    const say = this.calm && !open ? groupWord(subs.map((s) => this.says(s.t.address, kidStatus(s.t, this.listed)))) : null;
+    const say = open ? null : groupWord(subs.map((s) => this.says(s.t.address, kidStatus(s.t, this.listed))));
     return div()
       .id(`fold-${a.address}`)
       .h(18)
@@ -923,7 +774,7 @@ export class Agents {
       .items_center()
       .rounded(4)
       .text_size(TEXT.caption)
-      .text_color(this.calm ? t.muted : open ? t.dim : (t[top] ?? t.dim))
+      .text_color(t.muted)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => {

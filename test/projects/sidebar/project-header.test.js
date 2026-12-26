@@ -25,7 +25,7 @@ function headers(input, machine) {
     if (n) news[slug] = n;
   }
   const list = projectGroups(text, machine, [...byId.keys()]).groups.map((g) =>
-    headerModel({ group: g, space: g.lead ? byId.get(g.lead.space) : null, data: input.window, news: news[g.project], showLeadTab: input.show_lead_tab_in_space }),
+    headerModel({ group: g, space: g.lead ? byId.get(g.lead.space) : null, data: input.window, news: news[g.project] }),
   );
   return { headers: list, news };
 }
@@ -48,26 +48,20 @@ const space = { id: "s1", tabs: [{ id: "tab1", name: "Lead" }] };
 test("headerModel never throws: every part may be missing or junk", () => {
   for (const bad of [undefined, null, 5, "x", [], {}]) {
     assert.doesNotThrow(() => headerModel({ group, space, data: bad }));
-    assert.doesNotThrow(() => headerModel({ group: bad, space: bad, data: bad, news: bad, showLeadTab: bad }));
+    assert.doesNotThrow(() => headerModel({ group: bad, space: bad, data: bad, news: bad }));
     assert.doesNotThrow(() => headerModel(bad));
   }
   const evil = { get tabs() { throw new Error("x"); }, id: "s1" };
   const m = headerModel({ group, space: evil, data: {}, news: 3 });
-  assert.deepEqual([m.title, m.icon, m.state, m.open, m.hide], ["Shop", null, null, null, []]);
+  assert.deepEqual([m.title, m.icon, m.state, m.open], ["Shop", null, null, null]);
 });
 test("a state that is not one of the four words is no state", () => {
   for (const bad of [null, undefined, "", "error", "IDLE", 1, {}, "toString"]) {
     const data = { agents: [{ address: "t1", tab: "tab1", pane: "p1", status: bad }], terminals: [], panes: [], slots: {}, tab: null };
     const m = headerModel({ group, space, data });
     assert.equal(m.state, null);
-    assert.deepEqual(m.hide, ["t1"]); // it is the lead's session all the same
+    assert.equal(m.session, "t1"); // it is the lead's session all the same
   }
-});
-test("the setting only moves the session from hide to dim, and only true turns it on", () => {
-  const data = { agents: [{ address: "t1", tab: "tab1", pane: "p1", status: "idle" }], terminals: [], panes: [], slots: {}, tab: null };
-  for (const off of [undefined, false, null, "yes", 1]) assert.deepEqual(headerModel({ group, space, data, showLeadTab: off }).hide, ["t1"]);
-  const on = headerModel({ group, space, data, showLeadTab: true });
-  assert.deepEqual([on.hide, on.dim], [[], ["t1"]]);
 });
 test("news is a positive whole number or 0", () => {
   for (const [given, want] of [[3, 3], [0, 0], [-1, 0], [1.5, 0], ["3", 0], [NaN, 0], [null, 0]]) assert.equal(headerModel({ group, space, data: {}, news: given }).news, want);

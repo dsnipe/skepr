@@ -2,10 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { open } from "./fake/window.js";
 
-// The Calm look's Spaces list (SF-189): the open space lists its sessions, every other is one line that says what waits there, and
+// The Spaces list (SF-189): the open space lists its sessions, every other is one line that says what waits there, and
 // an arrow opens it. What worked before must still work: keys, dragging, unread, pins, other machines, worktrees, the rail, the
 // project filter. The look itself (pixels) can only be seen in the window.
-const ON = { calm_look: true };
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: true, agent: true };
 // name: [[address, tab name, status, labels]], each in a pane of its own.
 const TEAM = {
@@ -25,8 +24,8 @@ const world = (team = TEAM, active = "shop-site", machineOf = () => null) => {
     slots: {}, tab: "tab-t1",
   };
 };
-const show = async ({ team, active, machineOf, more = {}, options = ON, projects = { version: 1, projects: {} }, px, ...rest } = {}) =>
-  open({ window: world(team, active, machineOf), projects, width: px, ...rest, more: { options, ...(px ? { layout: { id: "sidebar", size: { px } } } : {}), ...more } });
+const show = async ({ team, active, machineOf, more = {}, projects = { version: 1, projects: {} }, px, ...rest } = {}) =>
+  open({ window: world(team, active, machineOf), projects, width: px, ...rest, more: { ...(px ? { layout: { id: "sidebar", size: { px } } } : {}), ...more } });
 const ids = (root) => root.get("spaces-list").all().map((el) => el.arg("id") ?? "").filter((id) => /^(space-(?!name|who|state|arrow)|ag-)/.test(id)).map((id) => id.replace(/^space-/, ""));
 const line = (root, id) => ["name", "who", "state"].map((k) => root.get(`space-${k}-${id}`)?.text() ?? null);
 const arrows = (root) => Object.keys(TEAM).filter((id) => root.get("space-arrow-" + id));
@@ -93,11 +92,10 @@ test("a space opened by its arrow that has one session left is a line again, wit
 
 test("the next-agent keys walk every session, in the list's order, whatever is open", async () => {
   const every = Object.values(TEAM).flat().map(([a]) => a);
-  for (const stored of [{}, { "spaces.opened": '["shop-api","atlas-docs"]' }])
-    for (const options of [ON, {}]) {
-      (await show({ stored, options })).draw();
-      assert.deepEqual(globalThis.fake.order, every);
-    }
+  for (const stored of [{}, { "spaces.opened": '["shop-api","atlas-docs"]' }]) {
+    (await show({ stored })).draw();
+    assert.deepEqual(globalThis.fake.order, every);
+  }
 });
 
 test("a click on a line selects the space; a session's row opens the session; a right click is the space's menu", async () => {
@@ -243,7 +241,7 @@ test("the lead's icon is on a line only when no word there says Lead", async () 
 });
 
 test("the project filter: a picked project's spaces are lines, a waiting session it folds away stays in the keys' walk", async () => {
-  const settings = { flat_projects: true, project_scope: true };
+  const settings = { project_scope: true };
   const projects = { ...SHOP, projects: { ...SHOP.projects, docs: { title: "Docs", lead: "atlas-docs", members: ["notes"] } } };
   const root = (await show({ settings, projects, stored: { "lists.scope": "docs" } })).draw();
   assert.ok(root.get("scope-strip"));
@@ -252,29 +250,17 @@ test("the project filter: a picked project's spaces are lines, a waiting session
   assert.deepEqual(globalThis.fake.order.slice().sort(), ["t1", "t5", "t6", "t7", "t8", "t9"], "t1: the folded header's lead");
 });
 
-test("a draw asks Herdr for its lists no more often than with the switch off", async () => {
-  const count = async (options) => {
-    const view = await show({ options });
+test("a draw asks Herdr for its lists no more often with every space open than with one", async () => {
+  const count = async (stored) => {
+    const view = await show({ stored });
     let n = 0;
-    for (const name of ["agents", "terminals", "panes"]) {
+    for (const name of ["agents", "terminals"]) {
       const real = globalThis.fake[name];
       Object.defineProperty(globalThis.fake, name, { get: () => (n++, real) });
     }
     view.draw();
     return n;
   };
-  assert.ok((await count(ON)) <= (await count({})));
+  assert.equal(await count({ "spaces.opened": '["shop-api","atlas-docs"]' }), await count({}));
 });
 
-test("the switch off: folders, every space open, the old list of closed ones; the arrows' list is left alone", async () => {
-  const stored = { "spaces.opened": '["shop-api"]', "spaces.closed": '["shop-api"]' };
-  for (const options of [{}, { calm_look: false }]) {
-    const view = await show({ stored, options });
-    const root = view.draw();
-    assert.deepEqual(ids(root), ["shop-site", "ag-t1", "ag-t2", "ag-t3", "shop-api", "shop-infra", "ag-t6", "notes", "ag-t7", "atlas-docs", "ag-t8", "ag-t9"]);
-    assert.deepEqual(arrows(root), []);
-    root.get("folder-notes").click();
-    assert.equal(view.store.get("spaces.closed"), '["shop-api","notes"]');
-    assert.equal(view.store.get("spaces.opened"), '["shop-api"]');
-  }
-});

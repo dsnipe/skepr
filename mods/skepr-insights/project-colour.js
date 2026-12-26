@@ -5,9 +5,9 @@
 import { readRoot } from "./lead-icons.js";
 
 // Eight hues at one OKLCH lightness per theme: 0.74 / chroma 0.12 on the dark theme, 0.55 / 0.13 on the light one. Red, amber
-// and green are left out: they mean waits, working and done. The colour is only ever a 2 px edge, a 9 px square or a 7 px dot,
-// never text, so the bar is WCAG 1.4.11 (3 : 1): dark 7.3 to 8.2 : 1 on the chrome; light 4.0 to 4.8 : 1 on the chrome and
-// 3.7 to 4.5 : 1 on a project's region (the report's contrast table).
+// and green are left out: they mean waits, working and done. The colour is only ever a 2 px line, an 8 px square or a 7 px dot,
+// never text, so the bar is WCAG 1.4.11 (3 : 1): dark 7.3 to 8.2 : 1 on the chrome; light 4.0 to 4.8 : 1 on the chrome (the
+// report's contrast table).
 export const COLOURS = Object.freeze(
   [
     ["olive", 115, "#a8b455", "#707900"],
@@ -92,22 +92,21 @@ export function projectColour(id, jsonText) {
 }
 
 // The colour to draw for that project in a theme (dark: true or false), "#rrggbb", or null as projectColour. Every place that draws a
-// project's colour (the region's edge, the colour square, the chips) passes the projects.json text, so a pick shows everywhere.
+// project's colour (the heading's square, its line, the chips) passes the projects.json text, so a pick shows everywhere.
 export function colourHex(id, dark, jsonText) {
   const colour = projectColour(id, jsonText);
   return colour ? (dark ? colour.dark : colour.light) : null;
 }
 
-// The Calm look's line under a project's heading (SF-226): the project's colour, 45 % on dark and 40 % on light ("#rrggbbaa"), or
+// The line under a project's heading (SF-226): the project's colour, 45 % on dark and 40 % on light ("#rrggbbaa"), or
 // null for anything that isn't "#rrggbb". That is 2.5 : 1 against the panel on dark and 1.7 : 1 on light, below the 3 : 1 above, on
 // purpose: the line only repeats what the full-colour square and the indent already say, and it must stay quieter than what waits.
 export function lineColour(hex, dark) {
   return typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex) ? hex + (dark ? "73" : "66") : null;
 }
 
-// A project's region (flat_projects): one shade above the sidebar, the theme's text colour at 3 % over the chrome
-// (dark #17171a gives about #1d1d21, light #f6f6f7 about #eeeef1, the report's). "#rrggbbaa", or null when the text colour is
-// not "#rrggbb" (then no fill is drawn: a region still has its edge).
-export function regionFill(foreground) {
+// The fill of a quiet button on the sidebar (a heading's "Lead"): the theme's text colour at 3 % over the chrome (dark #17171a gives
+// about #1d1d21, light #f6f6f7 about #eeeef1). "#rrggbbaa", or null when the text colour is not "#rrggbb".
+export function quietFill(foreground) {
   return typeof foreground === "string" && /^#[0-9a-f]{6}$/i.test(foreground) ? foreground + "08" : null;
 }

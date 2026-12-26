@@ -47,7 +47,7 @@ test("a closed member: the group stays, a dim row says so under its spaces, the 
   assert.equal(root.get(GONE_DOCS).text(), "Docs · closed");
   assert.equal(root.get(GONE_DOCS).arg("text_color"), "dim");
   assert.match(hint(root, GONE_DOCS), /Repair/);
-  assert.match(root.get("project-shop").text(), /^Shop ⭐.*3 spaces, 1 closed/);
+  assert.match(root.get("project-shop").text(), /^Shop 3 spaces, 1 closed.*Lead$/);
 });
 test("a project of two spaces with one closed does not vanish", async () => {
   const projects = file();
@@ -107,10 +107,10 @@ test("a file that records neither names nor folders still draws; the closed row 
   const { root } = await show([WEB, API], { projects });
   assert.equal(root.get(GONE_DOCS).text(), "spDocs · closed");
 });
-test("a closed lead: no star, 'lead closed' on the header, a dim row, and the click folds", async () => {
+test("a closed lead: no Lead button, 'lead closed' on the header, a dim row, and the click folds", async () => {
   const view = await show([DOCS, API]);
   const header = view.root.get("project-shop");
-  assert.doesNotMatch(header.text(), /⭐/);
+  assert.equal(header.get("project-lead-shop"), undefined);
   assert.match(header.text(), /lead closed/);
   assert.match(header.text(), /3 spaces, 1 closed/);
   assert.equal(view.root.get(GONE_WEB).text(), "Web · closed");
@@ -121,29 +121,26 @@ test("an ambiguous lead says 'lead ambiguous'", async () => {
   const { root } = await show([WEB2, space("spLead3", "Web", [], { folder: "/w/web" }), DOCS, API]);
   assert.match(root.get("project-shop").text(), /lead ambiguous/);
 });
-test("a reopened bare lead keeps the star on the header and on its space row, and a click opens it", async () => {
+test("a reopened bare lead keeps its Lead button, and the button opens it", async () => {
   const { root } = await show([WEB2, DOCS, API]);
   const header = root.get("project-shop");
-  assert.match(header.text(), /^Shop ⭐/);
-  assert.match(root.get("space-spLead2").text(), /⭐/);
-  header.click();
+  header.get("project-lead-shop").click();
   assert.deepEqual(globalThis.fake.ran.at(-1), ["pane.focus", { pane: "p-tW" }]);
 });
-test("a reopened tab lead: the header stands for its tab, whose row leaves the space", async () => {
+test("a reopened tab lead: the button opens its tab", async () => {
   const projects = file();
   projects.projects.shop.lead = "tab:spLead#Boss";
   const lead = space("spLead2", "Web", [tab("tW"), tab("tBoss", "Boss")]);
   const { root } = await show([lead, DOCS, API], { projects });
-  assert.match(root.get("project-shop").text(), /^Shop ⭐/);
-  assert.equal(root.get("ag-a-spLead2-tBoss"), undefined);
-  assert.equal(root.text().split("⭐").length - 1, 1);
+  root.get("project-lead-shop").click();
+  assert.deepEqual(globalThis.fake.ran.at(-1), ["pane.focus", { pane: "p-tBoss" }]);
 });
-test("the mark of a reopened lead is drawn where there is no header too (a project of one space)", async () => {
+test("a reopened lead is said where there is no header too (a project of one space)", async () => {
   const projects = file();
   projects.projects.shop.members = [];
   const { root } = await show([WEB2, NOTES], { projects });
   assert.equal(root.get("project-shop"), undefined);
-  assert.match(root.get("space-spLead2").text(), /⭐/);
+  assert.match(root.get("space-spLead2").text(), /Lead/);
 });
 test("a pinned session of a reopened member keeps its project tag, and its space row the pin mark", async () => {
   const { root } = await show([WEB, DOCS2, API], { stored: { pins: '["a-spDocs2-tD"]' } });

@@ -3,13 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { open } from "./fake/window.js";
 
-// The Calm look's project heading and circles (SF-191): the project's dot and name, what waits beside the name, a quiet "Lead"
-// button that alone opens the lead, a dot and no number on a project's chip. With the switch off every other test draws the old
-// ones. The pixels can only be seen in the window.
-const ON = { options: { calm_look: true } };
+// A project's heading and circles (SF-191): the project's dot and name, what waits beside the name, a quiet "Lead"
+// button that alone opens the lead, a dot and no number on a project's chip. The pixels can only be seen in the window.
 const fixture = (name) => JSON.parse(readFileSync(new URL("../fixtures/sidebar/header-" + name + ".json", import.meta.url), "utf8"));
-const show = async (name = "tab-lead-working", { more = {}, options = ON, ...rest } = {}) => {
-  const view = await open({ ...fixture(name), ...rest, more: { ...options, ...more } });
+const show = async (name = "tab-lead-working", { more = {}, ...rest } = {}) => {
+  const view = await open({ ...fixture(name), ...rest, more });
   return { ...view, root: view.draw() };
 };
 const folded = { "projects.folded": '["shop"]' };
@@ -21,7 +19,7 @@ const asking = (name, addresses, extra = {}) => {
   return { ...given, ...extra };
 };
 const draw = async (given, rest = {}) => {
-  const view = await open({ ...given, ...rest, more: { ...ON, ...(rest.more ?? {}) } });
+  const view = await open({ ...given, ...rest });
   return { ...view, root: view.draw() };
 };
 
@@ -125,24 +123,12 @@ test("no lead: no button, and a click folds", async () => {
   assert.equal(view.store.get("projects.folded"), '["shop"]');
 });
 
-test("flat projects: no shaded box and no edge; the switch off keeps them", async () => {
-  const settings = { flat_projects: true };
-  const calm = await show("tab-lead-idle", { settings });
-  assert.equal(calm.root.get("project-region-shop"), undefined);
-  assert.equal(calm.root.get("project-square-shop"), undefined);
-  const off = await show("tab-lead-idle", { settings, options: {} });
-  assert.ok(off.root.get("project-region-shop"));
-  assert.ok(off.root.get("project-square-shop"));
-  assert.equal(off.root.get("project-lead-shop"), undefined);
-  assert.equal(off.root.get("project-dot-shop"), undefined);
-});
-
 test("a project's chip has a dot and no number: red for a question or a session's error, green for ready work only", async () => {
-  const settings = { flat_projects: true, project_scope: true };
-  const chip = async ({ rows = [], error = null, options = ON } = {}) => {
+  const settings = { project_scope: true };
+  const chip = async ({ rows = [], error = null } = {}) => {
     const given = asking("tab-lead-idle", []);
     if (error) given.window.terminals.find((k) => k.address === error).status = "error";
-    const view = await draw(given, { settings, more: options });
+    const view = await draw(given, { settings });
     view.lists.spaces.feed.now = rows;
     const el = view.draw().get("scope-chip-shop");
     return { dot: el.get("scope-chip-shop-dot")?.arg("bg") ?? null, text: el.text() };
@@ -152,7 +138,6 @@ test("a project's chip has a dot and no number: red for a question or a session'
   assert.deepEqual(await chip({ rows: [row({ ready: true })] }), { dot: "#3dd68c", text: "Shop" });
   assert.deepEqual(await chip({ rows: [row(), row({ ready: true })] }), { dot: "#ff7a7e", text: "Shop" });
   assert.deepEqual(await chip({ error: "t2" }), { dot: "#ff7a7e", text: "Shop" });
-  assert.deepEqual(await chip({ rows: [row()], options: { options: {} } }), { dot: null, text: "Shop 1" }, "the switch off: the number");
 });
 
 test("a ring and the +N menu carry the dot too", async () => {
@@ -169,7 +154,7 @@ test("a ring and the +N menu carry the dot too", async () => {
     panes: ids.map((id) => ({ pane: `p-${id}`, tab: `t-${id}` })),
     slots: {}, tab: null,
   };
-  const view = await draw({ window, projects: many }, { settings: { flat_projects: true, project_scope: true }, width: 230 });
+  const view = await draw({ window, projects: many }, { settings: { project_scope: true }, width: 230 });
   view.lists.spaces.feed.now = [{ machine: null, space: "b1", folder: "/f/b1" }];
   const root = view.draw();
   assert.equal(root.get("scope-ring-project-b-dot").arg("bg"), "#ff7a7e");
@@ -181,7 +166,7 @@ test("a ring and the +N menu carry the dot too", async () => {
 });
 
 test("the narrow rail's circles have the same dot", async () => {
-  const view = await draw(asking("tab-lead-idle", []), { settings: { flat_projects: true, project_scope: true }, width: 60, more: { layout: { id: "sidebar", size: { px: 60 } } } });
+  const view = await draw(asking("tab-lead-idle", []), { settings: { project_scope: true }, width: 60, more: { layout: { id: "sidebar", size: { px: 60 } } } });
   view.lists.spaces.feed.now = [{ machine: null, space: "spB", folder: "/f/spB", ready: true }];
   const root = view.draw();
   assert.equal(root.get("scope-avatar-shop-dot").arg("bg"), "#3dd68c");

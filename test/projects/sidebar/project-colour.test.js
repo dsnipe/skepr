@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COLOURS, COLOUR_NAMES, colourHex, fnv1a, pickedColour, pickedColours, projectColour, regionFill } from "../../../mods/projects-sidebar/project-colour.js";
+import { COLOURS, COLOUR_NAMES, colourHex, fnv1a, pickedColour, pickedColours, projectColour, quietFill } from "../../../mods/projects-sidebar/project-colour.js";
 
 // A project's colour (SB-51, contract section 20): FNV-1a of the id, modulo 8, over eight fixed hues. The goldens were computed by a separate Python implementation (test/projects/fixtures/project-colour/ids.json).
 const golden = JSON.parse(readFileSync(new URL("../fixtures/project-colour/ids.json", import.meta.url), "utf8")).colours;
@@ -28,13 +28,13 @@ test("the palette: eight hues in the report's order, no red, amber or green, a d
   assert.equal(colourHex("project-a", false), "#707900");
   assert.ok(Object.isFrozen(COLOURS) && Object.isFrozen(COLOURS[0]));
 });
-// WCAG 1.4.11: a graphic needs 3 : 1 against what is next to it. The chrome and region colours are those of the flat look.
+// WCAG 1.4.11: a graphic needs 3 : 1 against what is next to it. The chrome's colours, and a quiet button's on it.
 const lum = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-test("every colour has at least 3 : 1 against the chrome and the region, in both themes (the report's contrast table)", () => {
+test("every colour has at least 3 : 1 against the chrome and a quiet button's fill, in both themes (the report's contrast table)", () => {
   for (const c of COLOURS) {
     for (const back of ["#17171a", "#1d1d21"]) assert.ok(ratio(c.dark, back) >= 3, `${c.name} dark on ${back}: ${ratio(c.dark, back)}`);
     for (const back of ["#f6f6f7", "#eeeef1"]) assert.ok(ratio(c.light, back) >= 3, `${c.name} light on ${back}: ${ratio(c.light, back)}`);
@@ -48,9 +48,9 @@ test("an id that is not a non-empty string has no colour, and nothing throws", (
   // a lone surrogate is hashed as U+FFFD, as TextEncoder would
   assert.equal(fnv1a(String.fromCharCode(0xd800)), fnv1a(String.fromCharCode(0xfffd)));
 });
-test("the region is the text colour at 3 % over the chrome; a colour that is not #rrggbb gives no fill", () => {
-  assert.equal(regionFill("#ececf0"), "#ececf008");
-  for (const odd of ["foreground", "#fff", "#ececf0ff", null, undefined]) assert.equal(regionFill(odd), null);
+test("a quiet button's fill is the text colour at 3 % over the chrome; a colour that is not #rrggbb gives no fill", () => {
+  assert.equal(quietFill("#ececf0"), "#ececf008");
+  for (const odd of ["foreground", "#fff", "#ececf0ff", null, undefined]) assert.equal(quietFill(odd), null);
 });
 test("project-colour.js has no herdr import (only the mod's own pure modules)", () => {
   assert.doesNotMatch(readFileSync(new URL("../../../mods/projects-sidebar/project-colour.js", import.meta.url), "utf8"), /\bfrom\s+["'](?!\.\/)/);

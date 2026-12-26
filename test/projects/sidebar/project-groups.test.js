@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leadMarks } from "../../../mods/projects-sidebar/lead-icons.js";
-import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, groupSummary, indexSpaceRows, goneSummary, windowAliases, recordedSpaces } from "../../../mods/projects-sidebar/project-groups.js";
+import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, indexSpaceRows, goneSummary, windowAliases, recordedSpaces } from "../../../mods/projects-sidebar/project-groups.js";
 
 // The project structure of stage 2 (docs/projects/sidebar-contract.md section 8); the fixtures are shared with lib/hp/sidebar.py.
 const DIR = fileURLToPath(new URL("../fixtures/sidebar-structure", import.meta.url));
@@ -113,17 +113,6 @@ test("folding state: parse, toggle, never throw", () => {
   assert.deepEqual(before, ["x"]);
   assert.deepEqual(toggleFolded(undefined, "a"), ["a"]);
   assert.deepEqual(toggleFolded(["a"], ""), ["a"]);
-});
-
-test("groupSummary: count and waiting for a folded header", () => {
-  const status = { x: "blocked", y: "idle", z: "working" };
-  assert.deepEqual(groupSummary(["x", "y", "z"], (id) => status[id]), { count: 3, blocked: 1 });
-  assert.deepEqual(groupSummary(["y", "z"], (id) => status[id]), { count: 2, blocked: 0 });
-  assert.deepEqual(groupSummary([], () => "blocked"), { count: 0, blocked: 0 });
-  // a number from the agents of a space counts too
-  assert.deepEqual(groupSummary(["y", "z"], (id) => status[id], (id) => (id === "z" ? 2 : 0)), { count: 2, blocked: 2 });
-  assert.deepEqual(groupSummary(undefined, undefined), { count: 0, blocked: 0 });
-  assert.deepEqual(groupSummary(["x"], () => { throw new Error("x"); }), { count: 1, blocked: 0 });
 });
 
 test("indexSpaceRows: the blocks a group moves are a row and the worktrees hanging from it", () => {

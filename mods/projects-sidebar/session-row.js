@@ -1,4 +1,4 @@
-// The parts of a Calm look row in the left panel, drawn the same by mods/projects-sidebar and mods/spaces-chat: the word at its
+// The parts of a session's row in the left panel, drawn the same by mods/projects-sidebar and mods/spaces-chat: the word at its
 // right end (on a second line when there is little room), the program's icon under the pointer, a space's arrow.
 // Shared: the source is lib/session-row.js; bin/sync-shared copies it into each mod in lib/COPIES.
 // Edit lib/session-row.js, never a mod's copy, then run bin/sync-shared.

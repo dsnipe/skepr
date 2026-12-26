@@ -1,4 +1,4 @@
-// The plain sidebar with the Calm look on (Settings › Look): under the space you are in, its sessions; every other space is one
+// The plain sidebar's rows: under the space you are in, its sessions; every other space is one
 // line that says what waits there and who asks, with an arrow where it has more than one session. States are words, and each
 // session says its role. The same as the panel with projects (mods/projects-sidebar), from the same code: core/session-list.js,
 // core/session-state.js, core/roles.js, session-row.js, state-mark.js and who-name.js. There is no Agents tab here, so what the
@@ -31,7 +31,7 @@ const keep = (key, value) => {
   }
 };
 
-export class Calm {
+export class Sessions {
   constructor() {
     this.opened = new Set(read("spaces.opened", [])); // the spaces whose arrow opened them
     this.hovered = null; // the session row under the pointer
@@ -93,7 +93,7 @@ export class Calm {
     this.addInbox(spaces, records);
   }
 
-  // What the inbox holds for a space (the red and green counts of the window without this look) and no session there says:
+  // What the inbox holds for a space and no session there says:
   // its word joins the space's.
   addInbox(spaces, records) {
     const spaceOf = new Map(spaces.flatMap((w) => (w.tabs ?? []).map((tab) => [tab.id, w.id])));
@@ -183,7 +183,7 @@ export class Calm {
   }
 
   // The rows under a listed space. step: a worktree's rows stand one step further in. over(cx): a drag passes over them.
-  sessions(w, { step = false, over = null } = {}) {
+  rows(w, { step = false, over = null } = {}) {
     if (!this.listed(w)) return [];
     const t = theme();
     return (this.spaces.get(w.id)?.rows ?? []).map((x) => {

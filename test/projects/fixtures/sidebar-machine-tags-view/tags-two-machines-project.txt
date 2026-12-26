@@ -1,10 +1,10 @@
-space-home: home
-region shop: Shop ⭐
+space-home: home t-home
+project shop: Shop Lead
   space-s1: s1 ⭐
-  space-s2: s2
-space-notes: notes
-region shop: Shop vm-b
-  space-vm-b/api: api vm-b
-  space-vm-b/web: web vm-b
-space-vm-b/misc: misc vm-b
+  space-s2: s2 t-s2
+space-notes: notes t-notes
+project shop: Shop vm-b
+  space-vm-b/api: api vm-b t-vm-b/api
+  space-vm-b/web: web vm-b t-vm-b/web
+space-vm-b/misc: misc vm-b t-vm-b/misc
 machine-new-vm-c: New space on vm-c

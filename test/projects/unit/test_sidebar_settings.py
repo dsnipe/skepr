@@ -65,7 +65,8 @@ class OneTruth(unittest.TestCase):
         block = re.search(r"DEFAULTS = Object\.freeze\(\{(.*?)\}\)", self.mod("settings.js"), re.S).group(1)
         js = {k: v == "true" for k, v in re.findall(r"(\w+): (true|false),", block)}
         self.assertEqual(js, sidebar.SETTINGS)
-        self.assertIs(sidebar.SETTINGS["flat_projects"], False)  # SB-51: nothing changes until the person turns it on
+        old = re.search(r"RETIRED = \[(.*?)\]", self.mod("settings.js")).group(1)
+        self.assertEqual(re.findall(r'"(\w+)"', old), list(sidebar.RETIRED))
         self.assertIs(sidebar.SETTINGS["machine_tags"], False)  # SB-57: the machine tag, off until the person turns it on
         self.assertIs(sidebar.SETTINGS["project_scope"], False)  # SB-52: the chip strip, off until the person turns it on
 

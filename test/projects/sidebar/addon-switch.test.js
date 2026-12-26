@@ -6,7 +6,11 @@ import { open, CONF } from "./fake/window.js";
 // The Projects add-on's switch (SB-50): Settings > Window keeps the off ids in shared "addons.off" (lib/addons.js). While
 // "projects" is in it, the sidebar draws plain spaces: what it draws without a projects.json, and no New project icon.
 const fixture = (path) => JSON.parse(readFileSync(new URL("../fixtures/" + path + ".json", import.meta.url), "utf8"));
-const lead = () => fixture("sidebar/header-tab-lead-blocked");
+const lead = () => {
+  const given = fixture("sidebar/header-tab-lead-blocked");
+  given.window.spaces.find((s) => s.id === "spA").active = true; // the open space lists its sessions
+  return given;
+};
 const show = async (off, more = {}) => {
   const view = await open({ ...lead(), ...more });
   if (off) globalThis.fake.shared["addons.off"] = off;
@@ -14,13 +18,13 @@ const show = async (off, more = {}) => {
 };
 const ids = (root) => root.all().map((el) => el.arg("id")).filter(Boolean);
 const found = (root, prefix) => ids(root).filter((id) => String(id).startsWith(prefix));
-const stars = (root) => root.text().split("⭐").length - 1;
+const leadButtons = (root) => found(root, "project-lead-shop").length; // the heading's "Lead" button
 
-test("on: the project is a group with its header, the lead's star and the New project icon", async () => {
+test("on: the project is a group with its header, the Lead button and the New project icon", async () => {
   for (const off of [null, [], ["voice", "herdr-projects"]]) {
     const { root } = await show(off);
     assert.ok(root.get("project-shop"), String(off));
-    assert.equal(stars(root), 1, String(off));
+    assert.equal(leadButtons(root), 1, String(off));
     assert.ok(root.get("project-new"), String(off));
   }
 });
@@ -31,15 +35,13 @@ test("off: plain spaces, exactly as without a projects.json, and no New project 
   assert.deepEqual(ids(root), plain.ids);
   assert.equal(root.text(), plain.text);
   assert.equal(found(root, "project-").length, 0);
-  assert.equal(stars(root), 0);
   assert.ok(root.get("space-new"));
-  assert.ok(root.get("ag-t2")); // the lead's session is back under its space
+  assert.doesNotMatch(root.text(), /Lead/); // its session's row says no such role
 });
-test("off: the two-list view (combined off) has no header and no lead star either", async () => {
+test("off: the two-list view (combined off) has no header and no Lead button either", async () => {
   const more = { settings: { combined: false } };
-  assert.ok(stars((await show(null, more)).root) > 0);
+  assert.equal(leadButtons((await show(null, more)).root), 1);
   const { root } = await show(["projects"], more);
-  assert.equal(stars(root), 0);
   assert.equal(found(root, "project-").length, 0);
 });
 test("off: a pinned session of a project's space has no project tag and its space no mark", async () => {

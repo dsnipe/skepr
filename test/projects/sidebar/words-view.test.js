@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { open } from "./fake/window.js";
 
-// The Calm look's words for a session's state in the left panel (SF-183): question, error, ready, working; the address and the
-// program's icon only under the pointer. With the switch off the panel is as it was (every other test here draws it so).
+// The words for a session's state in the left panel (SF-183): question, error, ready, working; the address and the
+// program's icon only under the pointer.
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: true, agent: true };
 const term = (address, more = {}) => ({ address, state: "live", status: "idle", turn: 1, program: CLAUDE, labels: {}, ...more });
 const chat = (address, tab, more = {}) => term(address, { labels: { "herdr.tab": tab }, ...more });
@@ -13,8 +13,7 @@ const SPACES = [
   { id: "s2", name: "shop-api", tabs: [{ id: "tF", name: "Session F" }] },
 ];
 const STATES = [chat("t1", "tA", { status: "working" }), chat("t2", "tB", { status: "blocked" }), chat("t3", "tC", { status: "error" }), chat("t4", "tD", { status: "done" }), chat("t5", "tE")];
-const ON = { options: { calm_look: true } };
-const show = async ({ terminals = STATES, agents = [], panes = [], stored = {}, px, more = ON, projects = { version: 1, projects: {} }, spaces = SPACES } = {}) =>
+const show = async ({ terminals = STATES, agents = [], panes = [], stored = {}, px, more = {}, projects = { version: 1, projects: {} }, spaces = SPACES } = {}) =>
   open({ window: { spaces, agents, terminals, panes, slots: {}, tab: null }, projects, stored, width: px,
     more: { ...more, ...(px ? { layout: { id: "sidebar", size: { px } } } : {}) } });
 const over = (view, id) => { view.draw().get(id).arg("on_hover")(true, view.cx); return view.draw(); };
@@ -93,7 +92,7 @@ test("sub-agents, a folded agent and the sections of the Agents tab use the same
 test("a project's header: its lead's state and, folded, what waits inside, in words", async () => {
   const fixture = JSON.parse(readFileSync(new URL("../fixtures/sidebar/header-tab-lead-working.json", import.meta.url), "utf8"));
   const draw = async (terminals = [], stored = { "projects.folded": '["shop"]' }) => {
-    const view = await open({ ...fixture, stored, more: ON });
+    const view = await open({ ...fixture, stored });
     for (const [address, status] of terminals) globalThis.fake.terminals.find((k) => k.address === address).status = status;
     return { root: view.draw() }; // a drawn element answers to every name, "then" too: never return one from async
   };
@@ -114,68 +113,35 @@ test("a project's number: red counts what asks, tasks to accept are green and on
   const fixture = JSON.parse(readFileSync(new URL("../fixtures/sidebar/header-tab-lead-working.json", import.meta.url), "utf8"));
   const row = (more = {}) => ({ machine: null, space: fixture.window.spaces[0].id, folder: "/f/x", ...more });
   const READY = row({ ready: true }), ASK = row();
-  const pill = async (rows, more = ON) => {
-    const settings = { flat_projects: true, project_scope: true };
-    const view = await open({ ...fixture, settings, more, stored: { "projects.folded": '["shop"]' } });
+  const pill = async (rows) => {
+    const settings = { project_scope: true };
+    const view = await open({ ...fixture, settings, stored: { "projects.folded": '["shop"]' } });
     view.lists.spaces.feed.now = rows;
     const root = view.draw();
-    // the heading's mark: the dot's colour and the words; the old number: its colour and digits
-    const said = (id) => {
-      const el = root.get(id);
-      const word = el?.get("project-waits-word-shop");
-      if (word) return [word.kids[0].arg("bg"), word.text()];
-      return el?.all().filter((e) => /^\d+$/.test(e.text()) && typeof e.arg("bg") === "string").map((e) => [e.arg("bg"), e.text()])[0] ?? null;
-    };
-    return [said("project-waits-shop"), root.get("scope-chip-shop-dot")?.arg("bg") ?? said("scope-chip-shop")];
+    const word = root.get("project-waits-word-shop"); // the dot's colour and the words
+    return [word ? [word.kids[0].arg("bg"), word.text()] : null, root.get("scope-chip-shop-dot")?.arg("bg") ?? null];
   };
   assert.deepEqual(await pill([READY]), [["#3dd68c", "1 ready"], "#ff7a7e"], "a member's session asks: the chip is red");
   assert.deepEqual(await pill([READY, ASK, READY]), [["#ff7a7e", "1 waiting"], "#ff7a7e"]);
   assert.deepEqual(await pill([ASK]), [["#ff7a7e", "1 waiting"], "#ff7a7e"]);
   assert.deepEqual(await pill([]), [null, "#ff7a7e"]);
-  // the switch off: one red number of everything, as before
-  assert.deepEqual(await pill([READY, ASK, READY], {}), [["#ff0000", "3"], ["#ff0000", "3"]]);
-  assert.deepEqual(await pill([READY], {}), [["#ff0000", "1"], ["#ff0000", "1"]]);
 });
 
 test("the Agents tab: a session whose question a card holds stands under Needs you, not Working", async () => {
   const stored = { "lists.tab": "agents" };
-  const sections = async (more) => {
-    const view = await show({ terminals: [chat("t1", "tA", { status: "working" })], stored, more });
+  const sections = async () => {
+    const view = await show({ terminals: [chat("t1", "tA", { status: "working" })], stored });
     globalThis.fake.shared["inbox.asks"] = [{ terminal: "t1" }];
     return view.draw().text();
   };
-  assert.match(await sections(ON), /Needs you.*question/);
-  assert.doesNotMatch(await sections(ON), /Working/);
+  assert.match(await sections(), /Needs you.*question/);
+  assert.doesNotMatch(await sections(), /Working/);
   const view = await show({ terminals: [chat("t1", "tA", { status: "working" })], stored });
   globalThis.fake.shared["inbox.asks"] = [{ terminal: "t1" }];
   assert.equal(view.draw().get("state-t1").arg("tooltip"), undefined, "Herdr's stamp is the work's, not the question's");
-  assert.match(await sections({}), /Working/);
 });
 
 test("the time in a state is in its word's tooltip, on a chat's row in the Spaces list too", async () => {
   for (const stored of [{}, { "lists.tab": "agents" }]) assert.match((await show({ stored })).draw().get("state-t2").arg("tooltip"), /^question for /);
 });
 
-test("the switch off: icons and the tint as before, no words, no address", async () => {
-  for (const more of [{}, { options: {} }, { options: { calm_look: false } }]) {
-    const root = (await show({ more })).draw();
-    assert.equal(root.get("state-t2"), undefined);
-    assert.equal(root.get("addr-t2"), undefined);
-    assert.doesNotMatch(root.get("tab-tB").text(), /t2/);
-    assert.match(root.get("tab-tB").text(), /!/);
-    assert.ok(root.get("tab-tB").icons().includes("claude"));
-    assert.ok(colours(root.get("spaces-list")).some((c) => c.startsWith("#ff0000")));
-  }
-});
-
-test("the words ask Herdr for no list more often than the icons do", async () => {
-  const count = async (more) => {
-    const view = await show({ more });
-    let n = 0;
-    const real = globalThis.fake.terminals;
-    Object.defineProperty(globalThis.fake, "terminals", { get: () => (n++, real) });
-    view.draw();
-    return n;
-  };
-  assert.equal(await count(ON), await count({}));
-});

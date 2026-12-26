@@ -74,14 +74,15 @@ test("a drop on the project's own rows is no move, no line, and not a click", as
   view.draw().get("project-shop").click();
   assert.deepEqual(ran(), []);
 });
-test("a press that does not leave the header is a click: it opens the lead", async () => {
+test("a press that does not leave the header is a click: it folds", async () => {
   const view = await show();
   const header = view.root.get("project-shop");
   press(header);
   move(header);
   await release(header);
   header.click();
-  assert.deepEqual(ran(), [["pane.focus", { pane: "pA1" }]]);
+  assert.deepEqual(ran(), []);
+  assert.equal(view.store.get("projects.folded"), '["shop"]');
 });
 test("a drag released over nothing is cancelled, and the next click works", async () => {
   const view = await show();
@@ -94,7 +95,8 @@ test("a drag released over nothing is cancelled, and the next click works", asyn
   press(header);
   await release(header);
   header.click();
-  assert.deepEqual(ran(), [["pane.focus", { pane: "pA1" }]]);
+  assert.deepEqual(ran(), []);
+  assert.equal(view.store.get("projects.folded"), '["shop"]');
 });
 test("a folded project drags like an open one", async () => {
   const view = await show({ stored: { "projects.folded": '["shop"]' } });
@@ -137,6 +139,7 @@ test("a drag left over from a release outside the window is ended by the next pr
   const view = await show({ order: ["spE", "spF", "spA", "spB", "spC"], projects: { tools: TOOLS } });
   press(view.root.get("project-shop"));
   move(view.root.get("project-tools")); // released outside the window: no release arrives
+  view.draw().get("project-tools").arg("on_hover")(true, view.cx); // the arrow is drawn on the hovered header
   press(view.draw().get("project-fold-tools"));
   await release(view.draw().get("project-fold-tools"));
   assert.deepEqual(ran(), []);
@@ -163,12 +166,12 @@ test("a drag released over a chevron or a menu button still ends, and the next c
   const view = await show({ order: ["spE", "spF", "spA", "spB", "spC"], projects: { tools: TOOLS } });
   press(view.root.get("project-shop"));
   move(view.root.get("project-tools"));
+  view.draw().get("project-tools").arg("on_hover")(true, view.cx); // the arrow and the "…" are drawn on the hovered header
   await release(view.draw().get("project-fold-tools"));
   assert.deepEqual(ran(), [["space.move", { id: "spE", index: 5 }], ["space.move", { id: "spF", index: 5 }]]);
   globalThis.fake.ran.length = 0;
   press(view.draw().get("project-shop"));
   move(view.draw().get("space-spE"));
-  view.draw().get("project-tools").fire("on_hover"); // the "…" is drawn on the hovered header
   await release(view.draw().get("project-more-tools"));
   assert.equal(view.draw().get("project-drop-line"), undefined);
   assert.equal(view.draw().get("project-shop").arg("opacity"), undefined);
@@ -176,5 +179,5 @@ test("a drag released over a chevron or a menu button still ends, and the next c
   press(header);
   await release(header);
   header.click();
-  assert.deepEqual(ran().map(([n]) => n).slice(-1), ["pane.focus"]);
+  assert.equal(view.store.get("projects.folded"), '["shop"]');
 });

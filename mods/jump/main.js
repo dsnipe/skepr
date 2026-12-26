@@ -24,7 +24,6 @@ import { machines, layout, layouts, exec, home, run, theme, props, closeOverlay,
 import { note } from "./usage.js";
 import { spaces, terminals, agents, inRender } from "./live.js";
 import { taskDot } from "./dot.js";
-import { calm } from "./look.js";
 import { READ_PANEL, panelArgs, panelLists } from "./core/tasklists.js";
 import { SH } from "./core/paths.js";
 import { afterIds, tasksById, busyAgain, onIt, readyWait } from "./core/tasks.js";
@@ -310,8 +309,8 @@ export default class Jump extends View {
   }
 
   mark(r, t) {
-    // Calm look (SF-208): the Tasks panel's mark, blocked behind another task too
-    if (r.kind === "task") return taskDot(r.held && calm() ? "blocked" : r.status, { pct: r.pct });
+    // The Tasks panel's mark (SF-208), blocked behind another task too
+    if (r.kind === "task") return taskDot(r.held ? "blocked" : r.status, { pct: r.pct });
     if (r.kind === "artifact") return svg("mods/artifacts/artifacts.svg").size(14).flex_none().text_color(t.muted);
     if (r.kind === "machine") return svg("mods/workspace-chrome/server.svg").size(14).flex_none().text_color(t.muted);
     return div().w(14).flex_none().text_center().text_size(r.icon === "#" ? 15 : 13).text_color(t.muted).child(r.icon);

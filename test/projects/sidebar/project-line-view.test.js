@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { open } from "./fake/window.js";
 import { lineColour } from "../../../mods/projects-sidebar/project-colour.js";
 
-// The Calm look's line under a project's heading (SF-226): its colour and where it is drawn, the gaps that say where a project
+// The line under a project's heading (SF-226): its colour and where it is drawn, the gaps that say where a project
 // ends, the 15 px strip left of the rows (it does what its row does) and the rail. The pixels can only be seen in the window.
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: true, agent: true };
 // this computer: notes (loose), shop (two spaces), blog (one space), scratch (loose)
@@ -23,8 +23,8 @@ const world = (ids = SPACES, active = "shop-site") => {
     tab: "tab-t" + (ids.indexOf(active) + 1),
   };
 };
-const show = async ({ ids, active, projects = PROJECTS, settings = {}, options = { calm_look: true }, dark = true, stored = {}, width, more = {} } = {}) => {
-  const view = await open({ window: world(ids, active), projects, settings, stored, width, more: { options, appSettings: { dark }, ...more } });
+const show = async ({ ids, active, projects = PROJECTS, settings = {}, dark = true, stored = {}, width, more = {} } = {}) => {
+  const view = await open({ window: world(ids, active), projects, settings, stored, width, more: { appSettings: { dark }, ...more } });
   view.lists.spaces.coreName = "mac-a";
   return { ...view, root: view.draw() };
 };
@@ -76,7 +76,7 @@ test("two machines: with machine_tags what stood above is carried over; with hea
 });
 
 test("the dashed line: no gap of its own, and the space after it gets none", async () => {
-  const settings = { flat_projects: true, project_scope: true };
+  const settings = { project_scope: true };
   const { lists, draw } = await show({ settings, stored: { "lists.scope": "shop" } });
   let root = draw();
   assert.equal(root.get("scope-line").arg("mt"), 4);
@@ -86,19 +86,9 @@ test("the dashed line: no gap of its own, and the space after it gets none", asy
   assert.equal(root.get("loose-gap-notes"), undefined);
 });
 
-test("flat_projects on and off give the same tree on the dark theme, but for the strip", async () => {
-  const shape = (el) => {
-    const args = el.calls.map(([name, a]) => `${name}=${typeof a === "function" ? "ƒ" : JSON.stringify(a)}`).join(" ");
-    return `${el.kind} ${args} [${el.kids.map((k) => (k && typeof k === "object" && "kids" in k ? shape(k) : String(k))).join(",")}]`;
-  };
-  const off = shape(list((await show({ settings: { flat_projects: false } })).root));
-  const on = shape(list((await show({ settings: { flat_projects: true } })).root));
-  assert.equal(on, off);
-});
-
 test("the one-space project's square stands left, once; a space of no project has none", async () => {
   for (const combined of [true, false]) {
-    const { root } = await show({ settings: { combined, flat_projects: true } });
+    const { root } = await show({ settings: { combined } });
     const squares = list(root).all().filter((el) => String(el.arg("id") ?? "").startsWith("solo-square-"));
     assert.deepEqual(squares.map((el) => el.arg("id")), ["solo-square-blog"]);
     assert.deepEqual([squares[0].arg("left"), squares[0].arg("size"), squares[0].arg("tooltip")], [8, 8, "Project Blog"]);
@@ -171,7 +161,7 @@ test("a tab with no agent under a project's space: its strip does what its row d
   const given = world();
   given.agents = given.agents.filter((a) => a.address !== "t2");
   given.terminals.find((k) => k.address === "t2").labels = { "herdr.tab": "tab-t2" }; // a chat of the tab, with no pane there
-  const view = await open({ window: given, projects: PROJECTS, more: { options: { calm_look: true } } });
+  const view = await open({ window: given, projects: PROJECTS });
   view.lists.spaces.coreName = "mac-a";
   const strip = view.draw().get("strip-tab-tab-t2-t2");
   reset();
@@ -191,7 +181,7 @@ test("a worktree in a project stands one step further in, after its strip", asyn
     if (cmd !== "git" || !["/f/shop-site", "/f/shop-api"].includes(cwd)) return null;
     return { code: 0, stdout: args.includes("--git-common-dir") ? "/f/shop-site/.git\n" : cwd + "\n", stderr: "" };
   };
-  const view = await open({ window: world(), projects: PROJECTS, more: { options: { calm_look: true }, exec } });
+  const view = await open({ window: world(), projects: PROJECTS, more: { exec } });
   view.lists.spaces.coreName = "mac-a";
   view.lists.spaces.checkNew(view.cx);
   await view.settle();
@@ -222,15 +212,9 @@ test("a closed space's dim row: its strip opens Repair, takes a project's drag",
   assert.ok(ran().length && ran().every(([n]) => n === "space.move"));
 });
 
-test("the switch off: no wrapper, line or strip", async () => {
-  const { root } = await show({ options: {} });
-  const ids = list(root).all().map((el) => String(el.arg("id") ?? ""));
-  assert.deepEqual(ids.filter((id) => /^(project-(body|line|solo|run)|strip-|loose-gap)/.test(id)), []);
-});
-
 test("the rail: a soft line beside each run of one project's numbers, none for a number of no project", async () => {
   const projects = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", color: "teal", lead: "a1", members: ["a2", "a3"] } } };
-  const given = { ids: ["a1", "a2", "notes", "a3"], active: "a1", projects, settings: { flat_projects: true, project_scope: true }, width: 60, more: { layout: { id: "sidebar", size: { px: 60 } } } };
+  const given = { ids: ["a1", "a2", "notes", "a3"], active: "a1", projects, settings: { project_scope: true }, width: 60, more: { layout: { id: "sidebar", size: { px: 60 } } } };
   const { root } = await show(given);
   const lines = list(root).all().filter((el) => String(el.arg("id") ?? "").startsWith("project-line-"));
   assert.deepEqual(lines.map((el) => [el.arg("id"), el.arg("left"), el.arg("w"), el.arg("top"), el.arg("bottom"), el.arg("bg")]), [

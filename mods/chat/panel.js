@@ -38,7 +38,6 @@ import { SH } from "./core/paths.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
 import { every, go } from "./repeat.js";
-import { calm } from "./look.js";
 
 // The task header's shared left edge, and task ids in the Tasks list's monospace (mods/tasks).
 const EDGE = 12, ID_FONT = "JetBrains Mono";
@@ -164,7 +163,7 @@ export class PanelHost {
       try {
         const d = JSON.parse(text || "null");
         const t = d?.tasks?.find((x) => x.id === k.id);
-        // waitsFor: it is queued behind another task (the Calm look's blocked mark)
+        // waitsFor: it is queued behind another task (the blocked mark)
         rec = t ? { ...t, waitsFor: afterIds(d, t, k.machine).length > 0, title: titleLine(t.title), folder: d.folder, machine: k.machine, ref: d.prefix ? `${d.prefix}-${t.id}` : String(t.id) } : null;
       } catch {}
     }
@@ -268,7 +267,7 @@ export class PanelHost {
       : fixing ? "working"
       : r.state === "ready" && !this.again(st, addr, k) ? (readyWait(r, live ? [addr] : []) ? "working" : "ready")
       : st === "working" || r.retry || starting ? "working" : "needs";
-    return taskDot(s === "queued" && r.waitsFor && calm() ? "blocked" : s, { pct: ownProgress([addr])?.pct ?? r.progress?.done, halo: true });
+    return taskDot(s === "queued" && r.waitsFor ? "blocked" : s, { pct: ownProgress([addr])?.pct ?? r.progress?.done, halo: true });
   }
 
   status(addr) {
@@ -548,8 +547,8 @@ export class PanelHost {
   taskBlock(t, { want, st, addr }) {
     const report = this.reportLine(st, t);
     const title = titleLine(want?.title) || this.rec?.title || "";
-    // Calm look: the Tasks rows leave the goal's label out (SF-185), so it is read here, as in the dialog's head
-    const goal = calm() ? goalName(this.rec?.goal) : "";
+    // The Tasks rows leave the goal's label out (SF-185), so it is read here, as in the dialog's head
+    const goal = goalName(this.rec?.goal);
     return h_flex().id("thread-task").flex_none().px(EDGE).gap(8).items_start().text_color(t.foreground)
       .child(h_flex().w(16).h(22).flex_none().items_center().justify_center().child(this.dot(st, addr)))
       .child(v_flex().flex_1().min_w(0).gap(2)

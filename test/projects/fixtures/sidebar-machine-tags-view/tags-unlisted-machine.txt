@@ -1,7 +1,7 @@
-space-home: home
-region shop: Shop ⭐
+space-home: home t-home
+project shop: Shop Lead
   space-s1: s1 ⭐
-  space-s2: s2
-space-notes: notes
-space-vm-b/api: api vm-b · asleep
-space-vm-b/web: web vm-b · asleep
+  space-s2: s2 t-s2
+space-notes: notes t-notes
+space-vm-b/api: api vm-b · asleep t-vm-b/api
+space-vm-b/web: web vm-b · asleep t-vm-b/web

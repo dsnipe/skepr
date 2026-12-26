@@ -8,7 +8,9 @@ import { open } from "./fake/window.js";
 // itself (pixels, colours) can only be seen in the window (L-34.1).
 const fixture = () => JSON.parse(readFileSync(new URL("../fixtures/sidebar-pins-view/shop.json", import.meta.url), "utf8"));
 const show = async (pins, more = {}) => {
-  const view = await open({ ...fixture(), stored: pins ? { pins: JSON.stringify(pins) } : {}, ...more });
+  const given = fixture();
+  given.window.spaces.find((s) => s.id === "spB").active = true; // the open space lists its sessions
+  const view = await open({ ...given, stored: pins ? { pins: JSON.stringify(pins) } : {}, ...more });
   return { ...view, root: view.draw() };
 };
 const found = (root, prefix) => root.all().filter((el) => String(el.arg("id") ?? "").startsWith(prefix));
@@ -17,7 +19,7 @@ const order = (root) => root.all().map((el) => el.arg("id")).filter((id) => /^(p
 test("no pin: no tag and no mark, and the rows are what they were", async () => {
   const { root } = await show(null);
   assert.equal(found(root, "pin-tag-").length + found(root, "pin-mark-").length, 0);
-  assert.deepEqual(order(root), ["project-shop", "space-spA", "ag-t1", "space-spB", "ag-t2", "ag-t3", "space-spC", "ag-t4", "space-spE", "ag-t5", "space-spF", "ag-t6"]);
+  assert.deepEqual(order(root), ["project-shop", "space-spA", "space-spB", "ag-t2", "ag-t3", "space-spC", "space-spE", "space-spF"]);
 });
 test("a pinned member session: it stays in the Pinned group with the project as a tag, the space row says 1 pinned above", async () => {
   const { root } = await show(["t2"]);
