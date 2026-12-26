@@ -167,6 +167,42 @@ test("the strip left of a session's row does what the row does", async () => {
   assert.equal(ran()[0][1].mod, "menu-tasks");
 });
 
+test("a tab with no agent under a project's space: its strip does what its row does", async () => {
+  const given = world();
+  given.agents = given.agents.filter((a) => a.address !== "t2");
+  given.terminals.find((k) => k.address === "t2").labels = { "herdr.tab": "tab-t2" }; // a chat of the tab, with no pane there
+  const view = await open({ window: given, projects: PROJECTS, more: { options: { calm_look: true } } });
+  view.lists.spaces.coreName = "mac-a";
+  const strip = view.draw().get("strip-tab-tab-t2-t2");
+  reset();
+  strip.click();
+  const clicked = ran();
+  reset();
+  view.draw().get("tab-tab-t2").click();
+  assert.deepEqual(clicked, ran());
+  reset();
+  strip.fire("on_mouse_down", "right");
+  assert.equal(ran()[0][1].mod, "menu-tasks");
+});
+
+test("a worktree in a project stands one step further in, after its strip", async () => {
+  // shop-api's folder is a worktree of shop-site's repository
+  const exec = async (cmd, args, { cwd } = {}) => {
+    if (cmd !== "git" || !["/f/shop-site", "/f/shop-api"].includes(cwd)) return null;
+    return { code: 0, stdout: args.includes("--git-common-dir") ? "/f/shop-site/.git\n" : cwd + "\n", stderr: "" };
+  };
+  const view = await open({ window: world(), projects: PROJECTS, more: { options: { calm_look: true }, exec } });
+  view.lists.spaces.coreName = "mac-a";
+  view.lists.spaces.checkNew(view.cx);
+  await view.settle();
+  const root = view.draw();
+  const row = root.all().find((el) => el.kids.some((k) => k.arg?.("id") === "strip-space-shop-api"));
+  const [strip, placed] = row.kids;
+  assert.equal(strip.arg("w"), 15);
+  assert.equal(placed.kids[0].arg("w"), 14, "the worktree's own step");
+  assert.ok(placed.get("space-shop-api"));
+});
+
 test("a closed space's dim row: its strip opens Repair, takes a project's drag", async () => {
   const projects = structuredClone(PROJECTS);
   projects.projects.shop.members.push("gone");
