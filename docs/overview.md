@@ -162,9 +162,10 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 ![The project model: a lead with members, a tab with a link, another project refused, home sees all](projects/diagrams/01-project-model.png)
 
 **The sidebar** (window only; the web app has no project groups) draws a project of two or more spaces
-as a group. The header row is the lead's row: star, state and the number of things that wait on you there (a click opens
-Tasks on them). A click on the row opens the lead; the chevron folds.
-When the lead's session is closed the row says **No lead**, and a click on that picks a new one.
+as a group. Its header has a square in the project's colour, the name, what waits on you there (a click opens
+Tasks on it) and a quiet **Lead** button that opens the lead and says how it is doing; a click elsewhere on the header folds. A thin
+line in the project's colour runs down beside its spaces. When the lead's session is closed the button says **No lead**, and a
+click on it picks a new one.
 This is a drawing, not a screenshot:
 
 ![The sidebar with each project as a group under a header row](projects/diagrams/04-sidebar-stage1.png)
@@ -176,8 +177,8 @@ pane's menu have Copy link too. A drawing of the project menu:
 
 ![The project menu and its dialogs](projects/diagrams/10-ui-project-menu.png)
 
-Optional looks, off by default, in `~/.config/herdr-projects/sidebar.json`: `flat_projects` (coloured regions),
-`project_scope` (project chips, Ctrl+Alt+1..9, needs `flat_projects`), `machine_tags`
+Optional, off by default, in `~/.config/herdr-projects/sidebar.json`: `project_scope` (a strip of project chips, Ctrl+Alt+1..9)
+and `machine_tags` (another machine's name beside its spaces instead of a row for each machine)
 ([the sidebar](../mods/projects-sidebar/README.md)).
 
 **Turn it on:** Projects is an add-on in Skepr settings → Window → Add-ons; the sidebar above comes with the layout
@@ -199,14 +200,14 @@ hp status
 | Set up work | Make a space for a folder. | Ctrl+Shift+N, or "+" in the sidebar |
 | Give work | Say what you want; the Assistant makes tasks. | the space's chat |
 | Tell tabs apart | An unnamed Claude Code tab shows its session's topic. A name you give the tab or the session (`/rename`) reaches the other. | double-click a tab, or F2 |
-| Give a session a role | "Designer", "Copywriter" or any word of yours; the session is told ([more](settings.md#calm-look)). | right-click its tab, **Role…** |
+| Give a session a role | "Designer", "Copywriter" or any word of yours; the session is told ([more](settings.md#how-the-window-looks)). | right-click its tab, **Role…** |
 | Put two sessions side by side | A running session goes beside what another tab of its space shows, with its conversation ([more](settings.md#move-a-session-to-another-tab)). | right-click its tab, **Move to tab…** |
 | Tell another session | "Pass this to the designer in shop-site", said to any agent: it finds the session and says whom it told. Or pick it from the list behind # or @, or paste its link ([more](messages.md#tell-a-session-by-name)). | the chat; right-click a session, **Copy link** |
 | Add one task | Title, optional brief, where, priority; Next or For later. | **+** in Tasks or N; **New for later** in Plan |
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
 | Let it run | The Assistant works between your messages. | Autopilot switch in its header |
-| Quieter window | No coloured frame, the active pane's name in a grey chip, one sheet that the open tab runs into, Tasks, Insights, Artifacts and More as words, tabs that don't fit behind one "+6 · 2 waiting" button, no bottom row, words like "question" and "ready" instead of icons, each session's role first ("Reviewer card tests"), only the open space's own sessions listed in the sidebar, every other space on one line (with projects, its lead too and the workers and reviewers of tasks in the Agents tab), each project's heading with a quiet Lead button and dots instead of numbers on the project circles, a thin line in the project's colour beside its spaces, Tasks with a red and a green count and whose each waiting row is; off until you turn it on ([more](settings.md#calm-look)). | Settings → Look → Calm look |
+| See at a glance who needs you | Each session says its role, what it is on and one word: a red dot for a question or an error, a green one for ready work; everything else is quiet ([more](settings.md#how-the-window-looks)). | the left panel, the tabs, a pane's header |
 | Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
 | Jump | Go to any space or task; list every key. | Ctrl+K · Ctrl+Shift+? |
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |

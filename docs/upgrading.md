@@ -14,13 +14,15 @@ updates web only. `skepr doctor` says how this install updates. The web app is r
 Only files Skepr put there and you haven't changed are replaced; yours stay, with the new copy beside them as
 `.new`. Put that copy in place of yours, and the file is Skepr's again: the next update changes it and leaves no `.new`.
 A web-only install keeps only the role instructions you edited this way. A mod file you changed that Skepr changed too is the exception: your copy could stop the new mod from
-loading, so Skepr's goes in and yours goes to the backup folder (the update says where). A layout you (or Herdr, saving your sizes)
-changed is kept too, but a block Skepr moved to another mod, or gave a setting it now needs (the lists view of the
-Projects sidebar in `skepr-projects`; there also the panes' veil and the one-row sidebar footer), or a
-setting that still has the value an older Skepr shipped (the focused pane's 1 px border, the footer's 97 px), is
+loading, so Skepr's goes in and yours goes to the backup folder (the update says where). A layout that Herdr only wrote anew, saving your
+sizes, counts as unchanged. A layout you changed is kept too, but a block Skepr moved to another mod, or gave a setting it now needs (the lists view of the
+Projects sidebar in `skepr-projects`; there also the one-row sidebar footer), or a
+setting that still has the value an older Skepr shipped (the footer's 97 px), is
 changed in your copy in place, only those settings, and the update says so; a value you picked stays. That happens on every update while your copy
-differs, so a missing view comes back as lists: to keep the plain list there, set `"view": "spaces"`. The switch for
-[Calm look](settings.md#calm-look) goes into your copy the same way, and stays out once you took it out. Before a layout is changed, the file as
+differs, so a missing view comes back as lists: to keep the plain list there, set `"view": "spaces"`. [Skepr's
+look](settings.md#how-the-window-looks) goes into your copy once, by the first update that has it: your sizes, blocks, their order and the values
+you set yourself stay, and what can't go in safely the update and `skepr doctor` say. A layout with nothing left to take over
+gets no `.new`. Before a layout is changed, the file as
 it was goes to the backup folder, and the update says where. Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. Until
 `skepr doctor` passes, the sync to other machines waits (a sync hold: `sync-hold` in `~/.local/state/skepr`).
 

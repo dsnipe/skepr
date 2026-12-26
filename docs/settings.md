@@ -49,19 +49,18 @@ you left it with `/exit`), one whose conversation is already open somewhere else
 run something, and one whose shell prompt ends in no usual sign (`$`, `%`, `#`, `>`, `❯` and the like). Codex sessions
 come back by themselves, whatever the switch says. On another machine this works where Skepr has tasks or an Assistant.
 
-## Calm look
+## How the window looks
 
-A switch in **Settings › Look** (Herdr's own page), on the card of the layout you use (`skepr` or `skepr-projects`). Off by
-default: the window is then as it always was. It is made for Herdr 0.1.21; layouts got such switches in 0.1.19, and an older
-Herdr doesn't show it.
+The two layouts, `skepr` and `skepr-projects`, share one look, and there is nothing to turn on.
 
-On, the pane you are in has no coloured frame: its name stands in a grey chip in the pane's header (no chip when the tab
+The pane you are in has no coloured frame: its name stands in a grey chip in the pane's header (no chip when the tab
 has one pane, or one is zoomed). The panes and the side panel are one sheet with thin lines between them (the panes you
-are not in stay a little dimmed), the message box has a grey edge, and the bottom row is hidden. In a pane's header only
+are not in stay a little dimmed), the message box has a grey edge, and there is no bottom row. In a pane's header only
 what waits on you or is ready has a colour: a dot beside its word, on the right (the words are below). Autopilot's switch is grey. The
-program's icon shows beside the buttons while the pointer is on the header, if the pane is wide enough. What the bottom row said is still there:
+program's icon shows beside the buttons while the pointer is on the header, if the pane is wide enough. What other layouts say in a
+bottom row stands here:
 
-| It said | Now |
+| What | Where |
 |---|---|
 | The space's machine | in the sidebar, on another machine's spaces |
 | The branch | in a pane's header, in grey after the folder (not for a chat whose agent works outside its space's own folder). When there is little room it is cut first; point at the pane's name, and it takes the folder's and the buttons' room |
@@ -73,11 +72,11 @@ Skepr's mark. The close mark of the open tab shows while the pointer is on it. T
 the others, **+6**, that also says what waits among them ("+6 · 2 waiting", "+3 · 1 error", "+2 · 1 ready"). Its list puts
 those that wait for you first; the tabs themselves keep their order, and the tab you are in is always shown. On the right of the bar are words without icons:
 **Tasks**, **Insights**, **Artifacts** (gone when that add-on is off) and **More**, which holds Files and Changes; in a narrow
-window Insights and Artifacts move into More too. The word of the open panel is the bright one. Keys and commands are as before.
+window Insights and Artifacts move into More too. The word of the open panel is the bright one.
 
 In the [web app](web.md), on a computer or a tablet, the tabs have the same roles and words, the pane header says them
 for the space's session, and in a split view the pane you are in has its name in the same grey chip instead of the line
-along its top. A phone looks as before. A plain terminal's header still names the program in it. A lead is shown as one only when a window has said who the leads are.
+along its top. A phone keeps a look of its own, with icons for the states. A plain terminal's header still names the program in it. A lead is shown as one only when a window has said who the leads are.
 
 How a session is doing stands in words instead of icons, the same in the left panel, the tabs and
 the pane headers:
@@ -94,14 +93,13 @@ In the layout with projects, a project's heading is its colour's dot, its name a
 The button opens the lead; the rest of the heading folds the project (the arrow shows when it is folded, or under the
 pointer). The lead's own word and its news ("2 new") stand inside the button, what waits in the project by the name ("2
 waiting", "1 ready"). The circles and chips of the project strip have a dot and no number: red for a question or an
-error, green for ready work. A narrow panel writes "Lead" without the star. With flat projects, their shaded boxes and
-coloured edges are gone.
+error, green for ready work. A narrow panel writes "Lead" without the star.
 
 A thin line in the project's colour runs from the square in its heading down to its last row, so you see which spaces
 belong to it: they stand a step to the right of the line, and a space of no project stands at the left edge, after a gap. A
 project of one space has its square at the left of the row. A folded project has no line. In the narrow rail a soft line
-stands beside the numbers of one project. The list is the same with flat projects on or off; the rail's line needs the
-project strip, and so flat projects.
+stands beside the numbers of one project, when the project strip is on (`project_scope`,
+[the sidebar's settings](../mods/projects-sidebar/README.md#settings)).
 
 Who a session is stands first, bolder, and then in grey what it is on, in the same three places. No bold word means no role:
 
@@ -113,8 +111,7 @@ Who a session is stands first, bolder, and then in grey what it is on, in the sa
 | Reviewer | it reviews a task's work |
 | a word of yours | you gave it with **Role…** (below) |
 
-**Role…** is in the right-click menu of a session's tab and, in the layout with projects, of its row in the left panel, with Calm
-look off too (the role then stands in front of the name: "Designer · Gift cards"). It opens a second menu: No role, the roles you
+**Role…** is in the right-click menu of a session's tab and, in the layout with projects, of its row in the left panel. It opens a second menu: No role, the roles you
 used before with a check at the session's own, New role…, and What it is for…. A role is one line of at most 40 characters; what it
 is for ("you own how the shop looks", at most 200) is optional and kept with the role, so a role given again has it. An Assistant, a
 Lead, a Worker and a Reviewer have their role from Skepr, so they have no Role…, and their words can't be given.
@@ -133,8 +130,7 @@ one tab only one has the tab's name: the Assistant, else the first.
 
 In the left panel, with and without projects, the space you are in always lists its sessions. Every other space is one line:
 its name, who speaks there, and on the right its word ("shop-api  Lead  question"). A small arrow after the name, only
-where a space has more than one session, opens and closes that list; it is remembered, and the folders you closed with the
-switch off are as you left them when you turn it off again. In a panel narrower than 230 px a line with a word leaves out who
+where a space has more than one session, opens and closes that list; it is remembered. In a panel narrower than 230 px a line with a word leaves out who
 says it. The narrow rail, and a panel set to two lists (`combined` off), have no such lines.
 
 Under a space stand its own sessions: the Assistant, the lead and the sessions in your tabs. The lead of a project has a row of
@@ -169,7 +165,7 @@ is: the role, what it is on and its space; a third line says what it waits for, 
 row's width; when the second line is short of room the space is cut first, then what it is on, never the role. A goal's label is
 not on the rows: open the task to see it.
 
-Red and green wait for you, amber works, grey rests. A working task's mark is amber, a calm one: a pie filling with how much is
+Red and green wait for you, amber works, grey rests. A working task's mark is amber and stands still: a pie filling with how much is
 done, or a pulse line when its agent gave no number; a task merging by itself turns an amber ring. A queued task has three grey dots, one behind another task the blocked
 mark, a scheduled one a calendar, one to do an empty ring. The task's dialog and Jump show the same marks. A project's ring is
 amber while anything runs in it (closed when every slot is taken) and grey when nothing does. The words, times and everything
@@ -177,18 +173,11 @@ else in the panel are grey; a project's dot keeps its colour.
 
 Files and Changes are Herdr's own panels and keep the thin grey frame they draw themselves.
 
-A layout you changed yourself gets the switch too: an update puts in only the pieces the switch needs, a copy of your file
-first, and everything you changed stays. A bottom row of your own is not hidden. When the switch can't go in safely (the
-block with the panes is gone or another one, say), nothing in the file changes, and `skepr doctor` and **Skepr settings ›
-Window** say why and what to run:
-
-```bash
-skepr calm-look           # whether each layout has the switch, and why not
-skepr calm-look add       # put it in now
-skepr calm-look remove    # take it out again: your later changes stay, and updates leave it out
-```
-
-The value is kept per layout in Herdr's `settings.json` (`layouts.<name>.calm_look`). How it is built: [Develop](develop.md#calm-look-and-a-switch-that-changes-the-layout).
+**A layout you changed yourself** gets the look by an update: a copy of your file goes to the backup folder first, then the look's
+own values and blocks are put in. Your sizes, your blocks, their order and every value you set yourself stay, and a bottom row of
+your own is not hidden. What can't go in safely (the block with the panes is gone or another one, say) stays as it is in your
+file, and `skepr doctor` says what and why, with the new layout beside yours as `.new`. How it works:
+[Develop](develop.md#the-look-and-how-an-update-puts-it-into-a-layout).
 
 ## The audit
 
@@ -222,7 +211,6 @@ The value is kept per layout in Herdr's `settings.json` (`layouts.<name>.calm_lo
 | Machines | When new tasks wait (memory, the queue for the processor, disk), low priority, memory cap per worker | All machines, machine | About a machine's hardware, not a space's work |
 | Machines | Home Assistant | Machine only | One per machine |
 | Window | Tabs, tab names by topic, sidebar, counts, filters, subagents, Assistant in new spaces | Everywhere only | How the screen looks; the last is about spaces not made yet |
-| Look (Herdr's own page) | Calm look (off) | One per layout, this window's | How the screen looks |
 | Window | Add-ons | Everywhere only | Which mods run: the window's, for every space |
 | Web | Serve from, link | Everywhere only | One web app for every machine |
 

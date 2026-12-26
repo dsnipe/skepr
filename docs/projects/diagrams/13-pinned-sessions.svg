@@ -28,33 +28,16 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="26" y="72" class="uic">PINNED</text>
 <line x1="24" y1="80" x2="300" y2="80" stroke="#2a2e33"/>
 <rect x="18" y="86" width="288" height="28" rx="7" fill="#212428"/>
-<text x="30" y="105" class="ui">Infra Assistant</text>
-<text x="140" y="105" style="font-size:12px;fill:#f2c200">★</text><text x="156" y="105" style="font-size:11.5px;fill:#8b929a">Shop</text>
-<text x="192" y="105" class="uim" style="font-size:11px">shop-infra</text>
-<text x="268" y="105" class="uim">14m</text>
+<text x="30" y="105" class="ui" style="font-weight:700">Assistant</text><text x="104" y="105" class="uim">shop-infra</text><text x="166" y="105" style="font-size:12px;fill:#f2c200">★</text><text x="181" y="105" class="uim">Shop</text><circle cx="244.84" cy="101" r="3" fill="#f07068"/><text x="251.84" y="105" class="ui" style="font-size:11.5px;fill:#e6e8eb">question</text>
 
-<!-- Home -->
-<text x="26" y="142" style="fill:#4cc3a0;font-size:15px">▭</text>
-<text x="50" y="142" class="ui" style="font-weight:600">Home</text>
-
-<!-- project group -->
-<rect x="18" y="154" width="288" height="24" rx="7" fill="#212428"/>
-<text x="26" y="171" class="uim" style="font-size:11px">▾</text>
-<text x="44" y="171" class="ui" style="font-weight:700;font-size:12.5px;fill:#c6ccd2">Shop</text>
-<text x="218" y="171" style="font-size:13px;fill:#f2c200">★</text>
-<text x="42" y="202" style="fill:#e0903f;font-size:15px">▭</text>
-<text x="66" y="202" class="ui" style="font-weight:600">shop-site</text>
-<text x="42" y="236" style="fill:#4a7fd0;font-size:15px">▭</text>
-<text x="66" y="236" class="ui" style="font-weight:600">shop-data</text>
-<text x="42" y="270" style="fill:#4a7fd0;font-size:15px">▭</text>
-<text x="66" y="270" class="ui" style="font-weight:600">shop-infra</text>
-<!-- the pin mark -->
-<svg x="150" y="257" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8b929a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
-<text x="54" y="292" class="uim">▸</text><text x="72" y="292" class="ui">Deployer</text><text x="248" y="292" class="uim">5m</text>
-
-<!-- outside any project -->
-<text x="26" y="330" style="fill:#b86bd0;font-size:15px">▭</text>
-<text x="50" y="330" class="ui" style="font-weight:600">notes</text>
+<text x="26" y="140" class="ui" style="font-size:13px;fill:#a9b0b7">Home</text>
+<rect x="29" y="176" width="2" height="126" rx="1" fill="#31c3b5" fill-opacity="0.45"/>
+<rect x="26" y="160" width="8" height="8" rx="2" fill="#31c3b5"/><text x="42" y="168.5" class="ui" style="font-weight:700;font-size:13px">Shop</text><rect x="189.725" y="154" width="106.275" height="20" rx="6" fill="#25282d"/><text x="196.725" y="168" class="uim">working</text><g transform="translate(247,158) scale(0.5)" fill="none" stroke="#a9b0b7" stroke-width="2" stroke-linejoin="round"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.300l6.900-1z"/></g><text x="265" y="168" class="uim">Lead</text>
+<text x="49" y="198" class="ui" style="font-size:13px;fill:#a9b0b7">shop-site</text>
+<text x="49" y="230" class="ui" style="font-size:13px;fill:#a9b0b7">shop-data</text>
+<rect x="41" y="244" width="258" height="26" rx="7" fill="#26292e"/><text x="49" y="262" class="ui" style="font-size:13px">shop-infra</text><svg x="127.24000000000001" y="252" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8b929a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+<text x="61" y="290" class="ui" style="font-size:12.5px;font-weight:700">Deployer</text><text x="251.725" y="290" class="uim">working</text>
+<text x="26" y="332" class="ui" style="font-size:13px;fill:#a9b0b7">notes</text>
 
 <!-- callout: the tag -->
 <path class="arrow" d="M 308 100 C 326 96, 336 86, 352 82" marker-end="url(#fo)"/>
@@ -65,17 +48,17 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="366" y="132" class="mut">so it is not lost from the project. No project: no tag.</text>
 
 <!-- callout: the mark -->
-<path class="arrow" d="M 168 264 C 250 250, 300 232, 352 226" marker-end="url(#fo)"/>
+<path class="arrow" d="M 144 256 C 230 246, 300 232, 352 226" marker-end="url(#fo)"/>
 <rect x="352" y="170" width="414" height="86" rx="10" class="ok"/>
 <text x="366" y="192" style="font-weight:700;fill:#0b5f58">The space row inside the project says so</text>
 <text x="366" y="212" class="mut">A small pin: "1 pinned above" (the tooltip), a number from two.</text>
 <text x="366" y="230" class="mut">Unpin and both go. The sessions that are not pinned stay under</text>
-<text x="366" y="246" class="mut">their space as before.</text>
+<text x="366" y="246" class="mut">their space.</text>
 
 <!-- unchanged -->
 <rect x="352" y="272" width="414" height="100" rx="10" class="box"/>
 <text x="366" y="294" style="font-weight:700">Nothing else moves</text>
 <text x="366" y="314" class="mut">A pinned session of no project, a pinned lead (the header stands for it),</text>
 <text x="366" y="330" class="mut">a project's own header, a project without pins and the narrow rail:</text>
-<text x="366" y="346" class="mut">drawn exactly as before. A header is never pinned.</text>
+<text x="366" y="346" class="mut">no tag and no mark. A header is never pinned.</text>
 </svg>

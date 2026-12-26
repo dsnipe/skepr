@@ -96,50 +96,46 @@ draft (the agent's first address, `herdr.chat.origin`):
 
 Tests: `service/chat-copies.test.ts`.
 
-## Calm look, and a switch that changes the layout
+## The look, and how an update puts it into a layout
 
-A mod can't change the layout by a switch of its own: `layout.set` rewrites the person's file. Herdr's way is a **layout
-option** (0.1.19 and newer; its `AGENTS.md` in the app home, "Layout options"): root `options` in `layouts/*.json`, drawn by
-Herdr in Settings › Look and kept in its `settings.json` per layout. A Herdr that has options but ignores `set` (its docs
-say there were some) would show the switch and change only what the mods draw. Its `set` patches nodes by id while the switch is on; the
-file and the person's own sizes stay as they are.
+The look has no switch: the layouts have its values as their own, and the mods draw only it.
 
-- It can set: `hidden`, sizes, `gap`, `padding`, `divider`, `background`, `border`, `focus`, `radius`, `corners`, `shadow`,
-  fonts and terminal metrics, and the look of the tab block's `content.pane` and its header. `null` clears a field.
-- It can't: add, move or remove nodes, change a block's mod or props, or the theme. So a node only the calm look needs is
-  in the file from the start, `hidden` (`work-edge` and `work-bottom`, the sheet's margins; `work-sheet` is the row that
-  holds the first), and what a mod draws itself it changes by asking `calm()`.
-- `calm()` in `lib/look.js` is the one place that says whether it is on. Call it in the render: Herdr draws a mod again when
-  an option it read changes, so nothing polls. Never import `layoutOptions` from "herdr" by name (an older Herdr
-  lacks it and the mod would not load). On a layout without the option it is false.
+- In `layouts/*.json`, alike in both: sizes, `gap`, `padding`, `divider`, `background`, `border`, `focus`, `radius`, `corners` and
+  the look of the tab block's `content.pane` and its header. `status` (the bottom row) is `hidden`; `work-edge` and `work-bottom`
+  are the sheet's margins, and `work-sheet` is the row that holds the first. Node ids, mod names and key contexts hold people's
+  state: never rename one for the look. Tests: `test/test_look.py`.
 - A session's state in a word and a colour comes from `core/session-state.js` only (`sessionWord` for one session, `itemWord` for an
   inbox item, `groupWord` for several), and `lib/state-mark.js` draws it. Give it the session's own `terminals()` record: Herdr's
   `agents()`, `panes()` and tab states have no `error`, and without the record a waiting session is "Needs you". Tests:
-  `core/session-state.test.js`, `service/window-calm-look.test.ts`, `test/projects/sidebar/calm-words.test.js`.
+  `core/session-state.test.js`, `service/window-look.test.ts`, `test/projects/sidebar/words-view.test.js`.
 - Both left panels (`mods/projects-sidebar`, `mods/spaces-chat`) take which sessions a space has from `core/session-list.js` and
-  draw a row's parts with `lib/session-row.js`: a change there is a change to both. Tests: `test/projects/sidebar/calm-team.test.js`,
-  `service/spaces-calm.test.ts`.
+  draw a row's parts with `lib/session-row.js`: a change there is a change to both. Tests: `test/projects/sidebar/team-view.test.js`,
+  `service/spaces-rows.test.ts`.
 - A session's role comes from `core/roles.js` only (`roleOf`; `whoIs` adds what it is on), and `lib/who-name.js` draws the two in the
   left panel and the tabs. Who leads is in the projects' file, which only the left panel reads: it puts the leads' addresses in
   shared `projects-sidebar.leads` (`LEADS`) when they change, for the tabs and the pane headers. Without that panel nobody
   tells them, so there is no Lead (after a change of layout what it told last can stay until Herdr restarts). A role the person gave
   is the terminal's label `herdr.own-role` (`OWN`; `mods/menu-tasks/role.js` writes it, `mods/coordinator/restart.sh` carries it to
-  the terminal that takes over); `builtInRole` says who can't have one, `roleFirst` writes it with the look off. herdr-task tells a
-  session the same role (`who.py`): a change of the rule goes into both and into `core/roles.cases.json`, which both test. Tests: `core/roles.test.js`, `service/window-calm-look.test.ts`, `test/projects/sidebar/calm-roles.test.js`.
-- The web app: `lib/bridge.js` writes it to the service's shared document as `look.calm` when it changes (one way), and the
-  snapshot has it as `look.calm` (`lookOf` in `service/compat.ts`).
+  the terminal that takes over); `builtInRole` says who can't have one. herdr-task tells a
+  session the same role (`who.py`): a change of the rule goes into both and into `core/roles.cases.json`, which both test. Tests: `core/roles.test.js`, `service/window-look.test.ts`, `test/projects/sidebar/roles-view.test.js`.
+- The web app draws the same words and roles from its snapshot (`web/src/who.tsx`; tests: `service/who-web.test.ts`). A phone keeps
+  a look of its own.
 - Round `corners` are cut only over one plain colour with nothing rounded, framed or shadowed inside; keep a mod's own
   background square there.
-- Both layouts declare the option alike. Tests: `test/test_calm_look.py` (the layouts), `service/window-calm-look.test.ts` and the
-  panels' render tests (the mods), `service/local.test.ts` (the bridge).
-- A layout the person changed gets the option and its three blocks on update (`calm_plan` in `bin/skepr`), found by node id.
-  Herdr refuses a whole layout whose option names a block that isn't there exactly once, so the option goes in without the
-  patches of blocks they removed, and without hiding a block they replaced. It goes in only when taking it out again
-  (`calm_out`) gives their layout back. The install record's `calm` has the option's sha as Skepr last put it in: one still like
-  that is updated with Skepr's, a changed one is theirs, and one that is gone stays out. When a block the switch names is removed later, the next update puts the switch right. The installed
-  `bin/skepr` has the person's layouts beside it, not Skepr's: those are in the record's source or the `.new`. A new block only the switch shows goes
-  into `CALM_BLOCKS` with its place in `calm_into`. The reasons are `calm_words`, for doctor, `skepr calm-look` and
-  Skepr settings › Window (`mods/skepr-settings/calm-row.js`). Tests: `test/test_calm_carry.py`, `service/calm-row.test.ts`.
+
+**An installed layout** (all in `bin/skepr`; tests: `test/test_look_carry.py`):
+
+- One the person never changed is replaced. Herdr writes a layout anew when it saves a size, so `layout_bytes` compares what a
+  layout says, not its bytes, and `SHIPPED_LAYOUTS` has the sha of every layout Skepr shipped before that comparison: a match is Skepr's own. A layout
+  shipped later needs no line there.
+- One the person changed gets the look once (`look_plan`, marked as done in the install record's `look`), a copy of the file first.
+  `LOOK_BLOCKS` are the blocks it needs, with the block each goes into (`look_blocks` finds the place). `LOOK` lists each value with
+  what Skepr shipped there before: only a value still like that is changed, any other is the person's and stays, and the update
+  names it. A node is found by its id, and must be there exactly once.
+- Where that isn't safe nothing of the look goes in; the update and `skepr doctor` say why (`look_notes`), and Skepr's layout is
+  beside theirs as `.new`. A layout that has all of it gets no `.new`.
+- `calm_look` was the switch some versions had for this look. `switch_out` takes it out of a layout; its saved value in Herdr's
+  `settings.json` is only read there, and does nothing afterwards.
 
 ## A chat's polls
 

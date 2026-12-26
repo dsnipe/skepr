@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 480" width="780" height="480" role="img" aria-label="The Herdr window's sidebar with each project drawn as a group: a header row that is the lead's row (star, state, what waits on you), the lead space and the members indented under it, and a folded project showing a count; drawn by projects-sidebar (the Projects add-on's mod) from projects.json; the web app and stock sidebar use spaces-chat.icons, set once in the sidebar menu">
-<title>Spaces panel: the project's header is the lead's row</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 480" width="780" height="480" role="img" aria-label="The Herdr window's sidebar with each project drawn as a group: a header row with a square in the project's colour, the name, what waits on you and a Lead button, its spaces beside a thin line in that colour, a folded project that says what waits inside, and a project of one space; drawn by projects-sidebar (the Projects add-on's mod) from projects.json; the web app and stock sidebar use spaces-chat.icons, set once in the sidebar menu">
+<title>Spaces panel: each project as a group, with its line and its Lead button</title>
 <style>
 text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 .mut{fill:#566574;font-size:12px}
@@ -36,75 +36,44 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="26" y="106" class="uic">THIS COMPUTER</text>
 <line x1="24" y1="114" x2="300" y2="114" stroke="#2a2e33"/>
 
-<!-- Home: no project, as before -->
-<text x="26" y="138" style="fill:#4cc3a0;font-size:15px">▭</text>
-<text x="50" y="138" class="ui" style="font-weight:600">Home</text>
-
-<!-- project header: open; it is the lead's row: star, state (working), two things wait -->
-<rect x="18" y="150" width="288" height="24" rx="7" fill="#212428"/>
-<text x="26" y="167" class="uim" style="font-size:11px">▾</text>
-<text x="44" y="167" class="ui" style="font-weight:700;font-size:12.5px;fill:#c6ccd2">Shop</text>
-<text x="218" y="167" style="font-size:13px;fill:#f2c200">★</text>
-<path d="M 251.5 157.5 A 4.5 4.5 0 1 1 246 161" stroke="#d9a441" stroke-width="2" fill="none"/>
-<rect x="274" y="154" width="16" height="16" rx="8" fill="#c95a5a"/><text x="282" y="166" text-anchor="middle" style="font-size:10.5px;font-weight:700;fill:#ffffff">2</text>
-
-<!-- lead space (no star on its folder row), indented -->
-<text x="42" y="198" style="fill:#e0903f;font-size:15px">▭</text>
-<text x="66" y="198" class="ui" style="font-weight:600">shop-site</text>
-<text x="54" y="220" class="uim">▸</text><text x="72" y="220" class="ui">Site Assistant</text><text x="248" y="220" class="uim">4m</text>
-
-<!-- members, indented, in the order of projects.json -->
-<text x="42" y="252" style="fill:#4a7fd0;font-size:15px">▭</text>
-<text x="66" y="252" class="ui" style="font-weight:600">shop-data</text>
-<text x="42" y="282" style="fill:#4a7fd0;font-size:15px">▭</text>
-<text x="66" y="282" class="ui" style="font-weight:600">shop-infra</text>
-<text x="54" y="304" class="uim">▸</text><text x="72" y="304" class="ui">Infra Assistant</text><text x="248" y="304" class="uim">14m</text>
-<text x="54" y="326" class="uim">▸</text><text x="72" y="326" class="ui">Deployer</text><text x="248" y="326" class="uim">5m</text>
-
-<!-- a second project, folded, with a session that waits for you -->
-<rect x="18" y="340" width="288" height="24" rx="7" fill="#2a1e20"/>
-<rect x="18" y="340" width="2" height="24" fill="#c95a5a"/>
-<text x="26" y="357" class="uim" style="font-size:11px">▸</text>
-<text x="44" y="357" class="ui" style="font-weight:700;font-size:12.5px;fill:#e0a0a0">Tools</text>
-<text x="218" y="357" style="font-size:13px;fill:#f2c200">★</text>
-<rect x="240" y="345" width="14" height="14" rx="4" fill="#4a2527"/><text x="247" y="356" text-anchor="middle" style="font-size:10.5px;font-weight:700;fill:#e07a7a">!</text>
-<text x="266" y="357" class="uim" style="font-size:11.5px;fill:#e0a0a0">3</text>
-<rect x="282" y="344" width="16" height="16" rx="8" fill="#c95a5a"/><text x="290" y="356" text-anchor="middle" style="font-size:10.5px;font-weight:700;fill:#ffffff">1</text>
-
-<!-- outside any project -->
-<text x="26" y="390" style="fill:#b86bd0;font-size:15px">▭</text>
-<text x="50" y="390" class="ui" style="font-weight:600">notes</text>
+<!-- Home: no project -->
+<text x="26" y="138" class="ui" style="font-size:13px;fill:#a9b0b7">Home</text>
+<!-- an open project: header, line, spaces; the lead's row under its space -->
+<rect x="29" y="174" width="2" height="148" rx="1" fill="#31c3b5" fill-opacity="0.45"/>
+<rect x="26" y="158" width="8" height="8" rx="2" fill="#31c3b5"/><text x="42" y="166.5" class="ui" style="font-weight:700;font-size:13px">Shop</text><circle cx="83.2" cy="162" r="3" fill="#f07068"/><text x="90.2" y="166" class="ui" style="font-size:11.5px;fill:#e6e8eb">2 waiting</text><rect x="240" y="152" width="56" height="20" rx="6" fill="#25282d"/><g transform="translate(247,156) scale(0.5)" fill="none" stroke="#a9b0b7" stroke-width="2" stroke-linejoin="round"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.300l6.900-1z"/></g><text x="265" y="166" class="uim">Lead</text>
+<rect x="41" y="176" width="258" height="26" rx="7" fill="#26292e"/><text x="49" y="194" class="ui" style="font-size:13px">shop-site</text>
+<text x="61" y="220" class="ui" style="font-size:12.5px;font-weight:700">Assistant</text><text x="251.725" y="220" class="uim">working</text>
+<text x="61" y="244" class="ui" style="font-size:12.5px;font-weight:700">Lead</text><text x="99.05000000000001" y="244" class="uim">the new checkout</text><circle cx="244.84" cy="240" r="3" fill="#f07068"/><text x="251.84" y="244" class="ui" style="font-size:11.5px;fill:#e6e8eb">question</text>
+<text x="49" y="272" class="ui" style="font-size:13px">shop-data</text><text x="121.68" y="272" class="uim">Assistant</text><circle cx="257.95" cy="268" r="3" fill="#4fbf7b"/><text x="264.95" y="272" class="ui" style="font-size:11.5px;fill:#e6e8eb">ready</text>
+<text x="49" y="300" class="ui" style="font-size:13px;fill:#a9b0b7">shop-infra</text><text x="127.24000000000001" y="300" class="uim" style="font-size:11px">▸</text>
+<text x="49" y="318" class="uim" style="fill:#6b727a">shop-old · closed</text>
+<!-- a folded project -->
+<rect x="26" y="342" width="8" height="8" rx="2" fill="#c096e5"/><text x="42" y="350.5" class="ui" style="font-weight:700;font-size:13px">Tools</text><text x="84.4" y="350" class="uim" style="font-size:11px">▸</text><circle cx="103.4" cy="346" r="3" fill="#4fbf7b"/><text x="110.4" y="350" class="ui" style="font-size:11.5px;fill:#e6e8eb">1 ready</text><rect x="189.725" y="336" width="106.275" height="20" rx="6" fill="#25282d"/><text x="196.725" y="350" class="uim">working</text><g transform="translate(247,340) scale(0.5)" fill="none" stroke="#a9b0b7" stroke-width="2" stroke-linejoin="round"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21 7 14.2 2 9.300l6.900-1z"/></g><text x="265" y="350" class="uim">Lead</text>
+<!-- a project of one space, and a space of none -->
+<rect x="26" y="375" width="8" height="8" rx="2" fill="#e79363"/><text x="41" y="384" class="ui" style="font-size:13px;fill:#a9b0b7">docs-site</text>
+<text x="26" y="412" class="ui" style="font-size:13px;fill:#a9b0b7">notes</text>
 <line x1="24" y1="428" x2="300" y2="428" stroke="#2a2e33"/>
 <text x="26" y="452" class="uim">⚙ Settings</text>
 
-<!-- callout: the group -->
-<path class="arrow" d="M 172 166 C 220 120, 300 104, 352 100" marker-end="url(#fo)"/>
-<rect x="352" y="76" width="414" height="86" rx="10" class="ok"/>
-<text x="366" y="98" style="font-weight:700;fill:#0b5f58">A project of two or more spaces is a group</text>
-<text x="366" y="118" class="mut">A header row (the title, or the id), the lead space first when there</text>
-<text x="366" y="136" class="mut">is a lead, then the members in the order of <tspan class="m">projects.json</tspan>, indented.</text>
-<text x="366" y="154" class="mut">No lead: still a group, no star. One space: no header.</text>
-
-<!-- callout: the header is the lead's row -->
-<path class="arrow" d="M 298 162 C 324 168, 334 186, 352 196" marker-end="url(#fo)"/>
-<rect x="352" y="170" width="414" height="82" rx="10" class="ok"/>
-<text x="366" y="191" style="font-weight:700;fill:#0b5f58">The header is the lead's row</text>
-<text x="366" y="210" class="mut">Star, the lead's state (as on an agent's row), what waits on you in red.</text>
-<text x="366" y="227" class="mut">A click opens the lead. The row of a lead that is your session leaves its space</text>
-<text x="366" y="244" class="mut">(a setting shows it, dimmed); a space lead's rows stay.</text>
-
-<!-- folding -->
-<path class="arrow" d="M 308 352 C 330 330, 330 300, 352 290" marker-end="url(#fo)"/>
-<rect x="352" y="260" width="414" height="56" rx="10" class="ok"/>
-<text x="366" y="280" style="font-weight:700;fill:#0b5f58">The chevron folds it (no lead: the whole header does)</text>
-<text x="366" y="301" class="mut">Folded: how many spaces (red if one waits), then what waits.</text>
-
-<!-- outsiders and fallback -->
-<rect x="352" y="322" width="414" height="64" rx="10" class="box"/>
-<text x="366" y="344" style="font-weight:700">Home and spaces of no project: as before</text>
-<text x="366" y="364" class="mut"><tspan class="m">projects.json</tspan> is the only source, re-read every 5 s, never written.</text>
-<text x="366" y="380" class="mut">Any problem with the file: a flat list, exactly as before.</text>
-
+<rect x="352" y="56" width="414" height="88" rx="10" class="ok"/>
+<text x="366" y="78" style="font-weight:700;fill:#0b5f58">A project of two or more spaces is a group</text>
+<text x="366" y="97" class="mut">A header (the title, or the id), then its spaces beside a line in its colour:</text>
+<text x="366" y="114" class="mut">the lead's space first, then the members in the order of <tspan class="m">projects.json</tspan>.</text>
+<text x="366" y="131" class="mut">One space: no header, its square at the left. No project: the left edge.</text>
+<path class="arrow" d="M 300 162 C 324 164, 334 172, 352 178" marker-end="url(#fo)"/>
+<rect x="352" y="154" width="414" height="88" rx="10" class="ok"/>
+<text x="366" y="176" style="font-weight:700;fill:#0b5f58">The Lead button opens the lead</text>
+<text x="366" y="195" class="mut">It holds the lead's word and news; while its own row stands below, that</text>
+<text x="366" y="212" class="mut">row has the word. By the name: what waits in the project; a click opens</text>
+<text x="366" y="229" class="mut">Tasks on it. No lead: no button; its session closed: “No lead”.</text>
+<path class="arrow" d="M 302 346 C 328 330, 330 300, 352 290" marker-end="url(#fo)"/>
+<rect x="352" y="252" width="414" height="70" rx="10" class="ok"/>
+<text x="366" y="274" style="font-weight:700;fill:#0b5f58">A click on the header folds it</text>
+<text x="366" y="293" class="mut">Folded it is one row: what waits inside, red for a question or an error,</text>
+<text x="366" y="310" class="mut">green for ready work, and the lead's own word in its button.</text>
+<rect x="352" y="330" width="414" height="56" rx="10" class="box"/>
+<text x="366" y="352" style="font-weight:700">One file, read only</text>
+<text x="366" y="371" class="mut"><tspan class="m">projects.json</tspan>, re-read every 5 s. Any problem with it: a plain list.</text>
 <!-- web / stock channel -->
 <rect x="352" y="396" width="414" height="76" rx="10" class="box"/>
 <text x="366" y="416" style="font-weight:700">Web app and stock sidebar</text>
