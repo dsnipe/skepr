@@ -7,7 +7,7 @@ marked below off and on again, at once and on every machine (Everywhere's `off` 
 
 | Add-on | Switch | What it is | Off means |
 |---|---|---|---|
-| Core | always on | The layout: sidebar (spaces-chat), tab bar (tabs-tasks), pane header (pane-chat), sidebar foot, status bar, toasts, menus and dialogs, Skepr settings | — |
+| Core | always on | The layout: sidebar (spaces-chat), tab bar (tabs-tasks), pane header (pane-chat), sidebar foot, toasts, menus and dialogs, Skepr settings | — |
 | Tasks | always on | The Tasks panel, the Insights tab beside it (`skepr-insights`), the Plan window ([the planner link](planner.md#the-plan-window)), the **New task** form (`task-new`), a task's view (files, changes, pull request), the Accept card, `herdr-task`, worker.md and reviewer.md | — |
 | Assistants | always on | An Assistant per space (coordinator, assistant.md), task news. Needs Tasks | — |
 | Chat | always on | Agents as a chat, model choice, opened images | — |

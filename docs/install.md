@@ -50,7 +50,8 @@ mod file Skepr changed too: that one is replaced and yours goes to the backup fo
 Skepr moved to another mod or gave a needed setting, or whose setting still has the value an older Skepr shipped
 (`LAYOUT_MOVES`, `LAYOUT_PROPS` in `bin/skepr`), is changed in place, and [Skepr's
 look](settings.md#how-the-window-looks) is put in once; a value you picked stays, and the file as it was is in the backup folder. A
-layout that then has all that Skepr's has gets no `.new`, and one that Herdr only wrote anew counts as unchanged.
+block of Skepr's your layout still lacks is named and Skepr's layout goes beside yours as `.new`; remove that file and it isn't
+said again. A layout that lacks nothing gets no `.new`, and one that Herdr only wrote anew counts as unchanged.
 
 What it retires: a file Skepr shipped before and no longer ships (or a mod `lib/addons.json` dropped) is removed on
 the next update, whether you edited it or not; a changed one is backed up first and the update says where. A one-file

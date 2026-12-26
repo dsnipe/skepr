@@ -133,7 +133,11 @@ The look has no switch: the layouts have its values as their own, and the mods d
   what Skepr shipped there before: only a value still like that is changed, any other is the person's and stays, and the update
   names it. A node is found by its id, and must be there exactly once.
 - Where that isn't safe nothing of the look goes in; the update and `skepr doctor` say why (`look_notes`), and Skepr's layout is
-  beside theirs as `.new`. A layout that has all of it gets no `.new`.
+  beside theirs as `.new`.
+- A block of Skepr's that a changed layout still lacks (`layout_lacks`: neither its id nor what it shows is there) is never put
+  back, since the person may have taken it out: the update names it and leaves the `.new` until they remove it. The record's
+  `blocks` holds the ids shipped last, so a block they had and took out is not asked about. A layout that lacks nothing gets no `.new`.
+- A block whose mod Skepr no longer ships gets a line in `LAYOUT_DROPS`.
 - `calm_look` was the switch some versions had for this look. `switch_out` takes it out of a layout; its saved value in Herdr's
   `settings.json` is only read there, and does nothing afterwards.
 

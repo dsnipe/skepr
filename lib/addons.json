@@ -10,7 +10,7 @@
   ],
   "core": {
     "title": "Core",
-    "about": "The Skepr layout: sidebar, tab bar, chat pane header, status bar, toasts, menus, dialogs and these settings.",
+    "about": "The Skepr layout: sidebar, tab bar, chat pane header, toasts, menus, dialogs and these settings.",
     "layouts": ["skepr", "skepr-projects"],
     "mods": ["spaces-chat", "tabs-tasks", "pane-chat", "workspace-chrome-skepr", "workspace-status-chat", "toasts",
       "menu-tasks", "new-menu-tasks", "confirm-chat", "prompt-chat", "newspace", "skepr-settings"],

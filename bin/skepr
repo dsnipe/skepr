@@ -235,6 +235,14 @@ LAYOUT_ADDS = [
 ]
 
 
+# Blocks an older Skepr layout had whose mod is gone since: (layout, node id, its mod, why). Taken out of a kept layout only
+# while the block still holds that mod: it can draw nothing any more.
+LAYOUT_DROPS = [
+    (name, node, mod, "a task's Files and Changes tabs, whose mods are gone, are out")
+    for name in ("skepr", "skepr-projects") for node, mod in (("tasks-thread-files", "task-files"), ("tasks-thread-changes", "task-changes"))
+]
+
+
 def hook_limits():
     """hooklimits.TIMEOUT_S of the Projects mod, read from the file beside this script's checkout (or the app's copy), as layout_mod
     reads layout.py: the one table the hook run itself uses (SF-3). The file has no imports of its
@@ -1350,12 +1358,13 @@ def dig(node, path):
 
 
 def move_layout_blocks(text, name):
-    """A layout's text with LAYOUT_MOVES, LAYOUT_PROPS and LAYOUT_ADDS applied to its blocks
+    """A layout's text with LAYOUT_MOVES, LAYOUT_PROPS, LAYOUT_ADDS and LAYOUT_DROPS applied to its blocks
     -> (new text or None when nothing changed, [why])."""
     moves = [m for m in LAYOUT_MOVES if m[0] == name]
     props = [p for p in LAYOUT_PROPS if p[0] == name]
     adds = [a for a in LAYOUT_ADDS if a[0] == name]
-    if not (moves or props or adds) or text is None:
+    drops = {(node, mod): why for n, node, mod, why in LAYOUT_DROPS if n == name}
+    if not (moves or props or adds or drops) or text is None:
         return None, []
     try:
         d = json.loads(text)
@@ -1397,6 +1406,15 @@ def move_layout_blocks(text, name):
                         and not any(isinstance(k, dict) and k.get("id") == block["id"] for k in kids):
                     kids.append(json.loads(json.dumps(block)))
                     said.append(why)
+            kids = n.get("children")
+            for k in list(kids) if isinstance(kids, list) else []:
+                why = drops.get((k.get("id"), dig(k, ("content", "mod")))) if isinstance(k, dict) and isinstance(k.get("id"), str) else None
+                if why and len(kids) > 1:
+                    kids.remove(k)
+                    if n.get("active") == k["id"]:
+                        del n["active"]
+                    if why not in said:
+                        said.append(why)
             for v in n.values():
                 walk(v)
         elif isinstance(n, list):
@@ -1651,10 +1669,25 @@ def write_layout(r, rel, text):
     return dest
 
 
+def layout_blocks(d):
+    """{node id: what it shows} of a layout's blocks, without those Herdr takes out by itself (LIVE_BLOCKS)."""
+    return {i: plain(at[0][0]["content"]) for i, at in layout_ids(d).items()
+            if i not in LIVE_BLOCKS and isinstance(dig(at[0][0], ("content", "mod")), str)}
+
+
+def layout_lacks(d, new):
+    """The ids of Skepr's blocks (new) that the person's layout (d) has neither by id nor by what they show."""
+    have = layout_blocks(d)
+    ids = layout_ids(d)
+    return sorted(i for i, shows in layout_blocks(new).items() if i not in ids and shows not in have.values())
+
+
 def keep_layout(r, rec, rel, data, mode):
     """A layout the person changed, on an update: what Skepr's has and theirs lacks goes in (LAYOUT_MOVES, LAYOUT_PROPS,
-    LAYOUT_ADDS and, once, the look), in one write, a copy first. With all of it in there is nothing to merge, so no
-    .new stays beside it; else Skepr's goes there, and the reasons are said."""
+    LAYOUT_ADDS, LAYOUT_DROPS and, once, the look), in one write, a copy first. A block of Skepr's it still lacks is not
+    put back, the person may have taken it out: Skepr's layout goes beside theirs as .new and the block is named, until
+    they remove the .new; the record's "blocks" has the ones they were told of or had. The same with the reasons when the
+    look can't go in. With nothing left to merge no .new stays."""
     name = os.path.basename(rel)[:-len(".json")]
     raw = layout_text(r.p(rel))
     if raw is None:   # a dry run that would make the person's copy under this name first (rename_begin)
@@ -1667,9 +1700,20 @@ def keep_layout(r, rec, rel, data, mode):
         if look is not None:
             text = look.encode()
             said.append("the switch for the look, which is gone" if why else "Skepr's new look")
+    theirs, ours = json_or_none(text), json_or_none(data)
+    lacks = layout_lacks(theirs, ours) if not why and isinstance(theirs, dict) else []
+    told = (rec.get("blocks") or {}).get(name) or []
+    if not os.path.lexists(r.p(rel) + ".new") and all(i in told for i in lacks):
+        lacks = []   # they had it and took it out, or removed the .new that showed it
     if r.dry:
         if text != raw:
             say(f"  change  {rel}: {', '.join(said)}")
+        if own:
+            say(f"          as you set them, so they stay: {', '.join(own)}")
+        if why:
+            say(f"  keep    {rel}: Skepr's new look can't go in safely: {'; '.join(why)}")
+        elif lacks:
+            say(f"  keep    {rel}: it has no {', '.join(lacks)}, which Skepr's has")
         return
     if text != raw:
         try:
@@ -1687,7 +1731,13 @@ def keep_layout(r, rec, rel, data, mode):
         return
     if waits:
         rec.setdefault("look", {})[name] = True
-    drop_beside(r, rec, rel, data, f"your {rel} has all that Skepr's has")
+    rec.setdefault("blocks", {})[name] = sorted(layout_blocks(ours))
+    if lacks:
+        put_beside(r, rec, rel, data, mode)
+        r.notes.append(f"your {rel} has no {', '.join(lacks)}, which Skepr's has: Skepr's is beside it as {name}.json.new. "
+                       "Copy in what you want, then remove the .new; without it this isn't said again")
+        return
+    drop_beside(r, rec, rel, data, f"your {rel} has every block that Skepr's has, but for those you took out")
 
 
 def look_line(name, why):
@@ -2395,7 +2445,9 @@ def cmd_install(a, update=False):
         if how != "keep":
             files[rel] = fsha(rel, data)
             if g == "layout":
-                rec.setdefault("look", {})[os.path.basename(rel)[:-len(".json")]] = True
+                name = os.path.basename(rel)[:-len(".json")]
+                rec.setdefault("look", {})[name] = True
+                rec.setdefault("blocks", {})[name] = sorted(layout_blocks(json.loads(data)))
     for rel in gone:
         files.pop(rel, None)
     rec["files"] = files

@@ -38,7 +38,7 @@ export default class WorkspaceStatus extends View {
     return h_flex().size_full().px(14).gap(16).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(TEXT.label).text_color(t.muted)
       .child(label(space?.machine ? "server" : "monitor", machineName(space?.machine ?? null)))
       .when(Boolean(space?.branch), el => el.child(label("branch", space.branch)))
-      .when(needs > 0, el => el.child(h_flex().gap(6).items_center().child(countBadge(needs, 0, t.chrome)).child("Needs you")))
+      .when(needs > 0, el => el.child(h_flex().gap(6).items_center().child(countBadge(needs, 0)).child("Needs you")))
       .child(div().flex_1())
       .child(div().id("palette").px(6).h(20).flex().items_center().rounded(RADIUS.control).text_color(t.dim).cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground))

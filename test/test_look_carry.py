@@ -294,6 +294,7 @@ class Installed(unittest.TestCase):
         with open(path) as f:
             rec = json.load(f)
         rec.pop("look")
+        rec.pop("blocks")
         rec["calm"] = {name: "0" * 64 for name in NAMES}
         for name in NAMES:
             rec["files"][f"{APP}/layouts/{name}.json"] = sh.sha_bytes(sh.layout_bytes_was(json.dumps(was(name)).encode()))
@@ -407,8 +408,63 @@ class Installed(unittest.TestCase):
     def test_a_new_beside_a_moved_layout_goes(self):
         self.put(self.mine())
         shutil.copy(os.path.join(self.old, "layouts", "skepr.json"), self.at() + ".new")
-        self.assertIn("has all that Skepr's has: the skepr.json.new beside it is", self.update())
+        self.assertIn("has every block that Skepr's has, but for those you took out: the skepr.json.new beside it is", self.update())
         self.assertEqual(self.beside(), [])
+
+    def test_a_block_theirs_lacks_is_named_until_they_answer(self):
+        """A layout changed by hand long ago: Skepr's newer block isn't put in behind their back, nor called merged."""
+        d = self.mine()
+        drop(d, "tasks-thread-artifacts")
+        kids = by_id(d)["tasks-thread-body"]["children"]
+        for i, node in enumerate(("files", "changes")):
+            kids.insert(i + 1, {"id": f"tasks-thread-{node}", "type": "block", "content": {"mod": f"task-{node}"}})
+        by_id(d)["tasks-thread-body"]["active"] = "tasks-thread-files"
+        given = self.put(d)
+        dry = self.update("--dry-run")
+        self.assertIn("it has no tasks-thread-artifacts, which Skepr's has", dry)
+        self.assertEqual((self.text(), self.beside()), (given, []))
+        said = self.update()
+        self.assertIn("has no tasks-thread-artifacts, which Skepr's has: Skepr's is beside it as skepr.json.new", said)
+        self.assertIn("a task's Files and Changes tabs, whose mods are gone, are out", said)
+        self.assertNotIn("every block", said)
+        have = by_id(json.loads(self.text()))
+        self.assertFalse({"tasks-thread-files", "tasks-thread-changes", "tasks-thread-artifacts"} & set(have))
+        self.assertNotIn("active", have["tasks-thread-body"])
+        self.assertEqual((have["work-body"]["padding"], have["sidebar"]["size"]), (0, {"px": 321}), "the look went in all the same")
+        # said again, and by doctor, while the .new is there
+        self.assertIn("has no tasks-thread-artifacts", self.update())
+        self.assertIn("skepr.json.new: merge it in", self.doctor())
+        # removed: they don't want it, and it stays out
+        got = self.text()
+        os.remove(self.at() + ".new")
+        self.assertNotRegex(self.update(), r"tasks-thread-artifacts|kept your .*layouts")
+        self.assertEqual((self.text(), self.beside()), (got, []))
+        self.assertNotIn("layouts/", self.doctor())
+
+    def test_a_block_they_merge_in_takes_the_new_away(self):
+        d = self.mine()
+        drop(d, "tasks-thread-artifacts")
+        self.put(d)
+        self.update()
+        d = json.loads(self.text())
+        by_id(d)["tasks-thread-body"]["children"].append({"id": "my-task-artifacts", "type": "block", "content": {"mod": "task-artifacts"}})
+        got = self.put(d)
+        self.assertIn("has every block that Skepr's has", self.update())
+        self.assertEqual((self.text(), self.beside()), (got, []), "by another name too")
+
+    def test_a_block_taken_out_of_skeprs_own_layout_is_not_asked_about(self):
+        self.update()
+        d = load("skepr")
+        drop(d, "tasks-thread-artifacts")
+        self.put(d)
+        self.assertNotIn("tasks-thread-artifacts", self.update())
+        self.assertEqual(self.beside(), [])
+
+    def test_a_dry_run_says_what_can_not_be_done(self):
+        d = self.mine()
+        by_id(d)["main"]["content"] = {"mod": "my-board"}
+        self.put(d)
+        self.assertIn("Skepr's new look can't go in safely: its block main doesn't show the tab's panes", self.update("--dry-run"))
 
     def test_what_they_change_after_the_move_stays(self):
         self.put(self.mine())

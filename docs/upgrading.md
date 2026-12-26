@@ -21,8 +21,9 @@ setting that still has the value an older Skepr shipped (the footer's 97 px), is
 changed in your copy in place, only those settings, and the update says so; a value you picked stays. That happens on every update while your copy
 differs, so a missing view comes back as lists: to keep the plain list there, set `"view": "spaces"`. [Skepr's
 look](settings.md#how-the-window-looks) goes into your copy once, by the first update that has it: your sizes, blocks, their order and the values
-you set yourself stay, and what can't go in safely the update and `skepr doctor` say. A layout with nothing left to take over
-gets no `.new`. Before a layout is changed, the file as
+you set yourself stay, and what can't go in safely the update and `skepr doctor` say. When your copy
+lacks a block that Skepr's has, the update names it and puts Skepr's layout beside yours as `.new`: copy in what you want and
+remove the `.new`, and it isn't said again. A layout that lacks nothing gets no `.new`. Before a layout is changed, the file as
 it was goes to the backup folder, and the update says where. Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. Until
 `skepr doctor` passes, the sync to other machines waits (a sync hold: `sync-hold` in `~/.local/state/skepr`).
 
