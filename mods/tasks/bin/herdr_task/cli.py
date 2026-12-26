@@ -32,6 +32,7 @@ from .autopilot import cmd_autopilot, cmd_complete, cmd_progress
 from .flags import cmd_flags
 from .clis import cmd_models
 from .home import cmd_home
+from .help import cmd_help, TOPICS
 from .assistant_settings import cmd_session_note
 from .far import cmd_undelivered
 from .feedback import cmd_feedback
@@ -656,6 +657,9 @@ def main():
     c.add_argument("--go", action="store_true", help="try each listed host once now (ssh, batch mode); at most once every 10 minutes")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_machines)
+    c = sub.add_parser("help", help="a part of an agent's instructions that is rarely needed: " + ", ".join(TOPICS))
+    c.add_argument("topic", nargs="?", choices=list(TOPICS), help="which part (default: list them)")
+    c.set_defaults(fn=cmd_help)
     ho = sub.add_parser("home", help="a machine's home Assistant: show (default) says whether you are one and how the machine is now")
     ho.set_defaults(fn=cmd_home, home=None, json=False)
     hs = ho.add_subparsers(dest="home")
