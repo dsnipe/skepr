@@ -211,8 +211,9 @@ export function draftOf(screen, kind) {
   let out = rows[0];
   for (let i = 1; i < rows.length; i++) {
     const prev = rows[i - 1], next = rows[i].split(" ")[0];
-    // (a word cut in two is longer than a row: its parts on both rows together are, as no two whole words are)
-    const cut = cols(prev) >= room && cols(prev.split(" ").pop()) + cols(next) > room;
+    // (a word cut in two is longer than a row: its parts on both rows together are. A row that begins a link is a new
+    // word after a full row)
+    const cut = cols(prev) >= room && !/^[a-z][a-z\d+.-]*:\/\//i.test(next) && cols(prev.split(" ").pop()) + cols(next) > room;
     const sep = !prev || !rows[i] || !room ? "\n" : cut ? "" : cols(prev) + 1 + cols(next) > room ? " " : "\n";
     out += sep + rows[i];
   }
