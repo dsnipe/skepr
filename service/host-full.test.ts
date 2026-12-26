@@ -19,7 +19,7 @@ mock.module("herdr", () => fakeHerdr({
   ...Object.fromEntries(["exec", "hc", "readTextFile", "writeTextFile", "watchFolder", "nextCommand", "knownAgents"].map((n) => [n, (...a: any[]) => (host.herdr as any)[n](...a)])),
   settings: () => ({ zoom: 1, dark: true }), theme: () => theme, shared: (k: string) => kept[k], setShared: (k: string, v: unknown) => { sets.push(k); kept[k] = v; },
   layout: () => layoutNow, notify: (n: unknown) => { notes.push(n); return "n1"; }, run: (name: string) => { ran.push(name); },
-  props: () => given, panes: () => [], keys: () => [], layouts: () => [], commands: () => [], machines: () => [], focused: () => null, updates: () => ({}), themes: () => [], fonts: () => [], home: () => "/nonexistent-home", appHome: () => "/nonexistent-app", spaces: () => [], agents: () => [], terminals: () => [],
+  props: () => given, panes: () => [], keys: () => [], layouts: () => [], commands: () => [], machines: () => [], focused: () => null, updates: () => ({}), home: () => "/nonexistent-home", appHome: () => "/nonexistent-app", spaces: () => [], agents: () => [], terminals: () => [],
   window: () => ({ platform: "macos", active: true, visible: true }), placement: () => null,
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
