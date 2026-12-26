@@ -27,6 +27,7 @@ class Resolver:
         self.pwd = pwd
         self.with_assistants = False      # HP-40: the news loop also counts the Assistants directory as the window (a hook never does: it is slow)
         self.cached_directory = False     # a hook: the Assistants directory is the cached reach map's (no subprocess, WHO-19); everything else asks `machines.directory()` (what `herdr-task assistants` listed), by import (M5.5)
+        self.sparing = False              # a hook: the window is asked only for what nothing else can tell (WHO-24)
         self._memo = {}
 
     # -- lazily fetched, memoized, failure-tolerant views of the outside world --
@@ -63,6 +64,10 @@ class Resolver:
                     return True
         return False
 
+    def window_cut(self):
+        """Whether the window was asked and did not answer in time: a block built then may carry the id of a space from before it was reopened."""
+        return getattr(self._memo.get("app_ls", (None, None))[1], "result", None) in ("timeout", "deadline")
+
     def _assistants(self):
         return self._once("assistants", self._directory()) or []
 
@@ -98,6 +103,13 @@ class Resolver:
         return "%s/%s" % (machine, space_id)
 
     def _space_name(self, machine, space_id):
+        if self.sparing:                  # WHO-24: the directory (a file), then the recorded name of an id the file names; the window last
+            canonical = self._canon(machine, space_id)
+            known = next((a.get("space_name") for a in self._assistants() if a.get("space") == space_id and a.get("space_name")), None)
+            if not known and self.model is not None and canonical in self._recorded()[0]:
+                known = self.model.names.get(canonical)
+            if known:
+                return known
         app = self._app()
         if app and (self._mkey(machine), space_id) in app["spaces"]:
             return app["spaces"][(self._mkey(machine), space_id)]["name"]
@@ -126,9 +138,10 @@ class Resolver:
     def _person(self):
         return Actor("person", source="override")
 
-    def _actor(self, address, machine, space_id, kind, tab=None, source="labels", confidence="high"):
-        canonical, name = self._canon(machine, space_id), self._space_name(machine, space_id)
-        alias, undecided = self._alias(canonical, name)
+    def _actor(self, address, machine, space_id, kind, tab=None, source="labels", confidence="high", name=None):
+        canonical, name = self._canon(machine, space_id), name or self._space_name(machine, space_id)
+        # a guess by folder stays unidentified whatever the space was once: a hook does not ask the window for it (WHO-24)
+        alias, undecided = (None, False) if self.sparing and kind == "unknown" else self._alias(canonical, name)
         actor = Actor(kind, terminal=address, machine=machine, space=alias or canonical, space_name=name, tab=tab, source=source,
                       confidence="low" if undecided else confidence, live_space=canonical if alias else None)
         return self._finish(actor)
@@ -227,46 +240,82 @@ class Resolver:
             return recorded
         return res.live if res and res.state == "reopened" else recorded
 
-    def resolve(self, terminal, hp_as=None):
-        """Terminal (when given) wins over HP_AS; neither means a person (WHO-2)."""
+    def resolve(self, terminal, hp_as=None, tabs=None):
+        """Terminal (when given) wins over HP_AS; neither means a person (WHO-2). `tabs` (a hook that only asks for a role, WHO-24): the tab
+        names that can have one; a worker, or a session in a tab of another name, is then answered without its space, which costs no question."""
         if terminal:
-            return self._by_terminal(terminal)
+            return self._by_terminal(terminal, None if tabs is None else {_normalized(t) for t in tabs})
         if hp_as:
             machine, _, space_id = hp_as.rpartition("/")
             actor = self._actor(None, machine or self.local_machine(), space_id, "assistant", source="override")
             return Resolution(actor)
         return Resolution(self._person())
 
-    def _by_terminal(self, address):
+    def _by_terminal(self, address, tabs=None):
         machine = _split_address(address) or self.local_machine()
         try:
             labels = self.adapter.hc_get(address).get("labels") or {}
         except NotFound:
             labels = {}
-        found = self._by_labels(address, machine, labels)
+        found = self._without_role(address, machine, labels, tabs) if tabs is not None else None
+        found = found or self._by_labels(address, machine, labels)
         if labels.get("herdr.task"):              # a task's worker or reviewer, wherever it sits
             for actor in [found.actor] + found.candidates:
                 actor.task = True
         return found
+
+    @staticmethod
+    def _where_label(labels):
+        """(space name, tab name) of the label `where`, which Herdr keeps on a terminal it shows (what `hc ls` prints as `where`), or None:
+        no label, or a name with " / " in it, which cannot be told apart from the separator."""
+        where = labels.get("where")
+        if not isinstance(where, str) or where.count(" / ") != 1:
+            return None
+        space, _, tab = where.partition(" / ")
+        return (space, tab) if space and tab else None
+
+    def _without_role(self, address, machine, labels, tabs):
+        """The Resolution of a terminal its labels alone show to have no role, or None (WHO-24): a worker, or a session in a tab whose name
+        is not one of `tabs`. An Assistant always goes on."""
+        if labels.get("herdr.task.space"):
+            return Resolution(Actor("worker", terminal=address, machine=machine, confidence="medium"))
+        where = self._where_label(labels)
+        if not where or _normalized(where[1]) in tabs or labels.get("herdr.role") == "coordinator" or self._is_assistant_terminal(address):
+            return None
+        return Resolution(Actor("tab", terminal=address, machine=machine, space_name=where[0], tab=where[1], confidence="medium"))
 
     def _by_labels(self, address, machine, labels):
         if labels.get("herdr.task.space"):
             return Resolution(self._worker(address, machine, _bare(labels["herdr.task.space"])))
         if labels.get("herdr.space") and labels.get("herdr.tab"):
             return Resolution(self._placed(address, machine, labels))
+        if self.sparing and labels.get("herdr.role") == "coordinator" and labels.get("herdr.coordinator.space"):
+            return Resolution(self._assistant(address, machine, _bare(labels["herdr.coordinator.space"]), self._where_label(labels)))
         if any(k.startswith("herdr.chat") for k in labels):
             found = self._by_app_terminal(address, machine)
             if found:
                 return Resolution(found)
-        return self._by_where_or_cwd(address, machine)
+        return self._by_where_or_cwd(address, machine, self._where_label(labels) if self.sparing else None)
 
     def _worker(self, address, machine, space_id):
         confidence = "high" if self._in_assistants(space_id) else "medium"
         return self._actor(address, machine, space_id, "worker", confidence=confidence)
 
+    def _assistant(self, address, machine, space_id, where):
+        """A hook's Assistant (WHO-24): its space is on its labels, its names in `where`; the tab's name decides nothing for it."""
+        space, tab = where or (None, None)
+        return self._actor(address, machine, space_id, "assistant", tab=tab, name=space,
+                           confidence="high" if self._in_assistants(space_id) else "medium")
+
     def _placed(self, address, machine, labels):
         space_id, tab_id = _bare(labels["herdr.space"]), _bare(labels["herdr.tab"])
         is_assistant = labels.get("herdr.role") == "coordinator" or self._is_assistant_terminal(address)
+        if self.sparing:
+            where = self._where_label(labels)
+            if is_assistant:
+                return self._assistant(address, machine, space_id, where)
+            if where:
+                return self._actor(address, machine, space_id, "tab", tab=where[1], name=where[0], confidence="medium")
         name = self._tab_name_from_app(machine, tab_id)
         if is_assistant:
             confidence = "high" if self._in_assistants(space_id) else "medium"
@@ -309,8 +358,8 @@ class Resolver:
         found |= {a["space"] for a in self._assistants() if a.get("space_name") == name}
         return sorted(found)
 
-    def _by_where_or_cwd(self, address, machine):
-        where = self._where(address)
+    def _by_where_or_cwd(self, address, machine, where=None):
+        where = where or self._where(address)
         if where and where[1]:
             ids = self._spaces_named(machine, where[0])
             kind = "assistant" if self._is_assistant_terminal(address) else "tab"
@@ -379,6 +428,14 @@ class Resolver:
         except ExternalError:
             return False
         return any(isinstance(s, dict) and (s.get("machine") or local) == local for s in app.get("spaces") or [])      # this machine's own spaces: it may still be loading while a remote one is listed
+
+    def window_name_of(self, actor):
+        """The name the window gives the space `actor` is in now, else the one the actor has. Asked before a name is held against someone:
+        the Assistants directory can be minutes old, and a space may have been renamed since."""
+        app = self._app()
+        machine, _, space_id = (actor.live_space or actor.space or "").rpartition("/")
+        entry = app and app["spaces"].get((self._mkey(machine), space_id))
+        return (entry and entry["name"]) or actor.space_name
 
     def space_name_of(self, canonical):
         machine, _, space_id = self.live_of(canonical).rpartition("/")
@@ -494,7 +551,7 @@ class Resolver:
 
     def _folders(self, machine):
         folders = {(a["space"], a.get("folder")) for a in self._assistants() if a.get("space")}
-        app = self._app()
+        app = None if self.sparing else self._app()      # a hook only guesses with them (_by_cwd): never identified, so not worth asking the window (WHO-24)
         if app:
             folders |= {(sid, s["folder"]) for (mkey, sid), s in app["spaces"].items() if mkey == self._mkey(machine)}
         return sorted(folders, key=lambda f: (f[0], f[1] or ""))

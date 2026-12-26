@@ -166,6 +166,8 @@ def receive_block(ctx, prompt):
         log("%s not identified, let through" % ("sender " + address if who is sender else "recipient"))
     else:
         claimed = tag.attrs.get("space", "")
+        if claimed and sender.space_name and not receive.same_name(claimed, sender.space_name):
+            sender.space_name = resolver.window_name_of(sender)       # renamed a moment ago? the window says (WHO-24)
         if claimed and sender.space_name and not receive.same_name(claimed, sender.space_name):    # HK-UP-4 step 3
             block, rule = refusal.dropped_forged_space(engine, sender, claimed, address), "forged-space"
         elif labels.get(LOOP_LABEL[0]) != LOOP_LABEL[1]:                                     # HK-UP-4 steps 4-6
@@ -205,7 +207,7 @@ def lead_news_context(ctx):
                and model.projects[s].status == "active"]
     if not pending:
         return None
-    me = make_resolver(ctx, model).resolve(terminal).actor
+    me = make_resolver(ctx, model).resolve(terminal, tabs=[model.projects[s].lead_tab for s in pending]).actor
     if me.unidentified or me.kind != "tab" or me.role != "lead" or me.project not in pending:
         return None
     taken = inbox.take(me.project)
