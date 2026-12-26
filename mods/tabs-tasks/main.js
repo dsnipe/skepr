@@ -23,7 +23,7 @@ import { on as addonOn } from "./addons.js";
 import { watchViews } from "./usage.js";
 import { inRender } from "./live.js";
 import { dirsReady } from "./dirs.js";
-import { every } from "./repeat.js";
+import { every, within } from "./repeat.js";
 import { PanelWidths } from "./widths.js";
 
 // Calm look: a tab's height (the bar is 42 in the layouts, the sheet starts right under it), and the bar's width under
@@ -95,7 +95,7 @@ export default class Tabs extends View {
       let cmd = null;
       for (;;) {
         cmd ??= nextCommand();
-        const c = await Promise.race([cmd, cx.sleep(5000)]);
+        const c = await within(cx, 5000, cmd);
         if (c === undefined) continue;
         cmd = null;
         const tab = spaces().find(s => s.active)?.tabs.find(t => t.active);

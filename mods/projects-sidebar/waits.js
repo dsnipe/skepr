@@ -91,7 +91,8 @@ export class WaitsFeed {
     this.now = []; // the rows as last worked out (a draw only reads them: placing every task is too much for one)
     const read = (cx) => go(cx, async (cx) => { if ((await this.read()) && this.update()) changed(cx); });
     read(cx);
-    every(cx, READ_EVERY, read);
+    // not waited for: each machine's read has its own guard (Once), so a slow one doesn't hold up the rest
+    every(cx, READ_EVERY, (cx) => { read(cx); });
     // what Herdr knows live and what the engine publishes move between reads
     every(cx, 2000, (cx) => { if (this.update()) changed(cx); });
     cx.spawn(async (cx) => {

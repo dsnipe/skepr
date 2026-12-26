@@ -190,12 +190,36 @@ export default class Spaces extends View {
   // This computer's file every read; each linked machine's that has spaces here every third (about every 15 s, as the
   // machines refresh), read there over herdr-core as the Assistant's header does (GitHub #1010). A machine that
   // doesn't answer keeps what it last said.
-  // Reads overlap (a far one takes seconds): each part keeps only what a newer read than the last kept one said, so an
+  // The far read isn't waited for (it takes seconds), so it may overlap the next: each part keeps only what a newer read than the last kept one said, so an
   // older read that ends late never puts back what a newer one changed (#1108).
   readPilots(cx) {
     this.pilotTick = (this.pilotTick ?? 0) + 1;
     const far = this.pilotTick % 3 === 1;
     const seq = this.pilotSeq = (this.pilotSeq ?? 0) + 1;
+    const put = (cx) => {
+      const next = new Map(this.nearPilots ?? []);
+      for (const [k, v] of this.farPilots ?? []) next.set(k, v);
+      if (JSON.stringify([...next]) === JSON.stringify([...this.pilots])) return;
+      this.pilots = next;
+      cx.notify();
+    };
+    if (far) go(cx, async (cx) => {
+      const there = new Set(allSpaces().map((sp) => sp.machine).filter(Boolean));
+      const ready = machines().filter((m) => m.name && there.has(m.name) && m.layout === "ready").map((m) => m.name);
+      const read = await Promise.all(ready.map(async (m) => {
+        try {
+          const r = await exec("sh", ["-c", READ_PILOTS], { on: m });
+          return [m, r.code === 0 ? JSON.parse(r.stdout || "{}") : null];
+        } catch { return [m, null]; }
+      }));
+      if (seq < (this.farSeq ?? 0)) return;
+      this.farSeq = seq;
+      const was = this.farPilots ?? new Map();
+      const answered = new Set(read.filter(([, f]) => f).map(([m]) => m));
+      this.farPilots = new Map([...[...was].filter(([k]) => !answered.has(k.slice(0, k.indexOf("/")))),
+        ...read.flatMap(([m, f]) => (f ? pilotEntries(f, m) : []))]);
+      put(cx);
+    });
     return go(cx, async (cx) => {
       let d = null;
       try { d = JSON.parse((await readTextFile(`${(await dirsReady()).tasks}/.autopilot.json`)) ?? "{}"); } catch {}
@@ -203,28 +227,7 @@ export default class Spaces extends View {
         this.nearSeq = seq;
         this.nearPilots = pilotEntries(d);
       }
-      if (far) {
-        const there = new Set(allSpaces().map((sp) => sp.machine).filter(Boolean));
-        const ready = machines().filter((m) => m.name && there.has(m.name) && m.layout === "ready").map((m) => m.name);
-        const read = await Promise.all(ready.map(async (m) => {
-          try {
-            const r = await exec("sh", ["-c", READ_PILOTS], { on: m });
-            return [m, r.code === 0 ? JSON.parse(r.stdout || "{}") : null];
-          } catch { return [m, null]; }
-        }));
-        if (seq > (this.farSeq ?? 0)) {
-          this.farSeq = seq;
-          const was = this.farPilots ?? new Map();
-          const answered = new Set(read.filter(([, f]) => f).map(([m]) => m));
-          this.farPilots = new Map([...[...was].filter(([k]) => !answered.has(k.slice(0, k.indexOf("/")))),
-            ...read.flatMap(([m, f]) => (f ? pilotEntries(f, m) : []))]);
-        }
-      }
-      const next = new Map(this.nearPilots ?? []);
-      for (const [k, v] of this.farPilots ?? []) next.set(k, v);
-      if (JSON.stringify([...next]) === JSON.stringify([...this.pilots])) return;
-      this.pilots = next;
-      cx.notify();
+      put(cx);
     });
   }
 

@@ -335,7 +335,11 @@ export class PanelHost {
     every(cx, 3000, (cx) => {
       const addr = this.cur?.terminal, key = this.cur?.key;
       const remote = addr ? addr.includes("/") : Boolean(key?.machine);
-      const read = (addr || key) && (!remote || ++this.ticks % 4 === 0) ? go(cx, async (cx) => this.loadTask(addr, cx)) : null;
+      return (addr || key) && (!remote || ++this.ticks % 4 === 0) ? go(cx, async (cx) => this.loadTask(addr, cx)) : null;
+    });
+    // apart from the read, which may take long: the viewer ends after 15 s without this
+    every(cx, 3000, (cx) => {
+      const addr = this.cur?.terminal;
       // Its minutes left count down: a redraw every 30 s while it reports some.
       if (this.rec?.progress && (this.redraws = (this.redraws ?? 0) + 1) % 10 === 0) cx.notify();
       const d = this.dialog ? openDialog() : null;
@@ -344,7 +348,6 @@ export class PanelHost {
         const name = String(label ?? "").replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-/, "").replace(/-$/, "");
         if (name) exec("touch", [`${dirs().browser}/${name}.view`]).catch(() => {});
       }
-      return read;
     });
   }
 

@@ -221,7 +221,7 @@ export default class Tasks extends View {
       let cmd = null;
       for (;;) {
         cmd ??= nextCommand();
-        const c = await Promise.race([cmd, cx.sleep(5000)]);
+        const c = await within(cx, 5000, cmd);
         if (c === undefined) continue;
         cmd = null;
         if (c === "search") this.openSearch();

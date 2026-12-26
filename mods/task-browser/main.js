@@ -95,7 +95,8 @@ export default class TaskBrowser extends View {
     if (this.busy) return;
     if (this.addr && this.key === tg.key) {
       const k = terminals().find((x) => x.address === this.addr);
-      if (k && k.state === "live") return exec("touch", [`${root()}/${nameOf(this.key)}.view`]).catch(() => {});
+      // not waited for: the viewer ends after 15 s without one, so a lost one mustn't hold up the next
+      if (k && k.state === "live") { exec("touch", [`${root()}/${nameOf(this.key)}.view`]).catch(() => {}); return; }
       // It ended by itself (or failed): started again, not more than every 10 s.
       this.addr = null;
       this.state = "error";

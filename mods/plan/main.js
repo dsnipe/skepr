@@ -76,7 +76,8 @@ export default class Plan extends View {
     if (this.overlay) setShared("plan.shown", this.overlay);
     cx.timer.after(0, () => this.handle.focus());
     go(cx, async (cx) => this.refresh(cx));
-    every(cx, EVERY, async (cx) => this.refresh(cx));
+    // not waited for: each machine's read has its own guard (load()), so a slow one doesn't hold up the rest
+    every(cx, EVERY, (cx) => { go(cx, async (cx) => this.refresh(cx)); });
     this.watch(cx);
   }
 

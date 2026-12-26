@@ -31,7 +31,7 @@ import { stateMark } from "./state-mark.js";
 import { sessionWord } from "./core/session-state.js";
 import { LEADS, builtInRole, leads, ownerOf, ownRole, whoIs } from "./core/roles.js";
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
-import { every } from "./repeat.js";
+import { every, within } from "./repeat.js";
 import { endAgent } from "./core/menus.js";
 
 const CHAT = "chat";
@@ -189,7 +189,7 @@ export default class Pane extends View {
       let cmd = null;
       for (;;) {
         cmd ??= nextCommand();
-        const c = await Promise.race([cmd, cx.sleep(5000)]);
+        const c = await within(cx, 5000, cmd);
         if (c === undefined) continue;
         cmd = null;
         const self = this.me();

@@ -7,6 +7,7 @@ import { fakeHerdr } from "./fake-herdr";
 import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 import { HOST_LIMIT, hostTasks, type Answer } from "./host-tasks";
 import { every, go, within } from "../lib/repeat.js";
+import { SH_PRINT } from "../core/paths.js";
 
 const theme = new Proxy({}, { get: () => "#222328" }) as any;
 const HOME = "/nonexistent-home", APP = "/nonexistent-app";
@@ -21,6 +22,7 @@ const value = (api: string, args: any[]) => {
   if (api === "knownAgents") return [];
   const text = JSON.stringify(args);
   if (api === "hc" && args[0]?.[0] === "get") return { code: 0, stdout: JSON.stringify([LEAD, WORKER].find((k) => k.address === args[0][1]) ?? {}), stderr: "" };
+  if (api === "exec" && args[1]?.[1] === SH_PRINT) return { code: 0, stdout: JSON.stringify({ home: HOME, config: HOME + "/.config/skepr", data: HOME + "/.local/share/skepr", state: HOME + "/.local/state/skepr", on: true }), stderr: "" };
   if (text.includes('"chat","claude"')) return { code: 0, stdout: "/nonexistent-home/.claude/projects/x/a.jsonl\n", stderr: "" };
   return { code: 0, stdout: "", stderr: "" };
 };
@@ -37,8 +39,11 @@ mock.module("gpui-base", () => fakeGpuiBase());
 (globalThis as any).localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const realFetch = globalThis.fetch;
 
+// A task open in its dialog, on its Browser tab.
+const OPENED = { "tasks.thread": { terminal: "t1w", task: "PA-1" }, "tasks.dialog": { id: "o1", tab: "browser", view: "t1b" } };
 const MODS: [string, string, any, any?][] = [
-  ["chat", "chat/main.js", { terminal: "t1a" }], ["chat of a worker", "chat/main.js", { terminal: "t1w" }], ["tasks", "tasks/main.js", {}], ["plan", "plan/main.js", {}],
+  ["chat", "chat/main.js", { terminal: "t1a" }], ["chat of a worker", "chat/main.js", { terminal: "t1w" }], ["a task's head in its dialog", "chat/main.js", { panel: true, head: true, dialog: true }, OPENED],
+  ["tasks", "tasks/main.js", {}], ["plan", "plan/main.js", {}],
   ["spaces-chat", "spaces-chat/main.js", {}], ["tabs-tasks", "tabs-tasks/main.js", {}], ["workspace-status-chat", "workspace-status-chat/main.js", {}],
   ["projects-sidebar", "projects-sidebar/main.js", {}], ["projects-sidebar agents", "projects-sidebar/main.js", { view: "agents" }],
   ["artifacts", "artifacts/main.js", {}], ["skepr-settings", "skepr-settings/main.js", {}], ["skepr-insights", "skepr-insights/main.js", {}], ["newspace", "newspace/main.js", {}],
@@ -64,16 +69,18 @@ const begin = (mode: string) => {
 const load = async (path: string) => (await import("../mods/" + path)).default;
 afterEach(() => { host.end(); globalThis.fetch = realFetch; });
 
-for (const [name, path, props] of MODS) describe(name, () => {
+for (const [name, path, props, there] of MODS) describe(name, () => {
   for (const mode of Object.keys(MODE)) test("stays level, answers " + mode, async () => {
     begin(mode);
     given = props;
+    Object.assign(kept, there);
     const V = await load(path);
     const v = host.open(new V());
     await host.advance(600_000);
     const early = host.held();
     await host.advance(3_600_000);
     if (process.env.HOST_TASKS) console.log([name, mode, early, host.held(), host.most(), v.errors.length, (v.errors[0] ?? "").slice(0, 90).replace(/\n/g, " "), JSON.stringify(host.who().slice(0, 3))].join(" | "));
+    expect(v.errors).toEqual([]); // or it does nothing, and passes
     expect(host.held() - early).toBeLessThanOrEqual(5);
     expect(host.held()).toBeLessThan(HOST_LIMIT / 20);
     host.close(v);
@@ -126,6 +133,55 @@ for (const [name, path, props] of MODS.filter(([n]) => ["chat of a worker", "tas
     expect(host.held() - early).toBeLessThanOrEqual(5);
     expect(host.most()).toBeLessThanOrEqual(most + 10);
   }, 60_000);
+});
+
+// The window as it is used, at Herdr's own limit: the tab bar, the spaces, Tasks and three chats, with one answer in ten
+// cut off, for a night.
+test("a whole window gets through a night with some of its work cut off", async () => {
+  begin("quick");
+  host.end();
+  let seed = 7;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const share = Number(process.env.HOST_TASKS_SHARE ?? 0.1);
+  host = hostTasks({ answer: (api, args) => (api === "watchFolder" || api === "nextCommand" ? "never" : random() < share ? "cut" : MODE.quick!(api, args)) });
+  for (const name of ["tabs-tasks", "spaces-chat", "tasks", "chat", "chat", "chat"]) {
+    const [, path, props] = MODS.find(([n]) => n === name)!;
+    given = props;
+    const V = await load(path);
+    host.open(new V());
+  }
+  const hours: number[] = [];
+  for (let i = 0; i < 9 && !host.refused.length; i++) { await host.advance(3_600_000); hours.push(host.held()); }
+  if (process.env.HOST_TASKS) console.log(`window, ${share * 100} % cut off: held after each hour ${hours.join(" ")}; refused: ${host.refused[0] ?? "none"}`);
+  expect(host.refused).toEqual([]);
+  expect(Math.max(...hours)).toBeLessThan(HOST_LIMIT / 5);
+}, 120_000);
+
+test("the folders are asked for again when their answer never came (lib/dirs.js)", async () => {
+  begin("quick");
+  host.end();
+  let n = 0;
+  host = hostTasks({ answer: (api, args) => (api === "exec" && !n++ ? "cut" : MODE.quick!(api, args)) });
+  const { dirsReady } = await import("../mods/plan/dirs.js");
+  await host.advance(36_000);
+  let got: any;
+  dirsReady().then((d: any) => { got = d; });
+  await host.advance(1000);
+  expect(got?.tasks).toContain(HOME);
+});
+
+test("a task read that never ends doesn't stop the dialog's live browser", async () => {
+  begin("quick");
+  host.end();
+  let touched = 0;
+  host = hostTasks({ limit: 1e6, answer: (api, args) => (api === "exec" && args[0] === "touch" ? (touched++, "cut") : "cut") });
+  given = { panel: true, head: true, dialog: true };
+  Object.assign(kept, OPENED);
+  const V = await load("chat/main.js");
+  const v = host.open(new V());
+  await host.advance(60_000);
+  expect(v.errors).toEqual([]);
+  expect(touched).toBeGreaterThan(15); // every 3 s; the viewer ends after 15 s without one
 });
 
 describe("lib/repeat.js", () => {
