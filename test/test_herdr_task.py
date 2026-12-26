@@ -11033,9 +11033,11 @@ class CodexBatch278(unittest.TestCase):
         self.assertNotEqual(bad.returncode, 0)
 
     def test_claude_in_the_system_folders_needs_nothing(self):
+        import shlex
         self.patch(self.settings.shutil, "which", lambda name: f"/usr/bin/{name}")
         self.assertEqual(self.settings.reviewer_command("claude"),
-                         'env ${CLAUDE_CONFIG_DIR:+"CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR"} claude --permission-mode dontAsk --tools=Read,Grep,Glob,Bash')
+                         'env ${CLAUDE_CONFIG_DIR:+"CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR"} claude --permission-mode dontAsk --tools=Read,Grep,Glob,Bash '
+                         + shlex.join(self.settings.artifact_rules()))
 
     # ---- #1131 #1181 -----------------------------------------------------------------------------
     def test_a_claude_reviewer_gets_the_workers_profile_never_plan_mode(self):
@@ -11052,6 +11054,35 @@ class CodexBatch278(unittest.TestCase):
             self.assertEqual(out.splitlines()[0], want, out)
             self.assertIn("arg=--tools=Read,Grep,Glob,Bash", out)
             self.assertEqual(out.splitlines()[-1], "arg=review it")
+
+    def test_a_claude_reviewer_reads_the_artifacts_files_and_nothing_wider(self):
+        """SF-209: a brief may point at an artifact, outside the folder a don't-ask reviewer reads: its command allows
+        reading the artifacts' files (also in a custom home and through a linked store), never --add-dir, and a Codex
+        worker may run it with those rules only."""
+        import shlex
+        from herdr_task import layout
+        root, disk = os.path.join(self.dir, "my home"), os.path.realpath(tempfile.mkdtemp(dir=self.dir))
+        os.makedirs(os.path.join(root, "data"))
+        with open(os.path.join(root, "data", "LAYOUT"), "w") as f:
+            f.write("3\n")
+        self.patch(self.settings, "WHERE", layout.Where(env={"SKEPR_HOME": root}))
+        self.patch(self.settings.shutil, "which", lambda name: f"/usr/bin/{name}")
+        files = os.path.join(root, "data", "artifacts", "files")
+        rule = lambda p: f"--allowedTools=Read(/{p}/**)"  # noqa: E731
+        allowed = lambda: [w for w in shlex.split(self.settings.reviewer_command("claude", "opus", "high"))  # noqa: E731
+                           if w.startswith(("--allowedTools", "--add-dir"))]
+        self.assertEqual(allowed(), list(dict.fromkeys((rule(files), rule(os.path.realpath(files))))))
+        os.symlink(disk, os.path.join(root, "data", "artifacts"))
+        self.assertEqual(allowed(), [rule(files), rule(os.path.join(disk, "files"))])
+        for who in ("codex", "pi"):
+            self.assertNotIn("artifacts", self.settings.reviewer_command(who))
+        head = "hc run --bg --name x-1-review -- claude --permission-mode dontAsk --tools=Read,Grep,Glob,Bash "
+        own = lambda words: self.launch.own_command("/x/herdr-task", head + shlex.join(words) + " --model opus 'review'", sandboxed=True)  # noqa: E731
+        self.assertTrue(own(allowed()))
+        for other in (root, os.path.dirname(files), files + "/..", ""):
+            self.assertFalse(own([rule(other)]), other)
+        self.assertFalse(own(allowed() + [rule("")]))
+        self.assertFalse(own(["--allowedTools=Edit(/" + files + "/**)"]))
 
     def test_a_codex_worker_s_review_run_is_still_its_own(self):
         bin_dir = self.nvm()

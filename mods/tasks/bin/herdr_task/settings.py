@@ -655,6 +655,15 @@ def trust_roots(folder):
     return out
 
 
+def artifact_rules():
+    """A Claude reviewer's read access to the files of every artifact version here (herdr-artifact's FILES): a brief may
+    point at one (an approved design), and don't-ask mode reads only the start folder. A Read allow rule, not --add-dir:
+    that one stops an interactive session on an "Adding a new directory" question, and lets it edit there. A linked store
+    needs both its paths. One word each, as --tools. Codex and pi read outside their folder anyway."""
+    files = os.path.join(WHERE.path("artifacts"), "files")
+    return [f"--allowedTools=Read(/{p}/**)" for p in dict.fromkeys((files, os.path.realpath(files)))]
+
+
 def reviewer_command(who, model=None, effort=None, folder=None):
     """The command a worker starts its reviewer with (the brief's Reviewer line): read-only, and for
     Codex on its own app server (--no-daemon, as task agents run: a shared one can keep a sign-in
@@ -675,7 +684,7 @@ def reviewer_command(who, model=None, effort=None, folder=None):
         # #1181: never plan mode (it wrote its report into a plan to approve): don't-ask mode with only the reading tools,
         # so a write or a command that isn't read-only is refused, never asked. --tools=… as one word: its list would
         # take the prompt after it as a tool.
-        a = ["claude", "--permission-mode", "dontAsk", "--tools=" + REVIEW_TOOLS]
+        a = ["claude", "--permission-mode", "dontAsk", "--tools=" + REVIEW_TOOLS, *artifact_rules()]
         a += ["--model", model] if model else []
         a += ["--effort", effort] if effort else []
         # #1131: hc run gives it hc's environment, not the worker's: the worker's own Claude profile, when it has one
