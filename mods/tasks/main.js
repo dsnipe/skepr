@@ -61,6 +61,7 @@ import { TEXT, H, RADIUS, red, green, amber, calmAmber, onStatus, button, countB
 import { calm } from "./look.js";
 // Calm look (SF-185): whose a waiting row is (core/roles.js), and the dots' colours (core/session-state.js).
 import { LEADS, leads, whoIs } from "./core/roles.js";
+import { every, go, within } from "./repeat.js";
 import { toneHex } from "./core/session-state.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
@@ -169,7 +170,7 @@ export default class Tasks extends View {
     this.reqH = 0; // the opened requests' height, which the strip and the rows sit under
     this.reduceMotion = false;
     this.readMotion(cx);
-    cx.timer.every(15000, (cx) => this.readMotion(cx));
+    every(cx, 15000, (cx) => this.readMotion(cx));
     this.reqScroll = ScrollHandle.new();
     this.stripScroll = ScrollHandle.new();
     this.lastScope = null; // the scope as last drawn: a new pick shows the list
@@ -236,16 +237,16 @@ export default class Tasks extends View {
     });
     // This computer's lists, read again whenever ~/.local/share/skepr/tasks changes; every other machine's
     // (their files can't be watched) now and then.
-    cx.spawn(async (cx) => this.load(cx, null));
+    go(cx, async (cx) => this.load(cx, null));
     this.watch(cx);
     this.loadRemote(cx);
-    cx.timer.every(10000, (cx) => this.loadRemote(cx));
+    every(cx, 10000, (cx) => this.loadRemote(cx));
     // The watch can end or fail (see watch()): this computer's lists are read again every 10 s anyway.
-    cx.timer.every(10000, (cx) => this.load(cx, null));
+    every(cx, 10000, (cx) => this.load(cx, null));
     // Times like "4m" and "2h ago" move on by the minute.
-    cx.timer.every(60000, (cx) => cx.notify());
+    every(cx, 60000, (cx) => cx.notify());
     this.readProjects(cx);
-    cx.timer.every(15000, (cx) => this.readProjects(cx));
+    every(cx, 15000, (cx) => this.readProjects(cx));
   }
 
   // The Projects add-on's file (what projects-sidebar reads: lead-icons.js readLeads), read now and then; an unreadable or
@@ -253,7 +254,7 @@ export default class Tasks extends View {
   readProjects(cx) {
     const n = this.projectsOnce.take();
     if (!n) return;
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       let text = "";
       try { text = (await readTextFile(`${appHome().replace(/\/[^/]+\/?$/, "")}/herdr-projects/projects.json`)) ?? ""; } catch { text = ""; }
       this.projectsOnce.done(n);
@@ -265,7 +266,7 @@ export default class Tasks extends View {
   // macOS's Reduce motion: on, a change of view settles at once (the app has no setting a mod can read).
   readMotion(cx) {
     if (window()?.platform !== "macos") return;
-    cx.spawn(async () => {
+    return go(cx, async () => {
       try { this.reduceMotion = String((await exec("defaults", ["read", "com.apple.universalaccess", "reduceMotion"])).stdout ?? "").trim() === "1"; }
       catch { this.reduceMotion = false; }
     });
@@ -281,10 +282,10 @@ export default class Tasks extends View {
       for (;;) {
         // At most 5 s per wait, as the commands above.
         w ??= watchFolder(dirs().tasks).then(() => true, () => false);
-        const got = await Promise.race([w, cx.sleep(5000).then(() => "wait")]);
+        const got = await within(cx, 5000, w, "wait");
         if (got === "wait") continue;
         w = null;
-        if (got) cx.spawn(async (cx) => this.load(cx, null)); // on its own: a read cut off mustn't end this loop
+        if (got) go(cx, async (cx) => this.load(cx, null)); // on its own: a read cut off mustn't end this loop
         else await cx.sleep(5000);
       }
     });
@@ -295,7 +296,7 @@ export default class Tasks extends View {
   loadRemote(cx) {
     const ms = machines().map((m) => m.name).filter(Boolean);
     for (const m of [...this.byMachine.keys()]) if (m && !ms.includes(m)) { this.byMachine.delete(m); this.raw.delete(m); this.files.delete(m); this.warns.delete(m); this.merge(); cx.notify(); }
-    for (const m of machines()) if (m.name && m.layout !== "unavailable") cx.spawn(async (cx) => this.load(cx, m.name));
+    for (const m of machines()) if (m.name && m.layout !== "unavailable") go(cx, async (cx) => this.load(cx, m.name));
   }
 
   // One machine's lists (null: this computer's).
@@ -314,7 +315,7 @@ export default class Tasks extends View {
       return;
     } finally {
       r.once.done(n);
-      if (r.again) { r.again = false; cx.spawn(async (cx) => this.load(cx, machine)); }
+      if (r.again) { r.again = false; go(cx, async (cx) => this.load(cx, machine)); }
     }
     if (!r.once.fresh(n)) return; // a later read has answered
     if (!machine) { this.ready = true; this.error = null; }
@@ -473,7 +474,7 @@ export default class Tasks extends View {
       if (!ad.later && ad.ref) {
         this.added = { machine: ad.machine ?? null, folder: ad.folder, ref: ad.ref };
         this.showAdded = true;
-        cx.spawn(async (cx) => this.load(cx, ad.machine ?? null));
+        go(cx, async (cx) => this.load(cx, ad.machine ?? null));
       }
     }
     // Insights' "Show in Tasks" (SF-111): exactly those tasks, until the person picks, filters or searches something.
@@ -2348,7 +2349,7 @@ export default class Tasks extends View {
   wantView(cx) {
     if (!this.goalsOn || Date.now() - this.viewAt < 60000) return;
     this.viewAt = Date.now();
-    cx.spawn(async (cx) => this.readView(cx));
+    go(cx, async (cx) => this.readView(cx));
   }
 
   async readView(cx) {

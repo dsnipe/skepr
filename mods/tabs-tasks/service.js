@@ -7,6 +7,7 @@
 
 import { exec } from "herdr";
 import { dirsReady } from "./dirs.js";
+import { every, go } from "./repeat.js";
 import { localService, serviceFile } from "./local.js";
 
 // A service that hangs stays "running" to systemd and launchd, so starting it does nothing: it has to be ended first.
@@ -109,6 +110,6 @@ export async function check(cx) {
 export function watchService(cx) {
   if (started) return;
   started = true;
-  cx.spawn(async (cx) => check(cx));
-  cx.timer.every(10000, (cx) => cx.spawn(async (cx) => check(cx)));
+  go(cx, async (cx) => check(cx));
+  every(cx, 10000, async (cx) => check(cx));
 }

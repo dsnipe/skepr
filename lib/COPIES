@@ -6,6 +6,7 @@
 coordinator.js: coordinator menu-tasks new-menu-tasks newspace skepr-settings spaces-chat tabs-tasks tasks
 inbox.js: spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar
 once.js: chat plan spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar skepr-settings
+repeat.js: accept-card artifacts chat chat-image coordinator jump toasts menu-tasks newspace pane-chat skepr-settings spaces-chat tabs-tasks task-browser task-pr tasks workspace-status-chat machine-add-chat task-artifacts plan task-new skepr-insights projects-sidebar
 list-all.js: chat plan spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar
 core/voice.js: chat
 core/screen.js: chat

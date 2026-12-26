@@ -7,6 +7,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, shared, setShared } from "herdr";
 import { where, shown, PR } from "./taskwhere.js";
 // gh's answer in words, as the web app's Pull request reads it (core/worktree.js).
+import { every, go } from "./repeat.js";
 import { PR_FIELDS, prOf, checksLine } from "./core/worktree.js";
 
 const EVERY = 30000;
@@ -37,7 +38,7 @@ export default class PullRequest extends View {
     this.key = null;
     this.at = 0;
     this.asking = false;
-    cx.timer.every(EVERY, (cx) => this.refresh(cx));
+    every(cx, EVERY, (cx) => this.refresh(cx));
   }
 
   refresh(cx, force) {
@@ -46,7 +47,7 @@ export default class PullRequest extends View {
     if (key !== this.key) { this.key = key; this.res = null; this.at = 0; }
     if (!w || (!force && Date.now() - this.at < EVERY - 1000)) return;
     this.asking = true;
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       let res;
       try { res = await ask(w); } catch (e) { res = { error: String(e?.message ?? e) }; }
       this.asking = false;

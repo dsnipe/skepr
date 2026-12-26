@@ -35,7 +35,9 @@ const D: any = await import("../mods/chat/diagrams.js");
 const copied: string[] = [];
 let notified = 0;
 const later: Promise<unknown>[] = [];
-const cx: any = { notify: () => { notified++; }, write_to_clipboard: (s: string) => copied.push(s), timer: { after: (ms: number, f: any) => { if (!ms) f(cx); } }, spawn: (f: any) => { later.push(f(cx)); }, stop_propagation: () => {} };
+// lib/repeat.js's go gives cx.spawn nothing to wait for: a moment for it to end
+const moment = () => new Promise((r) => setTimeout(r, 5));
+const cx: any = { notify: () => { notified++; }, write_to_clipboard: (s: string) => copied.push(s), timer: { after: (ms: number, f: any) => { if (!ms) f(cx); } }, spawn: (f: any) => { later.push(f(cx) ?? moment()); }, stop_propagation: () => {} };
 const chat = (width = 900) => {
   const c: any = Object.create(Chat.prototype);
   Object.assign(c, { width, height: 700, asSource: new Set(), unfolded: new Set(), opened: new Set(), outAll: new Set(), results: new Map(), views: {}, finding: false, pinned: true, copied: null });

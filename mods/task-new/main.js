@@ -13,6 +13,7 @@ import { sendAsPerson } from "./core/person.js";
 import { assistantOf } from "./core/spaces.js";
 import { detach, settle } from "./core/pending.js";
 import { addArgs, addedAnyway, assistantMessage, choices, chosen, goalNames, openTasks, preset, PRIORITIES, spaceIn, splitAfter, whenWords } from "./task-new.js";
+import { go } from "./repeat.js";
 import { button, segmented, toggleSwitch, TEXT, H, RADIUS, red } from "./ui.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
@@ -64,7 +65,7 @@ export default class NewTask extends View {
     this.boxes.title.focus();
     cx.timer.after(300, () => this.boxes.title.focus());
     this.handle = cx.focus_handle();
-    cx.spawn(async (cx) => this.load(cx));
+    go(cx, async (cx) => this.load(cx));
   }
 
   // The folders and their open tasks: this computer's lists, then each machine's as it answers.

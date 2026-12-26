@@ -31,6 +31,7 @@ import { stateMark } from "./state-mark.js";
 import { sessionWord } from "./core/session-state.js";
 import { LEADS, builtInRole, leads, ownerOf, ownRole, whoIs } from "./core/roles.js";
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
+import { every } from "./repeat.js";
 import { endAgent } from "./core/menus.js";
 
 const CHAT = "chat";
@@ -176,7 +177,7 @@ export default class Pane extends View {
   init(_props, cx) {
     this.hovered = false;
     // An Assistant's header: its Autopilot, looked at again now and then (the scheduler changes it).
-    cx.timer.every(4000, (cx) => apPoll(this, cx));
+    every(cx, 4000, (cx) => apPoll(this, cx));
     this.opening = false;
     // A copy just started (the swap's new pane) may still be handed the toggle that made it:
     // it would swap straight back. Toggles go to copies at least 2 s old, one swap per 3 s.

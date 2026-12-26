@@ -33,6 +33,7 @@ import { spaceName } from "./core/spaces.js";
 import { openViewer, showViewer, chatArea } from "./artview.js";
 import { dialogOn, openTaskDialog } from "./task-dialog.js";
 import { showInSidebar, hasSidebarView } from "./artifact-sidebar.js";
+import { go } from "./repeat.js";
 import { TEXT, RADIUS } from "./ui.js";
 
 // Our layout with the Tasks panel, for a task picked where the shown one has none.
@@ -131,7 +132,7 @@ export default class Jump extends View {
     cx.timer.after(0, () => this.input.focus());
     cx.timer.after(600, () => this.input.focus());
     for (const m of [null, ...machines().filter((x) => x.name && x.layout !== "unavailable").map((x) => x.name)]) {
-      cx.spawn(async (cx) => this.read(cx, m));
+      go(cx, async (cx) => this.read(cx, m));
     }
   }
 

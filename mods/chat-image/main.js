@@ -16,6 +16,7 @@ import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, readTextFile, settings, exec, appHome, window as win } from "herdr";
 import { initArtifactBar, artifactBar, closeArtifactBar } from "./artifact-bar.js";
+import { go } from "./repeat.js";
 import { toast, TEXT, RADIUS } from "./ui.js";
 
 const BAR = 48;                      // the toolbar's height
@@ -35,7 +36,7 @@ export default class ImageViewer extends View {
     this.handle = cx.focus_handle();
     cx.timer.after(0, () => this.handle.focus());
     // Or a pasted text file, to read: props { textPath, title }.
-    if (props()?.textPath) cx.spawn(async (cx) => { this.text = (await readTextFile(props().textPath).catch(() => null)) ?? "(can't read it)"; cx.notify(); });
+    if (props()?.textPath) go(cx, async (cx) => { this.text = (await readTextFile(props().textPath).catch(() => null)) ?? "(can't read it)"; cx.notify(); });
     // Or an artifact's toolbar (artifact-bar.js): its versions, Mark up.
     if (props()?.artifact) initArtifactBar(this, cx);
   }

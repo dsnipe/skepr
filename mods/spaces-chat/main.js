@@ -36,6 +36,7 @@ import { Once } from "./once.js";
 import { railMark } from "./rail-mark.js";
 import { calm } from "./look.js";
 import { Calm } from "./calm.js";
+import { every, go, within } from "./repeat.js";
 import { stateMark } from "./state-mark.js";
 
 const POPUPS = { add: Menu, space: Menu, section: Menu, icon: IconPicker, rename: Rename, machine: MachinePopup };
@@ -151,16 +152,16 @@ export default class Spaces extends View {
     this.openOffline = new Set(); // offline machines opened anyway (they start folded)
     this.machinesRead = false; // hc machine ls answered once: a machine missing from it is offline
     this.refreshMachines(cx);
-    cx.timer.every(15000, cx => this.refreshMachines(cx));
+    every(cx, 15000, cx => this.refreshMachines(cx));
     // Each space on Autopilot, this computer's and linked machines' (herdr-task's ~/.local/share/skepr/tasks/.autopilot.json): "on", or "waking"
     // while a wake runs or waits for its Assistant; its row shows a mark (row()). Read every 5 s.
     this.pilots = new Map();
     this.readPilots(cx);
-    cx.timer.every(5000, (cx) => this.readPilots(cx));
+    every(cx, 5000, (cx) => this.readPilots(cx));
     // SHEP-135: the brand row's voice button (mods/workspace-chrome-skepr) asks for a call through shared
     // "voice.startreq" = { at }: started here, where the spaces and chats are read. One from before this ran is old.
     this.voiceReqAt = shared("voice.startreq")?.at ?? null;
-    cx.timer.every(250, () => {
+    every(cx, 250, () => {
       const req = shared("voice.startreq");
       if (!req || req.at === this.voiceReqAt) return;
       this.voiceReqAt = req.at;
@@ -183,7 +184,7 @@ export default class Spaces extends View {
     });
     // `git status` walks the whole tree, on another machine a process there:
     // only when its answer could have changed (see `due`).
-    cx.timer.every(250, (cx) => this.checkNew(cx));
+    every(cx, 250, (cx) => this.checkNew(cx));
   }
 
   // This computer's file every read; each linked machine's that has spaces here every third (about every 15 s, as the
@@ -195,7 +196,7 @@ export default class Spaces extends View {
     this.pilotTick = (this.pilotTick ?? 0) + 1;
     const far = this.pilotTick % 3 === 1;
     const seq = this.pilotSeq = (this.pilotSeq ?? 0) + 1;
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       let d = null;
       try { d = JSON.parse((await readTextFile(`${(await dirsReady()).tasks}/.autopilot.json`)) ?? "{}"); } catch {}
       if (d && seq > (this.nearSeq ?? 0)) {
@@ -321,7 +322,7 @@ export default class Spaces extends View {
   }
 
   refreshMachines(cx) {
-    cx.spawn(async cx => {
+    return go(cx, async cx => {
       try {
         const r = await hc(["machine", "ls", "--json"]);
         if (r.code === 0) { this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary); this.machinesRead = true; }
@@ -335,7 +336,7 @@ export default class Spaces extends View {
     for (const k of keys) this.pending.add(k);
     const n = this.gitOnce.take();
     if (!n) return;
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       while (this.pending.size) {
         const keys = [...this.pending];
         this.pending.clear();
@@ -389,7 +390,7 @@ export default class Spaces extends View {
         while (this.watching.has(repo)) {
           // At most 5 s per wait, so a reload's old build ends at its next cx use.
           w ??= watchFolder(repo).then(() => true);
-          if (!(await Promise.race([w, cx.sleep(5000)]))) continue;
+          if (!(await within(cx, 5000, w))) continue;
           w = null;
           const mine = JSON.stringify([null, repo]);
           if (this.watching.has(repo)) this.refreshGit(Object.keys(this.git).filter((k) => this.git[k]?.repo === mine), cx);

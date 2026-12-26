@@ -17,6 +17,7 @@ import { v_flex } from "gpui-base";
 import { exec, hc, theme, terminals, appHome, home, shared, layout, props, readTextFile, writeTextFile } from "herdr";
 import { showTab } from "./task-dialog.js";
 import { shown, BROWSER } from "./taskwhere.js";
+import { every, go } from "./repeat.js";
 import { dirs } from "./dirs.js";
 
 const HOST = "tasks-thread-browser-host", VIEW = "tasks-thread-browser-view";
@@ -69,7 +70,7 @@ export default class TaskBrowser extends View {
     this.why = "";
     this.busy = false;
     this.failedAt = 0;
-    cx.timer.every(BEAT_MS, (cx) => this.tick(cx));
+    every(cx, BEAT_MS, (cx) => this.tick(cx));
   }
 
   async close() {
@@ -94,7 +95,7 @@ export default class TaskBrowser extends View {
     if (this.busy) return;
     if (this.addr && this.key === tg.key) {
       const k = terminals().find((x) => x.address === this.addr);
-      if (k && k.state === "live") return void exec("touch", [`${root()}/${nameOf(this.key)}.view`]).catch(() => {});
+      if (k && k.state === "live") return exec("touch", [`${root()}/${nameOf(this.key)}.view`]).catch(() => {});
       // It ended by itself (or failed): started again, not more than every 10 s.
       this.addr = null;
       this.state = "error";
@@ -103,7 +104,7 @@ export default class TaskBrowser extends View {
       cx.notify();
     }
     if (this.addr || (this.key && !tg.key)) return this.stop(cx);
-    if (tg.key && Date.now() - this.failedAt > 10000) this.start(tg, cx);
+    if (tg.key && Date.now() - this.failedAt > 10000) return this.start(tg, cx);
   }
 
   start(tg, cx) {
@@ -111,7 +112,7 @@ export default class TaskBrowser extends View {
     this.key = tg.key;
     this.state = "starting";
     cx.notify();
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       try {
         await exec("mkdir", ["-p", root()]);
         await exec("touch", [`${root()}/${nameOf(tg.key)}.view`]);
@@ -149,7 +150,7 @@ export default class TaskBrowser extends View {
     this.addr = null;
     this.key = null;
     this.state = "idle";
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       try {
         if (addr) { await hc(["kill", addr]).catch(() => {}); hc(["rm", addr]).catch(() => {}); }
         if (!this.dialog) await pointView(null, cx);

@@ -37,6 +37,7 @@ import { GREP, publishedIds, taskArtifacts } from "./core/task-artifacts.js";
 import { SH } from "./core/paths.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
+import { every, go } from "./repeat.js";
 import { calm } from "./look.js";
 
 // The task header's shared left edge, and task ids in the Tasks list's monospace (mods/tasks).
@@ -310,7 +311,7 @@ export class PanelHost {
     // here instead (lib/task-dialog.js) is drawn as with the dialog off, as is one left from before the switch came on or
     // from an older copy of a mod (no flag); restarting the window after an update leaves only the new ones.
     if (!this.dialog && dialogOn() && shared("tasks.thread")?.dialog) {
-      if (this.entity && !this.swapping) { this.swapping = true; cx.timer.after(0, (cx) => cx.spawn(async (cx) => this.swap(null, cx))); }
+      if (this.entity && !this.swapping) { this.swapping = true; cx.timer.after(0, (cx) => go(cx, async (cx) => this.swap(null, cx))); }
       // Left inside a task when the dialog came on (an update, the switch): back to the list, or the panel would be blank.
       if (this.head && find(layout(), STACK)?.active === THREAD) cx.timer.after(0, () => run("layout.select", { stack: STACK, child: LIST }));
       return div();
@@ -331,10 +332,10 @@ export class PanelHost {
   watch(cx) {
     if (this.polling) return;
     this.polling = true;
-    cx.timer.every(3000, (cx) => {
+    every(cx, 3000, (cx) => {
       const addr = this.cur?.terminal, key = this.cur?.key;
       const remote = addr ? addr.includes("/") : Boolean(key?.machine);
-      if ((addr || key) && (!remote || ++this.ticks % 4 === 0)) cx.spawn(async (cx) => this.loadTask(addr, cx));
+      const read = (addr || key) && (!remote || ++this.ticks % 4 === 0) ? go(cx, async (cx) => this.loadTask(addr, cx)) : null;
       // Its minutes left count down: a redraw every 30 s while it reports some.
       if (this.rec?.progress && (this.redraws = (this.redraws ?? 0) + 1) % 10 === 0) cx.notify();
       const d = this.dialog ? openDialog() : null;
@@ -343,6 +344,7 @@ export class PanelHost {
         const name = String(label ?? "").replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+/g, "-").replace(/^-/, "").replace(/-$/, "");
         if (name) exec("touch", [`${dirs().browser}/${name}.view`]).catch(() => {});
       }
+      return read;
     });
   }
 
@@ -351,7 +353,7 @@ export class PanelHost {
     if (wantId(want) === wantId(this.cur)) return;
     this.cur = want;
     this.rec = null;
-    cx.timer.after(0, (cx) => cx.spawn(async (cx) => this.loadTask(want?.terminal, cx)));
+    cx.timer.after(0, (cx) => go(cx, async (cx) => this.loadTask(want?.terminal, cx)));
   }
 
   // The dialog's head (SF-78): the task's dot, id, title and goal with the X, what it says now, then the tabs. No Accept:
@@ -409,7 +411,7 @@ export class PanelHost {
     const want = shared("tasks.thread") ?? null;
     if (wantId(want) !== wantId(this.cur) && !this.swapping) {
       this.swapping = true;
-      cx.timer.after(0, (cx) => cx.spawn(async (cx) => this.swap(want, cx)));
+      cx.timer.after(0, (cx) => go(cx, async (cx) => this.swap(want, cx)));
     }
     // The model picker's Restart (shared "chat.restartreq"): a nested view isn't drawn again
     // when shared state changes, so the chat is asked to; it checks whether it's for it.
@@ -465,7 +467,7 @@ export class PanelHost {
     if (wantId(want) !== wantId(this.cur)) {
       this.cur = want;
       this.rec = null;
-      cx.timer.after(0, (cx) => cx.spawn(async (cx) => this.loadTask(want?.terminal, cx)));
+      cx.timer.after(0, (cx) => go(cx, async (cx) => this.loadTask(want?.terminal, cx)));
     }
     this.watch(cx);
     const t = theme();

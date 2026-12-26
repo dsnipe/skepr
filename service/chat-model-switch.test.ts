@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as LS from "../core/live-switch.js";
 import * as agent from "../core/agents.js";
+import { within } from "../lib/repeat.js";
 
 const src = readFileSync(join(import.meta.dir, "..", "mods", "chat", "main.js"), "utf8");
 const method = (name: string) => {
@@ -25,7 +26,7 @@ function chat(state = "idle") {
     if (cmd !== "sh") ran.push(`herdr-task ${args.join(" ")}`);
     return { code: cmd === "sh" ? 1 : 0, stdout: "", stderr: "" };
   };
-  const deps = { LS, agent: { ...agent, NAMES: agent.NAMES }, hc, personHc: hc, exec, openCard: () => null, toast: (x: any) => ran.push(`toast ${x.body}`), plainError: (e: any) => e.message, appHome: () => "/app", terminals: () => [] };
+  const deps = { LS, within, agent: { ...agent, NAMES: agent.NAMES }, hc, personHc: hc, exec, openCard: () => null, toast: (x: any) => ran.push(`toast ${x.body}`), plainError: (e: any) => e.message, appHome: () => "/app", terminals: () => [] };
   const names = ["applyPick", "runsOn", "drainSwitch", "switchIo", "keepPick", "drainQueue", "waitSwitch", "makeSwitch", "sendTaken", "taking", "sending"];
   const obj = new Function(...Object.keys(deps), `return { ${names.map(method).join(",\n")} };`)(...Object.values(deps));
   const self: any = Object.assign(obj, {
@@ -34,7 +35,7 @@ function chat(state = "idle") {
     restartOn: (p: unknown) => restarted.push(p), saveSoon: () => {}, peers: () => [], tell: () => {}, speaks: () => false, deliver: (m: any) => ran.push(`deliver ${m.text}`),
   });
   const jobs: Promise<unknown>[] = [];
-  const cx: any = { notify: () => {}, sleep: async () => {}, timer: { after: () => {} }, spawn: (f: any) => jobs.push(f(cx)) };
+  const cx: any = { notify: () => {}, sleep: async () => {}, timer: { after: () => {} }, spawn: (f: any) => jobs.push(f(cx) ?? new Promise((r) => setTimeout(r, 5))) }; // go (lib/repeat.js) gives cx.spawn nothing to wait for
   const done = () => Promise.all(jobs);
   return { self, cx, ran, restarted, done, sends: () => ran.filter((c) => c.startsWith("send")) };
 }
