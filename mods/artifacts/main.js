@@ -18,6 +18,7 @@ import { showInSidebar, backToList } from "./sidebar.js";
 import { artifactCli as cli, showViewer, baseMod } from "./artview.js";
 import { toast, plainError, TEXT, RADIUS } from "./ui.js";
 import { calm } from "./look.js";
+import { every, go, within } from "./repeat.js";
 import { dirs } from "./dirs.js";
 
 const ICON = "mods/artifacts/artifacts.svg";
@@ -58,9 +59,9 @@ export default class Artifacts extends View {
       bound = true;
       try { cx.bind_keys([{ keystroke: "escape", action: "art_search_clear", context: "art_search > Input" }]); } catch {}
     }
-    cx.timer.every(4000, (cx) => { if (this.ctx?.machine || this.all) cx.spawn(async (cx) => this.load(cx)); });
+    every(cx, 4000, (cx) => (this.ctx?.machine || this.all ? this.load(cx) : null));
     // "2h ago" moves on by the minute.
-    cx.timer.every(60000, (cx) => cx.notify());
+    every(cx, 60000, (cx) => cx.notify());
   }
 
   locate(w, cx) {
@@ -95,7 +96,7 @@ export default class Artifacts extends View {
         for (;;) {
           // At most 5 s per wait, so a reload's old build ends at its next cx use.
           w ??= watchFolder(dirs().artifacts).then(() => true);
-          if (!(await Promise.race([w, cx.sleep(5000)]))) continue;
+          if (!(await within(cx, 5000, w))) continue;
           w = null;
           if (!this.ctx?.machine) await this.load(cx);
         }
@@ -209,7 +210,7 @@ export default class Artifacts extends View {
       .child(h_flex().h(42).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Artifacts"))
         .child(div().flex_1().min_w(0).truncate().text_size(TEXT.label).text_color(t.dim).child(this.all ? "All folders" : this.store?.name ?? ""))
-        .child(this.toggle("art-all", "All", this.all, t, (cx) => { this.all = !this.all; this.loaded = null; cx.spawn(async (cx) => this.load(cx)); })))
+        .child(this.toggle("art-all", "All", this.all, t, (cx) => { this.all = !this.all; this.loaded = null; go(cx, async (cx) => this.load(cx)); })))
       .when(Boolean(this.store), (el) => el.child(this.searchField(t)))
       // A press in the list gives it the keyboard: F then goes to the search field.
       .child(v_flex().id("art-list").flex_1().min_h(0).overflow_y_scrollbar().p(6).gap(2)

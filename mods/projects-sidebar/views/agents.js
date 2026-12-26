@@ -31,6 +31,7 @@ import { LEADS, ROLE, roleFirst, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
 import { duration, family, kidStatus, paneless, stamp, tabOwners, taskOver, taskSpace, taskWords, under } from "../core/session-list.js";
+import { every } from "../repeat.js";
 import { LINE, SLIM, TWO_LINES, addressChip, programIcon as icon, rowEnd, rowParts, tabMenu, twoLines } from "../session-row.js";
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
@@ -159,7 +160,7 @@ export class Agents {
     // Each agent's last state and when it changed (ms), kept across restarts.
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
-    cx.timer.every(30000, (cx) => cx.notify());
+    every(cx, 30000, (cx) => cx.notify());
   }
 
   // Stamps agents whose state changed (core/session-list.js stamp).

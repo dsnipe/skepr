@@ -19,6 +19,7 @@ import { LOCAL_MACHINE } from "./coordinator.js";
 import { TEXT, button, link, toggleSwitch } from "./ui.js";
 import { dirsReady } from "./dirs.js";
 // The rows' words, a machine block's and Home Assistant's lines: core/settings.js, shared with the web app.
+import { go } from "./repeat.js";
 import { MACHINES, OLD_NAMES, SECTIONS, SET_FOR_MACHINE, RESET, SAME_AS_ALL_MACHINES, machinesOwn, homeAbout, machineLabel, loadStep, loadWord } from "./core/settings.js";
 
 const pct = (v) => (v == null ? "Off" : `${v}%`);
@@ -42,7 +43,7 @@ const keysNow = () => machinesInOrder([null, ...machines().filter((m) => m.name 
 function askOnce(view, cx) {
   if (view._machinesAsked) return;
   view._machinesAsked = true;
-  cx.spawn(async (cx) => { await pollNow({ limitsOlder: 60000 }); cx.notify(); });
+  go(cx, async (cx) => { await pollNow({ limitsOlder: 60000 }); cx.notify(); });
 }
 
 // Home Assistant (HERD-51), as Skepr's home spaces: a machine's home space (its ~) has an

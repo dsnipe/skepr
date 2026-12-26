@@ -7,6 +7,8 @@
 
 import { exec } from "herdr";
 import { dirsReady } from "./dirs.js";
+import { Once } from "./once.js";
+import { every, go } from "./repeat.js";
 import { localService, serviceFile } from "./local.js";
 
 // A service that hangs stays "running" to systemd and launchd, so starting it does nothing: it has to be ended first.
@@ -49,7 +51,8 @@ ${START}
 echo ended`;
 
 let runs = false, started = false, startedAt = 0;
-let misses = 0, last = null, still = 0, lookedAt = 0, looking = false;
+let misses = 0, last = null, still = 0, lookedAt = 0;
+const looking = new Once(2 * 60000); // a look cut off by Herdr runs no `finally`: it mustn't be the last one
 
 // The service does the background work now.
 export const serviceRuns = () => runs;
@@ -85,8 +88,8 @@ async function missed() {
 }
 
 export async function check(cx) {
-  if (looking) return;
-  looking = true;
+  const n = looking.take();
+  if (!n) return;
   try {
     if (Date.now() - lookedAt > GAP_MS) misses = 0;
     lookedAt = Date.now();
@@ -101,7 +104,7 @@ export async function check(cx) {
       exec("sh", ["-c", START]).catch(() => {});
     }
   } finally {
-    looking = false;
+    looking.done(n);
   }
 }
 
@@ -109,6 +112,6 @@ export async function check(cx) {
 export function watchService(cx) {
   if (started) return;
   started = true;
-  cx.spawn(async (cx) => check(cx));
-  cx.timer.every(10000, (cx) => cx.spawn(async (cx) => check(cx)));
+  go(cx, async (cx) => check(cx));
+  every(cx, 10000, async (cx) => check(cx));
 }

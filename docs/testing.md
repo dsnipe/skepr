@@ -110,6 +110,11 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   view read, never for another mod's change. So an answer that comes after the draw which asked for it needs a
   `cx.notify()`, or a timer that looks for it. `service/fake-redraws.ts` draws by that rule, on top of `fake-herdr.ts`;
   `service/late-answers.test.ts` uses it. A test that calls `render()` itself can't see a missing redraw.
+- Whether a mod piles up unfinished work in Herdr ([Develop](develop.md#herdrs-host-tasks)): `service/host-tasks.ts` counts it by the
+  line that began it, on a clock the test moves, with answers that are slow, missing or cut off. `HOST_TASKS=1 bun test
+  service/host-tasks.test.ts` prints each mod's numbers.
+- `go` (`lib/repeat.js`) gives `cx.spawn` nothing to wait for: a stub that waits for what it started needs a short wait instead. A
+  stub's `timer.after` must not run a timer with a delay at once, or a loop with a time limit never ends.
 - In the sidebar's node tests (`test/projects/sidebar`) a drawn stand-in element answers to every name, `then` too: never return
   one from an async function (wrap it, `{ root }`), or the test hangs.
 - A name a mod newly uses from the `"herdr"` module also goes into `NAMES` in `service/fake-herdr.ts`, or the bun tests fail.

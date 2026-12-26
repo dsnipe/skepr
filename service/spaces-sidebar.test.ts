@@ -106,9 +106,9 @@ describe("Spaces sidebar without a voice row (GitHub #869)", () => {
 
 describe("Autopilot rocket for a linked machine's spaces (GitHub #1010)", () => {
   const remote = (id: string) => ({ id: `vmb/${id}`, name: id, active: false, machine: "vmb", tabs: [], folder: "/tmp/y" });
-  // cx.spawn runs the read at once and hands back its promise, so the test waits for it.
+  // cx.spawn runs the read at once and hands back its promise, so the test waits for it (a moment for go, lib/repeat.js, which gives none).
   let last: Promise<unknown> | null = null;
-  const run: any = new Proxy({ timer: { every: () => {}, after: () => {} }, spawn: (f: any) => { last = f(run); } }, { get: (t, k) => (t as any)[k] ?? (() => {}) });
+  const run: any = new Proxy({ timer: { every: () => {}, after: () => {} }, spawn: (f: any) => { last = f(run) ?? new Promise((r) => setTimeout(r, 5)); } }, { get: (t, k) => (t as any)[k] ?? (() => {}) });
   const read = async (s: any) => { s.readPilots(run); await last; };
 
   beforeEach(() => {

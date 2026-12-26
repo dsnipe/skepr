@@ -154,6 +154,21 @@ A followed chat starts its programs for a reason (`core/chat-poll.js`).
 
 Tests: `core/chat-poll.test.js`, `service/chat-poll-window.test.ts`.
 
+## Herdr's host tasks
+
+Herdr (0.1.21) counts every unfinished `cx.spawn`, `cx.sleep`, timer and call of the whole window and refuses the next one of any mod at
+1024 ("exceeded the per-runtime outstanding host task limit"); only a restart clears it. A closed view's go with it. A `cx.spawn(async …)`
+counts until its promise settles, and it never does when Herdr stops the script (over 500 ms of clock time, which a few ms of work can take
+with the display off: no catch, no finally) or when it waits for something a view closed since had begun. One every second is 1024 in
+17 minutes. So what comes again and again goes through `lib/repeat.js`, never through `cx.timer.every` or a `cx.spawn` in a timer:
+
+- `every(cx, ms, job)`: a timer that skips its turn while the last one still runs (for at most a minute).
+- `go(cx, job)`: background work that a timer, a loop or a drawing starts. It holds no place itself, only its calls do.
+- `within(cx, ms, wait, late)`: a time limit. `Promise.race` with a `cx.sleep` keeps the sleep counted after the answer.
+
+`cx.spawn` stays for one loop that lives as long as its view and for what a press starts. A `readTextFile` has no time limit in Herdr.
+`service/host-tasks.test.ts` keeps every mod with a timer level; add a new one to its list.
+
 ## One read of all tasks
 
 In the window, the chats' news lines, the inbox's waiting list and Plan's "what a Start would wait for" read

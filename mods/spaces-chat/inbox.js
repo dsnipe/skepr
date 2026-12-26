@@ -42,6 +42,7 @@ import { toast, toastWho as whoOf } from "./ui.js";
 import { exec, appHome, home, focused, shared, setShared, watchFolder, readTextFile, writeTextFile, playSound, settings, run, layout } from "herdr";
 import { terminals, agents, panes, spaces } from "./live.js";
 import { chatPane } from "./core/spaces.js";
+import { every, go, within } from "./repeat.js";
 import { dialogOn, openTaskDialog } from "./task-dialog.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
@@ -93,19 +94,19 @@ export function startInbox(cx) {
     for (;;) {
       // Not waited for past its limit: a pass that hangs or is cut off (once.js) mustn't end the loop.
       const n = asksOnce.take();
-      if (n) await Promise.race([pass(n).catch(() => asksOnce.done(n)), cx.sleep(ASKS_LIMIT)]);
+      if (n) await within(cx, ASKS_LIMIT, pass(n).catch(() => asksOnce.done(n)));
       watch ??= watchFolder(`${ASKS()}/req`).catch(() => null).finally(() => { watch = null; });
-      await Promise.race([watch, cx.sleep(4000)]);
+      await within(cx, 4000, watch);
     }
   });
-  cx.spawn(async () => { await readTasks().catch(() => {}); });
+  go(cx, async () => { await readTasks().catch(() => {}); });
   // Agents' alerts (herdr-task alert): labels, so no program to run; a look each second.
-  cx.timer.every(1000, () => agentAlerts());
-  cx.timer.every(20000, (cx) => cx.spawn(async () => { await readTasks().catch(() => {}); }));
+  every(cx, 1000, () => agentAlerts());
+  every(cx, 20000, async () => { await readTasks().catch(() => {}); });
   // A thread asked for (shared "chat.threadreq") that no coordinator chat took within 1.5 s
   // (none open in that space, or it shows its terminal): go to the worker itself instead.
   let fellBack = null;
-  cx.timer.every(500, () => {
+  every(cx, 500, () => {
     const q = shared("chat.threadreq");
     if (!q?.terminal || q.at === fellBack || shared("chat.threadack") === q.at) return;
     const age = Date.now() - q.at;

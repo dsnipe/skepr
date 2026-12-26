@@ -10,6 +10,7 @@ import { READ_PANEL, panelArgs, panelLists } from "./core/tasklists.js";
 import { liveFrame, placeTask, waitsRows, homeOf, justAnswered } from "./waits-list.js";
 import { projectsOf, projectOf } from "./project-load.js";
 import { dirs } from "./dirs.js";
+import { every, go, within } from "./repeat.js";
 import { Once } from "./once.js";
 
 const READ_EVERY = 10000;
@@ -88,16 +89,17 @@ export class WaitsFeed {
   start(cx, changed, on = () => true) {
     this.on = on;
     this.now = []; // the rows as last worked out (a draw only reads them: placing every task is too much for one)
-    const read = (cx) => cx.spawn(async (cx) => { if ((await this.read()) && this.update()) changed(cx); });
+    const read = (cx) => go(cx, async (cx) => { if ((await this.read()) && this.update()) changed(cx); });
     read(cx);
-    cx.timer.every(READ_EVERY, read);
+    // not waited for: each machine's read has its own guard (Once), so a slow one doesn't hold up the rest
+    every(cx, READ_EVERY, (cx) => { read(cx); });
     // what Herdr knows live and what the engine publishes move between reads
-    cx.timer.every(2000, (cx) => { if (this.update()) changed(cx); });
+    every(cx, 2000, (cx) => { if (this.update()) changed(cx); });
     cx.spawn(async (cx) => {
       let w = null;
       for (;;) {
         w ??= watchFolder(dirs().tasks).then(() => true, () => false);
-        const got = await Promise.race([w, cx.sleep(5000).then(() => "wait")]);
+        const got = await within(cx, 5000, w, "wait");
         if (got === "wait") continue;
         w = null;
         if (!got) await cx.sleep(5000);

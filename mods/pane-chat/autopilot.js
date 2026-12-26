@@ -19,6 +19,7 @@ import { theme, home, appHome, exec, readTextFile, notify, shared, setShared } f
 import { terminals } from "./live.js";
 import { pilotFor, headerDetail, flipped } from "./core/autopilot.js";
 import { SH } from "./core/paths.js";
+import { go } from "./repeat.js";
 import { dirs } from "./dirs.js";
 
 const FILE = () => `${dirs().tasks}/.autopilot.json`;
@@ -63,7 +64,7 @@ const sig = (a) => JSON.stringify([a?.on, a?.next_run, Boolean(a?.pending), Bool
 export function apPoll(view, cx) {
   const space = view.apFor;
   if (!space || view.apBusy) return;
-  cx.spawn(async (cx) => {
+  return go(cx, async (cx) => {
     let a = null;
     // What applies here: the space's own, else Everywhere's (core/autopilot.js, herdr-task's rule).
     let cfg = null;
@@ -81,7 +82,7 @@ export function apPoll(view, cx) {
 
 // Whether this space's heartbeat is still empty (view.apBlank); redraws when that changes.
 function checkBlank(view, space, cx) {
-  cx.spawn(async (cx) => {
+  return go(cx, async (cx) => {
     let blank = null;
     try { blank = Boolean((await ap(["show"], space)).blank); } catch {}
     if (view.apFor !== space || blank === null || blank === view.apBlank) return;

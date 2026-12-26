@@ -49,6 +49,7 @@ import { openHidden, spaceArrow, spokenBy } from "../session-row.js";
 import { calm } from "../look.js";
 import { railMark } from "../rail-mark.js";
 import { stateMark } from "../state-mark.js";
+import { every, go } from "../repeat.js";
 import { groupWord, sessionWord, toneHex, waits as waitsOn } from "../core/session-state.js";
 
 const rowHeight = ({ tree }) => (tree ? 28 : 30);
@@ -157,7 +158,7 @@ export class Spaces {
       /* Ignore invalid saved UI state. */
     }
     this.refreshMachines(cx);
-    cx.timer.every(15000, (cx) => this.refreshMachines(cx));
+    every(cx, 15000, (cx) => this.refreshMachines(cx));
     // Each machine's health and plan limits (machines.js), read every 45 s / 2 min: the chats' plan meters show these
     // numbers, and in this layout no other sidebar reads them (SF-119).
     startPolling(cx);
@@ -191,14 +192,14 @@ export class Spaces {
     this.moreFocus = cx.focus_handle?.() ?? null;
     this.moreFilter = null;
     this.readLeads(cx);
-    cx.timer.every(5000, (cx) => this.readLeads(cx));
+    every(cx, 5000, (cx) => this.readLeads(cx));
     this.hovered = null; // the project whose header the pointer is on: it shows the menu's "…"
     new MenuRunner(
       (cx) => this.readLeads(cx),
       (name, cx) => this.scopeKey(name, cx),
     ).start(cx);
     // A git call, on another machine a process there: only when its answer could have changed (see `due`).
-    cx.timer.every(250, (cx) => this.checkNew(cx));
+    every(cx, 250, (cx) => this.checkNew(cx));
   }
 
   // The person's settings, ~/.config/herdr-projects/sidebar.json: a missing or broken file is the defaults, told in the
@@ -320,7 +321,7 @@ export class Spaces {
   }
 
   refreshMachines(cx) {
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       try {
         const r = await hc(["machine", "ls", "--json"]);
         if (r.code === 0)
@@ -339,7 +340,7 @@ export class Spaces {
   readLeads(cx) {
     const n = this.leadsOnce.take();
     if (!n) return;
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       let icons = {};
       let text = "";
       const news = {};
@@ -462,7 +463,7 @@ export class Spaces {
     for (const k of keys) this.pending.add(k);
     const n = this.gitOnce.take();
     if (!n) return;
-    cx.spawn(async (cx) => {
+    return go(cx, async (cx) => {
       while (this.pending.size) {
         const keys = [...this.pending];
         this.pending.clear();

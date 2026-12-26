@@ -14,6 +14,7 @@ import { TEXT, H, RADIUS, button as uiButton, heading, dialogFooter } from "./ui
 // Switch agent's words: core/menus.js (the web app's Switch agent reads the same).
 import { SWITCH_AGENT } from "./core/menus.js";
 // The instructions view's words (its note per role, Saved., Done): core/settings.js (the web app's editor reads the same).
+import { within } from "./repeat.js";
 import { INSTRUCTIONS } from "./core/settings.js";
 
 // The instructions view edits props.file (default: the assistant template); props.role picks its note.
@@ -49,7 +50,7 @@ export default class Coordinator extends View {
         for (;;) {
           // At most 5 s per wait, so a reload's old build ends at its next cx use.
           w ??= watchFolder(DIR());
-          const changed = await Promise.race([w, cx.sleep(5000)]);
+          const changed = await within(cx, 5000, w);
           if (!changed) continue;
           w = null;
           if (!changed.some((p) => p === FILE() || p === DIR()) || this.pending) continue;

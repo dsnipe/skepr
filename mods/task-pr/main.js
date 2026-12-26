@@ -7,6 +7,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, shared, setShared } from "herdr";
 import { where, shown, PR } from "./taskwhere.js";
 // gh's answer in words, as the web app's Pull request reads it (core/worktree.js).
+import { every, go } from "./repeat.js";
 import { PR_FIELDS, prOf, checksLine } from "./core/worktree.js";
 
 const EVERY = 30000;
@@ -36,20 +37,21 @@ export default class PullRequest extends View {
     this.res = null;       // what gh said last, for this.key
     this.key = null;
     this.at = 0;
-    this.asking = false;
-    cx.timer.every(EVERY, (cx) => this.refresh(cx));
+    this.asking = 0;
+    every(cx, EVERY, (cx) => this.refresh(cx));
   }
 
   refresh(cx, force) {
-    if (!shown(PR) || this.asking) return;
+    // asking: since when; one that Herdr cut off, or that hangs, doesn't stop the next for good
+    if (!shown(PR) || (this.asking && Math.abs(Date.now() - this.asking) < 60000)) return;
     const w = where(), key = JSON.stringify(w);
     if (key !== this.key) { this.key = key; this.res = null; this.at = 0; }
     if (!w || (!force && Date.now() - this.at < EVERY - 1000)) return;
-    this.asking = true;
-    cx.spawn(async (cx) => {
+    this.asking = Date.now();
+    return go(cx, async (cx) => {
       let res;
       try { res = await ask(w); } catch (e) { res = { error: String(e?.message ?? e) }; }
-      this.asking = false;
+      this.asking = 0;
       if (JSON.stringify(where()) !== key) return cx.notify();
       this.res = res;
       this.at = Date.now();

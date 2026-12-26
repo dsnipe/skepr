@@ -14,21 +14,27 @@ import { pathsFrom, SH_PRINT } from "./core/paths.js";
 let known = null;
 let asking = null;
 let at = 0;
+let askedAt = 0; // while a question is out: when it went
+const ANSWER_LIMIT = 35000; // longer than an exec's 30 s
 
 const fallback = () => {
   const h = home();
   return pathsFrom(h, { config: `${h}/.config/skepr`, data: `${h}/.local/share/skepr`, state: `${h}/.local/state/skepr` }, true);
 };
 
-/** Asks this computer's shell once (again after `again`, e.g. once the data moved). */
+/** Asks this computer's shell once (again after `again`, e.g. once the data moved, or when no answer came: Herdr can
+    cut the question off, and everything that waits for it would wait for ever). */
 export function dirsReady(again = false) {
-  if (again) asking = null;
-  asking ??= exec("sh", ["-c", SH_PRINT]).then((r) => {
+  if (again || (askedAt && Math.abs(Date.now() - askedAt) > ANSWER_LIMIT)) asking = null;
+  if (asking) return asking;
+  const mine = askedAt = Date.now();
+  asking = exec("sh", ["-c", SH_PRINT]).then((r) => {
+    if (askedAt === mine) askedAt = 0;
     const j = JSON.parse(String(r?.stdout ?? "").trim().split("\n").pop() || "null");
     at = Date.now();
     if (j?.home && j.data) known = pathsFrom(j.home, { config: j.config, data: j.data, state: j.state, templates: j.templates || undefined }, !!j.on);
     return dirs();
-  }).catch(() => dirs());
+  }).catch(() => { if (askedAt === mine) askedAt = 0; return dirs(); });
   return asking;
 }
 
@@ -36,7 +42,7 @@ dirsReady();   // asked at once, so the window's first writes already go to the 
 
 /** This computer's paths now: exact once dirsReady() answered, else Skepr's usual folders. */
 export function dirs() {
-  if (!known && !asking) dirsReady();
+  if (!known) dirsReady(); // the question under way, or a new one when its answer never came
   // asked again every 10 s, so a move (or a rollback) while the window runs is followed; until then the old paths
   // lead to the same data, and what it wrote at the new ones just after a rollback is taken back (layout.heal_back)
   else if (known && Date.now() - at > 10_000) { at = Date.now(); dirsReady(true); }
