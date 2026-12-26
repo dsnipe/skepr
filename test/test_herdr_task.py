@@ -3607,11 +3607,15 @@ class ReviewAsAHelperAgent(unittest.TestCase):
             self.assertIn("exactly as the Reviewer line gives it", words)
             self.assertIn("hc wait <its name>", words)
             self.assertNotIn("< /dev/null", words)
+            self.assertIn("never another CLI, nor one provider's model on another's", words)  # SF-231
+            self.assertIn("If it won't start, show the exact error in your chat and stop.", words)
         self.assertIn(templates.WORKER_MD_BEFORE_SUBAGENTS, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_COMMAND, templates.OLD_WORKERS)
         self.assertIn(templates.WORKER_MD_BEFORE_WAIT, templates.OLD_WORKERS)
+        self.assertIn(templates.WORKER_MD_BEFORE_EXACT, templates.OLD_WORKERS)
         with open(os.path.join(ROOT, "templates", "reviewer.md")) as f:
-            self.assertIn(templates.REVIEWER_MD.strip(), f.read())
+            # byte for byte: herdr-task puts it in place of an old one, and the installer keeps any text but its own
+            self.assertEqual(templates.TEMPLATE_HEADS["reviewer"] + templates.REVIEWER_MD, f.read())
 
     def test_an_unedited_old_reviewer_gets_todays(self):
         sys.path.insert(0, BIN)
@@ -3621,6 +3625,9 @@ class ReviewAsAHelperAgent(unittest.TestCase):
         with open(os.path.join(d, "reviewer.md"), "w") as f:
             f.write(templates.TEMPLATE_HEADS["reviewer"] + templates.REVIEWER_MD_BEFORE_SUBAGENT)
         with mock.patch.object(templates, "TEMPLATES", d):
+            self.assertEqual(templates.instructions("reviewer"), templates.REVIEWER_MD.strip())
+            with open(os.path.join(d, "reviewer.md"), "w") as f:
+                f.write(templates.TEMPLATE_HEADS["reviewer"] + templates.REVIEWER_MD_BEFORE_STEPS)
             self.assertEqual(templates.instructions("reviewer"), templates.REVIEWER_MD.strip())
             with open(os.path.join(d, "reviewer.md"), "w") as f:
                 f.write(templates.TEMPLATE_HEADS["reviewer"] + "My own words.")

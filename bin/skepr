@@ -1733,6 +1733,8 @@ def plan_files(r, rec, items, adopt):
             how = "same"
         elif rel in files and files[rel] == have:
             how = "update"
+        elif have == (rec or {}).get("beside", {}).get(rel):
+            how = "update"   # the person took over the .new an earlier install put beside theirs (SF-231)
         elif rel in files or group == "template":
             how = "keep"
         elif adopt:
@@ -1742,6 +1744,29 @@ def plan_files(r, rec, items, adopt):
             clashes.append(rel)
         actions.append((group, rel, how, data, mode))
     return actions, clashes
+
+
+def put_beside(r, rec, rel, data, mode):
+    """Skepr's copy beside the person's own, as <file>.new; its sha is kept, so one they take over is known as Skepr's."""
+    atomic_write(r.p(rel) + ".new", data, mode)
+    rec.setdefault("beside", {})[rel] = fsha(rel, data)
+
+
+def drop_beside(r, rec, rel, data):
+    """The file is Skepr's own (again): the .new beside it has nothing left to merge and goes. One that isn't as Skepr
+    wrote it (the person's words in it, or from before the sha was kept) goes to the backup folder."""
+    if r.dry:
+        return
+    ours = {rec.get("beside", {}).pop(rel, None), fsha(rel, data)}
+    path = r.p(rel) + ".new"
+    if not os.path.lexists(path):
+        return
+    where = "removed"
+    if os.path.isfile(path) and fsha(rel, read(path)) in ours:
+        os.remove(path)
+    else:
+        where = f"moved to {r.backup(rel + '.new', move=True)}"
+    r.notes.append(f"{rel} is Skepr's own now: the {os.path.basename(rel)}.new beside it is {where}")
 
 
 # Recorded in the files, but written by their own steps (the service's unit or launch agent, the window's guard), not shipped
@@ -2336,8 +2361,10 @@ def cmd_install(a, update=False):
             rec.setdefault("replaced", {}).setdefault(rel, r.backup(rel))
         elif how == "update" and g == "template":
             r.backup(rel)
+        if how != "keep":
+            drop_beside(r, rec, rel, data)
         if how == "keep":
-            atomic_write(r.p(rel) + ".new", data, mode)
+            put_beside(r, rec, rel, data, mode)
             if rel in ((rec.get("renaming") or {}).get("layouts") or []):
                 r.notes.append(f"your changed layout is now {rel}; Skepr's own is beside it as {os.path.basename(rel)}.new")
             else:
@@ -2452,8 +2479,18 @@ def cmd_install_web(a, update=False):
         rec, _ = rename_begin(r, rec, home, [rel for _g, rel, _p in web_items(src, root)], web=True)
     files = dict(rec.get("files", {}))
     n, staged = 0, []
-    for _g, rel, path in web_items(src, root):
+    items = web_items(src, root)
+    # a role instruction the person edited stays theirs, as in the full install; everything else is Skepr's
+    mine = {rel for _g, rel, how, _d, _m in plan_files(r, rec, [x for x in items if x[0] == "template"], False)[0] if how == "keep"}
+    for g, rel, path in items:
         data, mode = read(path), os.stat(path).st_mode & 0o777
+        if rel in mine:
+            if not r.dry:
+                put_beside(r, rec, rel, data, mode)
+            r.notes.append(f"kept your {rel}; Skepr's is beside it as {os.path.basename(rel)}.new")
+            continue
+        if g == "template":
+            drop_beside(r, rec, rel, data)
         if read(r.p(rel)) == data:
             files[rel] = fsha(rel, data)
             continue
@@ -2797,7 +2834,7 @@ def install_checks(r, rec):
         have = layout_text(r.p(rel)) if rel.startswith(f"{APP}/layouts/") else read(r.p(rel))
         if have is None:
             bad.append(f"missing: {rel}")
-        elif fsha(rel, have) != sha:
+        elif fsha(rel, have) not in (sha, rec.get("beside", {}).get(rel)):
             warn.append(f"changed since install (kept): {rel}" + (f"; Skepr's newer one is beside it as {os.path.basename(rel)}.new:"
                                                                      " merge it in, then remove the .new" if os.path.exists(r.p(rel) + ".new") else ""))
     for name, dest in rec.get("links", {}).items():
