@@ -790,6 +790,12 @@ def now_at(side):
                 and (not side.get("session") or not r.get("session") or r["session"] == side["session"])), None)
     if row:
         return row, None
+    if side.get("leads") and side.get("kind") == "tab" and not any(side.get("session") and r.get("session") == side["session"] for r in rows):
+        # a new conversation (/clear): only the very terminal, in whatever tab it is now, never whoever else leads or sits in its old tab
+        row = next((r for r in rows if r["address"] == side.get("terminal") and r["space_id"] == side.get("space_id") and r["kind"] == "tab"), None)
+        if not row:
+            raise Fail(f"{cap(side['words'])} is gone. Nothing was sent.")
+        return row, "it is in another conversation now"
     try:
         return by_link("session", target_of(side), rows)
     except Fail:

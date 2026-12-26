@@ -76,7 +76,7 @@ const HELPERS = ["reviewer", "helper"];
 const isWorker = (k) => Boolean(k.labels?.["herdr.task"]) && !HELPERS.includes(k.labels["herdr.role"]);
 // Show a detached session where it is: its space and tab; a worker without a tab is peeked at.
 function openEntry(a) {
-  if (a.pane) return void run("pane.focus", { pane: a.pane });
+  if (a.pane || a.chat) return void run("pane.focus", { pane: a.pane ?? a.chat });
   if (!a.tab) return void run("terminal.peek", { terminal: a.address });
   run("space.select", { id: a.space });
   run("tab.select", { id: a.tab });
@@ -500,8 +500,8 @@ export class Agents {
     return roleFirst(name, this.records.get(address) ?? null, { lead: this.led?.has(address), name, program, topics: this.topics });
   }
 
-  tabMenu(row, tab, space) {
-    return tabMenu(row, tab, space);
+  tabMenu(row, tab, space, session) {
+    return tabMenu(row, tab, space, session);
   }
 
   // What the list is of: the sessions of the Spaces list (agents in a pane and the detached ones tied to an open tab, in space and
@@ -523,11 +523,11 @@ export class Agents {
     const entries = [];
     for (const space of known)
       for (const tab of space.tabs) {
-        for (const { a, term } of tabSessions(tab, byTab.get(tab.id) ?? [], paneAt, detached)) {
+        for (const { a, term, pane } of tabSessions(tab, byTab.get(tab.id) ?? [], paneAt, detached)) {
           byTab.delete(tab.id);
           if (a) entries.push(a);
           else if (term.state === "live" && !inPane.has(term.address))
-            entries.push(this.entry(term, space, tab, paneless(term, seen), at === tab.id));
+            entries.push(this.entry(term, space, tab, paneless(term, seen), at === tab.id && (!pane || allPanes.some((p) => p.pane === pane && p.focused)), pane));
         }
       }
     // An agent whose tab the spaces don't list (yet) is still an agent.
@@ -544,7 +544,8 @@ export class Agents {
   }
 
   // A terminal without a pane, in the shape of an agents() entry.
-  entry(k, space, tab, status, isFocused) {
+  // chat: its chat's pane, when others are in its tab.
+  entry(k, space, tab, status, isFocused, chat = null) {
     return {
       address: k.address,
       pane: null,
@@ -556,6 +557,7 @@ export class Agents {
       status,
       seq: 0,
       focused: isFocused,
+      ...(chat ? { chat } : {}),
     };
   }
 
@@ -741,7 +743,7 @@ export class Agents {
     const when = this.since(a);
     const say = this.calm ? this.says(a.address, a.status) : null;
     const since = this.calm ? this.wordSince(a.address, a.status, view.now) : null;
-    const row = this.tabMenu(h_flex(), a.tab, a.space)
+    const row = this.tabMenu(h_flex(), a.tab, a.space, a.address)
       .id(`ag-${a.address}`)
       .px(8)
       .h(this.twoLines(say) ? TWO_LINES : 30)
@@ -790,7 +792,8 @@ export class Agents {
   }
 
   // A tab with no agent, under its space in the lists view: its program and its name.
-  tabRow(w, tab, lit, t, program = null, address = null, status = null) {
+  // chat: the pane of its session's chat, when others are in the tab: a click opens that one.
+  tabRow(w, tab, lit, t, program = null, address = null, status = null, chat = null) {
     const l = lead(tab);
     // The tab's title, as Herdr's tab bar shows it.
     const name = tab.name;
@@ -801,8 +804,8 @@ export class Agents {
     const pic =
       icon(program ?? l?.program, this.calm ? 14 : 16, t.dim) ?? (modIcon ? svg(modIcon).size(16).flex_none().text_color(t.dim) : null);
     const since = say ? this.wordSince(address, status, Date.now()) : null;
-    const row = this.tabMenu(h_flex(), tab.id, w.id)
-      .id(`tab-${tab.id}`)
+    const row = this.tabMenu(h_flex(), tab.id, w.id, address)
+      .id(chat ? `tab-${tab.id}-${address}` : `tab-${tab.id}`)
       .px(8)
       .h(this.twoLines(say) ? TWO_LINES : 30)
       .flex_none()
@@ -813,6 +816,7 @@ export class Agents {
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_click(() => {
+        if (chat) return run("pane.focus", { pane: chat });
         run("space.select", { id: w.id });
         run("tab.select", { id: tab.id });
       });

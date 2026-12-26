@@ -5,7 +5,7 @@ import os
 import time
 from unittest import mock
 
-from hp import hooklimits
+from hp import hooklimits, leads
 from hp.adapter import Adapter, ExternalError
 from hp.leadinbox import LeadInbox
 from projects.integration.test_leadtab_news import NOON
@@ -120,6 +120,45 @@ class NotAsked(WindowCase):
         self.world(terminals={"t31h": {"labels": {"herdr.space": SITE, "herdr.tab": "tb0d", "where": "a / b / Coordinator"}}})
         self.begin("t31h")
         self.assertEqual(self.asked(), 1)
+
+
+class MarkedLead(WindowCase):
+    """The lead known by its mark (PJ-46), in the Assistant's tab: which session leads is on its labels and in one small file, never asked."""
+    PLACES = {
+        "placed": {"herdr.space": SITE, "herdr.tab": "tb0e", "where": "apricot-site / AP Site Assistant"},
+        "no name on its labels": {"herdr.space": SITE, "herdr.tab": "tb0e"},
+        "behind its chat": {"herdr.chat": "pa4", "where": "apricot-site / AP Site Assistant"},
+    }
+
+    def put(self, place, window=None, mark=True):
+        self.world(window, terminals={LEAD: {"labels": {**self.PLACES[place], **({"herdr.lead": "apricot"} if mark else {})}}})
+        self.reach_store()
+        with open(os.path.join(self._tmp.name, "tasks-store", leads.FILE), "w", encoding="utf-8") as f:
+            json.dump({"apricot": {"lead": SITE + "#Coordinator", "at": LEAD, "session": "s-1"}}, f)
+
+    def test_who24_beside_the_assistant_it_gets_its_news_without_the_window(self):                                 # T-HW-07
+        for place in ("placed", "no name on its labels"):
+            with self.subTest(place=place):
+                self.put(place)
+                self.forget_calls()
+                box = self.news()
+                self.assertEqual(self.added(self.say(LEAD, HP_ROLE_REFRESH="0")), DIGEST)
+                self.assertEqual((self.asked(), box.pending_slugs()), (0, []))
+
+    def test_who24_beside_the_assistant_it_starts_as_the_lead_whatever_the_window_does(self):                      # T-HW-08
+        for place in self.PLACES:
+            for window in (None, *WINDOWS):
+                with self.subTest(place=place, window=window):
+                    self.put(place, window)
+                    self.forget_calls()
+                    self.assertEqual([(p, r) for p, r, _ in self.roles(self.begin(LEAD))], [("apricot", "lead")])
+                    self.assertLessEqual(self.asked(), 1, self.calls())      # the members' ids as they are now (WHO-20), as for any lead
+
+    def test_who24_without_the_mark_the_tab_it_was_picked_in_gives_nothing(self):                                  # T-HW-09
+        self.put("placed", mark=False)
+        self.world(terminals={"t30a": {"labels": LEADS[LEAD]}})                                     # a stranger in the old tab
+        self.news()
+        self.assertEqual((self.begin(LEAD), self.say(LEAD)), ("", ""))
 
 
 class NoAnswer(WindowCase):

@@ -6,7 +6,7 @@ from hp import route, rules, told
 from hp.engine import Engine
 from hp.inbox import Inbox
 from hp.resolve import Resolver
-from projects.support.fixtures import AMBER, INFRA, MACHINE, SITE, StubAdapter
+from projects.support.fixtures import AMBER, COORD, INFRA, MACHINE, SITE, StubAdapter
 from projects.unit.test_rules import actor, model, space, tab
 
 NOW = datetime.datetime(2026, 12, 25, 12, 0, tzinfo=datetime.timezone.utc)
@@ -47,6 +47,23 @@ class Way(unittest.TestCase):
         self.assertEqual(self.way(me, to)["rule"], "answer")
         relay = Engine(self.adapter, self.m, self.resolver, None)   # what --relay does
         self.assertEqual(route.answer(relay, me, to, "p")["rule"], "through")
+
+    def test_t_rt_07_a_lead_that_is_the_persons_own_session_is_a_step_wherever_it_sits(self):
+        m = model("tab-lead")
+        p = m.projects["apricot"]
+        for bound, seat in ((False, "Coordinator"), (True, "AP Site Assistant")):
+            with self.subTest(bound=bound):
+                p.bound, p.lead_at = bound, COORD if bound else None
+                r = Resolver(self.adapter, lambda: MACHINE, m)
+                r.lead_terminals = lambda project, seat=seat: [(seat, COORD)]
+                e = Engine(self.adapter, m, r, None)
+                a = route.answer(e, actor("t1cf", m), space(AMBER, m), "projects.json")
+                self.assertEqual((a["rule"], [x["kind"] for x in a["way"]]), ("through", ["tab", "assistant"]))
+                step = a["way"][0]
+                self.assertEqual((step["terminal"], step["tab"], step["lead"], step["words"]),
+                                 (COORD, seat, True, "the project's lead (the person's own session in apricot-site)"))
+                r.lead_terminals = lambda project: []
+                self.assertEqual(route.answer(e, actor("t1cf", m), space(AMBER, m), "p")["missing"], ["the project's lead (the person's own session in apricot-site)"])
 
     def test_t_rt_05_another_project_has_no_way(self):
         two = model("two-projects")

@@ -3,5 +3,5 @@ You may message:
   t19b   tab "MCP" in apricot-infra  (own-space)
   t1bn   tab "Deployer" in apricot-infra  (own-space)
   t21t   tab "Coordinator" in apricot-site  (builtin:member-lead)
-The lead is a tab: message it with herdr-task tell "the lead" "...".
+The lead is the person's own session: message it with herdr-task tell "the lead" "...".
 Replies are allowed to anyone who wrote to you recently and may be answered.

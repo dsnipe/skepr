@@ -26,7 +26,7 @@ from .agents import _ps_started, runs_command
 from .flags import CLAUDE, MANY, ONE, OPT
 from .sessions import claude_homes, claude_log, kids, project_dir
 from .settings import ASSISTANT_TEMPLATES, read_settings
-from . import projects, revive
+from . import leads as lead_sessions, projects, revive
 
 GONE_MS = 2 * 60000        # a Claude Code gone this long, its shell still there: the person quit it
 PROC = "/proc"             # where Linux shows a process's environment; without it, ps is asked
@@ -384,9 +384,10 @@ def bring(k, rec, running, room, report, lead=False):
 
 
 def leads():
-    """A function: is this terminal a project's lead tab? None: it was one when its record was made, and projects.json can't
+    """A function: is this terminal a project's lead (leads.py)? None: it was one when its record was made, and projects.json can't
     be read now, so nothing is decided about it that can't be taken back."""
     d = projects.read()
     tabs = projects.lead_tabs(d)
     unknown = d is None and projects.here()
-    return lambda k, rec: projects.is_lead(k, tabs) or (None if unknown and (rec or {}).get("lead") else False)
+    kept = lead_sessions.read()
+    return lambda k, rec: lead_sessions.is_lead(k, tabs, kept) or (None if unknown and (rec or {}).get("lead") else False)

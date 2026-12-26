@@ -121,7 +121,7 @@ class Repair(StaleCase):
         done = self.hp("project", "repair", "apricot", "--yes")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.read()["projects"]["apricot"]["lead"], "tab:%s#Coordinator" % SITE)
-        self.assertIn("open that tab's session once", done.stdout)
+        self.assertIn("stays the lead wherever in its space it is put", done.stdout)
 
     def test_pc25_links_follow_too_and_the_result_stays_valid(self):                                           # T-STL-110
         self.stale_file(lead=INFRA, members=[DEAD, AMBER], links=[{"from": "space:%s" % DEAD, "to": "space:%s" % AMBER, "note": "x"}])

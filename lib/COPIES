@@ -51,6 +51,7 @@ core/agents.js: chat chat-models newspace skepr-settings coordinator new-menu-ta
 core/settings.js: chat newspace skepr-settings coordinator
 core/host.js: chat newspace skepr-settings coordinator
 core/secrets.js: chat skepr-settings tabs-tasks
+move.js: menu-tasks tabs-tasks
 taskwhere.js: task-pr task-browser
 emoji-data.js: chat-react spaces-chat
 notify.js: chat spaces-chat tabs-tasks tasks skepr-settings workspace-status-chat projects-sidebar

@@ -1,5 +1,5 @@
-"""What herdr-task needs of the Projects add-on (mods/projects-sidebar) on this machine: which tabs hold a project's lead
-(comeback.py brings those back first), and a look that its news loop still runs (SF-197).
+"""What herdr-task needs of the Projects add-on (mods/projects-sidebar) on this machine: which projects have a lead of its own in a
+tab (leads.py says which session that is; comeback.py brings those back first), and a look that its news loop still runs (SF-197).
 
 Only its files are read here, never its code. No add-on, one that is off, or a missing or damaged projects.json: nothing is
 known and nothing is done."""
@@ -57,30 +57,22 @@ def _plain(text):
     return unicodedata.normalize("NFC", str(text)).strip()
 
 
-def lead_tabs(d):
-    """[(space id, the space's name or None, tab name)] of the leads that are a tab of their own on this machine."""
+def lead_tabs(d, every=False):
+    """The projects whose lead is a session of its own on this machine, with where it was picked: [{"slug", "key" (the choice, as
+    leads.py keeps it), "space" (its id), "name" (the space's, or None), "tab"}]. The active projects', or every one's."""
     out = []
     names = d.get("names") if isinstance((d or {}).get("names"), dict) else {}
-    for lead in active(d):
-        m = LEAD.match(lead)
+    for slug, p in ((d or {}).get("projects") or {}).items():
+        if not isinstance(p, dict) or not (every or p.get("status", "active") == "active"):
+            continue
+        m = LEAD.match(p["lead"]) if isinstance(p.get("lead"), str) else None
         if not m or (m.group(1) and d.get("machine") and m.group(1) != d["machine"]):
             continue
         name = names.get(m.group(2)) or names.get(f"{d.get('machine')}/{m.group(2)}")
-        out.append((m.group(2), _plain(name) if isinstance(name, str) else None, _plain(m.group(3))))
+        tab = _plain(m.group(3))
+        out.append({"slug": slug, "key": f"{m.group(2)}#{tab}", "space": m.group(2), "tab": tab,
+                    "name": _plain(name) if isinstance(name, str) else None})
     return out
-
-
-def is_lead(k, tabs):
-    """Whether terminal k (its hc get) sits in one of these tabs. Its labels say so, with no window to ask: herdr-app keeps
-    `where` ("<space> / <tab>") on every terminal, and herdr.space on one not parked behind a chat (hp's WHO-5 reads the same)."""
-    labels = k.get("labels") or {}
-    where = _plain(labels.get("where") or "")
-    for space, name, tab in tabs:
-        if not where.endswith(f" / {tab}"):
-            continue
-        if labels.get("herdr.space") == space or (not labels.get("herdr.space") and name and where == f"{name} / {tab}"):
-            return True
-    return False
 
 
 def interval_ms(d):

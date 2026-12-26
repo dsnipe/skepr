@@ -37,7 +37,7 @@ class LeadTabCheck(TabDoctorCase):
     def test_doc5_two_terminals_are_both_named(self):
         self.app_ls("lead-tab-two-terminals")
         c, _done = self.check("DOC-LEAD-TAB")
-        self.assertEqual(c["level"], "OK")
+        self.assertEqual(c["level"], "WARN")
         self.assertIn("t21t", c["message"])
         self.assertIn("t21u", c["message"])
 
@@ -71,7 +71,7 @@ class LeadTabCheck(TabDoctorCase):
         self.write(os.path.join(self.conf, "projects.json"), fixtures.project_text("star"))
         c, _done = self.check("DOC-LEAD-TAB")
         self.assertEqual(c["level"], "OK")
-        self.assertIn("no project has a tab lead", c["message"])
+        self.assertIn("no project's lead is a session of its own", c["message"])
 
     def test_doc5_a_paused_project_is_not_checked_and_no_file_is_not_an_error(self):
         self.write(os.path.join(self.conf, "projects.json"), fixtures.project_text("tab-lead-paused"))

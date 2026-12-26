@@ -226,7 +226,7 @@ class PreToolUseTests(LeadTabCase):
 
     def test_hkpt13_a_member_to_a_member_is_refused_and_pointed_at_the_lead_tab(self):         # T-LT-65
         reason = self.send('herdr-task tell-assistant Amber "hi"', "t1cf")
-        self.assertIn('through their lead (the tab "Coordinator" in apricot-site)', reason)
+        self.assertIn("through their lead (the person's own session in apricot-site)", reason)
         self.assertIn('You can message: tab "Coordinator" (t21t), tab "MCP" (t19b)', reason)     # the lead first, own tabs last
 
     def test_hkpt13_sh_c_still_passes(self):

@@ -90,7 +90,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <rect x="352" y="170" width="414" height="82" rx="10" class="ok"/>
 <text x="366" y="191" style="font-weight:700;fill:#0b5f58">The header is the lead's row</text>
 <text x="366" y="210" class="mut">Star, the lead's state (as on an agent's row), what waits on you in red.</text>
-<text x="366" y="227" class="mut">A click opens the lead. A tab lead's own row is taken out of its space</text>
+<text x="366" y="227" class="mut">A click opens the lead. The row of a lead that is your session leaves its space</text>
 <text x="366" y="244" class="mut">(a setting shows it, dimmed); a space lead's rows stay.</text>
 
 <!-- folding -->

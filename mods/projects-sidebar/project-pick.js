@@ -3,6 +3,7 @@
 // A picker only chooses names for `hp project`; hp still refuses what it must (project-menu.js hpWrite builds the words).
 import { canonical, leadKey, parseLead, readRoot } from "./lead-icons.js";
 import { windowAliases } from "./project-groups.js";
+import { windowSessions } from "./project-header.js";
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isText = (v) => typeof v === "string" && v !== "";
@@ -238,15 +239,24 @@ function splitsWrong(name, named) {
   return null;
 }
 
+// What a session runs, for its row: "Claude Code", "Codex".
+const programOf = (data, address) => {
+  const name = [...(Array.isArray(data.agents) ? data.agents : []), ...(Array.isArray(data.terminals) ? data.terminals : [])].find((x) => x?.address === address && isText(x.program?.name))?.program.name;
+  return name ?? "Session";
+};
+
 // { rows, current, empty }: what "Make lead…" offers, for the project with this slug. A row is { id, kind, space, tab, label, note, pickable, current }:
 // kind "space" (that space's Assistant), "tab" (a named tab of it) or "none" (no lead, only when there is one); space and tab are the names hp is given
 // (trimmed, NFC), label what the list says, note why a row cannot be taken. Only spaces of this machine that the project holds are offered, each followed
 // by its named tabs, in window order. current: the label of the lead now, or null.
+// The lead is a session (PJ-46): a tab with several of the person's own has a row for each, kind "session", with its `terminal`. data: the window's
+// lists as windowSessions() takes them; bound, session: whether the lead has its session, and its address (null: closed, so no row is current).
 export function leadChoices(given) {
   try {
     const ground = readLeadGround(given);
     if (ground.problem) return { rows: [], current: null, empty: ground.problem };
     const { lead, machine, all: named, own } = ground;
+    const { data, bound, session } = given;
     if (!own.length) return { rows: [], current: null, empty: NO_SPACE_HERE };
     const rows = [];
     let current = null;
@@ -260,8 +270,21 @@ export function leadChoices(given) {
       if (asAssistant) current = `${name}'s Assistant`;
       rows.push(row(`space:${s.id}`, "space", name, null, `${name}'s Assistant`, twice ?? (asAssistant ? "the lead now" : null), !twice && !asAssistant, asAssistant));
       const tabs = tabNames(s);
+      const sessions = isObject(data) ? windowSessions(s, data).filter((x) => !x.assistant && !x.task && x.status !== null) : [];
+      const inTab = (tab) => sessions.filter((x) => s.tabs.some((y) => y?.id === x.tab && typeof y.name === "string" && clean(y.name) === tab));
       for (const tab of tabs) {
-        const asTab = here && lead.tab === tab;
+        const mine = inTab(tab);
+        const leads = (x) => here && bound === true && x.address === session;
+        if (mine.length > 1 && tabs.filter((t) => t === tab).length === 1) {
+          for (const x of mine) {
+            const label = `${programOf(data, x.address)} ${x.address} in tab ${tab}, ${name}`;
+            if (leads(x)) current = label;
+            const note = (CONTROL.test(tab) ? CONTROL_NOTE : null) ?? (leads(x) ? "the lead now" : null);
+            rows.push({ ...row(`session:${x.address}`, "session", name, tab, label, note, !note, leads(x)), terminal: x.address });
+          }
+          continue;
+        }
+        const asTab = bound === true ? mine.some(leads) : here && lead.tab === tab;
         if (asTab) current = `tab ${tab} in ${name}`;
         const again = tabs.filter((t) => t === tab).length > 1 ? "another tab in this space has this name" : null;
         const note = twice ?? again ?? (CONTROL.test(tab) ? CONTROL_NOTE : null) ?? split ?? (asTab ? "the lead now" : null);
@@ -277,18 +300,20 @@ export function leadChoices(given) {
 
 // { label, disabled }: the menu's entry. "Set lead…" for a project with no lead, "Make lead…" otherwise; disabled is the reason the picker cannot
 // be opened (a string) or null. The lead has to be one this window can show, or the picker could not say what it replaces: a lead on another
-// machine, in a space that is not in the window, or a tab the space no longer has.
+// machine, in a space that is not in the window, or a tab the space no longer has. bound, session: as in leadChoices; a lead that has its session
+// needs no tab, and one whose session is closed is no lead: "Choose a lead…".
 export function leadEntry(given) {
   const none = { label: "Make lead…", disabled: null };
   try {
     const ground = readLeadGround(given);
     if (ground.problem) return { ...none, disabled: ground.problem };
     const { lead, machine, local } = ground;
-    const label = lead ? "Make lead…" : "Set lead…";
+    const { bound, session } = given;
+    const label = !lead ? "Set lead…" : bound === true && !session ? "Choose a lead…" : "Make lead…";
     if (lead) {
       const space = local.find((s) => leadKey(s.id, machine) === lead.space);
       if (!space) return { label, disabled: lead.space.startsWith(`${machine}/`) ? "The lead's space is not in this window" : "The lead is on another machine" };
-      if (lead.tab !== null && !tabNames(space).includes(lead.tab)) return { label, disabled: "The lead's tab is not in this window" };
+      if (lead.tab !== null && bound !== true && !tabNames(space).includes(lead.tab)) return { label, disabled: "The lead's tab is not in this window" };
     }
     return { label, disabled: ground.own.length ? null : NO_SPACE_HERE };
   } catch {

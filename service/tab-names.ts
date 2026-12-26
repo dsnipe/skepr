@@ -106,7 +106,7 @@ export class TabNames {
         const all = [...new Set([...tab.terminals.map((a) => this.io.terminal(a)), ...parkedIn(tab, this.io.terminals())])].filter((k) => k?.state === "live");
         const agents = all.filter((k) => k.status?.app);
         const k = agents[0];
-        if (agents.length !== 1 || k.status.app !== "claude-code" || k.labels?.["herdr.role"] || k.labels?.["herdr.task"]) continue;
+        if (agents.length !== 1 || k.status.app !== "claude-code" || k.labels?.["herdr.role"] || k.labels?.["herdr.task"] || k.labels?.["herdr.lead"]) continue;
         if (assistants.has(tab.id) || all.some(isAssistant)) continue;
         if ([tab.name, e.last?.tab, e.base].some((n) => n && leads.has(`${space.id}\n${n.trim().normalize("NFC")}`))) continue;
         try {

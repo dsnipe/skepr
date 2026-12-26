@@ -93,11 +93,12 @@ const ACTIONS = {
 };
 const HOW = { plan: "--dry-run", write: "--yes" };
 const ONE_LINE = /^[^\x00-\x1f\x7f]*$/;
+const TERMINAL = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const isName = (v) => typeof v === "string" && v.trim() !== "" && ONE_LINE.test(v);
 
 // The one place that builds the arguments of `hp project`: projects and spaces by name, never by id. null: nothing the menu may run.
 //   args: { title } for rename, { spaces: [names] } for new, { space } for add and remove, for lead { kind: "space", space } (that space's Assistant),
-//   { kind: "tab", space, tab } or { kind: "none" }, { colour: <one of the eight names> | null } for colour (null: back to the automatic one,
+//   { kind: "tab", space, tab }, { kind: "session", terminal, space, tab } or { kind: "none" }, { colour: <one of the eight names> | null } for colour (null: back to the automatic one,
 //   `hp project set <project> color --unset`; PC-10); anything else in it is ignored.
 export function hpWrite(action, project, how, args) {
   const spec = own(ACTIONS, action);
@@ -127,6 +128,7 @@ export function hpWrite(action, project, how, args) {
 function leadWords(given) {
   if (given.kind === "none") return "--none";
   if (given.kind === "space") return isName(given.space) ? `--space=${given.space}` : null;
+  if (given.kind === "session") return isName(given.terminal) && TERMINAL.test(given.terminal) ? `--session=${given.terminal}` : null;
   if (given.kind === "tab") return isName(given.space) && isName(given.tab) ? `--tab=${given.space}#${given.tab}` : null;
   return null;
 }
@@ -179,6 +181,7 @@ function leadDone(name, args) {
   if (args?.kind === "none") return `${name} has no lead now`;
   if (args?.kind === "space" && isName(args.space)) return `${args.space}'s Assistant now leads ${name}`;
   if (args?.kind === "tab" && isName(args.space) && isName(args.tab)) return `Tab ${args.tab} in ${args.space} now leads ${name}`;
+  if (args?.kind === "session" && isName(args.space) && isName(args.tab)) return `Session ${args.terminal} in tab ${args.tab}, ${args.space} now leads ${name}`;
   return `The lead of ${name} changed`;
 }
 
@@ -245,7 +248,9 @@ function roleNote(args) {
   if (args.kind === "none") return `Roles: no session gets a lead block, the spaces stay a group${was}`;
   if (args.kind === "space" && isName(args.space)) return `Roles: ${args.space}'s Assistant gets the lead block (lead.md)${was}`;
   if (args.kind === "tab" && isName(args.space) && isName(args.tab))
-    return `Roles: tab ${args.tab} in ${args.space} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member-lead-space.md)${was}`;
+    return `Roles: tab ${args.tab} in ${args.space} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member.md)${was}`;
+  if (args.kind === "session" && isName(args.space))
+    return `Roles: session ${args.terminal} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member.md)${was}`;
   return null;
 }
 

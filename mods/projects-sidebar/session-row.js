@@ -80,11 +80,12 @@ export function programIcon(p, size, color) {
     : image(p.icon).w(size).h(size).flex_none();
 }
 
-// A session's right-click menu: its tab's, as the tab bar opens it (mods/menu-tasks). A row without a tab has none.
-export function tabMenu(row, tab, space) {
+// A session's right-click menu: its tab's, as the tab bar opens it (mods/menu-tasks), about this session (its address) where the
+// tab has several. A row without a tab has none.
+export function tabMenu(row, tab, space, session = null) {
   return row.when(Boolean(tab), (el) => el.on_mouse_down("right", (_e, cx) => {
     cx.stop_propagation();
-    openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: 239, props: { tab: "tab", target: { id: tab, space } } });
+    openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: 271, props: { tab: "tab", target: { id: tab, space, ...(session ? { terminal: session } : {}) } } });
   }));
 }
 

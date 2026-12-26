@@ -48,7 +48,7 @@ towards them. Without the Projects add-on, or without a `projects.json`, nothing
 |---|---|---|
 | You | anyone | |
 | The lead that is an Assistant | its own space; the members' Assistants and workers | a member's own tabs, other projects, spaces outside projects, home |
-| The lead that is your session in a named tab | the other tabs of its space; every member's Assistant (its own space's too) and workers | a member's own tabs, other projects, spaces outside projects, home |
+| The lead that is a session of your own | the other sessions of its space; every member's Assistant (its own space's too) and workers | a member's own tabs, other projects, spaces outside projects, home |
 | A member's Assistant | its own space; the lead | another member, other projects, spaces outside projects, home |
 | A tab of yours in a project's space | the Assistant and the other tabs of that space | task workers, the lead in another space, everything else |
 | A task's worker | by the rules, what its space's Assistant may (`policy.worker_as_space`, on by default); it is told less (below) | |
@@ -58,9 +58,12 @@ towards them. Without the Projects add-on, or without a `projects.json`, nothing
 
 - **Its own space** is every session in it. A tab there may write to the Assistant and to the other tabs, not to a task's
   worker.
-- **Lead** means one Assistant or one named tab, never every session of its space. A lead that is an Assistant shares the
-  lead's rights with its space's task workers, not with the tabs there. Where the lead is a tab, its space's Assistant
-  and workers are ordinary members, and every other tab there is a tab like any other.
+- **Lead** means one Assistant or one session of your own, never every session of its space. A session of yours stays the lead
+  in whatever tab of its space you put it, beside the Assistant too; what sits beside it is not the lead. When it is closed,
+  the project has no lead until you pick one; its spaces keep the project's rules meanwhile. A lead that is an Assistant shares the
+  lead's rights with its space's task workers, not with the tabs there. Where the lead is a
+  session of yours, its space's Assistant and workers are ordinary members, and every other tab there is a tab like any
+  other.
 - A **project with no lead** is only a group: its spaces count as spaces in no project.
 - **Home** here is a space listed under `home` in `projects.json` (optional; a tab in it has only a tab's rights). It is
   not the same thing as a machine's Home Assistant. With `policy.member_to_home` set to `allow`, project spaces may
@@ -88,7 +91,7 @@ An agent uses the first line for everything it is asked to pass on; the others a
 
 A worker is told to report with `herdr-task ready` and to ask with `herdr-task ask`, never with `hc send` to its
 Assistant. News about tasks comes by itself: to the Assistant of the task's space, and to the project's lead for a
-member's task on this machine (a lead in a tab gets it with its next prompt; an idle one may get a one-line nudge).
+member's task on this machine (a lead that is your own session gets it with its next prompt; an idle one may get a one-line nudge).
 
 ## What an order is worth
 
@@ -112,8 +115,8 @@ third with `herdr-task told`:
 
 So these stay with you: accepting a task, asking for its merge (unless your settings merge it for you), permission
 prompts, plans and the questions put to you. A space on Autopilot is different in part: its Assistant answers a worker's
-question or choice itself, and accepts or merges only if the heartbeat you wrote says so. A report a member sends to a lead tab with `hc send` is that member's
-report, not your words.
+question or choice itself, and accepts or merges only if the heartbeat you wrote says so. What a member reports to its lead is that member's report,
+not your words.
 
 ## Your own yes, passed on
 

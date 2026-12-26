@@ -1229,6 +1229,19 @@
        {
         "choices": null,
         "default": null,
+        "dest": "session",
+        "help": "the person's own session, by its terminal: one of several in a tab",
+        "kind": "_StoreAction",
+        "metavar": "TERMINAL",
+        "nargs": null,
+        "options": [
+         "--session"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
         "dest": "tab",
         "help": "the person's own session: a tab, by names",
         "kind": "_StoreAction",
@@ -1258,6 +1271,7 @@
        [
         "lead_space",
         "none",
+        "session",
         "tab"
        ]
       ],

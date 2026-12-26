@@ -130,6 +130,6 @@ test("a right click on a session's row opens its tab's menu, both looks, with a 
       const press = row.calls.find((c) => c[0] === "on_mouse_down" && c[1] === "right");
       press[2]({}, { stop_propagation() {} });
       const [, spec] = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1);
-      assert.deepEqual([spec.mod, spec.kind, spec.props], ["menu-tasks", "popup", { tab: "tab", target: { id: "tabt4", space: "s1" } }]);
+      assert.deepEqual([spec.mod, spec.kind, spec.props], ["menu-tasks", "popup", { tab: "tab", target: { id: "tabt4", space: "s1", terminal: "t4" } }]);
     }
 });

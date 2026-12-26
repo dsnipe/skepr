@@ -155,7 +155,7 @@ def render(projects):
         if lead is None:
             lines.append("  Lead: none yet (the project is only a group; nothing is restricted and no news is sent)")
         else:
-            lines.append("  Lead: %s" % ('the tab "%s" in %s' % (lead["tab"], lead["name"]) if lead["tab"] else "the Assistant of %s" % lead["name"]))
+            lines.append("  Lead: %s" % ('the person\'s own session in %s, picked in the tab "%s"' % (lead["name"], lead["tab"]) if lead["tab"] else "the Assistant of %s" % lead["name"]))
             news = p["news"]
             if news["paused"]:
                 lines.append("  News: paused with the project")

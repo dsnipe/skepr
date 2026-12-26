@@ -201,7 +201,6 @@ class LiveOf(unittest.TestCase):
         self.assertEqual(r.space_name_of(canon(DEAD)), SITE_NAME)
         tabs = r.tabs_of_space(canon(DEAD))
         self.assertIn("AP Site Assistant", [name for name, _t in tabs])
-        self.assertEqual(r.agent_terminals_of(canon(DEAD), "AP Site Assistant"), ["t18h"])
         from hp.actor import Actor
         self.assertEqual(r.terminals_of(Actor("tab", space=canon(DEAD), tab="AP Site Assistant")), ["t18h"])
         self.assertEqual(r.terminals_of(Actor("assistant", space=canon(DEAD))), ["t18h"])

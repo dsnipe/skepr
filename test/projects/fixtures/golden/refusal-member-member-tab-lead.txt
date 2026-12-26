@@ -1,5 +1,5 @@
 herdr-projects: blocked. Assistant "apricot-infra" may not message Assistant "Amber".
-Why: members of project "apricot" talk to each other through their lead (the tab "Coordinator" in apricot-site), not directly.
+Why: members of project "apricot" talk to each other through their lead (the person's own session in apricot-site), not directly.
 You can message: tab "Coordinator" (t21t), tab "MCP" (t19b), tab "Deployer" (t1bn).
 To open an exception: ask the person to add this to projects.apricot.links in ~/.config/herdr-projects/projects.json:
   {"from": "space:spa4fa50783d10bbccd99e428b2863d422", "to": "space:spb757738aa67e5ea8971a86d16a2d7916"}

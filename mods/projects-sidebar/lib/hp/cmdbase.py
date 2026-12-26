@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 from hp import hooklimits
 from hp import hooktrace
+from hp import leads
 from hp import schema
 from hp.adapter import (Adapter, ExternalError, ASSISTANTS_TIMEOUT_S, DEFAULT_TIMEOUT_S, TASK_LIST_TIMEOUT_S, SEND_TIMEOUT_S,
                         STATUS_TASK_TIMEOUT_S)
@@ -133,6 +134,8 @@ def load_file(ctx, machine=None):
     except UnicodeDecodeError as e:
         return Loaded("syntax", schema.LoadResult("syntax", [schema.Problem("error", "E-SYNTAX", "$", "not UTF-8: %s" % e)]))
     result = schema.load_text(text, machine or ctx.local_machine)
+    if result.model and any(p.lead_tab for p in result.model.projects.values()):
+        leads.bind(result.model, leads.read(leads.path(ctx.adapter)))
     return Loaded(result.status, result)
 
 
