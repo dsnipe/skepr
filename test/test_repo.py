@@ -203,16 +203,13 @@ class Repo(unittest.TestCase):
         for key in [*keys["layout:skepr"], *scope]:
             self.assertIn(f"layout:skepr-projects {key}", listed, "the add-on list names it too")
 
-    def test_skepr_projects_differs_from_skepr_only_in_the_spaces_footer_and_pane_blocks(self):
+    def test_skepr_projects_differs_from_skepr_only_in_the_spaces_and_footer_blocks(self):
         """The layout that draws projects-sidebar is the skepr layout with the one node's mod swapped (M3.4) and that block's
         part picked: `"view": "lists"` (SF-19). Without it projects-sidebar draws its plain Spaces part (main.js,
         `PARTS[props()?.view] ?? Spaces`); only the lists part (views/lists.js, which sets the Spaces part's `under`) draws each
-        space's sessions under it with the red bar on a session that waits for you (lists.js), and the Spaces part draws a
-        space's folder icon and closed mark and the lead's star on its row only while `under` is set (views/spaces.js): the
-        sidebar the person had with my-sidebar `{"view": "lists"}`. Project groups and headers show in both parts.
-        spaces-chat takes no such prop, so skepr has none. SF-29: skepr-projects
-        also has the focused pane's 2 px border with a 0.18 veil on the others, and the sidebar's footer in one 36 px row
-        (workspace-chrome-skepr's props.row); the layout skepr keeps its 1 px border, no veil and the three-row footer."""
+        space's sessions under it (lists.js). Project groups and headers show in both parts. spaces-chat takes no such prop,
+        so skepr has none. SF-29: skepr-projects also has the sidebar's footer in one 36 px row (workspace-chrome-skepr's
+        props.row); the layout skepr keeps the three-row footer. The look is the same in both (test_look.py)."""
         a = json.load(open(J("layouts", "skepr.json")))
         b = json.load(open(J("layouts", "skepr-projects.json")))
 
@@ -231,11 +228,9 @@ class Repo(unittest.TestCase):
 
         spaces = "/children[sidebar]/children[sidebar-lists]/children[spaces]/content"
         footer = "/children[sidebar]/children[sidebar-footer]"
-        pane = "/children[work]/children[work-sheet]/children[work-body]/children[main]/content/pane"
         self.assertEqual(sorted(diff(a, b, "")), sorted([
             (spaces + "/mod", "spaces-chat", "projects-sidebar"), (spaces + "/props", None, {"view": "lists"}),
-            (footer + "/content/props/row", None, True), (footer + "/size/px", 97, 36),
-            (pane + "/focus/width", 1, 2), (pane + "/veil", None, 0.18)]))
+            (footer + "/content/props/row", None, True), (footer + "/size/px", 97, 36)]))
         parts = open(J("mods", "projects-sidebar", "main.js"), encoding="utf-8").read()
         self.assertRegex(parts, r"const PARTS = \{ lists: Lists,", "the view the layout names is a part of the mod")
         self.assertIn("spaces-chat", self.addons["core"]["mods"])
@@ -428,13 +423,12 @@ class Repo(unittest.TestCase):
 
     def test_web_header_no_hidden_end(self):
         """The web Assistant header holds no hidden control that ends its agent (SHEP-23): ending or closing is the
-        tab's own × and menu in the tab bar; the header's status is words ("Working…", "Needs you"), never a done tick."""
+        tab's own × and menu in the tab bar; the header's status is the window's words (core/session-state.js), never a done tick."""
         text = open(J("web", "plugins", "coordinators", "client.tsx")).read()
         self.assertNotIn("PaneEnd", text)
         self.assertNotIn("endAgent", text)
         header = text[text.index("function StatusMark("):text.index("/* ---------- the tab bar's +")]
-        self.assertIn("Working…", header)
-        self.assertIn("Needs you", header)
+        self.assertIn("<StateWord say={say}", header)
         self.assertNotIn("'done'", header)
         self.assertNotIn("XIcon", header)
         # Autopilot sits on the right with the other controls (order > 10), after the status
@@ -481,8 +475,11 @@ class Repo(unittest.TestCase):
             J("web", "plugins", "coordinators", "client.tsx"): ["NEW_MENU", "assistantRow", "agentChoices", "agentHint", "tabMenu", "SWITCH_AGENT", "headerDetail", "appMenu", "openKeybinds"],
             J("service", "compat.ts"): ["tabName"],
         }
-        # the window's tab bar and its Rename dialog name a tab in one place (lib/coordinator.js, core/tab-names.js)
-        self.assertIn("tabTitle(c", open(J("mods", "tabs-tasks", "main.js")).read())
+        # the window's tab bar says who a tab's session is as core/roles.js does; its Rename dialog names it in one place
+        # (lib/coordinator.js, core/tab-names.js)
+        bar = open(J("mods", "tabs-tasks", "main.js")).read()
+        self.assertRegex(bar, r'import \{[^}]*\bwhoIs\b[^}]*\} from "\./core/roles\.js"')
+        self.assertIn("renameTab(c)", bar)
         self.assertRegex(open(J("lib", "coordinator.js")).read(), r"core/tab-names\.js")
         for path, names in uses.items():
             text = open(path).read()

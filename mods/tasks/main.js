@@ -58,7 +58,7 @@ import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
 import { TEXT, H, RADIUS, red, workAmber, button, countBadge } from "./ui.js";
-// Calm look (SF-185): whose a waiting row is (core/roles.js), and the dots' colours (core/session-state.js).
+// SF-185: whose a waiting row is (core/roles.js), and the dots' colours (core/session-state.js).
 import { LEADS, leads, whoIs } from "./core/roles.js";
 import { every, go, within } from "./repeat.js";
 import { toneHex } from "./core/session-state.js";

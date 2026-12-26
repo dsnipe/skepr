@@ -984,7 +984,7 @@ class LayoutBrandRow(unittest.TestCase):
         self.assertEqual(self.brand(d)["content"]["mod"], "workspace-chrome-skepr")
         self.assertEqual(d["children"][0]["size"], {"px": 312}, "the person's sidebar width stays")
         self.assertIn("the voice call button beside Search", up)
-        self.assertTrue(os.path.exists(mine + ".new"))
+        self.assertFalse(os.path.exists(mine + ".new"), "nothing left to merge")
         # Again: nothing more to move.
         again = run("update", "--root", self.root, "--source", ROOT).stdout
         self.assertNotIn("the voice call button beside Search", again)
@@ -1128,7 +1128,7 @@ class ProjectsLayoutLists(unittest.TestCase):
         self.spaces(before)["content"]["props"] = {"view": "lists"}
         self.assertEqual(after, before, "only the spaces block changed; the person's sidebar width stays")
         self.assertIn("the sidebar shows each space's sessions under it", up)
-        self.assertTrue(os.path.exists(mine + ".new"))
+        self.assertFalse(os.path.exists(mine + ".new"), "nothing left to merge")
         again = run("update", "--root", self.root, "--source", ROOT).stdout
         self.assertNotIn("the sidebar shows each space's sessions under it", again)
         self.assertEqual(json.load(open(mine)), after)
@@ -1150,11 +1150,10 @@ class ProjectsLayoutLists(unittest.TestCase):
         self.assertEqual(len(said), 1)
 
 
-class ProjectsLayoutPaneAndFooter(unittest.TestCase):
-    """SF-29: skepr-projects ships the focused pane's 2 px border, a 0.18
-    veil on the other panes, and the sidebar's footer in one 36 px row. A copy installed before, which the person's sizes
-    made their own (kept on update), gets what it lacks and what still has the old shipped value (focus 1 px, footer
-    97 px); a value the person picked stays, and the layout skepr is left alone."""
+class ProjectsLayoutFooter(unittest.TestCase):
+    """SF-29: skepr-projects ships the sidebar's footer in one 36 px row. A copy installed before, which the person's sizes
+    made their own (kept on update), gets what it lacks and what still has the old shipped value (97 px); a value the
+    person picked stays, and the layout skepr is left alone. (The panes' look: test_look_carry.py.)"""
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="skepr-test-")
@@ -1166,19 +1165,12 @@ class ProjectsLayoutPaneAndFooter(unittest.TestCase):
         shutil.rmtree(self.src, ignore_errors=True)
 
     @staticmethod
-    def pane(d):
-        return d["children"][1]["children"][1]["children"][0]["children"][0]["content"]["pane"]
-
-    @staticmethod
     def footer(d):
         return d["children"][0]["children"][2]
 
     @classmethod
     def before(cls, d):
         """The shipped layout as it was before SF-29."""
-        p = cls.pane(d)
-        p["focus"]["width"] = 1
-        p.pop("veil", None)
         f = cls.footer(d)
         f["size"] = {"px": 97}
         f["content"]["props"].pop("row", None)
@@ -1203,29 +1195,20 @@ class ProjectsLayoutPaneAndFooter(unittest.TestCase):
 
     def test_the_shipped_layouts(self):
         d = json.load(open(os.path.join(ROOT, "layouts", "skepr-projects.json")))
-        self.assertEqual(self.pane(d)["focus"], {"width": 2, "color": "accent"})
-        self.assertEqual(self.pane(d)["veil"], 0.18)
         self.assertEqual(self.footer(d)["size"], {"px": 36})
         self.assertEqual(self.footer(d)["content"], {"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": True}})
         plain = json.load(open(os.path.join(ROOT, "layouts", "skepr.json")))
-        self.assertEqual(self.before(json.loads(json.dumps(plain))), plain, "the layout skepr keeps the look it had")
+        self.assertEqual(self.before(json.loads(json.dumps(plain))), plain, "the layout skepr keeps its three rows")
 
-    def test_a_kept_copy_gets_the_new_pane_and_footer_and_nothing_else(self):
+    def test_a_kept_copy_gets_the_new_footer_and_nothing_else(self):
         mine, before = self.kept_copy()
         up = run("update", "--root", self.root, "--source", ROOT).stdout
         after = json.load(open(mine))
-        self.assertEqual(self.pane(after)["focus"], {"width": 2, "color": "accent"})
-        self.assertEqual(self.pane(after)["veil"], 0.18)
         self.assertEqual(self.footer(after)["size"], {"px": 36})
         self.assertIs(self.footer(after)["content"]["props"]["row"], True)
-        self.pane(before)["focus"]["width"] = 2
-        self.pane(before)["veil"] = 0.18
         self.footer(before)["size"] = {"px": 36}
         self.footer(before)["content"]["props"]["row"] = True
         self.assertEqual(after, before, "only those settings changed; the person's sidebar width stays")
-        for why in ("the panes you are not in are dimmed a little", "the pane you are in has a 2 px border",
-                    "the sidebar's footer is one row"):
-            self.assertIn(why, up)
         self.assertEqual(up.count("the sidebar's footer is one row"), 1, "said once for its two settings")
         again = run("update", "--root", self.root, "--source", ROOT).stdout
         self.assertNotIn("the sidebar's footer is one row", again)
@@ -1233,36 +1216,26 @@ class ProjectsLayoutPaneAndFooter(unittest.TestCase):
 
     def test_values_the_person_picked_stay(self):
         def mine(d):
-            self.pane(d)["focus"]["width"] = 3
-            self.pane(d)["veil"] = 0.4
             self.footer(d)["size"] = {"px": 60}
             self.footer(d)["content"]["props"]["row"] = False
         path, before = self.kept_copy(mine)
         up = run("update", "--root", self.root, "--source", ROOT).stdout
         self.assertEqual(json.load(open(path)), before)
         self.assertNotIn("the sidebar's footer is one row", up)
-        self.assertNotIn("2 px border", up)
 
     def test_moves_only_those_blocks_of_that_layout(self):
         from importlib.machinery import SourceFileLoader
         sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
-        main = {"id": "main", "content": {"tab": "active", "pane": {"focus": {"width": 1, "color": "accent"}}}}
         foot = {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-skepr", "props": {"footer": True}}, "size": {"px": 97}}
-        text = json.dumps({"children": [main, foot]})
+        text = json.dumps({"children": [foot]})
         self.assertEqual(sh.move_layout_blocks(text, "skepr"), (None, []), "the layout skepr is not touched")
         moved, said = sh.move_layout_blocks(text, "skepr-projects")
-        m, f = json.loads(moved)["children"]
-        self.assertEqual(m["content"]["pane"], {"focus": {"width": 2, "color": "accent"}, "veil": 0.18})
+        f = json.loads(moved)["children"][0]
         self.assertEqual(f, {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": True}},
                              "size": {"px": 36}})
-        # A tab block with a mod, or no pane, is left alone: no pane is made up.
-        other = json.dumps({"children": [{"id": "main", "content": {"tab": "active"}},
-                                         {"id": "main", "content": {"mod": "x", "pane": {"focus": {"width": 1}}}}]})
-        self.assertEqual(sh.move_layout_blocks(other, "skepr-projects"), (None, []))
-        # A value saved as a float is still the old shipped one; True is not the number 1.
-        fl = json.dumps({"children": [dict(main, content={"tab": "active", "pane": {"focus": {"width": True}}}), dict(foot, size={"px": 97.0})]})
-        m, f = json.loads(sh.move_layout_blocks(fl, "skepr-projects")[0])["children"]
-        self.assertEqual((m["content"]["pane"]["focus"]["width"], f["size"]["px"]), (True, 36))
+        # A value saved as a float is still the old shipped one.
+        fl = json.dumps({"children": [dict(foot, size={"px": 97.0})]})
+        self.assertEqual(json.loads(sh.move_layout_blocks(fl, "skepr-projects")[0])["children"][0]["size"]["px"], 36)
         # A footer the person turned back to three rows keeps its height.
         three = json.dumps({"children": [dict(foot, content={"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": False}})]})
         self.assertEqual(sh.move_layout_blocks(three, "skepr-projects"), (None, []))
