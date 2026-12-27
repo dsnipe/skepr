@@ -1857,9 +1857,12 @@ def one_layout_begin(r, rec, taking, projects):
     join["holds"] = join["from"]
     if join.get("again"):
         one_layout_again(r, rec, join)
+        join["base"] = join["again"]
+        if join["holds"] == OTHER:   # not carried to its end again until one_layout_keys
+            join.pop("carried", None)
+            join.pop("waits", None)
+        save_record(r.root, rec)
     if join["holds"] == OTHER:
-        if join.pop("carried", None):   # not to its end again until one_layout_keys
-            save_record(r.root, rec)
         one_layout_carry(r, rec, join)
     save_record(r.root, rec)
     return join
@@ -1878,16 +1881,18 @@ def one_layout_parts(top, name):
 def one_layout_again(r, rec, join):
     """An earlier run stopped, or Herdr couldn't be told, and the person had both layouts since. No merging: the one in use holds,
     whole. That is OTHER while Herdr shows it, or when it was never carried to the end; then it is carried again as in a first
-    run. Else ONE stays as it is. Of the one that goes, a change since is said, with its copy."""
+    run. Else ONE stays as it is. Of the one that goes, a change since is said, with its copy; the record keeps that line until a
+    run is through, since one that stops says nothing."""
     text = layout_text(r.p(lay(OTHER)))
     if text is None:
         join["holds"] = ONE   # it was at its end
         return
-    if join["from"] == OTHER and OTHER not in join["lost"]:
-        valid = isinstance(json_or_none(text), dict)
-        join["carry"] = valid and not is_ours(rec, lay(OTHER), text)
-        if not valid:   # it never takes the place of one that can be read
-            join["holds"] = ONE
+    if join["from"] == OTHER:
+        if isinstance(json_or_none(text), dict):
+            join["carry"] = not is_ours(rec, lay(OTHER), text)
+            join["lost"] = [n for n in join["lost"] if n != OTHER]   # they put it right
+        elif join.get("carried") or OTHER not in join["lost"]:
+            join["holds"] = ONE   # it never takes the place of one that can be read
     if join.get("carried") and layout_shown(r) != OTHER:
         join["holds"] = ONE
     goes = OTHER if join["holds"] == ONE else ONE
@@ -1900,7 +1905,8 @@ def one_layout_again(r, rec, join):
     changed = [w for x, w in words.items() if now[x] not in [k[x] for k in known if x in k]
                and not (x == "layout" and goes == ONE and (now[x] is None or is_ours(rec, lay(ONE), layout_text(r.p(lay(ONE))))))]
     if changed:
-        r.notes.append(f"you changed the layout {goes} since the last update ({', '.join(changed)}); "
+        since = f"you changed the layout {goes} since the last update" if join.get("waits") else f"the last update stopped half way, and the layout {goes} isn't as it was before it"
+        join.setdefault("notes", []).append(f"{since} ({', '.join(changed)}); "
                        f"{join['holds']} holds, and {goes} as it was is kept in {join['again']}")
 
 
@@ -1924,6 +1930,7 @@ def one_layout_carry(r, rec, join):
     if join["carry"]:
         # what Skepr shipped goes along in the record: theirs differs from it, so every update keeps it
         files[lay(ONE)] = files[lay(OTHER)]
+        save_record(r.root, rec)   # first: a file the record doesn't know is someone else's to the next run
         atomic_write(os.path.realpath(r.p(lay(ONE))), layout_text(r.p(lay(OTHER))), os.stat(r.p(lay(OTHER))).st_mode & 0o777)
         for k in ("look", "blocks", "lacks"):
             if isinstance(rec.get(k), dict):
@@ -1937,28 +1944,33 @@ def one_layout_carry(r, rec, join):
 
 def one_layout_keys(r, rec):
     """Step 2: both layouts' keys in one section, those of the layout that holds first. The other's stay until it goes. With this
-    the one in use is carried to the end."""
+    the one in use is carried to the end. When OTHER is carried again, ONE's are those from before the first time (join's keys)."""
     have = json_or_none(read(r.p(f"{APP}/keys.json")) or b"{}")
     if r.dry or not isinstance(have, dict):
         return   # merge_keys says it
     join = rec["joining"]
     a, z = f"layout:{OTHER}", f"layout:{ONE}"
     parts = {n: have[n] if isinstance(have.get(n), dict) else {} for n in (a, z)}
-    if parts[a] and not (join.get("carried") and join["holds"] == ONE):
+    again, now = "keys" in join, parts[z]
+    if (parts[a] or again) and not (join.get("carried") and join["holds"] == ONE):
         first, second = (a, z) if join["holds"] == OTHER else (z, a)
+        before = join.setdefault("keys", now)
+        if first == a:
+            parts[z] = before
         keys = rec.setdefault("keys", {})
         was = dict(keys)
         have[z] = {**parts[second], **parts[first]}
-        for key in have[z]:
-            known = was.get(f"{first if key in parts[first] else second} {key}")
+        for key in {**now, **have[z]}:
+            known = was.get(f"{second if key in parts[second] and key not in parts[first] else first} {key}")
             keys.pop(f"{z} {key}", None)
             if known:
                 keys[f"{z} {key}"] = known
         lost = [f'{k} = "{v}"' for k, v in parts[second].items() if have[z][k] != v and (was.get(f"{second} {k}") or {}).get("value") != v]
-        if lost and not join.get("waits"):   # that run said it, and one_layout_again what changed since
-            r.notes.append(f"keys you had set in the layout {second.split(':')[1]} and otherwise in the one in use, which stays: {', '.join(lost)} "
+        if lost and not again:   # else that run said it, or its line is in the record
+            join.setdefault("notes", []).append(f"keys you had set in the layout {second.split(':')[1]} and otherwise in the one in use, which stays: {', '.join(lost)} "
                            f"(your keys as they were: {join.get('again') or join['backup']}/keys.json)")
-        if have[z] != parts[z]:
+        save_record(r.root, rec)
+        if have[z] != now:
             write_json(r, f"{APP}/keys.json", have)
     join["carried"] = True
     save_record(r.root, rec)
@@ -2022,6 +2034,7 @@ def one_layout_end(r, rec, projects):
     if r.dry:
         return
     join = rec["joining"]
+    r.notes += join.pop("notes", [])
     if layout_shown(r) == OTHER and not show_one(r, join):
         # for the next run: what both layouts were when this one was through
         join.update({"waits": True, "base": two_layouts_copy(r, "two-layouts-left")})
@@ -2043,8 +2056,10 @@ def one_layout_end(r, rec, projects):
     rec["keys"] = {n: k for n, k in rec.get("keys", {}).items() if not n.startswith(f"layout:{OTHER} ")}
     panel = ("shows plain spaces: the Projects add-on is off" if not projects else "shows projects while the Projects add-on is on" if join["from"] == OTHER else
              "shows projects now, since the Projects add-on is on; turn it off and the plain list is back as it was")
-    r.notes.append(f"the layouts Skepr and Skepr projects are one now: Skepr, with your sizes, blocks and keys from {join['from']}. Its left "
-                   f"panel {panel} (Skepr settings > Window > Add-ons)")
+    text = layout_text(r.p(lay(ONE))) or b""
+    follows = panel_text(text, True) != panel_text(text, False)   # else their own block is there
+    r.notes.append(f"the layouts Skepr and Skepr projects are one now: Skepr, with your sizes, blocks and keys from {join['from']}"
+                   f"{f'. Its left panel {panel} (Skepr settings > Window > Add-ons)' if follows else ''}")
     for name in join["lost"]:
         at = f"{join['backup']}/layouts/{name}.json"
         r.notes.append(f"  you had changed the layout {name} too, which wasn't in use: it is kept as {at}" if name != join["from"] else

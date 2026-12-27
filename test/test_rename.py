@@ -479,6 +479,15 @@ class Stopped(Old):
                 break
         self.assertTrue(through and nth == 6, f"the record, the sizes, the layout, the data and its name: {nth}")
 
+    def test_stopped_at_each_time_the_record_is_kept_then_run_again(self):
+        for nth in range(1, 7):
+            with self.subTest(nth=nth):
+                self.again()
+                self.install(stop=("save_record", nth))
+                self.install()
+                self.is_skepr()
+                self.assertEqual(json.load(open(self.p(APP, "layouts/skepr.json")))["children"][0]["size"], {"px": 311})
+
     def test_stopped_then_undone(self):
         for stop in (("save_record", 1), ("apply_mod", 9), ("rename_keys", 1), ("one_layout_end", 1), ("was_service", 1), ("rename_finish", 1), ("save_record", 3)):
             with self.subTest(stop=stop):

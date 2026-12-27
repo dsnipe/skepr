@@ -560,8 +560,8 @@ class HerdrOpen(Base):
 
     def since(self, said, goes, holds, n):
         """The one line about the layout that goes, and all four things in the copy it names."""
-        kept = re.search(rf"you changed the layout {goes} since the last update \(blocks, panel sizes, settings, keys\); {holds} holds, and {goes} as it was is kept in (\S+)", said).group(1)
-        self.assertEqual(said.count("since the last update"), 1)
+        kept = re.search(rf"(?:you changed the layout {goes} since the last update|the last update stopped half way, and the layout {goes} isn't as it was before it) \(blocks, panel sizes, settings, keys\); {holds} holds, and {goes} as it was is kept in (\S+)", said).group(1)
+        self.assertEqual(len(re.findall("since the last update|isn't as it was before it", said)), 1)
         self.assertEqual(by_id(load(f"{kept}/layouts/{goes}.json"))["sidebar"]["size"], {"px": 300 + n})
         self.assertEqual(load(f"{kept}/layouts/.state/{goes}.json")["nodes"]["panel"]["size"], {"px": 600 + n})
         self.assertEqual(load(f"{kept}/settings.json")["layouts"][goes], {"mine": n})
@@ -675,6 +675,80 @@ class HerdrOpen(Base):
         self.put("shared.json", {"layout": ONE})
         self.update()
         self.has(7)
+
+    def test_the_line_of_a_run_that_stopped_is_said_by_the_next(self):
+        self.waiting()
+        self.change(ONE, 4)
+        with mock.patch.object(sh, "one_layout_keys", side_effect=PowerCut()), contextlib.suppress(PowerCut):
+            self.update()
+        with self.assertRaisesRegex(AssertionError, "stopped half way: run"):   # doctor ends with an error
+            self.call(self.root, "doctor")
+        self.since(self.update(), ONE, OTHER, 4)
+        self.is_one()
+
+    def test_the_old_one_is_put_right_while_it_waits(self):
+        self.start(self.two)
+        self.in_use(OTHER)
+        self.put(f"layouts/{OTHER}.json", "{ oops")
+        self.put("deaf", "")
+        self.update()
+        given = self.mine(OTHER, 355)
+        os.remove(self.p("deaf"))
+        self.assertNotIn("isn't valid JSON", self.update())
+        self.assertEqual(self.get("layouts/skepr.json"), given)
+        self.is_one()
+
+    def test_the_old_one_is_still_no_json_and_skepr_was_changed(self):
+        self.start(self.two)
+        self.in_use(OTHER)
+        self.put(f"layouts/{OTHER}.json", "{ oops")
+        self.put("deaf", "")
+        self.update()
+        given = self.mine(ONE, 366)
+        os.remove(self.p("deaf"))
+        self.update()
+        self.assertEqual(self.layout()["sidebar"]["size"], {"px": 366})
+        self.assertEqual(by_id(given)["my-notes"], self.layout()["my-notes"])
+        self.is_one()
+
+    def test_the_old_ones_keys_hold_whole(self):
+        """One they took out of it stays out, one they set only in Skepr goes, and Skepr's from before the first carry are there."""
+        self.start(self.two)
+        keys = self.get("keys.json")
+        keys[f"layout:{OTHER}"]["alt-x"] = "mine.x"
+        keys[f"layout:{ONE}"]["alt-z"] = "mine.z"
+        self.put("keys.json", keys)
+        self.in_use(OTHER)
+        self.put("deaf", "")
+        self.update()
+        os.remove(self.p("deaf"))
+        keys = self.get("keys.json")
+        del keys[f"layout:{OTHER}"]["alt-x"]
+        keys[f"layout:{ONE}"]["alt-y"] = "mine.y"
+        self.put("keys.json", keys)
+        self.assertIn(f"you changed the layout {ONE} since the last update (keys); {OTHER} holds", self.update())
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "alt-z": "mine.z"})
+        self.is_one()
+
+    def test_nothing_is_called_changed_by_the_person_after_a_stop(self):
+        for step in ("one_layout_keys", "merge_keys", "one_layout_end"):
+            self.start(self.two)
+            self.mine(OTHER)
+            self.in_use(OTHER)
+            with mock.patch.object(sh, step, side_effect=PowerCut()), contextlib.suppress(PowerCut):
+                self.update()
+            self.assertNotIn("you changed the layout", self.update(), step)
+            self.is_one()
+
+    def test_a_block_of_their_own_in_the_left_panel(self):
+        d = shipped_before(OTHER)
+        by_id(d)["spaces"]["content"] = {"mod": "my-list"}
+        self.put(f"layouts/{OTHER}.json", d)
+        self.in_use(OTHER)
+        said = self.update()
+        self.assertIn("are one now: Skepr", said)
+        self.assertNotIn("Its left panel", said)
+        self.assertEqual(self.layout()["spaces"]["content"], {"mod": "my-list"})
 
     def test_a_panel_dragged_while_the_update_runs(self):
         self.in_use(OTHER)
