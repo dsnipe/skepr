@@ -544,7 +544,8 @@ export class Spaces {
   publishLeadPlaces(sp, now) {
     if (this.placesAt && now - this.placesAt < 5000) return;
     this.placesAt = now;
-    let places = { leads: {}, spaces: {} };
+    if (!this.coreName) return; // whose tabs are ours isn't known yet
+    let places = { machine: this.coreName, leads: {}, spaces: {} };
     if (projectsOn()) {
       if (!this.file.sure) return;
       const window = this.openWindow();

@@ -18,7 +18,7 @@ import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
 import { MoveMenu } from "./move-menu.js";
 import { chatPane } from "./core/spaces.js";
 import { placesFor } from "./move.js";
-import { leadBy, leadViewOf, pinnedLead, stopLead } from "./lead-tab.js";
+import { leadBy, leadViewOf, onlyLeadView, pinnedLead, stopLead } from "./lead-tab.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
 
@@ -106,8 +106,8 @@ function items(p, git, known) {
         close: ["tab.close", { id: tg.id }],
       };
       return tabMenu({ lead: lead ? (lead.pane ? "view" : "tab") : null, link: Boolean(session), role: !coordTab && mayHaveRole(session), movable: !lead?.pane && placesFor(session).length > 0, assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
-        // a lead with no session now can't be stopped
-        .filter((it) => !it.sep && !(it.id === "stop" && !session)).map((it) => [it.label, ...does[it.id]]);
+        // a lead with no session now can't be stopped; a lead's view has no name of its own
+        .filter((it) => !it.sep && !(it.id === "stop" && !session) && !(it.id === "rename" && onlyLeadView(tg.id))).map((it) => [it.label, ...does[it.id]]);
     }
     case "space": {
       // A space in the list with projects (mods/projects-sidebar). Its rows and words: core/menus.js's spaceMenu (the

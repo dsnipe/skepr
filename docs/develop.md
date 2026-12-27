@@ -105,7 +105,9 @@ The small tab at the far left of a project's spaces is a real Herdr tab with a c
   (`leadTabOf`, `showLeadHere`, `pinnedLead`, `onlyLeadView`): ask it, don't look for the tab yourself.
 - **The tab bar keeps it** (`mods/tabs-tasks/lead-keeper.js`): `plan()` is pure and says the steps, `LeadKeeper.look()` runs them at a
   draw, one at a time, with no timer of its own but a one-off wake. It is last in Herdr's order, so Alt+1 to Alt+9 don't shift, and
-  drawn first. It is known by its pane's name (`lead-tab:<project>`), which every window sees: of two, the one with the older pane id stays.
+  drawn first. It is known by its pane's name (`lead-tab:<project>@<machine>`), which every window sees: of two, the one with the older pane id stays.
+  `<machine>` is the computer that made it. Two computers can show one space and know different projects, so a window takes away and moves
+  only its own computer's, and adds none where another's stands.
 - **Never the lead's own**: like any copy it doesn't take `herdr.chat`. Anything that ends the sessions of a tab or a space must skip
   the panes with `copy` in their props, as `terminalsIn` (`core/spaces.js`), `service/saved-spaces.ts` and herdr-task's `backups.py` do.
 - The chat finds a new lead by itself (`followLead` in `mods/chat/main.js`), so a change of lead makes no new tab.

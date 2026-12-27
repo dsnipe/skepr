@@ -35,14 +35,14 @@ test("an Assistant that leads, one that hasn't started, and a project without a 
   assert.equal(space.leads.shop.address, "t1");
   const waiting = (await show("space-lead-slot-only", { more: { terminals: [{ address: "t9", labels: {} }] } })).told.leads.shop; // no terminal at all would mean: not read yet
   assert.deepEqual([waiting.address, waiting.assistant, typeof waiting.tab], [null, true, "string"]);
-  assert.deepEqual((await show("leadless")).told, { leads: {}, spaces: {} });
+  assert.deepEqual((await show("leadless")).told, { machine: "mac-a", leads: {}, spaces: {} });
   assert.deepEqual((await show("tab-lead-not-found")).told.leads, {}, "no tab of the lead's name");
 });
 
 test("a project of one open space: only the lead's own space has a lead", async () => {
   const one = (change) => show("tab-lead-working", { change: (g) => { g.projects.projects.shop.members = []; change?.(g); } });
   assert.deepEqual((await one()).told.spaces, { spA: "shop" });
-  assert.deepEqual((await one((g) => { g.projects.projects.shop = { title: "Shop", lead: "gone", members: ["spB"] }; })).told, { leads: {}, spaces: {} });
+  assert.deepEqual((await one((g) => { g.projects.projects.shop = { title: "Shop", lead: "gone", members: ["spB"] }; })).told, { machine: "mac-a", leads: {}, spaces: {} });
 });
 
 test("told once, and again only when something of it changed; the lead gone, the space out of the project", async () => {
@@ -71,7 +71,7 @@ test("the Projects add-on off: nobody leads", async () => {
   globalThis.fake.shared["addons.off"] = ["projects"];
   view.draw();
   view.lists.spaces.checkNew(view.cx);
-  assert.deepEqual(globalThis.fake.shared[KEY], { leads: {}, spaces: {} });
+  assert.deepEqual(globalThis.fake.shared[KEY], { machine: "mac-a", leads: {}, spaces: {} });
 });
 
 test("a lead on a machine that isn't connected is away, not gone", () => {
@@ -79,14 +79,14 @@ test("a lead on a machine that isn't connected is away, not gone", () => {
   const of = (ready) => leadPlacesOf({ text, machine: "mac-a", window: { rows: [["mac-a/sp2", "a", "/a"], ["mac-a/sp3", "b", "/b"]], complete: true, machines: { "vm-b": ready } },
     spaces: ["sp2", "sp3"].map((id) => ["mac-a/" + id, { id, tabs: [] }]), boundTo: () => false, data: {} });
   assert.deepEqual([of(false).leads.shop.away, of(false).leads.shop.address, of(false).spaces], [true, null, { sp2: "shop", sp3: "shop" }]);
-  assert.deepEqual(of(true), { leads: {}, spaces: {} }, "connected, and its space isn't there: closed");
+  assert.deepEqual(of(true), { machine: "mac-a", leads: {}, spaces: {} }, "connected, and its space isn't there: closed");
 });
 
 test("the Lead button: here when the space on screen is the project's, else where the lead lives", async () => {
   const press = async (active, view = true) => {
     const { root, view: _v, ...v } = await show("tab-lead-working", { change: (g) => {
       g.window.spaces.find((s) => s.id === active).active = true;
-      if (view) { g.window.spaces.find((s) => s.id === "spB").tabs.push({ id: "tB9", name: "Lead · Shop" }); g.window.panes.push({ pane: "pB9", tab: "tB9", mod: "chat", name: leadPaneName("shop") }); }
+      if (view) { g.window.spaces.find((s) => s.id === "spB").tabs.push({ id: "tB9", name: "Lead · Shop" }); g.window.panes.push({ pane: "pB9", tab: "tB9", mod: "chat", name: leadPaneName("shop", "mac-a") }); }
     } });
     globalThis.fake.ran.length = 0;
     v.draw().get("project-lead-shop").click();

@@ -9,8 +9,9 @@
 import { openOverlay, run, shared } from "herdr";
 import { panes, spaces } from "./live.js";
 
-// Shared state, written by the left panel: { leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } },
+// Shared state, written by the left panel: { machine, leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } },
 // spaces: { <space id>: <project> } }, every id as this window writes it.
+//   machine    this computer's core name: whose tabs this window keeps (leadMakerOf)
 //   address    the lead's session, null while it has none (restarting, not started yet)
 //   space, tab where it lives; assistant: that is the space's Assistant, whose tab stays the Assistant's
 //   away       its machine isn't connected now
@@ -18,10 +19,14 @@ import { panes, spaces } from "./live.js";
 export const LEAD_PLACES = "projects-sidebar.lead-places";
 export const leadPlaces = () => shared(LEAD_PLACES) ?? null;
 
+// "lead-tab:<project>@<machine>": the computer whose window made it. Two computers can show one space and know different projects, so
+// each takes away only its own tabs.
 const NAME = "lead-tab:";
-export const leadPaneName = (project) => NAME + project;
-// The project whose lead a pane is a view of, or null.
-export const leadViewOf = (p) => (p?.mod === "chat" && typeof p.name === "string" && p.name.startsWith(NAME) ? p.name.slice(NAME.length) : null);
+export const leadPaneName = (project, machine) => `${NAME}${project}@${machine}`;
+const nameOf = (p) => (p?.mod === "chat" && typeof p.name === "string" && p.name.startsWith(NAME) ? /^([^@]*)@?(.*)$/s.exec(p.name.slice(NAME.length)).slice(1) : null);
+// The project whose lead a pane is a view of, or null; and the computer that made it.
+export const leadViewOf = (p) => nameOf(p)?.[0] ?? null;
+export const leadMakerOf = (p) => nameOf(p)?.[1] ?? null;
 
 // The lead of a space's project: its entry, its project, and whether the space is its own (home); null: no project, or no lead.
 export function leadOf(spaceId, places = leadPlaces()) {
@@ -39,10 +44,11 @@ export function leadTabOf(space, ps = panes(), places = leadPlaces()) {
   return view ? { id: view.tab, project: leadViewOf(view), lead: lead?.project === leadViewOf(view) ? lead : null, pane: view.pane } : null;
 }
 
-// Whether a tab is its space's pinned lead tab, the real one too: it isn't closed as other tabs are.
+// Whether a tab is its space's pinned lead tab, the real one too: it isn't closed as other tabs are. Not the real one once its
+// session has ended (a shell may run on there), and not a view of a lead this window knows nothing of: those close as any tab.
 export const pinnedLead = (tabId) => {
-  const lead = leadTabOf(spaces().find((s) => s.tabs.some((t) => t.id === tabId)));
-  return lead?.id === tabId ? lead : null;
+  const at = leadTabOf(spaces().find((s) => s.tabs.some((t) => t.id === tabId)));
+  return at?.id === tabId && at.lead && (at.pane || at.lead.address) ? at : null;
 };
 // Whether a tab is only a view of a lead: it doesn't count as one of its space's own.
 export const onlyLeadView = (tabId, ps = panes()) => {

@@ -201,7 +201,8 @@ Point at it for the project's name and the question's own words. It is always th
 - **The Lead button** in the left panel, a notification and **Answer** in Tasks open it where you are when the space on
   screen is one of the project's; from any other space they take you to the lead's own.
 - **It can't be closed.** Ctrl+Shift+W does nothing on it. To end the lead's session, right-click it, **Stop lead…**, which asks
-  first. Closing the last of the other tabs closes the space, as before.
+  first. Closing the last of the other tabs closes the space, as before. Once the lead's session has ended, its own tab
+  closes like any other.
 - **The lead's own space** has its real tab in that place, no second one. When the space's Assistant is the lead there is nothing
   to add: its tab stays first, and Alt+0 opens it.
 - **It follows the project.** With another lead the tab shows that one; when the lead's session is closed, or the space leaves

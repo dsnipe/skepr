@@ -554,11 +554,12 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 **Who leads where.** `leadPlacesOf({ text, machine, window, spaces, boundTo, data })` (`lead-places.js`, pure) gives what the tab bar needs for the lead's pinned tab; `views/spaces.js` `publishLeadPlaces` puts it into shared `projects-sidebar.lead-places` when it changes, never from a draw:
 
 ```js
-{ leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } }, spaces: { <window space id>: <project> } }
+{ machine, leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } }, spaces: { <window space id>: <project> } }
 ```
 
 | Field | Value |
 |---|---|
+| `machine` | this computer's core name. The tab bar writes it into the names of the tabs it makes and takes away only those: another computer may show the same space and know other projects |
 | `address` | the lead's session (section 9, `session`), or `null` while it is not known: an Assistant that has not started, a lead starting again |
 | `space`, `tab` | the lead's own space and tab, as the window names them |
 | `assistant` | `true`: the space's Assistant leads, so its own space gets no pinned tab |
@@ -567,7 +568,7 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 | `spaces` | every open space of a project with an entry, the lead's own too; a project of one open space as well |
 
 - A project without a lead, with a closed one (`lost`), or whose lead's tab is not found has no entry, and neither have its spaces.
-- **Nothing is told while it isn't known**: `projects.json` could not be read, this computer's name or lists are not there yet. The tab bar then leaves every tab as it is. The add-on switched off (section 19) tells `{ leads: {}, spaces: {} }`.
+- **Nothing is told while it isn't known**: `projects.json` could not be read, this computer's name or lists are not there yet. The tab bar then leaves every tab as it is. The add-on switched off (section 19) tells no leads and no spaces, with `machine`.
 - It is worked out after the window's lists changed or the file was read, at most once a draw, and else every 5 s.
 - The lead of a space on another machine has that machine's prefix in `address`, `space` and `tab`, as in the window's own lists.
 

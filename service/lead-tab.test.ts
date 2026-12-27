@@ -70,7 +70,7 @@ beforeEach(() => {
   ];
   panes = spaces.flatMap((s) => s.tabs).map((t: any, i) => ({ pane: "p" + i, tab: t.id, terminal: "t" + (i + 1), name: null, program: CLAUDE, status: null }));
   terminals = panes.map((p) => ({ address: p.terminal, state: "live", status: "idle", turn: 1, labels: {}, program: CLAUDE, cwd: "/h/dev/shop-infra" }));
-  kept = { [PLACES]: { leads: { shop: lead() }, spaces: { infra: "shop", site: "shop", api: "shop" } } };
+  kept = { [PLACES]: { machine: "mac-a", leads: { shop: lead() }, spaces: { infra: "shop", site: "shop", api: "shop" } } };
   machines = [{ name: null, layout: "ready" }];
   did = []; ran = []; opened = []; made = 0; broken = null; files = {}; mac = true; built.length = 0;
 });
@@ -96,13 +96,13 @@ describe("the tab in every space of the project", () => {
   test("once: looked at again and again, and by a second window or after a restart, there is one", async () => {
     await look(); await look(); await look(new LeadKeeper(), 6);
     expect(did.filter((d) => d === "tab.new").length).toBe(2);
-    expect(kept["tabs-tasks.lead-unnamed"]).toBeNull();
+    expect(kept["tabs-tasks.lead-unnamed"]).toEqual([]);
   });
   test("two windows made one each: the older stays, the other goes, the lead runs on", async () => {
     await look();
     const first = views("site")[0].pane;
     spaces[1].tabs.push(tab("tb-other", "Lead · Shop"));
-    panes.push({ pane: "p1000", tab: "tb-other", mod: "chat", terminal: null, name: leadPaneName("shop") });
+    panes.push({ pane: "p1000", tab: "tb-other", mod: "chat", terminal: null, name: leadPaneName("shop", "mac-a") });
     await look();
     expect(views("site").map((p) => p.pane)).toEqual([first]);
     expect(ran).toEqual([]);
@@ -129,7 +129,7 @@ describe("the tab in every space of the project", () => {
     kept[PLACES] = undefined;
     await look();
     expect([did.length, views("site").length]).toEqual([before, 1]);
-    kept[PLACES] = { leads: {}, spaces: {} };
+    kept[PLACES] = { machine: "mac-a", leads: {}, spaces: {} };
     await look();
     expect([views("site"), views("api")]).toEqual([[], []]);
     expect(order("infra")).toEqual(["Assistant", "zsh", "Lead"]); // the real tab is the person's
@@ -148,7 +148,7 @@ describe("the tab in every space of the project", () => {
     kept[PLACES].leads.docs = lead({ title: "Docs", address: "t7", space: "notes", tab: "no1" });
     Object.assign(kept[PLACES].spaces, { site: "docs", notes: "docs" });
     await look();
-    expect(views("site").map((p) => p.name)).toEqual([leadPaneName("docs")]);
+    expect(views("site").map((p) => p.name)).toEqual([leadPaneName("docs", "mac-a")]);
     expect(order("site").at(-1)).toBe("Lead · Docs");
   });
   test("the lead restarts: the tab stays; gone for longer, it goes; its machine away, it stays", async () => {
@@ -188,15 +188,61 @@ describe("the tab in every space of the project", () => {
     await look(new LeadKeeper(), 12);
     expect(did.filter((d) => d === "tab.new").length).toBe(2); // once a space
   });
-  test("stopped between making and naming it: named at the next look, not made twice", async () => {
+  test("a naming that fails: the tabs count all the same, one a space, and are named later, each in its time", async () => {
     broken = "pane.rename";
-    await look(new LeadKeeper(), 1);
-    broken = null;
+    const keeper = await look(new LeadKeeper(), 12);
     const n = panes.length;
+    expect([did.filter((d) => d === "tab.new").length, did.filter((d) => d === "pane.rename").length]).toEqual([2, 4]); // at making, once more, then it waits
+    expect([order("site"), order("api")]).toEqual([["Assistant", "Empty cart page", "Lead · Shop"], ["Assistant", "Lead · Shop"]]);
+    broken = null;
+    await later(60000, () => look(keeper));
+    await look(); // and a window that starts now
+    expect(kept["tabs-tasks.lead-unnamed"]).toEqual([]);
+    expect([views("site").length, views("api").length, panes.length]).toEqual([1, 1, n]);
+  });
+
+  // Two computers show the same space; each has projects of its own.
+  const other = (places: any) => { const mine = kept[PLACES]; return async (keeper: any) => { kept[PLACES] = { machine: "mac-b", ...places }; await look(keeper, 2); kept[PLACES] = mine; }; };
+  test("another computer that knows nothing of the project leaves the tab: no making and closing without end", async () => {
+    const a = new LeadKeeper(), b = new LeadKeeper(), there = other({ leads: {}, spaces: {} });
+    for (let i = 0; i < 6; i++) { await look(a, 2); await there(b); }
+    expect([did.filter((d) => d === "tab.new").length, did.filter((d) => d === "pane.close").length]).toEqual([2, 0]);
+  });
+  test("another computer with a lead of its own for the space adds none beside it and doesn't move it", async () => {
+    const a = new LeadKeeper(), b = new LeadKeeper();
+    const docs = lead({ title: "Docs", address: "t7", space: "notes", tab: "no1" }), home = lead({ title: "Docs", address: "t5", space: "site", tab: "si2" });
+    for (const places of [{ leads: { docs }, spaces: { site: "docs" } }, { leads: { docs: home }, spaces: { site: "docs" } }]) {
+      const there = other(places);
+      for (let i = 0; i < 4; i++) { await look(a, 2); await there(b); }
+    }
+    expect(views("site").map((p) => p.name)).toEqual([leadPaneName("shop", "mac-a")]);
+    expect(did.filter((d) => d === "tab.move").length).toBeLessThanOrEqual(1); // the lead's own space, once
+  });
+  test("both made one at once: the older stays, each closes only its own", async () => {
     await look();
-    expect(kept["tabs-tasks.lead-unnamed"]).toBeNull();
-    expect(views("site").length + views("api").length).toBe(2);
-    expect(panes.length).toBeLessThanOrEqual(n + 1);
+    const first = views("site")[0].pane;
+    spaces[1].tabs.push(tab("tb-other", "Lead · Shop"));
+    panes.push({ pane: "p1000", tab: "tb-other", mod: "chat", terminal: null, name: leadPaneName("shop", "mac-b") });
+    const a = await look();
+    expect(views("site").length).toBe(2); // not ours to close
+    await other({ leads: { shop: lead() }, spaces: { site: "shop" } })(new LeadKeeper());
+    expect(views("site").map((p) => p.pane)).toEqual([first]);
+    void a;
+  });
+  test("something keeps taking it away: made again later each time", async () => {
+    const keeper = new LeadKeeper();
+    for (let i = 0; i < 10; i++) { await look(keeper, 2); for (const v of views("site")) closePane(v.pane); }
+    expect(did.filter((d) => d === "tab.new").length).toBe(2);
+  });
+  test("a tab opened while the empty space was about to close: it stays", async () => {
+    const keeper = await look();
+    closePane(panes.find((p) => p.tab === "ap1").pane);
+    await look(keeper);
+    spaces[1].tabs.push(tab("si3", "npm")); panes.push({ pane: "p50", tab: "si3", terminal: "t50" }); // a step before the close
+    const move = herdr["tab.move"];
+    herdr["tab.move"] = (a) => { move(a); spaces[2].tabs.push(tab("ap2", "zsh")); panes.push({ pane: "p51", tab: "ap2", terminal: "t51" }); herdr["tab.move"] = move; };
+    await later(EMPTY_MS + 100, () => look(keeper, 1));
+    expect(spaces.find((s) => s.id === "api")?.tabs.length).toBe(2);
   });
 });
 
@@ -309,6 +355,23 @@ describe("closing and stopping", () => {
     m.choose(rows.indexOf("Stop lead…"), cx);
     expect(ran).toEqual([]);
     expect(opened.at(-1)).toMatchObject({ mod: "confirm-chat", props: { title: "Stop the lead of Shop?", verb: "Stop lead", command: { name: "terminal.kill", args: { terminal: "t2" } } } });
+  });
+  test("the lead's session has ended, its terminal runs on: the real tab closes as any other", () => {
+    kept[PLACES].leads.shop.address = null;
+    const { rows } = menu("inf2");
+    expect(rows).toContain("Close tab");
+    expect(rows).not.toContain("Stop lead…");
+    closeTab("inf2");
+    expect(ran).toEqual([["tab.close", { id: "inf2" }]]);
+  });
+  test("a view another computer keeps, of a project unknown here, can be closed here", () => {
+    const id = views("site")[0].tab;
+    kept[PLACES] = { machine: "mac-b", leads: {}, spaces: {} };
+    const { rows } = menu(id);
+    expect(rows).toContain("Close tab");
+    expect(rows).not.toContain("Rename…");
+    closeTab(id);
+    expect(ran).toEqual([["tab.close", { id }]]);
   });
   test("the real tab's menu keeps the rest; another session's row and other tabs close as before", () => {
     expect(menu("inf2").rows).toEqual(expect.arrayContaining(["Rename…", "Stop lead…"]));

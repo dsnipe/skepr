@@ -13,11 +13,11 @@ const machineOf = (id) => id.slice(0, Math.max(id.lastIndexOf("/"), 0));
 //   spaces          [[canonical id, SpaceInfo]], in the window's order
 //   boundTo(space, project)  whether herdr-task keeps which session leads there (project-lead.js)
 //   data            the window's lists (project-header.js windowSessions)
-// -> { leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } }, spaces: { <window space id>: <project> } }
+// -> { machine, leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } }, spaces: { <window space id>: <project> } }
 // A project whose lead's session is closed, or whose lead's space is closed, has no entry, and its spaces neither. One whose lead is
 // on a machine that isn't connected has `away` and no address: nothing about it is known now. null: the file or the lists couldn't be read, so nothing is said.
 export function leadPlacesOf({ text, machine, window, spaces, boundTo, data }) {
-  const out = { leads: {}, spaces: {} };
+  const out = { machine, leads: {}, spaces: {} };
   try {
     const root = readRoot(text);
     if (!root) return out;
