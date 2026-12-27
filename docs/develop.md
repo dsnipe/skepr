@@ -129,7 +129,8 @@ on, and `spaces-chat` while it is off. A layout's own `options` can't do that: t
   projects told, and the voice buttons' call starts in `voice-start.js`, not in a panel.
 - **Up to SF-232 there were two layouts**, `skepr` and `skepr-projects`. `one_layout_begin`, `one_layout_keys` and `one_layout_end`
   put them together: the record's `joining` says how far that is, and `one_layout` that it is done. The old one goes last, when Herdr
-  shows the new one (`show_one`). An install from before the rename has both under its old names and goes the same way.
+  shows the new one (`show_one`). While it waits for that, the person has both: the next run compares each part (`one_layout_meanwhile`,
+  `one_layout_keys`) with the copy the last run left (`joining.base`) and carries what changed. An install from before the rename has both under its old names and goes the same way.
 
 Tests: `test/test_one_layout.py` (every start, and a stop before each write), `service/left-panel.test.ts`.
 

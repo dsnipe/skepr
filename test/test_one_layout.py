@@ -530,6 +530,86 @@ class HerdrOpen(Base):
                 self.assertEqual(self.get("shared.json")["layout"], ONE)
                 self.is_one()
 
+    def waiting(self):
+        """An update that couldn't tell Herdr; the next one can."""
+        self.start(self.two)
+        self.in_use(OTHER)
+        self.put("settings.json", {"layouts": {OTHER: {"mine": 1}}})
+        self.put("deaf", "")
+        self.update()
+        os.remove(self.p("deaf"))
+
+    def change(self, name, n):
+        """All four things the person can change in a layout, with n in each."""
+        d = self.get(f"layouts/{name}.json")
+        by_id(d)["sidebar"]["size"] = {"px": 300 + n}
+        self.put(f"layouts/{name}.json", d)
+        self.put(f"layouts/.state/{name}.json", {"nodes": {"panel": {"size": {"px": 600 + n}}}})
+        settings, keys = self.get("settings.json"), self.get("keys.json")
+        settings["layouts"][name] = {"mine": n}
+        keys[f"layout:{name}"]["f2"] = f"mine.{n}"
+        self.put("settings.json", settings)
+        self.put("keys.json", keys)
+
+    def has(self, n):
+        self.assertEqual(self.layout()["sidebar"]["size"], {"px": 300 + n})
+        self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"]["panel"]["size"], {"px": 600 + n})
+        self.assertEqual(self.get("settings.json"), {"layouts": {ONE: {"mine": n}}})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "f2": f"mine.{n}"})
+        self.is_one()
+
+    def test_changed_in_the_old_one_then_skepr_picked_as_told(self):
+        self.waiting()
+        self.change(OTHER, 5)
+        self.put("shared.json", {"layout": ONE})
+        said = self.update()
+        self.assertNotIn("since the last update", said)
+        self.has(5)
+
+    def test_changed_in_both_while_it_waits_the_one_in_use_wins_and_the_other_is_named(self):
+        for used, other in ((ONE, OTHER), (OTHER, ONE)):
+            self.waiting()
+            self.change(ONE, 6)
+            self.change(OTHER, 7)
+            self.put("shared.json", {"layout": used})
+            said = self.update()
+            kept = re.search(rf"since the last update you changed the layout {other} too \(its panel sizes, its settings, its blocks\), which isn't in use: it is kept in (\S+)", said).group(1)
+            self.assertIn(f'{other} f2 = "mine.{6 if other == ONE else 7}"', said)
+            self.assertEqual(by_id(load(f"{kept}/layouts/{other}.json"))["sidebar"]["size"], {"px": 306 if other == ONE else 307})
+            self.assertEqual(load(f"{kept}/keys.json")[f"layout:{other}"]["f2"], "mine.6" if other == ONE else "mine.7")
+            self.has(6 if used == ONE else 7)
+
+    def test_nothing_changed_while_it_waits(self):
+        for used in (ONE, OTHER):
+            self.waiting()
+            self.put("shared.json", {"layout": used})
+            said = self.update()
+            self.assertNotRegex(said, "since the last update|otherwise")
+            self.assertEqual((self.get("layouts/skepr.json"), self.get("settings.json")), (shipped(), {"layouts": {ONE: {"mine": 1}}}))
+            self.is_one()
+
+    def test_stopped_half_way_then_skepr_picked_and_a_key_set(self):
+        self.in_use(OTHER)
+        with mock.patch.object(sh, "one_layout_end", side_effect=PowerCut()), contextlib.suppress(PowerCut):
+            self.update()
+        self.put("shared.json", {"layout": ONE})
+        keys = self.get("keys.json")
+        keys[f"layout:{ONE}"]["f2"] = "mine.later"
+        self.put("keys.json", keys)
+        self.update()
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "f2": "mine.later"})
+        self.is_one()
+
+    def test_stopped_from_skepr_then_the_other_picked(self):
+        self.in_use(ONE)
+        self.put("settings.json", {"layouts": {}})
+        with mock.patch.object(sh, "one_layout_keys", side_effect=PowerCut()), contextlib.suppress(PowerCut):
+            self.update()
+        self.change(OTHER, 8)
+        self.put("shared.json", {"layout": OTHER})
+        self.update()
+        self.has(8)
+
     def test_the_next_update_tells_it_again(self):
         self.in_use(OTHER)
         self.put("deaf", "")

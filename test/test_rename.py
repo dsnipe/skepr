@@ -274,6 +274,7 @@ class Old(unittest.TestCase):
         self.assertTrue(sh.where_for(self.root).migrated)
         rec = json.load(open(self.p(sh.WEB_RECORD if self.WEB else sh.RECORD)))
         self.assertNotIn("renaming", rec)
+        self.assertNotIn("skepr-projects", json.dumps([rec.get("keys"), sh.json_file(self.p(APP, "keys.json"))]), "one layout (SF-232)")
         self.assertEqual(self.machine.running, {"skepr"})
         self.assertIsNone(sh.json_file(self.p(sh.WAS_RECORD)).get("files"), "the old record's place holds only the marker")
         for rel in (sh.WAS_WEB_RECORD, sh.WAS_UNIT, sh.WAS_PLIST, f"{sh.WAS_SHARE}/service", f"{sh.WAS_SHARE}/web", ".local/bin/shepherdr",
