@@ -562,9 +562,66 @@ class HerdrOpen(Base):
         self.waiting()
         self.change(OTHER, 5)
         self.put("shared.json", {"layout": ONE})
+        os.remove(self.p("said"))
         said = self.update()
         self.assertNotIn("since the last update", said)
+        self.assertEqual([(x[1], json.loads(x[2])) for x in self.said()], [("layout.resize", {"id": "panel", "px": 605})], "the open window reads no file")
         self.has(5)
+
+    def test_the_open_window_does_not_take_the_sizes(self):
+        self.waiting()
+        self.change(OTHER, 5)
+        self.put("shared.json", {"layout": ONE})
+        self.put("deaf", "")
+        said = self.update()
+        kept = re.search(r"couldn't be told the panel sizes you set in skepr-projects since the last update: they are kept in (\S+)", said).group(1)
+        self.assertEqual(load(f"{kept}/layouts/.state/{OTHER}.json")["nodes"]["panel"]["size"], {"px": 605})
+
+    def test_changed_in_skepr_only_then_back_in_the_old_one(self):
+        self.waiting()
+        self.change(ONE, 4)
+        said = self.update()
+        self.assertNotRegex(said, "since the last update|otherwise")
+        self.has(4)
+
+    def test_sizes_are_carried_each_by_itself(self):
+        self.waiting()
+        self.put(f"layouts/.state/{OTHER}.json", {"nodes": {"panel": {"size": {"px": 620}}, "sidebar": {"size": {"px": 280}}}})
+        self.put("layouts/.state/skepr.json", {"nodes": {"panel": {"size": {"px": 640}, "active": "files"}}})
+        self.put("shared.json", {"layout": ONE})
+        said = self.update()
+        self.assertIn("The other's (its panel sizes) are kept in", said)
+        self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"], {"panel": {"size": {"px": 640}, "active": "files"}, "sidebar": {"size": {"px": 280}}})
+
+    def test_a_key_of_theirs_taken_out_of_skepr_stays_out(self):
+        self.start(self.two)
+        keys = self.get("keys.json")
+        keys[f"layout:{OTHER}"]["alt-x"] = "mine.x"
+        self.put("keys.json", keys)
+        self.in_use(OTHER)
+        self.put("deaf", "")
+        self.update()
+        keys = self.get("keys.json")
+        self.assertEqual(keys[f"layout:{ONE}"].pop("alt-x"), "mine.x")
+        self.put("keys.json", keys)
+        self.put("shared.json", {"layout": ONE})
+        self.update()
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE})
+
+    def test_the_old_one_is_no_json_any_more(self):
+        self.start(self.two)
+        given = self.mine(OTHER)
+        self.in_use(OTHER)
+        self.put("deaf", "")
+        self.update()
+        os.remove(self.p("deaf"))
+        self.put(f"layouts/{OTHER}.json", "{ oops")
+        said = self.update()
+        kept = re.search(r"isn't valid JSON any more, .* it is kept in (\S+)", said).group(1)
+        with open(f"{kept}/layouts/{OTHER}.json") as f:
+            self.assertEqual(f.read(), "{ oops")
+        self.assertEqual(self.get("layouts/skepr.json"), given, "what came along before stays")
+        self.is_one()
 
     def test_changed_in_both_while_it_waits_the_one_in_use_wins_and_the_other_is_named(self):
         for used, other in ((ONE, OTHER), (OTHER, ONE)):
@@ -573,7 +630,7 @@ class HerdrOpen(Base):
             self.change(OTHER, 7)
             self.put("shared.json", {"layout": used})
             said = self.update()
-            kept = re.search(rf"since the last update you changed the layout {other} too \(its panel sizes, its settings, its blocks\), which isn't in use: it is kept in (\S+)", said).group(1)
+            kept = re.search(rf"you changed both layouts; {used} is the one in use, so its changes hold. The other's \(its panel sizes, its settings, its blocks\) are kept in (\S+)", said).group(1)
             self.assertIn(f'{other} f2 = "mine.{6 if other == ONE else 7}"', said)
             self.assertEqual(by_id(load(f"{kept}/layouts/{other}.json"))["sidebar"]["size"], {"px": 306 if other == ONE else 307})
             self.assertEqual(load(f"{kept}/keys.json")[f"layout:{other}"]["f2"], "mine.6" if other == ONE else "mine.7")
