@@ -166,7 +166,13 @@ as a group. Its header has a square in the project's colour, the name, what wait
 Tasks on it) and a quiet **Lead** button that opens the lead and says how it is doing; a click elsewhere on the header folds. A thin
 line in the project's colour runs down beside its spaces. When the lead's session is closed the button says **No lead**, and a
 click on it picks a new one.
-This is a drawing, not a screenshot:
+The lead is also at hand in every space of its project: a small tab at the far left, with a sign in the project's colour and no word.
+It is the same chat wherever you open it; Alt+0 goes to it, and the Lead button opens it in place
+([more](settings.md#the-leads-pinned-tab)).
+
+![The tab bar in a space of a project: the lead's small tab first, at rest, working, asking and open](overview/lead-tab.png)
+
+The sidebar, as a drawing, not a screenshot:
 
 ![The sidebar with each project as a group under a header row](projects/diagrams/04-sidebar-stage1.png)
 
@@ -203,6 +209,7 @@ hp status
 | Give a session a role | "Designer", "Copywriter" or any word of yours; the session is told ([more](settings.md#how-the-window-looks)). | right-click its tab, **Role…** |
 | Put two sessions side by side | A running session goes beside what another tab of its space shows, with its conversation ([more](settings.md#move-a-session-to-another-tab)). | right-click its tab, **Move to tab…** |
 | Tell another session | "Pass this to the designer in shop-site", said to any agent: it finds the session and says whom it told. Or pick it from the list behind # or @, or paste its link ([more](messages.md#tell-a-session-by-name)). | the chat; right-click a session, **Copy link** |
+| Talk to the project's lead | From any space of the project, without leaving it ([more](settings.md#the-leads-pinned-tab)). | Alt+0, or the small tab at the far left |
 | Add one task | Title, optional brief, where, priority; Next or For later. | **+** in Tasks or N; **New for later** in Plan |
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
@@ -264,6 +271,13 @@ python3 docs/overview/make-pictures/tasks-panel.py <folder>
 ```
 
 `ALL=1` writes every width (320–480), light, the opened waits and many projects too.
+
+**The lead's tab** (`overview/lead-tab.png`) is the tab bar's and the pane header's own code drawn the same way. It
+writes a light page, the picture, and a dark one. Screenshot `lead-tab-light.html` at 800×440, two pixels to one:
+
+```bash
+(cd docs/overview/make-pictures && OUT=<folder> bun test ./lead-tab.ts)
+```
 
 **The two diagrams** are SVG sources with a PNG beside each (nothing here draws mermaid):
 

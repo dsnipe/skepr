@@ -41,12 +41,12 @@ export function html(e: any): string {
       case "flex_shrink_1": st.push("flex-shrink:1"); break; case "flex_shrink": st.push("flex-shrink:" + v); break;
       case "items_center": st.push("align-items:center"); break; case "items_start": st.push("align-items:flex-start"); break; case "items_end": st.push("align-items:flex-end"); break;
       case "justify_center": st.push("justify-content:center"); break; case "justify_between": st.push("justify-content:space-between"); break; case "justify_end": st.push("justify-content:flex-end"); break;
-      case "self_start": st.push("align-self:flex-start"); break;
-      case "rounded": st.push("border-radius:" + px(v)); break;
+      case "self_start": st.push("align-self:flex-start"); break; case "self_end": st.push("align-self:flex-end"); break;
+      case "rounded": st.push("border-radius:" + px(v)); break; case "rounded_full": st.push("border-radius:9999px"); break; case "rounded_t": st.push("border-top-left-radius:" + px(v), "border-top-right-radius:" + px(v)); break;
       case "bg": st.push("background:" + v); break;
       case "text_color": st.push("color:" + v); break;
       case "text_size": st.push("font-size:" + px(v)); break;
-      case "font_semibold": st.push("font-weight:600"); break; case "font_medium": st.push("font-weight:500"); break;
+      case "font_bold": st.push("font-weight:700"); break; case "font_semibold": st.push("font-weight:600"); break; case "font_medium": st.push("font-weight:500"); break;
       case "font_family": st.push("font-family:'" + v + "',ui-monospace,monospace"); break;
       case "border_1": st.push("border:1px solid"); break; case "border": st.push("border:" + px(v) + " solid"); break;
       case "border_b": st.push("border-bottom:" + px(v) + " solid"); break; case "border_t": st.push("border-top:" + px(v) + " solid"); break;
@@ -58,12 +58,12 @@ export function html(e: any): string {
       case "overflow_y_scrollbar": st.push("overflow-y:auto"); break; case "overflow_x_scroll": st.push("overflow-x:auto", "overflow-y:hidden"); break;
       case "whitespace_nowrap": st.push("white-space:nowrap"); break; case "text_center": st.push("text-align:center"); break;
       case "opacity": st.push("opacity:" + v); break; case "relative": st.push("position:relative"); break; case "absolute": st.push("position:absolute"); break;
-      case "top": st.push("top:" + px(v)); break; case "left": st.push("left:" + px(v)); break; case "right": st.push("right:" + px(v)); break;
+      case "top": st.push("top:" + px(v)); break; case "left": st.push("left:" + px(v)); break; case "right": st.push("right:" + px(v)); break; case "bottom": st.push("bottom:" + px(v)); break;
       case "line_height": st.push("line-height:" + v); break;
       case "accessibility_label": text = v; break;
     }
   }
-  if (kind === "svg") {
+  if (kind === "svg" || (kind === "image" && src.endsWith(".svg"))) {
     const body = svgOf(src).replace(/<svg/, '<svg style="width:100%;height:100%;display:block"');
     return '<div data-src="' + src + '" style="' + st.join(";") + '">' + body + "</div>";
   }

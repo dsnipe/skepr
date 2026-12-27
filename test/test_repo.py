@@ -183,7 +183,8 @@ class Repo(unittest.TestCase):
         keys = json.load(open(J("keys.json")))
         self.assertEqual(keys["global"]["ctrl-shift-w"], "tabs-tasks.close")
         self.assertEqual(keys["global"]["ctrl-shift-n"], "tabs-tasks.newspace")
-        scope = {f"ctrl-alt-{n}" for n in range(10)}  # SF-31: Ctrl+Alt+0..9 pick the project scope, only where projects-sidebar is (SB-52)
+        # Only where projects-sidebar is: Ctrl+Alt+0..9 pick the project scope (SF-31, SB-52), Alt+0 opens the project's lead (SF-223)
+        scope = {"alt-0", *(f"ctrl-alt-{n}" for n in range(10))}
         for ctx in ("layout:skepr", "layout:skepr-projects"):
             self.assertEqual(sorted(set(keys[ctx]) - scope), ["f2", "shift-f2"], ctx)
         self.assertFalse(scope & set(keys["layout:skepr"]))
@@ -195,8 +196,8 @@ class Repo(unittest.TestCase):
         layout:skepr is lost in the layout skepr-projects (M3.4)."""
         keys = json.load(open(J("keys.json")))
         self.assertTrue(keys["layout:skepr"])
-        # The project scope's keys (SF-31, SB-52) are the only extra ones: projects-sidebar takes their commands.
-        scope = {f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}
+        # The only extra ones: the project scope's keys (SF-31, SB-52), whose commands projects-sidebar takes, and the lead's (SF-223).
+        scope = {"alt-0": "tabs-tasks.lead", **{f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}}
         self.assertEqual({k: v for k, v in keys["layout:skepr-projects"].items() if k not in scope}, keys["layout:skepr"])
         self.assertEqual({k: keys["layout:skepr-projects"].get(k) for k in scope}, scope)
         listed = set(a for x in [self.addons["core"]] + self.addons["addons"] for a in x.get("keys", []))
@@ -280,13 +281,16 @@ class Repo(unittest.TestCase):
             for d, dirs, files in os.walk(J(top)):
                 dirs[:] = [x for x in dirs if x not in ("node_modules", ".last") and os.path.join(d, x) not in exempt]
                 for f in files:
-                    if f.endswith(".js"):
+                    if f.endswith(".js") and os.path.join(d, f) != J(self.TOOLTIP_FILE):
                         p = os.path.join(d, f)
                         with open(p, encoding="utf-8") as fh:
                             for n, line in enumerate(fh, 1):
                                 if ".tooltip(" in line:
                                     found.append(f"{os.path.relpath(p, ROOT)}:{n}: .tooltip(")
         self.assertFalse(found, "hover tooltips (use aria-label, or show the words):\n" + "\n".join(found))
+
+    # The lead's pinned tab is a sign alone, so its name, its question and its key show on hover (SF-223, the person's design).
+    TOOLTIP_FILE = "mods/tabs-tasks/lead-draw.js"
 
     def test_no_leftovers(self):
         for p in text_files():

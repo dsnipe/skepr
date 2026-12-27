@@ -14,6 +14,15 @@ only in the logo files. "Herdr" is the app Skepr runs in, so "for Herdr" may sta
 - Keep the mark's proportions, and room of a quarter of its width around it.
 - Take the drawing cut for the size. Don't scale a picture of the big one down.
 - One colour is fine anywhere (`mono`, or the `ui` ones, which take the text's colour).
+- A lone large cell always means the person, never the lead: the lead has a sign of its own (below).
+
+## The lead's sign
+
+A project's lead is three cells of a honeycomb: one full, two behind it at half strength, set as a wedge that points up and
+to the right. It is the one sign for a lead everywhere in the window: the pinned tab, the **Lead** button, and a list where no
+row says "Lead". It is drawn twice, for 16 px and for 14 px (12 px takes the 14 px one); take the drawing cut for the size.
+In the tab it has the project's colour, elsewhere the colour of the words beside it. A project that chose an icon of its own
+keeps that icon in the lists; the tab and the button always have the sign.
 
 ## Colours
 
@@ -49,6 +58,7 @@ On the tile the cell has 4.8:1 against the background, the stitches 17.2:1.
 | Web app: sidebar, loading page | `SkeprIcon` in `web/src/ui.tsx` | `ui/skepr-24.svg`, `ui/skepr-32.svg` |
 | Herdr window: the top left corner, beside the name (the mark alone when the sidebar is collapsed; in a Mac window that isn't full screen the window's own buttons fill the row, and the mark stands under them, left of the +) | `mods/workspace-chrome-skepr/skepr-on-light.svg`, `skepr-on-dark.svg`, by the theme | `marks/on-light-20.svg`, `marks/on-dark-20.svg` |
 | Herdr window: the sidebar's foot | `mods/workspace-chrome-skepr/skepr.svg` | `ui/skepr-16.svg` |
+| Herdr window: a project's lead | `mods/workspace-chrome-skepr/lead-cells-16.svg`, `lead-cells-14.svg`; `lead-ring.svg` goes round it while the lead works | drawn for these sizes |
 | Voice call screen | `SkeprMark` in `web/plugins/voice/client.tsx` | `voice/` |
 
 Skepr has no app of its own in the Dock or the menu bar: those show Herdr's icon.

@@ -46,7 +46,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   adds); you answer with a click, also from the Assistant's chat. Secrets are typed into a masked card and never
   shown.
 - Ctrl+K opens Jump (spaces, tasks, artifacts), Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+Shift+Space
-  starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+Up/Down a space, Alt+Enter splits.
+  starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down a space, Alt+Enter splits.
 - Skepr settings (the sidebar foot): Agents, Tasks, Autopilot, Notify, Secrets, Machines, Window and Web. Window
   holds the look switches and the add-on switches: Artifacts, Voice and dictation, Reactions, Task browser, Autopilot,
   Other machines, Projects, Web and Usage insights can be turned off; the rest is always on. Web shows the web app's link and Serve

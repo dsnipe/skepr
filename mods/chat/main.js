@@ -1583,6 +1583,7 @@ export default class Chat extends View {
       if (key !== this.originKey) {
         await this.leaveTalk().catch(() => {});
         if (this.closed) return;
+        this.talk = null; // before the box is emptied: that says "change" too, and would empty the old lead's draft
         this.pending = [];
         this.lastValue = "";
         this.box.set_value("");

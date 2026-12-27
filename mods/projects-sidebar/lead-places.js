@@ -1,5 +1,5 @@
 // Who leads which space of the window: what the tab bar needs for the lead's small pinned tab (lib/lead-tab.js LEAD_PLACES).
-// Pure: no herdr import, no file, no clock; nothing here throws. Contract: docs/projects/sidebar-contract.md section 21.
+// Pure: no herdr import, no file, no clock; nothing here throws. Contract: docs/projects/sidebar-contract.md section 24.
 import { parseLead, readRoot } from "./lead-icons.js";
 import { projectGroups, soloProjects, windowAliases } from "./project-groups.js";
 import { leadIn } from "./project-header.js";

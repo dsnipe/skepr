@@ -6,7 +6,7 @@ import { leadPlacesOf } from "../../../mods/projects-sidebar/lead-places.js";
 import { ownIcons } from "../../../mods/projects-sidebar/lead-icons.js";
 
 const { leadPaneName } = await import("../../../mods/projects-sidebar/lead-tab.js"); // needs the stand-ins
-// Who leads which space, as the left panel tells the tab bar (SF-223, contract section 21), and the Lead button that goes to
+// Who leads which space, as the left panel tells the tab bar (SF-223, contract section 24), and the Lead button that goes to
 // the lead's pinned tab of the space on screen.
 const KEY = "projects-sidebar.lead-places";
 const fixture = (name) => JSON.parse(readFileSync(new URL("../fixtures/sidebar/header-" + name + ".json", import.meta.url), "utf8"));

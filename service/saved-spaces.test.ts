@@ -109,6 +109,15 @@ test("a space not in the saved spaces changes nothing; a terminal another space 
   expect(w.killed).toEqual([]);
 });
 
+test("a space with a view of the lead's chat closes: the lead, in another space, runs on", async () => {
+  const w = world();
+  const view = { type: "block", id: "pV", content: { mod: "chat", props: { terminal: "t3", copy: true, lead: "shop" } } };
+  w.docs.here.value.spaces[1].tabs.push(tab("tbV", view));
+  w.docs.here.value.spaces.pop();                                         // the lead's own space isn't in the saved ones: nothing else holds it back
+  await closeSaved(w.hub, "spB");
+  expect(w.killed).toEqual(["t2"]);
+});
+
 test("rename and reorder with no window: only that space or tab, on its machine", async () => {
   const w = world();
   expect(await renameSaved(w.hub, "spB", "Old home")).toEqual({ was: "Home" });

@@ -37,7 +37,7 @@ A project in `projects.json` with **two or more recorded spaces, at least one of
 - click the header to fold or unfold it (saved in the mod's own saved state `projects.folded`, like the folded machines); folded, it says in a word what waits inside, and the button still says the lead's state;
 - the source is `projects.json` alone (read as for the icon: at most every 5 s, never written); the `spaces-chat` sections are not read; any problem with the file and the list is drawn exactly as before. `paused` changes nothing.
 
-**The project's icon** (⭐ unless the project sets one) marks a lead's row only where nothing there says "Lead": no header stands for the lead (a project that is not a group in the window) and its own row, which says its role, is not drawn (its space is one line, it is pinned, or the plain list is shown). A lead that is a session of the person's (`"lead": "tab:<space id>#Coordinator"`, the tab it was picked in) is found in whatever tab it is (herdr-task marks it, `project-lead.js`; until then every tab of that name, trimmed, NFC, case-sensitive). When its session is closed, the project has no lead.
+**The project's icon** (the lead's sign, three honeycomb cells, unless the project sets one) marks a lead's row only where nothing there says "Lead": no header stands for the lead (a project that is not a group in the window) and its own row, which says its role, is not drawn (its space is one line, it is pinned, or the plain list is shown). A lead that is a session of the person's (`"lead": "tab:<space id>#Coordinator"`, the tab it was picked in) is found in whatever tab it is (herdr-task marks it, `project-lead.js`; until then every tab of that name, trimmed, NFC, case-sensitive). When its session is closed, the project has no lead.
 
 The pure code is `project-groups.js` (`projectGroups`, `leadTabs`, the folding helpers), `lead-icons.js` (`leadMarks`) and `project-lead.js` (`leadSeats`); the contract is section 8 of `docs/projects/sidebar-contract.md`; changed in the inherited view code: `views/spaces.js` (`init`, `readLeads`, `grouped`, `leadIcon`, new `leadMark`, `leadTabIcon`, `projectRows`, `projectHeader`) and `views/lists.js` (`render`, `sessionRows`, `tabRowShown`).
 
@@ -57,7 +57,7 @@ A file with no recorded folders never reads "reopened" (run `hp project repair` 
 
 ## The header and the Lead button
 
-The header is a square in the project's colour, the name, what waits in the project ("2 waiting", "1 ready"; a click opens Tasks on it) and, at the right, a quiet **Lead** button. The button opens the lead (its pane, or its space and tab; a bare-space lead: its Assistant's tab, without one its space); a click anywhere else on the header folds. A thin line in the project's colour runs beside its rows, which stand a step to the right, so you see where the project ends; a project of one space has its square at the left of its row. How it all looks: [Settings](../../docs/settings.md#how-the-window-looks).
+The header is a square in the project's colour, the name, what waits in the project ("2 waiting", "1 ready"; a click opens Tasks on it) and, at the right, a quiet **Lead** button. The button opens the lead: its [pinned tab](../../docs/settings.md#the-leads-pinned-tab) when you are in a space of the project, else its own place (its pane, or its space and tab; a bare-space lead: its Assistant's tab, without one its space); a click anywhere else on the header folds. A thin line in the project's colour runs beside its rows, which stand a step to the right, so you see where the project ends; a project of one space has its square at the left of its row. How it all looks: [Settings](../../docs/settings.md#how-the-window-looks).
 
 - **The lead's state** is a word in the button (a question, an error, ready, working), taken from the same window data as the agent rows; one that cannot be read is not drawn. While the lead's own row stands below, that row has the word and the button at most a dot.
 - **The news** that wait for a tab lead stand in the button ("2 new"), from `~/.local/share/herdr-projects/state/news/lead-inbox/<project>.json` (read with `projects.json`, at most every 5 s, never written; a missing or unreadable file: none), with a warning mark once the oldest has waited over 24 hours.
@@ -99,7 +99,7 @@ These are the defaults. `combined`: Spaces and Agents under tabs (`false`: one l
 
 ## Project lead icon
 
-The lead space of every project in `~/.config/herdr-projects/projects.json` shows the project's icon (⭐ unless the project sets `icon`), which marks its row.
+The lead space of every project in `~/.config/herdr-projects/projects.json` shows the project's icon (the lead's sign unless the project sets `icon`), which marks its row.
 
 - **Where it reads:** `projects.json` in the folder next to Herdr's app folder (`~/.config/herdr-projects/`), with `readTextFile`; the machine name comes from `hc server status`. The pure parser is `lead-icons.js` (`leadIcons(jsonText, machine)`); the contract is `docs/projects/sidebar-contract.md` of this repository.
 - **Throttle:** read on mod load, then at most once every 5 s (there is no file watch).
