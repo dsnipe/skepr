@@ -7,7 +7,6 @@
    "icon": "⭐",
    "lead": "tab",
    "state": "working",
-   "news": 1,
    "open": {
     "pane": "pA2"
    },
@@ -20,7 +19,6 @@
    "icon": "⭐",
    "lead": "space",
    "state": "idle",
-   "news": 0,
    "open": {
     "pane": "pC1"
    },

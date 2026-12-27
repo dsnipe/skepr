@@ -1,4 +1,4 @@
-// The project's header row as the lead's row: its star, the state of the lead's session, the news that waits for a tab lead,
+// The project's header row as the lead's row: its star, the state of the lead's session, news a tab lead has not had for a day,
 // what a click opens and which row of the lead space the header stands for.
 // Pure: no herdr import, no file, no clock; nothing here throws or writes. Contract: docs/projects/sidebar-contract.md section 9.
 import { parseLead, readRoot } from "./lead-icons.js";
@@ -120,24 +120,22 @@ export function leadOpen(space, { project, home = null }, data, viewOf) {
 //   icon     the star, or null when the project has no lead in the window (no lead, its space or its tab is not there)
 //   lead     "tab", "space" or null
 //   state    "working" | "blocked" | "done" | "idle", or null: not readable, so nothing is drawn
-//   news     the digests that wait for a tab lead (the star's tooltip), 0: none
-//   stale    true, only then: the oldest of them waits over a day (a warning mark)
+//   stale    true, only then: a digest has waited for a tab lead for over a day (a warning mark)
 //   open     what a click opens: { pane } | { space, tab } | { space }; null: the header folds as it does without a lead
 //   session  the address of the lead's session the header stands for, or null
 //   focused  that session has the focus
 //   lost     true, only then: the lead's session is closed, so the project has no lead until the person picks one
-// bound: herdr-task keeps which session leads (project-lead.js). group: one of projectGroups(); space: the lead space's SpaceInfo; data: see windowSessions; news: inboxCount of the project.
+// bound: herdr-task keeps which session leads (project-lead.js). group: one of projectGroups(); space: the lead space's SpaceInfo; data: see windowSessions; stale: newsStale() of the project.
 export function headerModel(given) {
-  const { group, space, data, news, stale, bound } = isObject(given) ? given : {};
+  const { group, space, data, stale, bound } = isObject(given) ? given : {};
   const none = {
-    project: group?.project, title: group?.title, icon: null, lead: null, state: null, news: 0, open: null, session: null, focused: false,
+    project: group?.project, title: group?.title, icon: null, lead: null, state: null, open: null, session: null, focused: false,
   };
   try {
     if (!isObject(group?.lead)) return none;
     const tabName = group.lead.tab;
     const kind = tabName ? "tab" : "space";
-    const count = tabName && Number.isInteger(news) && news > 0 ? news : 0;
-    const base = { ...none, lead: kind, news: count, ...(count && stale === true ? { stale: true } : {}) };
+    const base = { ...none, lead: kind, ...(tabName && stale === true ? { stale: true } : {}) };
     if (!isObject(space)) return base;
     const { session, tabs, lost } = leadIn(space, { tab: tabName, project: group.project, bound: bound === true }, data);
     if (lost) return { ...base, lost: true };

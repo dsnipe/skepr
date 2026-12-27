@@ -25,7 +25,7 @@ function headers(input, machine) {
     if (n) news[slug] = n;
   }
   const list = projectGroups(text, machine, [...byId.keys()]).groups.map((g) =>
-    headerModel({ group: g, space: g.lead ? byId.get(g.lead.space) : null, data: input.window, news: news[g.project] }),
+    headerModel({ group: g, space: g.lead ? byId.get(g.lead.space) : null, data: input.window }),
   );
   return { headers: list, news };
 }
@@ -48,11 +48,11 @@ const space = { id: "s1", tabs: [{ id: "tab1", name: "Lead" }] };
 test("headerModel never throws: every part may be missing or junk", () => {
   for (const bad of [undefined, null, 5, "x", [], {}]) {
     assert.doesNotThrow(() => headerModel({ group, space, data: bad }));
-    assert.doesNotThrow(() => headerModel({ group: bad, space: bad, data: bad, news: bad }));
+    assert.doesNotThrow(() => headerModel({ group: bad, space: bad, data: bad, stale: bad }));
     assert.doesNotThrow(() => headerModel(bad));
   }
   const evil = { get tabs() { throw new Error("x"); }, id: "s1" };
-  const m = headerModel({ group, space: evil, data: {}, news: 3 });
+  const m = headerModel({ group, space: evil, data: {}, stale: true });
   assert.deepEqual([m.title, m.icon, m.state, m.open], ["Shop", null, null, null]);
 });
 test("a state that is not one of the four words is no state", () => {
@@ -63,8 +63,10 @@ test("a state that is not one of the four words is no state", () => {
     assert.equal(m.session, "t1"); // it is the lead's session all the same
   }
 });
-test("news is a positive whole number or 0", () => {
-  for (const [given, want] of [[3, 3], [0, 0], [-1, 0], [1.5, 0], ["3", 0], [NaN, 0], [null, 0]]) assert.equal(headerModel({ group, space, data: {}, news: given }).news, want);
+test("stale: only true, and only for a tab lead", () => {
+  for (const [given, want] of [[true, true], [false, undefined], ["yes", undefined], [1, undefined], [null, undefined]])
+    assert.equal(headerModel({ group, space, data: {}, stale: given }).stale, want);
+  assert.equal(headerModel({ group: { ...group, lead: { space: "m/s1" } }, space, data: {}, stale: true }).stale, undefined);
 });
 test("the input is not changed and the result does not alias it", () => {
   const data = Object.freeze({ agents: Object.freeze([]), terminals: Object.freeze([]), panes: Object.freeze([]), slots: Object.freeze({}), tab: null });

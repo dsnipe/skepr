@@ -68,7 +68,7 @@ test("the lead is open: the heading is lit, and the button has no ground of its 
 
 test("the lead asks: its word is inside the button and the number beside the name leaves its question out", async () => {
   const { root } = await draw(asking("tab-lead-blocked", ["t2"]), { stored: folded });
-  assert.equal(root.get("project-lead-shop").text(), "question 3 new Lead");
+  assert.equal(root.get("project-lead-shop").text(), "question Lead");
   assert.equal(root.get("project-waits-shop"), undefined, "only the lead waits");
   const both = await draw(asking("tab-lead-blocked", ["t2", "t5"]), { stored: folded });
   assert.equal(both.root.get("project-waits-shop").text(), "1 waiting");
@@ -100,10 +100,12 @@ test("open, a task to accept that no row says is still counted, and its words op
   assert.equal(globalThis.fake.shared["tasks.scope"], "p:shop");
 });
 
-test("news is inside the button; a narrow panel drops the star, and the lead keeps only its dot beside what waits", async () => {
+test("a day-old news mark is inside the button; a narrow panel drops the star, and the lead keeps only its dot beside what waits", async () => {
   const wide = await draw(asking("tab-lead-blocked", []));
-  assert.equal(wide.root.get("project-lead-shop").text(), "3 new Lead");
-  assert.match(wide.root.get("project-lead-shop").arg("tooltip"), /^Open the lead\n3 news waiting for the lead/);
+  // the fixture's digests are long past a day old
+  assert.equal(wide.root.get("project-lead-shop").text(), "Lead");
+  assert.ok(wide.root.get("project-stale-shop"));
+  assert.match(wide.root.get("project-lead-shop").arg("tooltip"), /^Open the lead\nThe lead hasn't had the project's news for over a day\./);
   const at = (px) => ({ width: px, more: { layout: { id: "sidebar", size: { px } } }, stored: folded });
   const narrow = await draw(asking("tab-lead-blocked", ["t2", "t5"]), at(212));
   const button = narrow.root.get("project-lead-shop");
