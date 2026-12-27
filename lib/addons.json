@@ -68,7 +68,7 @@
     { "id": "projects", "title": "Projects", "switch": true, "needs": ["assistants", "chat"],
       "about": "Projects of several spaces with a lead, who may message whom, and a news digest for the lead. Off: no project groups in the sidebar, the hooks and the news loop do nothing.",
       "mods": ["projects-sidebar"],
-      "keys": ["layout:skepr-projects f2", "layout:skepr-projects shift-f2",
+      "keys": ["layout:skepr-projects f2", "layout:skepr-projects shift-f2", "layout:skepr-projects alt-0",
         "layout:skepr-projects ctrl-alt-0", "layout:skepr-projects ctrl-alt-1", "layout:skepr-projects ctrl-alt-2", "layout:skepr-projects ctrl-alt-3",
         "layout:skepr-projects ctrl-alt-4", "layout:skepr-projects ctrl-alt-5", "layout:skepr-projects ctrl-alt-6", "layout:skepr-projects ctrl-alt-7",
         "layout:skepr-projects ctrl-alt-8", "layout:skepr-projects ctrl-alt-9"],

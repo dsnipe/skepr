@@ -1061,8 +1061,9 @@ class ProjectsLayout(unittest.TestCase):
         sidebar = d["children"][0]["children"][1]["children"][0]
         self.assertEqual((sidebar["id"], sidebar["content"]["mod"]), ("spaces", "projects-sidebar"))
         keys = json.load(open(os.path.join(self.root, APP, "keys.json")))
-        # The F keys as in skepr; Ctrl+Alt+0..9 (SF-31, the project scope, SB-52) only in this layout, where projects-sidebar is.
-        scope = {f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}
+        # The F keys as in skepr; Ctrl+Alt+0..9 (SF-31, the project scope, SB-52) and Alt+0 (SF-223, the project's lead) only in
+        # this layout, where projects-sidebar is.
+        scope = {"alt-0": "tabs-tasks.lead", **{f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}}
         self.assertEqual({k: v for k, v in keys["layout:skepr-projects"].items() if k not in scope}, keys["layout:skepr"])
         self.assertEqual(sorted(keys["layout:skepr-projects"]), sorted(["f2", "shift-f2", *scope]))
         self.assertEqual({k: keys["layout:skepr-projects"][k] for k in scope}, scope)

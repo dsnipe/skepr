@@ -96,6 +96,26 @@ draft (the agent's first address, `herdr.chat.origin`):
 
 Tests: `service/chat-copies.test.ts`.
 
+## The lead's pinned tab
+
+The small tab at the far left of a project's spaces is a real Herdr tab with a chat copy in it (props `{ terminal, copy: true, lead: <project> }`).
+
+- **Who leads where** is told by the left panel, the only reader of the projects' file: shared `projects-sidebar.lead-places`
+  (`mods/projects-sidebar/lead-places.js`, [contract](projects/sidebar-contract.md) section 24). `lib/lead-tab.js` answers every question about it
+  (`leadTabOf`, `showLeadHere`, `pinnedLead`, `onlyLeadView`): ask it, don't look for the tab yourself.
+- **The tab bar keeps it** (`mods/tabs-tasks/lead-keeper.js`): `plan()` is pure and says the steps, `LeadKeeper.look()` runs them at a
+  draw, one at a time, with no timer of its own but a one-off wake. It is last in Herdr's order, so Alt+1 to Alt+9 don't shift, and
+  drawn first. It is known by its pane's name (`lead-tab:<project>@<machine>`), which every window sees: of two, the one with the older pane id stays.
+  `<machine>` is the computer that made it. Two computers can show one space and know different projects, so a window takes away and moves
+  only its own computer's, and adds none where another's stands. The chat's props say the computer too (`machine`): `terminal` is an
+  address there, and on another computer it names some other session. A chat that knows neither the lead nor that address as its own
+  shows a notice and no box.
+- **Never the lead's own**: like any copy it doesn't take `herdr.chat`. Anything that ends the sessions of a tab or a space must skip
+  the panes with `copy` in their props, as `terminalsIn` (`core/spaces.js`), `service/saved-spaces.ts` and herdr-task's `backups.py` do.
+- The chat finds a new lead by itself (`followLead` in `mods/chat/main.js`), so a change of lead makes no new tab.
+
+Tests: `service/lead-tab.test.ts`, `test/projects/sidebar/lead-places.test.js`.
+
 ## The look, and how an update puts it into a layout
 
 The look has no switch: the layouts have its values as their own, and the mods draw only it.

@@ -813,3 +813,95 @@ test("the lead ended: a copy stays to read, starts nothing, and goes on when the
   await pass(20_000);
   expect([site.addr, site.ended, site.box.value()]).toEqual(["t9", false, "unsent"]);
 });
+
+// ---- the lead's pinned tab: a copy with the project's name (SF-223) ----
+
+const PLACES = "projects-sidebar.lead-places";
+const leads = (address: string | null) => ({ leads: address === undefined ? {} : { shop: { title: "Shop", address, space: "sp1", tab: "lead" } }, spaces: { sp1: "shop" } });
+const second = () => ({ ...terms[0], address: "t5", turn: 1, labels: { "herdr.chat": "p9", "herdr.chat.origin": "t5" } });
+
+test("another session leads now: the view shows that one, and what was typed to the old lead stays with it", async () => {
+  sh[PLACES] = leads("t1");
+  terms.push(second());
+  const own = chat(LEAD), view = chat({ ...COPY, lead: "shop" });
+  await pass(1000);
+  await go("shop-site", view);
+  await type(view, "for the old lead");
+  await pass(1000);
+  sh[PLACES] = leads("t5");
+  draw(view);
+  await pass(5000);
+  expect([view.addr, view.box.value(), view.extra]).toEqual(["t5", "", true]);
+  expect(saved()).toBe("for the old lead");
+  await go("lead", own); // out of sight a chat isn't redrawn: it shows the draft when it is looked at
+  expect(own.box.value()).toBe("for the old lead");
+  await go("shop-site", view);
+  await type(view, "hello");
+  expect([own.addr, own.box.value()]).toEqual(["t1", "for the old lead"]);
+  expect(terms.map((t) => t.labels["herdr.chat"])).toEqual(["p1", "p9"]); // it took neither
+});
+
+test("made with an old address, it starts on who leads now", async () => {
+  sh[PLACES] = leads("t5");
+  terms.push(second());
+  const view = chat({ ...COPY, lead: "shop" });
+  await pass(1000);
+  expect(view.addr).toBe("t5");
+});
+
+test("the lead restarts: the view goes on with its new terminal, and isn't sent back by a panel that is still behind", async () => {
+  sh[PLACES] = leads("t1");
+  const view = chat({ ...COPY, lead: "shop" });
+  await pass(1000);
+  await go("shop-site", view);
+  await type(view, "unsent");
+  terms = [{ ...terms[0], address: "t9", turn: 0 }];
+  await pass(20_000);
+  draw(view); await pass(1000);
+  expect([view.addr, view.box.value()]).toEqual(["t9", "unsent"]);
+  sh[PLACES] = leads(null); draw(view); await pass(1000);
+  sh[PLACES] = leads("t9"); draw(view); await pass(1000);
+  expect([view.addr, view.box.value()]).toEqual(["t9", "unsent"]);
+});
+
+// A tab another computer made carries that computer's address, which here names some other session.
+test("a lead's tab from another computer never shows or reaches the session that has its address here", async () => {
+  sh[PLACES] = { machine: "mac-b", leads: {}, spaces: {} };
+  const view = chat({ ...COPY, lead: "shop", machine: "mac-a" });
+  await pass(1000);
+  await go("shop-site", view);
+  sh["chat.sendreq"] = { pane: "p2", at: Date.now(), text: "for the lead" };
+  draw(view); await pass(6000);
+  expect([view.addr, view.talk ?? null, view.path, sent]).toEqual([null, null, null, []]);
+  const said: string[] = [];
+  view.notice = (_t: any, title: string) => { said.push(title); };
+  draw(view);
+  expect(said).toEqual(["This lead isn't known on this computer"]);
+  // the project comes to this computer too: it shows the lead by the address it has here
+  terms.push(second());
+  sh[PLACES] = { ...leads("t5"), machine: "mac-b" };
+  draw(view); await pass(6000);
+  expect([view.addr, view.phase]).toEqual(["t5", "ready"]);
+});
+
+test("nothing told yet: a lead's tab waits; made here, it then goes on with the address it was made with while the lead has none", async () => {
+  delete sh[PLACES];
+  const view = chat({ ...COPY, lead: "shop", machine: "mac-a" });
+  await pass(1000);
+  expect([view.addr, sent]).toEqual([null, []]);
+  sh[PLACES] = { ...leads("t1"), machine: "mac-a" };
+  draw(view); await pass(3000);
+  expect(view.addr).toBe("t1");
+  sh[PLACES] = { ...leads(null), machine: "mac-a" };
+  const again = chat({ ...COPY, lead: "shop", machine: "mac-a" }), elsewhere = chat({ ...COPY, lead: "shop", machine: "mac-b" });
+  expect([again.addr, elsewhere.addr]).toEqual(["t1", null]);
+});
+
+test("a notice about the lead opens it where the person is; another agent's opens its own tab", async () => {
+  sh[PLACES] = leads("t1");
+  const own = chat(LEAD);
+  await pass(100);
+  expect(own.noticeAction("lead")).toMatchObject({ name: expect.any(String) });
+  sh[PLACES] = leads("t5");
+  expect(own.noticeAction("lead")).toEqual({ name: "tab.select", args: { id: "lead" } });
+});

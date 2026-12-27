@@ -215,10 +215,13 @@ export function pinMarks(groups, pins) {
 
 // The tag on a pinned row: the project's icon and title, the title cut to 16 characters ("…" replaces the rest) so the row never wraps.
 const TAG_TITLE_MAX = 16;
+export const pinTagTitle = (tag) => {
+  const title = [...String(tag?.title ?? "")];
+  return title.length > TAG_TITLE_MAX ? title.slice(0, TAG_TITLE_MAX - 1).join("") + "…" : title.join("");
+};
 export function pinTagText(tag) {
   try {
-    const title = [...String(tag.title)];
-    const cut = title.length > TAG_TITLE_MAX ? title.slice(0, TAG_TITLE_MAX - 1).join("") + "…" : title.join("");
+    const cut = pinTagTitle({ title: String(tag.title) });
     return `${isText(tag.icon) ? tag.icon : DEFAULT_ICON} ${cut}`;
   } catch {
     return DEFAULT_ICON;

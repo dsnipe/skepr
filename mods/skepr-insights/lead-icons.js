@@ -63,6 +63,27 @@ export function leadIcons(jsonText, machine) {
   }
 }
 
+// Which projects chose their icon themselves: { spaces: { "<canonical lead space id>": true }, projects: { <project>: true } }. The
+// others show the lead's sign (lib/lead-sign.js) in the window. Same rules as leadIcons.
+export function ownIcons(jsonText, machine) {
+  const none = { spaces: {}, projects: {} };
+  try {
+    const root = readRoot(jsonText);
+    if (!root) return none;
+    const { spaces, projects } = none;
+    for (const [slug, project] of Object.entries(root.projects)) {
+      if (!isObject(project)) continue;
+      const own = isText(project.icon), lead = parseLead(project.lead, root.machine, machine);
+      if (own) projects[slug] = true;
+      if (lead && own) spaces[lead.space] = true;
+      else if (lead) delete spaces[lead.space]; // the last project of a space wins, as in leadIcons
+    }
+    return { spaces, projects };
+  } catch {
+    return { spaces: {}, projects: {} };
+  }
+}
+
 // What the window marks: { "<canonical lead space id>": { tab: <name> | null, icon } }. A bare lead marks its space's row,
 // a tab lead the row of that tab (sidebar contract section 8). Same rules and fallback as leadIcons.
 export function leadMarks(jsonText, machine) {

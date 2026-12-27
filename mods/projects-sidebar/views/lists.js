@@ -8,7 +8,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { agents, focused, theme, setAgentOrder, terminals, panes, shared } from "herdr";
 import { Spaces } from "./spaces.js";
 import { Agents } from "./agents.js";
-import { TEXT, Badge } from "./ui.js";
+import { TEXT, Badge, leadMarkOf } from "./ui.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
 
 const TABS = ["spaces", "agents"];
@@ -87,7 +87,7 @@ export class Lists {
     order.push(...pins.filter((p) => all.some((a) => a.address === p)));
     // A pinned session of a project's space carries the project as a tag; its space row inside the project says it is pinned above.
     this.spaces.pinnedSessions = (pinned?.members ?? []).map((a) => ({ address: a.address, space: a.space }));
-    const tagged = { ...view, pinTag: (a) => this.spaces.pinInfo().tags[a.address] ?? null };
+    const tagged = { ...view, pinTag: (a) => { const tag = this.spaces.pinInfo().tags[a.address]; return tag ? { ...tag, own: this.spaces.ownIcon(tag.project) } : null; } };
     // No worker or reviewer of a task under a pinned session either (the Agents tab has them).
     tagged.index = new Map([...view.index].map(([parent, kids]) => [parent, kids.filter((k) => ![ROLE.worker, ROLE.reviewer].includes(this.agents.role(k.address)))]));
     this.spaces.above = () => (pinned ? this.agents.groupRows(pinned, 0, tagged, t) : []);
@@ -175,7 +175,7 @@ export class Lists {
         const strip = step ? this.spaces.strip(x.a ? `strip-ag-${x.a.address}` : `strip-tab-${x.tab.id}-${x.term.address}`) : null;
         const row = x.a ? this.agents.agentRow(x.a, [], { ...nested, strip }, t) : this.agents.tabRow(w, x.tab, litTerm(x), t, x.term.program, x.term.address, statusOf(x), x.pane, strip);
         const mark = this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}, addressOf(x));
-        if (mark !== undefined && !this.agents.leads.has(addressOf(x))) row.child(div().flex_none().child(mark)); // the lead's own row says "Lead"
+        if (mark !== undefined && !this.agents.leads.has(addressOf(x))) row.child(div().flex_none().child(leadMarkOf(mark, t.muted))); // the lead's own row says "Lead"
         const line = nest(row, tree, this.agents.says(addressOf(x), statusOf(x)));
         return strip ? this.spaces.stepped(strip, line) : line;
       });

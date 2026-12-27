@@ -26,6 +26,9 @@ import { every, within } from "./repeat.js";
 import { PanelWidths } from "./widths.js";
 import { askedMove, moveSession, placesFor } from "./move.js";
 import { guardStart } from "./host-full-view.js";
+import { leadTabOf, showLead } from "./lead-tab.js";
+import { LeadKeeper } from "./lead-keeper.js";
+import { leadTab } from "./lead-draw.js";
 
 // A tab's height (the bar is 42 in the layouts, the sheet starts right under it), and the bar's width under
 // which Insights and Artifacts go into More.
@@ -100,10 +103,12 @@ export default class Tabs extends View {
         if (c === undefined) continue;
         cmd = null;
         const tab = spaces().find(s => s.active)?.tabs.find(t => t.active);
-        if (c === "close" && tab) closeTab(tab.id);
+        if (c === "close" && tab) closeTab(tab.id); // not the lead's (coordinator.js)
         // F2 / Shift+F2 (keys.json): our Rename dialogs for the shown tab and space.
         if (c === "rename-tab" && tab) renameTab(tab);
         if (c === "rename-space") { const sp = spaces().find(s => s.active); if (sp) renameSpace(sp.id); }
+        // Alt+0: the project's lead, from any space of its project.
+        if (c === "lead") showLead();
         // Ctrl+Shift+N: the New space dialog, on the shown space's machine.
         if (c === "newspace") newSpace(spaces().find(s => s.active));
         // This computer's + in the Spaces sidebar: the dialog here, whatever space is shown.
@@ -180,9 +185,12 @@ export default class Tabs extends View {
     tickOnChange(cx);
     watchNewSpaces(spaces());
     const t = theme();
+    (this.leadKeeper ??= new LeadKeeper()).look(cx);
     const space = spaces().find(p => p.active);
+    // The project's lead is drawn before them all, small (lead-draw.js): last in Herdr's order, never in "+6", not dragged.
+    const lead = leadTabOf(space);
     // A coordinator's tab is pinned first.
-    const shown = [...(space?.tabs ?? [])].sort((a, b) => isCoordinatorTab(b.id) - isCoordinatorTab(a.id));
+    const shown = (space?.tabs ?? []).filter(c => c.id !== lead?.id).sort((a, b) => isCoordinatorTab(b.id) - isCoordinatorTab(a.id));
     // Another tab opened (a key, a click): the pointer was not heard on it yet.
     const open = shown.find(c => c.active)?.id;
     if (this.open && open !== this.open) this.over = null;
@@ -333,6 +341,7 @@ export default class Tabs extends View {
     ].filter(([, , , offered]) => offered).map(([id, label, icon]) => ({ id, label, icon, on: shownPanel === id }));
     const moreButton = () => word("panel-more", "More", more.some(m => m.on), () => openOverlay({ mod: "menu-tasks", kind: "popup", width: 190, height: 10 + 32 * more.length, props: { tab: "more", rows: more } }))
       .child(svg("mods/workspace-chrome-skepr/chevron-down.svg").size(12).flex_none());
+    const leadMenu = (id) => openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: menuHeight(id), props: { tab: "tab", target: { id, space: space.id }, right: this.right } });
     // The open tab starts past the sheet's round corner
     return h_flex().id("tabs-bar").size_full().min_w(0).px(10).pl(Math.max(14, lightsPadding)).gap(3).items_center().bg(t.chrome)
       // no line under the bar: the sheet below has its own edge
@@ -342,6 +351,11 @@ export default class Tabs extends View {
       .on_mouse_move((e) => { this.right = e.position.x - e.local_position.x + e.bounds.width; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
       .when(tabsShown, el => el.relative().child(ruler()))
+      .when(tabsShown && Boolean(lead), el => el.child(leadTab(lead, space.tabs.find(c => c.id === lead.id), {
+        height: SHEET, menu: leadMenu,
+        // a tab let go over it goes nowhere: nothing stands before the lead
+        press: () => { this.pressed = null; },
+      }, cx)))
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_end().gap(GAP)
         .when(tabsShown, el => el.overflow_hidden().on_size_change((size, cx) => { if (this.room !== size.width) { this.room = size.width; cx.notify(); } }))
         // the tabs in a box of their own, which gives way, so the button is never cut off

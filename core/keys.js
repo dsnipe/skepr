@@ -38,6 +38,8 @@ export const NAMES = {
   "tabs-tasks.rename-tab": () => "Rename tab",
   "tabs-tasks.rename-space": () => "Rename space",
   "tabs-tasks.plan": () => "Plan",
+  // The project's lead, a small pinned tab in every space of its project (SF-223); bound where the left panel knows projects.
+  "tabs-tasks.lead": () => "Show the project's lead",
   "chat.dictate": () => "Dictate",
   "chat.call": () => "Start a call",
   "chat.find": () => "Find in the chat",
@@ -54,7 +56,7 @@ export const ORDER = ["Tabs", "Spaces", "Panes", "Agents", "Terminal", "App"];
 export function groupOf(section, action) {
   if (section === "terminal") return "Terminal";
   if (section.startsWith("mod:")) return section.slice(4).replace(/^./, (c) => c.toUpperCase()).replace(/-/g, " ");
-  if (/^tab\.|^tabs-tasks\.(close|rename-tab)$/.test(action)) return "Tabs";
+  if (/^tab\.|^tabs-tasks\.(close|rename-tab|lead)$/.test(action)) return "Tabs";
   if (/^space\.|^tabs-tasks\.(newspace|rename-space)$|^projects-sidebar\.scope-\d$/.test(action)) return "Spaces";
   if (/^pane\./.test(action)) return "Panes";
   if (/^agent\./.test(action)) return "Agents";

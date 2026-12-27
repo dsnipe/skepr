@@ -10,6 +10,7 @@ import { panes, spaces, terminals } from "./live.js";
 import { chatLabel, chatPane } from "./core/spaces.js";
 import { builtInRole } from "./core/roles.js";
 import { plainError, toast, toastWho } from "./ui.js";
+import { onlyLeadView } from "./lead-tab.js";
 
 const ASK = "tabs-tasks.move";
 const FRESH = 10_000;
@@ -26,12 +27,12 @@ export const paneOf = (k) => panes().find((p) => p.terminal === k?.address) ?? p
 export const movable = (k) => Boolean(k) && k.state === "live" && Boolean(k.program?.agent) && !k.parent && !k.address.includes("/")
   && !k.labels?.["herdr.task"] && !builtInRole(k) && Boolean(paneOf(k));
 
-// The tabs it can go to: the others of its space, in the tab bar's order, that show something to stand beside.
+// The tabs it can go to: the others of its space, in the tab bar's order, that show something to stand beside. Not a view of the lead.
 export function placesFor(k) {
   if (!movable(k)) return [];
   const from = paneOf(k).tab;
   const space = spaces().find((s) => s.tabs.some((t) => t.id === from));
-  return (space?.tabs ?? []).filter((t) => t.id !== from && panes().some((p) => p.tab === t.id));
+  return (space?.tabs ?? []).filter((t) => t.id !== from && panes().some((p) => p.tab === t.id) && !onlyLeadView(t.id));
 }
 
 /** From a menu: asks the tab bar to move the session. */

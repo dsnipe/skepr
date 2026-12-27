@@ -99,7 +99,7 @@ def plan_text(text, machine):
         for slug, project in projects.items():
             if not isinstance(project, dict):
                 continue
-            parsed = _lead_of(project.get("lead"), local)       # a project without a usable lead has no star (PJ-37, SB-10)
+            parsed = _lead_of(project.get("lead"), local)       # a project without a usable lead has no icon (PJ-37, SB-10)
             if parsed is None:
                 continue
             lead, tab = parsed

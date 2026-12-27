@@ -1,6 +1,6 @@
 # Sidebar contract: what the sidebar mod may depend on
 
-Spec: 09b section 9.1 (SB-1, SB-7). The lead icon is ⭐ unless `projects.<slug>.icon` says otherwise; the consumer is `mods/projects-sidebar/lead-icons.js`.
+Spec: 09b section 9.1 (SB-1, SB-7). The lead icon is ⭐ (in the window the lead's sign, section 24) unless `projects.<slug>.icon` says otherwise; the consumer is `mods/projects-sidebar/lead-icons.js`.
 
 The window of the person draws the lead's icon in `projects-sidebar` (in a layout that names it: `skepr-projects`, shipped with Skepr) from `~/.config/herdr-projects/projects.json`. This page is the whole interface between the data (`projects.json`, `hp`) and the mod: the fields the mod may read, one pure function, the fallback and the golden fixtures both sides run. Nothing else in `projects.json` is part of the contract and the mod must not depend on it.
 
@@ -11,7 +11,7 @@ The window of the person draws the lead's icon in `projects-sidebar` (in a layou
 | `version` | must be the number `1`; anything else (a string, `true`, `2`, missing) means nothing is drawn |
 | `machine` | the file's machine name: qualifies a bare space id (optional) |
 | `projects.<slug>.lead` | the space that gets the icon (a string; a project without a usable `lead` is skipped) |
-| `projects.<slug>.icon` | the icon (a non-empty string); absent, empty or not a string means `⭐` |
+| `projects.<slug>.icon` | the icon (a non-empty string); absent, empty or not a string means `⭐` (the window draws the lead's sign instead of that default, section 24) |
 | `projects.<slug>.color` | the colour picked by hand, one of the eight names exactly; anything else is no pick (the hash colour) |
 
 Not read by `leadIcons` (section 8 reads `title`, `members` and the tab form): `status` (a paused project **keeps** its icon), `members`, `links`, `home`, `names`, `policy`, and every other key. Members, home spaces and spaces outside the projects are never marked.
@@ -123,7 +123,7 @@ projectGroups(jsonText, machine, ids)  // -> { groups, ungrouped, layout }
 
 1. The text is checked as in section 2 steps 1-2; unusable -> **the fallback**: `{ groups: [], ungrouped: <ids>, layout: <every id, in order> }`.
 2. For every project in file order: its **spaces** are the lead space (when the lead is usable) and then its members in file order, canonicalised as in section 3, kept only when they are **in `ids`**, **not yet taken by an earlier project** (the first project wins; `hp validate` forbids two, but nothing throws) and not repeated.
-3. (With a `window` argument, the spaces counted are the recorded ones: section 18; without one the rule is this.) A project with **fewer than two** such spaces is **not a group**: no header, its spaces stay ungrouped where they were (PJ-37, SB-10). Otherwise `groups` gets `{ project: <slug>, title, icon, lead: { space, tab } | null, members: [<ids>] }`: `lead` is `null` when the lead space is not in the window or the project has no usable lead (its members are still grouped); `members` are the other spaces in file order (the lead space's own Assistant is not a member entry: it is the lead space's ordinary row). `icon` is the project's icon (default ⭐); the view draws it on the header when the header stands for the lead (section 9) and, for a bare-space lead, on its space row as well (8.1).
+3. (With a `window` argument, the spaces counted are the recorded ones: section 18; without one the rule is this.) A project with **fewer than two** such spaces is **not a group**: no header, its spaces stay ungrouped where they were (PJ-37, SB-10). Otherwise `groups` gets `{ project: <slug>, title, icon, lead: { space, tab } | null, members: [<ids>] }`: `lead` is `null` when the lead space is not in the window or the project has no usable lead (its members are still grouped); `members` are the other spaces in file order (the lead space's own Assistant is not a member entry: it is the lead space's ordinary row). `icon` is the project's icon (default ⭐, for which the view draws the lead's sign, section 24); the view draws it on the header when the header stands for the lead (section 9) and, for a bare-space lead, on its space row as well (8.1).
 4. `ungrouped` is every other id, in its original order.
 5. `layout` is the order to draw: every id in `ids` order, a group's spaces replaced (once) by `{ group: <slug> }` where the group's first space stood, the others by `{ id }`.
 
@@ -173,7 +173,7 @@ headerModel({ group, space, data, news, stale, bound })
 
 A second session beside the lead (or, while it is not bound, a second tab of that name) has its own row, as the lead's session has: the heading hides no row.
 
-**What the view does with it** (`projectHeader`, `views/spaces.js`; `sessionRows`, `views/lists.js`): the heading and its Lead button, section 23. A click on the button opens `open`; a click anywhere else on the heading folds. The lead takes its place in the next-agent order at the heading when that is its only row (the project is folded). Pins, the Agents tab, the narrow rail and every fallback of section 4 do not depend on it.
+**What the view does with it** (`projectHeader`, `views/spaces.js`; `sessionRows`, `views/lists.js`): the heading and its Lead button, section 23. A click on the button opens the lead's pinned tab when the space on screen is one of the project's (section 24), else `open`; a click anywhere else on the heading folds. The lead takes its place in the next-agent order at the heading when that is its only row (the project is folded). Pins, the Agents tab, the narrow rail and every fallback of section 4 do not depend on it.
 
 ### 9.2 The lead inbox: the second file the mod reads
 
@@ -276,7 +276,7 @@ Herdr has no pinned *space*: only a session (terminal) is pinned, and the mod ke
 | Function | Gives |
 |---|---|
 | `pinMarks(groups, pins)` | `{ tags, above }`. `groups` is `projectGroups(...).groups` (section 8); `pins` is `[{ address, space, lead? }]`, `space` the session's canonical space id, `lead: true` the session a project's header stands for (section 9, `session`). `tags` maps each pinned `address` to `{ project, title, icon }` of the group that holds its space (the lead space or a member), or to `null` (not in a group, or `lead: true`); `title` is the id when the project has none, `icon` `⭐` when it has none. `above` maps a canonical space id to the number of its pinned sessions, only for a tagged session. An entry that is not an object, or has no text `address` or `space`, is ignored; an address seen twice counts once; anything unusable gives `{ tags: {}, above: {} }` |
-| `pinTagText(tag)` | the text of the tag: `<icon> <title>`, the title cut to 16 characters (by code point, not by UTF-16 unit; a combining mark or a joined emoji can be cut inside) with `…` as its 16th |
+| `pinTagText(tag)` | the text of the tag: `<icon> <title>`, the title cut to 16 characters (by code point, not by UTF-16 unit; a combining mark or a joined emoji can be cut inside) with `…` as its 16th. The view uses it for a project with an icon of its own; else it draws the lead's sign and `pinTagTitle(tag)`, the cut title alone |
 
 **The views.** `views/spaces.js` `pinInfo()` builds `groups` from every machine's rows (the same `structureFor` as the group drawing, so a tag and a mark never disagree with the groups drawn), finds each group's header session with `headerModel` and calls `pinMarks`; `views/lists.js` says which sessions are pinned (`pinnedSessions`) on every render of the combined view and gives the Pinned group's rows `pinTag`; `views/agents.js` `agentName` draws the tag (id `pin-tag-<address>`, never wrapping, the tooltip `Project <title>`) between the session's name and its space's name; `views/spaces.js` `pinMark` draws the mark (id `pin-mark-<space id>`) after a group space's name. Narrow rail, Agents tab, no `projects.json`, a broken one: no `pinnedSessions`, an empty result, nothing is drawn. A pinned detached session (section 23) is drawn in the Pinned group and not again under its space.
 
@@ -510,9 +510,9 @@ The view is run on stand-ins by `test/projects/sidebar/agents-tab.test.js`.
 
 **Words for states.** Every state mark of both lists, a space's line, the rail and a project's header is a word of `core/session-state.js` drawn by `state-mark.js`: no tint, no red bar, no coloured title. A row's program icon is there only while the pointer is on it. No row shows a session's address. A project's number (heading, scope line) and its dot (chip, ring, menu, rail) are red for what asks or is stuck and green for tasks to accept, those only when nothing asks. A folded project's word leaves out the questions its red number counts, never an error. Tests: `test/projects/sidebar/words-view.test.js`.
 
-**A project's heading** (SF-191, `projectHeader` and `leadButton` in `views/spaces.js`): the dot in the project's colour (`project-dot-<slug>`), the name, the chevron (only folded, or under the pointer), what waits (`project-waits-<slug>`, "2 waiting" or "1 ready", a click opens Tasks; `project-state-<slug>`, a session's word when folded), and at the right the button `project-lead-<slug>`, only with a lead in the window ("No lead" when its session is closed, section 9). The button alone opens the lead; a click elsewhere on the heading folds. Inside it: the lead's own word (`project-lead-state-<slug>`), "3 new" (`project-news-<slug>`), the over-a-day warning, a star and "Lead"; the button is lit while the lead has the focus. The number leaves out the lead's question when its button says it and, open, the questions the rows below say; tasks to accept stay. Below 230 px there is no star, and with something waiting by the name the lead's word is its dot alone; with a word of the lead's, the number by the name is the digits alone. A folded heading says no number of spaces. On the strip's chips and rings, the "+N" menu and the rail's avatars a dot replaces the number (`<id>-dot`): red for what asks or is stuck, a session's error included, green for tasks to accept; the dashed line keeps its number. Tests: `test/projects/sidebar/heading-view.test.js`.
+**A project's heading** (SF-191, `projectHeader` and `leadButton` in `views/spaces.js`): the dot in the project's colour (`project-dot-<slug>`), the name, the chevron (only folded, or under the pointer), what waits (`project-waits-<slug>`, "2 waiting" or "1 ready", a click opens Tasks; `project-state-<slug>`, a session's word when folded), and at the right the button `project-lead-<slug>`, only with a lead in the window ("No lead" when its session is closed, section 9). The button alone opens the lead; a click elsewhere on the heading folds. Inside it: the lead's own word (`project-lead-state-<slug>`), "3 new" (`project-news-<slug>`), the over-a-day warning, the lead's sign (14 px) and "Lead"; the button is lit while the lead has the focus. The number leaves out the lead's question when its button says it and, open, the questions the rows below say; tasks to accept stay. Below 230 px there is no sign, and with something waiting by the name the lead's word is its dot alone; with a word of the lead's, the number by the name is the digits alone. A folded heading says no number of spaces. On the strip's chips and rings, the "+N" menu and the rail's avatars a dot replaces the number (`<id>-dot`): red for what asks or is stuck, a session's error included, green for tasks to accept; the dashed line keeps its number. Tests: `test/projects/sidebar/heading-view.test.js`.
 
-A session's row says its role, bolder, then what it is on (`core/roles.js`, drawn by `who-name.js`): Lead for the session `leadIn` of `project-header.js` finds (the header's own rule; a project of one space too), Assistant, Worker and Reviewer by label. The lead's row then has no star. The leads' addresses (for an Assistant that has not started, its tab's id) go to shared `projects-sidebar.leads` when they change, for the tab bar and the pane headers. Tests: `test/projects/sidebar/roles-view.test.js`.
+A session's row says its role, bolder, then what it is on (`core/roles.js`, drawn by `who-name.js`): Lead for the session `leadIn` of `project-header.js` finds (the header's own rule; a project of one space too), Assistant, Worker and Reviewer by label. The lead's row then has no icon. The leads' addresses (for an Assistant that has not started, its tab's id) go to shared `projects-sidebar.leads` when they change, for the tab bar and the pane headers. Tests: `test/projects/sidebar/roles-view.test.js`.
 
 **The Spaces list** (`views/spaces.js`, in the combined view; not the rail, not `combined: false`). `listed(w)` says whether a space's sessions have rows: always for the open one (`active`), for another only when its arrow opened it. The rest is one line, `lineTitle`:
 
@@ -546,3 +546,30 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 - Tests: `test/projects/sidebar/team-view.test.js`.
 
 **The collapsed panel in a normal Mac window**: the window's buttons fill the top row, so Skepr's mark stands in the row with the `+`, left of it (`railMark` in `rail-mark.js`, shared with `spaces-chat`); a click opens the panel. In full screen and on other systems the top row has it. Tests: `team-view.test.js`, `service/rail-mark.test.ts`.
+
+## 24. The lead's sign, and who leads where (spec SB-61)
+
+**The sign** (`lib/lead-sign.js`, `leadSign(size)`: 14 or 16 px drawings in `mods/workspace-chrome-skepr`) stands wherever the view would draw the default `⭐`. `ownIcons(jsonText, machine)` (`lead-icons.js`) -> `{ spaces, projects }` says which icons a project chose itself; those stay. The pure functions, `hp sidebar plan` and the web app's channel keep `⭐` as the default: they can only show an emoji.
+
+**Who leads where.** `leadPlacesOf({ text, machine, window, spaces, boundTo, data })` (`lead-places.js`, pure) gives what the tab bar needs for the lead's pinned tab; `views/spaces.js` `publishLeadPlaces` puts it into shared `projects-sidebar.lead-places` when it changes, never from a draw:
+
+```js
+{ machine, leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } }, spaces: { <window space id>: <project> } }
+```
+
+| Field | Value |
+|---|---|
+| `machine` | this computer's core name. The tab bar writes it into the names of the tabs it makes and takes away only those: another computer may show the same space and know other projects |
+| `address` | the lead's session (section 9, `session`), or `null` while it is not known: an Assistant that has not started, a lead starting again |
+| `space`, `tab` | the lead's own space and tab, as the window names them |
+| `assistant` | `true`: the space's Assistant leads, so its own space gets no pinned tab |
+| `away` | `true`, and only then present: the lead's machine is not connected. Nothing about it is known, so its tabs stay |
+| `dark`, `light` | the project's colour (section 20) |
+| `spaces` | every open space of a project with an entry, the lead's own too; a project of one open space as well |
+
+- A project without a lead, with a closed one (`lost`), or whose lead's tab is not found has no entry, and neither have its spaces.
+- **Nothing is told while it isn't known**: `projects.json` could not be read, this computer's name or lists are not there yet. The tab bar then leaves every tab as it is. The add-on switched off (section 19) tells no leads and no spaces, with `machine`.
+- It is worked out after the window's lists changed or the file was read, at most once a draw, and else every 5 s.
+- The lead of a space on another machine has that machine's prefix in `address`, `space` and `tab`, as in the window's own lists.
+
+What the tab bar does with it: [develop.md](../develop.md#the-leads-pinned-tab). Tests: `test/projects/sidebar/lead-places.test.js`, `service/lead-tab.test.ts`; the sign in the lists: `pin-view.test.js`, `heading-view.test.js`.

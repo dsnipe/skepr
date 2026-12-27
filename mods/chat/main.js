@@ -89,6 +89,7 @@ import { every, go, within } from "./repeat.js";
 import { note } from "./usage.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
+import { leadNotice, leadPlaces } from "./lead-tab.js";
 
 // Messages a page of history holds: the newest page first, earlier ones as the person scrolls up.
 const openFlags = new OpenFlags(); // one touch for every chat here (core/chat-poll.js)
@@ -282,6 +283,11 @@ export default class Chat extends View {
     const P = this.inner ? _props : props();
     this.origin = P?.terminal ?? null;
     this.addr = this.origin;
+    // The project's lead in its pinned tab (props lead: its project, lead-tab.js): whoever leads now, not who led when the tab was made.
+    this.leads = P?.copy === true && typeof P.lead === "string" ? P.lead : null;
+    // The address it was made with is that computer's: on another one it would name some other session, so it isn't used there.
+    this.maker = P?.machine ?? null;
+    if (this.leads) this.addr = (this.leadSeen = this.leadNow()) ?? (this.madeHere() ? this.origin : null);
     // No agent yet (a Coordinator tab): it may have started one already (this slot's label).
     this.role = P?.role ?? null;
     this.slot = P?.slot ?? null;
@@ -1063,7 +1069,7 @@ export default class Chat extends View {
     if (looking) return;
     const tab = mine && panes().find((p) => p.pane === mine)?.tab;
     toast({ title: `${toastWho(k)} · Needs you`, body: this.asks[0]?.words.title ?? "", level: "alert",
-      action: tab ? { name: "tab.select", args: { id: tab } } : undefined });
+      action: this.noticeAction(tab) });
   }
 
   // An ask closed: its quiet line. Questions have theirs from the log already (log.js "ask").
@@ -1285,7 +1291,7 @@ export default class Chat extends View {
     if (this.lookedAt()) return;
     const tab = mine && panes().find((p) => p.pane === mine)?.tab;
     toast({ title: `${task?.ref ?? toastWho(k)} · Needs you`, body: `${card.cli} is waiting on its start screen.`, level: "alert",
-      action: tab ? { name: "tab.select", args: { id: tab } } : undefined });
+      action: this.noticeAction(tab) });
   }
 
   // A press on a start screen's choice (its card here or in the Assistant's chat).
@@ -1561,6 +1567,54 @@ export default class Chat extends View {
     this.dfltFor = null;
     this.reset();
     this.phase = "finding";
+  }
+
+  // The session that leads this view's project now, or null: the left panel says (lead-tab.js).
+  leadNow() { return leadPlaces()?.leads?.[this.leads]?.address ?? null; }
+  // Whether the lead's tab was made on this computer.
+  madeHere() { return Boolean(this.maker) && leadPlaces()?.machine === this.maker; }
+
+  // Another session leads the project now: this view shows that one. What was typed to the old lead stays with it.
+  async followLead(cx) {
+    const next = this.leadNow();
+    // Only when the panel says somebody new: after a restart this view is with the new agent (nextAgent()) before the panel is.
+    if (next === this.leadSeen || this.moving || this.closed) return;
+    this.leadSeen = next;
+    if (!next || next === this.addr) return;
+    this.moving = true;
+    const first = !this.addr;
+    try {
+      const k = terminals().find((x) => x.address === next), key = k?.labels?.["herdr.chat.origin"] || next;
+      if (key !== this.originKey) {
+        await this.leaveTalk().catch(() => {});
+        if (this.closed) return;
+        this.talk = null; // before the box is emptied: that says "change" too, and would empty the old lead's draft
+        this.pending = [];
+        this.lastValue = "";
+        this.box.set_value("");
+        this.files = [];
+        this.quote = null;
+        this.originKey = key;
+        if (this.dict.state === "idle") this.dict = new Dictation(key);
+        this.joinTalk();
+        await this.loadDraft(cx);
+        if (this.closed) return;
+      }
+      this.lastStatus = undefined;
+      this.follow_to(next);
+      this.wakeUp();
+      if (first) { // it had nobody to follow until now
+        cx.spawn(async (cx) => this.follow(cx));
+        cx.spawn(async (cx) => this.watchAsks(cx));
+      }
+      cx.notify();
+    } finally { this.moving = false; }
+  }
+
+  // What a click on a notice about this agent runs: the lead of a project opens where the person is, when that is one of its
+  // project's spaces; any other agent's tab is shown.
+  noticeAction(tab) {
+    return leadNotice(this.addr) ?? (tab ? { name: "tab.select", args: { id: tab } } : undefined);
   }
 
   // The agent this conversation goes on with after a restart, from any copy: it carries the first one's address.
@@ -5351,7 +5405,7 @@ export default class Chat extends View {
       title: `${toastWho(k)} · ${st === "blocked" ? "Needs you" : "Finished"}`,
       body: (st === "blocked" ? this.asking() : null) ?? k.title ?? "",
       level: st === "blocked" ? "alert" : "success",
-      action: tab ? { name: "tab.select", args: { id: tab } } : undefined,
+      action: this.noticeAction(tab),
     });
   }
 
@@ -5612,6 +5666,13 @@ export default class Chat extends View {
     if (this.host) return this.host.render(cx);
     // The pane getting focus (opened, clicked, gone to) puts the keyboard in the message box.
     if (this.extra) this.findPane();
+    if (this.leads && this.leadNow() !== this.leadSeen) cx.timer.after(0, (cx) => go(cx, async (cx) => this.followLead(cx)));
+    // A lead this window can't name: no box, no draft, nothing another mod asks for goes anywhere.
+    if (this.leads && !this.addr) {
+      const t = theme(), at = leadPlaces(), unknown = at && !at.leads?.[this.leads] && !this.madeHere();
+      return v_flex().id("chat").size_full().bg(t.background).text_color(t.foreground).text_size(13)
+        .child(unknown ? this.notice(t, WORDS.leadUnknown, WORDS.leadUnknownBody) : this.notice(t, WORDS.opening, null));
+    }
     const mine = this.myPane();
     this.catchUp(mine, cx);
     const paneFocused = Boolean(mine && focused()?.pane === mine);

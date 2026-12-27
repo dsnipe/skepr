@@ -59,6 +59,8 @@ export const WORDS = {
   daemonBody: "Codex runs through its shared daemon, so Herdr can't tell which log is this one. Quit it and start it with --no-daemon.",
   noAgent: "No agent to show",
   noAgentBody: "This chat pane isn't tied to an agent.",
+  leadUnknown: "This lead isn't known on this computer",
+  leadUnknownBody: "The tab was made on another computer, where the lead's project is. Open the lead there.",
   startingAssistant: "Starting the Assistant…",
   sessionGone: "Earlier session was gone, starting a new one…",
 };

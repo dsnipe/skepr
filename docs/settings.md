@@ -70,7 +70,8 @@ bottom row stands here:
 The tabs: the one you are in is a sheet that runs into the panes below it, the others are plain words. The Assistant's tab has
 Skepr's mark. The close mark of the open tab shows while the pointer is on it. Tabs that don't fit go into one button after
 the others, **+6**, that also says what waits among them ("+6 · 2 waiting", "+3 · 1 error", "+2 · 1 ready"). Its list puts
-those that wait for you first; the tabs themselves keep their order, and the tab you are in is always shown. On the right of the bar are words without icons:
+those that wait for you first; the tabs themselves keep their order, and the tab you are in is always shown. In a space of a
+project the first tab is a small one with a sign and no word: the project's lead ([below](#the-leads-pinned-tab)). On the right of the bar are words without icons:
 **Tasks**, **Insights**, **Artifacts** (gone when that add-on is off) and **More**, which holds Files and Changes; in a narrow
 window Insights and Artifacts move into More too. The word of the open panel is the bright one.
 
@@ -178,6 +179,38 @@ own values and blocks are put in. Your sizes, your blocks, their order and every
 your own is not hidden. What can't go in safely (the block with the panes is gone or another one, say) stays as it is in your
 file, and `skepr doctor` says what and why, with the new layout beside yours as `.new`. How it works:
 [Develop](develop.md#the-look-and-how-an-update-puts-it-into-a-layout).
+
+### The lead's pinned tab
+
+With the Projects add-on (the `skepr-projects` layout), each open space of a project that has a lead shows the lead at the far
+left of its tabs: three small cells in the project's colour. It is the same chat as in the lead's own space, with the same
+draft and the same questions, so you can talk to the lead without leaving the space you are in.
+
+| It shows | It means |
+|---|---|
+| the cells alone | the lead rests |
+| a thin ring round them | it works |
+| a red **?** | it asks you something |
+| a red **!** | it stopped on an error |
+| a green dot | its answer is ready |
+
+Point at it for the project's name and the question's own words. It is always there, also when other tabs go into **+6**.
+
+- **Keys.** **Alt+0** opens it. Alt+1 to Alt+9 keep the tabs they had, and Alt+Left and Alt+Right pass through it. (The number after your
+  last tab opens it too.)
+- **The Lead button** in the left panel, a notification and **Answer** in Tasks open it where you are when the space on
+  screen is one of the project's; from any other space they take you to the lead's own.
+- **It can't be closed.** Ctrl+Shift+W does nothing on it. To end the lead's session, right-click it, **Stop lead…**, which asks
+  first. Closing the last of the other tabs closes the space, as before. Once the lead's session has ended, its own tab
+  closes like any other. On a second computer that shows the space and doesn't have the project, the tab says that this lead
+  isn't known there, and closes like any other too.
+- **The lead's own space** has its real tab in that place, no second one. When the space's Assistant is the lead there is nothing
+  to add: its tab stays first, and Alt+0 opens it.
+- **It follows the project.** With another lead the tab shows that one; when the lead's session is closed, or the space leaves
+  the project, the tab goes. What you put beside the lead there stays. While the lead's machine isn't connected the tab waits.
+- **Terminal** in its header opens the lead's terminal over the tab.
+
+The web app and the phone don't have it: there the lead is in its own space.
 
 ## The audit
 

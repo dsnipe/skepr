@@ -144,7 +144,7 @@ test("a reopened lead is said where there is no header too (a project of one spa
 });
 test("a pinned session of a reopened member keeps its project tag, and its space row the pin mark", async () => {
   const { root } = await show([WEB, DOCS2, API], { stored: { pins: '["a-spDocs2-tD"]' } });
-  assert.equal(root.get("pin-tag-a-spDocs2-tD").text(), "⭐ Shop");
+  assert.equal(root.get("pin-tag-a-spDocs2-tD").text(), "Shop");
   assert.ok(root.get("pin-mark-spDocs2"));
 });
 test("while this machine's layout is still loading nothing is called closed", async () => {

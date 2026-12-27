@@ -44,6 +44,7 @@ import { terminals, agents, panes, spaces } from "./live.js";
 import { chatPane } from "./core/spaces.js";
 import { every, go, within } from "./repeat.js";
 import { dialogOn, openTaskDialog } from "./task-dialog.js";
+import { showLeadHere } from "./lead-tab.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 export const ASKS = () => `${appHome()}/data/chat-asks`;
@@ -401,8 +402,9 @@ export function showInbox() {
   run("layout.show", { id: "panel" });
 }
 
-// To an agent: its chat if one shows it, else its pane, else Herdr finds it.
+// To an agent: its chat if one shows it, else its pane, else Herdr finds it. The lead of the project on screen: its tab here.
 export function toAgent(address) {
+  if (showLeadHere(address)) return;
   const chat = chatOf(address);
   if (chat) { selectTabOf(chat); run("pane.focus", { pane: chat }); return; }
   // A task worker's thread, open beside its coordinator's chat (mods/chat).
