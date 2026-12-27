@@ -64,7 +64,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <path class="arrow" d="M 300 162 C 324 164, 334 172, 352 178" marker-end="url(#fo)"/>
 <rect x="352" y="154" width="414" height="88" rx="10" class="ok"/>
 <text x="366" y="176" style="font-weight:700;fill:#0b5f58">The Lead button opens the lead</text>
-<text x="366" y="195" class="mut">It holds the lead's word and news: the lead has no other row.</text>
+<text x="366" y="195" class="mut">It holds what the lead says: the lead has no other row.</text>
 <text x="366" y="212" class="mut">While it is open the header is lit, a bar marks the space you are in.</text>
 <text x="366" y="229" class="mut">By the name: what waits, a click opens Tasks. Session closed: “No lead”.</text>
 <path class="arrow" d="M 302 346 C 328 330, 330 300, 352 290" marker-end="url(#fo)"/>

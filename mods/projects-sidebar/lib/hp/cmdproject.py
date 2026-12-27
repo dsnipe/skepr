@@ -153,7 +153,7 @@ def cmd_sidebar_plan(ctx):
                     % (p["space_name"], p["icon"]) for p in projects]
     marks = sidebar.lead_marks(text, ctx.local_machine) if plan.status == "ok" else {}
     spaces = sidebar_spaces(ctx) if ctx.args.json and plan.status == "ok" else {}
-    # The digests that wait in each tab lead's inbox: the badge on the project's header (docs/projects/sidebar-contract.md section 9).
+    # The digests that wait in each tab lead's inbox: the sidebar reads the same files for the header's warning mark (docs/projects/sidebar-contract.md section 9).
     news = {}
     for slug in sidebar.inbox_slugs(text, ctx.local_machine) if plan.status == "ok" else []:
         try:
