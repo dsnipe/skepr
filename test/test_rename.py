@@ -488,6 +488,29 @@ class Stopped(Old):
                 self.is_skepr()
                 self.assertEqual(json.load(open(self.p(APP, "layouts/skepr.json")))["children"][0]["size"], {"px": 311})
 
+    def test_stopped_then_run_again_with_an_unchanged_layout_in_use(self):
+        """It has no file under its name from now, and still it is the one in use: its keys and sizes come along."""
+        for stop in (("one_layout_begin", 1), ("save_record", 1), ("save_record", 2), ("save_record", 3), ("apply_mod", 9), ("retire_mod", 1), ("one_layout_keys", 1),
+                     ("merge_keys", 1), ("one_layout_end", 1), ("rename_finish", 1)):
+            with self.subTest(stop=stop):
+                self.again()
+                lay = self.p(APP, "layouts/shepherdr-projects.json")
+                d = json.load(open(lay))
+                del d["children"][0]["size"]
+                write(lay, json.dumps(d, indent=2))
+                at = self.p(sh.WAS_RECORD)
+                rec = json.load(open(at))
+                rel = f"{APP}/layouts/shepherdr-projects.json"
+                rec["files"][rel] = sh.fsha(rel, open(lay, "rb").read())
+                write(at, json.dumps(rec))
+                _, through = self.install(stop=stop)
+                self.assertFalse(through)
+                said, _ = self.install()
+                self.is_skepr()
+                self.assertNotIn("otherwise in the one in use", said)
+                self.assertEqual(json.load(open(self.p(APP, "keys.json")))["layout:skepr"]["f2"], "mine.rename")
+                self.assertEqual(json.load(open(self.p(APP, "layouts/.state/skepr.json")))["nodes"]["panel"]["size"], {"px": 409})
+
     def test_stopped_then_undone(self):
         for stop in (("save_record", 1), ("apply_mod", 9), ("rename_keys", 1), ("one_layout_end", 1), ("was_service", 1), ("rename_finish", 1), ("save_record", 3)):
             with self.subTest(stop=stop):

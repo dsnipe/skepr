@@ -686,6 +686,16 @@ class HerdrOpen(Base):
         self.since(self.update(), ONE, OTHER, 4)
         self.is_one()
 
+    def test_skepr_picked_as_told_and_that_update_stops(self):
+        self.waiting()
+        self.put("shared.json", {"layout": ONE})
+        with mock.patch.object(sh, "one_layout_keys", side_effect=PowerCut()), contextlib.suppress(PowerCut):
+            self.update()
+        with self.assertRaisesRegex(AssertionError, "stopped half way: run"):
+            self.call(self.root, "doctor")
+        self.update()
+        self.is_one()
+
     def test_the_old_one_is_put_right_while_it_waits(self):
         self.start(self.two)
         self.in_use(OTHER)
@@ -706,7 +716,7 @@ class HerdrOpen(Base):
         self.update()
         given = self.mine(ONE, 366)
         os.remove(self.p("deaf"))
-        self.update()
+        self.assertIn("isn't valid JSON, so the Skepr you have stays", self.update())
         self.assertEqual(self.layout()["sidebar"]["size"], {"px": 366})
         self.assertEqual(by_id(given)["my-notes"], self.layout()["my-notes"])
         self.is_one()

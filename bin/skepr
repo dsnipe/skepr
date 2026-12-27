@@ -1858,9 +1858,9 @@ def one_layout_begin(r, rec, taking, projects):
     if join.get("again"):
         one_layout_again(r, rec, join)
         join["base"] = join["again"]
+        join.pop("waits", None)
         if join["holds"] == OTHER:   # not carried to its end again until one_layout_keys
             join.pop("carried", None)
-            join.pop("waits", None)
         save_record(r.root, rec)
     if join["holds"] == OTHER:
         one_layout_carry(r, rec, join)
@@ -1884,11 +1884,13 @@ def one_layout_again(r, rec, join):
     run. Else ONE stays as it is. Of the one that goes, a change since is said, with its copy; the record keeps that line until a
     run is through, since one that stops says nothing."""
     text = layout_text(r.p(lay(OTHER)))
-    if text is None:
-        join["holds"] = ONE   # it was at its end
+    if text is None and (join["from"] == ONE or join.get("ends")):
+        join["holds"] = ONE   # it went already
         return
     if join["from"] == OTHER:
-        if isinstance(json_or_none(text), dict):
+        if text is None:
+            join["carry"] = False   # Skepr's own, taken over from before the rename: only its sizes, options and keys are there
+        elif isinstance(json_or_none(text), dict):
             join["carry"] = not is_ours(rec, lay(OTHER), text)
             join["lost"] = [n for n in join["lost"] if n != OTHER]   # they put it right
         elif join.get("carried") or OTHER not in join["lost"]:
@@ -2041,6 +2043,8 @@ def one_layout_end(r, rec, projects):
         r.notes.append("the layouts Skepr and Skepr projects are one now, Skepr, but Herdr still shows the old one and couldn't be told: "
                        "pick Skepr (Ctrl+Shift+L), your sizes are in it. The next `skepr update` takes the old one away")
         return
+    join["ends"] = True   # from here a missing file of OTHER's means that it went
+    save_record(r.root, rec)
     for rel in (lay(OTHER), lay(OTHER) + ".new", lay_state(OTHER)):
         r.backup(rel, move=True)
     for rel, path in ((f"{APP}/settings.json", ("layouts", OTHER)), (f"{APP}/keys.json", (f"layout:{OTHER}",))):
@@ -2060,10 +2064,11 @@ def one_layout_end(r, rec, projects):
     follows = panel_text(text, True) != panel_text(text, False)   # else their own block is there
     r.notes.append(f"the layouts Skepr and Skepr projects are one now: Skepr, with your sizes, blocks and keys from {join['from']}"
                    f"{f'. Its left panel {panel} (Skepr settings > Window > Add-ons)' if follows else ''}")
+    inside = "the Skepr you have stays" if join["holds"] == ONE else "Skepr's own is in its place"
     for name in join["lost"]:
         at = f"{join['backup']}/layouts/{name}.json"
         r.notes.append(f"  you had changed the layout {name} too, which wasn't in use: it is kept as {at}" if name != join["from"] else
-                       f"  your {name} isn't valid JSON, so Skepr's own is in its place: yours is kept as {at}")
+                       f"  your {name} isn't valid JSON, so {inside}: yours is kept as {at}")
     rec.pop("joining")
     rec["one_layout"] = r.stamp
 
