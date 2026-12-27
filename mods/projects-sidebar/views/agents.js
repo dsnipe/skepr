@@ -658,7 +658,9 @@ export class Agents {
       );
   }
 
-  agentRow(a, subs, view, t) {
+  agentRow(session, subs, view, t) {
+    // unlit: the session whose light another row has (lists.js)
+    const a = session.address === view.unlit ? { ...session, focused: false } : session;
     const pic = icon(a.program, 14, t.foreground);
     const hovered = this.hovered === a.address;
     const say = this.says(a.address, a.status);

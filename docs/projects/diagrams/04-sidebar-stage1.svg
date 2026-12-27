@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 480" width="780" height="480" role="img" aria-label="The Herdr window's sidebar with each project drawn as a group: a header row with a square in the project's colour, the name, what waits on you and a Lead button, its spaces beside a thin line in that colour, a folded project that says what waits inside, and a project of one space; drawn by projects-sidebar (the Projects add-on's mod) from projects.json; the web app and stock sidebar use spaces-chat.icons, set once in the sidebar menu">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 480" width="780" height="480" role="img" aria-label="The Herdr window's sidebar with each project drawn as a group: a header row with a square in the project's colour, the name, what waits on you and a Lead button (the lead is open, so the header is lit and a short bar marks the space on screen), its spaces beside a thin line in that colour, a folded project that says what waits inside, and a project of one space; drawn by projects-sidebar (the Projects add-on's mod) from projects.json; the web app and stock sidebar use spaces-chat.icons, set once in the sidebar menu">
 <title>Spaces panel: each project as a group, with its line and its Lead button</title>
 <style>
 text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
@@ -38,12 +38,13 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 
 <!-- Home: no project -->
 <text x="26" y="138" class="ui" style="font-size:13px;fill:#a9b0b7">Home</text>
-<!-- an open project: header, line, spaces; the lead's row under its space -->
-<rect x="29" y="174" width="2" height="148" rx="1" fill="#31c3b5" fill-opacity="0.45"/>
-<rect x="26" y="158" width="8" height="8" rx="2" fill="#31c3b5"/><text x="42" y="166.5" class="ui" style="font-weight:700;font-size:13px">Shop</text><circle cx="83.2" cy="162" r="3" fill="#f07068"/><text x="90.2" y="166" class="ui" style="font-size:11.5px;fill:#e6e8eb">2 waiting</text><rect x="240" y="152" width="56" height="20" rx="6" fill="#25282d"/><g transform="translate(246,155)" fill="#a9b0b7"><path d="M13 1L14 5L11 8L7 7L6 3L9 0z"/><path opacity=".5" d="M5 4L6 7L4 9L1 8L0 5L2 3z"/><path opacity=".5" d="M10 9L7 8L5 10L6 13L9 14L11 12z"/></g><text x="265" y="166" class="uim">Lead</text>
-<rect x="41" y="176" width="258" height="26" rx="7" fill="#26292e"/><text x="49" y="194" class="ui" style="font-size:13px">shop-site</text>
+<!-- an open project: header, line, spaces; the lead is open: the header is lit, a bar by the space on screen -->
+<rect x="20" y="149" width="280" height="26" rx="7" fill="#33373d"/><rect x="16" y="181" width="2" height="16" rx="1" fill="#a9b0b7"/>
+<rect x="29" y="176" width="2" height="146" rx="1" fill="#31c3b5" fill-opacity="0.45"/>
+<rect x="26" y="158" width="8" height="8" rx="2" fill="#31c3b5"/><text x="42" y="166.5" class="ui" style="font-weight:700;font-size:13px">Shop</text><circle cx="83.2" cy="162" r="3" fill="#f07068"/><text x="90.2" y="166" class="ui" style="font-size:11.5px;fill:#e6e8eb">2 waiting</text><g transform="translate(246,155)" fill="#e6e8eb"><path d="M13 1L14 5L11 8L7 7L6 3L9 0z"/><path opacity=".5" d="M5 4L6 7L4 9L1 8L0 5L2 3z"/><path opacity=".5" d="M10 9L7 8L5 10L6 13L9 14L11 12z"/></g><text x="265" y="166" class="uim" style="fill:#e6e8eb">Lead</text>
+<text x="49" y="194" class="ui" style="font-size:13px">shop-site</text>
 <text x="61" y="220" class="ui" style="font-size:12.5px;font-weight:700">Assistant</text><text x="251.725" y="220" class="uim">working</text>
-<text x="61" y="244" class="ui" style="font-size:12.5px;font-weight:700">Lead</text><text x="99.05000000000001" y="244" class="uim">the new checkout</text><circle cx="244.84" cy="240" r="3" fill="#f07068"/><text x="251.84" y="244" class="ui" style="font-size:11.5px;fill:#e6e8eb">question</text>
+<text x="61" y="244" class="ui" style="font-size:12.5px;font-weight:700">Designer</text><text x="124" y="244" class="uim">the new checkout</text><circle cx="244.84" cy="240" r="3" fill="#f07068"/><text x="251.84" y="244" class="ui" style="font-size:11.5px;fill:#e6e8eb">question</text>
 <text x="49" y="272" class="ui" style="font-size:13px">shop-data</text><text x="121.68" y="272" class="uim">Assistant</text><circle cx="257.95" cy="268" r="3" fill="#4fbf7b"/><text x="264.95" y="272" class="ui" style="font-size:11.5px;fill:#e6e8eb">ready</text>
 <text x="49" y="300" class="ui" style="font-size:13px;fill:#a9b0b7">shop-infra</text><text x="127.24000000000001" y="300" class="uim" style="font-size:11px">▸</text>
 <text x="49" y="318" class="uim" style="fill:#6b727a">shop-old · closed</text>
@@ -63,9 +64,9 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <path class="arrow" d="M 300 162 C 324 164, 334 172, 352 178" marker-end="url(#fo)"/>
 <rect x="352" y="154" width="414" height="88" rx="10" class="ok"/>
 <text x="366" y="176" style="font-weight:700;fill:#0b5f58">The Lead button opens the lead</text>
-<text x="366" y="195" class="mut">It holds the lead's word and news; while its own row stands below, that</text>
-<text x="366" y="212" class="mut">row has the word. By the name: what waits in the project; a click opens</text>
-<text x="366" y="229" class="mut">Tasks on it. No lead: no button; its session closed: “No lead”.</text>
+<text x="366" y="195" class="mut">It holds the lead's word and news: the lead has no other row.</text>
+<text x="366" y="212" class="mut">While it is open the header is lit, a bar marks the space you are in.</text>
+<text x="366" y="229" class="mut">By the name: what waits, a click opens Tasks. Session closed: “No lead”.</text>
 <path class="arrow" d="M 302 346 C 328 330, 330 300, 352 290" marker-end="url(#fo)"/>
 <rect x="352" y="252" width="414" height="70" rx="10" class="ok"/>
 <text x="366" y="274" style="font-weight:700;fill:#0b5f58">A click on the header folds it</text>

@@ -30,9 +30,9 @@ import { leadSeats } from "../project-lead.js";
 import { dirs } from "../dirs.js";
 import { projectDrop } from "../project-drag.js";
 import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces } from "../project-groups.js";
-import { headerModel, inboxCount, inboxOldest, inboxSlugs, leadIn, newsStale, windowSessions } from "../project-header.js";
+import { headerModel, inboxCount, inboxOldest, inboxSlugs, leadIn, leadOpen, newsStale, windowSessions } from "../project-header.js";
 import { LEADS } from "../core/roles.js";
-import { LEAD_PLACES } from "../lead-tab.js";
+import { LEAD_PLACES, leadTabOf, leadViewOf, onlyLeadView } from "../lead-tab.js";
 import { leadPlacesOf } from "../lead-places.js";
 import { leadSign } from "../lead-sign.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
@@ -57,6 +57,8 @@ import { groupWord, sessionWord, toneHex, waits as waitsOn } from "../core/sessi
 const rowHeight = ({ tree }) => (tree ? 28 : 30);
 // How far right the rows of a project start. The space on the left is where its line runs.
 const STEP = 15;
+// How tall the bar is at the left of the space on screen while its project's lead is open.
+const HERE = 16;
 // The Projects add-on's switch (SB-50). Off, the sidebar knows no project. Asked at each draw, so a flip shows at once.
 const projectsOn = () => on("projects");
 const REOPENED_HINT = "reopened, not saved yet"; // projects.json still has the old id: hp project repair writes the new one
@@ -155,6 +157,8 @@ export class Spaces {
     this.feed = new WaitsFeed();
     this.feed.start(cx, (cx) => cx.notify(), projectsOn);
     this.waitsCache = null;
+    this.now = {}; // what one draw works out once (rowsNow, windowNow, dataNow, heads, leadShown)
+    this.before = new Map(); // space id -> the tab the person was on there, before the lead's (noteTab)
     this.headLeads = new Map(); // lead space id -> its header's model, for the headers of the current draw that stand for a lead
     this.aliases = {}; // open canonical id -> the recorded one it was reopened as, for the current draw (space-identity.js)
     this.projectFolded = [];
@@ -216,6 +220,7 @@ export class Spaces {
     const now = Date.now();
     const sp = spaces();
     this.updateColors(sp);
+    this.noteTab(sp);
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const ps = panes();
     this.publishParents(sp, ps);
@@ -603,13 +608,108 @@ export class Spaces {
     return out;
   }
 
+  // One draw's rows, open spaces and lists, each asked for once.
+  rowsNow() {
+    return (this.now.rows ??= this.ordered());
+  }
+
+  windowNow() {
+    this.rowsNow(); // it says which new spaces are drawn
+    return (this.now.window ??= this.openWindow());
+  }
+
+  dataNow() {
+    return (this.now.data ??= this.windowData());
+  }
+
+  // The machines that aren't this computer; with none, no machine has a header.
+  remotes(rows) {
+    return [...new Set([...rows.map((r) => r.w.machine).filter(Boolean), ...this.machines.map((m) => m.name)])].sort();
+  }
+
+  // The projects with a heading, on every machine: [{ g, spaces: those under it, home: the lead's space, lead: headerModel(), shown }].
+  // shown: false while its machine is folded. Worked out before any row is drawn: the lead of one has no row of its own.
+  heads() {
+    if (this.now.heads) return this.now.heads;
+    const out = (this.now.heads = []);
+    if (!this.projectsText) return out;
+    const machines = new Map();
+    for (const r of this.rowsNow()) machines.set(r.w.machine ?? null, [...(machines.get(r.w.machine ?? null) ?? []), r]);
+    const folds = this.settings.machine_tags !== true && this.remotes(this.rowsNow()).length > 0;
+    for (const [m, list] of machines) {
+      const structure = this.structureFor(list, this.windowNow());
+      if (!structure) continue;
+      const byId = new Map(structure.blocks.map((b) => [b.id, b]));
+      for (const g of structure.groups) {
+        const home = byId.get(g.lead?.space)?.rows[0]?.w;
+        const lead = headerModel({ group: g, space: home, data: this.dataNow(), news: 0, bound: Boolean(home && this.leadMark(home)?.bound) });
+        const spaces = [g.lead?.space, ...g.members].flatMap((id) => byId.get(id)?.rows ?? []).map((r) => r.w);
+        out.push({ g, spaces, home, lead, shown: !(folds && this.folded.has(m)) });
+      }
+    }
+    return out;
+  }
+
+  // The leads a heading stands for, which have no row among their space's sessions: [{ address, space }]. An Assistant that leads keeps
+  // its row, and so does the lead of a project with no heading.
+  leadsAside() {
+    return (this.now.aside ??= this.heads().filter((h) => h.g.lead?.tab && h.lead.session).map((h) => ({ address: h.lead.session, space: h.home.id })));
+  }
+
+  // The project whose lead is open on screen, when its heading is drawn: { space, address }, or null. That heading is the one row lit.
+  leadShown() {
+    if (this.now.shown !== undefined) return this.now.shown;
+    for (const h of this.heads()) {
+      const w = h.shown ? h.spaces.find((x) => x.active) : null;
+      if (!w) continue;
+      const home = h.g.lead?.tab && h.home === w ? leadIn(w, { tab: h.g.lead.tab, project: h.g.project, bound: Boolean(this.leadMark(w)?.bound) }, this.dataNow()) : null;
+      if (leadOpen(w, { project: h.g.project, home }, this.dataNow(), leadViewOf)) return (this.now.shown = { space: w.id, address: h.lead.session });
+    }
+    return (this.now.shown = null);
+  }
+
+  // The tab a space shows.
+  shownTab(w) {
+    return w.tabs?.find((tab) => tab.active)?.id ?? (w.active ? focused()?.tab : null) ?? null;
+  }
+
+  // Remembers the tab the person is on in the open space, unless it is the lead's.
+  noteTab(sp) {
+    const w = sp.find((s) => s.active);
+    const tab = w && this.shownTab(w);
+    if (tab && leadTabOf(w)?.id !== tab) this.before.set(w.id, tab);
+  }
+
+  // Where a press on a space leads while the space shows the lead's tab: the tab the person was on before it, else (after a
+  // restart) the Assistant's, else the first of its own. Null: the space shows a tab of its own, or has no other.
+  tabBefore(w) {
+    const lead = leadTabOf(w);
+    if (!lead || this.shownTab(w) !== lead.id) return null;
+    const data = this.windowData();
+    const sessions = windowSessions(w, data);
+    // Beside the lead in that tab another session has the focus: the person is there already.
+    if (w.active && sessions.some((s) => s.focused && s.status !== null && s.address !== lead.lead?.address)) return null;
+    const own = w.tabs.filter((tab) => tab.id !== lead.id && !onlyLeadView(tab.id, data.panes)).map((tab) => tab.id);
+    const assistant = [...Object.values(data.slots ?? {}).map((s) => s.tab), ...sessions.filter((s) => s.assistant).map((s) => s.tab)];
+    return [this.before.get(w.id), ...assistant, ...own].find((id) => own.includes(id)) ?? null;
+  }
+
+  // A press on a space, on its row or its number in the rail.
+  openSpace(id) {
+    const w = spaces().find((s) => s.id === id);
+    const back = w ? this.tabBefore(w) : null;
+    run("space.select", { id });
+    if (back) run("tab.select", { id: back });
+  }
+
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
-    const rows = this.ordered();
+    const rows = this.rowsNow();
+    this.noteTab(spaces());
     this.headLeads = new Map();
     this.blockAbove = null; // what stands above the next block (blockGap)
     this.headed = new Set(); // the spaces under a project's heading in this draw (lineTitle)
-    this.window = this.openWindow();
+    this.window = this.windowNow();
     this.aliases = this.readAliases(this.window);
     // `under`, set by the lists view, adds rows beneath a space: its agents.
     const draw = (r) => {
@@ -618,12 +718,7 @@ export class Spaces {
       this.passed?.(r.w);
       return [this.row(r, t)];
     };
-    const remote = [
-      ...new Set([
-        ...rows.map((r) => r.w.machine).filter(Boolean),
-        ...this.machines.map((m) => m.name),
-      ]),
-    ].sort();
+    const remote = this.remotes(rows);
     this.tagged = false;
     if (!remote.length) {
       return this.machineLoading(null) && !rows.length
@@ -741,7 +836,7 @@ export class Spaces {
     const dark = darkTheme();
     const byId = new Map(blocks.map((b) => [b.id, b]));
     const byProject = new Map(groups.map((g) => [g.project, g]));
-    const data = groups.length ? this.windowData() : null; // asked only for a heading
+    const data = groups.length ? this.dataNow() : null; // asked only for a heading
     // A project's drag is off under a scope (its rows are not in the file's order there): no drop line.
     const drop = this.scopeOn() && this.scope() ? null : this.projectDropFor(blocks, groups, layout, list[0]?.w.machine ?? null);
     const out = [];
@@ -822,24 +917,9 @@ export class Spaces {
     const pins = this.pinnedSessions;
     if (!pins?.length || !this.projectsText) return empty;
     if (this.pinCache) return this.pinCache;
-    const machines = new Map();
-    for (const r of this.ordered()) machines.set(r.w.machine ?? null, [...(machines.get(r.w.machine ?? null) ?? []), r]);
-    const data = this.windowData();
-    const groups = [];
-    const leads = new Set();
-    const window = this.openWindow(); // asked while the rows are being made, so not the last draw's
-    for (const list of machines.values()) {
-      const structure = this.structureFor(list, window);
-      if (!structure) continue;
-      const byId = new Map(structure.blocks.map((b) => [b.id, b]));
-      for (const g of structure.groups) {
-        groups.push(g);
-        const space = byId.get(g.lead?.space)?.rows[0]?.w;
-        const session = headerModel({ group: g, space, data, news: 0, bound: Boolean(space && this.leadMark(space)?.bound) }).session;
-        if (session) leads.add(session);
-      }
-    }
-    this.pinCache = pinMarks(groups, pins.map((p) => ({ address: p.address, space: leadKey(p.space, this.coreName), lead: leads.has(p.address) })));
+    const heads = this.heads();
+    const leads = new Set(heads.map((h) => h.lead.session).filter(Boolean));
+    this.pinCache = pinMarks(heads.map((h) => h.g), pins.map((p) => ({ address: p.address, space: leadKey(p.space, this.coreName), lead: leads.has(p.address) })));
     return this.pinCache;
   }
 
@@ -906,9 +986,9 @@ export class Spaces {
     const unread = this.news[g.project];
     const lead = headerModel({ group: g, space: w, data, news: unread?.count, stale: newsStale(unread?.oldest, Date.now()), bound: Boolean(w && this.leadMark(w)?.bound) });
     if (lead.icon) this.headLeads.set(w.id, lead);
-    // Folded, the heading is the only row the lead has here: the next-agent keys stop at it. (Not when it is pinned, nor in the
-    // plain view, where the agents are listed below.)
-    if (this.under && lead.session && folded && !this.pinnedLead?.(lead.session)) this.leadRowShown?.(lead.session);
+    // The heading is the only row the lead has here (an Assistant that leads has one while the project is open): the next-agent keys
+    // stop at it. (Not when it is pinned, nor in the plain view, where the agents are listed below.)
+    if (this.under && lead.session && (folded || g.lead.tab) && !this.pinnedLead?.(lead.session)) this.leadRowShown?.(lead.session);
     const leadSay = this.fits(lead.session ? sessionWord(lead.state, (data?.terminals ?? []).find((k) => k.address === lead.session), { asks: shared("inbox.asks") }) : null);
     const fold = flip ?? ((cx) => {
       this.projectFolded = toggleFolded(this.projectFolded, g.project);
@@ -923,7 +1003,7 @@ export class Spaces {
     const now = w && this.leadMark(w)?.bound ? { now: { bound: true, session: lead.session } } : {};
     const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g), colour: pickedColour(this.projectsText, g.project) });
     const chevron = Icon(`chevron-${folded ? "right" : "down"}`, 11);
-    // Does the lead's own row stand below (lists.js)? It says the word then, and the button keeps the dot of what waits or is ready.
+    // Does an Assistant that leads have its row below (lists.js)? It says the word then, and the button keeps the dot of what waits or is ready.
     const rowed = Boolean(this.under) && !folded && Boolean(lead.session) && !this.pinnedLead?.(lead.session) && this.listed(w) && Boolean(this.leadListed?.(w));
     // unsaid: no row and no line says it, the space lists its sessions and this one has no row there.
     const rows = inside.flatMap((b) => b.rows).flatMap((r) => (this.summary?.(r.w)?.says ?? []).map((x) => (x.hidden && this.listed(r.w) ? { ...x, unsaid: true } : x))).filter((x) => x.address !== lead.session);
@@ -943,6 +1023,12 @@ export class Spaces {
     const shownShort = (counted && leadSpeaks) || ((this.width ?? Infinity) < SLIM && (counted || Boolean(leadSay)));
     const tag = this.machineTag(inside[0]?.rows[0]?.w.machine ?? null);
     const colour = colourHex(g.project, darkTheme(), this.projectsText);
+    // The lead is open: this row is the lit one, folded too, where it also says in which space the person is.
+    // An Assistant that leads has its row for that; folded, only this one.
+    const shown = this.leadShown();
+    const here = shown
+      ? inside.flatMap((b) => b.rows).find((r) => r.w.id === shown.space)?.w
+      : folded && w?.active && lead.focused && !this.pinnedLead?.(lead.session) ? w : undefined;
     return this.headerEvents(h_flex()
       .id(`project-${g.project}`)
       .h(28)
@@ -954,12 +1040,15 @@ export class Spaces {
       .text_size(TEXT.caption)
       .text_color(t.muted)
       .cursor_pointer()
-      .hover((s) => s.bg(t.hover))
+      .when(Boolean(here), (el) => el.bg(t.selected))
+      .when(!here, (el) => el.hover((s) => s.bg(t.hover)))
       .tooltip(g.title), { g, inside, flip, menu, click: fold })
       .child(div().id(`project-dot-${g.project}`).flex_none().size(8).rounded(2).bg(colour))
       .child(div().min_w(0).truncate().text_size(TEXT.body).font_semibold().text_color(t.foreground).child(g.title))
       .when(Boolean(tag), (el) => el.child(this.tagElement(`project-tag-${g.project}-${inside[0].rows[0].w.machine}`, tag, t)))
       .when(folded || this.hovered === g.project, (el) => el.child(this.foldButton(g, folded, chevron, fold, t)))
+      // cut first: the project's name keeps its room
+      .when(Boolean(here) && folded, (el) => el.child(div().id(`project-open-${g.project}`).flex_shrink(1000).min_w(0).truncate().text_size(TEXT.body).text_color(t.muted).tooltip(`You are in ${here.name}`).child(here.name)))
       .when(Boolean(gone.lead), (el) => el.child(div().flex_none().text_color(t.muted).child(gone.lead)))
       .when(Boolean(gone.text), (el) => el.child(div().min_w(0).truncate().text_color(t.muted).tooltip(gone.text).child(gone.text)))
       .when(Boolean(shownSay), (el) => el.child(folded
@@ -969,7 +1058,7 @@ export class Spaces {
       .when(counted, (el) => el.child(this.waitsBadge(g, number, (this.width ?? Infinity) < SLIM && Boolean(leadSay))))
       .child(div().flex_1().min_w(0))
       .when(this.hovered === g.project, (el) => el.child(this.menuButton(g, menu, t)))
-      .when(Boolean(lead.icon), (el) => el.child(this.leadButton(g, lead, rowed && leadSay?.tone === "quiet" ? null : leadSay, { short: rowed, others: counted || Boolean(shownSay) }, t)))
+      .when(Boolean(lead.icon), (el) => el.child(this.leadButton(g, lead, (rowed || here) && leadSay?.tone === "quiet" ? null : leadSay, { short: rowed, others: counted || Boolean(shownSay), lit: Boolean(here) }, t)))
       .when(lead.lost === true, (el) => el.child(this.noLeadButton(g, t)));
   }
 
@@ -1037,8 +1126,10 @@ export class Spaces {
 
   // The "Lead" button of a heading: opens the lead, in the space on screen when that is one of the project's (its pinned tab). Inside it, left of the word, what the lead says for itself (a question, an
   // error, ready, working) and how much news waits for it. Narrow: no sign, and with something waiting by the name only the dot.
-  // short: the dot alone at any width, the lead's row below says the word.
-  leadButton(g, lead, say, { short = false, others = false }, t) {
+  // short: the dot alone at any width, the row of the Assistant that leads says the word below. lit: the whole heading is, and the button
+  // has no ground of its own.
+  leadButton(g, lead, say, { short = false, others = false, lit = false }, t) {
+    const open = lit || lead.focused;
     const narrow = (this.width ?? Infinity) < SLIM;
     const dot = Boolean(say) && say.tone !== "quiet" && (short || (narrow && others));
     const news = lead.news > 0 ? `${lead.news} news waiting for the lead` : null;
@@ -1053,12 +1144,12 @@ export class Spaces {
       .rounded(6)
       .whitespace_nowrap()
       .text_size(TEXT.caption)
-      .text_color(lead.focused || waitsOn(say) ? t.foreground : t.muted)
-      .bg(lead.focused ? t.selected : (quietFill(t.foreground) ?? t.raised))
+      .text_color(open || waitsOn(say) ? t.foreground : t.muted)
+      .when(!lit, (el) => el.bg(quietFill(t.foreground) ?? t.raised))
       .cursor_pointer()
       .accessibility_label("Open the lead")
       .tooltip(["Open the lead", dot ? `Lead: ${say.word}` : null, stale].filter(Boolean).join("\n"))
-      .when(!lead.focused, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
+      .when(!open, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
         this.dragProject = null; // a press on a button is a fresh press
@@ -1071,7 +1162,7 @@ export class Spaces {
         cx.stop_propagation();
         openLead(g.project, lead.open);
       })
-      .when(Boolean(say), (el) => el.child(stateMark(`project-lead-state-${g.project}`, say, { lit: lead.focused, short: dot })))
+      .when(Boolean(say), (el) => el.child(stateMark(`project-lead-state-${g.project}`, say, { lit: open, short: dot })))
       .when(Boolean(news), (el) => el.child(div().id(`project-news-${g.project}`).flex_none().child(`${lead.news} new`)))
       .when(lead.stale === true, (el) => el.child(div().id(`project-stale-${g.project}`).flex_none().child(Icon("warning", 12))))
       .when(!narrow, (el) => el.child(leadSign(14)))
@@ -1343,8 +1434,9 @@ export class Spaces {
 
   // step: a row of a project, set in from the left (stepped).
   row({ w, i, tree, step }, t) {
-    // One row is lit: under the lists view, the focused agent beneath takes it.
-    const lit = w.active && !this.quiet?.(w);
+    // One row is lit: under the lists view, the focused agent beneath takes it; with the lead open, the project's heading.
+    const led = this.leadShown()?.space === w.id;
+    const lit = w.active && !led && !this.quiet?.(w);
     const row = v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -1367,7 +1459,11 @@ export class Spaces {
       ? dragged
       : h_flex().child(div().w(14).flex_none()).child(dragged.flex_1().min_w(0));
     if (!step) return placed;
-    return this.stepped(this.withDragging(this.strip(`strip-space-${w.id}`).on_mouse_down("right", () => this.menu(w)), w, i), placed);
+    const strip = this.strip(`strip-space-${w.id}`)
+      .on_mouse_down("right", () => this.menu(w))
+      // The space on screen while the lead is open: a short grey bar at the panel's edge, apart from the project's coloured line.
+      .when(led, (el) => el.relative().child(div().id(`space-here-${w.id}`).absolute().left(0).top((rowHeight({ tree }) - HERE) / 2).w(2).h(HERE).rounded(1).bg(t.muted)));
+    return this.stepped(this.withDragging(strip, w, i), placed);
   }
 
   // Where the dragged space would land.
@@ -1409,7 +1505,7 @@ export class Spaces {
         this.over = null;
         if (from !== null && over === i && from !== i)
           run("space.move", { id: spaces()[from].id, index: i + 1 });
-        else if (from === i) run("space.select", { id: w.id });
+        else if (from === i) this.openSpace(w.id);
         cx.notify();
       });
   }
@@ -1552,7 +1648,7 @@ export class Spaces {
       .gap(4)
       .when(w.active, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
-      .on_click(() => run("space.select", { id: w.id }))
+      .on_click(() => this.openSpace(w.id))
       .child(
         div()
           .text_color(w.active ? t.foreground : t.muted)
@@ -1587,6 +1683,7 @@ export class Spaces {
   render() {
     const t = theme();
     const collapsed = this.collapsed();
+    this.now = {};
     this.waitsCache = null;
     this.scopeCache = null;
     return v_flex()

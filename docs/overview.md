@@ -164,7 +164,8 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 **The sidebar** (window only; the web app has no project groups) draws a project of two or more spaces
 as a group. Its header has a square in the project's colour, the name, what waits on you there (a click opens
 Tasks on it) and a quiet **Lead** button that opens the lead and says how it is doing; a click elsewhere on the header folds. A thin
-line in the project's colour runs down beside its spaces. When the lead's session is closed the button says **No lead**, and a
+line in the project's colour runs down beside its spaces. The lead has no other row there: while it is open its project's header is lit,
+and a short bar marks the space you are in. When the lead's session is closed the button says **No lead**, and a
 click on it picks a new one.
 The lead is also at hand in every space of its project: a small tab at the far left, with a sign in the project's colour and no word.
 It is the same chat wherever you open it; Alt+0 goes to it, and the Lead button opens it in place

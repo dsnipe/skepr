@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { open } from "./fake/window.js";
 
-// The sessions under a space (SF-190, SF-214): the lead's own row, no row for a task's worker or reviewer without a tab,
+// The sessions under a space (SF-190, SF-214, SF-224): the lead's row is its project's heading, no row for a task's worker or reviewer without a tab,
 // what those say by the project's name or on the space's line, and a second line for "question" and "error" where there is little room. And the collapsed panel's mark on a Mac, whatever the switch says.
 const CLAUDE = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: true, agent: true };
 const LEAD = { "herdr.role": "coordinator" };
@@ -30,25 +30,22 @@ const ids = (root) => root.get("spaces-list").all().map((el) => el.arg("id") ?? 
 const who = (root, a) => root.get("who-" + a)?.text() ?? null;
 const word = (root, a) => root.get("state-" + a)?.text() ?? null;
 
-test("the lead has a row of its own among the sessions, and the heading's button doesn't repeat its word; a press opens it", async () => {
+test("the lead has no row among the sessions: the heading's button says its word, and a press there opens it", async () => {
   const root = (await show({ projects: SHOP, kids: [] })).draw();
-  assert.deepEqual(ids(root), ["ag-t1", "ag-t2", "ag-t3"]);
-  assert.deepEqual([who(root, "t2"), word(root, "t2")], ["Lead", "working"]);
-  assert.equal(root.get("project-shop").text(), "Shop Lead");
-  assert.doesNotMatch(root.get("ag-t2").text(), /⭐/);
-  assert.equal(root.get("ag-t2").arg("opacity"), undefined);
-  root.get("ag-t2").click();
+  assert.deepEqual(ids(root), ["ag-t1", "ag-t3"]);
+  assert.equal(root.get("project-shop").text(), "Shop working Lead");
+  assert.doesNotMatch(root.get("project-shop").text(), /⭐/);
+  root.get("project-lead-shop").click();
   assert.deepEqual(globalThis.fake.ran, [["pane.focus", { pane: "p-t2" }]]);
-  assert.deepEqual(globalThis.fake.order, ["t1", "t2", "t3", "t9"], "the keys go down the list, each session once");
+  assert.deepEqual(globalThis.fake.order, ["t2", "t1", "t3", "t9"], "the keys go down the list, each session once");
 });
 
-test("the lead's row is never dimmed, whatever its setting; focused, it is the one row lit, with the heading's button", async () => {
+test("the lead is focused: its project's heading is the one row lit", async () => {
   const view = await show({ projects: SHOP });
   for (const a of globalThis.fake.agents) a.focused = a.address === "t2";
   globalThis.fake.focused = { tab: "tab-t2" };
   const root = view.draw();
-  assert.equal(root.get("ag-t2").arg("opacity"), undefined);
-  assert.deepEqual(root.all().filter((el) => el.arg("bg") === "selected").map((el) => el.arg("id")).filter((id) => !/^lists-tab/.test(id)), ["project-lead-shop", "ag-t2"]);
+  assert.deepEqual(root.all().filter((el) => el.arg("bg") === "selected").map((el) => el.arg("id")).filter((id) => !/^lists-tab/.test(id)), ["project-shop"]);
 });
 
 test("one agent that is both is one row", async () => {
@@ -72,7 +69,7 @@ test("no row for a task's worker or reviewer without a tab, working, asking or s
   for (const kids of [FOUR, waiting(2), [...waiting(2, "error"), REVIEWER], [FOUR[0]]]) {
     for (const [projects, px] of [[PLAIN], [SHOP], [SHOP, 212]]) {
       const root = (await show({ kids, projects, px, stored: { "workers.opened": '["shop-site"]' } })).draw();
-      assert.deepEqual(ids(root), ["ag-t1", "ag-t2", "ag-t3"]);
+      assert.deepEqual(ids(root), projects === SHOP ? ["ag-t1", "ag-t3"] : ["ag-t1", "ag-t2", "ag-t3"]);
       assert.doesNotMatch(root.get("spaces-list").text(), /Workers|Reviewer|card form|coupon|gift|rounding/);
     }
   }
@@ -201,7 +198,7 @@ test("another space's line counts its workers without naming one, and has no arr
 
 test("little room: question and error go to a second line, so the name has the first; working is not said", async () => {
   const kids = [];
-  const tabs = [TABS[0], [...TABS[1].slice(0, 2), "blocked", {}], ["t3", "docs lookup", "done", {}]];
+  const tabs = [TABS[0], ["t2", "card layout", "blocked", {}], ["t3", "docs lookup", "done", {}]];
   const slim = (await show({ projects: SHOP, kids, tabs, px: 212 })).draw(), wide = (await show({ projects: SHOP, kids, tabs, px: 391 })).draw();
   for (const [a, id] of [["t2", "ag-t2"]]) {
     const two = slim.get("two-" + a);
@@ -216,15 +213,14 @@ test("little room: question and error go to a second line, so the name has the f
   assert.deepEqual([word(slim, "t1"), word(wide, "t1")], [null, "working"]);
 });
 
-test("the lead asks: open, its row has the word and the heading's button the dot; folded, the button has the word", async () => {
+test("the lead asks: the heading's button has the word, open and folded; narrow beside something else, the dot", async () => {
   const tabs = [TABS[0], [...TABS[1].slice(0, 2), "blocked", {}]];
   const at = (rest) => show({ projects: SHOP, tabs, kids: [], ...rest });
   const folded = { "projects.folded": '["shop"]' };
   for (const px of [391, 212]) {
     const root = (await at({ px, api: "blocked" })).draw();
     const button = root.get("project-lead-shop");
-    assert.deepEqual([button.text(), root.get("project-lead-state-shop").kids[0].arg("bg"), word(root, "t2")], ["Lead", "#ff7a7e", "question"]);
-    assert.equal(button.arg("tooltip"), "Open the lead\nLead: question");
+    assert.deepEqual([button.text(), root.get("project-lead-state-shop").kids[0].arg("bg"), root.get("ag-t2")], ["question Lead", "#ff7a7e", undefined]);
     assert.equal(root.get("project-waits-shop"), undefined, "each question is said in its row or line");
   }
   const wide = (await at({ px: 391, api: "blocked", stored: folded })).draw();
