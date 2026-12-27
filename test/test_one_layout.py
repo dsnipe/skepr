@@ -558,40 +558,35 @@ class HerdrOpen(Base):
         self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "f2": f"mine.{n}"})
         self.is_one()
 
-    def test_changed_in_the_old_one_then_skepr_picked_as_told(self):
-        self.waiting()
-        self.change(OTHER, 5)
-        self.put("shared.json", {"layout": ONE})
-        os.remove(self.p("said"))
-        said = self.update()
-        self.assertNotIn("since the last update", said)
-        self.assertEqual([(x[1], json.loads(x[2])) for x in self.said()], [("layout.resize", {"id": "panel", "px": 605})], "the open window reads no file")
-        self.has(5)
+    def since(self, said, goes, holds, n):
+        """The one line about the layout that goes, and all four things in the copy it names."""
+        kept = re.search(rf"you changed the layout {goes} since the last update \(blocks, panel sizes, settings, keys\); {holds} holds, and {goes} as it was is kept in (\S+)", said).group(1)
+        self.assertEqual(said.count("since the last update"), 1)
+        self.assertEqual(by_id(load(f"{kept}/layouts/{goes}.json"))["sidebar"]["size"], {"px": 300 + n})
+        self.assertEqual(load(f"{kept}/layouts/.state/{goes}.json")["nodes"]["panel"]["size"], {"px": 600 + n})
+        self.assertEqual(load(f"{kept}/settings.json")["layouts"][goes], {"mine": n})
+        self.assertEqual(load(f"{kept}/keys.json")[f"layout:{goes}"]["f2"], f"mine.{n}")
 
-    def test_the_open_window_does_not_take_the_sizes(self):
+    def test_changed_in_the_old_one_then_skepr_picked_as_told(self):
+        """Skepr is in use and was carried to the end: it stays exactly as it is."""
         self.waiting()
         self.change(OTHER, 5)
         self.put("shared.json", {"layout": ONE})
-        self.put("deaf", "")
-        said = self.update()
-        kept = re.search(r"couldn't be told the panel sizes you set in skepr-projects since the last update: they are kept in (\S+)", said).group(1)
-        self.assertEqual(load(f"{kept}/layouts/.state/{OTHER}.json")["nodes"]["panel"]["size"], {"px": 605})
+        was = [self.get(f) for f in ("layouts/skepr.json", "layouts/.state/skepr.json")] + [self.get("keys.json")["layout:skepr"]]
+        os.remove(self.p("said"))
+        self.since(self.update(), OTHER, ONE, 5)
+        self.assertEqual(self.said(), [])
+        self.assertEqual([self.get(f) for f in ("layouts/skepr.json", "layouts/.state/skepr.json")] + [self.get("keys.json")["layout:skepr"]], was)
+        self.assertEqual(self.get("settings.json"), {"layouts": {ONE: {"mine": 1}}})
+        self.is_one()
 
     def test_changed_in_skepr_only_then_back_in_the_old_one(self):
+        """Herdr shows the old one: it is carried again whole."""
         self.waiting()
         self.change(ONE, 4)
-        said = self.update()
-        self.assertNotRegex(said, "since the last update|otherwise")
-        self.has(4)
-
-    def test_sizes_are_carried_each_by_itself(self):
-        self.waiting()
-        self.put(f"layouts/.state/{OTHER}.json", {"nodes": {"panel": {"size": {"px": 620}}, "sidebar": {"size": {"px": 280}}}})
-        self.put("layouts/.state/skepr.json", {"nodes": {"panel": {"size": {"px": 640}, "active": "files"}}})
-        self.put("shared.json", {"layout": ONE})
-        said = self.update()
-        self.assertIn("The other's (its panel sizes) are kept in", said)
-        self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"], {"panel": {"size": {"px": 640}, "active": "files"}, "sidebar": {"size": {"px": 280}}})
+        self.since(self.update(), ONE, OTHER, 4)
+        self.assertEqual((self.get("layouts/skepr.json"), self.get("settings.json")), (shipped(), {"layouts": {ONE: {"mine": 1}}}))
+        self.is_one()
 
     def test_a_key_of_theirs_taken_out_of_skepr_stays_out(self):
         self.start(self.two)
@@ -617,23 +612,19 @@ class HerdrOpen(Base):
         os.remove(self.p("deaf"))
         self.put(f"layouts/{OTHER}.json", "{ oops")
         said = self.update()
-        kept = re.search(r"isn't valid JSON any more, .* it is kept in (\S+)", said).group(1)
+        kept = re.search(rf"you changed the layout {OTHER} since the last update \(blocks\); {ONE} holds, .* is kept in (\S+)", said).group(1)
         with open(f"{kept}/layouts/{OTHER}.json") as f:
             self.assertEqual(f.read(), "{ oops")
         self.assertEqual(self.get("layouts/skepr.json"), given, "what came along before stays")
         self.is_one()
 
-    def test_changed_in_both_while_it_waits_the_one_in_use_wins_and_the_other_is_named(self):
+    def test_changed_in_both_while_it_waits_the_one_in_use_holds_whole(self):
         for used, other in ((ONE, OTHER), (OTHER, ONE)):
             self.waiting()
             self.change(ONE, 6)
             self.change(OTHER, 7)
             self.put("shared.json", {"layout": used})
-            said = self.update()
-            kept = re.search(rf"you changed both layouts; {used} is the one in use, so its changes hold. The other's \(its panel sizes, its settings, its blocks\) are kept in (\S+)", said).group(1)
-            self.assertIn(f'{other} f2 = "mine.{6 if other == ONE else 7}"', said)
-            self.assertEqual(by_id(load(f"{kept}/layouts/{other}.json"))["sidebar"]["size"], {"px": 306 if other == ONE else 307})
-            self.assertEqual(load(f"{kept}/keys.json")[f"layout:{other}"]["f2"], "mine.6" if other == ONE else "mine.7")
+            self.since(self.update(), other, used, 6 if other == ONE else 7)
             self.has(6 if used == ONE else 7)
 
     def test_nothing_changed_while_it_waits(self):
@@ -658,19 +649,32 @@ class HerdrOpen(Base):
         self.is_one()
 
     def test_stopped_half_way_then_both_changed(self):
-        for used, other in ((ONE, OTHER), (OTHER, ONE)):
-            self.start(self.two)
-            self.in_use(OTHER)
-            self.put("settings.json", {"layouts": {OTHER: {"mine": 1}}})
-            with mock.patch.object(sh, "merge_keys", side_effect=PowerCut()), contextlib.suppress(PowerCut):
-                self.update()
-            self.change(ONE, 6)
-            self.change(OTHER, 7)
-            self.put("shared.json", {"layout": used})
-            said = self.update()
-            kept = re.search(rf"{used} is the one in use, so its changes hold. The other's \(its panel sizes, its settings, its blocks\) are kept in (\S+)", said).group(1)
-            self.assertEqual(by_id(load(f"{kept}/layouts/{other}.json"))["sidebar"]["size"], {"px": 306 if other == ONE else 307})
-            self.has(6 if used == ONE else 7)
+        """After the carry was finished the one in use holds; before that the old one, whichever Herdr shows."""
+        for step in ("merge_keys", "one_layout_keys"):
+            for used in (ONE, OTHER):
+                self.start(self.two)
+                self.in_use(OTHER)
+                self.put("settings.json", {"layouts": {OTHER: {"mine": 1}}})
+                with mock.patch.object(sh, step, side_effect=PowerCut()), contextlib.suppress(PowerCut):
+                    self.update()
+                keys = self.get("keys.json")
+                keys.setdefault(f"layout:{ONE}", {})
+                self.put("keys.json", keys)
+                self.change(ONE, 6)
+                self.change(OTHER, 7)
+                self.put("shared.json", {"layout": used})
+                holds = ONE if used == ONE and step == "merge_keys" else OTHER
+                self.since(self.update(), OTHER if holds == ONE else ONE, holds, 7 if holds == ONE else 6)
+                self.has(6 if holds == ONE else 7)
+
+    def test_the_second_carry_stops_half_way_then_skepr_picked(self):
+        self.waiting()
+        self.change(OTHER, 7)
+        with mock.patch.object(sh, "one_layout_keys", side_effect=PowerCut()), contextlib.suppress(PowerCut):
+            self.update()
+        self.put("shared.json", {"layout": ONE})
+        self.update()
+        self.has(7)
 
     def test_a_panel_dragged_while_the_update_runs(self):
         self.in_use(OTHER)
@@ -682,20 +686,6 @@ class HerdrOpen(Base):
         with mock.patch.object(sh, "one_layout_keys", dragged):
             self.update()
         self.assertIn(["layout.resize", {"id": "panel", "px": 444}], [[x[1], json.loads(x[2])] for x in self.said()])
-
-    def test_the_window_writes_its_own_sizes_while_the_update_runs(self):
-        self.waiting()
-        self.change(OTHER, 5)
-        self.put("shared.json", {"layout": ONE})
-        os.remove(self.p("said"))
-        real = sh.one_layout_keys
-
-        def written(*a):
-            self.put("layouts/.state/skepr.json", {"nodes": {"panel": {"size": {"px": 409}}}})
-            return real(*a)
-        with mock.patch.object(sh, "one_layout_keys", written):
-            self.update()
-        self.assertEqual([[x[1], json.loads(x[2])] for x in self.said()], [["layout.resize", {"id": "panel", "px": 605}]])
 
     def test_stopped_from_skepr_then_the_other_picked(self):
         self.in_use(ONE)

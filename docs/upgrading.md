@@ -43,9 +43,10 @@ in the open window. `skepr update` puts the two together, and there is nothing t
   are there. A key you had set only in the other layout comes along; one set in both stays as in the layout you use, and the update names it.
 - **Neither was on** (another layout was): the one you had changed is taken, else the one whose panel you get.
 - **Herdr couldn't be told to switch** (its window is open and doesn't answer): the old layout stays and works. Pick Skepr
-  (`Ctrl+Shift+L`); the next `skepr update` takes the old one away. What you change in either of the two until then comes along;
-  where you changed both, the one in use stays and the update says where the other is kept. `skepr doctor` says so until then.
-- **It stopped half way:** run `skepr update` again; it goes on where it stopped.
+  (`Ctrl+Shift+L`); the next `skepr update` takes the old one away. The layout you use at that moment holds, whole; if you changed the other one
+  meanwhile, it is kept and the update says where. `skepr doctor` says so until then.
+- **It stopped half way:** run `skepr update` again; it goes on where it stopped. If it stopped before your old layout was carried over
+  completely, that one is carried again, whole.
 
 The name `skepr-projects` is gone from Herdr's list and from `keys.json` (`layout:skepr-projects`). A script of yours that calls
 `herdr-app do layout.switch '{"name":"skepr-projects"}'` needs `skepr` there.
