@@ -147,8 +147,8 @@ unless you opened one in a tab of its own, also not when one asks or has stopped
 say is still said. A question, a stopped task and ready work are in the number by the project's name, and what that number
 doesn't hold, such as a session that ended in an error, is a word beside it. In a space with no project the word is on the
 space's own line. A click on the number opens Tasks, a click on such a word opens the session that says it. In a panel narrower
-than 230 px "question" and "error" stand on a second line, so the name has the whole row; when in a folded project both the lead
-and something else wait, the lead keeps only its dot in the Lead button. While an "Assistant · Lead" has its row under the open
+than 230 px "question" and "error" stand on a second line, so the name has the whole row; when both the lead of a project
+and something else in it wait, the lead keeps only its dot in the Lead button. While an "Assistant · Lead" has its row under the open
 project, that row has the word at any width, and the button at most a dot.
 
 The panel without projects (the `skepr` layout) is the same, with what follows from having no projects and no Agents tab.

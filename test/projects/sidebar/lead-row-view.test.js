@@ -56,7 +56,8 @@ test("the lead is open, in its own space or another: the heading is the one row 
     assert.deepEqual(lit(root), ["project-shop"]);
     assert.deepEqual(bars(root), ["space-here-" + at[0]]);
     assert.equal(button(root).arg("bg"), undefined, "the button is no second light");
-    assert.equal(root.get("name-" + at[0])?.arg("text_color") ?? "foreground", "foreground");
+    const other = at === HOME ? "shop-api" : "shop-site";
+    assert.deepEqual([at[0], other].map((id) => root.get("space-name-" + id).arg("text_color")), ["foreground", "muted"], "its name is bright, a quiet other's is not");
   }
 });
 
@@ -202,10 +203,11 @@ for (const [how, [given, word]] of Object.entries(WAITS))
 
 test("the lead waits and the scope is on another project: that project's letter in the strip has the dot", async () => {
   const two = { ...SHOP, projects: { ...SHOP.projects, atlas: { title: "Atlas", lead: "notes", members: [] } } };
-  const view = await show({ projects: two, states: { t2: "blocked" }, settings: { project_scope: true }, stored: { "lists.scope": "atlas" } });
-  await view.settle();
-  const dots = view.draw().get("scope-strip").all().filter((el) => /^#/.test(el.arg("bg") ?? ""));
-  assert.ok(dots.length > 0);
+  for (const [states, dot] of [[{ t2: "blocked" }, "#ff7a7e"], [{}, undefined]]) {
+    const view = await show({ projects: two, states, settings: { project_scope: true }, stored: { "lists.scope": "atlas" } });
+    await view.settle();
+    assert.equal(view.draw().get("scope-chip-shop-dot")?.arg("bg"), dot);
+  }
 });
 
 test("the lead's worker with no tab waits: said by the project's name, a press opens that worker", async () => {
@@ -216,7 +218,15 @@ test("the lead's worker with no tab waits: said by the project's name, a press o
   assert.deepEqual(fake.ran.filter(([n]) => n === "terminal.peek").map(([, a]) => a.terminal), ["w1"]);
 });
 
-test("the lead's news and a closed lead are said on the heading too", async () => {
+test("narrow, the lead asks and something else waits too: its dot stays in the button, the word in the tooltip", async () => {
+  for (const stored of [{}, FOLDED]) {
+    const root = (await show({ px: 212, states: { t2: "blocked" }, kids: [["w1", "t1", "card form", "error"]], stored })).draw();
+    assert.equal(root.get("project-lead-state-shop").kids[0].arg("bg"), "#ff7a7e");
+    assert.deepEqual([button(root).text(), button(root).arg("tooltip")], ["Lead", "Open the lead\nLead: question"]);
+  }
+});
+
+test("the lead's news is said on the lit heading too", async () => {
   const inbox = { shop: JSON.stringify({ next: 3, digests: [1, 2].map((id) => ({ id, ts: new Date().toISOString().replace(/\.\d+Z$/, "Z"), text: "x" })) }) };
   assert.equal((await show({ inbox, at: AWAY })).draw().get("project-news-shop").text(), "2 new");
 });
