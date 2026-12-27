@@ -226,9 +226,9 @@ test("narrow, the lead asks and something else waits too: its dot stays in the b
   }
 });
 
-test("the lead's news is said on the lit heading too", async () => {
-  const inbox = { shop: JSON.stringify({ next: 3, digests: [1, 2].map((id) => ({ id, ts: new Date().toISOString().replace(/\.\d+Z$/, "Z"), text: "x" })) }) };
-  assert.equal((await show({ inbox, at: AWAY })).draw().get("project-news-shop").text(), "2 new");
+test("the day-old news mark is on the lit heading too", async () => {
+  const inbox = { shop: JSON.stringify({ next: 3, digests: [{ id: 1, ts: "2026-01-01T00:00:00Z", text: "x" }] }) };
+  assert.ok((await show({ inbox, at: AWAY })).draw().get("project-stale-shop"));
 });
 
 test("working is said by the button, but not on the lit heading: the open chat shows it", async () => {

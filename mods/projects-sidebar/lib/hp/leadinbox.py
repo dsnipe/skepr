@@ -62,7 +62,7 @@ def _valid(entry):
 
 def parse(text):
     """(entries, next id, nudge) of a lead inbox file's text; ValueError and friends (the caller's "no data", GEN-9) when it has
-    the wrong shape. The one reading of the file: the sidebar's badge counts the same entries (docs/projects/sidebar-contract.md 9.2)."""
+    the wrong shape. The one reading of the file: the sidebar reads the same entries (docs/projects/sidebar-contract.md 9.2)."""
     raw = json.loads(text)
     entries = raw["digests"]
     if not isinstance(entries, list) or not all(_valid(e) for e in entries):

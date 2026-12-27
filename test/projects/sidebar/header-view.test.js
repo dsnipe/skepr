@@ -13,9 +13,10 @@ const show = async (name, more = {}) => {
 };
 const stars = (root) => root.text().split("⭐").length - 1;
 const ids = (root) => root.all().map((el) => el.arg("id")).filter((id) => /^(project-shop|project-tools|space-sp|ag-|tab-)/.test(id ?? ""));
-// The "Lead" button, and the lead's unread news (SF-160) in its tooltip, "" with none.
+// The "Lead" button, and the line of its tooltip for a lead that has had none of the project's news for over a day, "" with none.
 const button = (header) => header.get("project-lead-shop");
-const newsTip = (header) => button(header)?.arg("tooltip").match(/\d+ news waiting for the lead/)?.[0] ?? "";
+const STALE = "The lead hasn't had the project's news for over a day.\nWrite anything to it and it gets them.";
+const staleTip = (header) => (button(header)?.arg("tooltip").includes(STALE) ? STALE : "");
 const FOLDED = { "projects.folded": '["shop"]' };
 const active = (name, space) => { const given = fixture(name); given.window.spaces.find((s) => s.id === space).active = true; return { window: given.window }; };
 test("a tab lead: the heading has the title and the Lead button, and stands for the lead: no row of its own under its open space", async () => {
@@ -30,30 +31,36 @@ test("a tab lead: the heading has the title and the Lead button, and stands for 
 const waitsOf = (header) => header.all().find((el) => el.arg("id") === "project-waits-shop")?.text() ?? "";
 const ran = () => globalThis.fake.ran.filter(([n]) => n !== "tabs-tasks.newspace-on");
 
-test("the lead's unread news is in the button's tooltip; none, no such line", async () => {
-  const { header } = await show("tab-lead-blocked");
-  assert.equal(newsTip(header), "3 news waiting for the lead");
-  for (const inbox of [{}, { shop: "{" }, { shop: "" }, { shop: new Error("no") }, { shop: '{"next":1,"digests":[]}' }])
-    assert.equal(newsTip((await show("tab-lead-working", { inbox })).header), "");
-});
 const digest = (id, ago) => ({ id, ts: new Date(Date.now() - ago).toISOString().replace(/\.\d+Z$/, "Z"), text: "x" });
 const inboxOf = (...digests) => ({ shop: JSON.stringify({ next: 9, digests }) });
-const stale = (header) => (header.get("project-stale-shop") ? button(header).arg("tooltip").split("\n").at(-1) : undefined);
-test("a warning mark only once the lead has not read its oldest news for over 24 hours", async () => {
-  const hour = 3600000;
-  assert.equal(stale((await show("tab-lead-working", { inbox: inboxOf(digest(1, 23 * hour), digest(2, hour)) })).header), undefined);
-  assert.equal(stale((await show("tab-lead-working", { inbox: {} })).header), undefined);
-  // the oldest of them counts, wherever it is in the file
-  const { header } = await show("tab-lead-working", { inbox: inboxOf(digest(2, hour), digest(1, 25 * hour)) });
-  assert.equal(stale(header), "2 news waiting for the lead for over 24 h. Write anything to the lead.");
+const HOUR = 3600000;
+const warned = (header) => Boolean(header.get("project-stale-shop"));
+test("news that waits is not said on the button: no count, no line in the tooltip", async () => {
+  const { header } = await show("tab-lead-working", { inbox: inboxOf(digest(1, 23 * HOUR), digest(2, HOUR)) });
+  assert.equal(button(header).text(), "working Lead");
+  assert.doesNotMatch(button(header).arg("tooltip"), /news|\d/);
+  assert.equal(warned(header), false);
 });
-test("the inbox is read with projects.json, for tab leads only, and a new count is drawn", async () => {
-  const view = await show("two-projects");
+test("a warning mark only once the lead has had none of its oldest news for over 24 hours; gone once it is handed over", async () => {
+  for (const inbox of [{}, { shop: "{" }, { shop: "" }, { shop: new Error("no") }, { shop: '{"next":1,"digests":[]}' }])
+    assert.equal(warned((await show("tab-lead-working", { inbox })).header), false);
+  // the oldest of them counts, wherever it is in the file
+  const view = await show("tab-lead-working", { inbox: inboxOf(digest(2, HOUR), digest(1, 25 * HOUR)) });
+  assert.equal(warned(view.header), true);
+  assert.equal(staleTip(view.header), STALE);
+  assert.doesNotMatch(button(view.header).text(), /new/);
+  globalThis.fake.files[INBOX + "shop.json"] = '{"next":9,"digests":[]}';
+  await view.reread();
+  const header = view.draw().get("project-shop");
+  assert.deepEqual([warned(header), staleTip(header)], [false, ""]);
+});
+test("the inbox is read with projects.json, for tab leads only, and a change in it is drawn", async () => {
+  const view = await show("two-projects", { inbox: inboxOf(digest(1, 25 * HOUR)) });
   assert.deepEqual(globalThis.fake.read.filter((p) => p.startsWith(INBOX)), [INBOX + "shop.json"]);
-  assert.equal(newsTip(view.header), "1 news waiting for the lead");
+  assert.equal(staleTip(view.header), STALE);
   globalThis.fake.files[INBOX + "shop.json"] = null;
   await view.reread();
-  assert.equal(newsTip(view.draw().get("project-shop")), "");
+  assert.equal(staleTip(view.draw().get("project-shop")), "");
   assert.equal(globalThis.fake.read.filter((p) => p === CONF).length, 2);
 });
 test("a click on the number opens Tasks on the project's Waits on you: nothing folds, the lead does not open", async () => {
@@ -96,7 +103,7 @@ test("a broken sidebar.json is told once in the console, not every five seconds,
   await view.reread();
   await view.reread();
   assert.deepEqual(warned, ["projects-sidebar: sidebar.json: combined must be true or false"]);
-  assert.equal(newsTip(view.draw().get("project-shop")), "3 news waiting for the lead");
+  assert.equal(button(view.draw().get("project-shop")).text(), "question Lead");
   globalThis.fake.files[SETTINGS] = "{";
   await view.reread();
   assert.equal(warned.length, 2);
@@ -194,15 +201,15 @@ test("a lead that isn't the open tab leaves the header unlit, pinned or in the p
     assert.equal(header.arg("bg"), undefined);
   }
 });
-test("a badge read that fails in any way never stops the next read", async () => {
+test("a read of projects.json or the inbox that fails never stops the next one", async () => {
   const view = await show("tab-lead-blocked");
   const files = globalThis.fake.files;
   globalThis.fake.noHome = true;
   await view.reread();
-  assert.equal(newsTip(view.draw().get("project-shop")), "");
+  assert.equal(staleTip(view.draw().get("project-shop")), "");
   globalThis.fake.noHome = false;
   await view.reread();
-  assert.equal(newsTip(view.draw().get("project-shop")), "3 news waiting for the lead");
+  assert.equal(staleTip(view.draw().get("project-shop")), STALE);
   globalThis.fake.files = { ...files, [CONF]: null };
   await view.reread();
   assert.equal(view.draw().get("project-shop"), undefined);

@@ -30,7 +30,7 @@ import { leadSeats } from "../project-lead.js";
 import { dirs } from "../dirs.js";
 import { projectDrop } from "../project-drag.js";
 import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces } from "../project-groups.js";
-import { headerModel, inboxCount, inboxOldest, inboxSlugs, leadIn, leadOpen, newsStale, windowSessions } from "../project-header.js";
+import { headerModel, inboxOldest, inboxSlugs, leadIn, leadOpen, newsStale, windowSessions } from "../project-header.js";
 import { LEADS } from "../core/roles.js";
 import { LEAD_PLACES, leadTabOf, leadViewOf, onlyLeadView } from "../lead-tab.js";
 import { leadPlacesOf } from "../lead-places.js";
@@ -152,7 +152,7 @@ export class Spaces {
     startPolling(cx);
     // What projects.json said when last read; the views ask `leads` and `projectsText`, which are empty while the add-on is off.
     this.file = { leads: {}, text: "", sure: false }; // leads: canonical lead space id -> { tab, icon, project, bound }; text: "" = nothing usable, no groups
-    this.news = {}; // project slug -> { count, oldest } of the digests that wait in its tab lead's inbox (contract section 9)
+    this.newsSince = {}; // project slug -> when the oldest digest waiting in its tab lead's inbox was written (contract section 9)
     // What waits on the person (SF-160): the number on a project's row, chip and avatar.
     this.feed = new WaitsFeed();
     this.feed.start(cx, (cx) => cx.notify(), projectsOn);
@@ -336,7 +336,7 @@ export class Spaces {
       let icons = {};
       let text = "";
       let sure = false; // read, or known to be absent: what it says of the leads may be told (publishLeadPlaces)
-      const news = {};
+      const newsSince = {};
       try {
         if (!this.coreName) {
           const r = await hc(["server", "status", "--json"]);
@@ -357,8 +357,8 @@ export class Spaces {
         try {
           const path = `${home()}/.local/share/herdr-projects/state/news/lead-inbox/${slug}.json`;
           const text = await readTextFile(path);
-          const count = inboxCount(text);
-          if (count) news[slug] = { count, oldest: inboxOldest(text) };
+          const oldest = inboxOldest(text);
+          if (oldest) newsSince[slug] = oldest;
         } catch {
           /* Unreadable: no news. */
         }
@@ -367,8 +367,8 @@ export class Spaces {
       this.leadsOnce.done(n);
       if (!this.leadsOnce.fresh(n)) return;
       if (typeof text !== "string") text = "";
-      if (JSON.stringify([icons, news, settings]) !== JSON.stringify([this.file.leads, this.news, this.settings]) || text !== this.file.text || sure !== this.file.sure) {
-        this.news = news;
+      if (JSON.stringify([icons, newsSince, settings]) !== JSON.stringify([this.file.leads, this.newsSince, this.settings]) || text !== this.file.text || sure !== this.file.sure) {
+        this.newsSince = newsSince;
         this.settings = settings;
         this.file = { leads: icons, text, sure };
         cx.notify();
@@ -642,7 +642,7 @@ export class Spaces {
       const byId = new Map(structure.blocks.map((b) => [b.id, b]));
       for (const g of structure.groups) {
         const home = byId.get(g.lead?.space)?.rows[0]?.w;
-        const lead = headerModel({ group: g, space: home, data: this.dataNow(), news: 0, bound: Boolean(home && this.leadMark(home)?.bound) });
+        const lead = headerModel({ group: g, space: home, data: this.dataNow(), bound: Boolean(home && this.leadMark(home)?.bound) });
         const spaces = [g.lead?.space, ...g.members].flatMap((id) => byId.get(id)?.rows ?? []).map((r) => r.w);
         out.push({ g, spaces, home, lead, shown: !(folds && this.folded.has(m)) });
       }
@@ -983,8 +983,7 @@ export class Spaces {
   // say. Open, a word of its own says what a worker or reviewer with no row says in a listed space, when the number doesn't hold it.
   projectHeader(g, inside, folded, t, data, gone, flip = null) {
     const w = inside.find((b) => b.id === g.lead?.space)?.rows[0]?.w;
-    const unread = this.news[g.project];
-    const lead = headerModel({ group: g, space: w, data, news: unread?.count, stale: newsStale(unread?.oldest, Date.now()), bound: Boolean(w && this.leadMark(w)?.bound) });
+    const lead = headerModel({ group: g, space: w, data, stale: newsStale(this.newsSince[g.project], Date.now()), bound: Boolean(w && this.leadMark(w)?.bound) });
     if (lead.icon) this.headLeads.set(w.id, lead);
     // The heading is the only row the lead has here (an Assistant that leads has one while the project is open): the next-agent keys
     // stop at it. (Not when it is pinned, nor in the plain view, where the agents are listed below.)
@@ -1125,15 +1124,14 @@ export class Spaces {
   }
 
   // The "Lead" button of a heading: opens the lead, in the space on screen when that is one of the project's (its pinned tab). Inside it, left of the word, what the lead says for itself (a question, an
-  // error, ready, working) and how much news waits for it. Narrow: no sign, and with something waiting by the name only the dot.
+  // error, ready, working), and a warning mark when the lead has had none of its news for over a day. Narrow: no sign, and with something waiting by the name only the dot.
   // short: the dot alone at any width, the row of the Assistant that leads says the word below. lit: the whole heading is, and the button
   // has no ground of its own.
   leadButton(g, lead, say, { short = false, others = false, lit = false }, t) {
     const open = lit || lead.focused;
     const narrow = (this.width ?? Infinity) < SLIM;
     const dot = Boolean(say) && say.tone !== "quiet" && (short || (narrow && others));
-    const news = lead.news > 0 ? `${lead.news} news waiting for the lead` : null;
-    const stale = lead.stale === true ? `${news} for over 24 h. Write anything to the lead.` : news;
+    const stale = lead.stale === true ? "The lead hasn't had the project's news for over a day.\nWrite anything to it and it gets them." : null;
     return h_flex()
       .id(`project-lead-${g.project}`)
       .flex_none()
@@ -1163,7 +1161,6 @@ export class Spaces {
         openLead(g.project, lead.open);
       })
       .when(Boolean(say), (el) => el.child(stateMark(`project-lead-state-${g.project}`, say, { lit: open, short: dot })))
-      .when(Boolean(news), (el) => el.child(div().id(`project-news-${g.project}`).flex_none().child(`${lead.news} new`)))
       .when(lead.stale === true, (el) => el.child(div().id(`project-stale-${g.project}`).flex_none().child(Icon("warning", 12))))
       .when(!narrow, (el) => el.child(leadSign(14)))
       .child("Lead");

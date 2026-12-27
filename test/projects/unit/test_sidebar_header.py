@@ -1,4 +1,4 @@
-"""The lead's news badge on the project header (docs/projects/sidebar-contract.md section 9): T-SB-14 (Python half).
+"""The lead's waiting news as the project header reads it (docs/projects/sidebar-contract.md section 9): T-SB-14 (Python half).
 
 The header model itself is JavaScript only (the CLI cannot see the window); what `hp sidebar plan --json` prints of it is
 `news`, the digests that wait in each tab lead's inbox. The golden fixtures are test/projects/fixtures/sidebar/header-*.json.
@@ -46,7 +46,7 @@ class Golden(unittest.TestCase):
                 self.assertEqual(news, expected["news"])
 
     def test_t_sb_14_the_count_is_what_the_lead_inbox_itself_reads(self):
-        """One truth: the badge shows what the lead's hook would deliver."""
+        """One truth: the sidebar counts what the lead's hook would deliver."""
         for case, given, _ in cases():
             for slug, text in (given.get("inbox") or {}).items():
                 if text is None:
