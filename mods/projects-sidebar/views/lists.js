@@ -50,6 +50,7 @@ export class Lists {
     this.spaces.summary = null;
     this.spaces.speaker = null;
     this.spaces.leadListed = null;
+    this.spaces.now = {};
     this.spaces.pinCache = null;
     this.spaces.scopeCache = null;
     this.spaces.waitsCache = null;
@@ -87,7 +88,8 @@ export class Lists {
     order.push(...pins.filter((p) => all.some((a) => a.address === p)));
     // A pinned session of a project's space carries the project as a tag; its space row inside the project says it is pinned above.
     this.spaces.pinnedSessions = (pinned?.members ?? []).map((a) => ({ address: a.address, space: a.space }));
-    const tagged = { ...view, pinTag: (a) => { const tag = this.spaces.pinInfo().tags[a.address]; return tag ? { ...tag, own: this.spaces.ownIcon(tag.project) } : null; } };
+    // A pinned lead that is open leaves the light to its project's heading.
+    const tagged = { ...view, unlit: this.spaces.leadShown()?.address, pinTag: (a) => { const tag = this.spaces.pinInfo().tags[a.address]; return tag ? { ...tag, own: this.spaces.ownIcon(tag.project) } : null; } };
     // No worker or reviewer of a task under a pinned session either (the Agents tab has them).
     tagged.index = new Map([...view.index].map(([parent, kids]) => [parent, kids.filter((k) => ![ROLE.worker, ROLE.reviewer].includes(this.agents.role(k.address)))]));
     this.spaces.above = () => (pinned ? this.agents.groupRows(pinned, 0, tagged, t) : []);
@@ -118,20 +120,21 @@ export class Lists {
         return kept.get(w.id);
       };
     };
+    const aside = this.spaces.leadsAside().filter((l) => !pins.includes(l.address));
     const itemsOf = once((w) =>
       [...w.tabs]
         .sort((a, b) => coordTab(b) - coordTab(a))
         .flatMap((tab) =>
           tabSessions(tab, all.filter((a) => a.tab === tab.id), paneAt, detached)
-            // A pinned one has its row above every space.
-            .filter((x) => !pins.includes((x.a ?? x.term).address))
+            // A pinned one has its row above every space; a lead's is its project's heading.
+            .filter((x) => !pins.includes((x.a ?? x.term).address) && !aside.some((l) => l.address === (x.a ?? x.term).address))
             .map((x) => (x.a ? x : { ...x, tab })),
         ));
     const addressOf = (x) => (x.a ?? x.term ?? x.kid).address;
     // The workers and reviewers of tasks with no tab have no row here (the Agents tab lists them), but what they say is counted
-    // with the space's: Agents.team, under its rows and under the sessions of it pinned above.
-    const hiddenOf = once((w) => this.agents.team(w.id, [...itemsOf(w).map(addressOf), ...this.spaces.pinnedSessions.filter((p) => p.space === w.id).map((p) => p.address)], nested));
-    // A folded project's heading takes the lead's place in the order of the next-agent keys.
+    // with the space's: Agents.team, under its rows, under the sessions of it pinned above and under the lead that lives there.
+    const hiddenOf = once((w) => this.agents.team(w.id, [...itemsOf(w).map(addressOf), ...[...this.spaces.pinnedSessions, ...aside].filter((p) => p.space === w.id).map((p) => p.address)], nested));
+    // The project's heading takes the lead's place in the order of the next-agent keys.
     this.spaces.leadRowShown = (address) => {
       if (all.some((a) => a.address === address)) order.push(address);
     };
@@ -166,7 +169,7 @@ export class Lists {
     const tabOf = (w, x) => x.tab ?? w.tabs.find((tab) => tab.id === x.a?.tab);
     // A session behind a chat is lit with its tab; beside others there, with its chat's pane.
     const litTerm = (x) => x.tab.id === shownTab && (!x.pane || panes().some((p) => p.pane === x.pane && p.focused));
-    // Does the lead of a project have a row of its own under this space? If not, the space row carries the icon.
+    // Does the lead of a project without a heading have a row under this space? If not, the space row carries the icon.
     this.spaces.tabRowShown = (w) => itemsOf(w).some((x) => this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}, addressOf(x)) !== undefined);
     // The space's own sessions, a row each.
     // step: under a space of a project, the rows stand right of its line, and the strip there acts as its row.

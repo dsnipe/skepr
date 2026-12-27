@@ -105,6 +105,17 @@ export function leadIn(space, lead, data) {
   return { tabs, session: all.find((s) => s.assistant), lost: false };
 }
 
+// Is the lead what is open on screen in this space (active, data.tab its tab)? True in the space's tab of the lead: a view of its chat
+// (viewOf(pane) gives the project) or, in the lead's own space, its real one (home: leadIn()'s, for a tab lead). Not while another
+// session of that tab has the focus: that one's row is lit then.
+export function leadOpen(space, { project, home = null }, data, viewOf) {
+  const tab = data?.tab;
+  if (space?.active !== true || !tab || !list(space.tabs).some((x) => x.id === tab)) return false;
+  const view = list(data.panes).some((p) => p.tab === tab && viewOf(p) === project);
+  if (!view && (home?.session?.tab ?? home?.tabs?.[0]) !== tab) return false;
+  return !windowSessions(space, data).some((s) => s.focused && s.status !== null && s.address !== home?.session?.address);
+}
+
 // What the header row of one project shows and does:
 //   icon     the star, or null when the project has no lead in the window (no lead, its space or its tab is not there)
 //   lead     "tab", "space" or null

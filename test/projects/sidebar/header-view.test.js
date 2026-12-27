@@ -18,14 +18,14 @@ const button = (header) => header.get("project-lead-shop");
 const newsTip = (header) => button(header)?.arg("tooltip").match(/\d+ news waiting for the lead/)?.[0] ?? "";
 const FOLDED = { "projects.folded": '["shop"]' };
 const active = (name, space) => { const given = fixture(name); given.window.spaces.find((s) => s.id === space).active = true; return { window: given.window }; };
-test("a tab lead: the heading has the title and the Lead button, and the lead has its own row under its open space", async () => {
+test("a tab lead: the heading has the title and the Lead button, and stands for the lead: no row of its own under its open space", async () => {
   const { root, header } = await show("tab-lead-working", active("tab-lead-working", "spA"));
   assert.match(header.text(), /^Shop/);
-  assert.equal(button(header).text(), "Lead");
+  assert.equal(button(header).text(), "working Lead", "the button says what the lead does");
   assert.equal(stars(root), 0, "no star in words: the button has its icon");
-  assert.deepEqual(ids(root), ["project-shop", "space-spA", "ag-t1", "ag-t2", "space-spB", "space-spC"]);
+  assert.deepEqual(ids(root), ["project-shop", "space-spA", "ag-t1", "space-spB", "space-spC"]);
   const folded = await show("tab-lead-working", { stored: FOLDED });
-  assert.equal(button(folded.header).text(), "working Lead", "folded, the button says it");
+  assert.equal(button(folded.header).text(), "working Lead", "folded too");
 });
 const waitsOf = (header) => header.all().find((el) => el.arg("id") === "project-waits-shop")?.text() ?? "";
 const ran = () => globalThis.fake.ran.filter(([n]) => n !== "tabs-tasks.newspace-on");
@@ -123,12 +123,12 @@ test("a state Herdr's lists don't have is said from the session's own record", a
   const { header } = await show("tab-lead-state-unknown", { stored: FOLDED });
   assert.equal(header.get("project-lead-state-shop").text(), "error");
 });
-test("a detached lead: the button selects its space and tab, and its row is among the space's", async () => {
+test("a detached lead: the button selects its space and tab, and it has no row among the space's", async () => {
   const { root, header } = await show("tab-lead-detached-chat", active("tab-lead-detached-chat", "spA"));
-  assert.ok(root.get("tab-tA1") && root.get("tab-tA2"));
+  assert.ok(root.get("tab-tA1") && !root.get("tab-tA2"));
   button(header).click();
   assert.deepEqual(ran(), [["space.select", { id: "spA" }], ["tab.select", { id: "tA2" }]]);
-  assert.equal(button(header).arg("bg"), "selected"); // its tab is shown
+  assert.equal(header.arg("bg"), "selected"); // its tab is shown
 });
 test("a lead tab without an AI session: the button opens the tab", async () => {
   const { header } = await show("tab-lead-no-session");
@@ -155,9 +155,9 @@ test("a one-space project has no header; its lead's row says Lead", async () => 
   assert.equal(root.get("project-shop"), undefined);
   assert.match(root.get("ag-t2").text(), /Lead/);
 });
-test("the next-agent keys reach the lead at its row, and at the folded heading that stands for it", async () => {
+test("the next-agent keys reach the lead at the heading that stands for it, open or folded", async () => {
   await show("tab-lead-working");
-  assert.deepEqual(globalThis.fake.order, ["t1", "t2", "t5"]);
+  assert.deepEqual(globalThis.fake.order, ["t2", "t1", "t5"]);
   await show("tab-lead-working", { stored: { "projects.folded": '["shop"]' } });
   assert.deepEqual(globalThis.fake.order, ["t2"]);
 });
@@ -188,7 +188,7 @@ test("the plain list (combined off): the header has the lead's button, the space
   button(header).click();
   assert.deepEqual(ran(), [["pane.focus", { pane: "pA2" }]]);
 });
-test("only one row is lit: a focused lead that is pinned, or listed below in the plain view, leaves the header unlit", async () => {
+test("a lead that isn't the open tab leaves the header unlit, pinned or in the plain view", async () => {
   for (const more of [{ stored: { pins: '["t2"]' } }, { settings: { combined: false } }]) {
     const { header } = await show("tab-lead-idle", more);
     assert.equal(header.arg("bg"), undefined);

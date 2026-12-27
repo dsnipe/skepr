@@ -129,7 +129,7 @@ test("T-LS-29 the header opens the lead beside the Assistant", async () => {
   root.get("project-lead-shop").click();
   assert.deepEqual(globalThis.fake.ran.filter(([n]) => n === "pane.focus"), [["pane.focus", { pane: "p2" }]]);
   const rows = root.all().map((el) => el.arg("id")).filter((id) => /^(ag|who)-t\d$/.test(id ?? "")).map((id) => id.slice(-2)).filter((a, i, all) => all.indexOf(a) === i);
-  assert.deepEqual(rows, ["t1", "t2", "t3"]);
+  assert.deepEqual(rows, ["t1", "t3"], "the lead's row is the header");
 });
 test("T-LS-30 a closed lead is said on the header, and one press opens the picker", async () => {
   const root = (await show(closed)).draw();

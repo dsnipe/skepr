@@ -56,12 +56,14 @@ test("the button opens the lead and folds nothing; anywhere else on the heading 
   assert.equal(view.store.get("projects.folded"), "[]");
 });
 
-test("the lead is open: the button is lit, not the heading", async () => {
+test("the lead is open: the heading is lit, and the button has no ground of its own", async () => {
   const given = fixture("tab-lead-idle");
   given.window.agents.find((a) => a.address === "t2").focused = true;
+  given.window.spaces.find((s) => s.id === "spA").active = true;
+  given.window.tab = "tA2";
   const { root } = await draw(given);
-  assert.equal(root.get("project-lead-shop").arg("bg"), "selected");
-  assert.equal(root.get("project-shop").arg("bg"), undefined);
+  assert.equal(root.get("project-lead-shop").arg("bg"), undefined);
+  assert.equal(root.get("project-shop").arg("bg"), "selected");
 });
 
 test("the lead asks: its word is inside the button and the number beside the name leaves its question out", async () => {

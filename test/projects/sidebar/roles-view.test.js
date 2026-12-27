@@ -34,13 +34,19 @@ test("each row says the role, then the name; no role: the name alone, or the top
     }
 });
 
-test("the lead's row says Lead with its topic, not its star; the panel tells the other mods who leads", async () => {
-  const given = fixture("tab-lead-working");
-  given.window.terminals.find((k) => k.address === "t2").title = "Plan the sale";
-  given.window.agents.find((a) => a.address === "t2").tab_name = "Lead";
-  const view = await open(given);
+// A project of one space has no heading, so its lead keeps its row.
+const alone = (name) => { const given = fixture(name); given.projects.projects.shop.members = []; return given; };
+test("the lead's sign is on the heading's button and on no row; in a project of one space its row says Lead with its topic; the panel tells the other mods who leads", async () => {
+  const named = (given) => {
+    given.window.terminals.find((k) => k.address === "t2").title = "Plan the sale";
+    given.window.agents.find((a) => a.address === "t2").tab_name = "Lead";
+    return given;
+  };
+  const one = (await open(named(alone("tab-lead-working")))).draw();
+  assert.deepEqual([who(one, "t2"), who(one, "t1")], [[["Lead"], ["Plan the sale"]], [["Assistant"], ["tA1"]]]);
+  const view = await open(named(fixture("tab-lead-working")));
   const root = view.draw();
-  assert.deepEqual([who(root, "t2"), who(root, "t1")], [[["Lead"], ["Plan the sale"]], [["Assistant"], ["tA1"]]]);
+  assert.deepEqual([who(root, "t2"), who(root, "t1")], [null, [["Assistant"], ["tA1"]]]);
   assert.ok(root.get("project-lead-shop").icons().includes("lead-cells-14"), "the heading's Lead button has the lead's sign");
   assert.equal(root.all().filter((el) => el.kind.endsWith("lead-cells-14.svg")).length, 1, "and no row has one");
   assert.equal(globalThis.fake.shared["projects-sidebar.leads"], undefined, "never from a draw");
@@ -59,11 +65,11 @@ test("one agent that is both, and an Assistant that leads and has not started: i
 });
 
 test("two sessions in the lead's tab: the header's one leads, the other has no role and not the tab's name", async () => {
-  const given = fixture("tab-lead-two-sessions");
-  for (const a of given.window.agents) a.tab_name = "Coordinator";
-  const view = await open(given);
-  const root = view.draw();
-  assert.deepEqual([who(root, "t2"), who(root, "t7")], [[["Lead"], ["Coordinator"]], [[], ["Claude Code"]]]);
+  for (const [given, lead] of [[fixture("tab-lead-two-sessions"), null], [alone("tab-lead-two-sessions"), [["Lead"], ["Coordinator"]]]]) {
+    for (const a of given.window.agents) a.tab_name = "Coordinator";
+    const root = (await open(given)).draw();
+    assert.deepEqual([who(root, "t2"), who(root, "t7")], [lead, [[], ["Claude Code"]]]);
+  }
 });
 
 test("an ended session keeps its tab's name; an agent beside an Assistant that has not started doesn't get the Assistant's", async () => {

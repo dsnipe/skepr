@@ -94,7 +94,13 @@ In the layout with projects, a project's heading is its colour's dot, its name a
 The button opens the lead; the rest of the heading folds the project (the arrow shows when it is folded, or under the
 pointer). The lead's own word and its news ("2 new") stand inside the button, what waits in the project by the name ("2
 waiting", "1 ready"). The circles and chips of the project strip have a dot and no number: red for a question or an
-error, green for ready work. A narrow panel writes "Lead" without the star.
+error, green for ready work. A narrow panel writes "Lead" without its sign.
+
+**With the lead open, the project's heading is the lit row**, in whichever space of the project you are, and the button
+leaves out "working". The space whose tabs you see has a bright name and a short grey bar at the panel's left edge. A press
+on that space goes back to the tab you were on before the lead (after a restart of the window, to the Assistant), and a press
+on a session or a tab goes there. A press on the heading only folds or unfolds the project; folded, it stays lit and says
+the space's name beside the project's.
 
 A thin line in the project's colour runs from the square in its heading down to its last row, so you see which spaces
 belong to it: they stand a step to the right of the line, and a space of no project stands at the left edge, after a gap. A
@@ -130,19 +136,20 @@ worker's or a reviewer's own name or task. A name that only repeats the role ("L
 one tab only one has the tab's name: the Assistant, else the first.
 
 In the left panel, with and without projects, the space you are in always lists its sessions. Every other space is one line:
-its name, who speaks there, and on the right its word ("shop-api  Lead  question"). A small arrow after the name, only
+its name, who speaks there, and on the right its word ("shop-api  Designer  question"). A small arrow after the name, only
 where a space has more than one session, opens and closes that list; it is remembered. In a panel narrower than 230 px a line with a word leaves out who
 says it. The narrow rail, and a panel set to two lists (`combined` off), have no such lines.
 
-Under a space stand its own sessions: the Assistant, the lead and the sessions in your tabs. The lead of a project has a row of
-its own there, and one agent that is both is one row, "Assistant · Lead". The workers of tasks and their reviewers have no row
+Under a space stand its own sessions: the Assistant and the sessions in your tabs. The lead of a project has no row there: it is
+its project's heading, whose Lead button says what the lead asks. An agent that is both has its row, "Assistant · Lead", and in a
+project of one space, which has no heading, the lead has its row too. The workers of tasks and their reviewers have no row
 unless you opened one in a tab of its own, also not when one asks or has stopped: the **Agents** tab lists them all. What they
 say is still said. A question, a stopped task and ready work are in the number by the project's name, and what that number
 doesn't hold, such as a session that ended in an error, is a word beside it. In a space with no project the word is on the
 space's own line. A click on the number opens Tasks, a click on such a word opens the session that says it. In a panel narrower
 than 230 px "question" and "error" stand on a second line, so the name has the whole row; when in a folded project both the lead
-and something else wait, the lead keeps only its dot in the Lead button. While the project is open and the lead's row stands under
-it, that row has the word at any width, and the button at most a dot.
+and something else wait, the lead keeps only its dot in the Lead button. While an "Assistant · Lead" has its row under the open
+project, that row has the word at any width, and the button at most a dot.
 
 The panel without projects (the `skepr` layout) is the same, with what follows from having no projects and no Agents tab.
 There are no project headings and no **Lead** buttons, and no tooltips (how long a session has been in its state is told only in
@@ -200,6 +207,8 @@ Point at it for the project's name and the question's own words. It is always th
   last tab opens it too.)
 - **The Lead button** in the left panel, a notification and **Answer** in Tasks open it where you are when the space on
   screen is one of the project's; from any other space they take you to the lead's own.
+- **In the left panel** the project's heading is lit while you are in it, and a press on the space takes you back to the tab you
+  were on ([above](#how-the-window-looks)).
 - **It can't be closed.** Ctrl+Shift+W does nothing on it. To end the lead's session, right-click it, **Stop lead…**, which asks
   first. Closing the last of the other tabs closes the space, as before. Once the lead's session has ended, its own tab
   closes like any other. On a second computer that shows the space and doesn't have the project, the tab says that this lead
