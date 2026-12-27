@@ -41,13 +41,14 @@ export async function changeSaved(hub: Call, machine: string | null, change: (va
   throw new Error("The spaces kept changing meanwhile: try again.");
 }
 
-// A layout node's terminals (a terminal block's, or a chat block's agent) and its blocks' ids (the panes).
+// A layout node's terminals (a terminal block's, or a chat block's agent) and its blocks' ids (the panes). One more view of a chat
+// (props copy) has no terminal of its own: closing the space must not end that agent.
 function walk(node: any, out = { terminals: [] as string[], panes: [] as string[] }) {
   if (!node || typeof node !== "object") return out;
   if (node.type === "block" && typeof node.id === "string") out.panes.push(node.id);
   const c = node.content;
   if (typeof c?.terminal === "string") out.terminals.push(c.terminal);
-  if (typeof c?.props?.terminal === "string") out.terminals.push(c.props.terminal);
+  if (typeof c?.props?.terminal === "string" && c.props.copy !== true) out.terminals.push(c.props.terminal);
   for (const ch of node.children ?? []) walk(ch, out);
   return out;
 }

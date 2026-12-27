@@ -43,10 +43,12 @@ export function isUnread(k, seen = {}, asked = 0) {
   return (k.turn ?? 0) > Math.max(readTurn(k, seen), asked);
 }
 
-// Every terminal a layout node shows: a terminal block's, or a chat block's agent.
+// Every terminal a layout node shows: a terminal block's, or a chat block's agent. Not one more view of a chat (props copy): its
+// agent is another tab's (the lead's, in its project's other spaces).
 function terminalsIn(node, out = []) {
   if (!node || typeof node !== "object") return out;
   const c = node.content;
+  if (c?.props?.copy === true) return out;
   if (c?.terminal) out.push(c.terminal);
   if (c?.props?.terminal) out.push(c.props.terminal);
   for (const ch of node.children ?? []) terminalsIn(ch, out);

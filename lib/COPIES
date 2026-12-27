@@ -53,6 +53,8 @@ core/settings.js: chat newspace skepr-settings coordinator
 core/host.js: chat newspace skepr-settings coordinator
 core/secrets.js: chat skepr-settings tabs-tasks
 move.js: menu-tasks tabs-tasks
+lead-tab.js: coordinator menu-tasks new-menu-tasks newspace skepr-settings spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar pane-chat chat
+lead-sign.js: tabs-tasks projects-sidebar
 taskwhere.js: task-pr task-browser
 emoji-data.js: chat-react spaces-chat
 notify.js: chat spaces-chat tabs-tasks tasks skepr-settings workspace-status-chat projects-sidebar

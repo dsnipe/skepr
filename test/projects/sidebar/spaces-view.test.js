@@ -234,10 +234,16 @@ test("the rail and the two-lists view have no lines and no arrows", async () => 
 });
 
 test("the lead's icon is on a line only when no word there says Lead", async () => {
-  const lead = async (id, rest = {}) => (await show({ projects: { version: 1, machine: "mac-a", projects: { p: { title: "P", lead: id, members: [] } } }, ...rest })).draw().get("space-" + id).text();
+  const row = async (id, more = {}) => (await show({ projects: { version: 1, machine: "mac-a", projects: { p: { title: "P", lead: id, members: [], ...more } } } })).draw().get("space-" + id).all(); // an element is thenable here
+  const lead = async (id, more) => (await row(id, more))[0].text();
+  const sign = async (id, more) => (await row(id, more))[0].icons().includes("lead-cells-14");
   assert.equal(await lead("shop-site"), "shop-site", "its row says Assistant · Lead");
   assert.equal(await lead("shop-infra"), "shop-infra Assistant · Lead error");
-  assert.match(await lead("shop-api"), /⭐ Reviewer question/, "another session speaks");
+  assert.match(await lead("shop-api"), /^shop-api Reviewer question/, "another session speaks");
+  assert.equal(await sign("shop-api"), true, "with the lead's sign");
+  assert.equal(await sign("shop-site"), false);
+  assert.match(await lead("shop-api", { icon: "🛒" }), /🛒 Reviewer question/, "an icon the project chose stays");
+  assert.equal(await sign("shop-api", { icon: "🛒" }), false);
 });
 
 test("the project filter: a picked project's spaces are lines, a waiting session it folds away stays in the keys' walk", async () => {

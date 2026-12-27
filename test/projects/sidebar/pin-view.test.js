@@ -26,7 +26,7 @@ test("a pinned member session: it stays in the Pinned group with the project as 
   const ids = order(root);
   assert.equal(ids[0], "ag-t2"); // above every space, as pins always were
   assert.equal(ids.filter((id) => id === "ag-t2").length, 1);
-  assert.equal(root.get("pin-tag-t2").text(), "⭐ Shop");
+  assert.equal(root.get("pin-tag-t2").text(), "Shop");
   assert.equal(root.get("pin-tag-t2").arg("tooltip"), "Project Shop");
   const mark = root.get("pin-mark-spB");
   assert.equal(mark.arg("tooltip"), "1 pinned above");
@@ -64,7 +64,7 @@ test("a tab lead: its session (t2, the header's) gets neither tag nor mark, a me
   assert.equal(found(rootLead, "pin-tag-").length + found(rootLead, "pin-mark-").length, 0);
   const member = await open({ ...f, stored: { pins: '["t5"]' } });
   const rootMember = member.draw();
-  assert.equal(rootMember.get("pin-tag-t5").text(), "⭐ Shop");
+  assert.equal(rootMember.get("pin-tag-t5").text(), "Shop");
   assert.ok(rootMember.get("pin-mark-spB"));
   assert.equal(found(rootMember, "pin-mark-").length, 1);
 });
@@ -76,6 +76,13 @@ test("unpin: the tag and the mark go with the pin", async () => {
   assert.equal(found(root, "pin-tag-").length + found(root, "pin-mark-").length, 0);
   assert.ok(order(root).includes("ag-t2"));
 });
+test("the tag has the lead's sign, or the icon the project chose", async () => {
+  assert.deepEqual((await show(["t2"])).root.get("pin-tag-t2").icons(), ["lead-cells-14"]);
+  const projects = fixture().projects;
+  projects.projects.shop.icon = "🛒";
+  const tag = (await show(["t2"], { projects })).root.get("pin-tag-t2");
+  assert.deepEqual([tag.icons(), tag.text()], [[], "🛒 Shop"]);
+});
 test("a long title is shortened with an ellipsis and never wraps", async () => {
   const f = fixture();
   f.projects.projects.shop.title = "A very long project title that cannot fit";
@@ -83,7 +90,7 @@ test("a long title is shortened with an ellipsis and never wraps", async () => {
   const text = root.get("pin-tag-t2").text();
   assert.ok(text.endsWith("…") && [...text].length <= 20, text);
   assert.equal(root.get("pin-tag-t2").arg("tooltip"), "Project A very long project title that cannot fit");
-  assert.ok(root.get("pin-tag-t2").calls.some((c) => c[0] === "truncate"));
+  assert.ok(root.get("pin-tag-t2").kids.at(-1).calls.some((c) => c[0] === "truncate"));
 });
 test("the narrow rail has no tag and no mark", async () => {
   const { root } = await show(["t2"], { width: 60 });
@@ -103,7 +110,7 @@ test("a project with a closed member still draws its pin tag and mark, and its m
   projects.projects.shop.members.push("spZ");
   projects.names = { spZ: "old-notes" };
   const { root } = await show(["t2"], { projects });
-  assert.equal(root.get("pin-tag-t2").text(), "⭐ Shop");
+  assert.equal(root.get("pin-tag-t2").text(), "Shop");
   assert.ok(root.get("pin-mark-spB"));
   root.get("project-shop").calls.find((c) => c[0] === "on_mouse_down" && c[1] === "right")[2]({}, { stop_propagation() {} });
   const spec = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1)[1];

@@ -28,11 +28,12 @@ import { button as uiButton, segmented, TEXT, RADIUS, toast, plainError } from "
 import { on as addonOn } from "./addons.js";
 import { stateMark } from "./state-mark.js";
 import { sessionWord } from "./core/session-state.js";
-import { LEADS, leads, ownerOf, whoIs } from "./core/roles.js";
+import { LEADS, ROLE, leads, ownerOf, roleOf, whoIs } from "./core/roles.js";
 // "End Claude Code?" and its buttons: core/menus.js (the web app's header asks in the same words).
 import { every, within } from "./repeat.js";
 import { endAgent } from "./core/menus.js";
 import { guardStart } from "./host-full-view.js";
+import { leadPlaces, leadViewOf } from "./lead-tab.js";
 
 const CHAT = "chat";
 const LABEL = "herdr.chat";
@@ -130,6 +131,9 @@ const lazySlot = (pane) => Object.values(shared("coordinator.slots") ?? {}).find
 // The agent a chat pane shows.
 const agentOf = (chat) => terminals().find((x) => chatPane(x) === chat && x.state === "live")?.address ?? null;
 
+// The lead a pane is only a view of, in its project's pinned tab (lead-tab.js), or null: no herdr.chat names that pane.
+const leadViewed = (p) => { const project = leadViewOf(p); return project ? { project, address: null, title: project, ...leadPlaces()?.leads?.[project] } : null; };
+
 // Zoom (SF-207): Herdr zooms one pane of a tab, and a switch puts another pane in the old one's place, so the zoom goes
 // with it. Herdr doesn't say what split, terminal.keep and pane.close do to a zoom, and pane.zoom is a toggle: the state
 // is read first, and pressed only for a pane that isn't zoomed. Another pane zoomed by then is the person's choice.
@@ -196,7 +200,9 @@ export default class Pane extends View {
         if (c !== "toggle" || !self?.focused) continue;
         if (Date.now() - this.born < 2000 || Date.now() - lastSwap < 3000) continue;
         lastSwap = Date.now();
-        if (self.mod === CHAT) { if (shownBy(self.pane)) this.toTerminal(self.pane, cx); }
+        const lead = leadViewed(self);
+        if (lead) { if (lead.address) run("terminal.peek", { terminal: lead.address }); }
+        else if (self.mod === CHAT) { if (shownBy(self.pane)) this.toTerminal(self.pane, cx); }
         else if (chatty(self)) this.toChat(self, cx);
       }
     });
@@ -346,19 +352,21 @@ export default class Pane extends View {
     if (!self) return div();
     // A chat pane wears its agent's header: same name, folder and status.
     const chatMode = self.mod === CHAT;
-    const agent = chatMode ? agentOf(self.pane) : null;
-    const entry = agent ? { terminal: agent } : null;
-    const p = (entry && parked(entry.terminal)) ?? self;
-    const lazy = chatMode && !entry && lazySlot(self.pane);
+    // The lead's view wears the lead's: its terminal opens over the tab, and nothing here ends it (its tab's menu does).
+    const lead = chatMode ? leadViewed(self) : null;
+    const agent = lead ? lead.address : chatMode ? agentOf(self.pane) : null;
+    const entry = agent && !lead ? { terminal: agent } : null;
+    const p = (agent && parked(agent)) ?? self;
+    const lazy = chatMode && !entry && !lead && lazySlot(self.pane);
     // A copy of a chat whose agent's label names another pane: it still switches.
-    const stray = chatMode && !entry ? shownBy(self.pane) : null;
+    const stray = chatMode && !entry && !lead ? shownBy(self.pane) : null;
     // An artifact (mods/artifacts: mod "art-<id>") shows its title and version.
     const art = self.mod?.startsWith("art-") ? shared("artifacts.titles")?.[self.mod] ?? self.title : null;
     const prog = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "Shell";
     // An Assistant reads as its space ("tor-gameboy"), never what it runs (SHEP-36: the composer's model menu says which
     // agent): its role, the space's name, then its folder, quieter.
     const record = terminals().find((x) => x.address === (agent ?? self.terminal)) ?? null;
-    const isAssistant = Boolean(lazy) || record?.labels?.["herdr.role"] === "coordinator";
+    const isAssistant = !lead && (Boolean(lazy) || record?.labels?.["herdr.role"] === "coordinator");
     const space = isAssistant ? spaces().find((s) => s.tabs?.some((x) => x.id === self.tab)) : null;
     const name = art ?? (isAssistant ? spaceName(space, { home: home() }) : chatMode && p === self ? "Chat" : prog);
     const pic = art !== null ? svg("mods/artifacts/artifacts.svg").size(14).flex_none().text_color(t.dim) : icon(p.program, 14, t.dim);
@@ -366,8 +374,8 @@ export default class Pane extends View {
     // No frame says which pane has the keyboard, so its name stands in a grey chip. Alone in its tab, or zoomed over the
     // others, there is nothing to tell apart: no chip.
     // The role, bolder, then what the session is on, in grey; a pane with no session keeps its one name, and no bold word.
-    const session = art === null && Boolean(lazy || (record?.state === "live" && record.program?.agent));
-    const who = session ? whoHere(self, lazy ? null : record, Boolean(lazy), space, prog) : { role: null, on: name };
+    const session = art === null && Boolean(lazy || lead || (record?.state === "live" && record.program?.agent));
+    const who = lead ? { role: roleOf(record, { lead: true }) ?? ROLE.lead, on: lead.title } : session ? whoHere(self, lazy ? null : record, Boolean(lazy), space, prog) : { role: null, on: name };
     const alone = self.zoomed || panes().filter((x) => x.tab === self.tab).length < 2;
     const chip = self.focused && !alone;
     const beside = !self.focused && !alone;
@@ -381,7 +389,7 @@ export default class Pane extends View {
     const address = agent ?? self.terminal ?? null;
     const word = sessionWord(p === self ? p.status : null, terminals().find((x) => x.address === address), { seen: shared("chat.seen"), asks: shared("inbox.asks") });
     const say = word?.kind === "ready" && self.focused ? null : word; // the person is looking at it
-    const canSwitch = chatMode ? Boolean(entry) || Boolean(lazy) || Boolean(stray) : chatty(self);
+    const canSwitch = lead ? Boolean(record) : chatMode ? Boolean(entry) || Boolean(lazy) || Boolean(stray) : chatty(self);
     // An Assistant (chat or terminal): its Autopilot switch on the right, before the hover buttons (none while the
     // Autopilot add-on is off).
     const apFor = addonOn("autopilot") ? apSpace(agent ?? (chatMode ? null : self.terminal), lazy || null) : null;
@@ -434,12 +442,12 @@ export default class Pane extends View {
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
         .child(this.button(t, `ph-z-${pane}`, self.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
-        .when(!entry, el => el.child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })))
+        .when(!entry && !lead, el => el.child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })))
         .when(Boolean(entry), el => el.child(this.button(t, `ph-x-${pane}`, "close", null, null, () => { this.ending = true; }))))
       .when(canSwitch, (el) => el.child(this.switcher(t, `ph-mode-${pane}`, chatMode,
         (cx) => this.toChat(self, cx),
         // No agent yet: the chat starts it (no first message) and then shows its terminal.
-        (cx) => (lazy && !shownBy(pane) ? setShared("chat.startreq", { pane, at: Date.now() }) : this.toTerminal(pane, cx)))));
+        (cx) => (lead ? run("terminal.peek", { terminal: lead.address }) : lazy && !shownBy(pane) ? setShared("chat.startreq", { pane, at: Date.now() }) : this.toTerminal(pane, cx)))));
   }
 }
 

@@ -18,6 +18,7 @@ import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
 import { MoveMenu } from "./move-menu.js";
 import { chatPane } from "./core/spaces.js";
 import { placesFor } from "./move.js";
+import { leadBy, leadViewOf, pinnedLead, stopLead } from "./lead-tab.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
 
@@ -68,7 +69,8 @@ function items(p, git, known) {
         ...(parent ? [[`Send back to ${parent.name || parent.program?.name || "its parent"}`, "terminal.park", { terminal: term.address }]] : []),
         // the pane header names no address: its menu has the link to each session, a tab's second one too
         ...(session?.program?.agent ? [[COPY_LINK.row, "session.link", { terminal: session.address }]] : []),
-        ["Close pane", "pane.close", { pane: tg.pane }],
+        // the lead's view in its pinned tab would only come back
+        ...(leadViewOf(panes().find((x) => x.pane === tg.pane)) ? [] : [["Close pane", "pane.close", { pane: tg.pane }]]),
       ];
     }
     // A session's row without a tab (a worker, a reviewer): its link is all there is to do.
@@ -79,12 +81,15 @@ function items(p, git, known) {
       // Restarting goes through this machine's core: agents here only.
       // Opened from a session's row in the left panel (tg.terminal), it is about that one: a lead beside the Assistant isn't
       // restarted as the Assistant.
-      const clicked = (tg.terminal && terminals().find((x) => x.address === tg.terminal && x.state === "live")) || null;
+      // The project's pinned lead tab is about the lead, wherever it runs; a row of another session in it, about that one.
+      const pinned = pinnedLead(tg.id), lead = pinned && [undefined, pinned.lead?.address].includes(tg.terminal) ? pinned : null;
+      const about = lead ? lead.lead?.address : tg.terminal;
+      const clicked = (about && terminals().find((x) => x.address === about && x.state === "live")) || null;
       const shown = clicked && !isCoordinator(clicked) ? (panes().some((x) => x.terminal === clicked.address) ? clicked : null) : agentIn(tg.id);
       const agent = shown?.address.includes("/") ? null : shown;
       const coord = clicked && !isCoordinator(clicked) ? null : coordinatorIn(tg.id);
       // A coordinator tab, with its agent or still waiting for the person's first message.
-      const coordTab = isCoordinatorTab(tg.id) && (!clicked || isCoordinator(clicked));
+      const coordTab = !lead?.pane && isCoordinatorTab(tg.id) && (!clicked || isCoordinator(clicked));
       const restartable = agent && (taskOf(agent) || (coord ? !agent.labels?.["herdr.agent"] || entryFor(agent, known ?? []) : entryFor(agent, known ?? [])));
       // Its rows and words: core/menus.js's tabMenu (the web app's tab menu reads the same list).
       // The session it is about, behind a chat or on another machine too.
@@ -97,10 +102,12 @@ function items(p, git, known) {
         instructions: ["coordinator.edit", { tab: tg.id, terminal: coord?.address }],
         switch: ["coordinator.switch", { terminal: agent?.address }],
         restart: ["coordinator.restart", { terminal: agent?.address }],
+        stop: ["lead.stop", { terminal: lead?.lead?.address }],
         close: ["tab.close", { id: tg.id }],
       };
-      return tabMenu({ link: Boolean(session), role: !coordTab && mayHaveRole(session), movable: placesFor(session).length > 0, assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
-        .filter((it) => !it.sep).map((it) => [it.label, ...does[it.id]]);
+      return tabMenu({ lead: lead ? (lead.pane ? "view" : "tab") : null, link: Boolean(session), role: !coordTab && mayHaveRole(session), movable: !lead?.pane && placesFor(session).length > 0, assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
+        // a lead with no session now can't be stopped
+        .filter((it) => !it.sep && !(it.id === "stop" && !session)).map((it) => [it.label, ...does[it.id]]);
     }
     case "space": {
       // A space in the list with projects (mods/projects-sidebar). Its rows and words: core/menus.js's spaceMenu (the
@@ -134,7 +141,7 @@ function menuIcon(command, args) {
   if (command === "panel") return args.icon;
   const own = { "role.menu": "mods/menu-tasks/user-round.svg", "session.link": "mods/menu-tasks/link.svg", "move.menu": "mods/workspace-chrome/panel-right.svg", "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
   if (own) return own;
-  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
+  const name = command.endsWith(".close") || command === "lead.stop" ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
@@ -215,6 +222,7 @@ export default class Menu extends View {
     if (it[1] === "session.link") return void this.copyLink(it[2].terminal, cx);
     closeOverlay(props()?.overlay);
     if (it[1] === "panel") this.panel(it[2]);
+    else if (it[1] === "lead.stop") stopLead(leadBy(it[2].terminal));
     else if (it[1] === "overflow-tab") run("tab.select", { id: it[2].id });
     else if (it[1].startsWith("coordinator.") || it[1] === "tab.close" || it[1] === "role.menu" || it[1] === "move.menu") this.agentAction(it[1], it[2]);
     // Our dialogs (the app's one footer), not Herdr's prompt and confirm.
@@ -289,7 +297,8 @@ export default class Menu extends View {
     const p = props();
     if (p?.tab !== "tab") return null;
     const own = panes().filter((x) => x.tab === p.target?.id);
-    const prog = (own.find((x) => x.program?.agent) ?? own.find((x) => x.program?.name))?.program;
+    const lead = pinnedLead(p.target?.id)?.lead?.address;
+    const prog = (own.some((x) => leadViewOf(x)) ? terminals().find((x) => x.address === lead)?.program : null) ?? (own.find((x) => x.program?.agent) ?? own.find((x) => x.program?.name))?.program;
     if (!prog?.name) return null;
     const pic = !prog.icon ? div().w(14).flex_none() : prog.tint ? svg(prog.icon).size(14).flex_none().text_color(t.muted) : image(prog.icon).w(14).h(14).flex_none();
     return h_flex().id("mi-program").h(28).flex_none().px(8).gap(8).items_center().text_size(TEXT.label).text_color(t.muted)
@@ -341,7 +350,7 @@ export default class Menu extends View {
       .children(
         tabs ? list.map((it, i) => this.tabRow(it, i, list, cx)) : list.map((it, i) =>
           v_flex()
-            .when(i > 0 && (it[1].endsWith(".close") || it[0] === "Keybinds" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
+            .when(i > 0 && (it[1].endsWith(".close") || it[1] === "lead.stop" || it[0] === "Keybinds" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
             // lib/ui.js's 32 menu row; the keyboard's row is selected too.
             .child(menuRow(`mi-${i}`, this.copying && it[1] === "session.link" ? COPY_LINK.loading : it[0], { icon: menuIcon(it[1], it[2]), hint: shortcut(it[1], it[2]), onClick: (_e, cx) => this.choose(i, cx) })
               .on_mouse_down("left", (e) => { this.rowAt = rectOf(e); })

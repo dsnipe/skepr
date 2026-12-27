@@ -5,6 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover } from "gpui-base";
 import { theme } from "herdr";
+import { leadSign } from "../lead-sign.js";
 
 // Plain px: Herdr scales a mod's sizes by zoom itself.
 export const TEXT = {
@@ -21,6 +22,10 @@ export const SIZE = { group: 30, menu: 31, row: 28, icon: 26, iconSmall: 20 };
 
 export const Icon = (name, size = 14) =>
   svg(`mods/projects-sidebar/icons/${name}.svg`).size(size).flex_none();
+
+// A lead's mark in a list: the icon its project chose, else the lead's sign (LEAD_SIGN), drawn in `color`. No mark stays none.
+export const LEAD_SIGN = Symbol("the lead's sign");
+export const leadMarkOf = (mark, color) => (mark === LEAD_SIGN ? leadSign(14).text_color(color) : mark);
 
 export function Badge(text) {
   const t = theme();

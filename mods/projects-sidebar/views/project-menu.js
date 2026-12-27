@@ -5,6 +5,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, nextCommand, notify, openOverlay, props, run, settings, setShared, shared, theme } from "herdr";
 import { BOX, MENU, MOD, atOnce, colourItems, freshJobs, hpCall, hpStatus, hpWrite, menuHeight, menuItems, planCard, resultToast, samePlan, statusCard } from "../project-menu.js";
 import { COLOURS } from "../project-colour.js";
+import { showLeadHere } from "../lead-tab.js";
 import { TEXT } from "./ui.js";
 import { button, openLeadPick, openNewProject, openPick, openPlan, openRename } from "./project-dialogs.js";
 
@@ -23,8 +24,11 @@ async function hp(argv, timeout) {
   }
 }
 
-// What a click on a header that stands for a lead opens, as the agent rows do (agentRow, tabRow).
-export function openLead({ pane, space, tab }) {
+// The lead of a project: its pinned tab in the space on screen when that is one of the project's own, else where the lead lives (open:
+// headerModel's), as the agent rows do (agentRow, tabRow).
+export function openLead(project, open) {
+  if (showLeadHere(project) || !open) return;
+  const { pane, space, tab } = open;
   if (pane) return run("pane.focus", { pane });
   run("space.select", { id: space });
   if (tab) run("tab.select", { id: tab });
@@ -124,7 +128,7 @@ export class ProjectMenu {
   choose(id) {
     const { project, title, open, machine, lead, now, colour } = props();
     close();
-    if (id === "open") openLead(open);
+    if (id === "open") openLead(project, open);
     else if (id === "status") openStatus(title);
     else if (id === "rename") openRename(title);
     else if (id === "colour") openColour({ project, title, colour });

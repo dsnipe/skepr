@@ -32,7 +32,7 @@ test("the heading: the project's dot, its name stronger than the spaces, a Lead 
   assert.equal(name.arg("text_color"), "foreground");
   const button = header.get("project-lead-shop");
   assert.equal(button.text(), "Lead");
-  assert.deepEqual(button.icons(), ["star"]);
+  assert.deepEqual(button.icons(), ["lead-cells-14"]);
   assert.equal(button.arg("tooltip"), "Open the lead");
   assert.equal(header.get("project-fold-shop"), undefined);
   assert.ok(hover(view).get("project-fold-shop"), "the arrow comes under the pointer");

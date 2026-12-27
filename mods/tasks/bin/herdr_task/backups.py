@@ -156,7 +156,10 @@ def restore_plan(folder):
                 panes = []
                 for b in blocks(tb.get("root") or {}):
                     c = b.get("content") or {}
-                    term = c.get("terminal") or (c.get("props") or {}).get("terminal")
+                    props = c.get("props") or {}
+                    if props.get("copy") is True:
+                        continue  # one more view of a chat: its agent is another tab's
+                    term = c.get("terminal") or props.get("terminal")
                     panes.append({"mod": c.get("mod"), "terminal": term, "was": live.get(term) if term else None})
                 tabs.append({"id": tb["id"], "name": tb.get("name"), "panes": panes})
             spaces.append({"id": sp["id"], "name": sp.get("name"), "folder": sp.get("folder"),

@@ -17,6 +17,7 @@ import { chatPane, chatLabel } from "./core/spaces.js";
 import { givenName, tabName, topicOf } from "./core/tab-names.js";
 import { logSpace } from "./spacelog.js";
 import { toast, plainError } from "./ui.js";
+import { onlyLeadView, pinnedLead } from "./lead-tab.js";
 
 // "vm/tb12" -> ["vm", "tb12"]; this machine's ids have no prefix.
 const split = (id) => (id?.includes("/") ? [id.split("/")[0], id.split("/").slice(1).join("/")] : ["", id]);
@@ -484,15 +485,17 @@ export const switchTask = (k, agentKey) =>
 export const restartAgent = (k, argv) => script("restart", argv ? [k.address, JSON.stringify(argv)] : [k.address]);
 
 // Closes a tab. A coordinator with live workers asks first; a space's last tab closes the space,
-// so it asks as Close space does (our confirm, not Herdr's).
+// so it asks as Close space does (our confirm, not Herdr's). The project's lead tab isn't closed here (its menu has Stop lead…),
+// and a view of the lead doesn't count as one of the space's own.
 export function closeTab(tabId) {
+  if (pinnedLead(tabId)) return;
   const c = coordinatorIn(tabId);
   if (c && workersOf(c).length) {
     openOverlay({ mod: "coordinator", kind: "dialog", width: 440, height: 336, props: { view: "close", tab: tabId } });
     return;
   }
   const space = allSpaces().find((s) => s.tabs.some((x) => x.id === tabId));
-  if (space?.tabs.length === 1) return closeSpace(space.id);
+  if (space && !space.tabs.some((x) => x.id !== tabId && !onlyLeadView(x.id))) return closeSpace(space.id);
   run("tab.close", { id: tabId });
 }
 
@@ -511,7 +514,7 @@ export function tabAgent(tabId) {
 // Rename a tab: our prompt (mods/prompt-chat, the app's one dialog footer), its field holding the
 // name given (empty when nobody named it: the name it shows stands in).
 export function renameTab(tab) {
-  if (!tab) return;
+  if (!tab || onlyLeadView(tab.id)) return;
   const program = panes().find((p) => p.tab === tab.id && p.program?.agent)?.program ?? panes().find((p) => p.tab === tab.id)?.program;
   openOverlay({ mod: "prompt-chat", kind: "dialog", width: 400, height: 196, props: { title: "Rename tab",
     value: givenName(tab.name) ?? "", placeholder: tabTitle(tab, program?.name), command: { name: "tab.rename", args: { id: tab.id } } } });

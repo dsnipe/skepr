@@ -22,7 +22,8 @@ import {
   openOverlay,
 } from "herdr";
 import { findNode } from "./find-node.js";
-import { pinTagText } from "../project-groups.js";
+import { pinTagText, pinTagTitle } from "../project-groups.js";
+import { leadSign } from "../lead-sign.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
 import { stateMark } from "../state-mark.js";
 import { groupWord, sessionWord, waits } from "../core/session-state.js";
@@ -743,16 +744,17 @@ export class Agents {
       .when(Boolean(view.pinTag?.(a)), (el) => {
         const tag = view.pinTag(a);
         return el.child(
-          div()
+          h_flex()
             .id(`pin-tag-${a.address}`)
             .flex_none()
             .max_w(120)
-            .truncate()
-            .whitespace_nowrap()
+            .gap(4)
+            .items_center()
             .text_size(TEXT.caption)
             .text_color(t.dim)
             .tooltip(`Project ${tag.title}`)
-            .child(pinTagText(tag)),
+            .when(!tag.own, (el) => el.child(leadSign(12)))
+            .child(div().min_w(0).truncate().whitespace_nowrap().child(tag.own ? pinTagText(tag) : pinTagTitle(tag))),
         );
       })
       // The space, quietly after the name.

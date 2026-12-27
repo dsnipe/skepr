@@ -41,8 +41,8 @@ test("the lead's row says Lead with its topic, not its star; the panel tells the
   const view = await open(given);
   const root = view.draw();
   assert.deepEqual([who(root, "t2"), who(root, "t1")], [[["Lead"], ["Plan the sale"]], [["Assistant"], ["tA1"]]]);
-  assert.ok(root.get("project-lead-shop").icons().includes("star"), "the heading's Lead button has the star");
-  assert.equal(root.text().includes("⭐"), false, "and no row has one");
+  assert.ok(root.get("project-lead-shop").icons().includes("lead-cells-14"), "the heading's Lead button has the lead's sign");
+  assert.equal(root.all().filter((el) => el.kind.endsWith("lead-cells-14.svg")).length, 1, "and no row has one");
   assert.equal(globalThis.fake.shared["projects-sidebar.leads"], undefined, "never from a draw");
   view.lists.spaces.publishLeads();
   assert.deepEqual(globalThis.fake.shared["projects-sidebar.leads"], ["t2"]);
