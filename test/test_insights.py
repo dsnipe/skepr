@@ -189,7 +189,7 @@ class KeptLayout(unittest.TestCase):
         loader.exec_module(cls.installer)
 
     def test_the_block_is_added_to_an_older_layout_and_nothing_else_changes(self):
-        for name in ("skepr", "skepr-projects"):
+        for name in ("skepr",):
             with open(os.path.join(ROOT, "layouts", name + ".json")) as f:
                 shipped = json.load(f)
             old = json.loads(json.dumps(shipped))

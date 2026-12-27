@@ -38,7 +38,7 @@ mock.module("herdr", () => fakeHerdr({
     return { code: 0, stdout: JSON.stringify(herdr[a[1]](args) ?? {}), stderr: "" };
   },
   shared: (k: string) => kept[k], setShared: (k: string, v: any) => { kept[k] = v; }, layout: () => ({}), settings: () => ({}), machines: () => machines, agents: () => [], focused: () => null,
-  theme: () => new Proxy({}, { get: (_t, k) => String(k) }), window: () => ({ platform: mac ? "macos" : "linux" }), props: () => given, keys: () => [{ section: "layout:skepr-projects", keys: "alt-0", action: "tabs-tasks.lead" }],
+  theme: () => new Proxy({}, { get: (_t, k) => String(k) }), window: () => ({ platform: mac ? "macos" : "linux" }), props: () => given, keys: () => [{ section: "layout:skepr", keys: "alt-0", action: "tabs-tasks.lead" }],
   panes: () => panes, spaces: listed, terminals: () => terminals, run: (...a: unknown[]) => { ran.push(a); }, openOverlay: (s: unknown) => { opened.push(s); }, closeOverlay: () => {},
   knownAgents: async () => [], nextCommand: () => new Promise(() => {}), watchFolder: () => new Promise(() => {}),
 }));

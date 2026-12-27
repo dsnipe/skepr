@@ -43,11 +43,11 @@ test("the filter: every word in the group, name or keys", () => {
   expect(keyFound("", "Tabs", r)).toBe(true);
 });
 
-test("the project scope's keys (SB-52) are named in the Spaces group, only in the layout skepr-projects", () => {
-  const g = grouped(flatKeys(repoKeys), { layout: "skepr-projects" });
+test("the project scope's keys (SB-52) are named in the Spaces group, not while the Projects add-on is off", () => {
+  const g = grouped(flatKeys(repoKeys), { layout: "skepr" });
   const spaces = g.find((x) => x.group === "Spaces")?.rows ?? [];
   expect(spaces.find((r) => r.name === "Show every project")?.keys).toEqual(["Ctrl+Alt+0"]);
   expect(spaces.some((r) => r.name.startsWith("Show only project"))).toBe(true);
-  const plain = grouped(flatKeys(repoKeys), { layout: "skepr" }).flatMap((x) => x.rows);
+  const plain = grouped(flatKeys(repoKeys), { layout: "skepr", projects: false }).flatMap((x) => x.rows);
   expect(plain.some((r) => /project/i.test(r.name))).toBe(false);
 });

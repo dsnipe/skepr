@@ -399,7 +399,7 @@ class Sidebar(DoctorCase):
         self.assertIn("layout is unknown", c["message"])
 
     def test_t_sb_05_a_layout_that_names_our_mod_is_only_information_about_the_web_channel(self):
-        self.layout("skepr-projects", ["chat", "projects-sidebar"])
+        self.layout("skepr", ["chat", "projects-sidebar"])
         self.icons({})
         c = self.sidebar()
         self.assertEqual(c["level"], "INFO")                # the web/stock channel is only information in this layout
@@ -408,7 +408,7 @@ class Sidebar(DoctorCase):
 
     def test_t_sb_05_no_layout_part_and_no_hint_to_the_removed_command(self):
         """M3.4: hp sidebar layout is gone, so the check never tells the person to run it, whichever layout is active."""
-        for name, mods in (("my-layout", ["chat", "my-sidebar"]), ("skepr-projects", ["projects-sidebar"]), ("skepr", ["spaces-chat"])):
+        for name, mods in (("my-layout", ["chat", "my-sidebar"]), ("skepr", ["projects-sidebar"]), ("skepr", ["spaces-chat"])):
             self.layout(name, mods)
             c = self.sidebar()
             self.assertNotIn("sidebar layout", c["message"])
@@ -417,7 +417,7 @@ class Sidebar(DoctorCase):
 
     def test_t_sb_05_the_mod_is_not_judged_here_any_more(self):
         """M5.1b: a missing or changed mod file is the fork's to say (`skepr doctor`), so DOC-SIDEBAR neither warns nor names the mod."""
-        self.layout("skepr-projects", ["projects-sidebar"])
+        self.layout("skepr", ["projects-sidebar"])
         self.assertTrue(os.path.isfile(os.path.join(self.mod, "lead-icons.js")))
         os.unlink(os.path.join(self.mod, "lead-icons.js"))
         self.write(os.path.join(self.mod, "views", "spaces.js"), "// changed by hand\n")

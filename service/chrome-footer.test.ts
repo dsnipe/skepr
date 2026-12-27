@@ -1,6 +1,6 @@
-// SF-29: the sidebar's footer (mods/workspace-chrome-skepr). With props.row (the layout skepr-projects, a 36 px
+// SF-29: the sidebar's footer (mods/workspace-chrome-skepr). With props.row (Skepr's layout, a 36 px
 // block) it is one row: Settings with an update dot, then Skepr and Add machine as icons with tooltips; on the rail
-// only the gear. Without row (the layout skepr) its three rows stay as they were, dot rule included.
+// only the gear. Without row (a person's own layout) its three rows stay as they were, dot rule included.
 // No window runs here, so gpui and herdr are stand-ins (service/fake-gpui.ts, service/fake-herdr.ts).
 import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
@@ -62,7 +62,7 @@ describe("the footer in one row (props.row)", () => {
   });
 });
 
-describe("the footer without row (the layout skepr) is as before", () => {
+describe("the footer without row (a person's own layout) is as before", () => {
   beforeEach(() => { p = { footer: true }; sidebarPx = 268; app = {}; });
 
   test("three rows with labels, no tooltips", () => {

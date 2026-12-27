@@ -11,12 +11,13 @@ import { keys, commands, shared, window, theme } from "herdr";
 import { TEXT, RADIUS, H, heading } from "./ui.js";
 // The names, groups, key words and filter: core/keys.js (the web app's Keybinds reads the same).
 import { grouped as groupedKeys, keyFound, KEYBINDS } from "./core/keys.js";
+import { on } from "./addons.js";
 import { guardStart } from "./host-full-view.js";
 
 // The rows, grouped, from Herdr's live keys: what the shown layout's own section binds replaces the
 // global key; other layouts' sections are left out.
 function grouped() {
-  return groupedKeys(keys(), { layout: shared("layout") ?? "", about: new Map(commands().map((c) => [c.name, c.about])), mac: window()?.platform === "macos" });
+  return groupedKeys(keys(), { layout: shared("layout") ?? "", about: new Map(commands().map((c) => [c.name, c.about])), mac: window()?.platform === "macos", projects: on("projects") });
 }
 
 export default class Keybinds extends View {

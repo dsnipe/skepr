@@ -5,8 +5,7 @@ Skepr's Projects sidebar (add-on `projects`). Started as a copy of Better Sideba
 ## Install, switch on, switch off
 
 - **Install:** Skepr's installer (`skepr install`, or `update`) copies this folder to `~/.config/herdr-app/mods/projects-sidebar/` with every other mod, writes the hook entries into the agents' configs and links `hp` into `~/.local/bin`. It lists every file with its sha in `.config/herdr-app/data/skepr/installed.json`. `skepr uninstall` removes exactly those files.
-- **Switch on:** installing the mod does not change your window. Skepr ships the layout `skepr-projects` (the `skepr` layout with the sidebar drawn by this mod, `"view": "lists"`); switch to it with `herdr-app do layout.switch '{"name":"skepr-projects"}'`.
-- **Switch off:** switch back with `herdr-app do layout.switch '{"name":"skepr"}'`.
+- **Switch on and off:** Skepr's layout (`skepr`) has this mod as its left panel (`"view": "lists"`) while the Projects add-on is on, and plain spaces (`mods/spaces-chat`) while it is off: Skepr settings > Window > Add-ons. It takes effect in the open window at once; what each panel keeps (sections, pins, tags) stays for when it is back.
 
 ## What it is
 

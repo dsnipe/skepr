@@ -9,7 +9,7 @@ import re
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NAMES = ("skepr", "skepr-projects")
+NAMES = ("skepr",)
 
 
 def load(name):
@@ -41,7 +41,7 @@ class Look(unittest.TestCase):
             self.assertEqual((pane["gap"], n["main"]["background"]), (1, "border"))
             self.assertEqual(n["work-body"]["divider"], {"width": 1, "color": "border"})
             self.assertEqual((n["work-body"]["gap"], n["work-body"]["padding"]), (0, 0))
-            self.assertEqual(pane["veil"], 0.18, "the other panes are a little dimmed, in both layouts")
+            self.assertEqual(pane["veil"], 0.18, "the other panes are a little dimmed")
             # the left panel and the sheet's margins are one plain colour, with no line between them
             self.assertEqual((d["background"], n["sidebar"]["background"]), ("chrome", "chrome"))
             self.assertNotIn("divider", d)

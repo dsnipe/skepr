@@ -38,10 +38,6 @@
   },
   "layout:skepr": {
     "f2": "tabs-tasks.rename-tab",
-    "shift-f2": "tabs-tasks.rename-space"
-  },
-  "layout:skepr-projects": {
-    "f2": "tabs-tasks.rename-tab",
     "shift-f2": "tabs-tasks.rename-space",
     "alt-0": "tabs-tasks.lead",
     "ctrl-alt-0": "projects-sidebar.scope-0",

@@ -18,6 +18,8 @@ from importlib.util import module_from_spec, spec_from_loader
 from test_install import APP, ROOT, SKEPR, run
 from test_look import NAMES, by_id, load, nodes
 
+WERE = ("skepr", "skepr-projects")   # up to SF-232; both became today's skepr (test_one_layout.py)
+
 spec = spec_from_loader("skepr_cli_look", SourceFileLoader("skepr_cli_look", SKEPR))
 sh = module_from_spec(spec)
 spec.loader.exec_module(sh)
@@ -73,16 +75,16 @@ class Compared(unittest.TestCase):
         return sh.same_as(f"{APP}/layouts/{name}.json", json.dumps(d).encode(), *shas)
 
     def test_what_herdr_writes_by_itself_is_no_change(self):
-        for name in NAMES:
-            for d in (was(name, KINDS[0]), was(name), load(name)):
+        for name in WERE:
+            for d in (was(name, KINDS[0]), was(name), load("skepr")):
                 self.assertNotEqual(rewritten(d), d)
                 self.assertTrue(same(rewritten(d), d))
 
     def test_every_layout_shipped_before_is_known_without_its_record(self):
-        for name in NAMES:
+        for name in WERE:
             for kind in KINDS:
                 self.assertTrue(self.ours(rewritten(was(name, kind)), name), (name, kind))
-            self.assertFalse(self.ours(load(name), name), "today's is known by its record")
+        self.assertFalse(self.ours(load("skepr")), "today's is known by its record")
 
     def test_a_record_from_before_still_counts(self):
         d = was("skepr")
@@ -109,16 +111,16 @@ class Plan(unittest.TestCase):
     """bin/skepr's look_plan on a layout's text."""
 
     def test_every_layout_shipped_before_becomes_exactly_todays(self):
-        for name in NAMES:
+        for name in WERE:   # each under the one name, as an update carries it there
             for kind in KINDS:
-                moved, _ = sh.move_layout_blocks(json.dumps(was(name, kind)), name)
+                moved, _ = sh.move_layout_blocks(json.dumps(was(name, kind)), "skepr")
                 d = json.loads(moved) if moved else was(name, kind)
                 for on in (None, False, True):
-                    out, why, own = plan(d, name, on=on)
+                    out, why, own = plan(d, on=on)
                     self.assertEqual((why, own), ([], []))
-                    self.assertTrue(same(out, load(name)), (name, kind, on))
-            self.assertEqual(plan(load(name), name), (None, [], []))
-            self.assertEqual(sh.move_layout_blocks(json.dumps(load(name)), name), (None, []), "nothing brings an old value back")
+                    self.assertTrue(same(out, load("skepr")), (name, kind, on))
+        self.assertEqual(plan(load("skepr")), (None, [], []))
+        self.assertEqual(sh.move_layout_blocks(json.dumps(load("skepr")), "skepr"), (None, []), "nothing brings an old value back")
 
     def test_sizes_blocks_and_order_stay(self):
         for kind in KINDS:
@@ -389,7 +391,7 @@ class Installed(unittest.TestCase):
         self.assertIn("Skepr's new look", self.update("--dry-run"))
         self.assertEqual((self.text(), self.copies(), self.beside()), (given, [], []), "a dry run only says it")
         said = self.update()
-        self.assertIn("in your .config/herdr-app/layouts/skepr.json: Skepr's new look. Your sizes, blocks and order stay", said)
+        self.assertIn("in your .config/herdr-app/layouts/skepr.json: the sidebar's footer is one row, Skepr's new look. Your sizes, blocks and order stay", said)
         got = self.text()
         want = load("skepr")
         by_id(want)["sidebar"]["size"] = {"px": 321}
@@ -397,7 +399,6 @@ class Installed(unittest.TestCase):
         self.assertTrue(same(json.loads(got), want))
         self.assertEqual(stat.S_IMODE(os.stat(self.at()).st_mode), 0o600)
         self.assertEqual((self.copies(), self.beside()), ([given], []))
-        self.assertEqual(json.loads(self.text("skepr-projects")), load("skepr-projects"), "one nobody changed is Skepr's new one")
         self.assertEqual((self.record()["look"], "calm" in self.record()), ({n: True for n in NAMES}, False))
         with open(os.path.join(self.root, APP, "settings.json")) as f:
             self.assertEqual(json.load(f)["layouts"]["skepr"], {"calm_look": True, "mine": 1}, "Herdr's file is never written; it ignores the value")
@@ -487,11 +488,14 @@ class Installed(unittest.TestCase):
         self.update()
         self.assertEqual(self.text(), got)
         # Skepr's own, once moved, too
-        d = load("skepr-projects")
-        by_id(d)["work-body"]["padding"] = 8
-        got = self.put(d, "skepr-projects")
+        self.tearDown()
+        self.setUp()
         self.update()
-        self.assertEqual((self.text("skepr-projects"), self.beside()), (got, []))
+        d = load("skepr")
+        by_id(d)["work-body"]["padding"] = 8
+        got = self.put(d)
+        self.update()
+        self.assertEqual((self.text(), self.beside()), (got, []))
 
     def test_the_copy_with_the_switch_put_back_is_moved_again(self):
         given = self.put(self.mine())
@@ -507,11 +511,14 @@ class Installed(unittest.TestCase):
         by_id(d)["main"]["content"] = {"mod": "my-board"}
         plainly = copy(d)
         del plainly["options"]
+        n = by_id(plainly)   # nor do SF-232's left panel and footer wait for the look
+        n["spaces"]["content"] = sh.PANELS[True]
+        n["sidebar-footer"]["content"]["props"]["row"], n["sidebar-footer"]["size"] = True, {"px": 36}
         broken = b'{\n  "id": "root",\n  oops\n'
         for given, left, word in ((d, plainly, "its block main doesn't show the tab's panes"), (broken, broken, "it isn't valid JSON (line 3)")):
             self.put(given)
             said = self.update()
-            self.assertEqual(self.text() if left is broken else json.loads(self.text()), left, "only the switch is gone")
+            self.assertEqual(self.text() if left is broken else json.loads(self.text()), left, "only the switch is gone, and nothing of the look went in")
             self.assertEqual(self.beside(), ["skepr.json.new"])
             for out in (said, self.doctor()):
                 self.assertIn(word, out)
@@ -560,9 +567,14 @@ class Installed(unittest.TestCase):
     def test_uninstall_takes_a_layout_herdr_rewrote_and_leaves_theirs(self):
         self.put(self.mine())
         self.update()
-        self.put(rewritten(load("skepr-projects")), "skepr-projects")
         run("uninstall", "--root", self.root)
-        self.assertEqual((os.path.exists(self.at()), os.path.exists(self.at("skepr-projects"))), (True, False))
+        self.assertTrue(os.path.exists(self.at()))
+        self.tearDown()
+        self.setUp()
+        self.update()
+        self.put(rewritten(load("skepr")))
+        run("uninstall", "--root", self.root)
+        self.assertFalse(os.path.exists(self.at()))
 
     def test_the_command_for_the_switch_is_gone(self):
         self.assertNotEqual(run("calm-look", "--root", self.root, ok=False).returncode, 0)

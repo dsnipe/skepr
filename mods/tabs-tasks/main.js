@@ -24,6 +24,8 @@ import { inRender } from "./live.js";
 import { dirsReady } from "./dirs.js";
 import { every, within } from "./repeat.js";
 import { PanelWidths } from "./widths.js";
+import { LeftPanel } from "./left-panel.js";
+import { watchVoice } from "./voice-start.js";
 import { askedMove, moveSession, placesFor } from "./move.js";
 import { guardStart } from "./host-full-view.js";
 import { leadTabOf, showLead } from "./lead-tab.js";
@@ -75,6 +77,11 @@ export default class Tabs extends View {
     this.widths = new PanelWidths();
     this.widths.importOld();
     every(cx, 700, () => { const l = layout(); this.widths.sync(find(l, "panel"), find(l, "panel-body")); });
+    // The left panel with projects or without, by the Projects add-on's switch (left-panel.js).
+    this.leftPanel = new LeftPanel();
+    every(cx, 400, () => this.leftPanel.follow());
+    // The voice buttons' call (voice-start.js).
+    watchVoice(cx);
     // Skepr's service, which does the background work while it runs (lib/service.js).
     watchService(cx);
     // The person's pins, sidebar sections, icons and Notify, in step with the web app (lib/bridge.js).
@@ -91,7 +98,7 @@ export default class Tabs extends View {
       const list = JSON.parse(s ?? "{}")?.everywhere?.off;
       const want = Array.isArray(list) ? list : [];
       if (JSON.stringify(want) !== JSON.stringify(shared("addons.off") ?? [])) setShared("addons.off", want);
-    }).catch(() => {});
+    }).catch(() => {}).then(() => { this.leftPanel.ready = true; });
     // Ctrl+Shift+W comes here so a coordinator with live workers asks first, like its x.
     // At most 5 s per wait (one pending nextCommand), so a reload's old build ends at its next
     // cx use instead of staying in memory.

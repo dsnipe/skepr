@@ -171,7 +171,7 @@ class Repo(unittest.TestCase):
     def test_keys_name_our_layout_and_parse(self):
         keys = json.load(open(J("keys.json")))
         layouts = [c for c in keys if c.startswith("layout:")]
-        self.assertEqual(layouts, ["layout:skepr", "layout:skepr-projects"])
+        self.assertEqual(layouts, ["layout:skepr"])
         for a in [self.addons["core"]] + self.addons["addons"]:
             for k in a.get("keys", []):
                 ctx, key = k.split(" ", 1)
@@ -183,60 +183,23 @@ class Repo(unittest.TestCase):
         keys = json.load(open(J("keys.json")))
         self.assertEqual(keys["global"]["ctrl-shift-w"], "tabs-tasks.close")
         self.assertEqual(keys["global"]["ctrl-shift-n"], "tabs-tasks.newspace")
-        # Only where projects-sidebar is: Ctrl+Alt+0..9 pick the project scope (SF-31, SB-52), Alt+0 opens the project's lead (SF-223)
-        scope = {"alt-0", *(f"ctrl-alt-{n}" for n in range(10))}
-        for ctx in ("layout:skepr", "layout:skepr-projects"):
-            self.assertEqual(sorted(set(keys[ctx]) - scope), ["f2", "shift-f2"], ctx)
-        self.assertFalse(scope & set(keys["layout:skepr"]))
+        # The Projects add-on's: Ctrl+Alt+0..9 pick the project scope (SF-31, SB-52), Alt+0 opens the project's lead (SF-223)
+        scope = {"alt-0": "tabs-tasks.lead", **{f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}}
+        self.assertEqual(keys["layout:skepr"], {"f2": "tabs-tasks.rename-tab", "shift-f2": "tabs-tasks.rename-space", **scope})
+        projects = next(a for a in self.addons["addons"] if a["id"] == "projects")
+        self.assertEqual(set(projects["keys"]), {f"layout:skepr {k}" for k in scope}, "they come and go with the add-on")
         listed = set(a for x in [self.addons["core"]] + self.addons["addons"] for a in x.get("keys", []))
         self.assertLessEqual({"global ctrl-shift-w", "global ctrl-shift-n"}, listed)
 
-    def test_every_key_of_the_skepr_layout_is_bound_in_skepr_projects_too(self):
-        """Herdr matches a key's context by layout name [inferred, not checked in Herdr here]: a key bound only under
-        layout:skepr is lost in the layout skepr-projects (M3.4)."""
-        keys = json.load(open(J("keys.json")))
-        self.assertTrue(keys["layout:skepr"])
-        # The only extra ones: the project scope's keys (SF-31, SB-52), whose commands projects-sidebar takes, and the lead's (SF-223).
-        scope = {"alt-0": "tabs-tasks.lead", **{f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}}
-        self.assertEqual({k: v for k, v in keys["layout:skepr-projects"].items() if k not in scope}, keys["layout:skepr"])
-        self.assertEqual({k: keys["layout:skepr-projects"].get(k) for k in scope}, scope)
-        listed = set(a for x in [self.addons["core"]] + self.addons["addons"] for a in x.get("keys", []))
-        for key in [*keys["layout:skepr"], *scope]:
-            self.assertIn(f"layout:skepr-projects {key}", listed, "the add-on list names it too")
-
-    def test_skepr_projects_differs_from_skepr_only_in_the_spaces_and_footer_blocks(self):
-        """The layout that draws projects-sidebar is the skepr layout with the one node's mod swapped (M3.4) and that block's
-        part picked: `"view": "lists"` (SF-19). Without it projects-sidebar draws its plain Spaces part (main.js,
-        `PARTS[props()?.view] ?? Spaces`); only the lists part (views/lists.js, which sets the Spaces part's `under`) draws each
-        space's sessions under it (lists.js). Project groups and headers show in both parts. spaces-chat takes no such prop,
-        so skepr has none. SF-29: skepr-projects also has the sidebar's footer in one 36 px row (workspace-chrome-skepr's
-        props.row); the layout skepr keeps the three-row footer. The look is the same in both (test_look.py)."""
-        a = json.load(open(J("layouts", "skepr.json")))
-        b = json.load(open(J("layouts", "skepr-projects.json")))
-
-        def diff(x, y, path):
-            if isinstance(x, dict) and isinstance(y, dict):
-                for k in sorted(set(x) | set(y)):
-                    if k not in x or k not in y:
-                        yield (path + "/" + k, x.get(k), y.get(k))
-                    else:
-                        yield from diff(x[k], y[k], path + "/" + k)
-            elif isinstance(x, list) and isinstance(y, list) and len(x) == len(y):
-                for i, (p, q) in enumerate(zip(x, y)):
-                    yield from diff(p, q, f"{path}[{(p.get('id') if isinstance(p, dict) else i)}]")
-            elif x != y:
-                yield (path, x, y)
-
-        spaces = "/children[sidebar]/children[sidebar-lists]/children[spaces]/content"
-        footer = "/children[sidebar]/children[sidebar-footer]"
-        self.assertEqual(sorted(diff(a, b, "")), sorted([
-            (spaces + "/mod", "spaces-chat", "projects-sidebar"), (spaces + "/props", None, {"view": "lists"}),
-            (footer + "/content/props/row", None, True), (footer + "/size/px", 97, 36)]))
+    def test_one_layout_whose_left_panel_is_the_projects_one(self):
+        """SF-232: one layout, shipped with the panel for the Projects add-on on; "view": "lists" picks that block's part
+        (SF-19). With the add-on off it holds spaces-chat instead: bin/skepr's PANELS and mods/tabs-tasks/left-panel.js."""
+        self.assertEqual(sorted(os.listdir(J("layouts"))), ["skepr.json"])
+        self.assertEqual(self.addons["core"]["layouts"], ["skepr"])
         parts = open(J("mods", "projects-sidebar", "main.js"), encoding="utf-8").read()
         self.assertRegex(parts, r"const PARTS = \{ lists: Lists,", "the view the layout names is a part of the mod")
         self.assertIn("spaces-chat", self.addons["core"]["mods"])
         self.assertIn("projects-sidebar", [m for x in self.addons["addons"] for m in x.get("mods", [])])
-        self.assertIn("skepr-projects", self.addons["core"]["layouts"])
 
     def test_nothing_personal(self):
         bad = re.compile(r"/home/\w|/Users/\w|eliasstravik|\.ts\.net")      # names of people, firms and machines: the private list of test/tools/leak_check.py
@@ -440,7 +403,7 @@ class Repo(unittest.TestCase):
 
     def test_voice_call_is_a_button_beside_search(self):
         """SHEP-135: no "Talk to Skepr" row at the top of the sidebar: a call starts from a voice button in the
-        brand row, before Search, in the web app and the window alike; the window's asks spaces-chat to start it."""
+        brand row, before Search, in the web app and the window alike; the window's asks the tab bar (tabs-tasks) to start it."""
         for f in ("web/plugins/voice/client.tsx", "web/src/App.tsx", "mods/spaces-chat/main.js",
                   "mods/workspace-chrome-skepr/main.js"):
             self.assertNotIn("Talk to Skepr", open(J(f)).read(), f)
@@ -460,7 +423,7 @@ class Repo(unittest.TestCase):
         chrome = open(J("mods", "workspace-chrome-skepr", "main.js")).read()
         self.assertLess(chrome.index('this.button("voice"'), chrome.index('this.button("search"'))
         self.assertIn('setShared("voice.startreq"', chrome)
-        self.assertIn('shared("voice.startreq")', open(J("mods", "spaces-chat", "main.js")).read())
+        self.assertIn('shared("voice.startreq")', open(J("mods", "tabs-tasks", "voice-start.js")).read())
         self.assertIn('callControls(t, call)', chrome)
         self.assertIn('setShared("chat.callreq"', chrome)
         for icon in ("mic.svg", "mic-off.svg", "phone-x.svg"):

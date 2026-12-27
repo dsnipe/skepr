@@ -60,10 +60,10 @@ export default class WorkspaceChrome extends View {
     const t = theme();
     const collapsed = narrow();
     const call = !collapsed && addonOn("voice") ? liveCall() : null;
-    // SF-29: with props.row (the layout skepr-projects, a 36 px block) the
+    // SF-29: with props.row (Skepr's layout, a 36 px block) the
     // footer is one row: Settings with its update dot on the left, Skepr and Add machine as icons with tooltips on the
     // right; on the rail only the gear fits. The dot: Herdr's update check has one staged for a restart, or one to
-    // download (its notify mode never stages one). Without row (the layout skepr) the three rows below, unchanged.
+    // download (its notify mode never stages one). Without row (someone's own layout) the three rows below.
     if (props()?.footer && props()?.row) {
       const app = updates()?.app ?? {};
       const waiting = Boolean(app.ready || app.available);
@@ -112,7 +112,7 @@ export default class WorkspaceChrome extends View {
     return h_flex().size_full().bg(t.chrome).pl(left).pr(10).gap(4).items_center().text_size(13.5)
       .child(h_flex().id("skepr-brand").flex_1().gap(8).items_center().when(has.mark > 0, el => el.child(logo()))
         .when(has.name > 0, el => el.child(div().font_semibold().text_color(t.foreground).child("Skepr"))))
-      // SHEP-135: the voice call, beside Search: mods/spaces-chat starts it (shared "voice.startreq"); on a call, its
+      // SHEP-135: the voice call, beside Search: mods/tabs-tasks starts it (shared "voice.startreq"); on a call, its
       // Mute and End in their place
       .when(Boolean(call), el => el.child(this.callControls(t, call)))
       .when(has.voice > 0 && !call, el => el.child(this.button("voice", svg("mods/workspace-chrome-skepr/audio-lines.svg").size(15), () => setShared("voice.startreq", { at: Date.now() }))))

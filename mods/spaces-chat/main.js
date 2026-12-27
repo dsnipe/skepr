@@ -24,7 +24,7 @@ import { unreadSpaces, readShown } from "./unread.js";
 import { muted } from "./notify.js";
 import { MachinePopup, openMachine, openMachineSettings } from "./machine-popup.js";
 import { startPolling, allStats, healthMeters, bars } from "./machines.js";
-import { red, green, H, TEXT, RADIUS, toast } from "./ui.js";
+import { red, green, H, TEXT, RADIUS } from "./ui.js";
 import { on as addonOn } from "./addons.js";
 import { spaceName, tilde, sharedNames, inOrder, withOrder, machinesInOrder, machineOrderOf, withMachineOrder } from "./core/spaces.js";
 import { coordinatorTab } from "./coordinator.js";
@@ -142,15 +142,6 @@ export default class Spaces extends View {
     this.pilots = new Map();
     this.readPilots(cx);
     every(cx, 5000, (cx) => this.readPilots(cx));
-    // SHEP-135: the brand row's voice button (mods/workspace-chrome-skepr) asks for a call through shared
-    // "voice.startreq" = { at }: started here, where the spaces and chats are read. One from before this ran is old.
-    this.voiceReqAt = shared("voice.startreq")?.at ?? null;
-    every(cx, 250, () => {
-      const req = shared("voice.startreq");
-      if (!req || req.at === this.voiceReqAt) return;
-      this.voiceReqAt = req.at;
-      if (Date.now() - req.at < 5000 && addonOn("voice") && !this.liveCall()) this.startCall();
-    });
     // Each machine's health and plan limits (machines.js): read every 45 s / 10 min, not per render.
     startPolling(cx);
     // spaces-chat.machine (a key, or `herdr-app do`): the details of the shown space's machine.
@@ -227,24 +218,12 @@ export default class Spaces extends View {
 
   // SHEP-105, SHEP-135: a voice call with Skepr itself, not one chat, started from the voice button in the brand row
   // beside Search (mods/workspace-chrome-skepr, through shared "voice.startreq"). The window runs it in the shown
-  // space's Assistant chat (mods/chat voice.ts: shared "chat.callreq" { pane, at, action: "start" | "mute" | "end" }),
+  // space's Assistant chat (mods/tabs-tasks/voice-start.js; mods/chat voice.ts: shared "chat.callreq" { pane, at, action: "start" | "mute" | "end" }),
   // but the call hears and reaches every space. On a call the brand row's button is its Mute and End, nothing shows
   // here; on the narrow rail (no brand row buttons), a green wave that ends it, and off a call a quiet wave that starts one.
   liveCall() {
     for (const [pane, c] of Object.entries(shared("chat.calls") ?? {})) if (Date.now() - (c.beat ?? 0) < 45000) return { pane, ...c };
     return null;
-  }
-
-  // the chat a new call runs in: the shown space's Assistant's, its tab shown so the chat can take the request
-  startCall() {
-    const ps = panes();
-    const sp = spaces().find((s) => s.active);
-    const tab = sp ? coordinatorTab(sp, undefined, ps) : null;
-    const chatIn = (id) => ps.find((p) => p.mod === "chat" && p.tab === id)?.pane ?? null;
-    const at = tab && chatIn(tab.id) ? tab.id : (sp?.tabs ?? []).map((t) => t.id).find((id) => chatIn(id)) ?? null;
-    if (!at) return toast({ title: "Voice call", body: "This space has no chat to run the call from: open its Assistant first.", level: "info" });
-    if (!sp.tabs.some((t) => t.id === at && t.active)) run("tab.select", { id: at });
-    setShared("chat.callreq", { pane: chatIn(at), at: Date.now(), action: "start" });
   }
 
   voiceRow(t, collapsed) {
@@ -258,7 +237,7 @@ export default class Spaces extends View {
       .child(svg(icon).size(13));
     if (collapsed) return h_flex().h(36).flex_none().justify_center().items_center()
       .child(call ? round("voice-end", 26, `${green()}26`, green(), "mods/chat/audio-lines.svg", () => req("end"))
-        : round("voice-start", 26, "#00000000", t.muted, "mods/chat/audio-lines.svg", () => this.startCall()).hover((s) => s.bg(t.hover).text_color(t.foreground)));
+        : round("voice-start", 26, "#00000000", t.muted, "mods/chat/audio-lines.svg", () => setShared("voice.startreq", { at: Date.now() })).hover((s) => s.bg(t.hover).text_color(t.foreground)));
     // SHEP-135: no card on a call: the brand row's Mute and End are the call's (mods/workspace-chrome-skepr)
     return null;
   }
