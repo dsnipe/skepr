@@ -201,7 +201,7 @@ test("a lead that isn't the open tab leaves the header unlit, pinned or in the p
     assert.equal(header.arg("bg"), undefined);
   }
 });
-test("a badge read that fails in any way never stops the next read", async () => {
+test("a read of projects.json or the inbox that fails never stops the next one", async () => {
   const view = await show("tab-lead-blocked");
   const files = globalThis.fake.files;
   globalThis.fake.noHome = true;

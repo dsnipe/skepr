@@ -94,8 +94,9 @@ In the layout with projects, a project's heading is its colour's dot, its name a
 The button opens the lead; the rest of the heading folds the project (the arrow shows when it is folded, or under the
 pointer). The lead's own word stands inside the button, what waits in the project by the name ("2
 waiting", "1 ready"). The project's news reaches the lead with the next message it gets, so no count of it is shown;
-only once it has waited over a day does the button get a small warning mark: write anything to the lead and it gets it. The circles and chips of the project strip have a dot and no number: red for a question or an
-error, green for ready work. A narrow panel writes "Lead" without its sign.
+only once it has waited over a day does the button get a small warning mark: write anything to the lead and it gets it.
+The circles and chips of the project strip have a dot and no number: red for a question or an error, green for ready
+work. A narrow panel writes "Lead" without its sign.
 
 **With the lead open, the project's heading is the lit row**, in whichever space of the project you are, and the button
 leaves out "working". The space whose tabs you see has a bright name and a short grey bar at the panel's left edge. A press
