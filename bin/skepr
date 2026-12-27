@@ -1895,19 +1895,21 @@ def one_layout_meanwhile(r, rec, join):
         out["sizes"] = nodes
     if part("its settings", old["options"] != carried["options"], new["options"] not in (old["options"], carried["options"])):
         out["options"] = True
-    # ONE's file as the last run left it ("left") is the person's with that run's own changes; no "left": it stopped half way
-    theirs, mine = fsha(lay(OTHER), text), fsha(lay(ONE), here)
-    changed = theirs != fsha(lay(OTHER), was)
+    # ONE's file as the last run left it ("left"); it stopped half way without one: then what was carried, or Skepr's own
+    theirs, mine, before = fsha(lay(OTHER), text), fsha(lay(ONE), here), fsha(lay(OTHER), was)
+    changed = theirs != before
+    touched = here is not None and mine != theirs and (mine != join["left"] if join.get("left") else mine != before and not is_ours(rec, lay(ONE), here))
     if changed and not valid:
         r.notes.append(f"your {OTHER} isn't valid JSON any more, so what you changed in it since the last update isn't in Skepr: it is kept in {join['again']}")
-    elif part("its blocks", changed, bool(join.get("left")) and here is not None and mine not in (join["left"], theirs)):
+    elif part("its blocks", changed, touched):
         out["layout"] = True
         join["carry"] = not is_ours(rec, lay(OTHER), text)
     if lost:
         r.notes.append(f"since the last update you changed both layouts; {OTHER if in_use else ONE} is the one in use, so its changes hold. "
                        f"The other's ({', '.join(lost)}) are kept in {join['again']}")
     if "sizes" in out:
-        join["tell"] = nodes
+        clicks = dig(json_file(r.p(lay_state(OTHER))), ("nodes",)) or {}
+        join["tell"] = {n: clicks[n] for n in nodes if n in clicks}   # kept here: the window may write its own into ONE's file
     return out
 
 
@@ -2027,14 +2029,17 @@ def herdr_do(r, command, **args):
         return False
 
 
-def show_one(r):
+def show_one(r, join):
     """Herdr shows ONE instead of OTHER: told so while its window is open, else in what it reads when it opens. -> it does."""
     window = herdr_window(r)
     if window is False:
         write_json(r, f"{APP}/shared.json", {**json_file(r.p(f"{APP}/shared.json")), "layout": ONE})
         return True
 
-    clicks = dig(json_file(r.p(lay_state(ONE))), ("nodes",)) or {}   # before the switch: the window may write its own there
+    # before the switch: the window may write its own there. A panel dragged while this run went on is in OTHER's
+    nodes = lambda path: dig(json_file(path), ("nodes",)) or {}
+    old, copy = nodes(r.p(lay_state(OTHER))), nodes(os.path.join(join.get("again") or join["backup"], "layouts", ".state", f"{OTHER}.json"))
+    clicks = {**nodes(r.p(lay_state(ONE))), **{n: x for n, x in old.items() if x != copy.get(n)}}
     if not window or not herdr_do(r, "layout.switch", name=ONE):
         return False
     for _ in range(50):
@@ -2065,7 +2070,7 @@ def one_layout_end(r, rec, projects):
     if r.dry:
         return
     join = rec["joining"]
-    if layout_shown(r) == OTHER and not show_one(r):
+    if layout_shown(r) == OTHER and not show_one(r, join):
         # for the next run: what both layouts were when this one was through
         join.pop("tell", None)
         join.update({"waits": True, "base": two_layouts_copy(r, "two-layouts-left"), "left": fsha(lay(ONE), layout_text(r.p(lay(ONE))))})
@@ -2073,8 +2078,7 @@ def one_layout_end(r, rec, projects):
                        "pick Skepr (Ctrl+Shift+L), your sizes are in it. The next `skepr update` takes the old one away")
         return
     if join.get("tell") and layout_shown(r) == ONE and herdr_window(r) is not False:
-        clicks = dig(json_file(r.p(lay_state(ONE))), ("nodes",)) or {}
-        if not tell_sizes(r, {n: clicks[n] for n in join["tell"] if n in clicks}):
+        if not tell_sizes(r, join["tell"]):
             r.notes.append(f"Herdr's open window couldn't be told the panel sizes you set in {OTHER} since the last update: they are kept in {join['again']}")
     for rel in (lay(OTHER), lay(OTHER) + ".new", lay_state(OTHER)):
         r.backup(rel, move=True)

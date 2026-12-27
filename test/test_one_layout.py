@@ -657,6 +657,46 @@ class HerdrOpen(Base):
         self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "f2": "mine.later"})
         self.is_one()
 
+    def test_stopped_half_way_then_both_changed(self):
+        for used, other in ((ONE, OTHER), (OTHER, ONE)):
+            self.start(self.two)
+            self.in_use(OTHER)
+            self.put("settings.json", {"layouts": {OTHER: {"mine": 1}}})
+            with mock.patch.object(sh, "merge_keys", side_effect=PowerCut()), contextlib.suppress(PowerCut):
+                self.update()
+            self.change(ONE, 6)
+            self.change(OTHER, 7)
+            self.put("shared.json", {"layout": used})
+            said = self.update()
+            kept = re.search(rf"{used} is the one in use, so its changes hold. The other's \(its panel sizes, its settings, its blocks\) are kept in (\S+)", said).group(1)
+            self.assertEqual(by_id(load(f"{kept}/layouts/{other}.json"))["sidebar"]["size"], {"px": 306 if other == ONE else 307})
+            self.has(6 if used == ONE else 7)
+
+    def test_a_panel_dragged_while_the_update_runs(self):
+        self.in_use(OTHER)
+        real = sh.one_layout_keys
+
+        def dragged(*a):
+            self.put(f"layouts/.state/{OTHER}.json", {"nodes": {"panel": {"size": {"px": 444}}}})
+            return real(*a)
+        with mock.patch.object(sh, "one_layout_keys", dragged):
+            self.update()
+        self.assertIn(["layout.resize", {"id": "panel", "px": 444}], [[x[1], json.loads(x[2])] for x in self.said()])
+
+    def test_the_window_writes_its_own_sizes_while_the_update_runs(self):
+        self.waiting()
+        self.change(OTHER, 5)
+        self.put("shared.json", {"layout": ONE})
+        os.remove(self.p("said"))
+        real = sh.one_layout_keys
+
+        def written(*a):
+            self.put("layouts/.state/skepr.json", {"nodes": {"panel": {"size": {"px": 409}}}})
+            return real(*a)
+        with mock.patch.object(sh, "one_layout_keys", written):
+            self.update()
+        self.assertEqual([[x[1], json.loads(x[2])] for x in self.said()], [["layout.resize", {"id": "panel", "px": 605}]])
+
     def test_stopped_from_skepr_then_the_other_picked(self):
         self.in_use(ONE)
         self.put("settings.json", {"layouts": {}})
