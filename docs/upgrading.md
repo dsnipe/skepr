@@ -16,7 +16,7 @@ Only files Skepr put there and you haven't changed are replaced; yours stay, wit
 A web-only install keeps only the role instructions you edited this way. A mod file you changed that Skepr changed too is the exception: your copy could stop the new mod from
 loading, so Skepr's goes in and yours goes to the backup folder (the update says where). A layout that Herdr only wrote anew, saving your
 sizes, counts as unchanged. A layout you changed is kept too, but a block Skepr moved to another mod, or gave a setting it now needs (the lists view of the
-Projects sidebar in `skepr-projects`; there also the one-row sidebar footer), or a
+Projects sidebar; the one-row sidebar footer), or a
 setting that still has the value an older Skepr shipped (the footer's 97 px), is
 changed in your copy in place, only those settings, and the update says so; a value you picked stays. That happens on every update while your copy
 differs, so a missing view comes back as lists: to keep the plain list there, set `"view": "spaces"`. [Skepr's
@@ -26,6 +26,31 @@ lacks a block that Skepr's has, the update names it and puts Skepr's layout besi
 remove the `.new`, and it isn't said again. A layout that lacks nothing gets no `.new`. Before a layout is changed, the file as
 it was goes to the backup folder, and the update says where. Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. Until
 `skepr doctor` passes, the sync to other machines waits (a sync hold: `sync-hold` in `~/.local/state/skepr`).
+
+## Two layouts become one
+
+There were two layouts, **Skepr** and **Skepr projects**. Now there is one, **Skepr** (`skepr`). Its left panel shows projects
+while the Projects add-on is on, and plain spaces while it is off (Skepr settings → Window → Add-ons); the switch works at once,
+in the open window. `skepr update` puts the two together, and there is nothing to do by hand:
+
+- **The layout you use wins.** Its panel sizes, your own blocks, its keys and its settings are Skepr's now. If you had Skepr
+  projects on, Herdr shows Skepr after the update, looking the same.
+- **You had plain Skepr on, and the Projects add-on is on** (it is, unless you turned it off): the left panel shows projects now.
+  Turn the add-on off to have the plain list back, with its sections, pins and icons as you left them. The panel's foot
+  is one row now.
+- **You had changed both:** the other one is kept, and the update says where:
+  `~/.config/herdr-app/.skepr-backup/<time>/two-layouts/`. Both layouts, their sizes, Herdr's settings and your keys as they were
+  are there. A key you had set only in the other layout comes along; one set in both stays as in the layout you use, and the update names it.
+- **Neither was on** (another layout was): the one you had changed is taken, else the one whose panel you get.
+- **Herdr couldn't be told to switch** (its window is open and doesn't answer): the old layout stays and works. Pick Skepr
+  (`Ctrl+Shift+L`); the next `skepr update` takes the old one away. `skepr doctor` says so until then.
+- **It stopped half way:** run `skepr update` again; it goes on where it stopped.
+
+The name `skepr-projects` is gone from Herdr's list and from `keys.json` (`layout:skepr-projects`). A script of yours that calls
+`herdr-app do layout.switch '{"name":"skepr-projects"}'` needs `skepr` there.
+
+**Back to an older version:** install it (`git checkout <its commit>`, `./install.sh`), close Herdr's window, then copy
+`two-layouts/layouts/` from that backup, its `.state` folder included, over `~/.config/herdr-app/layouts/`. Open Herdr and pick your layout.
 
 ## Archived tasks in a file of their own
 
@@ -66,7 +91,7 @@ everything: tasks, artifacts, secrets, settings, projects, your layouts with the
 
    The command is `skepr` from now on; the old one is gone. `herdr-task`, `herdr-artifact`, `herdr-secret`,
    `herdr-browser` and `hp` keep their names. The service stops for a few seconds.
-3. In Herdr press `Ctrl+Shift+L` and pick **Skepr** (or **Skepr projects**). Your sizes are in it. The layout you had keeps
+3. In Herdr press `Ctrl+Shift+L` and pick **Skepr**. Your sizes are in it ([two layouts became one](#two-layouts-become-one)). The layout you had keeps
    working until then, and leaves the list with the next `skepr update` after you picked another.
 4. On each phone, tablet and browser: open the new address, `https://<your machine>/skepr/` (`skepr web status` prints it),
    add it to the home screen, remove the old icon, and turn alerts on again in Settings › Notify. The old address

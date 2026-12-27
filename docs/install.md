@@ -34,7 +34,7 @@ What goes where:
 
 | What | Where |
 |---|---|
-| The layouts | `~/.config/herdr-app/layouts/skepr.json`, and `skepr-projects.json` (the same with the sidebar drawn by the Projects add-on's `projects-sidebar`, in its `lists` view: sessions under their spaces) |
+| The layout | `~/.config/herdr-app/layouts/skepr.json`. Its left panel is the Projects add-on's `projects-sidebar` while that add-on is on, `spaces-chat` (plain spaces) while it is off ([how](addons.md#how-a-switch-works)). Earlier versions had two layouts: [Upgrading](upgrading.md#two-layouts-become-one) |
 | 32 mods (the add-ons, [Add-ons](addons.md)) | `~/.config/herdr-app/mods/<name>/`, one swap per mod so Herdr reloads each once |
 | Shared modules, helpers | `~/.config/herdr-app/lib/`, `~/.config/herdr-app/bin/` |
 | Keys | merged into `~/.config/herdr-app/keys.json`: free keys added; a key you already use is asked about (kept without a terminal; `--keys ours` takes Skepr's) |

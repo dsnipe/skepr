@@ -51,7 +51,8 @@ come back by themselves, whatever the switch says. On another machine this works
 
 ## How the window looks
 
-The two layouts, `skepr` and `skepr-projects`, share one look, and there is nothing to turn on.
+There is one layout, `skepr`, with one look, and nothing to turn on. Its left panel shows projects while the Projects add-on is on
+(Window → Add-ons), and plain spaces while it is off.
 
 The pane you are in has no coloured frame: its name stands in a grey chip in the pane's header (no chip when the tab
 has one pane, or one is zoomed). The panes and the side panel are one sheet with thin lines between them (the panes you
@@ -191,7 +192,7 @@ file, and `skepr doctor` says what and why, with the new layout beside yours as 
 
 ### The lead's pinned tab
 
-With the Projects add-on (the `skepr-projects` layout), each open space of a project that has a lead shows the lead at the far
+With the Projects add-on on, each open space of a project that has a lead shows the lead at the far
 left of its tabs: three small cells in the project's colour. It is the same chat as in the lead's own space, with the same
 draft and the same questions, so you can talk to the lead without leaving the space you are in.
 

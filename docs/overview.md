@@ -188,8 +188,8 @@ Optional, off by default, in `~/.config/herdr-projects/sidebar.json`: `project_s
 and `machine_tags` (another machine's name beside its spaces instead of a row for each machine)
 ([the sidebar](../mods/projects-sidebar/README.md)).
 
-**Turn it on:** Projects is an add-on in Skepr settings → Window → Add-ons; the sidebar above comes with the layout
-`skepr-projects` (Ctrl+Shift+L picks a layout). Make the first project with the icon next to the sidebar's "+", or:
+**On or off:** Projects is an add-on in Skepr settings → Window → Add-ons, on at first. The left panel follows it at once: with
+projects as above, or plain spaces. Make the first project with the icon next to the sidebar's "+", or:
 
 ```bash
 hp project new "Project A" --space web --space api
