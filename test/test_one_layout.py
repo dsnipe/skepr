@@ -370,6 +370,7 @@ class FromTwo(Base):
         self.start(self.two)
         given, _ = self.mine(OTHER, 302), self.mine(ONE, 301)
         self.in_use(OTHER)
+        self.put("settings.json", {"zoom": 1, "layouts": {ONE: {"mine": 1}, OTHER: {"mine": 2}}})
         keep = os.path.join(self.top, "keep")
         shutil.rmtree(keep, ignore_errors=True)
         shutil.copytree(self.root, keep, symlinks=True)
@@ -419,6 +420,7 @@ class FromTwo(Base):
             self.assertEqual(self.get("layouts/skepr.json"), given, nth)
             self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"], {"panel": {"size": {"px": 409}}}, nth)
             self.assertEqual(self.get("shared.json")["layout"], ONE, nth)
+            self.assertEqual(self.get("settings.json"), {"zoom": 1, "layouts": {ONE: {"mine": 2}}}, nth)
             lost = [os.path.join(d, f) for d, _, fs in os.walk(self.p(".skepr-backup")) for f in fs if f == "skepr.json" and ".state" not in d]
             self.assertTrue(any(by_id(load(x))["sidebar"]["size"] == {"px": 301} for x in lost), nth)
             self.assertEqual(self.names(), ["skepr.json"], nth)
@@ -490,9 +492,43 @@ class HerdrOpen(Base):
         d = self.get("layouts/skepr.json")
         by_id(d)["sidebar"]["size"] = {"px": 377}
         self.put("layouts/skepr.json", d)
-        self.update()
+        self.put("layouts/.state/skepr.json", {"nodes": {"panel": {"size": {"px": 500}}}})
+        keys = self.get("keys.json")
+        keys[f"layout:{ONE}"]["f2"] = "mine.later"
+        self.put("keys.json", keys)
+        self.assertNotIn("otherwise", self.update())
         self.assertEqual(self.layout()["sidebar"]["size"], {"px": 377})
+        self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"]["panel"]["size"], {"px": 500})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "f2": "mine.later"})
         self.is_one()
+
+    def test_what_they_do_in_the_old_one_until_it_goes_comes_along(self):
+        """Told or closed at the next update, from an untouched layout and from a changed one."""
+        for changed in (False, True):
+            for closed in (False, True):
+                self.start(self.two)
+                if changed:
+                    self.mine(OTHER)
+                self.in_use(OTHER)
+                self.put("settings.json", {"layouts": {OTHER: {"mine": 1}}})
+                self.put("deaf", "")
+                self.update()
+                self.assertEqual(self.get("settings.json")["layouts"][OTHER], {"mine": 1}, "Herdr still shows it, with its settings")
+                given = self.mine(OTHER, 355)
+                self.put(f"layouts/.state/{OTHER}.json", {"nodes": {"panel": {"size": {"px": 611}}}})
+                self.put("settings.json", {"layouts": {ONE: {"mine": 1}, OTHER: {"mine": 2}}})
+                keys = self.get("keys.json")
+                keys[f"layout:{OTHER}"]["f2"] = "mine.later"
+                self.put("keys.json", keys)
+                os.remove(self.p("deaf"))
+                with mock.patch.object(sh, "herdr_window", lambda r: not closed):
+                    self.update()
+                self.assertEqual(self.get("layouts/skepr.json"), given, (changed, closed))
+                self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"]["panel"]["size"], {"px": 611})
+                self.assertEqual(self.get("settings.json"), {"layouts": {ONE: {"mine": 2}}})
+                self.assertEqual(self.get("keys.json")["layout:skepr"]["f2"], "mine.later")
+                self.assertEqual(self.get("shared.json")["layout"], ONE)
+                self.is_one()
 
     def test_the_next_update_tells_it_again(self):
         self.in_use(OTHER)

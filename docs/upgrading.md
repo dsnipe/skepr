@@ -43,14 +43,15 @@ in the open window. `skepr update` puts the two together, and there is nothing t
   are there. A key you had set only in the other layout comes along; one set in both stays as in the layout you use, and the update names it.
 - **Neither was on** (another layout was): the one you had changed is taken, else the one whose panel you get.
 - **Herdr couldn't be told to switch** (its window is open and doesn't answer): the old layout stays and works. Pick Skepr
-  (`Ctrl+Shift+L`); the next `skepr update` takes the old one away. `skepr doctor` says so until then.
+  (`Ctrl+Shift+L`); the next `skepr update` takes the old one away. Until you pick it, what you change in the old one comes along then. `skepr doctor` says so until then.
 - **It stopped half way:** run `skepr update` again; it goes on where it stopped.
 
 The name `skepr-projects` is gone from Herdr's list and from `keys.json` (`layout:skepr-projects`). A script of yours that calls
 `herdr-app do layout.switch '{"name":"skepr-projects"}'` needs `skepr` there.
 
-**Back to an older version:** install it (`git checkout <its commit>`, `./install.sh`), close Herdr's window, then copy
-`two-layouts/layouts/` from that backup, its `.state` folder included, over `~/.config/herdr-app/layouts/`. Open Herdr and pick your layout.
+**Back to an older version:** install it (`git checkout <its commit>`, `./install.sh`) and close Herdr's window. Then copy what is in
+`two-layouts/` of that backup over `~/.config/herdr-app/`: `layouts/` with its `.state` folder, `keys.json` with both layouts' keys, and
+`settings.json` (Herdr's own; both files as they were before the update, so note first what you changed in them since). Open Herdr and pick your layout.
 
 ## Archived tasks in a file of their own
 

@@ -1804,6 +1804,21 @@ def write_json(r, rel, d):
     atomic_write(path, (json.dumps(d, indent=2, ensure_ascii=False) + "\n").encode(), os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o644)
 
 
+def two_layouts_copy(r, name):
+    """Both layouts, their sizes, Herdr's settings and the keys as they are now, in this run's backup. -> its folder"""
+    top = os.path.join(r.backup_dir, name)
+    for rel in (lay(ONE), lay(OTHER), lay_state(ONE), lay_state(OTHER), f"{APP}/settings.json", f"{APP}/keys.json"):
+        if os.path.isfile(r.p(rel)):
+            to = os.path.join(top, os.path.relpath(rel, APP))
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            try:
+                shutil.copy2(r.p(rel), to)
+            except OSError as e:
+                raise Stop(f"can't copy {r.p(rel)} ({e.strerror}), and this update puts two layouts into one: fix that and run it again")
+            r.backed = True
+    return top
+
+
 def one_layout_begin(r, rec, taking, projects):
     """Step 1. -> the record's "joining", or None: there is nothing to put together. A dry run only says it: what this run
     would do with skepr.json (how) and the text it would have (text)."""
@@ -1827,22 +1842,19 @@ def one_layout_begin(r, rec, taking, projects):
         if r.dry:
             say(f"  the two layouts become one, Skepr, with what is in {used}: its left panel shows projects while the Projects add-on is on")
             return {**join, "how": None if used == ONE else "keep" if join["carry"] else "update", "text": texts[OTHER] if join["carry"] else None}
-        join["backup"] = os.path.join(r.backup_dir, "two-layouts")
-        for rel in (lay(ONE), lay(OTHER), lay_state(ONE), lay_state(OTHER), f"{APP}/settings.json", f"{APP}/keys.json"):
-            if os.path.isfile(r.p(rel)):
-                to = os.path.join(join["backup"], os.path.relpath(rel, APP))
-                os.makedirs(os.path.dirname(to), exist_ok=True)
-                try:
-                    shutil.copy2(r.p(rel), to)
-                except OSError as e:
-                    raise Stop(f"can't copy {r.p(rel)} ({e.strerror}), and this update puts two layouts into one: fix that and run it again")
-                r.backed = True
+        join["backup"] = two_layouts_copy(r, "two-layouts")
         rec["joining"] = join
         save_record(r.root, rec)
     if r.dry:
         say("  the two layouts become one: this goes on where an update stopped")
         return {**join, "how": None, "text": None}
-    if join["from"] == OTHER and not join.get("carried"):
+    # Until Herdr shows ONE the person goes on in OTHER, and what they did there since an earlier run comes along too
+    again = join.get("carried") and layout_shown(r) == OTHER and layout_text(r.p(lay(OTHER))) is not None
+    if join["from"] == OTHER and (again or not join.get("carried")):
+        if again:
+            text = layout_text(r.p(lay(OTHER)))
+            join["carry"] = not is_ours(rec, lay(OTHER), text) and isinstance(json_or_none(text), dict)
+            join["again"] = two_layouts_copy(r, "two-layouts")
         one_layout_carry(r, rec, join)
         join["carried"] = True
         save_record(r.root, rec)
@@ -1851,7 +1863,8 @@ def one_layout_begin(r, rec, taking, projects):
 
 def one_layout_carry(r, rec, join):
     """What Herdr and the person keep under OTHER, under ONE: the sizes (before the layout, which Herdr reads at once), the
-    options, the file they changed and what the record knows of it. Made again whole when it stopped half way."""
+    options, the file they changed and what the record knows of it. OTHER's own stay until one_layout_end, so Herdr can go on
+    showing it and this can be made again whole."""
     sizes = read(r.p(lay_state(OTHER)))
     if sizes is not None:
         atomic_write(r.p(lay_state(ONE)), sizes, 0o644)
@@ -1860,7 +1873,9 @@ def one_layout_carry(r, rec, join):
     settings = json_file(r.p(f"{APP}/settings.json"))
     options = dig(settings, ("layouts",))
     if isinstance(options, dict) and (OTHER in options or ONE in options):
-        settings["layouts"] = {ONE if k == OTHER else k: v for k, v in options.items() if k != ONE}
+        options.pop(ONE, None)
+        if OTHER in options:
+            options[ONE] = options[OTHER]
         write_json(r, f"{APP}/settings.json", settings)
     files = rec["files"]
     if join["carry"]:
@@ -1884,9 +1899,10 @@ def one_layout_keys(r, rec):
         return   # merge_keys says it
     a, z = f"layout:{OTHER}", f"layout:{ONE}"
     parts = {n: have[n] if isinstance(have.get(n), dict) else {} for n in (a, z)}
-    if not parts[a]:
-        return
-    first, second = (a, z) if rec["joining"]["from"] == OTHER else (z, a)
+    join = rec["joining"]
+    if not parts[a] or (join.get("waits") and layout_shown(r) != OTHER):
+        return   # together since an earlier run, and ONE's are the ones in use now
+    first, second = (a, z) if join["from"] == OTHER else (z, a)
     keys = rec.setdefault("keys", {})
     was = dict(keys)
     have[z] = {**parts[second], **parts[first]}
@@ -1898,7 +1914,7 @@ def one_layout_keys(r, rec):
     lost = [f'{k} = "{v}"' for k, v in parts[second].items() if have[z][k] != v and (was.get(f"{second} {k}") or {}).get("value") != v]
     if lost:
         r.notes.append(f"keys you had set in the layout {second.split(':')[1]} and otherwise in the one in use, which stays: {', '.join(lost)} "
-                       f"(your keys as they were: {rec['joining']['backup']}/keys.json)")
+                       f"(your keys as they were: {join.get('again') or join['backup']}/keys.json)")
     if have[z] != parts[z]:
         write_json(r, f"{APP}/keys.json", have)
 
