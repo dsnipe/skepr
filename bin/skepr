@@ -1952,7 +1952,7 @@ def show_one(r):
     return True
 
 
-def one_layout_end(r, rec):
+def one_layout_end(r, rec, projects):
     """Step 3."""
     if r.dry:
         return
@@ -1975,8 +1975,10 @@ def one_layout_end(r, rec):
         rec.get(k, {}).pop(OTHER, None)
     rec.get("beside", {}).pop(lay(OTHER), None)
     rec["keys"] = {n: k for n, k in rec.get("keys", {}).items() if not n.startswith(f"layout:{OTHER} ")}
+    panel = ("shows plain spaces: the Projects add-on is off" if not projects else "shows projects while the Projects add-on is on" if join["from"] == OTHER else
+             "shows projects now, since the Projects add-on is on; turn it off and the plain list is back as it was")
     r.notes.append(f"the layouts Skepr and Skepr projects are one now: Skepr, with your sizes, blocks and keys from {join['from']}. Its left "
-                   "panel shows projects while the Projects add-on is on (Skepr settings > Window > Add-ons)")
+                   f"panel {panel} (Skepr settings > Window > Add-ons)")
     for name in join["lost"]:
         at = f"{join['backup']}/layouts/{name}.json"
         r.notes.append(f"  you had changed the layout {name} too, which wasn't in use: it is kept as {at}" if name != join["from"] else
@@ -1985,15 +1987,16 @@ def one_layout_end(r, rec):
     rec["one_layout"] = r.stamp
 
 
-def panel_follows(r, projects):
+def panel_follows(r, projects, say_it):
     """The left panel of the layout in place, Skepr's or the person's, by the add-on's switch."""
     text = layout_text(r.p(lay(ONE)))
     new = panel_text(text, projects) if text else text
     if new != text:
         path = os.path.realpath(r.p(lay(ONE)))
         atomic_write(path, new, os.stat(path).st_mode & 0o777)
-        r.notes.append("the left panel shows projects now: the Projects add-on is on (Skepr settings > Window > Add-ons turns it off)" if projects
-                       else "the left panel shows plain spaces now: the Projects add-on is off (Skepr settings > Window > Add-ons)")
+        if say_it:
+            r.notes.append("the left panel shows projects now: the Projects add-on is on (Skepr settings > Window > Add-ons turns it off)" if projects
+                           else "the left panel shows plain spaces now: the Projects add-on is off (Skepr settings > Window > Add-ons)")
 
 
 def one_layout_check(r, rec):
@@ -2711,7 +2714,7 @@ def cmd_install(a, update=False):
             write_code(r, staged, rel, data, mode)
     swap_code(r, staged)
     if not r.dry:
-        panel_follows(r, projects)
+        panel_follows(r, projects, not joining)   # one_layout_end says it then
     for rel in gone:
         if not rel.startswith(f"{APP}/mods/") and not r.dry and os.path.lexists(r.p(rel)):
             try:
@@ -2737,7 +2740,7 @@ def cmd_install(a, update=False):
     rec["keys"], keys_changed = merge_keys(r, src, rec, a.keys, a.yes)
     rec["links"] = link_helpers(r, rec)
     if joining:
-        one_layout_end(r, rec)
+        one_layout_end(r, rec, projects)
     move_data(r, a, home, again=taking)   # before the service starts again: it then finds the data where it now is
     set_port(a, rec)
     set_https_port(a, root)
@@ -2775,7 +2778,7 @@ def cmd_install(a, update=False):
             for x in AFTER_RENAME:
                 say(f"    {x}")
         else:
-            say("  done. Next: `skepr doctor`" + ("" if home else f" --root {root}") + ", then pick the Skepr layout in Herdr (Ctrl+Shift+L).")
+            say("  done. Next: `skepr doctor`" + ("" if home else f" --root {root}") + ("." if layout_shown(r) == ONE else ", then pick the Skepr layout in Herdr (Ctrl+Shift+L)."))
     return 0
 
 

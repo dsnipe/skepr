@@ -279,7 +279,8 @@ class FromTwo(Base):
         self.assertEqual(self.get("layouts/skepr.json"), shipped())
         self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"], {"panel": {"size": {"px": 250}}})
         self.assertEqual(self.get("shared.json")["layout"], ONE)
-        self.assertIn("keys from skepr.", said)
+        self.assertIn("keys from skepr. Its left panel shows projects now, since the Projects add-on is on; turn it off", said)
+        self.assertNotIn("pick the Skepr layout", said, "it is on")
 
     def test_from_skepr_changed_with_the_add_on_on_and_off(self):
         for on in (True, False):
@@ -329,7 +330,7 @@ class FromTwo(Base):
     def test_projects_in_use_with_the_add_on_off(self):
         self.in_use(OTHER)
         self.switch(False)
-        self.update()
+        self.assertIn("Its left panel shows plain spaces: the Projects add-on is off", self.update())
         self.assertEqual(self.layout()["spaces"]["content"], PLAIN)
         self.is_one()
 
