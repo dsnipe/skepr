@@ -864,6 +864,39 @@ test("the lead restarts: the view goes on with its new terminal, and isn't sent 
   expect([view.addr, view.box.value()]).toEqual(["t9", "unsent"]);
 });
 
+// A tab another computer made carries that computer's address, which here names some other session.
+test("a lead's tab from another computer never shows or reaches the session that has its address here", async () => {
+  sh[PLACES] = { machine: "mac-b", leads: {}, spaces: {} };
+  const view = chat({ ...COPY, lead: "shop", machine: "mac-a" });
+  await pass(1000);
+  await go("shop-site", view);
+  sh["chat.sendreq"] = { pane: "p2", at: Date.now(), text: "for the lead" };
+  draw(view); await pass(6000);
+  expect([view.addr, view.talk ?? null, view.path, sent]).toEqual([null, null, null, []]);
+  const said: string[] = [];
+  view.notice = (_t: any, title: string) => { said.push(title); };
+  draw(view);
+  expect(said).toEqual(["This lead isn't known on this computer"]);
+  // the project comes to this computer too: it shows the lead by the address it has here
+  terms.push(second());
+  sh[PLACES] = { ...leads("t5"), machine: "mac-b" };
+  draw(view); await pass(6000);
+  expect([view.addr, view.phase]).toEqual(["t5", "ready"]);
+});
+
+test("nothing told yet: a lead's tab waits; made here, it then goes on with the address it was made with while the lead has none", async () => {
+  delete sh[PLACES];
+  const view = chat({ ...COPY, lead: "shop", machine: "mac-a" });
+  await pass(1000);
+  expect([view.addr, sent]).toEqual([null, []]);
+  sh[PLACES] = { ...leads("t1"), machine: "mac-a" };
+  draw(view); await pass(3000);
+  expect(view.addr).toBe("t1");
+  sh[PLACES] = { ...leads(null), machine: "mac-a" };
+  const again = chat({ ...COPY, lead: "shop", machine: "mac-a" }), elsewhere = chat({ ...COPY, lead: "shop", machine: "mac-b" });
+  expect([again.addr, elsewhere.addr]).toEqual(["t1", null]);
+});
+
 test("a notice about the lead opens it where the person is; another agent's opens its own tab", async () => {
   sh[PLACES] = leads("t1");
   const own = chat(LEAD);

@@ -90,7 +90,7 @@ describe("the tab in every space of the project", () => {
     expect(order("api")).toEqual(["Assistant", "Lead · Shop"]);
     expect(order("infra")).toEqual(["Assistant", "zsh", "Lead"]);
     expect(order("notes")).toEqual(["zsh"]);
-    expect(views("site")[0].props).toEqual({ terminal: "t2", copy: true, lead: "shop" });
+    expect(views("site")[0].props).toEqual({ terminal: "t2", copy: true, lead: "shop", machine: "mac-a" });
     expect(did.filter((d) => d === "tab.new").length).toBe(2);
   });
   test("once: looked at again and again, and by a second window or after a restart, there is one", async () => {
@@ -199,6 +199,19 @@ describe("the tab in every space of the project", () => {
     await look(); // and a window that starts now
     expect(kept["tabs-tasks.lead-unnamed"]).toEqual([]);
     expect([views("site").length, views("api").length, panes.length]).toEqual([1, 1, n]);
+  });
+
+  test("Herdr says only the tab it made: its pane is found; a pane closed before it was named is forgotten", async () => {
+    const real = herdr["tab.new"];
+    herdr["tab.new"] = (a) => ({ tab: real(a).tab });
+    broken = "pane.rename";
+    const keeper = await look(new LeadKeeper(), 8);
+    expect([did.filter((d) => d === "tab.new").length, kept["tabs-tasks.lead-unnamed"].length]).toEqual([2, 2]);
+    herdr["tab.new"] = real;
+    spaces = spaces.filter((s) => s.id !== "api");
+    panes = panes.filter((p) => !p.tab.startsWith("ap") && spaceOf(p.tab));
+    await later(120000, () => look(keeper, 1));
+    expect(kept["tabs-tasks.lead-unnamed"].length).toBe(1);
   });
 
   // Two computers show the same space; each has projects of its own.

@@ -285,7 +285,9 @@ export default class Chat extends View {
     this.addr = this.origin;
     // The project's lead in its pinned tab (props lead: its project, lead-tab.js): whoever leads now, not who led when the tab was made.
     this.leads = P?.copy === true && typeof P.lead === "string" ? P.lead : null;
-    if (this.leads) this.addr = (this.leadSeen = this.leadNow()) ?? this.addr;
+    // The address it was made with is that computer's: on another one it would name some other session, so it isn't used there.
+    this.maker = P?.machine ?? null;
+    if (this.leads) this.addr = (this.leadSeen = this.leadNow()) ?? (this.madeHere() ? this.origin : null);
     // No agent yet (a Coordinator tab): it may have started one already (this slot's label).
     this.role = P?.role ?? null;
     this.slot = P?.slot ?? null;
@@ -1569,6 +1571,8 @@ export default class Chat extends View {
 
   // The session that leads this view's project now, or null: the left panel says (lead-tab.js).
   leadNow() { return leadPlaces()?.leads?.[this.leads]?.address ?? null; }
+  // Whether the lead's tab was made on this computer.
+  madeHere() { return Boolean(this.maker) && leadPlaces()?.machine === this.maker; }
 
   // Another session leads the project now: this view shows that one. What was typed to the old lead stays with it.
   async followLead(cx) {
@@ -1578,6 +1582,7 @@ export default class Chat extends View {
     this.leadSeen = next;
     if (!next || next === this.addr) return;
     this.moving = true;
+    const first = !this.addr;
     try {
       const k = terminals().find((x) => x.address === next), key = k?.labels?.["herdr.chat.origin"] || next;
       if (key !== this.originKey) {
@@ -1590,6 +1595,7 @@ export default class Chat extends View {
         this.files = [];
         this.quote = null;
         this.originKey = key;
+        if (this.dict.state === "idle") this.dict = new Dictation(key);
         this.joinTalk();
         await this.loadDraft(cx);
         if (this.closed) return;
@@ -1597,6 +1603,10 @@ export default class Chat extends View {
       this.lastStatus = undefined;
       this.follow_to(next);
       this.wakeUp();
+      if (first) { // it had nobody to follow until now
+        cx.spawn(async (cx) => this.follow(cx));
+        cx.spawn(async (cx) => this.watchAsks(cx));
+      }
       cx.notify();
     } finally { this.moving = false; }
   }
@@ -5657,6 +5667,12 @@ export default class Chat extends View {
     // The pane getting focus (opened, clicked, gone to) puts the keyboard in the message box.
     if (this.extra) this.findPane();
     if (this.leads && this.leadNow() !== this.leadSeen) cx.timer.after(0, (cx) => go(cx, async (cx) => this.followLead(cx)));
+    // A lead this window can't name: no box, no draft, nothing another mod asks for goes anywhere.
+    if (this.leads && !this.addr) {
+      const t = theme(), at = leadPlaces(), unknown = at && !at.leads?.[this.leads] && !this.madeHere();
+      return v_flex().id("chat").size_full().bg(t.background).text_color(t.foreground).text_size(13)
+        .child(unknown ? this.notice(t, WORDS.leadUnknown, WORDS.leadUnknownBody) : this.notice(t, WORDS.opening, null));
+    }
     const mine = this.myPane();
     this.catchUp(mine, cx);
     const paneFocused = Boolean(mine && focused()?.pane === mine);

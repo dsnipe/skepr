@@ -70,6 +70,11 @@ async function app(name, args) {
 // The views made and not named yet, [{ pane, name }]: they count as named, and are named at a later look.
 const UNNAMED = "tabs-tasks.lead-unnamed";
 const unnamed = () => shared(UNNAMED) ?? [];
+// One whose pane isn't listed this long after it was made is closed: forgotten.
+const forget = (now) => {
+  const all = unnamed(), left = all.filter((u) => now - u.at < CALM_MS || panes().some((p) => p.pane === u.pane));
+  if (left.length !== all.length) setShared(UNNAMED, left);
+};
 const name = async ({ pane, name }) => {
   await app("pane.rename", { pane, name });
   setShared(UNNAMED, unnamed().filter((u) => u.pane !== pane));
@@ -79,9 +84,11 @@ const DO = {
   name,
   async open({ space, project, title, terminal, machine }) {
     // focus false: made at the end, and neither the space, the tab nor the keyboard moves
-    const { pane } = await app("tab.new", { space, name: `Lead · ${title}`, mod: "chat", props: { terminal, copy: true, lead: project }, focus: false });
+    // machine: whose address `terminal` is; another computer's chat doesn't use it (mods/chat)
+    const out = await app("tab.new", { space, name: `Lead · ${title}`, mod: "chat", props: { terminal, copy: true, lead: project, machine }, focus: false });
+    const pane = out.pane ?? (out.tab && panes().find((p) => p.tab === out.tab && p.mod === "chat")?.pane);
     if (!pane) throw new Error("Herdr didn't say which pane it made");
-    const made = { pane, name: leadPaneName(project, machine) };
+    const made = { pane, name: leadPaneName(project, machine), at: Date.now() };
     setShared(UNNAMED, [...unnamed(), made]);
     await name(made);
   },
@@ -110,6 +117,7 @@ export class LeadKeeper {
     const running = new Set(terminals().filter((k) => k.state === "live").map((k) => k.address));
     if (!running.size) return;
     const ready = (m) => all.find((x) => (x.name ?? null) === m)?.layout === "ready";
+    if (unnamed().length && all.every((m) => m.layout === "ready")) forget(now);
     const late = unnamed(), called = (p) => (leadViewOf(p) ? null : late.find((u) => u.pane === p.pane));
     const list = late.length ? panes().map((p) => { const u = called(p); return u ? { ...p, name: u.name } : p; }) : panes();
     const { steps, wake } = plan({ places: leadPlaces(), spaces: spaces(), panes: list, ready, live: (a) => running.has(a), now, since: this.since });
