@@ -146,6 +146,14 @@ test("a space named like a project gets a number after its name", async () => {
   assert.deepEqual(view.calls, [words]);
 });
 
+test("two spaces of one name: the space is given by its id", async () => {
+  const words = "project new --from-space --json --yes --space=w2 -- notes";
+  const { toMake } = await import("../../../mods/projects-sidebar/project-menu.js");
+  const spaces = [{ id: "w1", name: "notes" }, { id: "w2", name: "notes" }];
+  const got = toMake(spaces, JSON.stringify(PROJECTS), "w2");
+  assert.deepEqual([got.space, got.title], ["w2", "notes"], words);
+});
+
 test("Rename of the project menu writes the name in the list, and the toast says it with Undo", async () => {
   const RENAME = "project rename --json --yes -- Blog Journal";
   const view = await sidebar({ answers: { [RENAME]: said("blog") } });

@@ -370,7 +370,11 @@ def apply_edit(ctx, cli, doc, spaces, resolver):
     following = lead_target(args, resolver, spaces, NEXT) if action in ("new", "add", "remove") else None
     if action == "new":
         held = undo.held_ids(undo.deleted(doc, undo.read(ctx.data)), args.name)
-        change = op_new(new, spaces, args.name, [spaces.find(s) for s in args.spaces], args.id, held, following)
+        wanted = [spaces.find(s) for s in args.spaces]
+        for slug in doc.projects() if args.from_space else ():
+            if set(wanted) & set(doc.spaces(slug)):          # the window offers it by a list that may be old: no silent move
+                raise Refused("%s is in %s already" % (" and ".join(args.spaces), doc.title(slug)))
+        change = op_new(new, spaces, args.name, wanted, args.id, held, following)
     elif action == "repair":
         if not spaces.complete or not spaces.rows:
             raise ExternalError("herdr-app ls is not answering or lists no space, so no space can be called closed: nothing was changed")
@@ -465,7 +469,7 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
         made = undo.made_by(undo.read(ctx.data), doc, change.slug) if changed and action == "rename" and ctx.args.naming else None
         then = None
         if made:                                        # no record of its own: the make's now ends with this name
-            record, then = None, name_in_record(ctx.data, made, new, change.slug, after_text)
+            record, then = None, name_in_record(ctx.data, made, new, change.slug, before_bytes, after_text)
         backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, record=record, then=then) if changed else None
         noted = undo.write(ctx.data, dict(record, ts=ts, backup=None, before_sha=None, after_sha=None)) if again else None
         failed = keep_session(ctx, new, picked, getattr(ctx.args, "session", None) or getattr(ctx.args, "next_session", None), model)
@@ -527,11 +531,13 @@ def confirm(ctx, cli, data, lines, kept):
     return confirmed, shown
 
 
-def name_in_record(data_dir, record, new, slug, after_text):
+def name_in_record(data_dir, record, new, slug, before_bytes, after_text):
     """What `commit` runs with the write of a name typed right after "Make it a project": the make's record, ending with the file as
-    it is now."""
+    it is now. Another change in between keeps its place: then undo takes back the project alone, never the whole copy."""
     kept = {k: v for k, v in record.items() if k != "file"}
     kept["projects"] = dict(kept["projects"], **{slug: dict(kept["projects"][slug], after=new.projects()[slug])})
+    if record["after_sha"] != _sha(before_bytes):          # something else was written since the make: no whole copy goes back
+        kept["before_sha"] = None
     kept["after_sha"] = _sha(after_text.encode("utf-8"))
     path = os.path.join(undo.folder(data_dir), record["file"])
     return lambda: atomic_write(path, json.dumps(kept, ensure_ascii=False, indent=1) + "\n", mode=0o600)

@@ -403,6 +403,7 @@ export default class Menu extends View {
         tabs ? list.map((it, i) => this.tabRow(it, i, list, cx)) : list.map((it, i) =>
           v_flex()
             .when(i > 0 && (it[1].endsWith(".close") || it[1] === "lead.stop" || it[0] === "Keybinds" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
+            .when(i > 0 && list[i - 1][1] === "projects.make", el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
             // lib/ui.js's 32 menu row; the keyboard's row is selected too.
             .child(menuRow(`mi-${i}`, this.copying && it[1] === "session.link" ? COPY_LINK.loading : it[0], { icon: menuIcon(it[1], it[2]), hint: shortcut(it[1], it[2]), onClick: (_e, cx) => this.choose(i, cx) })
               .on_mouse_down("left", (e) => { this.rowAt = rectOf(e); })

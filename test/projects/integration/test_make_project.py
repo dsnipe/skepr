@@ -27,6 +27,24 @@ class Make(UndoCase):
         self.write("undo", "blog", "--id")
         self.assertEqual(self.read()["projects"], before)
 
+    def test_pc7_naming_after_a_change_of_another_project_leaves_that_change_to_stand(self):
+        self.write("new", "Shop", "--space", "apricot-infra")
+        self.write("new", "--from-space", "Blog", "--space", "Amber")
+        self.write("pause", "Shop")
+        self.write("rename", "--naming", "Blog", "Journal")
+        paused = self.read()["projects"]["shop"]
+        self.write("undo", "blog", "--id")
+        self.assertNotIn("blog", self.read()["projects"])
+        self.assertEqual(self.read()["projects"]["shop"], paused)
+
+    def test_pc4_a_space_of_a_project_is_not_made_one_of_its_own(self):
+        self.write("new", "Shop", "--space", "Amber")
+        before = self.read()
+        done = self.hp("project", "new", "--from-space", "Blog", "--space", "Amber", "--yes")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("is in Shop", done.stderr)
+        self.assertEqual(self.read(), before)
+
     def test_pc7_naming_after_another_change_is_a_rename_of_its_own(self):
         self.write("new", "--from-space", "Blog", "--space", "Amber")
         self.write("add", "Blog", "apricot-infra")
