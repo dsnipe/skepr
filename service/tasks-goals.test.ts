@@ -95,8 +95,11 @@ describe("Tasks with goals", () => {
 
   test("an old Goals: Off saved changes nothing (SF-262): tags and the menu as usual", async () => {
     shown["tasks.goals"] = "off";
-    await panel(true, "s:shop::goal::chat improvements");
+    const t = await panel(true, "s:shop::goal::chat improvements");
     expect(texts()).toContain("Chat improvements");
+    expect(texts()).not.toContain("Clean the cache");
+    await click(t, "task-scope");
+    expect(opened.at(-1).props.items.map((x: any) => x.label)).toContain("Plan section");
   });
 
   test("with no goal on a task: nothing changes", async () => {
