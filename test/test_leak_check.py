@@ -175,11 +175,11 @@ class Repo(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("gitleaks"), "needs gitleaks")
     def test_gitleaks_reads_inside_a_design_file(self):
-        key = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
-        self.figcraft("a.figcraft", {"document.json": json.dumps({"characters": "TOKEN=" + key})})
+        key = "AK" + "IAQ3EGRTZ7MN5PLK2X"   # a rule that needs a word boundary, so "\\n" before it hides it
+        self.figcraft("a.figcraft", {"document.json": json.dumps({"characters": "a line\n" + key})})
         code, out = self.run_check("--gitleaks", shutil.which("gitleaks"))
         self.assertEqual(code, 1, out)
-        self.assertIn("a.figcraft!document.json:1: secret (", out)
+        self.assertRegex(out, r"a\.figcraft!document\.json:\d+: secret \(")
         self.assertNotIn(key, out)
 
     def test_commit_author_and_message(self):

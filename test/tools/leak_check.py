@@ -184,8 +184,12 @@ def scan_figcraft(shown, data, words, report, texts):
         if b"\0" in inner[:8192]:
             continue
         text = inner.decode("utf-8", "replace")
-        scan(where, json_strings(text), words, report)
-        texts.append((where, text, False))   # gitleaks, which doesn't open zips
+        strings = json_strings(text)
+        scan(where, strings, words, report)
+        # for gitleaks, which doesn't open zips: as written (a key beside its value) and unescaped (a key after "\n")
+        texts.append((where, text, False))
+        if strings != text:
+            texts.append((where, strings, False))
 
 
 def scan_objects(root, objects, words, report, texts, label=""):
