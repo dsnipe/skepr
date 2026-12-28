@@ -5,6 +5,6 @@
  "result": {
   "code": 0,
   "stderr": "",
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: repair Shop: 1 closed entry replaced by the space reopened\",\"  notes: the closed member becomes the open space of that name\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: repair Shop: 1 closed entry replaced by the space reopened\",\"  notes: the closed member becomes the open space of that name\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Repair Shop?\",\"button\":\"Repair\",\"rows\":[[\"Changes\",\"notes: the closed space becomes the open space of that name.\"],[\"Stays\",\"tabs, sessions and tasks.\"]],\"note\":\"You can undo this with \\\"Undo the last change\\\" in a project's menu.\",\"toast\":\"Undo the last change, in a project's menu, takes it back.\"}}"
  }
 }

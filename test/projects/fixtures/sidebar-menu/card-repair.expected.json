@@ -1,13 +1,23 @@
 {
  "card": {
-  "title": "Repair Shop: 1 closed entry replaced by the space reopened",
-  "notes": [
-   "notes: the closed member becomes the open space of that name",
-   "Shop will have: lead: none; members: site, notes"
+  "title": "Repair Shop?",
+  "rows": [
+   [
+    "Changes",
+    "notes: the closed space becomes the open space of that name."
+   ],
+   [
+    "Stays",
+    "tabs, sessions and tasks."
+   ]
   ],
-  "diff": [
+  "note": "You can undo this with \"Undo the last change\" in a project's menu.",
+  "details": [
+   "projects.json",
    "-spX",
-   "+spN"
+   "+spN",
+   "A backup is kept.",
+   "notes: the closed member becomes the open space of that name"
   ],
   "apply": "Repair",
   "error": null

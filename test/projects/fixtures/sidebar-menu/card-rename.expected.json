@@ -1,14 +1,24 @@
 {
  "card": {
-  "title": "Rename Shop to \"Store\"",
-  "notes": [
-   "Store will have: lead: none; members: shop-site, shop-data"
+  "title": "Rename Shop to Store?",
+  "rows": [
+   [
+    "Changes",
+    "the name on the project's heading."
+   ],
+   [
+    "Stays",
+    "its spaces, lead, colour and tasks."
+   ]
   ],
-  "diff": [
+  "note": "You can undo this with \"Undo the last change\" in a project's menu.",
+  "details": [
+   "projects.json",
    "@@ -6,3 +6,3 @@",
    "     \"shop\": {",
    "-      \"title\": \"Shop\",",
-   "+      \"title\": \"Store\","
+   "+      \"title\": \"Store\",",
+   "A backup is kept."
   ],
   "apply": "Rename",
   "error": null

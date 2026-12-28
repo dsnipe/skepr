@@ -1,8 +1,9 @@
 {
  "card": {
   "title": "Repair the project",
-  "notes": [],
-  "diff": [],
+  "rows": [],
+  "note": null,
+  "details": [],
   "apply": null,
   "error": "herdr-app ls is not answering, so no space can be called closed: nothing was changed"
  }

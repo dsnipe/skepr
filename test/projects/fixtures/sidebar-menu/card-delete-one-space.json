@@ -4,6 +4,6 @@
  "result": {
   "code": 0,
   "stderr": "",
-  "stdout": "{\"schema\":1,\"command\":\"delete Shop\",\"plan\":[\"Plan: delete project Shop (its 1 space leaves the project; nothing in the spaces changes)\"],\"diff\":[\"@@ -4,11 +4,3 @@\",\"-    \\\"apricot\\\": {\",\"+  \\\"projects\\\": {}\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}"
+  "stdout": "{\"schema\":1,\"command\":\"delete Shop\",\"plan\":[\"Plan: delete project Shop (its 1 space leaves the project; nothing in the spaces changes)\"],\"diff\":[\"@@ -4,11 +4,3 @@\",\"-    \\\"apricot\\\": {\",\"+  \\\"projects\\\": {}\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Delete Shop?\",\"button\":\"Delete project\",\"rows\":[[\"Stays\",\"shop-site, open as a plain space, with its tabs, sessions, Assistant and tasks.\"],[\"Goes\",\"the project's name and colour.\"]],\"note\":\"You can undo this from the note that follows.\",\"toast\":\"shop-site is still open.\",\"danger\":true}}"
  }
 }

@@ -12,9 +12,9 @@ const SEP = 9;
 const PAD = 5;
 const REASON_MAX = 200;
 const UNSURE = "Look at the project before you try again";
-const DELETE_BODY = "Click to undo, or later: hp project undo";
+const UNDO_CLICK = "Click to undo";
 const DELETE_TOAST_MS = 30000;
-const UNDO_BODY = "Undo the last change in the project menu puts it back";
+const UNDO_BODY = "Undo the last change, in a project's menu, takes it back.";
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const texts = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
 const own = (table, key) => (typeof key === "string" && Object.hasOwn(table, key) ? table[key] : null);
@@ -197,7 +197,7 @@ export function resultToast(action, project, result, args) {
     rename: `rename ${name}`,
     new: `create ${name}`,
     add: `add ${space} to ${name}`,
-    remove: `remove ${space} from ${name}`,
+    remove: `take ${space} out of ${name}`,
     lead: `change the lead of ${name}`,
     repair: `repair ${name}`,
     delete: `delete ${name}`,
@@ -211,60 +211,37 @@ export function resultToast(action, project, result, args) {
   const data = answer(result);
   if (!data) return unsure("hp did not answer with JSON");
   const notes = notesOf(data);
-  if (data.changed === false) return { title: notes[0] ?? capital(headline(data)), body: "Nothing was written", level: "info", timeout: 8000 };
-  if (data.written !== true) return failed("Nothing was written");
+  if (data.changed === false) return { title: notes[0] ?? capital(headline(data)), body: "Nothing changed", level: "info", timeout: 8000 };
+  if (data.written !== true) return failed("Nothing changed");
+  const said = isObject(data.card) && typeof data.card.toast === "string" ? data.card.toast : null;
   if (action === "undo") {
-    const done = headline(data).replace(/^undo: /, "").replace(/^undo the last change \((.*)\)$/s, "$1");
-    return { title: `Undone: ${done}`, body: "projects.json is as it was before that change", level: "success", timeout: 8000 };
+    return { title: "Undone", body: said ?? "It is as it was before.", level: "success", timeout: 8000 };
   }
   const done = {
     rename: `Renamed ${name} to ${args?.title}`,
     new: `Created ${name}`,
     add: `Added ${space} to ${name}`,
-    remove: `Removed ${space} from ${name}`,
+    remove: `Took ${space} out of ${name}`,
     lead: leadDone(name, args),
     repair: `Repaired ${name}`,
     delete: `Deleted ${name}`,
   };
   // A deleted project has no header, so no menu to hold "Undo the last change": the toast is the way back, for longer than the others (Q-51).
-  if (action === "delete") return { title: done.delete, body: DELETE_BODY, level: "success", timeout: DELETE_TOAST_MS, action: { name: `${MOD}.undo` } };
-  if (!atOnce(action)) {
-    // What hp said apart from its "X will have" line, which the card showed: a move.
-    const note = notes.find((n) => !/ will have: /.test(n)) ?? UNDO_BODY;
-    return { title: own(done, action) ?? "Done", body: note, level: "success", timeout: 8000 };
-  }
+  if (action === "delete") return { title: done.delete, body: said ? `${said} ${UNDO_CLICK}` : UNDO_CLICK, level: "success", timeout: DELETE_TOAST_MS, action: { name: `${MOD}.undo` } };
+  if (!atOnce(action)) return { title: own(done, action) ?? "Done", body: said ?? UNDO_BODY, level: "success", timeout: 8000 };
   // A colour: hp's only note is its "will have" line, which says nothing of the colour.
   if (action === "colour") {
     const title = COLOUR_NAMES.includes(args?.colour) ? `${name} is ${args.colour} now` : `${name} has its automatic colour again`;
-    return { title, body: "Click to undo", level: "success", timeout: 12000, action: { name: `${MOD}.undo` } };
+    return { title, body: UNDO_CLICK, level: "success", timeout: 12000, action: { name: `${MOD}.undo` } };
   }
   const title = action === "pause" ? `${name} is paused` : `${name} is active again`;
-  return { title, body: ["Click to undo", ...notes.slice(0, 1)].join(": "), level: "success", timeout: 12000, action: { name: `${MOD}.undo` } };
+  return { title, body: said ? `${said} ${UNDO_CLICK}` : UNDO_CLICK, level: "success", timeout: 12000, action: { name: `${MOD}.undo` } };
 }
 
-// The card's own line about who gets which prompt block, from the choice (hp's plan names the members, not the blocks). was: the label of the lead now.
-function roleNote(args) {
-  if (!isObject(args)) return null;
-  const was = typeof args.was === "string" && args.was !== "" ? `; ${args.was} is no longer the lead` : "";
-  if (args.kind === "none") return `Roles: no session gets a lead block, the spaces stay a group${was}`;
-  if (args.kind === "space" && isName(args.space)) return `Roles: ${args.space}'s Assistant gets the lead block (lead.md)${was}`;
-  if (args.kind === "tab" && isName(args.space) && isName(args.tab))
-    return `Roles: tab ${args.tab} in ${args.space} gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member.md)${was}`;
-  if (args.kind === "session" && isName(args.space))
-    return `Roles: the session you picked gets the lead block of a person's own session (lead-tab.md) on its next prompt; ${args.space}'s Assistant becomes a member (member.md)${was}`;
-  return null;
-}
-
-const DELETE_NOTES = [
-  'Roles: no session of its spaces gets a project role, rules or news any more; a session that had a role gets one "no longer in project" block on its next prompt',
-  "Lost: the project's entry in projects.json with its title, lead, members, links and settings (the changes are below)",
-  "Kept: every space, tab and session stays open as it is; the notes folder (notes_dir) is not touched",
-  'Undo: "Undo the last change" in a project\'s menu, or hp project undo, puts it back from the backup',
-];
-
-// The card that shows `hp project … --dry-run` before anything is written: its words are hp's. apply: the button's label, or null when
-// there is nothing to apply.
-export function planCard(action, result, args) {
+// The card that shows `hp project … --dry-run` before anything is written (SB-69). Its words are hp's (`card` in its answer, lib/hp/words.py):
+// a question, rows of Starts / Changes / Stops / Stays / Goes, one dim line, and under Details the changes to the projects file.
+// apply: the button's label, or null when there is nothing to apply.
+export function planCard(action, result) {
   const titles = {
     pause: "Pause the project",
     resume: "Resume the project",
@@ -272,31 +249,45 @@ export function planCard(action, result, args) {
     rename: "Rename the project",
     new: "New project",
     add: "Add a space",
-    remove: "Remove a space",
+    remove: "Take a space out",
     lead: "Change the lead",
     repair: "Repair the project",
     delete: "Delete the project",
     colour: "Change the colour",
   };
-  const none = (error) => ({ title: own(titles, action) ?? "Change the project", notes: [], diff: [], apply: null, error });
+  const none = (error) => ({ title: own(titles, action) ?? "Change the project", rows: [], note: null, details: [], apply: null, error });
   if (!isObject(result)) return none("No answer from hp");
   if (result.code === -1) return none(`No answer from hp: ${reason(result)}`);
   if (result.code !== 0) return none(reason(result));
   const data = answer(result);
   if (!data) return none("hp did not answer with JSON");
-  const buttons = { pause: "Pause", resume: "Resume", undo: "Undo", rename: "Rename", new: "Create", add: "Add", remove: "Remove", repair: "Repair", delete: "Delete project", colour: "Change", lead: args?.kind === "none" ? "Remove lead" : "Make lead" };
-  const roles = action === "lead" && data.changed === true ? roleNote(args) : null;
-  const apply = data.changed === true ? own(buttons, action) : null;
-  const card = { title: capital(headline(data)), notes: [...notesOf(data), ...(roles ? [roles] : [])], diff: data.diff, apply, error: null };
-  // Delete: what is lost, which roles end, what stays and the way back, then a red button that only a click presses (views/project-menu.js).
-  if (action === "delete" && apply) return { ...card, notes: [...card.notes, ...DELETE_NOTES], danger: true };
-  return card;
+  const said = data.changed === true ? cardOf(data) : null;
+  if (said === null) {
+    // Nothing to write (or an hp that says no card): hp's own lines, and no button.
+    return { ...none(null), title: capital(headline(data)), note: notesOf(data).join(" ") || null };
+  }
+  const card = { title: said.title, rows: said.rows, note: said.note, details: detailsOf(data), apply: said.button, error: null };
+  return said.danger ? { ...card, danger: true } : card;
+}
+
+// hp's card, when it is one a card can be drawn from.
+function cardOf(data) {
+  const c = data.card;
+  const pair = (r) => Array.isArray(r) && r.length === 2 && r.every((x) => typeof x === "string");
+  if (!isObject(c) || typeof c.title !== "string" || typeof c.button !== "string" || !Array.isArray(c.rows) || !c.rows.every(pair)) return null;
+  return { title: c.title, rows: c.rows, button: c.button, note: typeof c.note === "string" ? c.note : null, danger: c.danger === true };
+}
+
+// What "Details" opens: the changes to the projects file, then hp's own notes on them.
+function detailsOf(data) {
+  const notes = notesOf(data).filter((n) => !/ will have: |^(Starts|Changes|Stops|Stays|Goes): /.test(n));
+  return [...(data.diff.length ? ["projects.json", ...data.diff, "A backup is kept."] : []), ...notes];
 }
 
 // Is the plan `now` the one the person saw?
 export function samePlan(shown, now) {
   if (!isObject(shown) || !isObject(now) || !shown.apply || !now.apply) return false;
-  const key = (c) => JSON.stringify([c.title, c.notes, c.diff, c.apply]);
+  const key = (c) => JSON.stringify([c.title, c.rows, c.note, c.details, c.apply]);
   return key(shown) === key(now);
 }
 

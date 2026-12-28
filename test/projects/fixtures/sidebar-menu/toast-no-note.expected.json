@@ -1,7 +1,7 @@
 {
  "toast": {
   "title": "Shop is paused",
-  "body": "Click to undo",
+  "body": "Shop has no lead, so there is no news to stop. Click to undo",
   "level": "success",
   "timeout": 12000,
   "action": {

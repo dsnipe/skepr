@@ -634,6 +634,18 @@ class BackupLogUndo(ProjectCase):
         with open(kept[0], "rb") as f:
             self.assertEqual(f.read(), broken)
 
+    def test_pc15_undo_of_a_file_of_the_wrong_shape_has_a_card_and_restores(self):           # SB-69: the card never stops an undo
+        original = self.read()
+        for broken in ("[]", '{"version": 1, "projects": {"apricot": "x"}}', '{"version": 1, "projects": {"apricot": {"lead": "tab:x"}}}'):
+            with self.subTest(broken=broken):
+                self.write("rename", "apricot", "One")
+                self.put_projects(broken, raw=True, enforcement=None)
+                done, data = self.run_json("project", "undo", "--dry-run")
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual((data["card"]["title"], data["card"]["button"]), ("Undo the last change?", "Undo"))
+                self.write("undo")
+                self.assertEqual(self.read()["projects"]["apricot"]["title"], original["projects"]["apricot"]["title"])
+
     def test_pc16_the_write_is_atomic_and_keeps_the_permissions(self):                         # T-PC-55
         os.chmod(self.projects_path, 0o640)
         self.write("rename", "apricot", "Shop")

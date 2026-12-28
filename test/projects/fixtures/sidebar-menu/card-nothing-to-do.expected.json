@@ -1,10 +1,9 @@
 {
  "card": {
   "title": "Resume Shop",
-  "notes": [
-   "Shop is already active"
-  ],
-  "diff": [],
+  "rows": [],
+  "note": "Shop is already active",
+  "details": [],
   "apply": null,
   "error": null
  }

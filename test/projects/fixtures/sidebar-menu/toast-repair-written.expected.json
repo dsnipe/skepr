@@ -1,7 +1,7 @@
 {
  "toast": {
   "title": "Repaired Shop",
-  "body": "notes: the closed member becomes the open space of that name",
+  "body": "Undo the last change, in a project's menu, takes it back.",
   "level": "success",
   "timeout": 8000
  }

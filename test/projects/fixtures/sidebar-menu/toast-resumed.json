@@ -4,7 +4,7 @@
  "project": "Shop",
  "result": {
   "code": 0,
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: resume Shop\",\"  the lead gets news again, of what changes from now on\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: resume Shop\",\"  the lead gets news again, of what changes from now on\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[],\"card\":{\"toast\":\"The lead hears news again, from now on.\"}}",
   "stderr": ""
  }
 }

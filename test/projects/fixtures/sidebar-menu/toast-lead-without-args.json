@@ -5,6 +5,6 @@
  "result": {
   "code": 0,
   "stderr": "",
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes none\",\"  Shop will have: lead: none; members: x\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: Shop: the lead becomes none\",\"  Shop will have: lead: none; members: x\"],\"diff\":[\"+x\"],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Remove the lead of Shop?\",\"button\":\"Remove lead\",\"rows\":[[\"Stops\",\"shop-site's Assistant leads no more, and no one gets the news of tasks in Shop.\"],[\"Stays\",\"Shop, its spaces, tabs, sessions and tasks.\"]],\"note\":\"You can undo this with \\\"Undo the last change\\\" in a project's menu.\",\"toast\":\"Undo the last change, in a project's menu, takes it back.\"}}"
  }
 }

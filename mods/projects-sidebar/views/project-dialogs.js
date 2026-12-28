@@ -278,10 +278,9 @@ export class LeadDialog extends Picker {
   take(row) {
     if (!row?.pickable) return;
     const { title } = props();
-    const was = this.rows().current;
     const args = row.kind === "none" ? { kind: "none" } : row.kind === "session" ? { kind: "session", terminal: row.terminal, space: row.space, tab: row.tab } : row.kind === "tab" ? { kind: "tab", space: row.space, tab: row.tab } : { kind: "space", space: row.space };
     close();
-    openPlan("lead", { project: title, args: was ? { ...args, was } : args });
+    openPlan("lead", { project: title, args });
   }
 
   key(e) {

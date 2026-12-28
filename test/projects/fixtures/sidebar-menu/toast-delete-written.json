@@ -5,6 +5,6 @@
  "result": {
   "code": 0,
   "stderr": "",
-  "stdout": "{\"schema\":1,\"command\":\"delete Shop\",\"plan\":[\"Plan: delete project Shop (its 2 spaces leave the project; nothing in the spaces changes)\"],\"diff\":[\"@@ -4,11 +4,3 @@\",\"-    \\\"apricot\\\": {\",\"+  \\\"projects\\\": {}\"],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[\"The roles refresh on each terminal's next prompt: nothing needs a restart.\"]}"
+  "stdout": "{\"schema\":1,\"command\":\"delete Shop\",\"plan\":[\"Plan: delete project Shop (its 2 spaces leave the project; nothing in the spaces changes)\"],\"diff\":[\"@@ -4,11 +4,3 @@\",\"-    \\\"apricot\\\": {\",\"+  \\\"projects\\\": {}\"],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[\"The roles refresh on each terminal's next prompt: nothing needs a restart.\"],\"card\":{\"title\":\"Delete Shop?\",\"button\":\"Delete project\",\"rows\":[[\"Stays\",\"shop-site and shop-data, open as plain spaces, with their tabs, sessions, Assistants and tasks.\"],[\"Goes\",\"the name, the colour and the message rules of the project.\"]],\"note\":\"You can undo this from the note that follows.\",\"toast\":\"All its spaces are still open.\",\"danger\":true}}"
  }
 }

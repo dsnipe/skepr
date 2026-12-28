@@ -3,7 +3,7 @@
  "action": "undo",
  "result": {
   "code": 0,
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: undo the last change (rename Shop Store)\"],\"diff\":[\"@@ -5,3 +5,3 @@\",\"-      \\\"title\\\": \\\"Store\\\",\",\"+      \\\"title\\\": \\\"Shop\\\",\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[]}",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: undo the last change (rename Shop Store)\"],\"diff\":[\"@@ -5,3 +5,3 @@\",\"-      \\\"title\\\": \\\"Store\\\",\",\"+      \\\"title\\\": \\\"Shop\\\",\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Undo the last change?\",\"button\":\"Undo\",\"rows\":[[\"Changes\",\"Store is called Shop again.\"],[\"Stays\",\"every tab, session, Assistant and task.\"]],\"note\":null,\"toast\":\"It is as it was before.\"}}",
   "stderr": ""
  }
 }

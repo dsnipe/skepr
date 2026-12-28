@@ -1,6 +1,7 @@
 // The sidebar's real menu views (mods/projects-sidebar, on the stand-ins of test/projects/sidebar/fake) against the REAL hp: what is clicked is what
 // hp runs. Started by test/projects/integration/test_sidebar_menu.py with HP_HOME and the fakes of the Python sandbox in the environment.
 //   node menu_e2e.mjs <python> <bin/hp> <projects.json> <step> [<step> …]
+// A card prints as { text, details }: details is the same card with "Details" open.
 // Steps: menu (right click, print the entries), pause|resume|status|undo|repair (choose the entry of a new menu; repair prints the plan card), late:<entry> (choose it in
 // the menu that was opened last), sh:<command> (something else happens meanwhile), toast (click the last toast),
 // apply, cancel (the card that is open), card (print the open card). Prints one JSON line per step.
@@ -70,6 +71,12 @@ const rowsOf = (d, prefix) => d.draw().all().filter((el) => el.arg("id")?.starts
 const rowNamed = (d, prefix, name) => rowsOf(d, prefix).find((el) => el.text().split(" ")[0] === name) ?? rowsOf(d, prefix).find((el) => el.text().startsWith(name));
 const toasts = () => ran().filter(([n]) => n === "notify").map(([, n]) => n);
 const out = (o) => console.log(JSON.stringify(o));
+// The card as it opens, and with "Details" open (the changes to the file are there, SB-69).
+const printed = () => {
+  const text = card.draw().text();
+  card.draw().get("card-details")?.click();
+  return { text, details: card.draw().get("card-details") ? card.draw().text() : "" };
+};
 for (const step of steps) {
   if (step === "menu") {
     shown = await menu();
@@ -84,7 +91,7 @@ for (const step of steps) {
   else if (step === "status" || step === "undo" || step === "repair" || step === "delete") {
     (await menu()).draw().get("menu-" + step).click();
     await openCard();
-    out({ step, text: card.draw().text() });
+    out({ step, ...printed() });
   } else if (step === "pause" || step === "resume") {
     const before = toasts().length;
     (await menu()).draw().get("menu-" + step).click();
@@ -107,7 +114,7 @@ for (const step of steps) {
     d.view.part.input.set(step.slice(7));
     d.view.part.input.fire("submit");
     await openCard();
-    out({ step, text: card.draw().text() });
+    out({ step, ...printed() });
   } else if (step.startsWith("add:") || step.startsWith("remove:")) {
     const [mode, name] = [step.split(":")[0], step.slice(step.indexOf(":") + 1)];
     (await menu()).draw().get("menu-" + mode).click();
@@ -118,7 +125,7 @@ for (const step of steps) {
     } else {
       row.click();
       await openCard();
-      out({ step, text: card.draw().text() });
+      out({ step, ...printed() });
     }
   } else if (step.startsWith("lead:")) {
     (await menu()).draw().get("menu-lead").click();
@@ -128,7 +135,7 @@ for (const step of steps) {
     else {
       row.click();
       await openCard();
-      out({ step, text: card.draw().text() });
+      out({ step, ...printed() });
     }
   } else if (step === "rows:lead") {
     (await menu()).draw().get("menu-lead").click();
@@ -147,14 +154,14 @@ for (const step of steps) {
     for (const space of chosen) rowNamed(d, "new-space-", space).click();
     d.view.part.input.fire("submit");
     await openCard();
-    out({ step, text: card.draw().text() });
+    out({ step, ...printed() });
   } else if (step === "toast") {
     const { name } = toasts().at(-1).action;
     const before = count("openOverlay");
     deliver(name.split(".")[1]);
     await wait(() => count("openOverlay") > before);
     await openCard();
-    out({ step, text: card.draw().text() });
+    out({ step, ...printed() });
   } else if (step === "apply") {
     const before = [toasts().length, count("openOverlay")];
     card.draw().get("card-apply").click();
@@ -163,7 +170,7 @@ for (const step of steps) {
     if (toasts().length > before[0]) out({ step, toast: toasts().at(-1) });
     else {
       await openCard();
-      out({ step, text: card.draw().text() });
+      out({ step, ...printed() });
     }
   } else if (step === "cancel") {
     card.draw().get("card-close").click();

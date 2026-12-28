@@ -1,7 +1,7 @@
 {
  "toast": {
   "title": "Shop is active again",
-  "body": "Click to undo: the lead gets news again, of what changes from now on",
+  "body": "The lead hears news again, from now on. Click to undo",
   "level": "success",
   "timeout": 12000,
   "action": {
