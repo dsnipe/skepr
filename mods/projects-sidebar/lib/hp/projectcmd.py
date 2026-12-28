@@ -372,8 +372,9 @@ def apply_edit(ctx, cli, doc, spaces, resolver):
         held = undo.held_ids(undo.deleted(doc, undo.read(ctx.data)), args.name)
         wanted = [spaces.find(s) for s in args.spaces]
         for slug in doc.projects() if args.from_space else ():
-            if set(wanted) & set(doc.spaces(slug)):          # the window offers it by a list that may be old: no silent move
-                raise Refused("%s is in %s already" % (" and ".join(args.spaces), doc.title(slug)))
+            held = [c for c in wanted if c in doc.spaces(slug)]     # the window offers it by a list that may be old: no silent move
+            if held:
+                raise Refused("%s is in %s already" % (" and ".join(spaces.name(c) for c in held), doc.title(slug)))
         change = op_new(new, spaces, args.name, wanted, args.id, held, following)
     elif action == "repair":
         if not spaces.complete or not spaces.rows:
@@ -605,6 +606,7 @@ def older_copy(ctx, doc, before_bytes, records):
 def _only_copies(ctx, records):
     """A sentence about backups no record goes with, or ""."""
     known = {r.get("backup") for r in records}
+    known |= {n for n in _backup_names(ctx.data) if "--naming" in str(_log_entry_of(ctx.data, n).get("command"))}    # part of a make
     return " Copies of the whole file that an older version made stay in %s: they hold every project, so undo does not put them back." % (
         ctx.display_path(os.path.join(ctx.data, "backups"))) if set(_backup_names(ctx.data)) - known else ""
 

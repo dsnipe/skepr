@@ -37,12 +37,21 @@ class Make(UndoCase):
         self.assertNotIn("blog", self.read()["projects"])
         self.assertEqual(self.read()["projects"]["shop"], paused)
 
+    def test_pc7_the_naming_s_backup_is_not_taken_for_an_older_version_s(self):
+        self.write("new", "--from-space", "Blog", "--space", "Amber")
+        self.write("rename", "--naming", "Blog", "Journal")
+        self.write("undo", "blog", "--id")
+        done = self.hp("project", "undo", "--yes")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("nothing to undo", done.stderr)
+        self.assertNotIn("older version", done.stderr)
+
     def test_pc4_a_space_of_a_project_is_not_made_one_of_its_own(self):
         self.write("new", "Shop", "--space", "Amber")
         before = self.read()
         done = self.hp("project", "new", "--from-space", "Blog", "--space", "Amber", "--yes")
         self.assertNotEqual(done.returncode, 0)
-        self.assertIn("is in Shop", done.stderr)
+        self.assertIn("Amber is in Shop", done.stderr)
         self.assertEqual(self.read(), before)
 
     def test_pc7_naming_after_another_change_is_a_rename_of_its_own(self):

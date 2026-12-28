@@ -86,6 +86,7 @@ test("the menu of a space of no project says so to the popup; a space of a proje
   assert.equal(open_("shop-site").project, true);
   assert.equal(open_("blog").project, undefined);
   globalThis.fake.shared["addons.off"] = ["projects"];
+  assert.equal(open_("shop-site").project, undefined);
 });
 
 test("one press: the project is made with the space's name, the name is written in the list, a toast has Undo", async () => {
