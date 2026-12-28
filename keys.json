@@ -38,6 +38,8 @@
   },
   "layout:skepr": {
     "f2": "tabs-tasks.rename-tab",
+    "alt-down": "tabs-tasks.space-next",
+    "alt-up": "tabs-tasks.space-prev",
     "shift-f2": "tabs-tasks.rename-space",
     "alt-0": "tabs-tasks.lead",
     "ctrl-alt-0": "projects-sidebar.scope-0",

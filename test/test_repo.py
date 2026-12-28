@@ -185,7 +185,8 @@ class Repo(unittest.TestCase):
         self.assertEqual(keys["global"]["ctrl-shift-n"], "tabs-tasks.newspace")
         # The Projects add-on's: Ctrl+Alt+0..9 pick the project scope (SF-31, SB-52), Alt+0 opens the project's lead (SF-223)
         scope = {"alt-0": "tabs-tasks.lead", **{f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}}
-        self.assertEqual(keys["layout:skepr"], {"f2": "tabs-tasks.rename-tab", "shift-f2": "tabs-tasks.rename-space", **scope})
+        walk = {"alt-down": "tabs-tasks.space-next", "alt-up": "tabs-tasks.space-prev"}  # SF-241: by the drawn list
+        self.assertEqual(keys["layout:skepr"], {"f2": "tabs-tasks.rename-tab", "shift-f2": "tabs-tasks.rename-space", **walk, **scope})
         projects = next(a for a in self.addons["addons"] if a["id"] == "projects")
         self.assertEqual(set(projects["keys"]), {f"layout:skepr {k}" for k in scope}, "they come and go with the add-on")
         listed = set(a for x in [self.addons["core"]] + self.addons["addons"] for a in x.get("keys", []))

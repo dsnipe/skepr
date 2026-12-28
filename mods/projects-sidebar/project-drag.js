@@ -1,6 +1,6 @@
 // Dragging a project's header (sidebar contract section 17; spec SB-40..SB-43). Pure: no herdr import, no file, no clock; nothing here throws or writes.
-// A project is not a thing Herdr knows: the sidebar draws a project's spaces gathered under a header where its first space stands in
-// Herdr's order. So moving the project is moving its spaces, with Herdr's own "space.move {id, index}" (the command a space drag runs;
+// A project is not a thing Herdr knows: the sidebar draws a project's spaces gathered under a header, the projects in the order of
+// their first spaces in Herdr's order, and the spaces of no project below them. So moving the project is moving its spaces, with Herdr's own "space.move {id, index}" (the command a space drag runs;
 // index is the 1-based place the space ends in). No "hp project", no write to projects.json (Q4a stays: a drag never changes who belongs to a project).
 const isText = (v) => typeof v === "string" && v !== "";
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -63,10 +63,9 @@ export function stepsBetween(order, final, prefer = new Set()) {
 //   order: every space of the window in Herdr's order (the index of space.move counts them all);
 //   layout, groups: projectGroups(...) of the machine's rows; blocks: { <block id>: [the ids of the rows in it] } (a row and its worktrees);
 //   project: the slug being dragged; over: any space id of the row under the pointer.
-// A drop means before or after a WHOLE item of the layout (a plain space with its worktrees, or another project), never inside it: before
-// when the item is above the dragged project in the layout, after when below. A drop on the project itself is no move.
-// The sidebar draws an item where its first row stands (a worktree hangs from its main row, a project stands where its first space does),
-// so the project is put into the gap of the layout beside the item: directly after the last space of the item above the gap that still
+// A drop means before or after a WHOLE project, never inside it: before when that project is above the dragged one, after when below.
+// A drop on a space of no project means after the last project. A drop on the project itself (or that, for the last one) is no move.
+// The sidebar orders the projects by their first space, so the project is put into the gap between the projects beside the target: directly after the last space of the item above the gap that still
 // stands before the first row of the item below it (the gap's front: directly before the first row of the first item). What is
 // drawn is then the layout with the project in that gap, whatever order the spaces of the other items are in.
 // -> { steps, final, item, side } (item: the layout index the line is drawn at; null for the project itself, then steps is empty), or null.
@@ -81,17 +80,22 @@ export function projectDrop(args) {
       return [g?.lead?.space, ...(g?.members ?? [])].filter(isText);
     };
     const spacesOf = (item) => mainsOf(item).flatMap((id) => blocks[id] ?? []);
-    const mine = layout.findIndex((item) => item.group === project);
-    const target = layout.findIndex((item) => spacesOf(item).includes(over));
+    // Only the projects move among themselves: they lead the layout, and the spaces of no project stay below them whatever
+    // Herdr's order says. So a drop on one of those is a drop after the last project.
+    const projects = layout.filter((item) => item.group !== undefined);
+    const mine = projects.findIndex((item) => item.group === project);
+    let target = projects.findIndex((item) => spacesOf(item).includes(over));
+    const loose = target < 0 && layout.some((item) => item.id !== undefined && spacesOf(item).includes(over));
+    if (loose) target = projects.length - 1;
     if (mine < 0 || target < 0) return null;
     if (target === mine) return { steps: [], final: [...order], item: null, side: null };
     const side = target > mine ? "after" : "before";
-    const own = spacesOf(layout[mine]).filter((id) => order.includes(id));
+    const own = spacesOf(projects[mine]).filter((id) => order.includes(id));
     const rest = order.filter((id) => !own.includes(id));
     const at = (id) => rest.indexOf(id);
     const first = (item) => Math.min(...mainsOf(item).map(at).filter((n) => n >= 0));
-    const others = layout.filter((_, k) => k !== mine);
-    const gap = others.indexOf(layout[target]) + (side === "after" ? 1 : 0);
+    const others = projects.filter((_, k) => k !== mine);
+    const gap = others.indexOf(projects[target]) + (side === "after" ? 1 : 0);
     const above = others[gap - 1];
     const below = others[gap];
     let anchor;
@@ -106,7 +110,7 @@ export function projectDrop(args) {
       how = "before";
     }
     const plan = planMoves(order, own, anchor, how);
-    return plan && { ...plan, item: target, side };
+    return plan && { ...plan, item: layout.indexOf(projects[target]), side };
   } catch {
     return null;
   }

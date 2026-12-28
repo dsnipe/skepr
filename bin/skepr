@@ -2507,6 +2507,17 @@ def merge_keys(r, src, rec, mode, yes):
         for key, value in keys.items():
             name = f"{ctx} {key}"
             cur = have.get(ctx, {}).get(key)
+            # A layout's own key hides the global one: not over what the person bound there themselves ("global" comes first).
+            shared = ours.get("global", {}).get(key)
+            if ctx.startswith("layout:") and shared and have.get("global", {}).get(key) not in (None, shared):
+                if cur is None:
+                    continue
+                # Added by an earlier run, bound in "global" since: ours goes, so theirs works.
+                if name in old and old[name]["added"] and cur == old[name]["value"]:
+                    del have[ctx][key]
+                    out.pop(name)
+                    changed = True
+                    continue
             if cur == value:
                 out.setdefault(name, {"value": value, "was": None, "added": False})
                 continue

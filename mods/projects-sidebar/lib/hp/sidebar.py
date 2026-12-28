@@ -206,7 +206,7 @@ def project_groups(text, machine, ids, window=None):
     and an earlier project has not taken them. Every project with at least one such space is a group, of one space too
     (SB-65). groups: [{project, title, icon, lead: {space, tab} or None, members}]; lead is None when the lead space is
     not in the window or the project has no usable lead. ungrouped: the other ids in their order; layout: the order to draw
-    ({"id": x} or {"group": slug}; a group stands where its first space stood). Anything unusable gives no groups.
+    ({"group": slug} or {"id": x}: every group first, by its first space, then the ungrouped). Anything unusable gives no groups.
     With `window` (see _window; contract section 18) a project stands on its RECORDED spaces (those of the machines the ids are
     on), at least one of them open. A reopened space is its open row, listed in "reopened" ({open id: recorded id});
     a closed, ambiguous or unknown one is listed in "dead" ([{id, name or None, state, role}]); both keys are absent when empty.
@@ -270,15 +270,9 @@ def project_groups(text, machine, ids, window=None):
             if reopened:
                 group["reopened"] = reopened
             groups.append(group)
-        placed, layout, ungrouped = set(), [], []
-        for ident in listed:
-            slug = claimed.get(ident)
-            if slug is None:
-                ungrouped.append(ident)
-                layout.append({"id": ident})
-            elif slug not in placed:
-                placed.add(slug)
-                layout.append({"group": slug})
+        ungrouped = [i for i in listed if i not in claimed]
+        placed = dict.fromkeys(claimed[i] for i in listed if i in claimed)     # each once, by its first space
+        layout = [{"group": s} for s in placed] + [{"id": i} for i in ungrouped]
         return {"groups": groups, "ungrouped": ungrouped, "layout": layout}
     except Exception:           # the contract: never throw
         return plain()

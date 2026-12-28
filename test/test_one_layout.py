@@ -23,6 +23,7 @@ APP, ONE, OTHER = sh.APP, sh.ONE, sh.OTHER
 PLAIN, PROJECTS = sh.PANELS[False], sh.PANELS[True]
 SCOPE = {"alt-0": "tabs-tasks.lead", **{f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}}
 F_KEYS = {"f2": "tabs-tasks.rename-tab", "shift-f2": "tabs-tasks.rename-space"}
+NAV = {"alt-down": "tabs-tasks.space-next", "alt-up": "tabs-tasks.space-prev"}  # SF-241: added by the update itself
 
 
 def load(path):
@@ -182,7 +183,7 @@ class Fresh(Base):
         n = self.layout()
         self.assertEqual(n["spaces"]["content"], PROJECTS)
         self.assertEqual((n["sidebar-footer"]["size"], n["sidebar-footer"]["content"]["props"]), ({"px": 36}, {"footer": True, "row": True}))
-        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **NAV, **SCOPE})
 
     def test_with_the_add_on_off_from_the_start(self):
         self.root = os.path.join(self.top, "off")
@@ -249,7 +250,7 @@ class FromTwo(Base):
         self.assertEqual(self.get("shared.json"), {"layout": ONE, "other": 1}, "Herdr was closed: it opens with Skepr")
         self.assertEqual(self.get("settings.json"), {"zoom": 1, "layouts": {"main": {"a": 1}, ONE: {"mine": 2}}})
         self.assertEqual(stat.S_IMODE(os.stat(self.p("settings.json")).st_mode), 0o600)
-        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **NAV, **SCOPE})
         self.assertIn("are one now: Skepr, with your sizes, blocks and keys from skepr-projects", said)
         self.assertNotIn("you had changed", said)
         again = self.update()
@@ -265,7 +266,7 @@ class FromTwo(Base):
         self.update()
         self.is_one()
         self.assertEqual(self.get("layouts/skepr.json"), given, "theirs to the letter: it had all that Skepr's has")
-        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "f2": "mine.rename", "alt-x": "mine.x"})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **NAV, **SCOPE, "f2": "mine.rename", "alt-x": "mine.x"})
         self.update()
         self.assertEqual(self.get("layouts/skepr.json"), given)
         self.call(self.root, "uninstall")
@@ -499,7 +500,7 @@ class HerdrOpen(Base):
         self.assertNotIn("otherwise", self.update())
         self.assertEqual(self.layout()["sidebar"]["size"], {"px": 377})
         self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"]["panel"]["size"], {"px": 500})
-        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "f2": "mine.later"})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **NAV, **SCOPE, "f2": "mine.later"})
         self.is_one()
 
     def test_what_they_do_in_the_old_one_until_it_goes_comes_along(self):
@@ -555,7 +556,7 @@ class HerdrOpen(Base):
         self.assertEqual(self.layout()["sidebar"]["size"], {"px": 300 + n})
         self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"]["panel"]["size"], {"px": 600 + n})
         self.assertEqual(self.get("settings.json"), {"layouts": {ONE: {"mine": n}}})
-        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "f2": f"mine.{n}"})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **NAV, **SCOPE, "f2": f"mine.{n}"})
         self.is_one()
 
     def since(self, said, goes, holds, n):
@@ -601,7 +602,7 @@ class HerdrOpen(Base):
         self.put("keys.json", keys)
         self.put("shared.json", {"layout": ONE})
         self.update()
-        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **NAV, **SCOPE})
 
     def test_the_old_one_is_no_json_any_more(self):
         self.start(self.two)
@@ -645,7 +646,7 @@ class HerdrOpen(Base):
         keys[f"layout:{ONE}"]["f2"] = "mine.later"
         self.put("keys.json", keys)
         self.update()
-        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "f2": "mine.later"})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **NAV, **SCOPE, "f2": "mine.later"})
         self.is_one()
 
     def test_stopped_half_way_then_both_changed(self):
@@ -775,7 +776,7 @@ class HerdrOpen(Base):
         keys[f"layout:{ONE}"]["alt-y"] = "mine.y"
         self.put("keys.json", keys)
         self.assertIn(f"you changed the layout {ONE} since the last update (keys); {OTHER} holds", self.update())
-        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **SCOPE, "alt-z": "mine.z"})
+        self.assertEqual(self.get("keys.json")["layout:skepr"], {**F_KEYS, **NAV, **SCOPE, "alt-z": "mine.z"})
         self.is_one()
 
     def test_nothing_is_called_changed_by_the_person_after_a_stop(self):

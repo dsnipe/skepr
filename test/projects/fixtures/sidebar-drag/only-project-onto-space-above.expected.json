@@ -13,18 +13,13 @@
  "project": "shop",
  "over": "mac-a/spX",
  "expected": {
-  "side": "before",
-  "item": 0,
+  "side": null,
+  "item": null,
   "final": [
+   "mac-a/spX",
    "mac-a/spA",
-   "mac-a/spB",
-   "mac-a/spX"
+   "mac-a/spB"
   ],
-  "steps": [
-   {
-    "id": "mac-a/spX",
-    "index": 3
-   }
-  ]
+  "steps": []
  }
 }

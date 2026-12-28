@@ -21,10 +21,10 @@
   ],
   "layout": [
     {
-      "id": "mac-a/spHome"
+      "group": "solo"
     },
     {
-      "group": "solo"
+      "id": "mac-a/spHome"
     }
   ],
   "marks": {

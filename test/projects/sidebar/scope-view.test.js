@@ -120,7 +120,7 @@ test("the strip sits under the tabs, 26 px, never wrapping; All first and picked
 
 test("a pick: the project first and open, the others folded to their label, the loose spaces in one dashed line; All restores the person's folds", async () => {
   const view = await show(3, { stored: { "projects.folded": '["project-a"]' } });
-  assert.deepEqual(rows(view.draw()), ["space-home", "project-a (folded)", "project-b [space-b1 space-b2]", "project-c [space-c1 space-c2]", "space-notes"]);
+  assert.deepEqual(rows(view.draw()), ["project-a (folded)", "project-b [space-b1 space-b2]", "project-c [space-c1 space-c2]", "no-project-local", "space-home", "space-notes"]);
   view.draw().get("scope-chip-project-b").click();
   assert.equal(view.store.get("lists.scope"), "project-b");
   let root = view.draw();
@@ -135,7 +135,7 @@ test("a pick: the project first and open, the others folded to their label, the 
   assert.equal(globalThis.fake.ran.filter((r) => r[0] === "pane.focus").length, 0);
   view.draw().get("scope-chip-all").click();
   assert.equal(view.store.get("lists.scope"), "");
-  assert.deepEqual(rows(view.draw()), ["space-home", "project-a (folded)", "project-b [space-b1 space-b2]", "project-c [space-c1 space-c2]", "space-notes"]);
+  assert.deepEqual(rows(view.draw()), ["project-a (folded)", "project-b [space-b1 space-b2]", "project-c [space-c1 space-c2]", "no-project-local", "space-home", "space-notes"]);
 });
 
 test("a second click on the picked chip goes back to All", async () => {
@@ -183,7 +183,7 @@ test("nothing that waits leaves the screen: a dot on chips, words on folded labe
   // All: the order is as before the scope
   root.get("scope-chip-all").click();
   view.draw();
-  assert.deepEqual(globalThis.fake.order, ["home", "a1", "a2", "b1", "b2", "c1", "c2", "notes"]);
+  assert.deepEqual(globalThis.fake.order, ["a1", "a2", "b1", "b2", "c1", "c2", "home", "notes"]);
 });
 
 test("Ctrl+Alt+0..Ctrl+Alt+9: 0 is All, n the n-th project in the sidebar's order, again the same goes back to All, past the last nothing", async () => {
@@ -240,7 +240,7 @@ test("the rail (76 px): All and one avatar per project with its colour and dot, 
   let root = view.draw();
   assert.equal(root.get("scope-strip"), undefined);
   const ids = root.get("spaces-list").kids.map((k) => k.arg("id"));
-  assert.deepEqual(ids, ["scope-avatar-all", "scope-avatar-project-a", "scope-avatar-project-b", "scope-avatar-project-c", "scope-rail-line", "space-home", "project-run-a1", "project-run-b1", "project-run-c1", "space-notes"]);
+  assert.deepEqual(ids, ["scope-avatar-all", "scope-avatar-project-a", "scope-avatar-project-b", "scope-avatar-project-c", "scope-rail-line", "project-run-a1", "project-run-b1", "project-run-c1", "no-project-rail-local", "space-home", "space-notes"]);
   assert.ok(root.get("project-line-a1"));
   assert.ok(root.get("scope-avatar-project-c-dot"));
   assert.equal(root.get("scope-avatar-project-a-dot"), undefined);

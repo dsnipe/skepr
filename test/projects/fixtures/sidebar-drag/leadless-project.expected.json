@@ -13,18 +13,13 @@
  "project": "docs",
  "over": "mac-a/spX",
  "expected": {
-  "side": "after",
-  "item": 1,
+  "side": null,
+  "item": null,
   "final": [
-   "mac-a/spX",
    "mac-a/spF",
-   "mac-a/spG"
+   "mac-a/spG",
+   "mac-a/spX"
   ],
-  "steps": [
-   {
-    "id": "mac-a/spX",
-    "index": 1
-   }
-  ]
+  "steps": []
  }
 }

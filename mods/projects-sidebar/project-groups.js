@@ -39,7 +39,8 @@ function identityOf(root, machine, win) {
 //   groups: [{ project, title, icon, lead: { space, tab } | null, members }]; lead is null when the lead space is not in the
 //     window or the project has no usable lead; tab is the lead tab's name or null (a bare space lead).
 //   ungrouped: the other ids in their original order.
-//   layout: the order to draw, [{ id } | { group: <project> }]: a group stands where its first space stood.
+//   layout: the order to draw, [{ group: <project> } | { id }]: every group first, in the order of its first space, then the
+//     ungrouped ids.
 // Anything unusable gives no groups, every id ungrouped, the original order.
 //   window (optional, contract section 18): the open spaces and the machines, see readWindow. With it a project stands on its
 //     RECORDED spaces (those of the machines these ids are on), at least one of them open. A reopened space is its
@@ -91,19 +92,9 @@ export function projectGroups(jsonText, machine, ids, window) {
         ...(Object.keys(reopened).length ? { reopened } : {}),
       });
     }
-    const placed = new Set();
-    const layout = [];
-    const ungrouped = [];
-    for (const id of list) {
-      const slug = claimed.get(id);
-      if (slug === undefined) {
-        ungrouped.push(id);
-        layout.push({ id });
-      } else if (!placed.has(slug)) {
-        placed.add(slug);
-        layout.push({ group: slug });
-      }
-    }
+    const ungrouped = list.filter((id) => !claimed.has(id));
+    const placed = [...new Set(list.map((id) => claimed.get(id)).filter(Boolean))];
+    const layout = [...placed.map((group) => ({ group })), ...ungrouped.map((id) => ({ id }))];
     return { groups, ungrouped, layout };
   } catch {
     return plain(ids);

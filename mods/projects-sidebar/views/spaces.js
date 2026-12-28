@@ -225,6 +225,20 @@ export class Spaces {
     const due = this.due(now, sp, ps);
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
+    this.publishOrder(now); // after the look above: it reads the rows, which counts a ready space as shown
+  }
+
+  // Tells the tab bar the order the list draws, for next and previous space (tabs-tasks, space-order.js). Looked at once a
+  // second and said when it changed; a hidden panel isn't drawn, so this goes by the clock.
+  publishOrder(now) {
+    if (this.orderAt && now - this.orderAt < 1000) return;
+    this.orderAt = now;
+    this.now = {}; // the last draw's rows are not the window's any more
+    const order = this.drawnOrder();
+    const text = JSON.stringify(order);
+    if (text === this.orderText) return;
+    this.orderText = text;
+    setShared("sidebar.order", order);
   }
 
   // Places whose repository could have changed: new ones (a new space, a cd), one that
@@ -707,15 +721,37 @@ export class Spaces {
     if (back) run("tab.select", { id: back });
   }
 
+  // Every open space's id in the order the list draws them: each machine's projects, then its spaces of no project, this computer
+  // first. What a fold hides counts too.
+  drawnOrder() {
+    let items = this.outline();
+    // Under a project scope the picked project is drawn first on its machine (scopePlan).
+    const scope = this.scopeOn() ? this.scope() : null;
+    if (scope) {
+      const machines = [...new Set(items.map((o) => o.machine))];
+      const rank = (o) => machines.indexOf(o.machine) * 2 + (o.project === scope ? 0 : 1);
+      items = [...items].sort((a, b) => rank(a) - rank(b));
+    }
+    return items.flatMap((o) => o.spaces.map((w) => w.id));
+  }
+
+  positionsNow() {
+    return new Map(this.drawnOrder().map((id, k) => [id, k + 1]));
+  }
+
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.rowsNow();
     this.noteTab(spaces());
     this.headLeads = new Map();
     this.blockAbove = null; // what stands above the next block (blockGap)
-    this.headed = new Set(); // the spaces under a project's heading in this draw (lineTitle)
+    this.headed = new Set(); // the spaces under a project's heading in this draw (lineTitle, withDragging)
+    this.projectAbove = false; // a project stands above with no "No project" label after it yet (noProject)
+    this.firstLoose = {}; // machine -> Herdr's index of its first space of no project, where it has projects (withDragging)
     this.window = this.windowNow();
     this.aliases = this.readAliases(this.window);
+    // The rail's numbers count as the list is drawn.
+    this.positions = collapsed ? this.positionsNow() : null;
     // `under`, set by the lists view, adds rows beneath a space: its agents.
     const draw = (r) => {
       if (collapsed) return [this.compact(r, t)];
@@ -810,6 +846,17 @@ export class Spaces {
       .when(Boolean(colour), (el) => el.child(div().id(`project-line-${g.project}`).absolute().left(11).top(gap + 25).bottom(6).w(2).rounded(1).bg(colour)));
   }
 
+  // The quiet words above the spaces of no project, where a project stands above them: words only, no press, menu or count.
+  noProject(machine, t) {
+    this.projectAbove = false;
+    this.blockAbove = "other";
+    return v_flex()
+      .id(`no-project-${machine ?? "local"}`)
+      .flex_none()
+      .pt(10)
+      .child(h_flex().h(24).px(8).items_center().text_size(TEXT.caption).text_color(t.dim).child("No project"));
+  }
+
   // A space of no project.
   looseBlock(w, rows, gap) {
     return gap ? [v_flex().id(`loose-gap-${w.id}`).flex_none().pt(gap).children(rows)] : rows;
@@ -821,7 +868,10 @@ export class Spaces {
   // The narrow rail has no headings: a line in the project's colour beside its numbers (railRows).
   projectRows(list, draw, t, collapsed) {
     // Under its own header a machine starts anew; with machine_tags no header stands between two machines.
-    if (!this.tagged) this.blockAbove = null;
+    if (!this.tagged) {
+      this.blockAbove = null;
+      this.projectAbove = false;
+    }
     const flat = () => list.flatMap(draw);
     if (!this.projectsText) return flat();
     if (collapsed) return this.railRows(list, t);
@@ -854,9 +904,13 @@ export class Spaces {
       const chunk = [];
       if (item.id !== undefined) {
         const block = byId.get(item.id).rows;
+        // Under a scope the dashed line says it.
+        if (this.projectAbove && !scope) out.push(this.noProject(list[0]?.w.machine ?? null, t));
+        if (groups.length) this.firstLoose[list[0]?.w.machine ?? ""] ??= block[0].i;
         chunk.push(...this.looseBlock(block[0].w, block.flatMap(draw), this.blockGap("other")));
       } else {
         const g = byProject.get(item.group);
+        this.projectAbove = true;
         const inside = [g.lead?.space, ...g.members].filter(Boolean);
         const folded = entry.folded ?? this.projectFolded.includes(g.project);
         if (folded && scope) inside.forEach(hidden);
@@ -951,8 +1005,8 @@ export class Spaces {
         this.pressed = null;
         this.over = null;
       })
-      .on_mouse_move((_e, cx) => this.overProject(first?.id, first?.rows[0]?.w, g.project, cx))
-      .on_mouse_up("left", (_e, cx) => this.finishProjectDrag(cx));
+      .on_mouse_move((_e, cx) => this.dragOverProject(first?.id, first?.rows[0]?.w, g.project, cx))
+      .on_mouse_up("left", (_e, cx) => this.releaseOverProject(cx));
     const line = wire(h_flex()
       .id(`gone-${g.project}-${row.id}`)
       .h(26)
@@ -1073,8 +1127,8 @@ export class Spaces {
         if (flip) return; // under a project scope a label is not dragged (SB-52)
         this.dragProject = { project: g.project, machine: inside[0]?.rows[0]?.w.machine ?? null, over: null, moved: false, models: {} };
       })
-      .on_mouse_move((_e, cx) => this.overProject(inside[0]?.id, inside[0]?.rows[0]?.w, g.project, cx))
-      .on_mouse_up("left", (_e, cx) => this.finishProjectDrag(cx))
+      .on_mouse_move((_e, cx) => this.dragOverProject(inside[0]?.id, inside[0]?.rows[0]?.w, g.project, cx))
+      .on_mouse_up("left", (_e, cx) => this.releaseOverProject(cx))
       .on_hover((over, cx) => {
         if (over) this.hovered = g.project;
         else if (this.hovered === g.project) this.hovered = null;
@@ -1103,11 +1157,11 @@ export class Spaces {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null; // a press on a button is a fresh press
+        this.endPress(); // a press on a button is a fresh press
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over the button still ends
+        this.releaseOverProject(cx); // a drag released over the button still ends
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -1143,11 +1197,11 @@ export class Spaces {
       .when(!open, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null; // a press on a button is a fresh press
+        this.endPress(); // a press on a button is a fresh press
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over the button still ends
+        this.releaseOverProject(cx); // a drag released over the button still ends
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -1196,9 +1250,12 @@ export class Spaces {
       .tooltip(`${says}\nOpen in Tasks`)
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null;
+        this.endPress();
       })
-      .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+      .on_mouse_up("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.releaseOverProject(cx); // a drag released over the count still ends
+      })
       .on_click((_e, cx) => {
         cx.stop_propagation();
         openWaits(g.project);
@@ -1280,11 +1337,11 @@ export class Spaces {
       .tooltip("Project menu")
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null; // a press on a button is a fresh press: a drag left over from a release outside the window ends here
+        this.endPress(); // a press on a button is a fresh press: a drag left over from a release outside the window ends here
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over this button still ends
+        this.releaseOverProject(cx); // a drag released over this button still ends
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -1305,11 +1362,11 @@ export class Spaces {
       .tooltip(folded ? "Open" : "Close")
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null; // a press on a button is a fresh press: a drag left over from a release outside the window ends here
+        this.endPress(); // a press on a button is a fresh press: a drag left over from a release outside the window ends here
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over this button still ends
+        this.releaseOverProject(cx); // a drag released over this button still ends
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -1468,6 +1525,58 @@ export class Spaces {
       .when(this.pressed > i, (line) => line.top(0));
   }
 
+  // Where the space `source` would land with the pointer on row w (Herdr's index i): an index of Herdr's, or null for no drop.
+  // A drag only orders: a project's spaces stay above, the spaces of no project below. One of the latter let go on a
+  // project goes to the top of its own; one of a project let go below them stays where it is.
+  dropAt(source, w, i) {
+    const inProject = this.headed.has(source.id);
+    if (inProject === (w === null || this.headed.has(w.id))) return w === null ? null : i;
+    if (inProject) return null;
+    const top = this.firstLoose[source.machine ?? ""];
+    return top === undefined || top === this.pressed ? null : top;
+  }
+
+  // A project's heading or closed row takes both drags: a project's (overProject) and a space's, which lands there as on any
+  // other row of a project (dropAt).
+  dragOverProject(key, w, own, cx) {
+    if (this.dragProject) return this.overProject(key, w, own, cx);
+    this.overSpace(w, null, cx);
+  }
+
+  releaseOverProject(cx) {
+    if (this.dragProject) return this.finishProjectDrag(cx);
+    if (this.pressed === null) return;
+    this.dropSpace(null);
+    cx.notify();
+  }
+
+  // The pointer is over something during a space's drag: a space's row (Herdr's index i) or, with i null, a project's heading
+  // or closed row, `w` being one of its spaces.
+  overSpace(w, i, cx) {
+    // Under a project scope the rows are not in Herdr's order: a space is not dragged then (SB-52); a click still selects it.
+    if (this.pressed === null || (this.scopeOn() && this.scope())) return;
+    const source = spaces()[this.pressed];
+    const same = source && w && (source.machine ?? null) === (w.machine ?? null);
+    const over = same ? this.dropAt(source, i === null ? null : w, i) : null;
+    this.redirected = over !== null && over !== i;
+    if (this.over !== over) {
+      this.over = over;
+      cx.notify();
+    }
+  }
+
+  // The space's drag ends where the pointer is; true when it was a press on row i itself, not a drag.
+  dropSpace(i) {
+    const from = this.pressed;
+    const over = this.over;
+    this.pressed = null;
+    this.over = null;
+    if (from !== null && over !== null && from !== over && (over === i || this.redirected))
+      run("space.move", { id: spaces()[from].id, index: over + 1 });
+    else return i !== null && from === i;
+    return false;
+  }
+
   // Press to select or start a drag; spaces only move within their machine.
   withDragging(row, w, i) {
     return row
@@ -1478,24 +1587,11 @@ export class Spaces {
       })
       .on_mouse_move((_e, cx) => {
         if (this.dragProject) return this.overProject(leadKey(w.id, this.coreName), w, null, cx);
-        // Under a project scope the rows are not in Herdr's order: a space is not dragged then (SB-52); a click still selects it.
-        if (this.scopeOn() && this.scope()) return;
-        const source = spaces()[this.pressed];
-        const over = source && (source.machine ?? null) === (w.machine ?? null) ? i : null;
-        if (this.pressed !== null && this.over !== over) {
-          this.over = over;
-          cx.notify();
-        }
+        this.overSpace(w, i, cx);
       })
       .on_mouse_up("left", (_e, cx) => {
         if (this.dragProject) return this.finishProjectDrag(cx);
-        const from = this.pressed;
-        const over = this.over;
-        this.pressed = null;
-        this.over = null;
-        if (from !== null && over === i && from !== i)
-          run("space.move", { id: spaces()[from].id, index: i + 1 });
-        else if (from === i) this.openSpace(w.id);
+        if (this.dropSpace(i)) this.openSpace(w.id);
         cx.notify();
       });
   }
@@ -1643,7 +1739,7 @@ export class Spaces {
       .child(
         div()
           .text_color(w.active ? t.foreground : t.muted)
-          .child(String(i + 1)),
+          .child(String(this.positions?.get(w.id) ?? i + 1)),
       )
       // The rail has room for the dot alone (red: something waits; which, the wide sidebar says).
       .when(Boolean(sessionWord(w.status)), (el) => el.child(stateMark(`space-state-${w.id}`, sessionWord(w.status), { short: true })));
@@ -2097,10 +2193,17 @@ export class Spaces {
     const projectOf = new Map();
     for (const g of structure.groups) for (const id of [g.lead?.space, ...g.members].filter(Boolean)) projectOf.set(id, g.project);
     const scope = this.scopeOn() ? this.scope() : null;
-    const numbers = structure.blocks.flatMap((b) => {
-      const project = projectOf.get(b.id) ?? null;
+    const byId = new Map(structure.blocks.map((b) => [b.id, b]));
+    const byProject = new Map(structure.groups.map((g) => [g.project, g]));
+    const ids = structure.layout.flatMap((item) => {
+      if (item.id !== undefined) return [item.id];
+      const g = byProject.get(item.group);
+      return [g.lead?.space, ...g.members].filter(Boolean);
+    });
+    const numbers = ids.flatMap((id) => {
+      const project = projectOf.get(id) ?? null;
       if (scope && project !== scope) return [];
-      return b.rows.map((r) => ({ project, id: r.w.id, row: this.compact(r, t) }));
+      return byId.get(id).rows.map((r) => ({ project, id: r.w.id, row: this.compact(r, t) }));
     });
     const runs = [];
     for (const n of numbers) {
@@ -2108,11 +2211,19 @@ export class Spaces {
       if (last && last.project === n.project) last.rows.push(n.row);
       else runs.push({ project: n.project, id: n.id, rows: [n.row] });
     }
+    if (!this.tagged) this.projectAbove = false;
     return runs.flatMap(({ project, id, rows }) => {
+      // A short line where the label stands in the wide panel.
+      const before = !project && this.projectAbove && !scope ? [this.railLine(list[0]?.w.machine ?? null, t)] : [];
+      this.projectAbove = Boolean(project);
       const colour = project ? lineColour(colourHex(project, dark, this.projectsText), dark) : null;
-      if (!colour) return rows;
+      if (!colour) return [...before, ...rows];
       return [v_flex().id(`project-run-${id}`).relative().flex_none().children(rows)
         .child(div().id(`project-line-${id}`).absolute().left(4).top(4).bottom(4).w(2).rounded(1).bg(colour))];
     });
+  }
+
+  railLine(machine, t) {
+    return div().id(`no-project-rail-${machine ?? "local"}`).h(1).mt(4).mb(4).mx(8).flex_none().bg(t.border);
   }
 }

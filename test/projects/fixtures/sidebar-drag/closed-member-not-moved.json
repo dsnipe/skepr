@@ -9,6 +9,12 @@
     "spB",
     "spClosed"
    ]
+  },
+  "tools": {
+   "title": "Tools",
+   "members": [
+    "spX"
+   ]
   }
  }
 }

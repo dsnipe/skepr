@@ -20,7 +20,7 @@
  "over": "mac-a/spZ",
  "expected": {
   "side": "after",
-  "item": 3,
+  "item": 1,
   "final": [
    "mac-a/spX",
    "mac-a/spY",

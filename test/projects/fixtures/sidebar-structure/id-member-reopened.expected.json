@@ -47,10 +47,10 @@
   ],
   "layout": [
     {
-      "id": "mac-a/spOther"
+      "group": "shop"
     },
     {
-      "group": "shop"
+      "id": "mac-a/spOther"
     }
   ],
   "marks": {

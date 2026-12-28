@@ -1,8 +1,9 @@
 machine-local: This computer +
-space-home: home t-home
 project shop: Shop Lead
   space-s1: s1
   space-s2: s2 t-s2
+no-project-local: No project
+space-home: home t-home
 space-notes: notes t-notes
 machine-vm-b: vm-b +
 space-vm-b/api: api t-vm-b/api
