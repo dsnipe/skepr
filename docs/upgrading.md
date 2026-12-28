@@ -3,10 +3,12 @@
 ## Updating
 
 ```bash
-git pull --ff-only
 skepr update
 skepr doctor
 ```
+
+It takes the newest release. On channel `main` (see below) pull first: `git pull --ff-only` in the folder you installed from.
+`skepr doctor` says which channel is on, how far behind it you are, and the exact commands. Nothing tells you of a new version by itself.
 
 A web-only install (`./install.sh --web`) updates the same way: `skepr update` reads what was installed and
 updates web only. `skepr doctor` says how this install updates. The web app is rebuilt when it's out of date.
@@ -26,6 +28,36 @@ lacks a block that Skepr's has, the update names it and puts Skepr's layout besi
 remove the `.new`, and it isn't said again. A layout that lacks nothing gets no `.new`. Before a layout is changed, the file as
 it was goes to the backup folder, and the update says where. Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. Until
 `skepr doctor` passes, the sync to other machines waits (a sync hold: `sync-hold` in `~/.local/state/skepr`).
+
+## Releases or main
+
+What an update follows is the install's **channel**. Updates keep it.
+
+| Channel | `skepr update` installs | For |
+|---|---|---|
+| `releases` (a new install's) | the newest release, never work that came after it | everybody |
+| `main` | the checkout as it is; you pull it yourself | who develops Skepr, or wants the newest work, finished or not |
+
+```bash
+skepr channel             # which one is on, and how far behind this install is
+skepr channel releases    # only releases from now on
+skepr channel main        # the newest main from now on (then the commands it prints)
+```
+
+Changing it moves nothing yet: the next `skepr update` does.
+
+- **An install from before there were channels** stays on `main`, and its checkout isn't touched.
+- **No release yet:** `skepr update` says so, and puts in again what you have. The first release is your next update.
+- **From `main` to `releases`** with newer work than the newest release: nothing goes back, since your data may already be in
+  the newer form. You stay where you are until a release has what you have. If you pulled the checkout further than what is
+  installed, the update installs nothing and says so.
+- **Your own work in the checkout** (changed files, another branch, commits that aren't on GitHub): on `releases` the update refuses, changes
+  nothing and says what to do. Files git doesn't track stay; one in the way of a file of the release stops the update.
+- **No network:** on `releases` the update changes nothing and says why. `skepr doctor` then goes by what it saw last.
+- **A machine that got its web app from another one** (`skepr web install-on`, Serve from), and one that only has the synced helpers, has no
+  channel: it gets that machine's version. A machine with a window install of its own follows its own channel.
+
+On `releases` the checkout is on no branch ("HEAD detached"). Your own `main` in it, its tags and `origin/main` stay as they were.
 
 ## Two layouts become one
 
@@ -65,7 +97,7 @@ doesn't show the archived tasks of an updated one; nothing is lost or changed by
    on machines already updated, and later close them there a second time.
 2. The machine that serves the web app (`skepr web status` says which): it reads every machine's lists, old and new.
    A web-only one is updated from the machine that installed it: `skepr web install-on <machine>`.
-3. The other machines with an install of their own, those with a Herdr window first: `git pull --ff-only`, `skepr update`, `skepr doctor`.
+3. The other machines with an install of their own, those with a Herdr window first: `skepr update` (on channel `main`, `git pull --ff-only` before it), `skepr doctor`.
 4. Machines that only have the synced helpers need nothing: an updated machine sends them the new herdr-task. A machine
    not updated yet can send them the old one again, until it is updated; an updated one notices and sends its own.
 

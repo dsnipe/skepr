@@ -105,4 +105,6 @@ if os.path.realpath(os.environ.get("HOME") or REAL) == REAL:
 for k, v in (("GIT_AUTHOR_NAME", "Test"), ("GIT_AUTHOR_EMAIL", "test@example.invalid"),
              ("GIT_COMMITTER_NAME", "Test"), ("GIT_COMMITTER_EMAIL", "test@example.invalid")):
     os.environ.setdefault(k, v)
+# a first install from this checkout never takes it to a release (skepr's channels; test_channels.py tests those)
+os.environ.setdefault("SKEPR_CHANNEL", "main")
 sys.addaudithook(_audit)

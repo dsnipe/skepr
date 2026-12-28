@@ -27,6 +27,9 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 - Installer tests run from `test/`: `cd test && python3 -m unittest test_install`. To run an older installer copy for a
   before-check, export `SKEPR_HANDED_OVER=1` (else it hands over to the source's `bin/skepr`), and use a full
   `git archive` of the tree, since `herdr_task` lives beside `bin/`.
+- The release channels (`test/test_channels.py`) use a throwaway bare repository as origin. Every other test runs with `SKEPR_CHANNEL=main`
+  (`home_guard`), so installing from this checkout never moves it. A try by hand: `./install.sh --root <scratch> --channel main`. A scratch root asks
+  GitHub nothing in `doctor` unless `SKEPR_CHECK_UPDATES=1`.
 - Before-checks against `main`: `git archive main | tar -x -C <scratch>`, copy the branch's new tests in and run them
   there (a git worktree of `main` fails while `main` is checked out elsewhere). Patch new names with
   `mock.patch.object(..., create=True)` so the same test runs on both.

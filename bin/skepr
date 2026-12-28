@@ -4,7 +4,10 @@
   skepr install    [--root DIR] [--adopt] [--guard] [--keys ask|keep|ours] [--no-hooks] [--dry-run] [--yes]
                        [--port N]: the service's port on 127.0.0.1 when another app holds 7788 (updates keep it)
                        [--https-port N]: the tailnet HTTPS port the web app is shared on, when something else holds 443
-  skepr update     the same, from the checkout it was installed from (git pull it first); web only too
+                       [--channel releases|main]: what updates follow (below); a new install takes the newest release
+  skepr update     the same, from the checkout it was installed from, which goes to the newest release first (on channel
+                       main it is taken as it is: git pull it first); web only too
+  skepr channel [releases|main]     what updates follow, and how far behind this install is; a name changes it
   (a fresh clone has no web app built: install and update build it with Bun, installing Bun first when it's missing)
   skepr install --web               web only: herdr-core, herdr-task, the helpers, the service and the web app
                                         under .local/share/skepr (no herdr-app)
@@ -70,6 +73,7 @@ import pwd
 import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -557,6 +561,327 @@ def find_source(given, record):
         if is_source(cand):
             return os.path.realpath(cand)
     raise Stop("no Skepr checkout found: run ./install.sh from one, or pass --source <checkout>")
+
+
+# ---- which version an update goes to (SF-260) ---------------------------------------------------
+# Two channels, kept in the install record ("channel"): releases (a new install's) goes to the newest release tag on
+# origin and never past it; main installs the checkout as it is, which its owner pulls. A record without one is from
+# before there were channels: it followed main, and does until told otherwise (skepr channel). What origin has is kept in
+# refs of our own (refs/skepr): the person's tags and origin/main stay as they were.
+CHANNELS = ("releases", "main")
+SEEN = "refs/skepr"
+SEEN_MAIN, SEEN_RELEASES = f"{SEEN}/main", f"{SEEN}/releases"
+HALF_WAY = (("MERGE_HEAD", "merge"), ("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("CHERRY_PICK_HEAD", "cherry-pick"),
+            ("REVERT_HEAD", "revert"), ("BISECT_LOG", "bisect"))
+
+
+def git(src, *args, timeout=60):
+    """-> (exit code, what it printed, its error). Never asks for a password, never outlives the timeout."""
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                                                            "GIT_OBJECT_DIRECTORY", "GIT_PREFIX", "GIT_NAMESPACE")}
+    env.update(LC_ALL="C", GIT_TERMINAL_PROMPT="0")
+    try:
+        # a session of its own: no terminal to ask in, and its helpers (git-remote-https, ssh) end with it
+        p = subprocess.Popen(["git", "-C", src, *args], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
+    except OSError as e:
+        return 127, "", f"git didn't start: {e.strerror}"
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        p.communicate()
+        return 124, "", f"no answer within {timeout} seconds"
+    return p.returncode, out.rstrip(), err.strip()
+
+
+def is_clone(src):
+    return is_source(src) and os.path.exists(os.path.join(src, ".git"))
+
+
+def ask_origin(src, timeout=120):
+    """Reads main and the release tags from origin into refs/skepr. None, or why it couldn't."""
+    code, _, err = git(src, "fetch", "--quiet", "--no-tags", "--prune", "--refmap=", "origin",
+                       f"+refs/heads/main:{SEEN_MAIN}", f"+refs/tags/v*:{SEEN_RELEASES}/v*", timeout=timeout)
+    if code == 0:
+        return None
+    said = [x for x in err.splitlines() if x.strip()]
+    return (next((x for x in said if x.startswith(("fatal:", "error:"))), said[0]) if said else f"git fetch ended with {code}")[:200]
+
+
+def releases(src):
+    """The releases origin had when last asked, oldest first: [{version, number, commit}]. A tag counts only when it is
+    vX.Y.Z and the installer in it says X.Y.Z: a stray tag (another product's, a half-made release) never moves anyone."""
+    tags = {}
+    for line in git(src, "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)", SEEN_RELEASES)[1].splitlines():
+        name, *shas = line.split()
+        m = re.fullmatch(r"v((?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2})", name[len(SEEN_RELEASES) + 1:])
+        if m:
+            tags[m.group(1)] = shas[-1]
+    if not tags:
+        return []
+    says = {}
+    for line in git(src, "grep", "-E", '^VERSION = "[^"]*"', *sorted(set(tags.values())), "--", "bin/skepr")[1].splitlines():
+        commit, _, text = line.partition(":bin/skepr:")
+        says.setdefault(commit, text.split('"')[1])
+    return sorted(({"version": v, "number": version_tuple(v), "commit": c} for v, c in tags.items() if says.get(c) == v),
+                  key=lambda x: x["number"])
+
+
+def head_of(src):
+    code, out, _ = git(src, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    return out if code == 0 else None
+
+
+def branch_of(src):
+    """The branch checked out, or None (detached, as a release is)."""
+    code, out, _ = git(src, "symbolic-ref", "--quiet", "--short", "HEAD")
+    return out if code == 0 else None
+
+
+def changed_files(src):
+    """Git's files with changes (not the untracked ones: a checkout never overwrites those)."""
+    return [x[3:] for x in git(src, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=no")[1].splitlines()]
+
+
+def commits_between(src, old, new):
+    code, out, _ = git(src, "rev-list", "--count", f"{old}..{new}")
+    return int(out) if code == 0 and out.isdigit() else None
+
+
+def plural(n, what):
+    return f"{n} {what}{'' if n == 1 else 's'}"
+
+
+def channel_of(rec):
+    return rec["channel"] if rec.get("channel") in CHANNELS else "main"
+
+
+def working_checkout(src):
+    """Why this is somebody's working checkout, not a clone made only to install from, or None. Asks nobody."""
+    if not os.path.isdir(os.path.join(src, ".git")):
+        return "it is a git worktree"
+    if git(src, "remote", "get-url", "origin")[0]:
+        return "it has no remote called origin"
+    branch = branch_of(src)
+    if branch not in (None, "main"):
+        return f"it is on branch {branch}"
+    if branch is None and git(src, "describe", "--exact-match", "--tags", "--match", "v[0-9]*", "HEAD")[0]:
+        return "a commit that is no release is checked out"
+    if changed_files(src):
+        return "it has changes"
+    if [x for x in git(src, "for-each-ref", "--format=%(refname:short)", "refs/heads")[1].splitlines() if x != "main"]:
+        return "it has branches of its own"
+    if git(src, "rev-parse", "--verify", "--quiet", "refs/stash")[0] == 0:
+        return "it has stashed changes"
+    code, out, _ = git(src, "rev-list", "--count", "HEAD", "--not", "--remotes", "--tags")
+    return None if code == 0 and out == "0" else "it has commits that aren't on origin"
+
+
+def local_work(src, rec):
+    """Why this checkout can't go to a release without leaving somebody's work behind (what to do said), or None."""
+    for name, what in HALF_WAY:
+        p = git(src, "rev-parse", "--git-path", name)[1]
+        if p and os.path.exists(os.path.join(src, p)):
+            return f"a {what} is half done in it: finish or abort it first"
+    files = changed_files(src)
+    if files:
+        return (f"it has changes ({', '.join(files[:3])}{f' and {len(files) - 3} more' if len(files) > 3 else ''}): commit them on a branch of "
+                f"your own, or put them away (`git -C {src} stash`), and check out main")
+    branch = branch_of(src)
+    if branch not in (None, "main"):
+        return f"it is on branch {branch}: `git -C {src} checkout main` first (the branch keeps its commits)"
+    head = head_of(src)
+    if rec.get("release") and head == rec.get("commit"):
+        return None   # the release Skepr put there, even when it was withdrawn since
+    code, out, _ = git(src, "rev-list", "--count", "HEAD", "--not", f"--glob={SEEN}")
+    if code or out != "0":
+        return (f"it has commits that aren't on origin ({out or 'unknown'}): keep them on a branch (`git -C {src} branch my-work`), then "
+                + (f"`git -C {src} reset --keep origin/main`" if branch else f"`git -C {src} checkout main`"))
+    return None
+
+
+def next_release(src, rec):
+    """Where the releases channel leads from what is installed: (how, release or None). how: "go" (newer), "same" (it is
+    installed), "past" (what is installed has commits the newest release lacks: it waits), "none" (no release yet)."""
+    have = releases(src)
+    if not have:
+        return "none", None
+    new, commit = have[-1], rec.get("commit") or head_of(src)
+    now = rec.get("release") or next((x["version"] for x in have if x["commit"] == commit), None)
+    if now:
+        a, b = version_tuple(now), new["number"]
+        return ("go" if a < b else "same" if a == b else "past"), new
+    return ("go" if git(src, "merge-base", "--is-ancestor", commit or "", new["commit"])[0] == 0 else "past"), new
+
+
+def installed_words(src, rec):
+    commit = rec.get("commit")
+    if rec.get("release"):
+        return f"release {rec['release']}"
+    if not commit:
+        return f"Skepr {rec.get('version')}, from a commit that wasn't recorded"
+    return f"commit {commit[:8]}" + (f" of {day}" if (day := git(src, "show", "-s", "--format=%cs", commit)[1]) else "")
+
+
+def go_to(src, release, dry):
+    if dry:
+        say(f"  {src} would go to release {release['version']} first (git checkout); the files below are the checkout's as it is now")
+        return None
+    branch = branch_of(src)
+    code, _, err = git(src, "checkout", "--quiet", "--no-overwrite-ignore", "--detach", release["commit"], timeout=300)
+    if code:
+        raise Stop(f"couldn't check out release {release['version']} in {src}: {err or code}\nNothing was installed.")
+    say(f"{src} is at release {release['version']} now" + (f" (its branch {branch} is as it was)" if branch else ""))
+    return src
+
+
+def follow(a):
+    """Before an install or update reads the checkout: on the releases channel the checkout goes to the newest release.
+    -> the checkout's folder when it moved, "stay" when there is nothing to install, else None. A new install's channel is
+    settled here too (a.channel). Only `update` and a first `install` move a checkout: `install` over an install takes the
+    checkout as it is (how one goes back to an older version)."""
+    if os.environ.get("SKEPR_HANDED_OVER"):
+        return None
+    root = os.path.realpath(a.root or real_home())
+    web = a.web or (a.cmd == "update" and not load_record(root))
+    rec = (load_web_record(root) if web else load_record(root)) or {}
+    if a.cmd == "update":
+        if not rec or channel_of(rec) == "main":
+            return None
+        src = a.source or rec.get("source")
+        if not is_clone(src):
+            return None   # the install itself says when it's gone; a folder without git holds the one version it is
+        src = os.path.realpath(src)
+        why = ask_origin(src)
+        if why:
+            raise Stop(f"couldn't ask which release of Skepr is the newest: {why}\nNothing was changed: {installed_words(src, rec)} stays. "
+                       "Try again when the network is back.")
+        why = local_work(src, rec)
+        if why:
+            raise Stop(f"{src} can't go to a release: {why}.\nNothing was changed. (`skepr channel main` installs the checkout as it is instead.)")
+        how, new = next_release(src, rec)
+        head = head_of(src)
+        if how in ("go", "same"):
+            if how == "same":
+                say(f"release {new['version']} is the newest, and installed")
+            return go_to(src, new, a.dry_run) if head != new["commit"] else None
+        say("no release of Skepr exists yet" if how == "none" else
+            f"{installed_words(src, rec)} is newer than the newest release, {new['version']}: it stays until a release has it")
+        if head == rec.get("commit"):
+            return None   # put in again as it is
+        say(f"  {src} is at another commit ({(head or 'none')[:8]}), which is no release: nothing was installed.\n"
+            "  To follow the newest main instead: `skepr channel main`, then `skepr update`.")
+        return "stay"
+    if rec:
+        return None
+    try:
+        src = find_source(a.source, None)
+    except Stop:
+        return None   # the install says it
+    if not is_clone(src):
+        return None
+    asked = a.channel or (os.environ.get("SKEPR_CHANNEL") if os.environ.get("SKEPR_CHANNEL") in CHANNELS else None)
+    a.channel = asked
+    if asked == "main":
+        return None
+    if not asked:
+        why = working_checkout(src)
+        if why:
+            say(f"{src} is a working checkout ({why}): it is installed as it is, and updates follow it (channel main; "
+                "`skepr channel releases` changes that)")
+            a.channel = "main"
+            return None
+    a.channel = "releases"
+    why = ask_origin(src)
+    if why:
+        raise Stop(f"couldn't ask which release of Skepr is the newest: {why}\nNothing was changed. Try again when the network is back, or "
+                   "install this checkout as it is: ./install.sh --channel main")
+    have, head = releases(src), head_of(src)
+    if not have:
+        say("no release of Skepr exists yet: this installs the checkout as it is, and the first release will be the next update")
+        return None
+    if not asked and branch_of(src) is None and any(x["commit"] == head for x in have):
+        return None   # an older release checked out on purpose
+    why = local_work(src, {})
+    if why:
+        raise Stop(f"{src} can't go to a release: {why}.\nNothing was changed. (./install.sh --channel main installs the checkout as it is.)")
+    return go_to(src, have[-1], a.dry_run) if head != have[-1]["commit"] else None
+
+
+def version_record(a, rec, src, was, notes):
+    """What the install record says of the version: its channel, its commit, and its release when it is one."""
+    if not is_clone(src):
+        return {"commit": None, "release": None}
+    env = os.environ.get("SKEPR_CHANNEL")
+    channel = getattr(a, "channel", None) or rec.get("channel") or ("main" if was or env not in CHANNELS else env)
+    if was and not rec.get("channel") and channel == "main":
+        notes.append("this install follows main, as before: `skepr channel releases` takes only releases")
+    head = head_of(src)
+    have, clean = releases(src), not changed_files(src)
+    release = next((x["version"] for x in have if clean and x["commit"] == head), None)
+    if not release and clean and head and head == rec.get("commit"):
+        release = rec.get("release")   # withdrawn since: still what is installed
+    if channel == "releases" and have and not release:
+        notes.append(f"this is no release (commit {(head or 'none')[:8]}{'' if clean else ', with changes'}): the checkout went in as it is")
+    return {"channel": channel, "commit": head, "release": release}
+
+
+def channel_lines(rec, root):
+    """doctor's and `skepr channel`'s: which channel is on, how far behind it this install is, and how to update."""
+    src = rec.get("source") or ""
+    if not is_clone(src):
+        return [update_hint(rec)]
+    # a scratch root asks nobody (SKEPR_CHECK_UPDATES=1: it does)
+    ask = os.path.realpath(root) == os.path.realpath(real_home()) or os.environ.get("SKEPR_CHECK_UPDATES") == "1"
+    why = ask_origin(src, timeout=20) if ask else None
+    asked = f" (as last seen: couldn't ask now, {why})" if why else "" if ask else " (as last seen: a scratch root doesn't ask)"
+    if channel_of(rec) == "main":
+        base = rec.get("commit") or head_of(src)
+        n = commits_between(src, base, SEEN_MAIN) if base else None
+        far = "how far behind isn't known" if n is None else "up to date" if n == 0 else f"{plural(n, 'commit')} behind"
+        return [f"channel: main, {far}{asked}; `skepr channel releases` takes only releases", update_hint(rec)]
+    how, new = next_release(src, rec)
+    now = installed_words(src, rec)
+    if how == "none":
+        return [f"channel: releases. {'No release of Skepr exists yet' if ask and not why else 'No release seen yet'}{asked}: {now} stays until the first one",
+                "to update: `skepr update`, once there is a release"]
+    if how == "same":
+        return [f"channel: releases, up to date{asked}: {new['version']} is the newest", "to update: `skepr update`, once there is a newer release"]
+    if how == "past":
+        return [f"channel: releases. {now} is newer than the newest release, {new['version']}{asked}: it stays until a release has it",
+                "to update: `skepr update`, once there is a newer release"]
+    at = version_tuple(rec["release"]) if rec.get("release") else None
+    n = len([x for x in releases(src) if at is None or x["number"] > at]) if at else None
+    far = f"{plural(n, 'release')} behind" if n else "behind"
+    out = [f"channel: releases, {far}{asked}: {now} is installed, {new['version']} is the newest", update_hint(rec)]
+    stuck = local_work(src, rec)
+    if stuck:
+        out.append(f"`skepr update` will refuse: {src}: {stuck}")
+    return out
+
+
+def cmd_channel(a):
+    """skepr channel [releases|main]: which one is on, or the other from now on. Never touches the checkout or the install."""
+    root = os.path.realpath(a.root or real_home())
+    rel = RECORD if os.path.isfile(os.path.join(root, RECORD)) else WEB_RECORD
+    rec = json_file(os.path.join(root, rel))
+    if not rec:
+        raise Stop(f"Skepr isn't installed under {root}" if not (load_record(root) or load_web_record(root)) else
+                   "this install is from before the rename: run ./install.sh first")
+    src = rec.get("source") or ""
+    if a.to and not is_clone(src):
+        raise Stop(f"this Skepr wasn't installed from a git clone ({src or 'unknown'}), so it has no channel. {update_hint(rec)}")
+    if a.to and rec.get("channel") != a.to:
+        rec["channel"] = a.to
+        atomic_write(os.path.join(root, rel), (json.dumps(rec, indent=2, sort_keys=True) + "\n").encode())
+        say(f"channel: {a.to} from now on. Nothing else changed yet.")
+    for x in channel_lines(rec, root):
+        say(f"  {x}")
+    return 0
 
 
 # ---- the web app's build ------------------------------------------------------------------------
@@ -3047,7 +3372,7 @@ def cmd_install(a, update=False):
         install_guard(r, src, rec)
     if not a.no_hooks:
         rec["hooks"] = add_hooks(r, rec)
-    rec.update({"version": VERSION, "source": src, "at": r.stamp, "root": root})
+    rec.update({"version": VERSION, "source": src, "at": r.stamp, "root": root}, **version_record(a, rec, src, was, r.notes))
     if a.dry_run:
         say("  keys.json: " + ("would change" if keys_changed else "nothing to add"))
     else:
@@ -3170,7 +3495,8 @@ def cmd_install_web(a, update=False):
             r.backup(rel, move=True)
         os.makedirs(os.path.dirname(r.p(rel)), exist_ok=True)
         os.symlink(dest, r.p(rel))
-    rec.update({"files": files, "links": links, "version": VERSION, "source": src, "at": r.stamp, "root": root, "web": True})
+    rec.update({"files": files, "links": links, "version": VERSION, "source": src, "at": r.stamp, "root": root, "web": True},
+               **version_record(a, rec, src, was, r.notes))
     # what this run replaced (an older herdr-task, the helpers…): uninstall puts it back
     if r.backed:
         rec["backups"] = [*rec.get("backups", []), r.backup_dir]
@@ -3399,7 +3725,10 @@ def update_hint(rec):
         return "to update: from the machine that installed it here, `skepr web install-on <this machine>`"
     if not is_source(src):
         return f"to update: the Skepr it was installed from ({src}) is gone: clone it again and run ./install.sh" + (" --web" if rec.get("web") else "") + " there"
-    pull = f"`git -C {src} pull --ff-only`, then " if os.path.exists(os.path.join(src, ".git")) else ""
+    pull = ""
+    if is_clone(src) and channel_of(rec) == "main":
+        # a release is a detached checkout: main first, or there is nothing to pull
+        pull = (f"`git -C {src} checkout main`, " if branch_of(src) is None else "") + f"`git -C {src} pull --ff-only`, then "
     return f"to update: {pull}`skepr update`" + (" (web only)" if rec.get("web") else "")
 
 
@@ -3532,7 +3861,7 @@ def cmd_doctor(a):
             say(f"  ✗ {x}")
         ab = agent_browser_state(root)
         cs = codex_sandbox_state(home)
-        for x in s_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_daemon_notes(home) + [update_hint(rec)]:
+        for x in s_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_daemon_notes(home) + channel_lines(rec, root):
             say(f"  - {x}")
         if not bad + s_bad:
             say("  ✓ whole")
@@ -3574,7 +3903,7 @@ def cmd_doctor(a):
     ab = agent_browser_state(root)
     cs = codex_sandbox_state(home)
     pn = projects_note(root, rec)
-    for x in warn + t_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_daemon_notes(home) + ([pn] if pn else []) + [update_hint(rec)]:
+    for x in warn + t_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_daemon_notes(home) + ([pn] if pn else []) + channel_lines(rec, root):
         say(f"  - {x}")
     holds = [p for p in hold_paths(root) if os.path.exists(p)]
     if bad:
@@ -4296,10 +4625,11 @@ def cmd_experiments(argv):
     return subprocess.run([sys.executable, task, "experiments", *argv]).returncode
 
 
-def hand_over(a, argv):
+def hand_over(a, argv, moved=None):
     """`skepr update` runs the installed copy, which a pull doesn't change: installing with it wrote the old version
     (and its old steps), so it took a second run to say the new one. When the source's own installer is another, it
-    does the install instead, told where its source is."""
+    does the install instead, told where its source is. moved: the checkout follow() has just taken to a release; its
+    installer runs whatever this one is (this one may be the same file as it was before)."""
     if os.environ.get("SKEPR_HANDED_OVER"):
         return
     root = os.path.realpath(a.root or real_home())
@@ -4313,14 +4643,15 @@ def hand_over(a, argv):
         src = find_source(given, rec) if given or rec else None
     except Stop:
         return
+    src = moved or src
     me, new = os.path.realpath(__file__), os.path.join(src or "", "bin", "skepr")
-    if not src or not os.path.isfile(new) or os.path.realpath(new) == me or read(new) == read(me):
+    if not src or not os.path.isfile(new) or (not moved and (os.path.realpath(new) == me or read(new) == read(me))):
         return
-    say(f"(the installer in {src} runs it: it's the newer one)")
+    say(f"(the installer in {src} runs it: it's the one of the version that goes in)")
     sys.stdout.flush()
     sys.stderr.flush()
     os.execve(sys.executable, [sys.executable, new, *argv, *([] if a.source else ["--source", src])],
-              dict(os.environ, SKEPR_HANDED_OVER="1"))
+              dict(os.environ, SKEPR_HANDED_OVER="1", **({"SKEPR_CHANNEL": a.channel} if getattr(a, "channel", None) else {})))
 
 
 def main(argv):
@@ -4345,7 +4676,13 @@ def main(argv):
                                                     "kept for updates): when another app already uses it")
             c.add_argument("--https-port", type=int, help="the tailnet HTTPS port the web app is shared on (default 443; kept "
                                                           "for updates, `skepr web https-port` changes it): when something else here holds 443")
+            if name == "install":
+                c.add_argument("--channel", choices=CHANNELS, help="what updates follow: releases (a new install's default) or the newest "
+                                                                   "main; kept, and `skepr channel` changes it")
             c.add_argument("--no-build", action="store_true", help="install the web app as it is in the checkout: no build, even when it's missing or old")
+    ch = sub.add_parser("channel", help="what updates follow: only releases, or the newest main; no name: which is on, and how far behind")
+    ch.add_argument("to", nargs="?", choices=CHANNELS)
+    ch.add_argument("--root", help="the install under this folder instead of your home")
     w = sub.add_parser("web", help="where the web app is served from (Serve from), and how it is reached (remote access)")
     w.add_argument("action", choices=["serve-from", "status", "install-on", "https-port", "tailscale", "off", "cloudflare", "check-access"])
     for flag, what in (("--host", "cloudflare on: the public hostname on your domain"), ("--team", "cloudflare on: your Zero Trust team name"),
@@ -4383,7 +4720,10 @@ def main(argv):
         ex.error("skepr experiments on <id>, or off <id>" if a.action != "list" else "list takes no id")
     try:
         if a.cmd in ("install", "update"):
-            hand_over(a, argv)
+            went = follow(a)
+            if went == "stay":
+                return 0
+            hand_over(a, argv, went)
         if a.cmd == "install":
             return cmd_install_web(a) if a.web else cmd_install(a)
         if a.cmd == "update":
@@ -4395,6 +4735,8 @@ def main(argv):
             return cmd_uninstall(a)
         if a.cmd == "doctor":
             return cmd_doctor(a)
+        if a.cmd == "channel":
+            return cmd_channel(a)
         if a.cmd == "web":
             return cmd_web(a)
         if a.cmd == "secrets":
