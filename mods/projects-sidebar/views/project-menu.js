@@ -13,7 +13,7 @@ import { button, newSpace, openLeadPick, openNewProject, openPick, openPlan, ope
 const CHANGE_MS = 10000; // a change or its plan
 const STATUS_MS = 60000; // hp status asks herdr-task once per folder
 const close = () => closeOverlay(props().overlay);
-const UNDOS = "projects-sidebar.undos"; // shared: { token: the project's title } of the toasts whose Undo button may still be clicked
+const UNDOS = "projects-sidebar.undos"; // shared: { token: the project's id } of the toasts whose Undo button may still be clicked
 
 // Runs hp; every failure is an answer (code -1), never an exception.
 async function hp(argv, timeout) {

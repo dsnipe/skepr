@@ -177,18 +177,16 @@ test("an hp that does not say the project's id gets no Undo button: a name could
   assert.equal(view.toasts()[0].action, undefined);
 });
 test("an hp that does not answer what can be taken back keeps the last answer and is asked again", async () => {
-  let n = 0;
   const view = await sidebar("tab-lead-working", { "project undo --next --json": [nextSaid(), { code: 1, stdout: "", stderr: "busy" }, nextSaid({ shop: "pause" })] });
   assert.match((await menuOf(view)).draw().text(), /Undo: rename/);
-  for (const title of ["Store", "Stall"]) {
-    const data = JSON.parse(globalThis.fake.files[CONF]);
-    data.projects.shop.title = title;
-    globalThis.fake.files[CONF] = JSON.stringify(data);
-    view.lists.spaces.readLeads(view.cx);
-    await view.settle();
-    n += 1;
-    if (n === 1) assert.equal(view.lists.spaces.undos.next.shop, "rename");
-  }
+  const data = JSON.parse(globalThis.fake.files[CONF]);
+  data.projects.shop.title = "Store";
+  globalThis.fake.files[CONF] = JSON.stringify(data);
+  view.lists.spaces.readLeads(view.cx); // the file was written: asked, and hp fails
+  await view.settle();
+  assert.equal(view.lists.spaces.undos.next.shop, "rename");
+  view.lists.spaces.readLeads(view.cx); // nothing written since: asked again because the read failed
+  await view.settle();
   assert.equal(view.lists.spaces.undos.next.shop, "pause");
 });
 test("the toast's Undo opens the plan card of that toast's project and writes nothing by itself", async () => {
