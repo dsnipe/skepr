@@ -140,10 +140,15 @@ export class MenuRunner {
 
   // What does not apply at once is written only as the plan the person has seen on the card.
   // direct: the New project dialog said what happens before its button, and nothing in it needs a card.
-  async one({ action, project, args, shown, direct, made, ifAsked }, cx) {
+  async one(job, cx) {
+    const { action, project, args, shown, direct, made, ifAsked } = job;
+    if (job.space !== undefined) return this.withSpace(job, cx);
     if (action === "name") return this.list?.name(project, {}, cx);
     if (action === "newwith") return openNewProject(null, args.id);
-    if (action === "join" || action === "takeout") return this.place(action === "join" ? "add" : "remove", project, args.id, cx);
+    if (action === "join" || action === "takeout") {
+      await this.wordOf(args.id, cx); // New space's Project (SF-250): the space may not show yet
+      return this.place(action === "join" ? "add" : "remove", project, args.id, cx);
+    }
     if (ifAsked) return this.decide(action, project, args, cx);
     if (made) {
       if ((await readNext())?.next[project] !== MADE) return openPlan("undo", { project });
@@ -157,6 +162,30 @@ export class MenuRunner {
     const n = resultToast(action, project, result, args, direct === true);
     if (args?.naming === true && n.level === "success") return; // the name typed right after the making: that toast is still up
     toast(withUndo(n)); // Skepr's own toast: no green dot (SB-70)
+  }
+
+  // A space just made shows in the window's list, and gets its name, a moment later (another machine: longer): the words
+  // hp finds it by, waited for up to 15 s. null: it did not show up.
+  async wordOf(id, cx) {
+    for (let i = 0; ; i += 1) {
+      const word = spaceWord(spaces(), id, this.list?.core());
+      // { wait } (this computer's name not known) is not the space's fault: said at once, as for any space
+      if (word) return word;
+      if (i === 60) return null;
+      await cx.sleep(250);
+    }
+  }
+
+  // New project's "Add a folder…" (SF-250): the tab bar made the space, and now the project takes it with the others. ask: a
+  // lead is concerned, so the card asks first. Should the space not show up, it stays open and nothing is written.
+  async withSpace({ action, project, args, space, ask }, cx) {
+    const word = await this.wordOf(space, cx);
+    if (word?.wait) return void toast(NOT_YET);
+    if (!word) return void toast({ title: action === "new" ? `${project} wasn't made` : `Nothing was added to ${project}`, body: "The new space didn't show up in time. It stays open: add it from its menu.", level: "error", timeout: 12000 });
+    const named = { ...args, spaces: [...(args?.spaces ?? []), word.word], names: [...(args?.names ?? args?.spaces ?? []), word.name], folder: true };
+    if (ask) return openPlan(action, { project, args: named });
+    if (action === "add") return this.decide(action, project, named, cx);
+    return this.one({ action, project, args: named, direct: true }, cx);
   }
 
   // "Add to a project", "Move to a project" and "Take out" of a space's menu (SF-248): hp's plan says whether a lead or a

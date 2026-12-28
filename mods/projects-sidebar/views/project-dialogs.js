@@ -7,6 +7,7 @@ import { agents, appHome, checking, closeOverlay, home, machines, openOverlay, p
 import { MOD } from "../project-menu.js";
 import { checkName, checkNew, filterChoices, leadChoices, leadOf, projectNamed, spaceChoices, takenFrom, withAway } from "../project-pick.js";
 import { machineStates } from "./machine-states.js";
+import { Folder } from "./new-folder.js";
 import { request } from "./project-menu.js";
 import { Icon, TEXT } from "./ui.js";
 
@@ -505,12 +506,17 @@ const emptiedSaid = (gone) => `${listed(gone)} ${gone.length === 1 ? "has no oth
 const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 // A name and at least one space, of any machine (docs/projects/sidebar-contract.md section 12). "Create project" writes at once, with Undo on
-// its toast: what would happen is said above the button. Only a space that leaves a project with a lead goes to the plan card first.
+// its toast: what would happen is said above the button. It goes to the plan card first only when a
+// lead is concerned or the window cannot tell (this computer's name unknown, projects.json gone at the press); a project that
+// goes with its last space is only said under the list. "Add a folder…" (views/new-folder.js) makes a space for a folder.
+const ROW_STEP = 34; // a space's row (32) and the gap under it
+
 export class NewProjectDialog extends Picker {
   init(given, cx) {
     super.init(given, cx);
     this.chosen = new Set(props().preselect ? [props().preselect] : []);
     this.input = this.field("Project name", "", (cx) => this.go(cx), cx);
+    this.folder = new Folder(this);
     this.load("new", cx);
     this.watchMachines(cx);
   }
@@ -522,9 +528,33 @@ export class NewProjectDialog extends Picker {
     const taken = projectNamed(this.text, this.input.value(), machine);
     // Under a taken name the dialog offers that project what it does not hold yet.
     const rows = withAway(all, this.away()).filter((r) => !taken || !taken.spaces.has(r.key));
-    const chosen = rows.filter((r) => this.chosen.has(r.id) && r.pickable);
+    // A typed folder with a space open on it takes that space; another ready folder gets a space of its own.
+    const open = this.folder.openSpace()?.id;
+    const chosen = rows.filter((r) => (this.chosen.has(r.id) || r.id === open) && r.pickable);
+    const made = this.folder.ready() && !open;
+    // What was typed and cannot be taken holds "Create project" back: it is never left out in silence.
+    const blocked = this.folder.text !== "" && !made && !chosen.some((r) => r.id === open) && !(open && taken?.spaces.size);
     const from = takenFrom(this.text, chosen.map((r) => r.key), machine, taken?.slug);
-    return { rows, empty, taken, chosen, from };
+    return { rows, empty, taken, chosen, from, made, blocked, folder: made ? this.folder.key() : "" };
+  }
+
+  // The folder field was typed in.
+  changed() {
+    if (this.folder?.input) this.folder.check(this.cx);
+  }
+
+  // With a folder of its own: it is made, then the tab bar makes its space (mods/newspace's way, coordinator.js), and the
+  // sidebar writes the project once that space is there.
+  withFolder(action, project, args, ask) {
+    this.cx.spawn(async (cx) => {
+      const made = await this.folder.make();
+      if (!made) {
+        this.done = false;
+        return cx.notify();
+      }
+      close();
+      setShared("newspace.createreq", { folder: made.folder, machine: made.machine, icon: null, at: Date.now(), then: { action, project, args, ask } });
+    });
   }
 
   // Writes at once, or through the plan card when a lead is concerned.
@@ -536,38 +566,45 @@ export class NewProjectDialog extends Picker {
 
   go(cx) {
     if (this.text === undefined || this.done) return;
-    const { taken, chosen } = this.view();
-    if (taken) return; // said under the field already
-    const { problem } = checkNew(this.input.value(), chosen.map((r) => r.ref));
+    const { taken, chosen, made, blocked } = this.view();
+    if (taken || blocked) return; // said under the field already
+    const { problem } = checkNew(this.input.value(), [...chosen.map((r) => r.ref), ...(made ? ["its folder"] : [])]);
     this.error = problem ?? "";
     if (problem) return cx?.notify();
     this.fresh((now, lost) => {
       const names = now.chosen.map((r) => r.ref);
-      const { name } = checkNew(this.input.value(), names);
-      if (name) this.apply("new", name, { spaces: names }, lost || now.from.ask);
+      const { name } = checkNew(this.input.value(), now.made ? [...names, "its folder"] : names);
+      if (name && now.made) this.withFolder("new", name, { spaces: names }, lost || now.from.ask);
+      else if (name) this.apply("new", name, { spaces: names }, lost || now.from.ask);
       else this.done = false;
     });
   }
 
   // "Add these spaces to it": the chosen ones go to the project that has the name.
   addTo() {
-    const { taken, chosen } = this.view();
-    if (!taken || !chosen.length || this.done) return;
+    const { taken, chosen, made, blocked } = this.view();
+    if (!taken || (!chosen.length && !made) || blocked || this.done) return;
     this.fresh((now, lost) => {
-      if (now.taken && now.chosen.length) this.apply("add", now.taken.title, { spaces: now.chosen.map((r) => r.ref), names: now.chosen.map((r) => r.name) }, lost || now.taken.lead || now.from.ask);
+      const ask = lost || now.taken?.lead || now.from.ask;
+      if (now.taken && now.made) this.withFolder("add", now.taken.title, { spaces: now.chosen.map((r) => r.ref), names: now.chosen.map((r) => r.name) }, ask);
+      else if (now.taken && now.chosen.length) this.apply("add", now.taken.title, { spaces: now.chosen.map((r) => r.ref), names: now.chosen.map((r) => r.name) }, ask);
       else this.done = false;
     });
   }
 
   render() {
     const t = theme();
-    const { rows, empty, taken, chosen, from } = this.view();
+    const { rows, empty, taken, chosen, from, made, blocked } = this.view();
     const red = t.blocked ?? t.ansi1;
-    const list = this.list(
-      t,
-      rows.map((r) => this.spaceRow(t, r, this.chosen.has(r.id) && r.pickable)),
-      empty ?? "There are no other spaces",
-    );
+    const count = chosen.length + (made ? 1 : 0);
+    // The spaces scroll; the folder's row or field stands under them, always in sight. With no space to tick only the folder is
+    // offered. A scrolling box needs a definite height or all the room that is left: as tall as its rows while they fit.
+    const fits = rows.length * ROW_STEP <= (this.folder.input ? 100 : 200);
+    const list =
+      this.text !== undefined && rows.length === 0
+        ? null
+        : this.list(t, rows.map((r) => this.spaceRow(t, r, chosen.includes(r))), empty).when(fits && this.text !== undefined, (el) => el.flex_none().h(rows.length * ROW_STEP - 2));
+    const folder = this.folder.draw(t, (t, input) => this.frame(t, input));
     const name = this.frame(t, this.input).when(Boolean(taken), (el) => el.border_color(red));
     const clash = taken
       ? [
@@ -576,7 +613,7 @@ export class NewProjectDialog extends Picker {
             .gap(8)
             .items_start()
             .child(div().id("dialog-taken").flex_1().min_w(0).text_color(red).child(`There is already a ${taken.title}.`))
-            .when(chosen.length > 0, (el) =>
+            .when(count > 0, (el) =>
               el.child(
                 div()
                   .id("dialog-add-to")
@@ -592,7 +629,7 @@ export class NewProjectDialog extends Picker {
       : [];
     const gone = from.emptied;
     // The window picks a lead among this computer's spaces only.
-    const away = chosen.length > 0 && chosen.every((r) => r.machine);
+    const away = count > 0 && chosen.every((r) => r.machine) && (!made || Boolean(this.folder.machine));
     const said = gone.length
       ? emptiedSaid(gone)
       : away
@@ -610,13 +647,15 @@ export class NewProjectDialog extends Picker {
         .text_size(TEXT.label)
         .text_color(t.dim)
         .child("What belongs in it")
-        .child(`${chosen.length} chosen`),
-      list,
+        .child(count ? `${count} chosen` : "none chosen"),
+      ...(list ? [list] : []),
+      ...folder,
+      ...(list && !fits ? [] : [div().flex_1()]),
       div().flex_none().h(1).bg(t.border),
       div().id("dialog-said").flex_none().text_size(TEXT.label).text_color(gone.length ? t.foreground : t.dim).child(said),
     ];
     const create = button("dialog-go", "Create project", t, true, () => this.go(this.cx));
-    if (taken) create.opacity(0.5).cursor_default();
+    if (taken || blocked || !count) create.opacity(0.5).cursor_default();
     return this.draw(t, "New project", body, [button("card-close", "Cancel", t, false, close), create]);
   }
 }

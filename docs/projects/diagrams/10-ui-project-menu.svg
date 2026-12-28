@@ -109,15 +109,16 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <rect x="744" y="656" width="204" height="44" rx="8" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
 <text x="756" y="673" class="ui" style="font-size:12px">New space…</text><text x="938" y="673" text-anchor="end" class="uim" style="font-size:10.5px">Ctrl+Shift+N</text>
 <rect x="749" y="679" width="194" height="18" rx="5" fill="#343a41"/><text x="756" y="692" class="ui" style="font-size:12px">New project…</text>
-<rect x="648" y="704" width="300" height="184" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<rect x="648" y="704" width="300" height="186" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
 <text x="664" y="725" class="ui" style="font-size:14px;font-weight:700">New project</text>
 <rect x="664" y="732" width="268" height="22" rx="8" fill="#17191c" stroke="#3a4046"/><text x="676" y="747" class="ui" style="font-size:12px">Docs</text>
 <text x="664" y="770" class="uim" style="font-size:11px">What belongs in it</text><text x="928" y="770" text-anchor="end" class="uim" style="font-size:11px">2 chosen</text>
 <rect x="660" y="774" width="276" height="20" rx="6" fill="#343a41"/><rect x="668" y="778" width="11" height="11" rx="3" fill="#e6e8eb" stroke="#e6e8eb"/><path d="M670 783l3 3 4-5" fill="none" stroke="#17191c" stroke-width="1.6"/><text x="686" y="788" class="ui" style="font-size:12px">notes</text><text x="928" y="788" text-anchor="end" class="uim" style="font-size:11px">~/dev/notes</text>
 <rect x="660" y="795" width="276" height="20" rx="6" fill="#343a41"/><rect x="668" y="799" width="11" height="11" rx="3" fill="#e6e8eb" stroke="#e6e8eb"/><path d="M670 804l3 3 4-5" fill="none" stroke="#17191c" stroke-width="1.6"/><text x="686" y="809" class="ui" style="font-size:12px">scratch</text><text x="928" y="809" text-anchor="end" class="uim" style="font-size:11px">the last one in Tools</text>
 <rect x="668" y="820" width="11" height="11" rx="3" fill="none" stroke="#3a4046"/><text x="686" y="830" class="ui" style="font-size:12px;fill:#8b929a">billing</text><rect x="732" y="819" width="92" height="15" rx="4" fill="none" stroke="#3a4046"/><text x="778" y="830" text-anchor="middle" class="uim" style="font-size:10px">vm-demo · asleep</text><text x="928" y="830" text-anchor="end" class="uim" style="font-size:11px">add it later</text>
-<text x="664" y="850" class="ui" style="font-size:9.8px">Tools has no other space, so it is deleted. Undo brings it back.</text>
-<rect x="746" y="860" width="70" height="20" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="781" y="874" text-anchor="middle" style="font-size:11.5px;fill:#e6e8eb">Cancel</text><rect x="822" y="860" width="112" height="20" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="878" y="874" text-anchor="middle" style="font-size:11.5px;fill:#17191c">Create project</text>
+<text x="668" y="845" class="ui" style="font-size:13px">+</text><text x="686" y="845" class="ui" style="font-size:12px">Add a folder…</text><text x="928" y="845" text-anchor="end" class="uim" style="font-size:11px">makes a space for it</text>
+<text x="664" y="860" class="ui" style="font-size:9.8px">Tools has no other space, so it is deleted. Undo brings it back.</text>
+<rect x="746" y="867" width="70" height="18" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="781" y="880" text-anchor="middle" style="font-size:11.5px;fill:#e6e8eb">Cancel</text><rect x="822" y="867" width="112" height="18" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="878" y="880" text-anchor="middle" style="font-size:11.5px;fill:#17191c">Create project</text>
 
 <text x="20" y="906" style="font-weight:700">8. Make lead… / Set lead…</text>
 <text x="20" y="924" class="mut">the project's spaces, each with its named tabs</text>

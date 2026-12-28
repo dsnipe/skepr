@@ -217,11 +217,13 @@ export async function newSpace(space) {
   const asked = space?.machine ?? null;
   const machine = asked && !machineReady(asked) ? null : asked;
   const choosing = machines().some((m) => m.name && m.layout === "ready");
+  // The projects sidebar says which projects there are (PROJECT_TITLES); without it there is no Project field.
+  const project = Array.isArray(shared(PROJECT_TITLES));
   const [recent, at] = await Promise.all([recentFolders(machine).catch(() => []), homeOf(machine).catch(() => null)]);
   if (!at) return toast({ title: `Couldn't reach ${machine}`, body: "Try New space again once it's connected.", level: "error" });
   // The dialog draws its own panel (frame "none"), centered and as tall as what it shows now:
   // the overlay is the panel at its tallest.
-  openOverlay({ mod: "newspace", kind: "dialog", frame: "none", width: 460, height: newSpaceHeight(recent.length, choosing), props: { recent, machine, home: at } });
+  openOverlay({ mod: "newspace", kind: "dialog", frame: "none", width: 460, height: newSpaceHeight(recent.length, choosing, project), props: { recent, machine, home: at } });
 }
 
 // A machine's home folder (null: this computer's).
@@ -236,13 +238,16 @@ export async function homeOf(machine = null) {
 // NEWSPACE_SHOWN folders, then Choose folder…), the Coordinator row and, while it's on, its two
 // rows (Task ID, Agent), the buttons, and the space between sections. The overlay is the dialog
 // with the coordinator on; off, the dialog draws itself shorter in its middle.
+// shared: the titles of the projects, in the file's order, as the projects sidebar publishes them; null without it.
+export const PROJECT_TITLES = "projects-sidebar.titles";
 export const NEWSPACE = { pad: 18, title: 20, label: 16, gap: 4, field: 32, row: 31, line: 32, buttons: 32, section: 16 };
 export const NEWSPACE_SHOWN = 5;
 // choosing: the Machine choice shows (its label, field and the space under it), and another machine's folders may be
 // more, so the rows are at their most.
-export function newSpaceHeight(n, choosing = false) {
+// project: the Project field shows (SF-250), its label, field and the space over it.
+export function newSpaceHeight(n, choosing = false, project = false) {
   const k = NEWSPACE, rows = 1 + Math.min(choosing ? NEWSPACE_SHOWN : n, NEWSPACE_SHOWN) + 1;
-  return (choosing ? k.label + k.gap + k.field + k.section : 0) + 2 * k.pad + k.title + k.section + k.label + k.gap + k.field + k.gap + rows * k.row + k.section + 3 * k.line + k.section + k.buttons;
+  return (project ? k.label + k.gap + k.field + k.section : 0) + (choosing ? k.label + k.gap + k.field + k.section : 0) + 2 * k.pad + k.title + k.section + k.label + k.gap + k.field + k.gap + rows * k.row + k.section + 3 * k.line + k.section + k.buttons;
 }
 
 // A machine's folders people worked in (null: this computer's), newest first, at most 8: its spaces'
@@ -383,6 +388,25 @@ function hasOwnWindow(machine) {
 // again, so spaces made there while it was away are left alone.
 const wasReady = new Set();
 
+// What a new space's Assistant starts with when the asking dialog didn't choose: Skepr settings' coordinator of the
+// space's machine, or none while "Open the Assistant" is off (New project's "Add a folder…", SF-250).
+async function newSpaceSettings(machine) {
+  if (!autoCoordinator()) return null;
+  return { ...(skeprFor(await readSkepr(), `m:${machine ?? LOCAL_MACHINE}`).coordinator ?? {}) };
+}
+
+// A space a dialog asked for. `then` ({ action, project, args }): what the projects sidebar does with it, once it is
+// there: "join" (New space's Project), "new" or "add" (New project's folder). Left in its job box, as its menus do.
+async function makeSpaceAsked(make) {
+  const settings = "settings" in make ? make.settings ?? null : await newSpaceSettings(make.machine ?? null);
+  const space = await createSpace(make.folder, settings, make.machine ?? null, make.icon ?? null);
+  if (!make.then || !space) return;
+  const { action, project, args, ...more } = make.then;
+  const job = action === "join" ? { action, project, args: { id: space }, at: Date.now() } : { action, project, args, ...more, space, at: Date.now() };
+  setShared("projects-sidebar.menu", [...(shared("projects-sidebar.menu") ?? []), job]);
+  run("projects-sidebar.menu");
+}
+
 // Called from the tab bar's render: every new space gets a coordinator tab, on this computer and on
 // other machines (one with a Skepr window of its own sees to its own). Spaces there when this
 // first ran, made while it was off, or made on a machine while it was away, are left alone.
@@ -415,7 +439,7 @@ export function watchNewSpaces(spaces) {
   const make = shared("newspace.createreq");
   if (make) {
     setShared("newspace.createreq", null);
-    if (Date.now() - make.at < 10000) createSpace(make.folder, make.settings ?? null, make.machine ?? null, make.icon ?? null)
+    if (Date.now() - make.at < 10000) makeSpaceAsked(make)
       .catch((e) => toast({ title: "Space wasn't made", body: plainError(e), level: "error" }));
   }
   // Settings > Machines turned a machine's Home Assistant on: its home space, made if missing.

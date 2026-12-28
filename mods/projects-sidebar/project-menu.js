@@ -6,6 +6,7 @@ import { COLOUR_NAMES, projectColour } from "./project-colour.js";
 
 export const MOD = "projects-sidebar";
 export const BOX = "projects-sidebar.menu"; // shared: what the menu or a card asks the sidebar that stays to run
+export const TITLES = "projects-sidebar.titles"; // shared: the projects' titles, for New space's Project field (coordinator.js PROJECT_TITLES)
 export const MADE = "make it a project"; // what hp's undo calls a project made from a space (SF-247)
 const FRESH_MS = 10000; // a request older than this is not run any more
 const ROW = 31;
@@ -16,6 +17,8 @@ const UNSURE = "Look at the project before you try again";
 const UNDO = "Undo";
 const DELETE_TOAST_MS = 30000;
 const UNDO_BODY = '"Undo: …" in the project\'s menu takes it back.';
+// New project with a folder of its own (SF-250): Undo removes the project only.
+const KEPT_BODY = "Undo keeps the folder and its space";
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const texts = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
 const own = (table, key) => (typeof key === "string" && Object.hasOwn(table, key) ? table[key] : null);
@@ -255,7 +258,10 @@ export function freshJobs(list, now) {
     (j) => isObject(j) && typeof j.at === "number" && now - j.at >= 0 && now - j.at <= FRESH_MS &&
       // "name" opens the field in the list; "make", "join", "takeout" and "newwith" name a space of the window by its id
       (j.action === "name" ? isName(j.project) : ["make", "newwith"].includes(j.action) ? isName(j.args?.space ?? j.args?.id)
-        : ["join", "takeout"].includes(j.action) ? isName(j.project) && isName(j.args?.id) : hpWrite(j.action, j.project, "write", j.args) !== null),
+        : ["join", "takeout"].includes(j.action) ? isName(j.project) && isName(j.args?.id)
+        // "space": a space the tab bar made for New project's folder, by its id; its name joins args.spaces once it shows
+        : j.space === undefined ? hpWrite(j.action, j.project, "write", j.args) !== null
+          : isName(j.space) && ["new", "add"].includes(j.action) && hpWrite(j.action, j.project, "write", { ...j.args, spaces: [...(j.args?.spaces ?? []), j.space] }) !== null),
   );
 }
 
@@ -344,7 +350,7 @@ export function resultToast(action, project, result, args, direct = false) {
   // (an older hp gives no id, and then there is no button: a menu takes it back)
   if (action === "rename") return { title: `Renamed ${name} to ${args?.title}`, body: said ?? UNDO_BODY, level: "success", ...(back ? { timeout: 12000, action: back } : { timeout: 8000 }) };
   // direct: written from the New project dialog, with no card: its toast holds the Undo (harmless edits happen at once).
-  if (!atOnce(action)) return { title: own(done, action) ?? "Done", body: said ?? UNDO_BODY, level: "success", timeout: 8000, ...(direct && back ? { action: back } : {}) };
+  if (!atOnce(action)) return { title: own(done, action) ?? "Done", body: action === "new" && args?.folder === true ? KEPT_BODY : said ?? UNDO_BODY, level: "success", timeout: 8000, ...(direct && back ? { action: back } : {}) };
   // A colour: hp's only note is its "will have" line, which says nothing of the colour.
   if (action === "colour") {
     const title = COLOUR_NAMES.includes(args?.colour) ? `${name} is ${args.colour} now` : `${name} has its automatic colour again`;

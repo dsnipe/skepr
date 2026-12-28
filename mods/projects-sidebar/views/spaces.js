@@ -35,7 +35,7 @@ import { leadPlacesOf } from "../lead-places.js";
 import { leadSign } from "../lead-sign.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
 import { Once } from "../once.js";
-import { NO_UNDOS, isHomeSpace, projectStatus, takenName, titlesOf } from "../project-menu.js";
+import { NO_UNDOS, TITLES, isHomeSpace, projectStatus, takenName, titlesOf } from "../project-menu.js";
 import { checkName, closedEntries, leadEntry } from "../project-pick.js";
 import { MenuRunner, openLead, openNewMenu, openProjectMenu, readNext, request } from "./project-menu.js";
 import { newSpace, openLeadPick, openPlan } from "./project-dialogs.js";
@@ -246,6 +246,7 @@ export class Spaces {
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const ps = panes();
     this.publishLeads();
+    this.publishTitles();
     this.publishLeadPlaces(sp, now);
     const due = this.due(now, sp, ps);
     if (due.size) this.refreshGit(due, cx);
@@ -560,6 +561,16 @@ export class Spaces {
     if (!this.leadsNow || text === this.leadsText) return;
     this.leadsText = text;
     setShared(LEADS, this.leadsNow);
+  }
+
+  // Tells the New space dialog which projects there are, for its Project field (SF-250); null while the projects are off.
+  publishTitles() {
+    if (projectsOn() && !this.file.sure) return; // not read yet: nothing to say
+    const titles = projectsOn() ? Object.values(titlesOf(this.projectsText)) : null;
+    const text = JSON.stringify(titles);
+    if (text === this.titlesSaid) return;
+    this.titlesSaid = text;
+    setShared(TITLES, titles);
   }
 
   // Tells the tab bar who leads which space, for the lead's pinned tab (lead-places.js). Said only once the projects' file and this

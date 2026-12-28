@@ -3,6 +3,7 @@ nothing else, the first project and a deleted one included; what was changed sin
 session that led leads again. Processes against the fakes; nothing touches the real ~/.config or ~/.local."""
 import json
 import os
+import re
 import shutil
 import unittest
 
@@ -261,6 +262,17 @@ class FirstAndDeleted(UndoCase):
         self.assertIn("nothing to undo", self.plan(code=2))
         self.write("new", "Project A", "--space", "Amber")
         self.assertEqual(self.members("project-a"), [AMBER])
+
+    def test_pc34_undo_of_a_new_project_keeps_its_space_and_folder(self):                          # T-UN-26
+        folder = window_folder("Amber")
+        here = os.path.isdir(folder)
+        self.write("new", "Project A", "--space", "Amber")
+        self.write("undo", "Project A")
+        self.assertNotIn("project-a", self.read()["projects"])
+        self.assertEqual(os.path.isdir(folder), here)
+        asked = [c for c in self.calls() if re.search(r"space\.(close|new|rename|move)|tab\.close", c)]
+        self.assertEqual(asked, [])                                                                # hp only ever asks the window
+        self.assertIn("Amber", self.hp("status").stdout + self.hp("project", "new", "Project B", "--space", "Amber", "--dry-run").stdout)
 
     def test_pc34_a_deleted_project_comes_back_by_its_name(self):                                   # T-UN-21
         before = self.raw()

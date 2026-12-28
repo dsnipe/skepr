@@ -58,6 +58,14 @@ export const svg = (path) => new El("svg:" + path);
 export const image = (path) => new El("image:" + path);
 export class View {}
 export const Popover = { new: () => new El("popover") };
+// Its content is drawn as a child, so that a test can press the list's rows.
+export const Popup = {
+  new: (id, trigger) => {
+    const el = new El("popup").id(id).child(trigger);
+    el.content = (x) => el.child(x);
+    return el;
+  },
+};
 export const Input = { new: () => new El("input") };
 export const InputState = {
   new: ({ value = "", placeholder = "" } = {}) => {
