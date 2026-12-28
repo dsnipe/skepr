@@ -263,7 +263,7 @@ def cmd_list(ctx, cli, doc, resolver):
         rows.append({"slug": slug, "title": project.get("title", slug), "status": project.get("status", "active"),
                      "lead": None if not lead else {"kind": lead[0], "space": _named(doc, spaces, lead[1]), "tab": lead[2]},
                      "spaces": len(doc.spaces(slug)), "not_open": count})
-    lines = ["  %-14s %-18s %-7s %-34s %d space%s%s" % (r["slug"], r["title"], r["status"], lead_words(doc, doc.lead(r["slug"]), _Named(doc, spaces)),
+    lines = ["  %-14s %-18s %-7s %-34s %d space%s%s" % (r["slug"] if schema.readable(r["slug"], r["title"]) else "-", r["title"], r["status"], lead_words(doc, doc.lead(r["slug"]), _Named(doc, spaces)),
                                                          r["spaces"], "" if r["spaces"] == 1 else "s",
                                                          " (%s)" % ", ".join("%d %s" % (n, w) for w, n in sorted(r["not_open"].items())) if r["not_open"] else "")
              for r in rows]
@@ -308,7 +308,8 @@ def cmd_show(ctx, cli, doc, resolver):
         return "%s (%s)" % (named.name(c), identity_words(item))
     lead_text = "none yet: the spaces are a group; hp project lead %s --tab/--space ..." % arg if lead is None else \
         ('your session, picked in the tab "%s" in %s' % (lead[2], mark(lead[1])) if lead[0] == "tab" else "the Assistant of %s" % mark(lead[1]))
-    lines = ["Project %s (%s)" % (project.get("title", slug), slug),
+    title = project.get("title", slug)
+    lines = ["Project %s%s" % (title, " (%s)" % slug if schema.readable(slug, title) else ""),
              "  Status:  %s" % project.get("status", "active"),
              "  Lead:    %s" % lead_text,
              "  Members: %s" % (", ".join(mark(c) for c in members) or "none"),

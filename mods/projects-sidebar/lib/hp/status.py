@@ -7,6 +7,7 @@ a file or sends anything.
 """
 from concurrent.futures import ThreadPoolExecutor
 
+from hp import schema
 from hp.adapter import ExternalError
 
 COUNTED = ("needs", "ready", "working", "failed")          # the statuses of `herdr-task list` the picture counts
@@ -150,7 +151,11 @@ def _counts(entry):
 def render(projects):
     lines = []
     for p in projects:
-        lines.append('Project %s%s (%s)' % (p["slug"], "" if p["title"] == p["slug"] else ' "%s"' % p["title"], p["status"]))
+        if schema.readable(p["slug"], p["title"]):
+            name = p["slug"] if p["title"] == p["slug"] else '%s "%s"' % (p["slug"], p["title"])
+        else:
+            name = '"%s"' % schema.said_name(p["slug"], p["title"])
+        lines.append('Project %s (%s)' % (name, p["status"]))
         lead = p["lead"]
         if lead is None:
             lines.append("  Lead: none yet (the project is only a group; nothing is restricted and no news is sent)")

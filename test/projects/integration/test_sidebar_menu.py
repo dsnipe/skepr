@@ -255,7 +255,7 @@ class EndToEnd(Clicked):
 
     def test_t_sb_23_status_shows_what_hp_prints_and_nothing_to_undo_says_so(self):
         steps = self.menu("status", "undo")
-        self.assertTrue(steps[0]["text"].startswith('Status of Shop Project apricot "Shop" (active)'), steps[0]["text"])
+        self.assertTrue(steps[0]["text"].startswith('Status of Shop Project "Shop" (active)'), steps[0]["text"])
         self.assertIn("nothing to undo", steps[1]["text"])
         self.assertEqual(self.log_lines(), [])
 

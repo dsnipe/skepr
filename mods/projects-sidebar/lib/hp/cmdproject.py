@@ -16,8 +16,8 @@ SWITCH_TO_BLOCK = 'To switch to blocking, set "enforcement": "block" at the top 
 SWITCH_TO_OBSERVE = 'It is blocking now; to go back to observing, set "enforcement": "observe" (or remove the line) in %s.'
 
 
-def event_party(p):
-    """A sender or target of a logged event as one readable phrase."""
+def event_party(p, model=None):
+    """A sender or target of a logged event as one readable phrase; `model` names its project."""
     if not isinstance(p, dict):
         return "?"
     if "given" in p:
@@ -25,7 +25,7 @@ def event_party(p):
     name = p.get("name") or p.get("id") or p.get("terminal") or "?"
     if p.get("tab"):
         name = 'tab "%s" in %s' % (p["tab"], name)
-    extra = ", ".join(x for x in (p.get("terminal"), (p.get("role") + (" of " + p["project"] if p.get("project") else "")) if p.get("role") not in (None, "none") else None) if x)
+    extra = ", ".join(x for x in (p.get("terminal"), (p.get("role") + (" of " + (schema.said_in(model, p["project"]) if model else p["project"]) if p.get("project") else "")) if p.get("role") not in (None, "none") else None) if x)
     return "%s (%s)" % (name, extra) if extra else name
 
 
@@ -61,8 +61,8 @@ def cmd_enforcement(ctx):
         for event in events:
             word = "would block" if event.get("mode") == "observe" else "blocked"
             kind = "send" if event.get("hook") == enforce.HOOK_SEND else "incoming"
-            lines.append("  %s  %-11s %-8s %s -> %s  [%s]" % (event.get("ts", "?"), word, kind, event_party(event.get("sender")),
-                                                           event_party(event.get("target")), event.get("rule", "?")))
+            lines.append("  %s  %-11s %-8s %s -> %s  [%s]" % (event.get("ts", "?"), word, kind, event_party(event.get("sender"), loaded.model),
+                                                           event_party(event.get("target"), loaded.model), event.get("rule", "?")))
             for reason in [r for r in str(event.get("reason", "")).splitlines() if r.strip()][:2]:
                 lines.append("      " + reason)
     lines.append(switch % path)
@@ -174,11 +174,14 @@ def cmd_sidebar_plan(ctx):
         lines = ["%s has no project with a lead: no lead icon to draw" % shown]
     else:
         lines = ["lead icons from %s (nothing is written):" % shown]
+        model = load_file(ctx).model
+        said = lambda slug: schema.said_in(model, slug) if model else slug
         lines += ["  %s  lead %s  icon %s  status %s" % (
-            p["slug"], 'tab "%s" in space %s' % (p["lead"]["tab"], p["lead"]["space"]) if isinstance(p["lead"], dict) else p["lead"],
+            said(p["slug"]), 'tab "%s" in space %s' % (p["lead"]["tab"], p["lead"]["space"]) if isinstance(p["lead"], dict) else p["lead"],
             p["icon"], p["status"]) for p in projects]
         for g in structure["groups"]:
-            lines.append("  group %s (%s): lead %s, members %s" % (g["project"], g["title"], (('tab "%s" in space %s' % (g["lead"]["tab"], g["lead"]["space"])) if g["lead"]["tab"] else g["lead"]["space"]) if g["lead"] else "none", ", ".join(g["members"]) or "none"))
+            named = said(g["project"])
+            lines.append("  group %s: lead %s, members %s" % ("%s (%s)" % (named, g["title"]) if named == g["project"] else named, (('tab "%s" in space %s' % (g["lead"]["tab"], g["lead"]["space"])) if g["lead"]["tab"] else g["lead"]["space"]) if g["lead"] else "none", ", ".join(g["members"]) or "none"))
         lines += ["", "The Herdr window draws these from projects.json when its layout names projects-sidebar (docs/projects/sidebar-contract.md; Skepr's layout does while the Projects add-on is on).",
                   "The web app and the stock sidebar read spaces-chat.icons instead; no command can set it. Once, in the sidebar menu:"]
         lines += ["  " + text for text in instructions]

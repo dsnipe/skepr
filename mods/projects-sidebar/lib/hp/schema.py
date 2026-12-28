@@ -198,6 +198,11 @@ def said_name(slug, title):
     return slug if not one_line or slugify(one_line) == slug else one_line
 
 
+def readable(slug, title):
+    """True when the id reads like the name, so a text may show the id (PC-1)."""
+    return said_name(slug, title) == slug
+
+
 def said_in(model, slug):
     """said_name of the project `slug` of a model; the id when the model has no such project."""
     project = model.projects.get(slug)
