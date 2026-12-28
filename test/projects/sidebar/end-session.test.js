@@ -88,7 +88,9 @@ test("a session without a tab: the small menu, hc kill on its own machine alone"
 
 test("Cancel, then another row: only the one asked last can end", async () => {
   const view = await show();
-  menuOf(view, "ag-t11");
+  // pressed, asked and cancelled: what was put away stays until another question replaces it
+  const first = menuOf(view, "ag-t11").target;
+  globalThis.fake.shared["projects-sidebar.end"] = { address: first.terminal, at: Date.now(), plan: first.end.plan, name: first.end.name };
   const other = menuOf(view, "ag-vm-demo/t5");
   const got = await answer(view, other);
   assert.equal(got.did[0], "hc kill vm-demo/t5");
@@ -146,6 +148,49 @@ test("Pin to the top from the small menu", async () => {
   assert.match(view.store.get("pins"), /vm-demo\/w4/);
 });
 
+// What the person opens or closes while the kill runs (long on another machine).
+const meanwhile = (change) => {
+  globalThis.fake.hc = (args) => (args[0] === "kill" ? (change(globalThis.fake), { code: 0, stdout: "", stderr: "" }) : undefined);
+};
+const LONE = [...THIRTY, ["lone", [["t20", "old idea", "idle", 3000]]]];
+
+test("a tab opened in the space during the kill: only the session's tab goes, the space stays", async () => {
+  const view = await show({ world: LONE });
+  const menu = menuOf(view, "ag-t20");
+  meanwhile((f) => f.spaces.find((s) => s.id === "lone").tabs.push({ id: "tab-new", name: "zsh" }));
+  assert.deepEqual((await answer(view, menu)).did, ["hc kill t20", "herdr-app do tab.close --id tab-t20 --confirmed true"]);
+});
+
+test("the space's other tabs closed during the kill: the space isn't closed unasked", async () => {
+  const view = await show();
+  const menu = menuOf(view, "ag-t11");
+  meanwhile((f) => { for (const s of f.spaces) if (s.id === "notes") s.tabs = s.tabs.filter((t) => t.id === "tab-t11"); });
+  const got = await answer(view, menu);
+  assert.deepEqual(got.did, ["hc kill t11"]);
+  assert.deepEqual(got.said, [["“trip plan” ended, but its tab stayed open", "warning", "It is the last tab of its space now."]]);
+});
+
+test("a session with a pinned one under it is not offered, and not ended", async () => {
+  const world = [...THIRTY, ["lone", [["t20", "old idea", "idle", 3000, { kids: [["h1", "helper", "idle", 3000]] }]]]];
+  const view = await show({ world });
+  const menu = menuOf(view, "ag-t20");
+  assert.match(menu.target.end.detail, /sub-agent may end with it/);
+  view.lists.agents.setPins(["h1"]);
+  assert.equal(menuOf(view, "ag-t20")?.target.end, undefined);
+  assert.deepEqual((await answer(view, menu)).did, []);
+});
+
+test("a row without a tab pinned from its menu can be unpinned on its row", async () => {
+  const view = await show();
+  view.draw();
+  globalThis.fake.shared["projects-sidebar.pin"] = "vm-demo/w4";
+  deliver("pin");
+  await view.settle();
+  view.lists.agents.hovered = "vm-demo/w4";
+  view.draw().get("pin-vm-demo/w4").fire("on_click");
+  assert.doesNotMatch(view.store.get("pins"), /w4/);
+});
+
 test("endPlan and the words", () => {
   const spaces = [{ id: "s", name: "notes", tabs: [{ id: "a" }, { id: "v" }] }];
   const given = { record: { address: "t1", labels: {} }, spaces, listed: [{ address: "t1", tab: "a" }], onlyView: (tab) => tab === "v" };
@@ -156,7 +201,8 @@ test("endPlan and the words", () => {
   assert.equal(of([{ pane: "p1", tab: "a", terminal: "t1" }], { listed: [{ address: "t1", tab: "a" }, { address: "t2", tab: "a" }] }).kind, "pane");
   assert.equal(of([{ pane: "p2", tab: "a", terminal: "t9" }]).kind, "kill", "no pane of its own");
   assert.equal(endPlan({ address: "t1" }, { ...given, panes: [] }).kind, "kill");
-  assert.equal(endQuestion({ kind: "kill" }, "x", 2).detail, "Its session ends. Its 2 sub-agents end with it.");
+  assert.equal(endQuestion({ kind: "kill" }, "x", 2).detail, "Its session ends. Its 2 sub-agents may end with it.");
+  assert.equal(endQuestion({ kind: "kill" }, "x", 1).detail, "Its session ends. Its sub-agent may end with it.");
   assert.notEqual(planKey({ kind: "tab", tab: "a", panes: ["p1"] }), planKey({ kind: "pane", tab: "a", panes: ["p1"] }));
   assert.equal(refusal({ live: true, node: { say: null, kids: [{ say: { tone: "quiet" }, kids: [] }] }, quiet: false, changed: false }), "It works or waits on you now.");
 });

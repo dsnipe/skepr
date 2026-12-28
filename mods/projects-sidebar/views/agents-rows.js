@@ -81,7 +81,8 @@ function end(list, node, view, on, over, t) {
   if (!here && !over) return [];
   // narrow, a ready row has no time: its name needs the room
   return [h_flex().flex_none().items_center().gap(4)
-    .when(over && Boolean(entry), (el) => el.child(list.pinButton(entry, t)))
+    // a row without a tab is pinned from its menu: the button is how it is unpinned
+    .when(over && (Boolean(entry) || list.pins.includes(address)), (el) => el.child(list.pinButton(node, t)))
     .when(Boolean(pic), (el) => el.child(div().id(`icon-${address}`).flex_none().child(pic)))
     .when(Boolean(here), (el) => el.child(tell(node, view, on, t, list.slim)(stateMark(`state-${address}`, here, { ring: list.slim, grey: grey(t, on) }), here)))];
 }
@@ -186,7 +187,7 @@ function stateRow(list, row, view, t) {
     .child(long ?? "");
   const pic = over ? programIcon(node.record?.program ?? node.entry?.program, 14, t.foreground) : null;
   const tools = over ? [h_flex().flex_none().items_center().gap(4)
-    .when(Boolean(node.entry), (el) => el.child(list.pinButton(node.entry, t)))
+    .when(Boolean(node.entry) || list.pins.includes(address), (el) => el.child(list.pinButton(node, t)))
     .when(Boolean(pic), (el) => el.child(div().id(`icon-${address}`).flex_none().child(pic)))] : [];
   const top = [
     name(list, node, who, on).flex_shrink(1),

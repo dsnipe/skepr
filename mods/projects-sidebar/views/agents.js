@@ -417,7 +417,8 @@ export class Agents {
   // The right button of a row in "Quiet for a day or more" (SF-221): the tab's menu with "End session…" in Close tab's place, or
   // without a tab the small one. canEnd: a sidebar that stays takes the answer (views/lists.js); else the row's usual menu.
   quietMenu(node, view) {
-    if (!this.canEnd) return null;
+    // a pinned session under it would end with it: not offered
+    if (!this.canEnd || node.holdsPin) return null;
     return (row) => row.on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
       const end = this.askFor(node, view);
@@ -499,25 +500,29 @@ export class Agents {
     }
   }
 
-  // The ended session's tab, pane or space goes too. What was opened there meanwhile stays: then only its own pane.
+  // The ended session's tab, pane or space goes too, looked at again after the kill. What was opened meanwhile stays: beside it in
+  // the tab, only its own pane goes; another tab in the space, only its tab goes. A space nobody asked about is never closed.
   async tidy(address, plan, name) {
     if (plan.kind === "kill") return;
     const open = inRender(() => {
-      const here = spaces().flatMap((s) => s.tabs).some((t) => t.id === plan.tab);
-      if (!here) return null;
-      const ps = panes().filter((p) => p.tab === plan.tab);
+      const at = spaces().find((s) => s.tabs.some((t) => t.id === plan.tab));
+      if (!at) return null;
+      const all = panes();
+      const ps = all.filter((p) => p.tab === plan.tab);
       const own = ps.filter((p) => plan.panes.includes(p.pane)).map((p) => p.pane);
       const others = ps.length > own.length || agents().some((a) => a.tab === plan.tab && a.address !== address);
-      return { own, others };
+      return { own, others, last: !at.tabs.some((t) => t.id !== plan.tab && !onlyLeadView(t.id, all)) };
     });
     if (!open) return;
     const app = (command, flag, id, more = []) => this.ran(() => exec("herdr-app", ["do", command, flag, id, ...more]));
     let failed = null;
-    if (plan.kind === "pane" || open.others) {
+    const whole = !open.others && plan.kind !== "pane";
+    if (!open.others && open.last && plan.kind !== "space") failed = "It is the last tab of its space now.";
+    else if (!whole) {
       for (const pane of open.own) failed = (await app("pane.close", "--pane", pane)).error ?? failed;
-    } else if (plan.kind === "space") failed = (await app("space.close", "--id", plan.space, ["--confirmed", "true"])).error;
+    } else if (plan.kind === "space" && open.last) failed = (await app("space.close", "--id", plan.space, ["--confirmed", "true"])).error;
     else failed = (await app("tab.close", "--id", plan.tab, ["--confirmed", "true"])).error;
-    if (failed) notify({ title: `“${name}” ended, but its ${plan.kind} stayed open`, body: failed, level: "warning" });
+    if (failed) notify({ title: `“${name}” ended, but its ${plan.kind === "space" && !open.last ? "tab" : plan.kind} stayed open`, body: failed, level: "warning" });
   }
 
   // The command projects-sidebar.pin: "Pin to the top" of the small menu.

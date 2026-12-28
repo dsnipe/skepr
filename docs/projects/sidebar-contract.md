@@ -655,7 +655,9 @@ and nothing happens. Then `hc kill <address>` (a failure: a red toast, nothing e
 | `tab` | the tab holds it alone | `herdr-app do tab.close --confirmed true` |
 | `space` | that is the space's last tab (a view of a lead doesn't count) | `herdr-app do space.close --confirmed true`; the question says so and there is no second one |
 
-Something opened in the tab between the question and the end keeps the tab: only the session's own pane goes. `projects-sidebar.pin` with shared `projects-sidebar.pin` is "Pin to the top".
+Something opened in the tab between the question and the end keeps the tab: only the session's own pane goes. A tab opened in
+the space meanwhile keeps the space: only the session's tab goes. A tab left as its space's only one is not closed (that would close
+a space nobody asked about); a toast says it stayed. A session with a pinned one under it is not offered. `projects-sidebar.pin` with shared `projects-sidebar.pin` is "Pin to the top".
 
 - "task closed" is `WaitsFeed.closed(address, task)` (`waits.js`): a map by key, made when the lists are read, never in a draw.
 - A draw reads each live list once (`inRender()`), calls no program and opens no file.

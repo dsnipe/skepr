@@ -26,10 +26,11 @@ export function endPlan({ address, tab = null, space = null }, { record, panes, 
 // Two plans that do the same.
 export const planKey = (plan) => [plan.kind, plan.tab ?? "", plan.space ?? "", ...(plan.panes ?? [])].join(" ");
 
-// The question (confirm-chat's words). kids: how many live sub-agents end with it.
+// The question (confirm-chat's words). kids: how many live sub-agents it has. "may": those end with it that weren't started to
+// keep running (a task's workers are), and nothing here says which.
 export function endQuestion(plan, name, kids = 0) {
   const space = plan.kind === "space";
-  const along = kids ? ` Its ${kids === 1 ? "sub-agent ends" : `${kids} sub-agents end`} with it.` : "";
+  const along = kids ? ` Its ${kids === 1 ? "sub-agent" : `${kids} sub-agents`} may end with it.` : "";
   return {
     title: `End “${name}”?`,
     detail: (space ? `This is the last tab of ${plan.name}, so the space closes too.` : "Its session ends.") + along,
