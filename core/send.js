@@ -3,7 +3,7 @@
 // the agent waits on its own dialog in its terminal (a question, a permission), Esc closes it and the words go
 // as a message ("Reply instead…"). Claude Code holds a message typed mid-turn until its turn ends: its own
 // "send now" (Ctrl+Enter) makes it steer at once (DECISIONS: messages are never held unless asked).
-// io = { hc(args) -> Promise<{ code, stdout, stderr }>, sleep(ms), status() -> the agent's status now }.
+// io = { hc(args) -> Promise<{ code, stdout, stderr }>, sleep(ms), status() -> the agent's status now, giveUp?(ms) }.
 // Shared core: the source is core/send.js; bin/sync-shared copies it into the mods in lib/COPIES.
 
 import { excerpt } from "./chat-log.js";
@@ -271,15 +271,28 @@ export async function liftDraft(io, addr, kind, tries = 12) {
 // holds exactly it still, it gets Enter, never typed twice. -> hc's result; stuck: still in the box.
 // One at a time to an agent: a second send reading the prompt while the first is still being pasted would take its words
 // for a half-typed line.
-const lines = new Map();
+// A chat closed while it sends never hears back (Herdr drops its calls), and the module outlives it: one that began
+// QUEUE_LIMIT ago no longer holds the line.
+const QUEUE_LIMIT = 90000; // longer than a send with its waits takes
+const lines = new Map(); // agent -> { tail, at }: at, when the send now at its end was asked for or began
 // free: asked when its turn in that line comes, just before the paste; false: nothing is sent (-> held: true).
 export function sendTyped(io, addr, kind, body, opts = SETTLE, again = false, lift = true, free = null) {
-  const run = (lines.get(addr) ?? Promise.resolve()).then(async () =>
-    free && !(await free()) ? { code: 1, stdout: "", stderr: "", held: true } : sendTyped1(io, addr, kind, body, opts, again, lift));
-  const tail = run.catch(() => {});
-  lines.set(addr, tail);
-  tail.then(() => { if (lines.get(addr) === tail) lines.delete(addr); });
+  const before = lines.get(addr), line = { at: Date.now() };
+  const run = turn(io, before, opts.queue ?? QUEUE_LIMIT).then(async () => {
+    line.at = Date.now();
+    return free && !(await free()) ? { code: 1, stdout: "", stderr: "", held: true } : sendTyped1(io, addr, kind, body, opts, again, lift);
+  });
+  line.tail = run.catch(() => {}).then(() => { line.done = true; if (lines.get(addr) === line) lines.delete(addr); });
+  lines.set(addr, line);
   return run;
+}
+
+// Waits for the send before this one, for as long as that one can still be under way. io.giveUp(ms) is that bound: the
+// window's chat gives one; the service's sends always answer, so it gives none.
+async function turn(io, before, limit) {
+  if (!before || before.done) return;
+  const left = limit - Math.abs(Date.now() - before.at);
+  if (left > 0) await (io.giveUp ? Promise.race([before.tail, io.giveUp(left)]) : before.tail);
 }
 
 async function sendTyped1(io, addr, kind, body, opts, again, lift) {

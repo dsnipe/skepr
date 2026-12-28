@@ -20,7 +20,7 @@ const answer = (api: string, args: any[]): Answer => {
   const text = JSON.stringify(args);
   // held: the program that serves a secret, and the diagrams' folder, never answer
   const held = api !== "exec" ? "" : args[0] === "mkdir" ? "mkdir" : args[1]?.[0] === "serve" ? "serve" : "";
-  if (held) { calls.push(held); return "never"; }
+  if (held) { calls.push(held); return { after: 1e12 }; }
   const value = () => {
     if (api === "exec" && args[1]?.[0] === "where") return ok('{"here":true}');
     if (api === "readTextFile") return String(args[0]).endsWith("service.json") ? '{"port":1,"id":"id-1"}' : String(args[0]).endsWith("/token") ? "token" : null;
@@ -121,6 +121,20 @@ test("a view closed while a task read is under way: the next one reads within tw
 // A question a closed view asked never ends: it is asked again after its limit, not before.
 describe("asked again after a limit", () => {
   const later = (ms: number) => setSystemTime(new Date(Date.now() + ms));
+
+  // The chat's own loop (mods/chat main.js needDiagrams): it waits, and nothing else calls settle().
+  test("a chat waiting on a closed chat's diagram run draws again", async () => {
+    const D: any = await import("../mods/chat/diagrams.js");
+    const { within } = await import("../mods/chat/repeat.js");
+    const runs = () => calls.filter((c) => c === "mkdir").length;
+    D.want(["graph TD; a-->c"], "dark|#000000");
+    void D.settle(); // the closed chat's: never ends
+    view((cx) => cx.spawn(async (cx: any) => { while (await within(cx, 5000, D.settle(), true)) {} }));
+    await host.advance(320_000);
+    expect(runs()).toBe(1);
+    await host.advance(20_000);
+    expect(runs()).toBe(2);
+  });
 
   test("another machine's wait for a secret (lib/secrets.js)", async () => {
     const { serveRemote } = await import("../mods/tabs-tasks/secrets.js");

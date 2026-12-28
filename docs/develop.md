@@ -214,6 +214,8 @@ start a host task, and nor may a module at its top without catching the refusal 
 
 `cx.spawn` stays for one loop that lives as long as its view and for what a press starts. A `readTextFile` has no time limit in Herdr.
 
+`service/host-tasks.test.ts` keeps every mod with a timer level; add a new one to its list.
+
 Herdr keeps a mod's module memory while the mod's files are unchanged, and a view it lets go takes its timers and calls with it: they never
 answer. Making the view anew (a layout change) then finds the module as it was left. So a module holds no "started" or "asking" flag that
 only the old view would clear:
@@ -224,7 +226,6 @@ only the old view would clear:
 - A question asked once: keep when it was asked, and ask again after a time (`lib/dirs.js`, `Once`).
 
 Tests: `service/view-anew.test.ts`.
-`service/host-tasks.test.ts` keeps every mod with a timer level; add a new one to its list.
 
 ## One read of all tasks
 
