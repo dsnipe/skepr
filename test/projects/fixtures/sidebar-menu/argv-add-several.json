@@ -1,0 +1,12 @@
+{
+ "kind": "argv",
+ "action": "add",
+ "project": "Shop",
+ "how": "write",
+ "args": {
+  "spaces": [
+   "notes",
+   "scratch"
+  ]
+ }
+}

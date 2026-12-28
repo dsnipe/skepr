@@ -38,7 +38,7 @@ import { Once } from "../once.js";
 import { NO_UNDOS, projectStatus } from "../project-menu.js";
 import { closedEntries, leadEntry } from "../project-pick.js";
 import { MenuRunner, openLead, openNewMenu, openProjectMenu, readNext } from "./project-menu.js";
-import { newSpace, openLeadPick, openNewProject, openPlan } from "./project-dialogs.js";
+import { newSpace, openLeadPick, openPlan } from "./project-dialogs.js";
 import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { DEFAULTS, readSettings } from "../settings.js";
 import { colourHex, lineColour, pickedColour, quietFill } from "../project-colour.js";
@@ -1826,34 +1826,16 @@ export class Spaces {
     return IconButton({
       id: "space-new",
       icon: "plus",
-      label: "New space",
+      label: projectsOn() ? "New space or project" : "New space",
       iconSize: 14,
       muted: true,
-      // While a deleted project can come back, "+" opens a menu that holds its Undo (SB-73).
-      onClick: () => (projectsOn() && this.undos.deleted ? openNewMenu({ machine: this.coreName ?? null, deleted: this.undos.deleted }) : newSpace(null)),
+      // One "+" for both (SB-73): a menu of New space and New project (and a deleted project's Undo).
+      onClick: () => (projectsOn() ? openNewMenu({ machine: this.coreName ?? null, deleted: this.undos.deleted }) : newSpace(null)),
     });
   }
 
-  // The first project (Q-47): an icon left of the "+" opens the same New project dialog as the project menu. The narrow rail has room for
-  // the "+" only.
-  newProjectButton() {
-    return IconButton({
-      id: "project-new",
-      icon: "project-plus",
-      label: "New project…",
-      iconSize: 14,
-      muted: true,
-      onClick: () => openNewProject(this.coreName ?? null),
-    });
-  }
-
-  newButtons(collapsed) {
-    return h_flex()
-      .flex_none()
-      .gap(2)
-      .items_center()
-      .when(!collapsed && projectsOn(), (el) => el.child(this.newProjectButton()))
-      .child(this.newSpaceButton());
+  newButtons() {
+    return h_flex().flex_none().items_center().child(this.newSpaceButton());
   }
 
   header(t, collapsed) {
@@ -1868,7 +1850,7 @@ export class Spaces {
       .text_color(t.dim)
       .when(!collapsed, (el) => el.child("Spaces"))
       .when(Boolean(mark), (el) => el.child(mark))
-      .child(this.newButtons(collapsed));
+      .child(this.newButtons());
   }
 
   body(t, collapsed) {

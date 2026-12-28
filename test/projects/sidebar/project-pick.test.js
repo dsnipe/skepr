@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { checkName, checkNew, closedEntries, filterChoices, leadChoices, leadEntry, spaceChoices } from "../../../mods/projects-sidebar/project-pick.js";
+import { checkName, checkNew, closedEntries, filterChoices, leadChoices, leadEntry, projectNamed, spaceChoices, takenFrom, withAway } from "../../../mods/projects-sidebar/project-pick.js";
 
 // The pickers' pure model (docs/projects/sidebar-contract.md section 12): which spaces a picker offers and why one cannot be taken, the filter over
 // them, and what a typed name must be. Goldens: test/projects/fixtures/sidebar-pick/.
@@ -55,6 +55,30 @@ test("a prototype name is no project and no mode", () => {
     assert.equal(spaceChoices({ ...given, mode: "add", project: bad }).empty, "No such project");
     assert.equal(spaceChoices({ ...given, mode: bad, project: "x" }).empty, "Nothing to choose");
   }
+});
+test("projectNamed finds a title in any case and Unicode form, and says whether it has a lead", () => {
+  const cafe = "Caf" + String.fromCodePoint(0xe9);
+  const decomposed = "CAFE" + String.fromCodePoint(0x301);
+  const text = JSON.stringify({ version: 1, machine: "m", projects: { a: { title: "Project A", members: ["s1", "tab:s2#x"] }, b: { title: cafe, lead: "s3", members: ["vm/s4"] } } });
+  assert.deepEqual(projectNamed(text, " project a ", "m"), { slug: "a", title: "Project A", spaces: new Set(["m/s1"]), lead: false });
+  assert.deepEqual(projectNamed(text, decomposed, "m"), { slug: "b", title: cafe, spaces: new Set(["m/s3", "vm/s4"]), lead: true });
+  for (const none of ["", "  ", "Project B", undefined]) assert.equal(projectNamed(text, none, "m"), null);
+  assert.equal(projectNamed("{", "Project A", "m"), null);
+});
+test("takenFrom names the projects left without a space and asks only where a lead is concerned", () => {
+  const text = JSON.stringify({ version: 1, machine: "m", projects: { a: { title: "A", members: ["s1", "vm/s2"] }, b: { title: "B", lead: "s3", members: ["s4"] } } });
+  assert.deepEqual(takenFrom(text, ["m/s1"], "m"), { emptied: [], ask: false });
+  assert.deepEqual(takenFrom(text, ["m/s1", "vm/s2"], "m"), { emptied: ["A"], ask: false });
+  assert.deepEqual(takenFrom(text, ["m/s4"], "m"), { emptied: [], ask: true });
+  assert.deepEqual(takenFrom(text, ["m/s1", "vm/s2"], "m", "a"), { emptied: [], ask: false }); // where they go
+  assert.deepEqual(takenFrom(text, ["m/s1"], null), { emptied: [], ask: true }); // whose it is cannot be told
+  for (const none of [null, "", "{"]) assert.deepEqual(takenFrom(none, ["m/s1"], "m"), { emptied: [], ask: false });
+});
+test("withAway greys the spaces of a machine that is away and adds a line for one with none listed", () => {
+  const rows = [{ id: "a", machine: null, pickable: true, note: null }, { id: "vm/b", machine: "vm", pickable: true, note: null }];
+  const out = withAway(rows, { vm: "asleep", other: "connecting" });
+  assert.deepEqual(out.map((r) => [r.id, r.pickable, r.note, r.away]), [["a", true, null, undefined], ["vm/b", false, "add it later", "asleep"], ["machine-other", false, "add them later", "connecting"]]);
+  assert.deepEqual(withAway(rows, {}), rows);
 });
 test("pick.js has no herdr import", () => {
   assert.doesNotMatch(readFileSync(new URL("../../../mods/projects-sidebar/project-pick.js", import.meta.url), "utf8"), /\bfrom\s+["'](?!\.\/)/);

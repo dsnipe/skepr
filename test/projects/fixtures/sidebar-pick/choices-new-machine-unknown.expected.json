@@ -5,14 +5,22 @@
    "name": "shop-site",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "shop-site",
+   "key": null,
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spB",
    "name": "shop-data",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "shop-data",
+   "key": null,
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

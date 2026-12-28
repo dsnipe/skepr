@@ -56,10 +56,11 @@ export function menuItems(given) {
 }
 const undoItem = (words) => ({ id: "undo", label: `Undo: ${words}` });
 
-// The entries of the "+" menu (SB-73), for now only shown while a deleted project can be brought back. deleted: what hpNext says of it.
+// The entries of the "+" menu (SB-73): one button for a space and a project. hint: the key that does the same. deleted: what hpNext says of a
+// deleted project that can come back.
 export function newItems(deleted) {
   return [
-    { id: "space", label: "New space…" },
+    { id: "space", label: "New space…", hint: "Ctrl+Shift+N" },
     { id: "new", label: "New project…" },
     ...(isObject(deleted) && isName(deleted.name) ? [{ sep: true }, undoItem(deleted.name)] : []),
   ];
@@ -136,6 +137,10 @@ export function hpWrite(action, project, how, args) {
   // The window undoes by id: a name in a toast or a menu may be another project's by now.
   if (action === "undo") return ["project", action, "--json", flag, "--id", "--", project];
   if (spec.needs === undefined) return ["project", action, "--json", flag, "--", project];
+  // "Add these spaces to it" (New project, a name that is taken) gives several in one step.
+  if (action === "add" && Array.isArray(given.spaces)) {
+    return given.spaces.length && given.spaces.every(isName) ? ["project", action, "--json", flag, "--", project, ...given.spaces] : null;
+  }
   if (spec.needs === "spaces") {
     if (!Array.isArray(given.spaces) || !given.spaces.length || !given.spaces.every(isName)) return null;
     return ["project", action, "--json", flag, ...given.spaces.map((s) => `--space=${s}`), "--", project];
@@ -213,9 +218,10 @@ function leadDone(name, args) {
 }
 
 // The toast after a change. After a delete, a Pause, a Resume or a colour it has an Undo button (Q-41): action.project names whose change it takes back.
-export function resultToast(action, project, result, args) {
+export function resultToast(action, project, result, args, direct = false) {
   const name = typeof project === "string" ? project : "the project";
-  const space = typeof args?.space === "string" ? args.space : "a space";
+  const several = Array.isArray(args?.spaces) ? (args.spaces.length === 1 ? "a space" : `${args.spaces.length} spaces`) : null;
+  const space = typeof args?.space === "string" ? args.space : several ?? "a space";
   const what = {
     pause: `pause ${name}`,
     resume: `resume ${name}`,
@@ -256,7 +262,8 @@ export function resultToast(action, project, result, args) {
   const back = isName(data.id) ? { name: `${MOD}.undo`, label: UNDO, project: data.id } : undefined;
   // A deleted project has no header, so no menu of its own: the toast stays longer than the others (Q-51); later the "+" holds the way back.
   if (action === "delete") return { title: done.delete, body: said ?? "", level: "success", timeout: DELETE_TOAST_MS, action: back };
-  if (!atOnce(action)) return { title: own(done, action) ?? "Done", body: said ?? UNDO_BODY, level: "success", timeout: 8000 };
+  // direct: written from the New project dialog, with no card: its toast holds the Undo (harmless edits happen at once).
+  if (!atOnce(action)) return { title: own(done, action) ?? "Done", body: said ?? UNDO_BODY, level: "success", timeout: 8000, ...(direct && back ? { action: back } : {}) };
   // A colour: hp's only note is its "will have" line, which says nothing of the colour.
   if (action === "colour") {
     const title = COLOUR_NAMES.includes(args?.colour) ? `${name} is ${args.colour} now` : `${name} has its automatic colour again`;

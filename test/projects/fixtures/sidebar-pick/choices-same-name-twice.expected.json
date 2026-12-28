@@ -4,22 +4,34 @@
    "id": "spF",
    "name": "Docs",
    "in": null,
-   "note": "another space has this name",
-   "pickable": false
+   "note": null,
+   "pickable": true,
+   "ref": "mac-a/spF",
+   "key": "mac-a/spF",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spI",
    "name": "docs",
    "in": null,
-   "note": "another space has this name",
-   "pickable": false
+   "note": null,
+   "pickable": true,
+   "ref": "mac-a/spI",
+   "key": "mac-a/spI",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spB",
    "name": "shop-data",
    "in": "Shop",
    "note": "moves out of Shop",
-   "pickable": true
+   "pickable": true,
+   "ref": "shop-data",
+   "key": "mac-a/spB",
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

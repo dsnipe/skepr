@@ -5,7 +5,11 @@
    "name": "notes",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "notes",
+   "key": "mac-a/spF",
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

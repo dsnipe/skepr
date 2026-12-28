@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { open, CONF } from "./fake/window.js";
 
 // The Projects add-on's switch (SB-50): Settings > Window keeps the off ids in shared "addons.off" (lib/addons.js). While
-// "projects" is in it, the sidebar draws plain spaces: what it draws without a projects.json, and no New project icon.
+// "projects" is in it, the sidebar draws plain spaces: what it draws without a projects.json, and a "+" that makes a space at once.
 const fixture = (path) => JSON.parse(readFileSync(new URL("../fixtures/" + path + ".json", import.meta.url), "utf8"));
 const lead = () => {
   const given = fixture("sidebar/header-tab-lead-blocked");
@@ -20,22 +20,24 @@ const ids = (root) => root.all().map((el) => el.arg("id")).filter(Boolean);
 const found = (root, prefix) => ids(root).filter((id) => String(id).startsWith(prefix));
 const leadButtons = (root) => found(root, "project-lead-shop").length; // the heading's "Lead" button
 
-test("on: the project is a group with its header, the Lead button and the New project icon", async () => {
+test("on: the project is a group with its header and the Lead button, and the + opens New space and New project", async () => {
   for (const off of [null, [], ["voice", "herdr-projects"]]) {
     const { root } = await show(off);
     assert.ok(root.get("project-shop"), String(off));
     assert.equal(leadButtons(root), 1, String(off));
-    assert.ok(root.get("project-new"), String(off));
+    assert.equal(root.get("space-new").arg("tooltip"), "New space or project", String(off));
   }
 });
-test("off: plain spaces, exactly as without a projects.json, and no New project icon", async () => {
+test("off: plain spaces, exactly as without a projects.json, and the + makes a space at once", async () => {
   const none = await show(null, { projects: "" });
-  const plain = { ids: ids(none.root).filter((id) => id !== "project-new"), text: none.root.text() };
+  const plain = { ids: ids(none.root), text: none.root.text() };
   const { root } = await show(["projects"]);
   assert.deepEqual(ids(root), plain.ids);
   assert.equal(root.text(), plain.text);
   assert.equal(found(root, "project-").length, 0);
-  assert.ok(root.get("space-new"));
+  assert.equal(root.get("space-new").arg("tooltip"), "New space");
+  root.get("space-new").click();
+  assert.equal(globalThis.fake.ran.at(-1)[0], "tabs-tasks.newspace-on");
   assert.doesNotMatch(root.text(), /Lead/); // its session's row says no such role
 });
 test("off: the two-list view (combined off) has no header and no Lead button either", async () => {

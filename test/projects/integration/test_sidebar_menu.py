@@ -19,7 +19,7 @@ from projects.support.sandbox import HP
 DIR = os.path.join(fixtures.FIX, "sidebar-menu")
 SPACES = ("new", "add", "remove")
 # The goldens use invented space names; the fake Herdr lists these, so the same words are run with them.
-LIVE = {"new": {"notes": "Amber", "scratch pad": "demo-verify"}, "add": {"notes": "Amber"}, "remove": {"notes": "apricot-infra"}}
+LIVE = {"new": {"notes": "Amber", "scratch pad": "demo-verify"}, "add": {"notes": "Amber", "scratch": "demo-verify"}, "remove": {"notes": "apricot-infra"}}
 LISTED = ("Amber", "demo-verify", "apricot-infra", "apricot-site")
 E2E = os.path.join(fixtures.TESTS, "support", "menu_e2e.mjs")
 
@@ -78,6 +78,15 @@ class Words(ProjectCase):
                 self.assertEqual((data["changed"], data["written"]), (True, given["how"] == "write"))
         self.assertGreaterEqual(seen, 7)
 
+    def test_t_sb_29_new_project_takes_another_machines_space_by_name_and_by_its_full_id(self):
+        # the New project dialog gives the full id when two spaces share a name (SB-24)
+        for space in ("demo-verify", "box-east/spc32c2f70bd86e38ed47ade35f4a253a9"):
+            with self.subTest(space=space):
+                self.titled("Shop")
+                done = self.hp("project", "new", "--json", "--yes", "--space=" + space, "--", "Docs " + space[:4])
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertTrue(json.loads(done.stdout)["written"])
+
     def test_t_sb_37_the_words_for_repair_run_on_the_real_hp_plan_then_write_and_a_dash_title_stays_a_name(self):
         seen = 0
         for case, given, expected in goldens("argv"):
@@ -112,8 +121,9 @@ class Words(ProjectCase):
                     argv = ["--space=" + names.get(a[8:], a[8:]) if a.startswith("--space=") else a for a in argv]
                     spaces = [a[8:] for a in argv if a.startswith("--space=")]
                 else:
-                    argv[-1] = names.get(argv[-1], argv[-1])             # the last word is the space
-                    spaces = [argv[-1]]
+                    at = argv.index("--") + 2                              # after "--": the project, then its spaces
+                    argv[at:] = [names.get(a, a) for a in argv[at:]]
+                    spaces = argv[at:]
                 done = self.hp(*argv)
                 if all(s in LISTED for s in spaces):
                     self.assertEqual(done.returncode, 0, done.stderr)
@@ -123,7 +133,7 @@ class Words(ProjectCase):
                 else:                                                    # a name hp does not know is hp's own refusal, never a usage error
                     self.assertEqual(done.returncode, 2, done.stdout)
                     self.assertTrue(done.stderr.startswith("hp project: No space called"), done.stderr)
-        self.assertEqual(seen, 8)
+        self.assertEqual(seen, 9)
 
     def test_t_sb_41_the_words_for_lead_run_on_the_real_hp_and_a_name_hp_does_not_know_is_hps_own_refusal(self):
         seen = 0
@@ -261,7 +271,8 @@ class EndToEnd(Clicked):
         steps = self.menu("status", "menu", "plus")
         self.assertTrue(steps[0]["text"].startswith('Status of Shop Project "Shop" (active)'), steps[0]["text"])
         self.assertNotIn("Undo", steps[1]["text"])
-        self.assertNotIn("text", [s for s in steps[2:] if "Undo" in s.get("text", "")])       # "+" opens New space, no menu
+        self.assertIn("New space…", steps[2]["text"])                                        # the "+" menu
+        self.assertNotIn("Undo", steps[2]["text"])
         self.assertEqual(self.log_lines(), [])
 
     def test_t_sb_23_a_broken_file_made_meanwhile_is_hps_own_line_on_the_toast(self):
@@ -274,7 +285,7 @@ class EndToEnd(Clicked):
 
 @NODE
 class Names(Clicked):
-    """T-SB-30..T-SB-32: Rename, Add space, Remove space and New project, the real views with the real hp behind them (U2, U3, the first-project icon)."""
+    """T-SB-30..T-SB-32: Rename, Add space, Remove space and New project, the real views with the real hp behind them (U2, U3, the "+" menu)."""
 
     def write(self, *args, **kw):
         kw.setdefault("HP_MACHINE", "mac-a")                    # the stand-in window's core name, so the ids hp writes are the window's
@@ -357,28 +368,24 @@ class Names(Clicked):
         self.assertIn("Amber is already in Shop", steps[2].get("text", ""))
         self.assertNotIn("Add\n", steps[2].get("text", "") + "\n")                                    # and no button to apply it again
 
-    def test_t_sb_32_the_first_project_icon_makes_a_project_with_the_names_chosen(self):
+    def test_t_sb_32_new_project_from_the_plus_makes_the_first_project_at_once_with_the_names_chosen(self):
         self.put_projects(json.dumps({"version": 1, "machine": "mac-a", "projects": {}}), raw=True)
-        card, = self.menu("icon:Docs|Amber|herdr-projects")
-        self.assertTrue(card["text"].startswith("Make project Docs? Starts Docs is a heading over Amber and herdr-projects"), card["text"])
-        self.assertTrue(card["text"].endswith("Cancel Make"), card["text"])
-        self.assertEqual(self.read()["projects"], {})
-        done = self.menu("icon:Docs|Amber|herdr-projects", "apply")[-1]
+        done, = self.menu("new:Docs|Amber|herdr-projects")
         self.assertEqual((done["toast"]["title"], done["toast"]["level"]), ("Created Docs", "info"))
+        self.assertEqual(done["toast"]["action"]["label"], "Undo")
         project = self.read()["projects"]["docs"]
         self.assertEqual((project["title"], len(project["members"]), "lead" in project), ("Docs", 2, False))
         self.assertEqual([(l["who"], l["command"]) for l in self.log_lines()[-1:]], [("person", "new Docs --space Amber --space herdr-projects")])
 
-    def test_t_sb_32_the_first_project_with_no_projects_json_at_all(self):
+    def test_t_sb_32_the_first_project_with_no_projects_json_at_all_and_its_toast_undoes_it(self):
         os.unlink(self.projects_path)
-        card, = self.menu("icon:Docs|Amber")
-        self.assertTrue(card["text"].startswith("Make project Docs?"), card["text"])
-        self.assertIn("You can undo this", card["text"])                   # the first project too (PC-34)
-        self.menu("icon:Docs|Amber", "apply")
-        self.assertEqual(self.read()["projects"]["docs"]["title"], "Docs")
+        done, card, undone = self.menu("new:Docs|Amber", "toast", "apply")
+        self.assertEqual(done["toast"]["title"], "Created Docs")             # the first project can be undone too (PC-34)
+        self.assertEqual(undone["toast"]["title"], "Undone")
+        self.assertNotIn("docs", self.read()["projects"])
 
     def test_t_sb_32_a_one_space_project_is_created_like_any_other(self):
-        done = self.menu("icon:Solo|herdr-projects", "apply")[-1]
+        done = self.menu("new:Solo|herdr-projects")[-1]
         self.assertEqual(done["toast"]["title"], "Created Solo")
         self.assertEqual(done["toast"]["body"], '"Undo: …" in the project\'s menu takes it back.')
 
@@ -513,12 +520,12 @@ class Delete(Clicked):
         self.assertEqual(self.raw(), before)
         self.assertEqual([(l["who"], l["command"]) for l in self.log_lines()], [("person", "delete Shop"), ("person", "undo Shop")])
 
-    def test_t_sb_48_the_last_project_leaves_no_group_and_the_icon_next_to_the_plus_is_the_way_to_a_new_one(self):
+    def test_t_sb_48_the_last_project_leaves_no_group_and_the_plus_is_the_way_to_a_new_one(self):
         first, = self.menu("headers")
-        self.assertEqual((first["headers"], first["icon"]), (["project-apricot"], True))
-        gone, card = self.menu("delete", "apply", "headers", "icon:Docs|Amber|herdr-projects")[2:]
-        self.assertEqual((gone["headers"], gone["icon"]), ([], True))
-        self.assertTrue(card["text"].startswith("Make project Docs?"), card["text"])         # the icon still makes a project
+        self.assertEqual(first["headers"], ["project-apricot"])
+        gone, done = self.menu("delete", "apply", "headers", "new:Docs|Amber|herdr-projects")[2:]
+        self.assertEqual(gone["headers"], [])
+        self.assertEqual(done["toast"]["title"], "Created Docs")
 
     def test_t_sb_48_later_the_plus_holds_the_undo_of_the_delete_and_another_projects_menu_does_not(self):
         self.other_project()
@@ -526,7 +533,7 @@ class Delete(Clicked):
         steps = self.menu("delete", "apply", "headers", "menu", "plus", "plus:undo", "apply")
         self.assertEqual(steps[2]["headers"], ["project-tools"])                         # Shop is gone, Tools stays
         self.assertIn("Undo: new project", steps[3]["text"])                             # Tools' own last change, not the delete
-        self.assertEqual(steps[4]["text"], "New space… New project… Undo: delete Shop")
+        self.assertEqual(steps[4]["text"], "New space… Ctrl+Shift+N New project… Undo: delete Shop")
         steps = steps[:3] + steps[5:]
         self.assertTrue(steps[3]["text"].startswith("Bring back Shop? Back its name, its colour, "), steps[3]["text"])
         self.assertEqual(self.raw(), before)
@@ -535,7 +542,7 @@ class Delete(Clicked):
     def test_t_sb_48_the_last_projects_delete_is_undone_from_the_plus_too(self):
         before = self.raw()
         steps = self.menu("delete", "apply", "plus", "plus:undo", "apply")
-        self.assertEqual(steps[2]["text"], "New space… New project… Undo: delete Shop")
+        self.assertEqual(steps[2]["text"], "New space… Ctrl+Shift+N New project… Undo: delete Shop")
         self.assertTrue(steps[3]["text"].startswith("Bring back Shop?"), steps[3]["text"])
         self.assertEqual(self.raw(), before)
 

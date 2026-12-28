@@ -1,60 +1,92 @@
 {
  "rows": [
   {
-   "id": "spA",
-   "name": "shop-site",
-   "in": "Shop",
-   "note": "the lead's space of Shop",
-   "pickable": false
-  },
-  {
-   "id": "spB",
-   "name": "shop-data",
-   "in": "Shop",
-   "note": "moves out of Shop",
-   "pickable": true
-  },
-  {
-   "id": "spC",
-   "name": "shop-ops",
-   "in": "Shop",
-   "note": "moves out of Shop",
-   "pickable": true
-  },
-  {
-   "id": "spD",
-   "name": "tools-main",
-   "in": "Tools",
-   "note": "the lead's space of Tools",
-   "pickable": false
-  },
-  {
-   "id": "spE",
-   "name": "tools-ci",
-   "in": "Tools",
-   "note": "moves out of Tools",
-   "pickable": true
-  },
-  {
    "id": "spF",
    "name": "notes",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "notes",
+   "key": "mac-a/spF",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spH",
    "name": "home",
    "in": null,
    "note": "a home space",
-   "pickable": false
+   "pickable": false,
+   "ref": "home",
+   "key": "mac-a/spH",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spI",
    "name": "scratch",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "scratch",
+   "key": "mac-a/spI",
+   "machine": null,
+   "folder": null
+  },
+  {
+   "id": "spA",
+   "name": "shop-site",
+   "in": "Shop",
+   "note": "the lead's space of Shop",
+   "pickable": false,
+   "ref": "shop-site",
+   "key": "mac-a/spA",
+   "machine": null,
+   "folder": null
+  },
+  {
+   "id": "spB",
+   "name": "shop-data",
+   "in": "Shop",
+   "note": "moves out of Shop",
+   "pickable": true,
+   "ref": "shop-data",
+   "key": "mac-a/spB",
+   "machine": null,
+   "folder": null
+  },
+  {
+   "id": "spC",
+   "name": "shop-ops",
+   "in": "Shop",
+   "note": "moves out of Shop",
+   "pickable": true,
+   "ref": "shop-ops",
+   "key": "mac-a/spC",
+   "machine": null,
+   "folder": null
+  },
+  {
+   "id": "spD",
+   "name": "tools-main",
+   "in": "Tools",
+   "note": "the lead's space of Tools",
+   "pickable": false,
+   "ref": "tools-main",
+   "key": "mac-a/spD",
+   "machine": null,
+   "folder": null
+  },
+  {
+   "id": "spE",
+   "name": "tools-ci",
+   "in": "Tools",
+   "note": "moves out of Tools",
+   "pickable": true,
+   "ref": "tools-ci",
+   "key": "mac-a/spE",
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

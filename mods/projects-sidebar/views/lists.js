@@ -287,6 +287,6 @@ export class Lists {
           .child(tab("spaces", "Spaces"))
           .child(tab("agents", "Agents")),
       )
-      .child(this.tab === "spaces" ? this.spaces.newButtons(false) : this.agents.sortMenu());
+      .child(this.tab === "spaces" ? this.spaces.newButtons() : this.agents.sortMenu());
   }
 }
