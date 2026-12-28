@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-from hp import leads, schema, stale, undo, words
+from hp import identity, leads, schema, stale, undo, words
 from hp.adapter import ExternalError
 from hp.fsutil import atomic_write
 from hp.projectops import (Change, Denied, Doc, Refused, Spaces, SETTINGS, diff_lines, dumps, norm, op_add, op_delete, op_lead, op_new,
@@ -643,8 +643,10 @@ def run_undo(ctx, cli, loaded, before_bytes, resolver, who):
 
     def name(canonical):
         known = spaces.name(canonical) or recorded.get(canonical) or _named(doc, spaces, canonical)
-        closed = record["action"] in ("add", "remove", "repair") and spaces.complete and canonical not in spaces.by_id        # else it and its twin read the same
-        return "the closed %s" % known if closed else known
+        if record["action"] not in ("add", "remove", "repair"):
+            return known
+        state = identity.resolve({canonical: set()}, {}, {}, spaces.rows, spaces.local or doc.machine, spaces.complete, machines=resolver.machines_for([canonical]))[canonical].state
+        return "the closed %s" % known if state == "closed" else known           # else it and its twin read the same; one that is away is not closed (PC-24)
     out = undo.take_back(doc, record, slugs, name, asked=slug)
     if out.back:
         undo.drop_reopened(out, _index_or_empty(resolver, out.doc)[0], doc)

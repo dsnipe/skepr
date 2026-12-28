@@ -179,6 +179,14 @@ class AddRemove(StaleCase):
         self.assertEqual(self.read()["names"], {SITE: SITE_NAME, INFRA: INFRA_NAME})
         self.assertEqual(self.undo_rows()[:2], [["Back", "the closed %s." % SITE_NAME], ["Goes", "%s from Apricot." % SITE_NAME]])          # not one name twice (SB-71)
 
+    def test_pc24_a_space_that_is_out_of_reach_is_not_called_closed_by_an_undo(self):                              # T-STL-123
+        app, hc = fixtures.ref("herdr-app-ls.json"), dict(fixtures.ref("hc-ls.json"), machines=[{"name": "box-east", "state": "connected"}])
+        self.scenario(data={"herdr_app_ls": app, "hc_ls": hc})
+        self.write("add", "apricot", "demo-verify")
+        away = dict(app, spaces=[s for s in app["spaces"] if s["name"] != "demo-verify"])
+        self.scenario(data={"herdr_app_ls": away, "hc_ls": dict(hc, machines=[{"name": "box-east", "state": "disconnected"}])})
+        self.assertEqual(self.undo_rows()[0], ["Goes", "demo-verify from Apricot."])
+
     def undo_rows(self):
         return json.loads(self.hp("project", "undo", "apricot", "--dry-run", "--json").stdout)["card"]["rows"]
 

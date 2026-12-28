@@ -999,6 +999,7 @@ Test modules: `test/projects/unit/test_stale.py` (the pure code: `mods/projects-
 | T-STL-120 | `add` of the reopened space plans a replacement and writes no duplicate; `names` follows | a closed member, its twin open | "replaces the closed entry", members `[twin, other]` | I | P0 | PC-26 |
 | T-STL-121 | `remove` by the recorded name of a closed entry: the plan says "closed space"; `--yes` removes it | the same | members `[other]` | I | P0 | PC-26 |
 | T-STL-122 | `remove` of a name nobody has is still "No space called" | `nothing-like-it` | code 2 | I | P1 | PC-26 |
+| T-STL-123 | the card of an undone `add` does not call a space closed when its machine is out of reach | a space of box-east, then box-east disconnected | the row Goes has its plain name | I | P1 | PC-24, SB-71 |
 | T-STL-130 | `show` says "closed; a space of that name is open, but its folder was never recorded" for a closed id of an old file | a closed member, no folders | the words; not "not in the window now" | I | P0 | PC-27 |
 | T-STL-131 | `show` says "(closed)" when no open space has the name | a recorded name nobody has | the word | I | P0 | PC-27 |
 | T-STL-132 | `show --json` lists `gone`; `reopened` is empty for an old file | the same file | as described | I | P1 | PC-27 |
@@ -1595,7 +1596,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PC-21 | T-PC-47 |
 | PC-22 | T-PC-70 |
 | PC-23 | T-SB-21, T-SB-23, T-PC-82, T-PC-83, T-PC-84, T-PC-85, T-PC-86, T-PC-87, L-27.1 |
-| PC-24 | T-STL-01, T-STL-02, T-STL-03, T-STL-04, T-STL-05, T-STL-06, T-STL-07, T-STL-08, T-STL-09, T-STL-10, T-STL-11, T-STL-12, T-STL-107, T-STL-108, T-STL-111, T-STL-112, T-STL-134, T-ID-30, L-32.1 |
+| PC-24 | T-STL-01, T-STL-02, T-STL-03, T-STL-04, T-STL-05, T-STL-06, T-STL-07, T-STL-08, T-STL-09, T-STL-10, T-STL-11, T-STL-12, T-STL-107, T-STL-108, T-STL-111, T-STL-112, T-STL-123, T-STL-134, T-ID-30, L-32.1 |
 | PC-25 | T-LS-20, T-STL-20, T-STL-21, T-STL-22, T-STL-23, T-STL-24, T-STL-25, T-STL-30, T-STL-31, T-STL-100, T-STL-101, T-STL-102, T-STL-103, T-STL-104, T-STL-105, T-STL-106, T-STL-107, T-STL-108, T-STL-109, T-STL-110, T-STL-111, T-STL-112, T-STL-113, T-STL-114, T-STL-115, T-SB-35, T-ID-50, L-32.1 |
 | PC-26 | T-STL-40, T-STL-41, T-STL-42, T-STL-43, T-STL-50, T-STL-51, T-STL-52, T-STL-53, T-STL-54, T-STL-120, T-STL-121, T-STL-122, T-SB-36, T-ID-71, T-ID-73 |
 | PC-27 | T-STL-130, T-STL-131, T-STL-132, T-STL-133, T-STL-134, L-32.1 |
