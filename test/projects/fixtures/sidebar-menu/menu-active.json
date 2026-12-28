@@ -1,5 +1,6 @@
 {
  "kind": "menu",
+ "undo": "make shop-site lead",
  "projects": {
   "version": 1,
   "machine": "mac-a",

@@ -121,5 +121,5 @@ test("a project with a closed member still draws its pin tag and mark, and its m
   root.get("project-shop").calls.find((c) => c[0] === "on_mouse_down" && c[1] === "right")[2]({}, { stop_propagation() {} });
   const spec = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1)[1];
   assert.equal(spec.props.stale, true);
-  assert.equal(spec.height, 418);
+  assert.equal(spec.height, 387);
 });

@@ -125,6 +125,8 @@ def build_parser():
     p.add_argument("--as", dest="as_space", metavar="NAME", help="the open space that takes its place")
     p = psub.add_parser("undo", parents=[common, writing], help="take back the last change of a project (without one: the last change of any); what was changed since stays")
     p.add_argument("project", nargs="?", metavar="PROJECT", help="its id or title, a deleted project's too (default: the project that was changed last)")
+    p.add_argument("--id", dest="by_id", action="store_true", help="the project is given by its id, not its name: the window's menus and toasts")
+    p.add_argument("--next", action="store_true", help="only say what the next undo of each project would take back (read-only)")
     return parser
 
 

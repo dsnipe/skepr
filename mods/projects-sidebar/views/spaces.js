@@ -18,6 +18,7 @@ import {
   appHome,
   home,
   settings as appSettings,
+  checking,
 } from "herdr";
 import { agents, inRender, panes, spaces, terminals } from "../live.js";
 import { on } from "../addons.js";
@@ -34,10 +35,10 @@ import { leadPlacesOf } from "../lead-places.js";
 import { leadSign } from "../lead-sign.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
 import { Once } from "../once.js";
-import { projectStatus } from "../project-menu.js";
+import { NO_UNDOS, projectStatus } from "../project-menu.js";
 import { closedEntries, leadEntry } from "../project-pick.js";
-import { MenuRunner, openLead, openProjectMenu } from "./project-menu.js";
-import { openLeadPick, openNewProject, openPlan } from "./project-dialogs.js";
+import { MenuRunner, openLead, openNewMenu, openProjectMenu, readNext } from "./project-menu.js";
+import { newSpace, openLeadPick, openNewProject, openPlan } from "./project-dialogs.js";
 import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { DEFAULTS, readSettings } from "../settings.js";
 import { colourHex, lineColour, pickedColour, quietFill } from "../project-colour.js";
@@ -90,13 +91,6 @@ function openWaits(project) {
   run("layout.select", { stack: "panel-body", child: "tasks" });
   run("layout.select", { stack: "tasks", child: "tasks-list" });
   run("layout.show", { id: "panel" });
-}
-
-// New space: the New space dialog (mods/newspace) asks where, then makes the space. The tab bar (tabs-tasks)
-// opens it: it knows how tall to make it. `machine` null: this computer.
-function newSpace(machine) {
-  setShared("newspace.on", { machine: machine ?? null, at: Date.now() });
-  run("tabs-tasks.newspace-on");
 }
 
 export class Spaces {
@@ -178,11 +172,17 @@ export class Spaces {
     this.moreOpen = false; // the "+N" menu
     this.moreFocus = cx.focus_handle?.() ?? null;
     this.moreFilter = null;
+    // What the next undo takes back (SB-72), asked of hp when projects.json changes and after a change of the menu's.
+    this.undos = NO_UNDOS;
+    this.undosOnce = new Once(30000);
     this.readLeads(cx);
     every(cx, 5000, (cx) => this.readLeads(cx));
     this.hovered = null; // the project whose header the pointer is on: it shows the menu's "…"
     new MenuRunner(
-      (cx) => this.readLeads(cx),
+      (cx) => {
+        this.readLeads(cx);
+        this.readUndos(cx);
+      },
       (name, cx) => (this.otherCommand?.(name, cx) ? null : this.scopeKey(name, cx)),
     ).start(cx);
     // A git call, on another machine a process there: only when its answer could have changed (see `due`).
@@ -211,6 +211,27 @@ export class Spaces {
     if (told && told !== this.settingsProblems) console.warn(`projects-sidebar: sidebar.json: ${told}`);
     this.settingsProblems = told;
     return read.settings;
+  }
+
+  // A read that is asked for while one runs is made after it: the running one may have read before the change.
+  readUndos(cx) {
+    if (checking() || !projectsOn()) return;
+    const n = this.undosOnce.take();
+    if (!n) return void (this.undosAgain = true);
+    return go(cx, async (cx) => {
+      const now = await readNext();
+      this.undosOnce.done(n);
+      if (!this.undosOnce.fresh(n)) return;
+      this.undosFailed = now === null; // asked again on the next tick
+      if (now !== null && JSON.stringify(now) !== JSON.stringify(this.undos)) {
+        this.undos = now;
+        cx.notify();
+      }
+      if (this.undosAgain) {
+        this.undosAgain = false;
+        this.readUndos(cx);
+      }
+    });
   }
 
   checkNew(cx) {
@@ -376,11 +397,14 @@ export class Spaces {
       const settings = await this.readSettingsFile();
       this.leadsOnce.done(n);
       if (!this.leadsOnce.fresh(n)) return;
+      if (this.undosFailed) this.readUndos(cx);
       if (typeof text !== "string") text = "";
-      if (JSON.stringify([icons, newsSince, settings]) !== JSON.stringify([this.file.leads, this.newsSince, this.settings]) || text !== this.file.text || sure !== this.file.sure) {
+      const written = text !== this.file.text;
+      if (written || JSON.stringify([icons, newsSince, settings]) !== JSON.stringify([this.file.leads, this.newsSince, this.settings]) || sure !== this.file.sure) {
         this.newsSince = newsSince;
         this.settings = settings;
         this.file = { leads: icons, text, sure };
+        if (written) this.readUndos(cx);
         cx.notify();
       }
     });
@@ -1047,7 +1071,7 @@ export class Spaces {
     });
     // Who leads now, for the picker: it can't tell from projects.json.
     const now = w && this.leadMark(w)?.bound ? { now: { bound: true, session: lead.session } } : {};
-    const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g), colour: pickedColour(this.projectsText, g.project), ...(spaceCount(this.projectsText, this.coreName ?? "", g.project) < 2 ? { sole: true } : {}) });
+    const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g), undo: this.undos.next[g.project], colour: pickedColour(this.projectsText, g.project), ...(spaceCount(this.projectsText, this.coreName ?? "", g.project) < 2 ? { sole: true } : {}) });
     const chevron = Icon(`chevron-${folded ? "right" : "down"}`, 11);
     // Does an Assistant that leads have its row below (lists.js)? It says the word then, and the button keeps the dot of what waits or is ready.
     const rowed = Boolean(this.under) && !folded && Boolean(lead.session) && !this.pinnedLead?.(lead.session) && this.listed(w) && Boolean(this.leadListed?.(w));
@@ -1805,7 +1829,8 @@ export class Spaces {
       label: "New space",
       iconSize: 14,
       muted: true,
-      onClick: () => newSpace(null),
+      // While a deleted project can come back, "+" opens a menu that holds its Undo (SB-73).
+      onClick: () => (projectsOn() && this.undos.deleted ? openNewMenu({ machine: this.coreName ?? null, deleted: this.undos.deleted }) : newSpace(null)),
     });
   }
 

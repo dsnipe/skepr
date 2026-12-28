@@ -4,10 +4,12 @@ and toast, and prints the rows in its own plan. Pure: no I/O. No file, id or rol
 card's Details."""
 import re
 
-UNDO_MENU = 'You can undo this with "Undo the last change" in a project\'s menu.'
+from hp.projectops import Doc
+
+UNDO_MENU = 'You can undo this with "Undo: …" in the project\'s menu.'
 STAYS_SPACE = "its tabs, sessions, Assistant and tasks."
 STAYS_SPACES = "their tabs, sessions, Assistants and tasks."
-NOTHING_ELSE = "Undo the last change, in a project's menu, takes it back."
+NOTHING_ELSE = '"Undo: …" in the project\'s menu takes it back.'
 
 
 def _and(names):
@@ -235,7 +237,7 @@ def _delete(before, after, names, change):
         goes = "the name, the colour and the message rules of the project."
     else:
         goes = "the project's name and colour."
-    note = "You can undo this from the note that follows" + (" or, while it is the last change, from another project's menu." if after.projects() else ".")
+    note = "You can undo this from the note that follows, or later from the + button."
     toast = ("%s is still open." % open_[0]) if len(open_) == 1 else "All its spaces are still open." if open_ else "Nothing in any space changed."
     return _card("Delete %s?" % title, "Delete project", [("Stays", stays), ("Goes", goes)], toast, note=note, danger=True)
 
@@ -266,6 +268,18 @@ def _undo_question(record, slug, title, called):
     if record["action"] == "set":
         return "Undo the change of the %s of %s?" % (called, title), "Undo"
     return "Undo %s?" % asked.get(record["action"], "the last change of %s" % title), "Undo"
+
+
+def undo_name(record, slug, called, name, machine):
+    """The words of the menu's "Undo: …" for the change `called` (undo.called) of project `slug`: as `called`, but a change of the lead says
+    who was made it. `name`: a space's canonical id to its name."""
+    if record["action"] != "lead" or called != record["name"]:
+        return called
+    after = record["projects"][slug]["after"] or {}
+    lead = Doc({"version": 1, "projects": {"it": after}}, record["machine"] or machine).lead("it")
+    if not lead:
+        return "remove the lead"
+    return "make %s lead" % ("tab %s" % lead[2] if lead[0] == "tab" else name(lead[1]))
 
 
 def undo(record, slug, title, called, out, leads, asides=()):

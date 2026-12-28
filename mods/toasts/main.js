@@ -4,8 +4,8 @@
 // "align": "end" }] } in the layout). Mods post with toast() from ui.js, which keeps them in
 // shared "toasts" (newest last); this draws the last three. Each: a dot (red for an alert or an
 // error, amber a warning, the accent otherwise), its title on one line, its body
-// wrapped to at most 3 lines, and an X on hover. A click runs its action (going to the agent)
-// and closes it. Each goes after its timeout; never while the pointer is on them.
+// wrapped to at most 3 lines, a button when its action has a label, and an X on hover. A click runs its action
+// (going to the agent) and closes it. Each goes after its timeout; never while the pointer is on them.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -46,16 +46,22 @@ export default class Toasts extends View {
   item(n, first, t) {
     const on = this.hovered === n.id;
     const act = n.action?.name;
+    const go = (cx) => { cx.stop_propagation(); run(n.action.name, n.action.args ?? {}); this.dismiss(n.id); };
     return h_flex().id(`toast-${n.id}`).w_full().pl(12).pr(6).py(10).gap(10).items_start().rounded(RADIUS.card)
       .when(!first, (el) => el.border_t(1).border_color(t.border).rounded(0))
       .on_hover((h, cx) => { this.hovered = h ? n.id : this.hovered === n.id ? null : this.hovered; cx.notify(); })
       .when(Boolean(act), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
-        .on_click((_e, cx) => { cx.stop_propagation(); run(n.action.name, n.action.args ?? {}); this.dismiss(n.id); }))
+        .on_click((_e, cx) => go(cx)))
       .child(div().size(8).mt(5).flex_none().rounded(4).bg(color(n.level, t)))
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().min_w(0).truncate().text_size(TEXT.body).font_semibold().text_color(t.foreground).child(String(n.title ?? "")))
         .when(Boolean(n.body), (el) => el.child(div().max_h(LINE * LINES).overflow_hidden().line_height(`${LINE}px`)
           .text_size(TEXT.label).text_color(t.muted).child(clip(String(n.body), BODY_MAX)))))
+      // An action with a label of its own has a button that says it (a project's Undo); the whole toast runs it too.
+      .when(Boolean(act && n.action.label), (el) => el.child(div().id(`toast-action-${n.id}`).flex_none().px(10).py(3)
+        .rounded(RADIUS.control).border(1).border_color(t.border).cursor_pointer().text_size(TEXT.label).text_color(t.foreground)
+        .hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => go(cx)).child(String(n.action.label))))
       // The X's place is always kept, so nothing moves when it shows.
       .child(div().id(`toast-x-${n.id}`).size(20).flex_none().flex().items_center().justify_center().rounded(RADIUS.control)
         .when(on, (el) => el.cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))

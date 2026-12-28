@@ -1,11 +1,13 @@
 {
  "toast": {
   "title": "Shop is paused",
-  "body": "The lead hears no news until you resume. News that waits now is lost. Click to undo",
+  "body": "The lead hears no news until you resume. News that waits now is lost.",
   "level": "success",
   "timeout": 12000,
   "action": {
-   "name": "projects-sidebar.undo"
+   "name": "projects-sidebar.undo",
+   "label": "Undo",
+   "project": "shop"
   }
  }
 }
