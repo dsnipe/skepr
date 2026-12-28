@@ -1420,7 +1420,7 @@
         "choices": null,
         "default": null,
         "dest": "id",
-        "help": "the project's id (default: made from the name; needed when the name has no a-z or 0-9)",
+        "help": "the project's id (default: made from the name; nobody has to give one)",
         "kind": "_StoreAction",
         "metavar": "ID",
         "nargs": null,

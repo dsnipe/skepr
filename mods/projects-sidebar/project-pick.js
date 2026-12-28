@@ -185,9 +185,10 @@ export function filterChoices(rows, query) {
 
 // What was typed as a project's name: { name, problem }. name is the text hp is given, null with a problem. current: the name it has now.
 export function checkName(text, current) {
-  if (typeof text !== "string" || text.trim() === "") return { name: null, problem: "Type a name" };
+  // As hp judges it (PC-4): something to see (a letter, digit, mark of punctuation or symbol, or a character newer than these tables), on one line.
+  if (typeof text !== "string" || !/[\p{L}\p{N}\p{P}\p{S}\p{Co}\p{Cn}]/u.test(text)) return { name: null, problem: "Type a name" };
   const name = clean(text);
-  if (/[\x00-\x1f\x7f]/.test(name)) return { name: null, problem: "Use one line of text" };
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return { name: null, problem: "Use one line of text" };
   if (typeof current === "string" && name === clean(current)) return { name: null, problem: "That is the name already" };
   return { name, problem: null };
 }

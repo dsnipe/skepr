@@ -2,6 +2,7 @@
 import json
 from dataclasses import dataclass
 
+from hp import schema
 from hp.adapter import ExternalError
 
 SOFT_BOUNDARY = "This is a guard against mistakes, not a security boundary."
@@ -58,6 +59,11 @@ def _hidden(sender, recipient):
     return sender.role == "member" and recipient.role != "home" and recipient.project != sender.project
 
 
+def _title(engine, slug):
+    """A project as a refusal names it (schema.said_name)."""
+    return schema.said_in(engine.model, slug)
+
+
 def _why(engine, decision, sender, recipient, receiving=False):
     """Why the rules say no. `receiving`: a third-person wording for the person reading a dropped message."""
     code = decision.deny_code
@@ -69,7 +75,7 @@ def _why(engine, decision, sender, recipient, receiving=False):
         if sender.role == "lead":
             return 'leads talk to their own members; "%s" has no link to another project.' % _name(engine, sender)
         return ('members of project "%s" talk to their lead (%s) and to links listed for them; '
-                "that %s is outside the project." % (sender.project, _lead_name(engine, sender.project),
+                "that %s is outside the project." % (_title(engine, sender.project), _lead_name(engine, sender.project),
                                                      "tab" if recipient.kind == "tab" else "Assistant"))
     if code == "c" and receiving:
         return ("home does not take messages from project spaces by default; it can write to the sender first "
@@ -79,7 +85,7 @@ def _why(engine, decision, sender, recipient, receiving=False):
                 'and then you may reply, or the person can set policy.member_to_home to "allow".')
     if code == "d":
         return ('"%s" is not part of any project, and that %s belongs to project "%s".'
-                % (_name(engine, sender), "tab" if recipient.kind == "tab" else "Assistant", recipient.project))
+                % (_name(engine, sender), "tab" if recipient.kind == "tab" else "Assistant", _title(engine, recipient.project)))
     if sender.role == "lead" and receiving:
         return ("a lead starts conversations only with its members; the recipient can write to it first "
                 "(then it may reply), or the person can add a bidirectional link.")
@@ -87,7 +93,7 @@ def _why(engine, decision, sender, recipient, receiving=False):
         return ("a lead starts conversations only with its members; that tab can write to you first "
                 "(then you may reply), or the person can add a bidirectional link.")
     return ('members of project "%s" talk to each other through their lead (%s), not directly.'
-            % (sender.project, _lead_name(engine, sender.project)))
+            % (_title(engine, sender.project), _lead_name(engine, sender.project)))
 
 
 def _can_message(engine, sender):

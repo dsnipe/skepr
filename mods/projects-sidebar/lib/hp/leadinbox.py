@@ -131,7 +131,7 @@ class LeadInbox:
         except FileNotFoundError:
             pass
 
-    def take(self, slug):
+    def take(self, slug, said=None):
         """The text to add to a prompt (the newest digests that fit, in time order, a line saying how many older ones were left
         out, and the "again" line before a digest that an earlier hook offered without confirming it) and the ids of every
         digest it covers. Pure: nothing is written (the caller offers the ids just before it prints, and confirms them last).
@@ -150,7 +150,7 @@ class LeadInbox:
         if len(shown) < len(entries):
             left = len(entries) - len(shown)
             parts.insert(0, "(%d older news digest%s of project %s %s left out; run hp status for the state)"
-                         % (left, "" if left == 1 else "s", slug, "was" if left == 1 else "were"))
+                         % (left, "" if left == 1 else "s", said or slug, "was" if left == 1 else "were"))
         return Taken("\n\n".join(parts) if entries else "", [e["id"] for e in entries],
                      [e["id"] for e in everything if offers_of(e) >= MAX_OFFERS])
 

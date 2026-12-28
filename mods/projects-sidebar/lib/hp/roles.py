@@ -55,10 +55,10 @@ def unescape(text):
     return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
 
-def none_block(project):
-    """The block that withdraws a role (HK-RR-5): the one block that has no `sha`."""
+def none_block(project, said=None):
+    """The block that withdraws a role (HK-RR-5): the one block that has no `sha`. `said` is how its text names the project."""
     return ('<hp-role project="%s" role="none">You are no longer in project %s; this replaces your earlier project role. '
-            'No project rules apply to you now.</hp-role>' % (escape(project), escape(project)))
+            'No project rules apply to you now.</hp-role>' % (escape(project), escape(said or project)))
 
 
 def _finite(value):
@@ -85,14 +85,18 @@ class RoleState:
                 or not (data.get("sha") is None or isinstance(data.get("sha"), str))
                 or not (data.get("project") is None or isinstance(data.get("project"), str))
                 or (data.get("sha") is not None and data.get("project") is None)
+                or not (data.get("said") is None or isinstance(data.get("said"), str))
                 or not (data.get("retry_after") is None or _finite(data.get("retry_after")))):
             return None
         data.pop("pending", None)        # a file an older version wrote (the background judging, removed in M5.4): the field is ignored and the next write leaves it out
         return data
 
-    def put(self, terminal, key, sha, project, retry_after=None):
-        """`retry_after` (epoch seconds) is set when judging could not decide: the same key is then not judged again before it."""
+    def put(self, terminal, key, sha, project, retry_after=None, said=None):
+        """`retry_after` (epoch seconds) is set when judging could not decide: the same key is then not judged again before it.
+        `said` is the project's name for the withdrawal, kept only when it differs from the id: the project may be gone by then."""
         data = {"key": key, "sha": sha, "project": project}
+        if said and said != project:
+            data["said"] = said
         if retry_after is not None:
             data["retry_after"] = retry_after
         atomic_write(self._path(terminal), json.dumps(data) + "\n")

@@ -727,10 +727,10 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-PC-03 | `show` is a card with the lead in words and members by name | `star.json` | `Project Apricot (apricot)`, `Lead: the Assistant of Amber`, members by name, no id | I | P0 | PC-1 |
 | T-PC-04 | `show` of a tab lead; a space Herdr does not list | `tab-lead.json`; a member id nobody has | `your session, the tab "Coordinator" in apricot-site`; "(closed)" | I | P1 | PC-1 |
 | T-PC-05 | `--json` of `show` and `list` | `no-lead-two-spaces.json` | schema 1; slug, title, members by name | I | P1 | PC-1, PC-20 |
-| T-PC-06 | an unknown project | `show nope` | code 2, the ids listed | I | P1 | PC-1, PC-20 |
+| T-PC-06 | an unknown project | `show nope` | code 2, the titles listed | I | P1 | PC-1, PC-20 |
 | T-PC-07 | a project by id, by title, in any case | three spellings | code 0 each | I | P2 | PC-1 |
-| T-PC-08 | a name that two projects answer to is ambiguous for show, delete and remove, listing both | an id that is another project's title | code 2, `"beta" is ambiguous`, `alpha` listed; file untouched | I | P0 | PC-1, PC-20 |
-| T-PC-09 | `new` and `rename` refuse an id or title that is another project's id or title, in any case | six spellings; then a free name | code 2, "already"; file untouched; the free name is written | I | P0 | PC-4, PC-7 |
+| T-PC-08 | a name that two projects answer to is ambiguous for show, delete and remove, listing both | a title that is another project's id in another case | code 2, `"beta" is ambiguous`, `alpha` listed; file untouched | I | P0 | PC-1, PC-20 |
+| T-PC-09 | `new` and `rename` refuse a name another project has, in any case and Unicode form | accented (composed, decomposed, full-width) and Cyrillic names; its own name in another case | code 2, "There is already a …"; file untouched; the own name is written | I | P0 | PC-4, PC-7 |
 | T-PC-10 | an unknown space name lists the close names and the free spaces, and a taken space is not offered as free | `new Shop --space Ambr` | code 2, `No space called`, `Did you mean Amber?`, `Spaces not in a project`; file untouched | I | P0 | PC-2, PC-20 |
 | T-PC-11 | names match in any case; a space id is a fallback | `--space AMBER --space Home` | both found, ids written | I | P1 | PC-2 |
 | T-PC-12 | two spaces with one name | `herdr-app ls` with a second `Home` | code 2, `is ambiguous`, both folders; nothing written | I | P0 | PC-2 |
@@ -746,10 +746,22 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-PC-25 | a broken file stops writes and reads with code 4 | `broken-syntax.json` | code 4; file untouched | I | P0 | PC-12, PC-20 |
 | T-PC-26 | the plan and the diff are printed before the question, once; after y only the Written lines follow | in-process `main` with a tty stdin, answers y and n | `Plan:` before `Write this change? [y/N]`; one `Plan:`; `Written:` after | I | P0 | PC-11 |
 | T-PC-27 | with `--json` the question and the plan go to stderr, stdout is one document | tty stdin, y, `--json` | stdout parses, `written` true; stderr has the plan and the question | I | P1 | PC-11 |
-| T-PC-28 | a title with no Latin letters needs `--id`; the id is checked | `new 商店` with and without `--id`, a bad id, a taken id | code 2 with the hint; the good id is written; the title finds the project | I | P1 | PC-4 |
+| T-PC-28 | a name with no Latin letters gets an id by itself | Cyrillic, Chinese, emoji, punctuation, mixed names; then `show` and `status` by name | `project`, `project-2`, …, or the Latin part; titles as typed | I | P0 | PC-4, CLI-26 |
 | T-PC-30 | `new` creates the file, lead-less, title as typed, members in order | no file | valid; no backup; `Written` | I | P0 | PC-4, PJ-2 |
 | T-PC-31 | `new` next to another project keeps it and every unknown field; the old bytes are the backup | a file with an unknown top-level key | both kept; one backup equal to the old bytes | I | P0 | PC-4, PC-13, PJ-2, PJ-42 |
-| T-PC-32 | a taken id or title, or a name with no letters, is refused | `new Apricot`, `new !!!` | code 2 | I | P1 | PC-4 |
+| T-PC-32 | a taken title is refused, in words with no terminal command | `new Apricot` | code 2, "There is already a Apricot." | I | P1 | PC-4 |
+| T-PC-95 | an id that reads like another title: the ambiguity asks for the exact title, and printed commands name the title | a title that is another's id in another case | code 2 with the advice; both found by title; `lead Store` advised | I | P0 | PC-1 |
+| T-PC-96 | a title that starts with "-" is advised by its id | a lead-less project titled "-shop" | `lead alpha` | I | P3 | PC-1 |
+| T-PC-97 | no command, refusal or hook text shows a made id | a project with a Cyrillic name on the id "project-2" | the name; "project-2" only in JSON, block attributes, file paths and the file's diff | I | P1 | PC-1 |
+| T-PC-98 | nor do the answers of writes | the same project | the same | I | P2 | PC-1 |
+| T-PC-99 | a withdrawn role names it too after the project is deleted | the same, deleted after SessionStart | the title in the sentence, the id in the attribute | I | P2 | PC-1, HK-RR-5 |
+| T-PC-100 | nor does making a project | new projects with names without Latin letters | the name in `new`, `list`, `show`, `status` | I | P2 | PC-1, PC-4 |
+| T-PC-89 | the title as written wins over another project's id | a title that is another's id | `show` finds the titled one | I | P1 | PC-1 |
+| T-PC-90 | an id nobody sees blocks no name | a new name that is another project's id | written with `-2` | I | P0 | PC-1, PC-4 |
+| T-PC-91 | a very long name keeps its title and gets a short id | 300 characters, twice | ids of 40 at most, the second with `-2`; titles whole | I | P2 | PC-4 |
+| T-PC-92 | an empty or invisible name, or one of several lines, is refused | empty, spaces, zero-width; a line break, a tab | code 2 with the plain words; file untouched | I | P0 | PC-4, PC-7 |
+| T-PC-93 | `--id` still sets an id and is checked | a bad id, a taken id, a good one | code 2, code 2, written | I | P2 | PC-4 |
+| T-PC-94 | an existing id and entry are not changed by a new project | a project with a Cyrillic title | both kept | I | P0 | PC-4 |
 | T-PC-33 | one space is written with no note about its size | `new Shop --space Amber` | no note; written | I | P1 | PC-4 |
 | T-PC-34 | a space of another project moves, in one write | `new Shop --space apricot-infra --space Amber` | the plan says "moves"; both projects edited; valid | I | P0 | PC-4, PC-5 |
 | T-PC-35 | `add` appends; a repeat has nothing to do | `add apricot Amber` twice | a member added; second: "Nothing to do", one backup | I | P0 | PC-5, PC-11 |
@@ -1326,7 +1338,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | CLI-23 | T-ALW-03, T-ALW-21, T-ALW-22, T-PT-17 |
 | CLI-24 | T-LT-40, T-LT-57, T-LS-04 |
 | CLI-25 | T-LT-180, T-LL-11, T-LL-16 |
-| CLI-26 | T-ST-1, T-ST-2, T-ST-3, T-ST-4, T-ST-5, T-ST-6, T-ST-10, T-ST-11, T-ST-12, T-ST-13, T-ST-20, T-ST-21, T-ST-22, T-ST-23, T-ST-24, T-ST-25, T-ST-26, T-ST-28, T-ST-27, T-IMP-07, T-IMP-08, T-IMP-09, L-20.1 |
+| CLI-26 | T-ST-1, T-ST-2, T-ST-3, T-ST-4, T-ST-5, T-ST-6, T-ST-10, T-ST-11, T-ST-12, T-ST-13, T-ST-20, T-ST-21, T-ST-22, T-ST-23, T-ST-24, T-ST-25, T-ST-26, T-ST-28, T-ST-27, T-PC-28, T-IMP-07, T-IMP-08, T-IMP-09, L-20.1 |
 | CLI-27 | T-DQ-1, T-DQ-3, T-DQ-5, L-20.2 |
 | CLI-28 | T-MA-1, T-MA-2, T-MA-3, T-MA-4, T-MA-5 |
 | CLI-29 | T-ENF-60, L-21.1 |
@@ -1406,7 +1418,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | HK-RR-2 | T-LS-13, T-RR-02, L-21.3 |
 | HK-RR-3 | T-LS-12, T-RR-02, T-RR-03, T-RR-06, L-21.2 |
 | HK-RR-4 | T-RR-04, T-RR-06 |
-| HK-RR-5 | T-RR-05, T-RR-06, T-RR-07, T-RR-12, T-RR-13, L-21.2 |
+| HK-RR-5 | T-RR-05, T-RR-06, T-RR-07, T-RR-12, T-RR-13, T-PC-99, L-21.2 |
 | HK-RR-6 | T-RR-03, L-21.2 |
 | HK-RR-7 | T-RR-03, T-RR-08 |
 | HK-RR-8 | T-RR-02, T-RR-07 |
@@ -1509,13 +1521,13 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | NG-3 | T-INS-22 |
 | NG-4 | T-NG-02, T-SB-06 |
 | NG-5 | T-NG-01, T-UP-03 |
-| PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08 |
+| PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08, T-PC-95, T-PC-96, T-PC-97, T-PC-98, T-PC-99, T-PC-100, T-PC-89, T-PC-90 |
 | PC-2 | T-PC-10, T-PC-11, T-PC-12, T-PC-13, T-PC-15 |
 | PC-3 | T-PC-14, T-PC-16 |
-| PC-4 | T-SB-29, T-SB-32, T-PC-09, T-PC-28, T-PC-30, T-PC-31, T-PC-32, T-PC-33, T-PC-34, L-24.1 |
+| PC-4 | T-SB-29, T-SB-32, T-PC-09, T-PC-28, T-PC-30, T-PC-31, T-PC-32, T-PC-100, T-PC-90, T-PC-91, T-PC-92, T-PC-93, T-PC-94, T-PC-33, T-PC-34, L-24.1 |
 | PC-5 | T-SB-29, T-SB-31, T-PC-34, T-PC-35, T-PC-36 |
 | PC-6 | T-SB-29, T-SB-31, T-PC-37 |
-| PC-7 | T-SB-29, T-SB-30, T-PC-09, T-PC-38 |
+| PC-7 | T-SB-29, T-SB-30, T-PC-09, T-PC-92, T-PC-38 |
 | PC-8 | T-PC-39 |
 | PC-9 | T-SB-41, T-SB-43, T-PC-40, T-PC-41, T-PC-42, T-PC-43, T-PC-44, L-24.1 |
 | PC-10 | T-PC-45, T-PC-46, T-PC-88, T-SB-82 |

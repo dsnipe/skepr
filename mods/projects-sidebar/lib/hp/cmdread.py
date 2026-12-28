@@ -157,7 +157,7 @@ def cmd_allowed(ctx):
     data = {"allowed": decision.allowed, "rule": decision.rule, "project": decision.project,
             "from": sender.to_dict(), "to": recipient.to_dict(), "reason": "", "hint": ""}
     if decision.allowed:
-        where = ", project %s" % decision.project if decision.project else ""
+        where = ", project %s" % schema.said_in(engine.model, decision.project) if decision.project else ""
         text = "allowed: %s→%s (rule: %s%s)" % (role_word(sender), role_word(recipient), decision.rule, where)
         data["reason"] = "rule %s" % decision.rule
     else:
@@ -205,11 +205,11 @@ def you_are(model, me):
         return "You are: a person outside Herdr (no terminal)"
     leadless = model.leadless_project_of(me.space) if me.space else None
     if leadless and me.role == "none" and me.kind != "tab":        # a project without a lead (PJ-40): a group, no rules; a tab says what it is
-        return 'You are: space %s of project "%s": this project has no lead yet; nothing is restricted' % (name, leadless)
+        return 'You are: space %s of project "%s": this project has no lead yet; nothing is restricted' % (name, schema.said_in(model, leadless))
     if me.kind == "tab":
-        return 'You are: tab "%s" in %s' % (me.tab, name) + (' (%s of project "%s")' % (me.role, me.project) if me.project else "")
+        return 'You are: tab "%s" in %s' % (me.tab, name) + (' (%s of project "%s")' % (me.role, schema.said_in(model, me.project)) if me.project else "")
     if me.project:
-        return 'You are: %s of project "%s" (space %s)' % (me.role, me.project, name)
+        return 'You are: %s of project "%s" (space %s)' % (me.role, schema.said_in(model, me.project), name)
     if me.role == "home":
         return "You are: home (space %s)" % name
     return "You are: outside any project (space %s)" % name
@@ -243,12 +243,12 @@ def unreachable_lead_line(model, resolver, me, peers):
         return None                                       # an agent is there: the rules, not the lookup, kept it out
     space = resolver.space_name_of(project.lead) or project.lead
     if state == "closed":
-        return 'Project "%s" has no lead now: its session in %s is closed. Only the person picks another (the Lead button, or hp project lead).' % (project.slug, space)
+        return 'Project "%s" has no lead now: its session in %s is closed. Only the person picks another (the Lead button, or hp project lead).' % (schema.said_name(project.slug, project.title), space)
     why = LEAD_WHY[state]
     if state == "no-agent":
         why = why % ": %s" % ", ".join(shells) if shells else "the tab is open but holds no agent session: start the agent there, then run hp doctor"
     who = "a session" if project.bound else 'tab "%s"' % project.lead_tab
-    return 'The lead of project "%s" is %s in %s, but no live terminal was found: %s.' % (project.slug, who, space, why)
+    return 'The lead of project "%s" is %s in %s, but no live terminal was found: %s.' % (schema.said_name(project.slug, project.title), who, space, why)
 
 
 def cmd_peers(ctx):
@@ -320,10 +320,10 @@ def cmd_status(ctx):
     model = usable_model(ctx, loaded)
     wanted = ctx.args.project
     if wanted:
-        slugs = [s for s, p in model.projects.items() if wanted in (s, p.title)] or [
-            s for s, p in model.projects.items() if wanted.lower() in (s.lower(), p.title.lower())]
+        titles = {s: str(p.title) for s, p in model.projects.items()}
+        slugs = schema.match_projects(wanted, titles)
         if not slugs:
-            raise UsageError("no project %r (the projects: %s)" % (wanted, ", ".join(sorted(model.projects)) or "none"))
+            raise UsageError("no project %r (the projects: %s)" % (wanted, ", ".join(sorted(titles.values())) or "none"))
     else:
         slugs = sorted(model.projects)
     resolver = make_resolver(ctx, model)

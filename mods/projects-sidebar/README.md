@@ -71,7 +71,7 @@ A right click on a project's header, or the "…" that shows while the pointer i
 
 - **Open the lead**: as the Lead button (not there when there is no lead to open);
 - **Show status**: a card with what `hp status <project>` prints;
-- **Rename…**, **Add space…**, **Remove space…**, **New project…**: a dialog chooses the names (a text field, or a list of this window's spaces by name with a filter; a space of another project says "moves out of …"), then the same plan card as below; the project is made **without a lead**;
+- **Rename…**, **Add space…**, **Remove space…**, **New project…**: a dialog chooses the names (a text field, or a list of this window's spaces by name with a filter; a space of another project says "moves out of …"), then the same plan card as below; the project is made **without a lead**; its name can be in any language (the id is made for you), and a name another project has is refused;
 - **Make lead…** / **Set lead…** (**Choose a lead…** when the lead's session is closed): picks the project's lead; a tab with several sessions has a row for each;
 - **Repair…** (only while the project names a closed space) and **Delete project…**;
 - **Colour…**: Automatic (the colour from the project's id) and eight named swatches; a pick runs `hp project set <project> color <name>` (Automatic: `--unset`) at once, like Pause, and the toast is the way to undo. The picked colour (`color` in `projects.json`) wins over the automatic one on the squares and the line; the web app's Tasks view uses it too;

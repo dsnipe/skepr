@@ -1,6 +1,6 @@
 {
  "card": {
-  "title": "New project \"Docs\" (id docs): spaces shop-site, notes; no lead",
+  "title": "New project \"Docs\": spaces shop-site, notes; no lead",
   "notes": [
    "moves shop-site out of Shop",
    "Docs will have: lead: none; members: shop-site, notes"

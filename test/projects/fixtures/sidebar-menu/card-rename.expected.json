@@ -1,6 +1,6 @@
 {
  "card": {
-  "title": "Rename Shop to \"Store\" (the id shop stays)",
+  "title": "Rename Shop to \"Store\"",
   "notes": [
    "Store will have: lead: none; members: shop-site, shop-data"
   ],

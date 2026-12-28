@@ -88,7 +88,7 @@ class Picture(StatusCase):
         done = self.status("nope")
         self.assertEqual(done.returncode, 2)
         self.assertIn("no project 'nope'", done.stderr)
-        self.assertIn("apricot", done.stderr)
+        self.assertIn("Apricot", done.stderr)
 
 
 class Unknowns(StatusCase):

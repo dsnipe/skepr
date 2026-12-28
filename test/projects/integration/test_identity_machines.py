@@ -30,7 +30,7 @@ class RemoteWords(Recorded):
     def test_who20_a_space_of_a_connected_machine_is_judged_and_found_reopened(self):                         # T-RI-60
         self.machines("connected")
         out = self.hp("project", "show", "apricot").stdout
-        self.assertIn("demo-verify (reopened as demo-verify; not written yet: hp project repair apricot)", out)
+        self.assertIn("demo-verify (reopened as demo-verify; not written yet: hp project repair Apricot)", out)
 
     def test_who20_a_machine_that_is_not_connected_is_away_not_closed(self):                                  # T-RI-61
         self.machines("disconnected")
