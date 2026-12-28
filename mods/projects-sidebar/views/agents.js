@@ -1,6 +1,6 @@
 // Adapted from better-sidebar in munza/herdr-mods (Apache-2.0, ../LICENSE), then changed: see NOTICE.
-// Adapted from Herdr's shipped agents mod. Agents by project (agents-view.js, agents-rows.js), the default, or by state: there parents
-// take their most urgent sub-agent's place, and a viewed done agent stays in Done until left.
+// Adapted from Herdr's shipped agents mod. Agents by project, the default, or by state (agents-view.js, agents-rows.js). By state
+// the row under the pointer and the one on screen stay where they are until the person leaves them.
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -15,10 +15,14 @@ import {
   layout,
   notify,
   openOverlay,
+  exec,
+  hc,
 } from "herdr";
 import { agents, inRender, panes, spaces, terminals } from "../live.js";
 import { findNode } from "./find-node.js";
-import { agentRows, readFolds, saidFor, stampWords, writeFolds } from "../agents-view.js";
+import { ASKED_FOR, END_BOX, PIN_BOX, endPlan, endQuestion, planKey, refusal } from "../end-session.js";
+import { onlyLeadView } from "../lead-tab.js";
+import { STATE_QUIET, agentRows, endable, readFolds, endables, saidFor, stampWords, stateRows, under as endingWith, writeFolds } from "../agents-view.js";
 import { countsLine, drawRows } from "./agents-rows.js";
 import { pinTagText, pinTagTitle } from "../project-groups.js";
 import { leadSign } from "../lead-sign.js";
@@ -28,7 +32,7 @@ import { groupWord, sessionWord, waits } from "../core/session-state.js";
 import { LEADS, ROLE, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
-import { duration, family, kidStatus, paneless, tabOwners, taskOver, taskSpace, taskWords, under } from "../core/session-list.js";
+import { byParent, duration, family, liveAgents, kidStatus, paneless, tabOwners, taskOver, taskSpace, taskWords, under } from "../core/session-list.js";
 import { every } from "../repeat.js";
 import { LINE, SLIM, TWO_LINES, programIcon as icon, rowEnd, rowParts, tabMenu, twoLines } from "../session-row.js";
 
@@ -67,7 +71,6 @@ function title(tab, l) {
     live.toLowerCase() !== l?.program?.key;
   return tab.name === prog && telling ? live : tab.name;
 }
-const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // Show a detached session where it is: its space and tab; a worker without a tab is peeked at.
 function openEntry(a) {
   if (a.pane || a.chat) return void run("pane.focus", { pane: a.pane ?? a.chat });
@@ -81,7 +84,6 @@ const SORTS = [
 ];
 // "grouped", "parent" and "prefix" are orders of before SF-220: the kept value stays until the person picks.
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
-const SECTION = { 4: "Needs you", 3: "Ready", 2: "Working", 1: "Idle" };
 
 // The pinned rows above the spaces fold apart from those of the Agents tab.
 const foldId = (view, id) => (view.aboveSpaces ? `spaces:${id}` : id);
@@ -104,6 +106,9 @@ export class Agents {
     this.filter = null;
     this.elseOpen = false;
     this.scope = null;
+    // By state: where the last draw put each row (null: none to hold to), and whether Quiet was closed while it stood open by itself.
+    this.places = null;
+    this.quietShut = false;
     // Each agent's last word and since when (stampWords), kept across restarts, and the agents seen since this start.
     this.met = new Set();
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
@@ -151,35 +156,9 @@ export class Agents {
     if (kept.length !== this.pins.length) this.setPins(kept);
   }
 
-  since(a) {
-    return this.changed[a.address]?.at ?? 0;
-  }
-
-  // Looking at a done agent makes it idle; it stays with Done until you leave
-  // it rather than drop away under you. Any other change moves it at once.
-  hold(list) {
-    const cur = list.find((a) => a.focused);
-    const same = cur && cur.address === this.held?.address;
-    // Arriving, or any change but done turning idle, sets what it was.
-    if (!same || cur.status !== "idle")
-      this.held = cur ? { address: cur.address, rank: RANK[cur.status] ?? 0 } : null;
-  }
-
-  rank(a) {
-    const sawDone =
-      a.address === this.held?.address && this.held.rank === RANK.done && a.status === "idle";
-    return sawDone ? RANK.done : this.rankOf(a.address, a.status);
-  }
-
   // How long a row has said its word, or null when nobody knows.
   wordSince(address, _status, now) {
     return saidFor(this.changed[address], now);
-  }
-
-  // A session whose question a card holds says "question" while Herdr calls it working: it stands with what waits.
-  rankOf(address, status) {
-    const tone = this.says(address, status)?.tone;
-    return tone === "red" ? RANK.blocked : tone === "green" ? RANK.done : (RANK[status] ?? 0);
   }
 
   // Sort menu for the lists view's tab bar.
@@ -275,11 +254,12 @@ export class Agents {
     const view = opts.view ?? this.readView();
     // Herdr's next-agent keys walk agents(); a session without a pane is not one.
     setAgentOrder(view.list.filter((a) => a.pane).map((a) => a.address));
-    const byProject = Boolean(view.plan) && !view.collapsed;
-    const counts = byProject ? countsLine(this, view, t) : null;
+    const planned = Boolean(view.plan) && !view.collapsed;
+    // By state the headings count; the line only says when nobody is at work.
+    const counts = planned && (!view.byState || view.plan.nobody) ? countsLine(this, view, t) : null;
     const rows = view.collapsed
       ? view.list.flatMap((a, i) => this.agentWithSubs(a, i, view, t))
-      : byProject ? drawRows(this, view, t) : view.groups.flatMap((group, index) => this.groupRows(group, index, view, t));
+      : planned ? drawRows(this, view, t) : [];
 
     return v_flex()
       .size_full()
@@ -297,7 +277,7 @@ export class Agents {
           .flex_1()
           .min_h(0)
           .px(view.collapsed ? 0 : 8)
-          .when(byProject, (el) => el.pb(14))
+          .when(planned, (el) => el.pb(14))
           .overflow_y_scrollbar()
           .mode("always")
           .children(rows),
@@ -309,36 +289,70 @@ export class Agents {
 
   // Everything one render needs: the agents in order, in their groups. rows: false: only the Spaces list is drawn, which needs the
   // sessions and the pinned ones.
-  readView({ rows = true } = {}) {
+  // check: nothing is drawn, the sessions as they are now are wanted (`nodes`, `entries`).
+  readView({ rows = true, check = false } = {}) {
     const sort = sortOf();
     const all = terminals();
     const now = Date.now();
     this.look(all);
-    const { paneAgents, entries, index } = this.sessions(all);
+    const { paneAgents, entries, index, whole } = this.sessions(all);
     this.listed = new Map(paneAgents.map((a) => [a.address, a.status]));
-    const place = rows ? this.place?.(entries) ?? {} : {};
-    const nodes = this.nodes(entries, index, place.lead ?? null);
+    // a check takes the same place as a draw: the lead on screen is part of who may be ended
+    const place = rows || check ? this.place?.(entries) ?? {} : {};
+    const nodes = this.nodes(entries, index, place.lead ?? null, whole);
     this.track(nodes, now);
-    this.hold(entries);
     this.prunePins(all);
 
-    const byPriority = sort.id === "priority";
-    const urgency = byPriority ? this.urgencies(entries, index) : null;
-    const ordered = byPriority ? this.byUrgency(entries, urgency) : entries;
-    const pinned = this.pins.map((p) => ordered.find((a) => a.address === p)).filter(Boolean);
-    const rest = ordered.filter((a) => !this.pins.includes(a.address));
+    const byState = sort.id === "priority";
+    const pinned = this.pins.map((p) => entries.find((a) => a.address === p)).filter(Boolean);
+    const rest = entries.filter((a) => !this.pins.includes(a.address));
     const view = {
       sort,
       index,
       now,
-      byPriority,
+      byState,
       collapsed: narrow(),
       shown: focused()?.agent,
       list: [...pinned, ...rest],
       label: agentLabel(),
-      groups: this.makeGroups(pinned, byPriority ? rest : [], urgency),
+      groups: pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned }] : [],
     };
-    return byPriority || !rows ? view : this.byProject(view, nodes, place);
+    // Nothing is held once the list wasn't drawn.
+    if (!check && (!rows || !byState)) this.places = null;
+    if (!rows) return check ? { ...view, nodes, entries } : view;
+    view.ends = byState ? null : endables(nodes, this.pins, now);
+    return byState ? this.byState(view, nodes, place) : this.byProject(view, nodes, place);
+  }
+
+  // The order "By state": as byProject(), with sessions in place of spaces' teams.
+  byState(view, nodes, { items, scope = null, pinTag }) {
+    if (scope !== this.scope) {
+      this.elseOpen = false;
+      this.places = null;
+    }
+    this.scope = scope;
+    const shown = [];
+    const walk = (n) => {
+      if (n.shown) shown.push(n.address);
+      n.kids.forEach(walk);
+    };
+    nodes.forEach(walk);
+    const plan = stateRows({ items: items ?? this.spacesAlone(), nodes, pins: this.pins, scope, elseOpen: this.elseOpen, folded: this.folded,
+      quietShut: this.quietShut, held: new Set([this.hovered, ...shown]), places: this.places ?? new Map(), now: view.now });
+    this.places = plan.places;
+    if (!plan.nobody) this.quietShut = false;
+    this.filter = null;
+    return this.planned(view, plan, { pinTag });
+  }
+
+  spacesAlone() {
+    return spaces().map((w) => ({ project: null, group: false, machine: w.machine ?? null, spaces: [w] }));
+  }
+
+  // The view with what agents-view.js says there is to draw, and the list in its order (a sub-agent has no entry there).
+  planned(view, plan, more) {
+    const byAddress = new Map(view.list.map((a) => [a.address, a]));
+    return { ...view, ...more, plan, list: plan.order.map((address) => byAddress.get(address)).filter(Boolean) };
   }
 
   // The order "By project": `plan`, what agents-view.js says there is to draw, and the list in its order.
@@ -346,17 +360,16 @@ export class Agents {
   byProject(view, nodes, { items, scope = null, pinTag, closed }) {
     if (scope !== this.scope) this.elseOpen = false;
     this.scope = scope;
-    const plan = agentRows({ items: items ?? spaces().map((w) => ({ project: null, group: false, machine: w.machine ?? null, spaces: [w] })),
+    const plan = agentRows({ items: items ?? this.spacesAlone(),
       nodes, pins: this.pins, scope, elseOpen: this.elseOpen, filter: this.filter, step: this.stepping === true, folded: this.folded, now: view.now });
     this.stepping = false;
     this.filter = plan.filter;
-    const byAddress = new Map(view.list.map((a) => [a.address, a]));
-    return { ...view, plan, pinTag, closed, list: plan.order.map((address) => byAddress.get(address)).filter(Boolean) };
+    return this.planned(view, plan, { pinTag, closed });
   }
 
   // Every session with what it says and its live sub-agents under it, once a draw. lead: the session of the lead that is open in a
   // pinned tab of its own (views/spaces.js leadShown): its row is the lit one.
-  nodes(entries, index, lead) {
+  nodes(entries, index, lead, whole) {
     const shown = focused()?.agent;
     const node = (address, status, entry, kid) => {
       const record = this.records.get(address) ?? kid ?? null;
@@ -369,6 +382,7 @@ export class Agents {
         say: this.says(address, status),
         shown: Boolean(entry?.focused) || address === shown || address === lead,
         kids: (index.get(address) ?? []).map((k) => node(k.address, kidStatus(k, this.listed), null, k)),
+        down: under(whole, address).map((s) => s.t.address),
       };
     };
     return entries.map((a) => node(a.address, a.status, a, null));
@@ -386,6 +400,145 @@ export class Agents {
   openNode({ address, entry }) {
     if (entry) openEntry(entry);
     else this.peek(address);
+  }
+
+  // Quiet, opened or closed: kept when opened; closed while it stands open by itself, it stays closed until somebody is at work.
+  toggleStateQuiet(open, cx) {
+    if (open) {
+      this.folded.delete(STATE_QUIET);
+      this.quietShut = true;
+    } else {
+      this.folded.add(STATE_QUIET);
+      this.quietShut = false;
+    }
+    localStorage.setItem("agents.folded", writeFolds(this.folded));
+    cx.notify();
+  }
+
+  // ── End session… ────────────────────────────────────────────────────────
+
+  // Who may be ended is one rule, agents-view.js endable(), over the nodes as nodes() made them: a row offers it (view.ends, taken
+  // before agentRows() changes them); the press and the answered question look again, both through checkNow() and refusal().
+
+  // The right button of a row in "Quiet for a day or more" (SF-221): the tab's menu with "End session…" in Close tab's place, or
+  // without a tab the small one. canEnd: a sidebar that stays takes the answer (views/lists.js); else the row's usual menu.
+  quietMenu(node, view) {
+    // only when it and everything that would end with it may: nothing pinned, at work or waiting under it
+    if (!this.canEnd || !view.ends.has(node.address)) return null;
+    return (row) => row.on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation();
+      const end = this.askFor(node);
+      if (!end) return cx.notify(); // no longer: the row is drawn again without it
+      const { address, entry } = node;
+      const props = entry?.tab ? { tab: "tab", target: { id: entry.tab, space: entry.space, terminal: address, end } } : { tab: "session", target: { terminal: address, end } };
+      openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: 271, props });
+    });
+  }
+
+  // What the menu needs to ask: the question's words, and what would be done, to be compared when it is answered. By the very look
+  // end() takes again (checkNow, refusal): null when it may not be ended now.
+  askFor({ address }) {
+    const now = this.checkNow(address);
+    if (refusal({ ...now, changed: false })) return null;
+    const name = this.nodeName(now.node);
+    return { ...endQuestion(now.plan, name, endingWith(now.node).length - 1), plan: planKey(now.plan), name };
+  }
+
+  nodeName(node) {
+    const { role, on } = this.nodeWho(node);
+    return on ?? role ?? node.address;
+  }
+
+  planFor(node, list) {
+    const ps = panes();
+    return endPlan({ address: node.address, tab: node.entry?.tab ?? null, space: node.entry?.space ?? null },
+      { record: node.record, panes: ps, spaces: spaces(), listed: list, onlyView: (tab) => onlyLeadView(tab, ps) });
+  }
+
+  // The command projects-sidebar.end: the question was answered. Everything is looked at again first.
+  endAsked(cx) {
+    const asked = shared(END_BOX);
+    if (!asked?.address) return; // taken by another copy of the sidebar, or never asked
+    setShared(END_BOX, null);
+    cx.spawn(async (cx) => {
+      try {
+        await this.end(asked, cx);
+      } catch (e) {
+        notify({ title: `Couldn't end “${asked.name}”`, body: String(e?.message ?? e), level: "error" });
+      }
+      cx.notify();
+    });
+  }
+
+  // The session as it is now: its node, whether it may still be ended, what ending it would do.
+  checkNow(address) {
+    return inRender(() => {
+      const now = Date.now();
+      const view = this.readView({ rows: false, check: true });
+      const at = new Map();
+      const add = (n) => { at.set(n.address, n); n.kids.forEach(add); };
+      view.nodes.forEach(add);
+      const node = at.get(address) ?? null;
+      const below = node ? endingWith(node).map((a) => at.get(a)).filter(Boolean) : [];
+      const quiet = Boolean(endable(view.nodes, address, this.pins, now));
+      return { node, below, quiet, live: this.records.get(address)?.state === "live", plan: node ? this.planFor(node, view.entries) : null };
+    });
+  }
+
+  async end({ address, at, plan, name }, cx) {
+    const kept = (why) => notify({ title: `Didn't end “${name}”`, body: why, level: "warning" });
+    const age = Date.now() - at;
+    if (!(age >= 0 && age <= ASKED_FOR)) return kept("The question was too old. Ask again.");
+    const now = this.checkNow(address);
+    const why = refusal({ ...now, changed: Boolean(now.plan) && planKey(now.plan) !== plan });
+    if (why) return kept(why);
+    const done = await this.ran(() => hc(["kill", address]));
+    if (done.error) return notify({ title: `Couldn't end “${name}”`, body: done.error, level: "error" });
+    await this.tidy(address, now.plan, name);
+  }
+
+  // A program's exit as { error } (null when it went well).
+  async ran(call) {
+    try {
+      const r = await call();
+      return { error: r?.code ? String(r.stderr || r.stdout || `exit ${r.code}`).trim().split("\n").pop() : null };
+    } catch (e) {
+      return { error: String(e?.message ?? e) };
+    }
+  }
+
+  // The ended session's tab, pane or space goes too, looked at again after the kill. What was opened meanwhile stays: beside it in
+  // the tab, only its own pane goes; another tab in the space, only its tab goes. A space nobody asked about is never closed.
+  async tidy(address, plan, name) {
+    if (plan.kind === "kill") return;
+    const open = inRender(() => {
+      const at = spaces().find((s) => s.tabs.some((t) => t.id === plan.tab));
+      if (!at) return null;
+      const all = panes();
+      const ps = all.filter((p) => p.tab === plan.tab);
+      const own = ps.filter((p) => plan.panes.includes(p.pane)).map((p) => p.pane);
+      const others = ps.length > own.length || agents().some((a) => a.tab === plan.tab && a.address !== address);
+      return { own, others, last: !at.tabs.some((t) => t.id !== plan.tab && !onlyLeadView(t.id, all)) };
+    });
+    if (!open) return;
+    const app = (command, flag, id, more = []) => this.ran(() => exec("herdr-app", ["do", command, flag, id, ...more]));
+    let failed = null;
+    const whole = !open.others && plan.kind !== "pane";
+    if (!open.others && open.last && plan.kind !== "space") failed = "It is the last tab of its space now.";
+    else if (!whole) {
+      for (const pane of open.own) failed = (await app("pane.close", "--pane", pane)).error ?? failed;
+    } else if (plan.kind === "space" && open.last) failed = (await app("space.close", "--id", plan.space, ["--confirmed", "true"])).error;
+    else failed = (await app("tab.close", "--id", plan.tab, ["--confirmed", "true"])).error;
+    if (failed) notify({ title: `“${name}” ended, but its ${plan.kind === "space" && !open.last ? "tab" : plan.kind} stayed open`, body: failed, level: "warning" });
+  }
+
+  // The command projects-sidebar.pin: "Pin to the top" of the small menu.
+  pinAsked(cx) {
+    const address = shared(PIN_BOX);
+    if (!address) return;
+    setShared(PIN_BOX, null);
+    if (!this.pins.includes(address)) this.setPins([...this.pins, address]);
+    cx.notify();
   }
 
   // How long a quiet session has been so.
@@ -521,7 +674,8 @@ export class Agents {
       entries.push(this.entry(k, space, null, paneless(k, seen), false));
     }
     this.roles(entries, { spaces: known, agents: paneAgents, terminals: all, panes: allPanes, slots: shared("coordinator.slots"), tab: at, seen });
-    return { paneAgents, entries, index };
+    // whole: every live agent's children, those with a row of their own too: what ends with a session.
+    return { paneAgents, entries, index, whole: byParent(liveAgents(all)) };
   }
 
   // A terminal without a pane, in the shape of an agents() entry.
@@ -540,34 +694,6 @@ export class Agents {
       focused: isFocused,
       ...(chat ? { chat } : {}),
     };
-  }
-
-  // An agent's urgency is its own or its most urgent sub-agent's.
-  urgencies(list, index) {
-    const kids = (a) =>
-      under(index, a.address).map((s) => this.rankOf(s.t.address, kidStatus(s.t, this.listed)));
-    return new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...kids(a))]));
-  }
-
-  byUrgency(list, urgency) {
-    const rankOf = (a) => urgency.get(a.address);
-    return [...list].sort(
-      (x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq,
-    );
-  }
-
-  // The pinned ones, then the sections of the order by state.
-  makeGroups(pinned, rest, urgency) {
-    const groups = pinned.length
-      ? [{ id: "pinned", label: "Pinned", members: pinned }]
-      : [];
-    for (const a of rest) {
-      const rank = urgency.get(a.address) || RANK.idle;
-      const group = { id: `sec-${rank}`, label: SECTION[rank] };
-      if (groups.at(-1)?.id === group.id) groups.at(-1).members.push(a);
-      else groups.push({ ...group, members: [a] });
-    }
-    return groups;
   }
 
   toggleFold(id, cx) {
@@ -633,7 +759,7 @@ export class Agents {
       count: group.members.length,
       folded,
       divided: index > 0,
-      action: this.groupState(group, folded && !view.byPriority),
+      action: this.groupState(group, folded),
       onClick: (cx) => this.toggleFold(foldId(view, group.id), cx),
     });
   }

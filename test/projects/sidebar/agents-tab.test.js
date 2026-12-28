@@ -27,6 +27,7 @@ async function show({ agents = [], terminals = [], panes = [], sort, stored = {}
   if (seen) globalThis.fake.shared["chat.seen"] = seen;
   return view;
 }
+const OPEN_QUIET = { "agents.folded": '["open:state-quiet"]' };
 const rows = (root) => root.all().map((el) => el.arg("id")).filter((id) => /^(ag|sub)-(?!list$|sort)/.test(id ?? ""));
 
 test("only detached sessions: agents() empty, the tab lists them, and has no number", async () => {
@@ -107,8 +108,8 @@ test("an orphan worker is listed under its space, else in a last group; its clic
 
 test("a detached session that finished and was read is idle; unread it is ready", async () => {
   const terminals = [chat("t1", "tA", { status: "done", turn: 3 }), chat("t2", "tB", { status: "done", turn: 3 })];
-  const root = (await show({ terminals, seen: { t1: 3 }, sort: "priority" })).draw();
-  assert.match(root.text(), /Ready.*Idle/);
+  const root = (await show({ terminals, seen: { t1: 3 }, sort: "priority", stored: OPEN_QUIET })).draw();
+  assert.match(root.text(), /Ready.*Quiet/);
   assert.deepEqual(rows(root), ["ag-t2", "ag-t1"]);
 });
 
@@ -119,12 +120,12 @@ const MIX = [
   worker("w1", "t3", "s2", { status: "working" }),
 ];
 for (const [sort, want, headings] of [
-  ["priority", ["ag-t2", "ag-t3", "sub-w1", "ag-t1"], /Needs you.*Working.*Idle/], // the working worker lifts t3
+  ["priority", ["ag-t2", "sub-w1", "ag-t1", "ag-t3"], /Waiting.*Working.*Quiet/], // a worker is a row of its own
   // unset, and the three orders of before SF-220, are "By project"
   ...[undefined, "grouped", "parent", "prefix", "project"].map((old) => [old, ["ag-t1", "ag-t2", "ag-t3", "sub-w1"], /1 waiting 1 working Alpha.*Beta/]),
 ])
   test(`the order kept as ${sort} lists detached sessions and their workers`, async () => {
-    const view = await show({ terminals: MIX, sort });
+    const view = await show({ terminals: MIX, sort, stored: sort === "priority" ? OPEN_QUIET : {} });
     const root = view.draw();
     assert.deepEqual(rows(root), want);
     assert.match(root.text(), headings);
@@ -186,7 +187,7 @@ test("another machine's task worker whose parent is gone is an orphan there, not
 
 test("an orphan worker that finished unread is ready, read it is idle", async () => {
   const terminals = [worker("w1", "gone", "s1", { status: "done", turn: 2 }), worker("w2", "gone", "s1", { status: "done", turn: 2 })];
-  const root = (await show({ terminals, seen: { w2: 2 }, sort: "priority" })).draw();
-  assert.match(root.text(), /Ready.*Idle/);
+  const root = (await show({ terminals, seen: { w2: 2 }, sort: "priority", stored: OPEN_QUIET })).draw();
+  assert.match(root.text(), /Ready.*Quiet/);
   assert.deepEqual(rows(root), ["ag-w1", "ag-w2"]);
 });

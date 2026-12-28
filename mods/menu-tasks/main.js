@@ -7,12 +7,12 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, exec, knownAgents, window, notify } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, exec, knownAgents, window, notify, setShared } from "herdr";
 import { terminals, spaces, panes, inRender } from "./live.js";
 import { TEXT, RADIUS, menuRow, openSettings } from "./ui.js";
 import { stateMark } from "./state-mark.js";
 import { whoName } from "./who-name.js";
-import { spaceMenu, tabMenu, appMenu, COPY_LINK } from "./core/menus.js";
+import { spaceMenu, tabMenu, quietMenu, appMenu, COPY_LINK } from "./core/menus.js";
 import { rectOf, besideRow, agentIn, coordinatorIn, isCoordinator, isCoordinatorTab, entryFor, restartAgent, closeTab, taskOf, switchTask, renameTab, renameSpace, closeSpace, tabAgent } from "./coordinator.js";
 import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
 import { MoveMenu } from "./move-menu.js";
@@ -74,8 +74,17 @@ function items(p, git, known) {
       ];
     }
     // A session's row without a tab (a worker, a reviewer): its link is all there is to do.
-    case "session":
-      return [[COPY_LINK.row, "session.link", { terminal: tg.terminal }]];
+    case "session": {
+      if (!tg.end) return [[COPY_LINK.row, "session.link", { terminal: tg.terminal }]];
+      // A quiet one in the Agents tab (SF-221): core/menus.js's quietMenu.
+      const does = {
+        open: ["terminal.peek", { terminal: tg.terminal }],
+        pin: ["session.pin", { terminal: tg.terminal }],
+        link: ["session.link", { terminal: tg.terminal }],
+        end: ["session.end", { terminal: tg.terminal, end: tg.end }],
+      };
+      return quietMenu().filter((it) => !it.sep).map((it) => [it.label, ...does[it.id]]);
+    }
     case "tab": {
       // An agent tab can restart, or switch to another agent; a coordinator's also edits its role.
       // Restarting goes through this machine's core: agents here only.
@@ -104,8 +113,9 @@ function items(p, git, known) {
         restart: ["coordinator.restart", { terminal: agent?.address }],
         stop: ["lead.stop", { terminal: lead?.lead?.address }],
         close: ["tab.close", { id: tg.id }],
+        end: ["session.end", { terminal: tg.terminal, end: tg.end }],
       };
-      return tabMenu({ lead: lead ? (lead.pane ? "view" : "tab") : null, link: Boolean(session), role: !coordTab && mayHaveRole(session), movable: !lead?.pane && placesFor(session).length > 0, assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
+      return tabMenu({ end: Boolean(tg.end),  lead: lead ? (lead.pane ? "view" : "tab") : null, link: Boolean(session), role: !coordTab && mayHaveRole(session), movable: !lead?.pane && placesFor(session).length > 0, assistant: coordTab, switchable: Boolean(agent && known?.some((a) => a.installed)), restartable: Boolean(restartable) })
         // a lead with no session now can't be stopped; a lead's view has no name of its own
         .filter((it) => !it.sep && !(it.id === "stop" && !session) && !(it.id === "rename" && onlyLeadView(tg.id))).map((it) => [it.label, ...does[it.id]]);
     }
@@ -139,6 +149,8 @@ function items(p, git, known) {
 
 function menuIcon(command, args) {
   if (command === "panel") return args.icon;
+  if (command === "session.end") return "mods/workspace-chrome/x.svg";
+  if (command === "session.pin") return "mods/workspace-chrome/pin.svg";
   const own = { "role.menu": "mods/menu-tasks/user-round.svg", "session.link": "mods/menu-tasks/link.svg", "move.menu": "mods/workspace-chrome/panel-right.svg", "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
   if (own) return own;
   const name = command.endsWith(".close") || command === "lead.stop" ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
@@ -223,6 +235,8 @@ export default class Menu extends View {
     closeOverlay(props()?.overlay);
     if (it[1] === "panel") this.panel(it[2]);
     else if (it[1] === "lead.stop") stopLead(leadBy(it[2].terminal));
+    else if (it[1] === "session.pin") this.pin(it[2].terminal);
+    else if (it[1] === "session.end") this.end(it[2]);
     else if (it[1] === "overflow-tab") run("tab.select", { id: it[2].id });
     else if (it[1].startsWith("coordinator.") || it[1] === "tab.close" || it[1] === "role.menu" || it[1] === "move.menu") this.agentAction(it[1], it[2]);
     // Our dialogs (the app's one footer), not Herdr's prompt and confirm.
@@ -249,6 +263,20 @@ export default class Menu extends View {
         : { title: COPY_LINK.failed, body: errorText(String(r.stderr ?? "").trim().split("\n").pop()), level: "error" });
       closeOverlay(props()?.overlay);
     });
+  }
+
+  // A popup's work ends when it closes, so these ask the left panel that stays (mods/projects-sidebar, views/agents.js).
+  pin(terminal) {
+    setShared("projects-sidebar.pin", terminal);
+    run("projects-sidebar.pin");
+  }
+
+  // "End session…": the question (the panel worked out its words). Its button runs projects-sidebar.end, which finds here what
+  // was asked last and looks at everything again before it ends anything.
+  end({ terminal, end }) {
+    setShared("projects-sidebar.end", { address: terminal, at: Date.now(), plan: end.plan, name: end.name });
+    openOverlay({ mod: "confirm-chat", kind: "dialog", width: 400, height: 168, props: {
+      title: end.title, detail: end.detail, verb: end.verb, command: { name: "projects-sidebar.end" } } });
   }
 
   panel({ id, on }) {

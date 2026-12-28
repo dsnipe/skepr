@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DAY, HOUR, MIN } from "./fake/agents-world.js";
-import { agentRows, longFor, nextFilter, readFolds, saidFor, stampWords, writeFolds } from "../../../mods/projects-sidebar/agents-view.js";
+import { agentRows, endable, longFor, nextFilter, readFolds, saidFor, stampWords, stateRows, writeFolds } from "../../../mods/projects-sidebar/agents-view.js";
 
 // The pure part of the Agents tab by project (SF-220): the rows and their order, the counts and the filter, the picked project, the
 // quiet group, and since when a row says its word.
@@ -176,4 +176,28 @@ test("a stamp of an older Skepr keeps its time where its state can be the word, 
   stampWords(changed, [{ address: "t", word: "idle" }, { address: "b", word: "error" }, { address: "w", word: "question" }], new Set(), NOW);
   assert.deepEqual(["t", "b", "w"].map((a) => saidFor(changed[a], NOW)), ["3d", "1h", null]);
   assert.equal(changed.gone, undefined);
+});
+
+test("by state: every session once, none lost; a row without a time is last; the held one keeps its place", () => {
+  const nodes = [...WORLD(), node("zz", { space: "gone", tab: "tab-none", says: "ready" }), kid("lost", { space: "gone", says: "ready", stamp: { w: "ready", at: NOW, u: true } }),
+    node("old", { space: "a1", tab: "tab-a1h", says: "ready", min: 90 })];
+  const p = stateRows({ items: ITEMS, nodes, now: NOW });
+  assert.deepEqual([p.total, new Set(p.order).size], [15, 15]);
+  assert.deepEqual(p.order.filter((a) => ["a2a", "zz", "old", "lost"].includes(a)), ["a2a", "zz", "old", "lost"]);
+  // the one that asked is held where it was while it now works
+  const before = stateRows({ items: ITEMS, nodes: WORLD(), now: NOW });
+  const after = WORLD();
+  after[2].kids[0].say = { kind: "working", word: "working", tone: "quiet" };
+  const held = stateRows({ items: ITEMS, nodes: after, now: NOW, held: new Set(["w1"]), places: before.places });
+  assert.deepEqual(held.places.get("w1"), before.places.get("w1"));
+  assert.notDeepEqual(stateRows({ items: ITEMS, nodes: after, now: NOW }).places.get("w1"), before.places.get("w1"));
+});
+
+test("a session may be ended only when it and everything under it is quiet for a day, and it isn't pinned, shown or led", () => {
+  const old = (address, more = {}) => node(address, { min: DAY / MIN, ...more });
+  assert.ok(endable([old("x")], "x", [], NOW));
+  assert.ok(endable([old("p", { kids: [old("x")] })], "x", [], NOW), "a sub-agent too");
+  for (const [n, pins] of [[old("x"), ["x"]], [old("x", { shown: true }), []], [old("x", { role: "assistant" }), []], [old("x", { role: "lead" }), []],
+    [old("x", { says: "working" }), []], [node("x", { min: DAY / MIN - 1 }), []], [old("x", { kids: [kid("k", { says: "question" })] }), []], [old("x", { kids: [kid("k")] }), []]])
+    assert.equal(endable([n], "x", pins, NOW), null);
 });

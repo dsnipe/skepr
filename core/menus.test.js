@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { spaceMenu, addMenu, machineMenu, sectionMenu, taskMenu, machineLabel, tabMenu, appMenu, assistantRow, agentChoices, agentHint, tabName, endAgent, NEW_MENU, SWITCH_AGENT } from "./menus.js";
+import { spaceMenu, addMenu, machineMenu, sectionMenu, taskMenu, machineLabel, tabMenu, quietMenu, appMenu, assistantRow, agentChoices, agentHint, tabName, endAgent, NEW_MENU, SWITCH_AGENT } from "./menus.js";
 
 const words = (list) => list.map((x) => (x.sep ? "—" : x.label));
 
@@ -62,4 +62,10 @@ test("the + menu's words: the Assistant's row, the agents it offers, and a tab's
 
 test("the app menu: New space, Keybinds, then the window's themes", () => {
   expect(words(appMenu())).toEqual(["New space", "—", "Keybinds", "—", "Theme: Graphite", "Theme: Ink", "Theme: Moss", "Theme: Atom One Dark"]);
+});
+
+test("a quiet session's menus: End session… takes Close tab's place; without a tab, the small one", () => {
+  expect(words(tabMenu({ link: true, end: true }))).toEqual(["Rename…", "Copy link", "—", "End session…"]);
+  expect(words(tabMenu({ link: true }))).toEqual(["Rename…", "Copy link", "—", "Close tab"]);
+  expect(words(quietMenu())).toEqual(["Open", "Pin to the top", "Copy link", "—", "End session…"]);
 });

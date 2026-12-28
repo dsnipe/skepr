@@ -1,9 +1,11 @@
-// The Agents tab in the order "By project" (SF-220): draws the rows agents-view.js gives, and the counts line above them.
+// The Agents tab in its two orders, "By project" (SF-220) and "By state" (SF-221): draws the rows agents-view.js gives, and the
+// counts line above them.
 // `list` is the Agents view (views/agents.js), which knows each session's words and names and keeps the folds and the filter.
 import { div } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { FILTERS, longFor, saidFor } from "../agents-view.js";
 import { ROLE } from "../core/roles.js";
+import { waits } from "../core/session-state.js";
 import { stateMark } from "../state-mark.js";
 import { LIT, whoName } from "../who-name.js";
 import { LINE, TWO_LINES, programIcon, rowParts } from "../session-row.js";
@@ -40,7 +42,7 @@ export function countsLine(list, view, t) {
 
 export const drawRows = (list, view, t) => view.plan.rows.map((row) => DRAW[row.kind](list, row, view, t).when(row.gap > 0, (el) => el.mt(row.gap)));
 
-const DRAW = { project: projectRow, space: spaceRow, session: sessionRow, section: sectionRow, quiet: quietRow, else: elseRow };
+const DRAW = { project: projectRow, space: spaceRow, session: sessionRow, section: sectionRow, quiet: quietRow, else: elseRow, state: stateRow };
 
 // ---- parts -----------------------------------------------------------------------------------------------------------------------
 
@@ -79,20 +81,28 @@ function end(list, node, view, on, over, t) {
   if (!here && !over) return [];
   // narrow, a ready row has no time: its name needs the room
   return [h_flex().flex_none().items_center().gap(4)
-    .when(over && Boolean(entry), (el) => el.child(list.pinButton(entry, t)))
+    // a row without a tab is pinned from its menu: the button is how it is unpinned
+    .when(over && (Boolean(entry) || list.pins.includes(address)), (el) => el.child(list.pinButton(node, t)))
     .when(Boolean(pic), (el) => el.child(div().id(`icon-${address}`).flex_none().child(pic)))
     .when(Boolean(here), (el) => el.child(tell(node, view, on, t, list.slim)(stateMark(`state-${address}`, here, { ring: list.slim, grey: grey(t, on) }), here)))];
 }
 
-// The row of one session: what a click and the right button do, its ground, its height, its parts.
-function sessionShell(list, node, view, depth, parts, t) {
-  const { address, entry, say } = node, over = list.hovered === address;
-  const row = list.trackHover(list.tabMenu(h_flex(), entry?.tab ?? null, entry?.space ?? null, address), address)
+// What every session's row has: what a click and the right button do, its ground. menu(row): another right button than the tab's.
+function rowShell(list, node, t, { height, depth = 0, menu = null }) {
+  const { address, entry } = node;
+  const row = menu ? menu(h_flex()) : list.tabMenu(h_flex(), entry?.tab ?? null, entry?.space ?? null, address);
+  return list.trackHover(row, address)
     .id(entry ? `ag-${address}` : `sub-${address}`)
-    .pl(8 + STEP * depth).pr(8).h(list.twoLines(say) ? TWO_LINES : LINE).flex_none().rounded(8).gap(7).items_center().cursor_pointer()
+    .pl(8 + STEP * depth).pr(8).h(height).flex_none().rounded(8).gap(7).items_center().cursor_pointer()
     .when(node.shown, (el) => el.bg(t.selected))
     .when(!node.shown, (el) => el.hover((s) => s.bg(t.hover)))
     .on_click(() => list.openNode(node));
+}
+
+// The row of one session: its height, its parts.
+function sessionShell(list, node, view, depth, parts, t, menu = null) {
+  const { address, say } = node, over = list.hovered === address;
+  const row = rowShell(list, node, t, { height: list.twoLines(say) ? TWO_LINES : LINE, depth, menu });
   return rowParts(row, [...parts, ...end(list, node, view, node.shown || over, over, t)],
     { address, say, lit: false, tell: tell(node, view, node.shown || over, t), slim: list.slim });
 }
@@ -158,7 +168,42 @@ function quietRow(list, { node, space }, view, t) {
       .child(name(list, node, list.nodeWho(node), on).flex_shrink(1))
       .when(Boolean(place), (el) => el.child(div().id(`agents-place-${node.address}`).flex_shrink(1000).min_w(0).truncate().text_size(TEXT.caption).text_color(grey(t, on)).child(place))),
     div().id(`long-${node.address}`).flex_none().text_size(SMALL).text_color(grey(t, on)).child(list.quietFor(node, view.now)),
-  ], t);
+  ], t, list.quietMenu(node, view));
+}
+
+// "By state": the project's square, who it is, its space, how long. A question or an error stands on a second line with the time and
+// the space. Little room: the space is left out beside a name that says what the session is on.
+function stateRow(list, row, view, t) {
+  const { node, space, colour } = row, { address, say } = node, over = list.hovered === address, on = node.shown || over;
+  let who = list.nodeWho(node);
+  // A reviewer says what its worker is on, when that is its own task.
+  if (who.role === ROLE.reviewer && node.under && list.taskOf(node.under.address) === list.taskOf(address)) who = { role: who.role, on: list.nodeWho(node.under).on };
+  const two = waits(say);
+  const long = saidFor(node.stamp, view.now);
+  const mark = colour ? square(`agents-square-${address}`, colour) : div().flex_none().size(8);
+  const place = () => div().id(`agents-place-${address}`).flex_shrink(1000).min_w(0).truncate().text_size(TEXT.caption).text_color(grey(t, on)).child(space?.name ?? node.entry?.space_name ?? "");
+  const time = () => div().id(`long-${address}`).flex_none().text_size(SMALL).text_color(grey(t, on))
+    .when(Boolean(say), (el) => el.tooltip(`${say?.word} for ${long}`))
+    .child(long ?? "");
+  const pic = over ? programIcon(node.record?.program ?? node.entry?.program, 14, t.foreground) : null;
+  const tools = over ? [h_flex().flex_none().items_center().gap(4)
+    .when(Boolean(node.entry) || list.pins.includes(address), (el) => el.child(list.pinButton(node, t)))
+    .when(Boolean(pic), (el) => el.child(div().id(`icon-${address}`).flex_none().child(pic)))] : [];
+  const top = [
+    name(list, node, who, on).flex_shrink(1),
+    ...(!two && (!list.slim || !who.on) ? [place()] : []),
+    fill(),
+    ...tools,
+    ...(!two && long ? [time()] : []),
+  ];
+  const shell = rowShell(list, node, t, { height: two ? TWO_LINES : LINE });
+  if (!two) return shell.children([mark, ...top]);
+  return shell.child(mark.self_start().mt(9)).child(v_flex().flex_1().min_w(0).gap(1)
+    .child(h_flex().gap(7).items_center().min_w(0).children(top))
+    .child(h_flex().gap(7).items_center().min_w(0).text_size(SMALL)
+      .child(stateMark(`state-${address}`, say, { grey: grey(t, on) }))
+      .children(long ? [time()] : [])
+      .child(place())));
 }
 
 function heading(list, { id, label, n, open, onClick, say }, t) {
@@ -173,7 +218,7 @@ function heading(list, { id, label, n, open, onClick, say }, t) {
 
 function sectionRow(list, row, view, t) {
   return heading(list, { id: `agents-section-${row.id}`, label: row.label, n: row.count, open: !row.folded, say: row.say,
-    onClick: view.plan.filter ? null : (cx) => list.toggleFold(row.id.startsWith("quiet") ? "open:quiet" : row.id, cx) }, t);
+    onClick: view.plan.filter ? null : (cx) => (row.quiet ? list.toggleStateQuiet(!row.folded, cx) : list.toggleFold(row.id.startsWith("quiet") ? "open:quiet" : row.id, cx)) }, t);
 }
 
 function elseRow(list, row, _view, t) {
