@@ -157,7 +157,7 @@ def cmd_allowed(ctx):
     data = {"allowed": decision.allowed, "rule": decision.rule, "project": decision.project,
             "from": sender.to_dict(), "to": recipient.to_dict(), "reason": "", "hint": ""}
     if decision.allowed:
-        where = ", project %s" % decision.project if decision.project else ""
+        where = ", project %s" % schema.said_in(engine.model, decision.project) if decision.project else ""
         text = "allowed: %s→%s (rule: %s%s)" % (role_word(sender), role_word(recipient), decision.rule, where)
         data["reason"] = "rule %s" % decision.rule
     else:
@@ -205,11 +205,11 @@ def you_are(model, me):
         return "You are: a person outside Herdr (no terminal)"
     leadless = model.leadless_project_of(me.space) if me.space else None
     if leadless and me.role == "none" and me.kind != "tab":        # a project without a lead (PJ-40): a group, no rules; a tab says what it is
-        return 'You are: space %s of project "%s": this project has no lead yet; nothing is restricted' % (name, leadless)
+        return 'You are: space %s of project "%s": this project has no lead yet; nothing is restricted' % (name, schema.said_in(model, leadless))
     if me.kind == "tab":
-        return 'You are: tab "%s" in %s' % (me.tab, name) + (' (%s of project "%s")' % (me.role, me.project) if me.project else "")
+        return 'You are: tab "%s" in %s' % (me.tab, name) + (' (%s of project "%s")' % (me.role, schema.said_in(model, me.project)) if me.project else "")
     if me.project:
-        return 'You are: %s of project "%s" (space %s)' % (me.role, me.project, name)
+        return 'You are: %s of project "%s" (space %s)' % (me.role, schema.said_in(model, me.project), name)
     if me.role == "home":
         return "You are: home (space %s)" % name
     return "You are: outside any project (space %s)" % name

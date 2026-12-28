@@ -96,8 +96,9 @@ def check_news(env):
     if report["loop"] == "dead":
         return fail("DOC-NEWS", "the news loop is dead (last tick %d s ago, pid %s). Run: %s news --ensure" % (
             report["age_s"], report["pid"], env.hp))
-    stuck = ["%s (%d failed deliveries in a row)" % (s, r["attempts"]) for s, r in sorted(report["projects"].items()) if r["warn"]]
-    nostate = [s for s, r in sorted(report["projects"].items()) if r["state"] == "missing"]
+    said = {p.slug: schema.said_name(p.slug, p.title) for p in active}
+    stuck = ["%s (%d failed deliveries in a row)" % (said[s], r["attempts"]) for s, r in sorted(report["projects"].items()) if r["warn"]]
+    nostate = [said[s] for s, r in sorted(report["projects"].items()) if r["state"] == "missing"]
     if stuck or nostate:
         parts = (["digests cannot be delivered for " + ", ".join(stuck)] if stuck else []) + (
             ["no state yet for " + ", ".join(nostate)] if nostate else [])
@@ -128,7 +129,7 @@ def inbox_part(env, active):
     if not waiting:
         return None, ""
     text = "; ".join("%d undelivered digest%s for the lead tab of %s (oldest %s%s)" % (
-        r["count"], "" if r["count"] == 1 else "s", s, age_text(r["oldest_age_s"]), nudge_text(r))
+        r["count"], "" if r["count"] == 1 else "s", schema.said_in(env.loaded.model, s), age_text(r["oldest_age_s"]), nudge_text(r))
         for s, r in sorted(waiting.items()))
     if any(r["oldest_age_s"] > INBOX_WARN_AGE_S for r in waiting.values()):
         return "WARN", "the lead tab has not been prompted for 24 h: " + text

@@ -752,6 +752,9 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-PC-32 | a taken title is refused, in words with no terminal command | `new Apricot` | code 2, "There is already a Apricot." | I | P1 | PC-4 |
 | T-PC-95 | an id that reads like another title: the ambiguity asks for the exact title, and printed commands name the title | a title that is another's id in another case | code 2 with the advice; both found by title; `lead Store` advised | I | P0 | PC-1 |
 | T-PC-96 | a title that starts with "-" is advised by its id | a lead-less project titled "-shop" | `lead alpha` | I | P3 | PC-1 |
+| T-PC-97 | `hp peers` and `hp allowed` name a project by its title where the id does not read like it | a Cyrillic title on an id from Latin letters | the title, never "project <id>" | I | P1 | PC-1 |
+| T-PC-98 | `hp doctor` does the same | the same, with a notes folder that is not there | the title | I | P2 | PC-1 |
+| T-PC-99 | a withdrawn role names it too after the project is deleted | the same, deleted after SessionStart | the title in the sentence, the id in the attribute | I | P2 | PC-1, HK-RR-5 |
 | T-PC-89 | the title as written wins over another project's id | a title that is another's id | `show` finds the titled one | I | P1 | PC-1 |
 | T-PC-90 | an id nobody sees blocks no name | a new name that is another project's id | written with `-2` | I | P0 | PC-1, PC-4 |
 | T-PC-91 | a very long name keeps its title and gets a short id | 300 characters, twice | ids of 40 at most, the second with `-2`; titles whole | I | P2 | PC-4 |
@@ -1414,7 +1417,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | HK-RR-2 | T-LS-13, T-RR-02, L-21.3 |
 | HK-RR-3 | T-LS-12, T-RR-02, T-RR-03, T-RR-06, L-21.2 |
 | HK-RR-4 | T-RR-04, T-RR-06 |
-| HK-RR-5 | T-RR-05, T-RR-06, T-RR-07, T-RR-12, T-RR-13, L-21.2 |
+| HK-RR-5 | T-RR-05, T-RR-06, T-RR-07, T-RR-12, T-RR-13, T-PC-99, L-21.2 |
 | HK-RR-6 | T-RR-03, L-21.2 |
 | HK-RR-7 | T-RR-03, T-RR-08 |
 | HK-RR-8 | T-RR-02, T-RR-07 |
@@ -1517,7 +1520,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | NG-3 | T-INS-22 |
 | NG-4 | T-NG-02, T-SB-06 |
 | NG-5 | T-NG-01, T-UP-03 |
-| PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08, T-PC-95, T-PC-96, T-PC-89, T-PC-90 |
+| PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08, T-PC-95, T-PC-96, T-PC-97, T-PC-98, T-PC-99, T-PC-89, T-PC-90 |
 | PC-2 | T-PC-10, T-PC-11, T-PC-12, T-PC-13, T-PC-15 |
 | PC-3 | T-PC-14, T-PC-16 |
 | PC-4 | T-SB-29, T-SB-32, T-PC-09, T-PC-28, T-PC-30, T-PC-31, T-PC-32, T-PC-90, T-PC-91, T-PC-92, T-PC-93, T-PC-94, T-PC-33, T-PC-34, L-24.1 |

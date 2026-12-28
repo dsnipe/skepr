@@ -165,8 +165,6 @@ def _is_int(value):
 def fold_name(text):
     """A project's name as it is compared (PC-1): one case and one Unicode form (NFKC), so a name typed in another case, or with a
     letter spelled as two code points, is the same name."""
-    import unicodedata          # only the commands compare names: a hook does not pay for it
-
     def form(t):
         return unicodedata.normalize("NFKC", t)
     return form(form(text.strip()).casefold())
@@ -176,7 +174,6 @@ def match_projects(wanted, titles):
     """The ids of the projects that answer to `wanted`, of {id: title} (PC-1): the title as written; else the id as written or the title
     in any case and form; else the id in any case. So a title wins over an id that nobody sees, and two answers are never guessed
     between."""
-    import unicodedata
     name = fold_name(wanted)
     typed = unicodedata.normalize("NFC", wanted.strip())
     for hit in (lambda s, t: unicodedata.normalize("NFC", t.strip()) == typed,
@@ -190,7 +187,6 @@ def match_projects(wanted, titles):
 
 def slugify(title):
     """The id a name's Latin letters and digits give, "" when it has none (PC-4)."""
-    import unicodedata
     text = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii").lower()
     return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:40].strip("-")
 
@@ -200,6 +196,12 @@ def said_name(slug, title):
     the name itself, so a made id ("project-2") never stands in for it."""
     one_line = " ".join(str(title).split())
     return slug if not one_line or slugify(one_line) == slug else one_line
+
+
+def said_in(model, slug):
+    """said_name of the project `slug` of a model; the id when the model has no such project."""
+    project = model.projects.get(slug)
+    return said_name(slug, project.title) if project else slug
 
 
 def project_arg(title, slug):

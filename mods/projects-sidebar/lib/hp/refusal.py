@@ -61,8 +61,7 @@ def _hidden(sender, recipient):
 
 def _title(engine, slug):
     """A project as a refusal names it (schema.said_name)."""
-    project = engine.model.projects.get(slug)
-    return schema.said_name(slug, project.title) if project else slug
+    return schema.said_in(engine.model, slug)
 
 
 def _why(engine, decision, sender, recipient, receiving=False):

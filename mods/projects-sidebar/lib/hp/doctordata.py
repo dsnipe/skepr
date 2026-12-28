@@ -131,13 +131,14 @@ def check_notes_dir(env):
     if loaded.status == "missing" or loaded.exit_code():
         return ok("DOC-NOTES-DIR", "no usable projects.json: no notes folder to look for")
     wanted = sorted((p.slug, schema.expand_path(p.notes_dir, env.ctx.home)) for p in loaded.model.projects.values() if p.notes_dir)
+    said = lambda slug: schema.said_in(loaded.model, slug)
     if not wanted:
         return ok("DOC-NOTES-DIR", "no project sets notes_dir: the lead keeps no notes files")
     missing = [(s, d) for s, d in wanted if not os.path.isdir(d)]
     if missing:
-        return info("DOC-NOTES-DIR", "; ".join("the notes folder %s of project %s does not exist yet (the lead creates it with the first note)" % (d, s)
+        return info("DOC-NOTES-DIR", "; ".join("the notes folder %s of project %s does not exist yet (the lead creates it with the first note)" % (d, said(s))
                                                   for s, d in missing))
-    return ok("DOC-NOTES-DIR", "the notes folder exists: " + "; ".join("%s (%s)" % (d, s) for s, d in wanted))
+    return ok("DOC-NOTES-DIR", "the notes folder exists: " + "; ".join("%s (%s)" % (d, said(s)) for s, d in wanted))
 
 
 def check_leadless(env):
@@ -236,7 +237,7 @@ def web_icons_missing(env, app):
         icons = {}
     if not isinstance(icons, dict):
         icons = {}
-    return [p.slug for p in loaded.model.projects.values()
+    return [schema.said_name(p.slug, p.title) for p in loaded.model.projects.values()
             if p.lead and (icons.get(p.lead) or icons.get(p.lead.rpartition("/")[2])) != p.icon]
 
 

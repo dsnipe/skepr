@@ -286,11 +286,13 @@ def cmd_news(ctx):
         return EXIT_OK
     nudges = {}
     results = news_tick(ctx, store, nudges)
-    lines = ["%s: %s" % (slug, "error: " + detail if kind == "error" else
+    model = load_file(ctx).model if results or nudges else None
+    said = lambda slug: schema.said_in(model, slug) if model else slug
+    lines = ["%s: %s" % (said(slug), "error: " + detail if kind == "error" else
                          "sent %d" % detail if kind == "sent" else kind)
              for slug, (kind, detail) in results.items()]
     shown = {slug: outcome for slug, outcome in nudges.items() if outcome in ("sent", "held", "failed")}
-    lines += ["%s: nudge %s" % (slug, outcome) for slug, outcome in shown.items()]       # only an attempt is worth a line (NEWS-30)
+    lines += ["%s: nudge %s" % (said(slug), outcome) for slug, outcome in shown.items()]       # only an attempt is worth a line (NEWS-30)
     data = {"projects": {slug: {"result": kind, "count": detail} if kind != "error" else
                          {"result": kind, "count": 0, "error": detail} for slug, (kind, detail) in results.items()}}
     for slug, outcome in shown.items():
