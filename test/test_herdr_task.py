@@ -368,7 +368,7 @@ class Autopilot(unittest.TestCase):
         self.cmd("on", space="sp1")
         args = __import__("argparse").Namespace(autopilot="list", json=False)
         out = self.io.StringIO()
-        with self.redirect(out):
+        with self.redirect(out), __import__("unittest.mock").mock.patch.object(self.ap, "off_note", lambda x: None):   # the experiment is on
             self.ap.cmd_autopilot(args)
         lines = out.getvalue().splitlines()
         self.assertTrue(lines[0].startswith("Everywhere: Every hour"), lines)
@@ -7506,8 +7506,10 @@ class Feedback(unittest.TestCase):
         from herdr_task import templates, reactions, autopilot
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             a = f.read()
-        for words in ("## Feedback for Skepr", "Leave feedback for Skepr about", "--no", "--later", "duplicate", "--comment", "in the middle of something urgent"):
+        for words in ("## Feedback for Skepr", "Leave feedback for Skepr about", "--no", "duplicate", "--comment", "in the middle of something urgent"):
             self.assertIn(words, a)
+        from herdr_task import help as topics
+        self.assertIn("--later", topics.AUTOPILOT)   # only an Autopilot wake uses it: told while that experiment is on
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             self.assertIn(templates.FEEDBACK_RULE.strip(), f.read())
         self.assertIn(templates.FEEDBACK_RULE, templates.WORKER_MD)
