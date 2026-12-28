@@ -485,7 +485,7 @@ test("Add a space… ticks any number of the spaces the project does not hold, o
 });
 test("Add a space… writes at once, with Undo, when no lead is concerned", async () => {
   const projects = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", members: ["spA"] } } };
-  const view = await sidebar("tab-lead-working", { "project add --json --yes -- Shop notes billing": wrote("Plan: add notes, billing to Shop", "Their tabs and sessions stay as they are.") }, { window: twoMachines(), projects });
+  const view = await sidebar("tab-lead-working", { "project add --json --dry-run -- Shop notes billing": planned(false, "Add notes and billing to Shop?", "Add"), "project add --json --yes -- Shop notes billing": wrote("Plan: add notes, billing to Shop", "Their tabs and sessions stay as they are.") }, { window: twoMachines(), projects });
   const dialog = await dialogOf(view, "add", "project-add");
   row(dialog, "vm-demo/sp1").click();
   row(dialog, "spD").click();
@@ -493,7 +493,7 @@ test("Add a space… writes at once, with Undo, when no lead is concerned", asyn
   create(dialog).click();
   await dialog.settle();
   await after(view);
-  assert.deepEqual(view.words(), ["project add --json --yes -- Shop notes billing"]);
+  assert.deepEqual(view.words(), ["project add --json --dry-run -- Shop notes billing", "project add --json --yes -- Shop notes billing"]);
   const [toast] = view.toasts();
   assert.deepEqual([toast.title, toast.action.label], ["Added notes and billing to Shop", "Undo"]);
 });
@@ -534,6 +534,18 @@ test("the picker with nothing in it says why, and a broken projects.json says so
   await dialog.settle();
   assert.match(dialog.draw().text(), /projects\.json could not be read/);
 });
+test("Add a space… that takes another project's last space, no lead anywhere: hp says it asks, so the card comes first", async () => {
+  const projects = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", members: ["spA"] }, a: { title: "Project A", members: ["spE"] } } };
+  const view = await sidebar("tab-lead-working", { "project add --json --dry-run -- Shop scratch": planned(true, "Move scratch to Shop?", "Move") }, { window: named(), projects });
+  const dialog = await dialogOf(view, "add", "project-add");
+  row(dialog, "spE").click();
+  create(dialog).click();
+  await dialog.settle();
+  await after(view);
+  assert.deepEqual(view.words(), ["project add --json --dry-run -- Shop scratch"]); // nothing written
+  assert.equal(view.overlays().at(-1).props.view, "project-plan");
+});
+
 // hp's plan says whether a change asks (ask: false, no lead and no last space); then it is written at once, with Undo.
 const planned = (ask, title, button, rows = []) => ok({ id: "shop", ask, plan: ["Plan: x"], diff: ["+a"], written: false, card: said(title, button, rows, { toast: "Its tabs stay." }) });
 

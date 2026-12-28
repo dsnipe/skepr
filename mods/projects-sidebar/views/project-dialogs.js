@@ -338,8 +338,8 @@ export class PickDialog extends Picker {
 
 // ── Add a space… ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// The project menu's "Add a space…" (SB-76): tick any of the spaces the project doesn't hold, of any machine. A project with a
-// lead says here what changes, so there is no second card; only a space that leaves a project with a lead goes to the plan card.
+// The project menu's "Add a space…" (SB-76): tick any of the spaces the project doesn't hold, of any machine. It says here what a
+// lead and an emptied project mean; where either is concerned (hp says so) the plan card asks before anything is written.
 export class AddDialog extends Picker {
   init(given, cx) {
     super.init(given, cx);
@@ -378,7 +378,7 @@ export class AddDialog extends Picker {
   apply(action, project, args, ask) {
     close();
     if (ask) openPlan(action, { project, args });
-    else request({ action, project, args, direct: true });
+    else request({ action, project, args, ifAsked: true }); // hp has the last word: the runner shows the card when it says to ask
   }
 
   key(e, cx) {
