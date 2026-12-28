@@ -1,4 +1,4 @@
-// Usage insights (the "insights" add-on, docs/insights.md): what the person does on screen, one JSON line per event,
+// Usage insights (the "usage" add-on, an experiment: docs/insights.md): what the person does on screen, one JSON line per event,
 // kept only on their own machine in ~/.local/state/skepr/service/usage.jsonl, so their own agents can suggest better ways to
 // work when the person asks. Private: nothing here or in its writers makes a network call; the data never leaves the
 // machine unless the person's own agent reads it over their own machines' link.

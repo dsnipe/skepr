@@ -72,7 +72,7 @@ test("look data's top lists every part of the snapshot (every key the Snapshot t
   const body = types.slice(types.indexOf("export interface Snapshot {"), types.indexOf("\n}", types.indexOf("export interface Snapshot {")));
   const keys = [...body.matchAll(/^  (\w+)\??:/gm)].map((m) => m[1]);
   expect(keys).toContain("machines");
-  const full = { ...snap, ...Object.fromEntries(keys.filter((k) => !(k in snap)).map((k) => [k, { fake: 1 }])) };
+  const full = { ...snap, ...Object.fromEntries(keys.filter((k) => !(k in snap)).map((k) => [k, { fake: 1 }])), off: ["voice"] };
   const a = await voiceTool("look", { what: "data" }, web, io({ snap: () => full }));
   for (const k of keys) expect(a.result).toContain(`\n${k}:`);
   for (const s of Object.keys(SOURCES)) expect(a.result).toContain(`\n${s}`);

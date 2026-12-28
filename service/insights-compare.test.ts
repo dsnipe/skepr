@@ -55,7 +55,7 @@ const openCompare = async (mode?: string) => {
 };
 
 beforeEach(() => {
-  shared = {}; execs = []; data = sample(); halves = split(); failSplit = false; spawned.length = 0; built.length = 0; later.length = 0;
+  shared = { "addons.experiments": ["insights"] }; execs = []; data = sample(); halves = split(); failSplit = false; spawned.length = 0; built.length = 0; later.length = 0;
   panel = new (Insights as any)();
   panel.init({}, cx);
 });

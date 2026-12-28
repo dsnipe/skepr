@@ -7,15 +7,25 @@
 // to other machines).
 // Shared: the source is lib/addons.js; bin/sync-shared copies it into each mod in lib/COPIES.
 // Edit lib/addons.js, never a mod's copy, then run bin/sync-shared.
-//   on("voice")                  false only when the person switched it off
+// An experiment (EXPERIMENTS; "experiment" in lib/addons.json) is the other way round: off until it is turned on
+// (`skepr experiments on insights`), so the ones on are kept: shared "addons.experiments", "everywhere.experiments".
+// While off it is shown nowhere, Skepr settings included (offered()).
+//   on("voice")                  false only when the person switched it off; an experiment: true only when they turned it on
 //   await manifest()             lib/addons.json, as installed (appHome()/lib)
-//   flip("voice", false)         the new off list, already in shared state: save it as "off"
+//   offered(m)                   the add-ons Settings has a switch for now
+//   flip("voice", false)         flipped in shared state; returns what writes it into the settings file's "everywhere"
 
 import { shared, setShared, appHome, readTextFile } from "herdr";
 
-export const off = () => (Array.isArray(shared("addons.off")) ? shared("addons.off") : []);
+// The ids marked "experiment" in lib/addons.json (test_repo.py checks they agree): on() can't wait for a file, and must not
+// take one for a feature that is on.
+export const EXPERIMENTS = ["autopilot", "insights", "usage"];
 
-export const on = (id) => !off().includes(id);
+const list = (key) => (Array.isArray(shared(key)) ? shared(key) : []);
+
+export const on = (id) => (EXPERIMENTS.includes(id) ? list("addons.experiments").includes(id) : !list("addons.off").includes(id));
+
+export const offered = (m) => (m?.addons ?? []).filter((a) => a.switch && (!a.experiment || on(a.id)));
 
 let cached = null, askedAt = 0; // while the read is out: when it went
 export function manifest() {
@@ -36,7 +46,8 @@ export function blockers(m, id, next) {
 }
 
 export function flip(id, next) {
-  const list = next ? off().filter((x) => x !== id) : [...new Set([...off(), id])];
-  setShared("addons.off", list);
-  return list;
+  const field = EXPERIMENTS.includes(id) ? "experiments" : "off", key = `addons.${field}`;
+  const ids = next === (field === "experiments") ? [...new Set([...list(key), id])] : list(key).filter((x) => x !== id);
+  setShared(key, ids);
+  return (everywhere) => { if (ids.length) everywhere[field] = ids; else delete everywhere[field]; };
 }

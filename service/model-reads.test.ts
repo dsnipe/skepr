@@ -45,6 +45,7 @@ beforeEach(() => {
   process.env.PATH = `${join(root, "bin")}:${before.PATH}`;
   process.env.HERDR_TASK_SETTINGS = join(root, "settings.json");
   process.env.HERDR_AUTOPILOT_HOME = join(root, "heartbeats");
+  writeFileSync(join(root, "settings.json"), JSON.stringify({ everywhere: { experiments: ["autopilot"] } }));
   sent = [];
 });
 afterEach(() => {
@@ -133,7 +134,7 @@ test("Autopilot is asked only after its file, the settings, the heartbeat or thi
   put("x-a.json", list("x-a", "A list change is not Autopilot's"));
   await m.readAutopilot();
   expect(calls().length).toBe(2);
-  writeFileSync(join(root, "settings.json"), '{"everywhere":{}}');
+  writeFileSync(join(root, "settings.json"), '{"everywhere":{"experiments":["autopilot"],"autopilot":{}}}');
   await m.readAutopilot();
   expect(calls().length).toBe(3);
   mkdirSync(join(root, "heartbeats"));
@@ -193,4 +194,17 @@ test("an Autopilot read that failed is tried again, and one long unchanged is re
   m.pilotReadAt -= 6 * 60_000;
   await m.readAutopilot();
   expect(calls().length).toBe(failed + 2);
+});
+
+test("Autopilot is an experiment: off, herdr-task isn't asked and no space has one; on again, it is asked at once", async () => {
+  put(".autopilot.json", { spaces: { sp1: { on: true } } });
+  const m = model();
+  await m.readAutopilot();
+  expect(m.pilotKnown("sp1")).toMatchObject({ on: true });
+  writeFileSync(join(root, "settings.json"), '{"everywhere":{}}');
+  await m.readAutopilot(true);
+  expect([calls().length, m.pilotKnown("sp1"), m.pilotOn()]).toEqual([1, null, false]);
+  writeFileSync(join(root, "settings.json"), '{"everywhere":{"experiments":["autopilot"]}}');
+  await m.readAutopilot();
+  expect([calls().length, m.pilotKnown("sp1")?.on]).toEqual([2, true]);
 });

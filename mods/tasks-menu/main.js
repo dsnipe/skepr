@@ -3,7 +3,7 @@
 //   "group"   the header's ⋯: group the list For you, by space or by status (shared "tasks.group",
 //             kept; props().current, the panel's grouping now: core/tasks.js groupNow), New task (N, which the panel
 //             does itself: shared "tasks.menureq"), Plan (P): the Plan window (mods/plan), and Insights
-//             (mods/skepr-insights, the panel beside Tasks)
+//             (mods/skepr-insights, the panel beside Tasks) while that experiment is on
 //   "plan-scope"  the Plan window's scope button, under it: the projects, the current space's first and marked
 //             (props().items, props().current), written to shared "plan.scope" (that window's pick)
 //   "filter"  the filter row's More: the statuses that don't get a chip of their own;
@@ -27,6 +27,7 @@ import { taskMenu } from "./core/menus.js";
 import { detach, settle } from "./core/pending.js";
 import { openPlan } from "./plan-open.js";
 import { openInsights } from "./insights-open.js";
+import { on as addonOn } from "./addons.js";
 import { guardStart } from "./host-full-view.js";
 
 // Skepr's GROUP_WORDS (core/tasks.js GROUP_BY).
@@ -46,7 +47,7 @@ function sections() {
     pick: (key) => setShared("tasks.filterreq", { key, at: Date.now() }) }];
   const current = GROUPS.some((g) => g.key === p.current) ? p.current : "you";
   return [{ title: "Group by", items: GROUPS, current, pick: (key) => setShared("tasks.group", key) },
-    { title: null, checks: false, current: null, items: [{ key: "new", label: "New task", hint: "N" }, { key: "plan", label: "Plan", hint: "P" }, { key: "insights", label: "Insights" }],
+    { title: null, checks: false, current: null, items: [{ key: "new", label: "New task", hint: "N" }, { key: "plan", label: "Plan", hint: "P" }, ...(addonOn("insights") ? [{ key: "insights", label: "Insights" }] : [])],
       pick: (key) => (key === "new" ? setShared("tasks.menureq", { key, at: Date.now() }) : key === "plan" ? openPlan() : openInsights()) }];
 }
 

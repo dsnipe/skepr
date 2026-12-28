@@ -8,7 +8,7 @@ import { setPushEndpoint, useSnap } from '@client/kernel.ts'
 import { Ghost, Primary, Small } from '@client/ui.tsx'
 import { Switch, card, heading, rowLook } from '@client/Settings.tsx'
 import { dropOldWorker, registerWorker } from './worker.ts'
-import { DEFAULT_TOPICS, PUSH_TOPICS, deviceState, type DeviceState, type PushTopic } from '@shared/alerts.ts'
+import { DEFAULT_TOPICS, deviceState, offeredTopics, type DeviceState, type PushTopic } from '@shared/alerts.ts'
 
 type Server = { on: boolean; topics: PushTopic[]; muted: string[]; devices: number }
 
@@ -162,7 +162,7 @@ export function DeviceAlerts({ phone }: { phone: boolean }) {
           <section className="w-full" aria-labelledby="device-topics">
             <h3 id="device-topics" className={heading(phone)}>Tell this device about</h3>
             <dl className={phone ? card : undefined}>
-              {PUSH_TOPICS.map((t) => (
+              {offeredTopics(snap?.off).map((t) => (
                 <div key={t.id} className={rowLook(phone)}>
                   <dt className="flex min-w-0 flex-1 flex-col">
                     {t.label}

@@ -1,4 +1,4 @@
-// Usage insights in the web app (the "insights" add-on, docs/insights.md): what is on screen and for how long, the
+// Usage insights in the web app (the "usage" add-on, an experiment: docs/insights.md): what is on screen and for how long, the
 // actions pressed, features used and errors met, sent in a batch every 30 s to this app's own service
 // (POST api/action { type: "usage" }), which keeps them on its machine (service/usage.ts). Kinds, ids, counts and
 // times only: never a message's words. Nothing else is called: no other server, no analytics library.
@@ -22,6 +22,7 @@ export interface Shown {
 
 let buf: Event[] = []
 let off = false
+let told = false // whether a snapshot has said if it is on: until then nothing is sent
 let surface = 'web'
 let shown: { key: string; fields: Record<string, unknown>; since: number } | null = null
 const sent = new Set<string>()
@@ -83,7 +84,8 @@ export function noteAct(a: { type: string; cid?: string; key?: unknown }) {
 
 /** The add-ons switched off, from each snapshot: off, nothing is kept or sent; on again, it starts afresh. */
 export function followOff(list: string[] | undefined) {
-  const now = !!list?.includes('insights')
+  const now = !list || list.includes('usage')
+  told = true
   if (now && !off) {
     buf = []
     shown = null
@@ -92,12 +94,12 @@ export function followOff(list: string[] | undefined) {
 }
 
 export async function flush(keepalive = false) {
-  if (off || !buf.length) return
+  if (off || !told || !buf.length) return
   const events = buf
   buf = []
   try {
     const r = await fetch('api/action', { method: 'POST', keepalive, headers: { 'content-type': 'application/json', 'x-skepr': '1' }, body: JSON.stringify({ type: 'usage', events }) })
-    if ((await r.json().catch(() => ({})))?.on === false) followOff(['insights'])
+    if ((await r.json().catch(() => ({})))?.on === false) followOff(['usage'])
   } catch {
     /* offline: these are dropped, never worth a retry */
   }
@@ -113,10 +115,11 @@ export function startUsage(current: () => Shown) {
   })
 }
 
-/** tests: back to a fresh page */
+/** tests: back to a fresh page, told that it is on */
 export function resetUsage() {
   buf = []
   off = false
+  told = true
   shown = null
   sent.clear()
 }

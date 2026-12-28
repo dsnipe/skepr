@@ -21,7 +21,7 @@ import { spaces, inRender } from "./live.js";
 import { SKEPR_FILE, SKEPR_DEFAULTS, LOCAL_MACHINE, skeprFor, skeprLayers, machineOfSpace } from "./coordinator.js";
 import * as models from "./settings.js";
 import { layoutSection } from "./layout.js";
-import { manifest } from "./addons.js";
+import { manifest, on as addonOn } from "./addons.js";
 import { note } from "./usage.js";
 import { over } from "./over.js";
 import { keptDue, secretsInit, secretsSection } from "./secrets-section.js";
@@ -142,7 +142,8 @@ export default class SkeprSettings extends View {
   // Whether a page shows in this scope.
   shows(id, scope = this.scope) {
     const s = SECTIONS.find((x) => x.id === id);
-    if (!s) return false;
+    // Autopilot is an experiment (docs/experiments.md): no page until it is turned on
+    if (!s || (id === "autopilot" && !addonOn(id))) return false;
     if (!scope) return true;
     return s.space === "local" ? !spaceById(scope)?.machine && !scope.includes("/") : Boolean(s.space);
   }
@@ -670,7 +671,7 @@ export default class SkeprSettings extends View {
     const own = (id) => {
       const l = this.cfg.spaces?.[id] ?? {};
       return ["coordinator", "worker", "reviewer"].filter((k) => l[k] != null).length
-        + ["tasks", "automations", "backup", "autopilot", "agents"].reduce((n, k) => n + Object.keys(l[k] ?? {}).length, 0);
+        + ["tasks", "automations", "backup", ...(addonOn("autopilot") ? ["autopilot"] : []), "agents"].reduce((n, k) => n + Object.keys(l[k] ?? {}).length, 0);
     };
     const pick = (id) => (_e, cx) => this.pickScope(id, cx);
     const machinesHere = [...new Set(shown.map((s) => s.machine))];
@@ -698,6 +699,7 @@ export default class SkeprSettings extends View {
 
   draw(cx) {
     const t = theme();
+    if (!this.shows(this.section)) this.section = "agents"; // its experiment was turned off while it was open
     const navRow = (id, title, icon, on, onClick) => h_flex().id(`sh-s-${id}`).h(30).gap(10).px(10).flex_none()
       .items_center().rounded(RADIUS.card).bg(on ? t.raised : "#00000000")
       .when(!on, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)))

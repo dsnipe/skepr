@@ -47,11 +47,11 @@ class UsageIsLocal(unittest.TestCase):
                 self.assertNotIn(name, deps, f"{p} depends on a {name} package")
 
     def test_the_addon_says_its_promise(self):
-        a = next(x for x in json.load(open(J("lib", "addons.json")))["addons"] if x["id"] == "insights")
+        a = next(x for x in json.load(open(J("lib", "addons.json")))["addons"] if x["id"] == "usage")
         self.assertTrue(a["switch"])
         self.assertIn("never sent to Skepr's makers", a["about"])
         self.assertIn("never your words", a["about"])
-        self.assertIn("Usage insights", open(J("templates", "assistant.md")).read())
+        self.assertTrue(a["experiment"])
 
 
 if __name__ == "__main__":

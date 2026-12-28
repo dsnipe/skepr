@@ -1,4 +1,4 @@
-// Usage insights in the window (the "insights" add-on): note("view", { view: "settings" }) appends one line to
+// Usage insights in the window (the "usage" add-on, an experiment): note("view", { view: "settings" }) appends one line to
 // usage.jsonl in the service's folder on this machine (~/.local/state/skepr/service), and nothing while the add-on is off. Kinds, ids, counts and times
 // only (core/usage.js keeps those and drops the rest). No network call: a local shell append, nothing else.
 // Shared: the source is lib/usage.js; bin/sync-shared copies it into each mod in lib/COPIES.
@@ -15,7 +15,7 @@ import { dirs } from "./dirs.js";
 const dir = () => dirs().service;
 
 export function note(kind, fields = {}) {
-  if (!on("insights")) return;
+  if (!on("usage")) return;
   const e = { ...fields, kind, from: "window", at: Date.now() };
   if (typeof e.ms !== "number") return append(e);
   // a timed view: a Delete since it began (from anywhere: Settings, an agent, another machine's) leaves only the time
@@ -34,7 +34,7 @@ function append(e) {
 let shown = null;
 function look() {
   // off: no view is timed, so turning it on again starts from then
-  const f = on("insights") && win()?.active ? focused() : null;
+  const f = on("usage") && win()?.active ? focused() : null;
   const key = f ? `${f.space}\t${f.tab}` : "";
   if (shown?.key === key) return;
   const now = Date.now();

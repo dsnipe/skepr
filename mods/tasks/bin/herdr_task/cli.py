@@ -11,7 +11,7 @@ import sys
 import time
 
 from . import link, tell
-from .base import bundle, ENTRY, Fail, guard, run, STORE, sync_held, VERSION
+from .base import addon_off, bundle, ENTRY, Fail, guard, run, STORE, sync_held, VERSION
 from .agents import LINE_MAX, SUMMARY_MAX
 from .launch import cmd_allow, name_tabs
 from .commands import (
@@ -27,12 +27,12 @@ from .restore import cmd_restore_list
 from .archive import cmd_archive_files
 from .automations import auto_list, cmd_auto, cmd_scheduler, cmd_track, EVENTS, HOW
 from .machines import cmd_assistants, cmd_machines, cmd_sync_auto, cmd_tell
-from .addons import cmd_addons
+from .addons import cmd_addons, cmd_experiments
 from .autopilot import cmd_autopilot, cmd_complete, cmd_progress
 from .flags import cmd_flags
 from .clis import cmd_models
 from .home import cmd_home
-from .help import cmd_help, TOPICS
+from .help import cmd_help, topics
 from .assistant_settings import cmd_session_note
 from .far import cmd_undelivered
 from .feedback import cmd_feedback
@@ -270,7 +270,14 @@ def main():
 
     p = argparse.ArgumentParser(prog="herdr-task", description="Herdr's tasks: add, start and finish work for a folder.",
                                 epilog="Run on another machine's folder: herdr-task --on <machine> <command> ...")
-    sub = p.add_subparsers(dest="cmd")
+    sub = p.add_subparsers(dest="cmd", metavar="<command>")
+
+    # An experiment (addons.py) that is off still takes its commands, but the help doesn't name them.
+    def tried(addon_id, words):
+        return argparse.SUPPRESS if addon_off(addon_id) else words
+
+    def trial(addon_id, name, help):
+        return sub.add_parser(name) if addon_off(addon_id) else sub.add_parser(name, help=help)
 
     def cmd(name, fn, help, id=True):
         c = sub.add_parser(name, help=help)
@@ -323,18 +330,18 @@ def main():
     c = cmd("list", cmd_list, "list tasks", id=False)
     c.add_argument("--all", action="store_true", help="every folder's tasks on this machine")
     c.add_argument("--archived", action="store_true", help="the archived tasks instead (Done ones archive themselves after a week), latest first")
-    c = sub.add_parser("stats", help="how your tasks go, here and on linked machines: done, times, review rounds, tokens (--artifact: as charts)")
+    c = sub.add_parser("stats", help="how your tasks go, here and on linked machines: done, times, review rounds, tokens")
     c.add_argument("--since", default="7d", help="7d (default), 30d, 90d or a date (2026-12-01)")
     c.add_argument("--by", default="project", choices=["project", "folder", "model", "agent", "week"])
     c.add_argument("--folder", help="only this folder's tasks")
     c.add_argument("--project", help="only this project's (projects.json)")
     c.add_argument("--json", action="store_true")
     c.add_argument("--rows", action="store_true", help="with --json: one row per task in the window too")
-    c.add_argument("--insights", type=int, choices=[7, 30, 90], metavar="DAYS", help="what the Insights tab shows for the last 7, 30 or 90 days, as JSON")
-    c.add_argument("--split", metavar="DATE", help="with --insights: before DATE and from it on, two equal runs of days (Before & after)")
-    c.add_argument("--of", metavar="PROJECT", help="with --split: only this project, by its name in --insights")
-    c.add_argument("--artifact", action="store_true", help="publish the numbers as the Insights artifact (updated in place each time)")
-    c.add_argument("--id", dest="artifact_id", help="with --artifact: the artifact to update")
+    c.add_argument("--insights", type=int, choices=[7, 30, 90], metavar="DAYS", help=tried("insights", "what the Insights tab shows for the last 7, 30 or 90 days, as JSON"))
+    c.add_argument("--split", metavar="DATE", help=tried("insights", "with --insights: before DATE and from it on, two equal runs of days (Before & after)"))
+    c.add_argument("--of", metavar="PROJECT", help=tried("insights", "with --split: only this project, by its name in --insights"))
+    c.add_argument("--artifact", action="store_true", help=tried("insights", "publish the numbers as the Insights artifact (updated in place each time)"))
+    c.add_argument("--id", dest="artifact_id", help=tried("insights", "with --artifact: the artifact to update"))
     c.add_argument("--here", action="store_true", help="this machine only (default: the linked machines too)")
     c.add_argument("--feed", type=int, metavar="SINCE_MS", help=argparse.SUPPRESS)  # asked by another machine's stats
     c.set_defaults(fn=cmd_stats)
@@ -433,7 +440,7 @@ def main():
     g = c.add_mutually_exclusive_group()
     g.add_argument("--file", action="store_true", help="Assistant, after the person's yes: search open issues for a duplicate, then file it")
     g.add_argument("--no", action="store_true", help="Assistant: the person said no; never offered again")
-    g.add_argument("--later", action="store_true", help="Assistant on an Autopilot wake: offer it once the person is back")
+    g.add_argument("--later", action="store_true", help=tried("autopilot", "Assistant on an Autopilot wake: offer it once the person is back"))
     g.add_argument("--list", action="store_true", help="what waits to be offered in this space")
     for f, words in (("goal", "what they were trying to do"), ("happened", "what went wrong"), ("tried", "what was tried"),
                      ("expected", "what should have happened"), ("fix", "a suggested fix"), ("repro", "minimal steps to reproduce")):
@@ -593,7 +600,7 @@ def main():
     c.add_argument("--agent", required=True, choices=["pi", "opencode"])
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_models)
-    ap = sub.add_parser("autopilot", help="a space's Assistant woken on a schedule or by events, with the heartbeat "
+    ap = trial("autopilot", "autopilot", help="a space's Assistant woken on a schedule or by events, with the heartbeat "
                         "(Everywhere's schedule, events and heartbeat, unless a space sets its own; each space switches it on)").add_subparsers(dest="autopilot")
 
     def ap_cmd(name, help, space=True, everywhere=False):
@@ -628,12 +635,12 @@ def main():
     ap_cmd("run-now", "wake its Assistant now (queued until it is idle)")
     ap_cmd("brief", "the whole instructions a full wake brings (heartbeat, direction, saved progress), for an Assistant whose short wake says so")
     ap_cmd("heartbeat", "the heartbeat this space works from (--everywhere: Everywhere's), and Everywhere's file from before (made with a starter when missing)", everywhere=True)
-    c = sub.add_parser("progress", help="an Assistant on Autopilot saves its progress and next step: progress \"Started HAT-4; next: check its review\"")
+    c = trial("autopilot", "progress", help="an Assistant on Autopilot saves its progress and next step: progress \"Started HAT-4; next: check its review\"")
     c.add_argument("text")
     c.add_argument("--space")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_progress)
-    c = sub.add_parser("complete", help="an Assistant on Autopilot proved its heartbeat's stopping goal: turns Autopilot off")
+    c = trial("autopilot", "complete", help="an Assistant on Autopilot proved its heartbeat's stopping goal: turns Autopilot off")
     c.add_argument("evidence")
     c.add_argument("--space")
     c.add_argument("--json", action="store_true")
@@ -657,8 +664,8 @@ def main():
     c.add_argument("--go", action="store_true", help="try each listed host once now (ssh, batch mode); at most once every 10 minutes")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_machines)
-    c = sub.add_parser("help", help="a part of an agent's instructions that is rarely needed: " + ", ".join(TOPICS))
-    c.add_argument("topic", nargs="?", choices=list(TOPICS), help="which part (default: list them)")
+    c = sub.add_parser("help", help="a part of an agent's instructions that is rarely needed: " + ", ".join(topics()))
+    c.add_argument("topic", nargs="?", help="which part (default: list them)")
     c.set_defaults(fn=cmd_help)
     ho = sub.add_parser("home", help="a machine's home Assistant: show (default) says whether you are one and how the machine is now")
     ho.set_defaults(fn=cmd_home, home=None, json=False)
@@ -684,9 +691,19 @@ def main():
     c.add_argument("--json", action="store_true")
     for word in ("on", "off"):
         c = ads.add_parser(word)
-        c.add_argument("addon", help="its id or title (list shows them), e.g. machines, autopilot")
+        c.add_argument("addon", help="its id or title (list shows them), e.g. machines, web")
         c.add_argument("--json", action="store_true")
     ad.add_argument("--json", action="store_true")
+    ex = sub.add_parser("experiments")  # `skepr experiments`: no help here, an agent reads this list
+    ex.set_defaults(fn=cmd_experiments, experiments=None)
+    ex.add_argument("--json", action="store_true")
+    exs = ex.add_subparsers(dest="experiments")
+    c = exs.add_parser("list")
+    c.add_argument("--json", action="store_true")
+    for word in ("on", "off"):
+        c = exs.add_parser(word)
+        c.add_argument("ids", nargs="+", help="autopilot, insights, usage (list says what each is)")
+        c.add_argument("--json", action="store_true")
     c = sub.add_parser("assistants", help="every live Assistant on every machine reachable from here: its address (machine/terminal), space and folder")
     c.add_argument("--refresh", action="store_true", help="look again now")
     c.add_argument("--json", action="store_true")

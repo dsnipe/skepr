@@ -179,42 +179,5 @@ class Command(unittest.TestCase):
         self.assertNotIn("SECRET PROMPT", out.getvalue())
 
 
-class KeptLayout(unittest.TestCase):
-    """A layout the person changed is kept on update: it still gets the Insights block, once."""
-
-    @classmethod
-    def setUpClass(cls):
-        loader = SourceFileLoader("skepr_installer_insights", os.path.join(ROOT, "bin", "skepr"))
-        cls.installer = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-        loader.exec_module(cls.installer)
-
-    def test_the_block_is_added_to_an_older_layout_and_nothing_else_changes(self):
-        for name in ("skepr",):
-            with open(os.path.join(ROOT, "layouts", name + ".json")) as f:
-                shipped = json.load(f)
-            old = json.loads(json.dumps(shipped))
-            body = self.find(old, "panel-body")
-            body["children"] = [c for c in body["children"] if c["id"] != "skepr-insights"]
-            body["active"] = "files"
-            moved, said = self.installer.move_layout_blocks(json.dumps(old), name)
-            self.assertEqual(said, ["Insights, a tab beside Tasks"], name)
-            new = json.loads(moved)
-            self.assertEqual(self.find(new, "skepr-insights"),
-                             {"id": "skepr-insights", "type": "block", "content": {"mod": "skepr-insights"}})
-            self.find(new, "panel-body")["children"].pop()
-            self.assertEqual(new, old, name)
-            self.assertEqual(self.installer.move_layout_blocks(moved, name), (None, []), "only once")
-            self.assertEqual(self.installer.move_layout_blocks(json.dumps(shipped), name), (None, []), "shipped has it")
-
-    def find(self, node, id):
-        if node.get("id") == id:
-            return node
-        for c in node.get("children") or []:
-            found = self.find(c, id)
-            if found:
-                return found
-        return None
-
-
 if __name__ == "__main__":
     unittest.main()

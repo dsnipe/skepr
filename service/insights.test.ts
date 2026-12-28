@@ -74,7 +74,7 @@ const answers = (data: any = sample(), halves: any = split()) => { answer = () =
 const called = (e: any, name: string) => e.calls.some(([n]: [string]) => n === name);
 
 beforeEach(async () => {
-  shared = {}; ran = []; execs = []; closed = []; written = new Map(); told = []; commands = []; spawned.length = 0;
+  shared = { "addons.experiments": ["insights"] }; ran = []; execs = []; closed = []; written = new Map(); told = []; commands = []; spawned.length = 0;
   published = () => ({ code: 0, stdout: JSON.stringify({ id: "a1", version: 1 }), stderr: "" }); built.length = 0; later.length = 0; focused = [];
   shown = { hidden: false, active: "skepr-insights" };
   answer = () => ({ code: 0, stdout: JSON.stringify(sample()), stderr: "" });

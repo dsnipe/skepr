@@ -1253,7 +1253,7 @@
     },
     {
       "id": "insights",
-      "addon": "insights",
+      "addon": "usage",
       "title": "Usage insights: a private local log of how the person uses Skepr, for their own agents' tips",
       "core": [
         "usage",
