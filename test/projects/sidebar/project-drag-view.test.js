@@ -23,24 +23,24 @@ const release = async (el) => {
   for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); // the steps run one after the other
 };
 
-test("the header dragged below a plain space: the drop line below that row, the group moves as one on release, the lead is not opened", async () => {
-  const view = await show();
+test("the header dragged below another project: the drop line below it, the group moves as one on release, the lead is not opened", async () => {
+  const view = await show({ projects: { tools: TOOLS } });
   const header = view.root.get("project-shop");
   press(header);
   move(view.root.get("space-spE"));
   const root = view.draw();
-  assert.deepEqual(ids(root), ["project-shop", "space-spA", "space-spB", "space-spC", "project-drop-1", "space-spE", "project-drop-line", "space-spF"]);
+  assert.deepEqual(ids(root), ["project-shop", "space-spA", "space-spB", "space-spC", "project-drop-1", "project-tools", "space-spE", "space-spF", "project-drop-line"]);
   const wrap = root.get("project-drop-1");
-  assert.ok(wrap, "a wrapper at the layout item of spE");
+  assert.ok(wrap, "a wrapper at the layout item of tools");
   assert.deepEqual(wrap.get("project-drop-line").calls.filter(([n]) => n === "bottom" || n === "top").map(([n]) => n), ["bottom"]);
   assert.deepEqual(ran(), []); // nothing runs while the pointer is down
   await release(root.get("space-spE"));
-  assert.deepEqual(ran(), [["space.move", { id: "spE", index: 1 }]]);
+  assert.deepEqual(ran(), [["space.move", { id: "spE", index: 1 }], ["space.move", { id: "spF", index: 2 }]]);
   view.draw().get("project-shop").click(); // the click that follows a drag is not a click
-  assert.deepEqual(ran().map(([n]) => n), ["space.move"]);
+  assert.deepEqual(ran().map(([n]) => n), ["space.move", "space.move"]);
 });
-test("above a plain space the line is on top and the project goes before it", async () => {
-  const view = await show({ order: ["spE", "spA", "spB", "spC", "spF"] });
+test("above another project the line is on top and the project goes before it", async () => {
+  const view = await show({ order: ["spE", "spA", "spB", "spC", "spF"], projects: { tools: TOOLS } });
   press(view.root.get("project-shop"));
   move(view.root.get("space-spE"));
   const wrap = view.draw().get("project-drop-0");
@@ -99,11 +99,11 @@ test("a drag released over nothing is cancelled, and the next click works", asyn
   assert.equal(view.store.get("projects.folded"), '["shop"]');
 });
 test("a folded project drags like an open one", async () => {
-  const view = await show({ stored: { "projects.folded": '["shop"]' } });
+  const view = await show({ stored: { "projects.folded": '["shop"]' }, projects: { tools: TOOLS } });
   press(view.root.get("project-shop"));
   move(view.root.get("space-spE"));
   await release(view.draw().get("space-spE"));
-  assert.deepEqual(ran(), [["space.move", { id: "spE", index: 1 }]]);
+  assert.deepEqual(ran(), [["space.move", { id: "spE", index: 1 }], ["space.move", { id: "spF", index: 2 }]]);
 });
 test("a space of another machine is no target: no line, no move", async () => {
   const view = await show({ remote: ["spE"] });
@@ -114,13 +114,13 @@ test("a space of another machine is no target: no line, no move", async () => {
   await release(root.get("space-spE"));
   assert.deepEqual(ran(), []);
 });
-test("a plain space still drags as before, and a member row dropped among its own rows reorders them", async () => {
+test("a space of no project dragged onto a project goes to the top of its own; a member row dropped among its rows reorders them", async () => {
   const view = await show();
-  press(view.root.get("space-spE"));
+  press(view.root.get("space-spF"));
   move(view.root.get("space-spA"));
   assert.ok(view.draw().get("space-spA").all().length > 0);
   await release(view.draw().get("space-spA"));
-  assert.deepEqual(ran(), [["space.move", { id: "spE", index: 1 }]]);
+  assert.deepEqual(ran(), [["space.move", { id: "spF", index: 4 }]]);
   globalThis.fake.ran.length = 0;
   press(view.draw().get("space-spC"));
   move(view.draw().get("space-spB"));
@@ -148,6 +148,7 @@ test("a drag left over from a release outside the window is ended by the next pr
 test("a project on two machines: each header moves its own machine's part", async () => {
   const projects = { shop: { ...base.projects.projects.shop, members: ["spB", "spC", "vm-b/sp1", "vm-b/sp2"] } };
   const order = ["spA", "spB", "spC", "spE", "vm-b/sp1", "vm-b/sp2", "vm-b/spX"];
+  projects.tools = { title: "Tools", members: ["spE", "vm-b/spX"] };
   const view = await show({ order, projects });
   const headers = view.root.all().filter((el) => el.arg("id") === "project-shop");
   assert.equal(headers.length, 2);

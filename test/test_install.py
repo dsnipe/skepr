@@ -1062,7 +1062,10 @@ class ProjectsLayout(unittest.TestCase):
         keys = json.load(open(os.path.join(self.root, APP, "keys.json")))
         # Ctrl+Alt+0..9 (SF-31, the project scope, SB-52) and Alt+0 (SF-223, the project's lead) beside the F keys
         scope = {"alt-0": "tabs-tasks.lead", **{f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}}
-        self.assertEqual(keys["layout:skepr"], {"f2": "tabs-tasks.rename-tab", "shift-f2": "tabs-tasks.rename-space", **scope})
+        # Alt+Down and Alt+Up go by the list as the sidebar draws it (SF-241); Herdr's own stay the global ones, for other layouts
+        walk = {"alt-down": "tabs-tasks.space-next", "alt-up": "tabs-tasks.space-prev"}
+        self.assertEqual(keys["layout:skepr"], {"f2": "tabs-tasks.rename-tab", "shift-f2": "tabs-tasks.rename-space", **walk, **scope})
+        self.assertEqual((keys["global"]["alt-down"], keys["global"]["alt-up"]), ("space.next", "space.prev"))
         # B7 (SF-22): Ctrl+Shift+W and Ctrl+Shift+N are global, as a layout: Ctrl+Shift+letter key isn't applied.
         self.assertEqual((keys["global"]["ctrl-shift-w"], keys["global"]["ctrl-shift-n"]), ("tabs-tasks.close", "tabs-tasks.newspace"))
         d["children"][0]["size"] = {"px": 333}
@@ -1073,6 +1076,26 @@ class ProjectsLayout(unittest.TestCase):
         run("uninstall", "--root", self.root)
         keys = json.load(open(os.path.join(self.root, APP, "keys.json"))) if os.path.exists(os.path.join(self.root, APP, "keys.json")) else {}
         self.assertNotIn("layout:skepr", keys)
+
+
+class NextSpaceKeys(unittest.TestCase):
+    """SF-241: the skepr layout's Alt+Down and Alt+Up, which would hide a key of the person's own set in "global"."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="skepr-test-")
+        os.makedirs(os.path.join(self.root, APP))
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_a_key_the_person_bound_otherwise_is_not_hidden_by_the_layout_s(self):
+        with open(os.path.join(self.root, APP, "keys.json"), "w") as f:
+            json.dump({"global": {"alt-down": "mine.down"}}, f)
+        run("install", "--root", self.root, "--yes")
+        keys = json.load(open(os.path.join(self.root, APP, "keys.json")))
+        self.assertEqual(keys["global"]["alt-down"], "mine.down")
+        self.assertNotIn("alt-down", keys["layout:skepr"])
+        self.assertEqual(keys["layout:skepr"]["alt-up"], "tabs-tasks.space-prev")
 
 
 class ProjectsLayoutLists(unittest.TestCase):

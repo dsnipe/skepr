@@ -1,6 +1,8 @@
-space-home: home t-home
 project shop (folded): Shop Lead
+no-project-local: No project
+space-home: home t-home
 space-notes: notes t-notes
 project shop (folded): Shop vm-b
+no-project-vm-b: No project
 space-vm-b/misc: misc vm-b t-vm-b/misc
 machine-new-vm-c: New space on vm-c

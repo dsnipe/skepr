@@ -19,7 +19,7 @@ const order = (root) => root.all().map((el) => el.arg("id")).filter((id) => /^(p
 test("no pin: no tag and no mark, and the rows are what they were", async () => {
   const { root } = await show(null);
   assert.equal(found(root, "pin-tag-").length + found(root, "pin-mark-").length, 0);
-  assert.deepEqual(order(root), ["project-shop", "space-spA", "space-spB", "ag-t2", "ag-t3", "space-spC", "space-spE", "space-spF"]);
+  assert.deepEqual(order(root), ["project-shop", "space-spA", "space-spB", "ag-t2", "ag-t3", "space-spC", "space-spF", "space-spE"]);
 });
 test("a pinned member session: it stays in the Pinned group with the project as a tag, the space row says 1 pinned above", async () => {
   const { root } = await show(["t2"]);

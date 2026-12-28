@@ -43,10 +43,10 @@
       "group": "alpha"
     },
     {
-      "id": "mac-a/spHome"
+      "group": "tools"
     },
     {
-      "group": "tools"
+      "id": "mac-a/spHome"
     }
   ],
   "marks": {

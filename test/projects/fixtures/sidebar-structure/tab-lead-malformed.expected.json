@@ -44,19 +44,19 @@
   ],
   "layout": [
     {
-      "id": "mac-a/spSite"
-    },
-    {
       "group": "a"
-    },
-    {
-      "id": "mac-a/spBlog"
     },
     {
       "group": "b"
     },
     {
       "group": "c"
+    },
+    {
+      "id": "mac-a/spSite"
+    },
+    {
+      "id": "mac-a/spBlog"
     }
   ],
   "marks": {}

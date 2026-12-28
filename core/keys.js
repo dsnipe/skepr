@@ -37,6 +37,9 @@ export const NAMES = {
   "tabs-tasks.newspace": () => "New space",
   "tabs-tasks.rename-tab": () => "Rename tab",
   "tabs-tasks.rename-space": () => "Rename space",
+  // Next and previous space by the list as the sidebar draws it (bound in the skepr layout).
+  "tabs-tasks.space-next": () => "Next space",
+  "tabs-tasks.space-prev": () => "Previous space",
   "tabs-tasks.plan": () => "Plan",
   // The project's lead, a small pinned tab in every space of its project (SF-223); bound where the left panel knows projects.
   "tabs-tasks.lead": () => "Show the project's lead",
@@ -59,7 +62,7 @@ export function groupOf(section, action) {
   if (section === "terminal") return "Terminal";
   if (section.startsWith("mod:")) return section.slice(4).replace(/^./, (c) => c.toUpperCase()).replace(/-/g, " ");
   if (/^tab\.|^tabs-tasks\.(close|rename-tab|lead)$/.test(action)) return "Tabs";
-  if (/^space\.|^tabs-tasks\.(newspace|rename-space)$|^projects-sidebar\.scope-\d$/.test(action)) return "Spaces";
+  if (/^space\.|^tabs-tasks\.(newspace|rename-space|space-next|space-prev)$|^projects-sidebar\.scope-\d$/.test(action)) return "Spaces";
   if (/^pane\./.test(action)) return "Panes";
   if (/^agent\.|^projects-sidebar\.agents-filter$/.test(action)) return "Agents";
   return "App";

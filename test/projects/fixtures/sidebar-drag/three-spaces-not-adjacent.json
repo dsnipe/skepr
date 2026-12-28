@@ -9,6 +9,12 @@
     "spB",
     "spC"
    ]
+  },
+  "tools": {
+   "title": "Tools",
+   "members": [
+    "spZ"
+   ]
   }
  }
 }

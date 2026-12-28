@@ -222,9 +222,23 @@ export class Spaces {
     const ps = panes();
     this.publishLeads();
     this.publishLeadPlaces(sp, now);
+    this.publishOrder(now);
     const due = this.due(now, sp, ps);
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
+  }
+
+  // Tells the tab bar the order the list draws, for next and previous space (tabs-tasks, space-order.js). Looked at once a
+  // second and said when it changed; a hidden panel isn't drawn, so this goes by the clock.
+  publishOrder(now) {
+    if (this.orderAt && now - this.orderAt < 1000) return;
+    this.orderAt = now;
+    this.now = {}; // the last draw's rows are not the window's any more
+    const order = this.drawnOrder();
+    const text = JSON.stringify(order);
+    if (text === this.orderText) return;
+    this.orderText = text;
+    setShared("sidebar.order", order);
   }
 
   // Places whose repository could have changed: new ones (a new space, a cd), one that
@@ -707,15 +721,29 @@ export class Spaces {
     if (back) run("tab.select", { id: back });
   }
 
+  // Every open space's id in the order the list draws them: each machine's projects, then its spaces of no project, this computer
+  // first. What a fold hides counts too.
+  drawnOrder() {
+    return this.outline().flatMap((o) => o.spaces.map((w) => w.id));
+  }
+
+  positionsNow() {
+    return new Map(this.drawnOrder().map((id, k) => [id, k + 1]));
+  }
+
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.rowsNow();
     this.noteTab(spaces());
     this.headLeads = new Map();
     this.blockAbove = null; // what stands above the next block (blockGap)
-    this.headed = new Set(); // the spaces under a project's heading in this draw (lineTitle)
+    this.headed = new Set(); // the spaces under a project's heading in this draw (lineTitle, withDragging)
+    this.projectAbove = false; // a project stands above with no "No project" label after it yet (noProject)
+    this.firstLoose = {}; // machine -> Herdr's index of its first space of no project, where it has projects (withDragging)
     this.window = this.windowNow();
     this.aliases = this.readAliases(this.window);
+    // The rail's numbers count as the list is drawn.
+    this.positions = collapsed ? this.positionsNow() : null;
     // `under`, set by the lists view, adds rows beneath a space: its agents.
     const draw = (r) => {
       if (collapsed) return [this.compact(r, t)];
@@ -810,6 +838,17 @@ export class Spaces {
       .when(Boolean(colour), (el) => el.child(div().id(`project-line-${g.project}`).absolute().left(11).top(gap + 25).bottom(6).w(2).rounded(1).bg(colour)));
   }
 
+  // The quiet words above the spaces of no project, where a project stands above them: words only, no press, menu or count.
+  noProject(machine, t) {
+    this.projectAbove = false;
+    this.blockAbove = "other";
+    return v_flex()
+      .id(`no-project-${machine ?? "local"}`)
+      .flex_none()
+      .pt(10)
+      .child(h_flex().h(24).px(8).items_center().text_size(TEXT.caption).text_color(t.dim).child("No project"));
+  }
+
   // A space of no project.
   looseBlock(w, rows, gap) {
     return gap ? [v_flex().id(`loose-gap-${w.id}`).flex_none().pt(gap).children(rows)] : rows;
@@ -821,7 +860,10 @@ export class Spaces {
   // The narrow rail has no headings: a line in the project's colour beside its numbers (railRows).
   projectRows(list, draw, t, collapsed) {
     // Under its own header a machine starts anew; with machine_tags no header stands between two machines.
-    if (!this.tagged) this.blockAbove = null;
+    if (!this.tagged) {
+      this.blockAbove = null;
+      this.projectAbove = false;
+    }
     const flat = () => list.flatMap(draw);
     if (!this.projectsText) return flat();
     if (collapsed) return this.railRows(list, t);
@@ -854,9 +896,13 @@ export class Spaces {
       const chunk = [];
       if (item.id !== undefined) {
         const block = byId.get(item.id).rows;
+        // Under a scope the dashed line says it.
+        if (this.projectAbove && !scope) out.push(this.noProject(list[0]?.w.machine ?? null, t));
+        if (groups.length) this.firstLoose[list[0]?.w.machine ?? ""] ??= block[0].i;
         chunk.push(...this.looseBlock(block[0].w, block.flatMap(draw), this.blockGap("other")));
       } else {
         const g = byProject.get(item.group);
+        this.projectAbove = true;
         const inside = [g.lead?.space, ...g.members].filter(Boolean);
         const folded = entry.folded ?? this.projectFolded.includes(g.project);
         if (folded && scope) inside.forEach(hidden);
@@ -1468,6 +1514,17 @@ export class Spaces {
       .when(this.pressed > i, (line) => line.top(0));
   }
 
+  // Where the space `source` would land with the pointer on row w (Herdr's index i): an index of Herdr's, or null for no drop.
+  // A drag only orders: a project's spaces stay above, the spaces of no project below. One of the latter let go on a
+  // project goes to the top of its own; one of a project let go below them stays where it is.
+  dropAt(source, w, i) {
+    const inProject = this.headed.has(source.id);
+    if (inProject === this.headed.has(w.id)) return i;
+    if (inProject) return null;
+    const top = this.firstLoose[source.machine ?? ""];
+    return top === undefined || top === this.pressed ? null : top;
+  }
+
   // Press to select or start a drag; spaces only move within their machine.
   withDragging(row, w, i) {
     return row
@@ -1481,7 +1538,8 @@ export class Spaces {
         // Under a project scope the rows are not in Herdr's order: a space is not dragged then (SB-52); a click still selects it.
         if (this.scopeOn() && this.scope()) return;
         const source = spaces()[this.pressed];
-        const over = source && (source.machine ?? null) === (w.machine ?? null) ? i : null;
+        const over = source && (source.machine ?? null) === (w.machine ?? null) ? this.dropAt(source, w, i) : null;
+        this.redirected = over !== null && over !== i;
         if (this.pressed !== null && this.over !== over) {
           this.over = over;
           cx.notify();
@@ -1493,8 +1551,8 @@ export class Spaces {
         const over = this.over;
         this.pressed = null;
         this.over = null;
-        if (from !== null && over === i && from !== i)
-          run("space.move", { id: spaces()[from].id, index: i + 1 });
+        if (from !== null && over !== null && from !== over && (over === i || this.redirected))
+          run("space.move", { id: spaces()[from].id, index: over + 1 });
         else if (from === i) this.openSpace(w.id);
         cx.notify();
       });
@@ -1643,7 +1701,7 @@ export class Spaces {
       .child(
         div()
           .text_color(w.active ? t.foreground : t.muted)
-          .child(String(i + 1)),
+          .child(String(this.positions?.get(w.id) ?? i + 1)),
       )
       // The rail has room for the dot alone (red: something waits; which, the wide sidebar says).
       .when(Boolean(sessionWord(w.status)), (el) => el.child(stateMark(`space-state-${w.id}`, sessionWord(w.status), { short: true })));
@@ -2097,10 +2155,17 @@ export class Spaces {
     const projectOf = new Map();
     for (const g of structure.groups) for (const id of [g.lead?.space, ...g.members].filter(Boolean)) projectOf.set(id, g.project);
     const scope = this.scopeOn() ? this.scope() : null;
-    const numbers = structure.blocks.flatMap((b) => {
-      const project = projectOf.get(b.id) ?? null;
+    const byId = new Map(structure.blocks.map((b) => [b.id, b]));
+    const byProject = new Map(structure.groups.map((g) => [g.project, g]));
+    const ids = structure.layout.flatMap((item) => {
+      if (item.id !== undefined) return [item.id];
+      const g = byProject.get(item.group);
+      return [g.lead?.space, ...g.members].filter(Boolean);
+    });
+    const numbers = ids.flatMap((id) => {
+      const project = projectOf.get(id) ?? null;
       if (scope && project !== scope) return [];
-      return b.rows.map((r) => ({ project, id: r.w.id, row: this.compact(r, t) }));
+      return byId.get(id).rows.map((r) => ({ project, id: r.w.id, row: this.compact(r, t) }));
     });
     const runs = [];
     for (const n of numbers) {
@@ -2108,11 +2173,19 @@ export class Spaces {
       if (last && last.project === n.project) last.rows.push(n.row);
       else runs.push({ project: n.project, id: n.id, rows: [n.row] });
     }
+    if (!this.tagged) this.projectAbove = false;
     return runs.flatMap(({ project, id, rows }) => {
+      // A short line where the label stands in the wide panel.
+      const before = !project && this.projectAbove && !scope ? [this.railLine(list[0]?.w.machine ?? null, t)] : [];
+      this.projectAbove = Boolean(project);
       const colour = project ? lineColour(colourHex(project, dark, this.projectsText), dark) : null;
-      if (!colour) return rows;
+      if (!colour) return [...before, ...rows];
       return [v_flex().id(`project-run-${id}`).relative().flex_none().children(rows)
         .child(div().id(`project-line-${id}`).absolute().left(4).top(4).bottom(4).w(2).rounded(1).bg(colour))];
     });
+  }
+
+  railLine(machine, t) {
+    return div().id(`no-project-rail-${machine ?? "local"}`).h(1).mt(4).mb(4).mx(8).flex_none().bg(t.border);
   }
 }

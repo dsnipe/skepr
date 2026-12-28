@@ -154,6 +154,12 @@ test("a project of one space is a group: its heading, with a lead or without", (
   assert.deepEqual(r.layout, [{ group: "shop" }, { group: "solo" }, { group: "bare" }, { group: "tabbed" }, { id: "m/f" }]);
   assert.deepEqual(r.ungrouped, ["m/f"]);
 });
+test("the layout: every project first, in the order of its first space, then the spaces of no project in theirs", () => {
+  const text = JSON.stringify({ version: 1, machine: "m", projects: { one: { members: ["b"] }, two: { members: ["d"] } } });
+  const r = projectGroups(text, "m", ["m/a", "m/d", "m/c", "m/b", "m/e"]);
+  assert.deepEqual(r.layout, [{ group: "two" }, { group: "one" }, { id: "m/a" }, { id: "m/c" }, { id: "m/e" }]);
+  assert.deepEqual(r.ungrouped, ["m/a", "m/c", "m/e"]);
+});
 test("the first project in the file's order keeps a space two projects name", () => {
   const text = JSON.stringify({ version: 1, machine: "m", projects: { one: { lead: "a" }, two: { members: ["a"] } } });
   assert.deepEqual(projectGroups(text, "m", ["m/a"]).groups.map((g) => g.project), ["one"]);

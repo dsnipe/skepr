@@ -21,15 +21,19 @@
   "item": 1,
   "final": [
    "mac-a/spX",
-   "mac-a/spA",
-   "mac-a/spB",
    "mac-a/spQ",
-   "mac-a/spX2"
+   "mac-a/spX2",
+   "mac-a/spA",
+   "mac-a/spB"
   ],
   "steps": [
    {
-    "id": "mac-a/spX",
-    "index": 1
+    "id": "mac-a/spA",
+    "index": 5
+   },
+   {
+    "id": "mac-a/spB",
+    "index": 5
    }
   ]
  },

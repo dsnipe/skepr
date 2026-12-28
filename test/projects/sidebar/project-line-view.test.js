@@ -37,7 +37,7 @@ const reset = () => (globalThis.fake.ran.length = 0);
 test("an open project of two spaces: a wrapper with a line in its colour, fainter in the light theme; the heading has no margin", async () => {
   const dark = (await show()).root;
   assert.equal(line(dark).arg("bg"), "#31c3b573");
-  assert.deepEqual([line(dark).arg("left"), line(dark).arg("w"), line(dark).arg("top"), line(dark).arg("bottom")], [11, 2, 33, 6], "under the square's centre: the gap (8) + 25");
+  assert.deepEqual([line(dark).arg("left"), line(dark).arg("w"), line(dark).arg("top"), line(dark).arg("bottom")], [11, 2, 31, 6], "under the square's centre: the gap (6) + 25");
   assert.equal(dark.get("project-shop").arg("mt"), undefined);
   assert.equal((await show({ dark: false })).root.get("project-line-shop").arg("bg"), "#00897b66");
   assert.equal(lineColour("teal", true), null);
@@ -54,13 +54,11 @@ test("no line: a folded project; a project of one space has its heading and line
 
 test("the gaps: by what stands above", async () => {
   const { root } = await show();
-  assert.equal(root.get("loose-gap-notes"), undefined, "nothing above a space of no project: no gap");
-  assert.equal(pt(root.get("project-body-shop")), 8, "a heading after anything else");
+  assert.equal(pt(root.get("project-body-shop")), 6, "the first heading has nothing above");
   assert.equal(pt(root.get("project-body-blog")), 8, "anything after an open project");
-  assert.equal(pt(root.get("loose-gap-scratch")), 8, "a space of no project after one");
-  const first = (await show({ ids: ["shop-site", "shop-api", "scratch"] })).root;
-  assert.equal(pt(first.get("project-body-shop")), 6, "a heading with nothing above");
-  assert.equal(pt(first.get("loose-gap-scratch")), 8);
+  assert.equal(pt(root.get("no-project-local")), 10, "the words before the spaces of no project");
+  assert.equal(root.get("loose-gap-notes"), undefined, "nothing between the words and the spaces");
+  assert.equal(root.get("loose-gap-scratch"), undefined);
   const folded = (await show({ stored: { "projects.folded": '["shop"]' } })).root;
   assert.equal(pt(folded.get("project-body-shop")), 6);
   assert.equal(pt(folded.get("project-body-blog")), 8);
@@ -70,7 +68,8 @@ test("two machines: with machine_tags what stood above is carried over; with hea
   const ids = ["shop-site", "shop-api", "vm-b/backup"];
   const more = { machines: [{ name: null, layout: "ready" }, { name: "vm-b", layout: "ready" }] };
   const tagged = (await show({ ids, settings: { machine_tags: true }, more })).root;
-  assert.equal(pt(tagged.get("loose-gap-vm-b/backup")), 8);
+  assert.ok(tagged.get("no-project-vm-b"), "another machine's space of no project after a project");
+  assert.equal(tagged.get("loose-gap-vm-b/backup"), undefined);
   const headed = (await show({ ids, more })).root;
   assert.ok(headed.get("machine-vm-b"));
   assert.equal(headed.get("loose-gap-vm-b/backup"), undefined);
@@ -202,14 +201,13 @@ test("a closed space's dim row: its strip opens Repair, takes a project's drag",
   assert.ok(ran().length && ran().every(([n]) => n === "space.move"));
 });
 
-test("the rail: a soft line beside each run of one project's numbers, none for a number of no project, scope on or off", async () => {
+test("the rail: a soft line beside a project's numbers, gathered, none for a number of no project, scope on or off", async () => {
   const projects = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", color: "teal", lead: "a1", members: ["a2", "a3"] } } };
   for (const settings of [{ project_scope: true }, {}]) {
     const { root } = await show({ ids: ["a1", "a2", "notes", "a3"], active: "a1", projects, settings, width: 60, more: { layout: { id: "sidebar", size: { px: 60 } } } });
     const lines = list(root).all().filter((el) => String(el.arg("id") ?? "").startsWith("project-line-"));
     assert.deepEqual(lines.map((el) => [el.arg("id"), el.arg("left"), el.arg("w"), el.arg("top"), el.arg("bottom"), el.arg("bg")]), [
       ["project-line-a1", 4, 2, 4, 4, "#31c3b573"],
-      ["project-line-a3", 4, 2, 4, 4, "#31c3b573"],
     ]);
     for (const id of ["a1", "a2", "notes", "a3"]) assert.equal(root.get(`space-${id}`).arg("border_l"), undefined);
   }

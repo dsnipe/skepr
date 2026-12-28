@@ -30,10 +30,10 @@
   ],
   "layout": [
     {
-      "id": "mac-a/spHome"
+      "group": "apricot"
     },
     {
-      "group": "apricot"
+      "id": "mac-a/spHome"
     },
     {
       "id": "mac-a/spNotes"

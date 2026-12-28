@@ -77,6 +77,7 @@ test("whatever the order, the drawn layout after a drop is the old layout with t
     const after = projectGroups(file, "m", drop.final);
     const want = layout.filter((i) => i.group !== project);
     const target = want.findIndex((i) => key(i) === key(layout[drop.item ?? 0]));
+    if (drop.item !== null) assert.ok(layout[drop.item].group, "the line is at a project, never below them");
     if (drop.item === null) {
       assert.deepEqual(drop.steps, []);
       continue;

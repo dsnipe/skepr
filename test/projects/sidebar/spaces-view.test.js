@@ -123,7 +123,9 @@ test("a line is dragged like a space; a press on its arrow starts no drag", asyn
 
 const SHOP = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", lead: "shop-site", members: ["shop-api", "shop-infra"] } } };
 test("a project's header is dragged over a line; a release over a line's arrow is the row's", async () => {
-  const view = await show({ projects: SHOP });
+  const projects = structuredClone(SHOP);
+  projects.projects.atlas = { title: "Atlas", members: ["atlas-docs"] };
+  const view = await show({ projects });
   step(view.draw().get("project-shop"), "on_mouse_down", "left");
   step(view.draw().get("space-atlas-docs"), "on_mouse_move");
   assert.ok(view.draw().get("project-drop-line"));

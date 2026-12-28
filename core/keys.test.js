@@ -52,6 +52,13 @@ test("the project scope's keys (SB-52) are named in the Spaces group, not while 
   expect(plain.some((r) => /project/i.test(r.name))).toBe(false);
 });
 
+test("next and previous space go by the sidebar's list in the skepr layout, under their own names", () => {
+  const rows = grouped(flatKeys(repoKeys), { layout: "skepr" }).find((g) => g.group === "Spaces").rows;
+  const keys = (name) => rows.find((r) => r.name === name)?.keys;
+  expect([keys("Next space"), keys("Previous space")]).toEqual([["Alt+Down"], ["Alt+Up"]]);
+  expect([repoKeys["layout:skepr"]["alt-down"], repoKeys["layout:skepr"]["alt-up"]]).toEqual(["tabs-tasks.space-next", "tabs-tasks.space-prev"]);
+});
+
 test("the Agents tab's filter has a name and the Agents group once the person gives it a key; none is shipped", () => {
   const list = flatKeys(repoKeys);
   expect(list.some((k) => k.action === "projects-sidebar.agents-filter")).toBe(false);

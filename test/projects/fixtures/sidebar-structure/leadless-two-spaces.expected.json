@@ -24,10 +24,10 @@
   ],
   "layout": [
     {
-      "id": "mac-a/spHome"
+      "group": "team"
     },
     {
-      "group": "team"
+      "id": "mac-a/spHome"
     },
     {
       "id": "mac-a/spX"
