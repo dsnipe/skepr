@@ -44,25 +44,26 @@ test("an open project of two spaces: a wrapper with a line in its colour, fainte
   assert.equal(lineColour(null, false), null);
 });
 
-test("no line: a folded project, a project of one space", async () => {
+test("no line: a folded project; a project of one space has its heading and line like any other", async () => {
   const { root } = await show({ stored: { "projects.folded": '["shop"]' } });
   assert.equal(line(root), undefined);
   assert.ok(root.get("project-body-shop"), "its gap stays");
-  assert.equal(line(root, "blog"), undefined);
+  assert.ok(root.get("project-blog"));
+  assert.ok(line(root, "blog"));
 });
 
 test("the gaps: by what stands above", async () => {
   const { root } = await show();
   assert.equal(root.get("loose-gap-notes"), undefined, "nothing above a space of no project: no gap");
   assert.equal(pt(root.get("project-body-shop")), 8, "a heading after anything else");
-  assert.equal(pt(root.get("project-solo-blog")), 8, "anything after an open project");
-  assert.equal(root.get("loose-gap-scratch"), undefined, "a loose space after a one-space project");
+  assert.equal(pt(root.get("project-body-blog")), 8, "anything after an open project");
+  assert.equal(pt(root.get("loose-gap-scratch")), 8, "a space of no project after one");
   const first = (await show({ ids: ["shop-site", "shop-api", "scratch"] })).root;
   assert.equal(pt(first.get("project-body-shop")), 6, "a heading with nothing above");
   assert.equal(pt(first.get("loose-gap-scratch")), 8);
   const folded = (await show({ stored: { "projects.folded": '["shop"]' } })).root;
   assert.equal(pt(folded.get("project-body-shop")), 6);
-  assert.equal(folded.get("project-solo-blog").arg("pt"), 0);
+  assert.equal(pt(folded.get("project-body-blog")), 8);
 });
 
 test("two machines: with machine_tags what stood above is carried over; with headers each machine starts anew", async () => {
@@ -82,23 +83,12 @@ test("the dashed line: no gap of its own, and the space after it gets none", asy
   assert.equal(root.get("scope-line").arg("mt"), 4);
   lists.spaces.moment = { flipped: [], line: true };
   root = draw();
-  assert.ok(root.get("space-blog"));
+  assert.ok(root.get("project-blog"), "the other project folds to its heading");
+  assert.ok(root.get("space-scratch"));
   assert.equal(root.get("loose-gap-notes"), undefined);
 });
 
-test("the one-space project's square stands left, once; a space of no project has none", async () => {
-  for (const combined of [true, false]) {
-    const { root } = await show({ settings: { combined } });
-    const squares = list(root).all().filter((el) => String(el.arg("id") ?? "").startsWith("solo-square-"));
-    assert.deepEqual(squares.map((el) => el.arg("id")), ["solo-square-blog"]);
-    assert.deepEqual([squares[0].arg("left"), squares[0].arg("size"), squares[0].arg("tooltip")], [8, 8, "Project Blog"]);
-    assert.ok(root.get("strip-space-blog"), "its name starts where a project's spaces do");
-    assert.equal(root.get("strip-space-notes"), undefined);
-    assert.equal(root.get("strip-space-scratch"), undefined);
-  }
-});
-
-test("the strip left of a space's row, and of a one-space project's square, does what the row does", async () => {
+test("the strip left of a space's row does what the row does", async () => {
   const { draw } = await show();
   for (const id of ["shop-api", "blog"]) {
     const strip = draw().get(`strip-space-${id}`);
@@ -212,14 +202,30 @@ test("a closed space's dim row: its strip opens Repair, takes a project's drag",
   assert.ok(ran().length && ran().every(([n]) => n === "space.move"));
 });
 
-test("the rail: a soft line beside each run of one project's numbers, none for a number of no project", async () => {
+test("the rail: a soft line beside each run of one project's numbers, none for a number of no project, scope on or off", async () => {
   const projects = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", color: "teal", lead: "a1", members: ["a2", "a3"] } } };
-  const given = { ids: ["a1", "a2", "notes", "a3"], active: "a1", projects, settings: { project_scope: true }, width: 60, more: { layout: { id: "sidebar", size: { px: 60 } } } };
-  const { root } = await show(given);
-  const lines = list(root).all().filter((el) => String(el.arg("id") ?? "").startsWith("project-line-"));
-  assert.deepEqual(lines.map((el) => [el.arg("id"), el.arg("left"), el.arg("w"), el.arg("top"), el.arg("bottom"), el.arg("bg")]), [
-    ["project-line-a1", 4, 2, 4, 4, "#31c3b573"],
-    ["project-line-a3", 4, 2, 4, 4, "#31c3b573"],
-  ]);
-  for (const id of ["a1", "a2", "notes", "a3"]) assert.equal(root.get(`space-${id}`).arg("border_l"), undefined);
+  for (const settings of [{ project_scope: true }, {}]) {
+    const { root } = await show({ ids: ["a1", "a2", "notes", "a3"], active: "a1", projects, settings, width: 60, more: { layout: { id: "sidebar", size: { px: 60 } } } });
+    const lines = list(root).all().filter((el) => String(el.arg("id") ?? "").startsWith("project-line-"));
+    assert.deepEqual(lines.map((el) => [el.arg("id"), el.arg("left"), el.arg("w"), el.arg("top"), el.arg("bottom"), el.arg("bg")]), [
+      ["project-line-a1", 4, 2, 4, 4, "#31c3b573"],
+      ["project-line-a3", 4, 2, 4, 4, "#31c3b573"],
+    ]);
+    for (const id of ["a1", "a2", "notes", "a3"]) assert.equal(root.get(`space-${id}`).arg("border_l"), undefined);
+  }
+});
+
+test("a right click on a number of the rail opens the space's menu, headed by the space and its project; no heading for a space of none", async () => {
+  const projects = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", members: ["shop-api"] } } };
+  const { root } = await show({ ids: ["shop-api", "notes"], projects, width: 60, more: { layout: { id: "sidebar", size: { px: 60 } } } });
+  const opened = (id) => {
+    reset();
+    root.get(`space-${id}`).fire("on_mouse_down", "right");
+    return ran().at(-1)[1];
+  };
+  assert.deepEqual([opened("shop-api").props, opened("notes").props], [{ tab: "space", target: { id: "shop-api" }, heading: "shop-api · Shop" }, { tab: "space", target: { id: "notes" } }]);
+  const wide = await show({ ids: ["shop-api", "notes"], projects });
+  reset();
+  wide.root.get("space-shop-api").fire("on_mouse_down", "right");
+  assert.equal(ran().at(-1)[1].props.heading, undefined, "a wide panel says it in the list");
 });

@@ -203,12 +203,12 @@ def project_groups(text, machine, ids, window=None):
 
     `ids` are the canonical ids of the window's space rows in drawing order. Returns {"groups", "ungrouped", "layout"}.
     A project's spaces are its lead space (when it has a lead) and its members, in that order, as far as the window has them
-    and an earlier project has not taken them. Only a project with two or more such spaces is a group (PJ-40, SB-10: one space
-    gets no header). groups: [{project, title, icon, lead: {space, tab} or None, members}]; lead is None when the lead space is
+    and an earlier project has not taken them. Every project with at least one such space is a group, of one space too
+    (SB-65). groups: [{project, title, icon, lead: {space, tab} or None, members}]; lead is None when the lead space is
     not in the window or the project has no usable lead. ungrouped: the other ids in their order; layout: the order to draw
     ({"id": x} or {"group": slug}; a group stands where its first space stood). Anything unusable gives no groups.
-    With `window` (see _window; contract section 18) a project stands on its RECORDED spaces: two or more of them (those of the
-    machines the ids are on), at least one open. A reopened space is its open row, listed in "reopened" ({open id: recorded id});
+    With `window` (see _window; contract section 18) a project stands on its RECORDED spaces (those of the machines the ids are
+    on), at least one of them open. A reopened space is its open row, listed in "reopened" ({open id: recorded id});
     a closed, ambiguous or unknown one is listed in "dead" ([{id, name or None, state, role}]); both keys are absent when empty.
     Never raises, never opens a file."""
     listed = [i for i in ids if _text(i)] if isinstance(ids, list) else []
@@ -255,7 +255,7 @@ def project_groups(text, machine, ids, window=None):
                     opened.setdefault(ident, role)
                 elif _machine_of(ref) in here and ref not in claimed:
                     dead.setdefault(ref, {"id": ref, "name": identity.norm(names.get(ref)) or None, "state": found.state, "role": role})
-            if not opened or len(opened) + len(dead) < 2:
+            if not opened:                  # nothing of it is in these rows: nothing to head
                 continue
             for ident in list(opened) + list(dead):
                 claimed[ident] = slug

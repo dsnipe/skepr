@@ -161,14 +161,15 @@ test("under a scope the chevron opens or closes a project for the moment; the da
   assert.deepEqual(rows(view.draw()), ["project-c [space-c1 space-c2]", "project-a (folded)", "project-b (folded)", 'line "Not in Project C: home · notes"']);
 });
 
-test("a one-space project has a chip; picked, its space stands alone at the top, no label", async () => {
+test("a one-space project has a chip and a heading; picked, it stands first and open", async () => {
   const view = await show(3, { solo: ["c"], stored: { "lists.scope": "project-c" } });
   const root = view.draw();
   assert.match(strip(root), /\[Project C\]/);
-  assert.deepEqual(rows(root), ["space-c1", "project-a (folded)", "project-b (folded)", 'line "Not in Project C: home · notes"']);
-  // scoped to another project, it folds into the line
+  assert.deepEqual(rows(root), ["project-c [space-c1]", "project-a (folded)", "project-b (folded)", 'line "Not in Project C: home · notes"']);
+  // scoped to another project, it folds to its heading like any other
   root.get("scope-chip-project-a").click();
-  assert.deepEqual(rows(view.draw()).at(-1), 'line "Not in Project A: home · c1 · notes"');
+  assert.ok(rows(view.draw()).includes("project-c (folded)"));
+  assert.deepEqual(rows(view.draw()).at(-1), 'line "Not in Project A: home · notes"');
 });
 
 test("nothing that waits leaves the screen: a dot on chips, words on folded labels, a count on the line; the keys still walk to it", async () => {

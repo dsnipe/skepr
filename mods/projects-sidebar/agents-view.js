@@ -120,8 +120,8 @@ function sift(nodes, quiet, out) {
 }
 
 // What the tab shows. given:
-//   items    the spaces in the order of the Spaces tab: [{ project, title, colour, machine, group, spaces: [{ id, name, machine, tabs }] }];
-//            group: the project has a heading; project null: of no project
+//   items    the spaces in the order of the Spaces tab: [{ project, title, colour, machine, spaces: [{ id, name, machine, tabs }] }];
+//            project null: of no project; every project has a heading
 //   nodes    the sessions: [{ address, space, tab, role: "assistant" | "lead" | null, say, stamp, shown, kids: [nodes] }], in tab order;
 //            tab null: a task's agent whose parent is not listed (space: its task's, null when that isn't open)
 //   pins     the pinned addresses, in their order
@@ -131,7 +131,7 @@ function sift(nodes, quiet, out) {
 //            and "open:quiet" while the quiet ones are open (they are folded at first)
 // -> { rows, order, counts: { red, green, quiet }, filter, total }: order is every session from top to bottom, folded, filtered and
 //    unpicked ones too; filter is null again once nothing says that word; total: how many sessions there are.
-// A row: { kind, gap, ... }: "project" { id, item, folded, count, say }, "space" { space, item, square, node | null, fold, folded, count,
+// A row: { kind, gap, ... }: "project" { id, item, folded, count, say }, "space" { space, item, node | null, fold, folded, count,
 // say }, "session" { node, depth, parent, fold?, folded?, count?, say?, pinned? }, "section" { id, label, folded, count, say }, "quiet" { node, space }, "else" { count, say, open }.
 export function agentRows({ items, nodes, pins = [], scope = null, elseOpen = false, filter = null, step = false, folded = new Set(), now }) {
   const { spaceOf, itemOf } = placing(items, nodes);
@@ -215,25 +215,25 @@ export function agentRows({ items, nodes, pins = [], scope = null, elseOpen = fa
     if (!shut) draw();
     above = "section";
   };
-  const spaceRow = (w, item, square, gap) => {
+  const spaceRow = (w, item, gap) => {
     const { head } = blocks.get(w.id), under = teams.get(w.id), hidden = all(under), fold = `s:${w.id}`;
     const shut = !only && hidden.length > 0 && folded.has(fold);
     const own = head && (!only || passes(head)) ? head : null;
-    add({ kind: "space", space: w, item, square, node: own, fold: hidden.length && !only ? fold : null, folded: shut, count: hidden.length, say: shut ? words(hidden) : null }, gap);
+    add({ kind: "space", space: w, item, node: own, fold: hidden.length && !only ? fold : null, folded: shut, count: hidden.length, say: shut ? words(hidden) : null }, gap);
     if (!shut) team(under, 1, {}, own);
   };
   const draw = (list) => {
     for (const item of list) {
       const has = item.spaces.filter((w) => inSpace(w).some((n) => !only || passes(n)));
       if (!has.length) continue;
-      if (!item.group) {
-        has.forEach((w, i) => spaceRow(w, item, item.project && !i ? item.colour : null, i || above === "loose" ? 0 : above ? 10 : 14));
+      if (!item.project) {
+        has.forEach((w, i) => spaceRow(w, item, i || above === "loose" ? 0 : above ? 10 : 14));
         above = "loose";
         continue;
       }
       const inside = inItem(item), shut = !only && folded.has(`p:${item.project}`);
       add({ kind: "project", id: item.project + (item.machine ? `-${item.machine}` : ""), item, folded: shut, count: inside.length, say: shut ? words(inside) : null }, above ? 6 : 10);
-      if (!shut) for (const w of has) spaceRow(w, item, null, 0);
+      if (!shut) for (const w of has) spaceRow(w, item, 0);
       above = "project";
     }
   };

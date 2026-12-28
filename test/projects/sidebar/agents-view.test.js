@@ -10,7 +10,7 @@ const SAY = { question: "red", error: "red", ready: "green", working: "quiet" };
 const node = (address, { space = "a1", tab = "tab-" + address, role = null, says = null, min = 5, shown = false, kids = [], stamp } = {}) => ({
   address, space, tab, role, shown, kids, say: says ? { kind: says, word: says, tone: SAY[says] } : null, stamp: stamp === undefined ? { w: says ?? "idle", at: NOW - min * MIN, n: 1 } : stamp });
 const kid = (address, more = {}) => node(address, { tab: null, space: null, ...more });
-const item = (project, ids, more = {}) => ({ project, title: project, colour: project && "#" + project, machine: null, group: ids.length > 1 && Boolean(project), ...more,
+const item = (project, ids, more = {}) => ({ project, title: project, colour: project && "#" + project, machine: null, ...more,
   spaces: ids.map((id) => ({ id, name: id, machine: more.machine ?? null, tabs: "abcdefgh".split("").map((x) => ({ id: "tab-" + id + x })) })) });
 // Two projects on this computer (one of a single space), a space of none, a project on another machine.
 const ITEMS = [item("A", ["a1", "a2"]), item("B", ["b1"]), item(null, ["n1"]), item("C", ["vm/c1", "vm/c2"], { machine: "vm" })];
@@ -20,9 +20,9 @@ const WORLD = () => [
   at("a2", "a", { says: "ready" }), at("b1", "a", { role: "assistant" }), at("n1", "a"), at("vm/c1", "a", { role: "assistant", says: "error" }), at("vm/c2", "a")];
 const plan = (more = {}) => agentRows({ items: ITEMS, nodes: WORLD(), now: NOW, ...more });
 // A row as a word: its depth in dots.
-const say = (r) => (r.kind === "project" ? "# " + r.item.title : r.kind === "space" ? `${r.square ? "■" : ""}${r.space.name}${r.node ? "=" + r.node.address : ""}` : r.kind === "session" ? ".".repeat(r.depth) + r.node.address : r.kind === "quiet" ? "~" + r.node.address : r.kind === "else" ? `else ${r.count}` : r.label);
+const say = (r) => (r.kind === "project" ? "# " + r.item.title : r.kind === "space" ? `${r.space.name}${r.node ? "=" + r.node.address : ""}` : r.kind === "session" ? ".".repeat(r.depth) + r.node.address : r.kind === "quiet" ? "~" + r.node.address : r.kind === "else" ? `else ${r.count}` : r.label);
 const drawn = (p) => p.rows.map(say);
-const FULL = ["# A", "a1=a1c", ".a1b", ".a1a", ".w1", ".w2", "..r2", "..h2", "a2", ".a2a", "■b1=b1a", "n1", ".n1a", "# C", "vm/c1=vm/c1a", "vm/c2", ".vm/c2a"];
+const FULL = ["# A", "a1=a1c", ".a1b", ".a1a", ".w1", ".w2", "..r2", "..h2", "a2", ".a2a", "# B", "b1=b1a", "n1", ".n1a", "# C", "vm/c1=vm/c1a", "vm/c2", ".vm/c2a"];
 
 test("the order of the Spaces tab; in a space the Assistant is its row, then the lead, the tabs, the workers; the third level is the last step", () => {
   const p = plan();
@@ -81,13 +81,13 @@ test("a picked project: its rows and counts, the rest one line that says what wa
   assert.equal(p.order.length, 14, "the keys walk the others too");
   const open = drawn(plan({ nodes, scope: "A", elseOpen: true }));
   assert.deepEqual(open.slice(10), ["else 6", ...FULL.slice(10), "Other task workers", ".l2", "Quiet for a day or more"]);
-  assert.deepEqual(drawn(plan({ scope: "C" })), [...FULL.slice(13), "else 10"]);
+  assert.deepEqual(drawn(plan({ scope: "C" })), [...FULL.slice(14), "else 10"]);
   assert.equal(plan({ scope: "C", nodes: WORLD().filter((n) => n.space.startsWith("vm/")) }).rows.at(-1).kind, "session", "nothing else: no line");
 });
 
 test("folds: a project and an Assistant's team, with how many and what they say", () => {
   const p = plan({ folded: new Set(["p:C", "s:a1"]) });
-  assert.deepEqual(drawn(p), ["# A", "a1=a1c", "a2", ".a2a", "■b1=b1a", "n1", ".n1a", "# C"]);
+  assert.deepEqual(drawn(p), ["# A", "a1=a1c", "a2", ".a2a", "# B", "b1=b1a", "n1", ".n1a", "# C"]);
   const [, team] = p.rows, project = p.rows.at(-1);
   assert.deepEqual([team.count, team.say.word], [6, "question"]);
   assert.deepEqual([project.count, project.say.word], [2, "error"]);

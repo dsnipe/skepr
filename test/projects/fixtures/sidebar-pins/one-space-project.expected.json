@@ -14,7 +14,13 @@
     }
   ],
   "tags": {
-    "t1": null
+    "t1": {
+      "project": "solo",
+      "title": "Solo",
+      "icon": "⭐"
+    }
   },
-  "above": {}
+  "above": {
+    "mac-a/spD": 1
+  }
 }

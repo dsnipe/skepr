@@ -135,12 +135,12 @@ test("a reopened tab lead: the button opens its tab", async () => {
   root.get("project-lead-shop").click();
   assert.deepEqual(globalThis.fake.ran.at(-1), ["pane.focus", { pane: "p-tBoss" }]);
 });
-test("a reopened lead is said where there is no header too (a project of one space)", async () => {
+test("a reopened lead is said on the header of a project of one space", async () => {
   const projects = file();
   projects.projects.shop.members = [];
   const { root } = await show([WEB2, NOTES], { projects });
-  assert.equal(root.get("project-shop"), undefined);
-  assert.match(root.get("space-spLead2").text(), /Lead/);
+  assert.ok(root.get("project-shop"));
+  assert.ok(root.get("project-lead-shop"));
 });
 test("a pinned session of a reopened member keeps its project tag, and its space row the pin mark", async () => {
   const { root } = await show([WEB, DOCS2, API], { stored: { pins: '["a-spDocs2-tD"]' } });

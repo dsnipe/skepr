@@ -4,17 +4,26 @@
     "mac-a/spHome",
     "mac-a/spSite"
   ],
-  "groups": [],
+  "groups": [
+    {
+      "project": "solo",
+      "title": "solo",
+      "icon": "⭐",
+      "lead": null,
+      "members": [
+        "mac-a/spSite"
+      ]
+    }
+  ],
   "ungrouped": [
-    "mac-a/spHome",
-    "mac-a/spSite"
+    "mac-a/spHome"
   ],
   "layout": [
     {
       "id": "mac-a/spHome"
     },
     {
-      "id": "mac-a/spSite"
+      "group": "solo"
     }
   ],
   "marks": {}

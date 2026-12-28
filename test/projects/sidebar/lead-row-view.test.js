@@ -78,7 +78,7 @@ test("exactly one row is lit whatever else is set: folded, narrow, pinned, scope
     "the lead pinned": [{ stored: { pins: '["t2"]' } }, "project-shop"],
     "the scope on its project": [{ settings: { project_scope: true }, stored: { "lists.scope": "shop" } }, "project-shop"],
     "two lists, one lit in each": [{ settings: { combined: false } }, "project-shop", ["ag-t2"]],
-    "a project of one space": [{ projects: ALONE, at: HOME }, "ag-t2"],
+    "a project of one space": [{ projects: ALONE, at: HOME }, "project-shop"],
     "an Assistant that leads, its own tab": [{ projects: BOTH, at: ["shop-site", "tab-t1"] }, "ag-t1"],
     "an Assistant that leads, its own tab, folded": [{ projects: BOTH, at: ["shop-site", "tab-t1"], stored: FOLDED }, "project-shop"],
     "an Assistant that leads, pinned and folded": [{ projects: BOTH, at: ["shop-site", "tab-t1"], stored: { ...FOLDED, pins: '["t1"]' } }, "ag-t1"],
@@ -168,9 +168,9 @@ test("a press on the lit heading only folds and unfolds; on Lead it opens the le
   assert.deepEqual([chosen(), view.store.get("projects.folded")], [[], "[]"]);
 });
 
-test("the lead's own row is gone; an Assistant that leads and the lead of a one-space project keep theirs", async () => {
+test("the lead's own row is gone, in a project of one space too; an Assistant that leads keeps its row", async () => {
   assert.equal((await show()).draw().get("ag-t2"), undefined);
-  assert.ok((await show({ projects: ALONE })).draw().get("ag-t2"));
+  assert.equal((await show({ projects: ALONE })).draw().get("ag-t2"), undefined);
   assert.equal((await show({ projects: BOTH })).draw().get("who-t1").text(), "Assistant · Lead");
   assert.ok((await show({ stored: { pins: '["t2"]' } })).draw().get("ag-t2"), "pinned, it is above");
   assert.ok((await show({ stored: { "lists.tab": "agents" } })).draw().get("ag-t2"), "the Agents tab lists it");

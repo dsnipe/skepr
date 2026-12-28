@@ -152,22 +152,21 @@ export function menuProjects(projects, filter = "") {
   return (Array.isArray(projects) ? projects : []).filter((p) => isObject(p) && (!want || text(p.title).toLowerCase().includes(want)));
 }
 
-// How a scope lays out one machine's rows (section 2.2). layout: project-groups.js's items in order ({ id } a space block,
-// { group } a project of two or more spaces); solo: { block id: { project } } of the one-space projects; scope: the picked slug or
+// How a scope lays out one machine's rows (section 2.2). layout: project-groups.js's items in order ({ id } a space block of no
+// project, { group } a project); scope: the picked slug or
 // null; moment: what the person opened or closed for the moment under this scope: { flipped: [group slugs], line: true/false }.
 // Returns entries in drawing order:
 // - { item } as today (no scope: every item, the person's own folds apply);
 // - { item, folded } under a scope: the picked project first and open, then every other group folded to its label in its usual
 //   order (a flipped one the other way round, for the moment), never the person's own folds;
-// - { line: [block ids], open } once, last: the spaces of no project and of the one-space projects not picked, folded into one
+// - { line: [block ids], open } once, last: the spaces of no project, folded into one
 //   dashed line; open (a click on the line, for the moment), their blocks follow it as { item }.
-export function scopePlan(layout, solo, scope, moment = {}) {
+export function scopePlan(layout, scope, moment = {}) {
   const items = Array.isArray(layout) ? layout.filter(isObject) : [];
   if (typeof scope !== "string" || !scope) return items.map((item) => ({ item }));
-  const soloMap = isObject(solo) ? solo : {};
   const flipped = new Set(Array.isArray(moment?.flipped) ? moment.flipped : []);
-  const isPicked = (item) => item.group === scope || (item.id !== undefined && soloMap[item.id]?.project === scope);
-  const top = items.filter(isPicked).map((item) => (item.group !== undefined ? { item, folded: flipped.has(item.group) } : { item }));
+  const isPicked = (item) => item.group === scope;
+  const top = items.filter(isPicked).map((item) => ({ item, folded: flipped.has(item.group) }));
   const groups = items.filter((item) => item.group !== undefined && !isPicked(item)).map((item) => ({ item, folded: !flipped.has(item.group) }));
   const loose = items.filter((item) => item.group === undefined && !isPicked(item));
   const out = [...top, ...groups];

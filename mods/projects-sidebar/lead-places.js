@@ -1,7 +1,7 @@
 // Who leads which space of the window: what the tab bar needs for the lead's small pinned tab (lib/lead-tab.js LEAD_PLACES).
 // Pure: no herdr import, no file, no clock; nothing here throws. Contract: docs/projects/sidebar-contract.md section 24.
 import { parseLead, readRoot } from "./lead-icons.js";
-import { projectGroups, soloProjects, windowAliases } from "./project-groups.js";
+import { projectGroups } from "./project-groups.js";
 import { leadIn } from "./project-header.js";
 import { colourHex } from "./project-colour.js";
 
@@ -23,13 +23,6 @@ export function leadPlacesOf({ text, machine, window, spaces, boundTo, data }) {
     if (!root) return out;
     const open = new Map(spaces), ids = [...open.keys()];
     const groups = projectGroups(text, machine, ids, window).groups;
-    // a project of one open space has no heading, but its lead's own tab is pinned all the same
-    const reopened = windowAliases(text, machine, window);
-    for (const [id, { project, title }] of Object.entries(soloProjects(text, machine, ids, window))) {
-      const lead = parseLead(root.projects[project]?.lead, root.machine, machine);
-      const home = lead && (lead.space === id || reopened[id] === lead.space);
-      groups.push({ project, title, lead: home ? { space: id, tab: lead.tab } : null, members: home ? [] : [id] });
-    }
     for (const g of groups) {
       const colours = { dark: colourHex(g.project, true, text), light: colourHex(g.project, false, text) };
       const all = [...(g.lead ? [g.lead.space] : []), ...g.members].filter((id) => open.has(id)).map((id) => open.get(id).id);

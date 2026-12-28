@@ -46,8 +46,8 @@ test("a pin in the lead space or another member marks that space's row", async (
   assert.ok(root.get("pin-mark-spC"));
   assert.equal(root.get("pin-mark-spB"), undefined);
 });
-test("a session outside every project, or in a one-space project, is drawn as before", async () => {
-  for (const pin of ["t5", "t6"]) {
+test("a session outside every project is drawn as before", async () => {
+  for (const pin of ["t5"]) {
     const { root } = await show([pin]);
     assert.equal(found(root, "pin-tag-").length + found(root, "pin-mark-").length, 0, pin);
     assert.equal(order(root)[0], "ag-" + pin);

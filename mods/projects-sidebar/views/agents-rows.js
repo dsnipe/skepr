@@ -128,7 +128,6 @@ function spaceRow(list, row, view, t) {
   const role = node ? list.nodeWho(node).role : null;
   const strong = Boolean(node?.shown) || news(node?.say);
   const parts = [
-    ...(row.square ? [square(`agents-square-${space.id}`, row.square)] : []),
     h_flex().flex_1().min_w(0).gap(7).items_center()
       .child(div().id(`agents-space-name-${space.id}`).flex_shrink(1).min_w(0).truncate().text_color(strong ? t.foreground : t.muted).child(space.name))
       // with less room the machine is cut first, then the role

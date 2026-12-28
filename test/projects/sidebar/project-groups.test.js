@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { leadMarks } from "../../../mods/projects-sidebar/lead-icons.js";
-import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, indexSpaceRows, goneSummary, windowAliases, recordedSpaces } from "../../../mods/projects-sidebar/project-groups.js";
+import { projectGroups, leadTabs, parseFolded, toggleFolded, indexSpaceRows, goneSummary, windowAliases, recordedSpaces } from "../../../mods/projects-sidebar/project-groups.js";
 
 // The project structure of stage 2 (docs/projects/sidebar-contract.md section 8); the fixtures are shared with lib/hp/sidebar.py.
 const DIR = fileURLToPath(new URL("../fixtures/sidebar-structure", import.meta.url));
@@ -130,41 +130,35 @@ test("project-groups.js has no herdr import", () => {
   assert.ok(!/\brequire\(|\bfrom\s+["'](?!\.\/)/m.test(src));
 });
 
-// soloProjects (SB-51, contract section 20): the open spaces of the projects that are not a group, for the flat look's square.
-test("soloProjects: a project of one space, with or without a lead, names its space; a group's spaces are never named", () => {
+// Every project with an open space is a group (SB-65): a project of one space too, with or without a lead.
+test("a project of one space is a group: its heading, with a lead or without", () => {
   const text = JSON.stringify({
     version: 1,
     machine: "m",
     projects: {
       shop: { title: "Shop", lead: "a", members: ["b"] },
       solo: { title: "Solo", lead: "c", members: [] },
+      tabbed: { title: "Tabbed", lead: "tab:e#Coordinator" },
       bare: { members: ["d"] },
       inside: { title: "Inside", lead: "b", members: [] },
       away: { title: "Away", lead: "zz", members: [] },
     },
   });
-  const ids = ["m/a", "m/b", "m/c", "m/d", "m/e"];
-  assert.deepEqual(soloProjects(text, "m", ids), { "m/c": { project: "solo", title: "Solo" }, "m/d": { project: "bare", title: "bare" } });
-  assert.deepEqual(projectGroups(text, "m", ids).groups.map((g) => g.project), ["shop"]); // projectGroups' shape is unchanged
-  assert.equal("solo" in projectGroups(text, "m", ids), false);
+  const r = projectGroups(text, "m", ["m/a", "m/b", "m/c", "m/d", "m/e", "m/f"]);
+  assert.deepEqual(r.groups.map((g) => [g.project, g.lead, g.members]), [
+    ["shop", { space: "m/a", tab: null }, ["m/b"]],
+    ["solo", { space: "m/c", tab: null }, []],
+    ["tabbed", { space: "m/e", tab: "Coordinator" }, []],
+    ["bare", null, ["m/d"]],
+  ]);
+  assert.deepEqual(r.layout, [{ group: "shop" }, { group: "solo" }, { group: "bare" }, { group: "tabbed" }, { id: "m/f" }]);
+  assert.deepEqual(r.ungrouped, ["m/f"]);
 });
-test("soloProjects: the first project in the file's order keeps a space two one-space projects name", () => {
+test("the first project in the file's order keeps a space two projects name", () => {
   const text = JSON.stringify({ version: 1, machine: "m", projects: { one: { lead: "a" }, two: { members: ["a"] } } });
-  assert.deepEqual(soloProjects(text, "m", ["m/a"]), { "m/a": { project: "one", title: "one" } });
+  assert.deepEqual(projectGroups(text, "m", ["m/a"]).groups.map((g) => g.project), ["one"]);
 });
-test("soloProjects: a space a later group takes is not named for an earlier one-space project", () => {
-  const text = JSON.stringify({ version: 1, machine: "m", projects: { one: { lead: "a" }, pair: { lead: "a", members: ["b"] } } });
-  assert.deepEqual(soloProjects(text, "m", ["m/a", "m/b"]), {});
+test("a project with no open space is no group", () => {
+  const text = JSON.stringify({ version: 1, machine: "m", projects: { gone: { members: ["zz"] }, empty: { members: [] } } });
+  assert.deepEqual(projectGroups(text, "m", ["m/a"]).groups, []);
 });
-test("soloProjects: anything unusable is {} and nothing throws", () => {
-  for (const text of ["", "{", "null", "[]", '{"projects": 5}']) assert.deepEqual(soloProjects(text, "m", ["m/a"]), {});
-  assert.deepEqual(soloProjects('{"version":1,"projects":{"s":{"lead":"a"}}}', "m", null), {});
-});
-for (const name of names) {
-  test(`soloProjects never names a grouped space: ${name}`, () => {
-    const text = readFileSync(join(DIR, name + ".json"), "utf8");
-    const { machine, ids, window } = JSON.parse(readFileSync(join(DIR, name + ".expected.json"), "utf8"));
-    const grouped = new Set(projectGroups(text, machine, ids, window).groups.flatMap((g) => [g.lead?.space, ...g.members]));
-    for (const id of Object.keys(soloProjects(text, machine, ids, window))) assert.equal(grouped.has(id), false, id);
-  });
-}

@@ -7,6 +7,16 @@
   ],
   "groups": [
     {
+      "project": "a",
+      "title": "a",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spSite",
+        "tab": null
+      },
+      "members": []
+    },
+    {
       "project": "b",
       "title": "b",
       "icon": "⭐",
@@ -17,12 +27,10 @@
       ]
     }
   ],
-  "ungrouped": [
-    "mac-a/spSite"
-  ],
+  "ungrouped": [],
   "layout": [
     {
-      "id": "mac-a/spSite"
+      "group": "a"
     },
     {
       "group": "b"

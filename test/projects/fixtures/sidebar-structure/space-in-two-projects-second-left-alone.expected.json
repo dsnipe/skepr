@@ -17,17 +17,25 @@
       "members": [
         "mac-a/spInfra"
       ]
+    },
+    {
+      "project": "beta",
+      "title": "beta",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spBlog",
+        "tab": null
+      },
+      "members": []
     }
   ],
-  "ungrouped": [
-    "mac-a/spBlog"
-  ],
+  "ungrouped": [],
   "layout": [
     {
       "group": "alpha"
     },
     {
-      "id": "mac-a/spBlog"
+      "group": "beta"
     }
   ],
   "marks": {

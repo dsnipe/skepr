@@ -34,41 +34,27 @@ function identityOf(root, machine, win) {
 // (jsonText, machine, ids, window) -> { groups, ungrouped, layout }.
 //   ids: the canonical ids of the window's space rows, in the order they are drawn today.
 //   A project's spaces are its lead space (when it has a usable lead) and its members, in that order, as far as the window
-//   has them and an earlier project has not taken them. Only a project with two or more such spaces is a group (a project of
-//   one space gets no header, PJ-40 / SB-10; a project without a lead is a group all the same, its lead null); the spaces of any other project stay ungrouped, where they were.
+//   has them and an earlier project has not taken them. Every project with at least one such space is a group, of one space
+//   too and with a lead or without (its lead null then) (SB-65); the spaces of no project stay ungrouped, where they were.
 //   groups: [{ project, title, icon, lead: { space, tab } | null, members }]; lead is null when the lead space is not in the
 //     window or the project has no usable lead; tab is the lead tab's name or null (a bare space lead).
 //   ungrouped: the other ids in their original order.
 //   layout: the order to draw, [{ id } | { group: <project> }]: a group stands where its first space stood.
 // Anything unusable gives no groups, every id ungrouped, the original order.
 //   window (optional, contract section 18): the open spaces and the machines, see readWindow. With it a project stands on its
-//     RECORDED spaces: two or more of them (those of the machines these ids are on), at least one open. A reopened space is its
+//     RECORDED spaces (those of the machines these ids are on), at least one of them open. A reopened space is its
 //     open row and is listed in `reopened` ({ open id: recorded id }); one that is closed, ambiguous or unknown is listed in
 //     `dead` ([{ id, name | null, state, role: "lead" | "member" }]). Both keys are absent when there is nothing to say.
 export function projectGroups(jsonText, machine, ids, window) {
-  const { solo: _solo, ...structure } = build(jsonText, machine, ids, window);
-  return structure;
-}
-
-// (jsonText, machine, ids, window) -> { <canonical id>: { project, title } }: the open spaces of the projects that are NOT a group
-// in these rows (a project of one space, with or without a lead: no header, SB-2 / SB-10), each with the first such project in
-// the file's order that has it. A space a group took is never listed. Such a row has a square in the project's colour on
-// its left (SB-51). The same arguments and identity rule as projectGroups; {} for anything unusable. Never throws.
-export function soloProjects(jsonText, machine, ids, window) {
-  return build(jsonText, machine, ids, window).solo;
-}
-
-function build(jsonText, machine, ids, window) {
   try {
     const list = Array.isArray(ids) ? ids.filter(isText) : [];
     const root = readRoot(jsonText);
-    if (!root) return { ...plain(list), solo: {} };
+    if (!root) return plain(list);
     const inWindow = new Set(list);
     const identity = identityOf(root, machine, window);
     const here = new Set(list.map(machineOf)); // the machines of these rows: a dead id of another one is not shown among them
     const claimed = new Map(); // id (open or recorded) -> project slug
     const groups = [];
-    const single = []; // [slug, title, open ids] of the projects that are not a group, in the file's order
     for (const [slug, project] of Object.entries(root.projects)) {
       if (!isObject(project)) continue;
       const lead = parseLead(project.lead, root.machine, machine);
@@ -92,10 +78,7 @@ function build(jsonText, machine, ids, window) {
           dead.set(ref, { id: ref, name: norm(identity.names[ref]) || null, state: found.state, role });
         }
       }
-      if (!open.size || open.size + dead.size < 2) {
-        if (open.size) single.push([slug, isText(project.title) ? project.title : slug, [...open.keys()]]);
-        continue;
-      }
+      if (!open.size) continue; // nothing of it is in these rows: nothing to head
       for (const id of [...open.keys(), ...dead.keys()]) claimed.set(id, slug);
       const leadSpace = [...open].find(([, role]) => role === "lead")?.[0];
       groups.push({
@@ -121,11 +104,24 @@ function build(jsonText, machine, ids, window) {
         layout.push({ group: slug });
       }
     }
-    const solo = {};
-    for (const [project, title, open] of single) for (const id of open) if (!claimed.has(id) && !solo[id]) solo[id] = { project, title };
-    return { groups, ungrouped, layout, solo };
+    return { groups, ungrouped, layout };
   } catch {
-    return { ...plain(ids), solo: {} };
+    return plain(ids);
+  }
+}
+
+// How many spaces projects.json records for a project: its lead's and its members', each once, open or not, on any machine.
+// 0 for anything unusable. Never throws.
+export function spaceCount(jsonText, machine, project) {
+  try {
+    const root = readRoot(jsonText);
+    const entry = root && typeof project === "string" && Object.hasOwn(root.projects, project) ? root.projects[project] : null;
+    if (!isObject(entry)) return 0;
+    const lead = parseLead(entry.lead, root.machine, machine);
+    const members = (Array.isArray(entry.members) ? entry.members : []).filter((ref) => isText(ref) && !ref.startsWith("tab:"));
+    return new Set([lead?.space, ...members.map((ref) => canonical(ref, root.machine, machine))].filter(Boolean)).size;
+  } catch {
+    return 0;
   }
 }
 
