@@ -595,6 +595,15 @@ def find_change(ctx, doc, before_bytes, kept):
     older = older_copy(ctx, doc, before_bytes, records)
     every = ([older] if older else []) + records
     slug = undo.find(doc, every, ctx.args.project) if ctx.args.project else None
+    record, slugs, dropped = newest_change(doc, every, kept, slug)
+    if record:
+        return record, slugs, dropped, slug
+    raise Refused("nothing to undo%s: no change is kept.%s" % (" in %s" % doc.title(slug) if slug in doc.projects() else "", _only_copies(ctx, records)))
+
+
+def newest_change(doc, every, kept, slug):
+    """(the newest record of `every` with something to take back in project `slug` (None: in any), the ids of its projects, the passed over);
+    (None, None, passed over) when there is none."""
     dropped = []
     for record in every:
         if slug and slug not in record["projects"]:
@@ -603,9 +612,45 @@ def find_change(ctx, doc, before_bytes, kept):
         other_lead = any(record["projects"][s]["before"] == record["projects"][s]["after"] and (kept.get(s) or {}).get("at") != (info["was"] or {}).get("at")
                          for s, info in record["leads"].items() if s in slugs)
         if not undo.settled(doc, record, slugs) or other_lead:
-            return record, slugs, dropped, slug
+            return record, slugs, dropped
         dropped.append((record, slugs))
-    raise Refused("nothing to undo%s: no change is kept.%s" % (" in %s" % doc.title(slug) if slug in doc.projects() else "", _only_copies(ctx, records)))
+    return None, None, dropped
+
+
+def next_undos(ctx, cli, loaded, before_bytes):
+    """`hp project undo --next`: what the next undo of each project would take back, for the window's menus (SB-72). It reads and writes
+    nothing, asks no window and no guard: {"next": {id: words}, "deleted": {"id", "title", "name"} or null}."""
+    found, deleted = {}, None
+    if loaded.status == "ok":
+        doc = Doc(json.loads(before_bytes.decode("utf-8")), loaded.model.machine)
+        kept = leads.read(leads.path(ctx.adapter))
+        records = undo.read(ctx.data)
+        older = older_copy(ctx, doc, before_bytes, records)
+        every = ([older] if older else []) + records
+
+        def said(record, slug):
+            recorded = {doc.canon(ref): value for ref, value in record["names"].items()}
+
+            def name(canonical):
+                return recorded.get(canonical) or doc.data.get("names", {}).get(doc.ref(canonical)) or canonical.rpartition("/")[2]
+
+            def title(s):
+                return doc.title(s) if s in doc.projects() else undo.title_of(record, s)
+            return words.undo_name(record, slug, undo.called(record, slug, title, name), name, doc.machine)
+
+        for slug in doc.projects():
+            record = newest_change(doc, every, kept, slug)[0]
+            if record:
+                found[slug] = said(record, slug)
+        for slug, title in undo.deleted(doc, every).items():        # newest first
+            record = newest_change(doc, every, kept, slug)[0]
+            if record and record["projects"][slug]["after"] is None:
+                deleted = {"id": slug, "title": title, "name": "delete %s" % title}
+                break
+    data = {"next": found, "deleted": deleted}
+    lines = ["%s: %s" % (s, w) for s, w in found.items()] + (["deleted: %s" % deleted["title"]] if deleted else [])
+    cli.emit(ctx.args, data, "\n".join(lines) or "nothing to undo")
+    return 0
 
 
 def use_up(ctx, record, slugs):
@@ -818,6 +863,8 @@ def run(ctx):
     from hp import cmdbase as cli      # the helpers it asks for moved out of cli.py (M5.6)
     action = ctx.args.action
     loaded = cli.load_file(ctx)
+    if action == "undo" and ctx.args.next:
+        return next_undos(ctx, cli, loaded, _read(ctx.projects_path))
     if loaded.exit_code() and (action != "undo" or ctx.args.project):
         print(loaded.error_message() + ("\nhp project undo without a name puts the newest copy of the whole file back." if action == "undo" else ""), file=sys.stderr)
         return loaded.exit_code()

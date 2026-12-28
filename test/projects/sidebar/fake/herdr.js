@@ -12,6 +12,7 @@ export const setShared = (key, value) => void (f().shared[key] = value);
 export const theme = () => f().theme;
 export const window = () => f().win ?? { platform: "macos", active: true };
 export const layout = () => f().layout ?? {};
+export const placement = () => f().placement ?? null;
 export const props = () => f().props ?? {};
 export const appHome = () => {
   if (f().noAppHome) throw new Error("no app home");

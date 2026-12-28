@@ -15,7 +15,7 @@ const names = have ? readdirSync(DIR).filter((f) => f.endsWith(".expected.json")
 const run = {
   menu: (c) => {
     const text = typeof c.projects === "string" ? c.projects : JSON.stringify(c.projects);
-    const items = menuItems({ status: projectStatus(text, c.project), open: c.open, lead: c.lead, stale: closedEntries(text, c.project, c.spaces, c.machine).length > 0 });
+    const items = menuItems({ status: projectStatus(text, c.project), open: c.open, lead: c.lead, undo: c.undo, stale: closedEntries(text, c.project, c.spaces, c.machine).length > 0 });
     return { items, height: menuHeight(items) };
   },
   argv: (c) => ({ argv: hpWrite(c.action, c.project, c.how, c.args) }),

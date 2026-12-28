@@ -2512,6 +2512,19 @@
        {
         "choices": null,
         "default": false,
+        "dest": "next",
+        "help": "only say what the next undo of each project would take back (read-only)",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--next"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
         "dest": "no_cache",
         "help": "do not use the 10 s cache of hc ls / assistants",
         "kind": "_StoreTrueAction",

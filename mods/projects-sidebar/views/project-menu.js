@@ -3,16 +3,17 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, nextCommand, openOverlay, props, run, settings, setShared, shared, theme } from "herdr";
-import { BOX, MENU, MOD, atOnce, colourItems, freshJobs, hpCall, hpStatus, hpWrite, menuHeight, menuItems, planCard, resultToast, samePlan, statusCard } from "../project-menu.js";
+import { BOX, MENU, MOD, atOnce, colourItems, freshJobs, hpCall, hpNext, hpStatus, hpWrite, menuHeight, menuItems, newItems, planCard, resultToast, samePlan, statusCard, undos } from "../project-menu.js";
 import { COLOURS } from "../project-colour.js";
 import { showLeadHere } from "../lead-tab.js";
 import { Icon, TEXT } from "./ui.js";
 import { toast } from "../ui.js";
-import { button, openLeadPick, openNewProject, openPick, openPlan, openRename } from "./project-dialogs.js";
+import { button, newSpace, openLeadPick, openNewProject, openPick, openPlan, openRename } from "./project-dialogs.js";
 
 const CHANGE_MS = 10000; // a change or its plan
 const STATUS_MS = 60000; // hp status asks herdr-task once per folder
 const close = () => closeOverlay(props().overlay);
+const UNDOS = "projects-sidebar.undos"; // shared: { token: the project's title } of the toasts whose Undo button may still be clicked
 
 // Runs hp; every failure is an answer (code -1), never an exception.
 async function hp(argv, timeout) {
@@ -43,6 +44,23 @@ export function openProjectMenu(project) {
 const openColour = ({ project, title, colour }) =>
   openOverlay({ mod: MOD, kind: "popup", width: MENU.WIDTH, height: menuHeight(colourItems(project, colour)), props: { view: "project-colour", project, title, colour: colour ?? null } });
 const openStatus = (title) => openOverlay({ mod: MOD, kind: "dialog", width: 620, height: 420, props: { view: "project-status", title } });
+
+// The "+" menu (SB-73), at the pointer: opened instead of the New space dialog while a deleted project can come back.
+export function openNewMenu({ machine, deleted }) {
+  openOverlay({ mod: MOD, kind: "popup", width: MENU.WIDTH, height: menuHeight(newItems(deleted)), props: { view: "project-new-menu", machine: machine ?? null, deleted } });
+}
+
+// What `hp project undo --next` says now (undos()); hp that cannot answer: no Undo line.
+export const readNext = async () => undos(await hp(hpNext(), CHANGE_MS));
+
+// A toast's button runs a command of this mod by name, with no arguments: the name carries a token, and the project is kept under it.
+function withUndo(n) {
+  const project = n.action?.project;
+  if (!project) return n;
+  const token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  setShared(UNDOS, Object.fromEntries([...Object.entries(shared(UNDOS) ?? {}).slice(-9), [token, project]]));
+  return { ...n, action: { name: `${MOD}.undo-${token}`, label: n.action.label } };
+}
 
 // A popup's own work is cut off when it closes, so it asks the sidebar that stays (MenuRunner).
 function request(job) {
@@ -83,7 +101,11 @@ export class MenuRunner {
   }
 
   command(name, cx) {
-    if (name === "undo") openPlan("undo"); // a toast's click: the plan first, as for every undo
+    if (name.startsWith("undo-")) {
+      const project = shared(UNDOS)?.[name.slice(5)];
+      if (project) openPlan("undo", { project }); // a toast's Undo: the plan first, as for every undo
+      return;
+    }
     if (name !== "menu") return this.onOther?.(name, cx);
     const asked = freshJobs(shared(BOX), Date.now());
     if (!shared(BOX)?.length) return; // taken by another copy of the sidebar
@@ -113,42 +135,26 @@ export class MenuRunner {
     }
     const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
     this.onWritten(cx); // first: a toast that cannot be shown must not hide the change
-    toast(resultToast(action, project, result, args)); // Skepr's own toast: no green dot (SB-70)
+    toast(withUndo(resultToast(action, project, result, args))); // Skepr's own toast: no green dot (SB-70)
   }
 }
 
 // ── The overlays: this mod opened again with props { view, … } (main.js) ─────────────────────────────────────────────────────────────
 
-export class ProjectMenu {
+// A popup of entries, walked with the arrows. A subclass has id, items() and choose(id).
+class Entries {
   init(_given, cx) {
     this.at = 0;
     this.handle = cx.focus_handle();
     this.handle.focus();
   }
 
-  choose(id) {
-    const { project, title, open, machine, lead, now, colour } = props();
-    close();
-    if (id === "open") openLead(project, open);
-    else if (id === "status") openStatus(title);
-    else if (id === "rename") openRename(title);
-    else if (id === "colour") openColour({ project, title, colour });
-    else if (id === "add" || id === "remove") openPick(id, { project, title, machine });
-    else if (id === "lead" && typeof lead?.disabled === "string") toast({ title: `${lead.label} is not available`, body: lead.disabled, level: "info", timeout: 8000 }); // the reason, not an empty dialog
-    else if (id === "lead") openLeadPick({ project, title, machine, ...(now ? { now } : {}) });
-    else if (id === "new") openNewProject(machine);
-    else if (id === "repair") openPlan("repair", { project: title });
-    else if (id === "delete") openPlan("delete", { project: title });
-    else if (atOnce(id)) request({ action: id, project: title });
-    else openPlan(id);
-  }
-
   render() {
     const t = theme();
-    const items = menuItems(props());
+    const items = this.items();
     const entries = items.filter((it) => !it.sep);
     return v_flex()
-      .id("project-menu")
+      .id(this.id)
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "down") this.at = (this.at + 1) % entries.length;
@@ -182,9 +188,50 @@ export class ProjectMenu {
                 .when(it.id === "delete", (el) => el.text_color(t.blocked ?? t.ansi1)) // the red of a refusal: this entry removes something
                 .hover((s) => s.bg(t.hover))
                 .on_click(() => this.choose(it.id))
-                .child(it.label),
+                .child(div().flex_1().min_w(0).truncate().child(it.label)),
         ),
       );
+  }
+}
+
+export class ProjectMenu extends Entries {
+  id = "project-menu";
+
+  items() {
+    return menuItems(props());
+  }
+
+  choose(id) {
+    const { project, title, open, machine, lead, now, colour } = props();
+    close();
+    if (id === "open") openLead(project, open);
+    else if (id === "status") openStatus(title);
+    else if (id === "rename") openRename(title);
+    else if (id === "colour") openColour({ project, title, colour });
+    else if (id === "add" || id === "remove") openPick(id, { project, title, machine });
+    else if (id === "lead" && typeof lead?.disabled === "string") toast({ title: `${lead.label} is not available`, body: lead.disabled, level: "info", timeout: 8000 }); // the reason, not an empty dialog
+    else if (id === "lead") openLeadPick({ project, title, machine, ...(now ? { now } : {}) });
+    else if (id === "new") openNewProject(machine);
+    else if (id === "repair") openPlan("repair", { project: title });
+    else if (id === "delete") openPlan("delete", { project: title });
+    else if (id === "undo") openPlan("undo", { project: title });
+    else if (atOnce(id)) request({ action: id, project: title });
+  }
+}
+
+export class NewMenu extends Entries {
+  id = "project-new-menu";
+
+  items() {
+    return newItems(props().deleted);
+  }
+
+  choose(id) {
+    const { machine, deleted } = props();
+    close();
+    if (id === "space") newSpace(null);
+    else if (id === "new") openNewProject(machine);
+    else openPlan("undo", { project: deleted.id });
   }
 }
 
@@ -273,7 +320,7 @@ class Card {
 
   // body: elements; buttons: the row under them.
   draw(t, title, body, buttons) {
-    return v_flex()
+    return this.sized(v_flex(), t)
       .id("project-card")
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
@@ -282,8 +329,6 @@ class Card {
         else return;
         cx.stop_propagation();
       })
-      .size_full()
-      .min_h(0)
       .p(18)
       .gap(10)
       .bg(t.popover)
@@ -292,6 +337,11 @@ class Card {
       .child(div().flex_none().text_size(15).font_semibold().child(title))
       .children(body)
       .child(h_flex().flex_none().gap(8).justify_end().children(buttons));
+  }
+
+  // The card fills its overlay, which has Herdr's own frame.
+  sized(el) {
+    return el.size_full().min_h(0);
   }
 
   // Lines as a program printed them.
@@ -344,6 +394,16 @@ export class PlanCard extends Card {
     if (!this.card?.danger) this.press();
   }
 
+  // The overlay has no frame and is as tall as the card may get: the card draws its own, as tall as what it says, in its middle. With Details
+  // open it takes the whole height, so that the file's lines have room.
+  sized(el, t) {
+    return el.w_full().flex_none().max_h_full().overflow_hidden().rounded(10).border_1().border_color(t.border).shadow_lg().when(Boolean(this.open), (e) => e.h_full());
+  }
+
+  draw(...args) {
+    return v_flex().size_full().justify_center().child(super.draw(...args));
+  }
+
   press() {
     if (this.card?.apply && !this.applied) this.apply();
   }
@@ -392,7 +452,7 @@ export class PlanCard extends Card {
       ...(props().changed ? [div().flex_none().text_color(t.dim).child("The plan changed while the card was open: look again")] : []),
       ...card.rows.map((r, i) => this.row(t, r, i)),
       ...(card.note ? [div().id("card-note").flex_none().text_color(t.dim).child(card.note)] : []),
-      ...(this.open ? [this.printed(t, card.details)] : [div().flex_1()]),
+      ...(this.open ? [this.printed(t, card.details)] : []),
     ];
     const toggle = card.details.length ? [this.toggle(t)] : [];
     if (!card.apply) return this.draw(t, card.title, body, [...toggle, button("card-close", "Close", t, true, close)]);

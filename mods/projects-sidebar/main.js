@@ -6,11 +6,11 @@ import { props } from "herdr";
 import { Spaces } from "./views/spaces.js";
 import { Agents } from "./views/agents.js";
 import { Lists } from "./views/lists.js";
-import { ColourMenu, PlanCard, ProjectMenu, StatusCard } from "./views/project-menu.js";
+import { ColourMenu, NewMenu, PlanCard, ProjectMenu, StatusCard } from "./views/project-menu.js";
 import { LeadDialog, NewProjectDialog, PickDialog, RenameDialog } from "./views/project-dialogs.js";
 import { guardStart } from "./host-full-view.js";
 
-const PARTS = { lists: Lists, agents: Agents, "project-menu": ProjectMenu, "project-colour": ColourMenu, "project-status": StatusCard, "project-plan": PlanCard, "project-rename": RenameDialog, "project-pick": PickDialog, "project-lead": LeadDialog, "project-new": NewProjectDialog };
+const PARTS = { lists: Lists, agents: Agents, "project-menu": ProjectMenu, "project-new-menu": NewMenu, "project-colour": ColourMenu, "project-status": StatusCard, "project-plan": PlanCard, "project-rename": RenameDialog, "project-pick": PickDialog, "project-lead": LeadDialog, "project-new": NewProjectDialog };
 
 export default class BetterSidebar extends View {
   init(given, cx) {

@@ -2,7 +2,7 @@
 // hp runs. Started by test/projects/integration/test_sidebar_menu.py with HP_HOME and the fakes of the Python sandbox in the environment.
 //   node menu_e2e.mjs <python> <bin/hp> <projects.json> <step> [<step> …]
 // A card prints as { text, details }: details is the same card with "Details" open.
-// Steps: menu (right click, print the entries), pause|resume|status|undo|repair (choose the entry of a new menu; repair prints the plan card), late:<entry> (choose it in
+// Steps: menu (right click, print the entries), plus (click "+" and print its menu), plus:undo (choose Undo there, print the plan card), pause|resume|status|undo|repair (choose the entry of a new menu; repair prints the plan card), late:<entry> (choose it in
 // the menu that was opened last), sh:<command> (something else happens meanwhile), toast (click the last toast),
 // apply, cancel (the card that is open), card (print the open card). Prints one JSON line per step.
 // U2 and U3: rename:<title>, add:<space name>, remove:<space name> (choose the entry of a new menu, fill in or click, print the plan card
@@ -51,12 +51,22 @@ const openCard = async () => {
   card = await overlay(ran().filter(([n]) => n === "openOverlay").at(-1)[1]);
   await wait(() => card.view.part.card);
 };
+// What the next undo takes back is asked of hp after projects.json changes: a menu is opened once the answer is in.
+const undosRead = () => wait(() => !view.lists.spaces.undosOnce.at);
+const plusMenu = async () => {
+  globalThis.fake.files[CONF] = text();
+  await view.reread();
+  await undosRead();
+  view.draw().get("space-new").click();
+  return overlay(ran().filter(([n]) => n === "openOverlay").at(-1)[1]);
+};
 // A project's header is what the menu opens on: the block around it, its dot, line and Lead button have ids like its own.
 const onRight = (el) => el.calls.find((c) => c[0] === "on_mouse_down" && c[1] === "right")?.[2];
 const headers = (all) => all.filter((el) => el.arg("id")?.startsWith("project-") && onRight(el));
 const menu = async () => {
   globalThis.fake.files[CONF] = text();
   await view.reread();
+  await undosRead();
   onRight(headers(view.draw().all())[0])({}, { stop_propagation() {} });
   return overlay(ran().filter(([n]) => n === "openOverlay").at(-1)[1]);
 };
@@ -155,6 +165,12 @@ for (const step of steps) {
     d.view.part.input.fire("submit");
     await openCard();
     out({ step, ...printed() });
+  } else if (step === "plus") {
+    out({ step, text: (await plusMenu()).draw().text() });
+  } else if (step === "plus:undo") {
+    (await plusMenu()).draw().get("menu-undo").click();
+    await openCard();
+    out({ step, ...printed() });
   } else if (step === "toast") {
     const { name } = toasts().at(-1).action;
     const before = count("openOverlay");
@@ -181,7 +197,7 @@ for (const step of steps) {
     const all = view.draw().all();
     out({ step, headers: headers(all).map((el) => el.arg("id")), icon: all.some((el) => el.arg("id") === "project-new") });
   } else if (step.startsWith("key:")) {
-    card.draw().arg("on_key_down")({ key: step.slice(4) }, { stop_propagation() {}, notify() {} });
+    card.draw().get("project-card").arg("on_key_down")({ key: step.slice(4) }, { stop_propagation() {}, notify() {} });
     out({ step, requests: (globalThis.fake.shared["projects-sidebar.menu"] ?? []).length });
   } else if (step === "card-red") {
     const apply = card.draw().get("card-apply");

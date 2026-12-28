@@ -42,10 +42,6 @@
    "label": "New project…"
   },
   {
-   "id": "undo",
-   "label": "Undo the last change"
-  },
-  {
    "sep": true
   },
   {
@@ -53,5 +49,5 @@
    "label": "Delete project…"
   }
  ],
- "height": 356
+ "height": 325
 }

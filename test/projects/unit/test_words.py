@@ -7,7 +7,7 @@ from hp.projectops import Change, Doc, Spaces
 
 IDS = {"shop-site": "sp" + "1" * 32, "shop-api": "sp" + "2" * 32, "notes": "sp" + "3" * 32}
 SPACES = Spaces([("m/" + i, n, "/x/" + n) for n, i in IDS.items()])
-UNDO = 'You can undo this with "Undo the last change" in a project\'s menu.'
+UNDO = 'You can undo this with "Undo: …" in the project\'s menu.'
 
 
 def doc(**projects):
@@ -170,12 +170,12 @@ class Reference(unittest.TestCase):
         self.check(c, "Delete Shop?", "Delete project", "Stays: shop-site and shop-api, open as plain spaces, with their tabs, sessions, Assistants and tasks.",
                    "Goes: the name, the colour and the message rules of the project.")
         self.assertTrue(c["danger"])
-        self.assertEqual(c["note"], "You can undo this from the note that follows.")
+        self.assertEqual(c["note"], "You can undo this from the note that follows, or later from the + button.")
         self.check(card("delete", ONE, doc(), None), "Delete Shop?", "Delete project",
                    "Stays: shop-site, open as a plain space, with its tabs, sessions, Assistant and tasks.", "Goes: the project's name and colour.")
         self.assertIn("the lead's role", card("delete", LED, doc(), None)["rows"][1][1])
-        self.assertIn("another project's menu", card("delete", doc(shop=("Shop", None, ["shop-site"]), b=("B", None, ["notes"])),
-                                                   doc(b=("B", None, ["notes"])), None)["note"])
+        self.assertIn("later from the + button", card("delete", doc(shop=("Shop", None, ["shop-site"]), b=("B", None, ["notes"])),
+                                                      doc(b=("B", None, ["notes"])), None)["note"])
 
     def test_repair_says_no_role_word(self):
         c = card("repair", ONE, doc(shop=("Shop", None, ["shop-api"])), notes=["shop-api: the closed lead and member becomes the open space of that name",

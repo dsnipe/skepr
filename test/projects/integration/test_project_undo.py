@@ -33,6 +33,40 @@ class UndoCase(ProjectCase):
         self.write("new", "Blog", "--space", "Amber")
 
 
+class Next(UndoCase):
+    """PC-38: what the next undo of each project takes back, read-only, for the window's menus."""
+
+    def said(self):
+        done = self.hp("project", "undo", "--next", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_pc38_each_project_says_its_own_and_a_deleted_one_can_come_back(self):
+        self.assertEqual((self.said()["next"], self.said()["deleted"]), ({}, None))
+        self.two()
+        self.write("rename", "Apricot", "Shop")
+        before = self.raw()
+        said = self.said()
+        self.assertEqual((said["next"], said["deleted"]), ({"apricot": "rename", "blog": "new project"}, None))
+        self.assertEqual(self.raw(), before)
+        self.write("delete", "Shop")
+        said = self.said()
+        self.assertEqual((said["next"], said["deleted"]), ({"blog": "new project"}, {"id": "apricot", "title": "Shop", "name": "delete Shop"}))
+        self.write("undo", "apricot")
+        self.assertEqual((self.said()["next"]["apricot"], self.said()["deleted"]), ("rename", None))
+
+    def test_pc38_a_change_of_the_lead_says_who_was_made_it(self):
+        self.two()
+        self.write("lead", "Apricot", "--space", "apricot-site")
+        self.assertEqual(self.said()["next"]["apricot"], "make apricot-site lead")
+        self.write("lead", "Apricot", "--none")
+        self.assertEqual(self.said()["next"]["apricot"], "remove the lead")
+
+    def test_pc38_with_no_projects_file_there_is_nothing(self):
+        os.unlink(self.projects_path)
+        self.assertEqual((self.said()["next"], self.said()["deleted"]), ({}, None))
+
+
 class ByProject(UndoCase):
     def test_pc15_the_named_projects_change_goes_and_the_others_later_one_stays(self):              # T-UN-01
         self.two()

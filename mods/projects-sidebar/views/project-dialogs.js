@@ -3,7 +3,7 @@
 // file. The plan card (views/project-menu.js) shows hp's own plan, and only its button changes a project (Q-41, Q-42).
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { agents, appHome, checking, closeOverlay, openOverlay, panes, props, readTextFile, shared, spaces, terminals, theme } from "herdr";
+import { agents, appHome, checking, closeOverlay, openOverlay, panes, props, readTextFile, run, setShared, shared, spaces, terminals, theme } from "herdr";
 import { MOD } from "../project-menu.js";
 import { checkName, checkNew, filterChoices, leadChoices, spaceChoices } from "../project-pick.js";
 import { Icon, TEXT } from "./ui.js";
@@ -12,15 +12,22 @@ const close = () => closeOverlay(props().overlay);
 
 // ── Openers: what the menu, the icon and the dialogs call ────────────────────────────────────────────────────────────────────────────────
 
-const dialog = (width, height, view) => openOverlay({ mod: MOD, kind: "dialog", modal: true, width, height, props: view });
+const dialog = (width, height, view, more = {}) => openOverlay({ mod: MOD, kind: "dialog", modal: true, width, height, ...more, props: view });
 export const openRename = (title) => dialog(380, 190, { view: "project-rename", project: title });
 export const openPick = (mode, { project, title, machine }) => dialog(420, 420, { view: "project-pick", mode, project, title, machine: machine ?? null });
 // now: { bound, session }, who leads as the sidebar knows it (leadChoices)
 export const openLeadPick = ({ project, title, machine, now }) => dialog(460, 460, { view: "project-lead", project, title, machine: machine ?? null, ...(now ? { now } : {}) });
 export const openNewProject = (machine) => dialog(460, 480, { view: "project-new", machine: machine ?? null });
-// The plan card of a change: action, and for a change that names things the project and args that hpWrite takes.
+// New space: the New space dialog (mods/newspace) asks where, then makes the space. The tab bar (tabs-tasks)
+// opens it: it knows how tall to make it. `machine` null: this computer.
+export function newSpace(machine) {
+  setShared("newspace.on", { machine: machine ?? null, at: Date.now() });
+  run("tabs-tasks.newspace-on");
+}
+// The plan card of a change: action, and for a change that names things the project and args that hpWrite takes. The overlay is as tall as the
+// card may get; the card draws its own frame in it, as tall as what it says (SB-74).
 export function openPlan(action, { changed = false, project, args } = {}) {
-  dialog(520, action === "delete" ? 500 : 380, { view: "project-plan", action, changed, ...(project === undefined ? {} : { project }), ...(args === undefined ? {} : { args }) });
+  dialog(520, action === "delete" ? 500 : 380, { view: "project-plan", action, changed, ...(project === undefined ? {} : { project }), ...(args === undefined ? {} : { args }) }, { frame: "none" });
 }
 
 // danger: the red button of a change that removes something (Delete project, U5): the theme's own "blocked" colour, white text.
