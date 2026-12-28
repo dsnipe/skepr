@@ -177,6 +177,10 @@ class AddRemove(StaleCase):
         self.write("add", "apricot", SITE_NAME)
         self.assertEqual(self.members(), [SITE, INFRA])
         self.assertEqual(self.read()["names"], {SITE: SITE_NAME, INFRA: INFRA_NAME})
+        self.assertEqual(self.undo_rows()[:2], [["Back", "the closed %s." % SITE_NAME], ["Goes", "%s from Apricot." % SITE_NAME]])          # not one name twice (SB-71)
+
+    def undo_rows(self):
+        return json.loads(self.hp("project", "undo", "apricot", "--dry-run", "--json").stdout)["card"]["rows"]
 
     def test_pc26_remove_takes_the_closed_entry_out_by_its_recorded_name_and_the_plan_says_closed_space(self):        # T-STL-121
         done = self.hp("project", "remove", "apricot", SITE_NAME)
@@ -184,6 +188,7 @@ class AddRemove(StaleCase):
         self.assertIn("closed space", done.stdout)
         self.write("remove", "apricot", SITE_NAME)
         self.assertEqual(self.members(), [INFRA])
+        self.assertEqual(self.undo_rows()[0], ["Back", "the closed %s." % SITE_NAME])
 
     def test_pc26_remove_of_a_name_nobody_has_is_still_the_old_refusal(self):                                     # T-STL-122
         done = self.hp("project", "remove", "apricot", "nothing-like-it")

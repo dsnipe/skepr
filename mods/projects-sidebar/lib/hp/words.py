@@ -184,6 +184,8 @@ def _undo_question(record, slug, title, called):
     action, _sep, rest = called.partition(" ")
     if record["action"] == "delete" and record["projects"][slug]["after"] is None:
         return "Bring back %s?" % title, "Bring back"
+    if called == record["command"] and rest and record["action"] in ("add", "remove", "set"):       # an older version's, not taken apart
+        return "Undo the last change of %s?" % title, "Undo"
     asked = {"new": "the new project %s" % title, "rename": "the rename of %s" % title, "pause": "the pause of %s" % title,
              "resume": "the resume of %s" % title, "lead": "the lead change of %s" % title, "repair": "the repair of %s" % title}
     if action == "move" and rest:                               # the project that lost a space to another one

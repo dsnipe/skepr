@@ -385,9 +385,18 @@ class OldCopies(UndoCase):
         before = self.raw()
         self.write("rename", "Apricot", "Shop")
         self.forget()
-        self.assertEqual(self.plan("Shop")["plan"][0], "Plan: undo the last change of Shop: rename Apricot Shop")
+        self.assertEqual(self.plan("Shop")["plan"][0], "Plan: undo the last change of Shop: rename")
         self.write("undo", "Shop")
         self.assertEqual((self.raw(), self.backups()), (before, []))
+
+    def test_pc35_its_change_is_named_from_its_command(self):                                       # T-UN-34
+        for args, title in ((("add", "Apricot", "Amber"), "Undo adding Amber to Apricot?"), (("remove", "Apricot", "apricot-infra"), "Undo taking apricot-infra out of Apricot?"),
+                            (("set", "Apricot", "color", "teal"), "Undo the change of the colour of Apricot?"), (("delete", "Apricot"), "Bring back Apricot?")):
+            with self.subTest(args=args):
+                self.write(*args)
+                self.forget()
+                self.assertEqual(self.plan("Apricot")["card"]["title"], title)
+                self.write("undo", "Apricot")
 
     def test_pc35_one_with_a_later_change_stays_and_is_said(self):                                  # T-UN-31
         self.write("rename", "Apricot", "Shop")
@@ -501,8 +510,22 @@ class LeadComesBack(LeadSessionCase, UndoCase):
         before, entry = self.raw(), self.kept()["apricot"]
         self.write("lead", "Apricot", "--session", COORD2)
         self.assertEqual((self.raw(), self.kept()["apricot"]["at"]), (before, COORD2))
+        goes = ["Goes", "the session picked since in tab Coordinator in apricot-site as the lead of Apricot."]
+        self.scenario(again="closed")
+        self.assertEqual(self.plan("Apricot")["card"]["rows"], [goes, ["Stays", "Apricot without a lead: the session that led it is closed. "
+                                                                      "Pick a lead again (Set lead… in its menu)."]])
+        self.scenario(again=None)
+        self.assertEqual(self.plan("Apricot")["card"]["rows"], [["Back", "the session that led it before."], goes, ["Stays", "every tab, session, Assistant and task."]])
         self.write("undo", "Apricot")
         self.assertEqual((self.raw(), self.kept()["apricot"]), (before, entry))
+
+    def test_pc34_a_pick_of_one_session_goes_back_to_the_tab(self):                                  # T-UN-46
+        self.window(lead_in="Coordinator", others=[(COORD2, "Coordinator", "claude-code")])
+        self.forget_lead()
+        self.write("lead", "Apricot", "--session", COORD2)
+        card = self.plan("Apricot")["card"]
+        self.assertEqual(card["rows"][0], ["Goes", "the pick of one session in tab Coordinator in apricot-site as the lead of Apricot."])
+        self.assertIn("Which session led Apricot was not kept", card["note"])
 
 
 if __name__ == "__main__":

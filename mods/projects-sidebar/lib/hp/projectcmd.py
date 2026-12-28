@@ -435,7 +435,7 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
         cli.emit(ctx.args, data, text)
         return 0
     lines = plan + (["Changes to projects.json:"] + ["  " + d for d in diff] if changed else [])
-    confirmed, shown = confirm(ctx, cli, data, lines, 'a backup is kept; "hp project undo" puts it back')
+    confirmed, shown = confirm(ctx, cli, data, lines, '"hp project undo" takes it back')
     if not confirmed:
         return 0
     release = None
@@ -541,9 +541,14 @@ def older_copy(ctx, doc, before_bytes, records):
             old = Doc(json.loads(content.decode("utf-8")), doc.machine)
             command = str(entry.get("command"))
             action, _sep, rest = command.partition(" ")
-            about = [s for s in undo.touched(old, doc) for t in (s, (doc.projects().get(s) or old.projects()[s]).get("title", s), old.projects().get(s, {}).get("title", s))
+            about = [(len(t), s, t) for s in undo.touched(old, doc)
+                     for t in (s, (doc.projects().get(s) or old.projects()[s]).get("title", s), old.projects().get(s, {}).get("title", s))
                      if rest == t or rest.startswith(t + " ")]
-            record = undo.make(old, doc, command, action, about=about[0] if about else None)
+            _len, slug, title = max(about) if about else (0, None, None)
+            words_, called = rest[len(title) + 1:] if about else "", None                              # what the change is called, from its command
+            if about and (words_ or action not in ("add", "remove", "set")):
+                called = undo.name_of(action, title, words_.partition(" ")[0], re.split(r" ?--(?:as|space|id) ", words_)[0])
+            record = undo.make(old, doc, command, action, called, about=slug)
         except (ValueError, AttributeError, KeyError, TypeError):
             return None
         return dict(record, file=None, backup=name, before_sha=_sha(content), after_sha=now) if record["projects"] else None
@@ -611,6 +616,17 @@ def lead_plan(ctx, known, record, slugs):
     return entries, anew, follow, lines, states
 
 
+def lead_goes(out, doc, kept, entries, anew, name):
+    """Says under Goes who stops leading where the file reads the same before and after: another session of the same tab."""
+    for slug in list(entries) + anew:
+        lead, now, was = out.doc.lead(slug), kept.get(slug) or {}, entries.get(slug)
+        if not lead or lead[0] != "tab" or slug not in doc.projects() or doc.lead(slug) != lead or not now.get("at") or now.get("lead") != leads.key(lead[1], lead[2]):
+            continue                                        # the lead is another one in the file, which undo.take_back said, or no session had it
+        if was and (was.get("at") == now["at"] or was.get("session") and was.get("session") == now.get("session")):
+            continue
+        out.gone.setdefault(slug, []).insert(0, "%s in %s as the lead of %s" % ("the session picked since" if was else "the pick of one session", undo.who_leads(lead, name), out.doc.title(slug)))
+
+
 def run_undo(ctx, cli, loaded, before_bytes, resolver, who):
     ts = ctx.now.strftime("%Y-%m-%dT%H:%M:%SZ")
     command = " ".join(_command_words(ctx))
@@ -627,7 +643,7 @@ def run_undo(ctx, cli, loaded, before_bytes, resolver, who):
 
     def name(canonical):
         known = spaces.name(canonical) or recorded.get(canonical) or _named(doc, spaces, canonical)
-        closed = record["action"] == "repair" and spaces.complete and canonical not in spaces.by_id        # else it and its twin read the same
+        closed = record["action"] in ("add", "remove", "repair") and spaces.complete and canonical not in spaces.by_id        # else it and its twin read the same
         return "the closed %s" % known if closed else known
     out = undo.take_back(doc, record, slugs, name, asked=slug)
     if out.back:
@@ -635,6 +651,7 @@ def run_undo(ctx, cli, loaded, before_bytes, resolver, who):
     known = dict(out.doc.data) if out.doc.data.get("machine") else dict(out.doc.data, machine=doc.machine)
     entries, anew, follow, lines, states = lead_plan(ctx, known, record, out.leads)
     changed = bool(out.back or out.gone)
+    lead_goes(out, doc, kept, entries, anew, name)
     one = slug or (record["about"] if record["about"] in slugs else slugs[0])
     title = undo.title_of(record, one)
     called = undo.called(record, one, lambda s: doc.title(s) if s in doc.projects() else undo.title_of(record, s), name)

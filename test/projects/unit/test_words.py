@@ -162,6 +162,11 @@ class Reference(unittest.TestCase):
             with self.subTest(action=action, title=lines[0]):
                 self.check(undone(before, after, action, key, space), *(lines + ["Stays: every tab, session, Assistant and task."]))
 
+    def test_undo_of_an_older_versions_change_it_cannot_take_apart(self):
+        record = undo.make(ONE, TWO, "add Shop shop-api", "add", None, about="shop")
+        c = words.undo(record, "shop", "Shop", undo.called(record, "shop", str, SPACES.name), undo.take_back(TWO, record, ["shop"], SPACES.name), {})
+        self.assertEqual(c["title"], "Undo the last change of Shop?")
+
     def test_undo_says_what_stays_because_it_changed_since(self):
         now = doc(other=("Project B", None, ["shop-api"]))
         c = undone(LED, doc(), "delete", now=now)

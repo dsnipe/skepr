@@ -841,6 +841,7 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-UN-31 | an older version's backup with a later change | the same, and a hand edit | code 2, says where the copies are; the copy stays | I | P0 | PC-35 |
 | T-UN-32 | a broken file | `broken-syntax.json` | with a name code 4; without one the whole copy, said in the plan | I | P0 | PC-35 |
 | T-UN-33 | an older version's backup of a `repair` of every project, taken back in one | the records removed | the other project stays as it is, and so does the copy | I | P1 | PC-35 |
+| T-UN-34 | an older version's change is named from its command | add, take out, a colour, delete | the card's question names it | I | P1 | PC-35, SB-71 |
 | T-UN-50 | the rule itself: an undo takes back its own change and nothing else (`test_undo_rule.py`) | generated: 2 or 3 projects, leads, closed and reopened spaces, two machines; a change, later changes, hand edits and undoes; fixed seeds, `HP_UNDO_SEED=<n>` runs one | what the change did not touch is the same byte for byte; it is the last change of the named project; what did not go back is said; a refused undo writes nothing | I | P0 | PC-15, PC-33, PC-16 |
 | T-UN-51 | a `repair` of every project, undone in one and then in another | two projects with a closed space each | each part goes back on its own, also when a later `repair` left the very bytes of the first | I | P0 | PC-15, PC-33 |
 | T-UN-52 | an order and a spelling somebody gave since | hand edit of the members, the keys and an id | they stay | I | P1 | PC-33 |
@@ -849,7 +850,8 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-UN-42 | a session that is gone | `again` says closed | the plan says pick a lead again; the words and the entry stay | I | P0 | PC-34 |
 | T-UN-43 | a lead that cannot be set again | `restore` fails | code 6; the file, the records, the backups and the leads as before; the undo works later | I | P0 | PC-16, PC-34 |
 | T-UN-44 | a rename undone leaves the lead alone | a bound lead | no call about leads | I | P1 | PC-34 |
-| T-UN-45 | another session of the same tab goes back too | `lead --session` | the file as it is, the entry as before | I | P1 | PC-34 |
+| T-UN-45 | another session of the same tab goes back too, and the card says that it stops leading | `lead --session`; the first session open, and closed | the file as it is, the entry as before; the row Goes | I | P0 | PC-34, SB-71 |
+| T-UN-46 | a pick of one session where none was kept | `lead --session` with no entry before | the row Goes, and the line that it was not kept | I | P1 | PC-34, SB-71 |
 
 ### 5.17 A hook run loads only what the hooks use
 
@@ -1603,8 +1605,8 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PC-31 | T-LS-14, T-LS-15, T-LS-16, T-LS-17, T-LS-18, T-LS-19 |
 | PC-32 | T-UN-11, T-UN-26, T-UN-27 |
 | PC-33 | T-UN-04, T-UN-05, T-UN-06, T-UN-07, T-UN-08, T-UN-09, T-UN-13, T-UN-14, T-UN-18, T-UN-19, T-UN-22, T-UN-25, T-UN-28, T-UN-29, T-UN-50, T-UN-51, T-UN-52 |
-| PC-34 | T-UN-10, T-UN-16, T-UN-17, T-UN-20, T-UN-21, T-UN-23, T-UN-24, T-UN-40, T-UN-41, T-UN-42, T-UN-43, T-UN-44, T-UN-45 |
-| PC-35 | T-PC-54, T-UN-30, T-UN-31, T-UN-32, T-UN-33 |
+| PC-34 | T-UN-10, T-UN-16, T-UN-17, T-UN-20, T-UN-21, T-UN-23, T-UN-24, T-UN-40, T-UN-41, T-UN-42, T-UN-43, T-UN-44, T-UN-45, T-UN-46 |
+| PC-35 | T-PC-54, T-UN-30, T-UN-31, T-UN-32, T-UN-33, T-UN-34 |
 | PJ-1 | T-PJ-20, T-PJ-21 |
 | PJ-2 | T-PJ-21, T-PC-30, T-PC-31 |
 | PJ-3 | T-PJ-01, T-PJ-17 |
