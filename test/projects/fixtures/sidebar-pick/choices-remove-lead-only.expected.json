@@ -4,15 +4,23 @@
    "id": "spD",
    "name": "tools-main",
    "in": null,
-   "note": "the lead's space: name another lead first",
-   "pickable": false
+   "note": "the lead's space",
+   "pickable": true,
+   "ref": "tools-main",
+   "key": "mac-a/spD",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spE",
    "name": "tools-ci",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "tools-ci",
+   "key": "mac-a/spE",
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

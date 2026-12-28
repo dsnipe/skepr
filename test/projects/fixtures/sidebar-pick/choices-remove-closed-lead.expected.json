@@ -5,19 +5,25 @@
    "name": "site",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "site",
+   "key": "mac-a/spB",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "mac-a/spA",
    "name": "spA",
+   "ref": "spA",
    "in": null,
-   "note": "the lead's space: name another lead first",
-   "pickable": false,
+   "note": "the lead's space",
+   "pickable": true,
    "closed": true
   },
   {
    "id": "mac-a/spX",
    "name": "notes",
+   "ref": "notes",
    "in": null,
    "note": null,
    "pickable": true,

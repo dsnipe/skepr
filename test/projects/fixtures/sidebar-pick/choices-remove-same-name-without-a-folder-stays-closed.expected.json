@@ -3,14 +3,16 @@
   {
    "id": "mac-a/spLead",
    "name": "Web",
+   "ref": "Web",
    "in": null,
-   "note": "the lead's space: name another lead first",
-   "pickable": false,
+   "note": "the lead's space",
+   "pickable": true,
    "closed": true
   },
   {
    "id": "mac-a/spDocs",
    "name": "Docs",
+   "ref": "Docs",
    "in": null,
    "note": null,
    "pickable": true,
@@ -19,6 +21,7 @@
   {
    "id": "mac-a/spApi",
    "name": "Api",
+   "ref": "Api",
    "in": null,
    "note": null,
    "pickable": true,

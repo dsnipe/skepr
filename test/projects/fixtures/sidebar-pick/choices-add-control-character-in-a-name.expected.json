@@ -5,14 +5,22 @@
    "name": "no\ntes",
    "in": null,
    "note": "the name has a control character",
-   "pickable": false
+   "pickable": false,
+   "ref": "no\ntes",
+   "key": "mac-a/spN",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spF",
    "name": "scratch",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "scratch",
+   "key": "mac-a/spF",
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

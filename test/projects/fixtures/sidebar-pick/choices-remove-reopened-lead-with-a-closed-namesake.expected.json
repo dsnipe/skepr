@@ -4,12 +4,17 @@
    "id": "spLead2",
    "name": "Web",
    "in": null,
-   "note": "the lead's space: name another lead first",
-   "pickable": false
+   "note": "another closed entry has this name",
+   "pickable": false,
+   "ref": "Web",
+   "key": "mac-a/spLead2",
+   "machine": null,
+   "folder": "/w/web"
   },
   {
    "id": "mac-a/spOld",
    "name": "Web",
+   "ref": "Web",
    "in": null,
    "note": "an open space has this name",
    "pickable": false,

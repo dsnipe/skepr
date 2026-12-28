@@ -1,6 +1,6 @@
 {
  "toast": {
-  "title": "Added tools-ci to Shop",
+  "title": "Moved tools-ci to Shop",
   "body": "It left Tools; its tabs and sessions stay.",
   "level": "success",
   "timeout": 8000

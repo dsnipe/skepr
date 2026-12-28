@@ -232,7 +232,7 @@ class EndToEnd(Clicked):
     def test_t_sb_23_pause_undo_from_the_toast_and_the_file_is_as_it_was(self):
         before = self.raw()
         first, paused, again, card, undone, last = self.menu("menu", "pause", "menu", "toast", "apply", "menu")
-        self.assertEqual(first["text"], "Show status Rename Colour… Add space… Remove space… Set lead… Pause New project… Delete project…")      # nothing to undo yet
+        self.assertEqual(first["text"], "Show status Rename Colour… Add a space… Remove space… Set lead… Pause New project… Delete project…")      # nothing to undo yet
         self.assertEqual((paused["toast"]["title"], paused["toast"]["level"]), ("Shop is paused", "info"))         # no green dot (SB-70)
         self.assertIn("Resume New project… Undo: pause", again["text"])
         self.assertTrue(card["text"].startswith("Undo the pause of Shop? Back its active state. Stays every tab"), card["text"])
@@ -328,53 +328,49 @@ class Names(Clicked):
         self.assertEqual(undone.returncode, 0, undone.stderr)
         self.assertEqual(self.read()["projects"], before)
 
-    def test_t_sb_31_add_space_offers_the_spaces_that_are_not_in_the_project_and_writes_after_the_card(self):
+    def test_t_sb_31_add_a_space_offers_the_spaces_that_are_not_in_the_project_and_writes_at_once(self):
         rows, = self.menu("rows:add")
         self.assertEqual([r.split(" ")[0] for r in rows["rows"]], ["Amber", "herdr-projects"])        # not the project's own two
-        before = self.raw()
-        card, done = self.menu("add:Amber", "apply")
-        self.assertTrue(card["text"].startswith("Add Amber to Shop?"), card["text"])
-        self.assertEqual(done["toast"]["title"], "Added Amber to Shop")
+        done, = self.menu("add:Amber")                                      # no lead anywhere: no card
+        self.assertEqual((done["said"], done["toast"]["title"]), ([], "Added Amber to Shop"))
+        self.assertEqual(done["toast"]["action"]["label"], "Undo")
         self.assertEqual(len(self.members()), 3)
-        self.assertNotEqual(self.raw(), before)
         self.assertEqual([(l["who"], l["command"]) for l in self.log_lines()], [("person", "add Shop Amber")])
 
-    def test_t_sb_31_a_space_of_another_project_moves_and_the_card_says_so_before_anything_is_written(self):
+    def test_t_sb_31_a_space_of_another_project_moves_at_once_when_no_lead_is_concerned(self):
         self.write("new", "Tools", "--space", "Amber", "--space", "herdr-projects")
         rows, = self.menu("rows:add")
-        self.assertEqual([r for r in rows["rows"] if r.startswith("Amber")], ["Amber moves out of Tools"])
-        before = self.raw()
-        card, = self.menu("add:Amber")
-        self.assertTrue(card["text"].startswith("Move Amber to Shop?"), card["text"])
-        self.assertIn("the place of Amber in Tools", card["text"])
-        self.assertEqual(self.raw(), before)
-        done = self.menu("add:Amber", "apply")[-1]
-        self.assertEqual((done["toast"]["title"], done["toast"]["body"]), ("Added Amber to Shop", "It left Tools; its tabs and sessions stay."))
+        self.assertEqual([r for r in rows["rows"] if r.startswith("Amber")][0].split(" /")[0], "Amber moves out of Tools")
+        done, = self.menu("add:Amber")
+        self.assertEqual((done["toast"]["title"], done["toast"]["body"]), ("Moved Amber to Shop", "It left Tools; its tabs and sessions stay."))
         self.assertEqual(len(self.members()), 3)
         self.assertEqual(len(self.members("tools")), 1)                     # the other member stays
 
-    def test_t_sb_31_remove_space_takes_a_member_out_and_the_rest_stay(self):
+    def test_t_sb_31_remove_space_takes_a_member_out_at_once_and_the_rest_stay(self):
         rows, = self.menu("rows:remove")
         self.assertEqual(sorted(r.split(" ")[0] for r in rows["rows"]), ["apricot-infra", "apricot-site"])
-        card, done = self.menu("remove:apricot-infra", "apply")
-        self.assertTrue(card["text"].startswith("Take apricot-infra out of Shop?"), card["text"])
+        done, = self.menu("remove:apricot-infra")
         self.assertEqual(done["toast"]["title"], "Took apricot-infra out of Shop")
         self.assertEqual(self.members(), [SITE])
 
-    def test_t_sb_31_the_lead_space_cannot_be_taken_out_in_the_picker(self):
+    def test_t_sb_31_the_lead_space_leaves_through_the_card_that_asks_who_leads_next(self):
         self.write("lead", "Shop", "--space", "apricot-site")
+        before = self.raw()
         step, = self.menu("remove:apricot-site")
-        self.assertIn("rows", step)                                         # no card: the row cannot be clicked
-        self.assertTrue(any(r.startswith("apricot-site the lead's space") for r in step["rows"]), step["rows"])
+        self.assertIn("Who leads after that?", step["text"])
+        self.assertIn("Nobody: Shop goes on without a lead", step["text"])
+        self.assertEqual(self.raw(), before)
+        done = self.menu("remove:apricot-site", "apply")[-1]
+        self.assertEqual(done["toast"]["title"], "Took apricot-site out of Shop")
+        self.assertNotIn("lead", self.project())
 
-    def test_t_sb_31_a_change_made_while_an_add_card_is_open_is_not_applied_unseen(self):
+    def test_t_sb_31_a_change_made_while_the_card_is_open_is_not_applied_unseen(self):
+        self.write("lead", "Shop", "--space", "apricot-site")
         other = "env -u HC_TERMINAL_ID HP_MACHINE=mac-a %s %s project add Shop Amber --yes" % (sys.executable, HP)
-        steps = self.menu("add:Amber", "sh:" + other, "apply")
-        self.assertEqual(steps[2]["step"], "apply")
-        self.assertEqual(len(self.members()), 3)
-        self.assertEqual([l["command"] for l in self.log_lines()], ["add Shop Amber"])                  # the other one's, once
-        self.assertIn("Amber is already in Shop", steps[2].get("text", ""))
-        self.assertNotIn("Add\n", steps[2].get("text", "") + "\n")                                    # and no button to apply it again
+        steps = self.menu("remove:apricot-infra", "sh:" + other, "apply")
+        self.assertIn("Take apricot-infra out of Shop?", steps[0]["text"])
+        self.assertEqual(len(self.members()), 2)                            # apricot-infra and Amber: nothing was taken out
+        self.assertEqual([l["command"] for l in self.log_lines()][-1], "add Shop Amber")
 
     def test_t_sb_32_new_project_from_the_plus_makes_the_first_project_at_once_with_the_names_chosen(self):
         self.put_projects(json.dumps({"version": 1, "machine": "mac-a", "projects": {}}), raw=True)
@@ -620,7 +616,7 @@ class Repair(Clicked):
     def test_t_sb_35_repair_shows_the_plan_and_only_apply_swaps_the_id(self):
         before = self.raw()
         menu, card = self.menu("menu", "repair")
-        self.assertEqual(menu["text"], "Show status Rename Colour… Add space… Remove space… Set lead… Repair… Pause New project… Delete project…")
+        self.assertEqual(menu["text"], "Show status Rename Colour… Add a space… Remove space… Set lead… Repair… Pause New project… Delete project…")
         self.assertTrue(card["text"].startswith("Repair Shop? Changes apricot-site: the closed space becomes the open space of that name"), card["text"])
         self.assertTrue(card["text"].endswith("Cancel Repair"), card["text"])
         self.assertEqual((self.raw(), self.log_lines()), (before, []))                  # the card alone wrote nothing
@@ -639,8 +635,7 @@ class Repair(Clicked):
     def test_t_sb_36_remove_space_lists_the_closed_entry_by_name_and_takes_it_out(self):
         rows, = self.menu("rows:remove")
         self.assertIn("apricot-site (closed)", [r for r in rows["rows"] if r.startswith("apricot-site")][0])
-        card, done = self.menu("remove:apricot-site", "apply")
-        self.assertTrue(card["text"].startswith("Take the closed apricot-site out of Shop?"), card["text"])
+        done, = self.menu("remove:apricot-site")                            # no lead: at once
         self.assertEqual(done["toast"]["title"], "Took apricot-site out of Shop")
         self.assertEqual(self.read()["projects"]["apricot"]["members"], [INFRA, fixtures.AMBER])
 
@@ -653,7 +648,7 @@ class Colour(Clicked):
     def test_t_sb_82_a_pick_is_written_at_once_and_the_toasts_undo_puts_the_file_back(self):
         before = self.raw()
         first, picked, card, undone = self.menu("menu", "colour:violet", "toast", "apply")
-        self.assertIn("Rename Colour… Add space…", first["text"])
+        self.assertIn("Rename Colour… Add a space…", first["text"])
         self.assertEqual(picked["rows"][:3], ["Automatic (%s) ✓" % self.auto(), "Olive", "Teal"])
         self.assertEqual((picked["toast"]["title"], picked["toast"]["body"], picked["toast"]["action"]["label"]), ("Shop is violet now", "", "Undo"))
         self.assertTrue(card["text"].startswith("Undo the change of the colour of Shop? Back the automatic colour. Stays every tab"), card["text"])

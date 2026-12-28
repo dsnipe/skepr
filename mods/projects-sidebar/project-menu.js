@@ -31,20 +31,20 @@ export function projectStatus(jsonText, slug) {
 }
 
 // The entries: { id, label } or { sep: true }, and a disabled one has the reason in `disabled`.
-// given: { status: projectStatus(), open: headerModel().open, lead: leadEntry(), stale: closedEntries().length > 0, sole: spaceCount() < 2, undo: what
-// the next undo of this project takes back (hpNext), without it there is no line } (without `lead` there is no entry for the lead). Remove space… is not offered in a project of one space (SB-65): its space can't go without the project (Delete project…).
+// given: { status: projectStatus(), open: headerModel().open, lead: leadEntry(), stale: closedEntries().length > 0, undo: what
+// the next undo of this project takes back (hpNext), without it there is no line } (without `lead` there is no entry for the lead). Remove space… is offered in a project of one space too (SB-76): the card says before the button that the project goes with it.
 // Repair… is offered only while the project names a space that was closed (PC-24, SB-28).
 // rail: the narrow strip has no heading to write in, so Rename opens a dialog there, and says so with "…".
 export function menuItems(given) {
-  const { status, open, lead, stale, sole, undo, rail } = isObject(given) ? given : {};
+  const { status, open, lead, stale, undo, rail } = isObject(given) ? given : {};
   return [
     ...(isObject(open) ? [{ id: "open", label: "Open the lead" }] : []),
     { id: "status", label: "Show status" },
     { sep: true },
     { id: "rename", label: rail === true ? "Rename…" : "Rename" },
     { id: "colour", label: "Colour…" },
-    { id: "add", label: "Add space…" },
-    ...(sole === true ? [] : [{ id: "remove", label: "Remove space…" }]),
+    { id: "add", label: "Add a space…" },
+    { id: "remove", label: "Remove space…" },
     ...(isObject(lead) ? [leadItem(lead)] : []),
     ...(stale === true ? [{ id: "repair", label: "Repair…" }] : []),
     { sep: true },
@@ -140,15 +140,18 @@ export function hpWrite(action, project, how, args) {
   // The window undoes by id: a name in a toast or a menu may be another project's by now.
   if (action === "undo") return ["project", action, "--json", flag, "--id", "--", project];
   if (spec.needs === undefined) return ["project", action, "--json", flag, "--", project];
-  // "Add these spaces to it" (New project, a name that is taken) gives several in one step.
-  if (action === "add" && Array.isArray(given.spaces)) {
-    return given.spaces.length && given.spaces.every(isName) ? ["project", action, "--json", flag, "--", project, ...given.spaces] : null;
+  // Who leads next when the lead's space leaves (PC-37), as the card picked it.
+  const following = given.next === undefined ? [] : nextWords(given.next);
+  if (following === null) return null;
+  // Add takes several at once (New project's taken name, "Add a space…").
+  if ((action === "add" || action === "remove") && Array.isArray(given.spaces)) {
+    return given.spaces.length && given.spaces.every(isName) ? ["project", action, "--json", flag, ...following, "--", project, ...given.spaces] : null;
   }
   if (action === "make") return isName(given.space) ? ["project", "new", "--from-space", "--json", flag, `--space=${given.space}`, "--", project] : null;
   if (action === "rename") return isName(given.title) ? ["project", action, ...(given.naming === true ? ["--naming"] : []), "--json", flag, "--", project, given.title] : null;
   if (spec.needs === "spaces") {
     if (!Array.isArray(given.spaces) || !given.spaces.length || !given.spaces.every(isName)) return null;
-    return ["project", action, "--json", flag, ...given.spaces.map((s) => `--space=${s}`), "--", project];
+    return ["project", action, "--json", flag, ...following, ...given.spaces.map((s) => `--space=${s}`), "--", project];
   }
   if (spec.needs === "colour") {
     if (given.colour === null) return ["project", "set", "--json", flag, "--unset", "--", project, "color"];
@@ -158,7 +161,14 @@ export function hpWrite(action, project, how, args) {
     const words = leadWords(given);
     return words === null ? null : ["project", action, "--json", flag, words, "--", project];
   }
-  return isName(given[spec.needs]) ? ["project", action, "--json", flag, "--", project, given[spec.needs]] : null;
+  return isName(given[spec.needs]) ? ["project", action, "--json", flag, ...(action === "add" || action === "remove" ? following : []), "--", project, given[spec.needs]] : null;
+}
+
+// The option of `hp project add|remove|new` for the next lead: nobody, a space's Assistant, or a tab of the person's.
+function nextWords(next) {
+  if (next?.kind === "none") return ["--next-none"];
+  if (next?.kind === "space" && isName(next.space)) return [`--next-space=${next.space}`];
+  return null;
 }
 
 // The one option of `hp project lead` for a choice. "=" joins the name to its option, so that a name that starts with a dash stays a name.
@@ -178,17 +188,30 @@ export const atOnce = (action) => ["pause", "resume", "colour", "rename", "make"
 export const folded = (name) => String(name ?? "").trim().normalize("NFKC").toLowerCase().normalize("NFKC");
 // The name of a project made from a space (SF-247): the space's own, with a number after it while another project has it, and the words hp
 // finds the space by: its name, or, when another space has that name, its id with the machine (hp reads a bare id as the first of that id
-// among all machines). null: the space is not there.
+// among all machines). null: the space is not there, or (toMake().wait) another space has its name and this computer's isn't known.
 export function toMake(spaces, projectsText, id, coreName) {
-  const list = Array.isArray(spaces) ? spaces : [];
-  const space = list.find((s) => s?.id === id);
-  if (!isName(space?.name)) return null;
+  const word = spaceWord(spaces, id, coreName);
+  if (word === null || word.wait) return word;
+  const space = spaces.find((s) => s.id === id);
   const titles = new Set(Object.values(titlesOf(projectsText)).map(folded));
   const base = space.name.normalize("NFC").trim();
   let title = base;
   for (let n = 2; titles.has(folded(title)); n += 1) title = `${base} ${n}`;
-  return { title, space: list.filter((s) => folded(s?.name) === folded(base)).length > 1 ? (leadKey(id, coreName) ?? id) : base };
+  return { title, space: word.word };
 }
+
+// The words hp finds the space `id` by: { name, word }, { wait: true } when another space has its name and only its id with this computer's name
+// would tell them apart (hp would read a bare id as the first of that id among all machines), or null: the space is not there.
+export function spaceWord(spaces, id, coreName) {
+  const list = Array.isArray(spaces) ? spaces : [];
+  const space = list.find((s) => s?.id === id);
+  if (!isName(space?.name)) return null;
+  const name = space.name.normalize("NFC").trim();
+  if (list.filter((s) => folded(s?.name) === folded(name)).length < 2) return { name, word: name };
+  const full = leadKey(id, coreName);
+  return full === null ? { wait: true } : { name, word: full };
+}
+export const NOT_YET = { title: "Not yet", body: "Skepr doesn't know this computer's name yet, and two spaces have this one. Try again in a moment.", level: "info", timeout: 8000 };
 
 // What says that a name is another project's, or null. own: the id of the project being renamed.
 export function takenName(name, own, projectsText) {
@@ -229,8 +252,9 @@ export const hpCall = (appHome, argv) => ["env", ["-u", "HC_TERMINAL_ID", `${app
 export function freshJobs(list, now) {
   return (Array.isArray(list) ? list : []).filter(
     (j) => isObject(j) && typeof j.at === "number" && now - j.at >= 0 && now - j.at <= FRESH_MS &&
-      // "name" opens the field in the list; "make" names no project yet
-      (j.action === "name" ? isName(j.project) : j.action === "make" ? isName(j.args?.space) : hpWrite(j.action, j.project, "write", j.args) !== null),
+      // "name" opens the field in the list; "make", "join", "takeout" and "newwith" name a space of the window by its id
+      (j.action === "name" ? isName(j.project) : ["make", "newwith"].includes(j.action) ? isName(j.args?.space ?? j.args?.id)
+        : ["join", "takeout"].includes(j.action) ? isName(j.project) && isName(j.args?.id) : hpWrite(j.action, j.project, "write", j.args) !== null),
   );
 }
 
@@ -272,8 +296,9 @@ function leadDone(name, args) {
 // The toast after a change. After a delete, a Pause, a Resume or a colour it has an Undo button (Q-41): action.project names whose change it takes back.
 export function resultToast(action, project, result, args, direct = false) {
   const name = typeof project === "string" ? project : "the project";
-  const several = Array.isArray(args?.spaces) ? (args.spaces.length === 1 ? "a space" : `${args.spaces.length} spaces`) : null;
-  const space = typeof args?.space === "string" ? args.space : several ?? "a space";
+  // names: what the person saw of the spaces (a shared name is given to hp as an id, which no toast says).
+  const several = Array.isArray(args?.names) && args.names.length ? (args.names.length < 3 ? args.names.join(" and ") : `${args.names.length} spaces`) : Array.isArray(args?.spaces) ? (args.spaces.length === 1 ? "a space" : `${args.spaces.length} spaces`) : null;
+  const space = several ?? (typeof args?.space === "string" ? args.space : "a space");
   const what = {
     pause: `pause ${name}`,
     resume: `resume ${name}`,
@@ -304,7 +329,7 @@ export function resultToast(action, project, result, args, direct = false) {
   }
   const done = {
     new: `Created ${name}`,
-    add: `Added ${space} to ${name}`,
+    add: data.card?.button === "Move" ? `Moved ${space} to ${name}` : `Added ${space} to ${name}`,
     remove: `Took ${space} out of ${name}`,
     lead: leadDone(name, args),
     repair: `Repaired ${name}`,
@@ -351,13 +376,34 @@ export function planCard(action, result) {
   if (result.code !== 0) return none(reason(result));
   const data = answer(result);
   if (!data) return none("hp did not answer with JSON");
+  const next = nextOf(data);
+  // hp says whether this change must be asked for (a lead or a project's last space, SB-76); an older hp: ask.
+  const ask = data.ask === false ? { ask: false } : {};
+  // Who leads next is not said yet: there is no card to apply until it is.
+  if (data.changed === true && next && data.card === null) return { ...none(null), title: capital(headline(data)), next, ...ask };
   const said = data.changed === true ? cardOf(data) : null;
   if (said === null) {
     // Nothing to write (or an hp that says no card): hp's own lines, and no button.
     return { ...none(null), title: capital(headline(data)), note: notesOf(data).join(" ") || null };
   }
-  const card = { title: said.title, rows: said.rows, note: said.note, details: detailsOf(data), apply: said.button, error: null };
-  return said.danger ? { ...card, danger: true } : card;
+  const card = { title: said.title, rows: said.rows, note: said.note, details: detailsOf(data), apply: said.button, error: null, ...ask };
+  const lists = listsOf(data.card);
+  return { ...card, ...(next ? { next } : {}), ...(lists ? { lists } : {}), ...(said.danger ? { danger: true } : {}) };
+}
+
+// The choice of who leads next, as hp gives it: { question, choices: [{ label, kind, space? }], picked: { kind, space? } | null }.
+function nextOf(data) {
+  const n = data.next_lead;
+  const choice = (c) => isObject(c) && typeof c.label === "string" && (c.kind === "none" || (c.kind === "space" && isName(c.space)));
+  if (!isObject(n) || typeof n.question !== "string" || !Array.isArray(n.choices) || !n.choices.length || !n.choices.every(choice)) return null;
+  return { question: n.question, choices: n.choices, picked: isObject(n.picked) ? n.picked : null };
+}
+
+// The "Now" and "After" lists of a card: { now: [row], after: [row] }, a row { project, title } or { space, moving, loose? }; or null.
+function listsOf(card) {
+  const row = (r) => isObject(r) && (isName(r.project) && typeof r.title === "string" || isName(r.space));
+  const side = (s) => Array.isArray(s) && s.every(row);
+  return isObject(card?.lists) && side(card.lists.now) && side(card.lists.after) ? { now: card.lists.now, after: card.lists.after } : null;
 }
 
 // hp's card, when it is one a card can be drawn from.
@@ -377,7 +423,7 @@ function detailsOf(data) {
 // Is the plan `now` the one the person saw?
 export function samePlan(shown, now) {
   if (!isObject(shown) || !isObject(now) || !shown.apply || !now.apply) return false;
-  const key = (c) => JSON.stringify([c.title, c.rows, c.note, c.details, c.apply]);
+  const key = (c) => JSON.stringify([c.title, c.rows, c.note, c.details, c.apply, c.lists ?? null, c.next?.choices ?? null]);
   return key(shown) === key(now);
 }
 
