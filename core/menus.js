@@ -74,8 +74,9 @@ export const SCHEDULE_OTHER = { placeholder: "fri 8:15, 18:00 or 6h", label: "Wh
 // Edit instructions… on an Assistant's tab, Switch agent (a submenu of the installed agents) while an agent runs in it
 // and one is installed, Restart when it can restart, then Close tab under a line.
 // lead: the project's lead (the window's pinned tab): it is stopped, with a question, not closed; "view": the tab is only a view of it,
-// so there is nothing in it to rename.
-export const tabMenu = ({ lead = null, role = false, movable = false, link = false, assistant = false, switchable = false, restartable = false } = {}) => [
+// so there is nothing in it to rename. end: the menu of a session quiet for a day or more in the window's Agents tab, where
+// "End session…" (it asks first, and ends that session alone) stands in Close tab's place.
+export const tabMenu = ({ lead = null, role = false, movable = false, link = false, assistant = false, switchable = false, restartable = false, end = false } = {}) => [
   ...(role ? [{ id: "role", label: "Role…", icon: "user-round" }] : []),
   ...(lead === "view" ? [] : [{ id: "rename", label: "Rename…", icon: "square-pen" }]),
   ...(movable ? [{ id: "move", label: "Move to tab…", icon: "panel-right" }] : []),
@@ -84,7 +85,18 @@ export const tabMenu = ({ lead = null, role = false, movable = false, link = fal
   ...(switchable ? [{ id: "switch", label: "Switch agent", icon: "arrow-left-right", submenu: true }] : []),
   ...(restartable ? [{ id: "restart", label: "Restart", icon: "rotate-ccw" }] : []),
   sep,
-  lead ? { id: "stop", label: "Stop lead…", icon: "x" } : { id: "close", label: "Close tab", icon: "x" },
+  lead ? { id: "stop", label: "Stop lead…", icon: "x" } : end ? END_SESSION : { id: "close", label: "Close tab", icon: "x" },
+];
+
+const END_SESSION = { id: "end", label: "End session…", icon: "x" };
+
+// The same for a quiet session without a tab (the window's Agents tab).
+export const quietMenu = () => [
+  { id: "open", label: "Open", icon: "terminal" },
+  { id: "pin", label: "Pin to the top", icon: "pin" },
+  { id: "link", label: COPY_LINK.row, icon: "link" },
+  sep,
+  END_SESSION,
 ];
 
 // The app menu (the window's menu with no tab or pane under it): New space, Keybinds (our own keys list), then Herdr's

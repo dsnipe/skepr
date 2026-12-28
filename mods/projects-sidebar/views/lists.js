@@ -36,7 +36,15 @@ export class Lists {
     };
     this.agents.openSpace = (id) => this.spaces.openSpace(id);
     this.agents.spaceMenu = (w) => this.spaces.menu(w);
-    this.spaces.otherCommand = (name, cx) => name === "agents-filter" && (this.nextFilter(cx), true);
+    // This sidebar stays, so it takes the answers of a quiet row's menu (SF-221): the question's, and "Pin to the top".
+    this.agents.canEnd = true;
+    this.spaces.otherCommand = (name, cx) => {
+      if (name === "agents-filter") this.nextFilter(cx);
+      else if (name === "end") this.agents.endAsked(cx);
+      else if (name === "pin") this.agents.pinAsked(cx);
+      else return false;
+      return true;
+    };
     const saved = localStorage.getItem("lists.tab");
     this.tab = TABS.includes(saved) ? saved : "spaces";
   }
@@ -119,7 +127,7 @@ export class Lists {
 
     // Spaces, each with its tabs and agents beneath in tab order, so rows don't move as
     // their state changes; next-agent keys follow that order.
-    const nested = { ...view, byPriority: false, nested: true };
+    const nested = { ...view, nested: true };
     const order = [];
     const all = agents();
     // Pinned agents go above every space, in the Agents tab's Pinned group.

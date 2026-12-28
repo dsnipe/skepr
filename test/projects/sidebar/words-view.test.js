@@ -84,10 +84,10 @@ test("sub-agents, a folded agent and the sections of the Agents tab use the same
   const root = view.draw();
   assert.equal(root.get("state-w1").text(), "error");
   assert.equal(root.get("state-w2"), undefined, "a finished sub-agent reports to its parent");
-  assert.match(root.text(), /Needs you .*Ready/);
-  assert.doesNotMatch(root.text(), /\bDone\b/);
-  view.lists.agents.folded.add("t1");
-  assert.equal(view.draw().get("fold-state-t1").kids[0].arg("bg"), "#ff7a7e");
+  assert.match(root.text(), /Waiting .*Ready .*Working/);
+  assert.doesNotMatch(root.text(), /\bDone\b|Needs you/);
+  view.lists.agents.folded.add("state-red");
+  assert.equal(view.draw().get("agents-section-state-red-state").kids[0].arg("bg"), "#ff7a7e");
 });
 
 test("a project's header: its lead's state and, folded, what waits inside, in words", async () => {
@@ -128,7 +128,7 @@ test("a project's number: red counts what asks, tasks to accept are green and on
   assert.deepEqual(await pill([]), [null, "#ff7a7e"]);
 });
 
-test("the Agents tab by state: a session whose question a card holds stands under Needs you, not Working", async () => {
+test("the Agents tab by state: a session whose question a card holds stands under Waiting, not Working", async () => {
   const stored = { "lists.tab": "agents" };
   const sections = async () => {
     const view = await show({ terminals: [chat("t1", "tA", { status: "working" })], stored });
@@ -136,11 +136,11 @@ test("the Agents tab by state: a session whose question a card holds stands unde
     globalThis.fake.shared["inbox.asks"] = [{ terminal: "t1" }];
     return view.draw().text();
   };
-  assert.match(await sections(), /Needs you.*question/);
+  assert.match(await sections(), /Waiting.*question/);
   assert.doesNotMatch(await sections(), /Working/);
   const view = await show({ terminals: [chat("t1", "tA", { status: "working" })], stored });
   globalThis.fake.shared["inbox.asks"] = [{ terminal: "t1" }];
-  assert.equal(view.draw().get("state-t1").arg("tooltip"), undefined, "Herdr's stamp is the work's, not the question's");
+  assert.equal(view.draw().get("long-t1"), undefined, "Herdr's stamp is the work's, not the question's");
 });
 
 test("the time in a state is in its word's tooltip, on a chat's row in the Spaces list too", async () => {

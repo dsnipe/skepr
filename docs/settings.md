@@ -161,7 +161,16 @@ when a state changes. From half an hour on a word says for how long ("working 48
 picked there is picked here too, and the rest is one line, **Everything else**. A click on a project's heading, or on the arrow a
 space's row shows under the pointer, folds it; folds and pins are still there after a restart. Sessions that have said nothing for a
 day, with nothing at work under them, are in **Quiet for a day or more** at the end, which a click opens; Assistants, leads, pinned
-sessions and the one on screen never go there. The button at the top right has the other order, **By state**.
+sessions and the one on screen never go there.
+
+A right click on a row there has **End session…** (in the place of **Close tab**; a session without a tab has a small menu with
+**Open**, **Pin to the top** and **Copy link** too). It asks first and ends that session alone; sub-agents under it end with it. When
+its tab is the space's last one, the question says that the space closes too. If the session has started to work or to ask in the
+meantime, nothing happens and a toast says so.
+
+The button at the top right has the other order, **By state**: **Waiting** (who has waited longest first), **Ready**, **Working** and
+**Quiet**, a row for every session with its project's square, its space and the time. Quiet is folded, and opens by itself while
+nobody works, waits or is ready. The row under the pointer and the session on screen stay where they are until you leave them.
 
 A key can go through waiting, ready, working and all; from the Spaces tab it opens Agents with what waits. None is set: add one of
 your own to `~/.config/herdr-app/keys.json`, in the section `global`: `"ctrl-alt-a": "projects-sidebar.agents-filter"`.

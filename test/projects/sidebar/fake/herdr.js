@@ -5,8 +5,7 @@ export const agents = () => f().agents;
 export const terminals = () => f().terminals;
 export const panes = () => f().panes;
 export const machines = () => f().machines ?? [];
-export const knownAgents = async () => [];
-export const focused = () => f().focused ?? null;
+export const knownAgents = async () => [];export const focused = () => f().focused ?? null;
 export const shared = (key) => f().shared[key];
 export const setShared = (key, value) => void (f().shared[key] = value);
 export const theme = () => f().theme;
@@ -30,7 +29,7 @@ export const readTextFile = async (path) => {
   return text ?? null;
 };
 const asked = (what) => void (f().asked ??= []).push(what); // every call that would leave the window (SB-49 counts them)
-export const hc = async (args) => (asked(["hc", ...args]), { code: 0, stdout: args[0] === "server" ? '{"core":{"name":"mac-a"}}' : '{"machines":[]}', stderr: "" });
+export const hc = async (args) => (asked(["hc", ...args]), f().hc?.(args) ?? { code: 0, stdout: args[0] === "server" ? '{"core":{"name":"mac-a"}}' : '{"machines":[]}', stderr: "" });
 export const exec = async (...args) => (asked(["exec", ...args]), f().exec?.(...args))
   // the task lists' read (waits.js) finds none; anything else is git finding no repository
   ?? (args[0] === "sh" ? { code: 0, stdout: "", stderr: "" } : { code: 1, stdout: "", stderr: "not a git repository" });
