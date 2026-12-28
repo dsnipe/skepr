@@ -49,17 +49,20 @@ export function want(sources, look) {
 
 // The next batch drawn; false when nothing is left to draw. Chats waiting at once share the run.
 export async function settle() {
+  // A run a closed chat began never ends: its pictures are asked for again after a minute.
+  if (running && Math.abs(Date.now() - running.at) > 60000) { queue.push(...running.jobs.toReversed()); running = null; }
   if (!running) {
     if (!queue.length) return false;
     const jobs = queue.splice(-BATCH).reverse();
-    running = { jobs, done: draw(jobs).catch(() => []).then((got) => {
+    const mine = running = { jobs, at: Date.now() };
+    mine.done = draw(jobs).catch(() => []).then((got) => {
       for (const [i, j] of jobs.entries()) {
         const key = `${j.look} ${j.src}`;
         if (got[i] === undefined && !again.has(key)) again.add(key);
         else of(j.look).set(j.src, got[i] ?? null);
       }
-      running = null;
-    }) };
+      if (running === mine) running = null;
+    });
   }
   await running.done;
   return true;

@@ -114,9 +114,9 @@ const same = (a, b) => norm(a) === norm(b);
 // The person's words into the agent's terminal: plain input from them, here and on another machine (core/person.js).
 const personHc = asPerson({ hc, exec });
 // This machine's name in herdr-core, once known: another machine's agent writes our terminals as "<it>/t75" (SHEP-12).
-let ownName = null, askedName = false;
+let ownName = null, named = false, askedName = 0; // askedName: when; a question a closed view asked never ends
 const coreName = () => {
-  if (!askedName) { askedName = true; hc(["server", "status"]).then((r) => { ownName = JSON.parse(r.stdout || "{}")?.core?.name || null; }).catch(() => { askedName = false; }); }
+  if (!named && !(Math.abs(Date.now() - askedName) <= 60000)) { askedName = Date.now(); hc(["server", "status"]).then((r) => { ownName = JSON.parse(r.stdout || "{}")?.core?.name || null; named = true; }).catch(() => { askedName = 0; }); }
   return ownName;
 };
 // When an ask was made: its id is <terminal>.<seconds>.<pid> (ask-hook.sh), taken at the end of

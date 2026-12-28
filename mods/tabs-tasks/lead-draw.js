@@ -16,10 +16,12 @@ function keyWord() {
 
 // A question's own words, from the request its card holds: read once, by the request's id.
 const asked = new Map();
+let askedAt = 0; // a read a closed view began never ends: made again after a minute
 function question(id, cx) {
-  if (asked.has(id)) return asked.get(id);
+  if (asked.has(id) && (asked.get(id) !== null || Math.abs(Date.now() - askedAt) <= 60000)) return asked.get(id);
   asked.clear(); // one lead is on screen at a time
   asked.set(id, null);
+  askedAt = Date.now();
   cx.spawn(async (cx) => {
     const req = JSON.parse(await readTextFile(`${ASKS()}/req/${id}.json`).catch(() => null) ?? "null");
     if (req && asked.has(id)) { asked.set(id, reqReason(req)); cx.notify(); }

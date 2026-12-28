@@ -367,16 +367,17 @@ function liveSlots() {
 
 // Whether a machine runs a Skepr window of its own (its herdr-app home has mods): that window
 // gives its own new spaces their Assistant, so this one leaves them be. Asked once per machine.
-const ownWindow = new Map();
+const ownWindow = new Map(), askedWindow = new Map(); // machine -> the answer; when it was last asked
 // Says an answer came: the tab bar reads it (watchNewSpaces), so it draws again and looks at the new space once more.
 const OWN_WINDOW = "coordinator.ownwindow";
 function hasOwnWindow(machine) {
-  if (!ownWindow.has(machine)) {
-    ownWindow.set(machine, null);
+  // (a question a closed view asked never ends: asked again after a minute)
+  if (!ownWindow.has(machine) && !(Math.abs(Date.now() - askedWindow.get(machine)) <= 60000)) {
+    askedWindow.set(machine, Date.now());
     exec("sh", ["-c", 'test -d "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods"'], { on: machine })
-      .then((r) => { ownWindow.set(machine, r.code === 0); setShared(OWN_WINDOW, { machine, at: Date.now() }); }, () => ownWindow.delete(machine));
+      .then((r) => { ownWindow.set(machine, r.code === 0); setShared(OWN_WINDOW, { machine, at: Date.now() }); }, () => askedWindow.delete(machine));
   }
-  return ownWindow.get(machine);
+  return ownWindow.get(machine) ?? null;
 }
 // Other machines whose layout was ready at the last look: one coming back has its spaces noted
 // again, so spaces made there while it was away are left alone.
