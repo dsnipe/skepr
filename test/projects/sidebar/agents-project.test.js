@@ -11,7 +11,7 @@ const SHOP = ["■ Shop", "shop-site Assistant working", "  Lead", "  card layou
 // Without projects nobody leads: the sessions stand in the order of the tabs.
 const PLAIN = ["shop-site Assistant working", "  card layout", ...SHOP.slice(2, 3), ...SHOP.slice(4)];
 const REST = ["■ Atlas", "atlas-web Assistant · Lead working", "  map colours working", "  Worker faster tiles working 48m", "  Worker search page", "    Reviewer working", "atlas-docs Assistant", "  style guide ready 30m",
-  "notes Assistant", "■ billing vm-demo Assistant · Lead", "  Worker invoice pages working 33m", "  Worker tax rules working", "■ data-jobs vm-demo Assistant working", "  Lead", "  Worker nightly import question 1h", "backup vm-demo Assistant", "Quiet for a day or more 4 ›"];
+  "notes Assistant", "■ Billing", "billing vm-demo Assistant · Lead", "  Worker invoice pages working 33m", "  Worker tax rules working", "■ Data", "data-jobs vm-demo Assistant working", "  Lead", "  Worker nightly import question 1h", "backup vm-demo Assistant", "Quiet for a day or more 4 ›"];
 
 test("thirty agents: the picture's rows, the counts line, the strip; sessions in panes and behind chats alike", async () => {
   for (const panes of [true, false]) {
@@ -26,7 +26,7 @@ test("thirty agents: the picture's rows, the counts line, the strip; sessions in
 test("212 px: no machine, work is a ring, a question or an error has a second line, ready has no time", async () => {
   const root = (await agentsTab({ px: 212 })).draw();
   const got = lines(root);
-  assert.deepEqual([got[1], got[15], got[19], got[21]], ["shop-site Assistant ○", "  Worker faster tiles 48m ○", "  style guide ready", "■ billing Assistant · Lead"]);
+  assert.deepEqual([got[1], got[15], got[19], got[21], got[22]], ["shop-site Assistant ○", "  Worker faster tiles 48m ○", "  style guide ready", "■ Billing", "billing Assistant · Lead"]);
   assert.deepEqual(["sub-w2", "sub-w4", "sub-vm-demo/w3", "sub-w5", "sub-w1"].map((id) => root.get(id).arg("h")), [42, 42, 42, 26, 26]);
   assert.equal(root.get("two-vm-demo/w3").kids[1].text(), "question 1h");
   assert.match(root.get("state-t9").arg("tooltip"), /^ready for 30m$/);
@@ -49,9 +49,9 @@ test("a draw is cheap: at most 243 elements with thirty agents, each live list r
   }
 });
 
-test("few agents: one project of one space has its square on the space's row, no heading; a reviewer's error", async () => {
+test("few agents: a project of one space has its heading, its space under it; a reviewer's error", async () => {
   const root = (await agentsTab({ world: FEW, projects: ONE_SHOP, settings: {}, ready: [] })).draw();
-  assert.deepEqual(lines(root), ["■ shop-site Assistant working", "  Lead", "  Worker card form question", "  Worker receipt", "    Reviewer error", "notes Assistant"]);
+  assert.deepEqual(lines(root), ["■ Shop", "shop-site Assistant working", "  Lead", "  Worker card form question", "  Worker receipt", "    Reviewer error", "notes Assistant"]);
   assert.equal(counts(root), "2 waiting 1 working");
   assert.equal(root.get("scope-strip"), undefined, "the setting is off");
 });
@@ -74,7 +74,7 @@ test("a press on a count shows only those, a second one all; the keys walk the w
   assert.equal(order.length, 17, "the quiet ones too");
   view.draw().get("agents-count-waiting").click();
   let root = view.draw();
-  assert.deepEqual(lines(root), ["■ Shop", "shop-site", "  Worker balance check question", "  Worker payment retries error", "■ data-jobs vm-demo", "  Worker nightly import question 1h"]);
+  assert.deepEqual(lines(root), ["■ Shop", "shop-site", "  Worker balance check question", "  Worker payment retries error", "■ Data", "data-jobs vm-demo", "  Worker nightly import question 1h"]);
   assert.equal(root.get("agents-count-waiting").arg("bg"), "selected");
   assert.deepEqual(globalThis.fake.order, order);
   root.get("agents-space-shop-site").click();

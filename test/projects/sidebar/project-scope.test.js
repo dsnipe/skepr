@@ -131,20 +131,19 @@ test("the +N menu lists every project, filtered by its title", () => {
   assert.deepEqual(menuProjects(null, "x"), []);
 });
 
-// A machine's layout: Home, group a (two spaces), notes, the one-space project c, group b.
-const LAYOUT = [{ id: "home" }, { group: "a" }, { id: "notes" }, { id: "c1" }, { group: "b" }];
-const SOLO = { c1: { project: "c", title: "C" } };
+// A machine's layout: Home, project a (two spaces), notes, project c (one space), project b.
+const LAYOUT = [{ id: "home" }, { group: "a" }, { id: "notes" }, { group: "c" }, { group: "b" }];
 const shape = (plan) => plan.map((e) => (e.line ? `line(${e.line.join(",")}${e.open ? ", open" : ""})` : `${e.item.group ?? e.item.id}${e.folded === undefined ? "" : e.folded ? " folded" : " open"}`));
 test("scopePlan: the picked project first and open, the others folded in their order, the loose spaces in one line, last", () => {
-  assert.deepEqual(shape(scopePlan(LAYOUT, SOLO, null)), ["home", "a", "notes", "c1", "b"]);
-  assert.deepEqual(shape(scopePlan(LAYOUT, SOLO, "b")), ["b open", "a folded", "line(home,notes,c1)"]);
-  assert.deepEqual(shape(scopePlan(LAYOUT, SOLO, "c")), ["c1", "a folded", "b folded", "line(home,notes)"]);
+  assert.deepEqual(shape(scopePlan(LAYOUT, null)), ["home", "a", "notes", "c", "b"]);
+  assert.deepEqual(shape(scopePlan(LAYOUT, "b")), ["b open", "a folded", "c folded", "line(home,notes)"]);
+  assert.deepEqual(shape(scopePlan(LAYOUT, "c")), ["c open", "a folded", "b folded", "line(home,notes)"]);
   // for the moment: a flipped project, the line opened
-  assert.deepEqual(shape(scopePlan(LAYOUT, SOLO, "b", { flipped: ["a", "b"], line: true })), ["b folded", "a open", "line(home,notes,c1, open)", "home", "notes", "c1"]);
+  assert.deepEqual(shape(scopePlan(LAYOUT, "b", { flipped: ["a", "b"], line: true })), ["b folded", "a open", "c folded", "line(home,notes, open)", "home", "notes"]);
   // a project of another machine: everything here folds
-  assert.deepEqual(shape(scopePlan(LAYOUT, SOLO, "elsewhere")), ["a folded", "b folded", "line(home,notes,c1)"]);
-  assert.deepEqual(shape(scopePlan([{ group: "a" }], {}, "a")), ["a open"]);
-  assert.deepEqual(scopePlan("nope", null, "a"), []);
+  assert.deepEqual(shape(scopePlan(LAYOUT, "elsewhere")), ["a folded", "c folded", "b folded", "line(home,notes)"]);
+  assert.deepEqual(shape(scopePlan([{ group: "a" }], "a")), ["a open"]);
+  assert.deepEqual(scopePlan("nope", "a"), []);
 });
 
 test("the line's words", () => {

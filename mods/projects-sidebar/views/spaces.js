@@ -26,7 +26,7 @@ import { leadMarks, leadKey, ownIcons } from "../lead-icons.js";
 import { leadSeats } from "../project-lead.js";
 import { dirs } from "../dirs.js";
 import { projectDrop } from "../project-drag.js";
-import { projectGroups, soloProjects, leadTabs, parseFolded, toggleFolded, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces } from "../project-groups.js";
+import { projectGroups, leadTabs, parseFolded, toggleFolded, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces, spaceCount } from "../project-groups.js";
 import { headerModel, inboxOldest, inboxSlugs, leadIn, leadOpen, newsStale, windowSessions } from "../project-header.js";
 import { LEADS } from "../core/roles.js";
 import { LEAD_PLACES, leadTabOf, leadViewOf, onlyLeadView } from "../lead-tab.js";
@@ -548,12 +548,14 @@ export class Spaces {
 
   menu(w) {
     // Skepr's menu, not Herdr's own ("menu"): it has Space settings…. A popup is as tall as its items; height is only the most.
+    // On the narrow rail a number says nothing of what it is, so there a project's space heads its menu with both names.
+    const project = this.collapsed() ? this.heads().find((h) => h.spaces.some((x) => x.id === w.id))?.g.title : null;
     openOverlay({
       mod: "menu-tasks",
       kind: "popup",
       width: 210,
-      height: 260,
-      props: { tab: "space", target: { id: w.id } },
+      height: project ? 300 : 260,
+      props: { tab: "space", target: { id: w.id }, ...(project ? { heading: { space: w.name, project } } : {}) },
     });
   }
 
@@ -633,7 +635,7 @@ export class Spaces {
     const machines = new Map();
     for (const r of this.rowsNow()) machines.set(r.w.machine ?? null, [...(machines.get(r.w.machine ?? null) ?? []), r]);
     const dark = darkTheme();
-    const loose = (m, spaces, solo = null) => ({ project: solo?.project ?? null, title: solo?.title ?? null, colour: solo ? colourHex(solo.project, dark, this.projectsText) : null, machine: m, group: false, spaces });
+    const loose = (m, spaces) => ({ project: null, title: null, colour: null, machine: m, spaces });
     return [null, ...[...machines.keys()].filter(Boolean).sort()].flatMap((m) => {
       const list = machines.get(m) ?? [];
       const structure = this.projectsText ? this.structureFor(list, this.windowNow()) : null;
@@ -641,15 +643,16 @@ export class Spaces {
       const rowsOf = new Map(structure.blocks.map((b) => [b.id, b.rows.map((r) => r.w)]));
       const groups = new Map(structure.groups.map((g) => [g.project, g]));
       return structure.layout.map((item) => {
-        if (item.group === undefined) return loose(m, rowsOf.get(item.id), structure.solo[item.id]);
+        if (item.group === undefined) return loose(m, rowsOf.get(item.id));
         const g = groups.get(item.group);
-        return { ...loose(m, [g.lead?.space, ...g.members].flatMap((id) => rowsOf.get(id) ?? []), g), group: true };
+        const spaces = [g.lead?.space, ...g.members].flatMap((id) => rowsOf.get(id) ?? []);
+        return { project: g.project, title: g.title, colour: colourHex(g.project, dark, this.projectsText), machine: m, spaces };
       });
     });
   }
 
   // The leads a heading stands for, which have no row among their space's sessions: [{ address, space }]. An Assistant that leads keeps
-  // its row, and so does the lead of a project with no heading.
+  // its row.
   leadsAside() {
     return (this.now.aside ??= this.heads().filter((h) => h.g.lead?.tab && h.lead.session).map((h) => ({ address: h.lead.session, space: h.home.id })));
   }
@@ -774,7 +777,7 @@ export class Spaces {
   }
 
   // The space above a block of the list, by what stands above it. kind: "open" or "shut" (a project's heading),
-  // "other" (a space of no project, a project of one space).
+  // "other" (a space of no project).
   blockGap(kind) {
     const above = this.blockAbove;
     this.blockAbove = kind === "open" ? "open" : "other";
@@ -807,31 +810,21 @@ export class Spaces {
       .when(Boolean(colour), (el) => el.child(div().id(`project-line-${g.project}`).absolute().left(11).top(gap + 25).bottom(6).w(2).rounded(1).bg(colour)));
   }
 
-  // A space of no project, or (solo) the one space of a project, with the project's square where the line would run.
-  looseBlock(w, rows, solo, gap, dark) {
-    if (!solo) return gap ? [v_flex().id(`loose-gap-${w.id}`).flex_none().pt(gap).children(rows)] : rows;
-    const square = div()
-      .id(`solo-square-${w.id}`)
-      .absolute()
-      .left(8)
-      .top(gap + (rowHeight({}) - 8) / 2)
-      .size(8)
-      .rounded(2)
-      .bg(colourHex(solo.project, dark, this.projectsText))
-      .tooltip(`Project ${solo.title}`);
-    return [v_flex().id(`project-solo-${solo.project}`).relative().flex_none().pt(gap).children(rows).child(square)];
+  // A space of no project.
+  looseBlock(w, rows, gap) {
+    return gap ? [v_flex().id(`loose-gap-${w.id}`).flex_none().pt(gap).children(rows)] : rows;
   }
 
   // The rows with each project's spaces gathered under its heading, the lead first (SF-226): they stand right of a line in the
-  // project's colour (projectBlock); a project of one space has its square on the left (looseBlock).
-  // The structure comes from projects.json alone (project-groups.js); with anything unusable, or in the narrow rail,
-  // the rows are drawn without it.
+  // project's colour (projectBlock), in a project of one space too (SB-65).
+  // The structure comes from projects.json alone (project-groups.js); with anything unusable the rows are drawn without it.
+  // The narrow rail has no headings: a line in the project's colour beside its numbers (railRows).
   projectRows(list, draw, t, collapsed) {
     // Under its own header a machine starts anew; with machine_tags no header stands between two machines.
     if (!this.tagged) this.blockAbove = null;
     const flat = () => list.flatMap(draw);
-    if (collapsed && this.scopeOn()) return this.railRows(list, t);
-    if (collapsed || !this.projectsText) return flat();
+    if (!this.projectsText) return flat();
+    if (collapsed) return this.railRows(list, t);
     const structure = this.structureFor(list);
     if (!structure) return flat();
     const { blocks, groups, layout } = structure;
@@ -845,7 +838,7 @@ export class Spaces {
     // Under a project scope (SB-52) the items come in the scope's order, the others folded; without one, as they are. A machine with
     // no project of its own folds its spaces into the dashed line too.
     const scope = this.scopeOn() ? this.scope() : null;
-    const plan = scopePlan(layout, structure.solo, scope, this.moment);
+    const plan = scopePlan(layout, scope, this.moment);
     const hidden = (id) => {
       for (const r of byId.get(id)?.rows ?? []) this.hiddenWaiting?.(r.w);
     };
@@ -861,9 +854,7 @@ export class Spaces {
       const chunk = [];
       if (item.id !== undefined) {
         const block = byId.get(item.id).rows;
-        const solo = structure.solo[item.id];
-        const rows = block.flatMap((r) => draw(solo ? { ...r, step: true } : r));
-        chunk.push(...this.looseBlock(block[0].w, rows, solo, this.blockGap("other"), dark));
+        chunk.push(...this.looseBlock(block[0].w, block.flatMap(draw), this.blockGap("other")));
       } else {
         const g = byProject.get(item.group);
         const inside = [g.lead?.space, ...g.members].filter(Boolean);
@@ -902,7 +893,7 @@ export class Spaces {
     if (!this.structures.has(key)) {
       if (this.structures.size > 16) this.structures.clear();
       const ids = blocks.map((b) => b.id);
-      this.structures.set(key, { ...projectGroups(this.projectsText, this.coreName ?? "", ids, window.seen), solo: soloProjects(this.projectsText, this.coreName ?? "", ids, window.seen) });
+      this.structures.set(key, projectGroups(this.projectsText, this.coreName ?? "", ids, window.seen));
     }
     return { blocks, ...this.structures.get(key) };
   }
@@ -1002,7 +993,7 @@ export class Spaces {
     });
     // Who leads now, for the picker: it can't tell from projects.json.
     const now = w && this.leadMark(w)?.bound ? { now: { bound: true, session: lead.session } } : {};
-    const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g), colour: pickedColour(this.projectsText, g.project) });
+    const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g), colour: pickedColour(this.projectsText, g.project), ...(spaceCount(this.projectsText, this.coreName ?? "", g.project) < 2 ? { sole: true } : {}) });
     const chevron = Icon(`chevron-${folded ? "right" : "down"}`, 11);
     // Does an Assistant that leads have its row below (lists.js)? It says the word then, and the button keeps the dot of what waits or is ready.
     const rowed = Boolean(this.under) && !folded && Boolean(lead.session) && !this.pinnedLead?.(lead.session) && this.listed(w) && Boolean(this.leadListed?.(w));
@@ -1648,6 +1639,7 @@ export class Spaces {
       .when(w.active, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
       .on_click(() => this.openSpace(w.id))
+      .on_mouse_down("right", () => this.menu(w))
       .child(
         div()
           .text_color(w.active ? t.foreground : t.muted)
@@ -1793,8 +1785,7 @@ export class Spaces {
   }
 
   // Every project with a chip, in the sidebar's order (each machine's, this computer first): [{ project, title, blocked, spaces }],
-  // spaces: its open spaces' rows. blocked: what waits on the person in it, as Tasks lists it (SF-160). A project of
-  // two or more spaces and one of one space alike (section 2.5). Kept for one draw.
+  // spaces: its open spaces' rows. blocked: what waits on the person in it, as Tasks lists it (SF-160). Kept for one draw.
   scopeProjects() {
     if (this.scopeCache) return this.scopeCache;
     const out = new Map();
@@ -1818,10 +1809,9 @@ export class Spaces {
         out.set(project, p);
       };
       for (const item of structure.layout) {
-        if (item.group !== undefined) {
-          const g = byProject.get(item.group);
-          add(g.project, g.title, [g.lead?.space, ...g.members].filter(Boolean));
-        } else if (structure.solo[item.id]) add(structure.solo[item.id].project, structure.solo[item.id].title, [item.id]);
+        if (item.group === undefined) continue;
+        const g = byProject.get(item.group);
+        add(g.project, g.title, [g.lead?.space, ...g.members].filter(Boolean));
       }
     }
     this.scopeCache = [...out.values()];
@@ -2018,7 +2008,7 @@ export class Spaces {
       .when(this.moreOpen, (el) => el.content(body));
   }
 
-  // The dashed line under a scope (section 2.2): the spaces of no project and of the one-space projects not picked, folded into one
+  // The dashed line under a scope (section 2.2): the spaces of no project, folded into one
   // line with their names and the count of what waits in them; a click opens them for the moment, another folds them again.
   scopeLine(blocks, open, t, machine = null) {
     const rows = blocks.flatMap((b) => b?.rows ?? []);
@@ -2098,16 +2088,15 @@ export class Spaces {
     ];
   }
 
-  // The rail's space numbers with the project scope (section 2.6): a soft line in the project's colour beside each run of
-  // neighbouring numbers of one project (SF-226); scoped, only the picked project's numbers are listed.
+  // The rail's space numbers: a soft line in the project's colour beside each run of neighbouring numbers of one project
+  // (SF-226; sections 20 and 2.6); under a project scope only the picked project's numbers are listed.
   railRows(list, t) {
     const structure = this.structureFor(list);
     if (!structure) return list.map((r) => this.compact(r, t));
     const dark = darkTheme();
     const projectOf = new Map();
     for (const g of structure.groups) for (const id of [g.lead?.space, ...g.members].filter(Boolean)) projectOf.set(id, g.project);
-    for (const [id, p] of Object.entries(structure.solo)) projectOf.set(id, p.project);
-    const scope = this.scope();
+    const scope = this.scopeOn() ? this.scope() : null;
     const numbers = structure.blocks.flatMap((b) => {
       const project = projectOf.get(b.id) ?? null;
       if (scope && project !== scope) return [];

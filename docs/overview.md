@@ -161,8 +161,8 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 
 ![The project model: a lead with members, a tab with a link, another project refused, home sees all](projects/diagrams/01-project-model.png)
 
-**The sidebar** (window only; the web app has no project groups) draws a project of two or more spaces
-as a group. Its header has a square in the project's colour, the name, what waits on you there (a click opens
+**The sidebar** (window only; the web app has no project groups) draws every project, of one space
+too, as a group. Its header has a square in the project's colour, the name, what waits on you there (a click opens
 Tasks on it) and a quiet **Lead** button that opens the lead and says how it is doing; a click elsewhere on the header folds. A thin
 line in the project's colour runs down beside its spaces. The lead has no other row there: while it is open its project's header is lit,
 and a short bar marks the space you are in. When the lead's session is closed the button says **No lead**, and a

@@ -30,10 +30,11 @@ export function projectStatus(jsonText, slug) {
 }
 
 // The entries: { id, label } or { sep: true }, and a disabled one has the reason in `disabled`.
-// given: { status: projectStatus(), open: headerModel().open, lead: leadEntry(), stale: closedEntries().length > 0 } (without `lead` there is no entry for the lead).
+// given: { status: projectStatus(), open: headerModel().open, lead: leadEntry(), stale: closedEntries().length > 0, sole: spaceCount() < 2 } (without `lead` there is no
+// entry for the lead). Remove space… is not offered in a project of one space (SB-65): its space can't go without the project (Delete project…).
 // Repair… is offered only while the project names a space that was closed (PC-24, SB-28).
 export function menuItems(given) {
-  const { status, open, lead, stale } = isObject(given) ? given : {};
+  const { status, open, lead, stale, sole } = isObject(given) ? given : {};
   return [
     ...(isObject(open) ? [{ id: "open", label: "Open the lead" }] : []),
     { id: "status", label: "Show status" },
@@ -41,7 +42,7 @@ export function menuItems(given) {
     { id: "rename", label: "Rename…" },
     { id: "colour", label: "Colour…" },
     { id: "add", label: "Add space…" },
-    { id: "remove", label: "Remove space…" },
+    ...(sole === true ? [] : [{ id: "remove", label: "Remove space…" }]),
     ...(isObject(lead) ? [leadItem(lead)] : []),
     ...(stale === true ? [{ id: "repair", label: "Repair…" }] : []),
     { sep: true },
@@ -228,7 +229,7 @@ export function resultToast(action, project, result, args) {
   // A deleted project has no header, so no menu to hold "Undo the last change": the toast is the way back, for longer than the others (Q-51).
   if (action === "delete") return { title: done.delete, body: DELETE_BODY, level: "success", timeout: DELETE_TOAST_MS, action: { name: `${MOD}.undo` } };
   if (!atOnce(action)) {
-    // What hp said apart from its "X will have" line, which the card showed: a move, or that a project of one space does nothing yet.
+    // What hp said apart from its "X will have" line, which the card showed: a move.
     const note = notes.find((n) => !/ will have: /.test(n)) ?? UNDO_BODY;
     return { title: own(done, action) ?? "Done", body: note, level: "success", timeout: 8000 };
   }

@@ -18,13 +18,29 @@
         "mac-a/spInfra",
         "mac-a/spAmber"
       ]
+    },
+    {
+      "project": "b",
+      "title": "b",
+      "icon": "⭐",
+      "lead": null,
+      "members": [
+        "mac-a/spNotes"
+      ]
+    },
+    {
+      "project": "c",
+      "title": "c",
+      "icon": "⭐",
+      "lead": null,
+      "members": [
+        "mac-a/spHome"
+      ]
     }
   ],
   "ungrouped": [
     "mac-a/spSite",
-    "mac-a/spBlog",
-    "mac-a/spNotes",
-    "mac-a/spHome"
+    "mac-a/spBlog"
   ],
   "layout": [
     {
@@ -37,10 +53,10 @@
       "id": "mac-a/spBlog"
     },
     {
-      "id": "mac-a/spNotes"
+      "group": "b"
     },
     {
-      "id": "mac-a/spHome"
+      "group": "c"
     }
   ],
   "marks": {}

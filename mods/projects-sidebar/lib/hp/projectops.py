@@ -286,8 +286,6 @@ def op_new(doc, spaces, title, canonicals, slug=None):
     notes += _old_ids(doc, spaces, canonicals)
     project = {"title": title, "members": [doc.ref(c) for c in canonicals]}
     doc.data.setdefault("projects", {})[slug] = project
-    if len(canonicals) == 1:
-        notes.append("a project of one space does nothing yet; add a second space to see it in the sidebar")
     names = ", ".join(spaces.name(c) or c for c in canonicals)
     return Change('new project "%s" (id %s): spaces %s; no lead' % (title, slug, names), notes, roles=True, slug=slug)
 

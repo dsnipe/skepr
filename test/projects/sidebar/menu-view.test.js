@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { deliver, open, overlay } from "./fake/window.js";
+import { menuHeight, menuItems } from "../../../mods/projects-sidebar/project-menu.js";
 
 // The project menu (docs/projects/sidebar-contract.md section 11) in the real views on stand-ins for herdr and gpui: what opens it, what each
 // entry runs, what is shown before anything is written. Whether Herdr's window really does it is L-27.1.
@@ -546,14 +547,14 @@ test("New project… from the menu: the name and the spaces, then the plan card;
   assert.deepEqual(view.words(), ["project new --json --dry-run --space=notes --space=scratch -- Docs"]);
 });
 test("Apply on the new project card creates it and the toast says so", async () => {
-  const plan = ok({ plan: ['Plan: new project "Docs" (id docs): spaces notes; no lead', "  a project of one space does nothing yet; add a second space to see it in the sidebar"], diff: ["+d"], written: false });
-  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes -- Docs": plan, "project new --json --yes --space=notes -- Docs": ok({ plan: ['Plan: new project "Docs" (id docs): spaces notes; no lead', "  a project of one space does nothing yet; add a second space to see it in the sidebar"] }) });
+  const plan = ok({ plan: ['Plan: new project "Docs" (id docs): spaces notes; no lead', "  moves notes out of Tools"], diff: ["+d"], written: false });
+  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes -- Docs": plan, "project new --json --yes --space=notes -- Docs": ok({ plan: ['Plan: new project "Docs" (id docs): spaces notes; no lead', "  moves notes out of Tools"] }) });
   const card = await overlay({ props: { view: "project-plan", action: "new", project: "Docs", args: { spaces: ["notes"] } } });
   await card.settle();
-  assert.match(card.draw().text(), /^New project "Docs" \(id docs\): spaces notes; no lead a project of one space does nothing yet.*Cancel Create$/);
+  assert.match(card.draw().text(), /^New project "Docs" \(id docs\): spaces notes; no lead moves notes out of Tools .*Cancel Create$/);
   card.draw().get("card-apply").click();
   await after(view);
-  assert.deepEqual(view.toasts().map((t) => [t.title, t.body, t.level]), [["Created Docs", "a project of one space does nothing yet; add a second space to see it in the sidebar", "success"]]);
+  assert.deepEqual(view.toasts().map((t) => [t.title, t.body, t.level]), [["Created Docs", "moves notes out of Tools", "success"]]);
 });
 test("a refused New project says hp's reason on the card and offers no button to apply", async () => {
   const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes -- Shop": { code: 2, stdout: "", stderr: 'hp project: a project called "Shop" exists already\n' } });
@@ -729,6 +730,18 @@ test("a lead tab that is gone and a lead on another machine are each said on the
   const far = fixture("tab-lead-working");
   far.projects.projects.shop.lead = "far/spA";
   assert.equal((await menuOf(await sidebar("tab-lead-working", {}, { window: named(), projects: far.projects }))).spec.props.lead.disabled, "The lead is on another machine");});
+test("the menu of a project of one space has every line but Remove space…, which would leave the project with nothing", async () => {
+  const input = fixture("tab-lead-working");
+  for (const [shop, gone] of [[{ title: "Shop", members: ["spA"] }, true], [{ title: "Shop", lead: "spA", members: [] }, true], [{ title: "Shop", lead: "tab:spA#Coordinator", members: [] }, true],
+    [{ title: "Shop", lead: "spA", members: ["spB"] }, false], [{ title: "Shop", members: ["spA", "spZ"] }, false]]) {
+    input.projects.projects.shop = shop;
+    const view = await sidebar("tab-lead-working", {}, { window: named(), projects: input.projects });
+    const menu = await menuOf(view);
+    assert.equal(menu.draw().get("menu-remove") === undefined, gone, JSON.stringify(shop));
+    for (const id of ["status", "rename", "colour", "add", "lead", "pause", "new", "undo", "delete"]) assert.ok(menu.draw().get("menu-" + id), id);
+    assert.equal(menu.spec.height, menuHeight(menuItems(menu.spec.props)));
+  }
+});
 test("a project of one space still offers its Assistant and tabs, and two tabs with one name in two spaces are two rows", async () => {
   const input = fixture("tab-lead-working");
   input.projects.projects.shop = { title: "Shop", members: ["spA", "spB"] };

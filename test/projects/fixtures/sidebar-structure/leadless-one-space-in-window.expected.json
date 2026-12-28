@@ -4,14 +4,23 @@
     "mac-a/spA",
     "mac-a/spZ"
   ],
-  "groups": [],
+  "groups": [
+    {
+      "project": "team",
+      "title": "team",
+      "icon": "⭐",
+      "lead": null,
+      "members": [
+        "mac-a/spA"
+      ]
+    }
+  ],
   "ungrouped": [
-    "mac-a/spA",
     "mac-a/spZ"
   ],
   "layout": [
     {
-      "id": "mac-a/spA"
+      "group": "team"
     },
     {
       "id": "mac-a/spZ"
