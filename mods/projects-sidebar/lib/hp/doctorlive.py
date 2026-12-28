@@ -6,7 +6,7 @@ import os
 import subprocess
 from datetime import datetime, timedelta
 
-from hp import enforce, news
+from hp import enforce, news, schema
 from hp.leadinbox import LeadInbox
 from hp.adapter import ExternalError
 from hp.inbox import parse_time
@@ -157,9 +157,9 @@ def check_nudge(env):
         return info("DOC-NUDGE", "no active project has a tab lead: no nudge to send")
     on = [p for p in tabbed if p.news_nudge]
     if not on:
-        return info("DOC-NUDGE", "the news nudge is switched off (policy.news_nudge is false) for %s" % ", ".join(sorted(p.slug for p in tabbed)))
+        return info("DOC-NUDGE", "the news nudge is switched off (policy.news_nudge is false) for %s" % ", ".join(sorted(schema.said_name(p.slug, p.title) for p in tabbed)))
     return info("DOC-NUDGE", "an idle lead tab (%s) gets one quiet nudge when digests wait: sent through Skepr's own delivery (herdr_task.news.send_or_hold, imported by the loop), which holds it while the person types"
-                % ", ".join(sorted(p.slug for p in on)))
+                % ", ".join(sorted(schema.said_name(p.slug, p.title) for p in on)))
 
 
 def installed_since(env):

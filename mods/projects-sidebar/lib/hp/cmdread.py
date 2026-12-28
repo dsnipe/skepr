@@ -243,12 +243,12 @@ def unreachable_lead_line(model, resolver, me, peers):
         return None                                       # an agent is there: the rules, not the lookup, kept it out
     space = resolver.space_name_of(project.lead) or project.lead
     if state == "closed":
-        return 'Project "%s" has no lead now: its session in %s is closed. Only the person picks another (the Lead button, or hp project lead).' % (project.slug, space)
+        return 'Project "%s" has no lead now: its session in %s is closed. Only the person picks another (the Lead button, or hp project lead).' % (schema.said_name(project.slug, project.title), space)
     why = LEAD_WHY[state]
     if state == "no-agent":
         why = why % ": %s" % ", ".join(shells) if shells else "the tab is open but holds no agent session: start the agent there, then run hp doctor"
     who = "a session" if project.bound else 'tab "%s"' % project.lead_tab
-    return 'The lead of project "%s" is %s in %s, but no live terminal was found: %s.' % (project.slug, who, space, why)
+    return 'The lead of project "%s" is %s in %s, but no live terminal was found: %s.' % (schema.said_name(project.slug, project.title), who, space, why)
 
 
 def cmd_peers(ctx):

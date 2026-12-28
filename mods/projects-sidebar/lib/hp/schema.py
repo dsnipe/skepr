@@ -188,10 +188,25 @@ def match_projects(wanted, titles):
     return []
 
 
-def project_arg(title):
-    """A project's title as a command we print takes it: titles are unique, and an id may read like another project's title (PC-1)."""
+def slugify(title):
+    """The id a name's Latin letters and digits give, "" when it has none (PC-4)."""
+    import unicodedata
+    text = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:40].strip("-")
+
+
+def said_name(slug, title):
+    """How a text names a project for a person or an agent (PC-1): the short id when it reads like the name ("shop" for "Shop"), else
+    the name itself, so a made id ("project-2") never stands in for it."""
+    one_line = " ".join(str(title).split())
+    return slug if not one_line or slugify(one_line) == slug else one_line
+
+
+def project_arg(title, slug):
+    """A project's title as a command we print takes it: titles are unique, and an id may read like another project's title (PC-1).
+    A title that starts with "-" would be read as an option: then the id."""
     import shlex
-    return shlex.quote(str(title))
+    return slug if str(title).startswith("-") else shlex.quote(str(title))
 
 
 def auto_color(slug):

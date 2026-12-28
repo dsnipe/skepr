@@ -24,11 +24,6 @@ def norm(text):
     return unicodedata.normalize("NFC", text.strip()) if text else ""
 
 
-def slugify(title):
-    text = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii").lower()
-    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:40].strip("-")
-
-
 def check_name(title):
     """Refuse a name that is not one line with something to see in it (PC-4, PC-7)."""
     kinds = [unicodedata.category(c) for c in title]
@@ -41,7 +36,7 @@ def check_name(title):
 def free_id(doc, title):
     """The id of a new project (PC-4): the name's Latin letters and digits, else "project"; then -2, -3, ... past every id that is
     taken and every title that reads like it. Nobody has to see or type it."""
-    base = slugify(title) or "project"
+    base = schema.slugify(title) or "project"
     taken = set(doc.projects()) | {schema.fold_name(t) for t in doc.titles().values()}
     slug, n = base, 1
     while slug in taken:

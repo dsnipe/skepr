@@ -119,7 +119,7 @@ def find_session_lead(resolver, spaces, terminal):
     """("tab", canonical space, tab name) for a terminal that runs a session of the person's (PC-31)."""
     actor = resolver.resolve(terminal).actor
     if actor.unidentified or actor.kind != "tab" or actor.task or not actor.space:
-        raise Refused("%s can't be a lead: it is not a session of the person's in a tab (an Assistant leads by its space: --space <space name>)" % terminal)
+        raise Refused("%s can't be a lead: it is not a session of the person's in a tab (an Assistant leads by its space)" % terminal)
     if not norm(actor.tab) or actor.tab == NO_NAME:
         raise Refused("the tab of %s has no name: name it in Herdr first" % terminal)
     space = actor.live_space or actor.space
@@ -295,7 +295,7 @@ def cmd_show(ctx, cli, doc, resolver):
     gone = [named.name(c) for c in doc.spaces(slug) if c in items and items[c].state != "unknown"]
     reopened = {named.name(c): reopened_as(spaces, items[c]) for c in doc.spaces(slug) if c in items and reopened_as(spaces, items[c])}
 
-    arg = schema.project_arg(project.get("title", slug))
+    arg = schema.project_arg(project.get("title", slug), slug)
 
     def mark(c):
         item = items.get(c)

@@ -158,6 +158,10 @@ class Ambiguity(ProjectCase):
             self.assertEqual(shown["project"]["slug"], slug, done.stderr)
         self.assertIn("hp project lead Store ", self.hp("project", "show", "Store").stdout)
 
+    def test_pc1_a_title_that_starts_with_a_dash_is_advised_by_its_id(self):                    # T-PC-96
+        self.two_projects(a_title="-shop")
+        self.assertIn("hp project lead alpha ", self.hp("project", "show", "alpha").stdout)
+
     def test_pc4_an_id_nobody_sees_blocks_no_name(self):                                        # T-PC-90
         self.two_projects(a_title="Store", b_title="Second")
         self.write("new", "Alpha", "--space", "Amber")                                    # "alpha" is the id of Store
@@ -359,7 +363,8 @@ class Writes(ProjectCase):
 
     def test_pc4_a_name_with_no_latin_letters_gets_a_plain_id_by_itself(self):                  # T-PC-28
         names = ((SHOP_RU, "project"), ("商店", "project-2"), ("🛒", "project-3"), ("!!!", "project-4"), (SHOP_RU + " 2", "2"),
-                 (MY_RU + " shop", "shop"), ("Shop 🛒", "shop-2"), ("👨" + chr(0x200D) + "💻", "project-5"))
+                 (MY_RU + " shop", "shop"), ("Shop 🛒", "shop-2"), ("👨" + chr(0x200D) + "💻", "project-5"),
+                 (chr(0x1FAFF), "project-6"))                        # a code point this Python may not know yet: a newer emoji
         for name, slug in names:
             self.write("new", name, "--space", "Amber")
             self.assertEqual(self.read()["projects"][slug]["title"], name)
