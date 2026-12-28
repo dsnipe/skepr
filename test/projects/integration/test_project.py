@@ -412,9 +412,9 @@ class Writes(ProjectCase):
         self.assertEqual(list(after), ["shop-1", "project"])
         self.assertEqual((after["shop-1"]["title"], after["shop-1"]["members"]), (was["title"], was["members"]))
 
-    def test_pc4_one_space_is_written_with_a_note_that_it_does_nothing_yet(self):              # T-PC-33
+    def test_pc4_one_space_is_written_with_no_note_about_its_size(self):                       # T-PC-33
         done = self.write("new", "Shop", "--space", "Amber")
-        self.assertIn("a project of one space does nothing yet", done.stdout)
+        self.assertNotIn("one space", done.stdout)
         self.assertIn("shop", self.read()["projects"])
 
     def test_pc4_a_space_that_is_in_another_project_moves_and_the_plan_says_so(self):          # T-PC-34

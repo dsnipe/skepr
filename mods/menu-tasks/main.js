@@ -1,6 +1,6 @@
 // Changed from the Herdr app's menu mod (Apache-2.0, LICENSE-herdr): see NOTICE.
 // Context menus (Herdr's items). Opened as a popup with
-// props { tab: "pane" | "tab" | "session" | "space" | "global", target }.
+// props { tab: "pane" | "tab" | "session" | "space" | "global", target, heading? }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
 // props().view "role" and "role-new": a tab's Role… (role.js); "move": Move to tab… (move-menu.js).
@@ -333,6 +333,18 @@ export default class Menu extends View {
       .child(pic).child(div().min_w(0).truncate().child(prog.name));
   }
 
+  // A space of a project opened from the narrow rail says which it is first: "shop-api · Project A" (a number there says nothing).
+  headingLine(t) {
+    const heading = props()?.tab === "space" ? props().heading : null;
+    if (!heading) return null;
+    // the space's name is cut first: the project's name is what the number can't say
+    return v_flex().flex_none()
+      .child(h_flex().id("mi-heading").h(28).flex_none().px(8).gap(4).items_center().text_size(TEXT.label).text_color(t.muted)
+        .child(div().min_w(0).flex_shrink(1000).truncate().child(heading.space))
+        .child(div().min_w(0).flex_shrink(1).truncate().child(`· ${heading.project}`)))
+      .child(div().mx(8).my(4).h(1).bg(t.border));
+  }
+
   // A row of the "+6" list: who the tab is, and at the right how it is doing. A line stands between those that wait on
   // the person (a question, an error, something ready) and the rest.
   tabRow(it, i, list, cx) {
@@ -355,6 +367,7 @@ export default class Menu extends View {
     const tabs = props()?.tab === "overflow";
     if (tabs) this.at = this.cursor(list);
     const program = this.programLine(t);
+    const heading = this.headingLine(t);
     return v_flex()
       .id("menu")
       .track_focus(this.handle)
@@ -373,6 +386,7 @@ export default class Menu extends View {
         cx.notify();
       })
       .when(Boolean(program), (el) => el.child(program))
+      .when(Boolean(heading), (el) => el.child(heading))
       .when(tabs, (el) => el.h_full().overflow_y_scrollbar().when(Boolean(this.scroll), (s) => s.track_scroll(this.scroll)))
       .when(tabs && !list.length, (el) => el.child(div().h(32).px(8).flex().items_center().text_color(t.muted).child("Those tabs are closed")))
       .children(

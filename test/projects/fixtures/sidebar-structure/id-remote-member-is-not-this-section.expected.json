@@ -19,14 +19,24 @@
     ],
     "complete": true
   },
-  "groups": [],
+  "groups": [
+    {
+      "project": "shop",
+      "title": "Shop",
+      "icon": "⭐",
+      "lead": {
+        "space": "mac-a/spLead",
+        "tab": null
+      },
+      "members": []
+    }
+  ],
   "ungrouped": [
-    "mac-a/spLead",
     "mac-a/spOther"
   ],
   "layout": [
     {
-      "id": "mac-a/spLead"
+      "group": "shop"
     },
     {
       "id": "mac-a/spOther"

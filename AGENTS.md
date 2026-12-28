@@ -29,6 +29,8 @@ Setup, layout of the code and commands: [docs/develop.md](docs/develop.md). Test
 - A change to what [docs/overview.md](docs/overview.md) describes, or to what one of its pictures shows, updates the page
   and the picture in the same commit (its last section says how each picture is made).
 - Docs in English.
+- `docs/prototypes/` keeps only the last accepted prototype of a subject, sources only
+  ([docs/develop.md](docs/develop.md#prototypes)).
 - `README.md` is the landing page: don't change its design, order or length without the maintainer's yes. A fact in it that
   became false is fixed in place, in the same voice; details go in `docs/`. Its logo, film and team picture come from
   [docs/brand.md](docs/brand.md), its picture of the app from [docs/overview.md](docs/overview.md), each light and dark.

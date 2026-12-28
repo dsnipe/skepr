@@ -19,14 +19,26 @@
     ],
     "complete": true
   },
-  "groups": [],
+  "groups": [
+    {
+      "project": "solo",
+      "title": "Solo",
+      "icon": "⭐",
+      "lead": null,
+      "members": [
+        "mac-a/spDocs2"
+      ],
+      "reopened": {
+        "mac-a/spDocs2": "mac-a/spDocs"
+      }
+    }
+  ],
   "ungrouped": [
-    "mac-a/spDocs2",
     "mac-a/spOther"
   ],
   "layout": [
     {
-      "id": "mac-a/spDocs2"
+      "group": "solo"
     },
     {
       "id": "mac-a/spOther"

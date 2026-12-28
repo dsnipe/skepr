@@ -10,6 +10,6 @@
  "result": {
   "code": 0,
   "stderr": "",
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: new project \\\"Solo\\\": spaces notes; no lead\",\"  a project of one space does nothing yet; add a second space to see it in the sidebar\",\"  Solo will have: lead: none; members: notes\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: new project \\\"Solo\\\": spaces notes; no lead\",\"  Solo will have: lead: none; members: notes\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
  }
 }

@@ -370,10 +370,10 @@ class Names(Clicked):
         self.menu("icon:Docs|Amber", "apply")
         self.assertEqual(self.read()["projects"]["docs"]["title"], "Docs")
 
-    def test_t_sb_32_a_one_space_project_says_it_does_nothing_yet(self):
+    def test_t_sb_32_a_one_space_project_is_created_like_any_other(self):
         done = self.menu("icon:Solo|herdr-projects", "apply")[-1]
         self.assertEqual(done["toast"]["title"], "Created Solo")
-        self.assertIn("a project of one space does nothing yet", done["toast"]["body"])
+        self.assertEqual(done["toast"]["body"], "Undo the last change in the project menu puts it back")
 
 
 @NODE

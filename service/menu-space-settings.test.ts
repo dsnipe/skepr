@@ -9,11 +9,12 @@ import { spaceMenu } from "../core/menus.js";
 const opened: any[] = [], closed: any[] = [], ran: any[] = [];
 let target = "sp1";
 let linked: boolean | null = null; // null: not a repo
+let heading: { space: string; project: string } | undefined; // the narrow rail's "shop-api · Project A"
 mock.module("herdr", () => fakeHerdr({
   spaces: () => [{ id: "sp1", name: "shop-site", folder: "/w/shop", machine: null, tabs: [] }, { id: "vm-demo/sp2", name: "api", folder: "/w/api", machine: "vm-demo", tabs: [] }],
   panes: () => [], terminals: () => [], agents: () => [], machines: () => [], keys: () => [], shared: () => undefined,
   window: () => ({ platform: "macos" }), theme: () => new Proxy({}, { get: () => "#000" }), settings: () => ({ dark: true }),
-  props: () => ({ overlay: "o", tab: "space", target: { id: target } }), appHome: () => "/app", home: () => "/h",
+  props: () => ({ overlay: "o", tab: "space", target: { id: target }, ...(heading ? { heading } : {}) }), appHome: () => "/app", home: () => "/h",
   exec: async (_c: string, args: string[]) => linked === null ? { code: 1, stdout: "", stderr: "" }
     : { code: 0, stderr: "", stdout: args.includes("--show-toplevel") ? "/w/shop" : linked ? "/w/main/.git" : "/w/shop/.git" },
   knownAgents: async () => [], run: (...a: any[]) => { ran.push(a); }, openOverlay: (o: any) => { opened.push(o); }, closeOverlay: (o: any) => { closed.push(o); },
@@ -69,4 +70,17 @@ test("the other rows open their dialogs on that space", async () => {
   expect(opened[0].props.space).toBe("sp1");
   expect(opened.slice(1, 4).map((o) => o.props)).toEqual(["new", "open", "remove"].map((action) => ({ space: "sp1", action })));
   expect(opened[4].props.command).toEqual({ name: "space.close", args: { id: "sp1", confirmed: true } });
+});
+
+test("a heading stands above the rows, the space and its project (SF-240, the narrow rail); without one there is no line", async () => {
+  heading = { space: "shop-site", project: "Project A" };
+  const m = await menu("sp1");
+  expect(byId("mi-heading").kids.map((k: any) => k.kids[0])).toEqual(["shop-site", "· Project A"]);
+  // the space's name is the one cut when the two don't fit
+  const shrink = (i: number) => byId("mi-heading").kids[i].calls.find(([n]: any) => n === "flex_shrink")[1][0];
+  expect(shrink(0)).toBeGreaterThan(shrink(1));
+  expect(m.words).toEqual(["Rename…", "Space settings…", "Close…"]);
+  heading = undefined;
+  await menu("sp1");
+  expect(byId("mi-heading")).toBeUndefined();
 });

@@ -107,9 +107,9 @@ the space's name beside the project's.
 
 A thin line in the project's colour runs from the square in its heading down to its last row, so you see which spaces
 belong to it: they stand a step to the right of the line, and a space of no project stands at the left edge, after a gap. A
-project of one space has its square at the left of the row. A folded project has no line. In the narrow rail a soft line
-stands beside the numbers of one project, when the project strip is on (`project_scope`,
-[the sidebar's settings](../mods/projects-sidebar/README.md#settings)).
+project of one space has its heading and line like any other. A folded project has no line. In the narrow rail a soft line
+stands beside the numbers of one project, and a right click on a number opens its space's menu, headed by the space and the
+project.
 
 Who a session is stands first, bolder, and then in grey what it is on, in the same three places. No bold word means no role:
 
@@ -144,8 +144,7 @@ where a space has more than one session, opens and closes that list; it is remem
 says it. The narrow rail, and a panel set to two lists (`combined` off), have no such lines.
 
 Under a space stand its own sessions: the Assistant and the sessions in your tabs. The lead of a project has no row there: it is
-its project's heading, whose Lead button says what the lead asks. An agent that is both has its row, "Assistant · Lead", and in a
-project of one space, which has no heading, the lead has its row too. The workers of tasks and their reviewers have no row
+its project's heading, whose Lead button says what the lead asks. An agent that is both has its row, "Assistant · Lead". The workers of tasks and their reviewers have no row
 unless you opened one in a tab of its own, also not when one asks or has stopped: the **Agents** tab lists them all. What they
 say is still said. A question, a stopped task and ready work are in the number by the project's name, and what that number
 doesn't hold, such as a session that ended in an error, is a word beside it. In a space with no project the word is on the

@@ -157,10 +157,11 @@ test("a bare-space lead: the button opens the Assistant", async () => {
   button(header).click();
   assert.deepEqual(ran(), [["pane.focus", { pane: "pA1" }]]);
 });
-test("a one-space project has no header; its lead's row says Lead", async () => {
+test("a one-space project has its header with the lead's button; the lead has no row of its own", async () => {
   const { root } = await show("one-space-project", active("one-space-project", "spA"));
-  assert.equal(root.get("project-shop"), undefined);
-  assert.match(root.get("ag-t2").text(), /Lead/);
+  assert.ok(root.get("project-shop"));
+  assert.ok(button(root.get("project-shop")));
+  assert.equal(root.get("ag-t2"), undefined);
 });
 test("the next-agent keys reach the lead at the heading that stands for it, open or folded", async () => {
   await show("tab-lead-working");

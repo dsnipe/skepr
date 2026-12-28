@@ -15,11 +15,13 @@
   owner's clone, told by any one of: a words file named, the folder ~/.config/shepherdr-private, git config
   leakcheck.private=true, a commit of the private history. None of them: a contributor's clone, general rules only.
 * --pre-push refuses --mirror, --all, --branches, and anything holding the private history (PRIVATE below).
+* A .figcraft design file is a zip: its text is looked into. One that can't be opened is refused.
 * Pictures, video and other binary files are not looked into: only their names.
 * Exit: 0 clean, 1 something found, 2 it could not check (never read as clean).
 """
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -27,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 # The last commit of the upstream project's public history (its tag v3.1.46): published before by its authors, never
 # looked at again here. The fork's own commits begin right after it.
@@ -140,12 +143,63 @@ def range_objects(root, revs):
     return [tuple(l.split(" ", 1)) for l in out.split("\n") if " " in l and l.split(" ", 1)[1]]
 
 
-def scan_objects(root, objects, words, report, label=""):
+def figcraft_parts(data, shown):
+    """(name, bytes) of what a .figcraft (a zip) holds, and of its comments, under the name ""."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            yield "", z.comment + b"".join(b"\n" + i.comment for i in z.infolist())
+            for info in z.infolist():
+                yield info.filename, z.read(info)
+    except Exception as e:   # bad zip, bad stream, encrypted, a method this Python lacks
+        raise Broken("%s: not a zip that can be read (%s), so it can't be looked into" % (shown, type(e).__name__))
+
+
+def json_strings(text):
+    """Every key and string of a JSON text, one a line, with its escapes undone: "\\n/Users/..." would hide the path.
+    Not JSON: the text as it is."""
+    out, todo = [], []
+    try:
+        todo.append(json.loads(text))
+    except (ValueError, RecursionError):
+        return text
+    while todo:
+        value = todo.pop()
+        if isinstance(value, str):
+            out.append(value)
+        elif isinstance(value, dict):
+            for key, item in reversed(list(value.items())):
+                todo += [item, key]
+        elif isinstance(value, list):
+            todo += reversed(value)
+    return "\n".join(out)
+
+
+def scan_figcraft(shown, data, words, report, texts):
+    """A design file's members, as `file!member`; a line there counts the JSON's strings. Its pictures (the thumbnail)
+    are only named: look at them."""
+    for name, inner in figcraft_parts(data, shown):
+        where = "%s!%s" % (shown, masked(name, words) or "comment")
+        for rule in sorted({h[0] for h in hits(name, words)}):
+            report.add("%s: file name: %s" % (where, rule))
+        if b"\0" in inner[:8192]:
+            continue
+        text = inner.decode("utf-8", "replace")
+        strings = json_strings(text)
+        scan(where, strings, words, report)
+        # for gitleaks, which doesn't open zips: as written (a key beside its value) and unescaped (a key after "\n")
+        texts.append((where, text, False))
+        if strings != text:
+            texts.append((where, strings, False))
+
+
+def scan_objects(root, objects, words, report, texts, label=""):
     for path, data in blobs(root, objects):
         shown = masked(path, words) + label
         if hits(path, words):
             report.add("%s: file name: %s" % (shown, ", ".join(sorted({h[0] for h in hits(path, words)}))))
-        if b"\0" not in data[:8192]:
+        if path.lower().endswith(".figcraft"):
+            scan_figcraft(shown, data, words, report, texts)
+        elif b"\0" not in data[:8192]:
             scan(shown, data.decode("utf-8", "replace"), words, report,
                  ("e-mail address",) if NOTICES.match(path) else ())
 
@@ -274,11 +328,11 @@ def check(root, ref, revs, words, program, report, texts):
     """`revs`: arguments for git rev-list naming the new commits, [] for the files of `ref` alone."""
     tree = tree_objects(root, ref)
     texts.extend(("a file name", path, True) for _, path in tree)
-    scan_objects(root, tree, words, report)
+    scan_objects(root, tree, words, report, texts)
     if revs:
         if has_commit(root, UPSTREAM):
             revs = revs + ["^" + UPSTREAM]
-        scan_objects(root, range_objects(root, revs), words, report, " (in history)")
+        scan_objects(root, range_objects(root, revs), words, report, texts, " (in history)")
         scan_names(root, revs, words, report, texts)
         scan_commits(root, revs, words, report, texts)
     if program:
