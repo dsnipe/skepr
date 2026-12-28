@@ -442,6 +442,17 @@ again. Codex does; Claude Code doesn't and leaves a plain shell. So each tick (`
 - `herdr-task _statusline` (`herdr_task/statusline.py`) runs before the command line is imported; keep it and
   `machine.py`'s top imports light. `urllib` is imported only where a request is made.
 
+## Prototypes
+
+`docs/prototypes/<subject>/` holds the drawing a change is built from ([the list](prototypes/README.md)):
+
+- Only the last **accepted** prototype of a subject. A newer accepted one replaces the files in the same place; drafts and
+  directions that were not chosen stay out.
+- Sources only (`.figcraft`), never exports: an HTML export is many megabytes and would stay in the history for ever.
+- The folder's README says what it shows, when it was accepted and how to open it, with a few small pictures.
+- The repository is public: invented names only. The leak check reads the text inside a `.figcraft`, not its thumbnail:
+  look at that yourself.
+
 ## Changelog
 
 A change a user notices adds one small file, `changes/<task id>.md`, in the same branch: one file a change, so tasks
@@ -739,7 +750,8 @@ What still gets through:
 - `git push --no-verify` skips the whole check. So do `git send-pack`, another clone without the hook, an upload on
   GitHub's site and its API.
 - A later `core.hooksPath`: git then reads another folder, and nothing says so.
-- Pictures, video and other binary files (only their names are read: look at them), and a pull request's title, body and
+- Pictures, video and other binary files (only their names are read: look at them; a `.figcraft` is a zip, so its
+  text is read, its thumbnail is not), and a pull request's title, body and
   comments, which herdr-task writes from the task's title and from `ready`'s summary and details (CI reads the title and
   body as they were when the run started, and never the comments).
 - What gitleaks is told to ignore by `.gitleaksignore`, `.gitleaks.toml` or a `gitleaks:allow` comment in the tree.

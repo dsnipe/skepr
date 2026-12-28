@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location("leak_check", os.path.join(ROOT, "test", "tools", "leak_check.py"))
@@ -127,6 +128,59 @@ class Repo(unittest.TestCase):
         self.assertEqual(code, 1)
         for line in ("THIRD-PARTY-NOTICES:1: home path", "THIRD-PARTY-NOTICES:1: forbidden word", "lib/licenses/x.txt:1: e-mail"):
             self.assertIn(line, out)
+
+    def figcraft(self, name, members, comment=b""):
+        """A .figcraft is a zip: {member: str or bytes}, committed."""
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            z.comment = comment
+            for member, data in members.items():
+                z.writestr(member, data)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "design")
+
+    def test_a_design_file_is_looked_into(self):
+        """SF-258: a .figcraft is a zip with NUL bytes, which the text scan passes over."""
+        document = json.dumps({"nodes": [{"characters": "run\n" + HOME, "name": "on big-server"}]})
+        self.figcraft("d/a.figcraft", {"document.json": document, "thumbnail.png": b"\x89PNG\0big-server",
+                                       MAIL: "x"}, comment=HOST.encode())
+        code, out = self.run_check("--words", self.words)
+        self.assertEqual(code, 1, out)
+        for found in ("d/a.figcraft!document.json:", "home path with a user name", "forbidden word #1",
+                      "tailnet host name", "e-mail address"):
+            self.assertIn(found, out)
+        self.assertNotIn("thumbnail", out)
+        self.assert_hidden(out)
+
+    def test_a_clean_design_file_passes(self):
+        self.figcraft("a.figcraft", {"document.json": json.dumps({"nodes": [{"characters": "~/dev/shop-site"}]})})
+        self.assertEqual(self.run_check("--words", self.words)[0], 0)
+
+    def test_a_design_file_removed_again_is_still_looked_into(self):
+        self.figcraft("a.figcraft", {"document.json": json.dumps({"name": ADDRESS})})
+        self.commit({"a.figcraft": None}, "remove")
+        code, out = self.run_check("--range", self.base + "..HEAD")
+        self.assertEqual(code, 1, out)
+        self.assertIn("a.figcraft (in history)!document.json:", out)
+
+    def test_a_design_file_that_cant_be_opened_is_never_clean(self):
+        with open(os.path.join(self.dir, "a.figcraft"), "wb") as f:
+            f.write(b"PK\x03\x04\0 not a zip")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "design")
+        code, out = self.run_check()
+        self.assertEqual(code, 2, out)
+        self.assertIn("a.figcraft", out)
+
+    @unittest.skipUnless(shutil.which("gitleaks"), "needs gitleaks")
+    def test_gitleaks_reads_inside_a_design_file(self):
+        key = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        self.figcraft("a.figcraft", {"document.json": json.dumps({"characters": "TOKEN=" + key})})
+        code, out = self.run_check("--gitleaks", shutil.which("gitleaks"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("a.figcraft!document.json:1: secret (", out)
+        self.assertNotIn(key, out)
 
     def test_commit_author_and_message(self):
         self.commit({"c.txt": "c\n"}, "moved to " + ADDRESS, mail=MAIL)
