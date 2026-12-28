@@ -4,7 +4,8 @@
   "undo",
   "--json",
   "--yes",
+  "--id",
   "--",
-  "Shop"
+  "shop"
  ]
 }

@@ -222,7 +222,8 @@ export class Spaces {
       const now = await readNext();
       this.undosOnce.done(n);
       if (!this.undosOnce.fresh(n)) return;
-      if (JSON.stringify(now) !== JSON.stringify(this.undos)) {
+      this.undosFailed = now === null; // asked again on the next tick
+      if (now !== null && JSON.stringify(now) !== JSON.stringify(this.undos)) {
         this.undos = now;
         cx.notify();
       }
@@ -396,6 +397,7 @@ export class Spaces {
       const settings = await this.readSettingsFile();
       this.leadsOnce.done(n);
       if (!this.leadsOnce.fresh(n)) return;
+      if (this.undosFailed) this.readUndos(cx);
       if (typeof text !== "string") text = "";
       const written = text !== this.file.text;
       if (written || JSON.stringify([icons, newsSince, settings]) !== JSON.stringify([this.file.leads, this.newsSince, this.settings]) || sure !== this.file.sure) {

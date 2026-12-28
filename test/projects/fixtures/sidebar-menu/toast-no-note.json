@@ -4,7 +4,7 @@
  "project": "Shop",
  "result": {
   "code": 0,
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: pause Shop\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[],\"card\":{\"toast\":\"Shop has no lead, so there is no news to stop.\"}}",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: pause Shop\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[],\"card\":{\"toast\":\"Shop has no lead, so there is no news to stop.\"},\"id\":\"shop\"}",
   "stderr": ""
  }
 }

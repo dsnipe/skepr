@@ -62,6 +62,31 @@ class Next(UndoCase):
         self.write("lead", "Apricot", "--none")
         self.assertEqual(self.said()["next"]["apricot"], "remove the lead")
 
+    def test_pc38_by_id_a_deleted_project_is_never_another_of_its_name(self):
+        self.two()
+        self.write("rename", "Apricot", "Shop")
+        self.write("delete", "Shop")
+        self.write("rename", "Blog", "Shop")
+        self.assertIsNone(self.said()["deleted"])                # its name is taken: it cannot come back yet
+        refused = self.plan("apricot", "--id", code=2)
+        self.assertIn("Another project is called Shop now", refused)
+        self.assertEqual(self.title("blog"), "Shop")
+        self.write("rename", "Shop", "Blog")
+        self.assertEqual(self.said()["deleted"]["id"], "apricot")
+
+    def test_pc38_by_id_after_a_new_project_took_the_old_name(self):
+        self.two()
+        self.write("rename", "Apricot", "Store")
+        self.write("delete", "Store")
+        self.write("new", "apricot", "--space", "apricot-site")
+        said = self.said()
+        self.assertEqual(said["deleted"]["id"], "apricot")
+        self.assertIn("Bring back Store?", self.plan("apricot", "--id")["card"]["title"])
+
+    def test_pc38_an_id_nobody_has_is_refused(self):
+        self.two()
+        self.assertIn("no project with the id 'nowhere'", self.plan("nowhere", "--id", code=2))
+
     def test_pc38_with_no_projects_file_there_is_nothing(self):
         os.unlink(self.projects_path)
         self.assertEqual((self.said()["next"], self.said()["deleted"]), ({}, None))

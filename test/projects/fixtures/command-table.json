@@ -2486,6 +2486,19 @@
        {
         "choices": null,
         "default": false,
+        "dest": "by_id",
+        "help": "the project is given by its id, not its name: the window's menus and toasts",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--id"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
         "dest": "dry_run",
         "help": "print the plan, write nothing even with --yes",
         "kind": "_StoreTrueAction",

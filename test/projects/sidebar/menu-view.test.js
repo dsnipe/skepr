@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { deliver, open, overlay } from "./fake/window.js";
+import { CONF, deliver, open, overlay } from "./fake/window.js";
 import { menuHeight, menuItems, newItems } from "../../../mods/projects-sidebar/project-menu.js";
 
 // The project menu (docs/projects/sidebar-contract.md section 11) in the real views on stand-ins for herdr and gpui: what opens it, what each
@@ -9,7 +9,7 @@ import { menuHeight, menuItems, newItems } from "../../../mods/projects-sidebar/
 const fixture = (name) => JSON.parse(readFileSync(new URL("../fixtures/sidebar/header-" + name + ".json", import.meta.url), "utf8"));
 const HP = "/home/p/.config/herdr-app/mods/projects-sidebar/bin/hp";
 const BOX = "projects-sidebar.menu";
-const ok = (o) => ({ code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, plan: [], diff: [], changed: true, written: true, notes: [], ...o }) });
+const ok = (o) => ({ code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, id: "shop", plan: [], diff: [], changed: true, written: true, notes: [], ...o }) });
 // hp's card (lib/hp/words.py): a question, its rows, the button.
 const said = (title, button, rows = [], more = {}) => ({ title, button, rows, note: "You can undo this.", toast: "Its tabs stay.", ...more });
 const UNDO_CARD = said("Undo the rename of Store?", "Undo", [["Back", 'the name "Shop".']], { note: null, toast: "It is as it was before." });
@@ -26,7 +26,10 @@ async function sidebar(name, answers = {}, more = {}) {
     if (command !== "env") return { code: 1, stdout: "", stderr: "not a git repository" };
     assert.deepEqual(args.slice(0, 3), ["-u", "HC_TERMINAL_ID", HP]);
     const words = args.slice(3);
-    if (words.join(" ") === NEXT) return answers[NEXT] ?? nextSaid();
+    if (words.join(" ") === NEXT) {
+      const said = answers[NEXT] ?? nextSaid();
+      return Array.isArray(said) ? (said.length > 1 ? said.shift() : said[0]) : said;
+    }
     calls.push({ words, options });
     let answer = answers[words.join(" ")];
     if (Array.isArray(answer)) answer = answer.length > 1 ? answer.shift() : answer[0];
@@ -169,8 +172,27 @@ test("a pause that fails is a red toast with hp's one line and no Undo", async (
     assert.deepEqual(view.toasts(), [{ title, body, level: "error", timeout: 12000 }]);
   }
 });
+test("an hp that does not say the project's id gets no Undo button: a name could undo another project's change", async () => {
+  const view = await choose(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ id: undefined, plan: ["Plan: pause Shop"] }) }), "pause");
+  assert.equal(view.toasts()[0].action, undefined);
+});
+test("an hp that does not answer what can be taken back keeps the last answer and is asked again", async () => {
+  let n = 0;
+  const view = await sidebar("tab-lead-working", { "project undo --next --json": [nextSaid(), { code: 1, stdout: "", stderr: "busy" }, nextSaid({ shop: "pause" })] });
+  assert.match((await menuOf(view)).draw().text(), /Undo: rename/);
+  for (const title of ["Store", "Stall"]) {
+    const data = JSON.parse(globalThis.fake.files[CONF]);
+    data.projects.shop.title = title;
+    globalThis.fake.files[CONF] = JSON.stringify(data);
+    view.lists.spaces.readLeads(view.cx);
+    await view.settle();
+    n += 1;
+    if (n === 1) assert.equal(view.lists.spaces.undos.next.shop, "rename");
+  }
+  assert.equal(view.lists.spaces.undos.next.shop, "pause");
+});
 test("the toast's Undo opens the plan card of that toast's project and writes nothing by itself", async () => {
-  const view = await sidebar("tab-lead-working", { "project pause --json --yes -- A": ok({ plan: ["Plan: pause A"] }), "project pause --json --yes -- B": ok({ plan: ["Plan: pause B"] }) });
+  const view = await sidebar("tab-lead-working", { "project pause --json --yes -- A": ok({ id: "a", plan: ["Plan: pause A"] }), "project pause --json --yes -- B": ok({ id: "b", plan: ["Plan: pause B"] }) });
   globalThis.fake.shared[BOX] = [{ action: "pause", project: "A", at: Date.now() }, { action: "pause", project: "B", at: Date.now() }];
   assert.equal(deliver("menu"), true);
   await view.settle();
@@ -179,13 +201,13 @@ test("the toast's Undo opens the plan card of that toast's project and writes no
   const name = globalThis.fake.ran.find(([n]) => n === "notify")[1].action.name; // the older toast's button
   assert.equal(deliver(name.slice("projects-sidebar.".length)), true);
   await view.settle();
-  assert.deepEqual(view.overlays().map((s) => [s.kind, s.modal, s.frame, s.props]), [["dialog", true, "none", { view: "project-plan", action: "undo", changed: false, project: "A" }]]);
+  assert.deepEqual(view.overlays().map((s) => [s.kind, s.modal, s.frame, s.props]), [["dialog", true, "none", { view: "project-plan", action: "undo", changed: false, project: "a" }]]); // by its id
   assert.equal(deliver("undo-nobody"), true); // a button whose project was not kept: nothing is taken back
   await view.settle();
   assert.equal(view.overlays().length, 1);
 });
 test("Undo the last change shows the plan card first; only Apply writes, and only the plan that was shown", async () => {
-  const view = await choose(await sidebar("tab-lead-working", { "project undo --json --dry-run -- Shop": PLAN, "project undo --json --yes -- Shop": DONE }), "undo");
+  const view = await choose(await sidebar("tab-lead-working", { "project undo --json --dry-run --id -- shop": PLAN, "project undo --json --yes --id -- shop": DONE }), "undo");
   const card = await overlay(view.overlays().at(-1));
   assert.match(card.draw().text(), /Reading…/);
   assert.equal(card.draw().get("card-apply"), undefined);
@@ -193,23 +215,23 @@ test("Undo the last change shows the plan card first; only Apply writes, and onl
   assert.equal(card.draw().text(), 'Undo the rename of Store? Back the name "Shop". Details Cancel Undo'); // the file only under Details
   card.draw().get("card-details").click();
   assert.equal(card.draw().text(), 'Undo the rename of Store? Back the name "Shop". projects.json -  Store +  Shop A backup is kept. Details Cancel Undo');
-  assert.deepEqual(view.words(), ["project undo --json --dry-run -- Shop"]);
+  assert.deepEqual(view.words(), ["project undo --json --dry-run --id -- shop"]);
   card.draw().get("card-apply").click();
   assert.deepEqual(view.ran().slice(-2).map(([n]) => n), ["closeOverlay", "projects-sidebar.menu"]);
   await after(view);
-  assert.deepEqual(view.words(), ["project undo --json --dry-run -- Shop", "project undo --json --dry-run -- Shop", "project undo --json --yes -- Shop"]);
+  assert.deepEqual(view.words(), ["project undo --json --dry-run --id -- shop", "project undo --json --dry-run --id -- shop", "project undo --json --yes --id -- shop"]);
   assert.deepEqual(view.toasts(), [{ title: "Undone", body: "It is as it was before.", level: "info", timeout: 8000 }]);
 });
 test("a plan that changed while the card was open is shown again, not applied", async () => {
   const other = ok({ plan: ["Plan: undo the last change (add Shop shop-data)"], diff: ["-  sp"], written: false, card: said("Undo adding shop-data to Shop?", "Undo", [["Goes", "shop-data from Shop."]]) });
-  const view = await choose(await sidebar("tab-lead-working", { "project undo --json --dry-run -- Shop": [PLAN, other] }), "undo");
+  const view = await choose(await sidebar("tab-lead-working", { "project undo --json --dry-run --id -- shop": [PLAN, other] }), "undo");
   const card = await overlay(view.overlays().at(-1));
   await card.settle();
   card.draw().get("card-apply").click();
   await after(view);
-  assert.ok(view.words().every((w) => w === "project undo --json --dry-run -- Shop")); // no write
+  assert.ok(view.words().every((w) => w === "project undo --json --dry-run --id -- shop")); // no write
   const spec = view.overlays().at(-1);
-  assert.deepEqual(spec.props, { view: "project-plan", action: "undo", changed: true, project: "Shop" });
+  assert.deepEqual(spec.props, { view: "project-plan", action: "undo", changed: true, project: "shop" });
   const again = await overlay(spec);
   await again.settle();
   assert.match(again.draw().text(), /The plan changed while the card was open: look again Goes shop-data from Shop\./);
@@ -922,7 +944,7 @@ test("Enter does nothing on the delete card, and Esc and Cancel write nothing; o
   assert.equal(globalThis.fake.shared[BOX].length, 1);
 });
 test("the click writes the plan that was shown, then one toast whose click is the Undo card, which writes nothing by itself", async () => {
-  const view = await sidebar("tab-lead-working", { "project delete --json --dry-run -- Shop": DEL_PLAN, "project delete --json --yes -- Shop": DEL_DONE, "project undo --json --dry-run -- Shop": PLAN });
+  const view = await sidebar("tab-lead-working", { "project delete --json --dry-run -- Shop": DEL_PLAN, "project delete --json --yes -- Shop": DEL_DONE, "project undo --json --dry-run --id -- shop": PLAN });
   const card = await overlay({ props: { view: "project-plan", action: "delete", project: "Shop" } });
   await card.settle();
   card.draw().get("card-apply").click();
@@ -1012,7 +1034,7 @@ test("a swatch applies at once: one hp project set call by the project's name, a
   // the toast's click is Undo: the plan card of hp project undo, as after a pause
   view.undoButton();
   await view.settle();
-  assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "undo", changed: false, project: "Shop" });
+  assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "undo", changed: false, project: "shop" });
 });
 test("Automatic runs --unset; the colour in force does nothing; arrows move from the one in force, Enter picks, Esc closes", async () => {
   const UNSET = "project set --json --yes --unset -- Shop color";

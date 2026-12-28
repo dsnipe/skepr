@@ -71,11 +71,11 @@ export const NO_UNDOS = { next: {}, deleted: null };
 export function undos(result) {
   try {
     const data = result?.code === 0 ? JSON.parse(result.stdout) : null;
-    if (!isObject(data?.next)) return NO_UNDOS;
+    if (!isObject(data?.next)) return null; // hp did not answer: what was known stays
     const d = data.deleted;
     return { next: data.next, deleted: isObject(d) && isName(d.id) && isName(d.name) ? d : null };
   } catch {
-    return NO_UNDOS;
+    return null;
   }
 }
 // The entry of "Make lead…" / "Set lead…": the label leadEntry (project-pick.js) gave, and why it cannot be used when it cannot.
@@ -133,6 +133,8 @@ export function hpWrite(action, project, how, args) {
   if (!isName(project)) return null;
   const given = isObject(args) ? args : {};
   // After "--" a title that starts with "-" stays a name; a space of a new project is one word with its option, so that it does too.
+  // The window undoes by id: a name in a toast or a menu may be another project's by now.
+  if (action === "undo") return ["project", action, "--json", flag, "--id", "--", project];
   if (spec.needs === undefined) return ["project", action, "--json", flag, "--", project];
   if (spec.needs === "spaces") {
     if (!Array.isArray(given.spaces) || !given.spaces.length || !given.spaces.every(isName)) return null;
@@ -250,7 +252,8 @@ export function resultToast(action, project, result, args) {
     repair: `Repaired ${name}`,
     delete: `Deleted ${name}`,
   };
-  const back = { name: `${MOD}.undo`, label: UNDO, project: name };
+  // Without the id (an older hp) there is no button: a name could undo another project's change.
+  const back = isName(data.id) ? { name: `${MOD}.undo`, label: UNDO, project: data.id } : undefined;
   // A deleted project has no header, so no menu of its own: the toast stays longer than the others (Q-51); later the "+" holds the way back.
   if (action === "delete") return { title: done.delete, body: said ?? "", level: "success", timeout: DELETE_TOAST_MS, action: back };
   if (!atOnce(action)) return { title: own(done, action) ?? "Done", body: said ?? UNDO_BODY, level: "success", timeout: 8000 };

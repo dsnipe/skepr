@@ -7,7 +7,7 @@
   "action": {
    "name": "projects-sidebar.undo",
    "label": "Undo",
-   "project": "Shop"
+   "project": "shop"
   }
  }
 }

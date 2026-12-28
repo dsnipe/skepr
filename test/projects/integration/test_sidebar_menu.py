@@ -66,8 +66,8 @@ class Words(ProjectCase):
                 self.titled(given.get("project") or "Shop")
                 if given["action"] in ("resume", "undo"):
                     self.write("set", "apricot", "status", "paused")
-                if given["action"] == "undo" and given.get("project"):      # the golden names the project by its title
-                    argv = argv[:-1] + [self.read()["projects"]["apricot"]["title"]]
+                if given["action"] == "undo" and given.get("project"):      # the golden names the project by its id
+                    argv = argv[:-1] + ["apricot"]
                 if given["action"] == "colour" and given["args"]["colour"] is None:      # back to the automatic one: a pick first
                     self.write("set", "apricot", "color", "teal")
                 done = self.hp(*argv)
@@ -250,12 +250,12 @@ class EndToEnd(Clicked):
 
     def test_t_sb_23_a_change_made_while_the_card_is_open_is_not_undone_unseen(self):
         self.write("pause", "Shop")
-        other = "env -u HC_TERMINAL_ID %s %s project set Shop color teal --yes" % (sys.executable, HP)
+        other = "env -u HC_TERMINAL_ID %s %s project rename Shop Store --yes" % (sys.executable, HP)
         steps = self.menu("undo", "sh:" + other, "apply")
         self.assertIn("Undo the pause of Shop?", steps[0]["text"])
-        self.assertIn("Undo the change of the colour of Shop?", steps[2]["text"])
+        self.assertIn("Undo the rename of Store?", steps[2]["text"])          # asked by id: a rename does not lose it
         self.assertIn("The plan changed while the card was open", steps[2]["text"])
-        self.assertEqual((self.project()["color"], self.project()["status"]), ("teal", "paused"))       # nothing was undone
+        self.assertEqual((self.project()["title"], self.project()["status"]), ("Store", "paused"))       # nothing was undone
 
     def test_t_sb_23_status_shows_what_hp_prints_and_with_nothing_to_undo_there_is_no_line(self):
         steps = self.menu("status", "menu", "plus")

@@ -214,7 +214,7 @@ export class ProjectMenu extends Entries {
     else if (id === "new") openNewProject(machine);
     else if (id === "repair") openPlan("repair", { project: title });
     else if (id === "delete") openPlan("delete", { project: title });
-    else if (id === "undo") openPlan("undo", { project: title });
+    else if (id === "undo") openPlan("undo", { project });
     else if (atOnce(id)) request({ action: id, project: title });
   }
 }

@@ -442,7 +442,7 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     if changed or again:
         card = words.card(action, doc, new, change, spaces)
         plan += words.lines(card)
-    data = {"command": command, "plan": plan, "diff": diff, "card": card, "changed": changed or again, "written": False, "backup": None, "notes": []}
+    data = {"command": command, "id": change.slug or next(iter(undo.touched(doc, new)), None), "plan": plan, "diff": diff, "card": card, "changed": changed or again, "written": False, "backup": None, "notes": []}
     if change.lost:
         data["next_lead"] = words.next_lead(doc, change.lost, spaces, {key: getattr(ctx.args, dest, None) for key, dest in zip(NEXT_KINDS, NEXT)})
     if not changed and not again:
@@ -594,7 +594,13 @@ def find_change(ctx, doc, before_bytes, kept):
     records = undo.read(ctx.data)
     older = older_copy(ctx, doc, before_bytes, records)
     every = ([older] if older else []) + records
-    slug = undo.find(doc, every, ctx.args.project) if ctx.args.project else None
+    slug = None
+    if ctx.args.project and ctx.args.by_id:                    # the window's own calls: a name may be another project's by now
+        slug = ctx.args.project
+        if slug not in doc.projects() and slug not in undo.deleted(doc, every):
+            raise Refused("no project with the id %r to undo a change of" % slug)
+    elif ctx.args.project:
+        slug = undo.find(doc, every, ctx.args.project)
     record, slugs, dropped = newest_change(doc, every, kept, slug)
     if record:
         return record, slugs, dropped, slug
@@ -643,8 +649,12 @@ def next_undos(ctx, cli, loaded, before_bytes):
             if record:
                 found[slug] = said(record, slug)
         for slug, title in undo.deleted(doc, every).items():        # newest first
-            record = newest_change(doc, every, kept, slug)[0]
+            record, slugs, _dropped = newest_change(doc, every, kept, slug)
             if record and record["projects"][slug]["after"] is None:
+                try:                                        # one whose name another project has by now can't come back yet
+                    undo.take_back(doc, record, slugs, lambda c: c, asked=slug)
+                except Refused:
+                    continue
                 deleted = {"id": slug, "title": title, "name": "delete %s" % title}
                 break
     data = {"next": found, "deleted": deleted}
@@ -709,6 +719,8 @@ def run_undo(ctx, cli, loaded, before_bytes, resolver, who):
     where = leads.path(ctx.adapter)
     kept = leads.read(where)
     record, slugs, dropped, slug = find_change(ctx, doc, before_bytes, kept)
+    if ctx.args.by_id and slug:                             # the log says the name, as for a command a person typed
+        command = "undo " + (doc.title(slug) if slug in doc.projects() else undo.title_of(record, slug))
     spaces, _known = _index_or_empty(resolver, doc)
     recorded = {doc.canon(ref): value for ref, value in record["names"].items()}
 
