@@ -594,7 +594,7 @@ def op_lead(doc, spaces, slug, new):
         if owner and owner[1] == "home":
             raise Refused("%s is a home space: it cannot lead a project" % name)
         if owner and owner[0] != slug:
-            raise Refused("%s is in %s: add it to %s first (Add space… in its menu moves it)" % (name, doc.title(owner[0]), title))
+            raise Refused("%s is in %s: add it to %s first (Add a space… in its menu moves it)" % (name, doc.title(owner[0]), title))
         if owner and owner[1] == "member":
             doc.drop_member(slug, new[1])
     if old and (new is None or old[1] != new[1]) and old[1] not in doc.members(slug):

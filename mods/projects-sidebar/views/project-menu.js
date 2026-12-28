@@ -373,6 +373,8 @@ class Card {
 
   enter() {}
 
+  arrow() {}
+
   // body: elements; buttons: the row under them.
   draw(t, title, body, buttons) {
     return this.sized(v_flex(), t)
@@ -381,6 +383,7 @@ class Card {
       .on_key_down((e, cx) => {
         if (e.key === "escape") close();
         else if (e.key === "enter") this.enter();
+        else if (e.key === "up" || e.key === "down") this.arrow(e.key === "up" ? -1 : 1, cx);
         else return;
         cx.stop_propagation();
       })
@@ -461,6 +464,14 @@ export class PlanCard extends Card {
       cx.notify();
     });
     cx.notify();
+  }
+
+  // Up and Down pick who leads next, without opening the list.
+  arrow(step, cx) {
+    const next = this.card?.next;
+    if (!next || this.busy) return;
+    const at = next.choices.findIndex((c) => c.kind === (next.picked?.kind ?? "none") && (c.kind !== "space" || c.space === next.picked.space));
+    this.lead(next.choices[(Math.max(at, 0) + step + next.choices.length) % next.choices.length], cx);
   }
 
   // Enter presses the button of every card but a red one: a delete is a click on its button, never a key (Q-51).

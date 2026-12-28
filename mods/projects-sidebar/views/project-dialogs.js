@@ -1,4 +1,4 @@
-// The dialogs of the project menu (docs/projects/sidebar-contract.md sections 11 and 12): Rename, Add space, Remove space, New project, and the plan
+// The dialogs of the project menu (docs/projects/sidebar-contract.md sections 11 and 12): Rename, Add a space, Remove space, New project, and the plan
 // card they lead to. Each is this mod opened again with props { view, … } (main.js). They only choose names: nothing here runs hp or writes a
 // file. The plan card (views/project-menu.js) shows hp's own plan, and only its button changes a project (Q-41, Q-42).
 import { div } from "gpui-kit";
@@ -371,7 +371,7 @@ export class AddDialog extends Picker {
     this.fresh((now, lost) => {
       if (!now.chosen.length) return void (this.done = false);
       const args = { spaces: now.chosen.map((r) => r.ref), names: now.chosen.map((r) => r.name) };
-      this.apply("add", props().title, args, lost || now.from.ask);
+      this.apply("add", props().title, args, lost || now.lead || now.from.ask); // a lead, of either project: the card asks
     });
   }
 

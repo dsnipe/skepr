@@ -41,7 +41,15 @@ async function sidebar({ answers = {}, spaces = IDS, projects = PROJECTS, core =
     view.lists.spaces.menu({ id, name: id });
     return ran("openOverlay").at(-1).props;
   };
-  return { ...view, calls, ran, job, open_, toasts: () => ran("notify"), overlays: () => ran("openOverlay") };
+  // what a card left for the sidebar, run as the sidebar runs it
+  const pump = async () => {
+    for (const [n] of globalThis.fake.ran.filter(([x]) => x.startsWith("projects-sidebar.")).slice(delivered)) {
+      delivered += 1;
+      deliver(n.slice("projects-sidebar.".length));
+      await view.settle();
+    }
+  };
+  return { ...view, calls, ran, job, pump, open_, toasts: () => ran("notify"), overlays: () => ran("openOverlay") };
 }
 const rows = (el) => el.all().filter((x) => /^to-/.test(x.arg("id") ?? "")).map((x) => x.text());
 
@@ -149,7 +157,37 @@ test("the card asks who leads next, starts at nobody, and Apply runs what was pi
   assert.match(plan.draw().get("card-now").text(), /^Now Project A shop-site/);
   assert.match(plan.draw().get("card-after").text(), /shop-site in No project/);
   plan.draw().get("card-apply").click();
-  for (let i = 0; i < 3; i += 1) await view.job({ action: "noop" });
-  const job = globalThis.fake.ran.filter(([n]) => n === "projects-sidebar.menu");
-  assert.ok(job.length);
+  await plan.settle();
+  await view.pump();
+  assert.equal(view.calls.at(-1), "project remove --json --yes --next-space=shop-api -- Project A shop-site");
+});
+
+test("Up and Down on the card pick who leads next", async () => {
+  const next = (picked) => ({ question: "Q", choices: [{ label: "Nobody", kind: "none" }, { label: "shop-api's Assistant", kind: "space", space: "shop-api" }], picked });
+  const word = (flag) => `project remove --json --dry-run ${flag}-- Project A shop-site`;
+  const answers = {
+    [word("")]: answer({ ask: true, card: null, next_lead: next(null) }),
+    [word("--next-none ")]: answer({ ask: true, card: card("Take?", "Take out"), next_lead: next({ kind: "none" }) }),
+    [word("--next-space=shop-api ")]: answer({ ask: true, card: card("Take?", "Take out"), next_lead: next({ kind: "space", space: "shop-api" }) }),
+  };
+  const view = await sidebar({ answers });
+  const plan = await overlay({ props: { view: "project-plan", action: "remove", project: "Project A", args: { space: "shop-site" } } });
+  await plan.settle();
+  const press = async (key) => {
+    plan.draw().get("project-card").arg("on_key_down")({ key }, { notify() {}, stop_propagation() {} });
+    await plan.settle();
+  };
+  await press("down");
+  assert.match(plan.draw().get("card-next").text(), /shop-api/);
+  await press("up");
+  assert.match(plan.draw().get("card-next").text(), /Nobody/);
+});
+
+test("a worktree's row under its repo offers nothing of the projects", async () => {
+  const view = await sidebar();
+  view.draw();
+  const spaces = view.lists.spaces;
+  const rows = spaces.rowsNow.bind(spaces);
+  spaces.rowsNow = () => rows().map((r) => (r.w.id === "shop-api" ? { ...r, tree: "mid" } : r));
+  assert.deepEqual(Object.keys(view.open_("shop-api")).sort(), ["tab", "target"]);
 });

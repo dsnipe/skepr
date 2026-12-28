@@ -96,10 +96,9 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="336" y="620" class="mut">Add ticks any number; a move is said</text>
 <rect x="330" y="662" width="300" height="206" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
 <text x="346" y="692" class="ui" style="font-size:15px;font-weight:700">Add to Shop</text>
-<rect x="346" y="702" width="268" height="30" rx="9" fill="#17191c" stroke="#3a4046"/><text x="358" y="722" class="uim">Filter spaces</text>
-<rect x="342" y="738" width="276" height="26" rx="6" fill="#343a41"/><rect x="352" y="746" width="11" height="11" rx="3" fill="#e6e8eb" stroke="#e6e8eb"/><path d="M354 751l3 3 4-5" fill="none" stroke="#17191c" stroke-width="1.6"/><text x="370" y="756" class="ui" style="font-size:12.5px">notes</text>
-<rect x="352" y="772" width="11" height="11" rx="3" fill="#e6e8eb" stroke="#e6e8eb"/><path d="M354 777l3 3 4-5" fill="none" stroke="#17191c" stroke-width="1.6"/><text x="370" y="782" class="ui" style="font-size:12.5px">scratch</text><text x="606" y="782" text-anchor="end" class="uim">moves out of Tools</text>
-<rect x="352" y="798" width="11" height="11" rx="3" fill="none" stroke="#3a4046"/><text x="370" y="808" class="ui" style="font-size:12.5px">tools-main</text><text x="606" y="808" text-anchor="end" class="uim">leads Tools</text>
+<rect x="342" y="702" width="276" height="26" rx="6" fill="#343a41"/><rect x="352" y="710" width="11" height="11" rx="3" fill="#e6e8eb" stroke="#e6e8eb"/><path d="M354 715l3 3 4-5" fill="none" stroke="#17191c" stroke-width="1.6"/><text x="370" y="720" class="ui" style="font-size:12.5px">notes</text>
+<rect x="352" y="736" width="11" height="11" rx="3" fill="#e6e8eb" stroke="#e6e8eb"/><path d="M354 741l3 3 4-5" fill="none" stroke="#17191c" stroke-width="1.6"/><text x="370" y="746" class="ui" style="font-size:12.5px">scratch</text><text x="606" y="746" text-anchor="end" class="uim">moves out of Tools</text>
+<rect x="352" y="762" width="11" height="11" rx="3" fill="none" stroke="#3a4046"/><text x="370" y="772" class="ui" style="font-size:12.5px">tools-main</text><text x="606" y="772" text-anchor="end" class="uim">leads Tools</text>
 <rect x="454" y="838" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="493" y="853" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text><rect x="540" y="838" width="70" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="575" y="853" text-anchor="middle" style="font-size:12px;fill:#17191c">Add</text>
 
 <text x="654" y="602" style="font-weight:700">7. One +, and New project…</text>

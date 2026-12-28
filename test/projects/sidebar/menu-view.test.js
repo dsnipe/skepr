@@ -497,16 +497,16 @@ test("Add a space… writes at once, with Undo, when no lead is concerned", asyn
   const [toast] = view.toasts();
   assert.deepEqual([toast.title, toast.action.label], ["Added notes and billing to Shop", "Undo"]);
 });
-test("Add a space… into a project with a lead says so in the dialog and asks no second time", async () => {
-  const view = await sidebar("tab-lead-working", { "project add --json --yes -- Shop notes": wrote("Plan: add notes to Shop", "Its tabs stay.") }, { window: named(), projects: FREE });
+test("Add a space… into a project with a lead says so in the dialog, then the card asks", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: named(), projects: FREE });
   const dialog = await dialogOf(view, "add", "project-add");
   row(dialog, "spD").click();
   assert.equal(dialog.draw().get("dialog-said-0").text(), "Shop has a lead. Between spaces, its Assistant will write to the lead, and the lead hears the news of its tasks.");
   create(dialog).click();
   await dialog.settle();
   await after(view);
-  assert.deepEqual(view.words(), ["project add --json --yes -- Shop notes"]);
-  assert.equal(view.overlays().length, 2); // the menu and the dialog: no card
+  assert.deepEqual(view.words(), []);
+  assert.equal(view.overlays().at(-1).props.view, "project-plan"); // nothing written without it
 });
 test("Add a space… that takes a lead's space goes to the card, with arrows and Space to tick and Enter to add", async () => {
   const input = fixture("tab-lead-working");

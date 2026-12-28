@@ -673,6 +673,8 @@ export class Spaces {
   // and, where there is a project, Add to. to: the projects it could go to, their names and colours. Nothing with the add-on off.
   projectEntries(w) {
     if (!projectsOn()) return {};
+    // a worktree's row hangs under its repo, whose block a heading may hold: the project doesn't record it
+    if (this.rowsNow().find((r) => r.w.id === w.id)?.tree) return {};
     const head = this.heads().find((h) => h.spaces.some((x) => x.id === w.id));
     const make = !head && this.mayBecomeProject(w);
     if (!head && !make) return {};

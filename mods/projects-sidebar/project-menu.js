@@ -125,7 +125,8 @@ const ONE_LINE = /^[^\x00-\x1f\x7f]*$/;
 const TERMINAL = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const isName = (v) => typeof v === "string" && v.trim() !== "" && ONE_LINE.test(v);
 
-// The one place that builds the arguments of `hp project`: projects and spaces by name, never by id. null: nothing the menu may run.
+// The one place that builds the arguments of `hp project`: projects and spaces by name (a space whose name another shares by its full id,
+// SB-18). null: nothing the menu may run.
 //   args: { title } for rename, { spaces: [names] } for new, { space } for add and remove, for lead { kind: "space", space } (that space's Assistant),
 //   { kind: "tab", space, tab }, { kind: "session", terminal, space, tab } or { kind: "none" }, { colour: <one of the eight names> | null } for colour (null: back to the automatic one,
 //   `hp project set <project> color --unset`; PC-10); anything else in it is ignored.
