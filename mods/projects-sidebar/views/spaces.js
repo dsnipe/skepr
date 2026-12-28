@@ -4,12 +4,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Popover } from "gpui-base";
 import {
-  spaces,
-  agents,
-  terminals,
   focused,
   machines,
-  panes,
   run,
   openOverlay,
   hc,
@@ -23,6 +19,7 @@ import {
   home,
   settings as appSettings,
 } from "herdr";
+import { agents, inRender, panes, spaces, terminals } from "../live.js";
 import { on } from "../addons.js";
 import { startPolling } from "../machines.js";
 import { leadMarks, leadKey, ownIcons } from "../lead-icons.js";
@@ -186,7 +183,7 @@ export class Spaces {
     this.hovered = null; // the project whose header the pointer is on: it shows the menu's "…"
     new MenuRunner(
       (cx) => this.readLeads(cx),
-      (name, cx) => this.scopeKey(name, cx),
+      (name, cx) => (this.otherCommand?.(name, cx) ? null : this.scopeKey(name, cx)),
     ).start(cx);
     // A git call, on another machine a process there: only when its answer could have changed (see `due`).
     every(cx, 250, (cx) => this.checkNew(cx));
@@ -223,7 +220,6 @@ export class Spaces {
     this.noteTab(sp);
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const ps = panes();
-    this.publishParents(sp, ps);
     this.publishLeads();
     this.publishLeadPlaces(sp, now);
     const due = this.due(now, sp, ps);
@@ -497,31 +493,12 @@ export class Spaces {
 
   // ── Space navigation and worktree/machine grouping ────────────────────────
 
-  // Tells the agents block, a separate copy, which main space each space belongs
-  // to: the repository's open main checkout, else the repository's folder name.
-  publishParents(sp, ps) {
-    const known = sp.map((w) => ({ w, g: this.git[checkoutKey(w, ps)] })).filter((r) => r.g);
-    const parents = {};
-    for (const { w, g } of known) {
-      const main = known.find((r) => r.g.repo === g.repo && !r.g.linked);
-      const folder = JSON.parse(g.repo)[1]
-        .replace(/\/\.git\/?$/, "")
-        .split("/")
-        .pop();
-      parents[w.id] = { key: g.repo, label: main?.w.name || folder };
-    }
-    const text = JSON.stringify(parents);
-    if (text === this.parentsText) return;
-    this.parentsText = text;
-    setShared("projects-sidebar.space-parents", parents);
-  }
-
   // The sessions that lead a project, by address (an Assistant with none yet: its tab's id; core/roles.js). data: the
   // lists the draw already holds.
   leadSessions(data) {
     const found = new Set();
     if (Object.keys(this.leads ?? {}).length) {
-      this.aliases = this.readAliases(this.openWindow());
+      this.aliases = this.readAliases(this.windowNow());
       for (const w of data.spaces) {
         const mark = this.leadMark(w);
         if (!mark) continue;
@@ -650,6 +627,27 @@ export class Spaces {
     return out;
   }
 
+  // The spaces in the order of this list, for the Agents tab (agents-view.js): each machine's projects and its spaces of no project,
+  // this computer first; a machine or project folded here counts the same.
+  outline() {
+    const machines = new Map();
+    for (const r of this.rowsNow()) machines.set(r.w.machine ?? null, [...(machines.get(r.w.machine ?? null) ?? []), r]);
+    const dark = darkTheme();
+    const loose = (m, spaces, solo = null) => ({ project: solo?.project ?? null, title: solo?.title ?? null, colour: solo ? colourHex(solo.project, dark, this.projectsText) : null, machine: m, group: false, spaces });
+    return [null, ...[...machines.keys()].filter(Boolean).sort()].flatMap((m) => {
+      const list = machines.get(m) ?? [];
+      const structure = this.projectsText ? this.structureFor(list, this.windowNow()) : null;
+      if (!structure) return list.map((r) => loose(m, [r.w]));
+      const rowsOf = new Map(structure.blocks.map((b) => [b.id, b.rows.map((r) => r.w)]));
+      const groups = new Map(structure.groups.map((g) => [g.project, g]));
+      return structure.layout.map((item) => {
+        if (item.group === undefined) return loose(m, rowsOf.get(item.id), structure.solo[item.id]);
+        const g = groups.get(item.group);
+        return { ...loose(m, [g.lead?.space, ...g.members].flatMap((id) => rowsOf.get(id) ?? []), g), group: true };
+      });
+    });
+  }
+
   // The leads a heading stands for, which have no row among their space's sessions: [{ address, space }]. An Assistant that leads keeps
   // its row, and so does the lead of a project with no heading.
   leadsAside() {
@@ -658,14 +656,18 @@ export class Spaces {
 
   // The project whose lead is open on screen, when its heading is drawn: { space, address }, or null. That heading is the one row lit.
   leadShown() {
-    if (this.now.shown !== undefined) return this.now.shown;
-    for (const h of this.heads()) {
-      const w = h.shown ? h.spaces.find((x) => x.active) : null;
+    if (this.now.shown === undefined) this.now.shown = this.leadOpenIn(this.heads().filter((h) => h.shown));
+    return this.now.shown;
+  }
+
+  leadOpenIn(heads) {
+    for (const h of heads) {
+      const w = h.spaces.find((x) => x.active);
       if (!w) continue;
       const home = h.g.lead?.tab && h.home === w ? leadIn(w, { tab: h.g.lead.tab, project: h.g.project, bound: Boolean(this.leadMark(w)?.bound) }, this.dataNow()) : null;
-      if (leadOpen(w, { project: h.g.project, home }, this.dataNow(), leadViewOf)) return (this.now.shown = { space: w.id, address: h.lead.session });
+      if (leadOpen(w, { project: h.g.project, home }, this.dataNow(), leadViewOf)) return { space: w.id, address: h.lead.session };
     }
-    return (this.now.shown = null);
+    return null;
   }
 
   // The tab a space shows.
@@ -1678,6 +1680,10 @@ export class Spaces {
   }
 
   render() {
+    return inRender(() => this.draw());
+  }
+
+  draw() {
     const t = theme();
     const collapsed = this.collapsed();
     this.now = {};
@@ -1792,9 +1798,9 @@ export class Spaces {
   scopeProjects() {
     if (this.scopeCache) return this.scopeCache;
     const out = new Map();
-    const window = this.openWindow();
+    const window = this.windowNow();
     const machines = new Map();
-    for (const r of this.ordered()) machines.set(r.w.machine ?? null, [...(machines.get(r.w.machine ?? null) ?? []), r]);
+    for (const r of this.rowsNow()) machines.set(r.w.machine ?? null, [...(machines.get(r.w.machine ?? null) ?? []), r]);
     const order = [null, ...[...machines.keys()].filter(Boolean).sort()];
     for (const m of order) {
       const list = machines.get(m);
@@ -1826,7 +1832,7 @@ export class Spaces {
   // Each project's dot (SF-191): red for a question or an error (a session's error too,
   // which the lists' numbers don't hold), green for tasks to accept. A marked project stays among the waiting ones in the strip.
   dots(projects) {
-    const data = this.windowData();
+    const data = this.dataNow();
     const records = new Map(data.terminals.map((k) => [k.address, k]));
     const more = { asks: shared("inbox.asks"), seen: data.seen };
     // one walk over every tab of the window, then by the tab's space

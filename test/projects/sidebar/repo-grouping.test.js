@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { open } from "./fake/window.js";
 
-// What the sidebar still asks Git for: which repository a space is in. A worktree is listed under its main space, and the
-// agents block is told each space's main space (views/spaces.js publishParents; views/agents.js "Grouped by main space").
+// What the sidebar still asks Git for: which repository a space is in. A worktree is listed under its main space.
 const git = async (_program, args, { cwd }) => {
   if (cwd === "/f/plain") return { code: 128, stdout: "", stderr: "fatal: not a git repository" };
   const top = args.includes("--show-toplevel");
@@ -14,15 +13,13 @@ const data = {
   agents: [], terminals: [], panes: [], slots: {},
 };
 
-test("a worktree space is listed under its main space, and the parents are published", async () => {
+test("a worktree space is listed under its main space, and nothing about it is told to other blocks", async () => {
   const view = await open({ window: data, projects: "", more: { exec: git } });
   view.lists.spaces.checkNew(view.cx);
   await view.settle();
   assert.deepEqual(view.lists.spaces.ordered().map((r) => [r.w.id, Boolean(r.tree)]), [["plain", false], ["main", false], ["wt", true]]);
   view.lists.spaces.checkNew(view.cx);
-  const parents = globalThis.fake.shared["projects-sidebar.space-parents"];
-  assert.deepEqual(Object.keys(parents).sort(), ["main", "wt"]);
-  assert.equal(parents.wt.label, "shop");
+  assert.equal(globalThis.fake.shared["projects-sidebar.space-parents"], undefined, "the order that read it is gone (SF-220)");
 });
 
 test("only rev-parse is asked of Git, and no other program is run but the machine reader and the task lists' read", async () => {
@@ -38,18 +35,6 @@ test("only rev-parse is asked of Git, and no other program is run but the machin
   const calls = all.filter((c) => !reader(c) && !lists(c));
   assert.ok(calls.length > 0);
   for (const [, program, args] of calls) assert.deepEqual([program, args[0]], ["git", "rev-parse"]);
-});
-
-test("'Grouped by main space' reads the parents the spaces block publishes, and never the key's old name", async () => {
-  const agent = { address: "t1", space: "wt", tab: "x", pane: "p1", status: "idle", state: "live" };
-  const view = await open({ window: { ...data, spaces: [{ id: "wt", tabs: [] }], agents: [agent] }, projects: "", settings: { combined: false } });
-  const { shared } = globalThis.fake;
-  shared["agents.sort"] = "parent";
-  delete shared["projects-sidebar.space-parents"];
-  shared["better-sidebar.space-parents"] = { wt: { key: "k", label: "from-the-old-key" } };
-  assert.doesNotMatch(view.draw().text(), /from-the-old-key/);
-  shared["projects-sidebar.space-parents"] = { wt: { key: "k", label: "from-the-new-key" } };
-  assert.match(view.draw().text(), /from-the-new-key/);
 });
 
 // When a place is read again (views/spaces.js due), by a fake clock: the folder "/f/x" with one pane.

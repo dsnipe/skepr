@@ -1,16 +1,11 @@
 // Adapted from better-sidebar in munza/herdr-mods (Apache-2.0, ../LICENSE), then changed: see NOTICE.
-// Adapted from Herdr's shipped agents mod, with grouping by main space and by
-// name prefix. Agents in grouped or priority views; parents take their most urgent sub-agent's place.
-// A viewed done agent stays in Done until left.
+// Adapted from Herdr's shipped agents mod. Agents by project (agents-view.js, agents-rows.js), the default, or by state: there parents
+// take their most urgent sub-agent's place, and a viewed done agent stays in Done until left.
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import {
-  agents,
-  terminals,
-  panes,
   focused,
-  spaces,
   run,
   theme,
   shared,
@@ -21,7 +16,10 @@ import {
   notify,
   openOverlay,
 } from "herdr";
+import { agents, inRender, panes, spaces, terminals } from "../live.js";
 import { findNode } from "./find-node.js";
+import { agentRows, readFolds, saidFor, stampWords, writeFolds } from "../agents-view.js";
+import { countsLine, drawRows } from "./agents-rows.js";
 import { pinTagText, pinTagTitle } from "../project-groups.js";
 import { leadSign } from "../lead-sign.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
@@ -30,7 +28,7 @@ import { groupWord, sessionWord, waits } from "../core/session-state.js";
 import { LEADS, ROLE, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
-import { duration, family, kidStatus, paneless, stamp, tabOwners, taskOver, taskSpace, taskWords, under } from "../core/session-list.js";
+import { duration, family, kidStatus, paneless, tabOwners, taskOver, taskSpace, taskWords, under } from "../core/session-list.js";
 import { every } from "../repeat.js";
 import { LINE, SLIM, TWO_LINES, programIcon as icon, rowEnd, rowParts, tabMenu, twoLines } from "../session-row.js";
 
@@ -72,9 +70,6 @@ function title(tab, l) {
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // The group of the task workers that no space takes.
 const ORPHANS = { id: "orphans", label: "Other task workers" };
-// A task's worker (not its reviewer or helper): counted, and listed even when its parent is not.
-const HELPERS = ["reviewer", "helper"];
-const isWorker = (k) => Boolean(k.labels?.["herdr.task"]) && !HELPERS.includes(k.labels["herdr.role"]);
 // Show a detached session where it is: its space and tab; a worker without a tab is peeked at.
 function openEntry(a) {
   if (a.pane || a.chat) return void run("pane.focus", { pane: a.pane ?? a.chat });
@@ -83,48 +78,12 @@ function openEntry(a) {
   run("tab.select", { id: a.tab });
 }
 const SORTS = [
-  { id: "priority", label: "Priority", icon: "clock" },
-  { id: "grouped", label: "Grouped by space", icon: "layers" },
-  { id: "parent", label: "Grouped by main space", icon: "git-branch" },
-  { id: "prefix", label: "Grouped by prefix", icon: "tag" },
+  { id: "project", label: "By project" },
+  { id: "priority", label: "By state" },
 ];
+// "grouped", "parent" and "prefix" are orders of before SF-220: the kept value stays until the person picks.
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 const SECTION = { 4: "Needs you", 3: "Ready", 2: "Working", 1: "Idle" };
-
-// PR-12, INS-4 and PLAT-work, also after a folder such as feature/INS-4: capitals
-// need nothing more, while lower case needs a number so my-mods is no prefix.
-const PREFIX = /(?:^|\/)(?:([A-Z][A-Z0-9]*)-\S|([A-Za-z][A-Za-z0-9]*)-\d)/;
-export function namePrefix(...names) {
-  for (const name of names) {
-    const match = PREFIX.exec(name ?? "");
-    if (match) return (match[1] ?? match[2]).toUpperCase();
-  }
-  return null;
-}
-
-// The main space of each space, as the spaces block publishes it (none until it has).
-const spaceParents = () => shared("projects-sidebar.space-parents") ?? {};
-
-// How `sort` gathers agents: a group's key and heading. Null keeps priority's sections.
-function grouping(sort, tabName) {
-  const bySpace = (a) => (a.space ? { id: `sp-${a.space}`, label: a.space_name || "" } : ORPHANS);
-  if (sort === "grouped") return bySpace;
-  if (sort === "parent") {
-    const parents = spaceParents();
-    return (a) => {
-      const parent = parents[a.space];
-      return parent ? { id: `repo-${parent.key}`, label: parent.label } : bySpace(a);
-    };
-  }
-  if (sort === "prefix")
-    return (a) => {
-      const prefix = namePrefix(a.space_name, tabName(a));
-      return prefix
-        ? { id: `prefix-${prefix}`, label: `${prefix}-` }
-        : { id: "prefix-none", label: "No prefix" };
-    };
-  return null;
-}
 
 // What a row calls an agent: its tab's title, or failing that its own.
 function agentLabel() {
@@ -135,35 +94,45 @@ function agentLabel() {
   };
 }
 
-// Same group next to each other, so the list reads, and next-agent keys move, in order.
-function gatherGroups(list, groupOf, sortId) {
-  const gathered = new Map();
-  for (const a of list) {
-    const { id } = groupOf(a);
-    gathered.set(id, [...(gathered.get(id) ?? []), a]);
-  }
-  const ids = [...gathered.keys()];
-  // The workers no space takes come last.
-  ids.sort((x, y) => (x === ORPHANS.id) - (y === ORPHANS.id));
-  if (sortId === "prefix")
-    ids.sort((x, y) => (x === "prefix-none") - (y === "prefix-none") || x.localeCompare(y));
-  return ids.flatMap((id) => gathered.get(id));
-}
-
 export class Agents {
   init(_props, cx) {
     this.sortOpen = false;
     this.sortFocus = cx.focus_handle();
-    this.folded = new Set();
-    // Each agent's last state and when it changed (ms), kept across restarts.
+    this.folded = readFolds(localStorage.getItem("agents.folded"));
+    // By project: what the counts line shows alone (agents-view.js FILTERS), and whether "Everything else" is open for the moment.
+    this.filter = null;
+    this.elseOpen = false;
+    this.scope = null;
+    // Each agent's last word and since when (stampWords), kept across restarts, and the agents seen since this start.
+    this.met = new Set();
     this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}");
     this.pins = JSON.parse(localStorage.getItem("pins") ?? "[]");
     every(cx, 30000, (cx) => cx.notify());
   }
 
-  // Stamps agents whose state changed (core/session-list.js stamp).
-  track(list, now) {
-    if (stamp(this.changed, list, now)) localStorage.setItem("changed", JSON.stringify(this.changed));
+  // Stamps what each session says now (agents-view.js stampWords).
+  track(nodes, now) {
+    const said = [];
+    const add = (n) => {
+      said.push({ address: n.address, word: n.say?.kind ?? "idle", turn: n.record?.turn ?? 0, ...this.source(n) });
+      n.kids.forEach(add);
+    };
+    nodes.forEach(add);
+    if (stampWords(this.changed, said, this.met, now)) localStorage.setItem("changed", JSON.stringify(this.changed));
+    const put = (n) => {
+      n.stamp = this.changed[n.address];
+      n.kids.forEach(put);
+    };
+    nodes.forEach(put);
+  }
+
+  // When a session's word began, by what it comes from: a card's question by its id (as inbox.js), a task's word by the task, else
+  // Herdr's own state.
+  source({ address, record, tasked }) {
+    if (tasked) return { source: this.taskAt.get(address) ?? null };
+    const ask = this.asks?.find?.((a) => a?.terminal === address);
+    if (ask) return { source: Number(String(ask.id ?? "").split(".")[1]) * 1000 || null };
+    return { source: typeof record?.status_ms === "number" ? record.status_ms : null, own: true };
   }
 
   setPins(pins) {
@@ -201,10 +170,9 @@ export class Agents {
     return sawDone ? RANK.done : this.rankOf(a.address, a.status);
   }
 
-  // How long a row has said its word, or null: a question a card holds came later than the state Herdr's word is stamped by.
-  wordSince(address, status, now) {
-    const at = this.changed[address]?.at;
-    return at && this.rankOf(address, status) === (RANK[status] ?? 0) ? duration(now - at) : null;
+  // How long a row has said its word, or null when nobody knows.
+  wordSince(address, _status, now) {
+    return saidFor(this.changed[address], now);
   }
 
   // A session whose question a card holds says "question" while Herdr calls it working: it stands with what waits.
@@ -223,7 +191,7 @@ export class Agents {
     return SORTS.map((s) =>
       MenuOption({
         id: `sort-${s.id}`,
-        icon: s.icon,
+        icon: s.id === "project" ? "layers" : "clock",
         label: s.label,
         selected: s.id === on,
         onClick: (cx) => {
@@ -246,7 +214,7 @@ export class Agents {
       },
       trigger: IconButton({
         id: "ag-sort",
-        icon: sort.icon,
+        icon: "sort",
         label: `Sort agents: ${sort.label}`,
         iconSize: 14,
         muted: true,
@@ -298,13 +266,19 @@ export class Agents {
 
   // opts, from the lists view: `view` already read, `heading: false` under its tabs.
   render(opts = {}) {
+    return inRender(() => this.draw(opts));
+  }
+
+  draw(opts) {
     const t = theme();
     const view = opts.view ?? this.readView();
     // Herdr's next-agent keys walk agents(); a session without a pane is not one.
     setAgentOrder(view.list.filter((a) => a.pane).map((a) => a.address));
+    const byProject = Boolean(view.plan) && !view.collapsed;
+    const counts = byProject ? countsLine(this, view, t) : null;
     const rows = view.collapsed
       ? view.list.flatMap((a, i) => this.agentWithSubs(a, i, view, t))
-      : view.groups.flatMap((group, index) => this.groupRows(group, index, view, t));
+      : byProject ? drawRows(this, view, t) : view.groups.flatMap((group, index) => this.groupRows(group, index, view, t));
 
     return v_flex()
       .size_full()
@@ -315,12 +289,14 @@ export class Agents {
       .text_size(TEXT.body)
       .when(!view.collapsed && opts.heading !== false, (el) => el.child(this.heading(view.sort, t)))
       .when(view.list.length === 0 && !view.collapsed, (el) => el.child(this.emptyMessage(t)))
+      .when(Boolean(counts), (el) => el.child(counts))
       .child(
         v_flex()
           .id("ag-list")
           .flex_1()
           .min_h(0)
           .px(view.collapsed ? 0 : 8)
+          .when(byProject, (el) => el.pb(14))
           .overflow_y_scrollbar()
           .mode("always")
           .children(rows),
@@ -330,42 +306,115 @@ export class Agents {
 
   // ── What to show ──────────────────────────────────────────────────────────
 
-  // Everything one render needs: the agents in order, in their groups.
-  readView() {
+  // Everything one render needs: the agents in order, in their groups. rows: false: only the Spaces list is drawn, which needs the
+  // sessions and the pinned ones.
+  readView({ rows = true } = {}) {
     const sort = sortOf();
     const all = terminals();
     const now = Date.now();
     this.look(all);
     const { paneAgents, entries, index } = this.sessions(all);
     this.listed = new Map(paneAgents.map((a) => [a.address, a.status]));
-    this.track(entries, now);
+    const place = rows ? this.place?.(entries) ?? {} : {};
+    const nodes = this.nodes(entries, index, place.lead ?? null);
+    this.track(nodes, now);
     this.hold(entries);
     this.prunePins(all);
 
     const byPriority = sort.id === "priority";
-    const urgency = this.urgencies(entries, index);
+    const urgency = byPriority ? this.urgencies(entries, index) : null;
     const ordered = byPriority ? this.byUrgency(entries, urgency) : entries;
     const pinned = this.pins.map((p) => ordered.find((a) => a.address === p)).filter(Boolean);
-    const unpinned = ordered.filter((a) => !this.pins.includes(a.address));
-
-    const label = agentLabel();
-    const groupOf = grouping(sort.id, label);
-    const rest = groupOf ? gatherGroups(unpinned, groupOf, sort.id) : unpinned;
-    const list = [...pinned, ...rest];
-    // The badge: every listed session, and the task workers under them.
-    const workers = entries.reduce((n, a) => n + under(index, a.address).filter((s) => isWorker(s.t)).length, 0);
-    return {
+    const rest = ordered.filter((a) => !this.pins.includes(a.address));
+    const view = {
       sort,
-      count: entries.length + workers,
       index,
       now,
       byPriority,
       collapsed: narrow(),
       shown: focused()?.agent,
-      list,
-      label,
-      groups: this.makeGroups(pinned, rest, groupOf, urgency),
+      list: [...pinned, ...rest],
+      label: agentLabel(),
+      groups: this.makeGroups(pinned, byPriority ? rest : [], urgency),
     };
+    return byPriority || !rows ? view : this.byProject(view, nodes, place);
+  }
+
+  // The order "By project": `plan`, what agents-view.js says there is to draw, and the list in its order.
+  // place, from the lists view: { items, scope, lead, pinTag, closed }; without one every space stands by itself.
+  byProject(view, nodes, { items, scope = null, pinTag, closed }) {
+    if (scope !== this.scope) this.elseOpen = false;
+    this.scope = scope;
+    const plan = agentRows({ items: items ?? spaces().map((w) => ({ project: null, group: false, machine: w.machine ?? null, spaces: [w] })),
+      nodes, pins: this.pins, scope, elseOpen: this.elseOpen, filter: this.filter, step: this.stepping === true, folded: this.folded, now: view.now });
+    this.stepping = false;
+    this.filter = plan.filter;
+    const byAddress = new Map(view.list.map((a) => [a.address, a]));
+    return { ...view, plan, pinTag, closed, list: plan.order.map((address) => byAddress.get(address)).filter(Boolean) };
+  }
+
+  // Every session with what it says and its live sub-agents under it, once a draw. lead: the session of the lead that is open in a
+  // pinned tab of its own (views/spaces.js leadShown): its row is the lit one.
+  nodes(entries, index, lead) {
+    const shown = focused()?.agent;
+    const node = (address, status, entry, kid) => {
+      const record = this.records.get(address) ?? kid ?? null;
+      const role = this.role(address);
+      return {
+        address, entry, kid, record, status,
+        space: entry?.space ?? null, tab: entry?.tab ?? null,
+        role: role?.startsWith(ROLE.assistant) ? "assistant" : this.leads.has(address) ? "lead" : null,
+        tasked: Boolean(this.taskSays(address, status)),
+        say: this.says(address, status),
+        shown: Boolean(entry?.focused) || address === shown || address === lead,
+        kids: (index.get(address) ?? []).map((k) => node(k.address, kidStatus(k, this.listed), null, k)),
+      };
+    };
+    return entries.map((a) => node(a.address, a.status, a, null));
+  }
+
+  nodeWho({ address, entry, kid }) {
+    if (entry) return this.who(address, entry.tab_name || entry.title, entry.program?.name, entry.tab);
+    return this.who(address, kid.name, kid.labels?.["herdr.task"] || kid.template || kid.program?.name || "Agent");
+  }
+
+  taskOf(address) {
+    return this.records.get(address)?.labels?.["herdr.task"] ?? null;
+  }
+
+  openNode({ address, entry }) {
+    if (entry) openEntry(entry);
+    else this.peek(address);
+  }
+
+  // How long a quiet session has been so.
+  quietFor(node, now) {
+    return duration(now - node.stamp.at);
+  }
+
+  setFilter(filter, cx) {
+    this.filter = filter;
+    cx.notify();
+  }
+
+  // The next filter (the command projects-sidebar.agents-filter): taken at the next draw, which counts. By state has none.
+  stepFilter(cx) {
+    this.stepping = sortOf().id === "project";
+    cx.notify();
+  }
+
+  toggleElse(cx) {
+    this.elseOpen = !this.elseOpen;
+    cx.notify();
+  }
+
+  // A space with no Assistant: the lists view opens it as a press on its row in Spaces does.
+  openSpace(id) {
+    run("space.select", { id });
+  }
+
+  spaceMenu(space) {
+    openOverlay({ mod: "menu-tasks", kind: "popup", width: 210, height: 260, props: { tab: "space", target: { id: space.id } } });
   }
 
   // What the rows' words need, once a draw: each session's own record (which alone knows an error), the cards' questions.
@@ -375,6 +424,7 @@ export class Agents {
     this.asks = shared("inbox.asks");
     // What each task's worker is waited on for, by address (lib/inbox.js reads the tasks).
     this.tasks = taskWords(shared("inbox.tasks"), this.records);
+    this.taskAt = new Map((shared("inbox.tasks") ?? []).flatMap((x) => (x.live ?? []).map((address) => [address, x.at])));
   }
 
   // What a session says (core/session-state.js), or null.
@@ -505,15 +555,14 @@ export class Agents {
     );
   }
 
-  // Groups in list order: spaces (grouped) or priority sections. Agents of a
-  // space are next to each other in agents(), so neighbours make a group.
-  makeGroups(pinned, rest, groupOf, urgency) {
+  // The pinned ones, then the sections of the order by state.
+  makeGroups(pinned, rest, urgency) {
     const groups = pinned.length
       ? [{ id: "pinned", label: "Pinned", members: pinned }]
       : [];
     for (const a of rest) {
       const rank = urgency.get(a.address) || RANK.idle;
-      const group = groupOf ? groupOf(a) : { id: `sec-${rank}`, label: SECTION[rank] };
+      const group = { id: `sec-${rank}`, label: SECTION[rank] };
       if (groups.at(-1)?.id === group.id) groups.at(-1).members.push(a);
       else groups.push({ ...group, members: [a] });
     }
@@ -522,6 +571,7 @@ export class Agents {
 
   toggleFold(id, cx) {
     if (!this.folded.delete(id)) this.folded.add(id);
+    localStorage.setItem("agents.folded", writeFolds(this.folded));
     cx.notify();
   }
 

@@ -93,7 +93,7 @@ test("a long title is shortened with an ellipsis and never wraps", async () => {
   assert.ok(root.get("pin-tag-t2").kids.at(-1).calls.some((c) => c[0] === "truncate"));
 });
 test("the narrow rail has no tag and no mark", async () => {
-  const { root } = await show(["t2"], { width: 60 });
+  const { root } = await show(["t2"], { width: 60, more: { layout: { id: "sidebar", size: { px: 60 } } } });
   assert.equal(found(root, "pin-tag-").length + found(root, "pin-mark-").length, 0);
 });
 test("projects.json missing or broken: pinned rows as before", async () => {
