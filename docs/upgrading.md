@@ -55,7 +55,10 @@ Changing it moves nothing yet: the next `skepr update` does.
 - **Your own work in the checkout** (changed files, another branch, commits that aren't on GitHub): on `releases` the update refuses, changes
   nothing and says what to do. Files git doesn't track stay; one in the way of a file of the release stops the update.
 - **Two installs from one checkout** (a scratch `--root`, or web only beside the window's), one of them on `main`: the other can't take the
-  checkout to a release. Give it a clone of its own.
+  checkout to a release. Give it a clone of its own. Skepr notices this for an install in your home, and for the window's and the web-only one
+  under one root; it doesn't know of scratch roots you made elsewhere.
+- **A new clone** (the old one is gone): `./install.sh` in it takes it to the newest release too, or to the version you have when that is newer.
+  In the clone you had, `./install.sh` installs what is checked out there: that is how you [go back to an older version](#two-layouts-become-one).
 - **No network:** on `releases` the update changes nothing and says why. `skepr doctor` then goes by what it saw last.
 - **A machine that got its web app from another one** (`skepr web install-on`, Serve from), and one that only has the synced helpers, has no
   channel: it gets that machine's version. A machine with a window install of its own follows its own channel.

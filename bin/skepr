@@ -582,7 +582,9 @@ def git(src, *args, timeout=60):
     env.update(LC_ALL="C", GIT_TERMINAL_PROMPT="0")
     try:
         # a session of its own: no terminal to ask in, and its helpers (git-remote-https, ssh) end with it
-        p = subprocess.Popen(["git", "-C", src, *args], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        # the person's git config never changes what is read here (colours, line numbers, signatures)
+        p = subprocess.Popen(["git", "-C", src, "-c", "color.ui=false", "-c", "color.grep=false", "-c", "color.status=false", "-c", "grep.lineNumber=false",
+                              "-c", "grep.column=false", "-c", "log.showSignature=false", *args], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True)
     except OSError as e:
         return 127, "", f"git didn't start: {e.strerror}"
@@ -669,7 +671,8 @@ def working_checkout(src):
     branch = branch_of(src)
     if branch not in (None, "main"):
         return f"it is on branch {branch}"
-    if branch is None and git(src, "describe", "--exact-match", "--tags", "--match", "v[0-9]*", "HEAD")[0]:
+    if (branch is None and git(src, "describe", "--exact-match", "--tags", "--match", "v[0-9]*", "HEAD")[0]
+            and head_of(src) not in [x["commit"] for x in releases(src)]):   # one Skepr took it to has no tag of its own here
         return "a commit that is no release is checked out"
     if changed_files(src):
         return "it has changes"
@@ -677,7 +680,7 @@ def working_checkout(src):
         return "it has branches of its own"
     if git(src, "rev-parse", "--verify", "--quiet", "refs/stash")[0] == 0:
         return "it has stashed changes"
-    code, out, _ = git(src, "rev-list", "--count", "HEAD", "--not", "--remotes", "--tags")
+    code, out, _ = git(src, "rev-list", "--count", "HEAD", "--not", "--remotes", "--tags", f"--glob={SEEN}")
     return None if code == 0 and out == "0" else "it has commits that aren't on origin"
 
 
@@ -753,23 +756,27 @@ def installed_words(src, rec):
     return f"commit {commit[:8]}" + (f" of {day}" if (day := git(src, "show", "-s", "--format=%cs", commit)[1]) else "")
 
 
-def go_to(src, release, dry):
+def go_to(src, commit, name, dry):
+    """Checks the commit out (name: what it is, in words). -> src when it moved, else None."""
+    if head_of(src) == commit:
+        return None
     if dry:
-        say(f"  {src} would go to release {release['version']} first (git checkout); the files below are the checkout's as it is now")
+        say(f"  {src} would go to {name} first (git checkout); the files below are the checkout's as it is now")
         return None
     branch = branch_of(src)
-    code, _, err = git(src, "checkout", "--quiet", "--no-overwrite-ignore", "--detach", release["commit"], timeout=300)
+    code, _, err = git(src, "checkout", "--quiet", "--no-overwrite-ignore", "--detach", commit, timeout=300)
     if code:
-        raise Stop(f"couldn't check out release {release['version']} in {src}: {err or code}\nNothing was installed.")
-    say(f"{src} is at release {release['version']} now" + (f" (its branch {branch} is as it was)" if branch else ""))
+        raise Stop(f"couldn't check out {name} in {src}: {err or code}\nNothing was installed.")
+    say(f"{src} is at {name} now" + (f" (its branch {branch} is as it was)" if branch else ""))
     return src
 
 
 def follow(a):
     """Before an install or update reads the checkout: on the releases channel the checkout goes to the newest release.
     -> the checkout's folder when it moved, "stay" when there is nothing to install, else None. A new install's channel is
-    settled here too (a.channel). Only `update` and a first `install` move a checkout: `install` over an install takes the
-    checkout as it is (how one goes back to an older version)."""
+    settled here too (a.channel). `install` over an install takes the checkout as it is (how one goes back to an older
+    version), unless --channel releases is given or it comes from another clone than before (made anew, as doctor says to
+    when the old one is gone)."""
     if os.environ.get("SKEPR_HANDED_OVER"):
         return None
     root = os.path.realpath(a.root or real_home())
@@ -798,7 +805,7 @@ def follow(a):
         if how in ("go", "same"):
             if how == "same":
                 say(f"release {new['version']} is the newest, and installed")
-            return go_to(src, new, a.dry_run) if head != new["commit"] else None
+            return go_to(src, new["commit"], f"release {new['version']}", a.dry_run)
         say(f"no release of Skepr exists yet{asked_words(src)}" if how == "none" else
             f"{installed_words(src, rec)} is newer than the newest release, {new['version']}: it stays until a release has it" if how == "past" else
             f"git can't tell whether release {new['version']} is newer than what is installed ({installed_words(src, rec)}): it stays")
@@ -809,15 +816,15 @@ def follow(a):
         say(f"  {src} is at another commit ({(head or 'none')[:8]}), which is no release: nothing was installed.\n"
             "  To follow the newest main instead: `skepr channel main`, then `skepr update`.")
         return "stay"
-    if rec:
-        return None
     try:
-        src = find_source(a.source, None)
+        src = find_source(a.source, rec)
     except Stop:
         return None   # the install says it
     if not is_clone(src):
         return None
-    asked = a.channel or (os.environ.get("SKEPR_CHANNEL") if os.environ.get("SKEPR_CHANNEL") in CHANNELS else None)
+    if rec and not a.channel and (channel_of(rec) == "main" or src == os.path.realpath(rec.get("source") or "/") or working_checkout(src)):
+        return None
+    asked = a.channel or (rec and "releases") or (os.environ.get("SKEPR_CHANNEL") if os.environ.get("SKEPR_CHANNEL") in CHANNELS else None)
     a.channel = asked
     if asked == "main":
         return None
@@ -838,6 +845,19 @@ def follow(a):
         raise Stop(f"couldn't ask which release of Skepr is the newest: {why}\nNothing was changed. Try again when the network is back, or "
                    "install this checkout as it is: ./install.sh --channel main")
     have, head = releases(src), head_of(src)
+    if rec:
+        # over an install: the newest release, or the very commit that is installed when that is newer. Never past both
+        how, new = next_release(src, rec)
+        if how in ("none", "past") and git(src, "cat-file", "-e", f"{rec.get('commit')}^{{commit}}")[0] == 0:
+            to, name = rec["commit"], f"{installed_words(src, rec)}, which is installed and newer than any release"
+        elif new:
+            to, name = new["commit"], f"release {new['version']}"
+        else:
+            return None
+        why = local_work(src, rec) if head != to else None
+        if why:
+            raise Stop(f"{src} can't go to {name}: {why}.\nNothing was changed. (./install.sh --channel main installs the checkout as it is.)")
+        return go_to(src, to, name, a.dry_run)
     if not have:
         say(f"no release of Skepr exists yet{asked_words(src)}: this installs the checkout as it is, and the first release will be the next update")
         return None
@@ -846,7 +866,7 @@ def follow(a):
     why = local_work(src, {})
     if why:
         raise Stop(f"{src} can't go to a release: {why}.\nNothing was changed. (./install.sh --channel main installs the checkout as it is.)")
-    return go_to(src, have[-1], a.dry_run) if head != have[-1]["commit"] else None
+    return go_to(src, have[-1]["commit"], f"release {have[-1]['version']}", a.dry_run)
 
 
 def version_record(a, rec, src, was, notes):
@@ -862,6 +882,8 @@ def version_record(a, rec, src, was, notes):
     release = next((x["version"] for x in have if clean and x["commit"] == head), None)
     if not release and clean and head and head == rec.get("commit"):
         release = rec.get("release")   # withdrawn since: still what is installed
+    if not release and clean and git(src, "describe", "--exact-match", "--tags", "--match", f"v{VERSION}", "HEAD")[0] == 0:
+        release = VERSION   # a release fetched by hand, which nobody asked origin for since
     if channel == "releases" and have and not release:
         notes.append(f"this is no release (commit {(head or 'none')[:8]}{'' if clean else ', with changes'}): the checkout went in as it is")
     return {"channel": channel, "commit": head, "release": release}
@@ -918,6 +940,10 @@ def cmd_channel(a):
     if a.to and rec.get("channel") != a.to:
         rec["channel"] = a.to
         atomic_write(os.path.join(root, rel), (json.dumps(rec, indent=2, sort_keys=True) + "\n").encode())
+        # a web-only install beside it from the same checkout goes along: one checkout is at one version
+        web = json_file(os.path.join(root, WEB_RECORD)) if rel == RECORD else None
+        if web and os.path.realpath(web.get("source") or "/") == os.path.realpath(src):
+            atomic_write(os.path.join(root, WEB_RECORD), (json.dumps(dict(web, channel=a.to), indent=2, sort_keys=True) + "\n").encode())
         say(f"channel: {a.to} from now on. Nothing else changed yet.")
     for x in channel_lines(rec, root):
         say(f"  {x}")
@@ -4194,7 +4220,7 @@ export PATH="$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$P
 command -v python3 >/dev/null || { echo "python3 isn't installed there" >&2; exit 3; }
 command -v hc >/dev/null || { echo "herdr-core (hc) isn't installed there" >&2; exit 3; }
 if [ -f "$HOME/.config/herdr-app/data/skepr/installed.json" ] || grep -qs '"files"' "$HOME/.config/herdr-app/data/shepherdr/installed.json"; then
-  echo "Skepr's whole layout is installed there: update it there (./install.sh), then move again" >&2; exit 5; fi
+  echo "Skepr's whole layout is installed there: update it there (skepr update; one from before the rename: ./install.sh), then move again" >&2; exit 5; fi
 if ! command -v bun >/dev/null; then
   echo "installing Bun (bun.sh) there"
   curl -fsSL https://bun.sh/install | bash >/dev/null 2>&1 || { echo "couldn't install Bun there (https://bun.sh)" >&2; exit 4; }

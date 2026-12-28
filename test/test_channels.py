@@ -246,6 +246,83 @@ class Channels(unittest.TestCase):
         self.skepr("update")
         self.is_at("1.1.0", new)
 
+    def test_a_reinstall_from_a_clone_skepr_took_to_a_release(self):
+        """That release has no tag in the clone: it is still one, and the install stays on releases."""
+        self.release("0.1.0")
+        self.user()
+        self.install()
+        new = self.release("0.2.0")
+        self.commit("half done")
+        self.skepr("update")
+        self.assertEqual(git(self.clone, "tag"), "v0.1.0")
+        self.skepr("uninstall", at=os.path.join(self.clone, "bin", "skepr"))
+        self.install()
+        self.is_at("0.2.0", new)
+        # web only beside it, from the same clone
+        self.install("--web", "--force")
+        self.assertEqual((self.rec(WEB_RECORD)["channel"], self.rec(WEB_RECORD)["release"]), ("releases", "0.2.0"))
+        # a first try that stopped after the clone had moved
+        shutil.rmtree(self.root)
+        os.makedirs(os.path.join(self.root, ".config/herdr-app/mods/jump"))
+        shutil.rmtree(self.clone)
+        self.user("--depth", "1", "--no-tags")
+        with open(os.path.join(self.root, ".config/herdr-app/mods/jump/main.js"), "w") as f:
+            f.write("// someone's own\n")
+        self.assertIn("someone else's", self.install(ok=False))
+        self.assertEqual(self.head(), new)
+        self.install("--adopt")
+        self.is_at("0.2.0", new)
+
+    def test_a_new_clone_over_an_install_on_releases(self):
+        """The old clone is gone, and doctor says to clone again: that takes the release too, never main's newest."""
+        self.user()
+        first = self.head()
+        self.install()
+        self.commit("half done")
+        again = lambda: (shutil.rmtree(self.clone), self.user())
+        again()
+        self.assertNotEqual(self.head(), first)
+        shutil.move(self.clone, self.clone + "2")
+        self.assertIn("is gone: clone it again", self.skepr("doctor", ok=None))
+        self.clone += "2"
+        self.install()   # no release yet: the version that is installed
+        self.assertEqual((self.head(), self.rec()["commit"], self.rec()["channel"]), (first, first, "releases"))
+        new = self.release("0.1.0")
+        self.commit("more half done")
+        self.clone += "3"
+        self.user()
+        self.install()
+        self.is_at("0.1.0", new)
+
+    def test_channel_releases_asked_for_over_an_install(self):
+        self.user()
+        self.install("--channel", "main")
+        new = self.release("0.1.0")
+        self.commit("half done")
+        git(self.clone, "pull", "-q", "--ff-only")
+        self.install("--channel", "releases")
+        self.is_at("0.1.0", new)
+
+    def test_the_window_and_the_web_alone_from_one_clone_change_together(self):
+        self.user()
+        self.install("--channel", "main")
+        self.install("--web", "--force", "--channel", "main")
+        new = self.release("0.1.0")
+        self.skepr("channel", "releases")
+        self.assertEqual((self.rec()["channel"], self.rec(WEB_RECORD)["channel"]), ("releases", "releases"))
+        self.skepr("update")
+        self.is_at("0.1.0", new)
+
+    def test_the_persons_git_config_changes_nothing(self):
+        new = self.release("0.1.0")
+        self.commit("half done")
+        self.user()
+        for k, v in (("color.ui", "always"), ("color.grep", "always"), ("grep.lineNumber", "true"), ("grep.column", "true"), ("grep.fullName", "true"),
+                     ("log.showSignature", "true"), ("status.short", "true"), ("status.branch", "true"), ("fetch.prune", "true"), ("grep.patternType", "fixed")):
+            git(self.clone, "config", k, v)
+        self.install()
+        self.is_at("0.1.0", new)
+
     def test_only_a_real_release_tag_counts(self):
         good = self.release("0.1.0")
         self.user()
@@ -459,6 +536,12 @@ class Channels(unittest.TestCase):
         git(self.clone, "checkout", "-q", "v0.1.0")
         self.install()
         self.is_at("0.1.0", old)
+        # a release got by hand, before Skepr asked for it: still named as one
+        new = self.release("0.3.0")
+        git(self.clone, "fetch", "-q", "--tags")
+        git(self.clone, "checkout", "-q", "v0.3.0")
+        self.assertNotIn("this is no release", self.install())
+        self.is_at("0.3.0", new)
 
     # -- web only, and a source without git
     def test_web_only(self):
