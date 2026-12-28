@@ -28,9 +28,9 @@ export const THIRTY = [
 ];
 export const PROJECTS = { version: 1, machine: "mac-a", projects: {
   shop: { title: "Shop", lead: "tab:shop-site#Lead", members: ["shop-api"] },
-  atlas: { title: "Atlas", lead: "atlas-web", members: ["atlas-docs"] },
-  billing: { title: "Billing", lead: "vm-demo/billing", members: [] },
-  data: { title: "Data", lead: "tab:vm-demo/data-jobs#Lead", members: [] },
+  atlas: { title: "Atlas", color: "violet", lead: "atlas-web", members: ["atlas-docs"] },
+  billing: { title: "Billing", color: "blue", lead: "vm-demo/billing", members: [] },
+  data: { title: "Data", color: "copper", lead: "tab:vm-demo/data-jobs#Lead", members: [] },
 } };
 // A few agents; and hardly anything but the quiet.
 export const FEW = [

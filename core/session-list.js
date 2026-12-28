@@ -152,22 +152,6 @@ export function tabOwners(entries, records, slots, panes) {
 
 // ---- how long ------------------------------------------------------------------------------
 
-// Stamps the sessions whose state changed (changed: address -> { s, at }, kept by the caller across restarts); true when it
-// did. Done and idle count as one: looking at a finished agent turns done into idle, and looking isn't the agent doing
-// anything. Gone and old entries are dropped (the list alone is empty right after a start).
-export function stamp(changed, sessions, now) {
-  let dirty = false;
-  for (const a of sessions) {
-    const s = a.status === "done" ? "idle" : a.status;
-    if (changed[a.address]?.s === s) continue;
-    changed[a.address] = { s, at: now };
-    dirty = true;
-  }
-  if (!dirty) return false;
-  const listed = new Set(sessions.map((a) => a.address));
-  for (const [k, c] of Object.entries(changed)) if (!listed.has(k) && now - c.at > 30 * 86400000) delete changed[k];
-  return true;
-}
 export function duration(ms) {
   const m = Math.floor(ms / 60000);
   if (m < 1) return "<1m";

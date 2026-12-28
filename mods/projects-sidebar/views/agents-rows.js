@@ -23,12 +23,12 @@ export function countsLine(list, view, t) {
   const { counts, filter, total } = view.plan;
   if (!total) return null;
   const words = { red: "waiting", green: "ready", quiet: "working" };
-  const line = h_flex().id("agents-counts").h(26).px(8).gap(2).flex_none().items_center().text_size(SMALL).whitespace_nowrap();
+  const line = h_flex().id("agents-counts").h(26).px(8).gap(list.slim ? 0 : 2).flex_none().overflow_hidden().items_center().text_size(SMALL).whitespace_nowrap();
   const shown = FILTERS.filter((tone) => counts[tone]);
   if (!shown.length) return line.child(div().px(8).text_color(t.muted).child("Nobody is at work"));
   return line.children(shown.map((tone) => {
     const on = filter === tone, word = `${counts[tone]} ${words[tone]}`;
-    return h_flex().id(`agents-count-${words[tone]}`).h(22).px(list.slim ? 4 : 7).items_center().rounded(6).flex_none().cursor_pointer()
+    return h_flex().id(`agents-count-${words[tone]}`).h(22).px(list.slim ? 3 : 7).items_center().rounded(6).flex_none().cursor_pointer()
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .tooltip(on ? "Show all" : `Show only what is ${words[tone]}`)
@@ -60,7 +60,8 @@ function fold(list, row, id, over, { short = false }, t) {
     })
     .child(Icon(`chevron-${row.folded ? "right" : "down"}`, 11));
   if (!row.folded) return [arrow];
-  return [arrow, count(row.count, t), ...(row.say ? [stateMark(`agents-fold-state-${id}`, row.say, { short: short || row.say.tone === "quiet" })] : [])];
+  // work alone, beside the row's own word, needs no mark of its own
+  return [arrow, count(row.count, t), ...(row.say && !(short && row.say.tone === "quiet") ? [stateMark(`agents-fold-state-${id}`, row.say, { short: short || row.say.tone === "quiet" })] : [])];
 }
 
 // A session's right end: its word and, from half an hour on, for how long; under the pointer the program's icon and the pin before it.
@@ -121,9 +122,9 @@ function spaceRow(list, row, view, t) {
     h_flex().flex_1().min_w(0).gap(7).items_center()
       .child(div().id(`agents-space-name-${space.id}`).flex_shrink(1).min_w(0).truncate().text_color(strong ? t.foreground : t.muted).child(space.name))
       // with less room the machine is cut first, then the role
-      .when(Boolean(space.machine) && !list.slim, (el) => el.child(div().id(`agents-machine-${space.id}`).flex_shrink(1000).min_w(0).truncate().text_size(TEXT.caption).text_color(grey(t, on)).child(space.machine)))
-      .when(Boolean(role), (el) => el.child(div().id(`agents-role-${space.id}`).flex_shrink(30).min_w(0).truncate().text_color(grey(t, on)).child(role ?? "")))
-      .children(row.fold ? fold(list, row, row.fold, over, { short: list.slim || Boolean(node?.say) }, t) : []),
+      .when(Boolean(space.machine) && !list.slim, (el) => el.child(div().id(`agents-machine-${space.id}`).flex_shrink(1000000).min_w(0).truncate().text_size(TEXT.caption).text_color(grey(t, on)).child(space.machine)))
+      .when(Boolean(role), (el) => el.child(div().id(`agents-role-${space.id}`).flex_shrink(1000).min_w(0).truncate().text_color(grey(t, on)).child(role ?? "")))
+      .children(row.fold ? fold(list, row, row.fold, over, { short: Boolean(node?.say) || (list.slim && news(row.say)) }, t) : []),
   ];
   if (node) return sessionShell(list, node, view, 0, parts, t);
   return list.trackHover(h_flex(), `space ${space.id}`)
