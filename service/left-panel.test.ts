@@ -20,6 +20,7 @@ mock.module("herdr", () => fakeHerdr({
   },
   panes: () => panes, spaces: () => spaces, terminals: () => [], machines: () => [], settings: () => ({}), theme: () => ({}), window: () => ({ platform: "macos" }),
   run: (...a: any[]) => { ran.push(a); }, agents: () => [], focused: () => null,
+  exec: async () => ({ code: 0, stdout: "", stderr: "" }),   // dirs.js asks the shell as it loads
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
