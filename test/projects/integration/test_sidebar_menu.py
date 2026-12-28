@@ -232,7 +232,7 @@ class EndToEnd(Clicked):
     def test_t_sb_23_pause_undo_from_the_toast_and_the_file_is_as_it_was(self):
         before = self.raw()
         first, paused, again, card, undone, last = self.menu("menu", "pause", "menu", "toast", "apply", "menu")
-        self.assertEqual(first["text"], "Show status Rename… Colour… Add space… Remove space… Set lead… Pause New project… Delete project…")      # nothing to undo yet
+        self.assertEqual(first["text"], "Show status Rename Colour… Add space… Remove space… Set lead… Pause New project… Delete project…")      # nothing to undo yet
         self.assertEqual((paused["toast"]["title"], paused["toast"]["level"]), ("Shop is paused", "info"))         # no green dot (SB-70)
         self.assertIn("Resume New project… Undo: pause", again["text"])
         self.assertTrue(card["text"].startswith("Undo the pause of Shop? Back its active state. Stays every tab"), card["text"])
@@ -294,31 +294,39 @@ class Names(Clicked):
     def members(self, slug="apricot"):
         return self.read()["projects"][slug].get("members", [])
 
-    def test_t_sb_30_rename_shows_the_plan_and_only_apply_writes_the_title_not_the_id(self):
-        before = self.raw()
-        card, = self.menu("rename:Store")
-        self.assertTrue(card["text"].startswith("Rename Shop to Store?"), card["text"])
-        self.assertTrue(card["text"].endswith("Cancel Rename"), card["text"])
-        self.assertEqual(self.raw(), before)                                # the card alone wrote nothing
-        self.assertEqual(self.log_lines(), [])
-        card, done = self.menu("rename:Store", "apply")[-2:]
-        self.assertEqual((done["toast"]["title"], done["toast"]["level"]), ("Renamed Shop to Store", "info"))
+    def test_t_sb_30_rename_is_written_in_the_heading_and_keeps_the_id(self):
+        written, = self.menu("rename:Store")
+        self.assertEqual((written["toast"]["title"], written["toast"]["level"]), ("Renamed Shop to Store", "info"))
+        self.assertEqual(written["toast"]["action"]["label"], "Undo")
         data = self.read()["projects"]
         self.assertEqual((list(data), data["apricot"]["title"]), (["apricot"], "Store"))
         self.assertEqual([(l["who"], l["command"]) for l in self.log_lines()], [("person", "rename Shop Store")])
 
     def test_t_sb_30_a_title_that_starts_with_a_dash_stays_a_title(self):
-        done = self.menu("rename:-x --yes", "apply")[-1]
+        done, = self.menu("rename:-x --yes")
         self.assertEqual(done["toast"]["title"], "Renamed Shop to -x --yes")
         self.assertEqual(self.read()["projects"]["apricot"]["title"], "-x --yes")
 
-    def test_t_sb_30_a_name_another_project_has_is_hps_refusal_on_the_card(self):
+    def test_t_sb_30_a_name_another_project_has_is_said_under_the_field(self):
         self.write("new", "Tools", "--space", "Amber")
-        card, = self.menu("rename:tools")
-        self.assertNotIn("Cancel Rename", card["text"])
-        self.assertIn("There is already a Tools.", card["text"])
-        self.assertTrue(card["text"].endswith("Close"), card["text"])
-        self.assertEqual(self.project()["title"], "Shop")
+        before = self.raw()
+        said, = self.menu("rename:tools")
+        self.assertEqual(said["error"], "There is already a Tools")
+        self.assertEqual(self.raw(), before)
+
+    def test_t_sb_84_a_space_is_made_a_project_and_the_name_typed_after_is_part_of_the_same_step(self):
+        before = self.read()["projects"]
+        made, named = self.menu("make:Amber", "name:Project A")
+        self.assertEqual((made["field"], made["toast"]["title"], made["toast"]["body"]), ("Amber", "Amber is a project now", "Its tabs and tasks are unchanged"))
+        self.assertEqual(made["toast"]["action"]["label"], "Undo")
+        self.assertIsNone(named["toast"])
+        data = self.read()["projects"]
+        self.assertEqual((data["amber"]["title"], len(data["amber"]["members"]), data["apricot"]), ("Project A", 1, before["apricot"]))
+        menu, = self.menu("menu")                                  # the menu of the first heading: Shop, whose undo is its own
+        self.assertNotIn("Undo: make it a project", menu["text"])
+        undone = self.hp("project", "undo", "Project A", "--yes")
+        self.assertEqual(undone.returncode, 0, undone.stderr)
+        self.assertEqual(self.read()["projects"], before)
 
     def test_t_sb_31_add_space_offers_the_spaces_that_are_not_in_the_project_and_writes_after_the_card(self):
         rows, = self.menu("rows:add")
@@ -612,7 +620,7 @@ class Repair(Clicked):
     def test_t_sb_35_repair_shows_the_plan_and_only_apply_swaps_the_id(self):
         before = self.raw()
         menu, card = self.menu("menu", "repair")
-        self.assertEqual(menu["text"], "Show status Rename… Colour… Add space… Remove space… Set lead… Repair… Pause New project… Delete project…")
+        self.assertEqual(menu["text"], "Show status Rename Colour… Add space… Remove space… Set lead… Repair… Pause New project… Delete project…")
         self.assertTrue(card["text"].startswith("Repair Shop? Changes apricot-site: the closed space becomes the open space of that name"), card["text"])
         self.assertTrue(card["text"].endswith("Cancel Repair"), card["text"])
         self.assertEqual((self.raw(), self.log_lines()), (before, []))                  # the card alone wrote nothing
@@ -645,7 +653,7 @@ class Colour(Clicked):
     def test_t_sb_82_a_pick_is_written_at_once_and_the_toasts_undo_puts_the_file_back(self):
         before = self.raw()
         first, picked, card, undone = self.menu("menu", "colour:violet", "toast", "apply")
-        self.assertIn("Rename… Colour… Add space…", first["text"])
+        self.assertIn("Rename Colour… Add space…", first["text"])
         self.assertEqual(picked["rows"][:3], ["Automatic (%s) ✓" % self.auto(), "Olive", "Teal"])
         self.assertEqual((picked["toast"]["title"], picked["toast"]["body"], picked["toast"]["action"]["label"]), ("Shop is violet now", "", "Undo"))
         self.assertTrue(card["text"].startswith("Undo the change of the colour of Shop? Back the automatic colour. Stays every tab"), card["text"])

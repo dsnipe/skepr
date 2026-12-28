@@ -161,7 +161,12 @@ The sidebar, as a drawing, not a screenshot:
 
 ![The sidebar with each project as a group under a header row](projects/diagrams/04-sidebar-stage1.png)
 
-**The project menu** (right click on the header, or "…"): open the lead, status, rename, colour, add or remove a space,
+**A space becomes a project** in one press: **Make it a project**, first in the menu of a space of no project. The
+project takes the space's name, written right in the list to be changed (Enter saves, Esc does not); it has no lead,
+its colour picks itself, and the space's tabs, sessions, Assistant and tasks stay. Undo in the note that follows, or
+**Delete project…**, gives back the plain space.
+
+**The project menu** (right click on the header, or "…"): open the lead, status, rename (in the list itself), colour, add or remove a space,
 make lead, repair, pause, new project, "Undo: …" (it names the change it takes back), delete. Changes show their plan first or offer
 an undo; a project goes with its last space; a deleted project comes back from the toast's Undo or later from the "+". A space's row has its
 own menu (right click): rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Rename…, Move to tab…, Copy link); a row without a tab (a worker, a reviewer) and a

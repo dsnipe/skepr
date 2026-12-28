@@ -462,7 +462,11 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
             pass                                                             # keep_session says so below, when it matters
     try:
         record = record_of(ctx, doc, new, change, command, spaces)
-        backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, record=record) if changed else None
+        made = undo.made_by(undo.read(ctx.data), doc, change.slug) if changed and action == "rename" and ctx.args.naming else None
+        then = None
+        if made:                                        # no record of its own: the make's now ends with this name
+            record, then = None, name_in_record(ctx.data, made, new, change.slug, after_text)
+        backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, record=record, then=then) if changed else None
         noted = undo.write(ctx.data, dict(record, ts=ts, backup=None, before_sha=None, after_sha=None)) if again else None
         failed = keep_session(ctx, new, picked, getattr(ctx.args, "session", None) or getattr(ctx.args, "next_session", None), model)
         if noted and failed:
@@ -523,6 +527,16 @@ def confirm(ctx, cli, data, lines, kept):
     return confirmed, shown
 
 
+def name_in_record(data_dir, record, new, slug, after_text):
+    """What `commit` runs with the write of a name typed right after "Make it a project": the make's record, ending with the file as
+    it is now."""
+    kept = {k: v for k, v in record.items() if k != "file"}
+    kept["projects"] = dict(kept["projects"], **{slug: dict(kept["projects"][slug], after=new.projects()[slug])})
+    kept["after_sha"] = _sha(after_text.encode("utf-8"))
+    path = os.path.join(undo.folder(data_dir), record["file"])
+    return lambda: atomic_write(path, json.dumps(kept, ensure_ascii=False, indent=1) + "\n", mode=0o600)
+
+
 def record_of(ctx, doc, new, change, command, spaces):
     """What undo needs of this change (PC-32), or None when it changes no project. The session that leads is kept with it when the change
     ends its lead: once projects.json says otherwise, herdr-task forgets it."""
@@ -532,7 +546,8 @@ def record_of(ctx, doc, new, change, command, spaces):
     if not slugs:
         return None
     title = new.title(change.slug) if action == "new" else doc.title(slugs[0])
-    record = undo.make(doc, new, command, action, undo.name_of(action, title, getattr(args, "key", None), undo.and_(change.called) if change.called else None), also=rebinds,
+    name = undo.MADE if action == "new" and args.from_space else undo.name_of(action, title, getattr(args, "key", None), undo.and_(change.called) if change.called else None)
+    record = undo.make(doc, new, command, action, name, also=rebinds,
                        about=change.slug)
     seen = {c for slug in record["projects"] if slug in doc.projects() for c in doc.spaces(slug)} if spaces is not None else ()
     for key, value_of in (("names", spaces.name), ("folders", spaces.folder)) if seen else ():
@@ -860,6 +875,7 @@ def _command_words(ctx):
             words.append(value if a.action != "repair" or key != "space" else "--space " + value)
     if getattr(a, "as_space", None):
         words.append("--as " + a.as_space)
+    words += [flag for flag, key in (("--from-space", "from_space"), ("--naming", "naming")) if getattr(a, key, False)]
     words += [("--space " if a.action == "new" else "") + s for s in getattr(a, "spaces", None) or []]
     if getattr(a, "id", None):
         words.append("--id " + a.id)

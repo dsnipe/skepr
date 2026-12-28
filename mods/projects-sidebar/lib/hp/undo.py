@@ -78,6 +78,18 @@ def deleted(doc, records):
     return found
 
 
+MADE = "make it a project"      # `new --from-space`: what undo calls it (SF-247)
+
+
+def made_by(records, doc, slug):
+    """The record of the "make it a project" that is still the last change of `slug` (nothing since), else None: the name typed right
+    after it is part of the same step."""
+    record = next((r for r in records if slug in r["projects"]), None)
+    if record and record["name"] == MADE and record["projects"][slug]["after"] == doc.projects().get(slug):
+        return record
+    return None
+
+
 def held_ids(gone, title):
     """{id: title} of the ids a new project called `title` may not get: a deleted project comes back under its own id (its colour hangs on
     it). A new one of the same name may have it: undo then goes back through both."""

@@ -133,18 +133,20 @@ export class RenameDialog extends Dialog {
     this.input = this.field("Project name", props().project ?? "", (cx) => this.go(cx), cx);
   }
 
+  // Only the narrow rail asks here (elsewhere the name is written in the heading): a new name applies at once, with Undo.
   go(cx) {
-    const { name, problem } = checkName(this.input.value(), props().project);
+    const { project } = props();
+    const { name, problem } = checkName(this.input.value(), project);
     this.error = problem ?? "";
     if (problem) return cx?.notify();
     close();
-    openPlan("rename", { project: props().project, args: { title: name } });
+    request({ action: "rename", project, args: { title: name } });
   }
 
   render() {
     const t = theme();
     const body = [div().flex_none().text_size(TEXT.label).text_color(t.dim).child("New name"), this.frame(t, this.input), ...this.problem(t), div().flex_1()];
-    return this.draw(t, `Rename ${props().project}`, body, this.buttons(t, "Continue", (cx) => this.go(cx)));
+    return this.draw(t, `Rename ${props().project}`, body, this.buttons(t, "Rename", (cx) => this.go(cx)));
   }
 }
 

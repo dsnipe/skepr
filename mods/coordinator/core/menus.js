@@ -13,8 +13,10 @@ export const addMenu = () => [
 
 // git: null (not a repo), "main" (a repo's own folder) or "linked" (one of its worktrees). assistant: false when the
 // space has no Assistant's tab yet (on any machine): Start Assistant opens it, taking one already running there.
-export function spaceMenu({ unread = false, pinned = false, git = null, assistant = true } = {}) {
+// project: the space is in no project and the window can make it one (the list with projects only, SF-247).
+export function spaceMenu({ unread = false, pinned = false, git = null, assistant = true, project = false } = {}) {
   return [
+    ...(project ? [{ id: "project", label: "Make it a project", icon: "folder-plus" }, sep] : []),
     // its Assistant's Notify, picked in place (the menu stays open), a quiet note under it
     { id: "notify", label: "Notify", setting: true, note: "Tasks alert either way." },
     sep,
