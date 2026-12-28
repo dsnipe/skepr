@@ -21,7 +21,7 @@ summary included, opens that project's view ([below](#a-projects-view)) and is r
 
 With the Projects add-on, the red number on a project's row in the window's sidebar (and on its chip and rail avatar) is
 this list's count for that project (no number while this computer's task lists couldn't be read for a minute and a half); a click on the row's number opens the list. A task is one row: one that is both asking
-and stuck shows the question, and the stuck row once you have answered. (The web app's sidebar has no project rows.)
+and stuck shows the question, and the stuck row once you have answered. In the web app a project's heading says how many of its tasks wait (**2 waiting**), or how many are ready when none wait; a click opens Tasks.
 
 **Waits on you** (the window's grouping "For you", the web's Status view) has three labelled sections:
 

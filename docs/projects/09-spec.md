@@ -57,7 +57,7 @@ The spec is split into three files; section numbering is continuous.
 - Real isolation (OS accounts, containers). `[NG-1]`
 - Automatic checking or fixing of completed tasks. `[NG-2]`
 - Edits to Skepr files. `[NG-3]`
-- There is no project editor panel; projects are changed with `hp project` (3.8), the sidebar menu, or by hand. Changes to the web app (`web/plugins/places`) — we do not do them, only the icon is there. `[NG-4]`
+- There is no project editor panel; projects are changed with `hp project` (3.8), the sidebar menu, or by hand. Changes to the web app (`web/plugins/places`) — we do not do them, only the icon is there. `[NG-4]` (Replaced on 2026-12-28 by SB-67, SF-242: the person asked for the web and phone space list to show projects. Making and changing projects there is still not done.)
 - Encryption and authentication of messages (we check the `<herdr-assistant>` tag by cross-checking, but do not sign it). `[NG-5]`
 
 ### 1.3 Anti-goals (failure, even if it "works")

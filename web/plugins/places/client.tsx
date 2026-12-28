@@ -11,8 +11,8 @@
 // top; machines drag among themselves, their spaces along (or Move up/down in their menu, Alt+Shift+↑/↓); sections keep their place. Alt+↑/↓ goes to the space above or below as they show.
 import clsx from 'clsx'
 import { openWorktree } from '@client/screens/Worktree.tsx'
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type LiHTMLAttributes, type ReactNode } from 'react'
-import { act, counts, definePlugin, getState, goPlace, manyMachines, openSplit, placeOf, removeSpace, setUI, splitClick, useSnap, useUI, type Pane, type UI } from '@client/kernel.ts'
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type LiHTMLAttributes, type ReactNode } from 'react'
+import { act, counts, definePlugin, getState, goPlace, manyMachines, openNeeds, openSplit, placeOf, removeSpace, setUI, splitClick, useSnap, useUI, type Pane, type UI } from '@client/kernel.ts'
 import { Dialog, RowMenu, useRowMenu } from '@client/rowmenu.tsx'
 import { AutopilotIcon, BackIcon, BellIcon, CogIcon, BellSlashIcon, AttentionBadge, attentionWords, DeleteIcon, DownIcon, HashIcon, ic, IconButton, List, MenuItem, MenuLabel, MenuSeparator, MenuSetting, Meta, ModelIcon, MonitorIcon, NextIcon, PinnedIcon, PinTaskIcon, PlusIcon, Primary, ReadIcon, MoveDownIcon, RemoveProjectIcon, RenameIcon, rowClass, RowText, SectionIcon, ServerIcon, SplitIcon, TasksIcon, UnpinIcon, UpIcon } from '@client/ui.tsx'
 import { HealthDot, MachineMeter } from '@plugins/health/client.tsx'
@@ -21,9 +21,13 @@ import { MarkRead, markPlaceRead, muted, placeUnread } from '@client/unread.ts'
 import { RestartItem } from '@client/restart.tsx'
 import { NOTIFY, NOTIFY_KEY, notifyOf, notifyRow } from '@shared/alerts.ts'
 import { kept, PINNED, sectionsIn, TOP, type PlaceOrder } from '@shared/order.ts'
-import { machineName, NAME_MAX, nameProblem, slugify, type Machine, type Place, type Section, type Snapshot } from '@shared/types.ts'
+import { machineName, NAME_MAX, nameProblem, slugify, type Machine, type Place, type Section, type Snapshot, type Task } from '@shared/types.ts'
+import { needsYou } from '@shared/needs-you.ts'
 import { AddSpace, asTyped, openAddSpace } from './add.tsx'
 import { dragging, press } from './drag.ts'
+import { leadOf, projectsIn, type Project } from './projects.ts'
+import { colourHex } from '../../../lib/project-colour.js'
+import { bucketOf } from '../../../lib/panel-summary.js'
 import { openNewSection, openRename, SectionDialogs } from './section.tsx'
 import * as MN from '@core/menus.js'
 import * as CF from '@core/confirm.js'
@@ -129,7 +133,12 @@ function hold(lists: PlaceOrder, sent: Promise<{ ok?: boolean }>) {
 /** keeps a new order: the machines (under 'all'), a machine's spaces (under its id), a section's (under its id), or the
  *  sections at the top (TOP) or in a machine */
 function reorder(under: string, ids: string[]) {
-  hold({ [under]: ids }, act({ type: 'order', under, ids }))
+  // the rows that show may be a part of the list (a project's spaces stand under it): those left out keep their places
+  const was = { ...listsOf(getState().snap!), ...pending }[under]
+  // the shown ones take, in their new order, the places the shown ones had, so no hidden row moves
+  let n = 0
+  const all = was ? was.map((x) => (ids.includes(x) ? ids[n++]! : x)) : ids
+  hold({ [under]: all }, act({ type: 'order', under, ids: all }))
 }
 
 /** a space into a section (PINNED too) or back under its machine (to: its id), before another there or last */
@@ -228,11 +237,16 @@ function nest(list: Place[], hide = false, shown: string | null = null): Place[]
 /** the sidebar as it shows: the sections at the top (Pinned while it holds any), then each machine with its own spaces
  *  and its sections. A space shows once, where it sits; one just dragged or moved shows there at once. A folded section
  *  hides every space in it, a folded machine its sections too. */
+/** what a folded section (Pinned or a project too) still shows: the space you're in and the unread ones, as the window's
+ *  (and Slack's) */
+function stays(snap: Snapshot) {
+  const here = getState().ui.place
+  return (p: Place) => p.id === here || (snap.look?.unread !== false && placeUnread(snap, p))
+}
+
 function placeTree(snap: Snapshot, fold: string[], mine: PlaceOrder, opened: string[] = openedOff) {
   const lists = { ...listsOf(snap), ...mine }
-  // a folded section (Pinned too) still shows the space you're in and its unread ones, as the window's (and Slack's)
-  const here = getState().ui.place
-  const stays = (p: Place) => p.id === here || (snap.look?.unread !== false && placeUnread(snap, p))
+  const keeps = stays(snap)
   const places = new Map(snap.places.map((p) => [p.id, p]))
   const sections = new Map((snap.sections ?? []).map((s) => [s.id, s]))
   const seen = new Set<string>()
@@ -248,7 +262,7 @@ function placeTree(snap: Snapshot, fold: string[], mine: PlaceOrder, opened: str
     if (!s) return []
     const spaces = nest(take(lists[id], fits), snap.look?.worktrees === false, getState().ui.place)
     const shut = fold.includes(id)
-    return [{ s, spaces, shut, shown: out ? [] : shut ? spaces.filter(stays) : spaces }]
+    return [{ s, spaces, shut, shown: out ? [] : shut ? spaces.filter(keeps) : spaces }]
   }
   const top = (lists[TOP] ?? []).flatMap((id) => group(id, false, () => true)).filter((g) => g.s.id !== PINNED || g.spaces.length)
   const machines = new Map((snap.machines ?? []).map((m) => [m.id, m]))
@@ -265,11 +279,49 @@ function placeTree(snap: Snapshot, fold: string[], mine: PlaceOrder, opened: str
   return { top, tree }
 }
 
+/** the list by project (SF-242), top to bottom: Pinned, the projects with their spaces, your own sections, then the spaces
+ *  in no project; a space in a project stands in its project, not in a section (a pinned one stays in Pinned). Null: there
+ *  is no project to show (the Projects add-on is off, or none has an open space), and the list is the machines' tree. */
+function byProject(snap: Snapshot, fold: string[], mine: PlaceOrder) {
+  if (!snap.projects) return null
+  const { top, tree } = placeTree(snap, fold, mine, allOpen(snap))
+  // every space in the machines' order, which orders the projects; the pinned ones last, so that they don't
+  const open = placeTree(snap, [], mine, allOpen(snap))
+  const pins = (g: Group) => g.s.id === PINNED
+  const all = [
+    ...open.tree.flatMap((t) => [...t.spaces, ...open.top.filter((g) => !pins(g)).flatMap((g) => g.spaces).filter((p) => p.machine === t.m.machine), ...t.sections.flatMap((g) => g.spaces)]),
+    ...open.top.filter(pins).flatMap((g) => g.spaces),
+  ]
+  const projects = projectsIn(snap, all)
+  if (!projects.length) return null
+  const claimed = new Set(projects.flatMap((x) => x.spaces.map((p) => p.id)))
+  const rest = (list: Place[]) => list.filter((p) => !claimed.has(p.id))
+  const pinned = top.find(pins)
+  const held = new Set(pinned?.spaces.map((p) => p.id))
+  const sections = [...top.filter((g) => !pins(g)), ...tree.flatMap((t) => t.sections.map((g) => ({ ...g, shown: g.shut ? g.spaces.filter((p) => g.shown.includes(p)) : g.spaces })))]
+    // its spaces in no project; empty: whether it has none at all, not one merely drawn under a project
+    .map((g) => ({ ...g, empty: !g.spaces.length, spaces: rest(g.spaces), shown: rest(g.shown) }))
+  return {
+    pinned,
+    projects: projects.map((x) => {
+      const shut = fold.includes(`p:${x.slug}`)
+      const rows = x.spaces.filter((p) => !held.has(p.id))
+      return { ...x, shut, rows: shut ? rows.filter(stays(snap)) : rows }
+    }),
+    sections,
+    loose: tree.map((t) => ({ m: t.m, spaces: rest(t.spaces) })).filter((t) => t.spaces.length),
+    machines: tree.map((t) => t.m),
+  }
+}
+
 /** every machine open, the offline ones too */
 const allOpen = (snap: Snapshot) => (snap.machines ?? []).map((m) => m.id)
 
 /** the spaces of the sidebar as they show, top to bottom */
-function shownIds({ top, tree }: ReturnType<typeof placeTree>) {
+function shownIds(snap: Snapshot, fold: string[], mine: PlaceOrder, opened?: string[]) {
+  const g = byProject(snap, fold, mine)
+  if (g) return [...(g.pinned?.shown ?? []), ...g.projects.flatMap((x) => x.rows), ...g.sections.flatMap((s) => s.shown), ...g.loose.flatMap((t) => t.spaces)].map((p) => p.id)
+  const { top, tree } = placeTree(snap, fold, mine, opened)
   return [...top.flatMap((g) => g.shown), ...tree.flatMap((t) => [...t.shown, ...t.sections.flatMap((g) => g.shown)])].map((p) => p.id)
 }
 
@@ -369,14 +421,14 @@ const indent = {
 /** a section's heading (Pinned, a machine): its chevron, its icon (Pinned's pin; a machine's emoji or server) and its word. A tap anywhere on it folds
  *  what is under it, as its chevron does; it goes nowhere, as Slack's sections don't. What it adds (a machine's +
  *  and how it is) comes after its name. */
-function Heading({ id, label, folds, icon: mark, shut, held, toggle, dim, className, children, ...rest }: { id: string; label: string; folds: string; icon: ReactNode; shut: boolean; held?: () => boolean; toggle?: () => void; dim?: boolean; className?: string; children?: ReactNode } & Omit<LiHTMLAttributes<HTMLLIElement>, 'children'>) {
+function Heading({ id, label, folds, icon: mark, shut, held, toggle, dim, plain, className, children, ...rest }: { id: string; label: string; folds: string; icon: ReactNode; shut: boolean; held?: () => boolean; toggle?: () => void; dim?: boolean; plain?: boolean; className?: string; children?: ReactNode } & Omit<LiHTMLAttributes<HTMLLIElement>, 'children'>) {
   const flip = toggle ?? (() => toggleFold(id))
   return (
-    <li data-heading={id} className={clsx(rowClass(false, false, true), 'group gap-1.5 select-none [-webkit-touch-callout:none]', className)} {...rest}>
-      <Fold label={`${shut ? 'Show' : 'Hide'} ${folds}`} shut={shut} toggle={flip} />
+    <li data-heading={id} className={clsx(rowClass(false, false, true), 'group gap-1.5 select-none [-webkit-touch-callout:none]', plain && 'cursor-default', className)} {...rest}>
+      {plain ? null : <Fold label={`${shut ? 'Show' : 'Hide'} ${folds}`} shut={shut} toggle={flip} />}
       {mark}
       <h2 className="contents">
-        <button
+        {plain ? <RowText className={clsx('font-medium', dim ? 'text-fg3' : 'text-fg2')}>{label}</RowText> : <button
           type="button"
           aria-expanded={!shut}
           // a finger held to open its menu folds nothing
@@ -384,7 +436,7 @@ function Heading({ id, label, folds, icon: mark, shut, held, toggle, dim, classN
           className="flex min-w-0 flex-1 cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-[inherit] keys:focus-visible:after:shadow-[inset_0_0_0_1.5px_var(--focus)]"
         >
           <RowText className={clsx('font-medium', dim ? 'text-fg3' : 'text-fg2')}>{label}</RowText>
-        </button>
+        </button>}
       </h2>
       {children}
     </li>
@@ -544,8 +596,10 @@ function openPlace(id: string, _e?: { metaKey: boolean; ctrlKey: boolean }) {
 /** A space: its name (going there, a button stretched over the row) and its count. Its menu opens, as the window's,
  *  from a right click (at the pointer) or a finger held on the row: no ⋯ comes and goes on it. In a section at the top it sits
  *  in under its heading, its machine after its name where there are more machines; in a machine's section, in under
- *  that. It drags among those beside it, a home space too, or onto another section it may go in. */
-function Space({ p, snap, sort, at }: { p: Place; snap: Snapshot; sort: Sort; at: 'top' | 'machine' | 'inner' }) {
+ *  that. It drags among those beside it, a home space too, or onto another section it may go in. grouped: in the list by
+ *  project (SF-242), where another computer's space says its machine in a small tag; colour: under that project, beside
+ *  its line; fixed: it goes nowhere else (projects.json says where it stands). */
+function Space({ p, snap, sort, at, grouped }: { p: Place; snap: Snapshot; sort: Sort; at: 'top' | 'machine' | 'inner'; grouped?: { colour?: string; fixed?: boolean } }) {
   const rename = useRename(p, snap)
   // Shift+F2 (3.0's rename-space): the shown space's row takes its name box
   useEffect(() => {
@@ -555,19 +609,23 @@ function Space({ p, snap, sort, at }: { p: Place; snap: Snapshot; sort: Sort; at
   }, [p.id, rename.start])
   const top = at === 'top'
   const group = sort.under
-  const r = usePlaceRow({ p: { ...p, name: rename.name }, snap, where: top && manyMachines(snap) ? machineName(snap.machines, p.machine) : undefined })
+  const r = usePlaceRow({ p: { ...p, name: rename.name }, snap, where: top && !grouped && manyMachines(snap) ? machineName(snap.machines, p.machine) : undefined })
+  const tag = grouped && manyMachines(snap) && p.machine !== snap.host ? machineName(snap.machines, p.machine) : null
+  const project = grouped?.colour
+  const fixed = grouped?.fixed
   const menu = useRowMenu({ beside: true })
   // its menu opens whatever its machine is doing, as the window's right-click
   const still = rename.editing
   return (
     <li
-      data-machine={top ? undefined : `m:${p.machine}`}
-      data-section={at === 'machine' ? undefined : group}
+      data-machine={top || grouped ? undefined : `m:${p.machine}`}
+      data-section={at === 'machine' || project ? undefined : group}
       data-project={p.id}
       data-pin={group === PINNED ? p.id : undefined}
       data-home={p.home || undefined}
-      data-drop={group}
-      className={clsx(rowClass(r.sel, false, true), dragged, dropBefore, indent[at], treeMark.get(p.id) && 'pl-[51px] phone:pl-[56px]', 'group select-none [-webkit-touch-callout:none]', menu.open && !r.sel && 'bg-hover')}
+      data-drop={fixed ? undefined : group}
+      style={project ? ({ '--project': project } as CSSProperties) : undefined}
+      className={clsx(rowClass(r.sel, false, true), dragged, dropBefore, indent[at], project && projectLine, grouped && offlineOn(snap, p) && 'opacity-60', treeMark.get(p.id) && 'pl-[51px] phone:pl-[56px]', 'group select-none [-webkit-touch-callout:none]', menu.open && !r.sel && 'bg-hover')}
       onPointerDown={
         rename.editing
           ? undefined
@@ -577,7 +635,7 @@ function Space({ p, snap, sort, at }: { p: Place; snap: Snapshot; sort: Sort; at
                 siblings: sort.ids,
                 level: 'project',
                 drop: (ids) => reorder(group, ids),
-                into: { group, may: (g) => mayGo(snap, p, g), go: (g, before) => moveTo(p.id, g, before) },
+                into: fixed ? undefined : { group, may: (g) => mayGo(snap, p, g), go: (g, before) => moveTo(p.id, g, before) },
                 hold: menu.hold, lift: menu.close, release: menu.release,
               })
       }
@@ -589,11 +647,125 @@ function Space({ p, snap, sort, at }: { p: Place; snap: Snapshot; sort: Sort; at
           {r.name}
         </Go>
       )}
+      {tag ? <span data-machine-tag className="min-w-0 shrink truncate rounded-[6px] px-1.5 text-[0.6875rem]/4 text-fg3 shadow-[inset_0_0_0_1px_var(--line2)] phone:text-[0.75rem]/[1.125rem]">{tag}</span> : null}
       {r.end}
       {menu.open ? (
         <PlaceMenu p={p} snap={snap} menu={menu} unread={r.fresh} onClose={() => setRemoving(p)} />
       ) : null}
     </li>
+  )
+}
+
+/** a space under its project: the line in the project's colour beside it, unbroken from row to row */
+const projectLine = 'before:pointer-events-none before:absolute before:inset-y-0 before:left-[18px] before:w-0.5 before:bg-[var(--project)] before:opacity-45 phone:before:left-[21px]'
+
+/** its machine can't be reached */
+const offlineOn = (snap: Snapshot, p: Place) => !!snap.machines?.some((m) => m.machine === p.machine && m.status === 'off' && !m.connecting)
+
+/** A project's heading, as the window's: its colour, its name, what waits on you in it (folded too; a tap opens Tasks, on
+ *  the project where the screen is wide) and, where a lead is, its Lead button with the lead's own word. A tap elsewhere on it folds it. */
+function ProjectHeading({ x, snap, colour, className }: { x: Project & { shut: boolean }; snap: Snapshot; colour: string | undefined; className?: string }) {
+  const id = `p:${x.slug}`
+  // the tasks of the project as Tasks counts them (lib/panel-summary.js bucketOf), a closed space's too
+  const waiting = new Set(needsYou(snap).map((w) => w.task))
+  const mine = (t: Task) => !t.archived && bucketOf({ space: t.space ?? null, folder: t.taskFolder ?? null, name: t.listName ?? '' }, snap.projects!) === id
+  const need = snap.look?.red === false ? 0 : snap.tasks.filter((t) => waiting.has(t.id) && mine(t)).length
+  const ready = snap.look?.green === false ? 0 : snap.tasks.filter((t) => t.status === 'ready' && !waiting.has(t.id) && mine(t)).length
+  const lead = leadOf(x.lead)
+  const openTasks = () => {
+    // on the project where the panel can be narrowed: the phone's Tasks always shows every project. The list is a drawer
+    // on a phone: it closes over the Tasks it opens
+    setUI({ taskScope: id, cur: 0, drawer: false, sideShut: false })
+    openNeeds()
+  }
+  const openLead = () => {
+    goPlace(lead!.place)
+    setUI({ term: lead!.term, arts: null })
+  }
+  return (
+    <li data-heading={id} data-project-heading={x.slug} className={clsx(rowClass(false, false, true), '@container group gap-2 select-none', className)}>
+      <span aria-hidden className="size-2.5 shrink-0 rounded-[3px] bg-fg3" style={colour ? { background: colour } : undefined} />
+      <h2 className="contents">
+        <button type="button" aria-expanded={!x.shut} onClick={() => toggleFold(id)} className="min-w-0 cursor-pointer truncate text-left font-semibold text-fg outline-none after:absolute after:inset-0 after:rounded-[inherit] keys:focus-visible:after:shadow-[inset_0_0_0_1.5px_var(--focus)]">
+          {x.title}
+        </button>
+      </h2>
+      {x.shut ? <NextIcon aria-hidden className="size-3 shrink-0 text-fg3 phone:size-3.5" /> : null}
+      {need || ready ? (
+        <button type="button" data-waits={need ? 'need' : 'ready'} onClick={openTasks} className="hit relative z-1 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full text-[0.75rem] text-fg2 phone:text-[0.8125rem]">
+          <span aria-hidden className={clsx('size-[7px] rounded-full', need ? 'bg-need' : 'bg-ready')} />
+          {/* a narrow list says the number alone, so the project's name keeps its room (as the window's) */}
+          <span>{need || ready}<span className="sr-only @[17rem]:not-sr-only"> {need ? 'waiting' : 'ready'}</span></span>
+        </button>
+      ) : null}
+      <span className="flex-1" />
+      {lead ? (
+        <button type="button" aria-label={`Open the lead of ${x.title}${lead.say ? `, ${lead.say.word}` : ''}`} onClick={openLead} className="hit relative z-1 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[8px] bg-hover px-2 py-0.5 text-[0.75rem] text-fg2 hover:bg-sel hover:text-fg phone:py-1 phone:text-[0.8125rem]">
+          {/* a dot, not the word: the project's name keeps its room on a phone */}
+          {lead.say && lead.say.tone !== 'quiet' ? <span aria-hidden className={clsx('size-[7px] rounded-full', lead.say.tone === 'red' ? 'bg-need' : 'bg-ready')} /> : null}
+          <LeadSign />
+          Lead
+        </button>
+      ) : null}
+    </li>
+  )
+}
+
+/** the lead's sign (lib/lead-sign.js; mods/workspace-chrome-skepr/lead-cells-14.svg): the front cell of a wedge and two behind it */
+function LeadSign() {
+  return (
+    <svg aria-hidden viewBox="0 0 14 14" fill="currentColor" className="size-3.5 shrink-0">
+      <path d="M13 1L14 5L11 8L7 7L6 3L9 0z" />
+      <path opacity=".5" d="M5 4L6 7L4 9L1 8L0 5L2 3z" />
+      <path opacity=".5" d="M10 9L7 8L5 10L6 13L9 14L11 12z" />
+    </svg>
+  )
+}
+
+/** the sidebar by project (byProject): Pinned, the projects, your sections, the spaces in none, then a line per machine */
+function ByProject({ g, snap }: { g: NonNullable<ReturnType<typeof byProject>>; snap: Snapshot }) {
+  const dark = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
+  const rows = (under: string, list: Place[], at: 'top' | 'machine', grouped: { fixed?: boolean } = {}) =>
+    list.map((p) => <Space key={p.id} p={p} snap={snap} at={at} grouped={grouped} sort={{ under, ids: list.map((x) => x.id) }} />)
+  const claimed = new Set(g.projects.flatMap((x) => x.spaces.map((p) => p.id)))
+  const gap = 'mt-3 phone:mt-4'
+  return (
+    <>
+      <List>
+        {g.pinned ? (
+          <>
+            <SectionHeading g={g.pinned} snap={snap} at="top" />
+            {g.pinned.shown.map((p) => (
+              <Space key={p.id} p={p} snap={snap} at="top" grouped={{ fixed: claimed.has(p.id) }} sort={{ under: PINNED, ids: g.pinned!.shown.map((x) => x.id) }} />
+            ))}
+          </>
+        ) : null}
+        {g.projects.map((x, i) => {
+          const colour = colourHex(x.slug, dark, snap.projects!) ?? undefined
+          return (
+            <Fragment key={x.slug}>
+              <ProjectHeading x={x} snap={snap} colour={colour} className={i || g.pinned ? gap : undefined} />
+              {/* a project's spaces stay where the project file has them */}
+              {x.rows.map((p) => <Space key={p.id} p={p} snap={snap} at="top" grouped={{ colour, fixed: true }} sort={{ under: `p:${x.slug}`, ids: [p.id] }} />)}
+            </Fragment>
+          )
+        })}
+        {g.sections.map((s) => (
+          <Fragment key={s.s.id}>
+            <SectionHeading g={s} snap={snap} at="top" className={gap} />
+            {!s.shut && s.empty ? <EmptySection inner={false} /> : null}
+            {rows(s.s.id, s.shown, 'top')}
+          </Fragment>
+        ))}
+        {g.loose.length ? (
+          <li data-no-project className="flex min-h-8 items-end px-2 pb-1 text-[0.75rem] font-medium text-fg3 select-none phone:min-h-9 phone:px-3 phone:text-[0.8125rem] mt-3 phone:mt-4">No project</li>
+        ) : null}
+        {g.loose.map((t) => <Fragment key={t.m.id}>{rows(t.m.id, t.spaces, 'machine')}</Fragment>)}
+      </List>
+      <List className="pt-3 phone:pt-4">
+        {g.machines.map((m) => <MachineHeading key={m.id} m={m} shut={false} line order={g.machines.map((x) => x.id)} />)}
+      </List>
+    </>
   )
 }
 
@@ -687,8 +859,9 @@ function Emoji({ e }: { e: string }) {
  *  space, New section there) and its meter, a red dot when its health couldn't be read. Not connected: "Offline" (or
  *  "Connecting…"), dimmed and folded, a tap opening it for now. Its menu renames it and moves it up or down; it drags
  *  among the machines (a finger held first), its spaces and sections along (SHEP-153); a space of its own dropped on it
- *  goes back to its top. order: the machines as they show. */
-function MachineHeading({ m, shut, order, className }: { m: Machine; shut: boolean; order: string[]; className?: string }) {
+ *  goes back to its top. order: the machines as they show. line: by project (SF-242) it heads nothing, so it folds
+ *  nothing: one line under the list that keeps its menu, its meter and Offline. */
+function MachineHeading({ m, shut, order, line, className }: { m: Machine; shut: boolean; order: string[]; line?: boolean; className?: string }) {
   const menu = useRowMenu({ beside: true })
   const off = offline(m)
   const i = order.indexOf(m.id)
@@ -707,6 +880,7 @@ function MachineHeading({ m, shut, order, className }: { m: Machine; shut: boole
       icon={<MachineMark m={m} />}
       held={menu.held}
       shut={shut}
+      plain={line}
       dim={off}
       toggle={off ? () => toggleOff(m.id) : undefined}
       data-machine={m.id}
@@ -877,8 +1051,8 @@ function stepPlace(e: KeyboardEvent, ui: UI, snap: Snapshot) {
   if (ui.search || ui.adding || ui.viewer || removing) return false
   e.preventDefault()
   // from where it sits with every section open: the open space may be in a folded one
-  const shown = new Set(shownIds(placeTree(snap, folded, pending)))
-  const all = shownIds(placeTree(snap, [], pending, allOpen(snap)))
+  const shown = new Set(shownIds(snap, folded, pending))
+  const all = shownIds(snap, [], pending, allOpen(snap))
   const i = all.indexOf(ui.place)
   const id = e.key === 'ArrowUp' ? all.slice(0, Math.max(0, i)).findLast((x) => shown.has(x)) : all.slice(i + 1).find((x) => shown.has(x))
   if (!id) return true
@@ -893,6 +1067,7 @@ function Places() {
   const fold = useFolded()
   const mine = usePending()
   const opened = useOpenedOff()
+  const grouped = byProject(snap, fold, mine)
   const { top, tree } = placeTree(snap, fold, mine, opened)
   // going to a space folds nothing open, as the window's: a folded section shows the space you're in anyway (placeTree)
   useEffect(() => {
@@ -908,6 +1083,14 @@ function Places() {
     )
     if (Object.keys(left).length !== Object.keys(pending).length) setPending(left)
   }, [snap])
+  if (grouped) {
+    return (
+      <>
+        <SpacesHeading />
+        <ByProject g={grouped} snap={snap} />
+      </>
+    )
+  }
   return (
     <>
       <SpacesHeading />

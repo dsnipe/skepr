@@ -92,7 +92,7 @@ In this repository the same files run through the Python twin `mods/projects-sid
 
 ## 8. A tab as the lead, and the project as a group (spec SB-2, SB-3, SB-9, SB-10)
 
-`projects.<slug>.lead` is a bare space id (the form of sections 1-7) **or** the tab endpoint `"tab:<space id>#<tab name>"` (PJ-32); a project needs no lead, at any size (PJ-37). The mod knows both, and groups a project's spaces. Pure code: `parseLead`, `leadIcons`, `leadMarks` in `mods/projects-sidebar/lead-icons.js`, `projectGroups`, `leadTabs` and the folding helpers in `mods/projects-sidebar/project-groups.js` (no `herdr` import); twins in `mods/projects-sidebar/lib/hp/sidebar.py`: `lead_icons`, `lead_marks`, `project_groups`.
+`projects.<slug>.lead` is a bare space id (the form of sections 1-7) **or** the tab endpoint `"tab:<space id>#<tab name>"` (PJ-32); a project needs no lead, at any size (PJ-37). The mod knows both, and groups a project's spaces. Pure code: `parseLead`, `leadIcons`, `leadMarks` in `mods/projects-sidebar/lead-icons.js`, `projectGroups`, `leadTabs` and the folding helpers in `lib/project-groups.js` (no `herdr` import); twins in `mods/projects-sidebar/lib/hp/sidebar.py`: `lead_icons`, `lead_marks`, `project_groups`.
 
 ### 8.1 The lead value and the mark
 
@@ -272,7 +272,7 @@ Pure code: `mods/projects-sidebar/project-pick.js` (no `herdr` import, nothing t
 
 ## 13. Pinned sessions keep their project (spec SB-25, SB-26, SB-27)
 
-Herdr has no pinned *space*: only a session (terminal) is pinned, and the mod keeps the list of pinned addresses in its own store (`views/agents.js` `pins`). The combined Spaces view draws the pinned sessions in the Pinned group above every space. Pure code: `mods/projects-sidebar/project-groups.js` (no `herdr` import, nothing throws, nothing it is given is changed).
+Herdr has no pinned *space*: only a session (terminal) is pinned, and the mod keeps the list of pinned addresses in its own store (`views/agents.js` `pins`). The combined Spaces view draws the pinned sessions in the Pinned group above every space. Pure code: `lib/project-groups.js` (no `herdr` import, nothing throws, nothing it is given is changed).
 
 | Function | Gives |
 |---|---|
@@ -351,7 +351,7 @@ The mod works out what each recorded id means **itself**, from `projects.json` a
 
 ### 18.1 The rule
 
-`space-identity.js` (pure) is the twin of `mods/projects-sidebar/lib/hp/identity.py` (PJ-44). `resolve({recorded, names, folders, live, local, complete, holders, machines, openIds})` gives `{<recorded id>: {state, live, candidates, target, basis, reason, holder}}`, the keys and values of the Python `Resolution.to_dict()`; `norm` and `aliases` (`{open id: recorded id}` for reopened ones) are twins too. **An exception to the twin rule:** `identity.word` (the word a person reads for a state, used by `hp` through `stale.py`) has no JavaScript twin: the window never shows that word; `test/projects/unit/test_identity.py` (T-ID-22) still tests the Python one. `fileInputs(root, machine)` builds `recorded`, `holders`, `names` and `folders` from the parsed file (leads, members that are not `tab:` refs, link ends; a lead or member holds; `home` is recorded and held as `""`); `sidebar.file_inputs` is its twin. Goldens: `test/projects/fixtures/space-identity/`, one format for both runners. `norm` strips the characters Python's `strip()` strips, not JavaScript's `trim()`.
+`lib/space-identity.js` (pure; like `lib/project-groups.js`, copied into the mod by `bin/sync-shared`) is the twin of `mods/projects-sidebar/lib/hp/identity.py` (PJ-44). `resolve({recorded, names, folders, live, local, complete, holders, machines, openIds})` gives `{<recorded id>: {state, live, candidates, target, basis, reason, holder}}`, the keys and values of the Python `Resolution.to_dict()`; `norm` and `aliases` (`{open id: recorded id}` for reopened ones) are twins too. **An exception to the twin rule:** `identity.word` (the word a person reads for a state, used by `hp` through `stale.py`) has no JavaScript twin: the window never shows that word; `test/projects/unit/test_identity.py` (T-ID-22) still tests the Python one. `fileInputs(root, machine)` builds `recorded`, `holders`, `names` and `folders` from the parsed file (leads, members that are not `tab:` refs, link ends; a lead or member holds; `home` is recorded and held as `""`); `sidebar.file_inputs` is its twin. Goldens: `test/projects/fixtures/space-identity/`, one format for both runners. `norm` strips the characters Python's `strip()` strips, not JavaScript's `trim()`.
 
 ### 18.2 The window
 
@@ -659,3 +659,15 @@ every live sub-agent under it, those with a row of their own too (`node.down`): 
 
 Tests: `test/projects/sidebar/agents-view.test.js` (pure), `agents-project.test.js` and `agents-state.test.js` (the views), `end-session.test.js`,
 `fake/agents-world.js` (the window of thirty agents).
+
+## 26. The web app's space list (spec SB-67)
+
+One rule for the window and the web app: `lib/project-groups.js` and `lib/space-identity.js` (`bin/sync-shared` copies them into the mod; `web/plugins/places` imports them). The web side is `web/plugins/places/projects.ts` (no React) and the drawing in `client.tsx`.
+
+- The source is the snapshot's `projects`, the text of the main machine's `projects.json`; `service/main.ts` gives `""` with the add-on off.
+- `projectGroups` is asked **once for all machines**, so a project is one group. `ids` are `<machine>/<space id>`, this machine's name being the file's `machine`, else the snapshot's `host`. A worktree space follows the main space of its repository on the same machine.
+- The window argument of section 18 gets every space's name and folder; it is complete when a space of this machine is listed, and a machine that is not connected makes its spaces unknown, not closed. The web list draws no closed rows.
+- `leadOf(lead)` finds where Lead goes: the tab whose role is Lead, else the space's Assistant when it leads, else the tab of the recorded name, else there is no button.
+- Order drawn: Pinned, the projects (`layout` order, which is the order of their first space in the list), the person's sections, No project, then one line per machine. `Alt` + arrows walk the same order.
+
+Tests: `web/plugins/places/list.test.tsx`.

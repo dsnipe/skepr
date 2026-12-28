@@ -113,6 +113,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 - Whether a mod piles up unfinished work in Herdr ([Develop](develop.md#herdrs-host-tasks)): `service/host-tasks.ts` counts it by the
   line that began it, on a clock the test moves, with answers that are slow, missing or cut off. `HOST_TASKS=1 bun test
   service/host-tasks.test.ts` prints each mod's numbers.
+- Tests on `service/host-tasks.ts`: a fake exec that never answers still times out after 30 s; return a huge `after` value
+  to keep it pending.
 - `go` (`lib/repeat.js`) gives `cx.spawn` nothing to wait for: a stub that waits for what it started needs a short wait instead. A
   stub's `timer.after` must not run a timer with a delay at once, or a loop with a time limit never ends.
 - In the sidebar's node tests (`test/projects/sidebar`) a drawn stand-in element answers to every name, `then` too: never return

@@ -139,13 +139,19 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 
 ![The project model: a lead with members, a tab with a link, another project refused, home sees all](projects/diagrams/01-project-model.png)
 
-**The sidebar** (window only; the web app has no project groups) draws every project, of one space
+**The sidebar** draws every project, of one space
 too, as a group, the projects first and the spaces of no project below them under **No project**. Its header has a square in the project's colour, the name, what waits on you there (a click opens
 Tasks on it) and a quiet **Lead** button that opens the lead and says how it is doing; a click elsewhere on the header folds. A thin
 line in the project's colour runs down beside its spaces. The lead has no other row there: while it is open its project's header is lit,
 and a short bar marks the space you are in. When the lead's session is closed the button says **No lead**, and a
 click on it picks a new one.
-The lead is also at hand in every space of its project: a small tab at the far left, with a sign in the project's colour and no word.
+The web app's space list, on the phone too, has the same projects in the same colours: **Pinned** first, then the
+projects, then your own sections, then **No project**. A project with spaces on two machines is one group there, the
+other machine's spaces carry a small tag with its name, and each machine keeps one line under the list. A folded
+heading there keeps the words that say what waits on you and the unread spaces, its Lead button opens the lead's chat, and a space of a
+project stays in its project: it isn't dragged into a section ([the web app](web.md#projects-in-the-space-list)).
+
+In the window the lead is also at hand in every space of its project: a small tab at the far left, with a sign in the project's colour and no word.
 It is the same chat wherever you open it; Alt+0 goes to it, and the Lead button opens it in place
 ([more](settings.md#the-leads-pinned-tab)).
 

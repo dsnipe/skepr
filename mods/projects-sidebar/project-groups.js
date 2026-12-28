@@ -1,5 +1,6 @@
 // The project structure the sidebar draws (stage 2): which spaces form a project, in what order, under what header.
 // Pure: no herdr import, no file, no clock; nothing here throws or writes. Contract: docs/projects/sidebar-contract.md section 8.
+// Shared: the source is lib/project-groups.js; bin/sync-shared copies it into each mod in lib/COPIES.
 import { canonical, parseLead, readRoot } from "./lead-icons.js";
 import { aliases, fileInputs, norm, resolve } from "./space-identity.js";
 
