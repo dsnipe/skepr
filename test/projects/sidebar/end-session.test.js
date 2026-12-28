@@ -180,15 +180,44 @@ test("a session with a pinned one under it is not offered, and not ended", async
   assert.deepEqual((await answer(view, menu)).did, []);
 });
 
+// A sub-agent in a tab of its own has a row of its own: ending its parent would end it too.
+const child = (status) => (f) => {
+  f.terminals.push({ address: "h2", parent: "t11", name: "helper", state: "live", status, status_ms: Date.now() - 3000 * 60000, turn: 1, labels: {}, program: { key: "claude", name: "Claude Code", agent: true } });
+  f.agents.push({ address: "h2", space: "notes", tab: "tab-h2", pane: "p-h2", tab_name: "helper", status, focused: false, program: { name: "Claude Code", agent: true } });
+  f.panes.push({ pane: "p-h2", tab: "tab-h2", terminal: "h2" });
+  f.spaces.find((s) => s.id === "notes").tabs.push({ id: "tab-h2", name: "helper" });
+};
+
+test("a sub-agent with a row of its own: counted, and its work, question or pin keeps the parent", async () => {
+  const view = await show();
+  const before = menuOf(view, "ag-t11");
+  const got = await answer(view, before, { after: () => child("working")(globalThis.fake) });
+  assert.deepEqual([got.did, got.said[0][2]], [[], "It works or waits on you now."]);
+  assert.equal(menuOf(view, "ag-t11")?.target.end, undefined, "not offered while it works");
+
+  const quiet = await show();
+  child("idle")(globalThis.fake);
+  quiet.draw();
+  await quiet.settle();
+  quiet.lists.agents.changed.h2 = { w: "idle", at: Date.now() - 3000 * 60000, n: 1 };
+  assert.match(menuOf(quiet, "ag-t11").target.end.detail, /sub-agent may end with it/);
+  quiet.lists.agents.setPins(["h2"]);
+  assert.equal(menuOf(quiet, "ag-t11")?.target.end, undefined);
+});
+
 test("a row without a tab pinned from its menu can be unpinned on its row", async () => {
   const view = await show();
   view.draw();
   globalThis.fake.shared["projects-sidebar.pin"] = "vm-demo/w4";
   deliver("pin");
   await view.settle();
-  view.lists.agents.hovered = "vm-demo/w4";
-  view.draw().get("pin-vm-demo/w4").fire("on_click");
-  assert.doesNotMatch(view.store.get("pins"), /w4/);
+  for (const sort of ["project", "priority"]) {
+    view.lists.agents.setPins(["vm-demo/w4"]);
+    globalThis.fake.shared["agents.sort"] = sort;
+    view.lists.agents.hovered = "vm-demo/w4";
+    view.draw().get("pin-vm-demo/w4").fire("on_click");
+    assert.doesNotMatch(view.store.get("pins"), /w4/, sort);
+  }
 });
 
 test("endPlan and the words", () => {

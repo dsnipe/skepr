@@ -164,7 +164,8 @@ day, with nothing at work under them, are in **Quiet for a day or more** at the 
 sessions and the one on screen never go there.
 
 A right click on a row there has **End session…** (in the place of **Close tab**; a session without a tab has a small menu with
-**Open**, **Pin to the top** and **Copy link** too). It asks first and ends that session alone; sub-agents it started end with it, except those started to keep running, as a task's workers are. When
+**Open**, **Pin to the top** and **Copy link** too). A row with something pinned, at work or waiting under it has the usual menu
+instead. It asks first and ends that session alone; sub-agents it started end with it, except those started to keep running, as a task's workers are. When
 its tab is the space's last one, the question says that the space closes too. If the session has started to work or to ask in the
 meantime, nothing happens and a toast says so.
 

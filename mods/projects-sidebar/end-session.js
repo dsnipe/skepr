@@ -39,11 +39,11 @@ export function endQuestion(plan, name, kids = 0) {
 }
 
 // Why a session asked about is not ended after all, or null. node: its node now, or null when it isn't listed; quiet: it may still
-// be ended (agents-view.js endable); live: its session is running.
-export function refusal({ live, node, quiet, changed }) {
+// be ended (agents-view.js endable); live: its session is running; below: the nodes that would end with it.
+export function refusal({ live, node, quiet, changed, below = [] }) {
   if (!live || !node) return "It is gone already.";
   const busy = (n) => Boolean(n.say) || n.kids.some(busy);
-  if (busy(node)) return "It works or waits on you now.";
+  if ([node, ...below].some(busy)) return "It works or waits on you now.";
   if (!quiet) return "It is no longer quiet.";
   return changed ? "Its tab has changed since you asked. Ask again." : null;
 }

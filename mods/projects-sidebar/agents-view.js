@@ -79,9 +79,14 @@ const longQuiet = (n, now) => !n.say && !n.role && !n.shown && Boolean(n.stamp) 
 // The session of this address when it may be ended as quiet: it and everything under it quiet for a day or more, and it isn't
 // pinned, nor is anything under it. null when not, or when it isn't there.
 export function endable(nodes, address, pins, now) {
-  const node = all(nodes).find((n) => n.address === address);
-  return node && !node.holdsPin && all([node]).every((n) => longQuiet(n, now) && !pins.includes(n.address)) ? node : null;
+  const at = new Map(all(nodes).map((n) => [n.address, n]));
+  const node = at.get(address);
+  if (!node) return null;
+  return under(node).every((a) => !pins.includes(a) && at.has(a) && longQuiet(at.get(a), now)) ? node : null;
 }
+
+// The addresses that end with a session, itself first: its sub-agents, also those with a row of their own (node.down).
+export const under = (node) => [...new Set([...walk(node).map((n) => n.address), ...(node.down ?? [])])];
 
 // Which space each session stands in (node.at, null: none that is listed), and each space's project.
 function placing(items, nodes) {
@@ -137,7 +142,6 @@ export function agentRows({ items, nodes, pins = [], scope = null, elseOpen = fa
   const lift = (node) => {
     node.kids = node.kids.filter((kid) => {
       lift(kid);
-      if (kid.holdsPin || place.has(kid.address)) node.holdsPin = true;
       if (!place.has(kid.address)) return true;
       pinned.push(kid);
       return false;

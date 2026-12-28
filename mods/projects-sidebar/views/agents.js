@@ -22,7 +22,7 @@ import { agents, inRender, panes, spaces, terminals } from "../live.js";
 import { findNode } from "./find-node.js";
 import { ASKED_FOR, END_BOX, PIN_BOX, endPlan, endQuestion, planKey, refusal } from "../end-session.js";
 import { onlyLeadView } from "../lead-tab.js";
-import { STATE_QUIET, agentRows, endable, readFolds, saidFor, stampWords, stateRows, writeFolds } from "../agents-view.js";
+import { STATE_QUIET, agentRows, endable, readFolds, saidFor, stampWords, stateRows, under as endingWith, writeFolds } from "../agents-view.js";
 import { countsLine, drawRows } from "./agents-rows.js";
 import { pinTagText, pinTagTitle } from "../project-groups.js";
 import { leadSign } from "../lead-sign.js";
@@ -32,7 +32,7 @@ import { groupWord, sessionWord, waits } from "../core/session-state.js";
 import { LEADS, ROLE, roleOf, whoIs } from "../core/roles.js";
 import { whoName } from "../who-name.js";
 import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
-import { duration, family, kidStatus, paneless, tabOwners, taskOver, taskSpace, taskWords, under } from "../core/session-list.js";
+import { byParent, duration, family, liveAgents, kidStatus, paneless, tabOwners, taskOver, taskSpace, taskWords, under } from "../core/session-list.js";
 import { every } from "../repeat.js";
 import { LINE, SLIM, TWO_LINES, programIcon as icon, rowEnd, rowParts, tabMenu, twoLines } from "../session-row.js";
 
@@ -295,10 +295,10 @@ export class Agents {
     const all = terminals();
     const now = Date.now();
     this.look(all);
-    const { paneAgents, entries, index } = this.sessions(all);
+    const { paneAgents, entries, index, whole } = this.sessions(all);
     this.listed = new Map(paneAgents.map((a) => [a.address, a.status]));
     const place = rows ? this.place?.(entries) ?? {} : {};
-    const nodes = this.nodes(entries, index, place.lead ?? null);
+    const nodes = this.nodes(entries, index, place.lead ?? null, whole);
     this.track(nodes, now);
     this.prunePins(all);
 
@@ -319,6 +319,7 @@ export class Agents {
     // Nothing is held once the list wasn't drawn.
     if (!check && (!rows || !byState)) this.places = null;
     if (!rows) return check ? { ...view, nodes, entries } : view;
+    view.nodes = nodes;
     return byState ? this.byState(view, nodes, place) : this.byProject(view, nodes, place);
   }
 
@@ -367,7 +368,7 @@ export class Agents {
 
   // Every session with what it says and its live sub-agents under it, once a draw. lead: the session of the lead that is open in a
   // pinned tab of its own (views/spaces.js leadShown): its row is the lit one.
-  nodes(entries, index, lead) {
+  nodes(entries, index, lead, whole) {
     const shown = focused()?.agent;
     const node = (address, status, entry, kid) => {
       const record = this.records.get(address) ?? kid ?? null;
@@ -380,6 +381,7 @@ export class Agents {
         say: this.says(address, status),
         shown: Boolean(entry?.focused) || address === shown || address === lead,
         kids: (index.get(address) ?? []).map((k) => node(k.address, kidStatus(k, this.listed), null, k)),
+        down: under(whole, address).map((s) => s.t.address),
       };
     };
     return entries.map((a) => node(a.address, a.status, a, null));
@@ -417,8 +419,8 @@ export class Agents {
   // The right button of a row in "Quiet for a day or more" (SF-221): the tab's menu with "End session…" in Close tab's place, or
   // without a tab the small one. canEnd: a sidebar that stays takes the answer (views/lists.js); else the row's usual menu.
   quietMenu(node, view) {
-    // a pinned session under it would end with it: not offered
-    if (!this.canEnd || node.holdsPin) return null;
+    // only when it and everything that would end with it may: nothing pinned, at work or waiting under it
+    if (!this.canEnd || !endable(view.nodes, node.address, this.pins, view.now)) return null;
     return (row) => row.on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
       const end = this.askFor(node, view);
@@ -433,16 +435,12 @@ export class Agents {
   askFor(node, view) {
     const plan = this.planFor(node, view.list);
     const name = this.nodeName(node);
-    return { ...endQuestion(plan, name, this.liveUnder(node)), plan: planKey(plan), name };
+    return { ...endQuestion(plan, name, endingWith(node).length - 1), plan: planKey(plan), name };
   }
 
   nodeName(node) {
     const { role, on } = this.nodeWho(node);
     return on ?? role ?? node.address;
-  }
-
-  liveUnder(node) {
-    return node.kids.reduce((n, kid) => n + 1 + this.liveUnder(kid), 0);
   }
 
   planFor(node, list) {
@@ -471,10 +469,13 @@ export class Agents {
     return inRender(() => {
       const now = Date.now();
       const view = this.readView({ rows: false, check: true });
-      const find = (list) => list.reduce((hit, n) => hit ?? (n.address === address ? n : find(n.kids)), null);
-      const node = find(view.nodes);
+      const at = new Map();
+      const add = (n) => { at.set(n.address, n); n.kids.forEach(add); };
+      view.nodes.forEach(add);
+      const node = at.get(address) ?? null;
+      const below = node ? endingWith(node).map((a) => at.get(a)).filter(Boolean) : [];
       const quiet = Boolean(endable(view.nodes, address, this.pins, now));
-      return { node, quiet, live: this.records.get(address)?.state === "live", plan: node ? this.planFor(node, view.entries) : null };
+      return { node, below, quiet, live: this.records.get(address)?.state === "live", plan: node ? this.planFor(node, view.entries) : null };
     });
   }
 
@@ -667,7 +668,8 @@ export class Agents {
       entries.push(this.entry(k, space, null, paneless(k, seen), false));
     }
     this.roles(entries, { spaces: known, agents: paneAgents, terminals: all, panes: allPanes, slots: shared("coordinator.slots"), tab: at, seen });
-    return { paneAgents, entries, index };
+    // whole: every live agent's children, those with a row of their own too: what ends with a session.
+    return { paneAgents, entries, index, whole: byParent(liveAgents(all)) };
   }
 
   // A terminal without a pane, in the shape of an agents() entry.
