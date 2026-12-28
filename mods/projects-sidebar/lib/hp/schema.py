@@ -162,6 +162,32 @@ def _is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def fold_name(text):
+    """A project's name as it is compared (PC-1): one case and one Unicode form (NFKC), so a name typed in another case, or with a
+    letter spelled as two code points, is the same name."""
+    import unicodedata          # only the commands compare names: a hook does not pay for it
+
+    def form(t):
+        return unicodedata.normalize("NFKC", t)
+    return form(form(text.strip()).casefold())
+
+
+def match_projects(wanted, titles):
+    """The ids of the projects that answer to `wanted`, of {id: title} (PC-1): the title as written; else the id as written or the title
+    in any case and form; else the id in any case. So a title wins over an id that nobody sees, and two answers are never guessed
+    between."""
+    import unicodedata
+    name = fold_name(wanted)
+    typed = unicodedata.normalize("NFC", wanted.strip())
+    for hit in (lambda s, t: unicodedata.normalize("NFC", t.strip()) == typed,
+                lambda s, t: s == typed or fold_name(t) == name,
+                lambda s, t: fold_name(s) == name):
+        found = [s for s, t in titles.items() if hit(s, t)]
+        if found:
+            return found
+    return []
+
+
 def auto_color(slug):
     """The automatic colour of a project (PJ-45, SB-51): COLORS[FNV-1a 32 bit of the slug's UTF-8 bytes % 8], as project-colour.js
     computes it (lone surrogates count as U+FFFD there; a slug is ASCII)."""

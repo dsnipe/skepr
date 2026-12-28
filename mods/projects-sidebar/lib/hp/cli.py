@@ -86,7 +86,7 @@ def build_parser():
     p = psub.add_parser("new", parents=[common, writing], help="a new project from spaces, with no lead")
     p.add_argument("name", metavar="NAME", help="the title; the id is made from it")
     p.add_argument("--space", dest="spaces", action="append", required=True, metavar="SPACE NAME", help="a space by name (repeat for more)")
-    p.add_argument("--id", metavar="ID", help="the project's id (default: made from the name; needed when the name has no a-z or 0-9)")
+    p.add_argument("--id", metavar="ID", help="the project's id (default: made from the name; nobody has to give one)")
     p = psub.add_parser("add", parents=[common, writing], help="add a space (it moves when it is in another project)")
     p.add_argument("project", metavar="PROJECT")
     p.add_argument("space", metavar="SPACE NAME")

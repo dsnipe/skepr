@@ -29,6 +29,28 @@ def slugify(title):
     return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:40].strip("-")
 
 
+def check_name(title):
+    """Refuse a name that is not one line with something to see in it (PC-4, PC-7)."""
+    kinds = [unicodedata.category(c) for c in title]
+    if any(k in ("Cc", "Cs", "Zl", "Zp") for k in kinds):
+        raise Refused("A name is one line of text.")
+    if not any(k[0] in "LNPS" or k == "Co" for k in kinds):          # spaces and invisible characters alone are no name
+        raise Refused("A project needs a name.")
+
+
+def free_id(doc, title):
+    """The id of a new project (PC-4): the name's Latin letters and digits, else "project"; then -2, -3, ... past every id that is
+    taken and every title that reads like it. Nobody has to see or type it."""
+    base = slugify(title) or "project"
+    taken = set(doc.projects()) | {schema.fold_name(t) for t in doc.titles().values()}
+    slug, n = base, 1
+    while slug in taken:
+        n += 1
+        tail = "-%d" % n
+        slug = base[:40 - len(tail)].rstrip("-") + tail
+    return slug
+
+
 def dumps(data):
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
@@ -79,7 +101,7 @@ class Spaces:
             if len(hits) == 1:
                 return hits[0][0]
             if hits:
-                raise Refused('the name "%s" is ambiguous: %s. Rename one of the spaces in Herdr, or give its id (sp...)'
+                raise Refused('the name "%s" is ambiguous: %s. Rename one of the spaces in Herdr first'
                               % (wanted, "; ".join('%s (folder %s)' % (r[1], r[2] or "unknown") for r in hits)))
         for row in self.rows:                                         # an id is only a fallback
             if wanted in (row[0], row[0].rpartition("/")[2]):
@@ -128,24 +150,26 @@ class Doc:
     def projects(self):
         return self.data.get("projects", {})
 
+    def titles(self):
+        return {s: str(p.get("title", s)) for s, p in self.projects().items()}
+
     def find_slug(self, text):
         wanted = norm(text)
-        projects = self.projects()
-        hits = [s for s, p in projects.items() if wanted in (s, p.get("title", s))] or [
-            s for s, p in projects.items() if wanted.lower() in (s.lower(), str(p.get("title", s)).lower())]
+        titles = self.titles()
+        hits = schema.match_projects(wanted, titles)
         if not hits:
-            raise Refused("no project %r (the projects: %s)" % (wanted, ", ".join(sorted(projects)) or "none"))
+            raise Refused("no project %r (the projects: %s)" % (wanted, ", ".join(sorted(titles.values())) or "none"))
         if len(hits) > 1:
             raise Refused('"%s" is ambiguous: %s. Use the id of the one you mean' % (
-                wanted, "; ".join('%s (title "%s")' % (s, projects[s].get("title", s)) for s in hits)))
+                wanted, "; ".join('%s (title "%s")' % (s, titles[s]) for s in hits)))
         return hits[0]
 
-    def clash(self, text, own=None):
-        """The slug of another project whose id or title is `text`, in any letter case, else None (a name must find one project)."""
-        wanted = norm(text).lower()
-        for slug, project in self.projects().items():
-            if slug != own and wanted in (slug.lower(), str(project.get("title", slug)).lower()):
-                return slug
+    def clash(self, name, own=None):
+        """The title of another project that is `name`, in any case and Unicode form, else None (a name must find one project)."""
+        wanted = schema.fold_name(name)
+        for slug, title in self.titles().items():
+            if slug != own and schema.fold_name(title) == wanted:
+                return title
         return None
 
     def title(self, slug):
@@ -248,10 +272,10 @@ def _claim(doc, canonicals, slug, spaces, notes):
         if owner is None or owner[0] == slug and owner[1] != "home":
             continue
         if owner[1] == "home":
-            raise Refused("%s is a home space (the home list of projects.json): it cannot be in a project" % name)
+            raise Refused("%s is a home space: it cannot be in a project" % name)
         other = doc.title(owner[0])
         if owner[1] == "lead":
-            raise Refused("%s is the lead space of %s: change that project's lead first (hp project lead %s ...)" % (name, other, other))
+            raise Refused("%s is the lead space of %s: change who leads that project first" % (name, other))
         doc.drop_member(owner[0], canonical)
         notes.append("moves %s out of %s" % (name, other))
 
@@ -269,16 +293,16 @@ def _old_ids(doc, spaces, canonicals):
 
 def op_new(doc, spaces, title, canonicals, slug=None):
     title = norm(title)
-    if not title:
-        raise Refused("a project needs a name")
-    if slug is None:
-        slug = slugify(title)
-        if not slug:
-            raise Refused("the title %r gives no id (only a-z and 0-9 count): pass one with --id <id>, for example --id shop" % title)
-    elif not re.fullmatch(schema.SLUG_RE, slug):
+    check_name(title)
+    if slug is not None and not re.fullmatch(schema.SLUG_RE, slug):
         raise Refused("--id %r is not an id: lower case letters, digits and - only, at most 40, starting with a letter or digit" % slug)
-    if doc.clash(title) or doc.clash(slug):
-        raise Refused("%r is already a project (id %s): pick another name (or another --id), or add spaces to it with hp project add" % (title, slug))
+    other = doc.clash(title)
+    if other:
+        raise Refused("There is already a %s. Pick another name, or add the spaces to it." % other)
+    if slug is None:
+        slug = free_id(doc, title)
+    elif slug in doc.projects():
+        raise Refused("--id %s is taken by %s: pick another id" % (slug, doc.title(slug)))
     if len(set(canonicals)) != len(canonicals):
         raise Refused("a space is named twice")
     notes = []
@@ -289,7 +313,7 @@ def op_new(doc, spaces, title, canonicals, slug=None):
     if len(canonicals) == 1:
         notes.append("a project of one space does nothing yet; add a second space to see it in the sidebar")
     names = ", ".join(spaces.name(c) or c for c in canonicals)
-    return Change('new project "%s" (id %s): spaces %s; no lead' % (title, slug, names), notes, roles=True, slug=slug)
+    return Change('new project "%s": spaces %s; no lead' % (title, names), notes, roles=True, slug=slug)
 
 
 def _closed_called(doc, spaces, slug, name):
@@ -453,15 +477,14 @@ def op_repair_as(doc, spaces, slug, recorded, live_text):
 def op_rename(doc, slug, new_title):
     new_title = norm(new_title)
     old = doc.title(slug)
-    if not new_title:
-        raise Refused("the new title is empty")
+    check_name(new_title)
     if new_title == old:
         return Change("rename %s to %r" % (old, new_title), ["the title is already that"], changed=False, slug=slug)
     other = doc.clash(new_title, own=slug)
     if other:
-        raise Refused("%r is already the id or the title of project %s: a name must find one project" % (new_title, other))
+        raise Refused("There is already a %s. Pick another name." % other)
     doc.projects()[slug]["title"] = new_title
-    return Change('rename %s to "%s" (the id %s stays)' % (old, new_title, slug), slug=slug)
+    return Change('rename %s to "%s"' % (old, new_title), slug=slug)
 
 
 def op_delete(doc, slug):

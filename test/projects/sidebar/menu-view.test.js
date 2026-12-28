@@ -372,7 +372,7 @@ const typed = (dialog, text, name = "input") => {
 };
 
 test("Rename… opens a dialog with the title selected; Enter goes to the plan card, which runs the dry run and writes nothing", async () => {
-  const view = await sidebar("tab-lead-working", { "project rename --json --dry-run -- Shop Store": ok({ plan: ['Plan: rename Shop to "Store" (the id shop stays)', "  Store will have: lead: none; members: shop-site"], diff: ["-  Shop", "+  Store"], written: false }) });
+  const view = await sidebar("tab-lead-working", { "project rename --json --dry-run -- Shop Store": ok({ plan: ['Plan: rename Shop to "Store"', "  Store will have: lead: none; members: shop-site"], diff: ["-  Shop", "+  Store"], written: false }) });
   const { open, draw, view: part } = await dialogOf(view, "rename", "project-rename");
   assert.deepEqual([open.mod, open.kind, open.modal, open.props], ["projects-sidebar", "dialog", true, { view: "project-rename", project: "Shop" }]);
   assert.match(draw().text(), /^Rename Shop/);
@@ -387,7 +387,7 @@ test("Rename… opens a dialog with the title selected; Enter goes to the plan c
   const card = await overlay(view.overlays().at(-1));
   await card.settle();
   assert.deepEqual(view.words(), ["project rename --json --dry-run -- Shop Store"]);
-  assert.match(card.draw().text(), /^Rename Shop to "Store" \(the id shop stays\) Store will have: lead: none; members: shop-site Changes to projects\.json -  Shop \+  Store A backup is kept\. Cancel Rename$/);
+  assert.match(card.draw().text(), /^Rename Shop to "Store" Store will have: lead: none; members: shop-site Changes to projects\.json -  Shop \+  Store A backup is kept\. Cancel Rename$/);
 });
 test("Rename… says what is wrong with the name and goes no further; Esc and Cancel write nothing", async () => {
   const view = await sidebar("tab-lead-working");
@@ -420,8 +420,8 @@ test("the dialog asks for the keyboard again after a moment, because the closing
   assert.ok(dialog.part.input.focused >= 2);
 });
 test("Apply on the rename card writes the plan that was shown, then one toast, and the sidebar reads projects.json again", async () => {
-  const plan = ok({ plan: ['Plan: rename Shop to "Store" (the id shop stays)'], diff: ["-  Shop", "+  Store"], written: false });
-  const done = ok({ plan: ['Plan: rename Shop to "Store" (the id shop stays)', "  Store will have: lead: none; members: shop-site"] });
+  const plan = ok({ plan: ['Plan: rename Shop to "Store"'], diff: ["-  Shop", "+  Store"], written: false });
+  const done = ok({ plan: ['Plan: rename Shop to "Store"', "  Store will have: lead: none; members: shop-site"] });
   const view = await sidebar("tab-lead-working", { "project rename --json --dry-run -- Shop Store": plan, "project rename --json --yes -- Shop Store": done });
   const card = await overlay({ props: { view: "project-plan", action: "rename", project: "Shop", args: { title: "Store" } } });
   await card.settle();
@@ -521,7 +521,7 @@ test("a plan that changed while an add card was open is shown again with the sam
 
 test("New project… from the menu: the name and the spaces, then the plan card; hp is asked only by the card", async () => {
   const input = fixture("tab-lead-working");
-  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes --space=scratch -- Docs": ok({ plan: ['Plan: new project "Docs" (id docs): spaces notes, scratch; no lead'], diff: ["+d"], written: false }) }, { window: named(), projects: input.projects });
+  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes --space=scratch -- Docs": ok({ plan: ['Plan: new project "Docs": spaces notes, scratch; no lead'], diff: ["+d"], written: false }) }, { window: named(), projects: input.projects });
   const dialog = await dialogOf(view, "new", "project-new");
   assert.deepEqual(dialog.open.props, { view: "project-new", machine: "mac-a" });
   assert.match(dialog.draw().text(), /^New project/);
@@ -546,11 +546,11 @@ test("New project… from the menu: the name and the spaces, then the plan card;
   assert.deepEqual(view.words(), ["project new --json --dry-run --space=notes --space=scratch -- Docs"]);
 });
 test("Apply on the new project card creates it and the toast says so", async () => {
-  const plan = ok({ plan: ['Plan: new project "Docs" (id docs): spaces notes; no lead', "  a project of one space does nothing yet; add a second space to see it in the sidebar"], diff: ["+d"], written: false });
-  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes -- Docs": plan, "project new --json --yes --space=notes -- Docs": ok({ plan: ['Plan: new project "Docs" (id docs): spaces notes; no lead', "  a project of one space does nothing yet; add a second space to see it in the sidebar"] }) });
+  const plan = ok({ plan: ['Plan: new project "Docs": spaces notes; no lead', "  a project of one space does nothing yet; add a second space to see it in the sidebar"], diff: ["+d"], written: false });
+  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes -- Docs": plan, "project new --json --yes --space=notes -- Docs": ok({ plan: ['Plan: new project "Docs": spaces notes; no lead', "  a project of one space does nothing yet; add a second space to see it in the sidebar"] }) });
   const card = await overlay({ props: { view: "project-plan", action: "new", project: "Docs", args: { spaces: ["notes"] } } });
   await card.settle();
-  assert.match(card.draw().text(), /^New project "Docs" \(id docs\): spaces notes; no lead a project of one space does nothing yet.*Cancel Create$/);
+  assert.match(card.draw().text(), /^New project "Docs": spaces notes; no lead a project of one space does nothing yet.*Cancel Create$/);
   card.draw().get("card-apply").click();
   await after(view);
   assert.deepEqual(view.toasts().map((t) => [t.title, t.body, t.level]), [["Created Docs", "a project of one space does nothing yet; add a second space to see it in the sidebar", "success"]]);

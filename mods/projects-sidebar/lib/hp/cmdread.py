@@ -320,10 +320,10 @@ def cmd_status(ctx):
     model = usable_model(ctx, loaded)
     wanted = ctx.args.project
     if wanted:
-        slugs = [s for s, p in model.projects.items() if wanted in (s, p.title)] or [
-            s for s, p in model.projects.items() if wanted.lower() in (s.lower(), p.title.lower())]
+        titles = {s: str(p.title) for s, p in model.projects.items()}
+        slugs = schema.match_projects(wanted, titles)
         if not slugs:
-            raise UsageError("no project %r (the projects: %s)" % (wanted, ", ".join(sorted(model.projects)) or "none"))
+            raise UsageError("no project %r (the projects: %s)" % (wanted, ", ".join(sorted(titles.values())) or "none"))
     else:
         slugs = sorted(model.projects)
     resolver = make_resolver(ctx, model)
