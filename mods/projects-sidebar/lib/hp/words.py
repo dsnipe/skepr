@@ -92,7 +92,8 @@ def next_lead(doc, lost, spaces, picked=None):
     choices = [{"label": "Nobody: %s %s on without a lead" % (titles, "goes" if len(lost) == 1 else "go"), "kind": "none"}]
     for canonical in lost[0].rest if len(lost) == 1 else []:
         if spaces.name(canonical):                                      # a closed one can't lead
-            choices.append({"label": "%s's Assistant" % names(canonical), "kind": "space", "space": names(canonical)})
+            value, label = spaces.called(canonical)
+            choices.append({"label": "%s's Assistant" % label, "kind": "space", "space": value})
     said = [(kind, value) for kind, value in (picked or {}).items() if value]
     return {"project": titles, "question": who_led(doc, lost, spaces, its=True), "choices": choices,
             "picked": None if not said else {"kind": "none"} if said[0][0] == "none" else {"kind": said[0][0], said[0][0]: said[0][1]}}

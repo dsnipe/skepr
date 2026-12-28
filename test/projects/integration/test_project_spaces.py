@@ -175,6 +175,16 @@ class LastSpace(SpacesCase):
         before = self.once("remove", "Apricot", SITE_NAME)
         self.undone(before, "Apricot")
 
+    def test_pc36_a_project_does_not_come_back_without_a_space(self):                                # T-PS-15
+        self.write("new", "Blog", "--space", "Amber")
+        self.write("new", "Docs", "--space", "herdr-projects")
+        self.write("add", "Apricot", "Amber")
+        self.write("add", "Docs", "Amber")
+        self.assertIn("Amber in Docs: it was put there after Blog was deleted", self.refused("undo", "Blog"))
+        self.write("undo", "Docs")                                                             # its last change first, then Blog's
+        self.write("undo", "Blog")
+        self.assertEqual((self.members("blog"), self.members("apricot"), self.members("docs")), ([AMBER], [SITE, INFRA], [HPSPACE]))
+
 
 class NextLead(SpacesCase):
     def setUp(self):

@@ -3,7 +3,7 @@ The pure half: lib/hp/stale.py (what is stale, who the live twin is, the id swap
 import copy
 import unittest
 
-from hp import projectops, schema, stale
+from hp import projectops, words, schema, stale
 from hp.projectops import Doc, Refused, Spaces
 
 M = "mac-a"
@@ -241,6 +241,23 @@ class Edits(unittest.TestCase):
         change = projectops.op_add(d, live(*WINDOW), "shop", [M + "/" + NEW])
         self.assertEqual(d.data["projects"]["shop"]["members"], [OLD, OLD2, OTHER, NEW])
         self.assertIn("closed", " ".join(change.notes))
+
+    def test_pc26_two_spaces_of_one_name_take_one_closed_entry_and_neither_is_lost(self):                                    # T-STL-44
+        d = doc()
+        d.data["projects"]["docs"] = {"title": "Docs", "members": [THIRD]}
+        window = live((OTHER, "shop-api", None), (NEW, "shop-web", None), (THIRD, "shop-web", None))
+        projectops.op_add(d, window, "shop", [M + "/" + NEW, M + "/" + THIRD])
+        self.assertEqual(d.data["projects"]["shop"]["members"], [NEW, OTHER, THIRD])
+        self.assertNotIn("docs", d.data["projects"])
+
+    def test_pc37_a_next_lead_whose_name_another_space_has_is_offered_by_its_id(self):                                       # T-STL-45
+        d = doc({"lead": OTHER, "members": [NEW, THIRD]})
+        window = live((OTHER, "shop-api", None), (NEW, "shop-web", "/w/web"), (THIRD, "shop-web", "/w/old"))
+        with self.assertRaises(projectops.Asks) as e:
+            projectops.op_remove(d, window, "shop", ["shop-api"])
+        asked = words.next_lead(d, e.exception.lost, window)["choices"][1:]
+        self.assertEqual([c["label"] for c in asked], ["shop-web (/w/web)'s Assistant", "shop-web (/w/old)'s Assistant"])
+        self.assertEqual([window.find(c["space"]) for c in asked], [M + "/" + NEW, M + "/" + THIRD])
 
     def test_pc26_remove_takes_a_closed_entry_out_by_its_recorded_name_and_says_closed_space(self):                         # T-STL-50
         d = doc()

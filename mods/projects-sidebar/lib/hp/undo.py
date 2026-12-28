@@ -227,6 +227,11 @@ def _bring_back(out, record, slug, before, name):
     title = before.get("title", slug)
     if slug in projects:
         raise Refused("the id of %s is taken by %s now: it cannot come back" % (title, new.title(slug)))
+    had = _view(new, before).spaces("it")
+    away = [_elsewhere(new, c, slug, name, "after %s was deleted" % title) for c in had]
+    if had and all(away):                                   # a project without a space is drawn nowhere (PC-36): it does not come back alone
+        out.stays += away
+        return
     projects[slug] = copy.deepcopy(before)
     items = [s for s in projects if s != slug]
     _place(items, slug, record["order"])

@@ -861,6 +861,7 @@ Test modules: `test/projects/integration/test_project.py` (the T-PC rows), `test
 | T-PS-12 | moved to another project, the last space leaves none behind | `add Apricot Amber` from Blog | the plan and the card say it; undone from either side | I | P0 | PC-36, PC-15 |
 | T-PS-13 | a new project that takes another's last space says so | `new Docs` with Blog's only space | the card; one undo removes Docs and brings Blog back | I | P0 | PC-4, PC-36 |
 | T-PS-14 | a project that goes is asked no next lead | its only space is the lead's | no `next_lead`; an answer is refused | I | P0 | PC-36, PC-37 |
+| T-PS-15 | a project does not come back without a space | its last space moved, then moved on to a third project | `undo Blog` is code 2 and says where the space is; after `undo Docs` it works | I | P1 | PC-36, PC-33 |
 | T-PS-20 | without an answer the plan is the question; `--yes` writes nothing | `remove`, `add` and `new` with the lead's space | `next_lead` with its choices, `card` null, code 0; with `--yes` code 2 and the same words | I | P0 | PC-37, PC-11 |
 | T-PS-21 | nobody leads next | `--next-none` | no `lead`; the card says that nobody gets the news; undone | I | P0 | PC-37 |
 | T-PS-22 | another Assistant leads next | `--next-space` | it leads and is no member; the card has Starts; undone | I | P0 | PC-37 |
@@ -1001,6 +1002,8 @@ Test modules: `test/projects/unit/test_stale.py` (the pure code: `mods/projects-
 | T-STL-41 | add when the twin is already a member still drops the closed entry | both members | one member | U | P1 | PC-26 |
 | T-STL-42 | add of a space no closed entry matches is the old add | a space with another name | appended, no note | U | P0 | PC-26 |
 | T-STL-43 | two closed entries of one name are not guessed between | two dead ids, one name | the space is appended, the note says the closed ones stay | U | P1 | PC-26 |
+| T-STL-44 | two spaces of one name added together take one closed entry, and neither is lost | one closed entry, two open spaces of its name, one from another project | the first in its place, the other appended | U | P1 | PC-26, PC-36 |
+| T-STL-45 | a next lead whose name another space has is offered by its id | two members of one name | labels with the folders; each value finds its own space | U | P1 | PC-37, PC-2 |
 | T-STL-50 | remove takes a closed entry out by its recorded name and says "closed space" | a dead member | removed, its `names` entry gone, "(a closed space)" | U | P0 | PC-26 |
 | T-STL-51 | remove prefers the open member of that name, then the closed one | open and closed members of one name; the open twin outside the project | the open one goes first; then the closed one | U | P1 | PC-26 |
 | T-STL-52 | remove of a name nothing in the project has is the old refusal | an unknown name; an open space outside the project | "No space called" / "is not in" | U | P0 | PC-26 |
@@ -1604,7 +1607,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | NG-4 | T-NG-02, T-SB-06 |
 | NG-5 | T-NG-01, T-UP-03 |
 | PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08, T-PC-95, T-PC-96, T-PC-97, T-PC-98, T-PC-99, T-PC-100, T-PC-89, T-PC-90, T-UN-16, T-UN-17 |
-| PC-2 | T-PC-10, T-PC-11, T-PC-12, T-PC-13, T-PC-15, T-PS-04, T-PS-07 |
+| PC-2 | T-PC-10, T-PC-11, T-PC-12, T-PC-13, T-PC-15, T-PS-04, T-PS-07, T-STL-45 |
 | PC-3 | T-PC-14, T-PC-16 |
 | PC-4 | T-SB-29, T-SB-32, T-PC-09, T-PC-28, T-PC-30, T-PC-31, T-PC-32, T-PC-100, T-PC-90, T-PC-91, T-PC-92, T-PC-93, T-PC-94, T-PC-33, T-PC-34, T-PS-13, L-24.1 |
 | PC-5 | T-SB-29, T-SB-31, T-PC-34, T-PC-35, T-PC-36, T-PS-01, T-PS-02, T-PS-06, T-PS-43 |
@@ -1628,18 +1631,18 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PC-23 | T-SB-21, T-SB-23, T-PC-82, T-PC-83, T-PC-84, T-PC-85, T-PC-86, T-PC-87, L-27.1 |
 | PC-24 | T-STL-01, T-STL-02, T-STL-03, T-STL-04, T-STL-05, T-STL-06, T-STL-07, T-STL-08, T-STL-09, T-STL-10, T-STL-11, T-STL-12, T-STL-107, T-STL-108, T-STL-111, T-STL-112, T-STL-123, T-STL-134, T-ID-30, L-32.1 |
 | PC-25 | T-LS-20, T-STL-20, T-STL-21, T-STL-22, T-STL-23, T-STL-24, T-STL-25, T-STL-30, T-STL-31, T-STL-100, T-STL-101, T-STL-102, T-STL-103, T-STL-104, T-STL-105, T-STL-106, T-STL-107, T-STL-108, T-STL-109, T-STL-110, T-STL-111, T-STL-112, T-STL-113, T-STL-114, T-STL-115, T-SB-35, T-ID-50, L-32.1 |
-| PC-26 | T-PS-40, T-PS-41, T-PS-42, T-PS-43, T-STL-40, T-STL-41, T-STL-42, T-STL-43, T-STL-50, T-STL-51, T-STL-52, T-STL-53, T-STL-54, T-STL-120, T-STL-121, T-STL-122, T-SB-36, T-ID-71, T-ID-73 |
+| PC-26 | T-PS-40, T-PS-41, T-PS-42, T-PS-43, T-STL-40, T-STL-41, T-STL-42, T-STL-43, T-STL-44, T-STL-50, T-STL-51, T-STL-52, T-STL-53, T-STL-54, T-STL-120, T-STL-121, T-STL-122, T-SB-36, T-ID-71, T-ID-73 |
 | PC-27 | T-STL-130, T-STL-131, T-STL-132, T-STL-133, T-STL-134, L-32.1 |
 | PC-28 | T-FLD-10, T-FLD-11, T-FLD-12, T-FLD-13, T-ID-70, L-39.1 |
 | PC-29 | T-ID-45, T-ID-50, T-ID-51, T-ID-52, T-ID-53, T-ID-54, T-ID-55, T-ID-60, T-ID-61, T-ID-62, T-ID-63, L-39.1, L-39.2 |
 | PC-30 | T-ID-22, T-ID-40, T-ID-41, T-ID-42, T-ID-43, T-ID-44, T-ID-54, T-ID-71, T-ID-72, T-ID-73, L-39.1, L-39.2 |
 | PC-31 | T-LS-14, T-LS-15, T-LS-16, T-LS-17, T-LS-18, T-LS-19, T-PS-33 |
 | PC-32 | T-UN-11, T-UN-26, T-UN-27 |
-| PC-33 | T-UN-04, T-UN-05, T-UN-06, T-UN-07, T-UN-08, T-UN-09, T-UN-13, T-UN-14, T-UN-18, T-UN-19, T-UN-22, T-UN-25, T-UN-28, T-UN-29, T-UN-50, T-UN-51, T-UN-52, T-UN-53 |
+| PC-33 | T-UN-04, T-UN-05, T-UN-06, T-UN-07, T-UN-08, T-UN-09, T-UN-13, T-UN-14, T-UN-18, T-UN-19, T-UN-22, T-UN-25, T-UN-28, T-UN-29, T-UN-50, T-UN-51, T-UN-52, T-UN-53, T-PS-15 |
 | PC-34 | T-UN-10, T-UN-16, T-UN-17, T-UN-20, T-UN-21, T-UN-23, T-UN-24, T-UN-40, T-UN-41, T-UN-42, T-PS-10, T-PS-30, T-PS-31, T-PS-32, T-UN-43, T-UN-44, T-UN-45, T-UN-46 |
 | PC-35 | T-PC-54, T-UN-30, T-UN-31, T-UN-32, T-UN-33, T-UN-34 |
-| PC-36 | T-UN-53, T-PS-01, T-PS-03, T-PS-04, T-PS-05, T-PS-06, T-PS-07, T-PS-10, T-PS-11, T-PS-12, T-PS-13, T-PS-14, T-PS-23, T-PS-32, T-PS-40, T-PS-42, T-SB-105, T-SB-106 |
-| PC-37 | T-PS-14, T-PS-20, T-PS-21, T-PS-22, T-PS-23, T-PS-24, T-PS-25, T-PS-30, T-PS-31, T-PS-33, T-PS-41, T-STL-54, T-SB-107 |
+| PC-36 | T-UN-53, T-PS-01, T-PS-03, T-PS-04, T-PS-05, T-PS-06, T-PS-07, T-PS-10, T-PS-11, T-PS-12, T-PS-13, T-PS-14, T-PS-15, T-PS-23, T-PS-32, T-PS-40, T-PS-42, T-STL-44, T-SB-105, T-SB-106 |
+| PC-37 | T-PS-14, T-PS-20, T-PS-21, T-PS-22, T-PS-23, T-PS-24, T-PS-25, T-PS-30, T-PS-31, T-PS-33, T-PS-41, T-STL-45, T-STL-54, T-SB-107 |
 | PJ-1 | T-PJ-20, T-PJ-21 |
 | PJ-2 | T-PJ-21, T-PC-30, T-PC-31 |
 | PJ-3 | T-PJ-01, T-PJ-17 |

@@ -104,6 +104,14 @@ class Spaces:
         row = self.by_id.get(canonical)
         return row[2] if self.complete and row and isinstance(row[2], str) else None      # a row of the Assistants directory alone is not recorded
 
+    def called(self, canonical):
+        """(what `find` takes for an open space, what to call it): its name, or its id and where it is when another space has that name."""
+        name = self.name(canonical)
+        if sum(1 for r in self.rows if r[1] and norm(r[1]) == norm(name)) == 1:
+            return name, name
+        machine, _, _id = canonical.rpartition("/")
+        return canonical, "%s (%s)" % (name, machine if machine and machine != self.local else self.by_id[canonical][2] or "the machine's home")
+
     def find(self, text):
         """The canonical id of the one space called `text`; ambiguous or unknown is a Refused that lists the candidates."""
         wanted = norm(text)
@@ -398,12 +406,13 @@ def op_add(doc, spaces, slug, canonicals, following=None):
     # what stands in the project under a closed space's old id is looked up before anything moves (PC-26)
     closed = {c: _closed_called(doc, spaces, slug, named(c)) if spaces.name(c) else [] for c in canonicals}
     here = {c for c in canonicals if doc.owner(c) and doc.owner(c)[0] == slug}
-    notes, done, tab_lead = [], [], False
+    notes, done, tab_lead, replaced = [], [], False, set()
     lost = _claim(doc, canonicals, slug, spaces, notes, following, headline)
     for canonical in canonicals:
-        name, old = named(canonical), closed[canonical]
+        name, old = named(canonical), [item for item in closed[canonical] if item.space not in replaced]      # two spaces of one name: one place
         if len(old) == 1:                      # the space was closed and opened again: it takes the old entry's place (PC-26)
             stale.replace(doc, slug, old[0].space, canonical, name)
+            replaced.add(old[0].space)
             notes.append("replaces the closed entry %s of %s (the space was closed and opened again; it has a new id)" % (name, title))
             was = old[0].folder
             if was is not None and spaces.folder(canonical) is not None and spaces.folder(canonical) != was:
