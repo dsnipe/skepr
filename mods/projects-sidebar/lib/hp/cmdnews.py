@@ -74,7 +74,7 @@ def lead_reach(resolver, namer, slug, project, idata, now, interval_s, log):
     else:
         idata["settle"].pop(rid, None)
         if res.state == "closed":
-            wait = "the %s %s is closed: %s waits (opened again, or hp project repair %s / hp project lead)" % (what, name, outgoing, slug)
+            wait = "the %s %s is closed: %s waits (opened again, or hp project repair %s / hp project lead)" % (what, name, outgoing, schema.project_arg(project.title))
         elif res.state == "ambiguous":
             wait = "the %s %s is ambiguous (several open spaces have its name and folder): %s waits until the person settles it" % (what, name, outgoing)
         elif res.reason == "away":

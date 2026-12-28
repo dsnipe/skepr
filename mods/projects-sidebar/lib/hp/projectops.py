@@ -34,7 +34,7 @@ def check_name(title):
     kinds = [unicodedata.category(c) for c in title]
     if any(k in ("Cc", "Cs", "Zl", "Zp") for k in kinds):
         raise Refused("A name is one line of text.")
-    if not any(k[0] in "LNPS" or k == "Co" for k in kinds):          # spaces and invisible characters alone are no name
+    if not any(k[0] in "LNPS" or k in ("Co", "Cn") for k in kinds):   # spaces and invisible characters alone are no name; Cn: an emoji this Python does not know yet
         raise Refused("A project needs a name.")
 
 
@@ -160,8 +160,9 @@ class Doc:
         if not hits:
             raise Refused("no project %r (the projects: %s)" % (wanted, ", ".join(sorted(titles.values())) or "none"))
         if len(hits) > 1:
-            raise Refused('"%s" is ambiguous: %s. Use the id of the one you mean' % (
-                wanted, "; ".join('%s (title "%s")' % (s, titles[s]) for s in hits)))
+            alike = len({schema.fold_name(titles[s]) for s in hits}) < len(hits)          # two such titles: only by hand
+            raise Refused('"%s" is ambiguous: %s. %s' % (wanted, "; ".join('%s (title "%s")' % (s, titles[s]) for s in hits),
+                                                         "Use the id of the one you mean" if alike else "Type the title of the one you mean exactly"))
         return hits[0]
 
     def clash(self, name, own=None):
@@ -286,8 +287,8 @@ def _old_ids(doc, spaces, canonicals):
     notes = []
     for item in stale.find_stale(doc, spaces):
         if item.target in canonicals and item.state == "reopened":
-            notes.append("%s is the space %s was closed and opened again as: project %s still names its old id (hp project repair %s)"
-                         % (spaces.name(item.target), _plan_label(item), doc.title(item.project), item.project))
+            notes.append("%s is the space %s was closed and opened again as: project %s still names its old id (Repair… in its menu)"
+                         % (spaces.name(item.target), _plan_label(item), doc.title(item.project)))
     return notes
 
 
@@ -342,8 +343,8 @@ def op_add(doc, spaces, slug, canonical):
     _claim(doc, [canonical], slug, spaces, notes)
     doc.add_member(slug, canonical)
     if len(closed) > 1:
-        notes.append("%d closed entries of %s are also called %s and stay: they cannot be told apart (hp project remove %s %s names one only when it is the only one)"
-                     % (len(closed), title, name, title, name))
+        notes.append("%d closed entries of %s are also called %s and stay: they cannot be told apart (Remove space… takes one out only when it is the only one)"
+                     % (len(closed), title, name))
     return Change("add %s to %s" % (name, title), notes, roles=True, slug=slug)
 
 
@@ -351,7 +352,7 @@ def op_remove(doc, spaces, slug, canonical):
     name, title = spaces.name(canonical) or canonical, doc.title(slug)
     owner = doc.owner(canonical)
     if owner and owner[0] == slug and owner[1] == "lead":
-        raise Refused("%s is the lead space of %s: name another lead first (hp project lead %s ...), or --none" % (name, title, title))
+        raise Refused("%s is the lead space of %s: choose another lead first (Make lead… in its menu)" % (name, title))
     if not owner or owner[0] != slug:
         raise Refused("%s is not in %s" % (name, title))
     doc.drop_member(slug, canonical)
@@ -374,8 +375,8 @@ def op_remove_named(doc, spaces, slug, text):
         if hits:
             break
     if len(hits) > 1:
-        raise Refused('%d closed entries of %s are called "%s": they cannot be told apart. Run hp project repair %s, or remove the others by hand'
-                      % (len(hits), title, wanted, title))
+        raise Refused('%d closed entries of %s are called "%s": they cannot be told apart. Use Repair… in its menu, or remove the others by hand'
+                      % (len(hits), title, wanted))
     if not hits:
         if refused:
             raise refused
@@ -384,7 +385,7 @@ def op_remove_named(doc, spaces, slug, text):
     name = gone.name or gone.space.rpartition("/")[2]
     lead = doc.lead(slug)
     if lead and lead[1] == gone.space:
-        raise Refused("%s is the lead space of %s (and a closed space): name another lead first (hp project lead %s ...), or --none" % (name, title, title))
+        raise Refused("%s is the lead space of %s (and a closed space): choose another lead first (Make lead… in its menu)" % (name, title))
     doc.drop_member(slug, gone.space)
     stale.forget_name(doc, gone.space)
     return Change("remove %s (a closed space) from %s" % (name, title),
@@ -514,7 +515,7 @@ def op_lead(doc, spaces, slug, new):
         if owner and owner[1] == "home":
             raise Refused("%s is a home space: it cannot lead a project" % name)
         if owner and owner[0] != slug:
-            raise Refused("%s is in %s: add it to %s first (hp project add %s %s moves it)" % (name, doc.title(owner[0]), title, title, name))
+            raise Refused("%s is in %s: add it to %s first (Add space… in its menu moves it)" % (name, doc.title(owner[0]), title))
         if owner and owner[1] == "member":
             doc.drop_member(slug, new[1])
     if old and (new is None or old[1] != new[1]) and old[1] not in doc.members(slug):

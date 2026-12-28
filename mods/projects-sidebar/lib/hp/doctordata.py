@@ -93,9 +93,10 @@ def check_stale_space(env):
                     words.append("%s (closed; a space of that name is open, folder not recorded)" % label)
                 else:
                     words.append("%s (closed: %s)" % (label, item.why))
-            fix = ("Fix: %s project repair %s" % (env.hp, slug) if any(i.target for i in shut)
+            arg = schema.project_arg(loaded.model.projects[slug].title)
+            fix = ("Fix: %s project repair %s" % (env.hp, arg) if any(i.target for i in shut)
                    else "No open space matches: pick one with %s project repair %s --space <name> --as <open space>, take the entry out with %s project remove %s <name>, or open the space again"
-                   % (env.hp, slug, env.hp, slug))
+                   % (env.hp, arg, env.hp, arg))
             rows.append(warn("DOC-STALE-SPACE", "project %s names %d space%s that %s not open under that id: %s. They have new ids now. %s" % (
                 slug, len(shut), "" if len(shut) == 1 else "s", "is" if len(shut) == 1 else "are", ", ".join(words), fix)))
         if away:
@@ -117,7 +118,7 @@ def check_space_folders(env):
         missing = [s for s in spaces if s.rpartition("/")[0] == model.machine and s not in model.folders]
         if missing:
             rows.append(info("DOC-SPACE-FOLDERS", "project %s: %d space%s with no recorded folder, so %s closed and opened again cannot be recognised: %s project repair %s records %s" % (
-                slug, len(missing), "" if len(missing) == 1 else "s", "one" if len(missing) == 1 else "a space", env.hp, slug,
+                slug, len(missing), "" if len(missing) == 1 else "s", "one" if len(missing) == 1 else "a space", env.hp, schema.project_arg(project.title),
                 "it" if len(missing) == 1 else "them")))
     return rows or ok("DOC-SPACE-FOLDERS", "every space of a project has its folder recorded")
 
@@ -191,12 +192,12 @@ def check_lead_tab(env):
         if len(leads) > 1:
             problems.append("%s: %d agents sit in the tab %s of %s (%s), so nobody can tell which one leads and each of them counts as the lead. "
                             "Pick one: the Lead button, or hp project lead %s --session %s"
-                            % (p.slug, len(leads), p.lead_tab, name, ", ".join(a for _t, a in leads), p.slug, leads[0][1]))
+                            % (p.slug, len(leads), p.lead_tab, name, ", ".join(a for _t, a in leads), schema.project_arg(p.title), leads[0][1]))
         elif leads:
             found.append("%s: tab %s in %s (%s)" % (p.slug, leads[0][0], name, leads[0][1]))
         elif state == "closed":
             problems.append("the project %s has no lead: its session in %s is closed, and nobody takes its place by itself. "
-                            "Pick one: the Lead button, or hp project lead %s" % (p.slug, name, p.slug))
+                            "Pick one: the Lead button, or hp project lead %s" % (p.slug, name, schema.project_arg(p.title)))
         elif state == "no-agent":
             idle.append("the lead of project %s in %s has no agent running (a plain shell only)" % (p.slug, name))
         else:

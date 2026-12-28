@@ -750,12 +750,13 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-PC-30 | `new` creates the file, lead-less, title as typed, members in order | no file | valid; no backup; `Written` | I | P0 | PC-4, PJ-2 |
 | T-PC-31 | `new` next to another project keeps it and every unknown field; the old bytes are the backup | a file with an unknown top-level key | both kept; one backup equal to the old bytes | I | P0 | PC-4, PC-13, PJ-2, PJ-42 |
 | T-PC-32 | a taken title is refused, in words with no terminal command | `new Apricot` | code 2, "There is already a Apricot." | I | P1 | PC-4 |
-| T-PC-42 | the title as written wins over another project's id | a title that is another's id | `show` finds the titled one | I | P1 | PC-1 |
-| T-PC-43 | an id nobody sees blocks no name | a new name that is another project's id | written with `-2` | I | P0 | PC-1, PC-4 |
-| T-PC-44 | a very long name keeps its title and gets a short id | 300 characters, twice | ids of 40 at most, the second with `-2`; titles whole | I | P2 | PC-4 |
-| T-PC-45 | an empty or invisible name, or one of several lines, is refused | empty, spaces, zero-width; a line break, a tab | code 2 with the plain words; file untouched | I | P0 | PC-4, PC-7 |
-| T-PC-46 | `--id` still sets an id and is checked | a bad id, a taken id, a good one | code 2, code 2, written | I | P2 | PC-4 |
-| T-PC-47 | an existing id and entry are not changed by a new project | a project with a Cyrillic title | both kept | I | P0 | PC-4 |
+| T-PC-95 | an id that reads like another title: the ambiguity asks for the exact title, and printed commands name the title | a title that is another's id in another case | code 2 with the advice; both found by title; `lead Store` advised | I | P0 | PC-1 |
+| T-PC-89 | the title as written wins over another project's id | a title that is another's id | `show` finds the titled one | I | P1 | PC-1 |
+| T-PC-90 | an id nobody sees blocks no name | a new name that is another project's id | written with `-2` | I | P0 | PC-1, PC-4 |
+| T-PC-91 | a very long name keeps its title and gets a short id | 300 characters, twice | ids of 40 at most, the second with `-2`; titles whole | I | P2 | PC-4 |
+| T-PC-92 | an empty or invisible name, or one of several lines, is refused | empty, spaces, zero-width; a line break, a tab | code 2 with the plain words; file untouched | I | P0 | PC-4, PC-7 |
+| T-PC-93 | `--id` still sets an id and is checked | a bad id, a taken id, a good one | code 2, code 2, written | I | P2 | PC-4 |
+| T-PC-94 | an existing id and entry are not changed by a new project | a project with a Cyrillic title | both kept | I | P0 | PC-4 |
 | T-PC-33 | one space is written with a note | `new Shop --space Amber` | the note; written | I | P1 | PC-4 |
 | T-PC-34 | a space of another project moves, in one write | `new Shop --space apricot-infra --space Amber` | the plan says "moves"; both projects edited; valid | I | P0 | PC-4, PC-5 |
 | T-PC-35 | `add` appends; a repeat has nothing to do | `add apricot Amber` twice | a member added; second: "Nothing to do", one backup | I | P0 | PC-5, PC-11 |
@@ -1515,13 +1516,13 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | NG-3 | T-INS-22 |
 | NG-4 | T-NG-02, T-SB-06 |
 | NG-5 | T-NG-01, T-UP-03 |
-| PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08, T-PC-42, T-PC-43 |
+| PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08, T-PC-95, T-PC-89, T-PC-90 |
 | PC-2 | T-PC-10, T-PC-11, T-PC-12, T-PC-13, T-PC-15 |
 | PC-3 | T-PC-14, T-PC-16 |
-| PC-4 | T-SB-29, T-SB-32, T-PC-09, T-PC-28, T-PC-30, T-PC-31, T-PC-32, T-PC-43, T-PC-44, T-PC-45, T-PC-46, T-PC-47, T-PC-33, T-PC-34, L-24.1 |
+| PC-4 | T-SB-29, T-SB-32, T-PC-09, T-PC-28, T-PC-30, T-PC-31, T-PC-32, T-PC-90, T-PC-91, T-PC-92, T-PC-93, T-PC-94, T-PC-33, T-PC-34, L-24.1 |
 | PC-5 | T-SB-29, T-SB-31, T-PC-34, T-PC-35, T-PC-36 |
 | PC-6 | T-SB-29, T-SB-31, T-PC-37 |
-| PC-7 | T-SB-29, T-SB-30, T-PC-09, T-PC-45, T-PC-38 |
+| PC-7 | T-SB-29, T-SB-30, T-PC-09, T-PC-92, T-PC-38 |
 | PC-8 | T-PC-39 |
 | PC-9 | T-SB-41, T-SB-43, T-PC-40, T-PC-41, T-PC-42, T-PC-43, T-PC-44, L-24.1 |
 | PC-10 | T-PC-45, T-PC-46, T-PC-88, T-SB-82 |

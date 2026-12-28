@@ -295,16 +295,18 @@ def cmd_show(ctx, cli, doc, resolver):
     gone = [named.name(c) for c in doc.spaces(slug) if c in items and items[c].state != "unknown"]
     reopened = {named.name(c): reopened_as(spaces, items[c]) for c in doc.spaces(slug) if c in items and reopened_as(spaces, items[c])}
 
+    arg = schema.project_arg(project.get("title", slug))
+
     def mark(c):
         item = items.get(c)
         if item is None or item.reason == "cannot-tell":
             return named.name(c)
         if item.state == "reopened":
-            return "%s (reopened as %s; not written yet: hp project repair %s)" % (named.name(c), reopened_as(spaces, item), slug)
+            return "%s (reopened as %s; not written yet: hp project repair %s)" % (named.name(c), reopened_as(spaces, item), arg)
         if item.state == "closed" and name_only_as(spaces, item):
-            return "%s (closed; a space of that name is open, but its folder was never recorded: hp project repair %s)" % (named.name(c), slug)
+            return "%s (closed; a space of that name is open, but its folder was never recorded: hp project repair %s)" % (named.name(c), arg)
         return "%s (%s)" % (named.name(c), identity_words(item))
-    lead_text = "none yet: the spaces are a group; hp project lead %s --tab/--space ..." % slug if lead is None else \
+    lead_text = "none yet: the spaces are a group; hp project lead %s --tab/--space ..." % arg if lead is None else \
         ('your session, picked in the tab "%s" in %s' % (lead[2], mark(lead[1])) if lead[0] == "tab" else "the Assistant of %s" % mark(lead[1]))
     lines = ["Project %s (%s)" % (project.get("title", slug), slug),
              "  Status:  %s" % project.get("status", "active"),

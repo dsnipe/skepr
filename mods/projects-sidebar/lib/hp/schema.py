@@ -188,6 +188,12 @@ def match_projects(wanted, titles):
     return []
 
 
+def project_arg(title):
+    """A project's title as a command we print takes it: titles are unique, and an id may read like another project's title (PC-1)."""
+    import shlex
+    return shlex.quote(str(title))
+
+
 def auto_color(slug):
     """The automatic colour of a project (PJ-45, SB-51): COLORS[FNV-1a 32 bit of the slug's UTF-8 bytes % 8], as project-colour.js
     computes it (lone surrogates count as U+FFFD there; a slug is ASCII)."""

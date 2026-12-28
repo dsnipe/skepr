@@ -194,7 +194,7 @@ class AddRemove(StaleCase):
 class Wording(StaleCase):
     def test_pc27_show_says_closed_and_reopened_as_the_space_with_that_name(self):                               # T-STL-130
         out = self.hp("project", "show", "apricot").stdout
-        self.assertIn("%s (closed; a space of that name is open, but its folder was never recorded: hp project repair apricot)" % SITE_NAME, out)
+        self.assertIn("%s (closed; a space of that name is open, but its folder was never recorded: hp project repair Apricot)" % SITE_NAME, out)
         self.assertNotIn("not in the window now", out)
         self.assertIn(INFRA_NAME, out)
 
