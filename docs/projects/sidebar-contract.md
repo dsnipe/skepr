@@ -607,9 +607,10 @@ nextFilter(filter, counts)   readFolds(text)   writeFolds(folded)
 - A quiet session leaves its place only with everything under it. One whose time nobody knows is never quiet.
 - `order` is every session from top to bottom, whatever is folded, filtered or outside the picked project; `setAgentOrder` gets those with a pane.
 
-**Since when** (`localStorage` `changed`, address -> `{ w: the word, at, n: the turn, u }`): the time belongs to the word. A changed word begins when its source says:
+**Since when** (`localStorage` `changed`, address -> `{ w: the word, at, n: the turn, u, first }`): the time belongs to the word. A changed word begins when its source says:
 the question of a card by the seconds in its id, a task's word by `at` in shared `inbox.tasks`, any other by Herdr's `status_ms`; seen
-changing in this window without a newer source: now. `u: true`: nobody knows, no time is shown. "ready" that becomes idle in the same turn keeps its
+changing in this window without a newer source: now. `u: true`: nobody knows, no time is shown;
+with `first` (a session just met) the source's time is taken when it comes. "ready" that becomes idle in the same turn keeps its
 time (somebody looked). The stamps of an older version (`{ s, at }`, Herdr's state) keep their time where that state can be the word.
 
 **The view** (`views/agents-rows.js`, drawn by `views/agents.js`; `views/lists.js` gives it `place`: the outline, the scope, the open lead, the pin tags, closed tasks):
@@ -617,7 +618,7 @@ time (somebody looked). The stamps of an older version (`{ s, at }`, Herdr's sta
 | Element | What |
 |---|---|
 | `agents-counts`, `agents-count-waiting`, `-ready`, `-working` | the line of counts; the picked one on the selected ground |
-| `agents-project-<slug>` (`-<machine>`) | a heading; a click folds |
+| `agents-project-<slug>` (`-<machine>`) | a heading; a click folds, but not under a filter |
 | `ag-<address>` | a session of a space's tabs or a lost worker; the Assistant's is its space's row |
 | `agents-space-<id>` | the row of a space with no Assistant, or whose Assistant the filter leaves out |
 | `sub-<address>` | a live child |

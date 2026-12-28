@@ -134,6 +134,16 @@ test("folds: a heading and an Assistant's team, kept for the next start; a pin t
   assert.equal(root.get("ag-list").all().filter((el) => el.arg("id") === "ag-t5").length, 1);
 });
 
+test("under a filter a heading folds nothing", async () => {
+  for (const [id, stored] of [["agents-project-shop", {}], ["agents-section-pinned", { pins: '["t1"]' }]]) {
+    const view = await agentsTab({ stored });
+    assert.ok(view.draw().get(id).arg("on_click"), id);
+    view.draw().get("agents-count-waiting").click();
+    assert.ok(view.draw().get(id), id);
+    assert.equal(view.draw().get(id).arg("on_click"), undefined, id);
+  }
+});
+
 test("the pinned group folds apart in the two tabs", async () => {
   const view = await agentsTab({ stored: { pins: '["t5"]' } });
   view.draw().get("agents-section-pinned").click();

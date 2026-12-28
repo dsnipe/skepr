@@ -36,11 +36,16 @@ export function stampWords(changed, said, met, now) {
     }
     const from = Number.isFinite(source) && source > 0 ? Math.min(source, now) : null;
     if (!had) {
-      put(address, from === null ? { w: word, at: now, n: turn, u: true } : { w: word, at: from, n: turn });
+      put(address, from === null ? { w: word, at: now, n: turn, u: true, first: true } : { w: word, at: from, n: turn });
       continue;
     }
     const newer = from !== null && from > had.at;
     if (had.w === word) {
+      // Seen first without a time, and now it comes.
+      if (had.first && from !== null) {
+        put(address, { w: word, at: from, n: turn });
+        continue;
+      }
       // The same word again: another question, another turn, also while this window was closed. A finished session's status may
       // move when somebody looks at it, so there only a new turn counts.
       if (newer && (!quietly(word) || !own || had.n !== turn)) put(address, { w: word, at: from, n: turn });

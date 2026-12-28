@@ -99,17 +99,17 @@ function sessionShell(list, node, view, depth, parts, t) {
 
 // ---- the rows --------------------------------------------------------------------------------------------------------------------
 
-function projectRow(list, row, _view, t) {
+// Under a filter the headings only name what is below them: nothing folds.
+function projectRow(list, row, view, t) {
   const { project, title, colour } = row.item, id = `p:${project}`, key = `project ${row.id}`;
   return list.trackHover(h_flex(), key)
     .id(`agents-project-${row.id}`)
-    .h(HEAD).px(8).gap(7).flex_none().items_center().rounded(8).cursor_pointer()
-    .hover((s) => s.bg(t.hover))
+    .h(HEAD).px(8).gap(7).flex_none().items_center().rounded(8)
     .tooltip(title)
-    .on_click((_e, cx) => list.toggleFold(id, cx))
+    .when(!view.plan.filter, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => list.toggleFold(id, cx)))
     .child(square(`agents-square-${row.id}`, colour))
     .child(div().min_w(0).truncate().font_semibold().text_color(t.foreground).child(title))
-    .children(fold(list, row, id, list.hovered === key, {}, t));
+    .children(view.plan.filter ? [] : fold(list, row, id, list.hovered === key, {}, t));
 }
 
 // A space stands for its Assistant's session; without one it is the space's name, and a click selects the space.
@@ -162,19 +162,18 @@ function quietRow(list, { node, space }, view, t) {
 }
 
 function heading(list, { id, label, n, open, onClick, say }, t) {
-  return h_flex().id(id).h(HEAD).px(8).gap(7).flex_none().items_center().rounded(8).cursor_pointer().text_size(SMALL).text_color(t.muted)
-    .hover((s) => s.bg(t.hover).text_color(t.foreground))
-    .on_click((_e, cx) => onClick(cx))
+  return h_flex().id(id).h(HEAD).px(8).gap(7).flex_none().items_center().rounded(8).text_size(SMALL).text_color(t.muted)
+    .when(Boolean(onClick), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => onClick(cx)))
     .child(div().min_w(0).truncate().font_medium().child(label))
     .child(count(n, t))
-    .child(Icon(`chevron-${open ? "down" : "right"}`, 11))
+    .when(Boolean(onClick), (el) => el.child(Icon(`chevron-${open ? "down" : "right"}`, 11)))
     .child(fill())
     .when(Boolean(say), (el) => el.child(stateMark(`${id}-state`, say, { ring: list.slim })));
 }
 
-function sectionRow(list, row, _view, t) {
+function sectionRow(list, row, view, t) {
   return heading(list, { id: `agents-section-${row.id}`, label: row.label, n: row.count, open: !row.folded, say: row.say,
-    onClick: (cx) => list.toggleFold(row.id.startsWith("quiet") ? "open:quiet" : row.id, cx) }, t);
+    onClick: view.plan.filter ? null : (cx) => list.toggleFold(row.id.startsWith("quiet") ? "open:quiet" : row.id, cx) }, t);
 }
 
 function elseRow(list, row, _view, t) {

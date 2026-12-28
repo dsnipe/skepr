@@ -167,6 +167,8 @@ test("first sight: the source's time, else none; a restart keeps what was known"
   const fresh = stamps();
   fresh.say("working", NOW);
   assert.equal(saidFor(fresh.changed.t, NOW + DAY), null, "no source, no time");
+  fresh.say("working", NOW + MIN, { source: NOW - HOUR, own: true });
+  assert.equal(saidFor(fresh.changed.t, NOW + MIN), "1h", "the time came later");
 });
 
 test("a stamp of an older Skepr keeps its time where its state can be the word, and one long gone is dropped", () => {
