@@ -1,4 +1,4 @@
-"""What a project holds, changed in one step (docs/projects/09-spec.md PC-5, PC-6, PC-36..PC-38, SF-245): several spaces added, moved or taken
+"""What a project holds, changed in one step (docs/projects/09-spec.md PC-5, PC-6, PC-36, PC-37, SF-245): several spaces added, moved or taken
 out as one plan, one write and one undo, the next lead picked when the lead's space leaves, and the project gone with its last space.
 Processes against the fakes; nothing touches the real ~/.config or ~/.local."""
 import json

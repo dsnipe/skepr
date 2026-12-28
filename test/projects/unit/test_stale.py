@@ -219,61 +219,64 @@ class Edits(unittest.TestCase):
     def test_pc26_add_of_a_reopened_space_replaces_the_closed_entry_of_that_name_and_does_not_duplicate_it(self):         # T-STL-40
         d = doc()
         spaces = live(*WINDOW)
-        change = projectops.op_add(d, spaces, "shop", M + "/" + NEW)
+        change = projectops.op_add(d, spaces, "shop", [M + "/" + NEW])
         self.assertTrue(change.changed)
         self.assertEqual(d.data["projects"]["shop"]["members"], [NEW, OTHER])
         self.assertIn("replaces the closed", " ".join(change.notes))
 
     def test_pc26_add_when_the_twin_is_already_a_member_still_drops_the_closed_entry(self):                                # T-STL-41
         d = doc({"members": [OLD, NEW, OTHER]})
-        change = projectops.op_add(d, live(*WINDOW), "shop", M + "/" + NEW)
+        change = projectops.op_add(d, live(*WINDOW), "shop", [M + "/" + NEW])
         self.assertTrue(change.changed)
         self.assertEqual(d.data["projects"]["shop"]["members"], [NEW, OTHER])
 
     def test_pc26_add_of_a_space_no_closed_entry_matches_is_the_old_add(self):                                              # T-STL-42
         d = doc()
-        change = projectops.op_add(d, live(*WINDOW, (THIRD, "docs", None)), "shop", M + "/" + THIRD)
+        change = projectops.op_add(d, live(*WINDOW, (THIRD, "docs", None)), "shop", [M + "/" + THIRD])
         self.assertEqual(d.data["projects"]["shop"]["members"], [OLD, OTHER, THIRD])
         self.assertEqual(change.notes, [])
 
     def test_pc26_two_closed_entries_of_one_name_are_not_guessed_between(self):                                              # T-STL-43
         d = doc({"members": [OLD, OLD2, OTHER]}, names={OLD: "shop-web", OLD2: "shop-web", OTHER: "shop-api"})
-        change = projectops.op_add(d, live(*WINDOW), "shop", M + "/" + NEW)
+        change = projectops.op_add(d, live(*WINDOW), "shop", [M + "/" + NEW])
         self.assertEqual(d.data["projects"]["shop"]["members"], [OLD, OLD2, OTHER, NEW])
         self.assertIn("closed", " ".join(change.notes))
 
     def test_pc26_remove_takes_a_closed_entry_out_by_its_recorded_name_and_says_closed_space(self):                         # T-STL-50
         d = doc()
-        change = projectops.op_remove_named(d, live((OTHER, "shop-api", None)), "shop", "shop-web")
+        change = projectops.op_remove(d, live((OTHER, "shop-api", None)), "shop", ["shop-web"])
         self.assertIn("closed space", change.headline + " ".join(change.notes))
         self.assertEqual(d.data["projects"]["shop"]["members"], [OTHER])
         self.assertNotIn(OLD, d.data["names"])
 
     def test_pc26_remove_prefers_the_open_member_of_that_name_then_the_closed_one(self):                                    # T-STL-51
         d = doc({"members": [OLD, NEW, OTHER]}, names={OLD: "shop-web", NEW: "shop-web", OTHER: "shop-api"})
-        projectops.op_remove_named(d, live(*WINDOW), "shop", "shop-web")
+        projectops.op_remove(d, live(*WINDOW), "shop", ["shop-web"])
         self.assertEqual(d.data["projects"]["shop"]["members"], [OLD, OTHER])
         d = doc({"members": [OLD, OTHER]})
-        projectops.op_remove_named(d, live(*WINDOW), "shop", "shop-web")           # the open twin is not in the project: the closed entry goes
+        projectops.op_remove(d, live(*WINDOW), "shop", ["shop-web"])           # the open twin is not in the project: the closed entry goes
         self.assertEqual(d.data["projects"]["shop"]["members"], [OTHER])
 
     def test_pc26_remove_of_a_name_that_nothing_in_the_project_has_is_the_old_refusal(self):                                 # T-STL-52
         for window in (live((OTHER, "shop-api", None)), live(*WINDOW, (THIRD, "docs", None))):
             with self.assertRaises(Refused) as e:
-                projectops.op_remove_named(doc(), window, "shop", "docs")
+                projectops.op_remove(doc(), window, "shop", ["docs"])
             self.assertTrue("No space called" in str(e.exception) or "is not in" in str(e.exception))
 
     def test_pc26_two_closed_entries_of_that_name_are_ambiguous(self):                                                       # T-STL-53
         d = doc({"members": [OLD, OLD2, OTHER]}, names={OLD: "shop-web", OLD2: "shop-web", OTHER: "shop-api"})
         with self.assertRaises(Refused) as e:
-            projectops.op_remove_named(d, live((OTHER, "shop-api", None)), "shop", "shop-web")
+            projectops.op_remove(d, live((OTHER, "shop-api", None)), "shop", ["shop-web"])
         self.assertIn("2 closed", str(e.exception))
 
-    def test_pc26_a_closed_lead_is_refused_like_an_open_one(self):                                                           # T-STL-54
+    def test_pc26_a_closed_leads_space_asks_who_leads_next_like_an_open_one(self):                                             # T-STL-54
         d = doc({"lead": OLD, "members": [OTHER]})
-        with self.assertRaises(Refused) as e:
-            projectops.op_remove_named(d, live((OTHER, "shop-api", None)), "shop", "shop-web")
-        self.assertIn("lead space", str(e.exception))
+        window = live((OTHER, "shop-api", None))
+        with self.assertRaises(projectops.Asks):
+            projectops.op_remove(d, window, "shop", ["shop-web"])
+        projectops.op_remove(d, window, "shop", ["shop-web"], projectops.NOBODY)
+        self.assertEqual(d.data["projects"]["shop"].get("lead"), None)
+        self.assertEqual(d.data["projects"]["shop"]["members"], [OTHER])
 
 
 if __name__ == "__main__":
