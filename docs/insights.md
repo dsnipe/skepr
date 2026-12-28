@@ -13,7 +13,7 @@ to work when you ask ("How do I use Skepr? Any tips?"). It is an add-on, **on by
 - **Read only when you ask.** Your Assistant reads it only when you ask about how you work. It reads it as it reads anything, so what it
   reads then reaches the AI behind it (Claude or Codex). It is told to send it nowhere else. A voice call can't read it.
 - **Off is off.** Settings › Window › Add-ons › **Usage insights**, or the command below: nothing more is recorded. An update never turns
-  it on again. The log so far stays until you delete it.
+  it on again. (One exception: turned on and off again while it was an [experiment](experiments.md), it left no trace, so switch it off once more.) The log so far stays until you delete it.
 
 ```bash
 herdr-task addons off usage
