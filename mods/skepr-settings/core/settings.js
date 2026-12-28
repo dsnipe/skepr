@@ -373,8 +373,10 @@ export const INSIGHTS = {
   done: "Deleted.",
   missed: (names) => `Deleted here. Not reached: ${names}. Try again when they're online.`,
 };
-// An add-on's line: its about, and what stops a flip (stop: the titles in the way).
-export function addonAbout(about, now, stop) {
+// An add-on's line: its about, and what stops a flip (stop: the titles in the way). experiment: the id of one that is an
+// experiment (docs/experiments.md): it has a row only while it is on, so its line says how it comes back.
+export function addonAbout(about, now, stop, experiment = null) {
+  if (experiment) about = `${about} An experiment: switched off, it leaves this list; skepr experiments on ${experiment} brings it back.`;
   if (!stop.length) return about;
   const one = stop.length === 1, names = stop.join(", ");
   return now ? `${about} ${names} need${one ? "s" : ""} it: turn ${one ? "that" : "them"} off first.`

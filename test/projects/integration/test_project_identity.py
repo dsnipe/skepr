@@ -22,7 +22,7 @@ class Recorded(StaleCase):
 class Words(Recorded):
     def test_pj44_show_says_reopened_as_with_the_fix_and_the_json_has_it(self):                              # T-ID-40
         out = self.hp("project", "show", "apricot").stdout
-        self.assertIn("%s (reopened as %s; not written yet: hp project repair apricot)" % (SITE_NAME, SITE_NAME), out)
+        self.assertIn("%s (reopened as %s; not written yet: hp project repair Apricot)" % (SITE_NAME, SITE_NAME), out)
         done, data = self.run_json("project", "show", "apricot")
         self.assertEqual(data["project"]["reopened"], {SITE_NAME: SITE_NAME})
 
@@ -221,5 +221,5 @@ class Writes(ProjectCase):
         StaleCase.stale_file(self, folders=True)
         plan = self.hp("project", "new", "Fresh", "--space", SITE_NAME)
         self.assertEqual(plan.returncode, 0, plan.stderr)
-        self.assertIn("project Apricot still names its old id (hp project repair apricot)", plan.stdout)
-        self.assertIn("hp project repair apricot", plan.stdout)
+        self.assertIn("project Apricot still names its old id (Repair… in its menu)", plan.stdout)
+        self.assertNotIn("hp project", plan.stdout.split("Changes to")[0])

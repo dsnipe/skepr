@@ -12,6 +12,7 @@ from hp import note as notes
 from hp import pretool
 from hp import receive
 from hp import refusal
+from hp import schema
 from hp.actor import Actor
 from hp.adapter import ExternalError, NotFound, LOOP_LABEL
 from hp.bashparse import HC, find_sends
@@ -210,7 +211,7 @@ def lead_news_context(ctx):
     me = make_resolver(ctx, model).resolve(terminal, tabs=[model.projects[s].lead_tab for s in pending]).actor
     if me.unidentified or me.kind != "tab" or me.role != "lead" or me.project not in pending:
         return None
-    taken = inbox.take(me.project)
+    taken = inbox.take(me.project, schema.said_in(model, me.project))
     return LeadNews(taken.text, me.project, taken.ids, taken.dropped) if (taken.ids or taken.dropped) else None
 
 

@@ -29,6 +29,9 @@ MERGE_SHORT = {"ask": "ask the person first (they accept it in the Tasks panel, 
                "checks": "after checks (Herdr merges a ready task once its checks pass)",
                "auto": "on its own (Herdr merges a ready task)"}
 BY = {"space": "set for this space", "machine": "this machine's setting", "everywhere": "your setting everywhere"}
+# Said once to a running Assistant when an experiment (docs/experiments.md) goes off: its line is no longer in the block.
+GONE = {"autopilot": "Autopilot is off in Skepr now, everywhere: don't bring it up, and ignore what you were told about it. What was set is kept.",
+        "insights": "Insights are off in Skepr now: don't bring them up or run `herdr-task help insights`. What was kept stays."}
 NOTICE_END = "Nothing to answer: reply only <hc no-reply/>."
 
 
@@ -90,7 +93,12 @@ def rows(space, d=None, auto=None):
     auto: (on, schedule, direction) of its Autopilot (read when None)."""
     d = read_settings() if d is None else d
     ls = layers(d, space)
-    on, every, direction = autopilot_of(space, d) if auto is None else auto
+    on, every, direction = auto if auto is not None else (False, "", "") if addon_off("autopilot") else autopilot_of(space, d)
+
+    # what an Assistant is told of the experiments that are on; of one that is off, nothing
+    asked = (['"how are my projects doing?", insights, stats'] if not addon_off("insights") else []) + \
+            (["how the person uses Skepr, tips"] if not addon_off("usage") else [])
+    insights = "asked about " + ", ".join(asked) if asked else ""
 
     def lines(cfg, autopilot):
         t = cfg["tasks"]
@@ -127,9 +135,13 @@ def rows(space, d=None, auto=None):
              ",".join(notes) or "none", [("tasks", "start_notes"), ("tasks", "finish_notes")]),
             ("setup", "Before the agent starts", (f"{setup} (runs in each new worktree first; if it fails the task waits "
              "with why and its agent doesn't start)") if setup else "none", "on" if setup else "off", [("tasks", "setup")]),
-            ("autopilot", "Autopilot", ("on, " + a_every + (f", direction: {a_dir}" if a_dir else "")) if a_on
-             else "off" + (f" (direction when on: {a_dir})" if a_dir else ""), "on" if a_on else "off",
-             [("autopilot", "every"), ("autopilot", "events"), ("autopilot", "direction"), ("autopilot", None)]),
+            *([("autopilot", "Autopilot", (("on, " + a_every + (f", direction: {a_dir}" if a_dir else "")) if a_on
+                else "off" + (f" (direction when on: {a_dir})" if a_dir else "")) +
+                ". Before you act on a <herdr-autopilot> message or answer about it, run `herdr-task help autopilot`", "on" if a_on else "off",
+                [("autopilot", "every"), ("autopilot", "events"), ("autopilot", "direction"), ("autopilot", None)])]
+              if not addon_off("autopilot") else []),
+            *([("insights", "Insights", insights + ": before anything else run `herdr-task help insights` and do what it says", "on", [])]
+              if insights else []),
             ("reactions", "Reactions", "on (react to some of the person's messages with one emoji)" if reacting
              else "off (never react to the person's messages)", "on" if reacting else "off", [("agents", "reactions")]),
             ("suggestions", "Suggested next message", "on (end each reply with the message you'd likely send next, greyed out in the box)"
@@ -176,7 +188,9 @@ def notice(changed):
     <herdr-setting> line each (the chat strips Herdr's tags), the last saying nothing needs an answer."""
     out = []
     for i, r in enumerate(changed):
-        words = (reactions.TURNED_ON if r["value"] == "on" else reactions.TURNED_OFF) if r["key"] == "reactions" else \
+        gone = r["key"] in GONE and r["value"] == "gone"
+        words = GONE[r["key"]] if gone else f"Insights are on: {r['text']}." if r["key"] == "insights" else \
+            (reactions.TURNED_ON if r["value"] == "on" else reactions.TURNED_OFF) if r["key"] == "reactions" else \
             f"{r['label']} is now {r['text']}" + (f"; {BY[r['by']]}" if r["by"] else "; Herdr's default") + \
             ("." if r["key"] in ("autopilot", "feedback") else ". Tasks you add from now on get it; running ones keep their brief.")
         end = f" {NOTICE_END}" if i == len(changed) - 1 else ""
@@ -267,6 +281,7 @@ def settings_pass(report, quiet):
             changed = [{"key": "all"}]
         else:
             changed = [r for r in rs if had.get(r["key"]) != now_digest[r["key"]]]
+            changed += [{"key": x, "value": "gone", "scope": "everywhere"} for x in GONE if x in had and x not in now_digest]
             if not changed:  # a line no longer said: just note it
                 run(["hc", "label", addr, f"{LABEL}={digest(rs)}"])
                 continue

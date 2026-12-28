@@ -236,13 +236,6 @@
                           "active": "tasks-list"
                         },
                         {
-                          "id": "skepr-insights",
-                          "type": "block",
-                          "content": {
-                            "mod": "skepr-insights"
-                          }
-                        },
-                        {
                           "id": "artifacts",
                           "type": "stack",
                           "children": [

@@ -113,6 +113,7 @@ describe("Autopilot rocket for a linked machine's spaces (GitHub #1010)", () => 
 
   beforeEach(() => {
     shared.clear(); sidebarPx = 260;
+    shared.set("addons.experiments", ["autopilot"]);
     liveSpaces = [space("s1", true), remote("sp1"), remote("sp2")];
     machinesNow = [{ name: null, layout: "ready" }, { name: "vmb", layout: "ready" }];
     localPilot = JSON.stringify({ spaces: { s1: { on: true } } });

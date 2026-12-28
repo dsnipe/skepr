@@ -212,7 +212,7 @@ function alertNew(snap: any) {
 compat.agents = new Agents(hub);
 (compat.agents as Agents).onOffer = () => live.refresh();
 // usage insights (service/usage.ts) record while the add-on is on
-followSwitch(() => !offList().includes("insights"));
+followSwitch(() => !offList().includes("usage"));
 const machines = new Machines(hub, () => model.machineNames());
 machines.onChange = () => model.rebuild();
 compat.machineStats = (m) => machines.of(m);

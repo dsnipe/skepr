@@ -26,6 +26,7 @@ import { dirsReady } from "./dirs.js";
 import { every, within } from "./repeat.js";
 import { PanelWidths } from "./widths.js";
 import { LeftPanel } from "./left-panel.js";
+import { InsightsPanel } from "./insights-panel.js";
 import { watchVoice } from "./voice-start.js";
 import { askedMove, moveSession, placesFor } from "./move.js";
 import { guardStart } from "./host-full-view.js";
@@ -80,7 +81,8 @@ export default class Tabs extends View {
     every(cx, 700, () => { const l = layout(); this.widths.sync(find(l, "panel"), find(l, "panel-body")); });
     // The left panel with projects or without, by the Projects add-on's switch (left-panel.js).
     this.leftPanel = new LeftPanel();
-    every(cx, 400, () => this.leftPanel.follow());
+    this.insightsPanel = new InsightsPanel();
+    every(cx, 400, () => { this.leftPanel.follow(); this.insightsPanel.follow(); });
     // The voice buttons' call (voice-start.js).
     watchVoice(cx);
     // Skepr's service, which does the background work while it runs (lib/service.js).
@@ -91,15 +93,17 @@ export default class Tabs extends View {
     startTick(cx);
     // What needs the person, for Tasks' "Needs you" and the red counts (inbox.js).
     startInbox(cx);
-    // Usage insights (lib/usage.js, the insights add-on): the space and tab shown, and the time on each.
+    // Usage insights (lib/usage.js, the experiment "usage"): the space and tab shown, and the time on each.
     watchViews(cx);
-    // The add-ons switched off (lib/addons.js): Everywhere's "off" in ~/.config/skepr/settings.json, as
+    // The add-ons switched off and the experiments turned on (lib/addons.js): Everywhere's "off" and "experiments" in ~/.config/skepr/settings.json, as
     // the settings window last saved it (or pushed it here), into shared state the mods read.
     dirsReady().then((d) => readTextFile(d.settings)).then((s) => {
-      const list = JSON.parse(s ?? "{}")?.everywhere?.off;
-      const want = Array.isArray(list) ? list : [];
-      if (JSON.stringify(want) !== JSON.stringify(shared("addons.off") ?? [])) setShared("addons.off", want);
-    }).catch(() => {}).then(() => { this.leftPanel.ready = true; });
+      const kept = JSON.parse(s ?? "{}")?.everywhere;
+      for (const field of ["off", "experiments"]) {
+        const want = Array.isArray(kept?.[field]) ? kept[field] : [];
+        if (JSON.stringify(want) !== JSON.stringify(shared(`addons.${field}`) ?? [])) setShared(`addons.${field}`, want);
+      }
+    }).catch(() => {}).then(() => { this.leftPanel.ready = this.insightsPanel.ready = true; });
     // Ctrl+Shift+W comes here so a coordinator with live workers asks first, like its x.
     // At most 5 s per wait (one pending nextCommand), so a reload's old build ends at its next
     // cx use instead of staying in memory.
@@ -131,8 +135,8 @@ export default class Tabs extends View {
         if (c === "newspace-local") newSpace(null);
         // Ctrl+Shift+P (keys.json) and the palette's Plan: the Plan window, shown here since this bar always is.
         if (c === "plan") openPlan();
-        // The palette's Insights.
-        if (c === "insights") openInsights();
+        // More's Insights (menu-tasks), in a narrow window.
+        if (c === "insights" && addonOn("insights")) openInsights();
         // A machine's New space in the Spaces sidebar: the dialog there (shared "newspace.on" =
         // { machine, at }, null machine: this computer). A script's way: data/newspace-on.json
         // ({ machine }).
@@ -166,6 +170,12 @@ export default class Tabs extends View {
   syncPanel(space, panel, body, enabled) {
     if (!space || !panel) return;
     const now = panel.hidden ? null : body?.active ?? null;
+    // Its choice is a panel that isn't offered now (an experiment turned off): kept while the panel is closed, and shown
+    // again once it is offered.
+    const own = this.panels[space.id], away = Boolean(own) && own !== "inbox" && !enabled.includes(own);
+    const back = this.away === space.id && !away && now === null;
+    this.away = away ? space.id : null;
+    if (back) this.space = null;
     if (space.id !== this.space) {
       const first = this.space === undefined;
       this.space = space.id; this.pending = null;
@@ -185,7 +195,7 @@ export default class Tabs extends View {
       if (this.pending.want !== now && Date.now() < this.pending.until) return;
       this.pending = null;
     }
-    if (this.panels[space.id] === now) return;
+    if (this.panels[space.id] === now || (away && now === null)) return;
     this.panels[space.id] = now;
     localStorage.setItem("panels", JSON.stringify(this.panels));
   }
@@ -326,8 +336,9 @@ export default class Tabs extends View {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     // Tasks and Artifacts are offered (Artifacts unless its add-on is off), beside whichever of
-    // Files and Changes are on.
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "tasks", "skepr-insights", ...(addonOn("artifacts") ? ["artifacts"] : [])];
+    // Files and Changes are on; Insights once that experiment is on and its block is in the layout (insights-panel.js).
+    const insights = addonOn("insights") && Boolean(find(body, "skepr-insights"));
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "tasks", ...(insights ? ["skepr-insights"] : []), ...(addonOn("artifacts") ? ["artifacts"] : [])];
     this.syncPanel(space, panel, body, enabled);
     this.widths.sync(panel, body);
     // The side panels' buttons: words, no icons; the open panel's word is the bright one. Tasks' has its counts after it: what
@@ -352,7 +363,7 @@ export default class Tabs extends View {
     const more = [
       ["files", "Files", "mods/files/file.svg", enabled.includes("files")],
       ["changes", "Changes", "mods/changes/changes.svg", enabled.includes("changes")],
-      ["skepr-insights", "Insights", "mods/skepr-insights/insights.svg", narrow],
+      ["skepr-insights", "Insights", "mods/skepr-insights/insights.svg", narrow && insights],
       ["artifacts", "Artifacts", "mods/artifacts/artifacts.svg", narrow && enabled.includes("artifacts")],
     ].filter(([, , , offered]) => offered).map(([id, label, icon]) => ({ id, label, icon, on: shownPanel === id }));
     const moreButton = () => word("panel-more", "More", more.some(m => m.on), () => openOverlay({ mod: "menu-tasks", kind: "popup", width: 190, height: 10 + 32 * more.length, props: { tab: "more", rows: more } }))
@@ -380,7 +391,7 @@ export default class Tabs extends View {
         .when(hidden.length > 0, el => el.child(overflow())))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu-tasks", kind: "popup", width: 250, height: 543, props: { right: this.right } })).mt(LEVEL))
       .child(panelButton("tasks", "Tasks", [counts ? inboxCount() : 0, greens ? readyCount() : 0]))
-      .when(!narrow, el => el.child(panelButton("skepr-insights", "Insights", [0, 0], openInsights)))
+      .when(!narrow && insights, el => el.child(panelButton("skepr-insights", "Insights", [0, 0], openInsights)))
       .when(!narrow && enabled.includes("artifacts"), el => el.child(panelButton("artifacts", "Artifacts")))
       .when(more.length > 0, el => el.child(moreButton()))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-tasks/win-min.svg").size(16) : "−", () => run("window.minimize")))

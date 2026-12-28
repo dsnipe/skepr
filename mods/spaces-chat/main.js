@@ -168,6 +168,14 @@ export default class Spaces extends View {
   // The far read isn't waited for (it takes seconds), so it may overlap the next: each part keeps only what a newer read than the last kept one said, so an
   // older read that ends late never puts back what a newer one changed (#1108).
   readPilots(cx) {
+    // an experiment (docs/experiments.md): off, no file is read and no space has the mark
+    if (!addonOn("autopilot")) {
+      this.pilotSeq = (this.pilotSeq ?? 0) + 1;
+      this.pilotTick = 0;
+      this.nearPilots = this.farPilots = null;
+      if (this.pilots.size) { this.pilots = new Map(); cx.notify(); }
+      return;
+    }
     this.pilotTick = (this.pilotTick ?? 0) + 1;
     const far = this.pilotTick % 3 === 1;
     const seq = this.pilotSeq = (this.pilotSeq ?? 0) + 1;

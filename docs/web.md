@@ -109,8 +109,7 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
 - It reads what the window reads, through herdr-core (`hc`): the spaces, Assistants, chats and task lists of every
   connected machine, and herdr-task's files. Shared choices (pins, sidebar sections, Notify, the Window switches)
   live in its shared document, which the window keeps in step (`lib/bridge.js`). As the window does, it reads a task
-  list again only once its file changed, one read for a bunch of changes, and asks herdr-task for Autopilot only once
-  what that answers from changed (and every 5 minutes).
+  list again only once its file changed, one read for a bunch of changes.
 - Background work runs once: the scheduler's tick, serving secrets to other machines and the ask flags go to the
   service when the window's layout is 3.1 (the window sees it in `/api/health` and leaves them to it).
 - The logic both sides share is in `core/` (plain JavaScript): the mods get copies (`bin/sync-shared`), the service
@@ -133,7 +132,7 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
   recording is uploaded to `/api/dictate` only when the live words can't come. The voice agent has these Skepr tools: `look`, `open`, `send`, `screen`, `act`, `call_view` and `hang_up`
   (`core/voice.js` TOOLS), answered by the service with the web app's
   reach (`service/voice-tools.ts`): `look` reads anything (the call's context, any chat or a search in it, spaces,
-  machines, tasks, a task's summary and checks, Needs you, news, Autopilot, automations, settings, secret names,
+  machines, tasks, a task's summary and checks, Needs you, news, automations, settings, secret names,
   artifacts), `open` shows something in the app the call runs in: the very page or window that started it (the page gets
   a `nav` message on its call socket and answers `navved` with what it shows; the window's chat mod gets `nav/*.json`
   in the call folder and answers `navved/*.json`). The agent hears it's on screen only after that answer, else why
@@ -241,7 +240,7 @@ Settings → Web shows the new link and its QR code everywhere. It needs Python 
 | Work | Runs on |
 | --- | --- |
 | The task tick, the automations scheduler's check (herdr-task) | each machine with a Skepr service ticks its own; the host ticks the machines with none (VMs) that any service ran tasks on; another service ticks those only while the host can't be reached (herdr-task's lock keeps two ticks of one machine apart). A tick gets 2 minutes, then it is stopped; `/api/health` and `skepr web status` say when the last one finished and whether it is overdue ([Develop](develop.md), Time limits) |
-| Autopilot wakes and automations | each machine's own scheduler (one per machine: herdr-task's lock); the tick above only checks it runs. A space's switch flipped from another machine is handed to herdr-task on the space's own machine, which keeps it and wakes it |
+| Automations | each machine's own scheduler (one per machine: herdr-task's lock); the tick above only checks it runs |
 | News, the memory guard, retries of cut turns | inside each machine's tick, so with it |
 | Push alerts to phones | the host only (the pages subscribe there) |
 | The phone and watch app's glance feed ([glance.md](glance.md)) | the host only |

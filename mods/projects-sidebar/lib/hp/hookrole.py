@@ -11,11 +11,13 @@ from collections import namedtuple
 from hp import leads
 from hp import note as notes
 from hp import roles
+from hp import schema
 from hp.cmdbase import HP_SCRIPT, PROMPTS_DIR, hp_name, load_file, make_resolver, space_namer
 
 
-# status: block | none | never | unknown (HK-RR-5); recheck: a block built while the window did not answer (HK-RR-15)
-Role = namedtuple("Role", "block kind status recheck", defaults=(False,))
+# status: block | none | never | unknown (HK-RR-5); recheck: a block built while the window did not answer (HK-RR-15); said: the
+# block's project as texts name it, for the withdrawal
+Role = namedtuple("Role", "block kind status recheck said", defaults=(False, None))
 
 
 def role_block(ctx, terminal, strict=False):
@@ -55,7 +57,7 @@ def role_block(ctx, terminal, strict=False):
         block = notes.build_block(prompts, kind, model, actor, hp_name(ctx.environ), space_namer(model, resolver), home=ctx.home, live_of=resolver.live_of)
         if strict and resolver.unsure():
             return unknown
-        return Role(block, kind, "block", resolver.window_failed())
+        return Role(block, kind, "block", resolver.window_failed(), schema.said_in(model, role_project(block)))
     except Exception as e:      # ExternalError, NoteError, RenderError, anything: the hook stays silent
         log("note %s: %s: %s" % (terminal, type(e).__name__, e))
         return unknown
@@ -90,7 +92,7 @@ def record_role(ctx, terminal, role):
         key = current_key(ctx)
         if role.block and key:
             states.put(terminal, key, roles.block_sha(role.block), role_project(role.block),
-                       time.time() + REFRESH_RETRY_S if role.recheck else None)
+                       time.time() + REFRESH_RETRY_S if role.recheck else None, said=role.said)
         else:
             states.drop(terminal)
     except (OSError, ValueError) as e:
@@ -138,14 +140,14 @@ def refresh_from(ctx, states, terminal, current, prev, now, role):
     if role.status == "unknown":
         # HK-RR-13: undecided (an unidentified terminal, a broken file, a hung hc): the old state stays, and the same key is not judged again for a minute
         return Refresh(None, lambda: states.put(terminal, current, prev["sha"] if prev else None, prev["project"] if prev else None,
-                                                now + REFRESH_RETRY_S), False)
+                                                now + REFRESH_RETRY_S, said=prev.get("said") if prev else None), False)
     if role.status == "block":
         sha = roles.block_sha(role.block)
         project = role_project(role.block)
         text = None if prev and prev["sha"] == sha else role.block
         again = now + REFRESH_RETRY_S if role.recheck else None          # HK-RR-15
-        return Refresh(text, lambda: states.put(terminal, current, sha, project, again), bool(text) and role.kind in ("lead", "lead-tab"))
-    text = roles.none_block(prev["project"]) if role.status == "none" and prev and prev["sha"] else None
+        return Refresh(text, lambda: states.put(terminal, current, sha, project, again, said=role.said), bool(text) and role.kind in ("lead", "lead-tab"))
+    text = roles.none_block(prev["project"], prev.get("said")) if role.status == "none" and prev and prev["sha"] else None
     return Refresh(text, lambda: states.put(terminal, current, None, None), False)
 
 

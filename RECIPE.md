@@ -21,13 +21,13 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   (its settings) and Add machine.
 - **Tab bar** (42px): the space's tabs with the same roles and words, the open one a sheet that runs into the panes
   below, the others plain words; those that don't fit are in one button ("+6 · 2 waiting"). On the right `+` and the side
-  panels as words: Tasks with its red and green counts, Insights, Artifacts, and More, which holds Files and Changes.
+  panels as words: Tasks with its red and green counts, Artifacts, and More, which holds Files and Changes.
 - **Main** (the active tab): each pane has a 30px header (`pane-chat`): its session's role and name, in a grey chip in
-  the pane you are in when there are several, the folder and branch in grey, an Autopilot switch on an Assistant, a word when
+  the pane you are in when there are several, the folder and branch in grey, a word when
   it waits or is ready, and Chat | Terminal. Chat shows the agent's conversation as
   bubbles with question, permission and secret cards in the timeline, a box with attach, model choice, dictation and
   Send. Panes and the side panel are one sheet with thin lines between them.
-- **Side panel** (510px, 280–900): one of Files, Changes, Tasks, Insights or Artifacts. Tasks has a
+- **Side panel** (510px, 280–900): one of Files, Changes, Tasks or Artifacts. Tasks has a
   projects overview and a task list, with Waits on you above both; To do tasks are in Plan (a dialog over the window).
   A working task's dot fills like a pie with its % done, its second line is its ref, machine and space, and its third
   line, when there is one, is what its agent is doing (at most 40 characters).
@@ -48,9 +48,9 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   shown.
 - Ctrl+K opens Jump (spaces, tasks, artifacts), Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+Shift+Space
   starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down a space, Alt+Enter splits.
-- Skepr settings (the sidebar foot): Agents, Tasks, Autopilot, Notify, Secrets, Machines, Window and Web. Window
-  holds the look switches and the add-on switches: Artifacts, Voice and dictation, Reactions, Task browser, Autopilot,
-  Other machines, Projects, Web and Usage insights can be turned off; the rest is always on. Web shows the web app's link and Serve
+- Skepr settings (the sidebar foot): Agents, Tasks, Notify, Secrets, Machines, Window and Web. Window
+  holds the look switches and the add-on switches: Artifacts, Voice and dictation, Reactions, Task browser,
+  Other machines, Projects and Web can be turned off; the rest is always on. Web shows the web app's link and Serve
   from, the machine that serves it.
 - The web app (`https://<this machine>/skepr/`, your tailnet only): the same spaces, Assistants, tasks, cards,
   artifacts and settings on a phone, a tablet or another browser, on the same data.
@@ -93,7 +93,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 
 - `skepr doctor` says "whole", and `bin/sync-shared --check` passes.
 - Ctrl+Shift+L shows the Skepr layout: the sidebar lists your spaces by machine, the tab bar has Tasks,
-  Insights, Artifacts and More, and there is no bottom row.
+  Artifacts and More, and there is no bottom row.
 - A new space's Assistant opens as a chat; asking it for a task adds a row under Working in Tasks with a pie dot,
   and the task's Ready row has Accept.
 - An agent's permission prompt shows as a card in its chat.

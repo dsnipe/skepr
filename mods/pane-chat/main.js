@@ -132,7 +132,7 @@ const lazySlot = (pane) => Object.values(shared("coordinator.slots") ?? {}).find
 const agentOf = (chat) => terminals().find((x) => chatPane(x) === chat && x.state === "live")?.address ?? null;
 
 // The lead a pane is only a view of, in its project's pinned tab (lead-tab.js), or null: no herdr.chat names that pane.
-const leadViewed = (p) => { const project = leadViewOf(p); return project ? { project, address: null, title: project, ...leadPlaces()?.leads?.[project] } : null; };
+const leadViewed = (p) => { const project = leadViewOf(p); return project ? { project, address: null, title: "this project", ...leadPlaces()?.leads?.[project] } : null; };
 
 // Zoom (SF-207): Herdr zooms one pane of a tab, and a switch puts another pane in the old one's place, so the zoom goes
 // with it. Herdr doesn't say what split, terminal.keep and pane.close do to a zoom, and pane.zoom is a toggle: the state

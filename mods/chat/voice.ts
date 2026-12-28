@@ -111,6 +111,14 @@ async function api(path: string, key: string, init: RequestInit = {}) {
   return r.status === 204 ? null : r.json();
 }
 
+// The experiments a call is told of (docs/experiments.md): those turned on in Skepr's settings file.
+function tried(): string[] {
+  try {
+    const on = JSON.parse(readFileSync(process.env.HERDR_TASK_SETTINGS || shepPaths().settings, "utf8")).everywhere?.experiments;
+    return Array.isArray(on) ? on : [];
+  } catch { return []; }
+}
+
 // The "Herdr chat" voice agent, up to this spec (core/voice.js ensureAgent: made, or PATCHed when its tools or prompt
 // changed). (made: the one the machine that keeps the key made with it.) Only the id, a tag of the key and the spec are
 // kept here.
@@ -118,7 +126,7 @@ async function agentId(key: string, made = "") {
   const file = join(SECRETS, "elevenlabs-agent.env");
   const tag = createHash("sha256").update(key).digest("hex").slice(0, 16);
   return ensureAgent({
-    saved: envFile(file), tag, made,
+    saved: envFile(file), tag, made, tried: tried(),
     api: (path: string, init?: RequestInit) => api(path, key, init),
     save: (id: string, spec: string) => { mkdirSync(SECRETS, { recursive: true, mode: 0o700 }); writeFileSync(file, agentFile(id, tag, spec), { mode: 0o600 }); },
   }) as Promise<string>;
@@ -370,7 +378,7 @@ async function main() {
   const here = (await serviceTool("look", { what: "here" }))?.result ?? "";
   saidWhere = JSON.stringify(where());
   ws.onopen = () => {
-    ws!.send(JSON.stringify(opening(here)));
+    ws!.send(JSON.stringify(opening(here, tried())));
   };
   ws.onmessage = async (e) => {
     if (ended) return;

@@ -6,7 +6,9 @@
     "\"addons.off\" (the window's mods, lib/addons.js) and \"off\" in ~/.config/skepr/settings.json (herdr-task).",
     "An add-on without a switch is always on in 3.1.46: splitting it from the panels it lives in comes later.",
     "mods: folders under mods/. blocks: layout node ids it fills. keys: \"<context> <key>\" in keys.json. web: the web app's plugins (web/plugins), left out while it is off.",
-    "helpers: links put in ~/.local/bin. templates: ~/.config/herdr-core/templates. needs: other add-ons."
+    "helpers: links put in ~/.local/bin. templates: ~/.config/herdr-core/templates. needs: other add-ons.",
+    "\"experiment\": true: off and shown nowhere until `skepr experiments on <id>` (docs/experiments.md). The ones on are \"experiments\"",
+    "beside \"off\", shared \"addons.experiments\"; their ids are in lib/addons.js and herdr_task/base.py too (EXPERIMENTS)."
   ],
   "core": {
     "title": "Core",
@@ -25,10 +27,10 @@
   },
   "addons": [
     { "id": "tasks", "title": "Tasks", "switch": false,
-      "about": "The Tasks panel, Insights beside it, the Accept card and herdr-task: every task with its own agent, worktree, review and merge.",
-      "mods": ["tasks", "tasks-menu", "accept-card", "task-pr", "plan", "task-new", "skepr-insights"],
+      "about": "The Tasks panel, the Accept card and herdr-task: every task with its own agent, worktree, review and merge.",
+      "mods": ["tasks", "tasks-menu", "accept-card", "task-pr", "plan", "task-new"],
       "keys": ["global ctrl-shift-p"],
-      "blocks": ["tasks", "tasks-list", "tasks-thread", "skepr-insights"],
+      "blocks": ["tasks", "tasks-list", "tasks-thread"],
       "helpers": ["herdr-task"], "templates": ["worker", "reviewer"] },
     { "id": "assistants", "title": "Assistants", "switch": false, "needs": ["tasks"],
       "about": "A coordinator for every space that turns what you write into tasks, and tells you their news.",
@@ -59,7 +61,7 @@
     { "id": "browser", "title": "Task browser", "switch": true, "needs": ["tasks"],
       "about": "Each task gets its own browser you can watch and take over. Off: no Browser tab, and workers aren't given one.",
       "mods": ["task-browser"], "blocks": ["tasks-thread-browser"], "helpers": ["herdr-browser"], "web": ["browser"] },
-    { "id": "autopilot", "title": "Autopilot", "switch": true, "needs": ["assistants"],
+    { "id": "autopilot", "title": "Autopilot", "switch": true, "experiment": true, "needs": ["assistants"],
       "about": "An Assistant works on its own between your messages, from its heartbeat. Off: no Autopilot switch, and no wake-ups.",
       "web": ["autopilot"] },
     { "id": "machines", "title": "Other machines", "switch": true, "needs": ["tasks"],
@@ -74,8 +76,12 @@
         "layout:skepr ctrl-alt-8", "layout:skepr ctrl-alt-9"],
       "hooks": ["mods/projects-sidebar/hooks/hp-hook.sh"],
       "helpers": ["hp"] },
-    { "id": "insights", "title": "Usage insights", "switch": true,
-      "about": "A private log of how you use Skepr (screens, switches, buttons and times, never your words), kept only on your own machines so your Assistant can suggest better ways to work when you ask. It is never sent to Skepr's makers or anyone else. Off: nothing is recorded." },
+    { "id": "insights", "title": "Insights", "switch": true, "experiment": true, "needs": ["tasks"],
+      "about": "A tab beside Tasks: what changed lately, how long tasks take, and where time and tokens go, per project. Off: no tab, and an Assistant doesn't know of it.",
+      "mods": ["skepr-insights"], "blocks": ["skepr-insights"] },
+    { "id": "usage", "title": "Usage insights", "switch": true, "experiment": true,
+      "about": "A private log of how you use Skepr (screens, switches, buttons and times, never your words), kept only on your own machines so your Assistant can suggest better ways to work when you ask. It is never sent to Skepr's makers or anyone else. Off: nothing is recorded.",
+      "web": ["usage"] },
     { "id": "web", "title": "Web", "switch": true,
       "about": "Skepr in your browser on phone, tablet and desktop, private to your tailnet. Off: the web app stops; the service keeps working.",
       "service": true }

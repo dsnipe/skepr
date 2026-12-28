@@ -4,7 +4,7 @@ import hashlib
 import os
 import sys
 
-from .base import APP_HOME, bundle, ENTRY, hc_json, HOME, run, STORE
+from .base import addon_off, APP_HOME, bundle, ENTRY, hc_json, HOME, run, STORE
 from .store import read_list, store_files
 from .planner import config as planner_config
 
@@ -23,8 +23,8 @@ def ensure_scheduler(quiet=False):
     herdr-automations, outside Herdr's spaces."""
     need = any((d := read_list(p) or {}).get("automations") or any(t.get("state") in ("scheduled", "queued", "running", "ready") for t in d.get("tasks") or [])
                for p in store_files())
-    # A space on Autopilot (STORE/.autopilot.json) is woken by it too.
-    need = need or any((v or {}).get("on") for v in ((read_list(os.path.join(STORE, ".autopilot.json")) or {}).get("spaces") or {}).values())
+    # A space on Autopilot (STORE/.autopilot.json) is woken by it too, while that experiment is on.
+    need = need or not addon_off("autopilot") and any((v or {}).get("on") for v in ((read_list(os.path.join(STORE, ".autopilot.json")) or {}).get("spaces") or {}).values())
     # Where the window lives it also saves the backups (backup_pass), so it always runs there.
     need = need or os.path.isdir(os.path.join(APP_HOME, "mods"))
     # The planner link's machine polls it with nothing at work here.

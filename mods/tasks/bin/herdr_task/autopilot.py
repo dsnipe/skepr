@@ -924,7 +924,7 @@ def set_values(args):
 def cmd_autopilot(args):
     sub = args.autopilot
     ensure_heartbeat(make=False)  # an earlier version's starter in the file: today's, before anyone reads it
-    note = off_note("autopilot")  # #1091: no wake goes while the add-on is off, and it says so
+    note = off_note("autopilot")  # #1091: no wake goes while it is off, and it says so
     if sub == "list":
         out = list_all(getattr(args, "here", False))
         if note:
@@ -962,6 +962,8 @@ def cmd_autopilot(args):
     space = None if sub == "heartbeat" and not getattr(args, "space", None) else my_space(args)
     if space is None and sub in ("on", "off", "run-now"):
         raise Fail(PER_SPACE if sub != "run-now" else "Run now wakes one space's Assistant: pass --space.")
+    if note and sub in ("on", "run-now"):
+        raise Fail(note)  # both wake its Assistant at once, and nothing of an experiment that is off does
     msg = ""
     reads = ("show", "heartbeat", "brief")
     with state(write=sub not in reads) as d:
@@ -1012,7 +1014,7 @@ def cmd_autopilot(args):
             print(json.dumps({"space": space, "text": text}) if getattr(args, "json", False) else text)
             return
         v = everywhere_view(d) if space is None else view(d, space, a)
-    if note and sub in ("on", "run-now", "show"):
+    if note and sub == "show":
         v["addon_off"] = note
         msg = f"{msg or line_of(v)} {note.replace('is off on this machine:', 'is off on this machine, so nothing wakes:')}"
     if sub in ("on", "run-now"):

@@ -203,7 +203,7 @@ herdr-task reply HAT-4 "Use the second endpoint"     # words to its live worker 
   `<herdr-answer task="HAT-4" from="person" via="assistant" id="…">` and is kept on the task (the last 5); `show` lists
   it under "relayed answers", and the worker's template takes it as the person's own message only when that id and those
   words are there. The flag is the Assistant's statement that the words are the person's: an answer it picks itself
-  (Autopilot) goes without it. Anyone else's `reply`, any plain `hc send`, and a `reply` to a task on another machine
+  goes without it. Anyone else's `reply`, any plain `hc send`, and a `reply` to a task on another machine
   (`--on`: no terminal is known there) go unmarked. The mark rests on the caller's terminal labels: it keeps an agent
   from being talked into something by another session, not from one that sets out to fake its terminal. The worker takes
   each id once, so a copy sent again is no answer. A session that isn't on a task gets your word another way, looked up in the
@@ -279,7 +279,7 @@ a slot says how many queued tasks start before it: "Full · 2 ahead", "Full · n
 
 | State | What it means | What starts it | How it reads |
 |---|---|---|---|
-| To do | Not committed: nothing starts it by itself, except Autopilot when on | Start: it runs now, or goes in the queue when it has to wait | `To do`, or `To do · after SF-56 (Start queues it)` |
+| To do | Not committed: nothing starts it by itself | Start: it runs now, or goes in the queue when it has to wait | `To do`, or `To do · after SF-56 (Start queues it)` |
 | Queued | Committed: it waits its turn | The queue, once its `--after` tasks are accepted (Done), a slot is free and the machine has room and is not overloaded ([Settings](settings.md), Hold when overloaded) | `Queued · after SF-56`, or `Queued (3 tasks are running (3 at once))` |
 | Scheduled | Committed to a time (`--at`, `--in`) | At that time it joins the queue | `Scheduled (Mon 9:00)` |
 

@@ -119,7 +119,7 @@ class WhoLeads(LeadSessionCase):
         level, message = self.doctor()
         self.assertEqual(level, "WARN")
         self.assertIn("2 agents sit in the tab Coordinator of apricot-site (%s, %s)" % (COORD, COORD2), message)
-        self.assertIn("hp project lead apricot --session %s" % COORD, message)
+        self.assertIn("hp project lead Apricot --session %s" % COORD, message)
 
     def test_pj46_a_tasks_reviewer_or_the_assistant_in_the_picked_tab_is_not_the_lead(self):        # T-LS-08
         self.window(lead_in="Coordinator", marked=None, others=[(COORD2, "Coordinator", "claude-code")])

@@ -30,7 +30,7 @@ class StaleDoctor(DoctorCase):
         self.assertIn("apricot", row["message"])
         self.assertIn("apricot-site", row["message"])
         self.assertIn("closed; a space of that name is open, folder not recorded", row["message"])    # an old file: no folder was recorded (PJ-44)
-        self.assertIn("bin/hp project repair apricot", row["message"])
+        self.assertIn("bin/hp project repair Apricot", row["message"])
         self.assertNotIn(DEAD, row["message"])
 
     def test_pj44_with_the_folder_recorded_the_row_says_reopened_as_and_names_the_fix(self):                   # T-ID-80
@@ -41,7 +41,7 @@ class StaleDoctor(DoctorCase):
         self.assertEqual(row["level"], "WARN")
         self.assertIn("apricot-site (reopened as apricot-site)", row["message"])
         self.assertIn("Fix: ", row["message"])
-        self.assertIn("project repair apricot", row["message"])
+        self.assertIn("project repair Apricot", row["message"])
 
     def test_pj44_a_space_of_another_machine_is_an_info_away_never_closed(self):                                # T-ID-81
         data = self.stale_data()
@@ -71,7 +71,7 @@ class StaleDoctor(DoctorCase):
         (row,) = [c for c in json.loads(done.stdout) if c["code"] == "DOC-SPACE-FOLDERS"]
         self.assertEqual(row["level"], "INFO")
         self.assertIn("apricot: 2 spaces with no recorded folder", row["message"])
-        self.assertIn("project repair apricot", row["message"])
+        self.assertIn("project repair Apricot", row["message"])
         data = fixtures.project_data("no-lead-two-spaces")
         data["folders"] = {SITE: window_folder("apricot-site"), INFRA: window_folder("apricot-infra")}
         self.put(data)
@@ -88,7 +88,7 @@ class StaleDoctor(DoctorCase):
         self.assertIn("no-such-space", row["message"])
         self.assertNotIn("Fix: ", row["message"])
         self.assertIn("--space <name> --as <open space>", row["message"])
-        self.assertIn("project remove apricot", row["message"])
+        self.assertIn("project remove Apricot", row["message"])
 
     def test_doc20_one_row_per_project_and_a_clean_file_is_ok(self):                                         # T-STL-152
         data = self.stale_data()

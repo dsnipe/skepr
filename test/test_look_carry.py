@@ -298,7 +298,10 @@ class Installed(unittest.TestCase):
         rec.pop("look")
         rec.pop("blocks")
         rec["calm"] = {name: "0" * 64 for name in NAMES}
+        rec.pop("experiments", None)
         for name in NAMES:
+            # as that install left it: this one's has taken the block of Insights out (an experiment, off)
+            shutil.copy(os.path.join(cls.old, "layouts", name + ".json"), os.path.join(cls.base, APP, "layouts", name + ".json"))
             rec["files"][f"{APP}/layouts/{name}.json"] = sh.sha_bytes(sh.layout_bytes_was(json.dumps(was(name)).encode()))
         with open(path, "w") as f:
             json.dump(rec, f)
@@ -461,7 +464,7 @@ class Installed(unittest.TestCase):
         self.assertNotIn("tasks-thread-artifacts", self.update())
         self.assertEqual(self.beside(), [])
         # nor beside one that is new to them, now or while the .new stands
-        drop(d, "skepr-insights")
+        drop(d, "files")
         drop(d, "tasks-thread-pr")
         self.put(d)
         rec = self.record()
@@ -511,6 +514,7 @@ class Installed(unittest.TestCase):
         by_id(d)["main"]["content"] = {"mod": "my-board"}
         plainly = copy(d)
         del plainly["options"]
+        drop(plainly, "skepr-insights")   # an experiment, off
         n = by_id(plainly)   # nor do SF-232's left panel and footer wait for the look
         n["spaces"]["content"] = sh.PANELS[True]
         n["sidebar-footer"]["content"]["props"]["row"], n["sidebar-footer"]["size"] = True, {"px": 36}

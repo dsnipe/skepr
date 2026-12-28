@@ -8,7 +8,7 @@
 <text x="300" y="66.5" text-anchor="middle" class="s">or an issue in the planner</text>
 <rect x="150" y="120" width="300" height="60" rx="12" fill="#f1f4f7" stroke="#c9d1da" stroke-width="2"/>
 <text x="300" y="147.5" text-anchor="middle" class="h">To do, in Plan</text>
-<text x="300" y="166.5" text-anchor="middle" class="s">later: you start it, or Autopilot when on</text>
+<text x="300" y="166.5" text-anchor="middle" class="s">later: you start it</text>
 <rect x="150" y="220" width="300" height="60" rx="12" fill="#dde8f7" stroke="#3b5b92" stroke-width="2"/>
 <text x="300" y="247.5" text-anchor="middle" class="h">Queued, in Tasks</text>
 <text x="300" y="266.5" text-anchor="middle" class="s">waits for its turn: after X, a free slot</text>

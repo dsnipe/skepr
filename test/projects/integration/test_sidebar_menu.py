@@ -255,7 +255,7 @@ class EndToEnd(Clicked):
 
     def test_t_sb_23_status_shows_what_hp_prints_and_nothing_to_undo_says_so(self):
         steps = self.menu("status", "undo")
-        self.assertTrue(steps[0]["text"].startswith('Status of Shop Project apricot "Shop" (active)'), steps[0]["text"])
+        self.assertTrue(steps[0]["text"].startswith('Status of Shop Project "Shop" (active)'), steps[0]["text"])
         self.assertIn("nothing to undo", steps[1]["text"])
         self.assertEqual(self.log_lines(), [])
 
@@ -281,7 +281,7 @@ class Names(Clicked):
     def test_t_sb_30_rename_shows_the_plan_and_only_apply_writes_the_title_not_the_id(self):
         before = self.raw()
         card, = self.menu("rename:Store")
-        self.assertTrue(card["text"].startswith('Rename Shop to "Store" (the id apricot stays)'), card["text"])
+        self.assertTrue(card["text"].startswith('Rename Shop to "Store"'), card["text"])
         self.assertTrue(card["text"].endswith("Cancel Rename"), card["text"])
         self.assertEqual(self.raw(), before)                                # the card alone wrote nothing
         self.assertEqual(self.log_lines(), [])
@@ -300,7 +300,7 @@ class Names(Clicked):
         self.write("new", "Tools", "--space", "Amber")
         card, = self.menu("rename:tools")
         self.assertNotIn("Cancel Rename", card["text"])
-        self.assertIn("tools", card["text"])
+        self.assertIn("There is already a Tools.", card["text"])
         self.assertTrue(card["text"].endswith("Close"), card["text"])
         self.assertEqual(self.project()["title"], "Shop")
 
@@ -354,7 +354,7 @@ class Names(Clicked):
     def test_t_sb_32_the_first_project_icon_makes_a_project_with_the_names_chosen(self):
         self.put_projects(json.dumps({"version": 1, "machine": "mac-a", "projects": {}}), raw=True)
         card, = self.menu("icon:Docs|Amber|herdr-projects")
-        self.assertTrue(card["text"].startswith('New project "Docs" (id docs): spaces Amber, herdr-projects; no lead'), card["text"])
+        self.assertTrue(card["text"].startswith('New project "Docs": spaces Amber, herdr-projects; no lead'), card["text"])
         self.assertTrue(card["text"].endswith("Cancel Create"), card["text"])
         self.assertEqual(self.read()["projects"], {})
         done = self.menu("icon:Docs|Amber|herdr-projects", "apply")[-1]

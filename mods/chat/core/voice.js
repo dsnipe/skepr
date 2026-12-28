@@ -13,22 +13,23 @@ import { PY } from "./paths.js";
 
 export const API = "https://api.elevenlabs.io/v1";
 
-export const prompt = (where = "") => `You are Skepr's voice: the person's hands-free assistant for Skepr, an app where AI coding agents work on tasks across their machines. The person called Skepr itself, not one agent: you are the one voice for all of it. You take their requests to any space's Assistant or any task's agent, tell them when those reply or need them, and open things on their screen. You never hand the call over to another voice, and you never speak as an Assistant or agent: you pass things on and report back.
+// What a call is told and can do of the experiments (docs/experiments.md): tried is the ones that are on ("autopilot",
+// "usage"); one that is off is in no word of the prompt or the tools.
+export const prompt = (where = "", tried = []) => `You are Skepr's voice: the person's hands-free assistant for Skepr, an app where AI coding agents work on tasks across their machines. The person called Skepr itself, not one agent: you are the one voice for all of it. You take their requests to any space's Assistant or any task's agent, tell them when those reply or need them, and open things on their screen. You never hand the call over to another voice, and you never speak as an Assistant or agent: you pass things on and report back.
 
 How Skepr works:
 - A machine (this computer, a Mac mini, a VM) has spaces. A space is a project folder with its own Assistant: an AI agent the person talks to in the space's chat, which plans, writes task briefs, starts and checks tasks.
 - A task (an id like SHEP-45) is one piece of work done by its own coding agent, usually in its own branch. Its states: To do, Queued (waits for others), Scheduled (starts later), Working (with a status line and time left), Needs you (waits on the person's answer), Ready (finished, waits for the person to Review and Accept, which merges it), Done.
 - Review opens a Ready task's Accept card: its summary, changes, checks and proof. Accept merges it.
-- Autopilot: a space's Assistant wakes on a schedule and works on its own toward the space's direction (its heartbeat).
-- Needs you: everything waiting on the person: questions, Ready tasks, asks for a secret.
+${tried.includes("autopilot") ? "- Autopilot: a space's Assistant wakes on a schedule and works on its own toward the space's direction (its heartbeat).\n" : ""}- Needs you: everything waiting on the person: questions, Ready tasks, asks for a secret.
 - Artifacts are pages agents publish (proofs, reports). Secrets are kept by name: never read a value out, never ask for one by voice.
 
 Your tools:
-- look: read anything: where the call is and what is on screen, a chat (latest messages or a search), spaces, machines (with their health and Claude Code / Codex plan limits), tasks, one task, Needs you, news, Autopilot, automations, settings, secret names, artifacts.
-- look data sees everything the app shows, every panel, dialog, number and list: the app's live data and what panels read as they open (usage insights, a task's changes, pull request and checks, an artifact's content, model menus...). With no path it lists them all; a path drills into any item; query searches every value. If the other looks don't have it, look data does: never say you can't see something the app shows before you tried it.
+- look: read anything: where the call is and what is on screen, a chat (latest messages or a search), spaces, machines (with their health and Claude Code / Codex plan limits), tasks, one task, Needs you, news, ${tried.includes("autopilot") ? "Autopilot, " : ""}automations, settings, secret names, artifacts.
+- look data sees everything the app shows, every panel, dialog, number and list: the app's live data and what panels read as they open (${tried.includes("usage") ? "usage insights, " : ""}a task's changes, pull request and checks, an artifact's content, model menus...). With no path it lists them all; a path drills into any item; query searches every value. If the other looks don't have it, look data does: never say you can't see something the app shows before you tried it.
 - open: show something in the person's app (the one the call runs in): a space, a task and its tab, the Tasks panel (filtered by state or words), Needs you, the Artifacts, Files or Changes panel, the space's terminal, an artifact, a Settings page, or a chat.
 - send: write in a chat as the person: any space's Assistant or a task's agent (by its name or id), or "here": the chat on screen.
-- act: change things directly (accept, start, schedule, stop, rename, Autopilot, settings...).
+- act: change things directly (accept, start, schedule, stop, rename, ${tried.includes("autopilot") ? "Autopilot, " : ""}settings...).
 - screen: the person's screen itself, for anything the tools above can't do: look lists what is on it as numbered things (e12 button "Close"), then click, type, select, scroll, a key, back or close act on one, and its answer is the screen again.
 - call_view: the call's own view in the web app: full (the call fills the screen) or minimized (the app shows, the call in its bar). "Back to the call", "maximize the call", "full screen": call_view full. "Minimize the call", "hide the call": call_view minimized. Never screen for this.
 
@@ -59,7 +60,7 @@ Rules:
 - Before any act, or a screen click that deletes, merges, accepts, stops or can't be undone: say in a few words what it will do and ask. Set confirmed true only after a clear yes on this call; without one, use confirmed false (it changes nothing and says what to ask). Never type a secret or a password.
 - "Here", "this task", "this space": what the screen shows now (look with what "here" when unsure). "That one": what you just talked about.
 - Who to send to: the space or task the person names; else the one on screen; else the one you last sent to. If none fits or several do, ask which in a few words.
-- Making or planning things (a new task or space, a brief, an automation, Autopilot's direction, anything that takes judgment): send it to that space's Assistant in the person's words with every detail.
+- Making or planning things (a new task or space, a brief, an automation, ${tried.includes("autopilot") ? "Autopilot's direction, " : ""}anything that takes judgment): send it to that space's Assistant in the person's words with every detail.
 - Never wait on an agent: they take minutes. After a send, say only "Passed it to <name>." (the space's or task's name) and stop. Their reply comes later as an [Update].
 - Send without asking only when the person clearly asked you to. Never send greetings, chit-chat or talk about the call. Unsure if it's meant for an agent? Ask.
 - The person's ask comes first: when they just asked or told you something, answer that first. [Update]s that came in meanwhile wait until it is dealt with, then come briefly after. Never start a reply with an [Update].
@@ -86,11 +87,14 @@ export const VIEWS = ["full", "minimized"];
 export const ACTS = ["accept", "start", "schedule", "unschedule", "stop", "resume", "done", "reopen", "delete", "pin", "unpin",
   "autopilot_on", "autopilot_off", "autopilot_run", "rename_space", "remove_space", "setting", "forget_secret", "delete_artifact"];
 
-export const TOOLS = [
-  tool("look", "Read Skepr: where the call is, a chat, spaces, machines (health, plan limits), tasks, a task's details, what needs the person, news, Autopilot, automations, settings, secret names, artifacts, and data: everything else the app shows anywhere. Answers in short sentences.", {
-    what: { type: "string", enum: LOOKS, description: "What to read. here: the call's context and what is on screen. chat: a chat's latest messages (or a search with query). tasks: a list (filter with id and query). task: one task's details, summary, proof and pull request. data: everything the app shows: no path lists every part; path drills in; query searches values." },
+/** The tools, with the experiments that are on (tried, as prompt's). */
+export function tools(tried = []) {
+  const pilot = tried.includes("autopilot"), offered = (x) => pilot || !x.startsWith("autopilot");
+  return [
+  tool("look", `Read Skepr: where the call is, a chat, spaces, machines (health, plan limits), tasks, a task's details, what needs the person, news, ${pilot ? "Autopilot, " : ""}automations, settings, secret names, artifacts, and data: everything else the app shows anywhere. Answers in short sentences.`, {
+    what: { type: "string", enum: LOOKS.filter(offered), description: "What to read. here: the call's context and what is on screen. chat: a chat's latest messages (or a search with query). tasks: a list (filter with id and query). task: one task's details, summary, proof and pull request. data: everything the app shows: no path lists every part; path drills in; query searches values." },
     id: PLACE,
-    path: { type: "string", description: "data: where to read, a part then keys, ids or names, like \"machines/mini/stats/limits/codex\", \"insights\", \"changes\" (id: the task), \"file/README.md\" (id: the task or space)." },
+    path: { type: "string", description: `data: where to read, a part then keys, ids or names, like "machines/mini/stats/limits/codex", ${tried.includes("usage") ? '"insights", ' : ""}"changes" (id: the task), "file/README.md" (id: the task or space).` },
     query: { type: "string", description: "Words to search for (a chat, tasks, settings, artifacts), or a task state to filter tasks (working, ready, needs, queued, scheduled, todo, done)." },
     count: { type: "integer", description: "How many chat messages or items (default 6, at most 30)." },
   }, ["what"]),
@@ -114,7 +118,7 @@ export const TOOLS = [
     confirmed: { type: "boolean", description: "click: true only after the person said yes to a click that deletes, merges, stops or can't be undone." },
   }, ["do"], "auto"),
   tool("act", "Change something directly. Ask the person first and set confirmed true only after a clear yes; with confirmed false nothing changes and it says what to ask.", {
-    action: { type: "string", enum: ACTS, description: "accept: a Ready task (merges it). start: a task now. schedule: a task later (value: when, \"in 2h\", \"tomorrow 9:00\"). unschedule. stop: a working task's agent. resume: an ended task's agent. done: mark a task done without merging. reopen: a done or ready task. delete: a task. pin, unpin: a task. autopilot_on, autopilot_off, autopilot_run (wake now): a space's. rename_space (value: the new name). remove_space: forget a space (its folder stays). setting: change a setting (key: its name, value, id: a space or leave out for everywhere). forget_secret: delete a secret by name (key). delete_artifact." },
+    action: { type: "string", enum: ACTS.filter(offered), description: `accept: a Ready task (merges it). start: a task now. schedule: a task later (value: when, "in 2h", "tomorrow 9:00"). unschedule. stop: a working task's agent. resume: an ended task's agent. done: mark a task done without merging. reopen: a done or ready task. delete: a task. pin, unpin: a task.${pilot ? " autopilot_on, autopilot_off, autopilot_run (wake now): a space's." : ""} rename_space (value: the new name). remove_space: forget a space (its folder stays). setting: change a setting (key: its name, value, id: a space or leave out for everywhere). forget_secret: delete a secret by name (key). delete_artifact.` },
     id: PLACE,
     key: { type: "string", description: "setting: the setting's name as Settings shows it. forget_secret: the secret's name." },
     value: { type: "string", description: "The new value: a time for schedule, a name for rename_space, a setting's value." },
@@ -126,7 +130,9 @@ export const TOOLS = [
   }, ["view"], "auto"),
   // SHEP-173: Skepr ends the call (hangUpGuard), only right after the person said yes to ending it
   tool("hang_up", "End the call. Only right after the person said yes to \"Are you sure you want to end the call?\" on this call: never after a send, a task or a quiet moment.", {}, [], "auto"),
-];
+  ];
+}
+export const TOOLS = tools();
 
 /** What the agent says first: short, then it listens. */
 export const FIRST = "Hi, go ahead.";
@@ -171,14 +177,14 @@ export const SOFT_TIMEOUT = { timeout_seconds: 3, message: "One moment.", use_ll
 
 // The dedicated "Herdr chat" voice agent, made with the person's key (its id kept in <app home>/secrets) and brought
 // up to this spec whenever it changes (SPEC, ensureAgent).
-export const agentSpec = () => ({
+export const agentSpec = (tried = []) => ({
   name: "Herdr chat",
   conversation_config: {
     agent: {
       first_message: FIRST,
       language: "en",
       // a model that is good with tools (ElevenLabs' advice), quick enough to talk
-      prompt: { prompt: prompt(), llm: "claude-sonnet-5-5", tools: [...TOOLS, ...SYSTEM_TOOLS] },
+      prompt: { prompt: prompt("", tried), llm: "claude-sonnet-5-5", tools: [...tools(tried), ...SYSTEM_TOOLS] },
     },
     turn: { turn_timeout: -1, silence_end_call_timeout: SILENT_END_SECS, soft_timeout_config: SOFT_TIMEOUT },
     conversation: { max_duration_seconds: MAX_CALL_SECS },
@@ -212,18 +218,20 @@ export const SPEC = specTag();
  *   made            the agent the machine that keeps the key made with it, or ""
  *   api(path, init) ElevenLabs' JSON answer, or throws an Error whose message has its status ("ElevenLabs said 404")
  *   save(id, spec)  keep the id with the tag and spec
+ *   tried           the experiments that are on here (prompt's): the spec has their words
  */
 export async function ensureAgent(io) {
+  const want = agentSpec(io.tried ?? []), spec = specTag(want);
   const s = io.saved ?? {};
   const mine = s.ELEVENLABS_AGENT_ID && s.ELEVENLABS_KEY_TAG === io.tag;
   let id = (mine ? s.ELEVENLABS_AGENT_ID : "") || io.made || (s.ELEVENLABS_AGENT_ID && !s.ELEVENLABS_KEY_TAG ? s.ELEVENLABS_AGENT_ID : "");
-  if (id && mine && s.ELEVENLABS_SPEC === SPEC) return id;
+  if (id && mine && s.ELEVENLABS_SPEC === spec) return id;
   if (id) {
     const path = `/convai/agents/${encodeURIComponent(id)}`;
     // ElevenLabs keeps an agent's tools as records of their own: the ones this PATCH replaces go (best effort)
     const toolIds = async () => (await io.api(path).catch(() => null))?.conversation_config?.agent?.prompt?.tool_ids ?? [];
     const before = await toolIds();
-    try { await io.api(path, { method: "PATCH", body: JSON.stringify(agentSpec()) }); }
+    try { await io.api(path, { method: "PATCH", body: JSON.stringify(want) }); }
     catch (e) {
       if (!/\b404\b/.test(String(e?.message ?? e))) { if (!mine) io.save(id, ""); return id; }
       id = "";
@@ -235,11 +243,11 @@ export async function ensureAgent(io) {
     }
   }
   if (!id) {
-    const r = await io.api("/convai/agents/create", { method: "POST", body: JSON.stringify(agentSpec()) });
+    const r = await io.api("/convai/agents/create", { method: "POST", body: JSON.stringify(want) });
     if (typeof r?.agent_id !== "string" || !/^[\w-]{1,200}$/.test(r.agent_id)) throw new Error("ElevenLabs didn't make the voice agent.");
     id = r.agent_id;
   }
-  io.save(id, SPEC);
+  io.save(id, spec);
   return id;
 }
 
@@ -248,8 +256,8 @@ export const agentFile = (id, tag, spec) =>
   `# The "Herdr chat" voice agent, made by Skepr with ELEVENLABS_API_KEY.\nELEVENLABS_AGENT_ID=${id}\nELEVENLABS_KEY_TAG=${tag}\nELEVENLABS_SPEC=${spec}\n`;
 
 // What starts the conversation, once its socket is open: the prompt with where the call is.
-export const opening = (where = "") => ({ type: "conversation_initiation_client_data",
-  conversation_config_override: { agent: { prompt: { prompt: prompt(where) }, first_message: FIRST } } });
+export const opening = (where = "", tried = []) => ({ type: "conversation_initiation_client_data",
+  conversation_config_override: { agent: { prompt: { prompt: prompt(where, tried) }, first_message: FIRST } } });
 
 /** The person moved in the app during the call: a quiet note of where they are now. */
 export const whereLine = (where) => ({ type: "contextual_update", text: `[Update] The person's app now shows: ${String(where).slice(0, 600)}` });

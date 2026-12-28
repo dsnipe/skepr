@@ -20,6 +20,7 @@ import * as compare from "./compare.js";
 import { every, go } from "./repeat.js";
 import { modes, choices, stepper, empty as nothing, projectsView, modelsView, modelScreen, changeView, pipelineScreen } from "./compare-screens.js";
 import { errorText } from "./host-full.js";
+import { on as addonOn } from "./addons.js";
 import { guardStart } from "./host-full-view.js";
 
 const PERIODS = [7, 30, 90];
@@ -138,6 +139,7 @@ export default class Insights extends View {
   }
 
   visible() {
+    if (!addonOn("insights")) return false; // an experiment (docs/experiments.md): off, nothing is read or drawn
     const root = layout(), panel = find(root, "panel");
     return Boolean(panel) && !panel.hidden && find(root, "panel-body")?.active === "skepr-insights";
   }
@@ -212,6 +214,7 @@ export default class Insights extends View {
   }
 
   render(cx) {
+    if (!addonOn("insights")) return div();
     const c = this.colors();
     const state = this.state();
     this.take(state);

@@ -143,7 +143,8 @@ def values_for(kind, model, actor, name_of, hp_path, cap=None, home=None, live_o
     role, project = _project_of(actor, model)
     ref = lambda space, who: _ref(space, who, live_of)
     clean_name = lambda space: _one_line(name_of(space))
-    values = {"project": project.slug, "title": _one_line(project.title or project.slug), "hp_path": hp_path,
+    values = {"id_note": " (id %s)" % project.slug if schema.readable(project.slug, project.title or project.slug) else "",
+              "project": project.slug, "said": _one_line(schema.said_name(project.slug, project.title or project.slug)), "title": _one_line(project.title or project.slug), "hp_path": hp_path,
               "lead_name": clean_name(project.lead), "lead_is": "the Assistant of %s" % clean_name(project.lead),
               "space_name": clean_name(actor.space)}
     values.update(_notes_values(project, home))

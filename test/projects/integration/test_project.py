@@ -3,6 +3,7 @@ log, an undo and a guard. Processes against the fakes; nothing touches the real 
 import io
 import json
 import os
+import unicodedata
 import unittest
 from unittest import mock
 
@@ -12,6 +13,9 @@ from projects.support.fixtures import COORD, INFRA, SITE
 from projects.support.sandbox import SandboxTestCase
 
 SITE_NAME, INFRA_NAME, AMBER_NAME = "apricot-site", "apricot-infra", "Amber"
+# Names in Cyrillic, by code point (test_sources keeps the letters themselves out of the files): "shop", "my" and "stock" in Russian.
+SHOP_RU, MY_RU, STOCK_RU = ("".join(map(chr, codes)) for codes in
+                            ((0x41C, 0x430, 0x433, 0x430, 0x437, 0x438, 0x43D), (0x41C, 0x43E, 0x439), (0x421, 0x43A, 0x43B, 0x430, 0x434)))
 
 
 class ProjectCase(SandboxTestCase):
@@ -99,7 +103,7 @@ class ReadOnly(ProjectCase):
         done = self.hp("project", "show", "nope")
         self.assertEqual(done.returncode, 2)
         self.assertIn("no project", done.stderr)
-        self.assertIn("apricot", done.stderr)
+        self.assertIn("Apricot", done.stderr)
 
     def test_pc1_a_project_is_found_by_id_title_or_title_in_any_case(self):                    # T-PC-07
         for name in ("apricot", "Apricot", "aPricot"):
@@ -114,7 +118,7 @@ class Ambiguity(ProjectCase):
         self.put_projects(json.dumps(data), raw=True)
 
     def test_pc1_a_name_that_two_projects_answer_to_is_ambiguous_and_lists_them(self):             # T-PC-08
-        self.two_projects(a_title="beta")                    # alpha's title is beta's id
+        self.two_projects(a_title="Beta", b_title="Second")  # alpha's title reads like beta's id
         before = self.raw()
         for args in (("show", "beta"), ("delete", "beta", "--yes"), ("remove", "beta", INFRA_NAME, "--yes")):
             done = self.hp("project", *args)
@@ -123,16 +127,49 @@ class Ambiguity(ProjectCase):
             self.assertIn("alpha", done.stderr)
         self.assertEqual(self.raw(), before)
 
-    def test_pc4_a_title_or_id_that_is_another_projects_id_or_title_is_refused(self):              # T-PC-09
-        self.two_projects(b_title="Second")
+    def test_pc1_the_title_as_written_wins_over_another_projects_id(self):                       # T-PC-89
+        self.two_projects(a_title="beta", b_title="Second")  # the window names a project by its title
+        done, data = self.run_json("project", "show", "beta")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(data["project"]["slug"], "alpha")
+
+    def test_pc4_a_name_that_another_project_has_is_refused_in_any_case_and_form(self):          # T-PC-09
+        self.two_projects(a_title="Café Shop", b_title=SHOP_RU)
         before = self.raw()
-        for args in (("rename", "alpha", "beta"), ("rename", "alpha", "BETA"), ("rename", "alpha", "second"),
-                     ("new", "beta", "--space", "Amber"), ("new", "Second", "--space", "Amber"), ("new", "ALPHA", "--space", "Amber")):
-            done = self.hp("project", *args, "--yes")
-            self.assertEqual(done.returncode, 2, args)
-            self.assertIn("already", done.stderr, args)
+        decomposed = unicodedata.normalize("NFD", "café shop")
+        cases = [("beta", "CAFÉ SHOP", "Café Shop"), ("beta", decomposed, "Café Shop"), ("beta", "ＣＡＦÉ Shop", "Café Shop"),
+                 ("alpha", SHOP_RU.upper(), SHOP_RU)]
+        for other, name, taken in cases:
+            for args in (("rename", other, name), ("new", name, "--space", "Amber")):
+                done = self.hp("project", *args, "--yes")
+                self.assertEqual(done.returncode, 2, args)
+                self.assertIn("There is already a %s." % taken, done.stderr, args)
         self.assertEqual(self.raw(), before)
-        self.assertEqual(self.hp("project", "new", "alpha two", "--space", "Amber", "--yes").returncode, 0)
+        self.write("rename", "alpha", "CAFÉ SHOP")                                  # its own name in another case is a change
+        self.assertEqual(self.read()["projects"]["alpha"]["title"], "CAFÉ SHOP")
+
+    def test_pc1_an_id_that_reads_like_a_title_is_advised_by_title(self):                       # T-PC-95
+        self.two_projects(a_title="Store", b_title="Alpha")                              # "alpha" is the id of Store
+        done = self.hp("project", "delete", "alpha")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("Type the title of the one you mean exactly", done.stderr)
+        for name, slug in (("Store", "alpha"), ("Alpha", "beta")):
+            done, shown = self.run_json("project", "show", name)
+            self.assertEqual(shown["project"]["slug"], slug, done.stderr)
+        self.assertIn("hp project lead Store ", self.hp("project", "show", "Store").stdout)
+
+    def test_pc1_a_title_that_starts_with_a_dash_is_advised_by_its_id(self):                    # T-PC-96
+        self.two_projects(a_title="-shop")
+        self.assertIn("hp project lead alpha ", self.hp("project", "show", "alpha").stdout)
+
+    def test_pc4_an_id_nobody_sees_blocks_no_name(self):                                        # T-PC-90
+        self.two_projects(a_title="Store", b_title="Second")
+        self.write("new", "Alpha", "--space", "Amber")                                    # "alpha" is the id of Store
+        data = self.read()["projects"]
+        self.assertEqual((data["alpha"]["title"], data["alpha-2"]["title"]), ("Store", "Alpha"))
+        done, shown = self.run_json("project", "show", "Alpha")
+        self.assertEqual(shown["project"]["slug"], "alpha-2", done.stderr)
+        self.write("rename", "Second", "Beta")
 
     def test_pc3_two_tabs_with_one_name_are_ambiguous_exactly_and_ignoring_case(self):             # T-PC-16
         app = fixtures.ref("herdr-app-ls.json")
@@ -321,20 +358,59 @@ class Writes(ProjectCase):
     def test_pc4_new_with_a_taken_slug_or_title_is_refused(self):                              # T-PC-32
         done = self.hp("project", "new", "Apricot", "--space", "Amber", "--yes")
         self.assertEqual(done.returncode, 2)
-        self.assertIn("already a project", done.stderr)
-        self.assertEqual(self.hp("project", "new", "!!!", "--space", "Amber", "--yes").returncode, 2)
+        self.assertIn("There is already a Apricot.", done.stderr)
+        self.assertNotIn("hp project add", done.stderr)                     # the window shows these words: no advice for a terminal
 
-    def test_pc4_a_title_with_no_latin_letters_needs_an_id_and_an_id_is_checked(self):         # T-PC-28
-        done = self.hp("project", "new", "商店", "--space", "Amber", "--yes")
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("--id", done.stderr)
-        self.assertEqual(self.hp("project", "new", "商店", "--space", "Amber", "--id", "Bad Id", "--yes").returncode, 2)
-        self.assertEqual(self.hp("project", "new", "商店", "--space", "Amber", "--id", "apricot", "--yes").returncode, 2)
-        self.assertEqual(self.hp("project", "new", "商店", "--space", "Amber", "--id", "shop\n", "--yes").returncode, 2)       # no newline at the end of an id
-        self.assertEqual(self.hp("project", "new", " ", "--space", "Amber", "--id", "shop", "--yes").returncode, 2)          # no empty title
+    def test_pc4_a_name_with_no_latin_letters_gets_a_plain_id_by_itself(self):                  # T-PC-28
+        names = ((SHOP_RU, "project"), ("商店", "project-2"), ("🛒", "project-3"), ("!!!", "project-4"), (SHOP_RU + " 2", "2"),
+                 (MY_RU + " shop", "shop"), ("Shop 🛒", "shop-2"), ("👨" + chr(0x200D) + "💻", "project-5"),
+                 (chr(0x1FAFF), "project-6"))                        # a code point this Python may not know yet: a newer emoji
+        for name, slug in names:
+            self.write("new", name, "--space", "Amber")
+            self.assertEqual(self.read()["projects"][slug]["title"], name)
+            self.assertEqual(self.hp("project", "show", name).returncode, 0, name)
+            self.assertEqual(self.hp("status", name).returncode, 0, name)
+        self.assertIn(self.hp("validate").returncode, (0, 1))             # 1: a project whose space moved on has none
+
+    def test_pc4_a_very_long_name_keeps_its_title_and_gets_a_short_id(self):                    # T-PC-91
+        long = "shop " * 60
+        self.write("new", long, "--space", "Amber")
+        self.write("new", long + "two", "--space", "Amber")
+        data = self.read()["projects"]
+        slugs = [s for s in data if s != "apricot"]
+        self.assertEqual([data[s]["title"] for s in slugs], [long.strip(), long + "two"])
+        self.assertTrue(all(len(s) <= 40 for s in slugs), slugs)
+        self.assertTrue(slugs[1].endswith("-2"), slugs)
+        self.assertIn(self.hp("validate").returncode, (0, 1))
+
+    def test_pc4_an_empty_name_or_one_of_several_lines_is_refused_in_plain_words(self):          # T-PC-92
+        before = self.raw()
+        for name in ("", "   ", chr(0xA0), chr(0x200B) + chr(0x200D)):
+            for args in (("new", name, "--space", "Amber"), ("rename", "apricot", name)):
+                done = self.hp("project", *args, "--yes")
+                self.assertEqual(done.returncode, 2, args)
+                self.assertIn("A project needs a name.", done.stderr, args)
+        for args in (("new", "a\nb", "--space", "Amber"), ("rename", "apricot", "a\tb")):
+            done = self.hp("project", *args, "--yes")
+            self.assertEqual(done.returncode, 2, args)
+            self.assertIn("A name is one line of text.", done.stderr, args)
+        self.assertEqual(self.raw(), before)
+
+    def test_pc4_an_id_given_by_hand_is_still_taken_and_checked(self):                          # T-PC-93
+        for bad in ("Bad Id", "apricot", "shop\n"):
+            self.assertEqual(self.hp("project", "new", "商店", "--space", "Amber", "--id", bad, "--yes").returncode, 2, bad)
         self.write("new", "商店", "--space", "Amber", "--id", "shop")
         self.assertEqual(self.read()["projects"]["shop"]["title"], "商店")
-        self.assertEqual(self.hp("project", "show", "商店").returncode, 0)
+
+    def test_pc4_an_old_id_and_entry_are_not_touched(self):                                     # T-PC-94
+        data = self.read()
+        data["projects"] = {"shop-1": dict(data["projects"]["apricot"], title=SHOP_RU)}
+        self.put_projects(json.dumps(data), raw=True)
+        was = self.read()["projects"]["shop-1"]
+        self.write("new", STOCK_RU, "--space", "Amber")
+        after = self.read()["projects"]
+        self.assertEqual(list(after), ["shop-1", "project"])
+        self.assertEqual((after["shop-1"]["title"], after["shop-1"]["members"]), (was["title"], was["members"]))
 
     def test_pc4_one_space_is_written_with_no_note_about_its_size(self):                       # T-PC-33
         done = self.write("new", "Shop", "--space", "Amber")
@@ -378,7 +454,7 @@ class Writes(ProjectCase):
         done = self.hp("project", "remove", "apricot", "Amber", "--yes")
         self.assertEqual(done.returncode, 2)
         self.assertIn("is the lead", done.stderr)
-        self.assertIn("hp project lead", done.stderr)
+        self.assertIn("Make lead… in its menu", done.stderr)
         done = self.hp("project", "remove", "apricot", "Home", "--yes")
         self.assertEqual(done.returncode, 2)
         self.assertIn("is not in Apricot", done.stderr)

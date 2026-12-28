@@ -1,7 +1,8 @@
 // Settings › Window from the web, as 3.0's: the window's look switches (shared keys the window reads; lib/bridge.js
 // brings a change made here to it) and the add-ons' switches. An add-on's off is kept where the window keeps it:
 // Everywhere's "off" in ~/.config/skepr/settings.json (herdr-task, other machines) and shared "addons.off" (the window's
-// mods). The web app leaves an off add-on's plugins out (lib/addons.json's "web") and its pages with them.
+// mods). An experiment (docs/experiments.md) is off until it is in "experiments" there and in shared "addons.experiments",
+// and has a row only while on. The web app leaves an off add-on's plugins out (lib/addons.json's "web") and its pages with them.
 import { readFileSync } from "node:fs";
 import { readSettings, writeSettings } from "./settings.ts";
 import { join } from "node:path";
@@ -16,7 +17,7 @@ const MANIFEST = join(import.meta.dir, "..", "lib", "addons.json");
 
 export const SWITCHES: { id: string; title: string; about: string; key: string }[] = CORE_SWITCHES;
 
-type Addon = { id: string; title: string; about: string; switch?: boolean; needs?: string[]; web?: string[] };
+type Addon = { id: string; title: string; about: string; switch?: boolean; experiment?: boolean; needs?: string[]; web?: string[] };
 let manifest: Addon[] | null = null;
 export function addons(): Addon[] {
   try { manifest ??= JSON.parse(readFileSync(MANIFEST, "utf8")).addons ?? []; } catch { manifest = []; }
@@ -24,8 +25,16 @@ export function addons(): Addon[] {
 }
 
 function readFile(): any { try { return readSettings(); } catch { return {}; } }
-/** The add-ons switched off (Everywhere's "off"). */
-export const offList = (): string[] => { const o = readFile()?.everywhere?.off; return Array.isArray(o) ? o : []; };
+// the ids marked "experiment" there, for when it can't be read: they are off then, never on (test_repo.py checks they agree)
+export const EXPERIMENTS = ["autopilot", "insights", "usage"];
+type Kept = "off" | "experiments";
+const fieldOf = (a: Addon): Kept => (a.experiment ? "experiments" : "off");
+const kept = (e: any, field: Kept): string[] => (Array.isArray(e?.[field]) ? e[field] : []);
+/** The add-ons that are off: those switched off (Everywhere's "off"), and each experiment not turned on ("experiments"). */
+export function offList(): string[] {
+  const e = readFile()?.everywhere;
+  return [...kept(e, "off").filter((id) => !EXPERIMENTS.includes(id)), ...EXPERIMENTS.filter((id) => !kept(e, "experiments").includes(id))];
+}
 /** The web app's plugins left out now. */
 export const offPlugins = () => addons().filter((a) => offList().includes(a.id)).flatMap((a) => a.web ?? []);
 
@@ -40,13 +49,13 @@ function blockers(id: string, next: boolean, off: string[]) {
 export function windowSection(value: (key: string) => unknown): SettingSection {
   const off = offList();
   const rows: SettingRow[] = SWITCHES.map((s) => ({ label: s.title, key: `window.${s.id}`, value: value(s.key) === false ? "off" : "on", options: ["on", "off"], hint: s.about }));
-  for (const a of addons().filter((x) => x.switch)) {
+  for (const a of addons().filter((x) => x.switch && !(x.experiment && off.includes(x.id)))) {
     const now = !off.includes(a.id), stop = blockers(a.id, !now, off);
     // one that others need, or that needs one that's off: its switch shows, greyed, and its line says which
-    rows.push({ label: a.title, key: `addon.${a.id}`, value: now ? "on" : "off", options: ["on", "off"], hint: addonAbout(a.about, now, names(stop)),
+    rows.push({ label: a.title, key: `addon.${a.id}`, value: now ? "on" : "off", options: ["on", "off"], hint: addonAbout(a.about, now, names(stop), a.experiment ? a.id : null),
       group: ADDONS, ...(stop.length ? { disabled: true } : {}) });
     // Usage insights: its Delete, right under its switch (service/usage.ts deleteAll)
-    if (a.id === "insights") rows.push({ label: INSIGHTS.title, key: "insights.delete", value: "", button: INSIGHTS.button, hint: INSIGHTS.about, group: ADDONS });
+    if (a.id === "usage") rows.push({ label: INSIGHTS.title, key: "insights.delete", value: "", button: INSIGHTS.button, hint: INSIGHTS.about, group: ADDONS });
   }
   return { name: SECTIONS.find((s: any) => s.id === "window").title, global: true, rows };
 }
@@ -58,12 +67,11 @@ export async function setWindow(key: string, word: string | null, setShared: (k:
   if (sw) { await setShared(sw.key, on); return; }
   const a = addons().find((x) => x.switch && `addon.${x.id}` === key);
   if (!a) throw new Error("That setting can't be changed here.");
-  const off = offList();
-  if (blockers(a.id, on, off).length) throw new Error(on ? "Turn on what it needs first." : "Turn off what needs it first.");
-  const list = on ? off.filter((x) => x !== a.id) : [...new Set([...off, a.id])];
-  const file = readSettings();
-  const e = (file.everywhere ??= {});
-  if (list.length) e.off = list; else delete e.off;
+  if (blockers(a.id, on, offList()).length) throw new Error(on ? "Turn on what it needs first." : "Turn off what needs it first.");
+  const file = readSettings(), field = fieldOf(a);
+  const e = (file.everywhere ??= {}), had = kept(e, field);
+  const list = on === (field === "experiments") ? [...new Set([...had, a.id])] : had.filter((x) => x !== a.id);
+  if (list.length) e[field] = list; else delete e[field];
   writeSettings(file);
-  await setShared("addons.off", list);
+  await setShared(`addons.${field}`, list);
 }

@@ -456,7 +456,7 @@ def cmd_show(args):
         if p.get("issue") or p.get("pending"):  # given up on: its note says why
             text.append(f"plan: {p['key']} {p['url']}" if p.get("issue") else "plan: waiting to be added")
         if p.get("delegated") and t["state"] in ("todo", "scheduled"):
-            text.append("Delegated in the plan: only the person starts it, never on your own (Autopilot included).")
+            text.append("Delegated in the plan: only the person starts it, never on your own.")
     if t.get("plan_note"):
         text.append(f"plan note: {t['plan_note']['text']} (herdr-task plan --seen {v['ref']} clears it)")
     text += [f"log: {x['text']}" for x in t.get("plan_log") or []]
