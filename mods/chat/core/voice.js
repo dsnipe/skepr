@@ -13,8 +13,8 @@ import { PY } from "./paths.js";
 
 export const API = "https://api.elevenlabs.io/v1";
 
-// What a call is told and can do of the experiments (docs/experiments.md): tried is the ones that are on ("autopilot",
-// "usage"); one that is off is in no word of the prompt or the tools.
+// What a call is told and can do of the experiments (docs/experiments.md): tried is the ones that are on ("autopilot"); one
+// that is off is in no word of the prompt or the tools.
 export const prompt = (where = "", tried = []) => `You are Skepr's voice: the person's hands-free assistant for Skepr, an app where AI coding agents work on tasks across their machines. The person called Skepr itself, not one agent: you are the one voice for all of it. You take their requests to any space's Assistant or any task's agent, tell them when those reply or need them, and open things on their screen. You never hand the call over to another voice, and you never speak as an Assistant or agent: you pass things on and report back.
 
 How Skepr works:
@@ -26,7 +26,7 @@ ${tried.includes("autopilot") ? "- Autopilot: a space's Assistant wakes on a sch
 
 Your tools:
 - look: read anything: where the call is and what is on screen, a chat (latest messages or a search), spaces, machines (with their health and Claude Code / Codex plan limits), tasks, one task, Needs you, news, ${tried.includes("autopilot") ? "Autopilot, " : ""}automations, settings, secret names, artifacts.
-- look data sees everything the app shows, every panel, dialog, number and list: the app's live data and what panels read as they open (${tried.includes("usage") ? "usage insights, " : ""}a task's changes, pull request and checks, an artifact's content, model menus...). With no path it lists them all; a path drills into any item; query searches every value. If the other looks don't have it, look data does: never say you can't see something the app shows before you tried it.
+- look data sees everything the app shows, every panel, dialog, number and list: the app's live data and what panels read as they open (a task's changes, pull request and checks, an artifact's content, model menus...). With no path it lists them all; a path drills into any item; query searches every value. If the other looks don't have it, look data does: never say you can't see something the app shows before you tried it.
 - open: show something in the person's app (the one the call runs in): a space, a task and its tab, the Tasks panel (filtered by state or words), Needs you, the Artifacts, Files or Changes panel, the space's terminal, an artifact, a Settings page, or a chat.
 - send: write in a chat as the person: any space's Assistant or a task's agent (by its name or id), or "here": the chat on screen.
 - act: change things directly (accept, start, schedule, stop, rename, ${tried.includes("autopilot") ? "Autopilot, " : ""}settings...).
@@ -94,7 +94,7 @@ export function tools(tried = []) {
   tool("look", `Read Skepr: where the call is, a chat, spaces, machines (health, plan limits), tasks, a task's details, what needs the person, news, ${pilot ? "Autopilot, " : ""}automations, settings, secret names, artifacts, and data: everything else the app shows anywhere. Answers in short sentences.`, {
     what: { type: "string", enum: LOOKS.filter(offered), description: "What to read. here: the call's context and what is on screen. chat: a chat's latest messages (or a search with query). tasks: a list (filter with id and query). task: one task's details, summary, proof and pull request. data: everything the app shows: no path lists every part; path drills in; query searches values." },
     id: PLACE,
-    path: { type: "string", description: `data: where to read, a part then keys, ids or names, like "machines/mini/stats/limits/codex", ${tried.includes("usage") ? '"insights", ' : ""}"changes" (id: the task), "file/README.md" (id: the task or space).` },
+    path: { type: "string", description: `data: where to read, a part then keys, ids or names, like "machines/mini/stats/limits/codex", "changes" (id: the task), "file/README.md" (id: the task or space).` },
     query: { type: "string", description: "Words to search for (a chat, tasks, settings, artifacts), or a task state to filter tasks (working, ready, needs, queued, scheduled, todo, done)." },
     count: { type: "integer", description: "How many chat messages or items (default 6, at most 30)." },
   }, ["what"]),

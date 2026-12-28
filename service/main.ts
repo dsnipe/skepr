@@ -27,9 +27,8 @@ import { Live } from "./live.ts";
 import { Model } from "./model.ts";
 import { checkEvery, runPilot } from "./autopilot.ts";
 import { checkFlags } from "./flags.ts";
-import { windowSection, setWindow, offList, offPlugins } from "./window.ts";
-import { record, deleteAll, note as noteUsage, followSwitch, isOn as insightsOn, logLines } from "./usage.ts";
-import { insightsSummary } from "./voice-data.ts";
+import { windowSection, setWindow, offList, offPlugins, usageOn } from "./window.ts";
+import { record, deleteAll, note as noteUsage, followSwitch } from "./usage.ts";
 import { Chats } from "./chats.ts";
 import { act, asPerson, findMachines, hc as hcRun, herdrTask, renameTab } from "./actions.ts";
 import { TabNames } from "./tab-names.ts";
@@ -212,7 +211,7 @@ function alertNew(snap: any) {
 compat.agents = new Agents(hub);
 (compat.agents as Agents).onOffer = () => live.refresh();
 // usage insights (service/usage.ts) record while the add-on is on
-followSwitch(() => !offList().includes("usage"));
+followSwitch(usageOn);
 const machines = new Machines(hub, () => model.machineNames());
 machines.onChange = () => model.rebuild();
 compat.machineStats = (m) => machines.of(m);
@@ -659,8 +658,8 @@ const voiceIO: VoiceIO = {
     };
     const path = String(a.path ?? "").replace(/^\/+/, "");
     if (/(^|\/)(\.env[^/]*|\.netrc|\.npmrc|\.pypirc|id_[a-z0-9]+|[^/]*\.(pem|key|p12|pfx)|credentials[^/]*|secrets?[^/]*)$/i.test(path)) throw new Error("That file may hold secrets: I don't read it out.");
+    if (/(^|\/)usage(\.1)?\.jsonl$/i.test(path)) throw new Error("The usage log isn't read on a call: it never leaves your machines.");
     switch (source) {
-      case "insights": return insightsSummary(logLines(), insightsOn());
       case "evidence": return action({ type: "evidence", task: a.task });
       case "waits": return action({ type: "waits", task: a.task });
       case "changes": return worktree(hub, tree(), "diff");

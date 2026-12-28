@@ -21,7 +21,7 @@ core/paths.js, lib/dirs.js            the same paths for the service, the web ap
 mods/artifacts/bin/      herdr-artifact
 templates/               assistant.md, worker.md, reviewer.md (herdr-core templates); a change to worker.md's Review rule or to
                          reviewer.md goes into herdr_task/templates.py too, its words before into the old ones there
-mods/tasks/bin/herdr_task/help.py     the parts of those instructions that are rarely needed (`herdr-task help home|mods`), and what an Assistant is told of an
+mods/tasks/bin/herdr_task/help.py     the parts of those instructions that are rarely needed (`herdr-task help home|usage|mods`), and what an Assistant is told of an
                          experiment that is on
 guard/herdr-app          the window guard (--guard)
 keys.json                Skepr's keys, merged into the person's

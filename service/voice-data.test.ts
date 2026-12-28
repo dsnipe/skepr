@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { voiceTool, planWords, type VoiceIO, type Where } from "./voice-tools.ts";
-import { SOURCES, NOT_DATA, WRITES, scrub, insightsSummary } from "./voice-data.ts";
+import { SOURCES, NOT_DATA, WRITES, scrub } from "./voice-data.ts";
 import { LOOKS, TOOLS, prompt } from "../core/voice.js";
 
 const ROOT = join(import.meta.dir, "..");
@@ -116,32 +116,16 @@ test("a panel's own data: the source is read for the task meant, and drilled int
   const f = await voiceTool("look", { what: "data", path: "file/src/widget.ts", id: "demo" }, web, x);
   expect(x.reads[1]).toEqual({ source: "file", args: { place: "sp1", path: "src/widget.ts" } });
   expect(f.error).toBeUndefined();
-  await voiceTool("look", { what: "data", path: "insights" }, web, x);
-  expect(x.reads[2]).toEqual({ source: "insights", args: {} });
+  // the usage log is no source: a call's words go to ElevenLabs, and the log goes nowhere (SF-261)
+  expect(Object.keys(SOURCES)).not.toContain("insights");
+  expect((await voiceTool("look", { what: "data", path: "insights" }, web, x)).error).toBe(true);
+  expect((await voiceTool("look", { what: "data" }, web, x)).result).not.toMatch(/usage insights|usage\.jsonl/i);
+  expect(x.reads).toHaveLength(2);
   const art = await voiceTool("look", { what: "data", path: "artifact", id: "proof" }, web, x);
-  expect(x.reads[3]).toEqual({ source: "artifact", args: { artifact: "a9", v: 1, machine: null } });
+  expect(x.reads[2]).toEqual({ source: "artifact", args: { artifact: "a9", v: 1, machine: null } });
   expect(art.error).toBeUndefined();
   const failed = await voiceTool("look", { what: "data", path: "pr" }, web, io({ read: async () => { throw new Error("GitHub didn't answer."); } }));
   expect(failed).toEqual({ result: "GitHub didn't answer.", error: true });
-});
-
-test("usage insights, summed up: kinds, time on screens, actions, asks", () => {
-  const ev = [
-    { kind: "view", view: "task", tab: "chat", ms: 120_000, at: now - 1000, from: "web" },
-    { kind: "view", view: "task", tab: "chat", ms: 60_000, at: now - 900, from: "phone" },
-    { kind: "act", type: "accept", at: now - 800, from: "web" },
-    { kind: "feature", type: "voice-call", at: now - 700 },
-    { kind: "ask", type: "permission", ms: 240_000, at: now - 600 },
-    { kind: "act", type: "accept", at: now - 40 * 86400_000 },
-  ].map((e) => JSON.stringify(e));
-  const s = insightsSummary([...ev, "not json"], true, 30, now);
-  expect(s.events).toBe(5);
-  expect(s.time_on_screens).toEqual({ "task chat": "3 min" });
-  expect(s.actions).toEqual({ accept: 1 });
-  expect(s.asks.median_wait).toBe("4 min");
-  const two = [60_000, 360_000].map((ms) => JSON.stringify({ kind: "ask", type: "plan", ms, at: now - 1 }));
-  expect(insightsSummary(two, true, 30, now).asks.median_wait).toBe("4 min");  // the mean of the two, 3.5 min
-  expect(s.from).toEqual({ web: 2, phone: 1, unknown: 2 });
 });
 
 test("the call's agent knows: data is a look, with a path, and the prompt says it sees everything the app shows", () => {

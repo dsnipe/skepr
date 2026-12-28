@@ -19,11 +19,15 @@ import { shared, setShared, appHome, readTextFile } from "herdr";
 
 // The ids marked "experiment" in lib/addons.json (test_repo.py checks they agree): on() can't wait for a file, and must not
 // take one for a feature that is on.
-export const EXPERIMENTS = ["autopilot", "insights", "usage"];
+export const EXPERIMENTS = ["autopilot", "insights"];
 
 const list = (key) => (Array.isArray(shared(key)) ? shared(key) : []);
 
-export const on = (id) => (EXPERIMENTS.includes(id) ? list("addons.experiments").includes(id) : !list("addons.off").includes(id));
+// The usage log's add-on had the id "insights" before there were experiments: an off of that time still holds for it, unless it was
+// turned on since as an experiment (service/window.ts and herdr_task/base.py say the same).
+const offBefore = (id) => id === "usage" && list("addons.off").includes("insights") && !list("addons.experiments").includes("usage");
+
+export const on = (id) => (EXPERIMENTS.includes(id) ? list("addons.experiments").includes(id) : !list("addons.off").includes(id) && !offBefore(id));
 
 export const offered = (m) => (m?.addons ?? []).filter((a) => a.switch && (!a.experiment || on(a.id)));
 
@@ -47,7 +51,9 @@ export function blockers(m, id, next) {
 
 export function flip(id, next) {
   const field = EXPERIMENTS.includes(id) ? "experiments" : "off", key = `addons.${field}`;
-  const ids = next === (field === "experiments") ? [...new Set([...list(key), id])] : list(key).filter((x) => x !== id);
+  // the usage log goes off under both its ids: a linked machine with an older Skepr knows only "insights"
+  const its = id === "usage" ? ["insights", "usage"] : [id];
+  const ids = next === (field === "experiments") ? [...new Set([...list(key), ...its])] : list(key).filter((x) => !its.includes(x));
   setShared(key, ids);
   return (everywhere) => { if (ids.length) everywhere[field] = ids; else delete everywhere[field]; };
 }

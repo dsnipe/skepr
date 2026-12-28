@@ -1,6 +1,6 @@
 """`herdr-task help <topic>`: the parts of the agents' instructions that are rarely needed, printed when they are.
 
-The one source of these texts. templates/assistant.md says when to run it for home, launch.closing_line for mods, and an
+The one source of these texts. templates/assistant.md says when to run it for home and usage, launch.closing_line for mods, and an
 Assistant's settings block for the experiments that are on (assistant_settings.py). They live in a module, not in a file
 beside it, so that they go to a linked machine inside herdr-task (base.bundle()) and always fit the version that prints
 them."""
@@ -11,12 +11,15 @@ from .base import addon_off, Fail
 STATS = r""""How are my projects doing?", "insights" or "stats" means `herdr-task stats` (tasks by project on this machine and the linked ones, for the last 7 days: done, queue, work, waits on the person, lead time, review rounds, findings and tokens, reviewers' tokens apart; `--since 30d`, `--by model|agent|folder|week`, `--project`, `--json`, `--here` for this machine only). Say which machine didn't answer, if one did not. Say what stands out in a few lines. When they want a picture, `herdr-task stats --artifact` publishes the Insights artifact (charts; the same one is updated each time) and you give them its link. Weekly only when they ask: `herdr-task auto add "Weekly insights" --prompt "Run herdr-task stats --artifact and tell me in two lines what changed." --every "mon 9:00" --here --set review=off`.
 """
 
-USAGE = r"""When the person asks how they use Skepr, or for tips to work better in it, read their own data and answer with a few concrete suggestions, each backed by what you found ("You open Settings about 9 times a day for the reviewer: a task's own `--set` does that when you add it"). It is theirs alone: read it only when they ask, never quote their messages' words, and never send it anywhere (no web search, issue, feedback, shared artifact or other service).
-- Screens, switches, clicks, features, errors and how long asks waited: `~/.local/state/skepr/service/usage.jsonl` (older lines in `usage.1.jsonl`; on a machine whose Skepr is older, in `~/.herdr/shepherdr/`), one JSON object per line: `at` (ms), `kind` (view, act, send, feature, error, ask), `from` (web, phone, window, voice, terminal), ids (`space`, `task`, `tab`, `artifact`, `section`), `type`, `key`, `n`, `ms` (time on a view, or an ask's wait). Read it with `jq` or python.
+# The usage log (docs/insights.md): there while its add-on is on.
+USAGE = r"""## Usage insights
+
+When the person asks how they use Skepr, or for tips to work better in it, read their own data and answer with a few concrete suggestions, each backed by what you found ("You open Settings about 9 times a day for the reviewer: a task's own `--set` does that when you add it"). It is theirs alone: read it only when they ask, never quote their messages' words, and never send it anywhere (no web search, issue, feedback, shared artifact or other service).
+- Skepr's usage log (screens, switches, clicks, features, errors and how long asks waited): `~/.local/state/skepr/service/usage.jsonl` (older lines in `usage.1.jsonl`; on a machine whose Skepr is older, in `~/.herdr/shepherdr/`), one JSON object per line: `at` (ms), `kind` (view, act, send, feature, error, ask), `from` (web, phone, window, voice, terminal, tasks), ids (`space`, `task`, `tab`, `section`, and `artifact`, the last four characters of its id; none says which machine it is on), `type`, `key`, `n`, `ms` (time on a view, or an ask's wait). Read it with `jq` or python.
 - Tasks and their timings: `herdr-task list --all --json` (and `--archived`): `created`, `started`, `ready_at`, `accepted_at`, `done_at`, `reopened_at`, `reviews`.
 - Messages: count and time the person's turns in the agents' own logs (Claude Code `~/.claude/projects/*/*.jsonl`, Codex `~/.codex/sessions`), never their words. The usage log has the sends from the web, a phone, the window and calls; the rest were typed in a terminal.
 - Other machines: the same files there (`hc exec --on <machine> -- sh -c 'cat ~/.local/state/skepr/service/usage.jsonl 2>/dev/null || cat ~/.herdr/shepherdr/usage.jsonl'`), when the person asks about them too.
-- Deleting it is the Delete under that switch, or, when the person asks you, on each machine: `d=~/.local/state/skepr/service; [ -d $d ] || d=~/.herdr/shepherdr; rm -f $d/usage.jsonl $d/usage.1.jsonl && touch $d/usage.deleted` (the touch keeps older events still on their way from coming back).
+- Its switch is Settings › Window › Add-ons › Usage insights. Deleting the log is the Delete under it, or, when the person asks you, on each machine: `d=~/.local/state/skepr/service; [ -d $d ] || d=~/.herdr/shepherdr; rm -f $d/usage.jsonl $d/usage.1.jsonl && touch $d/usage.deleted` (the touch keeps older events still on their way from coming back).
 """
 
 WAKES = r"""- Autopilot wakes: `~/.local/share/skepr/tasks/.autopilot.json` (or `~/.herdr/tasks/` on an older one) (each space's last wakes: `at`, `reason`, `outcome`).
@@ -65,12 +68,13 @@ TOPICS = {
 
 
 def topics():
-    """TOPICS, and those of the experiments that are on."""
+    """TOPICS, the usage log's unless it is switched off, and those of the experiments that are on."""
     pilot, stats, usage = (not addon_off(x) for x in ("autopilot", "insights", "usage"))
     out = dict(TOPICS)
-    if stats or usage:
-        out["insights"] = ("how the projects are doing" * stats + ", " * (stats and usage) + "how the person uses Skepr, tips" * usage,
-                           "## Insights\n\n" + "\n".join([STATS] * stats + [USAGE + WAKES * pilot] * usage))
+    if usage:
+        out["usage"] = ("how the person uses Skepr, tips to work better in it", USAGE + WAKES * pilot)
+    if stats:
+        out["insights"] = ("how the projects are doing", "## Insights\n\n" + STATS)
     if pilot:
         out["autopilot"] = ("a wake on Autopilot, and what the person asks about it", AUTOPILOT)
     return out
@@ -82,9 +86,10 @@ def cmd_help(args):
         if args.topic not in have:
             # an Assistant told of it before it went off (an update, a switch) learns why
             from .addons import off_note
-            off = [n for n in (off_note(x) for x in {"insights": ("insights", "usage"), "autopilot": ("autopilot",)}.get(args.topic, ())) if n]
+            off = off_note(args.topic) if args.topic in ("insights", "autopilot", "usage") else None
             if off:
-                raise Fail("\n".join(off + ["Don't bring it up with the person unless they ask about it."]))
+                raise Fail(f"{off}\nDon't bring it up with the person unless they ask about it." +
+                           (" How they use Skepr, or tips: `herdr-task help usage`." if args.topic == "insights" and "usage" in have else ""))  # one topic until SF-261
             raise Fail(f"No topic {args.topic!r}: {', '.join(have)}.")
         print(have[args.topic][1], end="")
     else:

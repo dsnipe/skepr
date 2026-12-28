@@ -282,6 +282,7 @@ The web app and the phone don't have it: there the lead is in its own space.
 | Machines | Home Assistant | Machine only | One per machine |
 | Window | Tabs, tab names by topic, sidebar, counts, filters, subagents, Assistant in new spaces | Everywhere only | How the screen looks; the last is about spaces not made yet |
 | Window | Add-ons | Everywhere only | Which mods run: the window's, for every space |
+| Window | Add-ons › Usage insights (on by default), and Delete under it | Everywhere only | One log of how you use Skepr on each of your machines, one switch for all ([what it keeps](insights.md)) |
 | Web | Serve from, link | Everywhere only | One web app for every machine |
 
 **No Machine level for the rest.** A space already lives on one machine, so a space's own covers "this machine's

@@ -50,7 +50,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down a space, Alt+Enter splits.
 - Skepr settings (the sidebar foot): Agents, Tasks, Notify, Secrets, Machines, Window and Web. Window
   holds the look switches and the add-on switches: Artifacts, Voice and dictation, Reactions, Task browser,
-  Other machines, Projects and Web can be turned off; the rest is always on. Web shows the web app's link and Serve
+  Other machines, Projects, Usage insights and Web can be turned off; the rest is always on. Web shows the web app's link and Serve
   from, the machine that serves it.
 - The web app (`https://<this machine>/skepr/`, your tailnet only): the same spaces, Assistants, tasks, cards,
   artifacts and settings on a phone, a tablet or another browser, on the same data.

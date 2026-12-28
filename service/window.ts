@@ -26,14 +26,24 @@ export function addons(): Addon[] {
 
 function readFile(): any { try { return readSettings(); } catch { return {}; } }
 // the ids marked "experiment" there, for when it can't be read: they are off then, never on (test_repo.py checks they agree)
-export const EXPERIMENTS = ["autopilot", "insights", "usage"];
+export const EXPERIMENTS = ["autopilot", "insights"];
 type Kept = "off" | "experiments";
 const fieldOf = (a: Addon): Kept => (a.experiment ? "experiments" : "off");
 const kept = (e: any, field: Kept): string[] => (Array.isArray(e?.[field]) ? e[field] : []);
+/** What is switched off in the file. The usage log's add-on had the id "insights" before there were experiments: an off of that
+ *  time still holds for it, unless it was turned on since as an experiment (lib/addons.js and herdr_task/base.py say the same). */
+const switchedOff = (e: any): string[] => {
+  const off = kept(e, "off");
+  return off.includes("insights") && !off.includes("usage") && !kept(e, "experiments").includes("usage") ? [...off, "usage"] : off;
+};
 /** The add-ons that are off: those switched off (Everywhere's "off"), and each experiment not turned on ("experiments"). */
 export function offList(): string[] {
   const e = readFile()?.everywhere;
-  return [...kept(e, "off").filter((id) => !EXPERIMENTS.includes(id)), ...EXPERIMENTS.filter((id) => !kept(e, "experiments").includes(id))];
+  return [...switchedOff(e).filter((id) => !EXPERIMENTS.includes(id)), ...EXPERIMENTS.filter((id) => !kept(e, "experiments").includes(id))];
+}
+/** Whether the usage log is written (service/usage.ts): never while the settings can't be read, since it may be off there. */
+export function usageOn(): boolean {
+  try { return !switchedOff(readSettings()?.everywhere).includes("usage"); } catch { return false; }
 }
 /** The web app's plugins left out now. */
 export const offPlugins = () => addons().filter((a) => offList().includes(a.id)).flatMap((a) => a.web ?? []);
@@ -70,7 +80,9 @@ export async function setWindow(key: string, word: string | null, setShared: (k:
   if (blockers(a.id, on, offList()).length) throw new Error(on ? "Turn on what it needs first." : "Turn off what needs it first.");
   const file = readSettings(), field = fieldOf(a);
   const e = (file.everywhere ??= {}), had = kept(e, field);
-  const list = on === (field === "experiments") ? [...new Set([...had, a.id])] : had.filter((x) => x !== a.id);
+  // the usage log goes off under both its ids: a linked machine with an older Skepr knows only "insights" (lib/addons.js)
+  const its = a.id === "usage" ? ["insights", "usage"] : [a.id];
+  const list = on === (field === "experiments") ? [...new Set([...had, ...its])] : had.filter((x) => !its.includes(x));
   if (list.length) e[field] = list; else delete e[field];
   writeSettings(file);
   await setShared(`addons.${field}`, list);

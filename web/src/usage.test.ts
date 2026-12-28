@@ -2,13 +2,13 @@ import { beforeEach, expect, setSystemTime, test } from 'bun:test'
 import { flush, followOff, note, noteAct, noteView, pending, resetUsage, viewOf, type Shown } from './usage.ts'
 
 // fake ids only
-const ui = (o: Partial<Shown> = {}): Shown => ({ device: 'desktop', place: 'p:vm:shop', task: null, tab: 'chat', side: 'tasks', sheet: null, viewer: null, settings: null, search: false, adding: false, ...o })
+const ui = (o: Partial<Shown> = {}): Shown => ({ device: 'desktop', place: 'vm/sp1', task: null, tab: 'chat', side: 'tasks', sheet: null, viewer: null, settings: null, search: false, adding: false, ...o })
 
 beforeEach(() => resetUsage())
 
 test('a screen is its view and ids, never more', () => {
-  expect(viewOf(ui())).toEqual({ view: 'place', space: 'p:vm:shop', tab: 'tasks' })
-  expect(viewOf(ui({ task: 'SHOP-2', side: 'files' }))).toEqual({ view: 'task', space: 'p:vm:shop', task: 'SHOP-2', tab: 'files' })
+  expect(viewOf(ui())).toEqual({ view: 'place', space: 'vm/sp1', tab: 'tasks' })
+  expect(viewOf(ui({ task: 'SHOP-2', side: 'files' }))).toEqual({ view: 'task', space: 'vm/sp1', task: 'SHOP-2', tab: 'files' })
   expect(viewOf(ui({ settings: { section: 3 } })).view).toBe('settings')
   expect(viewOf(ui({ viewer: { artifact: 'art-9' } }))).toMatchObject({ view: 'artifact', artifact: 'art-9' })
   expect(viewOf(ui({ device: 'phone', tab: 'needs' })).tab).toBe('needs')
@@ -20,7 +20,7 @@ test('leaving a screen notes it with the time on it; the same screen again notes
   expect(pending()).toEqual([])
   noteView(ui({ task: 'SHOP-2' }))
   expect(pending()).toHaveLength(1)
-  expect(pending()[0]).toMatchObject({ kind: 'view', from: 'web', view: 'place', space: 'p:vm:shop' })
+  expect(pending()[0]).toMatchObject({ kind: 'view', from: 'web', view: 'place', space: 'vm/sp1' })
   expect(typeof pending()[0].ms).toBe('number')
 })
 

@@ -1,22 +1,43 @@
 # Usage insights
 
-An [experiment](experiments.md): `skepr experiments on usage` turns it on. It keeps a private log of how you use Skepr, so your own Assistant can look at it and suggest better
-ways to work when you ask ("How do I use Skepr? Any tips?").
+A log of how you use Skepr: which screens and buttons, and for how long. It is there so your own Assistant can suggest better ways
+to work when you ask ("How do I use Skepr? Any tips?"). It is an add-on, **on by default**: tips need some history to be any good.
 
 ## The promise
 
-- **Yours alone.** The log stays on your own machines, in `~/.local/state/skepr/service/`. It is never sent to Skepr's
-  makers, to any server or to anyone else. No analytics library, no telemetry. The only hop is the web app handing
-  its events to your own Skepr service, the same one it already talks to, which writes them on its machine.
-- **Never your words.** It keeps kinds, ids, counts and times: which screen, for how long, which button, which
-  feature, that an error showed. Never a message, a secret, a file's contents or what you typed.
-- **Read only when you ask.** Your Assistant reads it only when you ask about how you work, and never sends it on.
-- **Off is off, and it starts off.** Until you turn it on nothing is recorded, and once off (`skepr experiments off usage`, or its
-  switch in Settings › Window › Add-ons) nothing more is. The log so far stays. Delete, right under the switch, removes it on this
-  computer and on your other machines.
+- **Kept only on your own machines.** The log is in `~/.local/state/skepr/service/` on the machine where it was written, and Skepr never
+  sends it anywhere: not to its makers, not to any server. No analytics library, no telemetry.
+- **Never your words, names or paths.** It keeps kinds, ids, counts and times: which screen, for how long, which button, which
+  feature, that an error showed. Never a message, a prompt, a title, a secret, a file's name or contents, what you typed, or what a machine,
+  a space or a project is called. A task's id is kept as you see it (`SHOP-2`), and its letters come from its folder's name.
+- **Read only when you ask.** Your Assistant reads it only when you ask about how you work. It reads it as it reads anything, so what it
+  reads then reaches the AI behind it (Claude or Codex). It is told to send it nowhere else. A voice call can't read it.
+- **Off is off.** Settings › Window › Add-ons › **Usage insights**, or the command below: nothing more is recorded. An update never turns
+  it on again. The log so far stays until you delete it.
 
-It is your own data on your own disk, like your shell history, and tips need some history to be any good: turn it on a while before
-you ask for them.
+```bash
+herdr-task addons off usage
+```
+
+With Skepr's service running, an open window follows the command at once. Without it, the window goes on recording until Herdr starts
+again: use the switch in Settings there.
+
+## See it, delete it
+
+It is plain text, one line per event:
+
+```bash
+tail -n 20 ~/.local/state/skepr/service/usage.jsonl
+```
+
+**Delete**, right under the switch in Settings (in the web app too), removes the log on this computer and on every machine you linked, and
+says which it couldn't reach. The command below removes it on one machine:
+
+```bash
+rm -f ~/.local/state/skepr/service/usage.jsonl ~/.local/state/skepr/service/usage.1.jsonl
+```
+
+With `SKEPR_HOME` or `XDG_STATE_HOME` set the folder is another: `skepr where` prints it.
 
 ## What is recorded
 
@@ -26,17 +47,29 @@ Only what Skepr keeps nowhere else, one JSON object per line in `usage.jsonl`:
 |---|---|---|
 | `view` | A screen or tab you leave, with the time you spent on it | `view` (place, task, settings, artifact, search, tab), `space`, `task`, `tab`, `artifact`, `section`, `ms` |
 | `act` | A main control pressed (the web app's actions, Accept in the window, a call's actions) | `type`, `task`, a setting's `key` (never its value) |
-| `send` | A message you sent | `from`, `n` (files attached) |
+| `send` | A message you sent | `n` (files attached) |
 | `feature` | Dictation, a voice call, Find in a chat, Jump | `type` |
 | `error` | An error shown to you (a failed action, an error toast) | `type`, `status` |
-| `ask` | An agent's question or permission closed | `type` (permission, question, plan), `ms` waited, `from: terminal` when answered there |
+| `ask` | An agent's question or permission closed | `type` (permission, question, plan), `ms` waited |
 
-Every line has `at` (ms) and, when known, `from`: `web`, `phone`, `window`, `voice` or `terminal`. Anything else is
-dropped before it is written (`core/usage.js`).
+Every line has `at` (ms) and, when known, `from`: `web`, `phone`, `window`, `voice`, `terminal` or `tasks` (an ask answered there). These are
+all the fields there are, and each is checked before it is written (`clean()` in `core/usage.js`):
+
+| Field | What gets through |
+|---|---|
+| `view`, `section`, `type`, `key` | One token of letters, digits and `. _ -`, at most 60. Nothing with a space or a slash. A machine's setting loses the machine's name |
+| `space` | Herdr's id for it (`sp` and hex digits), without the machine's name before it. Never its name |
+| `tab` | Herdr's id for it (`tb` and hex digits), or one of the web app's own: `chat`, `tasks`, `files` and so on |
+| `task` | An id like `SHOP-2`, without the machine's name before it |
+| `artifact` | The random last four characters of its id: the rest is made of its title |
+| `ms`, `n`, `status`, `at` | Whole numbers |
+
+Anything else is dropped. A log begun by a version before this one can have a machine's name or an artifact's title words in its older ids: Delete
+clears it.
 
 What Skepr already keeps is read where it lives, not copied: tasks and their timings (`herdr-task list --all
 --json`), Autopilot's wakes (`~/.local/share/skepr/tasks/.autopilot.json`) and when you wrote to agents (their own logs). The
-Assistant reads where each is with `herdr-task help insights`, once you ask.
+Assistant reads where each is with `herdr-task help usage`, once you ask.
 
 ## Kept on each task
 
@@ -104,7 +137,7 @@ round, tokens (output, and context read) and, apart, the reviewers' tokens (a ta
 is said, never summed). A removed task is gone from the lists and counts nowhere. Findings and tokens are as under
 "Kept on each task" above.
 
-`--insights 7|30|90` is what the Insights tab ([an experiment too](experiments.md#insights)) draws, as JSON: the projects, the changes worth a look, the period's tasks
+`--insights 7|30|90` is what the Insights tab ([an experiment](experiments.md#insights)) draws, as JSON: the projects, the changes worth a look, the period's tasks
 (titles only), `models` (per header project, "" for all: every pair of models by exact model id, on the projects both
 worked in and on all; tasks with no recorded model are counted as `unknown`) and `pipeline` (merge checks' run times
 by day or week and each stage's median; empty with no runs). `--split 2026-12-05` (with `--of <project>`) is Before &
@@ -133,15 +166,23 @@ review rounds, tokens this week, what changed against the four weeks before, the
 (`--id <id>` picks another). It shows counts, project names and task refs, and the titles of the 5 slowest tasks.
 Weekly only when you ask your Assistant: it sets up an automation.
 
-## Size
+## Size and rights
 
-At 2 MB the log becomes `usage.1.jsonl` and a new one starts; the one before that goes. At most about 4 MB per
-machine. Delete leaves an empty `usage.deleted`, whose time keeps a late batch from bringing older events back.
+At 2 MB the log becomes `usage.1.jsonl` and a new one starts; the one before that goes. So a machine keeps about 4 MB at most, and the oldest
+lines go first. There is no limit by age. The folder is open to your own user only (0700), and so are the files (0600). Delete leaves an
+empty `usage.deleted`, whose time keeps a late batch from bringing older events back.
 
-## Each machine its own
+## Your other machines and the web app
 
-The window, the web app's service and voice calls each write to the machine they run on. Your Assistant reads another
-machine's log over your own machines' link (`hc exec --on <machine>`), only when you ask.
+Each machine keeps its own log: the window, the web app's service and voice calls write to the machine they run on. Nothing
+copies it to another. Over your own link between machines (herdr-core's), only three things touch it:
+
+- your Assistant, reading another machine's log when you ask about that one too (`hc exec --on <machine>`);
+- **Delete**, which removes it on each;
+- `herdr-task stats`, which asks each machine for the times its questions waited: `at`, `type` and `ms` of the `ask` lines, nothing else.
+
+The web app sends its events to your own Skepr service, over the same connection as everything else in it: your tailnet, or your own
+address behind Cloudflare Access when you set one up. The service writes them on its machine. No page shows the log.
 
 ## How it works
 
@@ -149,4 +190,8 @@ machine's log over your own machines' link (`hc exec --on <machine>`), only when
 - `lib/usage.js`: the window's writer (`note()`), and the space and tab shown with the time on each (the tab bar).
 - `service/usage.ts`: the service's writer: the web app's events (`POST /api/action { type: "usage" }`, from
   `web/src/usage.ts`, every 30 s), a voice call's sends and actions, closed asks; and Delete for every machine.
-- `test/test_usage.py` checks that nothing in these files can call the network.
+- `core/usage.test.js` holds what gets through, field by field. `test/test_usage.py` holds that nothing in these files can call the
+  network, and has the list of every place that writes an event with what it hands over.
+- The switch is Everywhere's `off` with `usage` in it, as any add-on's. Before there were [experiments](experiments.md) its id was
+  `insights`: an `off` with that still holds. The installer adds `usage` beside it, and switching the log off writes both, since a linked
+  machine with an older Skepr knows only `insights`.

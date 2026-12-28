@@ -31,7 +31,7 @@ MERGE_SHORT = {"ask": "ask the person first (they accept it in the Tasks panel, 
 BY = {"space": "set for this space", "machine": "this machine's setting", "everywhere": "your setting everywhere"}
 # Said once to a running Assistant when an experiment (docs/experiments.md) goes off: its line is no longer in the block.
 GONE = {"autopilot": "Autopilot is off in Skepr now, everywhere: don't bring it up, and ignore what you were told about it. What was set is kept.",
-        "insights": "Insights are off in Skepr now: don't bring them up or run `herdr-task help insights`. What was kept stays."}
+        "insights": "Insights are off in Skepr now: don't bring them up or run `herdr-task help insights`. What was kept stays. How the person uses Skepr, or tips: `herdr-task help usage`, only when they ask."}
 NOTICE_END = "Nothing to answer: reply only <hc no-reply/>."
 
 
@@ -96,9 +96,7 @@ def rows(space, d=None, auto=None):
     on, every, direction = auto if auto is not None else (False, "", "") if addon_off("autopilot") else autopilot_of(space, d)
 
     # what an Assistant is told of the experiments that are on; of one that is off, nothing
-    asked = (['"how are my projects doing?", insights, stats'] if not addon_off("insights") else []) + \
-            (["how the person uses Skepr, tips"] if not addon_off("usage") else [])
-    insights = "asked about " + ", ".join(asked) if asked else ""
+    insights = 'asked about "how are my projects doing?", insights, stats' if not addon_off("insights") else ""
 
     def lines(cfg, autopilot):
         t = cfg["tasks"]

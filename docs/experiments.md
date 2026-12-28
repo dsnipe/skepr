@@ -23,11 +23,9 @@ it stays (heartbeats, schedules, logs, the tab's place) and is there when it is 
 |---|---|---|
 | `autopilot` | Autopilot | An Assistant works on its own between your messages |
 | `insights` | Insights | A tab beside Tasks: how the work goes |
-| `usage` | Usage insights | A private log of how you use Skepr, for your Assistant's tips |
 
-The two Insights are apart because neither needs the other. The tab counts what the task lists already hold and never
-reads the log; the log is read only by your Assistant, when you ask it for tips. So whoever wants the tab doesn't start a log of
-themselves with it.
+[Usage insights](insights.md), the log of how you use Skepr, is not one: it is an ordinary add-on, on by default, and
+`skepr experiments on usage` says so. The Insights tab counts what the task lists already hold and never reads that log.
 
 Coming from a version where these were on, they are off after the update. The installer names once what was on or
 in your layout, and the command that brings it back.
@@ -83,10 +81,6 @@ can't ask whether an experiment is on.
 
 What each number is: [Task metrics](insights.md#task-metrics). In a narrow window the tab moves into **More**.
 
-## Usage insights
-
-[A page of its own](insights.md).
-
 ## How one is made
 
 An experiment is an add-on in [`lib/addons.json`](../lib/addons.json) with `"switch": true, "experiment": true`. Its id also goes into
@@ -109,8 +103,10 @@ is read must take it for off, never for on. `test/test_experiments.py` checks th
 **It becomes a normal add-on** once it is worked out and the maintainer says so:
 
 1. Take `"experiment"` out of `lib/addons.json` and its id out of the four lists. It is on for everybody then, but for whoever has its id
-   in `off`. Such an entry can be older than the experiment, and for `insights` it then meant the log, so the
-   installer takes it out in that version.
+   in `off`. Such an entry can be older than the experiment, so the installer takes it out in that version. For `insights` it
+   means the usage log, off under both its ids for older linked machines: what reads and writes the old one
+   (`off_in()` in `herdr_task/base.py`, `herdr_task/addons.py`, `lib/addons.js`, `service/window.ts`, `usage_log_settings()` in
+   `bin/skepr`) goes in that version too.
 2. Its block goes into `layouts/skepr.json`, and into `LAYOUT_ADDS` in `bin/skepr` for the layouts people changed.
 3. The words an Assistant always needs go into its template; its part of this page moves to the docs, its pictures too.
 4. It gets its changelog entry: for a user it is new now.

@@ -26,7 +26,8 @@ loader = SourceFileLoader("skepr_installer_experiments", SKEPR)
 sh = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 loader.exec_module(sh)
 BLOCK = "skepr-insights"
-NAMES = re.compile(r"autopilot|insight|experiment|heartbeat", re.I)
+# (the usage log's add-on, "Usage insights", is an ordinary one: SF-261)
+NAMES = re.compile(r"autopilot|(?<!usage )insight|experiment|heartbeat", re.I)
 
 
 def words(*path):
@@ -43,7 +44,7 @@ def find(node, i):
 class Lists(unittest.TestCase):
     def test_every_list_of_them_is_the_manifests(self):
         marked = [a["id"] for a in json.loads(words("lib", "addons.json"))["addons"] if a.get("experiment")]
-        self.assertEqual(marked, ["autopilot", "insights", "usage"])
+        self.assertEqual(marked, ["autopilot", "insights"])
         self.assertEqual((list(base.EXPERIMENTS), list(sh.EXPERIMENTS)), (marked, marked))
         for path in (("lib", "addons.js"), ("service", "window.ts")):
             got = re.search(r"EXPERIMENTS = (\[.*?\])", words(*path)).group(1)
@@ -81,7 +82,7 @@ class Command(unittest.TestCase):
     def test_on_and_off_through_skepr(self):
         r = self.ran("experiments", entry=SKEPR)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual([x.split()[:2] for x in r.stdout.splitlines()], [["autopilot", "off"], ["insights", "off"], ["usage", "off"]])
+        self.assertEqual([x.split()[:2] for x in r.stdout.splitlines()], [["autopilot", "off"], ["insights", "off"]])
         with open(self.settings, "w") as f:
             json.dump({"everywhere": {"off": ["voice"], "theme": "x"}}, f)
         r = self.ran("experiments", "on", "insights", "autopilot", entry=SKEPR)
@@ -94,13 +95,13 @@ class Command(unittest.TestCase):
         self.assertEqual(self.kept(), {"off": ["voice"], "theme": "x"})
         r = self.ran("experiments", "on", "nope", entry=SKEPR)
         self.assertEqual(r.returncode, 1)
-        self.assertIn("autopilot, insights, usage", r.stderr)
+        self.assertIn("autopilot, insights.", r.stderr)
         self.assertEqual(self.ran("experiments", "on", entry=SKEPR).returncode, 2)
 
     def test_a_copy_of_another_machines_settings_isnt_switched_here(self):
         with open(self.settings, "w") as f:
             json.dump({"pushed_from": "vm-demo", "everywhere": {}}, f)
-        r = self.ran("experiments", "on", "usage")
+        r = self.ran("experiments", "on", "insights")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("switch it there", r.stderr)
 
@@ -110,12 +111,39 @@ class Command(unittest.TestCase):
             r = self.ran(*argv)
             self.assertEqual(r.returncode, 0, (argv, r.stderr))
             self.assertIsNone(NAMES.search(r.stdout), (argv, NAMES.search(r.stdout)))
-        self.ran("experiments", "on", "autopilot", "insights", "usage")
+        self.ran("experiments", "on", "autopilot", "insights")
         self.assertIn("autopilot", self.ran("--help").stdout)
         self.assertIn("--insights", self.ran("stats", "--help").stdout)
-        self.assertIn("Usage insights (usage): on", self.ran("addons").stdout)
         for name in ("insights", "autopilot"):
             self.assertIn(f"herdr-task help {name}", self.ran("help").stdout)
+
+    def test_the_usage_log_is_an_ordinary_addon_now(self):
+        """On with nothing set, off by its switch, and `skepr experiments on usage` says so and changes nothing, whatever the settings hold."""
+        self.assertIn("Usage insights (usage): on", self.ran("addons").stdout)
+        for e, on in (({}, True), ({"experiments": ["usage", "insights"]}, True), ({"off": ["usage"]}, False), ({"off": ["insights", "voice"]}, False),
+                      ({"off": ["insights"], "experiments": ["usage"]}, True), ({"off": ["usage"], "experiments": ["usage"]}, False)):
+            with self.subTest(e):
+                with open(self.settings, "w") as f:
+                    json.dump({"everywhere": e}, f)
+                self.assertIn(f"Usage insights (usage): {'on' if on else 'off'}", self.ran("addons").stdout)
+                for do in ("on", "off"):
+                    r = self.ran("experiments", do, "usage", entry=SKEPR)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertIn("Usage insights is an ordinary add-on now, not an experiment: on for everybody unless switched off.", r.stdout)
+                    self.assertIn(f"It is {'on' if on else 'off'} here", r.stdout)
+                self.assertEqual(self.kept(), e)
+        r = self.ran("experiments", "on", "usage", "insights", entry=SKEPR)   # the other one is turned on all the same
+        self.assertIn("Insights is on now.", r.stdout)
+        with open(self.settings, "w") as f:
+            json.dump({"everywhere": {"off": ["insights", "voice"]}}, f)
+        self.assertIn("Usage insights is on now", self.ran("addons", "on", "usage").stdout)
+        self.assertEqual(self.kept(), {"off": ["voice"]})
+        self.assertIn("Usage insights is off now", self.ran("addons", "off", "usage").stdout)
+        self.assertEqual(self.kept(), {"off": ["voice", "insights", "usage"]})   # both ids: an older linked machine knows the first
+        r = self.ran("help", "usage")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("The Usage insights add-on is off on this machine", r.stderr)
+        self.assertIn("Don't bring it up", r.stderr)
 
     def test_its_command_still_works_and_says_it_is_off(self):
         r = self.ran("autopilot", "list")
@@ -128,14 +156,15 @@ class Command(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0)
             self.assertIn(f"skepr experiments on {name}", r.stderr)
             self.assertIn("Don't bring it up", r.stderr)
+            self.assertEqual("`herdr-task help usage`" in r.stderr, name == "insights")
 
 
 class Prompts(unittest.TestCase):
-    def on(self, *ids):
+    def on(self, *ids, off=()):
         p = os.path.join(tempfile.mkdtemp(prefix="skepr-exp-"), "settings.json")
         self.addCleanup(shutil.rmtree, os.path.dirname(p), True)
         with open(p, "w") as f:
-            json.dump({"everywhere": {"experiments": list(ids)}}, f)
+            json.dump({"everywhere": {"experiments": list(ids), "off": list(off)}}, f)
         return mock.patch.dict(os.environ, {"HERDR_TASK_SETTINGS": p})
 
     def test_the_role_templates_name_none(self):
@@ -149,24 +178,25 @@ class Prompts(unittest.TestCase):
         with self.on("autopilot"):
             self.assertIn("herdr-task help autopilot", keys()["autopilot"])
             self.assertNotIn("insights", keys())
-        for ids, there, gone in ((("insights",), "how are my projects doing?", "tips"), (("usage",), "tips", "how are my projects doing?")):
-            with self.on(*ids):
-                self.assertIn(there, keys()["insights"])
-                self.assertNotIn(gone, keys()["insights"])
-                self.assertIn("herdr-task help insights", keys()["insights"])
+        with self.on("insights"):
+            self.assertIn("how are my projects doing?", keys()["insights"])
+            self.assertIn("herdr-task help insights", keys()["insights"])
+        with self.on("usage"):   # left from when it was one: no line of its own
+            self.assertNotIn("insights", keys())
 
     def test_the_topics_have_the_parts_that_are_on(self):
         text = lambda name: topics.topics()[name][1]
         with self.on():
+            self.assertEqual(sorted(topics.topics()), ["home", "mods", "usage"])
+            self.assertIn("usage.jsonl", text("usage"))
+            self.assertIsNone(NAMES.search(text("usage")))
+        with self.on(off=["usage"]):
             self.assertEqual(sorted(topics.topics()), ["home", "mods"])
         with self.on("insights"):
             self.assertIn("herdr-task stats", text("insights"))
             self.assertNotIn("usage.jsonl", text("insights"))
-        with self.on("usage"):
-            self.assertIn("usage.jsonl", text("insights"))
-            self.assertIsNone(re.search("autopilot", text("insights"), re.I))
-        with self.on("usage", "autopilot"):
-            self.assertIn("Autopilot wakes", text("insights"))
+        with self.on("autopilot"):
+            self.assertIn("Autopilot wakes", text("usage"))
             self.assertIn("never ask the person anything", text("autopilot"))
 
     def test_a_running_assistant_is_told_once_that_one_went_off(self):
@@ -302,8 +332,8 @@ class Installed(unittest.TestCase):
         kept = {rel: open(self.p(rel)).read() for rel in (".local/share/skepr/tasks/.autopilot.json", ".local/state/skepr/service/usage.jsonl")}
         out = self.skepr("update", "--yes")
         [line] = [x for x in out.splitlines() if "skepr experiments on" in x]
-        self.assertIn("off now, as experiments: Autopilot (on in 1 space), Insights (the tab beside Tasks), Usage insights. Nothing they kept is deleted; "
-                      "`skepr experiments on autopilot insights usage` brings them back", line)
+        self.assertIn("off now, as experiments: Autopilot (on in 1 space), Insights (the tab beside Tasks). Nothing they kept is deleted; "
+                      "`skepr experiments on autopilot insights` brings them back", line)
         self.assertEqual(self.tabs(), ["files", "changes", "tasks", "artifacts"])
         for rel, text in kept.items():
             self.assertEqual(open(self.p(rel)).read(), text, rel)
@@ -314,7 +344,7 @@ class Installed(unittest.TestCase):
             body = find(d, "panel-body")
             body["children"] = [c for c in body["children"] if c["id"] != BLOCK]
         self.from_before(no_tab)
-        self.put(".config/skepr/settings.json", {"everywhere": {"off": ["autopilot"]}})
+        self.put(".config/skepr/settings.json", {"everywhere": {"off": ["autopilot", "usage"]}})
         self.used()
         self.put(".local/state/skepr/service/usage.jsonl", "")
         self.put(f"{APP}/layouts/skepr.json", json.dumps({**self.layout()}))
@@ -322,6 +352,45 @@ class Installed(unittest.TestCase):
         self.assertNotIn("Autopilot", out)
         self.assertNotIn("nsights", re.sub(re.escape(ROOT) + r"|experiments-hide\S*", "", out))
         self.assertNotIn("skepr experiments on", out)
+
+    ON = "Usage insights is on: a log of the screens and buttons you use, kept only on your own machines, never your words. Turn it off in Skepr settings > Window > Add-ons"
+
+    def usage(self, everywhere, *how):
+        """An install or update over these settings. -> (what it said of the log, Everywhere's settings after, whether herdr-task has it on)"""
+        rel = ".config/skepr/settings.json"
+        if everywhere is not None:
+            self.put(rel, {"version": 1, "everywhere": everywhere, "spaces": {"sp1": {"name": "Shop"}}})
+            os.chmod(self.p(rel), 0o600)
+        out = self.skepr(*how)
+        after = self.get(rel) if os.path.exists(self.p(rel)) else {"everywhere": {}}
+        if everywhere is not None:
+            self.assertEqual((after["version"], after["spaces"], os.stat(self.p(rel)).st_mode & 0o777), (1, {"sp1": {"name": "Shop"}}, 0o600))
+        with mock.patch.dict(os.environ, {"HERDR_TASK_SETTINGS": self.p(rel)}):
+            return self.ON in out, after["everywhere"], not base.addon_off("usage")
+
+    def test_the_usage_log_is_on_after_a_fresh_install_which_says_so_once(self):
+        self.assertEqual(self.usage(None, "install", "--yes"), (True, {}, True))
+        self.assertEqual(self.usage(None, "update", "--yes"), (False, {}, True))
+
+    def test_the_usage_log_after_an_update(self):
+        """On where nobody switched it off, said once; off stays off, its id of before experiments kept for older linked machines; "usage" leaves the list of them."""
+        for was, says, after, on in (({"theme": "x"}, True, {"theme": "x"}, True),
+                                     ({"experiments": ["usage"]}, True, {}, True),
+                                     ({"experiments": ["autopilot", "usage"], "off": ["voice"]}, True, {"experiments": ["autopilot"], "off": ["voice"]}, True),
+                                     ({"off": ["insights"], "experiments": ["usage"]}, True, {}, True),
+                                     ({"off": ["voice", "insights"]}, False, {"off": ["voice", "insights", "usage"]}, False),
+                                     ({"off": ["insights", "usage"]}, False, {"off": ["insights", "usage"]}, False),
+                                     ({"off": ["usage"]}, False, {"off": ["usage"]}, False),
+                                     ({"off": ["usage"], "experiments": ["usage"]}, False, {"off": ["usage"]}, False)):
+            with self.subTest(was):
+                self.setUp()
+                self.from_before()
+                rec = self.get(f"{APP}/data/skepr/installed.json")
+                rec.pop("usage_log")
+                self.put(f"{APP}/data/skepr/installed.json", rec)
+                if "voice" in was.get("off", []):
+                    self.assertEqual(self.usage(was, "update", "--yes", "--dry-run")[1:], (was, on))   # a dry run writes nothing
+                self.assertEqual(self.usage(was, "update", "--yes"), (says, after, on))
 
     def test_the_layout_is_the_same_before_and_after(self):
         """Skepr's own and one the person changed: off by the update, on again, off, on: every size, block and order is as it was."""

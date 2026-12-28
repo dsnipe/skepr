@@ -1,9 +1,9 @@
-// Usage insights in the service (the experiment "usage", docs/insights.md): the web app's events (POST /api/action
+// Usage insights in the service (the "usage" add-on, docs/insights.md): the web app's events (POST /api/action
 // { type: "usage", events }), a voice call's sends and closed asks, appended to this machine's
 // ~/.local/state/skepr/service/usage.jsonl. Kinds, ids, counts and times only (core/usage.js drops the rest). Nothing here
 // makes a network call: the file stays on this machine; Delete removes it here and on the person's own other
 // machines over herdr-core's link (hc exec --on), the same way every other cross-machine read goes.
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA } from "./paths.ts";
 import * as U from "../core/usage.js";
@@ -11,7 +11,7 @@ import * as U from "../core/usage.js";
 const { lines, sinceDelete, FILE, OLD, DELETED, CAP, DELETE } = U as any;
 const file = () => join(DATA, FILE);
 
-// The add-on is on (Skepr settings > Window > Add-ons): main.ts gives the off list's check (not imported here, so
+// The add-on is on (Skepr settings > Window > Add-ons): main.ts gives the check (window.ts usageOn; not imported here, so
 // a test's settings file isn't read before it is set).
 let insightsOn = () => false;
 export function followSwitch(on: () => boolean) { insightsOn = on; }
@@ -35,16 +35,6 @@ export function record(events: unknown[], on = insightsOn()): boolean {
     chmodSync(f, 0o600);
   } catch { /* a full disk: insights are never worth an error */ }
   return true;
-}
-
-/** Whether the add-on is on now. */
-export const isOn = () => insightsOn();
-
-/** This machine's log, oldest first (a voice call's look at insights, SHEP-110): what is kept, never more. */
-export function logLines(): string[] {
-  const out: string[] = [];
-  for (const n of [OLD, FILE]) { try { out.push(...readFileSync(join(DATA, n), "utf8").split("\n").filter(Boolean)); } catch {} }
-  return out;
 }
 
 /** One event from the service itself. */
