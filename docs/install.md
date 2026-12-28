@@ -26,6 +26,12 @@ skepr doctor                # check it
 
 Then in Herdr, `Ctrl+Shift+L` picks the Skepr layout.
 
+You get the newest **release**: the first `./install.sh` in a fresh clone asks GitHub which one that is and checks it out there
+(`git status` then says "HEAD detached", which is right). Until Skepr has a release, it installs the clone as it is, and
+the first release will be your first update. `./install.sh --channel main` installs the newest work instead, finished or not. A checkout
+somebody works in (another branch, changes, commits or branches of its own, a git worktree) is never moved: it goes in as it
+is, on channel `main`. So does one another install here already follows `main` from. More: [Releases or main](upgrading.md#releases-or-main).
+
 A fresh clone has no web app built (`web/dist` isn't in git): the installer builds it with Bun (`bun install`,
 `bun run build`) whenever it's missing or older than its sources, so nothing to do by hand. A build that fails stops
 the install before anything is written.
@@ -137,11 +143,12 @@ choice.
 
 ```text
 ./install.sh [--root DIR] [--dry-run] [--adopt] [--guard] [--keys ask|keep|ours] [--no-hooks] [--no-build] [--yes] [--force]
-             [--port N] [--https-port N]
+             [--port N] [--https-port N] [--channel releases|main]
 ./install.sh --web    the web app alone, without the Herdr window
-skepr update          the same kind again (layout, or web only), from the checkout it was installed from (git pull it first)
+skepr update          the same kind again (layout, or web only), from the checkout it was installed from, at the newest release (on channel main: as it is, git pull it first)
+skepr channel         [releases|main] [--root DIR]: what updates follow, and how far behind this install is; with a name, changes it
 skepr uninstall       [--root DIR] [--dry-run]: takes out what it installed and puts back what it replaced
-skepr doctor          [--root DIR]: checks files, links, shared copies, herdr-task and the programs it needs, agent-browser, one note on `hp doctor` when Projects is on (`projects: N FAIL, N WARN`; never a ✗), and says how to update
+skepr doctor          [--root DIR]: checks files, links, shared copies, herdr-task and the programs it needs, agent-browser, one note on `hp doctor` when Projects is on (`projects: N FAIL, N WARN`; never a ✗), which channel is on and how far behind it this install is, and how to update
 ```
 
 `--port N` moves the service off `127.0.0.1:7788`; `--https-port N` shares the web app on the tailnet's port N instead
@@ -178,7 +185,8 @@ Skepr only talks to what you set up yourself. In the background it contacts:
   Assistants each machine reaches (`herdr-task machines reach`). It opens no new connection for any of it. A link
   that can't be reached gets an extra try at once when the map refreshes (every 5 minutes, `machines reach --refresh`)
   and when this machine's network changes (Tailscale back on, another Wi-Fi), seen from its own routes alone.
-- **GitHub**, through `gh` and git, for your tasks' own repos: their branches, pull requests, checks and merges.
+- **GitHub**, through `gh` and git, for your tasks' own repos: their branches, pull requests, checks and merges. For Skepr's own
+  releases only when you run `./install.sh`, `skepr update`, `skepr doctor` or `skepr channel`: a git fetch in the clone you installed from.
 - **ElevenLabs**, with your key only (Voice add-on): dictation and calls when you use them, its credits now and then.
 - **Your devices' push services** (the browser's), when an alert goes to a device you turned alerts on for.
 - **This machine's own Tailscale**, to share the web app privately on your tailnet. Never your other peers.

@@ -504,6 +504,78 @@ python3 test/tools/changelog.py release 1.2.3    # fold them into CHANGELOG.md u
 
 The release command changes only `CHANGELOG.md` and `changes/`: it never bumps a version, commits or tags.
 
+## Releases
+
+Only with the maintainer's yes. Users on channel `releases` ([Upgrading](upgrading.md#releases-or-main)) get a tag `vX.Y.Z` on GitHub the moment
+it is pushed, so the tag comes last. `follow` and `releases` in `bin/skepr` decide, `test/test_channels.py` tests them:
+
+- the newest is the highest number, not the latest date;
+- a tag counts only when it is exactly `vX.Y.Z` **and** `VERSION` in its `bin/skepr` says `X.Y.Z`. A pre-release (`v1.2.0-rc1`), a forgotten
+  version bump and another product's tag move nobody;
+- a GitHub release page is for people: Skepr reads tags only;
+- a tag deleted on GitHub stops being offered. Who has that version keeps it until a higher number comes. Never move a tag: make the next number.
+
+**From `main`:**
+
+1. In a pull request: the version in `bin/skepr`, `package.json`, `RECIPE.md`, the README and `docs/install.md` (`test/test_install.py` and `test/test_repo.py` name it too), and
+   `python3 test/tools/changelog.py release X.Y.Z`.
+2. After the merge, wait for the Check run of that commit on `main` to be green, macOS included.
+3. Tag that commit and push only the tag:
+
+   ```bash
+   git fetch origin
+   git tag -a vX.Y.Z -m "Skepr X.Y.Z" <the merge's commit>
+   git push origin vX.Y.Z
+   ```
+4. In a scratch folder: a fresh clone, `./install.sh --root <scratch>` says it goes to that release.
+
+### A fix for a release, without main's newer work
+
+Example: `1.2.0` is out, `main` has unfinished work, and `1.2.0` needs a fix.
+
+1. Fix it on `main` first, as always (or right after, when `main` no longer has that code). `1.3.0` comes from `main`: a fix that is only on
+   the release's branch would be lost with it.
+2. Make the release's branch from its tag, once per `X.Y`, and a branch for the fix from that:
+
+   ```bash
+   git fetch origin tag v1.2.0
+   git push origin 'v1.2.0^{commit}:refs/heads/release/1.2'
+   git fetch origin release/1.2
+   git switch -c fix/short-name origin/release/1.2
+   git cherry-pick -x <the fix's commit on main>
+   ```
+3. On the same branch the version `1.2.1` and its changelog, as in step 1 above. `changes/` there holds only the fix's own file.
+4. Open the pull request into the release's branch: `gh pr create --base release/1.2`. Merge when `check` is green.
+5. Wait for the run of the merged commit on `release/1.2` (Linux and macOS), then tag **that** commit `v1.2.1` and push the tag.
+6. Bring the `1.2.1` part of `CHANGELOG.md` to `main` in a pull request, and remove the fix's file from `changes/` there.
+
+**What the Check workflow needs for this.** Today `check.yml` starts by itself only for `main`, so step 4's pull request would show no check.
+Both `branches:` lines need the release branches:
+
+```yaml
+on:
+  pull_request:
+    branches: [main, 'release/**']
+  push:
+    branches: [main, 'release/**']
+```
+
+- GitHub reads the workflow from the branch itself, so this has to be on `main` **before** the first release is tagged; a branch from an older tag
+  gets it as its first commit. `test/test_ci.py` holds today's lines and changes with it.
+- The jobs need nothing else: macOS is skipped on the pull request and runs on the push, and `check` expects just that.
+- Rulesets on GitHub: `release/**` like `main` (a pull request, the check `check`, no force push, no deletion), and one for tags `v*`: only the maintainer makes
+  them, nobody moves or deletes them.
+- Until then: `gh workflow run check.yml --ref <branch>` runs every job, macOS too, on any branch. Read its result by hand before the merge and
+  again before the tag.
+
+### Version numbers
+
+Nothing in Skepr takes a higher number of its own version for newer, except the releases channel, and that compares release tags with the
+installed *release*. Elsewhere a version is shown, or compared for being the same (Serve from sends an install again when version or build differ;
+the tools sync goes by content). `version_tuple` in `bin/skepr` otherwise compares only Herdr's and herdr-core's numbers. An install that is no release (3.1.46 from a
+commit) moves to a release that contains its commit, whatever the number. So the first release may be lower than 3.1.46. What stays higher
+for good is a number once released: a later release must be above every earlier one. Never push the upstream project's tags.
+
 ## Checks
 
 Quick, fine on any machine (seconds):

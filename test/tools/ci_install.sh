@@ -5,7 +5,8 @@ set -eu
 top=$(cd "$(dirname "$0")/../.." && pwd -P)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-"$top/install.sh" --root "$root" --dry-run --yes
-"$top/install.sh" --root "$root" --yes
+# this checkout, not the newest release: a runner's clone of main looks like a person's fresh one
+"$top/install.sh" --root "$root" --dry-run --yes --channel main
+"$top/install.sh" --root "$root" --yes --channel main
 python3 "$top/bin/skepr" doctor --root "$root"
 python3 "$top/bin/skepr" uninstall --root "$root"

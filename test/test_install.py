@@ -2054,7 +2054,7 @@ class ProjectsInstalled(unittest.TestCase):
 
     def test_ins4_a_missing_hc_is_a_note_and_a_missing_git_stops_the_install(self):
         """Weaker than INS-4: no code 1 for hc; the fork notes it and goes on. git and python are its refusals."""
-        env = {"HOME": self.root, "PATH": "/usr/bin:/bin"}
+        env = {"HOME": self.root, "PATH": "/usr/bin:/bin", "SKEPR_CHANNEL": "main"}
         if shutil.which("hc", path=env["PATH"]):
             self.skipTest("an hc sits in /usr/bin or /bin here")
         done = subprocess.run([sys.executable, SKEPR, "install", "--root", self.root, "--yes", "--no-build"], env=env,
@@ -2066,7 +2066,7 @@ class ProjectsInstalled(unittest.TestCase):
         self.addCleanup(shutil.rmtree, empty, True)
         other = tempfile.mkdtemp(prefix="skepr-hpi2-")
         self.addCleanup(shutil.rmtree, other, True)
-        done = subprocess.run([sys.executable, SKEPR, "install", "--root", other, "--yes", "--no-build"], env={"HOME": other, "PATH": empty},
+        done = subprocess.run([sys.executable, SKEPR, "install", "--root", other, "--yes", "--no-build"], env={"HOME": other, "PATH": empty, "SKEPR_CHANNEL": "main"},
                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("git isn't on the PATH", done.stdout + done.stderr)

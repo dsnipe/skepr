@@ -127,6 +127,7 @@ class InstallCase(unittest.TestCase):
 
     def env(self, **extra):
         env = {"PATH": self.version_shim() + ":" + os.path.dirname(os.path.realpath(sys.executable)) + ":" + FAKES + ":/usr/bin:/bin",
+               "SKEPR_CHANNEL": "main",         # an install from this checkout never takes it to a release (test/home_guard.py)
                "HOME": self.root, "HP_NOW": NOON, "HP_FAKE_CALLS": self.calls_path,
                "HP_AGENT_PATH": "/usr/bin:/bin", "SHELL": "/bin/sh",
                "PYTHONDONTWRITEBYTECODE": "1", "HP_HC": os.path.join(FAKES, "hc"),         # Apple's python would write caches under HOME (the root) otherwise
