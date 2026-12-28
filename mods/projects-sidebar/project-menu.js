@@ -176,7 +176,8 @@ export const atOnce = (action) => ["pause", "resume", "colour", "rename", "make"
 
 // The name of a project made from a space (SF-247): the space's own, with a number after it while another project has it (in any case, as hp
 // compares names), and the words hp finds the space by: its name, or its id when another space has that name. null: the space is not there.
-const folded = (name) => String(name ?? "").normalize("NFKC").trim().toLowerCase();
+// A project's name as hp compares it (PC-1): one case, one Unicode form. One way for every "is it taken" of the window.
+export const folded = (name) => String(name ?? "").trim().normalize("NFKC").toLowerCase().normalize("NFKC");
 export function toMake(spaces, projectsText, id) {
   const list = Array.isArray(spaces) ? spaces : [];
   const space = list.find((s) => s?.id === id);
@@ -191,7 +192,7 @@ export function toMake(spaces, projectsText, id) {
 // What says that a name is another project's, or null. own: the id of the project being renamed.
 export function takenName(name, own, projectsText) {
   const other = Object.entries(titlesOf(projectsText)).find(([slug, title]) => slug !== own && folded(title) === folded(name));
-  return other ? `There is already a ${other[1]}` : null;
+  return other ? `There is already a ${other[1]}.` : null;
 }
 
 // { id: title } of the file's projects.

@@ -244,7 +244,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="654" y="1890" class="mut">said under the field; nothing is written</text>
 <rect x="648" y="1906" width="318" height="152" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
 <rect x="664" y="1929" width="8" height="8" rx="2" fill="#31c3b5"/><rect x="679" y="1922" width="220" height="22" rx="6" fill="#17191c" stroke="#e07a7a"/><rect x="685" y="1925" width="37" height="16" rx="3" fill="#2f4b73"/><text x="686" y="1938" class="ui" style="font-weight:700">Tools</text>
-<text x="688" y="1962" class="uim" style="fill:#e07a7a">There is already a Tools</text>
+<text x="688" y="1962" class="uim" style="fill:#e07a7a">There is already a Tools.</text>
 <rect x="668" y="1977" width="266" height="26" rx="6" fill="#343a41"/><line x1="664" y1="1976" x2="664" y2="2004" stroke="#1d6b64" stroke-width="2"/><text x="680" y="1994" class="ui">shop-site</text>
 <line x1="664" y1="2006" x2="664" y2="2034" stroke="#1d6b64" stroke-width="2"/><text x="680" y="2024" class="ui">shop-data</text>
 

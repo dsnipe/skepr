@@ -311,7 +311,7 @@ class Names(Clicked):
         self.write("new", "Tools", "--space", "Amber")
         before = self.raw()
         said, = self.menu("rename:tools")
-        self.assertEqual(said["error"], "There is already a Tools")
+        self.assertEqual(said["error"], "There is already a Tools.")
         self.assertEqual(self.raw(), before)
 
     def test_t_sb_84_a_space_is_made_a_project_and_the_name_typed_after_is_part_of_the_same_step(self):
