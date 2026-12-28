@@ -218,7 +218,7 @@ export class Lists {
     const tabOf = (w, x) => x.tab ?? w.tabs.find((tab) => tab.id === x.a?.tab);
     // A session behind a chat is lit with its tab; beside others there, with its chat's pane.
     const litTerm = (x) => x.tab.id === shownTab && (!x.pane || panes().some((p) => p.pane === x.pane && p.focused));
-    // Does the lead of a project without a heading have a row under this space? If not, the space row carries the icon.
+    // Does a lead no heading stands for (the narrow rail) have a row under this space? If not, the space row carries the icon.
     this.spaces.tabRowShown = (w) => itemsOf(w).some((x) => this.spaces.leadTabIcon(w, tabOf(w, x) ?? {}, addressOf(x)) !== undefined);
     // The space's own sessions, a row each.
     // step: under a space of a project, the rows stand right of its line, and the strip there acts as its row.

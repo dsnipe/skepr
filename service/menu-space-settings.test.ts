@@ -77,7 +77,8 @@ test("a heading stands above the rows, the space and its project (SF-240, the na
   const m = await menu("sp1");
   expect(byId("mi-heading").kids.map((k: any) => k.kids[0])).toEqual(["shop-site", "· Project A"]);
   // the space's name is the one cut when the two don't fit
-  expect(byId("mi-heading").kids[1].calls.map(([n]: any) => n)).toContain("flex_none");
+  const shrink = (i: number) => byId("mi-heading").kids[i].calls.find(([n]: any) => n === "flex_shrink")[1][0];
+  expect(shrink(0)).toBeGreaterThan(shrink(1));
   expect(m.words).toEqual(["Rename…", "Space settings…", "Close…"]);
   heading = undefined;
   await menu("sp1");
