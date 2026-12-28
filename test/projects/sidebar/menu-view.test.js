@@ -134,7 +134,7 @@ test("Pause applies at once: one hp project call by the project's name, a toast 
   const view = await choose(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"], card: { toast: "The lead hears no news until you resume." } }) }), "pause");
   assert.deepEqual(view.words(), ["project pause --json --yes -- Shop"]);
   assert.equal(view.overlays().length, 1); // the menu, no card
-  assert.deepEqual(view.toasts(), [{ title: "Shop is paused", body: "Click to undo: The lead hears no news until you resume.", level: "info", timeout: 12000, action: { name: "projects-sidebar.undo" } }]);
+  assert.deepEqual(view.toasts(), [{ title: "Shop is paused", body: "The lead hears no news until you resume. Click to undo", level: "info", timeout: 12000, action: { name: "projects-sidebar.undo" } }]);
   assert.deepEqual(globalThis.fake.shared[BOX], []); // the request was taken
 });
 test("a paused project offers Resume, which applies at once too", async () => {

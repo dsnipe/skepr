@@ -56,7 +56,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="676" y="66" style="font-weight:700">3. Pause, Resume: at once</text>
 <text x="676" y="84" class="mut">one hp project call; the toast is the Undo</text>
 <rect x="668" y="96" width="298" height="50" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
-<circle cx="686" cy="121" r="4" fill="#6fa8ff"/><text x="702" y="117" class="ui" style="font-weight:700">Shop is paused</text><text x="702" y="135" class="uim">Click to undo: the lead hears no news until…</text>
+<circle cx="686" cy="121" r="4" fill="#6fa8ff"/><text x="702" y="117" class="ui" style="font-weight:700">Shop is paused</text><text x="702" y="135" class="uim">The lead hears no news until you resume…</text>
 <text x="676" y="172" class="mut">News that waits is dropped by a pause; an undo</text>
 <text x="676" y="189" class="mut">does not bring it back.</text>
 <rect x="668" y="208" width="298" height="50" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>

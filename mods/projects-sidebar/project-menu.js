@@ -235,7 +235,7 @@ export function resultToast(action, project, result, args) {
     return { title, body: UNDO_CLICK, level: "success", timeout: 12000, action: { name: `${MOD}.undo` } };
   }
   const title = action === "pause" ? `${name} is paused` : `${name} is active again`;
-  return { title, body: [UNDO_CLICK, ...(said ? [said] : [])].join(": "), level: "success", timeout: 12000, action: { name: `${MOD}.undo` } };
+  return { title, body: said ? `${said} ${UNDO_CLICK}` : UNDO_CLICK, level: "success", timeout: 12000, action: { name: `${MOD}.undo` } };
 }
 
 // The card that shows `hp project … --dry-run` before anything is written (SB-69). Its words are hp's (`card` in its answer, lib/hp/words.py):
