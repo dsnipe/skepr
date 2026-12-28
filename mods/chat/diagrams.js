@@ -17,6 +17,7 @@ const looks = new Map();
 const queue = []; // { src, look }, the last ones asked first
 const again = new Set(); // look and source of those with no answer once (the machine slept or was busy): one more try
 let running = null;
+const DRAW_LIMIT = 320000; // a whole batch: up to 15 s a diagram
 
 const of = (look) => { if (!looks.has(look)) looks.set(look, new Map()); return looks.get(look); };
 const waits = (src, look) => queue.some((q) => q.src === src && q.look === look);
@@ -49,8 +50,8 @@ export function want(sources, look) {
 
 // The next batch drawn; false when nothing is left to draw. Chats waiting at once share the run.
 export async function settle() {
-  // A run a closed chat began never ends: its pictures are asked for again after a minute.
-  if (running && Math.abs(Date.now() - running.at) > 60000) { queue.push(...running.jobs.toReversed()); running = null; }
+  // A run a closed chat began never ends: its pictures are asked for again once it is past its program's own limit.
+  if (running && Math.abs(Date.now() - running.at) > DRAW_LIMIT + 10000) { queue.push(...running.jobs.toReversed()); running = null; }
   if (!running) {
     if (!queue.length) return false;
     const jobs = queue.splice(-BATCH).reverse();
@@ -77,7 +78,7 @@ async function draw(jobs) {
   await exec("mkdir", ["-p", dir]);
   await fs.writeFile(ask, JSON.stringify({ dir, jobs: jobs.map((j) => { const [theme, bg] = j.look.split("|"); return { src: j.src, dark: theme === "dark", bg }; }), shown: shown() }));
   const r = await exec("sh", ["-c", BUN_PATH + 'if [ -f "$1" ] && command -v bun >/dev/null; then exec bun "$1" "$2" 2>/dev/null; else rm -f "$2"; fi', "diagrams",
-    `${home}/mods/chat/mermaid-svg.js`, ask], { timeout: 320000 });
+    `${home}/mods/chat/mermaid-svg.js`, ask], { timeout: DRAW_LIMIT });
   const out = [];
   for (const line of String(r?.stdout ?? "").split("\n")) {
     try {

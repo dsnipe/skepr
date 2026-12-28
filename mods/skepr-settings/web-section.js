@@ -23,7 +23,7 @@ const inApp = (p) => (p.startsWith(`${appHome()}/`) ? p.slice(appHome().length +
 // the list open, the line picked (waiting for Move it), and what the service said to it
 let open = false, picked = null, said = "";
 // the link was copied a moment ago: its button says so
-let copied = false;
+let copiedAt = 0; // (a closed window's timer never clears anything: the time says it)
 
 // What the service says now, read again at most every 5 s while the page shows (every second while it moves).
 function current(view) {
@@ -133,10 +133,10 @@ export function webSection(view, t) {
     .when(Boolean(!off && w?.serve?.rows?.length), (el) => el.child(servePicker(view, t, w.serve)))
     .when(Boolean(!off && w?.remote && !w?.serve?.host), (el) => el.child(remoteRow(view, t, w.remote)))
     .when(Boolean(!off && w?.link && !w?.why), (el) => el
-      .child(view.row(t, WEB.link, w.link, button("web-copy", copied ? WEB.copied : WEB.copy, { onClick: (_e, cx) => {
+      .child(view.row(t, WEB.link, w.link, button("web-copy", Date.now() - copiedAt < 1500 ? WEB.copied : WEB.copy, { onClick: (_e, cx) => {
         cx.write_to_clipboard(w.link);
-        copied = true;
-        cx.timer.after(1500, (cx) => { copied = false; cx.notify(); });
+        copiedAt = Date.now();
+        cx.timer.after(1500, (cx) => cx.notify());
         cx.notify();
       } })))
       .when(Boolean(w.qr), (el) => el.child(v_flex().py(12).gap(8)

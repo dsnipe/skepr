@@ -2,7 +2,7 @@
 // view anew, and the old view's timers end with it, so a "started" flag in the module left the new view with nothing
 // running (the red number on Tasks then stayed for good). The inbox, the web bridge and the service watch run in
 // exactly one view at a time, whichever way the view comes and goes. Time and Herdr are host-tasks.ts's.
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
 import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
 import { hostTasks, type Answer } from "./host-tasks";
@@ -18,7 +18,11 @@ let slow = false; // task reads take a minute
 const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
 const answer = (api: string, args: any[]): Answer => {
   const text = JSON.stringify(args);
+  // held: the program that serves a secret, and the diagrams' folder, never answer
+  const held = api !== "exec" ? "" : args[0] === "mkdir" ? "mkdir" : args[1]?.[0] === "serve" ? "serve" : "";
+  if (held) { calls.push(held); return "never"; }
   const value = () => {
+    if (api === "exec" && args[1]?.[0] === "where") return ok('{"here":true}');
     if (api === "readTextFile") return String(args[0]).endsWith("service.json") ? '{"port":1,"id":"id-1"}' : String(args[0]).endsWith("/token") ? "token" : null;
     if (api === "fetch") return { ok: true, json: async () => (String(args[0]).endsWith("health") ? { id: "id-1", jobs: false } : { value: {} }) };
     if (api !== "exec") return ok();
@@ -112,6 +116,41 @@ test("a view closed while a task read is under way: the next one reads within tw
   calls = [];
   await host.advance(120_000);
   expect(calls.filter((c) => c === "list").length).toBeGreaterThan(0);
+});
+
+// A question a closed view asked never ends: it is asked again after its limit, not before.
+describe("asked again after a limit", () => {
+  const later = (ms: number) => setSystemTime(new Date(Date.now() + ms));
+
+  test("another machine's wait for a secret (lib/secrets.js)", async () => {
+    const { serveRemote } = await import("../mods/tabs-tasks/secrets.js");
+    const t = [{ address: "vm-demo/t9", labels: { "herdr.secret.want": "w1" } }];
+    const served = () => calls.filter((c) => c === "serve").length;
+    serveRemote(t); // asks which machine keeps them
+    await host.advance(100);
+    serveRemote(t);
+    expect(served()).toBe(1);
+    later(30_000);
+    serveRemote(t);
+    expect(served()).toBe(1);
+    later(40_000);
+    serveRemote(t);
+    expect(served()).toBe(2);
+  });
+
+  test("the chat's diagrams (mods/chat/diagrams.js)", async () => {
+    const D: any = await import("../mods/chat/diagrams.js");
+    const runs = () => calls.filter((c) => c === "mkdir").length;
+    D.want(["graph TD; a-->b"], "dark|#000000");
+    void D.settle();
+    expect(runs()).toBe(1);
+    later(300_000); // a whole batch may still be drawing
+    void D.settle();
+    expect(runs()).toBe(1);
+    later(60_000);
+    void D.settle();
+    expect(runs()).toBe(2);
+  });
 });
 
 test("tick.js: a view closed in the two seconds before its tick doesn't stop ticks on change (mods/tabs-tasks)", async () => {

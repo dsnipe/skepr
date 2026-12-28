@@ -29,9 +29,12 @@ export { SWITCHES };
 const flag = (key) => ({ on: shared(key) !== false, flip: (on) => setShared(key, !on) });
 
 // Delete: here, then each linked machine; its line then says how it went.
-let deleted = null;
+let deleted = null, deletingSince = 0;
+// Under way: one a closed window began never ends, so past its programs' own limits it no longer counts.
+const deleting = () => deleted === "…" && Math.abs(Date.now() - deletingSince) < 90000;
 function deleteUsage(cx) {
   deleted = "…";
+  deletingSince = Date.now();
   cx.spawn(async (cx) => {
     const run = (on) => exec("sh", ["-c", DELETE], on ? { on } : {}).then((r) => r?.code === 0).catch(() => false);
     await run(null);
@@ -65,6 +68,6 @@ export function layoutSection(view, t) {
         }, { disabled: stop.length > 0 }));
         if (a.id !== "insights") return [row];
         return [row, view.row(t, INSIGHTS.title, deleted && deleted !== "…" ? deleted : INSIGHTS.about,
-          button("insights-delete", INSIGHTS.button, { disabled: deleted === "…", onClick: (_e, cx) => deleteUsage(cx) }))];
+          button("insights-delete", INSIGHTS.button, { disabled: deleting(), onClick: (_e, cx) => deleteUsage(cx) }))];
       })));
 }
