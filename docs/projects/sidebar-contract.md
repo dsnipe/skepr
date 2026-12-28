@@ -668,6 +668,6 @@ One rule for the window and the web app: `lib/project-groups.js` and `lib/space-
 - `projectGroups` is asked **once for all machines**, so a project is one group. `ids` are `<machine>/<space id>`, this machine's name being the file's `machine`, else the snapshot's `host`. A worktree space follows the main space of its repository on the same machine.
 - The window argument of section 18 gets every space's name and folder; it is complete when a space of this machine is listed, and a machine that is not connected makes its spaces unknown, not closed. The web list draws no closed rows.
 - `leadOf(lead)` finds where Lead goes: the tab whose role is Lead, else the space's Assistant when it leads, else the tab of the recorded name, else there is no button.
-- Order drawn: Pinned, the projects (`layout` order, which is the order of their first space), the person's sections, No project, then one line per machine. `Alt` + arrows walk the same order.
+- Order drawn: Pinned, the projects (`layout` order, which is the order of their first space in the list), the person's sections, No project, then one line per machine. `Alt` + arrows walk the same order.
 
 Tests: `web/plugins/places/list.test.tsx`.

@@ -14,7 +14,11 @@ export interface Project {
   lead: { space: Place; tab: string | null } | null
 }
 
-type Found = { groups: { project: string; title: string; lead: { space: string; tab: string | null } | null; members: string[] }[] }
+type Found = {
+  groups: { project: string; title: string; lead: { space: string; tab: string | null } | null; members: string[] }[]
+  /** what to draw, top to bottom (SB-66): the projects in the order of their first spaces, then the other spaces */
+  layout: ({ group: string } | { id: string })[]
+}
 
 /** The projects of these spaces (given in the sidebar's order, which orders the projects); none while the Projects add-on
  *  is off (the snapshot then has no file), the file can't be read, or it names no open space. */
@@ -30,8 +34,9 @@ export function projectsIn(snap: Pick<Snapshot, 'projects' | 'host' | 'machines'
   const byKey = new Map(blocks.map((p) => [key(p), p]))
   const machines = Object.fromEntries((snap.machines ?? []).filter((m) => !m.here).map((m) => [m.machine, m.status !== 'off' && !m.connecting]))
   const window = { rows: places.map((p) => [key(p), p.name, p.folder ?? '']), complete: places.some((p) => !p.id.includes('/')), machines }
-  const { groups } = projectGroups(text, local, [...byKey.keys()], window) as Found
-  return groups.map((g) => {
+  const { groups, layout } = projectGroups(text, local, [...byKey.keys()], window) as Found
+  const drawn = layout.flatMap((x) => ('group' in x ? groups.filter((g) => g.project === x.group) : []))
+  return drawn.map((g) => {
     const ids = [...(g.lead ? [g.lead.space] : []), ...g.members]
     const own = ids.flatMap((id) => byKey.get(id) ?? [])
     const at = g.lead && byKey.get(g.lead.space)

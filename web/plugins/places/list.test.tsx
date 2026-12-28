@@ -14,10 +14,10 @@ const kept: Record<string, string> = {}
 const storage = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v), removeItem: (k: string) => void delete kept[k] }
 const page: Record<string, unknown> = {
   window: dom.window, document: dom.document, navigator: { userAgent: 'test' }, location: new URL('http://app.test/'), localStorage: storage, sessionStorage: storage,
-  addEventListener: noop, removeEventListener: noop, innerWidth: 390, innerHeight: 800, history: { replaceState: noop, pushState: noop, state: null },
+  addEventListener: noop, removeEventListener: noop, innerWidth: 390, innerHeight: 800, history: { replaceState: noop, pushState: noop, back: noop, state: null },
   matchMedia: () => ({ matches: false, addEventListener: noop }), WebSocket: Socket, requestAnimationFrame: (f: () => void) => setTimeout(f), IS_REACT_ACT_ENVIRONMENT: true,
 }
-const before = new Map(Object.keys(page).map((k) => [k, Object.getOwnPropertyDescriptor(g, k)]))
+const before = new Map([...Object.keys(page), 'fetch'].map((k) => [k, Object.getOwnPropertyDescriptor(g, k)]))
 for (const [k, v] of Object.entries(page)) Object.defineProperty(g, k, { value: v, configurable: true, writable: true })
 afterAll(() => {
   for (const [k, d] of before) d ? Object.defineProperty(g, k, d) : delete g[k]
@@ -30,7 +30,7 @@ const PLACES = [
 ]
 const FILE = { version: 1, machine: 'mini', projects: { 'project-a': { title: 'Project A', lead: 'sp1', members: ['sp2', 'vm-demo/sp7'] } } }
 const SNAP = {
-  name: 'Skepr', host: 'mini', user: 'you', places: PLACES, tasks: [{ id: 'SF-1', name: 'Pick a colour', status: 'need', place: 'sp2', on: 'mini' }], automations: {}, artifacts: [], asks: {}, settings: [],
+  name: 'Skepr', host: 'mini', user: 'you', places: PLACES, tasks: [{ id: 'SF-1', name: 'Pick a colour', status: 'need', place: 'sp2', space: 'sp2', listName: 'shop-api', on: 'mini' }], automations: {}, artifacts: [], asks: {}, settings: [],
   needs: [],
   machines: [{ id: 'm:mini', machine: 'mini', name: 'This computer', status: 'idle', here: true }, { id: 'm:vm-demo', machine: 'vm-demo', name: 'vm-demo', status: 'idle' }],
   sections: [{ id: 'pinned', name: 'Pinned', spaces: ['sp0'] }, { id: 's:read', name: 'Reading', machine: 'mini', spaces: ['sp3', 'sp2'] }],
@@ -67,6 +67,14 @@ async function drawn(snap: Snapshot) {
   }).filter(Boolean)
 }
 const press = async (q: string) => act(async () => { box.querySelector(q).dispatchEvent(new dom.window.Event('click', { bubbles: true })) })
+/** Alt+Shift+an arrow on a space's row, which moves it among its own */
+const move = async (id: string, key: 'ArrowUp' | 'ArrowDown') => act(async () => {
+  const e = Object.assign(new dom.window.Event('keydown', { bubbles: true }), { key, altKey: true, shiftKey: true, metaKey: false, ctrlKey: false })
+  box.querySelector(`li[data-project="${id}"] button`).dispatchEvent(e)
+})
+/** what the page told the service */
+const posted: any[] = []
+Object.defineProperty(g, 'fetch', { value: async (_: string, o?: { body?: string }) => { if (o?.body) posted.push(JSON.parse(o.body)); return new Response('{"ok":true}') }, configurable: true, writable: true })
 
 describe('the space list by project', () => {
   test('Pinned, the project with its spaces on both machines, your sections, then the rest, and a line per machine', async () => {
@@ -89,6 +97,39 @@ describe('the space list by project', () => {
   test('a pinned space of a project stays in Pinned, and its wait still counts on the project', async () => {
     const pinned = { ...SNAP, sections: [{ id: 'pinned', name: 'Pinned', spaces: ['sp2'] }] } as Snapshot
     expect((await drawn(pinned)).slice(0, 5)).toEqual(['= Pinned', 'shop-api', '# Project A | 1 waiting | Lead', 'shop-site', 'shop-worker [vm-demo]'])
+  })
+
+  test('the projects come in the order of their first spaces in the list, not of the file', async () => {
+    const two = { ...SNAP, projects: JSON.stringify({ ...FILE, projects: { 'project-b': { title: 'Project B', members: ['sp3'] }, ...FILE.projects } }) } as Snapshot
+    expect((await drawn(two)).filter((x) => x.startsWith('#')).map((x) => x.split(' |')[0])).toEqual(['# Project A', '# Project B'])
+  })
+
+  test('a folded project still shows the space you are in; ready tasks say so when none wait', async () => {
+    await act(async () => kernel.setUI({ place: 'sp1' }))
+    await press('[data-project-heading] h2 button')
+    const ready = { ...SNAP, tasks: [{ ...SNAP.tasks[0]!, status: 'ready' }] } as Snapshot
+    expect((await drawn(ready)).slice(2, 4)).toEqual(['# Project A | 1 ready | Lead', 'shop-site'])
+    await press('[data-project-heading] h2 button')
+    await act(async () => kernel.setUI({ place: 'sp0' }))
+  })
+
+  test('a tap on what waits opens Tasks on the project; Lead opens the lead', async () => {
+    await drawn(SNAP)
+    await act(async () => kernel.setUI({ sideShut: true, side: 'files' }))
+    await press('[data-waits]')
+    expect(kernel.getState().ui).toMatchObject({ taskScope: 'p:project-a', sideShut: false })
+    await press('[aria-label^="Open the lead"]')
+    expect(kernel.getState().ui).toMatchObject({ place: 'sp1', term: null })
+  })
+
+  test('moving a row in a list that a project took spaces from keeps them in the list', async () => {
+    const snap = { ...SNAP, places: [...PLACES, place('sp4', 'shop-docs')], sections: [{ id: 's:read', name: 'Reading', spaces: ['sp3', 'sp2', 'sp4'] }] } as Snapshot
+    await drawn(snap)
+    posted.length = 0
+    await move('sp4', 'ArrowUp')
+    expect(posted.find((x) => x.type === 'order')).toMatchObject({ under: 's:read' })
+    expect([...posted.find((x) => x.type === 'order').ids].sort()).toEqual(['sp2', 'sp3', 'sp4'])
+    expect((await drawn(snap)).slice(0, 4)).toContain('shop-api')
   })
 
   test('the Projects add-on off, or no project with an open space: the machines and their spaces, as before', async () => {

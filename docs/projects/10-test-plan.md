@@ -1,4 +1,3 @@
-| SB-67 | T-SB-99 |
 # 10. Test plan of the Projects add-on
 
 Companion document to the spec. Requirement ids `[XXX-n]` from the spec appear in the "Req." column of the tables; the traceability table in section 10 is built by a script (section 9) and checks that every requirement is covered. How to run the tests: [Develop](../develop.md), Projects.

@@ -148,7 +148,7 @@ click on it picks a new one.
 The web app's space list, on the phone too, has the same projects in the same colours: **Pinned** first, then the
 projects, then your own sections, then **No project**. A project with spaces on two machines is one group there, the
 other machine's spaces carry a small tag with its name, and each machine keeps one line under the list. A folded
-heading there keeps the words that say what waits on you, its Lead button opens the lead's chat, and a space of a
+heading there keeps the words that say what waits on you and the unread spaces, its Lead button opens the lead's chat, and a space of a
 project stays in its project: it isn't dragged into a section ([the web app](web.md#projects-in-the-space-list)).
 
 In the window the lead is also at hand in every space of its project: a small tab at the far left, with a sign in the project's colour and no word.

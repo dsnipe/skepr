@@ -21,11 +21,13 @@ import { MarkRead, markPlaceRead, muted, placeUnread } from '@client/unread.ts'
 import { RestartItem } from '@client/restart.tsx'
 import { NOTIFY, NOTIFY_KEY, notifyOf, notifyRow } from '@shared/alerts.ts'
 import { kept, PINNED, sectionsIn, TOP, type PlaceOrder } from '@shared/order.ts'
-import { machineName, NAME_MAX, nameProblem, slugify, type Machine, type Place, type Section, type Snapshot } from '@shared/types.ts'
+import { machineName, NAME_MAX, nameProblem, slugify, type Machine, type Place, type Section, type Snapshot, type Task } from '@shared/types.ts'
+import { needsYou } from '@shared/needs-you.ts'
 import { AddSpace, asTyped, openAddSpace } from './add.tsx'
 import { dragging, press } from './drag.ts'
 import { leadOf, projectsIn, type Project } from './projects.ts'
 import { colourHex } from '../../../lib/project-colour.js'
+import { bucketOf } from '../../../lib/panel-summary.js'
 import { openNewSection, openRename, SectionDialogs } from './section.tsx'
 import * as MN from '@core/menus.js'
 import * as CF from '@core/confirm.js'
@@ -131,7 +133,10 @@ function hold(lists: PlaceOrder, sent: Promise<{ ok?: boolean }>) {
 /** keeps a new order: the machines (under 'all'), a machine's spaces (under its id), a section's (under its id), or the
  *  sections at the top (TOP) or in a machine */
 function reorder(under: string, ids: string[]) {
-  hold({ [under]: ids }, act({ type: 'order', under, ids }))
+  // the rows that show may be a part of the list (a project's spaces stand under it): those left out keep their places
+  const was = { ...listsOf(getState().snap!), ...pending }[under]
+  const all = was ? kept(was, ids) : ids
+  hold({ [under]: all }, act({ type: 'order', under, ids: all }))
 }
 
 /** a space into a section (PINNED too) or back under its machine (to: its id), before another there or last */
@@ -230,11 +235,16 @@ function nest(list: Place[], hide = false, shown: string | null = null): Place[]
 /** the sidebar as it shows: the sections at the top (Pinned while it holds any), then each machine with its own spaces
  *  and its sections. A space shows once, where it sits; one just dragged or moved shows there at once. A folded section
  *  hides every space in it, a folded machine its sections too. */
+/** what a folded section (Pinned or a project too) still shows: the space you're in and the unread ones, as the window's
+ *  (and Slack's) */
+function stays(snap: Snapshot) {
+  const here = getState().ui.place
+  return (p: Place) => p.id === here || (snap.look?.unread !== false && placeUnread(snap, p))
+}
+
 function placeTree(snap: Snapshot, fold: string[], mine: PlaceOrder, opened: string[] = openedOff) {
   const lists = { ...listsOf(snap), ...mine }
-  // a folded section (Pinned too) still shows the space you're in and its unread ones, as the window's (and Slack's)
-  const here = getState().ui.place
-  const stays = (p: Place) => p.id === here || (snap.look?.unread !== false && placeUnread(snap, p))
+  const keeps = stays(snap)
   const places = new Map(snap.places.map((p) => [p.id, p]))
   const sections = new Map((snap.sections ?? []).map((s) => [s.id, s]))
   const seen = new Set<string>()
@@ -250,7 +260,7 @@ function placeTree(snap: Snapshot, fold: string[], mine: PlaceOrder, opened: str
     if (!s) return []
     const spaces = nest(take(lists[id], fits), snap.look?.worktrees === false, getState().ui.place)
     const shut = fold.includes(id)
-    return [{ s, spaces, shut, shown: out ? [] : shut ? spaces.filter(stays) : spaces }]
+    return [{ s, spaces, shut, shown: out ? [] : shut ? spaces.filter(keeps) : spaces }]
   }
   const top = (lists[TOP] ?? []).flatMap((id) => group(id, false, () => true)).filter((g) => g.s.id !== PINNED || g.spaces.length)
   const machines = new Map((snap.machines ?? []).map((m) => [m.id, m]))
@@ -294,7 +304,7 @@ function byProject(snap: Snapshot, fold: string[], mine: PlaceOrder) {
     projects: projects.map((x) => {
       const shut = fold.includes(`p:${x.slug}`)
       const rows = x.spaces.filter((p) => !held.has(p.id))
-      return { ...x, shut, rows: shut ? [] : rows }
+      return { ...x, shut, rows: shut ? rows.filter(stays(snap)) : rows }
     }),
     sections,
     loose: tree.map((t) => ({ m: t.m, spaces: rest(t.spaces) })).filter((t) => t.spaces.length),
@@ -650,16 +660,20 @@ const projectLine = 'before:pointer-events-none before:absolute before:inset-y-0
 /** its machine can't be reached */
 const offlineOn = (snap: Snapshot, p: Place) => !!snap.machines?.some((m) => m.machine === p.machine && m.status === 'off' && !m.connecting)
 
-/** A project's heading, as the window's: its colour, its name, what waits on you in it (folded too; a tap opens Tasks on
- *  the project) and, where a lead is, its Lead button with the lead's own word. A tap elsewhere on it folds it. */
+/** A project's heading, as the window's: its colour, its name, what waits on you in it (folded too; a tap opens Tasks, on
+ *  the project where the screen is wide) and, where a lead is, its Lead button with the lead's own word. A tap elsewhere on it folds it. */
 function ProjectHeading({ x, snap, colour, className }: { x: Project & { shut: boolean }; snap: Snapshot; colour: string | undefined; className?: string }) {
   const id = `p:${x.slug}`
-  const need = snap.look?.red === false ? 0 : x.spaces.reduce((n, p) => n + counts(snap, p.id).ownNeed, 0)
-  const ready = snap.look?.green === false ? 0 : x.spaces.reduce((n, p) => n + counts(snap, p.id).ownReady, 0)
+  // the tasks of the project as Tasks counts them (lib/panel-summary.js bucketOf), a closed space's too
+  const waiting = new Set(needsYou(snap).map((w) => w.task))
+  const mine = (t: Task) => !t.archived && bucketOf({ space: t.space ?? null, folder: t.taskFolder ?? null, name: t.listName ?? '' }, snap.projects!) === id
+  const need = snap.look?.red === false ? 0 : snap.tasks.filter((t) => waiting.has(t.id) && mine(t)).length
+  const ready = snap.look?.green === false ? 0 : snap.tasks.filter((t) => t.status === 'ready' && !waiting.has(t.id) && mine(t)).length
   const lead = leadOf(x.lead)
   const openTasks = () => {
-    // the list is a drawer on a phone: it closes over the Tasks it opens
-    setUI({ taskScope: id, cur: 0, drawer: false })
+    // on the project where the panel can be narrowed: the phone's Tasks always shows every project. The list is a drawer
+    // on a phone: it closes over the Tasks it opens
+    setUI({ taskScope: id, cur: 0, drawer: false, sideShut: false })
     openNeeds()
   }
   const openLead = () => {
