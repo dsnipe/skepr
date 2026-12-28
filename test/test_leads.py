@@ -400,5 +400,92 @@ class Chosen(Leads):
         self.assertEqual(self.who_leads(), [])
 
 
+class Restored(Leads):
+    """What hp project undo does once projects.json has its words back (SF-244): the session that led before the change."""
+
+    def setUp(self):
+        super().setUp()
+        real = base.hc_json
+        self.down = False
+
+        def hc_json(*args):
+            if args == ("ls",):
+                return None if self.down else {"terminals": [{"address": a, "state": k["state"]} for a, k in self.terms.items()]}
+            return real(*args)
+        p = mock.patch.object(base, "hc_json", hc_json)
+        p.start()
+        self.addCleanup(p.stop)
+        self.at("t1")
+        self.look()
+        self.entry = leads.read()["shop"]
+
+    def delete(self):
+        """The project goes, and the tick forgets its lead."""
+        there, self.projects = self.projects, {**PROJECTS, "projects": {}}
+        self.look()
+        self.assertEqual((self.marked(), leads.read()), ([], {}))
+        self.projects = there
+
+    def test_after_a_delete(self):
+        self.delete()
+        self.assertEqual(leads.again(self.projects, "shop", self.entry)["address"], "t1")
+        self.assertEqual((self.marked(), leads.read()), ([], {}), "again only looks")
+        self.assertEqual(leads.restore(self.projects, {"shop": self.entry}), {"shop": "t1"})
+        self.assertEqual((self.marked(), leads.read(), self.who_leads()), (["t1"], {"shop": self.entry}, ["t1"]))
+        self.assertEqual(self.look(), {})
+
+    def test_its_conversation_is_open_in_another_terminal_now(self):
+        self.delete()
+        self.terms["t1"]["state"] = "ended"
+        self.at("t5", tab="Notes")
+        self.at("t6", session=OTHER)  # in its old tab, and not it
+        self.assertEqual(leads.restore(self.projects, {"shop": self.entry}), {"shop": "t5"})
+        self.look()
+        self.assertEqual((self.marked(), leads.read()["shop"]["at"]), (["t5"], "t5"))
+
+    def test_closed_nobody_takes_its_place(self):
+        self.delete()
+        del self.terms["t1"]
+        self.at("t2", session=OTHER)
+        self.assertIsNone(leads.again(self.projects, "shop", self.entry))
+        self.assertEqual(leads.restore(self.projects, {"shop": self.entry}), {"shop": None})
+        self.look()
+        self.assertEqual((self.marked(), self.who_leads(), leads.read()), ([], [], {"shop": self.entry}))
+        self.at("t3")  # its conversation resumed
+        self.look()
+        self.assertEqual(self.who_leads(), ["t3"])
+
+    def test_another_one_led_meanwhile(self):
+        self.at("t2", tab="Notes", session=OTHER)
+        leads.choose(shop(f"tab:{SITE}#Notes"), "shop", "t2")
+        self.assertEqual(self.marked(), ["t2"])
+        leads.restore(self.projects, {"shop": self.entry})
+        self.assertEqual((self.marked(), leads.read()), (["t1"], {"shop": self.entry}))
+
+    def test_one_that_leads_another_project_or_sits_in_another_space_does_not_count(self):
+        self.delete()
+        self.terms["t1"]["labels"][leads.MARK] = "blog"
+        self.assertIsNone(leads.again(self.projects, "shop", self.entry))
+        self.terms["t1"]["labels"].pop(leads.MARK)
+        self.terms["t1"]["labels"].update({"herdr.space": API, "where": "shop-api / Lead"})
+        self.assertIsNone(leads.again(self.projects, "shop", self.entry))
+
+    def test_hc_that_does_not_answer_is_not_a_closed_session(self):
+        self.delete()
+        del self.terms["t1"]
+        self.down = True
+        with self.assertRaises(base.Fail):
+            leads.again(self.projects, "shop", self.entry)
+        with self.assertRaises(base.Fail):
+            leads.restore(self.projects, {"shop": self.entry})
+        self.assertEqual(leads.read(), {})
+
+    def test_a_mark_that_cannot_be_set_changes_nothing(self):
+        self.delete()
+        with mock.patch.object(leads, "label", lambda address, slug: False), self.assertRaises(base.Fail):
+            leads.restore(self.projects, {"shop": self.entry})
+        self.assertEqual((self.marked(), leads.read()), ([], {}))
+
+
 if __name__ == "__main__":
     unittest.main()

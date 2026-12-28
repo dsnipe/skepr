@@ -1,14 +1,14 @@
 {
  "card": {
-  "title": "Undo the last change?",
+  "title": "Undo the rename of Store?",
   "rows": [
    [
-    "Changes",
-    "Store is called Shop again."
+    "Back",
+    "the name \"Shop\"."
    ],
    [
     "Stays",
-    "every tab, session, Assistant and task."
+    "the colour of Store: it was changed since."
    ]
   ],
   "note": null,

@@ -1,0 +1,23 @@
+{
+ "card": {
+  "title": "Bring back Shop?",
+  "rows": [
+   [
+    "Back",
+    "its name, its colour, shop-site and its lead, tab Main in shop-site."
+   ],
+   [
+    "Stays",
+    "shop-api in Project B: it was put there after Shop was deleted."
+   ]
+  ],
+  "note": "Which session led Shop was not kept: the agent in that tab is taken for the lead once it is the only one there.",
+  "details": [
+   "projects.json",
+   "+    \"shop\": {",
+   "A backup is kept."
+  ],
+  "apply": "Bring back",
+  "error": null
+ }
+}

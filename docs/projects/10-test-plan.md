@@ -779,9 +779,9 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-PC-47 | a write refreshes the names of the project's spaces | `add apricot Amber` | `names` holds the three | I | P1 | PC-21 |
 | T-PC-50 | 23 writes keep 20 backups, the newest 20 | `rename` 23 times | 20 files; oldest and newest as expected | I | P0 | PC-13 |
 | T-PC-51 | one log line per write; a plan leaves none | `rename` with and without `--yes` | who, command, both shas, the fixed timestamp | I | P0 | PC-14 |
-| T-PC-52 | `undo`: a plan, then a `--yes` restores the newest backup | `add` then `undo` | the plan names the command; the file is as before | I | P0 | PC-15 |
+| T-PC-52 | `undo`: a plan, then a `--yes` takes the last change back | `add` then `undo` | the plan names the command; the file is as before | I | P0 | PC-15 |
 | T-PC-53 | `undo` goes back one change at a time and then has nothing | two renames, three undos | One, Apricot, then code 2 "nothing to undo"; the log lists all four | I | P0 | PC-15 |
-| T-PC-54 | what an undo replaced is kept; an undo works on a broken file | `broken-syntax.json` | one file in `undone/` equal to the broken bytes | I | P1 | PC-15 |
+| T-PC-54 | what an undo replaced is kept; an undo works on a broken file | `broken-syntax.json` | one file in `undone/` equal to the broken bytes | I | P1 | PC-15, PC-35 |
 | T-PC-55 | atomic write, permissions kept, no temp files left | mode 0640 | mode kept; no `.tmp` | I | P1 | PC-16 |
 | T-PC-56 | a file that changed while the plan was made is not overwritten | `commit` with stale bytes | `Refused` "changed while"; the file is as the other writer left it | U | P0 | PC-16 |
 | T-PC-57 | two-space indent, a final newline, a new `lead` after `title` | `lead --space` | the text equals `json.dumps(indent=2)`; key order title, lead, members | I | P1 | PJ-42 |
@@ -808,6 +808,50 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-PC-86 | a member's Assistant is refused, an unknown project is a usage error | `t1cf`; `nope` | code 1; code 2 | I | P0 | PC-23, PC-17 |
 | T-PC-87 | they work while Herdr does not answer, and take a title with a leading dash after `--` | `herdr-app ls` and `assistants` fail; title `-x Shop` | code 0, written | I | P0 | PC-23 |
 | T-PC-88 | `set <project> color`: `show` says the automatic colour, then a name (trimmed, any case) is written in lower case and `show` says it is picked, in text and `--json` (`color`, `color_picked`); a name that is not one of the eight is refused with the list and the file is untouched; `--unset` removes the key, the plan says "to the automatic colour", and a second `--unset` is "Nothing to do" | ` Violet `, `red`, `purple`, empty, `--unset` twice | written `violet`; code 2 and the eight names; the key gone; `Colour:  <hash name> (automatic)` | I | P0 | PC-10, PJ-45 |
+| T-UN-01 | `undo <project>` takes back that project's change and leaves another's later one | two projects, a rename each | the plan "undo the last change of Shop: rename"; the other title stays | I | P0 | PC-15 |
+| T-UN-02 | without a name: the last change of any project, and only that | the same | the last renamed is back, the other stays | I | P0 | PC-15 |
+| T-UN-03 | two undos of one project in a row, with another's changes between | four changes | two back; a third is code 2 "nothing to undo in" | I | P0 | PC-15 |
+| T-UN-04 | a space that moved goes back in both projects | `add` from another project, then a rename there | both member lists as before, the rename stays | I | P0 | PC-33 |
+| T-UN-05 | a space that moved on stays | moved twice | code 2 with the project it is in; file unchanged | I | P0 | PC-33 |
+| T-UN-06 | a space that leads the project it moved to stays | `add`, then `lead --space` | code 2, "it leads the project" | I | P1 | PC-33 |
+| T-UN-07 | a name changed by hand since stays | hand edit | code 2, "it was changed since" | I | P1 | PC-33 |
+| T-UN-08 | a name another project has now is refused | rename, a new project with the old name | code 2; file unchanged | I | P1 | PC-33 |
+| T-UN-09 | every kind of change, undone with a later change of another project | `rename`, `add`, `remove`, `set`, `pause`, `lead`, `delete` | the project's entry and its place as before; the other's change stays; valid | I | P0 | PC-15, PC-33 |
+| T-UN-10 | an unknown name | `Nope` | code 2, lists the projects and the deleted ones | I | P1 | PC-34 |
+| T-UN-11 | many changes of one project keep another's last | 25 changes of one | the other's is undone | I | P0 | PC-32 |
+| T-UN-12 | what a move is called: for the project it was made for, and in the one that lost the space | `add` and `new` that take a space | "add …" / "new project"; "move … to Docs"; `undo.project` | I | P0 | PC-15 |
+| T-UN-13 | a space a new project took comes back though that project was renamed since | `new`, `rename`, undo in the other | the space back, the new project stays under its name | I | P0 | PC-33 |
+| T-UN-14 | a space that leads the new project that took it stays | `new`, `lead --space` | code 2; file unchanged | I | P1 | PC-33 |
+| T-UN-15 | a change put back by hand is passed over though something else was changed too | hand edit of the name and the icon | the change before it is undone, the icon stays | I | P1 | PC-15 |
+| T-UN-16 | a deleted project's title wins over a made id nobody sees | a name with no Latin letters has the id `project`; "Project" deleted | the deleted one comes back, the other stays | I | P0 | PC-34, PC-1 |
+| T-UN-17 | a deleted project's title wins over the id of a renamed one | `rename`, `new` under the old name, `delete` | the deleted one comes back; the same name in another case is code 2 "is ambiguous" | I | P0 | PC-34, PC-1 |
+| T-UN-18 | a closed space the change never touched stays a member | its old id in the project, the space in another one under its new id; `pause`, undo | the bytes as before; with a later change elsewhere the project's entry as before | I | P0 | PC-15, PC-33 |
+| T-UN-19 | the same, and it is the lead | the same with `lead --space` | it still leads | I | P0 | PC-15, PC-33 |
+| T-UN-20 | the very first project | no file | an empty `projects`, the file stays, valid | I | P0 | PC-34 |
+| T-UN-21 | a deleted project by its name | `delete` | the bytes as before | I | P0 | PC-34 |
+| T-UN-22 | a space put elsewhere since the delete | `delete`, `add` elsewhere | said in the plan and `stays`; the project back in its place without it | I | P0 | PC-33 |
+| T-UN-23 | a new project never takes a deleted one's id | a name that gives the same id; `--id` | `-2`; `--id` refused; the deleted one comes back | I | P1 | PC-34 |
+| T-UN-24 | deleted and made again under one name | `delete`, `new`, two undos | as at the start | I | P1 | PC-34 |
+| T-UN-25 | a new project changed by hand is not thrown away | hand edit | code 2 | I | P1 | PC-33 |
+| T-UN-26 | a record whose write never came to pass is passed over | the file put back | the change before it is undone | I | P1 | PC-15, PC-32 |
+| T-UN-27 | a write that fails leaves no record | a folder that cannot be written | no record, no backup | I | P0 | PC-32, PC-16 |
+| T-UN-28 | a space closed and opened again that is in another project now | a recorded id the window no longer has | it stays there, said | I | P1 | PC-33 |
+| T-UN-29 | a change that was only such a space | `remove`, then the space closed, opened again and added elsewhere | code 2 with the reason; the file, the record and the backup stay | I | P1 | PC-33 |
+| T-UN-30 | an older version's backup with nothing written since | the records removed | taken back by project, the bytes as before | I | P0 | PC-35 |
+| T-UN-31 | an older version's backup with a later change | the same, and a hand edit | code 2, says where the copies are; the copy stays | I | P0 | PC-35 |
+| T-UN-32 | a broken file | `broken-syntax.json` | with a name code 4; without one the whole copy, said in the plan | I | P0 | PC-35 |
+| T-UN-33 | an older version's backup of a `repair` of every project, taken back in one | the records removed | the other project stays as it is, and so does the copy | I | P1 | PC-35 |
+| T-UN-34 | an older version's change is named from its command | add, take out, a colour, delete | the card's question names it | I | P1 | PC-35, SB-71 |
+| T-UN-50 | the rule itself: an undo takes back its own change and nothing else (`test_undo_rule.py`) | generated: 2 or 3 projects, leads, closed and reopened spaces, two machines; a change, later changes, hand edits and undoes; fixed seeds, `HP_UNDO_SEED=<n>` runs one | what the change did not touch is the same byte for byte; it is the last change of the named project; what did not go back is said; a refused undo writes nothing | I | P0 | PC-15, PC-33, PC-16 |
+| T-UN-51 | a `repair` of every project, undone in one and then in another | two projects with a closed space each | each part goes back on its own, also when a later `repair` left the very bytes of the first | I | P0 | PC-15, PC-33 |
+| T-UN-52 | an order and a spelling somebody gave since | hand edit of the members, the keys and an id | they stay | I | P1 | PC-33 |
+| T-UN-40 | delete and undo give the session its lead back | a bound lead | the bytes and the entry as before; one lock around both | I | P0 | PC-34, PJ-46 |
+| T-UN-41 | a lead change goes back to the session before it | `lead --none` | the entry as before | I | P0 | PC-34 |
+| T-UN-42 | a session that is gone | `again` says closed | the plan says pick a lead again; the words and the entry stay | I | P0 | PC-34 |
+| T-UN-43 | a lead that cannot be set again | `restore` fails | code 6; the file, the records, the backups and the leads as before; the undo works later | I | P0 | PC-16, PC-34 |
+| T-UN-44 | a rename undone leaves the lead alone | a bound lead | no call about leads | I | P1 | PC-34 |
+| T-UN-45 | another session of the same tab goes back too, and the card says that it stops leading | `lead --session`; the first session open, and closed | the file as it is, the entry as before; the row Goes | I | P0 | PC-34, SB-71 |
+| T-UN-46 | a pick of one session where none was kept | `lead --session` with no entry before | the row Goes, and the line that it was not kept | I | P1 | PC-34, SB-71 |
 
 ### 5.17 A hook run loads only what the hooks use
 
@@ -955,6 +999,7 @@ Test modules: `test/projects/unit/test_stale.py` (the pure code: `mods/projects-
 | T-STL-120 | `add` of the reopened space plans a replacement and writes no duplicate; `names` follows | a closed member, its twin open | "replaces the closed entry", members `[twin, other]` | I | P0 | PC-26 |
 | T-STL-121 | `remove` by the recorded name of a closed entry: the plan says "closed space"; `--yes` removes it | the same | members `[other]` | I | P0 | PC-26 |
 | T-STL-122 | `remove` of a name nobody has is still "No space called" | `nothing-like-it` | code 2 | I | P1 | PC-26 |
+| T-STL-123 | the card of an undone `add` does not call a space closed when its machine is out of reach | a space of box-east, then box-east disconnected | the row Goes has its plain name | I | P1 | PC-24, SB-71 |
 | T-STL-130 | `show` says "closed; a space of that name is open, but its folder was never recorded" for a closed id of an old file | a closed member, no folders | the words; not "not in the window now" | I | P0 | PC-27 |
 | T-STL-131 | `show` says "(closed)" when no open space has the name | a recorded name nobody has | the word | I | P0 | PC-27 |
 | T-STL-132 | `show --json` lists `gone`; `reopened` is empty for an old file | the same file | as described | I | P1 | PC-27 |
@@ -1180,6 +1225,7 @@ Test module: `test/projects/sidebar/addon-switch.test.js` (the real views on sta
 | T-SB-99 | **projects in the web app's list**, the real view on stand-ins: the order Pinned, projects, sections, No project; a space of a project in no section; one group over two machines with the tag and the machine lines; one machine without tags; a fold; the waits and ready words; the Lead button; the add-on off and no project: the list as before; a worktree follows its main space | stand-ins | `web/plugins/places/list.test.tsx` | U | P0 | SB-67 |
 | T-SB-100 | **the words of the card for every action** as reference texts, with no file or program words in them; the card in the real views (rows, the dim line, Details with the file, the "plan changed" line not amber, delete the only red button) and the real `hp` behind them | `lib/hp/words.py`, goldens `card-*`, stand-ins and the sandbox | the texts as written; no state colour in a card or a dialog | U, I | P0 | SB-69, SB-17, SB-35 |
 | T-SB-101 | **no toast is green**: the tone of every level, a written change's toast and the Herdr fallback | `core/toasts.js`, `lib/ui.js`, the sidebar's toasts | `success` is the accent (Herdr: `info`); only an alert or error is red, a warning amber | U | P0 | SB-70 |
+| T-SB-102 | **the card of an undo**: its question names the change and the project, the rows say what comes back, goes and stays, and what becomes of the session that led; every generated undo of T-UN-50 has a card that names each space that moved, no other, and each thing that stays | `words.undo` on the records of `hp/undo.py`; the cases of T-UN-50; golden `card-undo-delete`; the real views | the texts as written; a row Back and the line under the rows are not repeated under Details | U, I | P0 | SB-71, SB-17 |
 
 ### 5.26 The hooks read the Assistants directory from the cached reach map
 
@@ -1527,7 +1573,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | NG-3 | T-INS-22 |
 | NG-4 | T-NG-02, T-SB-06 |
 | NG-5 | T-NG-01, T-UP-03 |
-| PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08, T-PC-95, T-PC-96, T-PC-97, T-PC-98, T-PC-99, T-PC-100, T-PC-89, T-PC-90 |
+| PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08, T-PC-95, T-PC-96, T-PC-97, T-PC-98, T-PC-99, T-PC-100, T-PC-89, T-PC-90, T-UN-16, T-UN-17 |
 | PC-2 | T-PC-10, T-PC-11, T-PC-12, T-PC-13, T-PC-15 |
 | PC-3 | T-PC-14, T-PC-16 |
 | PC-4 | T-SB-29, T-SB-32, T-PC-09, T-PC-28, T-PC-30, T-PC-31, T-PC-32, T-PC-100, T-PC-90, T-PC-91, T-PC-92, T-PC-93, T-PC-94, T-PC-33, T-PC-34, L-24.1 |
@@ -1541,8 +1587,8 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PC-12 | T-PC-24, T-PC-25 |
 | PC-13 | T-PC-31, T-PC-50, T-STL-101, L-24.1 |
 | PC-14 | T-PC-51, T-PC-58, T-STL-101, L-24.1 |
-| PC-15 | T-PC-52, T-PC-53, T-PC-54, T-PC-73, T-PC-72, T-PC-68, T-PC-82, T-STL-103, L-24.1 |
-| PC-16 | T-PC-55, T-PC-56, T-PC-59 |
+| PC-15 | T-PC-52, T-PC-53, T-PC-54, T-PC-73, T-PC-72, T-PC-68, T-PC-82, T-UN-01, T-UN-02, T-UN-03, T-UN-09, T-UN-12, T-UN-15, T-UN-18, T-UN-19, T-UN-26, T-UN-50, T-UN-51, T-STL-103, L-24.1 |
+| PC-16 | T-PC-55, T-PC-56, T-PC-59, T-UN-27, T-UN-50, T-UN-43 |
 | PC-17 | T-PC-60, T-PC-61, T-PC-62, T-PC-63, T-PC-64, T-PC-65, T-PC-66, T-PC-68, T-PC-86, T-STL-113, L-24.1 |
 | PC-18 | T-PC-67 |
 | PC-19 | T-PC-40, T-PC-41, T-PC-71, T-PC-83, T-STL-109 |
@@ -1550,7 +1596,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PC-21 | T-PC-47 |
 | PC-22 | T-PC-70 |
 | PC-23 | T-SB-21, T-SB-23, T-PC-82, T-PC-83, T-PC-84, T-PC-85, T-PC-86, T-PC-87, L-27.1 |
-| PC-24 | T-STL-01, T-STL-02, T-STL-03, T-STL-04, T-STL-05, T-STL-06, T-STL-07, T-STL-08, T-STL-09, T-STL-10, T-STL-11, T-STL-12, T-STL-107, T-STL-108, T-STL-111, T-STL-112, T-STL-134, T-ID-30, L-32.1 |
+| PC-24 | T-STL-01, T-STL-02, T-STL-03, T-STL-04, T-STL-05, T-STL-06, T-STL-07, T-STL-08, T-STL-09, T-STL-10, T-STL-11, T-STL-12, T-STL-107, T-STL-108, T-STL-111, T-STL-112, T-STL-123, T-STL-134, T-ID-30, L-32.1 |
 | PC-25 | T-LS-20, T-STL-20, T-STL-21, T-STL-22, T-STL-23, T-STL-24, T-STL-25, T-STL-30, T-STL-31, T-STL-100, T-STL-101, T-STL-102, T-STL-103, T-STL-104, T-STL-105, T-STL-106, T-STL-107, T-STL-108, T-STL-109, T-STL-110, T-STL-111, T-STL-112, T-STL-113, T-STL-114, T-STL-115, T-SB-35, T-ID-50, L-32.1 |
 | PC-26 | T-STL-40, T-STL-41, T-STL-42, T-STL-43, T-STL-50, T-STL-51, T-STL-52, T-STL-53, T-STL-54, T-STL-120, T-STL-121, T-STL-122, T-SB-36, T-ID-71, T-ID-73 |
 | PC-27 | T-STL-130, T-STL-131, T-STL-132, T-STL-133, T-STL-134, L-32.1 |
@@ -1558,6 +1604,10 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PC-29 | T-ID-45, T-ID-50, T-ID-51, T-ID-52, T-ID-53, T-ID-54, T-ID-55, T-ID-60, T-ID-61, T-ID-62, T-ID-63, L-39.1, L-39.2 |
 | PC-30 | T-ID-22, T-ID-40, T-ID-41, T-ID-42, T-ID-43, T-ID-44, T-ID-54, T-ID-71, T-ID-72, T-ID-73, L-39.1, L-39.2 |
 | PC-31 | T-LS-14, T-LS-15, T-LS-16, T-LS-17, T-LS-18, T-LS-19 |
+| PC-32 | T-UN-11, T-UN-26, T-UN-27 |
+| PC-33 | T-UN-04, T-UN-05, T-UN-06, T-UN-07, T-UN-08, T-UN-09, T-UN-13, T-UN-14, T-UN-18, T-UN-19, T-UN-22, T-UN-25, T-UN-28, T-UN-29, T-UN-50, T-UN-51, T-UN-52 |
+| PC-34 | T-UN-10, T-UN-16, T-UN-17, T-UN-20, T-UN-21, T-UN-23, T-UN-24, T-UN-40, T-UN-41, T-UN-42, T-UN-43, T-UN-44, T-UN-45, T-UN-46 |
+| PC-35 | T-PC-54, T-UN-30, T-UN-31, T-UN-32, T-UN-33, T-UN-34 |
 | PJ-1 | T-PJ-20, T-PJ-21 |
 | PJ-2 | T-PJ-21, T-PC-30, T-PC-31 |
 | PJ-3 | T-PJ-01, T-PJ-17 |
@@ -1603,7 +1653,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PJ-43 | T-FLD-01, T-FLD-02, T-FLD-03, T-FLD-04, T-FLD-05, T-FLD-10, T-FLD-12, T-ID-51, T-ID-70, L-39.1 |
 | PJ-44 | T-ID-00, T-ID-01, T-ID-21, T-ID-22, T-ID-30, T-ID-31, T-ID-32, T-ID-33, T-ID-40, T-ID-43, T-ID-44, T-ID-45, T-ID-53, T-ID-54, T-ID-55, T-ID-80, T-ID-81, T-ID-82, T-RI-05, T-RI-40, T-ID-23, T-RI-60, T-SB-53, T-SB-58, L-39.1, L-39.2 |
 | PJ-45 | T-PJ-24, T-PJ-25, T-PJ-26, T-PC-88, T-SB-80, L-SF32.1 |
-| PJ-46 | T-RT-07, T-LS-01, T-LS-02, T-LS-03, T-LS-04, T-LS-05, T-LS-06, T-LS-07, T-LS-08, T-LS-09, T-LS-10, T-LS-20, T-LS-21..28, T-LS-29..31, T-LS-32, T-HW-07, T-HW-08, T-HW-09, L-17.3 |
+| PJ-46 | T-RT-07, T-LS-01, T-LS-02, T-LS-03, T-LS-04, T-LS-05, T-LS-06, T-LS-07, T-LS-08, T-LS-09, T-LS-10, T-LS-20, T-LS-21..28, T-LS-29..31, T-LS-32, T-UN-40, T-HW-07, T-HW-08, T-HW-09, L-17.3 |
 | PJ-47 | T-LS-11, T-LS-33 |
 | PJ-48 | T-LS-12, T-LS-13 |
 | PR-1 | T-PR-01 |

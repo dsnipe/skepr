@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-from hp import leads, schema, stale, words
+from hp import identity, leads, schema, stale, undo, words
 from hp.adapter import ExternalError
 from hp.fsutil import atomic_write
 from hp.projectops import (Change, Denied, Doc, Refused, Spaces, SETTINGS, diff_lines, dumps, norm, op_add, op_delete, op_lead, op_new,
@@ -153,10 +153,11 @@ def _backup_names(data_dir):
     return sorted(n for n in os.listdir(folder) if BACKUP_RE.match(n)) if os.path.isdir(folder) else []
 
 
-def commit(data_dir, path, before, after_text, command, who, ts, consume=None):
+def commit(data_dir, path, before, after_text, command, who, ts, undid=None, record=None, then=None):
     """Write projects.json atomically (PC-16). `before` is the file as it was read (bytes, None when it did not exist): when it
-    changed since, nothing is written. A backup of `before` is kept, the last 20 (PC-13); for an undo `consume` (a backup's name) is
-    removed instead and the replaced file goes to backups/undone/. One line goes to log/project.log (PC-14)."""
+    changed since, nothing is written. A backup of `before` is kept, the last 20 (PC-13), with `record`, what undo takes back (PC-32); for
+    an undo (`undid`: the name of what it takes back) the replaced file goes to backups/undone/ instead. `then` belongs to the write: when
+    it fails, the file is put back. One line goes to log/project.log (PC-14)."""
     try:
         with open(path, "rb") as f:
             now = f.read()
@@ -168,19 +169,30 @@ def commit(data_dir, path, before, after_text, command, who, ts, consume=None):
     backup, made = None, []
     stamp = ts.replace("-", "").replace(":", "")
     try:
-        if before is not None and consume is None:
+        if before is not None and undid is None:
             taken = [n for n in _backup_names(data_dir) if n.startswith("projects.json." + stamp)]
             backup = "projects.json.%s-%03d" % (stamp, max([int(n.rpartition("-")[2]) for n in taken] or [0]) + 1)
             made.append(os.path.join(folder, backup))
             atomic_write(made[-1], before, mode=0o600)
-        if before is not None and consume is not None:
+        if before is not None and undid is not None:
             undone = os.path.join(folder, "undone")
             seen = [n for n in (os.listdir(undone) if os.path.isdir(undone) else []) if n.startswith("projects.json." + stamp)]
             made.append(os.path.join(undone, "projects.json.%s-%03d" % (stamp, max([int(n.rpartition("-")[2]) for n in seen if n.rpartition("-")[2].isdigit()] or [0]) + 1)))
             atomic_write(made[-1], before, mode=0o600)
         mode = os.stat(path).st_mode & 0o777 if before is not None else 0o600
         after = after_text.encode("utf-8")
+        if record is not None:
+            made.append(undo.write(data_dir, dict(record, ts=ts, backup=backup, before_sha=_sha(before), after_sha=_sha(after))))
         atomic_write(path, after, mode=mode)
+        if then is not None:
+            try:
+                then()
+            except BaseException:
+                if before is None:
+                    os.unlink(path)
+                else:
+                    atomic_write(path, before, mode=mode)
+                raise
     except BaseException:
         for leftover in made:                 # a write that failed leaves no stray backup that an undo would meet first (PC-16)
             try:
@@ -188,15 +200,16 @@ def commit(data_dir, path, before, after_text, command, who, ts, consume=None):
             except OSError:
                 pass
         raise
-    if consume is not None:
+    if before is not None and undid is not None:
         undone = os.path.join(folder, "undone")
         for old in sorted(os.listdir(undone))[:-BACKUPS_KEPT]:
             os.unlink(os.path.join(undone, old))
-        os.unlink(os.path.join(folder, consume))
+    if record is not None:
+        undo.trim(data_dir)
     for old in _backup_names(data_dir)[:-BACKUPS_KEPT]:
         os.unlink(os.path.join(folder, old))
     line = {"ts": ts, "who": who, "command": command, "before": _sha(before), "after": _sha(after), "backup": backup,
-            "undid": consume}
+            "undid": undid}
     log = os.path.join(data_dir, "log", "project.log")
     try:                          # the change is written: a log that cannot be written is a warning, never an undo (PC-14)
         os.makedirs(os.path.dirname(log), exist_ok=True)
@@ -207,17 +220,17 @@ def commit(data_dir, path, before, after_text, command, who, ts, consume=None):
     return backup
 
 
-def _log_command_of(data_dir, backup):
-    """The command that made `backup` (the log line that names it), or None."""
+def _log_entry_of(data_dir, backup):
+    """The log line of the write that made `backup`, or {}."""
     try:
         with open(os.path.join(data_dir, "log", "project.log"), encoding="utf-8") as f:
             for text in reversed(f.read().splitlines()):
                 entry = json.loads(text)
                 if entry.get("backup") == backup:
-                    return entry.get("command")
-    except (OSError, ValueError):
+                    return entry
+    except (OSError, ValueError, AttributeError):
         pass
-    return None
+    return {}
 
 
 def _read(path):
@@ -339,7 +352,8 @@ def apply_edit(ctx, cli, doc, spaces, resolver):
     args, action = ctx.args, ctx.args.action
     new = doc.copy()
     if action == "new":
-        change = op_new(new, spaces, args.name, [spaces.find(s) for s in args.spaces], args.id)
+        held = undo.held_ids(undo.deleted(doc, undo.read(ctx.data)), args.name)
+        change = op_new(new, spaces, args.name, [spaces.find(s) for s in args.spaces], args.id, held)
     elif action == "repair":
         if not spaces.complete or not spaces.rows:
             raise ExternalError("herdr-app ls is not answering or lists no space, so no space can be called closed: nothing was changed")
@@ -376,7 +390,7 @@ def apply_edit(ctx, cli, doc, spaces, resolver):
             else:
                 target = find_tab_lead(resolver, spaces, args.tab)
             change = op_lead(new, spaces, slug, target)
-    if change.changed and action not in ("repair", "undo"):
+    if change.changed and action != "repair":
         if spaces is not None:
             new.refresh_names(change.slug, spaces)
         stale.prune(new)                        # PJ-43: names and folders nothing names any more go
@@ -395,37 +409,11 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     action = ctx.args.action
     ts = ctx.now.strftime("%Y-%m-%dT%H:%M:%SZ")
     command = " ".join(a for a in _command_words(ctx))
-    consume, backup_name, spaces, skipped = None, None, None, []
-    if action == "undo":
-        backup_name = after_bytes = None
-        for name in reversed(_backup_names(ctx.data)):        # the newest backup that differs from the file (PC-15)
-            with open(os.path.join(ctx.data, "backups", name), "rb") as f:
-                content = f.read()
-            if content != before_bytes:
-                backup_name, after_bytes = name, content
-                break
-            skipped.append(name)
-        if backup_name is None:
-            raise Refused("nothing to undo: there is no backup of projects.json that differs from it in %s"
-                          % ctx.display_path(os.path.join(ctx.data, "backups")))
-        consume = backup_name
-        after_text = after_bytes.decode("utf-8", "replace")
-        before_text = before_bytes.decode("utf-8", "replace") if before_bytes is not None else ""
-        made = _log_command_of(ctx.data, backup_name)
-        change = Change("undo the last change (%s)" % made if made else "undo: restore the backup %s" % backup_name.replace("projects.json.", ""),
-                        roles=True)
-    else:
-        spaces = None if action in NO_SPACES else space_index(resolver, doc)
-        new, change = apply_edit(ctx, cli, doc, spaces, resolver)
-        after_text = dumps(new.data)
-        before_text = dumps(doc.data)
-        if change.changed:
-            validated(ctx, after_text)
-    try:
-        now = Doc(json.loads(before_text), doc.machine) if before_text else Doc.new(doc.machine)
-        then = Doc(json.loads(after_text), doc.machine)
-    except ValueError:                                          # an undo of a file nobody can read: the card says only that
-        now = then = None
+    spaces = None if action in NO_SPACES else space_index(resolver, doc)
+    new, change = apply_edit(ctx, cli, doc, spaces, resolver)
+    after_text, before_text = dumps(new.data), dumps(doc.data)
+    if change.changed:
+        validated(ctx, after_text)
     plan = ["Plan: " + change.headline] + ["  " + n for n in change.notes]
     if change.changed and spaces is not None and change.slug and change.slug in new.projects():
         plan.append("  %s will have: lead: %s; members: %s" % (new.title(change.slug), describe_lead(new, new.lead(change.slug), spaces),
@@ -439,7 +427,7 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     diff = diff_lines(before_text, after_text) if changed else []
     card = None
     if changed or again:
-        card = words.card(action, now, then, change, spaces, undoable=before_bytes is not None)
+        card = words.card(action, doc, new, change, spaces)
         plan += words.lines(card)
     data = {"command": command, "plan": plan, "diff": diff, "card": card, "changed": changed or again, "written": False, "backup": None, "notes": []}
     if not changed and not again:
@@ -447,7 +435,44 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
         cli.emit(ctx.args, data, text)
         return 0
     lines = plan + (["Changes to projects.json:"] + ["  " + d for d in diff] if changed else [])
-    shown = False                      # the plan is on the screen before anyone is asked (PC-11)
+    confirmed, shown = confirm(ctx, cli, data, lines, '"hp project undo" takes it back')
+    if not confirmed:
+        return 0
+    release = None
+    if (action == "lead" or any(p.bound for p in (model.projects.values() if model else ()))):
+        try:
+            release = ctx.adapter.hold_leads(leads.path(ctx.adapter))        # herdr-task sees both files change at once (PJ-46)
+        except ExternalError:
+            pass                                                             # keep_session says so below, when it matters
+    try:
+        record = record_of(ctx, doc, new, change, command, spaces)
+        backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, record=record) if changed else None
+        noted = undo.write(ctx.data, dict(record, ts=ts, backup=None, before_sha=None, after_sha=None)) if again else None
+        failed = keep_session(ctx, new, change.slug if action == "lead" else None, getattr(ctx.args, "session", None), model)
+        if noted and failed:
+            os.unlink(noted)                             # nothing changed, so there is nothing to undo
+    finally:
+        if release:
+            release()
+    data["written"] = True
+    data["backup"] = os.path.join(ctx.data, "backups", backup) if backup else None
+    tail = ["Written: %s%s." % (ctx.display_path(ctx.projects_path),
+                               " (backup: %s)" % ctx.display_path(data["backup"]) if backup else "")] if changed else []
+    if failed:
+        data["notes"].append("The session that leads could not be noted: %s. %s" % (failed, "The agent in that tab is taken for the lead once it is the only one there."
+                                                                                   if action == "lead" else "It stays the lead while it runs; hp doctor says who leads."))
+    if change.roles:
+        data["notes"].append(ROLES_LINE)
+    if change.tab_lead:
+        data["notes"].append(TAB_LINE)
+    cli.emit(ctx.args, data, "\n".join((tail if shown else lines + tail) + data["notes"]))
+    return 0
+
+
+def confirm(ctx, cli, data, lines, kept):
+    """(whether to write, whether the plan was shown): the plan is on the screen before anyone is asked (PC-11). Without a yes it prints
+    what there is to say; `kept`: how the change is got back."""
+    shown = False
     if ctx.args.dry_run:
         confirmed = False
     elif ctx.args.yes:
@@ -461,39 +486,270 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     else:
         confirmed = False
     if not confirmed:
-        tail = ["Nothing written."] if shown else [
-            'Nothing written. Run it again with --yes to write it (a backup is kept; "hp project undo" puts it back).']
+        tail = ["Nothing written."] if shown else ["Nothing written. Run it again with --yes to write it (%s)." % kept]
         cli.emit(ctx.args, data, "\n".join(tail if shown else lines + tail))
-        return 0
-    release = None
-    if action != "undo" and (action == "lead" or any(p.bound for p in (model.projects.values() if model else ()))):
+    return confirmed, shown
+
+
+def record_of(ctx, doc, new, change, command, spaces):
+    """What undo needs of this change (PC-32), or None when it changes no project. The session that leads is kept with it when the change
+    ends its lead: once projects.json says otherwise, herdr-task forgets it."""
+    args, action = ctx.args, ctx.args.action
+    rebinds = [change.slug] if action == "lead" else []
+    slugs = undo.touched(doc, new) or rebinds
+    if not slugs:
+        return None
+    space = getattr(args, "space", None)
+    if space and spaces is not None:
         try:
-            release = ctx.adapter.hold_leads(leads.path(ctx.adapter))        # herdr-task sees both files change at once (PJ-46)
+            space = spaces.name(spaces.find(space)) or space
+        except Refused:                                  # a closed one, by the name recorded for it
+            pass
+    title = new.title(change.slug) if action == "new" else doc.title(slugs[0])
+    record = undo.make(doc, new, command, action, undo.name_of(action, title, getattr(args, "key", None), space), also=rebinds,
+                       about=change.slug)
+    seen = {c for slug in record["projects"] if slug in doc.projects() for c in doc.spaces(slug)} if spaces is not None else ()
+    for key, value_of in (("names", spaces.name), ("folders", spaces.folder)) if seen else ():
+        have = {doc.canon(ref) for ref in record[key]}           # what a space is known by once its id is another (PJ-44)
+        record[key].update({doc.ref(c): value_of(c) for c in sorted(seen) if c not in have and spaces.name(c) and value_of(c) is not None})
+    kept = leads.read(leads.path(ctx.adapter))
+    for slug in record["projects"]:
+        was = doc.lead(slug) if slug in doc.projects() else None
+        now = new.lead(slug) if slug in new.projects() else None
+        if was == now and slug not in rebinds:
+            continue
+        entry = kept.get(slug)
+        bound = entry and was and was[0] == "tab" and entry.get("lead") == leads.key(was[1], was[2])
+        record["leads"][slug] = {"was": entry if bound else None, "follows": action in ("repair", "add")}
+    return record
+
+
+# ---- undo (PC-15, PC-32..PC-35) ------------------------------------------------------------------
+
+def older_copy(ctx, doc, before_bytes, records):
+    """A backup of before the records (an older hp made it) as a record, when nothing was written since: its log line says the file it left
+    is the file as it is now. Else None: such a copy holds every project, so putting it back would take later changes away."""
+    now, known = _sha(before_bytes), {r.get("backup") for r in records}
+    if any(r.get("after_sha") == now for r in records):
+        return None
+    for name in reversed(_backup_names(ctx.data)):
+        entry = _log_entry_of(ctx.data, name) if name not in known else {}
+        if not entry or entry.get("after") != now:
+            continue
+        try:
+            content = _read(os.path.join(ctx.data, "backups", name))
+            old = Doc(json.loads(content.decode("utf-8")), doc.machine)
+            command = str(entry.get("command"))
+            action, _sep, rest = command.partition(" ")
+            about = [(len(t), s, t) for s in undo.touched(old, doc)
+                     for t in (s, (doc.projects().get(s) or old.projects()[s]).get("title", s), old.projects().get(s, {}).get("title", s))
+                     if rest == t or rest.startswith(t + " ")]
+            _len, slug, title = max(about) if about else (0, None, None)
+            words_, called = rest[len(title) + 1:] if about else "", None                              # what the change is called, from its command
+            if about and (words_ or action not in ("add", "remove", "set")):
+                called = undo.name_of(action, title, words_.partition(" ")[0], re.split(r" ?--(?:as|space|id) ", words_)[0])
+            record = undo.make(old, doc, command, action, called, about=slug)
+        except (ValueError, AttributeError, KeyError, TypeError):
+            return None
+        return dict(record, file=None, backup=name, before_sha=_sha(content), after_sha=now) if record["projects"] else None
+    return None
+
+
+def _only_copies(ctx, records):
+    """A sentence about backups no record goes with, or ""."""
+    known = {r.get("backup") for r in records}
+    return " Copies of the whole file that an older version made stay in %s: they hold every project, so undo does not put them back." % (
+        ctx.display_path(os.path.join(ctx.data, "backups"))) if set(_backup_names(ctx.data)) - known else ""
+
+
+def find_change(ctx, doc, before_bytes, kept):
+    """(the record to take back, the ids of its projects to take back, the records to drop, the named project's id or None): the newest change
+    of the project the person named, or of any project without a name. One the file already is without is passed over."""
+    records = undo.read(ctx.data)
+    older = older_copy(ctx, doc, before_bytes, records)
+    every = ([older] if older else []) + records
+    slug = undo.find(doc, every, ctx.args.project) if ctx.args.project else None
+    dropped = []
+    for record in every:
+        if slug and slug not in record["projects"]:
+            continue
+        slugs = undo.parts_of(record, slug)
+        other_lead = any(record["projects"][s]["before"] == record["projects"][s]["after"] and (kept.get(s) or {}).get("at") != (info["was"] or {}).get("at")
+                         for s, info in record["leads"].items() if s in slugs)
+        if not undo.settled(doc, record, slugs) or other_lead:
+            return record, slugs, dropped, slug
+        dropped.append((record, slugs))
+    raise Refused("nothing to undo%s: no change is kept.%s" % (" in %s" % doc.title(slug) if slug in doc.projects() else "", _only_copies(ctx, records)))
+
+
+def use_up(ctx, record, slugs):
+    """The record and its backup go: the next undo goes one more change back (PC-15)."""
+    whole = set(slugs) == set(record["projects"]) if record["file"] is None else undo.use_up(ctx.data, record, slugs)
+    if whole and record.get("backup"):
+        try:
+            os.unlink(os.path.join(ctx.data, "backups", record["backup"]))
+        except OSError:
+            pass
+
+
+def lead_plan(ctx, known, record, slugs):
+    """What an undo does about who leads: ({id: the entry that session had}, [ids whose lead is found anew], [ids whose session goes along
+    with the space's id], sentences for the card, {id: "back" | "closed" | "unknown"})."""
+    entries, anew, follow, lines, states = {}, [], [], [], {}
+    for slug in slugs:
+        info, project = record["leads"].get(slug), known["projects"].get(slug)
+        if not info or project is None:
+            continue
+        title, tab = project.get("title", slug), str(project.get("lead") or "").startswith("tab:")
+        if info["follows"] and tab:
+            follow.append(slug)
+        elif not info["was"] or not tab:
+            anew.append(slug)
+            if tab:
+                lines.append("Which session led %s was not kept: the agent in that tab is taken for the lead once it is the only one there." % title)
+        else:
+            entries[slug] = info["was"]
+            try:
+                states[slug] = "back" if ctx.adapter.lead_again(known, slug, info["was"]) else "closed"
+            except ExternalError:
+                states[slug] = "unknown"
+    return entries, anew, follow, lines, states
+
+
+def lead_goes(out, doc, kept, entries, anew, name):
+    """Says under Goes who stops leading where the file reads the same before and after: another session of the same tab."""
+    for slug in list(entries) + anew:
+        lead, now, was = out.doc.lead(slug), kept.get(slug) or {}, entries.get(slug)
+        if not lead or lead[0] != "tab" or slug not in doc.projects() or doc.lead(slug) != lead or not now.get("at") or now.get("lead") != leads.key(lead[1], lead[2]):
+            continue                                        # the lead is another one in the file, which undo.take_back said, or no session had it
+        if was and (was.get("at") == now["at"] or was.get("session") and was.get("session") == now.get("session")):
+            continue
+        out.gone.setdefault(slug, []).insert(0, "%s in %s as the lead of %s" % ("the session picked since" if was else "the pick of one session", undo.who_leads(lead, name), out.doc.title(slug)))
+
+
+def run_undo(ctx, cli, loaded, before_bytes, resolver, who):
+    ts = ctx.now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    command = " ".join(_command_words(ctx))
+    if loaded.status != "ok":
+        if ctx.args.project:
+            raise Refused("no project %r: there is no projects.json" % ctx.args.project)
+        return whole_copy(ctx, cli, before_bytes, command, who, ts)
+    doc = Doc(json.loads(before_bytes.decode("utf-8")), loaded.model.machine)
+    where = leads.path(ctx.adapter)
+    kept = leads.read(where)
+    record, slugs, dropped, slug = find_change(ctx, doc, before_bytes, kept)
+    spaces, _known = _index_or_empty(resolver, doc)
+    recorded = {doc.canon(ref): value for ref, value in record["names"].items()}
+
+    def name(canonical):
+        known = spaces.name(canonical) or recorded.get(canonical) or _named(doc, spaces, canonical)
+        if record["action"] not in ("add", "remove", "repair"):
+            return known
+        state = identity.resolve({canonical: set()}, {}, {}, spaces.rows, spaces.local or doc.machine, spaces.complete, machines=resolver.machines_for([canonical]))[canonical].state
+        return "the closed %s" % known if state == "closed" else known           # else it and its twin read the same; one that is away is not closed (PC-24)
+    out = undo.take_back(doc, record, slugs, name, asked=slug)
+    if out.back:
+        undo.drop_reopened(out, _index_or_empty(resolver, out.doc)[0], doc)
+    known = dict(out.doc.data) if out.doc.data.get("machine") else dict(out.doc.data, machine=doc.machine)
+    entries, anew, follow, lines, states = lead_plan(ctx, known, record, out.leads)
+    changed = bool(out.back or out.gone)
+    lead_goes(out, doc, kept, entries, anew, name)
+    one = slug or (record["about"] if record["about"] in slugs else slugs[0])
+    title = undo.title_of(record, one)
+    called = undo.called(record, one, lambda s: doc.title(s) if s in doc.projects() else undo.title_of(record, s), name)
+    if not changed and not entries and not anew:
+        raise Refused("the last change%s (%s) cannot be taken back: %s" % (" of %s" % title if slug else "", called, "; ".join(out.stays) or "nothing of it is left"))
+    before_text, after_text = before_bytes.decode("utf-8"), dumps(out.doc.data)
+    copy = _read(os.path.join(ctx.data, "backups", record["backup"])) if record.get("backup") else None
+    if copy is not None and not out.stays and set(slugs) == set(record["projects"]) and (_sha(copy), _sha(before_bytes)) == (record["before_sha"], record["after_sha"]):
+        after_text = copy.decode("utf-8")                 # nothing was written since: the very bytes
+    if not changed:
+        after_text = before_text
+    validated(ctx, after_text)
+    gone = slug and record["projects"][slug]["after"] is None
+    headline = "undo the last change (%s)" % record["command"] if not slug else "undo the last change: %s" % called if gone else \
+        "undo the last change of %s: %s" % (doc.title(slug) if slug in doc.projects() else title, called)
+    card = words.undo(record, one, doc.title(one) if one in doc.projects() else title, called, out, states, lines)
+    plan = ["Plan: " + headline] + words.lines(card) + (["  " + card["note"]] if card["note"] else [])
+    diff = diff_lines(before_text, after_text)
+    data = {"command": command, "plan": plan, "diff": diff, "card": card, "changed": True, "written": False, "backup": None, "notes": [],
+            "undo": {"name": called, "action": record["action"], "project": title, "stays": out.stays, "leads": {undo.title_of(record, s): v for s, v in states.items()}}}
+    shown_lines = plan + (["Changes to projects.json:"] + ["  " + d for d in diff] if diff else [])
+    confirmed, shown = confirm(ctx, cli, data, shown_lines, "what it replaces is kept in %s" % ctx.display_path(os.path.join(ctx.data, "backups", "undone")))
+    if not confirmed:
+        return 0
+    failed, release = None, None
+    if entries or anew or follow:
+        try:
+            release = ctx.adapter.hold_leads(where)
         except ExternalError:
-            pass                                                             # keep_session says so below, when it matters
+            if entries:
+                raise                                       # the lead could not come back: nothing is written
+
+    def bring_leads():
+        if entries:
+            ctx.adapter.restore_leads(known, entries, where)
     try:
-        backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, consume=consume) if changed else None
-        failed = None if action == "undo" else keep_session(ctx, new, change.slug if action == "lead" else None, getattr(ctx.args, "session", None), model)
+        if changed:
+            commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, undid=record.get("backup") or "changes/%s" % record["file"], then=bring_leads)
+        else:
+            bring_leads()
+        try:
+            for one in anew:
+                ctx.adapter.choose_lead(known, one, None, None, where)
+            for one in follow:
+                was = doc.lead(one)
+                ctx.adapter.choose_lead(known, one, None, leads.key(was[1], was[2]), where)
+        except ExternalError as e:
+            failed = str(e)
     finally:
         if release:
             release()
-    for name in skipped:                                  # an undo's skipped backups equal the file it replaced: dropped, so the next undo goes one more change back
-        try:
-            os.unlink(os.path.join(ctx.data, "backups", name))
-        except OSError:
-            pass
+    for one, its in [(record, slugs)] + dropped:
+        use_up(ctx, one, its)
     data["written"] = True
-    data["backup"] = os.path.join(ctx.data, "backups", backup) if backup else None
-    tail = ["Written: %s%s." % (ctx.display_path(ctx.projects_path),
-                               " (backup: %s)" % ctx.display_path(data["backup"]) if backup else
-                               " (the backup was used up; what it replaced is in %s)" % ctx.display_path(os.path.join(ctx.data, "backups", "undone")) if consume else "")] if changed else []
     if failed:
-        data["notes"].append("The session that leads could not be noted: %s. %s" % (failed, "The agent in that tab is taken for the lead once it is the only one there."
-                                                                                   if action == "lead" else "It stays the lead while it runs; hp doctor says who leads."))
-    if change.roles:
-        data["notes"].append(ROLES_LINE)
-    if change.tab_lead:
-        data["notes"].append(TAB_LINE)
+        data["notes"].append("The session that leads could not be noted: %s. hp doctor says who leads." % failed)
+    data["notes"].append(ROLES_LINE)
+    tail = ["Written: %s (what it replaced is in %s)." % (ctx.display_path(ctx.projects_path), ctx.display_path(os.path.join(ctx.data, "backups", "undone")))] if changed else []
+    cli.emit(ctx.args, data, "\n".join((tail if shown else shown_lines + tail) + data["notes"]))
+    return 0
+
+
+def whole_copy(ctx, cli, before_bytes, command, who, ts):
+    """projects.json cannot be read, or is gone: no project of it can be told from another, so undo puts the newest backup back whole
+    (PC-35). The plan says so."""
+    skipped, content = [], None
+    for name in reversed(_backup_names(ctx.data)):
+        content = _read(os.path.join(ctx.data, "backups", name))
+        if content != before_bytes:
+            break
+        skipped.append(name)
+        content = None
+    if content is None:
+        raise Refused("nothing to undo: there is no backup of projects.json that differs from it in %s" % ctx.display_path(os.path.join(ctx.data, "backups")))
+    made = _log_entry_of(ctx.data, name).get("command")
+    after_text = content.decode("utf-8", "replace")
+    plan = ["Plan: " + ("undo the last change (%s)" % made if made else "undo: restore the backup %s" % name.replace("projects.json.", "")),
+            "  The file cannot be read now, so the whole copy from before that change comes back, with every project as it was then."
+            if before_bytes is not None else "  There is no file now, so the whole copy from before that change comes back, with every project as it was then."]
+    diff = diff_lines(before_bytes.decode("utf-8", "replace") if before_bytes is not None else "", after_text)
+    card = words.undo_whole()
+    plan += words.lines(card)
+    data = {"command": command, "plan": plan, "diff": diff, "card": card, "changed": True, "written": False, "backup": None, "notes": []}
+    lines = plan + ["Changes to projects.json:"] + ["  " + d for d in diff]
+    confirmed, shown = confirm(ctx, cli, data, lines, "what it replaces is kept in %s" % ctx.display_path(os.path.join(ctx.data, "backups", "undone")))
+    if not confirmed:
+        return 0
+    commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, undid=name)
+    for record in undo.read(ctx.data):
+        if record.get("backup") in skipped + [name]:
+            undo.use_up(ctx.data, record, list(record["projects"]))
+    for one in skipped + [name]:
+        os.unlink(os.path.join(ctx.data, "backups", one))
+    data["written"] = True
+    data["notes"].append(ROLES_LINE)
+    tail = ["Written: %s (what it replaced is in %s)." % (ctx.display_path(ctx.projects_path), ctx.display_path(os.path.join(ctx.data, "backups", "undone")))]
     cli.emit(ctx.args, data, "\n".join((tail if shown else lines + tail) + data["notes"]))
     return 0
 
@@ -535,17 +791,17 @@ def run(ctx):
     from hp import cmdbase as cli      # the helpers it asks for moved out of cli.py (M5.6)
     action = ctx.args.action
     loaded = cli.load_file(ctx)
-    if loaded.exit_code() and action != "undo":
-        print(loaded.error_message(), file=sys.stderr)
+    if loaded.exit_code() and (action != "undo" or ctx.args.project):
+        print(loaded.error_message() + ("\nhp project undo without a name puts the newest copy of the whole file back." if action == "undo" else ""), file=sys.stderr)
         return loaded.exit_code()
     model = cli.usable_model(ctx, loaded) if loaded.status in ("ok", "missing") else None
     before_bytes = _read(ctx.projects_path)
     try:
         who = guard(ctx, cli, model, action) if action in WRITES else None
         resolver = cli.make_resolver(ctx, model)
-        if action == "undo":
-            doc = Doc({}, "")                                   # an undo needs no names and works on a broken file
-        elif loaded.status == "ok":
+        if action == "undo":                                    # it works on a broken file too
+            return run_undo(ctx, cli, loaded, before_bytes, resolver, who)
+        if loaded.status == "ok":
             doc = Doc(json.loads(before_bytes.decode("utf-8")), loaded.model.machine)
         else:
             doc = Doc.new(ctx.local_machine())
@@ -557,7 +813,7 @@ def run(ctx):
             cli.emit(ctx.args, {"command": "repair", "plan": [], "diff": [], "changed": False, "written": False, "backup": None, "notes": []},
                      "no projects.json at %s: no projects, nothing to repair" % ctx.display_path(ctx.projects_path))
             return 0
-        if before_bytes is None and action not in ("new", "undo"):
+        if before_bytes is None and action != "new":
             raise Refused("no project %r: there is no projects.json yet (hp project new <name> --space <space name> makes it)" % ctx.args.project)
         return run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who)
     except Denied as e:

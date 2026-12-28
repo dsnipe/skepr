@@ -12,7 +12,7 @@ const BOX = "projects-sidebar.menu";
 const ok = (o) => ({ code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, plan: [], diff: [], changed: true, written: true, notes: [], ...o }) });
 // hp's card (lib/hp/words.py): a question, its rows, the button.
 const said = (title, button, rows = [], more = {}) => ({ title, button, rows, note: "You can undo this.", toast: "Its tabs stay.", ...more });
-const UNDO_CARD = said("Undo the last change?", "Undo", [["Changes", "Store is called Shop again."]], { note: null, toast: "It is as it was before." });
+const UNDO_CARD = said("Undo the rename of Store?", "Undo", [["Back", 'the name "Shop".']], { note: null, toast: "It is as it was before." });
 const PLAN = ok({ plan: ["Plan: undo the last change (rename Shop Store)"], diff: ["-  Store", "+  Shop"], written: false, card: UNDO_CARD });
 const DONE = ok({ plan: ["Plan: undo the last change (rename Shop Store)"], diff: ["-  Store", "+  Shop"], card: UNDO_CARD });
 
@@ -175,9 +175,9 @@ test("Undo the last change shows the plan card first; only Apply writes, and onl
   assert.match(card.draw().text(), /Reading…/);
   assert.equal(card.draw().get("card-apply"), undefined);
   await card.settle();
-  assert.equal(card.draw().text(), "Undo the last change? Changes Store is called Shop again. Details Cancel Undo"); // the file only under Details
+  assert.equal(card.draw().text(), 'Undo the rename of Store? Back the name "Shop". Details Cancel Undo'); // the file only under Details
   card.draw().get("card-details").click();
-  assert.equal(card.draw().text(), "Undo the last change? Changes Store is called Shop again. projects.json -  Store +  Shop A backup is kept. Details Cancel Undo");
+  assert.equal(card.draw().text(), 'Undo the rename of Store? Back the name "Shop". projects.json -  Store +  Shop A backup is kept. Details Cancel Undo');
   assert.deepEqual(view.words(), ["project undo --json --dry-run"]);
   card.draw().get("card-apply").click();
   assert.deepEqual(view.ran().slice(-2).map(([n]) => n), ["closeOverlay", "projects-sidebar.menu"]);
@@ -186,7 +186,7 @@ test("Undo the last change shows the plan card first; only Apply writes, and onl
   assert.deepEqual(view.toasts(), [{ title: "Undone", body: "It is as it was before.", level: "info", timeout: 8000 }]);
 });
 test("a plan that changed while the card was open is shown again, not applied", async () => {
-  const other = ok({ plan: ["Plan: undo the last change (add Shop shop-data)"], diff: ["-  sp"], written: false, card: said("Undo the last change?", "Undo", [["Changes", "Shop: shop-data leaves it."]]) });
+  const other = ok({ plan: ["Plan: undo the last change (add Shop shop-data)"], diff: ["-  sp"], written: false, card: said("Undo adding shop-data to Shop?", "Undo", [["Goes", "shop-data from Shop."]]) });
   const view = await choose(await sidebar("tab-lead-working", { "project undo --json --dry-run": [PLAN, other] }), "undo");
   const card = await overlay(view.overlays().at(-1));
   await card.settle();
@@ -197,7 +197,7 @@ test("a plan that changed while the card was open is shown again, not applied", 
   assert.deepEqual(spec.props, { view: "project-plan", action: "undo", changed: true });
   const again = await overlay(spec);
   await again.settle();
-  assert.match(again.draw().text(), /The plan changed while the card was open: look again Changes Shop: shop-data leaves it\./);
+  assert.match(again.draw().text(), /The plan changed while the card was open: look again Goes shop-data from Shop\./);
 });
 test("Cancel, Esc and Enter: Enter applies only once the plan is there, Esc and Cancel write nothing", async () => {
   const view = await sidebar("tab-lead-working", { "project undo --json --dry-run": PLAN });
@@ -917,7 +917,7 @@ test("the click writes the plan that was shown, then one toast whose click is th
   await view.settle();
   const undo = await overlay(view.overlays().at(-1));
   await undo.settle();
-  assert.match(undo.draw().text(), /^Undo the last change/);
+  assert.match(undo.draw().text(), /^Undo the rename of Store/);
   assert.equal(view.words().filter((w) => w.includes("--yes")).length, 1); // only the delete wrote
 });
 test("a plan that changed while the delete card was open is shown again with the same project, not applied", async () => {

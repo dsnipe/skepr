@@ -33,11 +33,11 @@ def check_name(title):
         raise Refused("A project needs a name.")
 
 
-def free_id(doc, title):
+def free_id(doc, title, held=()):
     """The id of a new project (PC-4): the name's Latin letters and digits, else "project"; then -2, -3, ... past every id that is
-    taken and every title that reads like it. Nobody has to see or type it."""
+    taken and every title that reads like it, and `held` (the ids undo keeps for deleted projects). Nobody has to see or type it."""
     base = schema.slugify(title) or "project"
-    taken = set(doc.projects()) | {schema.fold_name(t) for t in doc.titles().values()}
+    taken = set(doc.projects()) | set(held) | {schema.fold_name(t) for t in doc.titles().values()}
     slug, n = base, 1
     while slug in taken:
         n += 1
@@ -287,7 +287,9 @@ def _old_ids(doc, spaces, canonicals):
     return notes
 
 
-def op_new(doc, spaces, title, canonicals, slug=None):
+def op_new(doc, spaces, title, canonicals, slug=None, held=None):
+    """`held`: {id: title} of deleted projects that can still come back; the new one does not get their ids."""
+    held = held or {}
     title = norm(title)
     check_name(title)
     if slug is not None and not re.fullmatch(schema.SLUG_RE, slug):
@@ -296,9 +298,11 @@ def op_new(doc, spaces, title, canonicals, slug=None):
     if other:
         raise Refused("There is already a %s. Pick another name, or add the spaces to it." % other)
     if slug is None:
-        slug = free_id(doc, title)
+        slug = free_id(doc, title, held)
     elif slug in doc.projects():
         raise Refused("--id %s is taken by %s: pick another id" % (slug, doc.title(slug)))
+    elif slug in held:
+        raise Refused("--id %s is kept for %s, which was deleted and can still come back: pick another id" % (slug, held[slug]))
     if len(set(canonicals)) != len(canonicals):
         raise Refused("a space is named twice")
     notes = []

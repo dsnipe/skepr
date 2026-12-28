@@ -1,0 +1,9 @@
+{
+ "kind": "card",
+ "action": "undo",
+ "result": {
+  "code": 0,
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: undo the last change (delete Shop)\",\"  Back: its name, its colour, shop-site and its lead, tab Main in shop-site.\",\"  Stays: shop-api in Project B: it was put there after Shop was deleted.\",\"  Which session led Shop was not kept: the agent in that tab is taken for the lead once it is the only one there.\"],\"diff\":[\"+    \\\"shop\\\": {\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Bring back Shop?\",\"button\":\"Bring back\",\"rows\":[[\"Back\",\"its name, its colour, shop-site and its lead, tab Main in shop-site.\"],[\"Stays\",\"shop-api in Project B: it was put there after Shop was deleted.\"]],\"note\":\"Which session led Shop was not kept: the agent in that tab is taken for the lead once it is the only one there.\",\"toast\":\"What changed since stays as it is.\"}}",
+  "stderr": ""
+ }
+}
