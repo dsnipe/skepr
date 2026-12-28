@@ -217,7 +217,7 @@ PANELS = {True: {"mod": "projects-sidebar", "props": {"view": "lists"}}, False: 
 TRIED = {"insights": {"node": {"id": "skepr-insights", "type": "block", "content": {"mod": "skepr-insights"}}, "in": "panel-body", "after": "tasks"}}
 BLOCKS_KEPT = f"{APP}/data/skepr/blocks.json"   # {block id: {"state": "in" | "out", "place": where it was}}
 # Every experiment, as lib/addons.json marks them (test_repo.py checks they agree).
-EXPERIMENTS = ("autopilot", "insights", "usage")
+EXPERIMENTS = ("autopilot", "insights")
 # Blocks an older Skepr layout filled with another mod: (layout, node id, old mod, new mod, why). A layout the person
 # (or Herdr, saving their sizes) changed is kept on update, so only this block's mod changes in it, in place.
 LAYOUT_MOVES = [
@@ -2216,7 +2216,7 @@ def blocks_follow(r, on):
 
 def went_off(root, had_tab):
     """What a person used that an update to this version turns off, as words, and the ids that bring it back. Autopilot: on in a
-    space, its add-on not off. The usage log: it has lines. Insights: its tab was in the layout, and is gone from it now; nothing
+    space, its add-on not off. Insights: its tab was in the layout, and is gone from it now; nothing
     kept tells whether anyone opened it."""
     w = where_for(root)
     off = dig(json_file(w.path("settings")), ("everywhere", "off"))
@@ -2225,13 +2225,42 @@ def went_off(root, had_tab):
     n = sum(1 for s in spaces.values() if dig(s, ("on",)) is True) if isinstance(spaces, dict) else 0
     if n and "autopilot" not in off and "autopilot" not in on:
         said.append(("autopilot", f"Autopilot (on in {n} space{'s' if n > 1 else ''})"))
-    log = (read(os.path.join(w.path("service"), "usage.jsonl")) or b"") + (read(os.path.join(w.path("service"), "usage.1.jsonl")) or b"")
-    logged = bool(log.strip()) and "insights" not in off   # the log's add-on had the id "insights" then
     if had_tab and "insights" not in on:
         said.append(("insights", "Insights (the tab beside Tasks)"))
-    if logged and "usage" not in on:
-        said.append(("usage", "Usage insights"))
     return said
+
+
+def usage_log_settings(r):
+    """The usage log's switch as an ordinary add-on's (SF-261), in Everywhere's settings. It was an experiment for a while: a "usage" in
+    "experiments" goes, since on is what it is now. Its id was "insights" before that: such an "off" gets the id it has now
+    beside it (a linked machine with an older Skepr knows only the old one), unless the log was turned on since. -> whether it is on (herdr_task/base.py off_in reads the old forms the same way)"""
+    path = os.path.realpath(where_for(r.root).path("settings"))
+    d = json_file(path)
+    e = d.get("everywhere") if isinstance(d, dict) else None
+    if not isinstance(e, dict):
+        return True
+    off, tried = (e[k] if isinstance(e.get(k), list) else [] for k in ("off", "experiments"))
+    now_off = off
+    if "insights" in off and "usage" not in off:
+        now_off = [x for x in off if x != "insights"] if "usage" in tried else off + ["usage"]
+    for field, was, now in (("off", off, now_off), ("experiments", tried, [x for x in tried if x != "usage"])):
+        if now != was:
+            e[field] = now
+            if not now:
+                del e[field]
+    if (now_off != off or "usage" in tried) and not r.dry:
+        atomic_write(path, (json.dumps(d, indent=2, ensure_ascii=False) + "\n").encode(), os.stat(path).st_mode & 0o777)
+    return "usage" not in now_off
+
+
+def usage_log_note(r, rec):
+    """Said once: by a fresh install, and by the update that first has the log on by default. Nothing to say where it is off."""
+    on = usage_log_settings(r)
+    if on and not rec.get("usage_log"):
+        r.notes.append("Usage insights is on: a log of the screens and buttons you use, kept only on your own machines, never your words. "
+                       "Turn it off in Skepr settings > Window > Add-ons")
+    if not r.dry:
+        rec["usage_log"] = True
 
 
 def went_off_note(r, rec, was, had_tab=False):
@@ -3005,6 +3034,7 @@ def cmd_install(a, update=False):
         one_layout_end(r, rec, projects)
     move_data(r, a, home, again=taking)   # before the service starts again: it then finds the data where it now is
     went_off_note(r, rec, was, had_tab)
+    usage_log_note(r, rec)
     set_port(a, rec)
     set_https_port(a, root)
     started = time.time()
@@ -3146,6 +3176,7 @@ def cmd_install_web(a, update=False):
         rec["backups"] = [*rec.get("backups", []), r.backup_dir]
     move_data(r, a, home, again=taking)
     went_off_note(r, rec, was)
+    usage_log_note(r, rec)
     set_port(a, rec)
     set_https_port(a, root)
     started = time.time()

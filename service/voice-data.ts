@@ -1,8 +1,9 @@
 // SHEP-110: a voice call sees everything the UI shows. One generic reader (look what "data") over the very data the
 // web app reads: the whole snapshot (every key of it, whatever is added later: a new panel's data is readable at
 // once), and every other source a panel or dialog fetches as it opens (SOURCES: a task's changes and pull request, an
-// artifact's page, the model menus, usage insights...). A path drills into any item ("machines/mini/stats/limits/
+// artifact's page, the model menus...). A path drills into any item ("machines/mini/stats/limits/
 // codex"), a search finds any value by words. Secret values never: keys and values that look like one are hidden.
+// The usage log (service/usage.ts) isn't among them: a call's words go to ElevenLabs, and the log goes nowhere.
 // test: voice-data.test.ts checks every data source the web app reads is here (or in NOT_DATA, with why).
 
 /** What a source is read with: which task, space, chat, artifact, machine or role it is about, and a path in it. */
@@ -12,7 +13,6 @@ export type SourceArgs = { task?: string; place?: string; chat?: string; artifac
  *  (found from the look's id); rest: the path's rest is its own path (a file, a folder) instead of a drill into it.
  *  serves: the web app's reads it covers ("api:<path>" a GET, "action:<type>" a read action). */
 export const SOURCES: Record<string, { about: string; arg?: "task" | "task-or-space" | "space" | "chat" | "artifact" | "machine" | "role"; rest?: boolean; serves: string[] }> = {
-  insights: { about: "Usage insights: how the person has used Skepr (screens and time on them, actions, features, errors, asks), from this machine's private log (the add-on's own file; Settings shows its switch)", serves: ["log:usage.jsonl"] },
   evidence: { about: "a task's Accept card: commits, files, checks, proof", arg: "task", serves: ["action:evidence"] },
   waits: { about: "what a task waiting for a reply asks: its words, the suggested answer, the last review's findings", arg: "task", serves: ["action:waits"] },
   changes: { about: "a task's or space's Changes: files changed, lines added and removed", arg: "task-or-space", serves: ["api:worktree"] },
@@ -189,35 +189,4 @@ export function search(root: unknown, query: string, n = 30, now = Date.now()): 
   walk(root, [], 0);
   const best = Math.max(0, ...hits.map((h) => h.score));
   return hits.filter((h) => h.score === best).sort((a, b) => a.depth - b.depth).slice(0, n).map((h) => h.line);
-}
-
-// ---- usage insights, summed up ------------------------------------------------------------
-
-/** The usage log's lines (core/usage.js), summed up as the person would ask about them: since when, how much of each,
- *  where time went, which controls and features, errors, how long asks waited. Kinds, ids, counts and times only. */
-export function insightsSummary(lines: string[], on: boolean, days = 30, now = Date.now()) {
-  const since = now - days * 86400_000;
-  const ev = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e && typeof e.at === "number" && e.at >= since);
-  const count = (xs: string[]) => Object.fromEntries(Object.entries(xs.reduce((m: Record<string, number>, x) => ((m[x] = (m[x] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]).slice(0, 15));
-  const minutes = (pairs: [string, number][]) => Object.fromEntries(Object.entries(pairs.reduce((m: Record<string, number>, [k, ms]) => ((m[k] = (m[k] ?? 0) + ms), m), {}))
-    .sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, ms]) => [k, `${Math.round(ms / 60000)} min`]));
-  const of = (k: string) => ev.filter((e) => e.kind === k);
-  const asks = of("ask").map((e) => e.ms).filter((x) => typeof x === "number").sort((a, b) => a - b);
-  // the same median as herdr-task stats and the Tasks panel: the mean of the middle two when the count is even
-  const median = (asks[(asks.length - 1) >> 1] + asks[asks.length >> 1]) / 2;
-  return {
-    on,
-    days,
-    events: ev.length,
-    first: ev.length ? Math.min(...ev.map((e) => e.at)) : null,
-    last: ev.length ? Math.max(...ev.map((e) => e.at)) : null,
-    kinds: count(ev.map((e) => e.kind)),
-    from: count(ev.map((e) => e.from ?? "unknown")),
-    time_on_screens: minutes(of("view").filter((e) => typeof e.ms === "number").map((e) => [`${e.view ?? "?"}${e.tab ? ` ${e.tab}` : ""}${e.section ? ` ${e.section}` : ""}`, e.ms])),
-    actions: count(of("act").map((e) => e.type ?? "?")),
-    features: count(of("feature").map((e) => e.type ?? "?")),
-    errors: count(of("error").map((e) => `${e.type ?? "?"}${e.status ? ` ${e.status}` : ""}`)),
-    messages_sent: of("send").length,
-    asks: { closed: asks.length, median_wait: asks.length ? `${Math.round(median / 60000)} min` : null, by_type: count(of("ask").map((e) => e.type ?? "?")) },
-  };
 }

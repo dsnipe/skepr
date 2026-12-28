@@ -30,6 +30,7 @@ mock.module("gpui-base", () => fakeGpuiBase());
 const { InsightsPanel, BLOCK, holder } = await import("../mods/tabs-tasks/insights-panel.js");
 const addons = await import("../lib/addons.js");
 const W = await import("./window.ts");
+const { pushBody } = await import("./settings.ts");
 const V = await import("../core/voice.js") as any;
 const { offeredTopics } = await import("../web/shared/alerts.ts");
 
@@ -114,25 +115,54 @@ describe("the switches", () => {
   const keys = () => rows().map((r) => r.key);
 
   test("a fresh install: off, no row in Settings, and Settings says nothing of experiments", () => {
-    expect(W.offList()).toEqual(["autopilot", "insights", "usage"]);
-    expect(W.offPlugins()).toEqual(["autopilot", "usage"]);
-    expect(keys()).not.toContain("insights.delete");
-    expect(JSON.stringify(rows())).not.toMatch(/autopilot|insight|experiment/i);
+    expect(W.offList()).toEqual(["autopilot", "insights"]);
+    expect(W.offPlugins()).toEqual(["autopilot"]);
+    // the usage log's line and its Delete are an ordinary add-on's (SF-261)
+    expect(JSON.stringify(rows().filter((r) => r.key !== "addon.usage" && r.key !== "insights.delete"))).not.toMatch(/autopilot|insight|experiment/i);
+  });
+
+  test("the usage log is on for everybody, with its switch and Delete; an off holds, of now and of when its id was insights", async () => {
+    const m = JSON.parse(readFileSync(new URL("../lib/addons.json", import.meta.url), "utf8"));
+    const says = (e: any) => { keep(e); shared["addons.off"] = e.off; shared["addons.experiments"] = e.experiments; return [W.usageOn(), !W.offList().includes("usage"), addons.on("usage")]; };
+    expect(says({})).toEqual([true, true, true]);
+    const at = keys().indexOf("addon.usage");
+    expect([rows()[at].value, rows()[at].label, keys()[at + 1]]).toEqual(["on", "Usage insights", "insights.delete"]);
+    expect(rows()[at].hint).toMatch(/^Kept only on your own machines, never sent anywhere, never your words/);
+    expect(rows()[at].hint).not.toMatch(/experiment/);
+    expect(addons.offered(m).map((a: any) => a.id)).toContain("usage");
+    expect(says({ off: ["usage"] })).toEqual([false, false, false]);
+    expect(says({ off: ["insights"] })).toEqual([false, false, false]);
+    expect(rows().find((r) => r.key === "addon.usage").value).toBe("off");   // its line stays, to turn it on again
+    expect(says({ off: ["insights"], experiments: ["usage"] })).toEqual([true, true, true]);   // turned on since, by the command
+    expect(says({ experiments: ["usage"] })).toEqual([true, true, true]);
+    expect(says({ off: ["usage"], experiments: ["usage"] })).toEqual([false, false, false]);
+    // flipped, from the old form too
+    for (const flip of [async (on: boolean) => { await W.setWindow("addon.usage", on ? "on" : "off", async (k, v) => { shared[k] = v; }); },
+      async (on: boolean) => { const e = everywhere(); addons.flip("usage", on)(e); keep(e); }]) {
+      says({ off: ["voice", "insights"] });
+      await flip(true);
+      expect([everywhere().off, shared["addons.off"], W.usageOn(), addons.on("usage")]).toEqual([["voice"], ["voice"], true, true]);
+      await flip(false);
+      expect([everywhere().off, shared["addons.off"], W.usageOn(), addons.on("usage")]).toEqual([["voice", "insights", "usage"], ["voice", "insights", "usage"], false, false]);
+      // a linked machine with an older Skepr knows only the old id: what it is sent has both
+      expect(JSON.parse(pushBody({ everywhere: everywhere() }, "vm-demo")).everywhere.off).toEqual(["voice", "insights", "usage"]);
+    }
+    // settings that can't be read may have it off: nothing is written then
+    writeFileSync(settings, "{ not json");
+    expect(W.usageOn()).toBe(false);
   });
 
   test("on: a row like any add-on's; switched off there, it is gone again and other switches stay", async () => {
-    keep({ off: ["voice", "autopilot", "insights"], theme: "x" });   // an old off of these ids says nothing now
+    keep({ off: ["voice", "autopilot", "insights"], theme: "x" });   // an old off of autopilot says nothing now; insights is the usage log's
     const put: Record<string, any> = {};
     const set = async (k: string, v: unknown) => { put[k] = v; };
     await W.setWindow("addon.autopilot", "on", set);
-    await W.setWindow("addon.usage", "on", set);
-    expect(everywhere()).toEqual({ off: ["voice", "autopilot", "insights"], theme: "x", experiments: ["autopilot", "usage"] });
-    expect(put).toEqual({ "addons.experiments": ["autopilot", "usage"] });
-    expect(W.offList()).toEqual(["voice", "insights"]);
-    expect(keys()).toEqual(expect.arrayContaining(["addon.autopilot", "addon.usage", "insights.delete"]));
-    expect(rows().find((r) => r.key === "addon.usage").hint).toContain("skepr experiments on usage brings it back");
+    expect(everywhere()).toEqual({ off: ["voice", "autopilot", "insights"], theme: "x", experiments: ["autopilot"] });
+    expect(put).toEqual({ "addons.experiments": ["autopilot"] });
+    expect(W.offList()).toEqual(["voice", "usage", "insights"]);
+    expect(keys()).toContain("addon.autopilot");
+    expect(rows().find((r) => r.key === "addon.autopilot").hint).toContain("skepr experiments on autopilot brings it back");
     await W.setWindow("addon.autopilot", "off", set);
-    await W.setWindow("addon.usage", "off", set);
     expect(everywhere()).toEqual({ off: ["voice", "autopilot", "insights"], theme: "x" });
     expect(keys()).not.toContain("addon.autopilot");
   });
@@ -141,7 +171,7 @@ describe("the switches", () => {
     const m = JSON.parse(readFileSync(new URL("../lib/addons.json", import.meta.url), "utf8"));
     const offered = () => addons.offered(m).map((a: any) => a.id);
     shared["addons.off"] = ["insights", "voice"];
-    expect([addons.on("insights"), addons.on("usage"), addons.on("voice"), addons.on("artifacts")]).toEqual([false, false, false, true]);
+    expect([addons.on("insights"), addons.on("autopilot"), addons.on("voice"), addons.on("artifacts")]).toEqual([false, false, false, true]);
     expect(offered().filter((id: string) => addons.EXPERIMENTS.includes(id))).toEqual([]);
     const e: any = { off: ["voice"] };
     addons.flip("insights", true)(e);
@@ -167,7 +197,7 @@ test("a voice call is told of an experiment only while it is on", () => {
   expect(all([])).not.toMatch(/autopilot|insight/i);
   expect(all(["autopilot"])).toMatch(/autopilot_run/);
   expect(all(["autopilot"])).not.toMatch(/insight/i);
-  expect(all(["usage"])).toMatch(/usage insights/);
+  expect(all(["usage"])).toBe(all([]));   // the usage log is never read on a call
   expect(V.specTag(V.agentSpec(["autopilot"]))).not.toBe(V.SPEC);
 });
 

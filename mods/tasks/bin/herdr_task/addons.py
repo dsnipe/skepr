@@ -11,7 +11,7 @@ An experiment (base.EXPERIMENTS) is an add-on that is off, and shown nowhere, un
 import json
 import os
 
-from .base import addon_off, APP_HOME, EXPERIMENTS, Fail, WHERE
+from .base import addon_off, APP_HOME, EXPERIMENTS, Fail, off_in, WHERE
 from .settings import read_settings, SETTINGS
 
 # The add-ons herdr-task itself obeys, by their titles in lib/addons.json (test_other_machines checks they agree), so a
@@ -54,7 +54,7 @@ def kept(field):
 
 
 def is_on(addon_id):
-    return addon_id in kept("experiments") if addon_id in EXPERIMENTS else addon_id not in kept("off")
+    return not off_in(read_settings().get("everywhere") or {}, addon_id)
 
 
 def _service_flip(addon_id, on):
@@ -100,7 +100,9 @@ def _file_flip(addon_id, on, addons):
         users = [a.get("id") for a in addons if is_on(a.get("id")) and addon_id in (a.get("needs") or [])]
         if users:
             raise Fail(f"Turn off what needs it first: {', '.join(title(n) for n in users)}.")
-    ids = list(dict.fromkeys(ids + [addon_id])) if on == (field == "experiments") else [x for x in ids if x != addon_id]
+    # the usage log goes off under both its ids: a linked machine with an older Skepr knows only "insights" (lib/addons.js)
+    its = ["insights", "usage"] if addon_id == "usage" else [addon_id]
+    ids = list(dict.fromkeys(ids + its)) if on == (field == "experiments") else [x for x in ids if x not in its]
     e = d.setdefault("everywhere", {})
     if ids:
         e[field] = ids
@@ -160,13 +162,18 @@ def cmd_experiments(args):
         say(args, {"experiments": rows}, "\n".join(
             f"{r['id']:<10} {'on ' if r['on'] else 'off'}  {r['title']}{': ' + r['about'].split('. ')[0].rstrip('.') + '.' if r['about'] else ''}" for r in rows))
         return
-    ids = []
+    ids, words = [], []
     for want in args.ids:
+        if want.casefold() in ("usage", title("usage").casefold()):  # one until SF-261
+            here = is_on("usage")
+            words.append(f"{title('usage')} is an ordinary add-on now, not an experiment: on for everybody unless switched off. It is {'on' if here else 'off'} here, and this changed nothing: "
+                         f"`herdr-task addons {'off' if here else 'on'} usage`, or Settings › Window › Add-ons, turns it {'off' if here else 'on'}.")
+            continue
         x = next((x for x in EXPERIMENTS if want == x), None) or next((x for x in EXPERIMENTS if want.casefold() == title(x).casefold()), None)
         if not x:
             raise Fail(f"No experiment {want!r}. There are: {', '.join(EXPERIMENTS)}.")
         ids.append(x)
-    on, words, done, note = do == "on", [], [], ""
+    on, done, note = do == "on", [], ""
     for x in dict.fromkeys(ids):
         if is_on(x) == on:
             words.append(f"{title(x)} is {do} already.")

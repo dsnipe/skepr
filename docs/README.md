@@ -16,6 +16,7 @@ Skepr is a set of mods, a web app and a task runner for [Herdr](https://herdr.de
 - [Settings](settings.md): Everywhere, and a space's own.
 - [Add-ons](addons.md): the parts you can switch on and off.
 - [The web app](web.md): the same work from a browser or a phone.
+- [Usage insights](insights.md): the log of how you use Skepr, kept only on your machines: what is in it, how to see, delete or switch it off.
 - [Experiments](experiments.md): features still being worked out, off until you turn one on.
 
 ## Connect other things

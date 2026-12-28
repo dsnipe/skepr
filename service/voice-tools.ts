@@ -471,7 +471,7 @@ function lookNews(snap: Snapshot, count: number) {
 }
 
 /** An experiment that is off (docs/experiments.md): a call neither reads, does nor names it. */
-const offHere = (snap: Snapshot, id: "autopilot" | "usage") => Array.isArray(snap.off) && snap.off.includes(id);
+const offHere = (snap: Snapshot, id: "autopilot") => Array.isArray(snap.off) && snap.off.includes(id);
 
 function pilotLine(snap: Snapshot, p: Place) {
   const a = p.pilot;
@@ -542,7 +542,7 @@ function lookArtifacts(snap: Snapshot, where: Where, query: string, count: numbe
 /** What look data's top shows: the snapshot's every part, then the other sources. */
 function dataTop(snap: Snapshot) {
   const parts = Object.entries(snap as any).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${Array.isArray(v) ? `${v.length} items` : v && typeof v === "object" ? `{${Object.keys(v).slice(0, 8).join(", ")}${Object.keys(v).length > 8 ? ", …" : ""}}` : JSON.stringify(v)}`);
-  const src = Object.entries(SOURCES).filter(([k]) => k !== "insights" || !offHere(snap, "usage")).map(([k, s]) => `${k}${s.arg ? ` (id: ${s.arg.replace(/-/g, " ")})` : ""}: ${s.about}`);
+  const src = Object.entries(SOURCES).map(([k, s]) => `${k}${s.arg ? ` (id: ${s.arg.replace(/-/g, " ")})` : ""}: ${s.about}`);
   return `Everything the app shows. path a part, then any key, item id or name ("machines/mini/stats/limits"), or query words to search it all.\nThe app's live data:\n${parts.join("\n")}\nRead when a panel opens (path its name):\n${src.join("\n")}`;
 }
 
@@ -570,7 +570,7 @@ function sourceArgs(snap: Snapshot, where: Where, kind: string | undefined, id: 
 
 async function lookData(io: VoiceIO, snap: Snapshot, where: Where, id: string, path: string, query: string) {
   const segs = segments(path);
-  const src = segs.length ? Object.keys(SOURCES).find((k) => norm(k) === norm(segs[0]) && (k !== "insights" || !offHere(snap, "usage"))) : undefined;
+  const src = segs.length ? Object.keys(SOURCES).find((k) => norm(k) === norm(segs[0])) : undefined;
   if (!src) {
     const root = scrub(snap);
     if (!segs.length && !query) return done(dataTop(snap));

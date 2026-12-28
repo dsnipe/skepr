@@ -368,7 +368,7 @@ export const ADDONS = "Add-ons";
 // Usage insights' Delete, under its switch (the window's and the web's Settings > Window): every machine's log.
 export const INSIGHTS = {
   title: "Delete usage data",
-  about: "Deletes the usage log on this computer and on your other machines. It starts again from now while the add-on is on.",
+  about: "The log is usage.jsonl in ~/.local/state/skepr/service, plain lines you can read. Delete removes it on this computer and on your other machines; it starts again from now while the add-on is on.",
   button: "Delete",
   done: "Deleted.",
   missed: (names) => `Deleted here. Not reached: ${names}. Try again when they're online.`,

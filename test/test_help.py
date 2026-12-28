@@ -57,7 +57,7 @@ class Help(unittest.TestCase):
         self.assertIn("insights", r.stderr)
 
     def test_the_rules_that_moved_are_there(self):
-        for text, rules in ((topics.topics()["insights"][1], ("herdr-task stats", "never quote their messages' words", "never send it anywhere", "usage.deleted")),
+        for text, rules in ((topics.topics()["insights"][1], ("herdr-task stats",)), (topics.topics()["usage"][1], ("never quote their messages' words", "never send it anywhere", "usage.deleted")),
                             (topics.HOME, ("herdr-task home", "Never kill a process, delete files or remove a worktree on your own",
                                            "Each space's own Assistant acts on its news")),
                             (topics.MODS, ("sync-shared --check", "hot-reloads every copy"))):
@@ -74,7 +74,7 @@ class Help(unittest.TestCase):
     def test_the_assistant_is_told_when(self):
         text = words("templates/assistant.md")
         text += "\n" + "\n".join(r["text"] for r in assistant_settings.rows("sp1", {}))
-        for name, cues in (("insights", ("how are my projects doing?", "how the person uses Skepr", "tips")), ("autopilot", ("<herdr-autopilot>",)),
+        for name, cues in (("insights", ("how are my projects doing?",)), ("usage", ("how they use Skepr", "tips")), ("autopilot", ("<herdr-autopilot>",)),
                            ("home", ("<herdr-health …>", "<herdr-overview …>", "why is this computer slow?", "in the space at ~, \"what needs me?\""))):
             [line] = [x for x in text.splitlines() if f"herdr-task help {name}" in x]
             for cue in cues:

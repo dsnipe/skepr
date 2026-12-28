@@ -1,12 +1,12 @@
-// Usage insights (the "usage" add-on, an experiment: docs/insights.md): what the person does on screen, one JSON line per event,
+// Usage insights (the "usage" add-on, on unless switched off: docs/insights.md): what the person does on screen, one JSON line per event,
 // kept only on their own machine in ~/.local/state/skepr/service/usage.jsonl, so their own agents can suggest better ways to
 // work when the person asks. Private: nothing here or in its writers makes a network call; the data never leaves the
 // machine unless the person's own agent reads it over their own machines' link.
 // Only what Skepr keeps nowhere else is written here: views opened and the time on them, space and tab switches,
 // clicks on main controls, features used, errors shown. Tasks, messages, asks and Autopilot wakes are read where
-// they already live (`herdr-task help insights` says where).
-// Never words: kinds, ids, counts and times only. clean() keeps the fields below and drops everything else, so a
-// caller can't put a message's words in by mistake.
+// they already live (`herdr-task help usage` says where).
+// Never words, names or paths: kinds, ids, counts and times only. clean() keeps the fields below and drops everything else, so a
+// caller can't put a message's words in by mistake, and it takes the names out of ids that hold one (a machine's, an artifact's title).
 // Shared core: the source is core/usage.js; bin/sync-shared copies it into the mods in lib/COPIES. The window writes
 // with lib/usage.js, the service with service/usage.ts (the web app's events go through it).
 
@@ -26,21 +26,33 @@ export const KINDS = ["view", "act", "send", "feature", "error", "ask"];
 // terminal (an ask answered there), a row of the Tasks list (an ask answered right there). Optional: an ask answered in a chat doesn't know which.
 export const SURFACES = ["web", "phone", "window", "voice", "terminal", "tasks"];
 
-// An id, a kind or a key: letters, digits and the marks ids use. Anything else (words, paths with spaces) is dropped.
-const ID = /^[\w.:@#/+=-]{1,120}$/;
-const id = (v) => (typeof v === "string" && ID.test(v) ? v : undefined);
+// A kind, an id or a key: letters, digits and . _ - only. Anything else (words, a path, an address) is dropped.
+const id = (v) => (typeof v === "string" && /^[\w.-]{1,60}$/.test(v) ? v : undefined);
+// Another machine's space or task has the machine's name before its id ("vm-demo/sp1", "vm-demo:SHOP-2"): only the id is kept.
+const bare = (v) => (typeof v === "string" ? /^(?:[\w.-]+[/:])*([\w.-]+)$/.exec(v)?.[1] : undefined);
+// Herdr's own ids only ("sp" or "tb" and hex digits). A link can name a space by its name ("vm-demo/shop"), and the web app has that for its
+// place until it knows the spaces: a name is never kept.
+const made = (v) => (/^(?:sp|tb)(?=[a-f]*\d)[0-9a-f]{1,40}$/.test(bare(v) ?? "") ? bare(v) : undefined);
+// The web app's own tabs and panels.
+export const TABS = ["chat", "needs", "tasks", "artifacts", "files", "changes", "terminal", "pr", "browser"];
+const tab = (v) => (TABS.includes(v) ? v : made(v));
+const ref = (v) => (/^[A-Za-z0-9]{1,20}-\d{1,7}$/.test(bare(v) ?? "") ? bare(v) : undefined);
+// An artifact's id is its title's words and a random end ("shop-launch-3f2a"): only the end is kept.
+const end = (v) => (typeof v === "string" ? /-([0-9a-f]{4})$/.exec(v)?.[1] : undefined);
+// A machine's own setting has its name after the key ("machine.home@vm-demo"): only the key is kept.
+const key = (v) => (typeof v === "string" ? id(v.split("@")[0]) : undefined);
 const count = (v, max) => (Number.isInteger(v) && v >= 0 && v <= max ? v : undefined);
 
 // The fields an event may have, and how each is checked.
 export const FIELDS = {
   view: id,      // what was shown: place, task, settings, artifact, search, jump, tab (the window's)
-  space: id,     // a space's or place's id
-  task: id,      // a task's id or key
-  tab: id,       // a tab's id (the window) or a task's tab (the web: chat, files, changes, browser)
-  artifact: id,  // an artifact's id
+  space: made,   // a space's id, without its machine
+  task: ref,     // a task's id (SHOP-2), without its machine
+  tab,           // a tab's id (the window) or one of TABS (the web)
+  artifact: end, // the random end of an artifact's id
   section: id,   // a settings page's id
   type: id,      // an action's, a feature's or an ask's kind (accept, dictation, voice-call, Plan)
-  key: id,       // a setting's key (never its value)
+  key,           // a setting's key (never its value, nor whose machine)
   ms: (v) => count(v, 86_400_000),  // how long it lasted
   n: (v) => count(v, 100_000),       // how many (files sent with a message)
   status: (v) => count(v, 999),      // an HTTP status an error came back with
@@ -77,7 +89,7 @@ export function lines(events, at = Date.now()) {
 }
 
 // The shell lines that append: $1 the folder, $2 the lines, $3 CAP. The log passing CAP becomes the one old file.
-export const APPEND = 'd="$1"; mkdir -p "$d" && chmod 700 "$d"; f="$d/usage.jsonl"; '
+export const APPEND = 'umask 077; d="$1"; mkdir -p "$d" && chmod 700 "$d"; f="$d/usage.jsonl"; '
   + '[ -f "$f" ] && [ "$(wc -c < "$f")" -gt "$3" ] && mv -f "$f" "$d/usage.1.jsonl"; printf %s "$2" >> "$f"; chmod 600 "$f"';
 
 // The shell line that deletes it all on a machine (Settings' Delete, and an agent asked to), and marks when.

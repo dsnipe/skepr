@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA } from "./paths.ts";
 import { record, deleteAll } from "./usage.ts";
@@ -14,6 +14,7 @@ test("the web app's events are kept without their words; off keeps nothing", asy
   await deleteAll([], async () => true);
   expect(record([{ kind: "send", from: "phone", text: "hello there", at: T }, { kind: "view", from: "web", view: "task", task: "SHOP-2", ms: 900, at: T + 1 }], true)).toBe(true);
   expect(read()).toEqual([{ at: T, kind: "send", from: "phone" }, { at: T + 1, kind: "view", from: "web", view: "task", task: "SHOP-2", ms: 900 }]);
+  expect((statSync(log).mode & 0o777).toString(8)).toBe("600");
   expect(record([{ kind: "act", from: "web", type: "accept" }], false)).toBe(false);
   expect(read()).toHaveLength(2);
 });

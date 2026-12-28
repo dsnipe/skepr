@@ -123,17 +123,26 @@ def sync_held():
 # Window is in Everywhere's "off" (the settings file, or HERDR_TASK_SETTINGS), and its
 # background work here stops (browsers, the sync to other machines). An experiment ("experiment" there) is off until
 # it is turned on (addons.py cmd_experiments): Everywhere's "experiments" has the ones that are on.
-EXPERIMENTS = ("autopilot", "insights", "usage")
+EXPERIMENTS = ("autopilot", "insights")
+
+
+def off_in(everywhere, name):
+    """Whether Everywhere's settings have the add-on off. The usage log's had the id "insights" before there were experiments: an
+    off of that time still holds for it, unless it was turned on since as an experiment (lib/addons.js and service/window.ts say
+    the same)."""
+    off, tried = (x if isinstance(x, list) else [] for x in (everywhere.get("off"), everywhere.get("experiments")))
+    if name in EXPERIMENTS:
+        return name not in tried
+    return name in off or (name == "usage" and "insights" in off and "usage" not in tried)
 
 
 def addon_off(name):
     path = os.environ.get("HERDR_TASK_SETTINGS") or WHERE.path("settings")
     try:
         with open(path) as f:
-            ids = (json.load(f).get("everywhere") or {}).get("experiments" if name in EXPERIMENTS else "off")
+            return off_in(json.load(f).get("everywhere") or {}, name)
     except (OSError, ValueError, AttributeError):
-        ids = None
-    return (isinstance(ids, list) and name in ids) != (name in EXPERIMENTS)
+        return off_in({}, name)
 
 
 def now():

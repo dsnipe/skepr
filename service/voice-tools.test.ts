@@ -128,7 +128,7 @@ test("look task: by spoken id, number or 'this'; a Ready one with its checks", a
 });
 
 test("Autopilot, an experiment, off: a call neither reads, does nor names it", async () => {
-  const off = io({ snap: () => ({ ...snap, off: ["autopilot", "usage"], places: snap.places.map((p: any) => ({ ...p, pilot: undefined, mode: "regular" })) }) } as any);
+  const off = io({ snap: () => ({ ...snap, off: ["autopilot"], places: snap.places.map((p: any) => ({ ...p, pilot: undefined, mode: "regular" })) }) } as any);
   for (const [tool, args] of [["look", { what: "autopilot" }], ["act", { action: "autopilot_on", id: "skepr", confirmed: true }], ["look", { what: "spaces" }], ["look", { what: "data", path: "insights" }]] as const) {
     const said = (await voiceTool(tool, args, web, off)).result;
     expect(said.replace(/off: [^\n]*/g, "")).not.toMatch(/autopilot|usage insights/i);
