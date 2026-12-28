@@ -154,6 +154,18 @@ than 230 px "question" and "error" stand on a second line, so the name has the w
 and something else in it wait, the lead keeps only its dot in the Lead button. While an "Assistant · Lead" has its row under the open
 project, that row has the word at any width, and the button at most a dot.
 
+**The Agents tab** lists every agent that runs, by project: the projects and spaces in the order of the Spaces tab, the Assistant in
+its space's row, and one step under it the lead, the sessions in your tabs and the workers, each with its reviewer. Rows don't move
+when a state changes. From half an hour on a word says for how long ("working 48m"). The line above counts them, "3 waiting,
+2 ready, 10 working": a click on one shows only those, a second click all. With the strip of projects on (`project_scope`), a project
+picked there is picked here too, and the rest is one line, **Everything else**. A click on a project's heading, or on the arrow a
+space's row shows under the pointer, folds it; folds and pins are still there after a restart. Sessions that have said nothing for a
+day, with nothing at work under them, are in **Quiet for a day or more** at the end, which a click opens; Assistants, leads, pinned
+sessions and the one on screen never go there. The button at the top right has the other order, **By state**.
+
+A key can go through waiting, ready, working and all; from the Spaces tab it opens Agents with what waits. None is set: add one of
+your own to `~/.config/herdr-app/keys.json`, in the section `global`: `"ctrl-alt-a": "projects-sidebar.agents-filter"`.
+
 The panel without projects (the `skepr` layout) is the same, with what follows from having no projects and no Agents tab.
 There are no project headings and no **Lead** buttons, and no tooltips (how long a session has been in its state is told only in
 the panel with projects). Sessions have no right-click **Role…** of their own there: it is on their
@@ -165,8 +177,8 @@ its counts, and the narrow rail has a dot.
 
 Several together are counted, like "2 waiting" on a space's line or on a tab whose tasks wait too. An idle session says
 nothing. A session's program's icon shows while the pointer is on its row or on the pane's header. A tab
-shows none, so nothing comes over its name: its right-click menu names the program on its first line. How long a session has been in its state is in the tooltip of its word in the left panel (not for a
-sub-agent, nor for a question a card in the chat holds; an idle session has no word, so no time). A project's number there is red
+shows none, so nothing comes over its name: its right-click menu names the program on its first line. How long a session has said its word is in the word's tooltip in the left panel, where Skepr
+knows it; an idle session has no word, so no time. A project's number there is red
 for what asks you something or is stuck; when nothing does, it is green and counts the tasks to accept. The web
 app still shows the icons.
 

@@ -11,7 +11,7 @@ Skepr's Projects sidebar (add-on `projects`). Started as a copy of Better Sideba
 
 A copy of [munza/herdr-mods `better-sidebar`](https://github.com/munza/herdr-mods/tree/main/better-sidebar) (Apache-2.0, see LICENSE), changed:
 
-- Compared with the original, removed: the footer and right panel toggle blocks, the pull request status (through the GitHub CLI), and the branch and ahead/behind badges. Git is only asked which repository a space is in (`git/checkouts.js`): a worktree is listed under its main space, and Agents can be "Grouped by main space".
+- Compared with the original, removed: the footer and right panel toggle blocks, the pull request status (through the GitHub CLI), and the branch and ahead/behind badges. Git is only asked which repository a space is in (`git/checkouts.js`): a worktree is listed under its main space.
 - In the Spaces list, a space's tabs show only if they hold an AI session (an agent in a pane, or an Assistant/chat tab tied to its agent). Terminal-only tabs are hidden.
 - Those rows carry the agent's icon (Claude, Codex, pi, ...) and name, from Herdr's program table.
 
@@ -94,7 +94,7 @@ The menu changes projects **only by running `hp project`** (by the project's tit
 }
 ```
 
-These are the defaults. `combined`: Spaces and Agents under tabs (`false`: one list above the other). `machine_tags`: with two or more machines, no header row per machine; a space of another machine gets a small dim tag with the machine's name after its name (an asleep machine's names are dim, the tag says why); a machine with no open space is one dim line at the end. `project_scope`: a strip of project chips under the Spaces tab; a chip picks one project, the others fold to their label and the spaces of no project into one dashed line, and anything that waits for you keeps its dot; "All" or Ctrl+Alt+0 goes back, Ctrl+Alt+1..9 pick a project; the narrow rail shows the projects as avatars. `flat_projects` and `show_lead_tab_in_space` are settings of an older look: a file that still has them is fine, and they do nothing. A missing or broken file is the defaults; `hp doctor` (`DOC-SIDEBAR-SETTINGS`) says what is wrong with it. Contract: `docs/projects/sidebar-contract.md` section 10.
+These are the defaults. `combined`: Spaces and Agents under tabs (`false`: one list above the other). `machine_tags`: with two or more machines, no header row per machine; a space of another machine gets a small dim tag with the machine's name after its name (an asleep machine's names are dim, the tag says why); a machine with no open space is one dim line at the end. `project_scope`: a strip of project chips under the Spaces and Agents tabs; a chip picks one project, the others fold to their label and the spaces of no project into one dashed line, and anything that waits for you keeps its dot; "All" or Ctrl+Alt+0 goes back, Ctrl+Alt+1..9 pick a project; the narrow rail shows the projects as avatars. `flat_projects` and `show_lead_tab_in_space` are settings of an older look: a file that still has them is fine, and they do nothing. A missing or broken file is the defaults; `hp doctor` (`DOC-SIDEBAR-SETTINGS`) says what is wrong with it. Contract: `docs/projects/sidebar-contract.md` section 10.
 
 ## Project lead icon
 
