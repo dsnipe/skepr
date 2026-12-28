@@ -85,6 +85,9 @@ export function endable(nodes, address, pins, now) {
   return under(node).every((a) => !pins.includes(a) && at.has(a) && longQuiet(at.get(a), now)) ? node : null;
 }
 
+// The addresses of every session that may be ended so. Asked before agentRows(), which takes quiet and pinned kids out of the nodes.
+export const endables = (nodes, pins, now) => new Set(all(nodes).filter((n) => endable(nodes, n.address, pins, now)).map((n) => n.address));
+
 // The addresses that end with a session, itself first: its sub-agents, also those with a row of their own (node.down).
 export const under = (node) => [...new Set([...walk(node).map((n) => n.address), ...(node.down ?? [])])];
 

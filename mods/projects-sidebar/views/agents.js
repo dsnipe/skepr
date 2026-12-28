@@ -22,7 +22,7 @@ import { agents, inRender, panes, spaces, terminals } from "../live.js";
 import { findNode } from "./find-node.js";
 import { ASKED_FOR, END_BOX, PIN_BOX, endPlan, endQuestion, planKey, refusal } from "../end-session.js";
 import { onlyLeadView } from "../lead-tab.js";
-import { STATE_QUIET, agentRows, endable, readFolds, saidFor, stampWords, stateRows, under as endingWith, writeFolds } from "../agents-view.js";
+import { STATE_QUIET, agentRows, endable, readFolds, endables, saidFor, stampWords, stateRows, under as endingWith, writeFolds } from "../agents-view.js";
 import { countsLine, drawRows } from "./agents-rows.js";
 import { pinTagText, pinTagTitle } from "../project-groups.js";
 import { leadSign } from "../lead-sign.js";
@@ -319,7 +319,7 @@ export class Agents {
     // Nothing is held once the list wasn't drawn.
     if (!check && (!rows || !byState)) this.places = null;
     if (!rows) return check ? { ...view, nodes, entries } : view;
-    view.nodes = nodes;
+    view.ends = byState ? null : endables(nodes, this.pins, now);
     return byState ? this.byState(view, nodes, place) : this.byProject(view, nodes, place);
   }
 
@@ -420,7 +420,7 @@ export class Agents {
   // without a tab the small one. canEnd: a sidebar that stays takes the answer (views/lists.js); else the row's usual menu.
   quietMenu(node, view) {
     // only when it and everything that would end with it may: nothing pinned, at work or waiting under it
-    if (!this.canEnd || !endable(view.nodes, node.address, this.pins, view.now)) return null;
+    if (!this.canEnd || !view.ends.has(node.address)) return null;
     return (row) => row.on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
       const end = this.askFor(node, view);

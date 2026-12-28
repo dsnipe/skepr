@@ -205,6 +205,12 @@ test("a sub-agent with a row of its own: counted, and its work, question or pin 
   assert.equal(menuOf(quiet, "ag-t11")?.target.end, undefined);
 });
 
+test("a quiet sub-agent under a session that isn't quiet is offered too", async () => {
+  const world = [...THIRTY, ["lone", [["t20", "busy helper", "working", 3, { kids: [["h1", "helper", "idle", 3000]] }]]]];
+  const view = await show({ world });
+  assert.ok(menuOf(view, "sub-h1").target.end);
+});
+
 test("a row without a tab pinned from its menu can be unpinned on its row", async () => {
   const view = await show();
   view.draw();
