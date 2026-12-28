@@ -294,6 +294,72 @@ class Channels(unittest.TestCase):
         self.install()
         self.is_at("0.1.0", new)
 
+    def test_a_new_clone_in_the_old_ones_folder(self):
+        """Cloned again where it was, as doctor says to: the path is the same, the clone is new."""
+        self.user()
+        first = self.head()
+        self.install()
+        self.commit("half done")
+        again = lambda: (shutil.rmtree(self.clone), self.user())
+        again()
+        self.install()   # no release yet: the version that is installed
+        self.assertEqual((self.head(), self.rec()["commit"], self.rec()["channel"]), (first, first, "releases"))
+        self.assertNotIn("half done", self.worker())
+        old = self.release("0.1.0")
+        self.commit("more half done")
+        again()
+        self.install()
+        self.is_at("0.1.0", old)
+        # the clone Skepr knows still goes in as it is checked out
+        new = self.release("0.2.0")
+        self.skepr("update")
+        self.is_at("0.2.0", new)
+        git(self.clone, "checkout", "-q", old)
+        self.install()
+        self.is_at("0.1.0", old)
+
+    def test_a_working_checkout_over_an_install_on_releases(self):
+        """It goes in as it is, on main, and says so: a later update never takes it to a release."""
+        self.release("0.1.0")
+        for where in ("another folder", "the same folder"):
+            with self.subTest(where):
+                self.user()
+                self.install()
+                self.assertEqual(self.rec()["channel"], "releases")
+                if where == "another folder":
+                    self.clone += "2"
+                else:
+                    shutil.rmtree(self.clone)
+                self.user()
+                git(self.clone, "branch", "mine")
+                look = lambda: (self.head(), git(self.clone, "status", "--porcelain", "-b"), git(self.clone, "for-each-ref", "refs/heads"))
+                was = look()
+                out = self.install()
+                self.assertIn("is a working checkout (it has branches of its own)", out)
+                self.assertIn("no longer releases", out)
+                self.assertEqual((self.rec()["channel"], self.rec()["commit"]), ("main", was[0]))
+                self.release("0.2.0" if where == "another folder" else "0.3.0")
+                self.skepr("update")
+                self.assertEqual(look(), was)
+                self.assertEqual((self.rec()["channel"], self.rec()["commit"]), ("main", was[0]))
+                shutil.rmtree(self.clone)
+                shutil.rmtree(self.root)
+                os.makedirs(self.root)
+
+    def test_a_working_checkout_put_in_by_the_installed_command(self):
+        """The checkout's own installer takes over, and is told the channel the first one settled."""
+        self.release("0.1.0")
+        self.user()
+        self.install()
+        self.clone += "2"
+        self.user()
+        git(self.clone, "checkout", "-q", "-b", "mine")
+        self.put("bin/skepr", "# another installer\n")
+        out = self.skepr("install", "--source", self.clone)
+        self.assertIn("is a working checkout", out)
+        self.assertIn("runs it", out)
+        self.assertEqual((self.rec()["channel"], self.rec()["commit"]), ("main", self.head()))
+
     def test_channel_releases_asked_for_over_an_install(self):
         self.user()
         self.install("--channel", "main")

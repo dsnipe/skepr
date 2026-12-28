@@ -822,8 +822,19 @@ def follow(a):
         return None   # the install says it
     if not is_clone(src):
         return None
-    if rec and not a.channel and (channel_of(rec) == "main" or src == os.path.realpath(rec.get("source") or "/") or working_checkout(src)):
-        return None
+    if rec and not a.channel:
+        # the clone it was installed from, not one made anew in its place: Skepr has asked origin from it before
+        known = (src == os.path.realpath(rec.get("source") or "/")
+                 and git(src, "rev-parse", "--verify", "--quiet", SEEN_MAIN)[0] == 0)
+        if channel_of(rec) == "main" or known:
+            return None
+        why = working_checkout(src)
+        if why:
+            # kept on releases, a later update would take somebody's checkout to a release
+            say(f"{src} is a working checkout ({why}): it is installed as it is, and updates follow it from now on (channel main, "
+                "no longer releases; `skepr channel releases` changes that)")
+            a.channel = "main"
+            return None
     asked = a.channel or (rec and "releases") or (os.environ.get("SKEPR_CHANNEL") if os.environ.get("SKEPR_CHANNEL") in CHANNELS else None)
     a.channel = asked
     if asked == "main":
@@ -874,7 +885,8 @@ def version_record(a, rec, src, was, notes):
     if not is_clone(src):
         return {"commit": None, "release": None}
     env = os.environ.get("SKEPR_CHANNEL")
-    channel = getattr(a, "channel", None) or rec.get("channel") or ("main" if was or env not in CHANNELS else env)
+    settled = os.environ.get("SKEPR_HANDED_OVER")   # follow()'s answer, when another installer ran it (hand_over)
+    channel = getattr(a, "channel", None) or (settled if settled in CHANNELS else None) or rec.get("channel") or ("main" if was or env not in CHANNELS else env)
     if was and not rec.get("channel") and channel == "main":
         notes.append("this install follows main, as before: `skepr channel releases` takes only releases")
     head = head_of(src)
@@ -4717,7 +4729,7 @@ def hand_over(a, argv, moved=None):
     sys.stdout.flush()
     sys.stderr.flush()
     os.execve(sys.executable, [sys.executable, new, *argv, *([] if a.source else ["--source", src])],
-              dict(os.environ, SKEPR_HANDED_OVER="1", **({"SKEPR_CHANNEL": a.channel} if getattr(a, "channel", None) else {})))
+              dict(os.environ, SKEPR_HANDED_OVER=getattr(a, "channel", None) or "1", **({"SKEPR_CHANNEL": a.channel} if getattr(a, "channel", None) else {})))
 
 
 def main(argv):
