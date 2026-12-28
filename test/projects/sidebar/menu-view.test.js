@@ -74,7 +74,7 @@ test("a right click on the header opens the menu at the pointer, as a popup of t
   const view = await sidebar("tab-lead-working");
   const { spec, draw } = await menuOf(view);
   assert.deepEqual(spec, { mod: "projects-sidebar", kind: "popup", width: 210, height: 387, props: { view: "project-menu", project: "shop", title: "Shop", status: "active", open: { pane: "pA2" }, machine: "mac-a", lead: { label: "Make lead…", disabled: null }, stale: false, undo: "rename", colour: null } });
-  assert.equal(draw().text(), "Open the lead Show status Rename… Colour… Add space… Remove space… Make lead… Pause New project… Undo: rename Delete project…");
+  assert.equal(draw().text(), "Open the lead Show status Rename Colour… Add space… Remove space… Make lead… Pause New project… Undo: rename Delete project…");
   assert.deepEqual(view.ran().map(([n]) => n), ["openOverlay"]); // nothing else ran: no click, no fold
 });
 test("the … button is there while the pointer is on the header and opens the same menu; the header's click is not run", async () => {
@@ -115,7 +115,7 @@ test("Open the lead runs what the header's Lead button runs; a project without a
   assert.deepEqual(view.ran().slice(2), [["space.select", { id: "spA" }], ["tab.select", { id: "tA2" }]]);
   const menu = await menuOf(await sidebar("leadless"));
   assert.equal(menu.draw().get("menu-open"), undefined);
-  assert.equal(menu.draw().text(), "Show status Rename… Colour… Add space… Remove space… Set lead… Pause New project… Undo: rename Delete project…");
+  assert.equal(menu.draw().text(), "Show status Rename Colour… Add space… Remove space… Set lead… Pause New project… Undo: rename Delete project…");
 });
 test("Show status opens a card that runs hp status and shows what it printed", async () => {
   const view = await choose(await sidebar("tab-lead-working", { "status -- Shop": { code: 0, stdout: "Project shop \"Shop\" (active)\n  shop-site  ready 1\n", stderr: "" } }), "status");
@@ -413,27 +413,31 @@ const typed = (dialog, text, name = "input") => {
   dialog.view.part[name].fire("change");
 };
 
-test("Rename… opens a dialog with the title selected; Enter goes to the plan card, which runs the dry run and writes nothing", async () => {
-  const view = await sidebar("tab-lead-working", { "project rename --json --dry-run -- Shop Store": ok({ plan: ['Plan: rename Shop to "Store"', "  Store will have: lead: none; members: shop-site"], diff: ["-  Shop", "+  Store"], written: false, card: said("Rename Shop to Store?", "Rename", [["Changes", "the name on the project's heading."]]) }) });
-  const { open, draw, view: part } = await dialogOf(view, "rename", "project-rename");
-  assert.deepEqual([open.mod, open.kind, open.modal, open.props], ["projects-sidebar", "dialog", true, { view: "project-rename", project: "Shop" }]);
-  assert.match(draw().text(), /^Rename Shop/);
-  assert.equal(part.part.input.value(), "Shop");
-  assert.deepEqual(part.part.input.selected_range(), { start: 0, end: 4 });
-  assert.deepEqual(view.words(), []);
-  part.part.input.set(" Store ");
-  part.part.input.fire("submit");
+const rail = () => sidebar("tab-lead-working", { "project rename --json --yes -- Shop Store": ok({ plan: ['Plan: rename Shop to "Store"'], card: said("Rename Shop to Store?", "Rename") }) }, { width: 60 });
+// The strip has no heading, so no header to press: the dialog is opened as the menu's "Rename…" there does (rail: true).
+const renameDialog = async (view) => {
+  const dialog = await overlay({ props: { view: "project-rename", project: "Shop" } });
+  await dialog.settle();
+  return dialog;
+};
+
+test("in the narrow rail Rename… opens a dialog with the title selected, and Enter renames at once, with Undo", async () => {
+  const view = await rail();
+  const dialog = await renameDialog(view);
+  assert.match(dialog.draw().text(), /^Rename Shop/);
+  assert.equal(dialog.view.part.input.value(), "Shop");
+  assert.deepEqual(dialog.view.part.input.selected_range(), { start: 0, end: 4 });
+  dialog.view.part.input.set(" Store ");
+  dialog.view.part.input.fire("submit");
   assert.deepEqual(view.ran().at(-2), ["closeOverlay", "o1"]);
-  assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "rename", changed: false, project: "Shop", args: { title: "Store" } });
-  assert.deepEqual(view.words(), []); // the card asks, not the dialog
-  const card = await overlay(view.overlays().at(-1));
-  await card.settle();
-  assert.deepEqual(view.words(), ["project rename --json --dry-run -- Shop Store"]);
-  assert.equal(card.draw().text(), "Rename Shop to Store? Changes the name on the project's heading. You can undo this. Details Cancel Rename");
+  await after(view);
+  assert.deepEqual(view.words(), ["project rename --json --yes -- Shop Store"]);
+  assert.equal(view.toasts().at(-1).title, "Renamed Shop to Store");
+  assert.equal(view.toasts().at(-1).action.label, "Undo");
 });
 test("Rename… says what is wrong with the name and goes no further; Esc and Cancel write nothing", async () => {
-  const view = await sidebar("tab-lead-working");
-  const dialog = await dialogOf(view, "rename", "project-rename");
+  const view = await rail();
+  const dialog = await renameDialog(view);
   const before = view.ran().length;
   for (const [text, problem] of [["Shop", "That is the name already"], ["  ", "Type a name"], ["a\nb", "Use one line of text"]]) {
     dialog.view.part.input.set(text);
@@ -449,10 +453,9 @@ test("Rename… says what is wrong with the name and goes no further; Esc and Ca
   assert.deepEqual(view.words(), []);
 });
 test("the dialog asks for the keyboard again after a moment, because the closing menu takes it", async () => {
-  const view = await sidebar("tab-lead-working");
+  await rail();
   const timers = [];
-  await choose(view, "rename");
-  globalThis.fake.props = { overlay: "o1", ...spec(view, "project-rename").props };
+  globalThis.fake.props = { overlay: "o1", view: "project-rename", project: "Shop" };
   const { default: Mod } = await import("../../../mods/projects-sidebar/main.js");
   const dialog = new Mod();
   dialog.init({}, { notify() {}, stop_propagation() {}, timer: { every() {}, after: (ms, fn) => timers.push([ms, fn]) }, focus_handle: () => ({ focus() {} }), spawn: (fn) => void fn({}) });
@@ -460,19 +463,6 @@ test("the dialog asks for the keyboard again after a moment, because the closing
   assert.ok(timers.length >= 1 && timers.every(([ms]) => ms > 0));
   for (const [, fn] of timers) fn();
   assert.ok(dialog.part.input.focused >= 2);
-});
-test("Apply on the rename card writes the plan that was shown, then one toast, and the sidebar reads projects.json again", async () => {
-  const card_ = said("Rename Shop to Store?", "Rename");
-  const plan = ok({ plan: ['Plan: rename Shop to "Store"'], diff: ["-  Shop", "+  Store"], written: false, card: card_ });
-  const done = ok({ plan: ['Plan: rename Shop to "Store"'], card: card_ });
-  const view = await sidebar("tab-lead-working", { "project rename --json --dry-run -- Shop Store": plan, "project rename --json --yes -- Shop Store": done });
-  const card = await overlay({ props: { view: "project-plan", action: "rename", project: "Shop", args: { title: "Store" } } });
-  await card.settle();
-  card.draw().get("card-apply").click();
-  assert.deepEqual(globalThis.fake.shared[BOX].map(({ action, project, args }) => ({ action, project, args })), [{ action: "rename", project: "Shop", args: { title: "Store" } }]);
-  await after(view);
-  assert.deepEqual(view.words(), ["project rename --json --dry-run -- Shop Store", "project rename --json --dry-run -- Shop Store", "project rename --json --yes -- Shop Store"]);
-  assert.deepEqual(view.toasts(), [{ title: "Renamed Shop to Store", body: "Its tabs stay.", level: "info", timeout: 8000 }]);
 });
 
 test("Add space… lists the spaces that are not in the project, says which would move or cannot be taken, and the filter narrows them", async () => {
@@ -989,7 +979,7 @@ test("Repair… is in the menu only while the project names a closed space, and 
   const menu = await menuOf(view);
   assert.equal(view.overlays().at(-1).props.stale, true);
   assert.equal(view.overlays().at(-1).height, 418);
-  assert.equal(menu.draw().text(), "Open the lead Show status Rename… Colour… Add space… Remove space… Make lead… Repair… Pause New project… Undo: rename Delete project…");
+  assert.equal(menu.draw().text(), "Open the lead Show status Rename Colour… Add space… Remove space… Make lead… Repair… Pause New project… Undo: rename Delete project…");
   menu.draw().get("menu-repair").click();
   assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "repair", changed: false, project: "Shop" });
   assert.deepEqual(view.words(), []); // the card asks, not the menu

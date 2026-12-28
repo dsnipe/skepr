@@ -1426,6 +1426,19 @@
        {
         "choices": null,
         "default": false,
+        "dest": "from_space",
+        "help": "==SUPPRESS==",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--from-space"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
         "dest": "json",
         "help": "machine output (schema 1) on stdout",
         "kind": "_StoreTrueAction",
@@ -1915,6 +1928,19 @@
         "nargs": 0,
         "options": [
          "--json"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
+        "dest": "naming",
+        "help": "==SUPPRESS==",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--naming"
         ],
         "required": false
        },

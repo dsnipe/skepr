@@ -221,7 +221,7 @@ test("a right click on a number of the rail opens the space's menu, headed by th
     root.get(`space-${id}`).fire("on_mouse_down", "right");
     return ran().at(-1)[1];
   };
-  assert.deepEqual([opened("shop-api").props, opened("notes").props], [{ tab: "space", target: { id: "shop-api" }, heading: { space: "shop-api", project: "Shop" } }, { tab: "space", target: { id: "notes" } }]);
+  assert.deepEqual([opened("shop-api").props, opened("notes").props], [{ tab: "space", target: { id: "shop-api" }, heading: { space: "shop-api", project: "Shop" } }, { tab: "space", project: true, target: { id: "notes" } }]);
   const wide = await show({ ids: ["shop-api", "notes"], projects });
   reset();
   wide.root.get("space-shop-api").fire("on_mouse_down", "right");

@@ -1,11 +1,12 @@
 // The project menu's pure half (docs/projects/sidebar-contract.md section 11): its entries, the words given to `hp`, and what hp's answer looks
 // like as a toast or a card. No herdr import, no file, no clock; nothing here throws. views/project-menu.js draws it and runs hp.
 // The menu changes projects ONLY by running `hp project` (Q-42), and every argument for that is made by hpWrite below.
-import { readRoot } from "./lead-icons.js";
+import { leadKey, readRoot } from "./lead-icons.js";
 import { COLOUR_NAMES, projectColour } from "./project-colour.js";
 
 export const MOD = "projects-sidebar";
 export const BOX = "projects-sidebar.menu"; // shared: what the menu or a card asks the sidebar that stays to run
+export const MADE = "make it a project"; // what hp's undo calls a project made from a space (SF-247)
 const FRESH_MS = 10000; // a request older than this is not run any more
 const ROW = 31;
 const SEP = 9;
@@ -33,13 +34,14 @@ export function projectStatus(jsonText, slug) {
 // given: { status: projectStatus(), open: headerModel().open, lead: leadEntry(), stale: closedEntries().length > 0, sole: spaceCount() < 2, undo: what
 // the next undo of this project takes back (hpNext), without it there is no line } (without `lead` there is no entry for the lead). Remove space… is not offered in a project of one space (SB-65): its space can't go without the project (Delete project…).
 // Repair… is offered only while the project names a space that was closed (PC-24, SB-28).
+// rail: the narrow strip has no heading to write in, so Rename opens a dialog there, and says so with "…".
 export function menuItems(given) {
-  const { status, open, lead, stale, sole, undo } = isObject(given) ? given : {};
+  const { status, open, lead, stale, sole, undo, rail } = isObject(given) ? given : {};
   return [
     ...(isObject(open) ? [{ id: "open", label: "Open the lead" }] : []),
     { id: "status", label: "Show status" },
     { sep: true },
-    { id: "rename", label: "Rename…" },
+    { id: "rename", label: rail === true ? "Rename…" : "Rename" },
     { id: "colour", label: "Colour…" },
     { id: "add", label: "Add space…" },
     ...(sole === true ? [] : [{ id: "remove", label: "Remove space…" }]),
@@ -109,6 +111,7 @@ const ACTIONS = {
   resume: { project: true },
   undo: { project: "optional" },
   rename: { project: true, needs: "title" },
+  make: { project: true, needs: "space" }, // "Make it a project": `hp project new --from-space`
   new: { project: true, needs: "spaces" },
   add: { project: true, needs: "space" },
   remove: { project: true, needs: "space" },
@@ -141,6 +144,8 @@ export function hpWrite(action, project, how, args) {
   if (action === "add" && Array.isArray(given.spaces)) {
     return given.spaces.length && given.spaces.every(isName) ? ["project", action, "--json", flag, "--", project, ...given.spaces] : null;
   }
+  if (action === "make") return isName(given.space) ? ["project", "new", "--from-space", "--json", flag, `--space=${given.space}`, "--", project] : null;
+  if (action === "rename") return isName(given.title) ? ["project", action, ...(given.naming === true ? ["--naming"] : []), "--json", flag, "--", project, given.title] : null;
   if (spec.needs === "spaces") {
     if (!Array.isArray(given.spaces) || !given.spaces.length || !given.spaces.every(isName)) return null;
     return ["project", action, "--json", flag, ...given.spaces.map((s) => `--space=${s}`), "--", project];
@@ -165,8 +170,53 @@ function leadWords(given) {
   return null;
 }
 
-// Pause, Resume and a colour apply at once, with Undo in the toast; every other change shows its plan on a card first (Q-41).
-export const atOnce = (action) => action === "pause" || action === "resume" || action === "colour";
+// Harmless changes apply at once, with Undo in the toast (a space made a project, its name, a pause, a colour); every other change shows its
+// plan on a card first (Q-41).
+export const atOnce = (action) => ["pause", "resume", "colour", "rename", "make"].includes(action);
+
+// A project's name as hp compares it (PC-1): one case, one Unicode form. One way for every "is it taken" of the window.
+export const folded = (name) => String(name ?? "").trim().normalize("NFKC").toLowerCase().normalize("NFKC");
+// The name of a project made from a space (SF-247): the space's own, with a number after it while another project has it, and the words hp
+// finds the space by: its name, or, when another space has that name, its id with the machine (hp reads a bare id as the first of that id
+// among all machines). null: the space is not there.
+export function toMake(spaces, projectsText, id, coreName) {
+  const list = Array.isArray(spaces) ? spaces : [];
+  const space = list.find((s) => s?.id === id);
+  if (!isName(space?.name)) return null;
+  const titles = new Set(Object.values(titlesOf(projectsText)).map(folded));
+  const base = space.name.normalize("NFC").trim();
+  let title = base;
+  for (let n = 2; titles.has(folded(title)); n += 1) title = `${base} ${n}`;
+  return { title, space: list.filter((s) => folded(s?.name) === folded(base)).length > 1 ? (leadKey(id, coreName) ?? id) : base };
+}
+
+// What says that a name is another project's, or null. own: the id of the project being renamed.
+export function takenName(name, own, projectsText) {
+  const other = Object.entries(titlesOf(projectsText)).find(([slug, title]) => slug !== own && folded(title) === folded(name));
+  return other ? `There is already a ${other[1]}.` : null;
+}
+
+// { id: title } of the file's projects.
+export function titlesOf(jsonText) {
+  try {
+    const root = readRoot(jsonText);
+    return Object.fromEntries(Object.entries(root?.projects ?? {}).map(([slug, p]) => [slug, typeof p?.title === "string" ? p.title : slug]));
+  } catch {
+    return {};
+  }
+}
+
+// Whether the space may be offered "Make it a project": it is in no project's heading (the caller knows that) and it is not a home space,
+// which hp keeps out of projects. canonical: its id with the machine.
+export function isHomeSpace(jsonText, machine, canonical) {
+  try {
+    const root = readRoot(jsonText);
+    const file = typeof root?.machine === "string" && root.machine !== "" ? root.machine : machine;
+    return (Array.isArray(root?.home) ? root.home : []).some((ref) => (ref.includes("/") ? ref : `${file}/${ref}`) === canonical);
+  } catch {
+    return false;
+  }
+}
 
 // Reading: `hp status`.
 export const hpStatus = (project) => ["status", "--", String(project ?? "")];
@@ -178,7 +228,9 @@ export const hpCall = (appHome, argv) => ["env", ["-u", "HC_TERMINAL_ID", `${app
 // The requests of BOX that may run now, in order.
 export function freshJobs(list, now) {
   return (Array.isArray(list) ? list : []).filter(
-    (j) => isObject(j) && typeof j.at === "number" && now - j.at >= 0 && now - j.at <= FRESH_MS && hpWrite(j.action, j.project, "write", j.args) !== null,
+    (j) => isObject(j) && typeof j.at === "number" && now - j.at >= 0 && now - j.at <= FRESH_MS &&
+      // "name" opens the field in the list; "make" names no project yet
+      (j.action === "name" ? isName(j.project) : j.action === "make" ? isName(j.args?.space) : hpWrite(j.action, j.project, "write", j.args) !== null),
   );
 }
 
@@ -228,6 +280,7 @@ export function resultToast(action, project, result, args, direct = false) {
     undo: "undo the last change",
     rename: `rename ${name}`,
     new: `create ${name}`,
+    make: `make ${name} a project`,
     add: `add ${space} to ${name}`,
     remove: `take ${space} out of ${name}`,
     lead: `change the lead of ${name}`,
@@ -250,7 +303,6 @@ export function resultToast(action, project, result, args, direct = false) {
     return { title: "Undone", body: said ?? "It is as it was before.", level: "success", timeout: 8000 };
   }
   const done = {
-    rename: `Renamed ${name} to ${args?.title}`,
     new: `Created ${name}`,
     add: `Added ${space} to ${name}`,
     remove: `Took ${space} out of ${name}`,
@@ -262,6 +314,9 @@ export function resultToast(action, project, result, args, direct = false) {
   const back = isName(data.id) ? { name: `${MOD}.undo`, label: UNDO, project: data.id } : undefined;
   // A deleted project has no header, so no menu of its own: the toast stays longer than the others (Q-51); later the "+" holds the way back.
   if (action === "delete") return { title: done.delete, body: said ?? "", level: "success", timeout: DELETE_TOAST_MS, action: back };
+  if (action === "make") return { title: `${name} is a project now`, body: "Its tabs and tasks are unchanged", level: "success", timeout: 12000, action: back };
+  // (an older hp gives no id, and then there is no button: a menu takes it back)
+  if (action === "rename") return { title: `Renamed ${name} to ${args?.title}`, body: said ?? UNDO_BODY, level: "success", ...(back ? { timeout: 12000, action: back } : { timeout: 8000 }) };
   // direct: written from the New project dialog, with no card: its toast holds the Undo (harmless edits happen at once).
   if (!atOnce(action)) return { title: own(done, action) ?? "Done", body: said ?? UNDO_BODY, level: "success", timeout: 8000, ...(direct && back ? { action: back } : {}) };
   // A colour: hp's only note is its "will have" line, which says nothing of the colour.

@@ -35,9 +35,9 @@ import { leadPlacesOf } from "../lead-places.js";
 import { leadSign } from "../lead-sign.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
 import { Once } from "../once.js";
-import { NO_UNDOS, projectStatus } from "../project-menu.js";
-import { closedEntries, leadEntry } from "../project-pick.js";
-import { MenuRunner, openLead, openNewMenu, openProjectMenu, readNext } from "./project-menu.js";
+import { NO_UNDOS, isHomeSpace, projectStatus, takenName, titlesOf } from "../project-menu.js";
+import { checkName, closedEntries, leadEntry } from "../project-pick.js";
+import { MenuRunner, openLead, openNewMenu, openProjectMenu, readNext, request } from "./project-menu.js";
 import { newSpace, openLeadPick, openPlan } from "./project-dialogs.js";
 import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { DEFAULTS, readSettings } from "../settings.js";
@@ -178,12 +178,16 @@ export class Spaces {
     this.readLeads(cx);
     every(cx, 5000, (cx) => this.readLeads(cx));
     this.hovered = null; // the project whose header the pointer is on: it shows the menu's "…"
+    this.naming = null; // the project whose name is being written in its heading (startNaming)
+    this.focusRow = null; // the project whose heading has the keyboard after that
+    this.rowFocus = cx.focus_handle?.() ?? null;
     new MenuRunner(
       (cx) => {
         this.readLeads(cx);
         this.readUndos(cx);
       },
       (name, cx) => (this.otherCommand?.(name, cx) ? null : this.scopeKey(name, cx)),
+      { text: () => this.projectsText, core: () => this.coreName ?? null, name: (slug, given, cx) => this.startNaming(slug, given, cx) },
     ).start(cx);
     // A git call, on another machine a process there: only when its answer could have changed (see `due`).
     every(cx, 250, (cx) => this.checkNew(cx));
@@ -584,6 +588,74 @@ export class Spaces {
     setShared(LEAD_PLACES, places);
   }
 
+  // A project's name, written in its heading (SF-247): after "Make it a project" (made) and from the project menu's Rename. Enter
+  // saves and Esc doesn't; the field closes when the keyboard leaves it. The narrow strip has no heading to write in.
+  startNaming(slug, { title, made = false } = {}, cx) {
+    const now = title ?? titlesOf(this.projectsText)[slug];
+    if (typeof now !== "string" || this.collapsed()) return;
+    const input = InputState.new({ placeholder: "Project name", value: now });
+    const naming = { slug, title: now, made, input, error: "", at: Date.now(), pane: focused()?.pane ?? null };
+    this.naming = naming;
+    input.on("submit", (_e, cx) => this.commitName(cx));
+    // the menu that asked for it is still closing and may take the keyboard: a blur right at the start is that, not the person
+    input.on("blur", (_e, cx) => {
+      if (this.naming !== naming || Date.now() - naming.at < 600) return;
+      this.naming = null;
+      cx.notify();
+    });
+    const focus = () => {
+      if (this.naming !== naming) return;
+      input.focus();
+      input.set_selected_range({ start: 0, end: now.length });
+    };
+    focus();
+    cx.timer?.after?.(120, focus);
+    cx.timer?.after?.(300, focus);
+    cx.notify();
+  }
+
+  commitName(cx) {
+    const n = this.naming;
+    if (!n) return;
+    const { name, problem } = checkName(n.input.value(), n.title);
+    if (problem === "That is the name already") return this.endNaming(cx);
+    n.error = problem ?? takenName(name, n.slug, this.projectsText) ?? "";
+    if (n.error) return cx.notify();
+    request({ action: "rename", project: n.title, args: { title: name, ...(n.made ? { naming: true } : {}) } });
+    this.endNaming(cx);
+  }
+
+  // The field closes and the keyboard is on the project's heading; Esc there gives it back to where it was.
+  endNaming(cx) {
+    const n = this.naming;
+    this.naming = null;
+    this.focusRow = n ? { slug: n.slug, pane: n.pane } : null;
+    this.rowFocus?.focus();
+    cx.notify();
+  }
+
+  // The heading while its name is written: its dot and the field, and under them what is wrong with the name.
+  namingRow(g, colour, t) {
+    const n = this.naming;
+    const red = t.blocked ?? t.ansi1;
+    return v_flex()
+      .id(`project-naming-${g.project}`)
+      .flex_none()
+      .on_key_down((e, cx) => {
+        if (e.key !== "escape") return;
+        cx.stop_propagation();
+        this.endNaming(cx);
+      })
+      .child(h_flex()
+        .h(28)
+        .px(8)
+        .gap(7)
+        .items_center()
+        .child(div().id(`project-dot-${g.project}`).flex_none().size(8).rounded(2).bg(colour))
+        .child(Input.new(n.input).h(24).flex_1().min_w(0).px(6).rounded(6).border_1().border_color(n.error ? red : t.input).text_size(TEXT.body)))
+      .when(Boolean(n.error), (el) => el.child(div().id(`project-name-error-${g.project}`).pl(23).pb(2).text_size(TEXT.caption).text_color(red).child(n.error)));
+  }
+
   menu(w) {
     // Skepr's menu, not Herdr's own ("menu"): it has Space settings…. A popup is as tall as its items; height is only the most.
     // On the narrow rail a number says nothing of what it is, so there a project's space heads its menu with both names.
@@ -592,9 +664,18 @@ export class Spaces {
       mod: "menu-tasks",
       kind: "popup",
       width: 210,
-      height: project ? 300 : 260,
-      props: { tab: "space", target: { id: w.id }, ...(project ? { heading: { space: w.name, project } } : {}) },
+      height: (project ? 300 : 260) + 40,
+      props: { tab: "space", target: { id: w.id }, ...(this.mayBecomeProject(w) ? { project: true } : {}), ...(project ? { heading: { space: w.name, project } } : {}) },
     });
+  }
+
+  // "Make it a project" is offered for a space of no project: not one under a heading, not a worktree's row under its repo, not a
+  // home space, and with the add-on on.
+  mayBecomeProject(w) {
+    if (!projectsOn()) return false;
+    if (this.heads().some((h) => h.spaces.some((x) => x.id === w.id))) return false;
+    if (this.rowsNow().find((r) => r.w.id === w.id)?.tree) return false;
+    return !isHomeSpace(this.projectsText, this.coreName ?? "", leadKey(w.id, this.coreName));
   }
 
   // Spaces in order, each worktree space moved under its main checkout's.
@@ -769,6 +850,7 @@ export class Spaces {
     this.noteTab(spaces());
     this.headLeads = new Map();
     this.blockAbove = null; // what stands above the next block (blockGap)
+    this.namingDrawn = false;
     this.headed = new Set(); // the spaces under a project's heading in this draw (lineTitle, withDragging)
     this.projectAbove = false; // a project stands above with no "No project" label after it yet (noProject)
     this.firstLoose = {}; // machine -> Herdr's index of its first space of no project, where it has projects (withDragging)
@@ -1053,6 +1135,11 @@ export class Spaces {
   // under the pointer. The number leaves out the lead's question (its button says it) and, open, the questions the rows below already
   // say. Open, a word of its own says what a worker or reviewer with no row says in a listed space, when the number doesn't hold it.
   projectHeader(g, inside, folded, t, data, gone, flip = null) {
+    // one field, on the first heading of a project that is on two machines
+    if (this.naming?.slug === g.project && !this.namingDrawn) {
+      this.namingDrawn = true;
+      return this.namingRow(g, colourHex(g.project, darkTheme(), this.projectsText), t);
+    }
     const w = inside.find((b) => b.id === g.lead?.space)?.rows[0]?.w;
     const lead = headerModel({ group: g, space: w, data, stale: newsStale(this.newsSince[g.project], Date.now()), bound: Boolean(w && this.leadMark(w)?.bound) });
     if (lead.icon) this.headLeads.set(w.id, lead);
@@ -1071,7 +1158,7 @@ export class Spaces {
     });
     // Who leads now, for the picker: it can't tell from projects.json.
     const now = w && this.leadMark(w)?.bound ? { now: { bound: true, session: lead.session } } : {};
-    const menu = () => openProjectMenu({ project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g), undo: this.undos.next[g.project], colour: pickedColour(this.projectsText, g.project), ...(spaceCount(this.projectsText, this.coreName ?? "", g.project) < 2 ? { sole: true } : {}) });
+    const menu = () => openProjectMenu({ ...(this.collapsed() ? { rail: true } : {}), project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g), undo: this.undos.next[g.project], colour: pickedColour(this.projectsText, g.project), ...(spaceCount(this.projectsText, this.coreName ?? "", g.project) < 2 ? { sole: true } : {}) });
     const chevron = Icon(`chevron-${folded ? "right" : "down"}`, 11);
     // Does an Assistant that leads have its row below (lists.js)? It says the word then, and the button keeps the dot of what waits or is ready.
     const rowed = Boolean(this.under) && !folded && Boolean(lead.session) && !this.pinnedLead?.(lead.session) && this.listed(w) && Boolean(this.leadListed?.(w));
@@ -1112,7 +1199,14 @@ export class Spaces {
       .cursor_pointer()
       .when(Boolean(here), (el) => el.bg(t.selected))
       .when(!here, (el) => el.hover((s) => s.bg(t.hover)))
-      .tooltip(g.title), { g, inside, flip, menu, click: fold })
+      .tooltip(g.title)
+      .when(this.focusRow?.slug === g.project && Boolean(this.rowFocus), (el) => el.track_focus(this.rowFocus).on_key_down((e, cx) => {
+        if (e.key !== "escape") return;
+        cx.stop_propagation();
+        if (this.focusRow?.pane) run("pane.focus", { pane: this.focusRow.pane });
+        this.focusRow = null;
+        cx.notify();
+      })), { g, inside, flip, menu, click: fold })
       .child(div().id(`project-dot-${g.project}`).flex_none().size(8).rounded(2).bg(colour))
       .child(div().min_w(0).truncate().text_size(TEXT.body).font_semibold().text_color(t.foreground).child(g.title))
       .when(Boolean(tag), (el) => el.child(this.tagElement(`project-tag-${g.project}-${inside[0].rows[0].w.machine}`, tag, t)))

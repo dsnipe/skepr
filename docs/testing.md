@@ -82,6 +82,9 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 
 ## Projects tests
 
+- Run one Projects test module with `python3 test/projects/tools/run_parallel.py <module>` from the repository root (such
+  as `projects.integration.test_project`): plain `python3 -m unittest` gives false failures. The runner waits while
+  another checkout's run holds its lock, which looks like a hang.
 - Projects tests and docs may hold no Cyrillic letters (`test_sources`): a test that needs one builds it with `chr()`.
 - A test that starts a real process gives the child a `HOME` (`SandboxTestCase.env` does; a direct `subprocess` call
   needs its own): `home_guard` fails a child without one. `bin/skepr` can be imported with `SourceFileLoader`.

@@ -2,8 +2,8 @@
 // that stays. Pure half: ../project-menu.js. It changes projects only by running `hp project` (Q-42): never a file.
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, nextCommand, openOverlay, props, run, settings, setShared, shared, theme } from "herdr";
-import { BOX, MENU, MOD, atOnce, colourItems, freshJobs, hpCall, hpNext, hpStatus, hpWrite, menuHeight, menuItems, newItems, planCard, resultToast, samePlan, statusCard, undos } from "../project-menu.js";
+import { appHome, checking, closeOverlay, exec, nextCommand, openOverlay, props, run, settings, setShared, shared, spaces, theme } from "herdr";
+import { BOX, MADE, MENU, MOD, atOnce, colourItems, freshJobs, hpCall, hpNext, hpStatus, hpWrite, menuHeight, menuItems, newItems, planCard, resultToast, samePlan, statusCard, toMake, undos } from "../project-menu.js";
 import { COLOURS } from "../project-colour.js";
 import { showLeadHere } from "../lead-tab.js";
 import { Icon, TEXT } from "./ui.js";
@@ -54,11 +54,12 @@ export function openNewMenu({ machine, deleted }) {
 export const readNext = async () => undos(await hp(hpNext(), CHANGE_MS));
 
 // A toast's button runs a command of this mod by name, with no arguments: the name carries a token, and the project is kept under it.
-function withUndo(n) {
+// made: the toast of "Make it a project", whose Undo takes it back without a card.
+function withUndo(n, made = false) {
   const project = n.action?.project;
   if (!project) return n;
   const token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  setShared(UNDOS, Object.fromEntries([...Object.entries(shared(UNDOS) ?? {}).slice(-9), [token, project]]));
+  setShared(UNDOS, Object.fromEntries([...Object.entries(shared(UNDOS) ?? {}).slice(-9), [token, made ? { made: project } : project]]));
   return { ...n, action: { name: `${MOD}.undo-${token}`, label: n.action.label } };
 }
 
@@ -73,10 +74,12 @@ export function request(job) {
 
 export class MenuRunner {
   // onWritten(cx): after a change, so that the sidebar reads projects.json again at once. onOther(name, cx): any other command of the
-  // mod (the project scope's keys, "scope-0".."scope-9").
-  constructor(onWritten, onOther = null) {
+  // mod (the project scope's keys, "scope-0".."scope-9"). list: the sidebar's list, { text(): projects.json's, name(slug, given, cx):
+  // write the project's name in its heading (given: { title, made }) }.
+  constructor(onWritten, onOther = null, list = null) {
     this.onWritten = onWritten;
     this.onOther = onOther;
+    this.list = list;
     this.jobs = [];
     this.busy = false;
   }
@@ -102,8 +105,9 @@ export class MenuRunner {
 
   command(name, cx) {
     if (name.startsWith("undo-")) {
-      const project = shared(UNDOS)?.[name.slice(5)];
-      if (project) openPlan("undo", { project }); // a toast's Undo: the plan first, as for every undo
+      const kept = shared(UNDOS)?.[name.slice(5)];
+      if (kept?.made) return void this.takeBackMake(kept.made, cx);
+      if (kept) openPlan("undo", { project: kept }); // a toast's Undo: the plan first, as for every undo
       return;
     }
     if (name !== "menu") return this.onOther?.(name, cx);
@@ -111,6 +115,13 @@ export class MenuRunner {
     if (!shared(BOX)?.length) return; // taken by another copy of the sidebar
     setShared(BOX, []);
     this.jobs.push(...asked);
+    this.drain(cx);
+  }
+
+  // The Undo of "Make it a project": at once while the making (with its name) is still the last change of the project, else the card,
+  // which says what would go back.
+  takeBackMake(project, cx) {
+    this.jobs.push({ action: "undo", project, made: true });
     this.drain(cx);
   }
 
@@ -129,14 +140,32 @@ export class MenuRunner {
 
   // What does not apply at once is written only as the plan the person has seen on the card.
   // direct: the New project dialog said what happens before its button, and nothing in it needs a card.
-  async one({ action, project, args, shown, direct }, cx) {
-    if (!atOnce(action) && !direct) {
+  async one({ action, project, args, shown, direct, made }, cx) {
+    if (action === "name") return this.list?.name(project, {}, cx);
+    if (made) {
+      if ((await readNext())?.next[project] !== MADE) return openPlan("undo", { project });
+    } else if (!atOnce(action) && !direct) {
       const now = planCard(action, await hp(hpWrite(action, project, "plan", args), CHANGE_MS));
       if (!samePlan(shown, now)) return openPlan(action, { changed: true, project: project ?? undefined, args });
     }
+    if (action === "make") return this.make(args.space, cx);
     const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
     this.onWritten(cx); // first: a toast that cannot be shown must not hide the change
-    toast(withUndo(resultToast(action, project, result, args, direct === true))); // Skepr's own toast: no green dot (SB-70)
+    const n = resultToast(action, project, result, args, direct === true);
+    if (args?.naming === true && n.level === "success") return; // the name typed right after the making: that toast is still up
+    toast(withUndo(n)); // Skepr's own toast: no green dot (SB-70)
+  }
+
+  // "Make it a project" (SF-247): no card and nothing to pick. The project takes the space's name, then it is written in the list.
+  async make(id, cx) {
+    const to = toMake(spaces(), this.list?.text(), id, this.list?.core());
+    if (!to) return;
+    const result = await hp(hpWrite("make", to.title, "write", { space: to.space }), CHANGE_MS);
+    this.onWritten(cx);
+    const n = resultToast("make", to.title, result);
+    toast(withUndo(n, true));
+    const slug = n.action?.project;
+    if (slug) this.list?.name(slug, { title: to.title, made: true }, cx);
   }
 }
 
@@ -204,11 +233,12 @@ export class ProjectMenu extends Entries {
   }
 
   choose(id) {
-    const { project, title, open, machine, lead, now, colour } = props();
+    const { project, title, open, machine, lead, now, colour, rail } = props();
     close();
     if (id === "open") openLead(project, open);
     else if (id === "status") openStatus(title);
-    else if (id === "rename") openRename(title);
+    else if (id === "rename" && rail) openRename(title);
+    else if (id === "rename") request({ action: "name", project });
     else if (id === "colour") openColour({ project, title, colour });
     else if (id === "add" || id === "remove") openPick(id, { project, title, machine });
     else if (id === "lead" && typeof lead?.disabled === "string") toast({ title: `${lead.label} is not available`, body: lead.disabled, level: "info", timeout: 8000 }); // the reason, not an empty dialog

@@ -4,6 +4,7 @@
 import { canonical, leadKey, parseLead, readRoot } from "./lead-icons.js";
 import { windowAliases } from "./project-groups.js";
 import { windowSessions } from "./project-header.js";
+import { folded } from "./project-menu.js";
 import { whoIs } from "./core/roles.js";
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -61,9 +62,6 @@ const rootOf = (text) => {
     return null;
   }
 };
-// A name as hp compares it (schema.fold_name): one case and one Unicode form. hp still refuses what this misses.
-const folded = (text) => text.trim().normalize("NFKC").toLowerCase().normalize("NFKC");
-
 // The project that has the typed name already: { slug, title, spaces: Set of ids, lead }, or null.
 export function projectNamed(projectsText, typed, machine) {
   const root = rootOf(projectsText);

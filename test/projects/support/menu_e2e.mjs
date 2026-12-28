@@ -80,6 +80,20 @@ const rowsOf = (d, prefix) => d.draw().all().filter((el) => el.arg("id")?.starts
 const rowNamed = (d, prefix, name) => rowsOf(d, prefix).find((el) => el.text().split(" ")[0] === name) ?? rowsOf(d, prefix).find((el) => el.text().startsWith(name));
 const toasts = () => ran().filter(([n]) => n === "notify").map(([, n]) => n);
 const out = (o) => console.log(JSON.stringify(o));
+// Writes the name in the heading's field and Enter: the toast that follows, or what the field says is wrong. The name typed right after
+// the making says nothing when it is written.
+const nameIt = async (text, step) => {
+  const { naming } = view.lists.spaces;
+  const before = toasts().length;
+  const was = globalThis.fake.ran.length;
+  naming.input.set(text);
+  naming.input.fire("submit");
+  await pump();
+  if (view.lists.spaces.naming) return out({ step, error: view.lists.spaces.naming.error });
+  if (naming.made) await wait(() => readFileSync(projectsPath, "utf8").includes(JSON.stringify(text)));
+  else await wait(() => toasts().length > before);
+  out({ step, toast: toasts().length > before ? toasts().at(-1) : null });
+};
 // The card as it opens, and with "Details" open (the changes to the file are there, SB-69).
 const printed = () => {
   const text = card.draw().text();
@@ -119,11 +133,20 @@ for (const step of steps) {
     out({ step, rows, toast: toasts().length > before ? toasts().at(-1) : null });
   } else if (step.startsWith("rename:")) {
     (await menu()).draw().get("menu-rename").click();
-    const d = await dialog("project-rename");
-    d.view.part.input.set(step.slice(7));
-    d.view.part.input.fire("submit");
-    await openCard();
-    out({ step, ...printed() });
+    await pump();
+    await wait(() => view.lists.spaces.naming);
+    await nameIt(step.slice(7), step);
+  } else if (step.startsWith("make:")) {
+    // What menu-tasks does for "Make it a project" in a space's menu.
+    const space = JSON.parse(process.env.MENU_E2E_SPACES).find((s) => s.name === step.slice(5));
+    globalThis.fake.shared["projects-sidebar.menu"] = [{ action: "make", args: { space: space.id }, at: Date.now() }];
+    globalThis.fake.ran.push(["projects-sidebar.menu"]);
+    const before = toasts().length;
+    await pump();
+    await wait(() => view.lists.spaces.naming && toasts().length > before);
+    out({ step, field: view.lists.spaces.naming.input.value(), toast: toasts().at(-1) });
+  } else if (step.startsWith("name:")) {
+    await nameIt(step.slice(5), step);
   } else if (step.startsWith("add:") || step.startsWith("remove:")) {
     const [mode, name] = [step.split(":")[0], step.slice(step.indexOf(":") + 1)];
     (await menu()).draw().get("menu-" + mode).click();

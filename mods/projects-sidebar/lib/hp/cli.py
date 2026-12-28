@@ -93,6 +93,7 @@ def build_parser():
     p.add_argument("name", metavar="NAME", help="the title; the id is made from it")
     p.add_argument("--space", dest="spaces", action="append", required=True, metavar="SPACE NAME", help="a space by name (repeat for more)")
     p.add_argument("--id", metavar="ID", help="the project's id (default: made from the name; nobody has to give one)")
+    p.add_argument("--from-space", action="store_true", help=argparse.SUPPRESS)      # the window's "Make it a project": what undo calls it
     p = psub.add_parser("add", parents=[common, writing, following], help="add spaces, all or none (one that is in another project moves; a project left without a space goes)")
     p.add_argument("project", metavar="PROJECT")
     p.add_argument("spaces", nargs="+", metavar="SPACE NAME")
@@ -102,6 +103,7 @@ def build_parser():
     p = psub.add_parser("rename", parents=[common, writing], help="change the title (the id stays)")
     p.add_argument("project", metavar="PROJECT")
     p.add_argument("title", metavar="NEW TITLE")
+    p.add_argument("--naming", action="store_true", help=argparse.SUPPRESS)          # the name typed right after "Make it a project"
     p = psub.add_parser("delete", parents=[common, writing], help="delete the project entry only (spaces are never touched)")
     p.add_argument("project", metavar="PROJECT")
     p = psub.add_parser("lead", parents=[common, writing], help="set or remove the lead")

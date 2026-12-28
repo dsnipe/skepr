@@ -13,6 +13,11 @@ test("a space's menu is the window's: Notify, Mark as read when unread, Pin, Ren
   // a space with no Assistant's tab yet (any machine) offers to start one, first after Notify
   expect(words(spaceMenu({ assistant: false })).slice(0, 4)).toEqual(["Notify", "—", "Start Assistant", "Pin"]);});
 
+test("a space of no project is offered to become one, first (the list with projects)", () => {
+  expect(words(spaceMenu({ project: true })).slice(0, 3)).toEqual(["Make it a project", "—", "Notify"]);
+  expect(words(spaceMenu())).not.toContain("Make it a project");
+});
+
 test("the sidebar's other menus and a task row's", () => {
   expect(words(addMenu())).toEqual(["New space", "New section"]);
   expect(words(machineMenu())).toEqual(["Rename…"]);
