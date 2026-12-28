@@ -4,7 +4,6 @@
 // Browser. A layout overlay can't switch a block in place, so another tab is the same dialog opened again. A terminal
 // gets Esc (agents use it), so those tabs have a foot that says how to close. Which task: shared "tasks.thread", as for
 // the drill-in (mods/chat/panel.js). The open dialog: shared "tasks.dialog" = { id, tab, terminal, view }.
-// Switch: shared "tasks.dialog.on" (Settings > Window; on unless false): off, a task opens in the Tasks panel as before.
 // "tasks.thread".dialog says which shows it: true, the dialog (the Tasks panel's drill-in copies stay empty); else the
 // drill-in does, so a task sent there (the dialog didn't open, or an older copy of a mod still running) is never blank.
 // Shared: the source is lib/task-dialog.js; bin/sync-shared copies it into each mod in lib/COPIES.
@@ -13,7 +12,6 @@ import { openOverlay, closeOverlay, shared, setShared, run, terminals, hc, layou
 export const WIDTH = 860, HEIGHT = 0.9, HEAD_PX = 108, FOOT_PX = 28;
 const TABS_KEPT = 200;
 
-export const dialogOn = () => shared("tasks.dialog.on") !== false;
 export const openDialog = () => { const d = shared("tasks.dialog"); return d?.id ? d : null; };
 
 export const live = (addr) => Boolean(addr) && terminals().find((k) => k.address === addr)?.state === "live";

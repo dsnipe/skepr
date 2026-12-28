@@ -455,12 +455,11 @@ function TasksCount() {
   return <AttentionBadge need={snap.needs.length} ready={ready} scope="everywhere" />
 }
 
-/** 3.0's tab bar, over the middle on a desktop and a tablet: the tabs (Settings › Window › Show tabs off: none), +, and
+/** 3.0's tab bar, over the middle on a desktop and a tablet: the tabs, +, and
  *  the side panels' buttons. The window's minimize, maximize and close are the browser's. */
 function TabBar({ place }: { place: Place }) {
   const snap = useSnap()!
   const term = useUI((u) => u.term)
-  const shownTabs = useStore((s) => s.snap?.look?.tabs !== false)
   const bar = useRef<HTMLDivElement>(null)
   const drag = useRef<number | null>(null)
   const [roomy, setRoomy] = useState(false)
@@ -491,14 +490,14 @@ function TabBar({ place }: { place: Place }) {
   const shown = tabs.find((t) => t.term && t.term === term) ?? tabs[0]
   // the wheel goes to the next tab or the one before, as the window's bar
   const wheel = (e: WheelEvent) => {
-    if (Math.abs(e.deltaY) < 1 || Math.abs(e.deltaY) < Math.abs(e.deltaX) || !shownTabs) return
+    if (Math.abs(e.deltaY) < 1 || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return
     const i = tabs.indexOf(shown) + (e.deltaY > 0 ? 1 : -1)
     if (tabs[i]) showTab(tabs[i])
   }
   return (
     <div ref={bar} data-chrome data-tabbar onWheel={wheel} onContextMenu={appMenu} onPointerUp={() => setTimeout(() => (drag.current = null))} className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-well px-2.5 coarse:h-13">
       <div role="tablist" aria-label="Tabs" className="scroll-x flex min-w-0 flex-1 items-center gap-1 py-1">
-        {shownTabs ? tabs.map((t, i) => <Tab key={t.key} place={place} t={t} i={i} on={t === shown} drag={drag} />) : null}
+        {tabs.map((t, i) => <Tab key={t.key} place={place} t={t} i={i} on={t === shown} drag={drag} />)}
       </div>
       <PlusButton place={place} />
       {/* Herdr's own Files and Changes, the shown space's folder (as shared "workspace.panels" has them) */}

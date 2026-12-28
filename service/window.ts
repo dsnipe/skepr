@@ -1,4 +1,4 @@
-// Settings › Window from the web, as 3.0's: the window's look switches (shared keys the window reads; lib/bridge.js
+// Settings › Window from the web, as 3.0's: the window's own switches (shared keys the window reads; lib/bridge.js
 // brings a change made here to it) and the add-ons' switches. An add-on's off is kept where the window keeps it:
 // Everywhere's "off" in ~/.config/skepr/settings.json (herdr-task, other machines) and shared "addons.off" (the window's
 // mods). An experiment (docs/experiments.md) is off until it is in "experiments" there and in shared "addons.experiments",

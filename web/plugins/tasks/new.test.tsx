@@ -60,9 +60,8 @@ describe('the form', () => {
     expect(html).toContain('its machine may be off')
   })
 
-  test('Goal shows unless goals are off; a phone takes the whole screen', () => {
+  test('Goal is always offered; a phone takes the whole screen', () => {
     expect(draw()).toContain('data-new="goal"')
-    expect(draw({ s: snap({ goals: 'off' }) })).not.toContain('data-new="goal"')
     expect(draw({ phone: true })).toContain('phone:h-full')
   })
 })

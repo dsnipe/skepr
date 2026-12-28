@@ -1147,7 +1147,6 @@ describe("Tasks: now and next, no To do", () => {
 
   test("search finds To do under a last heading, Later · in Plan; a click opens the task", async () => {
     const t = await open();
-    t.hasThreads = () => true; // the layout has the drill-in (mods/tasks threads())
     await search(t, "idea");
     expect(todos.filter(has)).toEqual(todos);
     expect(heads().filter((h: string) => !h.endsWith("-label")).at(-1)).toBe("head-later");

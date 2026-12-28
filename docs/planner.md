@@ -139,8 +139,7 @@ is not committed: nothing starts it.
   A planner goal with no task here, and a goal whose tasks are all archived, have no row. From the plan and Only here
   are not split then.
 
-**Settings › Tasks › Goals** is Auto (default), On or Off, for every screen: Auto shows goals once a task not archived
-has one; Off hides the grouping and the tags, and the goals stay on the tasks and in the planner. In Tasks a row then
+Goals show on every screen once a task not archived has one; there is nothing to set. In Tasks a row then
 carries its goal as a small tag after its id, and the scope menu lists a project's goals under "All of <project>": one
 picked narrows Tasks to it.
 

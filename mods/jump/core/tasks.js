@@ -22,14 +22,12 @@ export const priorityOf = (v) => (PRIORITIES.includes(v) ? v : null);
 export const priorityBars = (p) => ({ high: 3, medium: 2, low: 1 })[p] ?? 0;
 
 // Goals (SF-62): a task's optional theme of work (herdr-task --goal; with a planner, its group: itsaplan's
-// initiative). The setting (shared "tasks.goals") is Auto, On or Off; Off hides tags and grouping, never the goals.
-export const goalsSetting = (v) => (["on", "off"].includes(v) ? v : "auto");
+// initiative).
 // One line, spaces collapsed, as herdr-task keeps it; "" for none. Its key: the name whatever its case.
 export const goalName = (v) => String(v ?? "").replace(/[\x00-\x1f\x7f]/g, " ").split(/\s+/).filter(Boolean).join(" ");
 export const goalKey = (v) => goalName(v).toLowerCase();
-// Whether goals are shown: On, or (Auto) once any task not archived has one.
-export const goalsShow = (setting, tasks) => goalsSetting(setting) === "on"
-  || (goalsSetting(setting) === "auto" && [...tasks].some((t) => !t.archived && goalName(t.goal)));
+// Whether goals are shown: once any task not archived has one.
+export const goalsShow = (tasks) => [...tasks].some((t) => !t.archived && goalName(t.goal));
 // A goal's progress in words: never "0 of 0".
 export const goalWords = (g) => (g.total ? `${g.done} of ${g.total}` : "No tasks yet");
 // The row's tag: at most 18 characters.

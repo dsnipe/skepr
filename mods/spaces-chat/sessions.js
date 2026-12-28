@@ -98,7 +98,7 @@ export class Sessions {
   addInbox(spaces, records) {
     const spaceOf = new Map(spaces.flatMap((w) => (w.tabs ?? []).map((tab) => [tab.id, w.id])));
     const taken = new Set();
-    // Words aren't counts: Settings' "Red counts" and "Green counts" off leave them, here as on the rows.
+    // Words, not counts: said here as on the rows.
     for (const item of [...items(), ...ready()]) {
       const at = this.spaces.get(spaceOf.get(tabOf(item)));
       if (!at) continue;

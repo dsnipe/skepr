@@ -159,24 +159,21 @@ test("dayWords", () => {
 describe("goals (SF-62)", () => {
   const initiative = (title, more = {}) => ({ project: "MKT", folder: "/r/shop", machine: "", title, status: "active", priority: "none",
     target: null, done: 0, total: 0, url: `https://p/x/MKT/initiatives/${title.length}`, ...more });
-  const groups = (lists, v = view(), scope = "", goals = "auto") => planRows({ lists, view: v, bucket, scope, goals }).groups;
+  const groups = (lists, v = view(), scope = "") => planRows({ lists, view: v, bucket, scope }).groups;
   const said = (gs) => gs?.map((g) => [g.name, goalWords(g), labels(g.rows)]);
 
-  test("no goal anywhere: no grouping, so it looks as before, On too", () => {
-    const lists = [shop([task(1), task(2)])];
-    expect(groups(lists)).toBeNull();
-    expect(groups(lists, view(), "", "on")).toBeNull();
+  test("no goal anywhere: no grouping, so it looks as before", () => {
+    expect(groups([shop([task(1), task(2)])])).toBeNull();
   });
 
-  test("Off hides them; Auto and On group once a To do has one", () => {
+  test("grouped once a To do has a goal", () => {
     const lists = [shop([task(1, { goal: "Chat" }), task(2)])];
-    expect(groups(lists, view(), "", "off")).toBeNull();
-    for (const g of ["auto", "on"]) expect(said(groups(lists, view(), "", g))).toEqual([["Chat", "0 of 1", ["SF-1"]], ["No goal", "0 of 1", ["SF-2"]]]);
+    expect(said(groups(lists))).toEqual([["Chat", "0 of 1", ["SF-1"]], ["No goal", "0 of 1", ["SF-2"]]]);
   });
 
-  test("Auto: only tasks not archived count; a finished goal alone doesn't bring headings", () => {
+  test("only tasks not archived count; a finished goal alone doesn't bring headings", () => {
     const lists = [shop([task(1, { goal: "Old", state: "done", archived: 1 }), task(2)])];
-    expect(goalsShow("auto", lists[0].tasks)).toBe(false);
+    expect(goalsShow(lists[0].tasks)).toBe(false);
     expect(groups(lists)).toBeNull();
   });
 

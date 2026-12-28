@@ -126,11 +126,11 @@ describe("what opens it", () => {
     expect(shared.get("tasks.dialog")).toMatchObject({ id: "o2", terminal: "t16" });
   });
 
-  test("switched off, the drill-in opens as before", () => {
+  test("an old Open tasks in a dialog: Off saved changes nothing (SF-262)", () => {
     shared.set("tasks.dialog.on", false);
     openTaskThread("t15", "SHOP-3", "Third");
-    expect(opened).toEqual([]);
-    expect(ran).toContainEqual(["layout.select", { stack: "tasks", child: "tasks-thread" }]);
+    expect(opened).toHaveLength(1);
+    expect(shared.get("tasks.thread")).toMatchObject({ terminal: "t15", dialog: true });
   });
 });
 

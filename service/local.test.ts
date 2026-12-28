@@ -65,9 +65,10 @@ describe("lib/local.js", () => {
 
 describe("lib/bridge.js", () => {
   // the web writes these into the service's document; the window only sees what the bridge carries
-  test("the look switches and Goals are kept in step", async () => {
+  test("the Window page's switches are kept in step, the removed ones not (SF-262)", async () => {
     const { KEYS } = await import("../mods/tabs-tasks/bridge.js");
-    for (const key of ["tasks.filters", "tasks.place", "tasks.goals"]) expect(KEYS).toContain(key);
+    for (const key of ["tabbar.topics", "coordinator.auto"]) expect(KEYS).toContain(key);
+    for (const key of ["tabbar.tabs", "tasks.filters", "tasks.place", "tasks.goals", "counts.red", "chat.helpers"]) expect(KEYS).not.toContain(key);
   });
 
   test("another app on the port gets neither the token nor the shared state; the service does", async () => {

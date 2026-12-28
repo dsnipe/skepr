@@ -12,7 +12,7 @@ with the person's yes.
   tool. On yes: `--file` searches the repo's open issues for a duplicate first, then files a
   redacted issue with gh (or `--comment <n>` adds to the duplicate). On no: `--no`, remembered.
 - Settings › Agents › Feedback offers (agents.feedback, on unless turned off, per space or
-  Everywhere) and the repo it files to (agents.feedback_repo, Everywhere's; default Skepr's own).
+  Everywhere). Issues go to Skepr's own repo (REPO); an old file's agents.feedback_repo is ignored.
 
 One problem is the words of its one line (key_of); what happened to it is kept in STATE."""
 
@@ -34,7 +34,7 @@ from .settings import DEFAULTS, bare, read_settings
 from .store import archive_tasks
 
 STATE = os.path.join(STORE, ".feedback.json")
-REPO = DEFAULTS["agents"]["feedback_repo"]
+REPO = "dsnipe/skepr"
 AGAIN_MS = 12 * 3600000            # told or offered: not again within this (about a working session)
 FILING_MS = 10 * 60000             # a filing under way: another --file of the same problem waits this long
 KEEP_MS = 90 * 24 * 3600000        # what's remembered of a problem, the person's No too
@@ -75,13 +75,6 @@ def repo_of(value):
     v = re.sub(r"^(?:https?://)?(?:www\.)?github\.com/", "", v).rstrip("/")
     v = re.sub(r"\.git$", "", v)
     return v if re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", v) else None
-
-
-def feedback_repo(d=None):
-    """The repo feedback is filed to: Everywhere's agents.feedback_repo, else Skepr's own (REPO)."""
-    d = read_settings() if d is None else d
-    a = (d.get("everywhere") or {}).get("agents") if isinstance(d.get("everywhere"), dict) else None
-    return repo_of((a or {}).get("feedback_repo") if isinstance(a, dict) else None) or REPO
 
 
 # ---- one problem ----------------------------------------------------------------------------
@@ -451,7 +444,7 @@ def file_it(args, key, p, line, d, agent):
     """The person said yes: a duplicate search first, then the issue (or a comment on one). Runs
     outside STATE's lock (gh may be slow); notes it as filed after."""
     from .output import say
-    repo = repo_of(args.repo) or feedback_repo(d)
+    repo = repo_of(args.repo) or REPO
     p = p or {}
     fields = {f: getattr(args, f, None) for f, _ in FIELDS}
     if not fields.get("happened") and p.get("details"):

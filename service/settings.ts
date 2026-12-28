@@ -13,8 +13,8 @@ import * as HC from "../core/host.js";
 import * as APc from "../core/autopilot.js";
 import type { SettingRow, SettingSection } from "../web/shared/types.ts";
 
-const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, COMEBACK, feedbackRepo, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
-  WEB, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, REMOTE, fromWord, LOADING_AGENTS, RESET, machineLabel, GOALS_ROW, LOAD_STEPS, loadWord, loadValue } = C as any;
+const { TASK_ROWS, DEFAULTS, wordFor, valueFor, ROLES: CORE_ROLES, NOTES: CORE_NOTES, ABOUT, BACKUP, REACTIONS, SUGGESTIONS, FEEDBACK, COMEBACK, upgradeReactions, BASE, BRANCH, branchPattern, FLAGS, flagWords, MACHINES, OLD_NAMES, SECTIONS,
+  WEB, modelLabel, roleSel, otherCli, otherCliWords, backupProblem, homeAbout, webState, REMOTE, fromWord, LOADING_AGENTS, RESET, machineLabel, LOAD_STEPS, loadWord, loadValue } = C as any;
 const AP = APc as any;
 /** Autopilot as Everywhere has it now (herdr-task's view: what Settings keeps, else what it kept before, else the
  *  defaults): its schedule's words, events, heartbeat words and what wakes it in plain words */
@@ -161,8 +161,7 @@ export class Settings {
   /** Every page at every level: Agents and Tasks (Everywhere and each space), Machines (all and each machine), Web.
    *  web: what the service last said of the web app (web.json: on, link, why, its QR picture's SVG). */
   sections(web: { on: boolean; link: string | null; why: string | null; qr?: string | null; serve?: Serve; remote?: RemoteNow } | string | null, spaces: Scope[] = [], machines: string[] = [], host = LOCAL,
-    pilot: { everywhere: PilotEverywhere; trigger?: (space: string) => string | undefined } | null = null, shared: (key: string) => unknown = () => null): SettingSection[] {
-    this.shared = shared;
+    pilot: { everywhere: PilotEverywhere; trigger?: (space: string) => string | undefined } | null = null): SettingSection[] {
     this.host = host;
     this.scopes = spaces;
     this.machineNames = machines;
@@ -180,8 +179,6 @@ export class Settings {
     return out;
   }
   private checks: Record<string, any> = {};
-  /** the window's shared state, read for what is a way of showing tasks (Goals) */
-  private shared: (key: string) => unknown = () => null;
   private readAt = 0;
   private homes: Record<string, any> | null = null;
 
@@ -252,15 +249,11 @@ export class Settings {
     const sg = this.pick(scope, "agents", "suggestions");
     rows.push({ label: SUGGESTIONS.title, key: "agents.suggestions", value: ON(sg.value !== false), options: ["on", "off"], hint: SUGGESTIONS.about,
       ...this.follows(s, sg, (v) => ON(v !== false), "agents", "suggestions") });
-    // Feedback offers: agents offer once to file a problem in Skepr itself, only on your yes (herdr-task's feedback.py);
-    // the repo it files to is Everywhere's only
+    // Feedback offers: agents offer once to file a problem in Skepr itself, only on your yes (herdr-task's feedback.py)
     const fb = this.pick(scope, "agents", "feedback");
     rows.push({ label: FEEDBACK.title, key: "agents.feedback", value: ON(fb.value !== false), options: ["on", "off"], hint: FEEDBACK.about,
       ...this.follows(s, fb, (v) => ON(v !== false), "agents", "feedback") });
     if (!s) {
-      const repo = this.pick(null, "agents", "feedback_repo");
-      rows.push({ label: FEEDBACK.repoTitle, key: "agents.feedback_repo", value: String(repo.value ?? ""), text: true, hint: FEEDBACK.repoAbout,
-        placeholder: FEEDBACK.repo } as SettingRow);
       // the person's own sessions after a restart (herdr-task's comeback.py): Everywhere's only
       const back = this.pick(null, "agents", "comeback");
       rows.push({ label: COMEBACK.title, key: "agents.comeback", value: ON(back.value !== false), options: ["on", "off"], hint: COMEBACK.about });
@@ -306,12 +299,6 @@ export class Settings {
       const at = rows.findIndex((r) => r.key === "automations.enabled");
       rows.splice(at, 0, { label, key: `tasks.${cli}_flags`, value: words(p.value), text: true, hint: FLAGS.about(label.replace(/ flags$/, "")),
         placeholder: FLAGS.example[cli], ...this.follows(s, p, (v) => words(v) || FLAGS.none, "tasks", `${cli}_flags`) });
-    }
-    // Goals: shared, not the settings file; Everywhere only
-    if (!s) {
-      const at = rows.findIndex((r) => r.key === "automations.enabled");
-      const word = wordFor(GOALS_ROW.choices, this.shared(GOALS_ROW.key) ?? "auto");
-      rows.splice(at, 0, { label: GOALS_ROW.title, key: GOALS_ROW.key, value: word, options: GOALS_ROW.choices.map(([, w]: any) => w), hint: GOALS_ROW.about });
     }
     for (const n of NOTES) {
       const p = this.pick(scope, "tasks", n.field);
@@ -545,12 +532,6 @@ export class Settings {
       if (word !== null && word !== "on" && word !== "off") throw new Error("Not one of its choices.");
       const parent = space ? file.everywhere?.agents?.feedback ?? DEFAULTS.agents.feedback : DEFAULTS.agents.feedback;
       put("agents", "feedback", word === null || (word === "on") === parent ? null : word === "on");
-    } else if (key === "agents.feedback_repo") {
-      // Everywhere's only: owner/name (a github.com link is made one); empty goes back to Skepr's own repo
-      if (space) throw new Error("The feedback repo is set for every space at once.");
-      const repo = feedbackRepo(word ?? "");
-      if (repo === null) throw new Error(FEEDBACK.bad);
-      put("agents", "feedback_repo", repo || null);
     } else if (key === "agents.comeback") {
       // Everywhere's only: on (its default) unsets it
       if (space) throw new Error(COMEBACK.everywhere);

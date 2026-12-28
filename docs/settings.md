@@ -261,7 +261,6 @@ The web app and the phone don't have it: there the lead is in its own space.
 | Agents | Backup agent | Everywhere, space | A space whose work shouldn't move to the other CLI |
 | Agents | Reactions (every agent reacts with an emoji; on) | Everywhere, space | A space may want a plainer chat |
 | Agents | Feedback offers (an agent that hits a problem in Skepr itself offers to file it as a GitHub issue, only on your yes; on) | Everywhere, space | A space may not want the offers |
-| Agents | Feedback repo (`owner/name`; empty: Skepr's own, `dsnipe/skepr`) | Everywhere only | One place for every space's issues |
 | Agents | Your sessions come back (after a restart; on) | Everywhere only | A tab of yours is yours whatever its space works on |
 | Agents | Instructions (assistant.md, worker.md, reviewer.md) | Everywhere only | Repo rules belong in the repo's AGENTS.md or CLAUDE.md, which every agent there reads |
 | Tasks | Merge, Review, Must fix, Proof | Everywhere, space | How much care a repo needs differs |
@@ -280,7 +279,7 @@ The web app and the phone don't have it: there the lead is in its own space.
 | Secrets | Kept on | All machines | One vault every machine's agents and voice calls use; follows Serve from unless picked |
 | Machines | When new tasks wait (memory, the queue for the processor, disk), low priority, memory cap per worker | All machines, machine | About a machine's hardware, not a space's work |
 | Machines | Home Assistant | Machine only | One per machine |
-| Window | Tabs, tab names by topic, sidebar, counts, filters, subagents, Assistant in new spaces | Everywhere only | How the screen looks; the last is about spaces not made yet |
+| Window | Tab names by topic, Assistant in new spaces | Everywhere only | How the screen looks; the last is about spaces not made yet |
 | Window | Add-ons | Everywhere only | Which mods run: the window's, for every space |
 | Window | Add-ons › Usage insights (on by default), and Delete under it | Everywhere only | One log of how you use Skepr on each of your machines, one switch for all ([what it keeps](insights.md)) |
 | Web | Serve from, link | Everywhere only | One web app for every machine |

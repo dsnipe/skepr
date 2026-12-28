@@ -1,4 +1,5 @@
-// A task's chat inside the Tasks panel (the person's decision: drill in, never a side chat).
+// A task's chat, head and foot, in its dialog (SF-78, task-dialog.js; never a side chat), and the same inside the
+// Tasks panel where Herdr opens no dialog.
 // The layout's "tasks" stack holds the list ("tasks-list", mod tasks) and this view
 // ("tasks-thread", a column): a header ("tasks-thread-head", mod chat with props { panel: true,
 // head: true }: ‹ Tasks back to the list, the task, its worker's status, Accept and the main
@@ -20,13 +21,13 @@
 // (ui.js segmented); Pull request only once the task has one. They show the task the header
 // publishes (shared "tasks.thread.where", from its record: lib/taskwhere.js).
 
-// Since SF-78 a task opens in its own dialog (task-dialog.js) unless that is switched off: the same copies of this mod
-// draw the dialog's head, chat and foot (props().dialog), and the drill-in's copies stay empty.
+// In the dialog the same copies of this mod draw its head, chat and foot (props().dialog), and the panel's copies stay
+// empty.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { shared, setShared, run, theme, exec, appHome, home, readTextFile, writeTextFile, notify, layout, openOverlay, closeOverlay } from "herdr";
-import { dialogOn, openDialog, openTaskDialog, showTab, closeTaskDialog, dialogClosed, focusTerminal, live as terminalLive } from "./task-dialog.js";
+import { openDialog, openTaskDialog, showTab, closeTaskDialog, dialogClosed, focusTerminal, live as terminalLive } from "./task-dialog.js";
 import { terminals, agents } from "./live.js";
 import { taskDot, ownProgress, estimated } from "./dot.js";
 import { afterIds, busyAgain, onIt, readyWait, quietWords, turnWords, goalName, goalTag, STATUS, titleLine } from "./core/tasks.js";
@@ -68,21 +69,8 @@ export const inner = { chat: null };
 // Which task a "tasks.thread" names: its agent's terminal, else its key (one never started).
 const wantId = (w) => (w ? w.terminal ?? (w.key ? `${w.key.machine ?? ""}:${w.key.slug}#${w.key.id}` : null) : null);
 
-// Whether the shown layout has the drill-in view (else callers go to the agent instead).
-export function hasTaskThread(node) {
-  if (!node || typeof node !== "object") return false;
-  if (node.id === THREAD) return true;
-  return (node.children ?? []).some(hasTaskThread);
-}
-
 export function openTaskThread(terminal, task, title) {
-  if (dialogOn()) return void openTaskDialog({ terminal, task: task ?? null, title: title ?? null });
-  setShared("tasks.thread", { terminal, task: task ?? null, title: title ?? null, at: Date.now() });
-  run("layout.select", { stack: "panel-body", child: STACK });
-  run("layout.select", { stack: STACK, child: THREAD });
-  // A task opens on its chat; the header's switch shows its terminal.
-  if (find(layout(), BODY)) run("layout.select", { stack: BODY, child: CHAT });
-  run("layout.show", { id: "panel" });
+  openTaskDialog({ terminal, task: task ?? null, title: title ?? null });
 }
 
 export const backToTasks = () => { closeTaskDialog(); run("layout.select", { stack: STACK, child: LIST }); };
@@ -93,7 +81,7 @@ export const showWorkerChat = () => run("layout.select", { stack: BODY, child: C
 // Asks the header for the worker's terminal (the chat's own "Open terminal", a slash menu): it
 // has the timers the swap waits on. Shared "tasks.thread.termreq" = { terminal, at }.
 export function requestWorkerTerminal(terminal) {
-  if (dialogOn() && openDialog() && shared("tasks.thread")?.terminal === terminal) return void showTab("term");
+  if (openDialog() && shared("tasks.thread")?.terminal === terminal) return void showTab("term");
   setShared("tasks.thread.termreq", { terminal, at: Date.now() });
 }
 
@@ -307,11 +295,11 @@ export class PanelHost {
   render(cx) {
     if (this.foot) return this.renderFoot();
     // The Tasks panel's own copies, while the task is in its dialog: nothing to show, no chat of their own. One sent
-    // here instead (lib/task-dialog.js) is drawn as with the dialog off, as is one left from before the switch came on or
-    // from an older copy of a mod (no flag); restarting the window after an update leaves only the new ones.
-    if (!this.dialog && dialogOn() && shared("tasks.thread")?.dialog) {
+    // here instead (lib/task-dialog.js: the dialog didn't open) is drawn there, as is one from an older copy of a mod
+    // (no flag); restarting the window after an update leaves only the new ones.
+    if (!this.dialog && shared("tasks.thread")?.dialog) {
       if (this.entity && !this.swapping) { this.swapping = true; cx.timer.after(0, (cx) => go(cx, async (cx) => this.swap(null, cx))); }
-      // Left inside a task when the dialog came on (an update, the switch): back to the list, or the panel would be blank.
+      // Left inside a task when the dialog opened (an update): back to the list, or the panel would be blank.
       if (this.head && find(layout(), STACK)?.active === THREAD) cx.timer.after(0, () => run("layout.select", { stack: STACK, child: LIST }));
       return div();
     }

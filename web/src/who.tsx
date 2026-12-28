@@ -13,9 +13,9 @@ export function tabSay(snap: Snapshot, place: Place, t: { assistant: boolean; sa
   const more = t.more ?? []
   if (!t.assistant) return groupWord([t.say, ...more]) as Say | null
   const waits = needsYou(snap)
-  const red = snap.look?.red === false ? [] : waits.filter((w) => w.place === place.id).map((w) => (BROKE.has(w.kind) ? SAYS.error : SAYS.question))
+  const red = waits.filter((w) => w.place === place.id).map((w) => (BROKE.has(w.kind) ? SAYS.error : SAYS.question))
   const held = waitingTasks(waits)
-  const green = snap.look?.green === false ? [] : snap.tasks.filter((x) => x.place === place.id && !x.archived && x.status === 'ready' && !held.has(x.id)).map(() => SAYS.ready)
+  const green = snap.tasks.filter((x) => x.place === place.id && !x.archived && x.status === 'ready' && !held.has(x.id)).map(() => SAYS.ready)
   // "2 ready" counts tasks to accept, not the Assistant that told of them
   const own = t.say?.kind === 'ready' && green.length ? null : t.say
   return groupWord([...red, ...green, own, ...more]) as Say | null

@@ -596,9 +596,8 @@ class TheNameBefore(unittest.TestCase):
         self.assertEqual(stale, [])
 
     def test_one_address_and_never_upstreams(self):
-        repo = re.search(r'^  repo: "([^"]+)"', read("core/settings.js"), re.M).group(1)
+        repo = re.search(r'^REPO = "([^"]+)"', read("mods/tasks/bin/herdr_task/feedback.py"), re.M).group(1)
         self.assertEqual(repo, "dsnipe/skepr")
-        self.assertIn(f'"feedback_repo": "{repo}"', read("mods/tasks/bin/herdr_task/settings.py"))
         for f in self.tracked():
             if f in ("README.md", "CHANGELOG.md", "test/test_repo.py"):   # the README says what it began as; upstream's changelog stays its own
                 continue

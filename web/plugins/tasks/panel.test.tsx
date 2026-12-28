@@ -276,10 +276,7 @@ describe('goals', () => {
   test('a row is tagged while goals show; the tag is cut at 18 characters', () => {
     const s = snap() as any
     expect(s.tasks.map((t: never) => rowGoal(s, t))).toEqual(['Chat improvements', 'A very long goal…', ''])
-    const off = snap({ goals: 'off' }) as any
-    expect(rowGoal(off, off.tasks[0])).toBe('')
     expect(goalsOn(snap({ tasks: [task(3)] }) as never)).toBe(false)
-    expect(goalsOn(snap({ goals: 'on', tasks: [] }) as never)).toBe(true)
   })
   test("a project's goals, with the planner's empty one; a picked goal narrows the scope to its tasks", () => {
     const s = snap() as any
@@ -289,12 +286,10 @@ describe('goals', () => {
     const chat = scopeNow(s, `${bucket}::goal::chat improvements`)
     expect(s.tasks.filter(chat.has).map((t: { id: string }) => t.id)).toEqual(['SF-1'])
     expect([chat.scope, chat.goalOf?.name, chat.hasAt('sp1', 'shop')]).toEqual([bucket, 'Chat improvements', false])
-    // gone since it was picked, or Off: the project
+    // gone since it was picked: the project
     expect(scopeNow(s, `${bucket}::goal::nope`).goal).toBe('')
-    const off = scopeNow(snap({ goals: 'off' }) as never, `${bucket}::goal::chat improvements`)
-    expect([off.scope, off.goal, off.goals]).toEqual([bucket, '', []])
   })
-  test('a goal counts its finished tasks the snapshot no longer keeps, and Auto shows for them', () => {
+  test('a goal counts its finished tasks the snapshot no longer keeps, and goals show for them', () => {
     const old = { machine: null, folder: '/w/shop', ref: 'SF-9', goal: 'Old theme', space: 'sp1', title: 'long done' }
     const s = snap({ planGoals: { view, via: null, done: [old, { ...old, ref: 'SF-8', goal: 'Chat improvements' }] } }) as any
     const counts = new Map(scopeNow(s, '').goals.map((g) => [g.name, [g.done, g.total]]))

@@ -7,7 +7,7 @@ import { StateWord, WhoWords, headerWho, tabSay } from './who.tsx'
 
 const place = { id: 'sp1' } as Place
 const task = (id: string, status: string, more = {}) => ({ id, status, place: 'sp1', ...more })
-const snap = (tasks: object[] = [], look = {}) => ({ places: [], needs: [], tasks, look: { red: true, green: true, ...look } }) as unknown as Snapshot
+const snap = (tasks: object[] = []) => ({ places: [], needs: [], tasks }) as unknown as Snapshot
 const word = (s: Snapshot, say: object | null, assistant = true) => tabSay(s, place, { assistant, say: say as never })?.word ?? null
 
 describe("a tab's one word", () => {
@@ -33,11 +33,6 @@ describe("a tab's one word", () => {
     // "2 ready" counts tasks to accept, not the Assistant that told of them
     expect(word(snap([task('SHOP-2', 'ready'), task('SHOP-3', 'ready')]), SAYS.ready)).toBe('2 ready')
     expect(word(snap([{ ...task('SHOP-1', 'need'), place: 'sp2' }]), null)).toBeNull()
-  })
-  test('the Red and Green counts off: only what its own session does', () => {
-    const tasks = [task('SHOP-1', 'need'), task('SHOP-2', 'ready')]
-    expect(word(snap(tasks, { red: false, green: false }), SAYS.working)).toBe('working')
-    expect(word(snap(tasks, { red: false }), null)).toBe('ready')
   })
 })
 

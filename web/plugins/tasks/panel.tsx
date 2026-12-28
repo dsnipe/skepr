@@ -74,16 +74,16 @@ export const goalWords = TK.goalWords as (g: Goal) => string
 const goalTag = TK.goalTag as (name: string) => string
 const goalScope = TK.goalScope as (bucket: string, key: string) => string
 export const splitScope = TK.splitScope as (picked: string) => { bucket: string; goal: string }
-const goalsShow = TK.goalsShow as (setting: string | undefined, tasks: unknown[]) => boolean
+const goalsShow = TK.goalsShow as (tasks: unknown[]) => boolean
 const goalsOf = PL.goalsOf as (o: unknown) => Goal[]
 const byGoal = PL.byGoal as (a: Goal, b: Goal) => number
 
 // once a snapshot: every row asks
 const shownGoals = new WeakMap<Snapshot, boolean>()
-/** whether goals show (Settings › Tasks › Goals): rows carry their tag, the scope menu lists them */
+/** whether goals show (once a task has one): rows carry their tag, the scope menu lists them */
 export function goalsOn(snap: Snapshot) {
   let on = shownGoals.get(snap)
-  if (on === undefined) shownGoals.set(snap, (on = goalsShow(snap.goals, [...snap.tasks, ...(snap.planGoals?.done ?? []).filter((d) => !d.archived)])))
+  if (on === undefined) shownGoals.set(snap, (on = goalsShow([...snap.tasks, ...(snap.planGoals?.done ?? []).filter((d) => !d.archived)])))
   return on
 }
 /** a row's goal tag: '' when goals don't show */
