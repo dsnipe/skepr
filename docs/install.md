@@ -30,7 +30,7 @@ You get the newest **release**: the first `./install.sh` in a fresh clone asks G
 (`git status` then says "HEAD detached", which is right). Until Skepr has a release, it installs the clone as it is, and
 the first release will be your first update. `./install.sh --channel main` installs the newest work instead, finished or not. A checkout
 somebody works in (another branch, changes, commits or branches of its own, a git worktree) is never moved: it goes in as it
-is, on channel `main`. More: [Releases or main](upgrading.md#releases-or-main).
+is, on channel `main`. So does one another install here already follows `main` from. More: [Releases or main](upgrading.md#releases-or-main).
 
 A fresh clone has no web app built (`web/dist` isn't in git): the installer builds it with Bun (`bun install`,
 `bun run build`) whenever it's missing or older than its sources, so nothing to do by hand. A build that fails stops

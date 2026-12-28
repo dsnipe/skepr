@@ -73,6 +73,18 @@ def writes_bin(path):
     return _inside(os.path.join(os.path.realpath(d), base), REAL_BIN) or _inside(d, REAL_BIN)
 
 
+def moves_checkout(argv, env):
+    """Whether this is an install by this checkout's own installer that could take the checkout to a release (SF-260)."""
+    if isinstance(argv, (str, bytes)):
+        return False
+    argv = [os.fsdecode(x) for x in argv]
+    own = [os.path.join(os.path.realpath(ROOT), x) for x in ("install.sh", os.path.join("bin", "skepr"))]
+    at = next((i for i, x in enumerate(argv) if os.path.isabs(x) and os.path.realpath(x) in own), None)
+    if at is None or not (argv[at].endswith("install.sh") or "install" in argv[at + 1:at + 2]) or "--channel" in argv:
+        return False
+    return (env.get("SKEPR_CHANNEL") or env.get(b"SKEPR_CHANNEL")) not in ("main", b"main")
+
+
 def _audit(event, args):
     if event == "open":
         if touches(args[0]):
@@ -95,6 +107,9 @@ def _audit(event, args):
         if not home or os.path.realpath(os.fsdecode(home)) == REAL:
             raise RealHome(f"a test ran {args[1]!r} with {'the real' if home else 'no'} HOME: give it a throwaway "
                            "HOME (test/home_guard.py)")
+        if moves_checkout(args[1], env):
+            raise RealHome(f"a test ran {args[1]!r} without SKEPR_CHANNEL=main: a first install would take this checkout to the "
+                           "newest release (test/home_guard.py)")
 
 
 for k in DROP:

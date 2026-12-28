@@ -49,10 +49,13 @@ Changing it moves nothing yet: the next `skepr update` does.
 - **An install from before there were channels** stays on `main`, and its checkout isn't touched.
 - **No release yet:** `skepr update` says so, and puts in again what you have. The first release is your next update.
 - **From `main` to `releases`** with newer work than the newest release: nothing goes back, since your data may already be in
-  the newer form. You stay where you are until a release has what you have. If you pulled the checkout further than what is
+  the newer form. You stay where you are until a release has what you have; the update also prints how to go to the release anyway. An
+  install from a branch of your own counts from where the branch left `main`. If you pulled the checkout further than what is
   installed, the update installs nothing and says so.
 - **Your own work in the checkout** (changed files, another branch, commits that aren't on GitHub): on `releases` the update refuses, changes
   nothing and says what to do. Files git doesn't track stay; one in the way of a file of the release stops the update.
+- **Two installs from one checkout** (a scratch `--root`, or web only beside the window's), one of them on `main`: the other can't take the
+  checkout to a release. Give it a clone of its own.
 - **No network:** on `releases` the update changes nothing and says why. `skepr doctor` then goes by what it saw last.
 - **A machine that got its web app from another one** (`skepr web install-on`, Serve from), and one that only has the synced helpers, has no
   channel: it gets that machine's version. A machine with a window install of its own follows its own channel.

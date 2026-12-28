@@ -517,7 +517,7 @@ it is pushed, so the tag comes last. `follow` and `releases` in `bin/skepr` deci
 
 **From `main`:**
 
-1. In a pull request: the version in `bin/skepr`, `package.json`, `RECIPE.md`, the README and `docs/install.md` (`test/test_install.py` names it too), and
+1. In a pull request: the version in `bin/skepr`, `package.json`, `RECIPE.md`, the README and `docs/install.md` (`test/test_install.py` and `test/test_repo.py` name it too), and
    `python3 test/tools/changelog.py release X.Y.Z`.
 2. After the merge, wait for the Check run of that commit on `main` to be green, macOS included.
 3. Tag that commit and push only the tag:

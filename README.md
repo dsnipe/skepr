@@ -124,7 +124,7 @@ More: [install](docs/install.md), [update](docs/upgrading.md), [use it without t
 - **It uses your own agent plans.** Every task is a full agent session, and a review is one more.
 
 **What leaves your machine.** Skepr has no server of its own. Your agents send code and prompts to their providers, as they
-always do. Skepr also talks to GitHub for your pull requests, to the machines you linked, to ElevenLabs if you add a key, to
+always do. Skepr also talks to GitHub for your pull requests and its own releases, to the machines you linked, to ElevenLabs if you add a key, to
 your browser's push service if you turn on alerts, and to a [planner](docs/planner.md) if you connect one. An agent may offer
 to report a problem in Skepr as a public GitHub issue, and files it only if you say yes.
 [What Skepr contacts in the background](docs/install.md#what-skepr-contacts).

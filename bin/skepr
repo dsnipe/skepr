@@ -706,7 +706,8 @@ def local_work(src, rec):
 
 def next_release(src, rec):
     """Where the releases channel leads from what is installed: (how, release or None). how: "go" (newer), "same" (it is
-    installed), "past" (what is installed has commits the newest release lacks: it waits), "none" (no release yet)."""
+    installed), "past" (what is installed has commits of main the newest release lacks: it waits), "unsure" (git doesn't
+    know the installed commit, or it shares nothing with main), "none" (no release yet)."""
     have = releases(src)
     if not have:
         return "none", None
@@ -715,8 +716,33 @@ def next_release(src, rec):
     if now:
         a, b = version_tuple(now), new["number"]
         return ("go" if a < b else "same" if a == b else "past"), new
-    return ("go" if git(src, "merge-base", "--is-ancestor", commit or "", new["commit"])[0] == 0 else "past"), new
+    has = lambda c: git(src, "merge-base", "--is-ancestor", c, new["commit"])[0] == 0
+    if commit and has(commit):
+        return "go", new
+    # a commit of somebody's own branch is in no release ever (a pull request is squashed): what counts is where it left main
+    code, left, _ = git(src, "merge-base", commit or "", SEEN_MAIN)
+    return ("unsure" if code or not left else "go" if has(left) else "past"), new
 
+
+def asked_words(src):
+    """" (asked <origin's address>)": a clone of somebody's fork has only the releases the fork has."""
+    url = re.sub(r"(?<=://)[^/@]*@", "", git(src, "remote", "get-url", "origin")[1])
+    return f" (asked {url})" if url else ""
+
+
+def anyway(src, release):
+    return f"to go to it anyway: `git -C {src} checkout {SEEN_RELEASES}/v{release['version']}`, then `{src}/install.sh`"
+
+
+def main_too(root, web, src):
+    """Another install here (the other kind under this root, or either in the real home) that follows main from this very
+    checkout: taking the checkout to a release would take that install there too. -> its record's path, or None."""
+    mine = (os.path.realpath(root), web)
+    for top in dict.fromkeys((mine[0], os.path.realpath(real_home()))):
+        for kind, rec in ((False, load_record(top)), (True, load_web_record(top))):
+            if (top, kind) != mine and rec and channel_of(rec) == "main" and os.path.realpath(rec.get("source") or "/") == src:
+                return os.path.join(top, WEB_RECORD if kind else RECORD)
+    return None
 
 def installed_words(src, rec):
     commit = rec.get("commit")
@@ -756,6 +782,10 @@ def follow(a):
         if not is_clone(src):
             return None   # the install itself says when it's gone; a folder without git holds the one version it is
         src = os.path.realpath(src)
+        other = main_too(root, web, src)
+        if other:
+            raise Stop(f"another install follows main from {src} ({other}), and would go to the release with this one. Nothing was changed. "
+                       "Give this one a clone of its own (its ./install.sh there), or put both on one channel.")
         why = ask_origin(src)
         if why:
             raise Stop(f"couldn't ask which release of Skepr is the newest: {why}\nNothing was changed: {installed_words(src, rec)} stays. "
@@ -769,8 +799,11 @@ def follow(a):
             if how == "same":
                 say(f"release {new['version']} is the newest, and installed")
             return go_to(src, new, a.dry_run) if head != new["commit"] else None
-        say("no release of Skepr exists yet" if how == "none" else
-            f"{installed_words(src, rec)} is newer than the newest release, {new['version']}: it stays until a release has it")
+        say(f"no release of Skepr exists yet{asked_words(src)}" if how == "none" else
+            f"{installed_words(src, rec)} is newer than the newest release, {new['version']}: it stays until a release has it" if how == "past" else
+            f"git can't tell whether release {new['version']} is newer than what is installed ({installed_words(src, rec)}): it stays")
+        if new:
+            say(f"  {anyway(src, new)}")
         if head == rec.get("commit"):
             return None   # put in again as it is
         say(f"  {src} is at another commit ({(head or 'none')[:8]}), which is no release: nothing was installed.\n"
@@ -788,8 +821,12 @@ def follow(a):
     a.channel = asked
     if asked == "main":
         return None
+    other = main_too(root, web, src)
+    if asked and other:
+        raise Stop(f"another install follows main from {src} ({other}), and would go to the release with this one. Nothing was changed. "
+                   "Clone Skepr again for this one, or install it with --channel main.")
     if not asked:
-        why = working_checkout(src)
+        why = f"another install follows main from it: {other}" if other else working_checkout(src)
         if why:
             say(f"{src} is a working checkout ({why}): it is installed as it is, and updates follow it (channel main; "
                 "`skepr channel releases` changes that)")
@@ -802,7 +839,7 @@ def follow(a):
                    "install this checkout as it is: ./install.sh --channel main")
     have, head = releases(src), head_of(src)
     if not have:
-        say("no release of Skepr exists yet: this installs the checkout as it is, and the first release will be the next update")
+        say(f"no release of Skepr exists yet{asked_words(src)}: this installs the checkout as it is, and the first release will be the next update")
         return None
     if not asked and branch_of(src) is None and any(x["commit"] == head for x in have):
         return None   # an older release checked out on purpose
@@ -847,13 +884,16 @@ def channel_lines(rec, root):
     how, new = next_release(src, rec)
     now = installed_words(src, rec)
     if how == "none":
-        return [f"channel: releases. {'No release of Skepr exists yet' if ask and not why else 'No release seen yet'}{asked}: {now} stays until the first one",
+        return [f"channel: releases. {f'No release of Skepr exists yet{asked_words(src)}' if ask and not why else 'No release seen yet'}{asked}: {now} stays until the first one",
                 "to update: `skepr update`, once there is a release"]
     if how == "same":
         return [f"channel: releases, up to date{asked}: {new['version']} is the newest", "to update: `skepr update`, once there is a newer release"]
     if how == "past":
         return [f"channel: releases. {now} is newer than the newest release, {new['version']}{asked}: it stays until a release has it",
                 "to update: `skepr update`, once there is a newer release"]
+    if how == "unsure":
+        return [f"channel: releases. git can't tell whether {new['version']}, the newest release{asked}, is newer than what is installed ({now}): it stays",
+                anyway(src, new)]
     at = version_tuple(rec["release"]) if rec.get("release") else None
     n = len([x for x in releases(src) if at is None or x["number"] > at]) if at else None
     far = f"{plural(n, 'release')} behind" if n else "behind"

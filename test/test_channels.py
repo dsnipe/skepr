@@ -1,6 +1,9 @@
 """SF-260: what an update goes to. Releases (the default) take the newest release tag on origin and nothing after it; main
 installs the checkout as it is. Every remote, clone and home here is a throwaway one."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import argparse
+import contextlib
+import io
 import json
 import os
 import re
@@ -9,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RECORD = ".config/herdr-app/data/skepr/installed.json"
@@ -378,6 +384,71 @@ class Channels(unittest.TestCase):
             git(self.clone, *line.split())
         self.skepr("update")
         self.assertEqual((self.head(), self.rec()["commit"], self.rec()["channel"]), (newest, newest, "main"))
+
+    def test_from_a_branch_of_ones_own_to_releases(self):
+        """A commit that never lands on origin (a pull request is squashed) is in no release: where it left main counts."""
+        self.release("0.1.0")
+        self.commit("half done")
+        self.user()
+        git(self.clone, "checkout", "-q", "-b", "mine")
+        self.put("templates/worker.md", "mine\n")
+        git(self.clone, "commit", "-q", "-am", "mine")
+        self.install()
+        git(self.clone, "checkout", "-q", "main")
+        self.assertIn("newer than the newest release, 0.1.0", self.skepr("channel", "releases"), "it left main after 0.1.0")
+        new = self.release("0.2.0")
+        self.assertIn("channel: releases, behind", self.skepr("doctor"))
+        self.skepr("update")
+        self.is_at("0.2.0", new)
+        self.assertIn("mine", git(self.clone, "show", "mine:templates/worker.md"))
+
+    def test_an_installed_commit_git_no_longer_knows(self):
+        """It says so, and the commands it gives lead out."""
+        new = self.release("0.1.0")
+        self.user()
+        self.install()
+        rec = dict(self.rec(), commit="0" * 39 + "1", release=None)
+        with open(os.path.join(self.root, RECORD), "w") as f:
+            json.dump(rec, f)
+        self.assertIn("git can't tell", self.skepr("doctor"))
+        out = self.skepr("update")
+        self.assertIn("nothing was installed", out)
+        git(self.clone, *re.search(r"`git -C \S+ (checkout [^`]+)`", out).group(1).split())
+        self.install()
+        self.is_at("0.1.0", new)
+
+    def test_a_checkout_another_install_follows_main_from_is_not_moved(self):
+        self.release("0.1.0")
+        self.commit("half done")
+        self.user()
+        main = self.head()
+        self.install("--channel", "main")
+        # the web app alone beside the window's install, from the same clone
+        out = self.install("--web", "--force")
+        self.assertIn("another install follows main from it", out)
+        self.assertEqual((self.head(), self.rec(WEB_RECORD)["channel"]), (main, "main"))
+        # a scratch root's, while the real home's follows main; and the other way round, an update
+        sh = module_from_spec(spec_from_loader("skepr_channels", SourceFileLoader("skepr_channels", os.path.join(self.clone, "bin", "skepr"))))
+        sh.__spec__.loader.exec_module(sh)
+        a = argparse.Namespace(cmd="install", root=os.path.join(self.tmp, "try"), source=self.clone, web=False, channel=None, dry_run=False)
+        env = self.env()
+        with mock.patch.object(sh, "real_home", lambda: self.root), mock.patch.dict(os.environ, env, clear=True), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertIsNone(sh.follow(a))
+            self.assertEqual((a.channel, self.head()), ("main", main))
+            a.channel = "releases"
+            self.assertRaisesRegex(sh.Stop, "another install follows main", sh.follow, a)
+            os.makedirs(os.path.join(a.root, os.path.dirname(RECORD)))
+            with open(os.path.join(a.root, RECORD), "w") as f:
+                json.dump(dict(self.rec(), channel="releases"), f)
+            a.cmd, a.channel, a.source = "update", None, None
+            self.assertRaisesRegex(sh.Stop, "another install follows main", sh.follow, a)
+        self.assertEqual(self.head(), main)
+
+    def test_the_guard_refuses_an_install_that_could_move_this_checkout(self):
+        for argv in ([sys.executable, os.path.join(ROOT, "bin", "skepr"), "install", "--dry-run"], ["sh", os.path.join(ROOT, "install.sh"), "--dry-run"]):
+            env = {k: v for k, v in os.environ.items() if k != "SKEPR_CHANNEL"}
+            self.assertRaises(home_guard.RealHome, subprocess.run, argv, env=env)
 
     def test_an_older_version_by_hand(self):
         """The documented way back: check it out and run its ./install.sh. The channel stays."""
