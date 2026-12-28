@@ -571,6 +571,7 @@ def find_source(given, record):
 CHANNELS = ("releases", "main")
 SEEN = "refs/skepr"
 SEEN_MAIN, SEEN_RELEASES = f"{SEEN}/main", f"{SEEN}/releases"
+MARK = "skepr.json"
 HALF_WAY = (("MERGE_HEAD", "merge"), ("rebase-merge", "rebase"), ("rebase-apply", "rebase"), ("CHERRY_PICK_HEAD", "cherry-pick"),
             ("REVERT_HEAD", "revert"), ("BISECT_LOG", "bisect"))
 
@@ -658,6 +659,31 @@ def plural(n, what):
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
+def mark_of(src):
+    """Skepr's own note in the clone's git folder: {"id": the clone's own, which every install made from it has in its record
+    ("clone"), "put": the commit Skepr checked out there}. A clone made anew has none, whatever its folder is called."""
+    code, top, _ = git(src, "rev-parse", "--absolute-git-dir")
+    return (json_file(os.path.join(top, MARK)) or {}) if code == 0 else {}
+
+
+def set_mark(src, **what):
+    """-> the mark with these in it. A git folder that can't be written keeps none: the next install takes the clone as new."""
+    now = dict(mark_of(src), **what)
+    code, top, _ = git(src, "rev-parse", "--absolute-git-dir")
+    try:
+        if code:
+            return {}
+        atomic_write(os.path.join(top, MARK), (json.dumps(now, sort_keys=True) + "\n").encode())
+    except OSError:
+        return {}
+    return now
+
+
+def is_its_clone(src, rec):
+    """Was what is installed put in from this very clone? By the mark alone: a path says nothing of a clone made anew there."""
+    return bool(rec.get("clone")) and mark_of(src).get("id") == rec["clone"]
+
+
 def channel_of(rec):
     return rec["channel"] if rec.get("channel") in CHANNELS else "main"
 
@@ -672,7 +698,7 @@ def working_checkout(src):
     if branch not in (None, "main"):
         return f"it is on branch {branch}"
     if (branch is None and git(src, "describe", "--exact-match", "--tags", "--match", "v[0-9]*", "HEAD")[0]
-            and head_of(src) not in [x["commit"] for x in releases(src)]):   # one Skepr took it to has no tag of its own here
+            and head_of(src) not in [mark_of(src).get("put"), *(x["commit"] for x in releases(src))]):   # where Skepr took it has no tag here
         return "a commit that is no release is checked out"
     if changed_files(src):
         return "it has changes"
@@ -767,6 +793,7 @@ def go_to(src, commit, name, dry):
     code, _, err = git(src, "checkout", "--quiet", "--no-overwrite-ignore", "--detach", commit, timeout=300)
     if code:
         raise Stop(f"couldn't check out {name} in {src}: {err or code}\nNothing was installed.")
+    set_mark(src, put=commit)
     say(f"{src} is at {name} now" + (f" (its branch {branch} is as it was)" if branch else ""))
     return src
 
@@ -793,6 +820,10 @@ def follow(a):
         if other:
             raise Stop(f"another install follows main from {src} ({other}), and would go to the release with this one. Nothing was changed. "
                        "Give this one a clone of its own (its ./install.sh there), or put both on one channel.")
+        why = None if is_its_clone(src, rec) else working_checkout(src)
+        if why:
+            raise Stop(f"{src} is a working checkout ({why}), not the clone this Skepr was installed from: an update would take it to a release. "
+                       f"Nothing was changed. {src}/install.sh installs it as it is, and updates follow it from then on (channel main).")
         why = ask_origin(src)
         if why:
             raise Stop(f"couldn't ask which release of Skepr is the newest: {why}\nNothing was changed: {installed_words(src, rec)} stays. "
@@ -823,10 +854,7 @@ def follow(a):
     if not is_clone(src):
         return None
     if rec and not a.channel:
-        # the clone it was installed from, not one made anew in its place: Skepr has asked origin from it before
-        known = (src == os.path.realpath(rec.get("source") or "/")
-                 and git(src, "rev-parse", "--verify", "--quiet", SEEN_MAIN)[0] == 0)
-        if channel_of(rec) == "main" or known:
+        if channel_of(rec) == "main" or is_its_clone(src, rec):
             return None
         why = working_checkout(src)
         if why:
@@ -883,7 +911,7 @@ def follow(a):
 def version_record(a, rec, src, was, notes):
     """What the install record says of the version: its channel, its commit, and its release when it is one."""
     if not is_clone(src):
-        return {"commit": None, "release": None}
+        return {"commit": None, "release": None, "clone": None}
     env = os.environ.get("SKEPR_CHANNEL")
     settled = os.environ.get("SKEPR_HANDED_OVER")   # follow()'s answer, when another installer ran it (hand_over)
     channel = getattr(a, "channel", None) or (settled if settled in CHANNELS else None) or rec.get("channel") or ("main" if was or env not in CHANNELS else env)
@@ -898,7 +926,9 @@ def version_record(a, rec, src, was, notes):
         release = VERSION   # a release fetched by hand, which nobody asked origin for since
     if channel == "releases" and have and not release:
         notes.append(f"this is no release (commit {(head or 'none')[:8]}{'' if clean else ', with changes'}): the checkout went in as it is")
-    return {"channel": channel, "commit": head, "release": release}
+    # only what is installed marks its clone: a question or a dry run doesn't
+    clone = rec.get("clone") if a.dry_run else (mark_of(src).get("id") or set_mark(src, id=os.urandom(8).hex()).get("id"))
+    return {"channel": channel, "commit": head, "release": release, "clone": clone}
 
 
 def channel_lines(rec, root):

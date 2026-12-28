@@ -59,6 +59,7 @@ Changing it moves nothing yet: the next `skepr update` does.
   under one root; it doesn't know of scratch roots you made elsewhere.
 - **A new clone** (the old one is gone), in the same folder or another: `./install.sh` in it takes it to the newest release too, or to the
   version you have when that is newer. A checkout somebody works in goes in as it is instead, and the install says it is on `main` from then on.
+  Skepr knows the clone it was installed from by a small file of its own in the clone's git folder (`.git/skepr.json`), not by where the clone is.
   In the clone you had, `./install.sh` installs what is checked out there: that is how you [go back to an older version](#two-layouts-become-one).
 - **No network:** on `releases` the update changes nothing and says why. `skepr doctor` then goes by what it saw last.
 - **A machine that got its web app from another one** (`skepr web install-on`, Serve from), and one that only has the synced helpers, has no

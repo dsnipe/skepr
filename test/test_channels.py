@@ -295,28 +295,85 @@ class Channels(unittest.TestCase):
         self.is_at("0.1.0", new)
 
     def test_a_new_clone_in_the_old_ones_folder(self):
-        """Cloned again where it was, as doctor says to: the path is the same, the clone is new."""
+        """Cloned again where it was, as doctor says to: the path is the same, the clone is new, whatever was asked in it first."""
         self.user()
         first = self.head()
         self.install()
         self.commit("half done")
         again = lambda: (shutil.rmtree(self.clone), self.user())
-        again()
-        self.install()   # no release yet: the version that is installed
-        self.assertEqual((self.head(), self.rec()["commit"], self.rec()["channel"]), (first, first, "releases"))
-        self.assertNotIn("half done", self.worker())
+        asks = {"nothing": lambda: None, "a dry run": lambda: self.install("--dry-run"), "doctor": lambda: self.skepr("doctor", ok=None),
+                "channel": lambda: self.skepr("channel", "releases"), "an update": lambda: self.skepr("update")}
+        for what, ask in asks.items():
+            with self.subTest(what + " first, no release yet"):
+                again()
+                ask()
+                self.install()   # the version that is installed
+                self.assertEqual((self.head(), self.rec()["commit"], self.rec()["channel"]), (first, first, "releases"))
+                self.assertNotIn("half done", self.worker())
         old = self.release("0.1.0")
         self.commit("more half done")
-        again()
-        self.install()
-        self.is_at("0.1.0", old)
-        # the clone Skepr knows still goes in as it is checked out
+        for what, ask in asks.items():
+            with self.subTest(what + " first, a release"):
+                again()
+                ask()
+                self.install()
+                self.is_at("0.1.0", old)
+        # the clone it was installed from goes in as it is checked out, also when its folder was moved
         new = self.release("0.2.0")
         self.skepr("update")
         self.is_at("0.2.0", new)
-        git(self.clone, "checkout", "-q", old)
+        for moved in (False, True):
+            if moved:
+                shutil.move(self.clone, self.clone + "2")
+                self.clone += "2"
+            git(self.clone, "checkout", "-q", old)
+            self.install()
+            self.is_at("0.1.0", old)
+
+    def test_a_clone_skepr_took_to_the_installed_commit_is_no_working_checkout(self):
+        """No release yet, a new clone: Skepr checks out a commit that is no release. The next install knows it did."""
+        self.user()
+        first = self.head()
         self.install()
-        self.is_at("0.1.0", old)
+        self.commit("half done")
+        self.clone += "2"
+        self.user()
+        at = lambda rel=RECORD: (self.head(), self.rec(rel)["commit"], self.rec(rel)["channel"])
+        self.install()
+        self.assertEqual(at(), (first, first, "releases"))
+        rec = self.rec()
+        rec.pop("clone")   # as if that try had stopped before its record was written
+        with open(os.path.join(self.root, RECORD), "w") as f:
+            json.dump(rec, f)
+        self.install()
+        self.assertEqual(at(), (first, first, "releases"))
+        self.install("--web", "--force")
+        self.assertEqual(at(WEB_RECORD), (first, first, "releases"))
+        self.skepr("uninstall", at=os.path.join(self.clone, "bin", "skepr"))
+        self.install()
+        self.assertEqual(at(), (first, first, "releases"))
+
+    def test_an_update_from_somebodys_checkout_is_refused(self):
+        self.release("0.1.0")
+        self.user()
+        self.install()
+        self.release("0.2.0")
+        was, mine = self.rec(), self.clone + "2"
+        git(self.tmp, "clone", "-q", self.origin, mine)
+        git(mine, "branch", "mine")
+        head = git(mine, "symbolic-ref", "HEAD"), git(mine, "rev-parse", "HEAD")
+        self.assertIn("is a working checkout (it has branches of its own)", self.skepr("update", "--source", mine, ok=False))
+        self.assertEqual((git(mine, "symbolic-ref", "HEAD"), git(mine, "rev-parse", "HEAD"), self.rec()), (*head, was))
+
+    def test_channel_releases_stays_without_an_answer_from_origin(self):
+        self.user()
+        self.install("--channel", "main")
+        git(self.clone, "branch", "mine")
+        os.rename(self.origin, self.origin + ".away")
+        self.skepr("channel", "releases")
+        main = self.head()
+        self.install()
+        self.assertEqual((self.head(), self.rec()["commit"], self.rec()["channel"]), (main, main, "releases"))
 
     def test_a_working_checkout_over_an_install_on_releases(self):
         """It goes in as it is, on main, and says so: a later update never takes it to a release."""
@@ -332,6 +389,7 @@ class Channels(unittest.TestCase):
                     shutil.rmtree(self.clone)
                 self.user()
                 git(self.clone, "branch", "mine")
+                self.skepr("doctor", ok=None)   # asking marks nothing
                 look = lambda: (self.head(), git(self.clone, "status", "--porcelain", "-b"), git(self.clone, "for-each-ref", "refs/heads"))
                 was = look()
                 out = self.install()
@@ -483,7 +541,7 @@ class Channels(unittest.TestCase):
         self.user()
         self.install("--channel", "main")
         rec = self.rec()
-        for k in ("channel", "commit", "release"):
+        for k in ("channel", "commit", "release", "clone"):
             rec.pop(k)
         with open(os.path.join(self.root, RECORD), "w") as f:
             json.dump(rec, f)
