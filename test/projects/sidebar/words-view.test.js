@@ -80,6 +80,7 @@ test("sub-agents, a folded agent and the sections of the Agents tab use the same
   const terminals = [chat("t1", "tA", { status: "working" }), term("w1", { parent: "t1", status: "error" }), term("w2", { parent: "t1", status: "done" }), chat("t4", "tD", { status: "done" })];
   const stored = { "lists.tab": "agents" };
   const view = await show({ terminals, stored });
+  globalThis.fake.shared["agents.sort"] = "priority";
   const root = view.draw();
   assert.equal(root.get("state-w1").text(), "error");
   assert.equal(root.get("state-w2"), undefined, "a finished sub-agent reports to its parent");
@@ -127,10 +128,11 @@ test("a project's number: red counts what asks, tasks to accept are green and on
   assert.deepEqual(await pill([]), [null, "#ff7a7e"]);
 });
 
-test("the Agents tab: a session whose question a card holds stands under Needs you, not Working", async () => {
+test("the Agents tab by state: a session whose question a card holds stands under Needs you, not Working", async () => {
   const stored = { "lists.tab": "agents" };
   const sections = async () => {
     const view = await show({ terminals: [chat("t1", "tA", { status: "working" })], stored });
+    globalThis.fake.shared["agents.sort"] = "priority";
     globalThis.fake.shared["inbox.asks"] = [{ terminal: "t1" }];
     return view.draw().text();
   };
@@ -142,5 +144,6 @@ test("the Agents tab: a session whose question a card holds stands under Needs y
 });
 
 test("the time in a state is in its word's tooltip, on a chat's row in the Spaces list too", async () => {
-  for (const stored of [{}, { "lists.tab": "agents" }]) assert.match((await show({ stored })).draw().get("state-t2").arg("tooltip"), /^question for /);
+  const terminals = STATES.map((k) => ({ ...k, status_ms: Date.now() - 60000 }));
+  for (const stored of [{}, { "lists.tab": "agents" }]) assert.match((await show({ stored, terminals })).draw().get("state-t2").arg("tooltip"), /^question for /);
 });

@@ -82,6 +82,7 @@ export class WaitsFeed {
     this.readAt = 0; // when this computer's lists were last read
     this.remote = new Map(); // machine -> { text, lists, seen: when its cache was last looked at }
     this.files = new Map();
+    this.states = new Map(); // task ("<machine or nothing>:<slug>#<id>") -> its state, by the lists as last read
     this.localOnce = new Once(READ_LIMIT);
     this.remoteOnce = new Map(); // machine -> its Once
   }
@@ -119,7 +120,15 @@ export class WaitsFeed {
     // old (the panel gets no lists from it then). What was read while it was connected stays, as in the panel.
     const ready = known.filter((m) => m.name && m.layout === "ready").map((m) => this.readMachine(m.name));
     const got = await Promise.all([this.readHere(), ...ready]);
-    return gone || got.includes(true);
+    if (!gone && !got.includes(true)) return false;
+    const lists = [...this.local, ...[...this.remote.values()].flatMap((r) => r.lists)];
+    this.states = new Map(lists.flatMap((l) => l.tasks.map((task) => [`${l.machine ?? ""}:${l.slug}#${task.id}`, task.state])));
+    return true;
+  }
+
+  // Is the task of this session closed, by the label it has (herdr.task)? False too when its list isn't read.
+  closed(address, task) {
+    return Boolean(task) && this.states.get(`${address.includes("/") ? address.split("/")[0] : ""}:${task}`) === "done";
   }
 
   async readHere() {

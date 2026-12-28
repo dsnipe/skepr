@@ -30,7 +30,9 @@ test("each row says the role, then the name; no role: the name alone, or the top
     for (const stored of [{}, { "lists.tab": "agents" }]) {
       const view = await open({ ...team(paned), stored });
       const root = view.draw();
-      assert.deepEqual(TABS.map(([a]) => who(root, a)), [[["Assistant"], []], [["Worker"], ["card form"]], [["Reviewer"], ["card tests"]], [[], ["docs lookup"]], [[], ["Empty cart page"]]]);
+      // the Agents tab has the Assistant in its space's row
+      if (stored["lists.tab"]) assert.equal(root.get("ag-t1").text(), "shop-site Assistant");
+      assert.deepEqual(TABS.map(([a]) => who(root, a)), [stored["lists.tab"] ? null : [["Assistant"], []], [["Worker"], ["card form"]], [["Reviewer"], ["card tests"]], [[], ["docs lookup"]], [[], ["Empty cart page"]]]);
     }
 });
 
@@ -93,7 +95,7 @@ test("sub-agents of the Agents tab: a worker and its reviewer", async () => {
   for (const k of given.window.terminals) Object.assign(k, { state: "live", status: "idle", program: CLAUDE });
   const view = await open({ ...given, stored: { "lists.tab": "agents" } });
   const root = view.draw();
-  assert.deepEqual(["w1", "w2", "w3"].map((a) => who(root, a)), [[["Worker"], ["card form"]], [["Reviewer"], ["shop-5-review"]], [["Worker"], ["SHOP-6"]]]);
+  assert.deepEqual(["w1", "w2", "w3"].map((a) => who(root, a)), [[["Worker"], ["card form"]], [["Reviewer"], []], [["Worker"], ["SHOP-6"]]], "under its own worker a reviewer says its role alone");
 });
 
 test("little room: what it is on is cut before the role", async () => {

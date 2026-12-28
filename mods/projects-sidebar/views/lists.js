@@ -5,10 +5,11 @@
 import { div } from "gpui-kit";
 import { ROLE } from "../core/roles.js";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, focused, theme, setAgentOrder, terminals, panes, shared } from "herdr";
+import { focused, theme, setAgentOrder, shared } from "herdr";
+import { agents, inRender, panes, terminals } from "../live.js";
 import { Spaces } from "./spaces.js";
 import { Agents } from "./agents.js";
-import { TEXT, Badge, leadMarkOf } from "./ui.js";
+import { TEXT, leadMarkOf } from "./ui.js";
 import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
 
 const TABS = ["spaces", "agents"];
@@ -20,6 +21,22 @@ export class Lists {
     this.agents = new Agents();
     this.agents.init(props, cx);
     this.agents.leadsOf = (data) => this.spaces.leadSessions(data);
+    // What the order "By project" needs of the Spaces list (agents.js byProject).
+    this.agents.place = (entries) => {
+      const sp = this.spaces, pins = this.agents.pins;
+      sp.pinnedSessions = entries.filter((a) => pins.includes(a.address)).map((a) => ({ address: a.address, space: a.space }));
+      return {
+        items: sp.outline(),
+        scope: sp.scopeOn() ? sp.scope() : null,
+        // also when its machine is folded in Spaces: nothing is folded with it here
+        lead: sp.leadOpenIn(sp.heads())?.address,
+        pinTag: (a) => this.pinTag(a),
+        closed: (address, task) => sp.feed.closed(address, task),
+      };
+    };
+    this.agents.openSpace = (id) => this.spaces.openSpace(id);
+    this.agents.spaceMenu = (w) => this.spaces.menu(w);
+    this.spaces.otherCommand = (name, cx) => name === "agents-filter" && (this.nextFilter(cx), true);
     const saved = localStorage.getItem("lists.tab");
     this.tab = TABS.includes(saved) ? saved : "spaces";
   }
@@ -30,7 +47,26 @@ export class Lists {
     cx.notify();
   }
 
+  // The project of a pinned session, as its row's tag.
+  pinTag(a) {
+    const tag = this.spaces.pinInfo().tags[a.address];
+    return tag ? { ...tag, own: this.spaces.ownIcon(tag.project) } : null;
+  }
+
+  // The command projects-sidebar.agents-filter: from the Spaces tab it opens Agents with what waits, there it takes the next filter.
+  nextFilter(cx) {
+    if (this.tab !== "agents") {
+      this.agents.filter = null;
+      this.pick("agents", cx);
+    }
+    this.agents.stepFilter(cx);
+  }
+
   render() {
+    return inRender(() => this.draw());
+  }
+
+  draw() {
     const t = theme();
     const collapsed = this.spaces.collapsed();
     const root = v_flex()
@@ -72,13 +108,18 @@ export class Lists {
         )
         .child(v_flex().flex_1().min_h(0).child(this.agents.render()));
 
-    const view = this.agents.readView();
-    root.child(this.tabBar(t, view));
-    if (this.tab !== "spaces") return root.child(this.agents.render({ view, heading: false }));
+    root.child(this.tabBar(t));
+    if (this.tab !== "spaces") {
+      const view = this.agents.readView();
+      const strip = view.plan ? this.spaces.scopeStrip(t) : null;
+      if (strip) root.child(strip);
+      return root.child(this.agents.render({ view, heading: false }));
+    }
+    const view = this.agents.readView({ rows: false });
 
     // Spaces, each with its tabs and agents beneath in tab order, so rows don't move as
     // their state changes; next-agent keys follow that order.
-    const nested = { ...view, sort: { id: "grouped" }, byPriority: false, nested: true };
+    const nested = { ...view, byPriority: false, nested: true };
     const order = [];
     const all = agents();
     // Pinned agents go above every space, in the Agents tab's Pinned group.
@@ -89,7 +130,7 @@ export class Lists {
     // A pinned session of a project's space carries the project as a tag; its space row inside the project says it is pinned above.
     this.spaces.pinnedSessions = (pinned?.members ?? []).map((a) => ({ address: a.address, space: a.space }));
     // A pinned lead that is open leaves the light to its project's heading.
-    const tagged = { ...view, unlit: this.spaces.leadShown()?.address, pinTag: (a) => { const tag = this.spaces.pinInfo().tags[a.address]; return tag ? { ...tag, own: this.spaces.ownIcon(tag.project) } : null; } };
+    const tagged = { ...view, aboveSpaces: true, unlit: this.spaces.leadShown()?.address, pinTag: (a) => this.pinTag(a) };
     // No worker or reviewer of a task under a pinned session either (the Agents tab has them).
     tagged.index = new Map([...view.index].map(([parent, kids]) => [parent, kids.filter((k) => ![ROLE.worker, ROLE.reviewer].includes(this.agents.role(k.address)))]));
     this.spaces.above = () => (pinned ? this.agents.groupRows(pinned, 0, tagged, t) : []);
@@ -203,8 +244,8 @@ export class Lists {
   }
 
   // Tabs side by side from the left, the picked one filled.
-  tabBar(t, view) {
-    const tab = (id, label, count) =>
+  tabBar(t) {
+    const tab = (id, label) =>
       h_flex()
         .id(`lists-tab-${id}`)
         .px(10)
@@ -220,9 +261,7 @@ export class Lists {
         .when(this.tab === id, (el) => el.bg(t.selected))
         .when(this.tab !== id, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
         .on_click((_e, cx) => this.pick(id, cx))
-        .child(label)
-        // The count badge the group headers use.
-        .when(count !== null, (el) => el.child(Badge(count)));
+        .child(label);
     return h_flex()
       .px(8)
       .pt(6)
@@ -237,8 +276,8 @@ export class Lists {
         h_flex()
           .flex_1()
           .gap(2)
-          .child(tab("spaces", "Spaces", null))
-          .child(tab("agents", "Agents", view.count)),
+          .child(tab("spaces", "Spaces"))
+          .child(tab("agents", "Agents")),
       )
       .child(this.tab === "spaces" ? this.spaces.newButtons(false) : this.agents.sortMenu());
   }

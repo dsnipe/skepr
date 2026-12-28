@@ -77,7 +77,7 @@ test("exactly one row is lit whatever else is set: folded, narrow, pinned, scope
     narrow: [{ px: 212 }, "project-shop"],
     "the lead pinned": [{ stored: { pins: '["t2"]' } }, "project-shop"],
     "the scope on its project": [{ settings: { project_scope: true }, stored: { "lists.scope": "shop" } }, "project-shop"],
-    "two lists, one lit in each as ever": [{ settings: { combined: false } }, "project-shop", ["ag-t2"]],
+    "two lists, one lit in each": [{ settings: { combined: false } }, "project-shop", ["ag-t2"]],
     "a project of one space": [{ projects: ALONE, at: HOME }, "ag-t2"],
     "an Assistant that leads, its own tab": [{ projects: BOTH, at: ["shop-site", "tab-t1"] }, "ag-t1"],
     "an Assistant that leads, its own tab, folded": [{ projects: BOTH, at: ["shop-site", "tab-t1"], stored: FOLDED }, "project-shop"],
@@ -88,7 +88,7 @@ test("exactly one row is lit whatever else is set: folded, narrow, pinned, scope
     if (name.startsWith("an Assistant that leads, seen") && at === HOME) continue;
     const root = (await show({ at, ...more })).draw();
     const all = root.all().filter((el) => el.arg("bg") === "selected").map((el) => el.arg("id")).filter((id) => /^(project-|space-|ag-|tab-|sub-)/.test(id ?? ""));
-    assert.deepEqual(all, [row, ...(at === AWAY ? [] : below)], name + " " + at.join());
+    assert.deepEqual(all, [row, ...below], name + " " + at.join());
   }
 });
 

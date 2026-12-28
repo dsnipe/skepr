@@ -182,10 +182,10 @@ test("a worker whose parent is gone is counted under its task's space", async ()
   assert.equal(root.get("space-state-shop-api").text(), "question");
 });
 
-test("a sub-agent's row has one line and keeps its word there, in the Agents tab, which has them all", async () => {
+test("little room: a sub-agent's question has a line of its own in the Agents tab, which has them all", async () => {
   const root = (await show({ kids: [...waiting(0), REVIEWER], px: 212, stored: { "lists.tab": "agents" } })).draw();
   assert.ok(["w1", "w2", "w3", "w4", "r1"].every((a) => root.get("sub-" + a)));
-  assert.deepEqual([word(root, "w1"), root.get("two-w1"), root.get("sub-w1").arg("h")], ["question", undefined, 26]);
+  assert.deepEqual([word(root, "w1"), root.get("two-w1")?.kids.length, root.get("sub-w1").arg("h"), root.get("sub-w2").arg("h")], ["question", 2, 42, 26]);
 });
 
 test("another space's line counts its workers without naming one, and has no arrow for them", async () => {

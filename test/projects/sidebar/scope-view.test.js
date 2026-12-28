@@ -111,8 +111,10 @@ test("the strip sits under the tabs, 26 px, never wrapping; All first and picked
   assert.ok(s.calls.some((c) => c[0] === "overflow_hidden"));
   assert.equal(strip(root), "[All]  Project A  Project B");
   assert.equal(root.get("scope-chip-project-a").arg("tooltip"), "Project A\nCtrl+Alt+1");
-  // the agents tab has no strip
+  // the Agents tab has it too, not in the order by state
   view.lists.pick("agents", view.cx);
+  assert.equal(strip(view.draw()), "[All]  Project A  Project B");
+  globalThis.fake.shared["agents.sort"] = "priority";
   assert.equal(view.draw().get("scope-strip"), undefined);
 });
 

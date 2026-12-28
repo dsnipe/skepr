@@ -28,14 +28,13 @@ async function show({ agents = [], terminals = [], panes = [], sort, stored = {}
   return view;
 }
 const rows = (root) => root.all().map((el) => el.arg("id")).filter((id) => /^(ag|sub)-(?!list$|sort)/.test(id ?? ""));
-const count = (root) => root.get("lists-tab-agents").text().replace("Agents", "").trim();
 
-test("only detached sessions: agents() empty, the tab lists them and counts them", async () => {
+test("only detached sessions: agents() empty, the tab lists them, and has no number", async () => {
   const view = await show({ terminals: [chat("t1", "tA", { status: "working" }), chat("t2", "tC")] });
   const root = view.draw();
   assert.deepEqual(rows(root).sort(), ["ag-t1", "ag-t2"]);
-  assert.equal(count(root), "2");
-  assert.match(root.get("ag-t1").text(), /Assistant.*Alpha/);
+  assert.equal(root.get("lists-tab-agents").text(), "Agents");
+  assert.match(root.text(), /Alpha Assistant.*Beta Session C/);
   assert.equal(root.get("addr-t1"), undefined, "no address on a row");
 });
 
@@ -60,7 +59,6 @@ test("pane agents and detached sessions, each session once; a settled tab and a 
   });
   const root = view.draw();
   assert.deepEqual(rows(root), ["ag-t1", "ag-t3"]);
-  assert.equal(count(root), "2");
   assert.deepEqual(globalThis.fake.order, ["t1"], "next-agent keys get only agents() addresses");
 });
 
@@ -69,10 +67,10 @@ test("a finished session does not hide a live one of the same tab", async () => 
   assert.deepEqual(rows(root), ["ag-t2"]);
 });
 
-test("workers, their reviewers and helpers sit under their Assistant; a worker says its name; the badge counts workers", async () => {
+test("workers, their reviewers and helpers sit under their Assistant; a worker says its name; a space's arrow folds them", async () => {
   const view = await show({
     terminals: [
-      chat("t1", "tA"),
+      chat("t1", "tA", { labels: { "herdr.tab": "tA", "herdr.role": "coordinator" } }),
       worker("w1", "t1", "s1", { status: "working" }),
       term("r1", { parent: "w1", name: "sf-9-review", labels: { "herdr.task": "shop#9", "herdr.role": "reviewer" } }),
       worker("w2", "t1", "s1", { state: "finished" }),
@@ -82,11 +80,12 @@ test("workers, their reviewers and helpers sit under their Assistant; a worker s
   const root = view.draw();
   assert.deepEqual(rows(root), ["ag-t1", "sub-w1", "sub-r1"]);
   assert.match(root.get("sub-w1").text(), /sf-9-w1/);
-  assert.equal(count(root), "2"); // the Assistant and the worker
   root.get("sub-w1").click();
   assert.deepEqual(globalThis.fake.ran, [["terminal.peek", { terminal: "w1" }]]);
-  root.get("fold-t1").click();
+  root.get("ag-t1").arg("on_hover")(true, view.cx);
+  view.draw().get("agents-fold-s:s1").click();
   assert.deepEqual(rows(view.draw()), ["ag-t1"]);
+  assert.equal(view.store.get("agents.folded"), '["s:s1"]', "kept for the next start");
 });
 
 test("a worker without a name says its task", async () => {
@@ -94,7 +93,7 @@ test("a worker without a name says its task", async () => {
   assert.match(root.get("sub-w1").text(), /shop#9/);
 });
 
-test("an orphan worker is listed under its space, else in a last group, and counted; its click peeks", async () => {
+test("an orphan worker is listed under its space, else in a last group; its click peeks", async () => {
   const view = await show({
     sort: "grouped",
     terminals: [worker("w9", "gone", null), worker("w1", "gone", "s2", { status: "working" }), chat("t1", "tA"), term("r1", { parent: "w1", labels: { "herdr.task": "shop#9", "herdr.role": "reviewer" } })],
@@ -102,14 +101,13 @@ test("an orphan worker is listed under its space, else in a last group, and coun
   const root = view.draw();
   assert.deepEqual(rows(root), ["ag-t1", "ag-w1", "sub-r1", "ag-w9"]);
   assert.match(root.text(), /Alpha.*Beta.*Other task workers/);
-  assert.equal(count(root), "3");
   root.get("ag-w1").click();
   assert.deepEqual(globalThis.fake.ran, [["terminal.peek", { terminal: "w1" }]]);
 });
 
 test("a detached session that finished and was read is idle; unread it is ready", async () => {
   const terminals = [chat("t1", "tA", { status: "done", turn: 3 }), chat("t2", "tB", { status: "done", turn: 3 })];
-  const root = (await show({ terminals, seen: { t1: 3 } })).draw();
+  const root = (await show({ terminals, seen: { t1: 3 }, sort: "priority" })).draw();
   assert.match(root.text(), /Ready.*Idle/);
   assert.deepEqual(rows(root), ["ag-t2", "ag-t1"]);
 });
@@ -122,14 +120,16 @@ const MIX = [
 ];
 for (const [sort, want, headings] of [
   ["priority", ["ag-t2", "ag-t3", "sub-w1", "ag-t1"], /Needs you.*Working.*Idle/], // the working worker lifts t3
-  ["grouped", ["ag-t1", "ag-t2", "ag-t3", "sub-w1"], /Alpha.*Beta/],
-  ["parent", ["ag-t1", "ag-t2", "ag-t3", "sub-w1"], /Alpha.*Beta/],
-  ["prefix", ["ag-t1", "ag-t2", "ag-t3", "sub-w1"], /No prefix/],
+  // unset, and the three orders of before SF-220, are "By project"
+  ...[undefined, "grouped", "parent", "prefix", "project"].map((old) => [old, ["ag-t1", "ag-t2", "ag-t3", "sub-w1"], /1 waiting 1 working Alpha.*Beta/]),
 ])
-  test(`the ${sort} sort lists detached sessions and their workers`, async () => {
-    const root = (await show({ terminals: MIX, sort })).draw();
+  test(`the order kept as ${sort} lists detached sessions and their workers`, async () => {
+    const view = await show({ terminals: MIX, sort });
+    const root = view.draw();
     assert.deepEqual(rows(root), want);
     assert.match(root.text(), headings);
+    assert.equal(globalThis.fake.shared["agents.sort"], sort, "a draw never writes it");
+    assert.deepEqual(view.lists.agents.sortOptions().map((el) => el.text()), ["By project", "By state"]);
   });
 
 test("a pinned detached session stays pinned, and above the Spaces tab it shows once", async () => {
@@ -163,10 +163,10 @@ test("another machine's worker nests under its parent there, named with or witho
       term("vm/r1", { parent: parent === "t1" ? "w1" : "vm/w1", labels: { "herdr.task": "shop#9", "herdr.role": "reviewer" } }),
     ];
     const view = await show({ terminals, sort: "grouped" });
-    globalThis.fake.spaces.push({ id: "vm/s1", name: "Far", index: 3, tabs: [{ id: "vm/tA", name: "Assistant", index: 1 }] });
+    globalThis.fake.spaces.push({ id: "vm/s1", name: "Far", machine: "vm", index: 3, tabs: [{ id: "vm/tA", name: "Assistant", index: 1 }] });
+    view.lists.spaces.shown.add("vm/s1");
     const root = view.draw();
     assert.deepEqual(rows(root), ["ag-t1", "ag-vm/t1", "sub-vm/w1", "sub-vm/r1"], parent);
-    assert.equal(count(root), "3");
   }
 });
 
@@ -177,7 +177,8 @@ test("a remote child of a session on this computer keeps its bare parent", async
 
 test("another machine's task worker whose parent is gone is an orphan there, not a child of the local namesake", async () => {
   const view = await show({ terminals: [chat("t1", "tA"), worker("vm/w1", "t1", "s1", { status: "working" })], sort: "grouped" });
-  globalThis.fake.spaces.push({ id: "vm/s1", name: "Far", index: 3, tabs: [] });
+  globalThis.fake.spaces.push({ id: "vm/s1", name: "Far", machine: "vm", index: 3, tabs: [] });
+  view.lists.spaces.shown.add("vm/s1");
   const root = view.draw();
   assert.deepEqual(rows(root), ["ag-t1", "ag-vm/w1"]);
   assert.match(root.text(), /Alpha.*Far/);
@@ -185,7 +186,7 @@ test("another machine's task worker whose parent is gone is an orphan there, not
 
 test("an orphan worker that finished unread is ready, read it is idle", async () => {
   const terminals = [worker("w1", "gone", "s1", { status: "done", turn: 2 }), worker("w2", "gone", "s1", { status: "done", turn: 2 })];
-  const root = (await show({ terminals, seen: { w2: 2 } })).draw();
+  const root = (await show({ terminals, seen: { w2: 2 }, sort: "priority" })).draw();
   assert.match(root.text(), /Ready.*Idle/);
   assert.deepEqual(rows(root), ["ag-w1", "ag-w2"]);
 });

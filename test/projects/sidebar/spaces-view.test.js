@@ -207,7 +207,8 @@ test("a machine that is away: its spaces' names are grey and the row says why, a
 test("how long is in the word's tooltip when one session says it", async () => {
   const view = await show();
   view.draw();
-  view.lists.agents.changed.t5.at = Date.now() - 5 * 60000;
+  assert.equal(view.draw().get("space-state-shop-api").arg("tooltip"), undefined, "nobody knows since when");
+  view.lists.agents.changed.t5 = { w: "question", at: Date.now() - 5 * 60000, n: 0 };
   assert.equal(view.draw().get("space-state-shop-api").arg("tooltip"), "question for 5m");
   const two = await show({ team: { ...TEAM, "shop-api": [["t4", "Assistant", "error", {}], ["t5", "card tests", "blocked", {}]] } });
   assert.equal(two.draw().get("space-state-shop-api").arg("tooltip"), undefined);

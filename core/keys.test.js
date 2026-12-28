@@ -51,3 +51,12 @@ test("the project scope's keys (SB-52) are named in the Spaces group, not while 
   const plain = grouped(flatKeys(repoKeys), { layout: "skepr", projects: false }).flatMap((x) => x.rows);
   expect(plain.some((r) => /project/i.test(r.name))).toBe(false);
 });
+
+test("the Agents tab's filter has a name and the Agents group once the person gives it a key; none is shipped", () => {
+  const list = flatKeys(repoKeys);
+  expect(list.some((k) => k.action === "projects-sidebar.agents-filter")).toBe(false);
+  const own = [...list, { section: "global", keys: "alt-a", action: "projects-sidebar.agents-filter" }];
+  const rows = (more) => grouped(own, { layout: "skepr", ...more }).find((g) => g.group === "Agents")?.rows ?? [];
+  expect(rows().find((r) => r.name === "Show only the agents that wait, are ready or work")?.keys).toEqual(["Alt+A"]);
+  expect(rows({ projects: false }).some((r) => r.keys.includes("Alt+A"))).toBe(false);
+});

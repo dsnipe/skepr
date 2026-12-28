@@ -279,7 +279,7 @@ Herdr has no pinned *space*: only a session (terminal) is pinned, and the mod ke
 | `pinMarks(groups, pins)` | `{ tags, above }`. `groups` is `projectGroups(...).groups` (section 8); `pins` is `[{ address, space, lead? }]`, `space` the session's canonical space id, `lead: true` the session a project's header stands for (section 9, `session`). `tags` maps each pinned `address` to `{ project, title, icon }` of the group that holds its space (the lead space or a member), or to `null` (not in a group, or `lead: true`); `title` is the id when the project has none, `icon` `⭐` when it has none. `above` maps a canonical space id to the number of its pinned sessions, only for a tagged session. An entry that is not an object, or has no text `address` or `space`, is ignored; an address seen twice counts once; anything unusable gives `{ tags: {}, above: {} }` |
 | `pinTagText(tag)` | the text of the tag: `<icon> <title>`, the title cut to 16 characters (by code point, not by UTF-16 unit; a combining mark or a joined emoji can be cut inside) with `…` as its 16th. The view uses it for a project with an icon of its own; else it draws the lead's sign and `pinTagTitle(tag)`, the cut title alone |
 
-**The views.** `views/spaces.js` `pinInfo()` builds `groups` from every machine's rows (the same `structureFor` as the group drawing, so a tag and a mark never disagree with the groups drawn), finds each group's header session with `headerModel` and calls `pinMarks`; `views/lists.js` says which sessions are pinned (`pinnedSessions`) on every render of the combined view and gives the Pinned group's rows `pinTag`; `views/agents.js` `agentName` draws the tag (id `pin-tag-<address>`, never wrapping, the tooltip `Project <title>`) between the session's name and its space's name; `views/spaces.js` `pinMark` draws the mark (id `pin-mark-<space id>`) after a group space's name. Narrow rail, Agents tab, no `projects.json`, a broken one: no `pinnedSessions`, an empty result, nothing is drawn. A pinned detached session (section 23) is drawn in the Pinned group and not again under its space.
+**The views.** `views/spaces.js` `pinInfo()` builds `groups` from every machine's rows (the same `structureFor` as the group drawing, so a tag and a mark never disagree with the groups drawn), finds each group's header session with `headerModel` and calls `pinMarks`; `views/lists.js` says which sessions are pinned (`pinnedSessions`) on every render of the combined view and gives the Pinned group's rows `pinTag`; `views/agents.js` `agentName` draws the tag (id `pin-tag-<address>`, never wrapping, the tooltip `Project <title>`) between the session's name and its space's name; `views/spaces.js` `pinMark` draws the mark (id `pin-mark-<space id>`) after a group space's name. The Agents tab by project gives its pinned rows the tag too (section 25). Narrow rail, Agents tab by state, no `projects.json`, a broken one: no `pinnedSessions`, an empty result, nothing is drawn. A pinned detached session (section 23) is drawn in the Pinned group and not again under its space.
 
 **Golden fixtures.** `test/projects/fixtures/sidebar-pins/<case>.json` (the text of a `projects.json`) with `<case>.expected.json` (`machine`, `ids`, `pins`, `tags`, `above`); `test/projects/sidebar/pin-marks.test.js` runs them with `projectGroups` and `pinMarks`. JS only: `hp sidebar plan` does not draw pins, so Python has no half of this section. The views are run on stand-ins from `test/projects/fixtures/sidebar-pins-view/shop.json` by `test/projects/sidebar/pin-view.test.js`.
 
@@ -463,8 +463,8 @@ parseRecent(text)  menuProjects(projects, filter)  lineText(title, names)  chipN
 
 **The view** (`views/spaces.js`, `views/lists.js`, `views/ui.js`):
 
-- `lists.js`: the strip (`scope-strip`) after the tab bar on the Spaces tab, or after the spaces' header with `combined: false`; none on
-  the Agents tab or the rail. It sets `spaces.waitingOf(w)` (a space's waiting rows) and `spaces.hiddenWaiting(w)` (adds a folded-away
+- `lists.js`: the strip (`scope-strip`) after the tab bar, on the Spaces tab and on the Agents tab in its order by project (section 25), or once
+  after the spaces' header with `combined: false`; none on the rail. It sets `spaces.waitingOf(w)` (a space's waiting rows) and `spaces.hiddenWaiting(w)` (adds a folded-away
   space's waiting sessions to the next-agent order).
 - Ids: `scope-chip-all`, `scope-chip-<slug>`, `scope-ring-<slug>`, `scope-more` (in a popover `scope-more-menu` with `scope-more-list` and
   rows `scope-menu-<slug>`; Enter in its filter picks the project when only one is left), `scope-line`, `scope-avatar-all`, `scope-avatar-<slug>`, `scope-rail-line`. Tooltips: the full title and
@@ -505,9 +505,9 @@ Herdr's `agents()` holds only agents in a terminal pane. A chat session (an Assi
 | `detachedByTab(terminals, panes)` | tab id -> its detached agents, a list: one for each chat pane there that shows one (label `herdr.chat`), in pane order, so a lead's chat beside the Assistant's gives both; without any, the one tied by the label `herdr.coordinator.tab` or `herdr.tab` (with the machine's prefix); only an agent program without a `parent`; a live one wins over a finished one, which is there only alone |
 | `tabSessions(tab, mine, paneAt, detached)` | the rows of one tab, in pane order: its `agents()` as `{ a }` and, unless the tab is settled, its detached ones as `{ term }`: those in a chat pane there, or, in a tab without any other, the one a label ties. With several in the tab a `{ term }` has `pane`, its chat pane, which a click opens |
 
-**The Agents tab** (`views/agents.js` `sessions`) walks every space's tabs with `tabSessions`, keeps a detached one only while it is `live`, and gives it the shape of an `agents()` entry (`pane: null`, status by `detachedStatus`). Under each entry stand its live child agents, from an index by `parent` built once per render (another machine's bare parent is read as that machine's terminal: always for a task's terminal, else when that terminal is in the list); a terminal that is itself an entry is not repeated as a child. A live terminal with the label `herdr.task` that no entry holds (its parent is not listed; a reviewer or helper too) is an entry: under the space of `herdr.task.space`, else in the last group "Other task workers" of the grouped sorts; without a tab its click runs `terminal.peek`. The badge is the number of entries plus the task workers (label `herdr.task`, role not `reviewer` or `helper`) under them. `setAgentOrder` gets only the addresses of `agents()`.
+**The Agents tab** (`views/agents.js` `sessions`) walks every space's tabs with `tabSessions`, keeps a detached one only while it is `live`, and gives it the shape of an `agents()` entry (`pane: null`, status by `detachedStatus`). Under each entry stand its live child agents, from an index by `parent` built once per render (another machine's bare parent is read as that machine's terminal: always for a task's terminal, else when that terminal is in the list); a terminal that is itself an entry is not repeated as a child. A live terminal with the label `herdr.task` that no entry holds (its parent is not listed; a reviewer or helper too) is an entry: under the space of `herdr.task.space`, else in the last group "Other task workers"; without a tab its click runs `terminal.peek`. The tab has no number. How the rows stand: section 25. `setAgentOrder` gets only the addresses of `agents()`.
 
-The view is run on stand-ins by `test/projects/sidebar/agents-tab.test.js`.
+The view is run on stand-ins by `test/projects/sidebar/agents-tab.test.js` and `agents-project.test.js`.
 
 **Words for states.** Every state mark of both lists, a space's line, the rail and a project's header is a word of `core/session-state.js` drawn by `state-mark.js`: no tint, no red bar, no coloured title. A row's program icon is there only while the pointer is on it. No row shows a session's address. A project's number (heading, scope line) and its dot (chip, ring, menu, rail) are red for what asks or is stuck and green for tasks to accept, those only when nothing asks. A folded project's word leaves out the questions its red number counts, never an error. Tests: `test/projects/sidebar/words-view.test.js`.
 
@@ -540,9 +540,9 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 | lead | none under a heading | `leadsAside()`: the project's heading is its row, open and folded. It keeps `ag-<address>` as "Assistant · Lead", in a project of one space (no heading), and pinned, above the spaces |
 | worker, reviewer without a tab | none | also not under a pinned session, where other sub-agents stay; the Agents tab has them all. `Agents.team` finds them (under the space's sessions, the pinned ones and the lead without a row too, by `parent`, or, when their parent isn't listed, by `herdr.task.space`), and `summary`'s `says` holds their words, marked `hidden` |
 
-- A worker's word is its session's, or, when that says nothing, its task's (`Agents.taskSays`, from `shared("inbox.tasks")`): asked with `herdr-task ask`, at Claude's folder question, quiet or stopped is red, ready to accept is green (a planner's or a board's question isn't in that list: the project's number alone has it). Its own question or error goes first, and one at work again isn't ready. The same in the Agents tab, also for its order by priority.
+- A worker's word is its session's, or, when that says nothing, its task's (`Agents.taskSays`, from `shared("inbox.tasks")`): asked with `herdr-task ask`, at Claude's folder question, quiet or stopped is red, ready to accept is green (a planner's or a board's question isn't in that list: the project's number alone has it). Its own question or error goes first, and one at work again isn't ready. The same in the Agents tab, also for its order by state.
 - All of them count on the space's line, and in a folded project's word (there not what a task says beside the project's number, which counts it). In an open space, what a hidden one says is said once: in the number by the project's name when it is a question or a task's; else in `project-state-<slug>`; without a project's heading, in `space-state-<id>`. A click on that word runs `terminal.peek` on the first session that says it (`openHidden`). Work is not said there.
-- Below 230 px a session's red word stands on a second line under its name (`two-<address>`, the row 42 px instead of 26), in the Agents tab too, but a sub-agent's row there has one line and keeps its word on it. In a folded heading that narrow `project-state-<slug>` is a dot too when a number or the lead's word stands beside it, and at any width when both do; its tooltip has the word.
+- Below 230 px a session's red word stands on a second line under its name (`two-<address>`, the row 42 px instead of 26), in the Agents tab too (in its order by state a sub-agent's row has one line and keeps its word on it). In a folded heading that narrow `project-state-<slug>` is a dot too when a number or the lead's word stands beside it, and at any width when both do; its tooltip has the word.
 - While the row of an Assistant that leads stands below its heading, the row alone says its word, at any width: the Lead button has only the dot of what waits or is ready, with the word in its tooltip. In every other case (a tab lead always) the button says it.
 - Tests: `test/projects/sidebar/team-view.test.js`.
 
@@ -556,7 +556,7 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 | another session, also one beside the lead in its tab that has the focus | that session's row, else its space's; in a folded project none | |
 | a lead's view whose project has no heading here | the space's row | |
 
-- With `combined: false` each of the two lists has its own lit row. The Agents tab lights the lead's row there. The narrow rail lights the space's number.
+- With `combined: false` each of the two lists has its own lit row. The Agents tab lights the lead's row, there and under the tabs, also while the lead is open in a pinned tab. The narrow rail lights the space's number.
 - **The way back.** `openSpace(id)` runs `space.select` and, when that space shows its lead's tab, `tab.select` on `tabBefore`: the tab the person was on there before (`noteTab`, in memory, noted at a draw and when the window's lists changed), else the Assistant's, else the first of its own. A press on a space's row, its strip or its number in the rail goes through it.
 - Tests: `test/projects/sidebar/lead-row-view.test.js`.
 
@@ -588,3 +588,50 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 - The lead of a space on another machine has that machine's prefix in `address`, `space` and `tab`, as in the window's own lists.
 
 What the tab bar does with it: [develop.md](../develop.md#the-leads-pinned-tab). Tests: `test/projects/sidebar/lead-places.test.js`, `service/lead-tab.test.ts`; the sign in the lists: `pin-view.test.js`, `heading-view.test.js`.
+
+## 25. The Agents tab by project (spec SB-63)
+
+**The pure part** (`mods/projects-sidebar/agents-view.js`; no `herdr` import, no file, no clock, never throws):
+
+```js
+agentRows({ items, nodes, pins, scope, elseOpen, filter, step, folded, now })  // -> { rows, order, counts: { red, green, quiet }, filter, total }
+stampWords(changed, said, met, now)   longFor(stamp, now)   saidFor(stamp, now)
+nextFilter(filter, counts)   readFolds(text)   writeFolds(folded)
+```
+
+- `items`: `views/spaces.js` `outline()`: the spaces of `ordered()` in the layout of `structureFor()` (section 8), a machine after the other, whatever is
+  folded in Spaces. `nodes`: the sessions of section 23 with what they say (`says`) and everyone's live children under them.
+- A session is in the space that lists its tab. A lost worker is in its task's space (after the Assistant's own workers), without one in "Other task workers";
+  anything whose space isn't drawn (yet) is in "Other sessions". So each session has one place and none is lost. A new space is held back from both tabs
+  for at most 1.5 s, until its git is known (`ordered()`).
+- A quiet session leaves its place only with everything under it. One whose time nobody knows is never quiet.
+- `order` is every session from top to bottom, whatever is folded, filtered or outside the picked project; `setAgentOrder` gets those with a pane.
+
+**Since when** (`localStorage` `changed`, address -> `{ w: the word, at, n: the turn, u, first }`): the time belongs to the word. A changed word begins when its source says:
+the question of a card by the seconds in its id, a task's word by `at` in shared `inbox.tasks`, any other by Herdr's `status_ms`; seen
+changing in this window without a newer source: now. `u: true`: nobody knows, no time is shown;
+with `first` (a session just met) the source's time is taken when it comes. "ready" that becomes idle in the same turn keeps its
+time (somebody looked). The stamps of an older version (`{ s, at }`, Herdr's state) keep their time where that state can be the word.
+
+**The view** (`views/agents-rows.js`, drawn by `views/agents.js`; `views/lists.js` gives it `place`: the outline, the scope, the open lead, the pin tags, closed tasks):
+
+| Element | What |
+|---|---|
+| `agents-counts`, `agents-count-waiting`, `-ready`, `-working` | the line of counts; the picked one on the selected ground |
+| `agents-project-<slug>` (`-<machine>`) | a heading; a click folds, but not under a filter |
+| `ag-<address>` | a session of a space's tabs or a lost worker; the Assistant's is its space's row |
+| `agents-space-<id>` | the row of a space with no Assistant, or whose Assistant the filter leaves out |
+| `sub-<address>` | a live child |
+| `agents-section-pinned`, `-orphans`, `-other`, `-quiet` | the groups of no project |
+| `agents-else` | "Everything else" |
+| `agents-fold-<id>` | the arrow of a row that folds, drawn when folded or under the pointer |
+
+- Rows are 26 px, 42 with a second line, headings 30; a step is 14 px. The machine's name is cut first, then the role, the space's name last.
+- Folds in `localStorage` `agents.folded` (a JSON list, at most 300): `p:<slug>`, `s:<space id>`, a pinned session's address, `pinned`, `orphans`, `other`, and `open:quiet` while
+  the quiet ones are open. The pinned rows above the Spaces list fold apart from these, with `spaces:` before the id. The filter and "Everything else" are kept in memory only.
+- The order picked is shared `agents.sort`: `project` or `priority` ("By state"); unset or anything else reads as `project` and is left as it is.
+- `projects-sidebar.agents-filter` comes through the mod's `nextCommand()` loop, as section 21's; by state it only opens the tab. `core/keys.js` names it, group Agents.
+- "task closed" is `WaitsFeed.closed(address, task)` (`waits.js`): a map by key, made when the lists are read, never in a draw.
+- A draw reads each live list once (`inRender()`), calls no program and opens no file.
+
+Tests: `test/projects/sidebar/agents-view.test.js` (pure), `agents-project.test.js` (the views), `fake/agents-world.js` (the window of thirty agents).

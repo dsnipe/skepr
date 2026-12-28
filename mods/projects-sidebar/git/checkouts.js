@@ -1,6 +1,6 @@
 // Adapted from better-sidebar in munza/herdr-mods (Apache-2.0, ../LICENSE), then changed: see NOTICE.
 // Which repository a space is in, from Git, with no view state: for nesting worktrees
-// under their main checkout and for "Grouped by main space".
+// under their main checkout.
 import { exec } from "herdr";
 
 // The first terminal defines a space's checkout, not whichever pane is focused.
