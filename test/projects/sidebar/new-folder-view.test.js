@@ -110,7 +110,7 @@ test("a folder that is not there will be made, and Create leaves it to the tab b
   assert.deepEqual(d.made.filter((c) => c.command === "mkdir").map((c) => c.args), [["-p", "--", join(root, "shop-app")]]);
   assert.deepEqual(d.made.filter((c) => c.command === "git" && c.cwd).map((c) => c.args[0]), ["init", "-c"]);
   const { at, ...request } = d.request();
-  assert.deepEqual(request, { folder: join(root, "shop-app"), machine: null, icon: null, then: { action: "new", project: "Project B", args: { spaces: [] }, ask: false } });
+  assert.deepEqual(request, { folder: join(root, "shop-app"), machine: null, icon: null, then: { action: "new", project: "Project B", args: { spaces: [], ids: [] }, ask: false } });
   assert.deepEqual(d.calls, []); // hp only once the space is there
 });
 
@@ -196,9 +196,48 @@ test("once the space is there the project is written, and the toast says Undo ke
   assert.deepEqual([toast.title, toast.body, toast.action.label], ["Created Project B", "Undo keeps the folder and its space", "Undo"]);
 });
 
+test("a new space named like a ticked one: both go to hp by their ids, worded once the new one shows", async () => {
+  const words = "project new --json --yes --space=mac-a/spA --space=mac-a/spN -- Project B";
+  const d = await dialog({ spaces: [...ONE, { id: "spN", name: "shop-site", folder: "/nowhere/other" }], answers: { [words]: answer({}) } });
+  await job(d, { action: "new", project: "Project B", args: { spaces: ["shop-site"], ids: ["spA"] }, space: "spN", ask: false });
+  assert.deepEqual(d.calls, [words]);
+});
+
+test("a ticked space gone meanwhile: nothing is written, and the toast says so", async () => {
+  const d = await dialog({ spaces: [{ id: "spN", name: "shop-app", folder: "/nowhere/shop-app" }] });
+  await job(d, { action: "new", project: "Project B", args: { spaces: ["shop-site"], ids: ["spA"] }, space: "spN", ask: false });
+  assert.deepEqual(d.calls, []);
+  assert.match(globalThis.fake.ran.filter(([n]) => n === "notify").at(-1)[1].body, /A space you ticked is gone/);
+});
+
+test("a folder whose open space cannot be taken says why, under a taken name too, and nothing is added without it", async () => {
+  const d = await dialog({ spaces: [...ONE, { id: "spB", name: "shop-api", folder: join(root, "repo") }, { id: "spH", name: "", folder: join(root, "there") }] });
+  await d.type("name", "Project A");
+  d.get("new-space-spB").click();
+  await d.openFolder();
+  await d.type("folder", join(root, "there"));
+  assert.equal(d.note(), "A space is open on this folder and can't be taken.");
+  d.get("dialog-add-to").click();
+  await d.settle();
+  assert.deepEqual(d.calls, []);
+  assert.equal(d.request(), undefined);
+});
+
+test("a folder that was refused is asked again when Create is pressed", { skip: asRoot }, async () => {
+  const d = await dialog();
+  await d.type("name", "Project B");
+  await d.openFolder();
+  const late = join(root, "locked", "later");
+  await d.type("folder", late);
+  chmodSync(join(root, "locked"), 0o700);
+  await d.create();
+  chmodSync(join(root, "locked"), 0o500);
+  assert.equal(d.note(), "This folder doesn't exist. It will be created, as a git repo.");
+});
+
 test("with a lead concerned the card asks before anything is written", async () => {
   const d = await dialog({ spaces: [...ONE, { id: "spN", name: "shop-app", folder: "/nowhere/shop-app" }] });
-  await job(d, { action: "new", project: "Project B", args: { spaces: ["shop-site"] }, space: "spN", ask: true });
+  await job(d, { action: "new", project: "Project B", args: { spaces: ["shop-site"], ids: ["spA"] }, space: "spN", ask: true });
   assert.deepEqual(d.calls, []);
   const card = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1)[1].props;
   assert.deepEqual([card.view, card.action, card.args.spaces], ["project-plan", "new", ["shop-site", "shop-app"]]);

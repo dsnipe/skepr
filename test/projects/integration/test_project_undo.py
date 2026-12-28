@@ -10,6 +10,7 @@ import unittest
 from projects.integration.test_lead_session import KEY, LeadSessionCase
 from projects.integration.test_project import ProjectCase
 from projects.integration.test_project_stale import window_folder
+from projects.support import fixtures
 from projects.support.fixtures import AMBER, COORD, COORD2, INFRA, MACHINE, SITE
 
 
@@ -263,16 +264,23 @@ class FirstAndDeleted(UndoCase):
         self.write("new", "Project A", "--space", "Amber")
         self.assertEqual(self.members("project-a"), [AMBER])
 
-    def test_pc34_undo_of_a_new_project_keeps_its_space_and_folder(self):                          # T-UN-26
-        folder = window_folder("Amber")
-        here = os.path.isdir(folder)
+    def test_pc33_undo_of_a_new_project_keeps_its_space_and_folder(self):                          # T-UN-27
+        folder = os.path.join(self._tmp.name, "shop-app")
+        os.makedirs(folder)
+        kept = os.path.join(folder, "notes.txt")
+        with open(kept, "w", encoding="utf-8") as f:
+            f.write("mine")
+        window = fixtures.ref("herdr-app-ls.json")
+        next(s for s in window["spaces"] if s["name"] == "Amber")["folder"] = folder
+        self.scenario(data={"herdr_app_ls": window})
         self.write("new", "Project A", "--space", "Amber")
         self.write("undo", "Project A")
         self.assertNotIn("project-a", self.read()["projects"])
-        self.assertEqual(os.path.isdir(folder), here)
+        with open(kept, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "mine")
         asked = [c for c in self.calls() if re.search(r"space\.(close|new|rename|move)|tab\.close", c)]
-        self.assertEqual(asked, [])                                                                # hp only ever asks the window
-        self.assertIn("Amber", self.hp("status").stdout + self.hp("project", "new", "Project B", "--space", "Amber", "--dry-run").stdout)
+        self.assertEqual(asked, [])                                                                # hp only ever reads the window
+        self.write("new", "Project B", "--space", "Amber")                                         # the space is still there to take
 
     def test_pc34_a_deleted_project_comes_back_by_its_name(self):                                   # T-UN-21
         before = self.raw()

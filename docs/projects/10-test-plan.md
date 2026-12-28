@@ -1267,7 +1267,7 @@ Test module: `test/projects/sidebar/addon-switch.test.js` (the real views on sta
 | T-SB-113 | **the card of a move**: Now and After, the next lead chosen in the card, the plan asked for again with it | the same | the lists as hp says; `--next-space` or `--next-none` | U | P0 | SB-77, SB-76, PC-37 |
 | T-SB-114 | **Add a folder…** (SF-250): the folder's one line (made, no rights, a file in the way, no path), the real shell's answer, a folder on another machine, an open space's folder, many spaces; Create makes it and leaves the tab bar its request; the tab bar's job; New space's Project field | the stand-ins and a throwaway folder | as written; nothing is run while a folder is refused | U | P0 | SB-78 |
 | T-SB-115 | **the project of a folder once its space is there**: written with the other spaces, the card with a lead, the toast's words | the stand-ins | as written | U | P0 | SB-78 |
-| T-UN-26 | undo of a new project keeps its space and folder | `new`, `undo` | the project gone; hp asks the window to close nothing | I | P0 | PC-33, SB-78 |
+| T-UN-27 | undo of a new project keeps its space and folder | `new`, `undo` | the project gone; the folder and its file are still there; hp asks the window to close nothing | I | P0 | PC-33, SB-78 |
 | T-PC-124 | **the table "what asks and how it comes back"**, each row with and without a lead: what asks, and that one undo gives everything back (the one exception, New project's Create on a last space, SB-24, is the sidebar's node test) | real `hp`, `test/projects/integration/test_project_asks.py` | `ask` as PC-39 says; the file byte for byte after the undo | I | P0 | PC-39 |
 | T-SB-102 | **the card of an undo**: its question names the change and the project, the rows say what comes back, goes and stays, and what becomes of the session that led; every generated undo of T-UN-50 has a card that names each space that moved, no other, and each thing that stays | `words.undo` on the records of `hp/undo.py`; the cases of T-UN-50; golden `card-undo-delete`; the real views | the texts as written; a row Back and the line under the rows are not repeated under Details | U, I | P0 | SB-71, SB-17 |
 | T-SB-105 | **the card of several spaces** names each and does not say "its" of them | `lib/hp/words.py` | the texts as written | U | P0 | SB-69, PC-36 |
@@ -1652,7 +1652,7 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PC-30 | T-ID-22, T-ID-40, T-ID-41, T-ID-42, T-ID-43, T-ID-44, T-ID-54, T-ID-71, T-ID-72, T-ID-73, L-39.1, L-39.2 |
 | PC-31 | T-LS-14, T-LS-15, T-LS-16, T-LS-17, T-LS-18, T-LS-19, T-PS-33 |
 | PC-32 | T-UN-11, T-UN-26, T-UN-27 |
-| PC-33 | T-UN-04, T-UN-05, T-UN-06, T-UN-07, T-UN-08, T-UN-09, T-UN-13, T-UN-14, T-UN-18, T-UN-19, T-UN-22, T-UN-25, T-UN-28, T-UN-29, T-UN-50, T-UN-51, T-UN-52, T-UN-53, T-PS-15, T-UN-26 |
+| PC-33 | T-UN-04, T-UN-05, T-UN-06, T-UN-07, T-UN-08, T-UN-09, T-UN-13, T-UN-14, T-UN-18, T-UN-19, T-UN-22, T-UN-25, T-UN-28, T-UN-29, T-UN-50, T-UN-51, T-UN-52, T-UN-53, T-PS-15, T-UN-27 |
 | PC-34 | T-UN-10, T-UN-16, T-UN-17, T-UN-20, T-UN-21, T-UN-23, T-UN-24, T-UN-40, T-UN-41, T-UN-42, T-PS-10, T-PS-30, T-PS-31, T-PS-32, T-UN-43, T-UN-44, T-UN-45, T-UN-46 |
 | PC-35 | T-PC-54, T-UN-30, T-UN-31, T-UN-32, T-UN-33, T-UN-34 |
 | PC-36 | T-UN-53, T-PS-01, T-PS-03, T-PS-04, T-PS-05, T-PS-06, T-PS-07, T-PS-10, T-PS-11, T-PS-12, T-PS-13, T-PS-14, T-PS-15, T-PS-23, T-PS-32, T-PS-40, T-PS-42, T-STL-44, T-SB-105, T-SB-106 |

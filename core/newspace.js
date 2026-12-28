@@ -32,6 +32,7 @@ export const WORDS = {
   closed: "No permission to open this folder. Choose another one.",
   fullPath: "Type a full path, like ~/dev/shop-app",
   openAlready: (name) => `${name} is open on this folder already, so no new space is made.`,
+  openStuck: (name, why) => `${name || "A space"} is open on this folder and can't be taken${why ? `: ${why}` : ""}.`,
   unreachable: (machine) => `Couldn't reach ${machine}.`,
   creating: "Creating…",
   cancel: "Cancel",

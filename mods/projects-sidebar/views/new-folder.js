@@ -117,7 +117,7 @@ export class Folder {
   check(cx) {
     this.failed = "";
     cx.spawn(async (cx) => {
-      await this.look();
+      await this.look(true);
       cx.notify();
     });
   }
@@ -149,13 +149,15 @@ export class Folder {
   }
 
   // The one line under the field: { text, bad }.
-  note() {
+  // stuck: { name, why } of the open space on this folder that cannot be taken.
+  note(stuck) {
     if (this.failed) return { text: this.failed, bad: true };
     const state = this.state();
     const said = { none: "", checking: W.loading, relative: W.fullPath, missing: W.missingRepo }[state];
     if (said !== undefined) return { text: said, bad: false };
     if (state === "unreachable") return { text: W.unreachable(lookOf(this.machine).name), bad: true };
     if (state !== "dir") return { text: state === "denied" ? W.denied : state === "closed" ? W.closed : W.blocked, bad: true };
+    if (stuck) return { text: W.openStuck(stuck.name, stuck.why), bad: true };
     const open = this.openSpace();
     if (open) return { text: W.openAlready(open.name), bad: false };
     return { text: this.repos.get(this.key()) === true ? W.isRepo : "", bad: false };
@@ -199,7 +201,7 @@ export class Folder {
   }
 
   // The row that opens the field, or the Machine choice, the field and its line. frame(t, input): the dialog's own field look.
-  draw(t, frame) {
+  draw(t, frame, stuck) {
     if (!this.input) {
       return [
         h_flex().id("add-folder").h(32).flex_none().px(8).gap(10).items_center().rounded(8).cursor_pointer().hover((s) => s.bg(t.hover))
@@ -212,7 +214,7 @@ export class Folder {
     }
     const keys = reachableMachines();
     const red = t.blocked ?? t.ansi1;
-    const { text, bad } = this.note();
+    const { text, bad } = this.note(stuck);
     const out = [];
     if (N.choosesMachine(keys)) {
       out.push(div().flex_none().text_size(TEXT.label).text_color(t.dim).child(W.machine), this.machineChoice(t, keys));

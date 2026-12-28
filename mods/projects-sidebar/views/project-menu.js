@@ -72,6 +72,8 @@ export function request(job) {
 
 // ── The runner, in the sidebar's own copy ───────────────────────────────────────────────────────────────────────────────────────────────
 
+const NOT_SHOWN = "The new space didn't show up in time. It stays open: add it from its menu.";
+
 export class MenuRunner {
   // onWritten(cx): after a change, so that the sidebar reads projects.json again at once. onOther(name, cx): any other command of the
   // mod (the project scope's keys, "scope-0".."scope-9"). list: the sidebar's list, { text(): projects.json's, name(slug, given, cx):
@@ -146,7 +148,8 @@ export class MenuRunner {
     if (action === "name") return this.list?.name(project, {}, cx);
     if (action === "newwith") return openNewProject(null, args.id);
     if (action === "join" || action === "takeout") {
-      await this.wordOf(args.id, cx); // New space's Project (SF-250): the space may not show yet
+      // New space's Project (SF-250): the space may not show yet
+      if (!(await this.wordOf(args.id, cx))) return void toast({ title: `Nothing was changed in ${project}`, body: NOT_SHOWN, level: "error", timeout: 12000 });
       return this.place(action === "join" ? "add" : "remove", project, args.id, cx);
     }
     if (ifAsked) return this.decide(action, project, args, cx);
@@ -179,10 +182,15 @@ export class MenuRunner {
   // New project's "Add a folder…" (SF-250): the tab bar made the space, and now the project takes it with the others. ask: a
   // lead is concerned, so the card asks first. Should the space not show up, it stays open and nothing is written.
   async withSpace({ action, project, args, space, ask }, cx) {
-    const word = await this.wordOf(space, cx);
-    if (word?.wait) return void toast(NOT_YET);
-    if (!word) return void toast({ title: action === "new" ? `${project} wasn't made` : `Nothing was added to ${project}`, body: "The new space didn't show up in time. It stays open: add it from its menu.", level: "error", timeout: 12000 });
-    const named = { ...args, spaces: [...(args?.spaces ?? []), word.word], names: [...(args?.names ?? args?.spaces ?? []), word.name], folder: true };
+    const title = action === "new" ? `${project} wasn't made` : `Nothing was added to ${project}`;
+    const made = await this.wordOf(space, cx);
+    if (made?.wait) return void toast(NOT_YET);
+    if (!made) return void toast({ title, body: NOT_SHOWN, level: "error", timeout: 12000 });
+    // Worded now, with the new space among the window's: a name the two share is given by id.
+    const words = [...(args?.ids ?? []).map((id) => spaceWord(spaces(), id, this.list?.core())), made];
+    if (words.some((w) => w?.wait)) return void toast(NOT_YET);
+    if (words.includes(null)) return void toast({ title, body: "A space you ticked is gone. The new space stays open: add it from its menu.", level: "error", timeout: 12000 });
+    const named = { spaces: words.map((w) => w.word), names: words.map((w) => w.name), folder: true };
     if (ask) return openPlan(action, { project, args: named });
     if (action === "add") return this.decide(action, project, named, cx);
     return this.one({ action, project, args: named, direct: true }, cx);

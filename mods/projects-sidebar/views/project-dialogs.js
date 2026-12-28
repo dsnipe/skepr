@@ -529,13 +529,16 @@ export class NewProjectDialog extends Picker {
     // Under a taken name the dialog offers that project what it does not hold yet.
     const rows = withAway(all, this.away()).filter((r) => !taken || !taken.spaces.has(r.key));
     // A typed folder with a space open on it takes that space; another ready folder gets a space of its own.
-    const open = this.folder.openSpace()?.id;
-    const chosen = rows.filter((r) => (this.chosen.has(r.id) || r.id === open) && r.pickable);
-    const made = this.folder.ready() && !open;
-    // What was typed and cannot be taken holds "Create project" back: it is never left out in silence.
-    const blocked = this.folder.text !== "" && !made && !chosen.some((r) => r.id === open) && !(open && taken?.spaces.size);
+    const space = this.folder.openSpace();
+    const chosen = rows.filter((r) => (this.chosen.has(r.id) || r.id === space?.id) && r.pickable);
+    const made = this.folder.ready() && !space;
+    // What was typed and cannot be taken holds "Create project" back, and says why: it is never left out in silence.
+    const its = space && withAway(all, this.away()).find((r) => r.id === space.id);
+    const held = Boolean(its?.key) && Boolean(taken?.spaces.has(its.key)); // the project with the name has it already
+    const stuck = space && !held && !its?.pickable ? { name: space.name, why: its?.away ?? its?.note ?? "" } : null;
+    const blocked = this.folder.text !== "" && !made && (!space || Boolean(stuck));
     const from = takenFrom(this.text, chosen.map((r) => r.key), machine, taken?.slug);
-    return { rows, empty, taken, chosen, from, made, blocked, folder: made ? this.folder.key() : "" };
+    return { rows, empty, taken, chosen, from, made, blocked, stuck, folder: made ? this.folder.key() : "" };
   }
 
   // The folder field was typed in.
@@ -545,7 +548,10 @@ export class NewProjectDialog extends Picker {
 
   // With a folder of its own: it is made, then the tab bar makes its space (mods/newspace's way, coordinator.js), and the
   // sidebar writes the project once that space is there.
-  withFolder(action, project, args, ask) {
+  // chosen: the other rows. They go by id: the new space may be named like one of them, and only then does it show which
+  // words hp needs for each.
+  withFolder(action, project, chosen, ask) {
+    const args = { spaces: chosen.map((r) => r.ref), ids: chosen.map((r) => r.id) };
     this.cx.spawn(async (cx) => {
       const made = await this.folder.make();
       if (!made) {
@@ -567,6 +573,7 @@ export class NewProjectDialog extends Picker {
   go(cx) {
     if (this.text === undefined || this.done) return;
     const { taken, chosen, made, blocked } = this.view();
+    if (blocked) this.folder.check(this.cx); // looked at again: rights, or a machine, may be back
     if (taken || blocked) return; // said under the field already
     const { problem } = checkNew(this.input.value(), [...chosen.map((r) => r.ref), ...(made ? ["its folder"] : [])]);
     this.error = problem ?? "";
@@ -574,7 +581,7 @@ export class NewProjectDialog extends Picker {
     this.fresh((now, lost) => {
       const names = now.chosen.map((r) => r.ref);
       const { name } = checkNew(this.input.value(), now.made ? [...names, "its folder"] : names);
-      if (name && now.made) this.withFolder("new", name, { spaces: names }, lost || now.from.ask);
+      if (name && now.made) this.withFolder("new", name, now.chosen, lost || now.from.ask);
       else if (name) this.apply("new", name, { spaces: names }, lost || now.from.ask);
       else this.done = false;
     });
@@ -586,7 +593,7 @@ export class NewProjectDialog extends Picker {
     if (!taken || (!chosen.length && !made) || blocked || this.done) return;
     this.fresh((now, lost) => {
       const ask = lost || now.taken?.lead || now.from.ask;
-      if (now.taken && now.made) this.withFolder("add", now.taken.title, { spaces: now.chosen.map((r) => r.ref), names: now.chosen.map((r) => r.name) }, ask);
+      if (now.taken && now.made) this.withFolder("add", now.taken.title, now.chosen, ask);
       else if (now.taken && now.chosen.length) this.apply("add", now.taken.title, { spaces: now.chosen.map((r) => r.ref), names: now.chosen.map((r) => r.name) }, ask);
       else this.done = false;
     });
@@ -594,7 +601,7 @@ export class NewProjectDialog extends Picker {
 
   render() {
     const t = theme();
-    const { rows, empty, taken, chosen, from, made, blocked } = this.view();
+    const { rows, empty, taken, chosen, from, made, blocked, stuck } = this.view();
     const red = t.blocked ?? t.ansi1;
     const count = chosen.length + (made ? 1 : 0);
     // The spaces scroll; the folder's row or field stands under them, always in sight. With no space to tick only the folder is
@@ -604,7 +611,7 @@ export class NewProjectDialog extends Picker {
       this.text !== undefined && rows.length === 0
         ? null
         : this.list(t, rows.map((r) => this.spaceRow(t, r, chosen.includes(r))), empty).when(fits && this.text !== undefined, (el) => el.flex_none().h(rows.length * ROW_STEP - 2));
-    const folder = this.folder.draw(t, (t, input) => this.frame(t, input));
+    const folder = this.folder.draw(t, (t, input) => this.frame(t, input), stuck);
     const name = this.frame(t, this.input).when(Boolean(taken), (el) => el.border_color(red));
     const clash = taken
       ? [
