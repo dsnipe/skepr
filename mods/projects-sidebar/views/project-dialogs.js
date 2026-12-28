@@ -531,7 +531,7 @@ export class NewProjectDialog extends Picker {
   apply(action, project, args, ask) {
     close();
     if (ask) openPlan(action, { project, args });
-    else request({ action, project, args, direct: true });
+    else request(action === "new" ? { action, project, args, direct: true } : { action, project, args, ifAsked: true }); // Create: said under the list; Add: hp says whether to ask
   }
 
   go(cx) {

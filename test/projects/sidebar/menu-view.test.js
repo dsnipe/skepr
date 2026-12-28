@@ -682,7 +682,7 @@ test("a name that is taken is said under the field: that project's spaces leave 
   assert.equal(create(dialog).arg("opacity"), undefined);
 });
 test("\"Add these spaces to it\" adds the chosen ones to the project that has the name, at once when no lead is concerned", async () => {
-  const view = await sidebar("tab-lead-working", { "project add --json --yes -- Project A notes": wrote("Plan: add notes to Project A", "notes is in Project A.") }, { window: named(), projects: FREE });
+  const view = await sidebar("tab-lead-working", { "project add --json --dry-run -- Project A notes": planned(false, "Add notes to Project A?", "Add"), "project add --json --yes -- Project A notes": wrote("Plan: add notes to Project A", "notes is in Project A.") }, { window: named(), projects: FREE });
   const dialog = await newDialog(view);
   typed(dialog, "Project A");
   assert.equal(dialog.draw().get("dialog-add-to"), undefined); // nothing chosen yet
@@ -690,7 +690,7 @@ test("\"Add these spaces to it\" adds the chosen ones to the project that has th
   dialog.draw().get("dialog-add-to").click();
   await dialog.settle();
   await after(view);
-  assert.deepEqual(view.words(), ["project add --json --yes -- Project A notes"]);
+  assert.deepEqual(view.words(), ["project add --json --dry-run -- Project A notes", "project add --json --yes -- Project A notes"]);
   assert.equal(view.toasts()[0].title, "Added notes to Project A");
   assert.equal(view.toasts()[0].action.label, "Undo");
 });
@@ -703,6 +703,18 @@ test("\"Add these spaces to it\" shows the card when that project has a lead", a
   await dialog.settle();
   assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "add", changed: false, project: "Shop", args: { spaces: ["notes"], names: ["notes"] } });
   assert.deepEqual(view.words(), []);
+});
+test("\"Add these spaces to it\" that takes another project's last space shows the card, with no lead anywhere", async () => {
+  const projects = { ...FREE, projects: { ...FREE.projects, n: { title: "Notes", members: ["spD"] } } };
+  const view = await sidebar("tab-lead-working", { "project add --json --dry-run -- Notes scratch": planned(true, "Add scratch to Notes?", "Add") }, { window: named(), projects });
+  const dialog = await newDialog(view);
+  typed(dialog, "Notes");
+  row(dialog, "spE").click();
+  dialog.draw().get("dialog-add-to").click();
+  await dialog.settle();
+  await after(view);
+  assert.equal(view.overlays().at(-1).props.view, "project-plan");
+  assert.deepEqual(view.words(), ["project add --json --dry-run -- Notes scratch"]); // asked, nothing written
 });
 test("another project's last space says so before the button, and still writes at once", async () => {
   const view = await sidebar("tab-lead-working", { "project new --json --yes --space=scratch -- Docs": wrote('Plan: new project "Docs"', "Done.") }, { window: named(), projects: FREE });
