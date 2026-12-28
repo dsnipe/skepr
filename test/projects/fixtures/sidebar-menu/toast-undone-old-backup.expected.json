@@ -1,7 +1,7 @@
 {
  "toast": {
-  "title": "Undone: restore the backup 20261122T100000Z-001",
-  "body": "projects.json is as it was before that change",
+  "title": "Undone",
+  "body": "It is as it was before.",
   "level": "success",
   "timeout": 8000
  }

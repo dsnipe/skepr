@@ -57,7 +57,8 @@ words. `onStatus()` is text on one of them
 - `openSettings({ space?, section? })`: Skepr's settings window (mods/skepr-settings, the foot's Skepr); with
   `space`, that space's own settings. Never open it with your own size.
 - `toast({ title, body, level, action, timeout })`: every toast to the person goes through it; `toastWho(terminal, task)`
-  names who it is from.
+  names who it is from. A toast is never green: a done one is the accent, red is an alert or error, amber a warning
+  (green means only "waits for you").
 - `stateMark(id, say, { ring, short, capital, lit, grey })` (`state-mark.js`): a session's state, a dot and its word; `say`
   comes from `core/session-state.js`, the one place that picks the word and the colour.
 - `whoName(id, who, { strong, lit })` (`who-name.js`): who a session is, its role bolder and then what it is on;

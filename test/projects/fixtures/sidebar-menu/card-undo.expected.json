@@ -1,11 +1,23 @@
 {
  "card": {
-  "title": "Undo the last change (rename Shop Store)",
-  "notes": [],
-  "diff": [
+  "title": "Undo the last change?",
+  "rows": [
+   [
+    "Changes",
+    "Store is called Shop again."
+   ],
+   [
+    "Stays",
+    "every tab, session, Assistant and task."
+   ]
+  ],
+  "note": null,
+  "details": [
+   "projects.json",
    "@@ -5,3 +5,3 @@",
    "-      \"title\": \"Store\",",
-   "+      \"title\": \"Shop\","
+   "+      \"title\": \"Shop\",",
+   "A backup is kept."
   ],
   "apply": "Undo",
   "error": null

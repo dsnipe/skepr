@@ -53,3 +53,12 @@ test("the window's toasts say the same words as these (mods/chat, lib/ui.js), an
   expect(read("web/plugins/alerts/toasts.tsx")).toContain("@core/toasts.js");
   expect(read("service/push.ts")).toContain("../core/toasts.js");
 });
+
+// SB-70: a "done" toast has no state colour: green means only "waits for you", amber works.
+test("no toast is green, and a done one is the accent", () => {
+  expect(tone("success")).toBe("accent");
+  for (const level of ["info", "success", "warning", "error", "alert", undefined]) expect(tone(level)).not.toBe("green");
+  expect(read("mods/toasts/main.js")).not.toContain("green");
+  expect(read("web/plugins/alerts/toasts.tsx")).not.toContain("bg-ready");
+  expect(read("lib/ui.js")).toContain('n.level === "success" ? "info"'); // Herdr's own toast, where no toasts float is shown
+});

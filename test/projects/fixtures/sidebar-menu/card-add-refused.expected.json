@@ -1,8 +1,9 @@
 {
  "card": {
   "title": "Add a space",
-  "notes": [],
-  "diff": [],
+  "rows": [],
+  "note": null,
+  "details": [],
   "apply": null,
   "error": "No space called \"nope\". Spaces not in a project: notes."
  }

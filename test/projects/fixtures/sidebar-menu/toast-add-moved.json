@@ -8,6 +8,6 @@
  "result": {
   "code": 0,
   "stderr": "",
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: add tools-ci to Shop\",\"  moves tools-ci out of Tools\",\"  Shop will have: lead: none; members: shop-site, tools-ci\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: add tools-ci to Shop\",\"  moves tools-ci out of Tools\",\"  Shop will have: lead: none; members: shop-site, tools-ci\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Move tools-ci to Shop?\",\"button\":\"Move\",\"rows\":[[\"Starts\",\"tools-ci stands under the heading Shop.\"],[\"Goes\",\"the place of tools-ci in Tools.\"],[\"Stays\",\"its tabs, sessions, Assistant and tasks.\"]],\"note\":\"You can undo this with \\\"Undo the last change\\\" in a project's menu.\",\"toast\":\"It left Tools; its tabs and sessions stay.\"}}"
  }
 }

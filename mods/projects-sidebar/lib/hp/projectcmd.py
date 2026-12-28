@@ -5,7 +5,7 @@ import os
 import re
 import sys
 
-from hp import leads, schema, stale
+from hp import leads, schema, stale, words
 from hp.adapter import ExternalError
 from hp.fsutil import atomic_write
 from hp.projectops import (Change, Denied, Doc, Refused, Spaces, SETTINGS, diff_lines, dumps, norm, op_add, op_delete, op_lead, op_new,
@@ -421,6 +421,11 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
         before_text = dumps(doc.data)
         if change.changed:
             validated(ctx, after_text)
+    try:
+        now = Doc(json.loads(before_text), doc.machine) if before_text else Doc.new(doc.machine)
+        then = Doc(json.loads(after_text), doc.machine)
+    except ValueError:                                          # an undo of a file nobody can read: hp's own lines alone
+        now = then = None
     plan = ["Plan: " + change.headline] + ["  " + n for n in change.notes]
     if change.changed and spaces is not None and change.slug and change.slug in new.projects():
         plan.append("  %s will have: lead: %s; members: %s" % (new.title(change.slug), describe_lead(new, new.lead(change.slug), spaces),
@@ -432,7 +437,11 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
         change.roles = change.tab_lead = True
         plan = ["Plan: " + change.headline, "  projects.json stays as it is; which session leads changes"]
     diff = diff_lines(before_text, after_text) if changed else []
-    data = {"command": command, "plan": plan, "diff": diff, "changed": changed or again, "written": False, "backup": None, "notes": []}
+    card = None
+    if (changed or again) and now is not None:
+        card = words.card(action, now, then, change, spaces, undoable=before_bytes is not None)
+        plan += words.lines(card)
+    data = {"command": command, "plan": plan, "diff": diff, "card": card, "changed": changed or again, "written": False, "backup": None, "notes": []}
     if not changed and not again:
         text = "\n".join(plan + ["Nothing to do: the file is already like that."])
         cli.emit(ctx.args, data, text)

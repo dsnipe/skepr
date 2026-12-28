@@ -47,10 +47,11 @@ test("a write names a project by its title and never by an id, and only the elev
   for (const action of ["rename", "new", "add", "remove", "lead", "colour"]) for (const how of ["plan", "write"]) assert.equal(hpWrite(action, "Shop", how), null, action + " without what to change");
 });
 test("a plan is the same plan only when its words and its diff are", () => {
-  const plan = (o = {}) => ({ code: 0, stderr: "", stdout: JSON.stringify({ plan: ["Plan: x", "  n"], diff: ["+a"], changed: true, written: false, backup: "/b", ...o }) });
+  const card = { title: "Undo?", button: "Undo", rows: [["Changes", "n"]] };
+  const plan = (o = {}) => ({ code: 0, stderr: "", stdout: JSON.stringify({ plan: ["Plan: x", "  n"], diff: ["+a"], changed: true, written: false, backup: "/b", card, ...o }) });
   const shown = planCard("undo", plan());
   assert.equal(samePlan(shown, planCard("undo", plan({ backup: "/other" }))), true);
-  for (const other of [{ plan: ["Plan: y", "  n"] }, { plan: ["Plan: x"] }, { diff: ["+b"] }, { diff: [] }, { changed: false }]) assert.equal(samePlan(shown, planCard("undo", plan(other))), false, JSON.stringify(other));
+  for (const other of [{ card: { ...card, title: "Other?" } }, { card: { ...card, rows: [] } }, { card: { ...card, note: "n" } }, { plan: ["Plan: x", "  n", "  m"] }, { diff: ["+b"] }, { diff: [] }, { changed: false }]) assert.equal(samePlan(shown, planCard("undo", plan(other))), false, JSON.stringify(other));
   assert.equal(samePlan(shown, planCard("undo", { code: 2, stdout: "", stderr: "hp project: nothing to undo" })), false);
   for (const junk of [null, undefined, {}, 5]) assert.equal(samePlan(junk, shown), false);
   assert.equal(samePlan(planCard("undo", { code: 2 }), planCard("undo", { code: 2 })), false); // a card without a plan is nothing to apply

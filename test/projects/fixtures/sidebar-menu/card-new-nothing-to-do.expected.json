@@ -1,8 +1,9 @@
 {
  "card": {
   "title": "New project \"Docs\"",
-  "notes": [],
-  "diff": [],
+  "rows": [],
+  "note": null,
+  "details": [],
   "apply": null,
   "error": null
  }

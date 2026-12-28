@@ -71,12 +71,12 @@ A right click on a project's header, or the "…" that shows while the pointer i
 
 - **Open the lead**: as the Lead button (not there when there is no lead to open);
 - **Show status**: a card with what `hp status <project>` prints;
-- **Rename…**, **Add space…**, **Remove space…**, **New project…**: a dialog chooses the names (a text field, or a list of this window's spaces by name with a filter; a space of another project says "moves out of …"), then the same plan card as below; the project is made **without a lead**; its name can be in any language (the id is made for you), and a name another project has is refused;
+- **Rename…**, **Add space…**, **Remove space…**, **New project…**: a dialog chooses the names (a text field, or a list of this window's spaces by name with a filter; a space of another project says "moves out of …"), then a card that says in plain words what starts, what stops and what stays (the changes to `projects.json` are under **Details**); the project is made **without a lead**; its name can be in any language (the id is made for you), and a name another project has is refused;
 - **Make lead…** / **Set lead…** (**Choose a lead…** when the lead's session is closed): picks the project's lead; a tab with several sessions has a row for each;
 - **Repair…** (only while the project names a closed space) and **Delete project…**;
 - **Colour…**: Automatic (the colour from the project's id) and eight named swatches; a pick runs `hp project set <project> color <name>` (Automatic: `--unset`) at once, like Pause, and the toast is the way to undo. The picked colour (`color` in `projects.json`) wins over the automatic one on the squares and the line; the web app's Tasks view uses it too;
 - **Pause** / **Resume**: runs `hp project pause` (`resume`) at once; a toast says so, and a click on it is the way to undo (it opens the card below);
-- **Undo the last change**: a card with what `hp project undo --dry-run` prints (the plan and the diff); only its button, or Enter, writes, and only the plan that is on the card.
+- **Undo the last change**: a card that says what comes back (the changes to `projects.json` are under **Details**); only its button, or Enter, writes, and only the change that is on the card.
 
 The first project has no header to click: an **icon left of the "+"** of the Spaces list opens the same New project dialog (not in the narrow rail).
 

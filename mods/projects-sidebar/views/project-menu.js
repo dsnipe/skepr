@@ -2,11 +2,12 @@
 // that stays. Pure half: ../project-menu.js. It changes projects only by running `hp project` (Q-42): never a file.
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, nextCommand, notify, openOverlay, props, run, settings, setShared, shared, theme } from "herdr";
+import { appHome, checking, closeOverlay, exec, nextCommand, openOverlay, props, run, settings, setShared, shared, theme } from "herdr";
 import { BOX, MENU, MOD, atOnce, colourItems, freshJobs, hpCall, hpStatus, hpWrite, menuHeight, menuItems, planCard, resultToast, samePlan, statusCard } from "../project-menu.js";
 import { COLOURS } from "../project-colour.js";
 import { showLeadHere } from "../lead-tab.js";
-import { TEXT } from "./ui.js";
+import { Icon, TEXT } from "./ui.js";
+import { toast } from "../ui.js";
 import { button, openLeadPick, openNewProject, openPick, openPlan, openRename } from "./project-dialogs.js";
 
 const CHANGE_MS = 10000; // a change or its plan
@@ -107,12 +108,12 @@ export class MenuRunner {
   // What does not apply at once is written only as the plan the person has seen on the card.
   async one({ action, project, args, shown }, cx) {
     if (!atOnce(action)) {
-      const now = planCard(action, await hp(hpWrite(action, project, "plan", args), CHANGE_MS), args);
+      const now = planCard(action, await hp(hpWrite(action, project, "plan", args), CHANGE_MS));
       if (!samePlan(shown, now)) return openPlan(action, { changed: true, project: project ?? undefined, args });
     }
     const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
     this.onWritten(cx); // first: a toast that cannot be shown must not hide the change
-    notify(resultToast(action, project, result, args));
+    toast(resultToast(action, project, result, args)); // Skepr's own toast: no green dot (SB-70)
   }
 }
 
@@ -133,7 +134,7 @@ export class ProjectMenu {
     else if (id === "rename") openRename(title);
     else if (id === "colour") openColour({ project, title, colour });
     else if (id === "add" || id === "remove") openPick(id, { project, title, machine });
-    else if (id === "lead" && typeof lead?.disabled === "string") notify({ title: `${lead.label} is not available`, body: lead.disabled, level: "info", timeout: 8000 }); // the reason, not an empty dialog
+    else if (id === "lead" && typeof lead?.disabled === "string") toast({ title: `${lead.label} is not available`, body: lead.disabled, level: "info", timeout: 8000 }); // the reason, not an empty dialog
     else if (id === "lead") openLeadPick({ project, title, machine, ...(now ? { now } : {}) });
     else if (id === "new") openNewProject(machine);
     else if (id === "repair") openPlan("repair", { project: title });
@@ -307,7 +308,7 @@ class Card {
   }
 
   failed(t, why) {
-    return div().id("project-card-error").flex_1().min_h(0).text_color(t.blocked ?? t.ansi1).child(why);
+    return div().id("project-card-error").flex_1().min_h(0).child(why);
   }
 
   reading(t) {
@@ -330,11 +331,12 @@ export class StatusCard extends Card {
   }
 }
 
-// The plan of a change, before it is written (Q-41): hp's dry run, then Cancel or the change.
+// The plan of a change, before it is written (Q-41, SB-69): hp's words for it (a question, rows, one dim line), "Details" for the file,
+// then Cancel or the change. No state colour: red only on the button that removes something.
 export class PlanCard extends Card {
   async ask() {
     const { action, project, args } = props();
-    return planCard(action, await hp(hpWrite(action, project, "plan", args), CHANGE_MS), args);
+    return planCard(action, await hp(hpWrite(action, project, "plan", args), CHANGE_MS));
   }
 
   // Enter presses the button of every card but a red one: a delete is a click on its button, never a key (Q-51).
@@ -353,20 +355,48 @@ export class PlanCard extends Card {
     request({ action, project: project ?? null, ...(args === undefined ? {} : { args }), shown: this.card });
   }
 
+  // One row: its word, then what it says.
+  row(t, [label, text], i) {
+    return h_flex()
+      .id(`card-row-${i}`)
+      .flex_none()
+      .gap(8)
+      .items_start()
+      .child(div().flex_none().w(72).font_semibold().child(label))
+      .child(div().flex_1().min_w(0).text_color(t.muted).child(text));
+  }
+
+  toggle(t) {
+    return h_flex()
+      .id("card-details")
+      .flex_1()
+      .items_center()
+      .gap(4)
+      .text_size(TEXT.label)
+      .text_color(t.dim)
+      .cursor_pointer()
+      .on_click((_e, cx) => {
+        this.open = !this.open;
+        cx.notify();
+      })
+      .child("Details")
+      .child(Icon(this.open ? "chevron-down" : "chevron-right", 12));
+  }
+
   render() {
     const t = theme();
     const card = this.card;
     if (!card) return this.draw(t, planCard(props().action, null).title, [this.reading(t)], [button("card-close", "Cancel", t, false, close)]);
     if (card.error) return this.draw(t, card.title, [this.failed(t, card.error)], [button("card-close", "Close", t, true, close)]);
     const body = [
-      ...(props().changed ? [div().flex_none().text_color(t.working).child("The plan changed while the card was open: look again")] : []),
-      ...card.notes.map((n) => div().flex_none().child(n)),
-      ...(card.diff.length
-        ? [div().flex_none().text_size(TEXT.caption).text_color(t.dim).child("Changes to projects.json"), this.printed(t, card.diff), div().flex_none().text_color(t.dim).child("A backup is kept.")]
-        : [div().flex_1()]),
+      ...(props().changed ? [div().flex_none().text_color(t.dim).child("The plan changed while the card was open: look again")] : []),
+      ...card.rows.map((r, i) => this.row(t, r, i)),
+      ...(card.note ? [div().id("card-note").flex_none().text_color(t.dim).child(card.note)] : []),
+      ...(this.open ? [this.printed(t, card.details)] : [div().flex_1()]),
     ];
-    if (!card.apply) return this.draw(t, card.title, body, [button("card-close", "Close", t, true, close)]);
+    const toggle = card.details.length ? [this.toggle(t)] : [];
+    if (!card.apply) return this.draw(t, card.title, body, [...toggle, button("card-close", "Close", t, true, close)]);
     const danger = card.danger === true;
-    return this.draw(t, card.title, body, [button("card-close", "Cancel", t, danger, close), button("card-apply", card.apply, t, true, () => this.press(), danger)]);
+    return this.draw(t, card.title, body, [...toggle, button("card-close", "Cancel", t, danger, close), button("card-apply", card.apply, t, true, () => this.press(), danger)]);
   }
 }

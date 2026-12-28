@@ -1,7 +1,7 @@
 {
  "toast": {
   "title": "Deleted Shop",
-  "body": "Click to undo, or later: hp project undo",
+  "body": "All its spaces are still open. Click to undo",
   "level": "success",
   "timeout": 30000,
   "action": {

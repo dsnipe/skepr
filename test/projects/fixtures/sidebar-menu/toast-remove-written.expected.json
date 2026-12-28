@@ -1,7 +1,7 @@
 {
  "toast": {
-  "title": "Removed notes from Shop",
-  "body": "Undo the last change in the project menu puts it back",
+  "title": "Took notes out of Shop",
+  "body": "Its tabs and sessions stay as they are.",
   "level": "success",
   "timeout": 8000
  }

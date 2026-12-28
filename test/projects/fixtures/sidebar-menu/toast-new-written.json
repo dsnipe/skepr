@@ -11,6 +11,6 @@
  "result": {
   "code": 0,
   "stderr": "",
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: new project \\\"Docs\\\": spaces notes, scratch; no lead\",\"  Docs will have: lead: none; members: notes, scratch\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}"
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: new project \\\"Docs\\\": spaces notes, scratch; no lead\",\"  Docs will have: lead: none; members: notes, scratch\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Make project Docs?\",\"button\":\"Make\",\"rows\":[[\"Starts\",\"Docs is a heading over notes and scratch, with no lead yet.\"],[\"Stays\",\"every tab, session, Assistant and task, as it is.\"]],\"note\":\"You can undo this with \\\"Undo the last change\\\" in a project's menu.\",\"toast\":\"Undo the last change, in a project's menu, takes it back.\"}}"
  }
 }

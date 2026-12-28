@@ -1,11 +1,21 @@
 {
  "card": {
-  "title": "Add notes to Shop",
-  "notes": [
-   "Shop will have: lead: none; members: shop-site, notes"
+  "title": "Add notes to Shop?",
+  "rows": [
+   [
+    "Starts",
+    "notes stands under the heading Shop."
+   ],
+   [
+    "Stays",
+    "its tabs, sessions, Assistant and tasks."
+   ]
   ],
-  "diff": [
-   "+n"
+  "note": "You can undo this with \"Undo the last change\" in a project's menu.",
+  "details": [
+   "projects.json",
+   "+n",
+   "A backup is kept."
   ],
   "apply": "Add",
   "error": null

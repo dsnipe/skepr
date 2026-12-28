@@ -3,7 +3,7 @@
 // the work area, bottom right ({ "floating": [{ "content": { "mod": "toasts" }, "edge": "bottom",
 // "align": "end" }] } in the layout). Mods post with toast() from ui.js, which keeps them in
 // shared "toasts" (newest last); this draws the last three. Each: a dot (red for an alert or an
-// error, amber a warning, green done, the accent otherwise), its title on one line, its body
+// error, amber a warning, the accent otherwise), its title on one line, its body
 // wrapped to at most 3 lines, and an X on hover. A click runs its action (going to the agent)
 // and closes it. Each goes after its timeout; never while the pointer is on them.
 
@@ -11,7 +11,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { placement, run, shared, setShared, theme } from "herdr";
 import { note } from "./usage.js";
-import { TOASTS, TEXT, RADIUS, red, amber, green } from "./ui.js";
+import { TOASTS, TEXT, RADIUS, red, amber } from "./ui.js";
 // How many, how wide, how long and in which color: core/toasts.js, shared with the web app's toasts.
 import { every } from "./repeat.js";
 import { HOST_FULL, TITLE, BODY, hostFull } from "./host-full.js";
@@ -19,7 +19,7 @@ import { SHOWN, WIDTH, LINES, BODY_MAX, tone, clip, unexpired } from "./core/toa
 
 const LINE = 18;    // the body's line height: LINES (3) lines at most
 
-const color = (level, t) => ({ red: red(), amber: amber(), green: green() }[tone(level)] ?? t.accent);
+const color = (level, t) => ({ red: red(), amber: amber() }[tone(level)] ?? t.accent);
 
 export default class Toasts extends View {
   init(_props, cx) {

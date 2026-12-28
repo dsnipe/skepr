@@ -4,7 +4,7 @@
  "project": null,
  "result": {
   "code": 0,
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: undo the last change (add Shop shop-data)\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[]}",
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: undo the last change (add Shop shop-data)\"],\"diff\":[],\"changed\":true,\"written\":true,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Undo the last change?\",\"button\":\"Undo\",\"rows\":[[\"Changes\",\"Shop: shop-data leaves it.\"],[\"Stays\",\"every tab, session, Assistant and task.\"]],\"note\":null,\"toast\":\"It is as it was before.\"}}",
   "stderr": ""
  }
 }

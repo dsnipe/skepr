@@ -82,6 +82,7 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
 
 ## Projects tests
 
+- Projects tests and docs may hold no Cyrillic letters (`test_sources`): a test that needs one builds it with `chr()`.
 - A test that starts a real process gives the child a `HOME` (`SandboxTestCase.env` does; a direct `subprocess` call
   needs its own): `home_guard` fails a child without one. `bin/skepr` can be imported with `SourceFileLoader`.
 - The suite sets `HP_BIN` (a stand-in `hp` path of a known length, so block sizes don't depend on the temporary folder);

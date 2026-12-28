@@ -1,7 +1,7 @@
 {
  "toast": {
   "title": "Shop is already paused",
-  "body": "Nothing was written",
+  "body": "Nothing changed",
   "level": "info",
   "timeout": 8000
  }

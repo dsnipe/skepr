@@ -113,8 +113,8 @@ test("T-LS-28 a session is given to hp by its terminal, and said so on the card 
   const args = { kind: "session", terminal: "t4", space: "shop-site", tab: "Assistant" };
   assert.deepEqual(hpWrite("lead", "Shop", "write", args), ["project", "lead", "--json", "--yes", "--session=t4", "--", "Shop"]);
   for (const terminal of [undefined, "", "-x", "t4 --yes", "a;b"]) assert.equal(hpWrite("lead", "Shop", "write", { ...args, terminal }), null);
-  const answer = { code: 0, stdout: JSON.stringify({ plan: ["Plan: x"], diff: [], changed: true, written: true }), stderr: "" };
-  assert.match(planCard("lead", answer, args).notes.join(), /the session you picked gets the lead block .*shop-site's Assistant becomes a member/);
+  const answer = { code: 0, stdout: JSON.stringify({ plan: ["Plan: x"], diff: [], changed: true, written: true, card: { title: "Make tab Assistant in shop-site the lead?", button: "Make lead", rows: [] } }), stderr: "" };
+  assert.equal(planCard("lead", answer).title, "Make tab Assistant in shop-site the lead?");
   assert.equal(resultToast("lead", "Shop", answer, args).title, "The session you picked in tab Assistant, shop-site now leads Shop");
 });
 

@@ -1,13 +1,23 @@
 {
  "card": {
-  "title": "Remove notes from Shop",
-  "notes": [
-   "Shop will have: lead: none; members: shop-site"
+  "title": "Take notes out of Shop?",
+  "rows": [
+   [
+    "Stays",
+    "its tabs, sessions, Assistant and tasks."
+   ],
+   [
+    "Goes",
+    "the place of notes in Shop."
+   ]
   ],
-  "diff": [
-   "-n"
+  "note": "You can undo this with \"Undo the last change\" in a project's menu.",
+  "details": [
+   "projects.json",
+   "-n",
+   "A backup is kept."
   ],
-  "apply": "Remove",
+  "apply": "Take out",
   "error": null
  }
 }

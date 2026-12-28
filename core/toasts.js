@@ -21,8 +21,9 @@ export const timeoutOf = (n) => n.timeout ?? TIMEOUT[n.level] ?? TIMEOUT_DEFAULT
 export const KEEP_MS = 120000;
 export const KEEP = 4;
 
-// A toast's dot: red for an alert or an error, amber a warning, green done, the accent otherwise.
-export const tone = (level) => (level === "alert" || level === "error" ? "red" : level === "warning" ? "amber" : level === "success" ? "green" : "accent");
+// A toast's dot: red for an alert or an error, amber a warning, the accent otherwise, a "done" one too: green means
+// only "waits for you" (the sidebar's ready mark), so no toast is green.
+export const tone = (level) => (level === "alert" || level === "error" ? "red" : level === "warning" ? "amber" : "accent");
 
 export const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 

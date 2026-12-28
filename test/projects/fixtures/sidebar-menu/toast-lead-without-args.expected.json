@@ -1,7 +1,7 @@
 {
  "toast": {
   "title": "The lead of Shop changed",
-  "body": "Undo the last change in the project menu puts it back",
+  "body": "Undo the last change, in a project's menu, takes it back.",
   "level": "success",
   "timeout": 8000
  }

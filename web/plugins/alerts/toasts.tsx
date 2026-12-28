@@ -35,7 +35,7 @@ export function toast(n: Omit<Toast, 'id' | 'at'>) {
 }
 const dismiss = (id: string) => set(list.filter((n) => n.id !== id))
 
-const DOT: Record<string, string> = { red: 'bg-need', amber: 'bg-work', green: 'bg-ready', accent: 'bg-accent' }
+const DOT: Record<string, string> = { red: 'bg-need', amber: 'bg-work', accent: 'bg-accent' }
 
 /** who it is, as the window's toastWho: a task's agent by its ref (and its machine, not this computer's), an Assistant
  *  by its space */

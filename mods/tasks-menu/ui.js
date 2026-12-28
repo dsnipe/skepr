@@ -203,7 +203,7 @@ export function toast(n) {
     if (!shared(HOST_FULL)?.closed) return "";
     n = { ...n, body: WORDS };
   }
-  if (!hasToasts(layout())) return notify({ ...n, level: n.level === "alert" ? "error" : n.level ?? "info" });
+  if (!hasToasts(layout())) return notify({ ...n, level: n.level === "alert" ? "error" : n.level === "success" ? "info" : n.level ?? "info" });
   const at = Date.now();
   const id = `${at.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const kept = (shared(TOASTS) ?? []).filter((x) => at - x.at < 120000).slice(-4);

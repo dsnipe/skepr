@@ -1,12 +1,25 @@
 {
  "card": {
-  "title": "Shop: the lead becomes the tab \"Main\" in shop-data",
-  "notes": [
-   "Shop will have: lead: the tab \"Main\" in shop-data; members: shop-site",
-   "Roles: tab Main in shop-data gets the lead block of a person's own session (lead-tab.md) on its next prompt; shop-data's Assistant becomes a member (member.md); tab Coordinator in shop-site is no longer the lead"
+  "title": "Make tab Main in shop-data the lead?",
+  "rows": [
+   [
+    "Starts",
+    "it hears the news of tasks in Shop and can write to the Assistants and workers of its spaces."
+   ],
+   [
+    "Stops",
+    "tab Coordinator in shop-site leads no more. Between spaces it writes to the new lead."
+   ],
+   [
+    "Stays",
+    "tabs, sessions and tasks."
+   ]
   ],
-  "diff": [
-   "+x"
+  "note": "You can undo this with \"Undo the last change\" in a project's menu.",
+  "details": [
+   "projects.json",
+   "+x",
+   "A backup is kept."
   ],
   "apply": "Make lead",
   "error": null
