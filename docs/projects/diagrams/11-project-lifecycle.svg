@@ -30,9 +30,9 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:13px;fill:#14202b}
 
 <rect x="250" y="72" width="190" height="86" rx="10" class="box"/>
 <text x="264" y="94" class="h">add / remove</text>
-<text x="264" y="113" class="m">add Shop db</text>
+<text x="264" y="113" class="m">add Shop db cache</text>
 <text x="264" y="129" class="m">remove Shop db</text>
-<text x="264" y="148" class="mut" style="font-size:11px">a space moves from another project</text>
+<text x="264" y="148" class="mut" style="font-size:11px">also spaces of another project</text>
 
 <rect x="500" y="72" width="230" height="86" rx="10" class="ok"/>
 <text x="514" y="94" class="h">lead</text>
@@ -49,6 +49,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:13px;fill:#14202b}
 <path class="arrow" d="M440 115H496" marker-end="url(#fo)"/>
 <path class="arrow" d="M730 115H776" marker-end="url(#fo)"/>
 <text x="20" y="178" class="mut">Also: rename (the title, never the id), pause | resume, set icon | status | notes_dir | policy.news_nudge | color, list, show (read-only).</text>
+<text x="20" y="194" class="mut">When the lead's space leaves, the same command says who leads next (--next-space, --next-none). A project goes with its last space.</text>
 
 <text x="20" y="214" class="cap">2  EVERY WRITE, THE SAME WAY</text>
 <rect x="20" y="224" width="140" height="64" rx="10" class="box"/>

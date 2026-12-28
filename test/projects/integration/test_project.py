@@ -370,12 +370,12 @@ class Writes(ProjectCase):
             self.assertEqual(self.read()["projects"][slug]["title"], name)
             self.assertEqual(self.hp("project", "show", name).returncode, 0, name)
             self.assertEqual(self.hp("status", name).returncode, 0, name)
-        self.assertIn(self.hp("validate").returncode, (0, 1))             # 1: a project whose space moved on has none
+        self.assertEqual(self.hp("validate").returncode, 0)
 
     def test_pc4_a_very_long_name_keeps_its_title_and_gets_a_short_id(self):                    # T-PC-91
         long = "shop " * 60
         self.write("new", long, "--space", "Amber")
-        self.write("new", long + "two", "--space", "Amber")
+        self.write("new", long + "two", "--space", "herdr-projects")
         data = self.read()["projects"]
         slugs = [s for s in data if s != "apricot"]
         self.assertEqual([data[s]["title"] for s in slugs], [long.strip(), long + "two"])
@@ -433,13 +433,8 @@ class Writes(ProjectCase):
         self.assertIn("Nothing to do", done.stdout)
         self.assertEqual(len(self.backups()), 1)
 
-    def test_pc5_add_will_not_take_a_lead_space_or_a_home_space_from_where_it_is(self):        # T-PC-36
+    def test_pc5_add_will_not_take_a_home_space_from_where_it_is(self):                          # T-PC-36
         self.put_projects("star")
-        for args in (("add", "apricot", "Home"), ):          # Home is not a project space: fine
-            pass
-        done = self.hp("project", "new", "Shop", "--space", "Amber", "--yes")
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("is the lead space of Apricot", done.stderr)
         data = self.read()
         data["home"] = ["sp4abb9f30ea9d19439397f2abf7a62c47"]
         self.put_projects(json.dumps(data), raw=True)
@@ -447,14 +442,10 @@ class Writes(ProjectCase):
         self.assertEqual(done.returncode, 2)
         self.assertIn("home space", done.stderr)
 
-    def test_pc6_remove_takes_a_member_out_and_refuses_the_lead_and_strangers(self):           # T-PC-37
+    def test_pc6_remove_takes_a_member_out_and_refuses_strangers(self):                         # T-PC-37
         self.put_projects("star")
         self.write("remove", "apricot", INFRA_NAME)
         self.assertEqual(self.read()["projects"]["apricot"]["members"], [SITE])
-        done = self.hp("project", "remove", "apricot", "Amber", "--yes")
-        self.assertEqual(done.returncode, 2)
-        self.assertIn("is the lead", done.stderr)
-        self.assertIn("Make lead… in its menu", done.stderr)
         done = self.hp("project", "remove", "apricot", "Home", "--yes")
         self.assertEqual(done.returncode, 2)
         self.assertIn("is not in Apricot", done.stderr)

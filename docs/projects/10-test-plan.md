@@ -718,7 +718,7 @@ Test modules: `test/projects/unit/test_enforce.py` (the setting and the log), `t
 
 ### 5.16 `hp project`
 
-Test modules: `test/projects/integration/test_project.py` (all rows; processes against the fakes, one in-process `main` for the interactive y), `test/projects/unit/test_prompts.py` (the lint whitelist gains `project`). Callers: `t1cf` is a member space's Assistant, `t1bn` a plain tab of a member space, `t1v` the lead Assistant of `star.json`, `t21t` the lead tab of `tab-lead.json`.
+Test modules: `test/projects/integration/test_project.py` (the T-PC rows), `test_project_spaces.py` (the T-PS rows: several spaces, the next lead, the last space), `test_project_undo.py` and `test_undo_rule.py` (T-UN) ( processes against the fakes, one in-process `main` for the interactive y), `test/projects/unit/test_prompts.py` (the lint whitelist gains `project`). Callers: `t1cf` is a member space's Assistant, `t1bn` a plain tab of a member space, `t1v` the lead Assistant of `star.json`, `t21t` the lead tab of `tab-lead.json`.
 
 | ID | What it checks | Input | Expected result | Lvl | Pri. | Req. |
 |---|---|---|---|---|---|---|
@@ -765,8 +765,8 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-PC-33 | one space is written with no note about its size | `new Shop --space Amber` | no note; written | I | P1 | PC-4 |
 | T-PC-34 | a space of another project moves, in one write | `new Shop --space apricot-infra --space Amber` | the plan says "moves"; both projects edited; valid | I | P0 | PC-4, PC-5 |
 | T-PC-35 | `add` appends; a repeat has nothing to do | `add apricot Amber` twice | a member added; second: "Nothing to do", one backup | I | P0 | PC-5, PC-11 |
-| T-PC-36 | a lead space and a home space are not taken | `star.json`; `add apricot Home` with Home in `home` | code 2, "is the lead space of Apricot"; "home space" | I | P0 | PC-5 |
-| T-PC-37 | `remove` takes a member out; the lead and a stranger are refused | `star.json` | members shrink; "is the lead" with the command; "is not in Apricot" | I | P0 | PC-6 |
+| T-PC-36 | a home space is not taken (a lead's space: T-PS-20..25) | `star.json`; `add apricot Home` with Home in `home` | code 2, "home space" | I | P0 | PC-5 |
+| T-PC-37 | `remove` takes a member out; a stranger is refused (the lead's space: T-PS-20..25) | `star.json` | members shrink; "is not in Apricot" | I | P0 | PC-6 |
 | T-PC-38 | `rename` changes the title only | `rename apricot "Apricot 2"` | same id; found by the new title | I | P1 | PC-7 |
 | T-PC-39 | `delete` removes the entry only | `two-projects.json` | the other project stays; valid; "nothing in the spaces changes" | I | P0 | PC-8 |
 | T-PC-40 | `lead --tab` writes the tab endpoint, the lead space leaves the members, and the roles line and the line about the person's session print | `lead apricot --tab apricot-site#Coordinator` | `tab:<id>#Coordinator`; members shrink; valid; both lines | I | P0 | PC-9, PC-19 |
@@ -845,9 +845,37 @@ Test modules: `test/projects/integration/test_project.py` (all rows; processes a
 | T-UN-50 | the rule itself: an undo takes back its own change and nothing else (`test_undo_rule.py`) | generated: 2 or 3 projects, leads, closed and reopened spaces, two machines; a change, later changes, hand edits and undoes; fixed seeds, `HP_UNDO_SEED=<n>` runs one | what the change did not touch is the same byte for byte; it is the last change of the named project; what did not go back is said; a refused undo writes nothing | I | P0 | PC-15, PC-33, PC-16 |
 | T-UN-51 | a `repair` of every project, undone in one and then in another | two projects with a closed space each | each part goes back on its own, also when a later `repair` left the very bytes of the first | I | P0 | PC-15, PC-33 |
 | T-UN-52 | an order and a spelling somebody gave since | hand edit of the members, the keys and an id | they stay | I | P1 | PC-33 |
+| T-UN-53 | the same rule when changes name several spaces, a lead's space leaves with an answer, and a project goes with its last space | the generator of T-UN-50 with one to three spaces in a change, its own fixed seeds | as T-UN-50; more than half of the undos are written, and the question of PC-37 comes up | I | P0 | PC-15, PC-33, PC-36 |
 | T-UN-40 | delete and undo give the session its lead back | a bound lead | the bytes and the entry as before; one lock around both | I | P0 | PC-34, PJ-46 |
 | T-UN-41 | a lead change goes back to the session before it | `lead --none` | the entry as before | I | P0 | PC-34 |
 | T-UN-42 | a session that is gone | `again` says closed | the plan says pick a lead again; the words and the entry stay | I | P0 | PC-34 |
+| T-PS-01 | several spaces are added in one write and one undo | `add Apricot Amber herdr-projects` | one backup, record and log line; the members in the order given; the undo gives the bytes back | I | P0 | PC-5, PC-36 |
+| T-PS-02 | one that is there already is said, the others are added | `add` of a member and Amber | the note; the undo is called "add Amber"; again: "Nothing to do" | I | P1 | PC-5 |
+| T-PS-03 | several spaces are taken out in one write and one undo | `remove` of two of three | as T-PS-01 | I | P0 | PC-6, PC-36 |
+| T-PS-04 | one wrong name and nothing of it happens | an unknown space, one of no project, one named twice, a home space, each beside a good one | code 2 with the reason; file, log, records and backups untouched | I | P0 | PC-36, PC-2 |
+| T-PS-05 | a write that fails halfway leaves both projects | a move of two spaces, one the lead's, on a full disk | not 0; the file, records and backups as before | I | P0 | PC-36, PC-16 |
+| T-PS-06 | spaces of two projects move in one write and each move is said | `add Docs` with a space of Apricot and one of Blog | the notes and the card name both; one undo puts all three projects back | I | P0 | PC-5, PC-36 |
+| T-PS-07 | a space of another machine is added, moved and taken out | demo-verify on `box-east` | its `<machine>/<id>` in the members; the undo gives the bytes back | I | P0 | PC-2, PC-36 |
+| T-PS-10 | the project goes with its last space, undo brings both back | `remove Blog Amber` | the card says so first; no entry left; "Bring back Blog?"; the bytes as before | I | P0 | PC-36, PC-34 |
+| T-PS-11 | all its spaces at once is the same | `remove` of both spaces of the only project | "No space of it is left."; an empty `projects`; the bytes back | I | P1 | PC-36 |
+| T-PS-12 | moved to another project, the last space leaves none behind | `add Apricot Amber` from Blog | the plan and the card say it; undone from either side | I | P0 | PC-36, PC-15 |
+| T-PS-13 | a new project that takes another's last space says so | `new Docs` with Blog's only space | the card; one undo removes Docs and brings Blog back | I | P0 | PC-4, PC-36 |
+| T-PS-14 | a project that goes is asked no next lead | its only space is the lead's | no `next_lead`; an answer is refused | I | P0 | PC-36, PC-37 |
+| T-PS-15 | a project does not come back without a space | its last space moved, then moved on to a third project | `undo Blog` is code 2 and says where the space is; after `undo Docs` it works | I | P1 | PC-36, PC-33 |
+| T-PS-20 | without an answer the plan is the question; `--yes` writes nothing | `remove`, `add` and `new` with the lead's space | `next_lead` with its choices, `card` null, code 0; with `--yes` code 2 and the same words | I | P0 | PC-37, PC-11 |
+| T-PS-21 | nobody leads next | `--next-none` | no `lead`; the card says that nobody gets the news; undone | I | P0 | PC-37 |
+| T-PS-22 | another Assistant leads next | `--next-space` | it leads and is no member; the card has Starts; undone | I | P0 | PC-37 |
+| T-PS-23 | a move takes the lead's space along with others | `add Blog` with the lead's space and another | one write; Blog gets no lead; undone from Apricot | I | P0 | PC-37, PC-36 |
+| T-PS-24 | the next lead stays in the project | one that leaves too, a stranger, an answer nobody asked for | code 2 with the reason; nothing written | I | P0 | PC-37 |
+| T-PS-25 | two projects that lose their lead | `new Docs` with both leads' spaces | the one choice is nobody; a lead of their own is refused; undone | I | P1 | PC-37 |
+| T-PS-30 | the session that led stops and comes back with undo | a bound lead, `--next-space` | the entry goes, then is as before | I | P0 | PC-37, PC-34 |
+| T-PS-31 | moved to another project the session does not lead on by its old words | `add Blog`, `--next-tab` | the words of the new lead; the entry goes, then is as before | I | P0 | PC-37, PC-34 |
+| T-PS-32 | the session of a project that goes comes back | the last space moves, herdr-task forgets the entry | `leads` says "back"; the entry as before | I | P0 | PC-36, PC-34 |
+| T-PS-33 | a session is picked by its terminal | `--next-session` | its tab is the lead and the session is bound | I | P1 | PC-37, PC-31 |
+| T-PS-40 | a closed space goes together with an open one, and the project with them | a closed member and an open one | "the closed apricot-site and apricot-infra"; undone | I | P1 | PC-26, PC-36 |
+| T-PS-41 | a closed lead's space goes too, once it is said who leads next | a closed lead | without an answer refused; with one it goes, its name too | I | P0 | PC-26, PC-37 |
+| T-PS-42 | the last closed space takes the project with it | the only member is closed | the card; undone | I | P1 | PC-36, PC-26 |
+| T-PS-43 | `add` of several puts a reopened one in its old place | a closed entry of that name | the place is kept, the other is appended | I | P1 | PC-26, PC-5 |
 | T-UN-43 | a lead that cannot be set again | `restore` fails | code 6; the file, the records, the backups and the leads as before; the undo works later | I | P0 | PC-16, PC-34 |
 | T-UN-44 | a rename undone leaves the lead alone | a bound lead | no call about leads | I | P1 | PC-34 |
 | T-UN-45 | another session of the same tab goes back too, and the card says that it stops leading | `lead --session`; the first session open, and closed | the file as it is, the entry as before; the row Goes | I | P0 | PC-34, SB-71 |
@@ -974,11 +1002,13 @@ Test modules: `test/projects/unit/test_stale.py` (the pure code: `mods/projects-
 | T-STL-41 | add when the twin is already a member still drops the closed entry | both members | one member | U | P1 | PC-26 |
 | T-STL-42 | add of a space no closed entry matches is the old add | a space with another name | appended, no note | U | P0 | PC-26 |
 | T-STL-43 | two closed entries of one name are not guessed between | two dead ids, one name | the space is appended, the note says the closed ones stay | U | P1 | PC-26 |
+| T-STL-44 | two spaces of one name added together take one closed entry, and neither is lost | one closed entry, two open spaces of its name, one from another project | the first in its place, the other appended | U | P1 | PC-26, PC-36 |
+| T-STL-45 | a next lead whose name another space has is offered by its id | two members of one name | labels with the folders; each value finds its own space | U | P1 | PC-37, PC-2 |
 | T-STL-50 | remove takes a closed entry out by its recorded name and says "closed space" | a dead member | removed, its `names` entry gone, "(a closed space)" | U | P0 | PC-26 |
 | T-STL-51 | remove prefers the open member of that name, then the closed one | open and closed members of one name; the open twin outside the project | the open one goes first; then the closed one | U | P1 | PC-26 |
 | T-STL-52 | remove of a name nothing in the project has is the old refusal | an unknown name; an open space outside the project | "No space called" / "is not in" | U | P0 | PC-26 |
 | T-STL-53 | two closed entries of the name are ambiguous | two dead ids, one name | refused, "2 closed" | U | P1 | PC-26 |
-| T-STL-54 | a closed lead is refused like an open one | a dead lead | refused, "lead space" | U | P0 | PC-26 |
+| T-STL-54 | a closed lead's space asks who leads next, as an open one does (replaces "is refused") | a closed lead and a member; without an answer, then "nobody" | the question; then no lead, the member stays | U | P1 | PC-26, PC-37 |
 | T-STL-100 | `repair <project>` without `--yes`: the plan, the diff, "Nothing written" | a closed member, its twin open | the diff swaps the ids, nothing written, no backup, no log | I | P0 | PC-25, PC-11 |
 | T-STL-101 | `--yes` swaps the id in the members and `names`, keeps a backup and logs one line | the same | members `[twin, other]`, 1 backup, command `repair apricot` | I | P0 | PC-25, PC-13, PC-14 |
 | T-STL-102 | `--dry-run` never writes, even with `--yes` | the same | file unchanged | I | P0 | PC-25, PC-11 |
@@ -1226,6 +1256,9 @@ Test module: `test/projects/sidebar/addon-switch.test.js` (the real views on sta
 | T-SB-100 | **the words of the card for every action** as reference texts, with no file or program words in them; the card in the real views (rows, the dim line, Details with the file, the "plan changed" line not amber, delete the only red button) and the real `hp` behind them | `lib/hp/words.py`, goldens `card-*`, stand-ins and the sandbox | the texts as written; no state colour in a card or a dialog | U, I | P0 | SB-69, SB-17, SB-35 |
 | T-SB-101 | **no toast is green**: the tone of every level, a written change's toast and the Herdr fallback | `core/toasts.js`, `lib/ui.js`, the sidebar's toasts | `success` is the accent (Herdr: `info`); only an alert or error is red, a warning amber | U | P0 | SB-70 |
 | T-SB-102 | **the card of an undo**: its question names the change and the project, the rows say what comes back, goes and stays, and what becomes of the session that led; every generated undo of T-UN-50 has a card that names each space that moved, no other, and each thing that stays | `words.undo` on the records of `hp/undo.py`; the cases of T-UN-50; golden `card-undo-delete`; the real views | the texts as written; a row Back and the line under the rows are not repeated under Details | U, I | P0 | SB-71, SB-17 |
+| T-SB-105 | **the card of several spaces** names each and does not say "its" of them | `lib/hp/words.py` | the texts as written | U | P0 | SB-69, PC-36 |
+| T-SB-106 | **the card when a project goes with its last space**: taken out, moved, taken by a new project | the same | "Goes: … It has no other space.", the undo line; no word of a next lead | U | P0 | SB-69, PC-36 |
+| T-SB-107 | **the card when the lead's space leaves**: nobody next, somebody next, a tab that led | the same | who stops, who starts, and that no one gets the news when nobody leads | U | P0 | SB-69, PC-37 |
 
 ### 5.26 The hooks read the Assistants directory from the cached reach map
 
@@ -1574,21 +1607,21 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | NG-4 | T-NG-02, T-SB-06 |
 | NG-5 | T-NG-01, T-UP-03 |
 | PC-1 | T-PC-01, T-PC-02, T-PC-03, T-PC-04, T-PC-05, T-PC-06, T-PC-07, T-PC-08, T-PC-95, T-PC-96, T-PC-97, T-PC-98, T-PC-99, T-PC-100, T-PC-89, T-PC-90, T-UN-16, T-UN-17 |
-| PC-2 | T-PC-10, T-PC-11, T-PC-12, T-PC-13, T-PC-15 |
+| PC-2 | T-PC-10, T-PC-11, T-PC-12, T-PC-13, T-PC-15, T-PS-04, T-PS-07, T-STL-45 |
 | PC-3 | T-PC-14, T-PC-16 |
-| PC-4 | T-SB-29, T-SB-32, T-PC-09, T-PC-28, T-PC-30, T-PC-31, T-PC-32, T-PC-100, T-PC-90, T-PC-91, T-PC-92, T-PC-93, T-PC-94, T-PC-33, T-PC-34, L-24.1 |
-| PC-5 | T-SB-29, T-SB-31, T-PC-34, T-PC-35, T-PC-36 |
-| PC-6 | T-SB-29, T-SB-31, T-PC-37 |
+| PC-4 | T-SB-29, T-SB-32, T-PC-09, T-PC-28, T-PC-30, T-PC-31, T-PC-32, T-PC-100, T-PC-90, T-PC-91, T-PC-92, T-PC-93, T-PC-94, T-PC-33, T-PC-34, T-PS-13, L-24.1 |
+| PC-5 | T-SB-29, T-SB-31, T-PC-34, T-PC-35, T-PC-36, T-PS-01, T-PS-02, T-PS-06, T-PS-43 |
+| PC-6 | T-SB-29, T-SB-31, T-PC-37, T-PS-03 |
 | PC-7 | T-SB-29, T-SB-30, T-PC-09, T-PC-92, T-PC-38 |
 | PC-8 | T-PC-39 |
 | PC-9 | T-SB-41, T-SB-43, T-PC-40, T-PC-41, T-PC-42, T-PC-43, T-PC-44, L-24.1 |
 | PC-10 | T-PC-45, T-PC-46, T-PC-88, T-SB-82 |
-| PC-11 | T-SB-21, T-SB-41, T-SB-43, T-PC-20, T-PC-21, T-PC-22, T-PC-23, T-PC-26, T-PC-27, T-PC-35, T-PC-85, T-STL-100, T-STL-102 |
+| PC-11 | T-SB-21, T-SB-41, T-SB-43, T-PC-20, T-PC-21, T-PC-22, T-PC-23, T-PC-26, T-PC-27, T-PC-35, T-PC-85, T-PS-20, T-STL-100, T-STL-102 |
 | PC-12 | T-PC-24, T-PC-25 |
 | PC-13 | T-PC-31, T-PC-50, T-STL-101, L-24.1 |
 | PC-14 | T-PC-51, T-PC-58, T-STL-101, L-24.1 |
-| PC-15 | T-PC-52, T-PC-53, T-PC-54, T-PC-73, T-PC-72, T-PC-68, T-PC-82, T-UN-01, T-UN-02, T-UN-03, T-UN-09, T-UN-12, T-UN-15, T-UN-18, T-UN-19, T-UN-26, T-UN-50, T-UN-51, T-STL-103, L-24.1 |
-| PC-16 | T-PC-55, T-PC-56, T-PC-59, T-UN-27, T-UN-50, T-UN-43 |
+| PC-15 | T-PC-52, T-PC-53, T-PC-54, T-PC-73, T-PC-72, T-PC-68, T-PC-82, T-UN-01, T-UN-02, T-UN-03, T-UN-09, T-UN-12, T-UN-15, T-UN-18, T-UN-19, T-UN-26, T-UN-50, T-UN-51, T-UN-53, T-PS-12, T-STL-103, L-24.1 |
+| PC-16 | T-PC-55, T-PC-56, T-PC-59, T-UN-27, T-UN-50, T-PS-05, T-UN-43 |
 | PC-17 | T-PC-60, T-PC-61, T-PC-62, T-PC-63, T-PC-64, T-PC-65, T-PC-66, T-PC-68, T-PC-86, T-STL-113, L-24.1 |
 | PC-18 | T-PC-67 |
 | PC-19 | T-PC-40, T-PC-41, T-PC-71, T-PC-83, T-STL-109 |
@@ -1598,16 +1631,18 @@ The script `test/projects/tools/check_trace.py` does three things: (1) collects 
 | PC-23 | T-SB-21, T-SB-23, T-PC-82, T-PC-83, T-PC-84, T-PC-85, T-PC-86, T-PC-87, L-27.1 |
 | PC-24 | T-STL-01, T-STL-02, T-STL-03, T-STL-04, T-STL-05, T-STL-06, T-STL-07, T-STL-08, T-STL-09, T-STL-10, T-STL-11, T-STL-12, T-STL-107, T-STL-108, T-STL-111, T-STL-112, T-STL-123, T-STL-134, T-ID-30, L-32.1 |
 | PC-25 | T-LS-20, T-STL-20, T-STL-21, T-STL-22, T-STL-23, T-STL-24, T-STL-25, T-STL-30, T-STL-31, T-STL-100, T-STL-101, T-STL-102, T-STL-103, T-STL-104, T-STL-105, T-STL-106, T-STL-107, T-STL-108, T-STL-109, T-STL-110, T-STL-111, T-STL-112, T-STL-113, T-STL-114, T-STL-115, T-SB-35, T-ID-50, L-32.1 |
-| PC-26 | T-STL-40, T-STL-41, T-STL-42, T-STL-43, T-STL-50, T-STL-51, T-STL-52, T-STL-53, T-STL-54, T-STL-120, T-STL-121, T-STL-122, T-SB-36, T-ID-71, T-ID-73 |
+| PC-26 | T-PS-40, T-PS-41, T-PS-42, T-PS-43, T-STL-40, T-STL-41, T-STL-42, T-STL-43, T-STL-44, T-STL-50, T-STL-51, T-STL-52, T-STL-53, T-STL-54, T-STL-120, T-STL-121, T-STL-122, T-SB-36, T-ID-71, T-ID-73 |
 | PC-27 | T-STL-130, T-STL-131, T-STL-132, T-STL-133, T-STL-134, L-32.1 |
 | PC-28 | T-FLD-10, T-FLD-11, T-FLD-12, T-FLD-13, T-ID-70, L-39.1 |
 | PC-29 | T-ID-45, T-ID-50, T-ID-51, T-ID-52, T-ID-53, T-ID-54, T-ID-55, T-ID-60, T-ID-61, T-ID-62, T-ID-63, L-39.1, L-39.2 |
 | PC-30 | T-ID-22, T-ID-40, T-ID-41, T-ID-42, T-ID-43, T-ID-44, T-ID-54, T-ID-71, T-ID-72, T-ID-73, L-39.1, L-39.2 |
-| PC-31 | T-LS-14, T-LS-15, T-LS-16, T-LS-17, T-LS-18, T-LS-19 |
+| PC-31 | T-LS-14, T-LS-15, T-LS-16, T-LS-17, T-LS-18, T-LS-19, T-PS-33 |
 | PC-32 | T-UN-11, T-UN-26, T-UN-27 |
-| PC-33 | T-UN-04, T-UN-05, T-UN-06, T-UN-07, T-UN-08, T-UN-09, T-UN-13, T-UN-14, T-UN-18, T-UN-19, T-UN-22, T-UN-25, T-UN-28, T-UN-29, T-UN-50, T-UN-51, T-UN-52 |
-| PC-34 | T-UN-10, T-UN-16, T-UN-17, T-UN-20, T-UN-21, T-UN-23, T-UN-24, T-UN-40, T-UN-41, T-UN-42, T-UN-43, T-UN-44, T-UN-45, T-UN-46 |
+| PC-33 | T-UN-04, T-UN-05, T-UN-06, T-UN-07, T-UN-08, T-UN-09, T-UN-13, T-UN-14, T-UN-18, T-UN-19, T-UN-22, T-UN-25, T-UN-28, T-UN-29, T-UN-50, T-UN-51, T-UN-52, T-UN-53, T-PS-15 |
+| PC-34 | T-UN-10, T-UN-16, T-UN-17, T-UN-20, T-UN-21, T-UN-23, T-UN-24, T-UN-40, T-UN-41, T-UN-42, T-PS-10, T-PS-30, T-PS-31, T-PS-32, T-UN-43, T-UN-44, T-UN-45, T-UN-46 |
 | PC-35 | T-PC-54, T-UN-30, T-UN-31, T-UN-32, T-UN-33, T-UN-34 |
+| PC-36 | T-UN-53, T-PS-01, T-PS-03, T-PS-04, T-PS-05, T-PS-06, T-PS-07, T-PS-10, T-PS-11, T-PS-12, T-PS-13, T-PS-14, T-PS-15, T-PS-23, T-PS-32, T-PS-40, T-PS-42, T-STL-44, T-SB-105, T-SB-106 |
+| PC-37 | T-PS-14, T-PS-20, T-PS-21, T-PS-22, T-PS-23, T-PS-24, T-PS-25, T-PS-30, T-PS-31, T-PS-33, T-PS-41, T-STL-45, T-STL-54, T-SB-107 |
 | PJ-1 | T-PJ-20, T-PJ-21 |
 | PJ-2 | T-PJ-21, T-PC-30, T-PC-31 |
 | PJ-3 | T-PJ-01, T-PJ-17 |
