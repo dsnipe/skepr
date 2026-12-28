@@ -283,6 +283,8 @@ test("under a picked project the walk and the numbers count it first, as it is d
   assert.deepEqual(view.lists.spaces.drawnOrder().slice(0, 3), ["blog", "shop-site", "shop-api"]);
 });
 
+const BUTTONS = ["project-lead-shop", "project-more-shop", "project-fold-shop"];
+
 // A press on a row, the pointer onto the heading, and let go on one of the heading's own buttons.
 const dragToButton = async (button, opts = {}) => {
   const view = await show(opts);
@@ -298,8 +300,22 @@ const dragToButton = async (button, opts = {}) => {
 };
 
 test("a space of no project let go on a heading's buttons lands like on the heading", async () => {
-  for (const button of ["project-lead-shop", "project-more-shop", "project-fold-shop"]) {
+  for (const button of BUTTONS) {
     const order = await dragToButton(button, button === "project-fold-shop" ? { stored: { "projects.folded": '["shop"]' } } : {});
     assert.ok(order.indexOf("billing") < order.indexOf("notes"), button);
+  }
+});
+
+test("a drag left over from a release outside the window is ended by a press on a heading's button, not run as a move", async () => {
+  for (const button of BUTTONS) {
+    const view = await show(button === "project-fold-shop" ? { stored: { "projects.folded": '["shop"]' } } : {});
+    reset();
+    view.draw().get("space-billing").fire("on_mouse_down", "left"); // released outside the window: no release arrives
+    view.draw().get("project-shop").fire("on_hover");
+    view.draw().get("project-shop").fire("on_mouse_move");
+    view.draw().get(button).fire("on_mouse_down", "left");
+    view.draw().get(button).fire("on_mouse_up", "left");
+    await settleMoves();
+    assert.deepEqual(ran().filter(([n]) => n === "space.move"), [], button);
   }
 });

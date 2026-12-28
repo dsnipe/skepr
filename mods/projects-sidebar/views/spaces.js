@@ -1157,7 +1157,7 @@ export class Spaces {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null; // a press on a button is a fresh press
+        this.endPress(); // a press on a button is a fresh press
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
@@ -1197,7 +1197,7 @@ export class Spaces {
       .when(!open, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null; // a press on a button is a fresh press
+        this.endPress(); // a press on a button is a fresh press
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
@@ -1250,7 +1250,7 @@ export class Spaces {
       .tooltip(`${says}\nOpen in Tasks`)
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null;
+        this.endPress();
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
@@ -1337,7 +1337,7 @@ export class Spaces {
       .tooltip("Project menu")
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null; // a press on a button is a fresh press: a drag left over from a release outside the window ends here
+        this.endPress(); // a press on a button is a fresh press: a drag left over from a release outside the window ends here
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
@@ -1362,7 +1362,7 @@ export class Spaces {
       .tooltip(folded ? "Open" : "Close")
       .on_mouse_down("left", (_e, cx) => {
         cx.stop_propagation();
-        this.dragProject = null; // a press on a button is a fresh press: a drag left over from a release outside the window ends here
+        this.endPress(); // a press on a button is a fresh press: a drag left over from a release outside the window ends here
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
