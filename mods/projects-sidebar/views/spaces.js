@@ -555,7 +555,7 @@ export class Spaces {
       kind: "popup",
       width: 210,
       height: project ? 300 : 260,
-      props: { tab: "space", target: { id: w.id }, ...(project ? { heading: `${w.name} · ${project}` } : {}) },
+      props: { tab: "space", target: { id: w.id }, ...(project ? { heading: { space: w.name, project } } : {}) },
     });
   }
 

@@ -9,7 +9,7 @@ import { spaceMenu } from "../core/menus.js";
 const opened: any[] = [], closed: any[] = [], ran: any[] = [];
 let target = "sp1";
 let linked: boolean | null = null; // null: not a repo
-let heading: string | undefined; // the narrow rail's "shop-api · Project A"
+let heading: { space: string; project: string } | undefined; // the narrow rail's "shop-api · Project A"
 mock.module("herdr", () => fakeHerdr({
   spaces: () => [{ id: "sp1", name: "shop-site", folder: "/w/shop", machine: null, tabs: [] }, { id: "vm-demo/sp2", name: "api", folder: "/w/api", machine: "vm-demo", tabs: [] }],
   panes: () => [], terminals: () => [], agents: () => [], machines: () => [], keys: () => [], shared: () => undefined,
@@ -73,9 +73,11 @@ test("the other rows open their dialogs on that space", async () => {
 });
 
 test("a heading stands above the rows, the space and its project (SF-240, the narrow rail); without one there is no line", async () => {
-  heading = "shop-site · Project A";
+  heading = { space: "shop-site", project: "Project A" };
   const m = await menu("sp1");
-  expect(byId("mi-heading").kids[0].kids).toEqual([heading]);
+  expect(byId("mi-heading").kids.map((k: any) => k.kids[0])).toEqual(["shop-site", "· Project A"]);
+  // the space's name is the one cut when the two don't fit
+  expect(byId("mi-heading").kids[1].calls.map(([n]: any) => n)).toContain("flex_none");
   expect(m.words).toEqual(["Rename…", "Space settings…", "Close…"]);
   heading = undefined;
   await menu("sp1");

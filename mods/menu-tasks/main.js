@@ -337,9 +337,11 @@ export default class Menu extends View {
   headingLine(t) {
     const heading = props()?.tab === "space" ? props().heading : null;
     if (!heading) return null;
+    // the space's name is cut first: the project's name is what the number can't say
     return v_flex().flex_none()
-      .child(h_flex().id("mi-heading").h(28).flex_none().px(8).items_center().text_size(TEXT.label).text_color(t.muted)
-        .child(div().min_w(0).truncate().child(heading)))
+      .child(h_flex().id("mi-heading").h(28).flex_none().px(8).gap(4).items_center().text_size(TEXT.label).text_color(t.muted)
+        .child(div().min_w(0).flex_shrink_1().truncate().child(heading.space))
+        .child(div().flex_none().max_w(130).truncate().child(`· ${heading.project}`)))
       .child(div().mx(8).my(4).h(1).bg(t.border));
   }
 

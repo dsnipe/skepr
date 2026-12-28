@@ -53,6 +53,12 @@ test("a session outside every project is drawn as before", async () => {
     assert.equal(order(root)[0], "ag-" + pin);
   }
 });
+test("a session of a one-space project: its tag and the mark on its space, as in any project", async () => {
+  const { root } = await show(["t6"]);
+  assert.equal(root.get("pin-tag-t6").text(), "Solo");
+  assert.ok(root.get("pin-mark-spF"));
+  assert.equal(found(root, "pin-mark-").length, 1);
+});
 test("the pinned lead keeps its meaning: no tag, no mark", async () => {
   const { root } = await show(["t1"]);
   assert.equal(found(root, "pin-tag-").length + found(root, "pin-mark-").length, 0);
