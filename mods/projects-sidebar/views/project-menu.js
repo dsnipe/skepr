@@ -360,6 +360,7 @@ export class ColourMenu {
 // A card that asks hp while it is open: Esc and its button close it.
 class Card {
   init(_given, cx) {
+    this.cx = cx;
     this.handle = cx.focus_handle();
     this.handle.focus();
     this.card = null;
@@ -454,9 +455,8 @@ export class PlanCard extends Card {
     this.choosing = false;
     this.args = { ...this.args, next: choice.kind === "space" ? { kind: "space", space: choice.space } : { kind: "none" } };
     this.busy = true;
-    cx.spawn(async (cx) => {
-      const card = await this.ask();
-      this.card = card;
+    this.cx.spawn(async (cx) => {
+      this.card = await this.ask();
       this.busy = false;
       cx.notify();
     });
