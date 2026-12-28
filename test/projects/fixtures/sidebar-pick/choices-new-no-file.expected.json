@@ -5,21 +5,33 @@
    "name": "notes",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "notes",
+   "key": "mac-a/spF",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spH",
    "name": "home",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "home",
+   "key": "mac-a/spH",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spI",
    "name": "scratch",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "scratch",
+   "key": "mac-a/spI",
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

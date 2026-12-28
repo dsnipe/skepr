@@ -174,7 +174,7 @@ and `machine_tags` (another machine's name beside its spaces instead of a row fo
 ([the sidebar](../mods/projects-sidebar/README.md)).
 
 **On or off:** Projects is an add-on in Skepr settings → Window → Add-ons, on at first. The left panel follows it at once: with
-projects as above, or plain spaces. Make the first project with the icon next to the sidebar's "+", or:
+projects as above, or plain spaces. Make the first project from the sidebar's "+" (New project…), or:
 
 ```bash
 hp project new "Project A" --space web --space api

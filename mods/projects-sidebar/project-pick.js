@@ -43,6 +43,65 @@ function holders(root, machine) {
   return held;
 }
 
+// The ids of the spaces a project holds: its lead's and its members (hp's Doc.spaces).
+function spacesOf(root, slug, machine) {
+  const project = root?.projects?.[slug];
+  const found = new Set();
+  if (!isObject(project)) return found;
+  const lead = parseLead(project.lead, root.machine, machine);
+  if (lead) found.add(lead.space);
+  for (const ref of Array.isArray(project.members) ? project.members : []) if (isText(ref) && !ref.startsWith("tab:")) found.add(canonical(ref, root.machine, machine));
+  return found;
+}
+
+const rootOf = (text) => {
+  try {
+    return typeof text === "string" ? readRoot(text) : null;
+  } catch {
+    return null;
+  }
+};
+// A name as hp compares it (schema.fold_name): one case and one Unicode form. hp still refuses what this misses.
+const folded = (text) => text.trim().normalize("NFKC").toLowerCase().normalize("NFKC");
+
+// The project that has the typed name already: { slug, title, spaces: Set of ids, lead }, or null.
+export function projectNamed(projectsText, typed, machine) {
+  const root = rootOf(projectsText);
+  if (!root || typeof typed !== "string" || typed.trim() === "") return null;
+  for (const [slug, project] of Object.entries(root.projects)) {
+    const title = isObject(project) ? (isText(project.title) ? project.title : slug) : null;
+    if (title !== null && folded(title) === folded(typed)) return { slug, title, spaces: spacesOf(root, slug, machine), lead: isText(project.lead) };
+  }
+  return null;
+}
+
+// What taking the spaces `keys` does to the projects that hold them now (but for `into`, the one they go to):
+//   emptied: the titles of those left without a space, which hp deletes (PC-36); ask: one has a lead, or it cannot be told: the card first.
+export function takenFrom(projectsText, keys, machine, into = null) {
+  const root = rootOf(projectsText);
+  const out = { emptied: [], ask: false };
+  if (!root) return out; // no file yet (or one hp refuses): nothing to take from
+  if (!isText(machine)) return { emptied: [], ask: Object.keys(root.projects).length > 0 };
+  const taken = new Set(keys);
+  for (const [slug, project] of Object.entries(root.projects)) {
+    if (slug === into || !isObject(project)) continue;
+    const held = spacesOf(root, slug, machine);
+    if (![...held].some((id) => taken.has(id))) continue;
+    if (isText(project.lead)) out.ask = true;
+    if ([...held].every((id) => taken.has(id))) out.emptied.push(isText(project.title) ? project.title : slug);
+  }
+  return out;
+}
+
+// The rows of New project with the machines that are away (`away`: { machine: "asleep" }): their spaces cannot be taken now, and a machine
+// none of whose spaces is known gets a line of its own.
+export function withAway(rows, away) {
+  const out = rows.map((r) => (r.machine && Object.hasOwn(away, r.machine) ? { ...r, pickable: false, note: "add it later", away: away[r.machine] } : r));
+  for (const [machine, state] of Object.entries(away))
+    if (!rows.some((r) => r.machine === machine)) out.push({ id: `machine-${machine}`, name: "Its spaces", in: null, note: "add them later", pickable: false, machine, away: state, folder: null });
+  return out;
+}
+
 // The entries of a project that name a space the window does not have: a space that was closed (and, opened again, has a NEW id).
 // Same rule as lib/hp/stale.py: the project's lead, members and link ends, on this machine only, and nothing is judged while the
 // window's list is empty or this machine's name is not known. [{ id, name, roles, twins }] in the order lead, members, links.
@@ -118,7 +177,8 @@ export function spaceChoices(given) {
       if (!isText(machine)) return { rows: [], empty: "This machine's name is not known yet" };
     }
     const held = root ? holders(root, machine) : new Map();
-    const local = (Array.isArray(spaces) ? spaces : []).filter((s) => isObject(s) && isText(s.id) && !s.machine && typeof s.name === "string" && clean(s.name) !== "");
+    // New project takes a space of any machine; Add and Remove are this machine's (their words are names, SB-20).
+    const local = (Array.isArray(spaces) ? spaces : []).filter((s) => isObject(s) && isText(s.id) && (mode === "new" || !s.machine) && typeof s.name === "string" && clean(s.name) !== "");
     const named = nameCounts(spaces); // hp finds a name among the spaces of every machine, so a remote space with the same name makes it ambiguous
     const reopened = isText(machine) ? windowAliases(projectsText, machine, windowOf(spaces, machine)) : {};
     const closed = mode !== "remove" ? [] : closedEntries(projectsText, project, spaces, machine).filter((e) => !Object.values(reopened).includes(e.id) && e.roles.some((r) => r !== "link"));
@@ -137,7 +197,10 @@ export function spaceChoices(given) {
       if (mode === "remove" && !mine) continue;
       let note = null;
       let pickable = true;
-      if (named.get(name.toLowerCase()) > 1) [note, pickable] = ["another space has this name", false];
+      // A name two spaces share: New project gives hp the space's full id instead (hp's find takes it where no name matches).
+      const twice = named.get(name.toLowerCase()) > 1;
+      const full = mode === "new" ? leadKey(s.id, machine) : null;
+      if (twice && !full) [note, pickable] = ["another space has this name", false];
       else if (CONTROL.test(name)) [note, pickable] = [CONTROL_NOTE, false];
       else if (mode === "remove" && owner.role === "lead") [note, pickable] = ["the lead's space: name another lead first", false];
       else if (owner?.role === "home") [note, pickable] = ["a home space", false];
@@ -149,8 +212,15 @@ export function spaceChoices(given) {
         if (pickable) [note, pickable] = ["another closed entry has this name", false];
       }
       const other = theirs ?? (owner && owner.role !== "home" && !mine ? owner : null);
-      rows.push({ id: s.id, name, in: other?.title ?? null, note, pickable });
+      const row = { id: s.id, name, in: other?.title ?? null, note, pickable };
+      if (mode === "new") {
+        const from = pickable && owner && owner.role !== "home" ? owner : null;
+        if (from && spacesOf(root, from.slug, machine).size === 1) row.note = `the last one in ${from.title}`;
+        Object.assign(row, { ref: twice && full ? full : name, key: full, machine: s.machine || null, folder: typeof s.folder === "string" ? s.folder : null });
+      }
+      rows.push(row);
     }
+    if (mode === "new") rows.sort((a, b) => Number(a.in !== null) - Number(b.in !== null)); // the free ones first, then those a project holds
     if (mode === "remove") {
       const called = new Map();
       for (const e of closed) called.set(e.name ?? e.id, (called.get(e.name ?? e.id) ?? 0) + 1);

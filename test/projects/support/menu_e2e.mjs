@@ -6,10 +6,9 @@
 // the menu that was opened last), sh:<command> (something else happens meanwhile), toast (click the last toast),
 // apply, cancel (the card that is open), card (print the open card). Prints one JSON line per step.
 // U2 and U3: rename:<title>, add:<space name>, remove:<space name> (choose the entry of a new menu, fill in or click, print the plan card
-// that opens), rows:<add|remove|new> (print the rows of that picker without choosing), icon:<name>|<space name>|<space name>… (the
-// first-project icon: the dialog, the name, the spaces; prints the plan card). Prints one JSON line per step.
-// U5: delete (choose Delete project… of a new menu; prints the plan card), headers (the ids of the project headers the sidebar draws and whether the
-// first-project icon is there; run after a write), key:<name> (a key on the open card, e.g. key:enter), card-red (is the card's apply button the red one).
+// that opens), rows:<add|remove|new> (print the rows of that picker without choosing), new:<name>|<space name>|<space name>… (the
+// "+", New project…, the name, the spaces, Create: prints the toast, or the plan card when a lead is concerned). Prints one JSON line per step.
+// U5: delete (choose Delete project… of a new menu; prints the plan card), headers (the ids of the project headers the sidebar draws; run after a write), key:<name> (a key on the open card, e.g. key:enter), card-red (is the card's apply button the red one).
 // U4: lead:<label> (choose Make lead… / Set lead…, click the row with that label, e.g. "apricot-site's Assistant", "tab Deployer in apricot-infra" or
 // "No lead"; prints the plan card; a row that cannot be clicked prints its rows instead), rows:lead (the rows of that picker, without choosing).
 // SF-32: colour:<name|auto> (choose Colour… of a new menu, print its rows, click that one; prints the toast; the one in force prints no toast).
@@ -156,15 +155,26 @@ for (const step of steps) {
     (await menu()).draw().get("menu-" + (mode === "new" ? "new" : mode)).click();
     const d = await dialog(mode === "new" ? "project-new" : "project-pick");
     out({ step, rows: rowsOf(d, mode === "new" ? "new-space-" : "pick-").map((el) => el.text()), text: d.draw().text() });
-  } else if (step.startsWith("icon:")) {
-    const [name, ...chosen] = step.slice(5).split("|");
-    view.draw().get("project-new").click();
+  } else if (step.startsWith("new:")) {
+    const [name, ...chosen] = step.slice(4).split("|");
+    (await plusMenu()).draw().get("menu-new").click();
     const d = await dialog("project-new");
     d.view.part.input.set(name);
+    d.view.part.input.fire("change");
     for (const space of chosen) rowNamed(d, "new-space-", space).click();
-    d.view.part.input.fire("submit");
-    await openCard();
-    out({ step, ...printed() });
+    const before = [toasts().length, ran().filter(([n, s]) => n === "openOverlay" && s.props?.view === "project-plan").length];
+    const cards = () => ran().filter(([n, s]) => n === "openOverlay" && s.props?.view === "project-plan").length;
+    const asked = count("projects-sidebar.menu");
+    d.draw().get("dialog-go").click();
+    // The dialog reads projects.json again first: its request, or its card, comes after that.
+    await wait(() => count("projects-sidebar.menu") > asked || cards() > before[1]);
+    await pump();
+    await wait(() => toasts().length > before[0] || cards() > before[1]);
+    if (toasts().length > before[0]) out({ step, toast: toasts().at(-1) });
+    else {
+      await openCard();
+      out({ step, ...printed() });
+    }
   } else if (step === "plus") {
     out({ step, text: (await plusMenu()).draw().text() });
   } else if (step === "plus:undo") {
@@ -195,7 +205,7 @@ for (const step of steps) {
     globalThis.fake.files[CONF] = text();
     await view.reread();
     const all = view.draw().all();
-    out({ step, headers: headers(all).map((el) => el.arg("id")), icon: all.some((el) => el.arg("id") === "project-new") });
+    out({ step, headers: headers(all).map((el) => el.arg("id")) });
   } else if (step.startsWith("key:")) {
     card.draw().get("project-card").arg("on_key_down")({ key: step.slice(4) }, { stop_propagation() {}, notify() {} });
     out({ step, requests: (globalThis.fake.shared["projects-sidebar.menu"] ?? []).length });

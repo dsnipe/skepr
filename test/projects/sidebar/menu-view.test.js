@@ -563,42 +563,214 @@ test("a plan that changed while an add card was open is shown again with the sam
   assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "add", changed: true, project: "Shop", args: { space: "notes" } });
 });
 
-test("New project… from the menu: the name and the spaces, then the plan card; hp is asked only by the card", async () => {
-  const input = fixture("tab-lead-working");
-  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes --space=scratch -- Docs": ok({ plan: ['Plan: new project "Docs": spaces notes, scratch; no lead'], diff: ["+d"], written: false }) }, { window: named(), projects: input.projects });
-  const dialog = await dialogOf(view, "new", "project-new");
+// ---- New project (docs/projects/sidebar-contract.md section 12; SF-249) ------------------------------------------------------------------------
+
+// Writes at once: the words of a `hp project new|add --yes`, and hp's answer to it.
+const wrote = (plan, toast) => ok({ id: "docs", plan: [plan], card: { toast } });
+const rowIds = (dialog) => dialog.draw().all().filter((el) => /^(new-space-)/.test(el.arg("id") ?? "")).map((el) => el.arg("id").slice("new-space-".length));
+const row = (dialog, id) => dialog.draw().get("new-space-" + id);
+const said_ = (dialog) => dialog.draw().get("dialog-said").text();
+const create = (dialog) => dialog.draw().get("dialog-go");
+const newDialog = async (view) => dialogOf(view, "new", "project-new");
+// The window of `named`, plus a space of another machine; Project A holds one space and no lead.
+function twoMachines(machine = "ready") {
+  const window = named();
+  window.spaces.push({ id: "vm-demo/sp1", name: "billing", machine: "vm-demo", folder: ["", "home", "dev", "billing"].join("/"), tabs: [] });
+  window.machines = [{ name: null, layout: "ready" }, { name: "vm-demo", layout: machine }];
+  return window;
+}
+const FREE = { version: 1, machine: "mac-a", projects: { shop: { title: "Shop", lead: "spA", members: ["spB", "spC"] }, a: { title: "Project A", members: ["spE"] } } };
+const listing = (state) => (args) => ({ code: 0, stdout: args[0] === "server" ? '{"core":{"name":"mac-a"}}' : JSON.stringify({ machines: [{ name: "vm-demo", state }] }), stderr: "" });
+
+test("New project lists the spaces of every machine, the free ones first, each with its folder or why it moves", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: { ...twoMachines(), hc: listing("connected") }, projects: FREE });
+  const dialog = await newDialog(view);
   assert.deepEqual(dialog.open.props, { view: "project-new", machine: "mac-a" });
-  assert.match(dialog.draw().text(), /^New project/);
-  const rows = () => dialog.draw().all().filter((el) => /^new-space-/.test(el.arg("id") ?? "")).map((el) => el.arg("id"));
-  assert.deepEqual(rows(), ["new-space-spB", "new-space-spA", "new-space-spC", "new-space-spD", "new-space-spE"]);
-  assert.match(dialog.draw().get("new-space-spB").text(), /shop-data.*moves out of Shop/);
-  assert.equal(dialog.draw().get("new-space-spA").arg("on_click"), undefined); // the lead's space of Shop
-  const key = (text) => { dialog.view.part.input.set(text); dialog.view.part.input.fire("submit"); return dialog.draw().get("dialog-error")?.text(); };
-  assert.equal(key(""), "Type a name");
-  assert.equal(key("Docs"), "Choose at least one space");
-  dialog.draw().get("new-space-spE").click();
-  dialog.draw().get("new-space-spD").click(); // chosen in the order of the window's list, not of the clicks
-  dialog.draw().get("new-space-spD").click();
-  dialog.draw().get("new-space-spD").click();
-  assert.equal(dialog.draw().get("new-space-spD").arg("bg"), "selected");
-  assert.deepEqual(view.words(), []);
-  assert.equal(key(" Docs "), undefined);
-  assert.deepEqual(view.ran().at(-2), ["closeOverlay", "o1"]);
-  assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "new", changed: false, project: "Docs", args: { spaces: ["notes", "scratch"] } });
-  const card = await overlay(view.overlays().at(-1));
-  await card.settle();
-  assert.deepEqual(view.words(), ["project new --json --dry-run --space=notes --space=scratch -- Docs"]);
+  assert.match(dialog.draw().text(), /^New project Name What belongs in it 0 chosen/);
+  assert.deepEqual(rowIds(dialog), ["spD", "vm-demo/sp1", "spB", "spA", "spC", "spE"]);
+  assert.equal(row(dialog, "spD").text(), "notes /f/spD");
+  assert.equal(row(dialog, "vm-demo/sp1").text(), "billing vm-demo ~/billing");
+  assert.equal(row(dialog, "spB").text(), "shop-data moves out of Shop");
+  assert.equal(row(dialog, "spE").text(), "scratch the last one in Project A");
+  assert.equal(row(dialog, "spA").arg("on_click"), undefined); // the lead's space of Shop
+  assert.equal(said_(dialog), "No lead, automatic colour. Change both later in its menu.");
 });
-test("Apply on the new project card creates it and the toast says so", async () => {
-  const card_ = said("Make project Docs?", "Make", [["Starts", "Docs is a heading over notes, with no lead yet."]], { toast: "Docs is made." });
-  const plan = ok({ plan: ['Plan: new project "Docs": spaces notes; no lead'], diff: ["+d"], written: false, card: card_ });
-  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes -- Docs": plan, "project new --json --yes --space=notes -- Docs": ok({ plan: ['Plan: new project "Docs": spaces notes; no lead'], card: card_ }) });
-  const card = await overlay({ props: { view: "project-plan", action: "new", project: "Docs", args: { spaces: ["notes"] } } });
-  await card.settle();
-  assert.match(card.draw().text(), /^Make project Docs\? Starts Docs is a heading over notes, with no lead yet\. .*Cancel Make$/);
-  card.draw().get("card-apply").click();
+test("Create project writes at once, chosen in the list's order, and its toast holds the Undo", async () => {
+  const view = await sidebar("tab-lead-working", { "project new --json --yes --space=notes --space=billing -- Docs": wrote('Plan: new project "Docs"', "Docs is a heading now.") }, { window: twoMachines(), projects: FREE });
+  const dialog = await newDialog(view);
+  for (const id of ["vm-demo/sp1", "spD", "spE", "spE"]) row(dialog, id).click();
+  assert.equal(row(dialog, "spD").arg("bg"), "selected");
+  assert.match(dialog.draw().text(), /2 chosen/);
+  typed(dialog, " Docs ");
+  create(dialog).click();
+  create(dialog).click(); // a second press before the dialog is gone makes no second project
+  await dialog.settle();
   await after(view);
-  assert.deepEqual(view.toasts().map((t) => [t.title, t.body, t.level]), [["Created Docs", "Docs is made.", "info"]]);
+  assert.deepEqual(view.words(), ["project new --json --yes --space=notes --space=billing -- Docs"]);
+  assert.ok(view.ran().some(([n]) => n === "closeOverlay"));
+  assert.equal(view.overlays().length, 2); // the menu and the dialog: no card
+  const [toast] = view.toasts();
+  assert.deepEqual([toast.title, toast.body, toast.action.label], ["Created Docs", "Docs is a heading now.", "Undo"]);
+  view.undoButton();
+  await view.settle();
+  assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "undo", changed: false, project: "docs" });
+});
+test("New project says what is wrong with the name or the choice and goes no further", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: named(), projects: FREE });
+  const dialog = await newDialog(view);
+  const enter = (text) => {
+    typed(dialog, text);
+    dialog.view.part.input.fire("submit");
+    return dialog.draw().get("dialog-error")?.text();
+  };
+  assert.equal(enter(""), "Type a name");
+  assert.equal(enter("a\nb"), "Use one line of text");
+  assert.equal(enter("Docs"), "Choose at least one space");
+  row(dialog, "spD").click();
+  assert.equal(dialog.draw().get("dialog-error"), undefined);
+  assert.deepEqual(view.words(), []);
+});
+test("a name that is taken is said under the field: that project's spaces leave the list and Create does nothing", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: named(), projects: FREE });
+  const dialog = await newDialog(view);
+  row(dialog, "spD").click();
+  row(dialog, "spE").click(); // Project A's own
+  typed(dialog, "  project a ");
+  assert.equal(dialog.draw().get("dialog-taken").text(), "There is already a Project A.");
+  assert.deepEqual(rowIds(dialog), ["spD", "spB", "spA", "spC"]);
+  assert.match(dialog.draw().text(), /1 chosen/);
+  assert.equal(create(dialog).arg("opacity"), 0.5);
+  create(dialog).click();
+  dialog.view.part.input.fire("submit");
+  assert.deepEqual(view.words(), []);
+  typed(dialog, "Project B");
+  assert.equal(dialog.draw().get("dialog-taken"), undefined);
+  assert.equal(create(dialog).arg("opacity"), undefined);
+});
+test("\"Add these spaces to it\" adds the chosen ones to the project that has the name, at once when no lead is concerned", async () => {
+  const view = await sidebar("tab-lead-working", { "project add --json --yes -- Project A notes": wrote("Plan: add notes to Project A", "notes is in Project A.") }, { window: named(), projects: FREE });
+  const dialog = await newDialog(view);
+  typed(dialog, "Project A");
+  assert.equal(dialog.draw().get("dialog-add-to"), undefined); // nothing chosen yet
+  row(dialog, "spD").click();
+  dialog.draw().get("dialog-add-to").click();
+  await dialog.settle();
+  await after(view);
+  assert.deepEqual(view.words(), ["project add --json --yes -- Project A notes"]);
+  assert.equal(view.toasts()[0].title, "Added a space to Project A");
+  assert.equal(view.toasts()[0].action.label, "Undo");
+});
+test("\"Add these spaces to it\" shows the card when that project has a lead", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: named(), projects: FREE });
+  const dialog = await newDialog(view);
+  typed(dialog, "Shop");
+  row(dialog, "spD").click();
+  dialog.draw().get("dialog-add-to").click();
+  await dialog.settle();
+  assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "add", changed: false, project: "Shop", args: { spaces: ["notes"] } });
+  assert.deepEqual(view.words(), []);
+});
+test("another project's last space says so before the button, and still writes at once", async () => {
+  const view = await sidebar("tab-lead-working", { "project new --json --yes --space=scratch -- Docs": wrote('Plan: new project "Docs"', "Done.") }, { window: named(), projects: FREE });
+  const dialog = await newDialog(view);
+  row(dialog, "spE").click();
+  assert.equal(said_(dialog), "Project A has no other space, so it is deleted. Undo brings it back.");
+  typed(dialog, "Docs");
+  create(dialog).click();
+  await dialog.settle();
+  await after(view);
+  assert.deepEqual(view.words(), ["project new --json --yes --space=scratch -- Docs"]);
+});
+test("a space that leaves a project with a lead goes to the plan card first", async () => {
+  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=shop-data -- Docs": ok({ plan: ['Plan: new project "Docs"'], diff: ["+d"], written: false, card: said("Make project Docs?", "Make") }) }, { window: named(), projects: FREE });
+  const dialog = await newDialog(view);
+  row(dialog, "spB").click();
+  typed(dialog, "Docs");
+  create(dialog).click();
+  await dialog.settle();
+  assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "new", changed: false, project: "Docs", args: { spaces: ["shop-data"] } });
+  assert.deepEqual(view.words(), []);
+});
+test("a sleeping machine's space is grey, says why and cannot be taken; a machine with no space listed has a line of its own", async () => {
+  const window = { ...twoMachines("unavailable"), hc: listing("asleep") };
+  const view = await sidebar("tab-lead-working", {}, { window, projects: FREE });
+  const dialog = await newDialog(view);
+  assert.equal(row(dialog, "vm-demo/sp1").text(), "billing vm-demo · asleep add it later");
+  assert.equal(row(dialog, "vm-demo/sp1").arg("on_click"), undefined);
+  assert.equal(row(dialog, "vm-demo/sp1").arg("text_color"), "dim");
+  const empty = await sidebar("tab-lead-working", {}, { window: { ...named(), hc: listing("needs_login") }, projects: FREE });
+  const other = await newDialog(empty);
+  assert.equal(row(other, "machine-vm-demo").text(), "Its spaces vm-demo · needs login add them later");
+  assert.equal(row(other, "machine-vm-demo").arg("on_click"), undefined);
+});
+test("a space chosen before its machine went to sleep is not counted or sent", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: twoMachines(), projects: FREE });
+  const dialog = await newDialog(view);
+  row(dialog, "vm-demo/sp1").click();
+  globalThis.fake.machines = [{ name: "vm-demo", layout: "unavailable" }];
+  assert.match(dialog.draw().text(), /0 chosen/);
+  typed(dialog, "Docs");
+  create(dialog).click();
+  await dialog.settle();
+  await after(view);
+  assert.equal(dialog.draw().get("dialog-error").text(), "Choose at least one space");
+  assert.deepEqual(view.words(), []);
+});
+test("only another machine's spaces chosen: the line says where a lead comes from", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: twoMachines(), projects: FREE });
+  const dialog = await newDialog(view);
+  row(dialog, "vm-demo/sp1").click();
+  assert.equal(said_(dialog), "No lead, automatic colour. A lead can be picked once it has a space on this computer.");
+  row(dialog, "spD").click();
+  assert.equal(said_(dialog), "No lead, automatic colour. Change both later in its menu.");
+});
+test("projects.json is read again at Create: a lead set meanwhile asks first, and a new emptied project is said before anything is written", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: named(), projects: FREE });
+  const file = "/home/p/.config/herdr-projects/projects.json";
+  let dialog = await newDialog(view);
+  row(dialog, "spD").click();
+  typed(dialog, "Docs");
+  globalThis.fake.files[file] = JSON.stringify({ ...FREE, projects: { ...FREE.projects, n: { title: "Notes", lead: "spA", members: ["spD", "spB"] } } });
+  create(dialog).click();
+  await dialog.settle();
+  assert.equal(view.overlays().at(-1).props.view, "project-plan");
+  globalThis.fake.files[file] = JSON.stringify(FREE);
+  dialog = await overlay(dialog.open);
+  await dialog.settle();
+  row(dialog, "spD").click();
+  typed(dialog, "Docs");
+  globalThis.fake.files[file] = JSON.stringify({ ...FREE, projects: { ...FREE.projects, n: { title: "Notes", members: ["spD"] } } });
+  const before = view.overlays().length;
+  create(dialog).click();
+  await dialog.settle();
+  await after(view);
+  assert.equal(said_(dialog), "Notes has no other space, so it is deleted. Undo brings it back.");
+  assert.equal(view.overlays().length, before);
+  assert.deepEqual(view.words(), []);
+});
+test("two spaces of one name: the row says why it moves before the folder that tells them apart", async () => {
+  const window = twoMachines();
+  window.spaces.find((s) => s.id === "spE").folder = "/home/p/dev/scratch";
+  window.spaces.push({ id: "vm-demo/sp2", name: "scratch", machine: "vm-demo", folder: null, tabs: [] });
+  const view = await sidebar("tab-lead-working", {}, { window, projects: FREE });
+  const dialog = await newDialog(view);
+  assert.equal(row(dialog, "spE").text(), "scratch the last one in Project A · ~/dev/scratch");
+});
+test("a ticked space that became a lead meanwhile is not dropped silently: the list is drawn again and nothing is written", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: named(), projects: FREE });
+  const file = "/home/p/.config/herdr-projects/projects.json";
+  const dialog = await newDialog(view);
+  row(dialog, "spD").click();
+  row(dialog, "spB").click();
+  typed(dialog, "Docs");
+  globalThis.fake.files[file] = JSON.stringify({ ...FREE, projects: { ...FREE.projects, n: { title: "Notes", lead: "spD", members: ["spA"] } } });
+  const before = view.overlays().length;
+  create(dialog).click();
+  await dialog.settle();
+  await after(view);
+  assert.match(dialog.draw().text(), /1 chosen/);
+  assert.equal(view.overlays().length, before);
+  assert.deepEqual(view.words(), []);
 });
 test("a refused New project says hp's reason on the card and offers no button to apply", async () => {
   const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes -- Shop": { code: 2, stdout: "", stderr: 'hp project: a project called "Shop" exists already\n' } });
@@ -609,42 +781,34 @@ test("a refused New project says hp's reason on the card and offers no button to
   assert.ok(view);
 });
 
-test("the first project: an icon next to the + of the Spaces list opens the same New project dialog as the menu", async () => {
-  for (const combined of [true, false]) {
-    const view = await sidebar("tab-lead-working", {}, { settings: { combined }, window: named() });
+test("one + in the head opens New space… and New project…, in the narrow rail too, and there is no second icon", async () => {
+  for (const [combined, width] of [[true], [false], [true, 60]]) {
+    const view = await sidebar("tab-lead-working", {}, { settings: { combined }, window: named(), width });
     const tree = view.draw();
-    const button = tree.get("project-new");
-    assert.ok(button, "no project icon, combined " + combined);
-    assert.deepEqual(button.icons(), ["project-plus"]);
-    assert.equal(button.arg("tooltip"), "New project…");
-    assert.equal(button.arg("accessibility_label"), "New project…");
-    const next = tree.all().find((el) => el.kids.includes(button));
-    assert.deepEqual(next.kids.map((k) => k.arg("id")), ["project-new", "space-new"], "the icon is left of the +, in the same place");
-    button.click();
-    assert.deepEqual(view.overlays().at(-1), { mod: "projects-sidebar", kind: "dialog", modal: true, width: 460, height: 480, props: { view: "project-new", machine: "mac-a" } });
-    assert.deepEqual(view.ran().map(([n]) => n), ["openOverlay"]); // nothing else: no new space
+    assert.equal(tree.get("project-new"), undefined);
+    tree.get("space-new").click();
+    const spec = view.overlays().at(-1);
+    assert.deepEqual([spec.kind, spec.props], ["popup", { view: "project-new-menu", machine: "mac-a", deleted: null }]);
+    const menu = await overlay(spec);
+    assert.equal(menu.draw().text(), "New space… Ctrl+Shift+N New project…");
+    menu.draw().get("menu-new").click();
+    assert.deepEqual(view.overlays().at(-1), { mod: "projects-sidebar", kind: "dialog", modal: true, width: 460, height: 520, props: { view: "project-new", machine: "mac-a" } });
   }
 });
-test("the + still makes a new space, and the project icon is not in the narrow rail", async () => {
-  const view = await sidebar("tab-lead-working", {}, { window: named() });
-  view.draw().get("space-new").click();
-  assert.deepEqual(globalThis.fake.ran.map(([n]) => n), ["tabs-tasks.newspace-on"]);
-  assert.equal(view.overlays().length, 0);
-  const rail = await sidebar("tab-lead-working", {}, { window: named(), width: 60 });
-  assert.equal(rail.draw().get("project-new"), undefined);
-  assert.ok(rail.draw().get("space-new"));
-});
 test("the first project works with no projects.json at all: every space is offered and hp makes the file", async () => {
-  const view = await sidebar("tab-lead-working", { "project new --json --dry-run --space=notes -- Docs": ok({ plan: ['Plan: new project "Docs"'], diff: ["+d"], written: false }) }, { window: named(), projects: null });
+  const view = await sidebar("tab-lead-working", { "project new --json --yes --space=notes -- Docs": wrote('Plan: new project "Docs"', "Done.") }, { window: named(), projects: null });
   globalThis.fake.files["/home/p/.config/herdr-projects/projects.json"] = null;
-  view.draw().get("project-new").click();
+  view.draw().get("space-new").click();
+  (await overlay(view.overlays().at(-1))).draw().get("menu-new").click();
   const dialog = await overlay(view.overlays().at(-1));
   await dialog.settle();
-  assert.deepEqual(dialog.draw().all().filter((el) => /^new-space-/.test(el.arg("id") ?? "")).length, 5);
-  dialog.view.part.input.set("Docs");
-  dialog.draw().get("new-space-spD").click();
-  dialog.view.part.input.fire("submit");
-  assert.equal(view.overlays().at(-1).props.args.spaces[0], "notes");
+  assert.equal(rowIds(dialog).length, 5);
+  typed(dialog, "Docs");
+  row(dialog, "spD").click();
+  create(dialog).click();
+  await dialog.settle();
+  await after(view);
+  assert.deepEqual(view.words(), ["project new --json --yes --space=notes -- Docs"]);
 });
 // ---- U4: Make lead… (docs/projects/sidebar-contract.md section 15; SB-30..SB-33) -------------------------------------------------------------------
 
@@ -1117,12 +1281,6 @@ test("the menu says what Undo takes back, for this project only, and has no line
 });
 const BACK = { id: "gone", title: "Project A", name: "delete Project A" };
 const plus = (view) => view.draw().get("space-new");
-test("+ opens New space at once while nothing can come back", async () => {
-  const view = await sidebar("tab-lead-working");
-  plus(view).click();
-  assert.deepEqual(view.overlays(), []);
-  assert.equal(globalThis.fake.ran.at(-1)[0], "tabs-tasks.newspace-on");
-});
 test("after a delete + opens a menu with its Undo, which names the deleted project by its id", async () => {
   for (const next of [nextSaid({}, BACK), nextSaid({ shop: "rename" }, BACK)]) {
     const view = await sidebar("tab-lead-working", { [NEXT]: next });
@@ -1130,7 +1288,7 @@ test("after a delete + opens a menu with its Undo, which names the deleted proje
     const spec = view.overlays().at(-1);
     assert.deepEqual([spec.kind, spec.height, spec.props], ["popup", menuHeight(newItems(BACK)), { view: "project-new-menu", machine: "mac-a", deleted: BACK }]);
     const menu = await overlay(spec);
-    assert.equal(menu.draw().text(), "New space… New project… Undo: delete Project A");
+    assert.equal(menu.draw().text(), "New space… Ctrl+Shift+N New project… Undo: delete Project A");
     menu.draw().get("menu-undo").click();
     assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "undo", changed: false, project: "gone" });
   }

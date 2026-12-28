@@ -45,7 +45,7 @@ const openColour = ({ project, title, colour }) =>
   openOverlay({ mod: MOD, kind: "popup", width: MENU.WIDTH, height: menuHeight(colourItems(project, colour)), props: { view: "project-colour", project, title, colour: colour ?? null } });
 const openStatus = (title) => openOverlay({ mod: MOD, kind: "dialog", width: 620, height: 420, props: { view: "project-status", title } });
 
-// The "+" menu (SB-73), at the pointer: opened instead of the New space dialog while a deleted project can come back.
+// The "+" menu (SB-73), at the pointer: New space, New project, and a deleted project's Undo.
 export function openNewMenu({ machine, deleted }) {
   openOverlay({ mod: MOD, kind: "popup", width: MENU.WIDTH, height: menuHeight(newItems(deleted)), props: { view: "project-new-menu", machine: machine ?? null, deleted } });
 }
@@ -63,7 +63,7 @@ function withUndo(n) {
 }
 
 // A popup's own work is cut off when it closes, so it asks the sidebar that stays (MenuRunner).
-function request(job) {
+export function request(job) {
   const now = Date.now();
   setShared(BOX, [...freshJobs(shared(BOX), now), { ...job, at: now }]);
   run(`${MOD}.menu`);
@@ -128,14 +128,15 @@ export class MenuRunner {
   }
 
   // What does not apply at once is written only as the plan the person has seen on the card.
-  async one({ action, project, args, shown }, cx) {
-    if (!atOnce(action)) {
+  // direct: the New project dialog said what happens before its button, and nothing in it needs a card.
+  async one({ action, project, args, shown, direct }, cx) {
+    if (!atOnce(action) && !direct) {
       const now = planCard(action, await hp(hpWrite(action, project, "plan", args), CHANGE_MS));
       if (!samePlan(shown, now)) return openPlan(action, { changed: true, project: project ?? undefined, args });
     }
     const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
     this.onWritten(cx); // first: a toast that cannot be shown must not hide the change
-    toast(withUndo(resultToast(action, project, result, args))); // Skepr's own toast: no green dot (SB-70)
+    toast(withUndo(resultToast(action, project, result, args, direct === true))); // Skepr's own toast: no green dot (SB-70)
   }
 }
 
@@ -188,7 +189,8 @@ class Entries {
                 .when(it.id === "delete", (el) => el.text_color(t.blocked ?? t.ansi1)) // the red of a refusal: this entry removes something
                 .hover((s) => s.bg(t.hover))
                 .on_click(() => this.choose(it.id))
-                .child(div().flex_1().min_w(0).truncate().child(it.label)),
+                .child(div().flex_1().min_w(0).truncate().child(it.label))
+                .when(Boolean(it.hint), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(it.hint))),
         ),
       );
   }

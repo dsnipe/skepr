@@ -3,21 +3,23 @@
 // file. The plan card (views/project-menu.js) shows hp's own plan, and only its button changes a project (Q-41, Q-42).
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { agents, appHome, checking, closeOverlay, openOverlay, panes, props, readTextFile, run, setShared, shared, spaces, terminals, theme } from "herdr";
+import { agents, appHome, checking, closeOverlay, home, machines, openOverlay, panes, props, readTextFile, run, setShared, shared, spaces, terminals, theme } from "herdr";
 import { MOD } from "../project-menu.js";
-import { checkName, checkNew, filterChoices, leadChoices, spaceChoices } from "../project-pick.js";
+import { checkName, checkNew, filterChoices, leadChoices, projectNamed, spaceChoices, takenFrom, withAway } from "../project-pick.js";
+import { machineStates } from "./machine-states.js";
+import { request } from "./project-menu.js";
 import { Icon, TEXT } from "./ui.js";
 
 const close = () => closeOverlay(props().overlay);
 
-// ── Openers: what the menu, the icon and the dialogs call ────────────────────────────────────────────────────────────────────────────────
+// ── Openers: what the menus and the dialogs call ────────────────────────────────────────────────────────────────────────────────
 
 const dialog = (width, height, view, more = {}) => openOverlay({ mod: MOD, kind: "dialog", modal: true, width, height, ...more, props: view });
 export const openRename = (title) => dialog(380, 190, { view: "project-rename", project: title });
 export const openPick = (mode, { project, title, machine }) => dialog(420, 420, { view: "project-pick", mode, project, title, machine: machine ?? null });
 // now: { bound, session }, who leads as the sidebar knows it (leadChoices)
 export const openLeadPick = ({ project, title, machine, now }) => dialog(460, 460, { view: "project-lead", project, title, machine: machine ?? null, ...(now ? { now } : {}) });
-export const openNewProject = (machine) => dialog(460, 480, { view: "project-new", machine: machine ?? null });
+export const openNewProject = (machine) => dialog(460, 520, { view: "project-new", machine: machine ?? null });
 // New space: the New space dialog (mods/newspace) asks where, then makes the space. The tab bar (tabs-tasks)
 // opens it: it knows how tall to make it. `machine` null: this computer.
 export function newSpace(machine) {
@@ -311,48 +313,211 @@ export class LeadDialog extends Picker {
 
 // ── New project ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// A folder as the list shows it: "" is the home, and a home path starts with "~". null: the window did not say.
+function tilde(folder, machine) {
+  if (folder === null) return "";
+  if (folder === "") return "~";
+  if (machine) return folder.replace(/^\/(home|Users)\/[^/]+(?=\/|$)/, "~");
+  let own = null;
+  try {
+    own = home();
+  } catch {
+    /* unknown: the path as it is */
+  }
+  return own && (folder === own || folder.startsWith(`${own}/`)) ? `~${folder.slice(own.length)}` : folder;
+}
+
+// "Project A", "Project A and Project C"
+const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+// A name and at least one space, of any machine (docs/projects/sidebar-contract.md section 12). "Create project" writes at once, with Undo on
+// its toast: what would happen is said above the button. Only a space that leaves a project with a lead goes to the plan card first.
 export class NewProjectDialog extends Picker {
   init(given, cx) {
     super.init(given, cx);
     this.chosen = new Set();
+    this.states = {}; // { machine: hc's word }, from `hc machine ls`
     this.input = this.field("Project name", "", (cx) => this.go(cx), cx);
     this.load("new", cx);
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      this.states = await machineStates();
+      cx.notify();
+    });
+  }
+
+  // { machine: "asleep" } of the machines whose spaces cannot be taken now.
+  away() {
+    const out = {};
+    for (const [name, state] of Object.entries(this.states)) if (state !== "connected") out[name] = state.replace(/_/g, " ");
+    for (const m of machines()) if (m.name && !out[m.name] && m.layout === "unavailable") out[m.name] = "asleep";
+    return out;
+  }
+
+  // What the dialog stands on now: { rows, empty, taken: the project that has the name, chosen: the rows ticked, from: takenFrom() }.
+  view() {
+    const { machine } = props();
+    const { rows: all, empty } = this.choices();
+    const taken = projectNamed(this.text, this.input.value(), machine);
+    // Under a taken name the dialog offers that project what it does not hold yet.
+    const rows = withAway(all, this.away()).filter((r) => !taken || !taken.spaces.has(r.key));
+    const chosen = rows.filter((r) => this.chosen.has(r.id) && r.pickable);
+    const from = takenFrom(this.text, chosen.map((r) => r.key), machine, taken?.slug);
+    return { rows, empty, taken, chosen, from };
+  }
+
+  // projects.json as it is at the press of a button: it may have changed since the dialog opened. A file that was there and cannot be read
+  // now leaves lost: the card asks then. Only then `then` runs, and only when the line under the list is still what the person read.
+  fresh(then) {
+    this.done = true; // a second press before the dialog is gone does nothing
+    const was = this.view();
+    this.cx.spawn(async (cx) => {
+      const text = await readText();
+      const lost = text === "" && this.text !== "";
+      if (!lost) this.text = text;
+      const now = this.view();
+      const ticked = (v) => String(v.chosen.map((r) => r.id));
+      if (now.taken?.slug !== was.taken?.slug || ticked(now) !== ticked(was) || String(now.from.emptied) !== String(was.from.emptied)) {
+        this.done = false;
+        return cx.notify();
+      }
+      then(now, lost);
+    });
+  }
+
+  // Writes at once, or through the plan card when a lead is concerned.
+  apply(action, project, args, ask) {
+    close();
+    if (ask) openPlan(action, { project, args });
+    else request({ action, project, args, direct: true });
   }
 
   go(cx) {
-    const names = this.choices().rows.filter((r) => this.chosen.has(r.id) && r.pickable).map((r) => r.name);
-    const { name, problem } = checkNew(this.input.value(), names);
+    if (this.text === undefined || this.done) return;
+    const { taken, chosen } = this.view();
+    if (taken) return; // said under the field already
+    const { problem } = checkNew(this.input.value(), chosen.map((r) => r.ref));
     this.error = problem ?? "";
     if (problem) return cx?.notify();
-    close();
-    openPlan("new", { project: name, args: { spaces: names } });
+    this.fresh((now, lost) => {
+      const names = now.chosen.map((r) => r.ref);
+      const { name } = checkNew(this.input.value(), names);
+      if (name) this.apply("new", name, { spaces: names }, lost || now.from.ask);
+      else this.done = false;
+    });
+  }
+
+  // "Add these spaces to it": the chosen ones go to the project that has the name.
+  addTo() {
+    const { taken, chosen } = this.view();
+    if (!taken || !chosen.length || this.done) return;
+    this.fresh((now, lost) => {
+      if (now.taken && now.chosen.length) this.apply("add", now.taken.title, { spaces: now.chosen.map((r) => r.ref) }, lost || now.taken.lead || now.from.ask);
+      else this.done = false;
+    });
+  }
+
+  tick(t, on, pickable) {
+    return h_flex()
+      .size(16)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(4)
+      .border_1()
+      .border_color(on ? t.solid : t.input)
+      .when(on, (el) => el.bg(t.solid).text_color(t.solid_foreground).child(Icon("check", 11)))
+      .when(!pickable, (el) => el.opacity(0.5));
+  }
+
+  // One space: a tick box, its name, its machine, and at the right why it moves or cannot be taken, else its folder.
+  spaceRow(t, r, on) {
+    const tag = r.machine ? (r.away ? `${r.machine} · ${r.away}` : r.machine) : null;
+    return h_flex()
+      .id(`new-space-${r.id}`)
+      .h(32)
+      .flex_none()
+      .px(8)
+      .gap(10)
+      .items_center()
+      .rounded(8)
+      .text_color(r.pickable ? t.foreground : t.dim)
+      .when(on, (el) => el.bg(t.selected))
+      .when(r.pickable, (el) =>
+        el
+          .cursor_pointer()
+          .hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => {
+            if (!this.chosen.delete(r.id)) this.chosen.add(r.id);
+            this.error = "";
+            cx.notify();
+          }),
+      )
+      .child(this.tick(t, on, r.pickable))
+      .child(div().min_w(0).truncate().child(r.name))
+      .when(Boolean(tag), (el) => el.child(div().flex_none().px(6).rounded(5).border_1().border_color(t.border).text_size(TEXT.caption).text_color(t.dim).child(tag)))
+      .child(div().flex_1())
+      .child(div().min_w(0).truncate().text_size(TEXT.label).text_color(t.dim).child(r.ref && r.ref !== r.name ? [r.note, tilde(r.folder, r.machine)].filter(Boolean).join(" · ") : r.note ?? tilde(r.folder, r.machine)));
   }
 
   render() {
     const t = theme();
-    const { rows, empty } = this.choices();
+    const { rows, empty, taken, chosen, from } = this.view();
+    const red = t.blocked ?? t.ansi1;
     const list = this.list(
       t,
-      rows.map((r) =>
-        this.row(t, `new-space-${r.id}`, r, {
-          on: this.chosen.has(r.id),
-          onClick: (_e, cx) => {
-            if (!this.chosen.delete(r.id)) this.chosen.add(r.id);
-            this.error = "";
-            cx.notify();
-          },
-        }),
-      ),
-      empty,
+      rows.map((r) => this.spaceRow(t, r, this.chosen.has(r.id) && r.pickable)),
+      empty ?? "There are no other spaces",
     );
+    const name = this.frame(t, this.input).when(Boolean(taken), (el) => el.border_color(red));
+    const clash = taken
+      ? [
+          h_flex()
+            .flex_none()
+            .gap(8)
+            .items_start()
+            .child(div().id("dialog-taken").flex_1().min_w(0).text_color(red).child(`There is already a ${taken.title}.`))
+            .when(chosen.length > 0, (el) =>
+              el.child(
+                div()
+                  .id("dialog-add-to")
+                  .flex_none()
+                  .font_semibold()
+                  .text_color(t.accent)
+                  .cursor_pointer()
+                  .on_click(() => this.addTo())
+                  .child("Add these spaces to it"),
+              ),
+            ),
+        ]
+      : [];
+    const gone = from.emptied;
+    // The window picks a lead among this computer's spaces only.
+    const away = chosen.length > 0 && chosen.every((r) => r.machine);
+    const said = gone.length
+      ? `${listed(gone)} ${gone.length === 1 ? "has no other space, so it is deleted. Undo brings it back." : "have no other space, so they are deleted. Undo brings them back."}`
+      : away
+        ? "No lead, automatic colour. A lead can be picked once it has a space on this computer."
+        : "No lead, automatic colour. Change both later in its menu.";
     const body = [
       div().flex_none().text_size(TEXT.label).text_color(t.dim).child("Name"),
-      this.frame(t, this.input),
-      div().flex_none().text_size(TEXT.label).text_color(t.dim).child(`Spaces (${this.chosen.size} chosen)`),
-      list,
+      name,
+      ...clash,
       ...this.problem(t),
-      div().flex_none().text_size(TEXT.caption).text_color(t.dim).child("The new project has no lead. A lead can be named later."),
+      h_flex()
+        .flex_none()
+        .mt(6)
+        .justify_between()
+        .text_size(TEXT.label)
+        .text_color(t.dim)
+        .child("What belongs in it")
+        .child(`${chosen.length} chosen`),
+      list,
+      div().flex_none().h(1).bg(t.border),
+      div().id("dialog-said").flex_none().text_size(TEXT.label).text_color(gone.length ? t.foreground : t.dim).child(said),
     ];
-    return this.draw(t, "New project", body, this.buttons(t, "Continue", (cx) => this.go(cx)));
+    const create = button("dialog-go", "Create project", t, true, () => this.go(this.cx));
+    if (taken) create.opacity(0.5).cursor_default();
+    return this.draw(t, "New project", body, [button("card-close", "Cancel", t, false, close), create]);
   }
 }

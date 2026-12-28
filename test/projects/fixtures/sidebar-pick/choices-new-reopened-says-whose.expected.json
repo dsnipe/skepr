@@ -1,32 +1,48 @@
 {
  "rows": [
   {
+   "id": "spFree",
+   "name": "Notes",
+   "in": null,
+   "note": null,
+   "pickable": true,
+   "ref": "Notes",
+   "key": "mac-a/spFree",
+   "machine": null,
+   "folder": "/w/notes"
+  },
+  {
    "id": "spLead2",
    "name": "Web",
    "in": "Shop",
    "note": "reopened space of Shop: it will read closed there",
-   "pickable": true
+   "pickable": true,
+   "ref": "Web",
+   "key": "mac-a/spLead2",
+   "machine": null,
+   "folder": "/w/web"
   },
   {
    "id": "spDocs2",
    "name": "Docs",
    "in": "Shop",
    "note": "reopened space of Shop: it will read closed there",
-   "pickable": true
+   "pickable": true,
+   "ref": "Docs",
+   "key": "mac-a/spDocs2",
+   "machine": null,
+   "folder": "/w/docs"
   },
   {
    "id": "spLogs2",
    "name": "Logs",
    "in": "Tools",
    "note": "reopened space of Tools: it will read closed there",
-   "pickable": true
-  },
-  {
-   "id": "spFree",
-   "name": "Notes",
-   "in": null,
-   "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "Logs",
+   "key": "mac-a/spLogs2",
+   "machine": null,
+   "folder": "/w/logs"
   }
  ],
  "empty": null
