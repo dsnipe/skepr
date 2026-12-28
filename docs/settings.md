@@ -6,15 +6,13 @@ drops the space's own, and it inherits again. A few settings are one for every s
 
 ## Where you set them
 
-- **Settings, the level switch.** At the top of each page a space can set its own of (Agents, Tasks, Autopilot,
+- **Settings, the level switch.** At the top of each page a space can set its own of (Agents, Tasks,
   Notify, Secrets): *Applies to: Everywhere ⌄*. The picker lists Everywhere, then every space by machine (a Find box
   once there are many). Pages that are one for every space (Machines, Window, Web) say so instead.
 - **A space's menu › Space settings…** (a right click on the space) opens Settings on that space, in the window (the list
   with projects too) and on the web.
 - **Under each row, in a space:** *Inherited from Everywhere*, or *Set for this space · Reset*. On Everywhere, a row
   that some spaces set their own of says *2 spaces set their own*, which lists them (each opens that space's).
-- **The header's Autopilot switch** turns Autopilot on or off in its space; *Write a heartbeat* opens that space's
-  Autopilot page.
 
 ## Tab names
 
@@ -57,7 +55,7 @@ There is one layout, `skepr`, with one look, and nothing to turn on. Its left pa
 The pane you are in has no coloured frame: its name stands in a grey chip in the pane's header (no chip when the tab
 has one pane, or one is zoomed). The panes and the side panel are one sheet with thin lines between them (the panes you
 are not in stay a little dimmed), the message box has a grey edge, and there is no bottom row. In a pane's header only
-what waits on you or is ready has a colour: a dot beside its word, on the right (the words are below). Autopilot's switch is grey. The
+what waits on you or is ready has a colour: a dot beside its word, on the right (the words are below). The
 program's icon shows beside the buttons while the pointer is on the header, if the pane is wide enough. What other layouts say in a
 bottom row stands here:
 
@@ -73,8 +71,8 @@ Skepr's mark. The close mark of the open tab shows while the pointer is on it. T
 the others, **+6**, that also says what waits among them ("+6 · 2 waiting", "+3 · 1 error", "+2 · 1 ready"). Its list puts
 those that wait for you first; the tabs themselves keep their order, and the tab you are in is always shown. In a space of a
 project the first tab is a small one with a sign and no word: the project's lead ([below](#the-leads-pinned-tab)). On the right of the bar are words without icons:
-**Tasks**, **Insights**, **Artifacts** (gone when that add-on is off) and **More**, which holds Files and Changes; in a narrow
-window Insights and Artifacts move into More too. The word of the open panel is the bright one.
+**Tasks**, **Artifacts** (gone when that add-on is off) and **More**, which holds Files and Changes; in a narrow
+window Artifacts moves into More too. The word of the open panel is the bright one.
 
 In the [web app](web.md), on a computer or a tablet, the tabs have the same roles and words, the pane header says them
 for the space's session, and in a split view the pane you are in has its name in the same grey chip instead of the line
@@ -270,8 +268,6 @@ The web app and the phone don't have it: there the lead is in its own space.
 | Tasks | Before the agent starts (a shell command) | Everywhere, space | A repo's dependencies, needed before its agent loads |
 | Tasks | When a task starts / finishes | Everywhere, space | Setup and cleanup steps are a repo's |
 | Tasks | When a task is accepted (a shell command Herdr runs in the repo once a task is done) | Everywhere, space | What a repo's tasks leave behind (test databases, containers) is the repo's |
-| Autopilot | Heartbeat, Schedule, Events | Everywhere, space | Each space works toward its own goal, at its own pace |
-| Autopilot | On or off | Space only | The header's switch: Everywhere never turns a space on |
 | Notify | All / Needs me / Off | Everywhere, space | A busy space can be quiet |
 | Secrets | A secret | Everywhere, machine, space | A key for one repo, or one machine's own |
 | Secrets | Kept on | All machines | One vault every machine's agents and voice calls use; follows Serve from unless picked |
@@ -289,8 +285,7 @@ task values a machine set before (the old machine scope) still apply there until
 ## Where they're kept, and how they travel
 
 - `~/.config/skepr/settings.json`: `everywhere` and `spaces[<space id>]` (another machine's space as `<machine>/<id>`), each
-  with `coordinator`, `worker`, `reviewer`, `backup`, `tasks`, `automations`, `agents` (`{ reactions }`) and
-  `autopilot` (`{ every, events, heartbeat }`). The window pushes each machine its share (Everywhere's and its spaces' by their
+  with `coordinator`, `worker`, `reviewer`, `backup`, `tasks`, `automations` and `agents` (`{ reactions }`). The window pushes each machine its share (Everywhere's and its spaces' by their
   ids there), and when the web app is served from another machine its service keeps the file in step with that host
   (`service/sync.ts`). So a space on any machine, and the web on an always-on machine, see the same values.
 - `tasks.accept_command`: run by herdr-task itself (`after_accept.py`), once per task, as it becomes Done
@@ -355,10 +350,7 @@ task values a machine set before (the old machine scope) still apply there until
   for the key. No record and nothing to decide yet: the machine without `~/.local/share/skepr/secrets/remote` keeps them.
 - Notify is in the shared document (`notify`), kept in step the same way.
 - herdr-task reads the effective value: `settings_for()` for agents and tasks (the Settings block every brief ends
-  with names who set each line), `autopilot.resolve()` for Autopilot (`herdr-task autopilot show` lists which parts are
-  the space's own). Autopilot's schedule and events from before Settings kept them (`~/.local/share/skepr/tasks/.autopilot.json`
-  `everywhere`) and its heartbeat file (`~/.config/herdr-core/autopilot/everywhere.md`) are what Everywhere inherits
-  until it's set.
+  with names who set each line).
 
 ## Reactions
 
@@ -414,11 +406,11 @@ then the space's own), without guessing (`herdr_task/assistant_settings.py`):
 - **At every start, resume, compaction and handoff** the chat's SessionStart hook (`mods/chat/session-note.sh`) asks
   `herdr-task _session-note` for a "Your settings" block, like the Settings block a worker's brief ends with: Review
   (rounds, must fix, reviewer), Merge, Proof, Task agent, Base branch, Worktrees, Tasks at once, Hold when overloaded, Task notes (start and
-  finish notes set or not), Autopilot (on or off, schedule, direction) and Reactions, one line each. A line that differs
+  finish notes set or not) and Reactions, one line each. A line that differs
   from Herdr's default says who set it (*set for this space*, *your setting everywhere*). The terminal is labelled
   `herdr.settings` with a short hash of each line.
 - **Changed while it runs** (in the window or on the web, Everywhere or the space): herdr-task's news pass (on a
-  settings change, and every minute for Autopilot's switch) sends each live Assistant whose lines differ one message,
+  settings change) sends each live Assistant whose lines differ one message,
   a line per changed setting: `<herdr-setting name="review" value="on" scope="everywhere|space">Review is now on, …
   Tasks you add from now on get it; running ones keep their brief.</herdr-setting>`, the last ending "reply only
   `<hc no-reply/>`". A save that changes nothing for its space says nothing. One started before this (no label) gets the

@@ -21,7 +21,8 @@ core/paths.js, lib/dirs.js            the same paths for the service, the web ap
 mods/artifacts/bin/      herdr-artifact
 templates/               assistant.md, worker.md, reviewer.md (herdr-core templates); a change to worker.md's Review rule or to
                          reviewer.md goes into herdr_task/templates.py too, its words before into the old ones there
-mods/tasks/bin/herdr_task/help.py     the parts of those instructions that are rarely needed (`herdr-task help insights|home|mods`)
+mods/tasks/bin/herdr_task/help.py     the parts of those instructions that are rarely needed (`herdr-task help home|mods`), and what an Assistant is told of an
+                         experiment that is on
 guard/herdr-app          the window guard (--guard)
 keys.json                Skepr's keys, merged into the person's
 mods/projects-sidebar/   the Projects add-on's mod (docs/projects/): the window sidebar (main.js, views/, git/, icons/), `hp` (bin/hp with
@@ -134,6 +135,24 @@ on, and `spaces-chat` while it is off. A layout's own `options` can't do that: t
   else Skepr stays as it is. A change since in the one that goes is told by the copy the last run left (`joining.base`). An install from before the rename has both under its old names and goes the same way.
 
 Tests: `test/test_one_layout.py` (every start, and a stop before each write), `service/left-panel.test.ts`.
+
+## Working on an experiment
+
+A feature that isn't ready goes into `main` as an [experiment](experiments.md): off, and shown nowhere, until a command turns it on. So it is
+developed and tried beside the rest, without a long branch and without holding a release up.
+
+- **Small parts into `main`, behind the mark.** Mark the add-on in the first pull request ([how](experiments.md#how-one-is-made)), then
+  add to it piece by piece. Each part leaves everything as it was for whoever has it off: no word, no pixel, no background work, no changed
+  template.
+- **Test it both ways.** Its own tests turn it on (`"experiments": ["insights"]` in Everywhere's settings, or shared
+  `addons.experiments`). `test/test_experiments.py` and `service/experiments.test.ts` hold what must be true of every one while it is off,
+  and after on and off again: add the places a new one could show in.
+- **Try it on your own install** with `skepr experiments on <id>`. It is the build everybody gets.
+- **No changelog entry** for a change inside it; one when it becomes a normal add-on.
+- **What it shares with the rest is not in it.** A change to a list, a panel or herdr-task that others use too is an ordinary change, with its
+  own tests and entry.
+- **A try whose worth is unknown stays out of `main`**: in its own branch, or a prototype beside the code. If it is liked, it is made anew
+  as an experiment, in small parts; the try's code isn't merged.
 
 ## The look, and how an update puts it into a layout
 
@@ -330,7 +349,7 @@ nothing here may be recorded only after the fact. There are two places for it, a
   terminal with `base.terminal()`, which raises `Unreachable` (a `TimedOut`) then; `hc_json("get", …)` gives None for both.
   Lines for an agent there wait until that machine answers (`far.py`).
 - **One hang never stops the rest.** A list (in the tick and the scheduler), a task's repository (a slow `git status`),
-  a space (news, autopilot) that doesn't answer is skipped until the next round. A busy list is skipped by every pass the
+  a space (its news) that doesn't answer is skipped until the next round. A busy list is skipped by every pass the
   same way. The tick still exits 1 when `hc` itself hung, so the health answer says it is overdue.
 - **An automation's run** and what it heard are on disk in one file (`heard` in the list, until `.seen.json` has it), its
   task queued, before that task starts.
@@ -460,7 +479,8 @@ A program that hangs no longer stops the task queue.
 | `fix` | a bug that reached an installed version |
 
 Only these go in. Not publishing work (rename, licences, cleaning personal data, CI, README, the public AGENTS.md, push
-checks), tests, refactoring, inner docs, or a bug that never reached an installed version: the done summary then says
+checks), tests, refactoring, inner docs, a change inside an [experiment](experiments.md) that is off by default, or a bug that never
+reached an installed version: the done summary then says
 "no changelog entry: why". A rename is told in the release's intro, not as an entry.
 
 `changes/first-release.md` is the first release's summary against Skepr 3.1.46 (first line `summary`, an intro,
@@ -581,7 +601,7 @@ The merge check is set per folder. This repository's own (also run `bash -n` on 
 python3 test/tools/run_fork.py && python3 test/projects/tools/run_parallel.py && node --test test/projects/sidebar/*.test.js && bin/sync-shared --check && find mods lib core -name '*.js' -print0 | xargs -0 -P 6 -n 1 sh -c 'node --input-type=module --check < "$0" || { echo "node --check failed: $0"; exit 1; }' && bun install && bun web/build-plugins.ts && python3 test/tools/run_bun.py service core web && bunx tsc --noEmit -p . && (cd web && bunx vite build)
 ```
 
-Each check run's start, end, kind and result are kept for `herdr-task stats` ([Insights](insights.md), Task metrics).
+Each check run's start, end, kind and result are kept for `herdr-task stats` ([Task metrics](insights.md#task-metrics)).
 
 `herdr-task show` and the done news say which check ran and why. After a light merge, the scheduler runs the full merge
 check on `main` once no merge waits (`HERDR_MERGE_BASE` names the last green `main`, which `run_fork.py` compares
