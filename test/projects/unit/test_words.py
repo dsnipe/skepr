@@ -54,7 +54,7 @@ class Reference(unittest.TestCase):
         after = doc(shop=("Shop", "shop-site", ["shop-api"]), other=("Other", "notes", []))
         self.check(card("add", before, after), "Move shop-api to Shop?", "Move",
                    "Starts: between spaces, the Assistant of shop-api writes to the lead of Shop, and the lead hears the news of its tasks.",
-                   "Stops: messages between shop-api and the lead of Other, and news of its tasks to that lead.",
+                   "Stops: news of its tasks to the lead of Other. shop-api is no longer to write to that lead, unless linked.",
                    "Stays: its tabs, sessions, Assistant and tasks.")
 
     def test_take_out(self):
@@ -62,14 +62,14 @@ class Reference(unittest.TestCase):
                    "Goes: the place of shop-api in Shop.")
         self.check(card("remove", LED, doc(shop=("Shop", "shop-site", []))), "Take shop-api out of Shop?", "Take out",
                    "Stays: its tabs, sessions, Assistant and tasks.",
-                   "Stops: messages between shop-api and the lead of Shop, and news of its tasks to that lead.")
+                   "Stops: news of its tasks to the lead of Shop. shop-api is no longer to write to that lead, unless linked.")
 
     def test_rename(self):
         self.check(card("rename", ONE, doc(shop=("Store", None, ["shop-site"]))), "Rename Shop to Store?", "Rename",
                    "Changes: the name on the project's heading.", "Stays: its spaces, lead, colour and tasks.")
 
     def test_lead(self):
-        hears = "Starts: it hears the news of tasks in Shop and can write to the Assistants and workers of its spaces."
+        hears = "Starts: it can write to the Assistants and workers of the spaces of Shop, and hears the news of their tasks."
         self.check(card("lead", TWO, LED), "Make shop-site's Assistant the lead?", "Make lead", hears,
                    "Changes: between spaces, the Assistant of shop-api writes to the lead. Spaces outside the project are not to write in, unless linked.",
                    "Stays: tabs, sessions and tasks.")
@@ -83,6 +83,31 @@ class Reference(unittest.TestCase):
                    "Stays: Shop, its spaces, tabs, sessions and tasks.")
         self.check(card("lead", LED, LED), "Make shop-site's Assistant the lead?", "Make lead", "Changes: which session in shop-site leads.",
                    "Stays: tabs, sessions and tasks.")
+
+    def test_a_paused_project_hears_news_only_after_resume(self):
+        paused = doc(shop=("Shop", "shop-site", []))
+        paused.data["projects"]["shop"]["status"] = "paused"
+        after = doc(shop=("Shop", "shop-site", ["shop-api"]))
+        after.data["projects"]["shop"]["status"] = "paused"
+        self.assertEqual(said(card("add", paused, after))[2],
+                         "Starts: between spaces, the Assistant of shop-api writes to the lead of Shop, and the lead hears the news of its tasks once you resume.")
+        before = doc(shop=("Shop", None, ["shop-site", "shop-api"]))
+        before.data["projects"]["shop"]["status"] = "paused"
+        led = doc(shop=("Shop", "shop-site", ["shop-api"]))
+        led.data["projects"]["shop"]["status"] = "paused"
+        self.assertTrue(said(card("lead", before, led))[2].endswith("and hears the news of their tasks once you resume."))
+
+    def test_add_of_a_member_with_a_closed_entry_takes_the_entry_out(self):
+        before = doc(shop=("Shop", None, ["shop-api"]))
+        before.data["names"]["sp" + "9" * 32] = "shop-api"
+        before.data["projects"]["shop"]["members"].append("sp" + "9" * 32)
+        self.check(card("add", before, doc(shop=("Shop", None, ["shop-api"]))), "Take the closed shop-api out of Shop?", "Take out",
+                   "Stays: every open space, as it is.", "Goes: the place of the closed shop-api in Shop.")
+
+    def test_undo_of_a_file_nobody_can_read_still_has_its_button(self):
+        for broken in (Doc({"projects": {"shop": "x"}}, "m"), Doc([], "m"), Doc({"projects": {"shop": {"lead": "tab:x"}}}, "m"), None):
+            c = card("undo", broken, TWO, None)
+            self.assertEqual((c["title"], c["button"]), ("Undo the last change?", "Undo"), broken and broken.data)
 
     def test_pause_and_resume_have_a_toast_and_no_card(self):
         self.assertEqual(card("pause", LED, LED), {"toast": "The lead hears no news until you resume. News that waits now is lost."})

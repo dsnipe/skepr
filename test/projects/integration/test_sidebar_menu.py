@@ -402,7 +402,7 @@ class Lead(Clicked):
     def test_t_sb_43_a_tab_lead_shows_the_plan_first_and_only_apply_writes_it(self):
         before = self.raw()
         card, = self.menu("lead:tab Deployer in apricot-infra")
-        self.assertTrue(card["text"].startswith("Make tab Deployer in apricot-infra the lead? Starts it hears the news of tasks in Shop"), card["text"])
+        self.assertTrue(card["text"].startswith("Make tab Deployer in apricot-infra the lead? Starts it can write to the Assistants and workers of the spaces of Shop"), card["text"])
         self.assertNotIn("lead-tab.md", card["text"])
         self.assertTrue(card["text"].endswith("Cancel Make lead"), card["text"])
         self.assertEqual(self.raw(), before)                                # the card alone wrote nothing

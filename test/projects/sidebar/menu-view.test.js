@@ -1040,7 +1040,7 @@ test("an older hp that does not know color: its own refusal on the toast, nothin
 
 // SB-69: no state colour (amber works, green and red wait for the person) in a card or a dialog; red only on the delete button.
 test("the cards and dialogs draw no state colour: only the delete button is red", async () => {
-  const state = (el) => ["bg", "text_color", "border_color"].map((k) => el.arg(k)).filter((v) => ["working", "done", "blocked", "#ff0000", "#00ff00"].includes(v));
+  const state = (el) => ["bg", "text_color", "border_color"].map((k) => el.arg(k)).filter((v) => ["working", "done", "blocked", "#ff0000", "#00ff00", "#ff7a7e", "#b8292f", "#3dd68c", "#30a46c", "#f5b544", "#e2a336", "#d9a445", "#a87616", "#ff6369", "#e5484d"].includes(v));
   const clean = (card) => assert.deepEqual(card.draw().all().flatMap((el) => (el.arg("id") === "card-apply" ? [] : state(el))), []);
   await sidebar("tab-lead-working", { "project undo --json --dry-run": PLAN, "project delete --json --dry-run -- Shop": DEL_PLAN, "project rename --json --dry-run -- Shop X": new Error("boom") });
   for (const props of [{ view: "project-plan", action: "undo", changed: true }, { view: "project-plan", action: "delete", project: "Shop" }, { view: "project-plan", action: "rename", project: "Shop", args: { title: "X" } }]) {
@@ -1048,5 +1048,19 @@ test("the cards and dialogs draw no state colour: only the delete button is red"
     await card.settle();
     card.draw().get("card-details")?.click();
     clean(card);
+  }
+  // The dialogs and the status card too (a field's error is the one red they may draw, and none has one yet).
+  const project = "shop", title = "Shop", machine = "mac-a";
+  for (const props of [
+    { view: "project-status", title },
+    { view: "project-rename", project: title },
+    { view: "project-pick", mode: "add", project, title, machine },
+    { view: "project-pick", mode: "remove", project, title, machine },
+    { view: "project-new", machine },
+    { view: "project-lead", project, title, machine },
+  ]) {
+    const dialog = await overlay({ props });
+    await dialog.settle();
+    clean(dialog);
   }
 });

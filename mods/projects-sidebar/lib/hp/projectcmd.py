@@ -424,7 +424,7 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     try:
         now = Doc(json.loads(before_text), doc.machine) if before_text else Doc.new(doc.machine)
         then = Doc(json.loads(after_text), doc.machine)
-    except ValueError:                                          # an undo of a file nobody can read: hp's own lines alone
+    except ValueError:                                          # an undo of a file nobody can read: the card says only that
         now = then = None
     plan = ["Plan: " + change.headline] + ["  " + n for n in change.notes]
     if change.changed and spaces is not None and change.slug and change.slug in new.projects():
@@ -438,7 +438,7 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
         plan = ["Plan: " + change.headline, "  projects.json stays as it is; which session leads changes"]
     diff = diff_lines(before_text, after_text) if changed else []
     card = None
-    if (changed or again) and now is not None:
+    if changed or again:
         card = words.card(action, now, then, change, spaces, undoable=before_bytes is not None)
         plan += words.lines(card)
     data = {"command": command, "plan": plan, "diff": diff, "card": card, "changed": changed or again, "written": False, "backup": None, "notes": []}

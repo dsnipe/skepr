@@ -131,8 +131,8 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="336" y="924" class="mut">what starts, what stops, what stays</text>
 <rect x="330" y="936" width="300" height="250" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
 <text x="346" y="962" class="ui" style="font-size:13px;font-weight:700">Make tab Main in shop-data the</text><text x="346" y="979" class="ui" style="font-size:13px;font-weight:700">lead?</text>
-<text x="346" y="1006" class="ui" style="font-size:11.5px;font-weight:700">Starts</text><text x="408" y="1006" class="uim" style="font-size:11.5px">it hears the news of tasks in Shop</text>
-<text x="408" y="1020" class="uim" style="font-size:11.5px">and can write to its spaces.</text>
+<text x="346" y="1006" class="ui" style="font-size:11.5px;font-weight:700">Starts</text><text x="408" y="1006" class="uim" style="font-size:11.5px">it can write to its spaces, and</text>
+<text x="408" y="1020" class="uim" style="font-size:11.5px">hears the news of their tasks.</text>
 <text x="346" y="1042" class="ui" style="font-size:11.5px;font-weight:700">Stops</text><text x="408" y="1042" class="uim" style="font-size:11.5px">shop-site's Assistant leads no</text>
 <text x="408" y="1056" class="uim" style="font-size:11.5px">more. Between spaces it writes to</text>
 <text x="408" y="1070" class="uim" style="font-size:11.5px">the new lead.</text>
