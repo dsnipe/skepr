@@ -1005,14 +1005,13 @@ class CloseAndNewSpaceKeysGlobal(unittest.TestCase):
         shutil.rmtree(self.root, ignore_errors=True)
 
     def as_before_the_move(self):
-        """Turns a fresh install into one made before SF-22: the two keys under both layout sections, not in global."""
+        """Turns a fresh install into one made before SF-22: the two keys under the layout's section, not in global."""
         keys, rec = json.load(open(self.keys)), json.load(open(self.rec))
         for k in ("ctrl-shift-w", "ctrl-shift-n"):
             value = keys["global"].pop(k)
             del rec["keys"][f"global {k}"]
-            for ctx in ("layout:skepr", "layout:skepr-projects"):
-                keys[ctx][k] = value
-                rec["keys"][f"{ctx} {k}"] = {"value": value, "was": None, "added": True}
+            keys["layout:skepr"][k] = value
+            rec["keys"][f"layout:skepr {k}"] = {"value": value, "was": None, "added": True}
         for path, d in ((self.keys, keys), (self.rec, rec)):
             with open(path, "w") as f:
                 json.dump(d, f, indent=2)
@@ -1023,11 +1022,11 @@ class CloseAndNewSpaceKeysGlobal(unittest.TestCase):
         run("update", "--root", self.root, "--source", ROOT, "--yes")
         keys = json.load(open(self.keys))
         self.assertEqual((keys["global"]["ctrl-shift-w"], keys["global"]["ctrl-shift-n"]), ("tabs-tasks.close", "tabs-tasks.newspace"))
-        self.assertEqual(keys["layout:skepr-projects"]["ctrl-shift-w"], "tabs-tasks.close", "an old entry stays")
-        self.assertEqual(keys["layout:skepr-projects"]["f2"], "tabs-tasks.rename-tab", "F2 stays in the layout section")
+        self.assertEqual(keys["layout:skepr"]["ctrl-shift-w"], "tabs-tasks.close", "an old entry stays")
+        self.assertEqual(keys["layout:skepr"]["f2"], "tabs-tasks.rename-tab", "F2 stays in the layout section")
         run("uninstall", "--root", self.root)
         left = json.load(open(self.keys)) if os.path.exists(self.keys) else {}
-        for ctx in ("global", "layout:skepr", "layout:skepr-projects"):
+        for ctx in ("global", "layout:skepr"):
             self.assertNotIn("ctrl-shift-w", left.get(ctx, {}), ctx)
             self.assertNotIn("ctrl-shift-n", left.get(ctx, {}), ctx)
 
@@ -1044,8 +1043,8 @@ class CloseAndNewSpaceKeysGlobal(unittest.TestCase):
 
 
 class ProjectsLayout(unittest.TestCase):
-    """M3.4: the layout skepr-projects is installed with the others, its keys are merged, and a copy the person
-    changed stays on update."""
+    """The layout with the projects panel (M3.4; the only one since SF-232) is installed with its keys, and a copy the person
+    changed stays on update. The two layouts becoming one: test_one_layout.py."""
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="skepr-test-")
@@ -1056,18 +1055,14 @@ class ProjectsLayout(unittest.TestCase):
 
     def test_installed_with_its_f_keys_the_two_global_keys_and_a_changed_copy_is_kept(self):
         run("install", "--root", self.root, "--yes")
-        mine = os.path.join(self.root, APP, "layouts", "skepr-projects.json")
+        mine = os.path.join(self.root, APP, "layouts", "skepr.json")
         d = json.load(open(mine))
         sidebar = d["children"][0]["children"][1]["children"][0]
         self.assertEqual((sidebar["id"], sidebar["content"]["mod"]), ("spaces", "projects-sidebar"))
         keys = json.load(open(os.path.join(self.root, APP, "keys.json")))
-        # The F keys as in skepr; Ctrl+Alt+0..9 (SF-31, the project scope, SB-52) and Alt+0 (SF-223, the project's lead) only in
-        # this layout, where projects-sidebar is.
+        # Ctrl+Alt+0..9 (SF-31, the project scope, SB-52) and Alt+0 (SF-223, the project's lead) beside the F keys
         scope = {"alt-0": "tabs-tasks.lead", **{f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}}
-        self.assertEqual({k: v for k, v in keys["layout:skepr-projects"].items() if k not in scope}, keys["layout:skepr"])
-        self.assertEqual(sorted(keys["layout:skepr-projects"]), sorted(["f2", "shift-f2", *scope]))
-        self.assertEqual({k: keys["layout:skepr-projects"][k] for k in scope}, scope)
-        self.assertFalse(set(scope) & set(keys["layout:skepr"]), "the layout without Projects is not changed")
+        self.assertEqual(keys["layout:skepr"], {"f2": "tabs-tasks.rename-tab", "shift-f2": "tabs-tasks.rename-space", **scope})
         # B7 (SF-22): Ctrl+Shift+W and Ctrl+Shift+N are global, as a layout: Ctrl+Shift+letter key isn't applied.
         self.assertEqual((keys["global"]["ctrl-shift-w"], keys["global"]["ctrl-shift-n"]), ("tabs-tasks.close", "tabs-tasks.newspace"))
         d["children"][0]["size"] = {"px": 333}
@@ -1077,11 +1072,11 @@ class ProjectsLayout(unittest.TestCase):
         self.assertEqual(json.load(open(mine))["children"][0]["size"], {"px": 333}, "the person's size stays")
         run("uninstall", "--root", self.root)
         keys = json.load(open(os.path.join(self.root, APP, "keys.json"))) if os.path.exists(os.path.join(self.root, APP, "keys.json")) else {}
-        self.assertNotIn("layout:skepr-projects", keys)
+        self.assertNotIn("layout:skepr", keys)
 
 
 class ProjectsLayoutLists(unittest.TestCase):
-    """SF-19: skepr-projects draws projects-sidebar's lists view. A copy installed before, which the person's sizes made
+    """SF-19: the layout draws projects-sidebar's lists view. A copy installed before, which the person's sizes made
     their own (kept on update), gets "view": "lists" on its spaces block, and only that; a view of their own stays."""
 
     def setUp(self):
@@ -1098,10 +1093,10 @@ class ProjectsLayoutLists(unittest.TestCase):
         return d["children"][0]["children"][1]["children"][0]
 
     def kept_copy(self, props):
-        """Install from a source whose skepr-projects has the given spaces props (None: none, as before SF-19), then resize it."""
+        """Install from a source whose layout has the given spaces props (None: none, as before SF-19), then resize it."""
         old = os.path.join(self.src, "s")
         shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
-        lay = os.path.join(old, "layouts", "skepr-projects.json")
+        lay = os.path.join(old, "layouts", "skepr.json")
         d = json.load(open(lay))
         if props is None:
             self.spaces(d)["content"].pop("props", None)
@@ -1110,7 +1105,7 @@ class ProjectsLayoutLists(unittest.TestCase):
         with open(lay, "w") as f:
             f.write(json.dumps(d, indent=2) + "\n")
         run("install", "--root", self.root, "--yes", "--source", old)
-        mine = os.path.join(self.root, APP, "layouts", "skepr-projects.json")
+        mine = os.path.join(self.root, APP, "layouts", "skepr.json")
         d = json.load(open(mine))
         d["children"][0]["size"] = {"px": 321}
         with open(mine, "w") as f:
@@ -1118,7 +1113,7 @@ class ProjectsLayoutLists(unittest.TestCase):
         return mine, d
 
     def test_the_shipped_layout_names_the_lists_view(self):
-        d = json.load(open(os.path.join(ROOT, "layouts", "skepr-projects.json")))
+        d = json.load(open(os.path.join(ROOT, "layouts", "skepr.json")))
         self.assertEqual(self.spaces(d)["content"], {"mod": "projects-sidebar", "props": {"view": "lists"}})
 
     def test_a_kept_copy_without_a_view_gets_lists_and_nothing_else(self):
@@ -1144,17 +1139,17 @@ class ProjectsLayoutLists(unittest.TestCase):
         from importlib.machinery import SourceFileLoader
         sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
         block = lambda mod, **c: json.dumps({"children": [{"id": "spaces", "content": dict(mod=mod, **c)}]})
-        self.assertEqual(sh.move_layout_blocks(block("spaces-chat"), "skepr-projects"), (None, []))
-        self.assertEqual(sh.move_layout_blocks(block("projects-sidebar"), "skepr"), (None, []))
-        moved, said = sh.move_layout_blocks(block("projects-sidebar", props={"other": 1}), "skepr-projects")
+        self.assertEqual(sh.move_layout_blocks(block("spaces-chat"), "skepr"), (None, []))
+        self.assertEqual(sh.move_layout_blocks(block("projects-sidebar"), "main"), (None, []))
+        moved, said = sh.move_layout_blocks(block("projects-sidebar", props={"other": 1}), "skepr")
         self.assertEqual(json.loads(moved)["children"][0]["content"]["props"], {"other": 1, "view": "lists"})
         self.assertEqual(len(said), 1)
 
 
 class ProjectsLayoutFooter(unittest.TestCase):
-    """SF-29: skepr-projects ships the sidebar's footer in one 36 px row. A copy installed before, which the person's sizes
+    """SF-29: the sidebar's footer is one 36 px row. A copy installed before, which the person's sizes
     made their own (kept on update), gets what it lacks and what still has the old shipped value (97 px); a value the
-    person picked stays, and the layout skepr is left alone. (The panes' look: test_look_carry.py.)"""
+    person picked stays, and another layout is left alone. (The panes' look: test_look_carry.py.)"""
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="skepr-test-")
@@ -1178,15 +1173,15 @@ class ProjectsLayoutFooter(unittest.TestCase):
         return d
 
     def kept_copy(self, change=lambda d: d):
-        """Install from a source whose skepr-projects is the one from before SF-29, then resize it (and change it)."""
+        """Install from a source whose layout is the one from before SF-29, then resize it (and change it)."""
         old = os.path.join(self.src, "s")
         shutil.copytree(ROOT, old, ignore=shutil.ignore_patterns(".git", "node_modules"))
-        lay = os.path.join(old, "layouts", "skepr-projects.json")
+        lay = os.path.join(old, "layouts", "skepr.json")
         d = self.before(json.load(open(lay)))
         with open(lay, "w") as f:
             f.write(json.dumps(d, indent=2) + "\n")
         run("install", "--root", self.root, "--yes", "--source", old)
-        mine = os.path.join(self.root, APP, "layouts", "skepr-projects.json")
+        mine = os.path.join(self.root, APP, "layouts", "skepr.json")
         d = json.load(open(mine))
         d["children"][0]["size"] = {"px": 321}
         change(d)
@@ -1194,12 +1189,10 @@ class ProjectsLayoutFooter(unittest.TestCase):
             f.write(json.dumps(d, indent=2) + "\n")
         return mine, d
 
-    def test_the_shipped_layouts(self):
-        d = json.load(open(os.path.join(ROOT, "layouts", "skepr-projects.json")))
+    def test_the_shipped_layout(self):
+        d = json.load(open(os.path.join(ROOT, "layouts", "skepr.json")))
         self.assertEqual(self.footer(d)["size"], {"px": 36})
         self.assertEqual(self.footer(d)["content"], {"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": True}})
-        plain = json.load(open(os.path.join(ROOT, "layouts", "skepr.json")))
-        self.assertEqual(self.before(json.loads(json.dumps(plain))), plain, "the layout skepr keeps its three rows")
 
     def test_a_kept_copy_gets_the_new_footer_and_nothing_else(self):
         mine, before = self.kept_copy()
@@ -1229,17 +1222,17 @@ class ProjectsLayoutFooter(unittest.TestCase):
         sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
         foot = {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-skepr", "props": {"footer": True}}, "size": {"px": 97}}
         text = json.dumps({"children": [foot]})
-        self.assertEqual(sh.move_layout_blocks(text, "skepr"), (None, []), "the layout skepr is not touched")
-        moved, said = sh.move_layout_blocks(text, "skepr-projects")
+        self.assertEqual(sh.move_layout_blocks(text, "main"), (None, []), "another layout is not touched")
+        moved, said = sh.move_layout_blocks(text, "skepr")
         f = json.loads(moved)["children"][0]
         self.assertEqual(f, {"id": "sidebar-footer", "content": {"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": True}},
                              "size": {"px": 36}})
         # A value saved as a float is still the old shipped one.
         fl = json.dumps({"children": [dict(foot, size={"px": 97.0})]})
-        self.assertEqual(json.loads(sh.move_layout_blocks(fl, "skepr-projects")[0])["children"][0]["size"]["px"], 36)
+        self.assertEqual(json.loads(sh.move_layout_blocks(fl, "skepr")[0])["children"][0]["size"]["px"], 36)
         # A footer the person turned back to three rows keeps its height.
         three = json.dumps({"children": [dict(foot, content={"mod": "workspace-chrome-skepr", "props": {"footer": True, "row": False}})]})
-        self.assertEqual(sh.move_layout_blocks(three, "skepr-projects"), (None, []))
+        self.assertEqual(sh.move_layout_blocks(three, "skepr"), (None, []))
 
 
 class AudioTools(unittest.TestCase):

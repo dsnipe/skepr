@@ -4,7 +4,6 @@ Test tips, ways to try a change and known traps: [Testing](testing.md).
 
 ```text
 layouts/skepr.json       the layout (two live blocks shipped blank: tasks-thread-term, artifacts-view-body)
-layouts/skepr-projects.json       the same with the sidebar drawn by the Projects add-on (mods/projects-sidebar, view lists)
 mods/<name>/             the 32 mods, installed as they are (names fixed: data/<mod> state follows them)
 lib/                     shared modules, one source each; bin/sync-shared copies them into the mods in lib/COPIES
 lib/addons.json          the add-ons: mods, blocks, keys, helpers, needs, web plugins (docs/addons.md)
@@ -116,11 +115,31 @@ The small tab at the far left of a project's spaces is a real Herdr tab with a c
 
 Tests: `service/lead-tab.test.ts`, `test/projects/sidebar/lead-places.test.js`.
 
+## One layout, whose left panel follows an add-on
+
+The layout's node `spaces` holds one of two blocks: `projects-sidebar` (`"view": "lists"`), as shipped, while the Projects add-on is
+on, and `spaces-chat` while it is off. A layout's own `options` can't do that: they change values, not which mod a block shows.
+
+- **Two places set it**, with the same two blocks (`test_one_layout.py` compares them): `bin/skepr` (`PANELS`, `panel_follows`) at an
+  install, and `mods/tabs-tasks/left-panel.js` in the open window. It edits that one block in the layout's file, which Herdr reads
+  again at once; it doesn't use `layout.set`, which would write the clicked sizes into the file. It is in the tab bar's mod since that one always
+  draws. Any other content in that node is the person's own: neither touches it.
+- **For the installer both blocks are Skepr's**: `layout_bytes` compares them as one, so a flip is no change of the person's.
+- **What only one of the panels does must not be needed by the rest of the window.** `left-panel.js` forgets the leads that the panel with
+  projects told, and the voice buttons' call starts in `voice-start.js`, not in a panel.
+- **Up to SF-232 there were two layouts**, `skepr` and `skepr-projects`. `one_layout_begin`, `one_layout_keys` and `one_layout_end`
+  put them together: the record's `joining` says how far that is, and `one_layout` that it is done. The old one goes last, when Herdr
+  shows the new one (`show_one`). While it waits for that, the person has both, and the next run merges
+  nothing (`one_layout_again`): the old one is carried again whole while Herdr shows it or when it was never carried to its end (`joining.carried`),
+  else Skepr stays as it is. A change since in the one that goes is told by the copy the last run left (`joining.base`). An install from before the rename has both under its old names and goes the same way.
+
+Tests: `test/test_one_layout.py` (every start, and a stop before each write), `service/left-panel.test.ts`.
+
 ## The look, and how an update puts it into a layout
 
 The look has no switch: the layouts have its values as their own, and the mods draw only it.
 
-- In `layouts/*.json`, alike in both: sizes, `gap`, `padding`, `divider`, `background`, `border`, `focus`, `radius`, `corners` and
+- In `layouts/skepr.json`: sizes, `gap`, `padding`, `divider`, `background`, `border`, `focus`, `radius`, `corners` and
   the look of the tab block's `content.pane` and its header. `status` (the bottom row) is `hidden`; `work-edge` and `work-bottom`
   are the sheet's margins, and `work-sheet` is the row that holds the first. Node ids, mod names and key contexts hold people's
   state: never rename one for the look. Tests: `test/test_look.py`.

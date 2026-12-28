@@ -7,7 +7,7 @@ import { fakeHerdr } from "./fake-herdr";
 const store = new Map<string, string>();
 const resizes: { id: string; px: number }[] = [];
 const files: Record<string, string> = {};
-let layoutNow: string | null = "skepr-projects";
+let layoutNow: string | null = "skepr";
 const reads: string[] = [];
 const writes: string[] = [];
 mock.module("herdr", () => fakeHerdr({
@@ -39,7 +39,7 @@ beforeEach(() => {
   (globalThis as any).localStorage = localStorage;
   store.clear(); resizes.length = 0; reads.length = 0; writes.length = 0;
   for (const k of Object.keys(files)) delete files[k];
-  px = 336; shown = "tasks"; layoutNow = "skepr-projects";
+  px = 336; shown = "tasks"; layoutNow = "skepr";
 });
 
 describe("a width per side panel", () => {

@@ -51,6 +51,20 @@ def tree(top, skip=()):
     return out
 
 
+def two_layouts(p):
+    """Up to SF-232 there was a second layout, with its own keys: skepr-projects; skepr had the plain left panel."""
+    d = json.load(open(p(APP, "layouts/skepr.json")))
+    write(p(APP, "layouts/skepr-projects.json"), json.dumps(d, indent=2))
+    write(p(APP, "layouts/skepr.json"), sh.panel_text(json.dumps(d).encode(), False).decode())
+    keys, rec = json.load(open(p(APP, "keys.json"))), json.load(open(p(sh.RECORD)))
+    keys["layout:skepr-projects"] = dict(keys["layout:skepr"])
+    write(p(APP, "keys.json"), json.dumps(keys, indent=2))
+    rec["keys"].update({n.replace("layout:skepr ", "layout:skepr-projects "): k for n, k in rec["keys"].items() if n.startswith("layout:skepr ")})
+    rec["files"][f"{APP}/layouts/skepr-projects.json"] = ""
+    rec.pop("one_layout", None)
+    write(p(sh.RECORD), json.dumps(rec))
+
+
 def old_install(root, web=False):
     """A home with Shepherdr 3.1.46 in it, as its own installer left it, and in use since."""
     p = lambda *rel: os.path.join(root, *rel)
@@ -61,6 +75,8 @@ def old_install(root, web=False):
                         "--no-build", "--yes", "--force"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if r.returncode:
         raise AssertionError(r.stdout + r.stderr)
+    if not web:
+        two_layouts(p)
     for d in (sh.where_for(root).next["config"], sh.where_for(root).next["state"], p(".cache/skepr"), p("Library/Caches/skepr"), p(".herdr")):
         shutil.rmtree(d, ignore_errors=True)
     for name in ("tasks", "artifacts", "secrets", "worktrees", "LAYOUT"):
@@ -116,7 +132,7 @@ def old_install(root, web=False):
     write(p(APP, "shared.json"), '{"layout": "shepherdr-projects"}')
     write(p(APP, f"data/{INSIGHTS[0]}/seen.json"), '{"seen": 1}')
     keys = json.load(open(p(APP, "keys.json")))
-    keys["layout:shepherdr"]["f2"] = "mine.rename"
+    keys["layout:shepherdr-projects"]["f2"] = "mine.rename"   # in the layout in use, which wins (SF-232)
     keys["global"]["ctrl-k"] = "mine.open"
     write(p(APP, "keys.json"), json.dumps(keys, indent=2))
 
@@ -179,7 +195,7 @@ class PowerCut(BaseException):
 
 
 STEPS = ("rename_keep", "rename_begin", "apply_mod", "rename_layouts", "retire_mod", "rename_keys", "merge_keys", "link_helpers",
-         "move_data", "install_service", "was_service", "launchd_start", "rename_finish", "add_hooks", "save_record")
+         "one_layout_begin", "one_layout_keys", "one_layout_end", "move_data", "install_service", "was_service", "launchd_start", "rename_finish", "add_hooks", "save_record")
 
 
 class Old(unittest.TestCase):
@@ -258,6 +274,7 @@ class Old(unittest.TestCase):
         self.assertTrue(sh.where_for(self.root).migrated)
         rec = json.load(open(self.p(sh.WEB_RECORD if self.WEB else sh.RECORD)))
         self.assertNotIn("renaming", rec)
+        self.assertNotIn("skepr-projects", json.dumps([rec.get("keys"), sh.json_file(self.p(APP, "keys.json"))]), "one layout (SF-232)")
         self.assertEqual(self.machine.running, {"skepr"})
         self.assertIsNone(sh.json_file(self.p(sh.WAS_RECORD)).get("files"), "the old record's place holds only the marker")
         for rel in (sh.WAS_WEB_RECORD, sh.WAS_UNIT, sh.WAS_PLIST, f"{sh.WAS_SHARE}/service", f"{sh.WAS_SHARE}/web", ".local/bin/shepherdr",
@@ -290,10 +307,11 @@ class TakeOver(Old):
         self.assertIn("it is Skepr now", out)
         self.assertIn("home screen", out, "what only the person can do is said")
         # their layout: the size they dragged, the change they made, on the new mods
-        lay = open(self.p(APP, "layouts/skepr-projects.json")).read()
+        lay = open(self.p(APP, "layouts/skepr.json")).read()
         self.assertEqual(json.loads(lay)["children"][0]["size"], {"px": 311})
         self.assertNotIn("shepherdr", lay)
-        self.assertEqual(json.load(open(self.p(APP, "layouts/.state/skepr-projects.json")))["nodes"]["panel"]["size"], {"px": 409})
+        self.assertEqual(json.load(open(self.p(APP, "layouts/.state/skepr.json")))["nodes"]["panel"]["size"], {"px": 409})
+        self.assertFalse([f for f in tree(self.p(APP, "layouts")) if "skepr-projects" in f], "one layout (SF-232)")
         # the one Herdr shows right now stays, and works: it names mods that are there
         shown = open(self.p(APP, "layouts/shepherdr-projects.json")).read()
         self.assertEqual(json.loads(shown)["children"][0]["size"], {"px": 311})
@@ -323,7 +341,7 @@ class TakeOver(Old):
         out, _ = self.install()
         self.assertIn("still shows the layout from before", out)
         self.assertTrue(os.path.isfile(self.p(APP, "layouts/shepherdr.json")))
-        write(self.p(APP, "shared.json"), '{"layout": "skepr-projects"}')
+        write(self.p(APP, "shared.json"), '{"layout": "skepr"}')
         self.install()
         self.assertEqual([n for n in os.listdir(self.p(APP, "layouts")) if "shepherdr" in n], [])
         self.assertEqual([k for k in json.load(open(self.p(APP, "keys.json"))) if "shepherdr" in k], [])
@@ -400,8 +418,9 @@ class TakeOver(Old):
 class Stopped(Old):
     """The take-over stopped (a power cut, Ctrl+C) before each of its steps."""
 
-    STOPS = [("rename_keep", 1), ("rename_begin", 1), ("apply_mod", 1), ("apply_mod", 9), ("apply_mod", 30), ("rename_layouts", 1),
-             ("retire_mod", 1), ("retire_mod", 3), ("rename_keys", 1), ("merge_keys", 1), ("link_helpers", 1), ("move_data", 1),
+    STOPS = [("rename_keep", 1), ("rename_begin", 1), ("one_layout_begin", 1), ("apply_mod", 1), ("apply_mod", 9), ("apply_mod", 30), ("rename_layouts", 1),
+             ("retire_mod", 1), ("retire_mod", 3), ("rename_keys", 1), ("one_layout_keys", 1), ("merge_keys", 1), ("link_helpers", 1),
+             ("one_layout_end", 1), ("move_data", 1),
              ("install_service", 1), ("was_service", 1), *([("launchd_start", 1)] if MAC else []), ("rename_finish", 1), ("add_hooks", 1), ("save_record", 1)]
 
     def test_each_run_dies_one_step_later_and_the_last_one_finishes(self):
@@ -415,7 +434,7 @@ class Stopped(Old):
                     self.assertTrue(os.path.isfile(self.p(sh.WAS_SHARE, "service/main.ts")))
         self.install()
         self.is_skepr()
-        self.assertEqual(json.load(open(self.p(APP, "layouts/skepr-projects.json")))["children"][0]["size"], {"px": 311})
+        self.assertEqual(json.load(open(self.p(APP, "layouts/skepr.json")))["children"][0]["size"], {"px": 311})
         self.skepr("migrate", "--rollback")
         self.is_shepherdr("undone after all those stops")
 
@@ -460,8 +479,40 @@ class Stopped(Old):
                 break
         self.assertTrue(through and nth == 6, f"the record, the sizes, the layout, the data and its name: {nth}")
 
+    def test_stopped_at_each_time_the_record_is_kept_then_run_again(self):
+        for nth in range(1, 7):
+            with self.subTest(nth=nth):
+                self.again()
+                self.install(stop=("save_record", nth))
+                self.install()
+                self.is_skepr()
+                self.assertEqual(json.load(open(self.p(APP, "layouts/skepr.json")))["children"][0]["size"], {"px": 311})
+
+    def test_stopped_then_run_again_with_an_unchanged_layout_in_use(self):
+        """It has no file under its name from now, and still it is the one in use: its keys and sizes come along."""
+        for stop in (("one_layout_begin", 1), ("save_record", 1), ("save_record", 2), ("save_record", 3), ("apply_mod", 9), ("retire_mod", 1), ("one_layout_keys", 1),
+                     ("merge_keys", 1), ("one_layout_end", 1), ("rename_finish", 1)):
+            with self.subTest(stop=stop):
+                self.again()
+                lay = self.p(APP, "layouts/shepherdr-projects.json")
+                d = json.load(open(lay))
+                del d["children"][0]["size"]
+                write(lay, json.dumps(d, indent=2))
+                at = self.p(sh.WAS_RECORD)
+                rec = json.load(open(at))
+                rel = f"{APP}/layouts/shepherdr-projects.json"
+                rec["files"][rel] = sh.fsha(rel, open(lay, "rb").read())
+                write(at, json.dumps(rec))
+                _, through = self.install(stop=stop)
+                self.assertFalse(through)
+                said, _ = self.install()
+                self.is_skepr()
+                self.assertNotIn("otherwise in the one in use", said)
+                self.assertEqual(json.load(open(self.p(APP, "keys.json")))["layout:skepr"]["f2"], "mine.rename")
+                self.assertEqual(json.load(open(self.p(APP, "layouts/.state/skepr.json")))["nodes"]["panel"]["size"], {"px": 409})
+
     def test_stopped_then_undone(self):
-        for stop in (("apply_mod", 9), ("rename_keys", 1), ("was_service", 1), ("rename_finish", 1), ("save_record", 1)):
+        for stop in (("save_record", 1), ("apply_mod", 9), ("rename_keys", 1), ("one_layout_end", 1), ("was_service", 1), ("rename_finish", 1), ("save_record", 3)):
             with self.subTest(stop=stop):
                 self.again()
                 _, through = self.install(stop=stop)

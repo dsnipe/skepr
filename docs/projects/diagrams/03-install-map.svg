@@ -23,7 +23,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:13px;fill:#14202b}
 <text x="28" y="86" class="m">  bin/hp · hooks/ · prompts/</text>
 <text x="28" y="104" class="m">  lib/hp/ · sidebar files</text>
 <text x="28" y="122" class="m">lib/addons.json · layouts</text>
-<text x="28" y="180" class="mut">layout: skepr-projects</text>
+<text x="28" y="180" class="mut">layout: skepr</text>
 <rect class="lead" x="250" y="170" width="120" height="50" rx="10"/>
 <text x="310" y="192" text-anchor="middle" style="font-weight:600">skepr install</text>
 <text x="310" y="208" text-anchor="middle" class="mut">idempotent</text>

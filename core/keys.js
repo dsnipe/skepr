@@ -92,12 +92,16 @@ export function keyText(stroke, mac = false) {
   }).join(" ");
 }
 
+// The Projects add-on's own commands.
+const PROJECTS = /^projects-sidebar\.|^tabs-tasks\.lead$/;
+
 // The rows, grouped: [{ group, rows: [{ name, keys: [text] }] }]. list: [{ section, keys, action }] (Herdr's keys());
 // layout: the shown layout's name, whose own section's key replaces the global one (other layouts' are left out).
+// projects: false while the Projects add-on is off: its keys do nothing then, and aren't listed.
 // One row per name, with all its keys; "Show tab 1" … "Show tab 9" fold into one row, "Alt+1–9".
-export function grouped(list, { layout = "", about = new Map(), mac = false } = {}) {
+export function grouped(list, { layout = "", about = new Map(), mac = false, projects = true } = {}) {
   const shown = `layout:${layout ?? ""}`;
-  const all = list.filter((k) => k.action && k.action !== "terminal" && !(k.section.startsWith("layout:") && k.section !== shown));
+  const all = list.filter((k) => k.action && k.action !== "terminal" && (projects || !PROJECTS.test(k.action)) && !(k.section.startsWith("layout:") && k.section !== shown));
   const mine = new Set(all.filter((k) => k.section === shown).map((k) => k.keys));
   const live = all.filter((k) => !(k.section === "global" && mine.has(k.keys)));
   const groups = new Map();

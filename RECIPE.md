@@ -16,8 +16,9 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   Then Spaces, grouped by machine ("This computer" first, then each connected machine with a load meter), Pinned and
   sections of your own you can drag spaces into. The space you are in lists its sessions, each with who it is (Assistant,
   or a role you gave) and what it is on; every other space is one line: its emoji and name, who speaks there, and what it
-  says in a word, with a red dot when it waits for you ("question", "error") and a green one when it is ready. At the foot (97px): Settings (Herdr's
-  own), Skepr (its settings) and Add machine.
+  says in a word, with a red dot when it waits for you ("question", "error") and a green one when it is ready. With the Projects add-on on (it is
+  at first) the spaces of a project stand together under its name. At the foot, one row (36px): Settings (Herdr's own), Skepr
+  (its settings) and Add machine.
 - **Tab bar** (42px): the space's tabs with the same roles and words, the open one a sheet that runs into the panes
   below, the others plain words; those that don't fit are in one button ("+6 · 2 waiting"). On the right `+` and the side
   panels as words: Tasks with its red and green counts, Insights, Artifacts, and More, which holds Files and Changes.
@@ -56,8 +57,8 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 
 ## Built from
 
-- `layouts/skepr.json`: root row → `sidebar` column (`brand` workspace-chrome-skepr, `spaces` spaces-chat,
-  `sidebar-footer` workspace-chrome-skepr `{footer: true}`) and `work` column (`tabs` tabs-tasks, `work-sheet` row → margin `work-edge`, `work-body` row
+- `layouts/skepr.json`: root row → `sidebar` column (`brand` workspace-chrome-skepr, `spaces` projects-sidebar
+  `{view: "lists"}`, which is spaces-chat while the Projects add-on is off, `sidebar-footer` workspace-chrome-skepr `{footer: true, row: true}`) and `work` column (`tabs` tabs-tasks, `work-sheet` row → margin `work-edge`, `work-body` row
   of `main` `{tab: "active"}` with the pane-chat header and `panel` column → `panel-body` stack of files, changes,
   `tasks` stack (`tasks-list` tasks; `tasks-thread`: chat `{panel, head}`, then a stack of chat `{panel}`, a terminal
   block, task-pr, task-browser) and `artifacts` stack; `status` workspace-status-chat, hidden; margin `work-bottom`).

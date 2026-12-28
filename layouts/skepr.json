@@ -29,7 +29,10 @@
               "id": "spaces",
               "type": "block",
               "content": {
-                "mod": "spaces-chat"
+                "mod": "projects-sidebar",
+                "props": {
+                  "view": "lists"
+                }
               },
               "size": {
                 "weight": 1
@@ -45,11 +48,12 @@
           "content": {
             "mod": "workspace-chrome-skepr",
             "props": {
-              "footer": true
+              "footer": true,
+              "row": true
             }
           },
           "size": {
-            "px": 97
+            "px": 36
           }
         }
       ],
@@ -107,10 +111,10 @@
                         "width": 1,
                         "color": "background"
                       },
+                      "veil": 0.18,
                       "radius": 0,
                       "gap": 1,
-                      "lone": true,
-                      "veil": 0.18
+                      "lone": true
                     }
                   },
                   "background": "border"

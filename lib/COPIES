@@ -69,7 +69,7 @@ host-full-view.js: accept-card confirm-chat artifacts chat chat-image chat-react
 ui.js: accept-card artifacts chat chat-call chat-image chat-models chat-react coordinator jump toasts menu-tasks new-menu-tasks newspace pane-chat skepr-settings spaces-chat tabs-tasks task-browser task-pr tasks tasks-menu workspace-chrome-skepr workspace-status-chat confirm-chat prompt-chat machine-add-chat keybinds task-artifacts plan task-new skepr-insights projects-sidebar
 artview.js: accept-card artifacts chat chat-image jump task-artifacts
 artifact-sidebar.js: chat-image jump
-addons.js: chat pane-chat skepr-settings tabs-tasks artifacts jump accept-card toasts spaces-chat workspace-chrome-skepr projects-sidebar tasks plan task-new
+addons.js: keybinds chat pane-chat skepr-settings tabs-tasks artifacts jump accept-card toasts spaces-chat workspace-chrome-skepr projects-sidebar tasks plan task-new
 live.js: chat coordinator jump menu-tasks new-menu-tasks newspace pane-chat skepr-settings spaces-chat tabs-tasks tasks workspace-status-chat plan task-new projects-sidebar
 core/bg-jobs.js: chat
 core/audio.js: chat
