@@ -74,6 +74,15 @@ class Next(UndoCase):
         self.write("rename", "Shop", "Blog")
         self.assertEqual(self.said()["deleted"]["id"], "apricot")
 
+    def test_pc38_a_deleted_project_whose_spaces_are_all_elsewhere_is_not_offered_and_hides_no_older_one(self):
+        self.two()
+        self.write("new", "Docs", "--space", "herdr-projects")
+        self.write("delete", "Docs")
+        self.write("delete", "Blog")
+        self.write("add", "Apricot", "Amber")                    # Blog would come back with no space: undo refuses it
+        self.assertIn("cannot be taken back", self.plan("blog", "--id", code=2))
+        self.assertEqual(self.said()["deleted"]["id"], "docs")
+
     def test_pc38_by_id_after_a_new_project_took_the_old_name(self):
         self.two()
         self.write("rename", "Apricot", "Store")

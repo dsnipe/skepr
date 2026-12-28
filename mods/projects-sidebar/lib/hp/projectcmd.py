@@ -652,8 +652,10 @@ def next_undos(ctx, cli, loaded, before_bytes):
             record, slugs, _dropped = newest_change(doc, every, kept, slug)
             if record and record["projects"][slug]["after"] is None:
                 try:                                        # one whose name another project has by now can't come back yet
-                    undo.take_back(doc, record, slugs, lambda c: c, asked=slug)
+                    out = undo.take_back(doc, record, slugs, lambda c: c, asked=slug)
                 except Refused:
+                    continue
+                if slug not in out.doc.projects():          # nor one whose spaces are all in other projects (PC-36)
                     continue
                 deleted = {"id": slug, "title": title, "name": "delete %s" % title}
                 break
