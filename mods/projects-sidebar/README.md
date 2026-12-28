@@ -32,7 +32,7 @@ A project in `projects.json` with **at least one of its recorded spaces in the w
 
 - a **header row**: a square in the project's colour, the project's `title` (its id when it has none), what waits in it and, when the project has a lead in the window, a quiet **Lead** button (next section);
 - under it, **beside a line in the project's colour, the lead space first and then the members in the order of `projects.json`**; a space listed in a project but not open is a dim row or, when it was reopened, the open space (below); a remote member (`<machine>/<space id>`) is matched by canonical id and, like every remote space, shown in its machine's section; a space named by two projects stays with the first;
-- the group stands where its first space stood; spaces of no project (`home` too) keep their place and look;
+- the projects come first, in the order of their first spaces; the spaces of no project (`home` too) stand below them under a quiet "No project" (SB-66), with their own look;
 - click the header to fold or unfold it (saved in the mod's own saved state `projects.folded`, like the folded machines); folded, it says in a word what waits inside, and the button still says the lead's state;
 - the source is `projects.json` alone (read as for the icon: at most every 5 s, never written); the `spaces-chat` sections are not read; any problem with the file and the list is drawn exactly as before. `paused` changes nothing.
 

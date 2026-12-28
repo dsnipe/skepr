@@ -106,8 +106,16 @@ on a session or a tab goes there. A press on the heading only folds or unfolds t
 the space's name beside the project's.
 
 A thin line in the project's colour runs from the square in its heading down to its last row, so you see which spaces
-belong to it: they stand a step to the right of the line, and a space of no project stands at the left edge, after a gap. A
-project of one space has its heading and line like any other. A folded project has no line. In the narrow rail a soft line
+belong to it: they stand a step to the right of the line. A
+project of one space has its heading and line like any other. A folded project has no line.
+
+Projects come first, in the order of their first spaces; the spaces of no project stand below them under a quiet **No
+project**, at the left edge. With no project, or with every space in one, there are no such words. Dragging only changes
+the order, never which project a space is in: a space of no project dropped on a project goes to the top of No project, a
+project's space dropped below the projects stays where it is, and a project's heading dropped there goes to the end of the
+projects. Alt+↓ and Alt+↑ go to the next and previous space in the order you see.
+
+In the narrow rail the numbers count the list as drawn, a short line stands before the spaces of no project, a soft line
 stands beside the numbers of one project, and a right click on a number opens its space's menu, headed by the space and the
 project.
 
