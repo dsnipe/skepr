@@ -122,20 +122,22 @@ describe('the space list by project', () => {
     expect(kernel.getState().ui).toMatchObject({ place: 'sp1', term: null })
   })
 
+  test('the Projects add-on off, or no project with an open space: the machines and their spaces, as before', async () => {
+    const off = ['= Pinned', 'notes', '@ This computer', 'shop-site', '= Reading', 'scratch', 'shop-api', '@ vm-demo', 'shop-worker', 'billing']
+    expect(await drawn({ ...SNAP, projects: undefined } as Snapshot)).toEqual(off)
+    expect(await drawn({ ...SNAP, projects: JSON.stringify({ ...FILE, projects: {} }) } as Snapshot)).toEqual(off)
+  })
+
+  // last: the order it asks for stays shown until a snapshot has it
   test('moving a row in a list that a project took spaces from keeps them in the list', async () => {
     const snap = { ...SNAP, places: [...PLACES, place('sp4', 'shop-docs')], sections: [{ id: 's:read', name: 'Reading', spaces: ['sp3', 'sp2', 'sp4'] }] } as Snapshot
     await drawn(snap)
     posted.length = 0
     await move('sp4', 'ArrowUp')
     expect(posted.find((x) => x.type === 'order')).toMatchObject({ under: 's:read' })
-    expect([...posted.find((x) => x.type === 'order').ids].sort()).toEqual(['sp2', 'sp3', 'sp4'])
+    // sp2 stands under its project: its place in the section stays
+    expect(posted.find((x) => x.type === 'order').ids).toEqual(['sp4', 'sp2', 'sp3'])
     expect((await drawn(snap)).slice(0, 4)).toContain('shop-api')
-  })
-
-  test('the Projects add-on off, or no project with an open space: the machines and their spaces, as before', async () => {
-    const off = ['= Pinned', 'notes', '@ This computer', 'shop-site', '= Reading', 'scratch', 'shop-api', '@ vm-demo', 'shop-worker', 'billing']
-    expect(await drawn({ ...SNAP, projects: undefined } as Snapshot)).toEqual(off)
-    expect(await drawn({ ...SNAP, projects: JSON.stringify({ ...FILE, projects: {} }) } as Snapshot)).toEqual(off)
   })
 })
 

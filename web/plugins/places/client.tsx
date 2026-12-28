@@ -135,7 +135,9 @@ function hold(lists: PlaceOrder, sent: Promise<{ ok?: boolean }>) {
 function reorder(under: string, ids: string[]) {
   // the rows that show may be a part of the list (a project's spaces stand under it): those left out keep their places
   const was = { ...listsOf(getState().snap!), ...pending }[under]
-  const all = was ? kept(was, ids) : ids
+  // the shown ones take, in their new order, the places the shown ones had, so no hidden row moves
+  let n = 0
+  const all = was ? was.map((x) => (ids.includes(x) ? ids[n++]! : x)) : ids
   hold({ [under]: all }, act({ type: 'order', under, ids: all }))
 }
 

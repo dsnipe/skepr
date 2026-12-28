@@ -119,7 +119,7 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
 ## Projects in the space list
 
 With the [Projects add-on](addons.md) on and a project made, the space list, on a computer and a phone, is in this order:
-**Pinned**, the projects (in the order of their first spaces in the list, as in the window), your own sections, then the other spaces under **No
+**Pinned**, the projects (in the order of their first spaces in the list), your own sections, then the other spaces under **No
 project**. A project is its name and colour over its spaces; a click on the name folds it, and the fold is this
 browser's. A folded project still shows the space you are in and its unread ones. The heading says how many of its tasks wait on you, or how many are ready when none wait, and opens Tasks (on a wide screen narrowed to the project; the phone's Tasks always shows every project);
 **Lead** opens the lead's chat. A space in a project stands in its project, not in a section, and is not dragged; a
