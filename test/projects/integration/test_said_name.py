@@ -40,11 +40,13 @@ class SaidName(RefreshCase):
 
     def test_pc1_no_command_or_hook_shows_the_made_id(self):                              # T-PC-97
         for args in (("status",), ("status", SHOP_RU), ("peers",), ("allowed", "t1v", "t1cf"), ("allowed", "t1v", "t229"),
-                     ("route", "t1v", "t229"), ("lead", SHOP_RU), ("doctor",), ("enforcement",), ("sidebar", "plan"), ("validate",),
+                     ("route", "t1v", "t229"), ("doctor",), ("enforcement",), ("sidebar", "plan"), ("validate",),
                      ("news", "--once"), ("project", "list"), ("project", "show", SHOP_RU),
                      ("project", "rename", SHOP_RU, "Store"), ("project", "pause", SHOP_RU), ("project", "set", SHOP_RU, "color", "teal"),
                      ("project", "delete", SHOP_RU)):
             self.read(self.hp(*args, terminal="t1v"))
+        lead = self.read(self.hp("project", "lead", SHOP_RU, "--space", "Amber", terminal="t1v"))
+        self.assertIn(SHOP_RU, lead)
         blocks = [self.read(self.hook(terminal=terminal)) for terminal in ("t1v", "t1cf", "t229", "tb1")]
         self.assertGreaterEqual(len([b for b in blocks if "<hp-role" in b]), 2)        # the lead's block and a member's
         self.assertIn(SHOP_RU, "".join(self.seen))
