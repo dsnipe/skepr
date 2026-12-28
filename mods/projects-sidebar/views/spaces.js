@@ -664,9 +664,25 @@ export class Spaces {
       mod: "menu-tasks",
       kind: "popup",
       width: 210,
-      height: (project ? 300 : 260) + 40,
-      props: { tab: "space", target: { id: w.id }, ...(this.mayBecomeProject(w) ? { project: true } : {}), ...(project ? { heading: { space: w.name, project } } : {}) },
+      height: (project ? 300 : 260) + 120,
+      props: { tab: "space", target: { id: w.id }, ...this.projectEntries(w), ...(project ? { heading: { space: w.name, project } } : {}) },
     });
+  }
+
+  // What a space's menu offers of the projects (SF-247, SF-248): a space of one, Take out and Move to; a space of none, Make it a project
+  // and, where there is a project, Add to. to: the projects it could go to, their names and colours. Nothing with the add-on off.
+  projectEntries(w) {
+    if (!projectsOn()) return {};
+    // a worktree's row hangs under its repo, whose block a heading may hold: the project doesn't record it
+    if (this.rowsNow().find((r) => r.w.id === w.id)?.tree) return {};
+    const head = this.heads().find((h) => h.spaces.some((x) => x.id === w.id));
+    const make = !head && this.mayBecomeProject(w);
+    if (!head && !make) return {};
+    const dark = darkTheme();
+    const to = Object.entries(titlesOf(this.projectsText))
+      .filter(([slug]) => slug !== head?.g.project)
+      .map(([slug, title]) => ({ title, colour: colourHex(slug, dark, this.projectsText) }));
+    return head ? { member: head.g.title, to } : { project: true, ...(to.length ? { to } : {}) };
   }
 
   // "Make it a project" is offered for a space of no project: not one under a heading, not a worktree's row under its repo, not a

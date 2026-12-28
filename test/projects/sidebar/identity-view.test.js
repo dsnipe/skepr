@@ -227,7 +227,7 @@ test("a right click on a space opens Skepr's menu for that space (it has Space s
     const spec = globalThis.fake.ran.filter(([n]) => n === "openOverlay").at(-1)[1];
     assert.equal(spec.mod, "menu-tasks");
     assert.equal(spec.kind, "popup");
-    assert.deepEqual(spec.props, { tab: "space", target: { id }, ...(id === "spOther" ? { project: true } : {}) }, "a space of no project is offered to become one");
+    assert.deepEqual(spec.props, { tab: "space", target: { id }, ...(id === "spOther" ? { project: true, to: [{ title: "Shop", colour: spec.props.to?.[0].colour }] } : { member: "Shop", to: [] }) }, "a space of no project is offered to become one, a project's to leave it");
     assert.ok(spec.height >= 6 * 32 + 9 + 10, "room for all six rows");
   }
 });

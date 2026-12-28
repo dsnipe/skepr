@@ -4,22 +4,34 @@
    "id": "spA",
    "name": "shop-site",
    "in": null,
-   "note": "the lead's space: name another lead first",
-   "pickable": false
+   "note": "the lead's space",
+   "pickable": true,
+   "ref": "shop-site",
+   "key": "mac-a/spA",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spB",
    "name": "shop-data",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "shop-data",
+   "key": "mac-a/spB",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spC",
    "name": "shop-ops",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "shop-ops",
+   "key": "mac-a/spC",
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

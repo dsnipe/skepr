@@ -5,11 +5,16 @@
    "name": "Docs",
    "in": null,
    "note": "another closed entry has this name",
-   "pickable": false
+   "pickable": false,
+   "ref": "Docs",
+   "key": "mac-a/spDocs2",
+   "machine": null,
+   "folder": "/w/docs"
   },
   {
    "id": "mac-a/spOld",
    "name": "Docs",
+   "ref": "Docs",
    "in": null,
    "note": "an open space has this name",
    "pickable": false,

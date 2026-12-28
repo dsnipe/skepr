@@ -282,6 +282,18 @@ def undo_name(record, slug, called, name, machine):
     return "make %s lead" % ("tab %s" % lead[2] if lead[0] == "tab" else name(lead[1]))
 
 
+def deleted_name(record, slug, title, called):
+    """The words of the "+" menu's "Undo: …" for a project that is gone: one that went with its last space says which change took it."""
+    if record["action"] == "delete":
+        return "delete %s" % title
+    action, _sep, rest = called.partition(" ")
+    if action == "move":
+        return called
+    if record["action"] == "remove":
+        return "take %s out of %s" % (rest or "its spaces", title)
+    return "%s, which ended %s" % (called, title)
+
+
 def undo(record, slug, title, called, out, leads, asides=()):
     """The card of an undo (PC-33, SB-71), from what it does and not from two files: `out` (undo.Taken) says what comes back, goes and stays.
     `slug`, `title`: the project it is asked for; `leads`: {id: "back" | "closed" | "unknown"} of the sessions that led; `asides`: more
@@ -303,6 +315,8 @@ def undo(record, slug, title, called, out, leads, asides=()):
             back.append(_and(words) + ("" if s == slug and not every else ", in %s" % name))
     if record["action"] == "pause" and any(out.doc.lead(s) for s in out.back):
         note.append("News that was dropped while it was paused does not come back.")
+    if record["projects"][slug]["after"] is None and record["action"] != "delete":          # it went with its last space (PC-36)
+        note.insert(0, "%s went when its last space left it." % title)
     rows = [(label, "; ".join(said) + ".") for label, said in (("Back", back), ("Goes", [w for words in out.gone.values() for w in words])) if said]
     rows.append(("Stays", ". ".join(s[0].upper() + s[1:] if i else s for i, s in enumerate(stays)) + "." if stays else "every tab, session, Assistant and task."))
     toast = "What changed since stays as it is." if out.stays else "It is as it was before."
@@ -329,6 +343,28 @@ def paused(title, lead, action):
 _CARDS = {"new": _new, "add": _add, "remove": _remove, "rename": _rename, "lead": _lead}
 
 
+def now_after(before, after, names):
+    """The card's two little lists (SB-77): the projects a change touches and their spaces, before and after it, the spaces that change place
+    marked. A space that ends up in no project stands last, with "loose". None where a lead leaves with its space or a project goes: the rows
+    say that."""
+    slugs = [s for s in before.projects() if before.projects()[s] != after.projects().get(s)]
+    if not slugs or any(s not in after.projects() for s in slugs):
+        return None
+    if any(before.lead(s) and before.lead(s) != after.lead(s) for s in slugs):
+        return None
+    held = [{c for s in slugs if s in doc.projects() for c in doc.spaces(s)} for doc in (before, after)]
+    moving = {c for s in slugs for c in set(before.spaces(s)) ^ set(after.spaces(s))}
+
+    def side(doc, loose):
+        out = []
+        for slug in slugs:
+            out.append({"project": slug, "title": doc.title(slug), "color": doc.projects()[slug].get("color")})
+            out += [{"space": names(c), "moving": c in moving} for c in doc.spaces(slug)]
+        return out + [{"space": names(c), "moving": True, "loose": True} for c in loose if after.owner(c) is None]
+
+    return {"now": side(before, []), "after": side(after, [c for c in sorted(held[0] - held[1], key=names)])}
+
+
 def card(action, before, after, change, spaces=None):
     """The card of a change from the Doc before to the Doc after, or None where no card is drawn (`set`, a colour). `spaces`: the window's
     spaces (projectops.Spaces) or None. An undo has its own (undo)."""
@@ -344,6 +380,10 @@ def card(action, before, after, change, spaces=None):
         made = _repair(before, after, names, change)
     else:
         return None
+    if action in ("add", "remove"):
+        lists = now_after(before, after, names)
+        if lists:
+            made["lists"] = lists
     return made
 
 

@@ -4,15 +4,34 @@
    "id": "spN",
    "name": "notes",
    "in": null,
-   "note": "another space has this name",
-   "pickable": false
+   "note": null,
+   "pickable": true,
+   "ref": "mac-a/spN",
+   "key": "mac-a/spN",
+   "machine": null,
+   "folder": null
+  },
+  {
+   "id": "spZ",
+   "name": "notes",
+   "in": null,
+   "note": null,
+   "pickable": true,
+   "ref": "mac-a/spZ",
+   "key": "mac-a/spZ",
+   "machine": "far",
+   "folder": null
   },
   {
    "id": "spF",
    "name": "scratch",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "scratch",
+   "key": "mac-a/spF",
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

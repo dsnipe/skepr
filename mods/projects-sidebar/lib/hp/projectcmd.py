@@ -447,7 +447,8 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     if changed or again:
         card = words.card(action, doc, new, change, spaces)
         plan += words.lines(card)
-    data = {"command": command, "id": change.slug or next(iter(undo.touched(doc, new)), None), "plan": plan, "diff": diff, "card": card, "changed": changed or again, "written": False, "backup": None, "notes": []}
+    data = {"command": command, "id": change.slug or next(iter(undo.touched(doc, new)), None), "plan": plan, "diff": diff, "card": card, "changed": changed or again, "written": False, "backup": None, "notes": [],
+            "ask": bool(changed or again) and asks_first(action, doc, new, change)}
     if change.lost:
         data["next_lead"] = words.next_lead(doc, change.lost, spaces, {key: getattr(ctx.args, dest, None) for key, dest in zip(NEXT_KINDS, NEXT)})
     if not changed and not again:
@@ -494,6 +495,16 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     return 0
 
 
+def asks_first(action, before, after, change):
+    """Whether the window asks before it writes this change of what projects hold (SB-76): a lead is concerned (in a project it touches, before
+    or after), or a project goes with its last space. Without either the change is made at once, with Undo. Other changes: True."""
+    if action not in ("add", "remove"):
+        return True
+    slugs = undo.touched(before, after)
+    return bool(change.lost) or any(s not in after.projects() for s in slugs) or any(
+        doc.lead(s) for doc in (before, after) for s in slugs if s in doc.projects())
+
+
 def ask_next(ctx, cli, doc, spaces, question, command):
     """The lead's space leaves and nobody said who leads next (PC-37): the plan is the question with its answers, and nothing is written.
     With --yes there is no one to ask: refused."""
@@ -502,7 +513,7 @@ def ask_next(ctx, cli, doc, spaces, question, command):
     if ctx.args.yes and not ctx.args.dry_run:
         raise Refused("%s Nothing was written: say who leads next (%s)" % (says, "; ".join(c["label"] for c in asked["choices"])))
     plan = ["Plan: " + question.headline, "  " + says]
-    data = {"command": command, "plan": plan, "diff": [], "card": None, "changed": True, "written": False, "backup": None, "notes": [], "next_lead": asked}
+    data = {"command": command, "plan": plan, "diff": [], "card": None, "changed": True, "written": False, "backup": None, "notes": [], "next_lead": asked, "ask": True}
     how = ["  %s  %s" % ("--next-none" if c["kind"] == "none" else "--next-space %s" % shlex.quote(c["space"]), c["label"]) for c in asked["choices"]]
     if len(question.lost) == 1:
         how.append("  --next-tab <space>#<tab>  a session of yours in a tab of a space that stays")
@@ -680,7 +691,12 @@ def next_undos(ctx, cli, loaded, before_bytes):
                     continue
                 if slug not in out.doc.projects():          # nor one whose spaces are all in other projects (PC-36)
                     continue
-                deleted = {"id": slug, "title": title, "name": "delete %s" % title}
+                def name(canonical):
+                    return {doc.canon(ref): value for ref, value in record["names"].items()}.get(canonical) or doc.data.get("names", {}).get(doc.ref(canonical)) or canonical.rpartition("/")[2]
+
+                def titled(s):
+                    return doc.title(s) if s in doc.projects() else undo.title_of(record, s)
+                deleted = {"id": slug, "title": title, "name": words.deleted_name(record, slug, title, undo.called(record, slug, titled, name))}
                 break
     data = {"next": found, "deleted": deleted}
     lines = ["%s: %s" % (s, w) for s, w in found.items()] + (["deleted: %s" % deleted["title"]] if deleted else [])

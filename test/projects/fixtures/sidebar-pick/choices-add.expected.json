@@ -4,36 +4,56 @@
    "id": "spD",
    "name": "tools-main",
    "in": "Tools",
-   "note": "the lead's space of Tools",
-   "pickable": false
+   "note": "leads Tools",
+   "pickable": true,
+   "ref": "tools-main",
+   "key": "mac-a/spD",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spE",
    "name": "tools-ci",
    "in": "Tools",
    "note": "moves out of Tools",
-   "pickable": true
+   "pickable": true,
+   "ref": "tools-ci",
+   "key": "mac-a/spE",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spF",
    "name": "notes",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "notes",
+   "key": "mac-a/spF",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spH",
    "name": "home",
    "in": null,
    "note": "a home space",
-   "pickable": false
+   "pickable": false,
+   "ref": "home",
+   "key": "mac-a/spH",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spI",
    "name": "scratch",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "scratch",
+   "key": "mac-a/spI",
+   "machine": null,
+   "folder": null
   }
  ],
  "empty": null

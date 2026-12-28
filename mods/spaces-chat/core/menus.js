@@ -14,9 +14,17 @@ export const addMenu = () => [
 // git: null (not a repo), "main" (a repo's own folder) or "linked" (one of its worktrees). assistant: false when the
 // space has no Assistant's tab yet (on any machine): Start Assistant opens it, taking one already running there.
 // project: the space is in no project and the window can make it one (the list with projects only, SF-247).
-export function spaceMenu({ unread = false, pinned = false, git = null, assistant = true, project = false } = {}) {
+// member: the title of the project the space is in: it can be taken out of it or moved to another. others: there is a
+// project the space could go to (the list with projects only, SF-248; a submenu names them, and New project…).
+export function spaceMenu({ unread = false, pinned = false, git = null, assistant = true, project = false, member = null, others = false } = {}) {
+  const of = member
+    ? [{ id: "takeout", label: `Take out of ${member}`, icon: "minus" }, { id: "join", label: "Move to a project", icon: "folder-input", submenu: true }]
+    : [
+        ...(project ? [{ id: "project", label: "Make it a project", icon: "folder-plus" }] : []),
+        ...(project && others ? [{ id: "join", label: "Add to a project", icon: "folder-input", submenu: true }] : []),
+      ];
   return [
-    ...(project ? [{ id: "project", label: "Make it a project", icon: "folder-plus" }, sep] : []),
+    ...(of.length ? [...of, sep] : []),
     // its Assistant's Notify, picked in place (the menu stays open), a quiet note under it
     { id: "notify", label: "Notify", setting: true, note: "Tasks alert either way." },
     sep,

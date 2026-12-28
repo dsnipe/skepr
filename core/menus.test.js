@@ -16,6 +16,9 @@ test("a space's menu is the window's: Notify, Mark as read when unread, Pin, Ren
 test("a space of no project is offered to become one, first (the list with projects)", () => {
   expect(words(spaceMenu({ project: true })).slice(0, 3)).toEqual(["Make it a project", "—", "Notify"]);
   expect(words(spaceMenu())).not.toContain("Make it a project");
+  expect(words(spaceMenu({ project: true, others: true })).slice(0, 3)).toEqual(["Make it a project", "Add to a project", "—"]);
+  expect(words(spaceMenu({ member: "Project A" })).slice(0, 3)).toEqual(["Take out of Project A", "Move to a project", "—"]);
+  expect(spaceMenu({ member: "Project A" }).find((it) => it.id === "join").submenu).toBe(true);
 });
 
 test("the sidebar's other menus and a task row's", () => {

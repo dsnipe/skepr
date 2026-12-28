@@ -4,26 +4,39 @@
    "id": "spA",
    "name": "lead",
    "in": null,
-   "note": "the lead's space: name another lead first",
-   "pickable": false
+   "note": "the lead's space",
+   "pickable": true,
+   "ref": "lead",
+   "key": "mac-a/spA",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spB",
    "name": "site",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "site",
+   "key": "mac-a/spB",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "spN",
    "name": "notes",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "notes",
+   "key": "mac-a/spN",
+   "machine": null,
+   "folder": null
   },
   {
    "id": "mac-a/spX",
    "name": "notes",
+   "ref": "notes",
    "in": null,
    "note": "an open space has this name",
    "pickable": false,

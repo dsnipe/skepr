@@ -5,7 +5,7 @@
 // Steps: menu (right click, print the entries), plus (click "+" and print its menu), plus:undo (choose Undo there, print the plan card), pause|resume|status|undo|repair (choose the entry of a new menu; repair prints the plan card), late:<entry> (choose it in
 // the menu that was opened last), sh:<command> (something else happens meanwhile), toast (click the last toast),
 // apply, cancel (the card that is open), card (print the open card). Prints one JSON line per step.
-// U2 and U3: rename:<title>, add:<space name>, remove:<space name> (choose the entry of a new menu, fill in or click, print the plan card
+// U2 and U3: rename:<title>, add:<space name>[+<name>…], remove:<space name> (choose the entry of a new menu, fill in or click, print the plan card
 // that opens), rows:<add|remove|new> (print the rows of that picker without choosing), new:<name>|<space name>|<space name>… (the
 // "+", New project…, the name, the spaces, Create: prints the toast, or the plan card when a lead is concerned). Prints one JSON line per step.
 // U5: delete (choose Delete project… of a new menu; prints the plan card), headers (the ids of the project headers the sidebar draws; run after a write), key:<name> (a key on the open card, e.g. key:enter), card-red (is the card's apply button the red one).
@@ -148,16 +148,29 @@ for (const step of steps) {
   } else if (step.startsWith("name:")) {
     await nameIt(step.slice(5), step);
   } else if (step.startsWith("add:") || step.startsWith("remove:")) {
+    // "Add a space…": tick the row (names with "+" tick several) and Add. "Remove space…": click the row. What follows is the plan
+    // card, or, when nothing has to be asked, the toast; a row that cannot be taken prints the rows instead.
     const [mode, name] = [step.split(":")[0], step.slice(step.indexOf(":") + 1)];
     (await menu()).draw().get("menu-" + mode).click();
-    const d = await dialog("project-pick");
-    const row = rowNamed(d, "pick-", name);
-    if (!row?.arg("on_click")) {
-      out({ step, rows: rowsOf(d, "pick-").map((el) => el.text()), text: d.draw().text() });
+    const [kind, prefix] = mode === "add" ? ["project-add", "new-space-"] : ["project-pick", "pick-"];
+    const d = await dialog(kind);
+    const picked = name.split("+").map((n) => rowNamed(d, prefix, n));
+    if (picked.some((row) => !row?.arg("on_click"))) {
+      out({ step, rows: rowsOf(d, prefix).map((el) => el.text()), text: d.draw().text() });
     } else {
-      row.click();
-      await openCard();
-      out({ step, ...printed() });
+      const cards = () => ran().filter(([n, s]) => n === "openOverlay" && s.props?.view === "project-plan").length;
+      const before = [toasts().length, cards(), count("projects-sidebar.menu")];
+      for (const row of picked) row.click();
+      const said = mode === "add" ? d.draw().all().filter((el) => el.arg("id")?.startsWith("dialog-said-")).map((el) => el.text()) : [];
+      if (mode === "add") d.draw().get("dialog-go").click();
+      await wait(() => count("projects-sidebar.menu") > before[2] || cards() > before[1]);
+      await pump();
+      await wait(() => toasts().length > before[0] || cards() > before[1]);
+      if (toasts().length > before[0]) out({ step, said, toast: toasts().at(-1) });
+      else {
+        await openCard();
+        out({ step, said, ...printed() });
+      }
     }
   } else if (step.startsWith("lead:")) {
     (await menu()).draw().get("menu-lead").click();
@@ -176,8 +189,8 @@ for (const step of steps) {
   } else if (step.startsWith("rows:")) {
     const mode = step.slice(5);
     (await menu()).draw().get("menu-" + (mode === "new" ? "new" : mode)).click();
-    const d = await dialog(mode === "new" ? "project-new" : "project-pick");
-    out({ step, rows: rowsOf(d, mode === "new" ? "new-space-" : "pick-").map((el) => el.text()), text: d.draw().text() });
+    const d = await dialog({ new: "project-new", add: "project-add" }[mode] ?? "project-pick");
+    out({ step, rows: rowsOf(d, mode === "remove" ? "pick-" : "new-space-").map((el) => el.text()), text: d.draw().text() });
   } else if (step.startsWith("new:")) {
     const [name, ...chosen] = step.slice(4).split("|");
     (await plusMenu()).draw().get("menu-new").click();

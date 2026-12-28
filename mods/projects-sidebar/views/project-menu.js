@@ -3,8 +3,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, nextCommand, openOverlay, props, run, settings, setShared, shared, spaces, theme } from "herdr";
-import { BOX, MADE, MENU, MOD, atOnce, colourItems, freshJobs, hpCall, hpNext, hpStatus, hpWrite, menuHeight, menuItems, newItems, planCard, resultToast, samePlan, statusCard, toMake, undos } from "../project-menu.js";
-import { COLOURS } from "../project-colour.js";
+import { BOX, MADE, MENU, MOD, NOT_YET, atOnce, colourItems, freshJobs, hpCall, hpNext, hpStatus, hpWrite, menuHeight, menuItems, newItems, planCard, resultToast, samePlan, spaceWord, statusCard, toMake, undos } from "../project-menu.js";
+import { COLOURS, projectColour } from "../project-colour.js";
 import { showLeadHere } from "../lead-tab.js";
 import { Icon, TEXT } from "./ui.js";
 import { toast } from "../ui.js";
@@ -140,8 +140,11 @@ export class MenuRunner {
 
   // What does not apply at once is written only as the plan the person has seen on the card.
   // direct: the New project dialog said what happens before its button, and nothing in it needs a card.
-  async one({ action, project, args, shown, direct, made }, cx) {
+  async one({ action, project, args, shown, direct, made, ifAsked }, cx) {
     if (action === "name") return this.list?.name(project, {}, cx);
+    if (action === "newwith") return openNewProject(null, args.id);
+    if (action === "join" || action === "takeout") return this.place(action === "join" ? "add" : "remove", project, args.id, cx);
+    if (ifAsked) return this.decide(action, project, args, cx);
     if (made) {
       if ((await readNext())?.next[project] !== MADE) return openPlan("undo", { project });
     } else if (!atOnce(action) && !direct) {
@@ -156,10 +159,29 @@ export class MenuRunner {
     toast(withUndo(n)); // Skepr's own toast: no green dot (SB-70)
   }
 
+  // "Add to a project", "Move to a project" and "Take out" of a space's menu (SF-248): hp's plan says whether a lead or a
+  // project's last space is concerned (SB-76). Then the card asks; else it is written at once, with Undo on its toast.
+  async place(action, project, id, cx) {
+    const word = spaceWord(spaces(), id, this.list?.core());
+    if (!word) return;
+    if (word.wait) return void toast(NOT_YET);
+    return this.decide(action, project, { space: word.word, names: [word.name] }, cx);
+  }
+
+  async decide(action, project, args, cx) {
+    const card = planCard(action, await hp(hpWrite(action, project, "plan", args), CHANGE_MS));
+    // nothing to apply without a question: hp's own words, on the card
+    if (card.ask !== false || !card.apply) return openPlan(action, { project, args });
+    const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
+    this.onWritten(cx);
+    toast(withUndo(resultToast(action, project, result, args, true)));
+  }
+
   // "Make it a project" (SF-247): no card and nothing to pick. The project takes the space's name, then it is written in the list.
   async make(id, cx) {
     const to = toMake(spaces(), this.list?.text(), id, this.list?.core());
     if (!to) return;
+    if (to.wait) return void toast(NOT_YET);
     const result = await hp(hpWrite("make", to.title, "write", { space: to.space }), CHANGE_MS);
     this.onWritten(cx);
     const n = resultToast("make", to.title, result);
@@ -338,6 +360,7 @@ export class ColourMenu {
 // A card that asks hp while it is open: Esc and its button close it.
 class Card {
   init(_given, cx) {
+    this.cx = cx;
     this.handle = cx.focus_handle();
     this.handle.focus();
     this.card = null;
@@ -350,6 +373,8 @@ class Card {
 
   enter() {}
 
+  arrow() {}
+
   // body: elements; buttons: the row under them.
   draw(t, title, body, buttons) {
     return this.sized(v_flex(), t)
@@ -358,6 +383,7 @@ class Card {
       .on_key_down((e, cx) => {
         if (e.key === "escape") close();
         else if (e.key === "enter") this.enter();
+        else if (e.key === "up" || e.key === "down") this.arrow(e.key === "up" ? -1 : 1, cx);
         else return;
         cx.stop_propagation();
       })
@@ -417,8 +443,35 @@ export class StatusCard extends Card {
 // then Cancel or the change. No state colour: red only on the button that removes something.
 export class PlanCard extends Card {
   async ask() {
-    const { action, project, args } = props();
-    return planCard(action, await hp(hpWrite(action, project, "plan", args), CHANGE_MS));
+    const { action, project } = props();
+    this.args ??= props().args;
+    const plan = async () => planCard(action, await hp(hpWrite(action, project, "plan", this.args), CHANGE_MS));
+    const card = await plan();
+    // the lead's space leaves and nobody has said who leads next: "nobody" stands in the field until another is picked
+    if (!card.next || card.apply || this.args?.next) return card;
+    this.args = { ...this.args, next: { kind: "none" } };
+    return plan();
+  }
+
+  // Another next lead: hp's card for that choice.
+  lead(choice, cx) {
+    this.choosing = false;
+    this.args = { ...this.args, next: choice.kind === "space" ? { kind: "space", space: choice.space } : { kind: "none" } };
+    this.busy = true;
+    this.cx.spawn(async (cx) => {
+      this.card = await this.ask();
+      this.busy = false;
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  // Up and Down pick who leads next, without opening the list.
+  arrow(step, cx) {
+    const next = this.card?.next;
+    if (!next || this.busy) return;
+    const at = next.choices.findIndex((c) => c.kind === (next.picked?.kind ?? "none") && (c.kind !== "space" || c.space === next.picked.space));
+    this.lead(next.choices[(Math.max(at, 0) + step + next.choices.length) % next.choices.length], cx);
   }
 
   // Enter presses the button of every card but a red one: a delete is a click on its button, never a key (Q-51).
@@ -437,12 +490,13 @@ export class PlanCard extends Card {
   }
 
   press() {
-    if (this.card?.apply && !this.applied) this.apply();
+    if (this.card?.apply && !this.applied && !this.busy) this.apply();
   }
 
   apply() {
     this.applied = true;
-    const { action, project, args } = props();
+    const { action, project } = props();
+    const args = this.args ?? props().args;
     close();
     request({ action, project: project ?? null, ...(args === undefined ? {} : { args }), shown: this.card });
   }
@@ -456,6 +510,46 @@ export class PlanCard extends Card {
       .items_start()
       .child(div().flex_none().w(72).font_semibold().child(label))
       .child(div().flex_1().min_w(0).text_color(t.muted).child(text));
+  }
+
+  // "Who leads after that?": the choice now, and under it the others once it is open.
+  nextLead(t, next) {
+    const same = (c) => c.kind === (next.picked?.kind ?? "none") && (c.kind !== "space" || c.space === next.picked.space);
+    const now = next.choices.find(same) ?? next.choices[0];
+    const line = (id, label, onClick, lit = false) =>
+      h_flex().id(id).h(30).flex_none().px(10).gap(8).items_center().cursor_pointer().when(lit, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
+        .on_click(onClick)
+        .child(div().flex_1().min_w(0).truncate().child(label));
+    const toggle = (_e, cx) => {
+      this.choosing = !this.choosing;
+      cx.notify();
+    };
+    return [
+      div().id("card-question").flex_none().text_color(t.muted).child(next.question),
+      v_flex().flex_none().rounded(8).border_1().border_color(t.input).bg(t.background)
+        .child(line("card-next", now.label, toggle).h(34).child(Icon(this.choosing ? "chevron-up" : "chevron-down", 13)))
+        .children(this.choosing ? next.choices.map((c, i) => line(`card-next-${i}`, c.label, (_e, cx) => this.lead(c, cx), c === now)) : []),
+    ];
+  }
+
+  // The two lists "Now" and "After" (SB-77): each project's colour and name over its spaces, the ones that change place lit.
+  lists(t, lists) {
+    const dark = settings()?.dark !== false;
+    const colour = (slug, picked) => {
+      const c = COLOURS.find((x) => x.name === picked) ?? projectColour(slug);
+      return c ? (dark ? c.dark : c.light) : t.dim;
+    };
+    const side = (id, title, rows) =>
+      v_flex().id(`card-${id}`).flex_1().min_w(0).p(8).gap(3).rounded(8).border_1().border_color(t.border).bg(t.background)
+        .child(div().flex_none().px(4).text_size(TEXT.label).text_color(t.dim).child(title))
+        .children(rows.map((r, i) => (r.project
+          ? h_flex().id(`card-${id}-${i}`).flex_none().px(4).gap(7).items_center()
+              .child(div().flex_none().size(8).rounded(2).bg(colour(r.project, r.color)))
+              .child(div().min_w(0).truncate().font_semibold().child(r.title))
+          : h_flex().id(`card-${id}-${i}`).flex_none().pl(r.loose ? 4 : 19).pr(4).gap(8).items_center()
+              .child(div().min_w(0).truncate().text_color(r.moving ? t.foreground : t.muted).child(r.space))
+              .when(Boolean(r.loose), (el) => el.child(div().flex_none().text_color(t.foreground).child("in No project"))))));
+    return h_flex().id("card-lists").flex_none().gap(10).items_start().child(side("now", "Now", lists.now)).child(side("after", "After", lists.after));
   }
 
   toggle(t) {
@@ -482,6 +576,8 @@ export class PlanCard extends Card {
     if (card.error) return this.draw(t, card.title, [this.failed(t, card.error)], [button("card-close", "Close", t, true, close)]);
     const body = [
       ...(props().changed ? [div().flex_none().text_color(t.dim).child("The plan changed while the card was open: look again")] : []),
+      ...(card.next ? this.nextLead(t, card.next) : []),
+      ...(card.lists ? [this.lists(t, card.lists)] : []),
       ...card.rows.map((r, i) => this.row(t, r, i)),
       ...(card.note ? [div().id("card-note").flex_none().text_color(t.dim).child(card.note)] : []),
       ...(this.open ? [this.printed(t, card.details)] : []),

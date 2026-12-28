@@ -1,11 +1,11 @@
-// The dialogs of the project menu (docs/projects/sidebar-contract.md sections 11 and 12): Rename, Add space, Remove space, New project, and the plan
+// The dialogs of the project menu (docs/projects/sidebar-contract.md sections 11 and 12): Rename, Add a space, Remove space, New project, and the plan
 // card they lead to. Each is this mod opened again with props { view, … } (main.js). They only choose names: nothing here runs hp or writes a
 // file. The plan card (views/project-menu.js) shows hp's own plan, and only its button changes a project (Q-41, Q-42).
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, home, machines, openOverlay, panes, props, readTextFile, run, setShared, shared, spaces, terminals, theme } from "herdr";
 import { MOD } from "../project-menu.js";
-import { checkName, checkNew, filterChoices, leadChoices, projectNamed, spaceChoices, takenFrom, withAway } from "../project-pick.js";
+import { checkName, checkNew, filterChoices, leadChoices, leadOf, projectNamed, spaceChoices, takenFrom, withAway } from "../project-pick.js";
 import { machineStates } from "./machine-states.js";
 import { request } from "./project-menu.js";
 import { Icon, TEXT } from "./ui.js";
@@ -16,10 +16,11 @@ const close = () => closeOverlay(props().overlay);
 
 const dialog = (width, height, view, more = {}) => openOverlay({ mod: MOD, kind: "dialog", modal: true, width, height, ...more, props: view });
 export const openRename = (title) => dialog(380, 190, { view: "project-rename", project: title });
-export const openPick = (mode, { project, title, machine }) => dialog(420, 420, { view: "project-pick", mode, project, title, machine: machine ?? null });
+export const openPick = (mode, { project, title, machine }) => dialog(420, 420, { view: mode === "add" ? "project-add" : "project-pick", mode, project, title, machine: machine ?? null });
 // now: { bound, session }, who leads as the sidebar knows it (leadChoices)
 export const openLeadPick = ({ project, title, machine, now }) => dialog(460, 460, { view: "project-lead", project, title, machine: machine ?? null, ...(now ? { now } : {}) });
-export const openNewProject = (machine) => dialog(460, 520, { view: "project-new", machine: machine ?? null });
+// preselect: the id of a space that stands ticked (a space's menu, "New project…").
+export const openNewProject = (machine, preselect = null) => dialog(460, 520, { view: "project-new", machine: machine ?? null, ...(preselect ? { preselect } : {}) });
 // New space: the New space dialog (mods/newspace) asks where, then makes the space. The tab bar (tabs-tasks)
 // opens it: it knows how tall to make it. `machine` null: this computer.
 export function newSpace(machine) {
@@ -29,7 +30,7 @@ export function newSpace(machine) {
 // The plan card of a change: action, and for a change that names things the project and args that hpWrite takes. The overlay is as tall as the
 // card may get; the card draws its own frame in it, as tall as what it says (SB-74).
 export function openPlan(action, { changed = false, project, args } = {}) {
-  dialog(520, action === "delete" ? 500 : 380, { view: "project-plan", action, changed, ...(project === undefined ? {} : { project }), ...(args === undefined ? {} : { args }) }, { frame: "none" });
+  dialog(520, action === "delete" ? 500 : ["add", "remove", "new"].includes(action) ? 560 : 380, { view: "project-plan", action, changed, ...(project === undefined ? {} : { project }), ...(args === undefined ? {} : { args }) }, { frame: "none" });
 }
 
 // danger: the red button of a change that removes something (Delete project, U5): the theme's own "blocked" colour, white text.
@@ -190,6 +191,7 @@ class Picker extends Dialog {
       .when(r.pickable, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(onClick))
       .when(on, (el) => el.child(Icon("check", 13)))
       .child(div().flex_1().min_w(0).truncate().child(r.closed ? `${r.name} (closed)` : r.label ?? r.name))
+      .when(Boolean(r.machine), (el) => el.child(div().flex_none().px(6).rounded(5).border_1().border_color(t.border).text_size(TEXT.caption).text_color(t.dim).child(r.machine)))
       .when(Boolean(r.note), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(r.note)));
   }
 
@@ -202,6 +204,86 @@ class Picker extends Dialog {
       .gap(2)
       .overflow_y_scrollbar()
       .children(shown.length ? shown : [div().flex_none().text_color(t.dim).child(empty)]);
+  }
+
+  // Which machines can be asked now, for the dialogs that offer every machine's spaces.
+  watchMachines(cx) {
+    this.states = {}; // { machine: hc's word }, from `hc machine ls`
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      this.states = await machineStates();
+      cx.notify();
+    });
+  }
+
+  // { machine: "asleep" } of the machines whose spaces cannot be taken now.
+  away() {
+    const out = {};
+    for (const [name, state] of Object.entries(this.states)) if (state !== "connected") out[name] = state.replace(/_/g, " ");
+    for (const m of machines()) if (m.name && !out[m.name] && m.layout === "unavailable") out[m.name] = "asleep";
+    return out;
+  }
+
+  // projects.json as it is at the press of a button: it may have changed since the dialog opened. A file that was there and cannot be read
+  // now leaves lost: the card asks then. Only then `then` runs, and only when the line under the list is still what the person read.
+  fresh(then) {
+    this.done = true; // a second press before the dialog is gone does nothing
+    const was = this.view();
+    this.cx.spawn(async (cx) => {
+      const text = await readText();
+      const lost = text === "" && this.text !== "";
+      if (!lost) this.text = text;
+      const now = this.view();
+      const ticked = (v) => String(v.chosen.map((r) => r.id));
+      if (now.taken?.slug !== was.taken?.slug || ticked(now) !== ticked(was) || String(now.from.emptied) !== String(was.from.emptied) || now.lead !== was.lead) {
+        this.done = false;
+        return cx.notify();
+      }
+      then(now, lost);
+    });
+  }
+
+  tick(t, on, pickable) {
+    return h_flex()
+      .size(16)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .rounded(4)
+      .border_1()
+      .border_color(on ? t.solid : t.input)
+      .when(on, (el) => el.bg(t.solid).text_color(t.solid_foreground).child(Icon("check", 11)))
+      .when(!pickable, (el) => el.opacity(0.5));
+  }
+
+  // One space: a tick box, its name, its machine, and at the right why it moves or cannot be taken, else its folder.
+  spaceRow(t, r, on, lit = false) {
+    const tag = r.machine ? (r.away ? `${r.machine} · ${r.away}` : r.machine) : null;
+    return h_flex()
+      .id(`new-space-${r.id}`)
+      .h(32)
+      .flex_none()
+      .px(8)
+      .gap(10)
+      .items_center()
+      .rounded(8)
+      .text_color(r.pickable ? t.foreground : t.dim)
+      .when(on || lit, (el) => el.bg(t.selected))
+      .when(r.pickable, (el) =>
+        el
+          .cursor_pointer()
+          .hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => {
+            if (!this.chosen.delete(r.id)) this.chosen.add(r.id);
+            this.error = "";
+            cx.notify();
+          }),
+      )
+      .child(this.tick(t, on, r.pickable))
+      .child(div().min_w(0).truncate().child(r.name))
+      .when(Boolean(tag), (el) => el.child(div().flex_none().px(6).rounded(5).border_1().border_color(t.border).text_size(TEXT.caption).text_color(t.dim).child(tag)))
+      .child(div().flex_1())
+      .child(div().min_w(0).truncate().text_size(TEXT.label).text_color(t.dim).child(r.ref && r.ref !== r.name ? [r.note, tilde(r.folder, r.machine)].filter(Boolean).join(" · ") : r.note ?? tilde(r.folder, r.machine)));
   }
 }
 
@@ -230,9 +312,9 @@ export class PickDialog extends Picker {
 
   take(row) {
     if (!row?.pickable) return;
-    const { mode, title } = props();
+    const { title } = props();
     close();
-    openPlan(mode, { project: title, args: { space: row.name } });
+    request({ action: "remove", project: title, args: { space: row.ref, names: [row.name] }, ifAsked: true });
   }
 
   key(e) {
@@ -245,12 +327,99 @@ export class PickDialog extends Picker {
 
   render() {
     const t = theme();
-    const { mode, title } = props();
+    const { title } = props();
     const { shown, empty } = this.rows();
     const lit = this.lit();
     const rows = shown.map((r) => this.row(t, `pick-${r.id}`, r, { lit: r.id === lit?.id, onClick: () => this.take(r) }));
-    const head = mode === "add" ? `Add a space to ${title}` : `Remove a space from ${title}`;
+    const head = `Remove a space from ${title}`;
     return this.draw(t, head, [this.frame(t, this.filter), this.list(t, rows, empty)], [button("card-close", "Cancel", t, false, close)]);
+  }
+}
+
+// ── Add a space… ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// The project menu's "Add a space…" (SB-76): tick any of the spaces the project doesn't hold, of any machine. It says here what a
+// lead and an emptied project mean; where either is concerned (hp says so) the plan card asks before anything is written.
+export class AddDialog extends Picker {
+  init(given, cx) {
+    super.init(given, cx);
+    this.chosen = new Set();
+    this.at = 0;
+    this.load("add", cx);
+    this.watchMachines(cx);
+  }
+
+  project() {
+    return props().project;
+  }
+
+  view() {
+    const { machine, project } = props();
+    const { rows: all, empty } = this.choices();
+    const rows = withAway(all, this.away());
+    const chosen = rows.filter((r) => this.chosen.has(r.id) && r.pickable);
+    return { rows, empty, taken: null, chosen, from: takenFrom(this.text, chosen.map((r) => r.key), machine, project), lead: Boolean(leadOf(this.text, project)) };
+  }
+
+  toggle(row) {
+    if (!row?.pickable) return;
+    if (!this.chosen.delete(row.id)) this.chosen.add(row.id);
+  }
+
+  go() {
+    if (this.text === undefined || this.done || !this.view().chosen.length) return;
+    this.fresh((now, lost) => {
+      if (!now.chosen.length) return void (this.done = false);
+      const args = { spaces: now.chosen.map((r) => r.ref), names: now.chosen.map((r) => r.name) };
+      this.apply("add", props().title, args, lost || now.lead || now.from.ask); // a lead, of either project: the card asks
+    });
+  }
+
+  apply(action, project, args, ask) {
+    close();
+    if (ask) openPlan(action, { project, args });
+    else request({ action, project, args, ifAsked: true }); // hp has the last word: the runner shows the card when it says to ask
+  }
+
+  key(e, cx) {
+    const pickable = this.view().rows.filter((r) => r.pickable);
+    if (e.key === "down" && pickable.length) this.at = (this.at + 1) % pickable.length;
+    else if (e.key === "up" && pickable.length) this.at = (this.at + pickable.length - 1) % pickable.length;
+    else if (e.key === "space") this.toggle(pickable[this.at]);
+    else if (e.key === "enter") this.go(cx);
+    else return super.key(e);
+    return true;
+  }
+
+  // What changes, said above the buttons: a lead's messages and news, a project that goes.
+  said(chosen, from) {
+    const { title } = props();
+    const lead = Boolean(leadOf(this.text, this.project()));
+    const one = chosen.length < 2;
+    return [
+      lead ? `${title} has a lead. Between spaces, ${one ? "its Assistant" : "their Assistants"} will write to the lead, and the lead hears the news of ${one ? "its" : "their"} tasks.` : null,
+      from.emptied.length ? emptiedSaid(from.emptied) : null,
+    ].filter(Boolean);
+  }
+
+  render() {
+    const t = theme();
+    const { title } = props();
+    const { rows, empty, chosen, from } = this.view();
+    const lit = rows.filter((r) => r.pickable)[this.at];
+    const list = this.list(
+      t,
+      rows.map((r) => this.spaceRow(t, r, this.chosen.has(r.id) && r.pickable, r.id === lit?.id)),
+      empty ?? "There are no other spaces",
+    );
+    const said = this.said(chosen, from);
+    const add = button("dialog-go", "Add", t, true, () => this.go());
+    if (!chosen.length) add.opacity(0.5).cursor_default();
+    const body = [
+      list,
+      ...(said.length ? [div().flex_none().h(1).bg(t.border), ...said.map((text, i) => div().id(`dialog-said-${i}`).flex_none().text_size(TEXT.label).text_color(t.muted).child(text))] : []),
+    ];
+    return this.draw(t, `Add to ${title}`, body, [button("card-close", "Cancel", t, false, close), add]);
   }
 }
 
@@ -329,6 +498,9 @@ function tilde(folder, machine) {
   return own && (folder === own || folder.startsWith(`${own}/`)) ? `~${folder.slice(own.length)}` : folder;
 }
 
+// What is said before the button when a project loses its last space (PC-36).
+const emptiedSaid = (gone) => `${listed(gone)} ${gone.length === 1 ? "has no other space, so it is deleted. Undo brings it back." : "have no other space, so they are deleted. Undo brings them back."}`;
+
 // "Project A", "Project A and Project C"
 const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
@@ -337,23 +509,10 @@ const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.sli
 export class NewProjectDialog extends Picker {
   init(given, cx) {
     super.init(given, cx);
-    this.chosen = new Set();
-    this.states = {}; // { machine: hc's word }, from `hc machine ls`
+    this.chosen = new Set(props().preselect ? [props().preselect] : []);
     this.input = this.field("Project name", "", (cx) => this.go(cx), cx);
     this.load("new", cx);
-    if (checking()) return;
-    cx.spawn(async (cx) => {
-      this.states = await machineStates();
-      cx.notify();
-    });
-  }
-
-  // { machine: "asleep" } of the machines whose spaces cannot be taken now.
-  away() {
-    const out = {};
-    for (const [name, state] of Object.entries(this.states)) if (state !== "connected") out[name] = state.replace(/_/g, " ");
-    for (const m of machines()) if (m.name && !out[m.name] && m.layout === "unavailable") out[m.name] = "asleep";
-    return out;
+    this.watchMachines(cx);
   }
 
   // What the dialog stands on now: { rows, empty, taken: the project that has the name, chosen: the rows ticked, from: takenFrom() }.
@@ -368,30 +527,11 @@ export class NewProjectDialog extends Picker {
     return { rows, empty, taken, chosen, from };
   }
 
-  // projects.json as it is at the press of a button: it may have changed since the dialog opened. A file that was there and cannot be read
-  // now leaves lost: the card asks then. Only then `then` runs, and only when the line under the list is still what the person read.
-  fresh(then) {
-    this.done = true; // a second press before the dialog is gone does nothing
-    const was = this.view();
-    this.cx.spawn(async (cx) => {
-      const text = await readText();
-      const lost = text === "" && this.text !== "";
-      if (!lost) this.text = text;
-      const now = this.view();
-      const ticked = (v) => String(v.chosen.map((r) => r.id));
-      if (now.taken?.slug !== was.taken?.slug || ticked(now) !== ticked(was) || String(now.from.emptied) !== String(was.from.emptied)) {
-        this.done = false;
-        return cx.notify();
-      }
-      then(now, lost);
-    });
-  }
-
   // Writes at once, or through the plan card when a lead is concerned.
   apply(action, project, args, ask) {
     close();
     if (ask) openPlan(action, { project, args });
-    else request({ action, project, args, direct: true });
+    else request(action === "new" ? { action, project, args, direct: true } : { action, project, args, ifAsked: true }); // Create: said under the list; Add: hp says whether to ask
   }
 
   go(cx) {
@@ -414,52 +554,9 @@ export class NewProjectDialog extends Picker {
     const { taken, chosen } = this.view();
     if (!taken || !chosen.length || this.done) return;
     this.fresh((now, lost) => {
-      if (now.taken && now.chosen.length) this.apply("add", now.taken.title, { spaces: now.chosen.map((r) => r.ref) }, lost || now.taken.lead || now.from.ask);
+      if (now.taken && now.chosen.length) this.apply("add", now.taken.title, { spaces: now.chosen.map((r) => r.ref), names: now.chosen.map((r) => r.name) }, lost || now.taken.lead || now.from.ask);
       else this.done = false;
     });
-  }
-
-  tick(t, on, pickable) {
-    return h_flex()
-      .size(16)
-      .flex_none()
-      .items_center()
-      .justify_center()
-      .rounded(4)
-      .border_1()
-      .border_color(on ? t.solid : t.input)
-      .when(on, (el) => el.bg(t.solid).text_color(t.solid_foreground).child(Icon("check", 11)))
-      .when(!pickable, (el) => el.opacity(0.5));
-  }
-
-  // One space: a tick box, its name, its machine, and at the right why it moves or cannot be taken, else its folder.
-  spaceRow(t, r, on) {
-    const tag = r.machine ? (r.away ? `${r.machine} · ${r.away}` : r.machine) : null;
-    return h_flex()
-      .id(`new-space-${r.id}`)
-      .h(32)
-      .flex_none()
-      .px(8)
-      .gap(10)
-      .items_center()
-      .rounded(8)
-      .text_color(r.pickable ? t.foreground : t.dim)
-      .when(on, (el) => el.bg(t.selected))
-      .when(r.pickable, (el) =>
-        el
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) => {
-            if (!this.chosen.delete(r.id)) this.chosen.add(r.id);
-            this.error = "";
-            cx.notify();
-          }),
-      )
-      .child(this.tick(t, on, r.pickable))
-      .child(div().min_w(0).truncate().child(r.name))
-      .when(Boolean(tag), (el) => el.child(div().flex_none().px(6).rounded(5).border_1().border_color(t.border).text_size(TEXT.caption).text_color(t.dim).child(tag)))
-      .child(div().flex_1())
-      .child(div().min_w(0).truncate().text_size(TEXT.label).text_color(t.dim).child(r.ref && r.ref !== r.name ? [r.note, tilde(r.folder, r.machine)].filter(Boolean).join(" · ") : r.note ?? tilde(r.folder, r.machine)));
   }
 
   render() {
@@ -497,7 +594,7 @@ export class NewProjectDialog extends Picker {
     // The window picks a lead among this computer's spaces only.
     const away = chosen.length > 0 && chosen.every((r) => r.machine);
     const said = gone.length
-      ? `${listed(gone)} ${gone.length === 1 ? "has no other space, so it is deleted. Undo brings it back." : "have no other space, so they are deleted. Undo brings them back."}`
+      ? emptiedSaid(gone)
       : away
         ? "No lead, automatic colour. A lead can be picked once it has a space on this computer."
         : "No lead, automatic colour. Change both later in its menu.";

@@ -3,7 +3,8 @@
 // props { tab: "pane" | "tab" | "session" | "space" | "global", target, heading? }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
-// props().view "role" and "role-new": a tab's Role… (role.js); "move": Move to tab… (move-menu.js).
+// props().view "role" and "role-new": a tab's Role… (role.js); "move": Move to tab… (move-menu.js); "projects": the projects a
+// space can be added or moved to (projects-menu.js).
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -16,13 +17,14 @@ import { spaceMenu, tabMenu, quietMenu, appMenu, COPY_LINK } from "./core/menus.
 import { rectOf, besideRow, agentIn, coordinatorIn, isCoordinator, isCoordinatorTab, entryFor, restartAgent, closeTab, taskOf, switchTask, renameTab, renameSpace, closeSpace, tabAgent } from "./coordinator.js";
 import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
 import { MoveMenu } from "./move-menu.js";
+import { ProjectsMenu, askSidebar } from "./projects-menu.js";
 import { chatPane } from "./core/spaces.js";
 import { placesFor } from "./move.js";
 import { leadBy, leadViewOf, onlyLeadView, pinnedLead, stopLead } from "./lead-tab.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
 
-const PARTS = { role: RoleMenu, "role-new": RoleDialog, move: MoveMenu };
+const PARTS = { role: RoleMenu, "role-new": RoleDialog, move: MoveMenu, projects: ProjectsMenu };
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -131,7 +133,9 @@ function items(p, git, known) {
         close: ["space.close", { id: tg.id }],
       };
       if (p.project) does.project = ["projects.make", { id: tg.id }];
-      return spaceMenu({ git, project: Boolean(p.project) }).filter((it) => does[it.id]).map((it) => [it.label, ...does[it.id]]);
+      if (p.member) does.takeout = ["projects.takeout", { id: tg.id, project: p.member }];
+      if (p.member || p.to) does.join = ["projects.join", { space: tg.id, to: p.to ?? [], member: Boolean(p.member) }];
+      return spaceMenu({ git, project: Boolean(p.project), member: p.member ?? null, others: Boolean(p.to) }).filter((it) => does[it.id]).map((it) => [it.label, ...does[it.id]]);
     }
     // The tab bar's "+6" (SF-188): the tabs that don't fit, in the order the bar gave them; one closed since
     // the list opened is gone from it.
@@ -154,14 +158,15 @@ function menuIcon(command, args) {
   if (command === "session.pin") return "mods/workspace-chrome/pin.svg";
   const own = { "role.menu": "mods/menu-tasks/user-round.svg", "session.link": "mods/menu-tasks/link.svg", "move.menu": "mods/workspace-chrome/panel-right.svg", "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
   if (own) return own;
-  if (command === "projects.make") return "mods/workspace-chrome/folder-plus.svg";
+  if (command === "projects.make" || command === "projects.join") return "mods/workspace-chrome/folder-plus.svg";
+  if (command === "projects.takeout") return "mods/workspace-chrome/minus.svg";
   const name = command.endsWith(".close") || command === "lead.stop" ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
 // The key bound to a command, for the hint on the right.
 function shortcut(name, args) {
-  if (name === "coordinator.switch") return "\u203a";
+  if (name === "coordinator.switch" || name === "projects.join") return "\u203a";
   // Bound in this layout's keys, on the key New space has everywhere else.
   if (name === "tabs-tasks.newspace") return shortcut("space.new");
   // `pane.split:right` binds pane.split with { direction: "right" }.
@@ -244,7 +249,10 @@ export default class Menu extends View {
     // Our dialogs (the app's one footer), not Herdr's prompt and confirm.
     else if (it[1] === "tab.rename") renameTab(spaces().flatMap((s) => s.tabs).find((x) => x.id === it[2].id));
     else if (it[1] === "space.rename") renameSpace(it[2].id);
-    else if (it[1] === "projects.make") this.makeProject(it[2].id);
+    else if (it[1] === "projects.make") askSidebar("make", null, { space: it[2].id });
+    else if (it[1] === "projects.takeout") askSidebar("takeout", it[2].project, { id: it[2].id });
+    else if (it[1] === "projects.join") openOverlay({ mod: "menu-tasks", kind: "popup", width: 210, height: Math.min(420, 56 + it[2].to.length * 32),
+      at: this.rowAt ? besideRow(this.rowAt, 236, 210, props()?.right) : "pointer", props: { view: "projects", space: it[2].space, to: it[2].to } });
     else if (it[1] === "space.close") closeSpace(it[2].id);
     // Its own settings: the Settings window on this space (not a Herdr command).
     else if (it[1] === "space.settings") openSettings(it[2]);
@@ -266,13 +274,6 @@ export default class Menu extends View {
         : { title: COPY_LINK.failed, body: errorText(String(r.stderr ?? "").trim().split("\n").pop()), level: "error" });
       closeOverlay(props()?.overlay);
     });
-  }
-
-  // "Make it a project" (mods/projects-sidebar, views/project-menu.js's runner): a popup's work ends when it closes, so
-  // the job is left for the panel that stays.
-  makeProject(space) {
-    setShared("projects-sidebar.menu", [...(shared("projects-sidebar.menu") ?? []), { action: "make", args: { space }, at: Date.now() }]);
-    run("projects-sidebar.menu");
   }
 
   // A popup's work ends when it closes, so these ask the left panel that stays (mods/projects-sidebar, views/agents.js).
@@ -403,7 +404,8 @@ export default class Menu extends View {
         tabs ? list.map((it, i) => this.tabRow(it, i, list, cx)) : list.map((it, i) =>
           v_flex()
             .when(i > 0 && (it[1].endsWith(".close") || it[1] === "lead.stop" || it[0] === "Keybinds" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
-            .when(i > 0 && list[i - 1][1] === "projects.make", el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
+            // a line under what the menu says of the projects
+            .when(i > 0 && list[i - 1][1].startsWith("projects.") && !it[1].startsWith("projects."), el => el.child(div().mx(8).my(4).h(1).bg(t.border)))
             // lib/ui.js's 32 menu row; the keyboard's row is selected too.
             .child(menuRow(`mi-${i}`, this.copying && it[1] === "session.link" ? COPY_LINK.loading : it[0], { icon: menuIcon(it[1], it[2]), hint: shortcut(it[1], it[2]), onClick: (_e, cx) => this.choose(i, cx) })
               .on_mouse_down("left", (e) => { this.rowAt = rectOf(e); })

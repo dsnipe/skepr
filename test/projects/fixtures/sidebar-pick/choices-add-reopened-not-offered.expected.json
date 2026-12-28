@@ -5,14 +5,22 @@
    "name": "Logs",
    "in": "Tools",
    "note": "reopened space of Tools: it will read closed there",
-   "pickable": true
+   "pickable": true,
+   "ref": "Logs",
+   "key": "mac-a/spLogs2",
+   "machine": null,
+   "folder": "/w/logs"
   },
   {
    "id": "spFree",
    "name": "Notes",
    "in": null,
    "note": null,
-   "pickable": true
+   "pickable": true,
+   "ref": "Notes",
+   "key": "mac-a/spFree",
+   "machine": null,
+   "folder": "/w/notes"
   }
  ],
  "empty": null
