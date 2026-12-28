@@ -13,6 +13,12 @@ const cache = new Map();
 export async function commands(kind, machine, cwd) {
   if (kind !== "claude") return commandList(kind);
   const k = `${machine ?? ""}|${cwd ?? ""}`;
-  if (!cache.has(k)) cache.set(k, exec("sh", ["-c", SCAN, "scan", cwd ?? ""], { on: machine }).then((r) => scanned(r.stdout)).catch(() => []));
-  return commandList(kind, await cache.get(k));
+  let c = cache.get(k);
+  // (a scan a closed view began never ends: made again after a minute)
+  if (!c || (!c.done && Math.abs(Date.now() - c.at) > 60000)) {
+    const made = c = { at: Date.now(), done: false };
+    made.list = exec("sh", ["-c", SCAN, "scan", cwd ?? ""], { on: machine }).then((r) => scanned(r.stdout)).catch(() => []).finally(() => { made.done = true; });
+    cache.set(k, made);
+  }
+  return commandList(kind, await c.list);
 }

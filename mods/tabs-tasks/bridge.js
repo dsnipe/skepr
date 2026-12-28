@@ -8,7 +8,7 @@
 
 import { shared, setShared } from "herdr";
 import { localService, localToken } from "./local.js";
-import { every, within } from "./repeat.js";
+import { every, holder, within } from "./repeat.js";
 
 // the person's pins, sidebar and Notify; the Window page's switches and the add-ons switched off (Settings › Window);
 // Usage insights' last Delete (lib/usage.js: a view open then counts from it); what each Assistant that hasn't started
@@ -20,7 +20,7 @@ export const KEYS = ["tasks.pinned", "spaces-chat", "notify", "addons.off", "tab
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object"
   ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
 const same = (a, b) => JSON.stringify(canon(a ?? null)) === JSON.stringify(canon(b ?? null));
-let started = false, token = null;
+let token = null;
 // What each key last was on both sides (in step), so a change knows where it came from.
 const last = new Map();
 
@@ -51,9 +51,8 @@ async function sync(cx) {
   }
 }
 
-// From the always-loaded tab bar's init.
+// From the always-loaded tab bar's init, of every view of it: one of them syncs.
 export function startBridge(cx) {
-  if (started) return;
-  started = true;
-  every(cx, 3000, async (cx) => { await sync(cx).catch(() => {}); });
+  const mine = holder(cx, "bridge");
+  every(cx, 3000, async (cx) => { if (mine()) await sync(cx).catch(() => {}); });
 }

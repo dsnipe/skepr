@@ -19,7 +19,7 @@ const LIMIT = { timeout: 120_000 };
 // One round at a time, which can't stick (once.js). Its time starts anew before each exec, so only one that outlives
 // its own limit gives the round up.
 const round = new Once(LIMIT.timeout + 30_000);
-let soon = false, seen = null, rounds = 0;
+let soon = 0, seen = null, rounds = 0; // soon: since when a tick on change waits (its view may close first)
 
 async function tick() {
   // Skepr's service ticks while it runs (lib/service.js).
@@ -61,9 +61,9 @@ export function tickOnChange(cx) {
   if (now === seen) return;
   const first = seen === null;
   seen = now;
-  if (first || soon) return;
-  soon = true;
-  cx.timer.after(2000, (cx) => { soon = false; go(cx, async () => tick()); });
+  if (first || Math.abs(Date.now() - soon) < 5000) return;
+  soon = Date.now();
+  cx.timer.after(2000, (cx) => { soon = 0; go(cx, async () => tick()); });
 }
 
 // An unnamed space is called after its first terminal and follows it. In a space with a

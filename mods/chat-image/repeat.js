@@ -11,7 +11,11 @@
 //                                   render starts. Gives its promise. Its cx may be used after an await.
 //   await within(cx, ms, wait, late)   wait's answer, or late after ms. Promise.race with a cx.sleep keeps the sleep
 //                                   counted for all of ms after the answer came; this gives it back.
-// cx.spawn stays right for one loop that lives as long as its view, and for what a press starts.
+//   holder(cx, name, took)          which one view does work that is done once for the window: gives () => true in that view.
+//                                   took(cx, after) runs when this view becomes it (after: another view was before it).
+// cx.spawn stays right for one loop that lives as long as its view, and for what a press starts. No "started" flag in a
+// module for work a view does (SF-237): Herdr keeps an unchanged mod's module when it makes its view anew, and ends the
+// old view's timers, so the new one would start nothing. Start it in every view, and do it in the holder only.
 // Shared: the source is lib/repeat.js; bin/sync-shared copies it into each mod in lib/COPIES.
 
 import { hostFull } from "./host-full.js";
@@ -36,6 +40,24 @@ export function every(cx, ms, job, { limit = TURN_LIMIT } = {}) {
     const done = () => { if (n === turn) since = 0; };
     p.then(done, (e) => { done(); failed(e); });
   });
+}
+
+// A turn every BEAT; another view takes over STALE after the holder's last one (it closed, or its timers stopped).
+const BEAT = 1000, STALE = 5000;
+const holders = new Map(); // name -> { who, at }
+
+export function holder(cx, name, took) {
+  const who = {};
+  const turn = (cx) => {
+    const held = holders.get(name), now = Date.now();
+    // abs: a clock set back mustn't keep a gone holder until the clock catches up
+    if (held && held.who !== who && Math.abs(now - held.at) < STALE) return;
+    holders.set(name, { who, at: now });
+    if (held?.who !== who) took?.(cx, Boolean(held));
+  };
+  cx.timer.every(BEAT, turn); // nothing to wait for, so no every() around it
+  turn(cx);
+  return () => holders.get(name)?.who === who;
 }
 
 export function go(cx, job) {

@@ -20,7 +20,7 @@
 // alerts and toasts say the same. A task's reason is herdr-task's (its why); an ask's comes from
 // the hook's request; a waiting agent's from its own status report (OSC 7501 kind).
 //
-// The engine (startInbox) runs in the tab bar, which is always loaded. It shares what takes a
+// The engine (startInbox) runs in the tab bar, which is always loaded, in one view of it at a time. It shares what takes a
 // program to find out: shared "inbox.asks" (waiting requests), "inbox.tasks", "inbox.autos".
 // Live agents are read where the items are made (items()).
 //
@@ -42,7 +42,7 @@ import { toast, toastWho as whoOf } from "./ui.js";
 import { exec, appHome, home, focused, shared, setShared, watchFolder, readTextFile, writeTextFile, playSound, settings, run, layout } from "herdr";
 import { terminals, agents, panes, spaces } from "./live.js";
 import { chatPane } from "./core/spaces.js";
-import { every, go, within } from "./repeat.js";
+import { every, go, holder } from "./repeat.js";
 import { dialogOn, openTaskDialog } from "./task-dialog.js";
 import { showLeadHere } from "./lead-tab.js";
 
@@ -78,38 +78,52 @@ function threadShown(address) {
 
 // ---- the engine (the tab bar runs it) --------------------------------------------------------
 
-let started = false;
 const alerted = new Set(), seenAt = new Map();
+let fellBack = null; // the thread request toAgent() answered
 
+// From the always-loaded tab bar's init, of every view of it: one of them does the work (repeat.js holder()).
 export function startInbox(cx) {
-  if (started) return;
-  started = true;
-  cx.spawn(async (cx) => {
-    await exec("sh", ["-c", 'mkdir -p "$1/open" "$1/req" "$1/ans"', "x", ASKS()]).catch(() => {});
-    let watch = null;
-    const pass = async (n) => {
-      await flags().catch(() => {});
-      await readAsks(n);
-      asksOnce.done(n);
-    };
-    for (;;) {
-      // Not waited for past its limit: a pass that hangs or is cut off (once.js) mustn't end the loop.
-      const n = asksOnce.take();
-      if (n) await within(cx, ASKS_LIMIT, pass(n).catch(() => asksOnce.done(n)));
-      watch ??= watchFolder(`${ASKS()}/req`).catch(() => null).finally(() => { watch = null; });
-      await within(cx, 4000, watch);
-    }
+  let watch = null;
+  const pass = async (n) => {
+    await flags().catch(() => {});
+    await readAsks(n);
+    asksOnce.done(n);
+  };
+  const asksNow = async () => {
+    const n = asksOnce.take();
+    if (n) await pass(n).catch(() => asksOnce.done(n));
+  };
+  // A new or answered ask is read at once; the timer below reads them anyway. The watch is this view's own.
+  const arm = (cx) => {
+    watch ??= go(cx, async (cx) => {
+      const changed = await watchFolder(`${ASKS()}/req`).then(() => true, () => false);
+      watch = null;
+      if (!changed || !mine()) return;
+      arm(cx);
+      await asksNow();
+    });
+  };
+  const mine = holder(cx, "inbox", (cx, after) => {
+    // What a gone view had under way never ends.
+    asksOnce.drop();
+    tasksOnce.drop();
+    go(cx, async (cx) => {
+      await exec("sh", ["-c", 'mkdir -p "$1/open" "$1/req" "$1/ans"', "x", ASKS()]).catch(() => {});
+      arm(cx);
+      await asksNow();
+    });
+    // After another view: not the list it had under way, which never comes.
+    go(cx, async () => { await readTasks(after ? Date.now() : 0).catch(() => {}); });
   });
-  go(cx, async () => { await readTasks().catch(() => {}); });
+  every(cx, 4000, (cx) => { if (!mine()) return; arm(cx); return asksNow(); }, { limit: ASKS_LIMIT });
   // Agents' alerts (herdr-task alert): labels, so no program to run; a look each second.
-  every(cx, 1000, () => agentAlerts());
-  every(cx, 20000, async () => { await readTasks().catch(() => {}); });
+  every(cx, 1000, () => { if (mine()) agentAlerts(); });
+  every(cx, 20000, async () => { if (mine()) await readTasks().catch(() => {}); });
   // A thread asked for (shared "chat.threadreq") that no coordinator chat took within 1.5 s
   // (none open in that space, or it shows its terminal): go to the worker itself instead.
-  let fellBack = null;
   every(cx, 500, () => {
     const q = shared("chat.threadreq");
-    if (!q?.terminal || q.at === fellBack || shared("chat.threadack") === q.at) return;
+    if (!mine() || !q?.terminal || q.at === fellBack || shared("chat.threadack") === q.at) return;
     const age = Date.now() - q.at;
     if (age < 1500 || age > 6000) return;
     fellBack = q.at;
@@ -125,7 +139,7 @@ async function flags() {
 
 // The waiting requests (<terminal>.<time>.<hook pid>.json): one whose hook is gone is dropped; each
 // one read is marked seen/<id>, so a Codex hook knows a card shows it (else Codex asks in its terminal).
-const ASKS_LIMIT = 20000;
+const ASKS_LIMIT = 20000; // a pass still out after this no longer stops the next
 const asksOnce = new Once(ASKS_LIMIT - 1000);
 async function readAsks(n) {
   const r = await exec("sh", ["-c", 'cd "$1/req" 2>/dev/null || exit 0; for f in *.json; do [ -f "$f" ] || continue; p=${f%.json}; p=${p##*.}; if kill -0 "$p" 2>/dev/null; then echo "$f"; mkdir -p ../seen 2>/dev/null; : > "../seen/${f%.json}" 2>/dev/null; else rm -f "$f"; fi; done; true', "x", ASKS()]);
@@ -246,16 +260,16 @@ export function reasonOf(item, req = null) {
 const READ_LIMIT = 2 * 60000; // a machine's exec calls take up to 60 s each
 const tasksOnce = new Once(READ_LIMIT);
 let reading = null;
-function readTasks() {
+function readTasks(after = 0) {
   const n = tasksOnce.take();
-  if (n) reading = readTasksNow(n).finally(() => tasksOnce.done(n));
+  if (n) reading = readTasksNow(n, after).finally(() => tasksOnce.done(n));
   return reading;
 }
 const answered = new Map(); // machine -> the number of the read that gave its answer
 
 const answers = new Map(); // machine (null: here) -> { tasks, autos }, its last answer
 
-async function readTasksNow(n) {
+async function readTasksNow(n, after) {
   const r = await exec("sh", ["-c", SH + 'ls "$SHEP_TASKS/.remote" 2>/dev/null; true']).catch(() => null);
   const where = [null, ...remoteMachines((r?.stdout ?? "").split("\n"))];
   const publish = () => {
@@ -263,7 +277,7 @@ async function readTasksNow(n) {
     put("inbox.autos", where.flatMap((m) => answers.get(m)?.autos ?? []));
   };
   await Promise.allSettled([readRetries(n), ...where.map(async (machine) => {
-    const got = await readMachine(machine);
+    const got = await readMachine(machine, after);
     if (n < (answered.get(machine) ?? 0)) return; // a later read has answered
     answered.set(machine, n);
     answers.set(machine, got);
@@ -271,10 +285,10 @@ async function readTasksNow(n) {
   })]);
 }
 
-async function readMachine(machine) {
+async function readMachine(machine, after) {
   const tasks = [], autos = [];
   const on = machine ? ["--on", machine] : [];
-  const list = await readAll(machine); // shared with the chats and Plan (list-all.js)
+  const list = await readAll(machine, { after }); // shared with the chats and Plan (list-all.js)
   for (const g of list ?? []) for (const x of g.tasks ?? []) {
     // Ready: herdr-task's own status, the same as Tasks' Ready group and Skepr's green
     // counts (not Merging, nor one whose agent asks: that agent is a "blocked" item).

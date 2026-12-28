@@ -23,9 +23,11 @@ export const columnAt = (pressX) => {
 };
 // The emoji list (emoji-data.js, ~150 KB) is read when a picker first opens, not with the
 // sidebar: once per build, as text (its one export is a JSON array).
-let GROUPS = [], loading = null;
+let GROUPS = [], loading = null, askedAt = 0; // askedAt: a read a closed view began never ends
 function loadGroups() {
-  return loading ??= readTextFile(`${appHome()}/mods/spaces-chat/emoji-data.js`).then((s) => {
+  if (loading && (GROUPS.length || Math.abs(Date.now() - askedAt) <= 60000)) return loading;
+  askedAt = Date.now();
+  return loading = readTextFile(`${appHome()}/mods/spaces-chat/emoji-data.js`).then((s) => {
     const data = JSON.parse(s.slice(s.indexOf("export default ") + 15).trim().replace(/;$/, ""));
     GROUPS = data.map(([name, icon, list]) => ({ name, icon, list: list.map(([e, , n, words]) => ({ e, name: n, words })) }));
   }).catch(() => { loading = null; });

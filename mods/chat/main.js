@@ -114,9 +114,9 @@ const same = (a, b) => norm(a) === norm(b);
 // The person's words into the agent's terminal: plain input from them, here and on another machine (core/person.js).
 const personHc = asPerson({ hc, exec });
 // This machine's name in herdr-core, once known: another machine's agent writes our terminals as "<it>/t75" (SHEP-12).
-let ownName = null, askedName = false;
+let ownName = null, named = false, askedName = 0; // askedName: when; a question a closed view asked never ends
 const coreName = () => {
-  if (!askedName) { askedName = true; hc(["server", "status"]).then((r) => { ownName = JSON.parse(r.stdout || "{}")?.core?.name || null; }).catch(() => { askedName = false; }); }
+  if (!named && !(Math.abs(Date.now() - askedName) <= 60000)) { askedName = Date.now(); hc(["server", "status"]).then((r) => { ownName = JSON.parse(r.stdout || "{}")?.core?.name || null; named = true; }).catch(() => { askedName = 0; }); }
   return ownName;
 };
 // When an ask was made: its id is <terminal>.<seconds>.<pid> (ask-hook.sh), taken at the end of
@@ -1467,7 +1467,13 @@ export default class Chat extends View {
     if (this.dfltFor !== `${kind}|${pid}`) {
       this.dfltFor = `${kind}|${pid}`;
       go(cx, async (cx) => { this.dflt = await agent.defaults(kind, this.machine); cx.notify(); });
-      go(cx, async (cx) => { this.cmds = await slash.commands(kind, this.machine, t.foreground?.cwd ?? t.cwd); cx.notify(); });
+      go(cx, async (cx) => {
+        // (a scan another chat began, closed since, never ends: past a minute it is made again)
+        let cmds = null;
+        while (!(cmds = await within(cx, 65000, slash.commands(kind, this.machine, t.foreground?.cwd ?? t.cwd), null)));
+        this.cmds = cmds;
+        cx.notify();
+      });
       go(cx, async (cx) => { await this.loadTasks(); cx.notify(); });
       go(cx, async (cx) => { await this.loadReach(); cx.notify(); });
       if (this.assistant()) go(cx, async (cx) => { await this.loadSpaceTasks(); cx.notify(); });
@@ -2168,7 +2174,7 @@ export default class Chat extends View {
 
   // What core/send.js needs from here: hc, a sleep, the agent's status now.
   sendIo(cx) {
-    return { hc: personHc, sleep: (ms) => this.nap(ms, cx), status: () => this.status() };
+    return { hc: personHc, sleep: (ms) => this.nap(ms, cx), status: () => this.status(), giveUp: (ms) => cx.sleep(ms) };
   }
 
   // A wait in the middle of typing into the terminal. A closed chat's cx may never wake it, and the message would stay
@@ -4000,7 +4006,8 @@ export default class Chat extends View {
     if (!sources.length || !diagrams.want(sources, diagrams.lookOf(theme().surface)) || this.drawing) return;
     this.drawing = true;
     cx.timer.after(0, (cx) => go(cx, async (cx) => {
-      while (await diagrams.settle()) cx.notify();
+      // (not waited for past 5 s: a run another chat began, closed since, never ends; a later turn asks again)
+      while (await within(cx, 5000, diagrams.settle(), true)) cx.notify();
       this.drawing = false;
     }));
   }

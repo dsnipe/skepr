@@ -6,6 +6,7 @@
 //   const n = once.take();          0: one is under way (and still has time)
 //   if (!once.fresh(n)) return;     before putting what it read: a later read has already put its own
 //   once.done(n);                   it ended
+//   once.drop()                     the one under way was a gone view's: the next needn't wait for it
 //   once.keep(n)                    a read of many steps, between two: true while it is still the one, its time anew
 export class Once {
   constructor(limit) {
@@ -32,6 +33,10 @@ export class Once {
     if (n < this.put) return false;
     this.put = n;
     return true;
+  }
+
+  drop() {
+    this.at = 0;
   }
 
   done(n) {

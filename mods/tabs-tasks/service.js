@@ -8,7 +8,7 @@
 import { exec } from "herdr";
 import { dirsReady } from "./dirs.js";
 import { Once } from "./once.js";
-import { every, go } from "./repeat.js";
+import { every, go, holder } from "./repeat.js";
 import { localService, serviceFile } from "./local.js";
 
 // A service that hangs stays "running" to systemd and launchd, so starting it does nothing: it has to be ended first.
@@ -50,7 +50,7 @@ echo "$(date -u +%FT%TZ) the window ended the service (pid $p): it did not answe
 ${START}
 echo ended`;
 
-let runs = false, started = false, startedAt = 0;
+let runs = false, startedAt = 0;
 let misses = 0, last = null, still = 0, lookedAt = 0;
 const looking = new Once(2 * 60000); // a look cut off by Herdr runs no `finally`: it mustn't be the last one
 
@@ -108,10 +108,11 @@ export async function check(cx) {
   }
 }
 
-// From the always-loaded tab bar's init: looks now and every 10 s.
+// From the always-loaded tab bar's init, of every view of it: one of them looks, now and every 10 s.
 export function watchService(cx) {
-  if (started) return;
-  started = true;
-  go(cx, async (cx) => check(cx));
-  every(cx, 10000, async (cx) => check(cx));
+  const mine = holder(cx, "service", (cx) => {
+    looking.drop();
+    go(cx, async (cx) => check(cx));
+  });
+  every(cx, 10000, async (cx) => { if (mine()) await check(cx); });
 }

@@ -212,6 +212,22 @@ test("a file alone (no words, not a picture) still in the box is not taken as se
   expect(holds("❯ ", "/var/files/t1/report.txt")).toBe(false);
 });
 
+test("a send whose chat closed (no answer ever comes) doesn't hold up the next one to that agent", async () => {
+  const { sendTyped } = await import("./send.js");
+  const sent = [];
+  const later = (ms) => new Promise((r) => setTimeout(r, ms));
+  const io = { sleep: later, giveUp: later, hc: (args) => {
+    if (args[0] !== "send") return Promise.resolve({ code: 0, stdout: "" });
+    sent.push(args[2]);
+    return args[2] === "first" ? new Promise(() => {}) : Promise.resolve({ code: 0, stdout: "{}" });
+  } };
+  const opts = { ...QUICK, queue: 50 };
+  void sendTyped(io, "t-closed", "codex", "first", opts, false, false);
+  const r = await sendTyped(io, "t-closed", "codex", "second", opts, false, false);
+  expect(r.code).toBe(0);
+  expect(sent).toEqual(["first", "second"]);
+});
+
 test("markSaid labels the agent with when the person wrote, and never fails the send (#1217)", async () => {
   const calls = [];
   markSaid({ hc: async (args) => { calls.push(args.join(" ")); return { code: 0 }; } }, "vm/t4", 1234);

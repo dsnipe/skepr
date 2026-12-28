@@ -17,9 +17,13 @@ export const off = () => (Array.isArray(shared("addons.off")) ? shared("addons.o
 
 export const on = (id) => !off().includes(id);
 
-let cached = null;
+let cached = null, askedAt = 0; // while the read is out: when it went
 export function manifest() {
-  cached ??= readTextFile(`${appHome()}/lib/addons.json`).then((s) => JSON.parse(s ?? "null")).catch(() => null);
+  // (a read a closed view began never ends: made again after a minute)
+  if (cached && !(askedAt && Math.abs(Date.now() - askedAt) > 60000)) return cached;
+  askedAt = Date.now();
+  cached = readTextFile(`${appHome()}/lib/addons.json`).then((s) => JSON.parse(s ?? "null")).catch(() => null)
+    .finally(() => { askedAt = 0; });
   return cached;
 }
 
