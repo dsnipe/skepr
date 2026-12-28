@@ -29,7 +29,6 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <rect x="24" y="58" width="74" height="26" rx="7" fill="#2b2f34"/>
 <text x="61" y="76" text-anchor="middle" class="ui" style="font-size:13px">Spaces</text>
 <text x="132" y="76" class="uim" style="font-size:13px">Agents</text>
-<text x="176" y="75" class="uim" style="font-size:11px">9</text>
 <svg x="258" y="62" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c6ccd2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/><path d="M14 17.5h7"/><path d="M17.5 14v7"/></svg>
 <text x="288" y="76" class="ui" style="font-size:17px">+</text>
 <!-- machine header -->

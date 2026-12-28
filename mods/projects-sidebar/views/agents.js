@@ -68,8 +68,6 @@ function title(tab, l) {
   return tab.name === prog && telling ? live : tab.name;
 }
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
-// The group of the task workers that no space takes.
-const ORPHANS = { id: "orphans", label: "Other task workers" };
 // Show a detached session where it is: its space and tab; a worker without a tab is peeked at.
 function openEntry(a) {
   if (a.pane || a.chat) return void run("pane.focus", { pane: a.pane ?? a.chat });
@@ -84,6 +82,9 @@ const SORTS = [
 // "grouped", "parent" and "prefix" are orders of before SF-220: the kept value stays until the person picks.
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 const SECTION = { 4: "Needs you", 3: "Ready", 2: "Working", 1: "Idle" };
+
+// The pinned rows above the spaces fold apart from those of the Agents tab.
+const foldId = (view, id) => (view.aboveSpaces ? `spaces:${id}` : id);
 
 // What a row calls an agent: its tab's title, or failing that its own.
 function agentLabel() {
@@ -618,14 +619,14 @@ export class Agents {
   }
 
   groupRows(group, index, view, t) {
-    const members = this.folded.has(group.id)
+    const members = this.folded.has(foldId(view, group.id))
       ? []
       : group.members.flatMap((a, i) => this.agentWithSubs(a, i, view, t));
     return [this.groupHeader(group, index, view), ...members];
   }
 
   groupHeader(group, index, view) {
-    const folded = this.folded.has(group.id);
+    const folded = this.folded.has(foldId(view, group.id));
     return GroupHeader({
       id: group.id,
       label: group.label,
@@ -633,7 +634,7 @@ export class Agents {
       folded,
       divided: index > 0,
       action: this.groupState(group, folded && !view.byPriority),
-      onClick: (cx) => this.toggleFold(group.id, cx),
+      onClick: (cx) => this.toggleFold(foldId(view, group.id), cx),
     });
   }
 
@@ -675,7 +676,7 @@ export class Agents {
     if (view.nested) return [this.agentRow(a, [], view, t)];
     const subs = under(view.index, a.address);
     const row = this.agentRow(a, subs, view, t);
-    if (this.folded.has(a.address)) return [row];
+    if (this.folded.has(foldId(view, a.address))) return [row];
     return [row, ...subs.map((s) => this.subRow(t, s, view.shown))];
   }
 
@@ -736,7 +737,7 @@ export class Agents {
     if (view.strip) this.tabMenu(view.strip, a.tab, a.space, a.address).cursor_pointer().on_click(() => openEntry(a));
     return this.parts(row, [
       this.agentName(a, view, t, say),
-      ...(subs.length > 0 ? [this.foldButton(a, subs, t)] : []),
+      ...(subs.length > 0 ? [this.foldButton(a, subs, view, t)] : []),
       this.rowEnd({ address: a.address, pic, say, lit: a.focused, pin: hovered ? this.pinButton(a, t) : null, since }),
     ], { address: a.address, say, lit: a.focused, since });
   }
@@ -816,8 +817,8 @@ export class Agents {
   }
 
   // The fold chevron; folded, the count too.
-  foldButton(a, subs, t) {
-    const open = !this.folded.has(a.address);
+  foldButton(a, subs, view, t) {
+    const open = !this.folded.has(foldId(view, a.address));
     const say = open ? null : groupWord(subs.map((s) => this.says(s.t.address, kidStatus(s.t, this.listed))));
     return div()
       .id(`fold-${a.address}`)
@@ -833,7 +834,7 @@ export class Agents {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        this.toggleFold(a.address, cx);
+        this.toggleFold(foldId(view, a.address), cx);
       })
       .child(Icon(`chevron-${open ? "down" : "right"}`, 11))
       .when(!open, (el) => el.child(String(subs.length)))

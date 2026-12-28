@@ -127,7 +127,7 @@ export function agentRows({ items, nodes, pins = [], scope = null, elseOpen = fa
   pinned.sort((x, y) => place.get(x.address) - place.get(y.address));
 
   // The quiet ones leave their places.
-  const quiet = (n) => !n.say && !n.role && !n.shown && Boolean(n.stamp) && now - n.stamp.at >= QUIET_MS;
+  const quiet = (n) => !n.say && !n.role && !n.shown && Boolean(n.stamp) && !n.stamp.u && now - n.stamp.at >= QUIET_MS;
   const still = [];
   const teams = new Map(); // space id -> what stands under its row
   for (const item of items) for (const w of item.spaces) {
@@ -202,8 +202,10 @@ export function agentRows({ items, nodes, pins = [], scope = null, elseOpen = fa
     section("other", "Other sessions", all(rest), () => team(rest, 1));
   };
 
-  section("pinned", "Pinned", all(pinned), () => {
-    for (const node of pinned) {
+  // A pin of another project stays in sight under a pick; the filter shows what the line counts, so it leaves that out.
+  const pinsHere = only ? pinned.filter(inScope) : pinned;
+  section("pinned", "Pinned", all(pinsHere), () => {
+    for (const node of pinsHere) {
       const hidden = all(node.kids), shut = !only && hidden.length > 0 && folded.has(node.address);
       if (!only) add({ kind: "session", node, depth: 0, parent: null, pinned: true, fold: hidden.length ? node.address : null, folded: shut, count: hidden.length, say: shut ? words(hidden) : null });
       else if (passes(node)) add({ kind: "session", node, depth: 0, parent: null, pinned: true });

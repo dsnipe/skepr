@@ -627,7 +627,7 @@ time (somebody looked). The stamps of an older version (`{ s, at }`, Herdr's sta
 
 - Rows are 26 px, 42 with a second line, headings 30; a step is 14 px. The machine's name is cut first, then the role, the space's name last.
 - Folds in `localStorage` `agents.folded` (a JSON list, at most 300): `p:<slug>`, `s:<space id>`, a pinned session's address, `pinned`, `orphans`, `other`, and `open:quiet` while
-  the quiet ones are open. The filter and "Everything else" are kept in memory only.
+  the quiet ones are open. The pinned rows above the Spaces list fold apart from these, with `spaces:` before the id. The filter and "Everything else" are kept in memory only.
 - The order picked is shared `agents.sort`: `project` or `priority` ("By state"); unset or anything else reads as `project` and is left as it is.
 - `projects-sidebar.agents-filter` comes through the mod's `nextCommand()` loop, as section 21's; by state it only opens the tab. `core/keys.js` names it, group Agents.
 - "task closed" is `WaitsFeed.closed(address, task)` (`waits.js`): a map by key, made when the lists are read, never in a draw.

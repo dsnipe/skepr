@@ -134,6 +134,14 @@ test("folds: a heading and an Assistant's team, kept for the next start; a pin t
   assert.equal(root.get("ag-list").all().filter((el) => el.arg("id") === "ag-t5").length, 1);
 });
 
+test("the pinned group folds apart in the two tabs", async () => {
+  const view = await agentsTab({ stored: { pins: '["t5"]' } });
+  view.draw().get("agents-section-pinned").click();
+  assert.equal(view.draw().get("ag-t5"), undefined);
+  view.lists.pick("spaces", view.cx);
+  assert.ok(view.draw().get("ag-t5"), "Spaces has it open");
+});
+
 test("the quiet ones: opened they say their space and how long, and that their task is closed once its list is read", async () => {
   const view = await agentsTab();
   view.draw().get("agents-section-quiet").click();

@@ -101,6 +101,11 @@ test("the pinned ones stand first, once, in the order of the pins, with what is 
   assert.deepEqual(drawn(p).slice(0, 11), ["Pinned", "n1a", "a1c", ".w1", ".w2", "..r2", "..h2", "# A", "a1", ".a1b", ".a1a"]);
   assert.equal(p.order.length, 12);
   assert.deepEqual(drawn(plan({ pins: ["n1a", "a1c"], filter: "red" })).slice(0, 2), ["Pinned", ".w1"]);
+  // another project picked: in sight, but neither counted nor among the filtered
+  const other = { pins: ["a1c"], scope: "C" };
+  assert.deepEqual(drawn(plan(other)).slice(0, 2), ["Pinned", "a1c"]);
+  assert.deepEqual(plan(other).counts, { red: 1, green: 0, quiet: 0 });
+  assert.deepEqual(drawn(plan({ ...other, filter: "red" })).slice(0, 2), ["# C", "vm/c1=vm/c1a"]);
 });
 
 test("Quiet for a day or more: from 24 hours on, with nothing at work under it; never an Assistant, a lead, a pinned one or the one on screen", () => {
@@ -109,7 +114,7 @@ test("Quiet for a day or more: from 24 hours on, with nothing at work under it; 
   assert.deepEqual(quiet([at("a1", "a", old), at("a1", "b", nearly)]), ["a1a"]);
   assert.deepEqual(quiet([at("a1", "a", { ...old, role: "assistant" }), at("a1", "b", { ...old, role: "lead" }), at("a1", "c", { ...old, shown: true }), at("a1", "d", { ...old, says: "working" })]), []);
   assert.deepEqual(quiet([at("a1", "a", old)], { pins: ["a1a"] }), []);
-  assert.deepEqual(quiet([at("a1", "a", { stamp: null })]), [], "nobody knows since when");
+  for (const stamp of [null, { w: "idle", at: NOW - 2 * DAY, n: 0, u: true }]) assert.deepEqual(quiet([at("a1", "a", { stamp })]), [], "nobody knows since when");
   assert.deepEqual(quiet([at("a1", "a", { ...old, kids: [kid("k1", { says: "working" })] })]), []);
   assert.deepEqual(quiet([at("a1", "a", { ...old, kids: [kid("k1", old)] })]), ["a1a", "k1"]);
   assert.deepEqual(quiet([at("a1", "a", { role: "assistant", kids: [kid("k1", old), kid("k2")] })]), ["k1"], "a worker leaves its Assistant's team");

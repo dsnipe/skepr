@@ -130,7 +130,7 @@ export class Lists {
     // A pinned session of a project's space carries the project as a tag; its space row inside the project says it is pinned above.
     this.spaces.pinnedSessions = (pinned?.members ?? []).map((a) => ({ address: a.address, space: a.space }));
     // A pinned lead that is open leaves the light to its project's heading.
-    const tagged = { ...view, unlit: this.spaces.leadShown()?.address, pinTag: (a) => this.pinTag(a) };
+    const tagged = { ...view, aboveSpaces: true, unlit: this.spaces.leadShown()?.address, pinTag: (a) => this.pinTag(a) };
     // No worker or reviewer of a task under a pinned session either (the Agents tab has them).
     tagged.index = new Map([...view.index].map(([parent, kids]) => [parent, kids.filter((k) => ![ROLE.worker, ROLE.reviewer].includes(this.agents.role(k.address)))]));
     this.spaces.above = () => (pinned ? this.agents.groupRows(pinned, 0, tagged, t) : []);
