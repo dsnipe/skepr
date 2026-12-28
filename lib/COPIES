@@ -81,6 +81,8 @@ core/pending.js: tasks accept-card tasks-menu chat plan task-new
 lead-icons.js: projects-sidebar tasks plan task-new skepr-insights
 project-colour.js: projects-sidebar tasks plan task-new skepr-insights
 project-load.js: tasks plan task-new projects-sidebar
+project-groups.js: projects-sidebar
+space-identity.js: projects-sidebar
 panel-summary.js: tasks plan task-new
 core/waits.js: tasks plan projects-sidebar
 waits-list.js: tasks projects-sidebar

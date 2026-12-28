@@ -11,6 +11,7 @@
 //   ambiguous  several such spaces, or one such space that two dead ids both match (reason "several" or "shared");
 //   closed     none (reason "none", "no-name", or "held": the only match belongs to another project or home).
 // A dead id whose folder was never recorded is never "reopened": its same-name space is only offered (target, basis "name").
+// Shared: the source is lib/space-identity.js; bin/sync-shared copies it into each mod in lib/COPIES.
 import { canonical, parseLead } from "./lead-icons.js";
 
 const isText = (v) => typeof v === "string" && v !== "";

@@ -1,3 +1,4 @@
+| SB-67 | T-SB-99 |
 # 10. Test plan of the Projects add-on
 
 Companion document to the spec. Requirement ids `[XXX-n]` from the spec appear in the "Req." column of the tables; the traceability table in section 10 is built by a script (section 9) and checks that every requirement is covered. How to run the tests: [Develop](../develop.md), Projects.
@@ -185,7 +186,7 @@ Legend: priority **P0** (must have), **P1** important, **P2** desirable. "Level"
 | T-META-01 | traceability: every `[XXX-n]` from the spec is in the "Req." column, no references to non-existent ones | `test/projects/tools/check_trace.py` | 0 uncovered, 0 dangling (a spec↔plan check, not behavior) | U | P0 | (meta, no behavior requirements) |
 | T-GOAL-01 | goal 1: the star and the decision table give the expected allow/deny (a substantive test, not meta) | T-ALW-01, 03, 11 | see those | U | P0 | GOAL-1 |
 | T-NG-01 | no `herdr-task accept\|merge\|done\|fix\|reopen` calls in the `hp` sources and no code that checks or edits task results; no encryption/signing of messages | source scan | 0 occurrences | U | P1 | NG-2, NG-5 |
-| T-NG-02 | there is no isolation and none is promised: `sh -c` and `hc exec` bypass it (T-PT-10), refusal texts and prompts contain "not a security boundary"; no account/container code; no edits to `web/plugins` in the repository | scan + T-PT-10, T-PR-06 | as described | U | P1 | NG-1, NG-4 |
+| T-NG-02 | there is no isolation and none is promised: `sh -c` and `hc exec` bypass it (T-PT-10), refusal texts and prompts contain "not a security boundary"; no account/container code; no edits to `web/plugins` for the isolation (the web list of projects is SB-67's) | scan + T-PT-10, T-PR-06 | as described | U | P1 | NG-1, NG-4 |
 
 ### 5.2 SessionStart hook, `hp note`, `lead.md` / `member.md`
 
@@ -1177,6 +1178,7 @@ Test module: `test/projects/sidebar/addon-switch.test.js` (the real views on sta
 | T-SB-96 | **projects first, in the view**, on stand-ins: mixed, no project, every space in one, folded projects, a closed row, two machines with headers and with `machine_tags`, pinned sessions, worktrees, the widths 391 and 229, the rail's numbers and line, a picked project; the label is no button | stand-ins | `test/projects/sidebar/no-project-view.test.js` | U | P0 | SB-66 |
 | T-SB-97 | **a drag only orders**: a row of no project onto a project's row, heading (open or folded) or closed row (top of No project, its line there), the first one (nothing), a project's row onto one of none (nothing), a header onto one (end of the projects), then the list drawn again from the order Herdr has; nothing but `space.move` runs, and none at a start | stand-ins | `test/projects/sidebar/no-project-view.test.js` | U | P0 | SB-66 |
 | T-SB-98 | **next and previous space**: the walk of the drawn order (ends, a closed space, a new one, nothing told) and what the sidebar tells in `sidebar.order` | stand-ins | `test/projects/sidebar/space-order.test.js` | U | P1 | SB-66 |
+| T-SB-99 | **projects in the web app's list**, the real view on stand-ins: the order Pinned, projects, sections, No project; a space of a project in no section; one group over two machines with the tag and the machine lines; one machine without tags; a fold; the waits and ready words; the Lead button; the add-on off and no project: the list as before; a worktree follows its main space | stand-ins | `web/plugins/places/list.test.tsx` | U | P0 | SB-67 |
 
 ### 5.26 The hooks read the Assistants directory from the cached reach map
 

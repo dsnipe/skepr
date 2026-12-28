@@ -45,7 +45,7 @@ The lower strip of the picture is the receiving side: a UserPromptSubmit hook lo
 
 ![Spaces panel: the project as a group, its header with the Lead button](diagrams/04-sidebar-stage1.png)
 
-A drawing with invented space names. `projects-sidebar`, the left panel while the Projects add-on is on, draws every project, of one space too, as a group: a header with the project's colour, what waits on you and a Lead button that opens the lead (a click elsewhere on it folds), and the spaces beside a line in that colour, all from `projects.json`. See `diagrams/09-ui-header-states.png` and `diagrams/10-ui-project-menu.png`. The web app and the stock sidebar use `spaces-chat.icons`, set once in the sidebar menu.
+A drawing with invented space names. `projects-sidebar`, the left panel while the Projects add-on is on, draws every project, of one space too, as a group: a header with the project's colour, what waits on you and a Lead button that opens the lead (a click elsewhere on it folds), and the spaces beside a line in that colour, all from `projects.json`. See `diagrams/09-ui-header-states.png` and `diagrams/10-ui-project-menu.png`. The web app's space list draws the same projects from the same rule (SB-67, no diagram; `overview/main.png` shows it). The stock sidebar uses `spaces-chat.icons`, set once in the sidebar menu.
 
 **Pinned sessions.** A session can be pinned to the top of the list; Herdr pins sessions, not spaces. The pinned session of a project's space keeps its place in the Pinned group and names its project as a tag; the space row inside the group shows a small pin.
 

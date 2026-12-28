@@ -116,6 +116,19 @@ and Revoke existing tokens in the dashboard; a connection already open may stay 
   imports it. `lib/features.json` lists every feature with its Herdr side, its web side and its shared logic;
   `test/test_repo.py` checks both sides are there.
 
+## Projects in the space list
+
+With the [Projects add-on](addons.md) on and a project made, the space list, on a computer and a phone, is in this order:
+**Pinned**, the projects (in the order of `projects.json`), your own sections, then the other spaces under **No
+project**. A project is its name and colour over its spaces; a click on the name folds it, and the fold is this
+browser's. The heading says how many of its tasks wait on you, or how many are ready when none wait, and opens Tasks;
+**Lead** opens the lead's chat. A space in a project stands in its project, not in a section, and is not dragged; a
+pinned one stays in Pinned. With several machines a project is one group, a row of another machine has a small tag with
+its name, and a line for each machine under the list keeps its menu and meter. A closed space of a project is not
+listed here (the window lists it). Projects are made and changed in the window or with `hp`. Without the add-on, or
+with no project, the list is grouped by machine as before. The grouping rule is the window's own
+(`lib/project-groups.js`).
+
 ## Native on both sides
 
 - Artifacts: a recipe (`core/recipe.js`) is drawn natively by the window and as HTML on the web.
