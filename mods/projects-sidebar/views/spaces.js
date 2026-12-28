@@ -222,10 +222,10 @@ export class Spaces {
     const ps = panes();
     this.publishLeads();
     this.publishLeadPlaces(sp, now);
-    this.publishOrder(now);
     const due = this.due(now, sp, ps);
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
+    this.publishOrder(now); // after the look above: it reads the rows, which counts a ready space as shown
   }
 
   // Tells the tab bar the order the list draws, for next and previous space (tabs-tasks, space-order.js). Looked at once a
@@ -1161,7 +1161,7 @@ export class Spaces {
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over the button still ends
+        this.releaseOverProject(cx); // a drag released over the button still ends
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -1201,7 +1201,7 @@ export class Spaces {
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over the button still ends
+        this.releaseOverProject(cx); // a drag released over the button still ends
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -1252,7 +1252,10 @@ export class Spaces {
         cx.stop_propagation();
         this.dragProject = null;
       })
-      .on_mouse_up("left", (_e, cx) => cx.stop_propagation())
+      .on_mouse_up("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.releaseOverProject(cx); // a drag released over the count still ends
+      })
       .on_click((_e, cx) => {
         cx.stop_propagation();
         openWaits(g.project);
@@ -1338,7 +1341,7 @@ export class Spaces {
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over this button still ends
+        this.releaseOverProject(cx); // a drag released over this button still ends
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -1363,7 +1366,7 @@ export class Spaces {
       })
       .on_mouse_up("left", (_e, cx) => {
         cx.stop_propagation();
-        if (this.dragProject) this.finishProjectDrag(cx); // a drag released over this button still ends
+        this.releaseOverProject(cx); // a drag released over this button still ends
       })
       .on_click((_e, cx) => {
         cx.stop_propagation();
@@ -1542,6 +1545,7 @@ export class Spaces {
 
   releaseOverProject(cx) {
     if (this.dragProject) return this.finishProjectDrag(cx);
+    if (this.pressed === null) return;
     this.dropSpace(null);
     cx.notify();
   }

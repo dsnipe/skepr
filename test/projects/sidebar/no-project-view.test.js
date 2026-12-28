@@ -282,3 +282,24 @@ test("under a picked project the walk and the numbers count it first, as it is d
   await view.settle();
   assert.deepEqual(view.lists.spaces.drawnOrder().slice(0, 3), ["blog", "shop-site", "shop-api"]);
 });
+
+// A press on a row, the pointer onto the heading, and let go on one of the heading's own buttons.
+const dragToButton = async (button, opts = {}) => {
+  const view = await show(opts);
+  reset();
+  view.draw().get("space-billing").fire("on_mouse_down", "left");
+  view.draw().get("project-shop").fire("on_hover");
+  view.draw().get("project-shop").fire("on_mouse_move");
+  const el = view.draw().get(button);
+  assert.ok(el, button);
+  el.fire("on_mouse_up", "left");
+  await settleMoves();
+  return moved(SPACES);
+};
+
+test("a space of no project let go on a heading's buttons lands like on the heading", async () => {
+  for (const button of ["project-lead-shop", "project-more-shop", "project-fold-shop"]) {
+    const order = await dragToButton(button, button === "project-fold-shop" ? { stored: { "projects.folded": '["shop"]' } } : {});
+    assert.ok(order.indexOf("billing") < order.indexOf("notes"), button);
+  }
+});
