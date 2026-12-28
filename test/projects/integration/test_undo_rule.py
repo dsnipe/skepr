@@ -15,6 +15,7 @@ from projects.support.fixtures import COORD, MACHINE, SITE
 
 TITLES = ("Apricot", "Blog", "Docs", "Shop", "Project", "お店")          # the last has the made id "project"
 SPACES = {s["name"]: s for s in fixtures.ref("herdr-app-ls.json")["spaces"] if s["name"] not in ("Home", "robin")}
+WIDE = list(range(5000, 5072)) + [11424]          # their changes take several spaces at once, and say who leads next (PC-36, PC-37)
 SEEDS = list(range(72)) + [130, 189, 195, 1020]          # the last four: rare cases (a title that is another's id, an order and a spelling given since, nothing left to undo)
 
 
@@ -50,6 +51,7 @@ class World(LeadSessionCase, ProjectCase):
     """A random file, a random window, and the steps on them."""
 
     def start(self, seed):
+        self.wide = seed in WIDE
         self.rng, self.steps, self.made, self.of, self.called = random.Random(seed), [], {}, {}, {canon(s["id"]): n for n, s in SPACES.items()}
         self.ids = {name: s["id"] for name, s in SPACES.items()}
         self.fresh, self.shut = 0, set()
@@ -60,9 +62,9 @@ class World(LeadSessionCase, ProjectCase):
             data["home"] = [self.spell(self.ids[free.pop()])]
         names, folders, taken = {}, {}, set(map(canon, data.get("home", [])))
         ids = dict(zip(TITLES[:4], rng.sample(TITLES[:4], 4) if rng.random() < .4 else TITLES))          # an id may read like another one's title
-        for title in rng.sample(TITLES[:4], rng.choice((2, 3))):
+        for title in rng.sample(TITLES[:4], 2 if self.wide else rng.choice((2, 3))):
             project, members = {"title": title}, []
-            for name in [free.pop() for _ in range(min(len(free), rng.choice((1, 1, 2))))] + ([rng.choice(list(SPACES))] if rng.random() < .4 else []):
+            for name in [free.pop() for _ in range(min(len(free), rng.choice((2, 3, 3) if self.wide else (1, 1, 2))))] + ([rng.choice(list(SPACES))] if rng.random() < .4 else []):
                 ref = self.spell(self.ids[name])
                 if canon(ref) in taken or rng.random() < .3:
                     ref = self.old_id(name)                                      # closed: the space has another id now
@@ -70,7 +72,7 @@ class World(LeadSessionCase, ProjectCase):
                 members.append(ref)
                 if rng.random() < .8:
                     names[ref], folders[ref] = name, SPACES[name]["folder"]
-            kind = rng.random()
+            kind = rng.random() * (.55 if self.wide else 1)
             if SITE in members and kind < .6:
                 members.remove(SITE)
                 project["lead"] = "tab:%s#Coordinator" % SITE
@@ -160,7 +162,19 @@ class World(LeadSessionCase, ProjectCase):
             ("lead", title, "--space", rng.choice(inside)), ("lead", title, "--space", space), ("lead", title, "--none"),
             ("lead", title, "--tab", "apricot-site#Coordinator"), ("lead", title, "--session", COORD),
             ("delete", title), ("delete", title), ("new", other, "--space", space), ("new", other, "--space", space), ("repair",), ("repair",), ("repair", title)))
+        if self.wide and args[0] in ("add", "remove", "new") and rng.random() < .8:
+            more = [n for n in rng.sample(inside if args[0] == "remove" else list(SPACES), min(len(inside), 2) if args[0] == "remove" else 2) if n not in args]
+            args += tuple(x for n in more for x in (("--space", n) if args[0] == "new" else (n,)))
         known, done = self.changes(), self.hp("project", *args, "--yes")
+        if self.wide and "Who leads after that?" in done.stderr:
+            self.steps.append("%s -> who leads next?" % " ".join(args))
+            answers = [("--next-space", n) for n in rng.sample(list(SPACES), len(SPACES))] + [("--next-none",)]
+            for answer in answers[-1:] if rng.random() < .3 else answers:             # the first one that is a space which stays
+                done = self.hp("project", *args, *answer, "--yes")
+                if done.returncode == 0:
+                    args += answer
+                    self.tally["asked"] += 1
+                    break
         self.steps.append("%s -> %d%s" % (" ".join(args), done.returncode, " " + done.stderr.strip()[:200] if done.returncode else ""))
         self.assertIn(done.returncode, (0, 2), done.stdout + done.stderr)
         now = self.changes()
@@ -326,7 +340,7 @@ class World(LeadSessionCase, ProjectCase):
                 same.append(space)
             else:
                 self.assertIn(got, (was, there), "%s in %s" % (space, slug))
-                self.assertTrue(got == was or there != did or self.said(space, was, now["title"], stays), "%s in %s did not go back, and nothing says so" % (space, slug))
+                self.assertTrue(got == was or there != did or self.said(space, "lead" if "lead" in (was, did) else was, now["title"], stays), "%s in %s did not go back, and nothing says so" % (space, slug))
         before, after, there, got = ([r for r in p.get("members", []) if canon(r) in same] for p in (old, new, now, end))
         if before == after:                                   # else the change itself ordered or spelled them anew (repair)
             self.assertEqual(got, there, "the members of %s and their order" % slug)
@@ -341,8 +355,13 @@ class Rule(World):
         if not alone:
             self.assertGreater(self.tally["undone"], len(SEEDS) // 2, self.tally)          # they are not all refusals
 
+    def test_pc36_nor_does_one_of_several_spaces_and_the_next_lead(self):                           # T-UN-53
+        self.seeds(WIDE)
+        self.assertGreater(self.tally["undone"], len(WIDE) // 2, self.tally)
+        self.assertGreater(self.tally["asked"], 5, self.tally)
+
     def seeds(self, seeds):
-        self.tally = {"undone": 0, "refused": 0}
+        self.tally = {"undone": 0, "refused": 0, "asked": 0}
         for seed in seeds:
             self.doCleanups()                                                         # the folder of the seed before
             self.setUp()

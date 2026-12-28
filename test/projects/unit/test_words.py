@@ -79,6 +79,43 @@ class Reference(unittest.TestCase):
                    "Stays: its tabs, sessions, Assistant and tasks.",
                    "Stops: news of its tasks to the lead of Shop. shop-api is no longer to write to that lead, unless linked.")
 
+    def test_several_spaces_are_named_and_not_called_its(self):                                    # T-SB-105, PC-36
+        none = doc(shop=("Shop", None, []))
+        c = card("add", none, TWO)
+        self.check(c, "Add shop-site and shop-api to Shop?", "Add", "Starts: shop-site and shop-api stand under the heading Shop.",
+                   "Stays: their tabs, sessions, Assistants and tasks.")
+        self.assertEqual((c["toast"], c["note"]), ("Their tabs and sessions stay as they are.", UNDO))
+        before = doc(shop=("Shop", "notes", []), other=("Other", "shop-site", ["shop-api"]))
+        c = card("add", before, doc(shop=("Shop", "notes", ["shop-site", "shop-api"])))
+        self.check(c, "Move shop-site and shop-api to Shop?", "Move",
+                   "Starts: between spaces, the Assistants of shop-site and shop-api write to the lead of Shop, and the lead hears the news of their tasks.",
+                   "Stops: shop-site's Assistant is no longer the lead.", "Goes: Other. No space of it is left.",
+                   "Stays: their tabs, sessions, Assistants and tasks.")
+        self.assertEqual((c["toast"], c["note"]), ("They left Other; their tabs and sessions stay. Other went with its last space.", "Undo brings all of it back."))
+        led = doc(shop=("Shop", "shop-site", ["shop-api", "notes"]))
+        self.check(card("remove", led, doc(shop=("Shop", "notes", []))), "Take shop-site and shop-api out of Shop?", "Take out",
+                   "Stays: their tabs, sessions, Assistants and tasks.", "Stops: shop-site's Assistant is no longer the lead.",
+                   "Stops: news of the tasks of shop-api to the lead of Shop. shop-api is no longer to write to that lead, unless linked.",
+                   "Starts: notes's Assistant leads Shop: it can write to the Assistants and workers of its spaces, and hears the news of their tasks.")
+
+    def test_the_last_space_takes_the_project_with_it(self):                                       # T-SB-106, PC-36
+        c = card("remove", ONE, doc())
+        self.check(c, "Take shop-site out of Shop?", "Take out", "Stays: its tabs, sessions, Assistant and tasks.", "Goes: Shop. It has no other space.")
+        self.assertEqual((c["note"], c["toast"]), ("Undo brings both back.", "Its tabs and sessions stay as they are. Shop went with its last space."))
+        c = card("new", doc(other=("Other", "notes", [])), doc(shop=("Shop", None, ["notes"])))
+        self.check(c, "Make project Shop?", "Make", "Starts: Shop is a heading over notes, with no lead yet.", "Stops: notes's Assistant is no longer the lead.",
+                   "Goes: Other. It has no other space.", "Stays: every tab, session, Assistant and task, as it is.")
+        self.assertEqual(c["note"], "Undo brings Other back.")
+
+    def test_the_leads_space_leaves(self):                                                         # T-SB-107, PC-37
+        nobody = doc(shop=("Shop", None, ["shop-api"]))
+        self.check(card("remove", LED, nobody), "Take shop-site out of Shop?", "Take out", "Stays: its tabs, sessions, Assistant and tasks.",
+                   "Stops: its Assistant is no longer the lead, and no one gets the news of tasks in Shop.")
+        tab = doc(shop=("Shop", ("tab", "shop-site", "Main"), ["shop-api"]))
+        self.assertEqual(said(card("remove", tab, doc(shop=("Shop", "shop-api", []))))[3:], [
+            "Stops: its tab Main is no longer the lead.",
+            "Starts: shop-api's Assistant leads Shop: it can write to the Assistants and workers of its spaces, and hears the news of their tasks."])
+
     def test_rename(self):
         self.check(card("rename", ONE, doc(shop=("Store", None, ["shop-site"]))), "Rename Shop to Store?", "Rename",
                    "Changes: the name on the project's heading.", "Stays: its spaces, lead, colour and tasks.")

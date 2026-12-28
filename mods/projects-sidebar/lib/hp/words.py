@@ -6,6 +6,7 @@ import re
 
 UNDO_MENU = 'You can undo this with "Undo the last change" in a project\'s menu.'
 STAYS_SPACE = "its tabs, sessions, Assistant and tasks."
+STAYS_SPACES = "their tabs, sessions, Assistants and tasks."
 NOTHING_ELSE = "Undo the last change, in a project's menu, takes it back."
 
 
@@ -38,11 +39,63 @@ def _card(title, button, rows, toast, note=UNDO_MENU, danger=False):
     return card
 
 
-def _left(names, doc_before, old, canonical):
-    """What ends when a space leaves project `old`: (row label, words)."""
-    if doc_before.lead(old):
-        return "Stops", "news of its tasks to the lead of %s. %s is no longer to write to that lead, unless linked." % (doc_before.title(old), names(canonical))
-    return "Goes", "the place of %s in %s." % (names(canonical), doc_before.title(old))
+def _leaves(names, before, after, old, those, alone):
+    """What ends when the spaces `those` leave project `old`: rows (label, words). The project goes with its last space (PC-36), and the lead
+    with its space (PC-37). `alone`: the card is about one space, so "its" says whose."""
+    title, lead = before.title(old), before.lead(old)
+    led = lead and lead[1] in those
+    who = "" if not led else names.lead(lead) if not alone else "its Assistant" if lead[0] == "space" else "its tab %s" % lead[2]
+    if old not in after.projects():
+        return ([("Stops", "%s is no longer the lead." % who)] if led else []) + [
+            ("Goes", "%s. %s" % (title, "It has no other space." if len(those) == 1 else "No space of it is left."))]
+    following = after.lead(old)
+    rows = []
+    if led:
+        rows.append(("Stops", "%s is no longer the lead%s." % (who, "" if following else ", and no one gets the news of tasks in %s" % title)))
+        those = [c for c in those if c != lead[1]]
+    them = _and([names(c) for c in those]) if those else ""
+    if those and lead and (following or not led):
+        rows.append(("Stops", "news of %s to the lead of %s. %s %s no longer to write to that lead, unless linked." % (
+            "its tasks" if alone else "the tasks of %s" % them, title, them, "is" if len(those) == 1 else "are")))
+    elif those:
+        rows.append(("Goes", "the place of %s in %s." % (them, title)))
+    if led and following:
+        rows.append(("Starts", "%s leads %s: it can write to the Assistants and workers of its spaces, and hears the news of their tasks%s." % (
+            names.lead(following), title, _once(after, old))))
+    return rows
+
+
+def _undo_note(before, after, count):
+    """The line under the rows when a project goes with its last space, else the usual one."""
+    gone = [s for s in before.projects() if s not in after.projects()]
+    return UNDO_MENU if not gone else "Undo brings both back." if len(gone) == count == 1 else "Undo brings all of it back."
+
+
+def _went(before, after):
+    """What the toast says of projects that went with their last space, or ""."""
+    gone = [before.title(s) for s in before.projects() if s not in after.projects()]
+    return " %s went with %s last space." % (_and(gone), "its" if len(gone) == 1 else "their") if gone else ""
+
+
+def who_led(doc, lost, spaces, its=False):
+    """"shop-site's Assistant leads Shop. Who leads after that?"; `its`: "Its Assistant", under a title that names the one space that leaves."""
+    names, its = _Names(doc, doc, spaces), its and len(lost) == 1 and len(lost[0].leaving) == 1
+    return "%s. Who leads after that?" % _and(["%s leads %s" % (
+        names.lead(one.lead) if not its else "Its Assistant" if one.lead[0] == "space" else "Its tab %s" % one.lead[2], doc.title(one.slug)) for one in lost])
+
+
+def next_lead(doc, lost, spaces, picked=None):
+    """Who leads next (PC-37), as the card asks it: {"project", "question", "choices": [{"label", "kind", "space"?}], "picked"}. `lost`:
+    projectops.Lost of each project; `picked`: {kind: the option's value} of what the command said. `kind` is an option of `hp project lead`."""
+    names = _Names(doc, doc, spaces)
+    titles = _and([doc.title(one.slug) for one in lost])
+    choices = [{"label": "Nobody: %s %s on without a lead" % (titles, "goes" if len(lost) == 1 else "go"), "kind": "none"}]
+    for canonical in lost[0].rest if len(lost) == 1 else []:
+        if spaces.name(canonical):                                      # a closed one can't lead
+            choices.append({"label": "%s's Assistant" % names(canonical), "kind": "space", "space": names(canonical)})
+    said = [(kind, value) for kind, value in (picked or {}).items() if value]
+    return {"project": titles, "question": who_led(doc, lost, spaces, its=True), "choices": choices,
+            "picked": None if not said else {"kind": "none"} if said[0][0] == "none" else {"kind": said[0][0], said[0][0]: said[0][1]}}
 
 
 def _once(doc, slug):
@@ -50,32 +103,39 @@ def _once(doc, slug):
     return " once you resume" if doc.projects()[slug].get("status") == "paused" else ""
 
 
-def _joins(doc_after, slug, canonical, names):
+def _joins(doc_after, slug, those, names):
     title = doc_after.title(slug)
     lead = doc_after.lead(slug)
-    if lead and lead[1] != canonical:
-        return "between spaces, the Assistant of %s writes to the lead of %s, and the lead hears the news of its tasks%s." % (
-            names(canonical), title, _once(doc_after, slug))
-    return "%s stands under the heading %s." % (names(canonical), title)
+    under = [names(c) for c in those]
+    writers = [names(c) for c in those if lead and lead[1] != c]
+    if writers:
+        return "between spaces, the %s to the lead of %s, and the lead hears the news of %s tasks%s." % (
+            "Assistant of %s writes" % writers[0] if len(writers) == 1 else "Assistants of %s write" % _and(writers), title,
+            "its" if len(writers) == 1 else "their", _once(doc_after, slug))
+    return "%s %s under the heading %s." % (_and(under), "stands" if len(under) == 1 else "stand", title)
 
 
 def _moved(before, after, slug):
-    """The spaces the change took from another project: [(canonical, the project's id)]."""
-    out = []
+    """The spaces the change took from other projects: {the project's id: [canonical]}."""
+    out = {}
     for canonical in after.spaces(slug):
         owner = before.owner(canonical)
         if owner and owner[0] and owner[0] != slug:
-            out.append((canonical, owner[0]))
+            out.setdefault(owner[0], []).append(canonical)
     return out
 
 
 def _new(before, after, slug, names, change):
     title = after.title(slug)
     members = [names(c) for c in after.spaces(slug)]
+    moved = _moved(before, after, slug)
     rows = [("Starts", "%s is a heading over %s, with no lead yet." % (title, _and(members)))]
-    rows += [_left(names, before, old, c) for c, old in _moved(before, after, slug)]
+    for old, those in moved.items():
+        rows += _leaves(names, before, after, old, those, False)
     rows.append(("Stays", "every tab, session, Assistant and task, as it is."))
-    return _card("Make project %s?" % title, "Make", rows, NOTHING_ELSE)
+    gone = [before.title(s) for s in moved if s not in after.projects()]
+    return _card("Make project %s?" % title, "Make", rows, NOTHING_ELSE if not gone else _went(before, after).strip() + " " + NOTHING_ELSE,
+                 note="Undo brings %s back." % _and(gone) if gone else UNDO_MENU)
 
 
 def _add(before, after, slug, names, change):
@@ -83,37 +143,46 @@ def _add(before, after, slug, names, change):
     added = [c for c in after.spaces(slug) if c not in before.spaces(slug)]
     closed = [c for c in before.spaces(slug) if c not in after.spaces(slug)]          # the old id of a space that was closed and opened again
     if not added:                                                                     # it is a member already: only the closed entry goes
-        return _drop_closed(title, names(closed[0]))
-    canonical = added[0]
-    moved = dict(_moved(before, after, slug))
-    rows = []
-    if closed:
-        rows.append(("Changes", "the closed %s of %s becomes the open space %s." % (names(closed[0]), title, names(canonical))))
-    rows.append(("Starts", _joins(after, slug, canonical, names)))
-    if canonical in moved:
-        rows.append(_left(names, before, moved[canonical], canonical))
-    rows.append(("Stays", STAYS_SPACE))
-    if canonical in moved:
-        return _card("Move %s to %s?" % (names(canonical), title), "Move", rows,
-                     "It left %s; its tabs and sessions stay." % before.title(moved[canonical]))
-    return _card("Add %s to %s?" % (names(canonical), title), "Add", rows, "Its tabs and sessions stay as they are.")
+        return _drop_closed(title, [names(c) for c in closed])
+    moved = _moved(before, after, slug)
+    rows = [("Changes", "the closed %s of %s becomes the open space." % (names(c), title) if len(added) > 1 else
+             "the closed %s of %s becomes the open space %s." % (names(c), title, names(added[0]))) for c in closed]
+    rows.append(("Starts", _joins(after, slug, added, names)))
+    one = len(added) == 1
+    for old, those in moved.items():
+        rows += _leaves(names, before, after, old, those, one)
+    rows.append(("Stays", STAYS_SPACE if one else STAYS_SPACES))
+    who = _and([names(c) for c in added])
+    note = _undo_note(before, after, len(added))
+    if sum(len(those) for those in moved.values()) == len(added):
+        left = _and([before.title(s) for s in moved])
+        return _card("Move %s to %s?" % (who, title), "Move", rows,
+                     "%s left %s; %s tabs and sessions stay.%s" % ("It" if one else "They", left, "its" if one else "their", _went(before, after)), note=note)
+    return _card("Add %s to %s?" % (who, title), "Add", rows, "%s tabs and sessions stay as they are.%s" % ("Its" if one else "Their", _went(before, after)), note=note)
 
 
 def _remove(before, after, slug, names, change):
     title = before.title(slug)
-    gone = [c for c in before.spaces(slug) if c not in after.spaces(slug)]
-    canonical = gone[0]
-    name = names(canonical)
-    if names.spaces is not None and canonical not in names.spaces.by_id:            # a closed entry: there is no open space of it
-        return _drop_closed(title, name)
-    return _card("Take %s out of %s?" % (name, title), "Take out", [("Stays", STAYS_SPACE), _left(names, before, slug, canonical)],
-                 "Its tabs and sessions stay as they are.")
+    left = after.spaces(slug) if slug in after.projects() else []
+    those = [c for c in before.spaces(slug) if c not in left]
+    closed = [c for c in those if names.spaces is not None and c not in names.spaces.by_id]          # there is no open space of a closed entry
+    one, note = len(those) == 1, _undo_note(before, after, len(those))
+    ends = _leaves(names, before, after, slug, those, one)
+    if len(closed) == len(those):
+        led = before.lead(slug) and before.lead(slug)[1] in those
+        return _drop_closed(title, [names(c) for c in those], ends if led or slug not in after.projects() else [], note, _went(before, after))
+    rows = [("Stays", STAYS_SPACE if one else STAYS_SPACES)] + ends
+    return _card("Take %s out of %s?" % (_and([("the closed " if c in closed else "") + names(c) for c in those]), title), "Take out", rows,
+                 "%s tabs and sessions stay as they are.%s" % ("Its" if one else "Their", _went(before, after)), note=note)
 
 
-def _drop_closed(title, name):
-    return _card("Take the closed %s out of %s?" % (name, title), "Take out",
-                 [("Stays", "every open space, as it is."), ("Goes", "the place of the closed %s in %s." % (name, title))],
-                 "Every open space stays as it is.")
+def _drop_closed(title, closed, ends=(), note=UNDO_MENU, went=""):
+    """`closed`: the names of the closed spaces; `ends`: what ends instead of their place alone, when the lead or the project goes with them."""
+    who = "the closed %s" % _and(closed)
+    rows = [("Stays", "every open space, as it is.")] + list(ends)
+    if not ends:
+        rows.append(("Goes", "the place of %s in %s." % (who, title)))
+    return _card("Take %s out of %s?" % (who, title), "Take out", rows, "Every open space stays as it is.%s" % went, note=note)
 
 
 def _rename(before, after, slug, names, change):
@@ -182,7 +251,7 @@ def _repair(before, after, names, change):
 def _undo_question(record, slug, title, called):
     """(the card's question, its button) for the change `called` (undo.called) of the project `title`."""
     action, _sep, rest = called.partition(" ")
-    if record["action"] == "delete" and record["projects"][slug]["after"] is None:
+    if record["projects"][slug]["after"] is None:                # deleted, or gone with its last space (PC-36)
         return "Bring back %s?" % title, "Bring back"
     if called == record["command"] and rest and record["action"] in ("add", "remove", "set"):       # an older version's, not taken apart
         return "Undo the last change of %s?" % title, "Undo"

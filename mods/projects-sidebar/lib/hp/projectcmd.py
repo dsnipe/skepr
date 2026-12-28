@@ -3,17 +3,20 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import sys
 
 from hp import identity, leads, schema, stale, undo, words
 from hp.adapter import ExternalError
 from hp.fsutil import atomic_write
-from hp.projectops import (Change, Denied, Doc, Refused, Spaces, SETTINGS, diff_lines, dumps, norm, op_add, op_delete, op_lead, op_new,
-                           op_remove, op_remove_named, op_rename, op_repair, op_repair_as, op_set, op_status, describe_lead)
+from hp.projectops import (Asks, Change, Denied, Doc, NOBODY, Refused, Spaces, SETTINGS, diff_lines, dumps, norm, op_add, op_delete, op_lead, op_new,
+                           op_remove, op_rename, op_repair, op_repair_as, op_set, op_status, describe_lead)
 from hp.resolve import NO_NAME
 
 BACKUPS_KEPT = 20
 WRITES = ("new", "add", "remove", "rename", "delete", "lead", "set", "pause", "resume", "repair", "undo")
+NEXT_KINDS = ("none", "space", "session", "tab")
+NEXT = ("next_none", "next_space", "next_session", "next_tab")             # who leads next (PC-37), as lead_target reads them
 NO_SPACES = ("pause", "resume")        # these name no space and change none, so they work without the window (PC-23)
 BACKUP_RE = re.compile(r"^projects\.json\.\d{8}T\d{6}Z-\d+$")
 ROLES_LINE = "The roles refresh on each terminal's next prompt: nothing needs a restart."
@@ -126,14 +129,27 @@ def find_session_lead(resolver, spaces, terminal):
     return ("tab", space, norm(actor.tab))
 
 
-def keep_session(ctx, new, slug, terminal, before):
-    """Once projects.json is written: herdr-task binds the choice to its session (PJ-46). For `hp project lead` (`slug`): to `terminal`, or
-    to whoever is found in the tab. For any other write: a lead whose space got its new id (repair, add) stays the session it was; `before`
-    is the model from before the write. Returns why it could not be done, or None."""
+def lead_target(args, resolver, spaces, dests):
+    """The lead the options name, None when there is none of them; `dests`: where argparse keeps (none, space, session, tab)."""
+    none, space, session, tab = [getattr(args, dest, None) for dest in dests]
+    if none:
+        return NOBODY
+    if space:
+        return ("space", spaces.find(space), None)
+    if session:
+        return find_session_lead(resolver, spaces, session)
+    return find_tab_lead(resolver, spaces, tab) if tab else None
+
+
+def keep_session(ctx, new, picked, terminal, before):
+    """Once projects.json is written: herdr-task binds the choice to its session (PJ-46). `picked`: the ids of the projects whose lead the
+    person picked (`hp project lead`, or who leads next, PC-37): to `terminal`, or to whoever is found in the tab. For the others: a lead
+    whose space got its new id (repair, add) stays the session it was; `before` is the model from before the write. Returns why it could not
+    be done, or None."""
     after = schema.load_text(dumps(new.data), ctx.local_machine).model
-    todo = [(slug, terminal, None)] if slug else [
+    todo = [(slug, terminal, None) for slug in picked] + [
         (p.slug, None, leads.key(p.lead, p.lead_tab)) for p in (before.projects.values() if before else ()) if p.bound
-        and p.slug in after.projects and after.projects[p.slug].lead_tab and after.projects[p.slug].lead != p.lead]
+        and p.slug not in picked and p.slug in after.projects and after.projects[p.slug].lead_tab and after.projects[p.slug].lead != p.lead]
     try:
         for one, address, was in todo:
             ctx.adapter.choose_lead(new.data if new.data.get("machine") else dict(new.data, machine=new.machine), one, address, was, leads.path(ctx.adapter))
@@ -351,9 +367,10 @@ def apply_edit(ctx, cli, doc, spaces, resolver):
     """Run the requested edit on a copy of `doc`: (new Doc, Change)."""
     args, action = ctx.args, ctx.args.action
     new = doc.copy()
+    following = lead_target(args, resolver, spaces, NEXT) if action in ("new", "add", "remove") else None
     if action == "new":
         held = undo.held_ids(undo.deleted(doc, undo.read(ctx.data)), args.name)
-        change = op_new(new, spaces, args.name, [spaces.find(s) for s in args.spaces], args.id, held)
+        change = op_new(new, spaces, args.name, [spaces.find(s) for s in args.spaces], args.id, held, following)
     elif action == "repair":
         if not spaces.complete or not spaces.rows:
             raise ExternalError("herdr-app ls is not answering or lists no space, so no space can be called closed: nothing was changed")
@@ -369,9 +386,9 @@ def apply_edit(ctx, cli, doc, spaces, resolver):
     else:
         slug = new.find_slug(args.project)
         if action == "add":
-            change = op_add(new, spaces, slug, spaces.find(args.space))
+            change = op_add(new, spaces, slug, [spaces.find(s) for s in args.spaces], following)
         elif action == "remove":
-            change = op_remove_named(new, spaces, slug, args.space)
+            change = op_remove(new, spaces, slug, args.spaces, following)
         elif action == "rename":
             change = op_rename(new, slug, args.title)
         elif action == "delete":
@@ -381,15 +398,8 @@ def apply_edit(ctx, cli, doc, spaces, resolver):
         elif action in NO_SPACES:
             change = op_status(new, slug, action)
         else:                                                                          # lead
-            if args.none:
-                target = None
-            elif args.lead_space:
-                target = ("space", spaces.find(args.lead_space), None)
-            elif args.session:
-                target = find_session_lead(resolver, spaces, args.session)
-            else:
-                target = find_tab_lead(resolver, spaces, args.tab)
-            change = op_lead(new, spaces, slug, target)
+            target = lead_target(args, resolver, spaces, ("none", "lead_space", "session", "tab"))
+            change = op_lead(new, spaces, slug, None if target == NOBODY else target)
     if change.changed and action != "repair":
         if spaces is not None:
             new.refresh_names(change.slug, spaces)
@@ -410,7 +420,10 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     ts = ctx.now.strftime("%Y-%m-%dT%H:%M:%SZ")
     command = " ".join(a for a in _command_words(ctx))
     spaces = None if action in NO_SPACES else space_index(resolver, doc)
-    new, change = apply_edit(ctx, cli, doc, spaces, resolver)
+    try:
+        new, change = apply_edit(ctx, cli, doc, spaces, resolver)
+    except Asks as question:
+        return ask_next(ctx, cli, doc, spaces, question, command)
     after_text, before_text = dumps(new.data), dumps(doc.data)
     if change.changed:
         validated(ctx, after_text)
@@ -430,6 +443,8 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
         card = words.card(action, doc, new, change, spaces)
         plan += words.lines(card)
     data = {"command": command, "plan": plan, "diff": diff, "card": card, "changed": changed or again, "written": False, "backup": None, "notes": []}
+    if change.lost:
+        data["next_lead"] = words.next_lead(doc, change.lost, spaces, {key: getattr(ctx.args, dest, None) for key, dest in zip(NEXT_KINDS, NEXT)})
     if not changed and not again:
         text = "\n".join(plan + ["Nothing to do: the file is already like that."])
         cli.emit(ctx.args, data, text)
@@ -439,7 +454,8 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
     if not confirmed:
         return 0
     release = None
-    if (action == "lead" or any(p.bound for p in (model.projects.values() if model else ()))):
+    picked = [change.slug] if action == "lead" else [one.slug for one in change.lost]
+    if (picked or any(p.bound for p in (model.projects.values() if model else ()))):
         try:
             release = ctx.adapter.hold_leads(leads.path(ctx.adapter))        # herdr-task sees both files change at once (PJ-46)
         except ExternalError:
@@ -448,7 +464,7 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
         record = record_of(ctx, doc, new, change, command, spaces)
         backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, record=record) if changed else None
         noted = undo.write(ctx.data, dict(record, ts=ts, backup=None, before_sha=None, after_sha=None)) if again else None
-        failed = keep_session(ctx, new, change.slug if action == "lead" else None, getattr(ctx.args, "session", None), model)
+        failed = keep_session(ctx, new, picked, getattr(ctx.args, "session", None) or getattr(ctx.args, "next_session", None), model)
         if noted and failed:
             os.unlink(noted)                             # nothing changed, so there is nothing to undo
     finally:
@@ -460,12 +476,28 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
                                " (backup: %s)" % ctx.display_path(data["backup"]) if backup else "")] if changed else []
     if failed:
         data["notes"].append("The session that leads could not be noted: %s. %s" % (failed, "The agent in that tab is taken for the lead once it is the only one there."
-                                                                                   if action == "lead" else "It stays the lead while it runs; hp doctor says who leads."))
+                                                                                   if picked else "It stays the lead while it runs; hp doctor says who leads."))
     if change.roles:
         data["notes"].append(ROLES_LINE)
     if change.tab_lead:
         data["notes"].append(TAB_LINE)
     cli.emit(ctx.args, data, "\n".join((tail if shown else lines + tail) + data["notes"]))
+    return 0
+
+
+def ask_next(ctx, cli, doc, spaces, question, command):
+    """The lead's space leaves and nobody said who leads next (PC-37): the plan is the question with its answers, and nothing is written.
+    With --yes there is no one to ask: refused."""
+    asked = words.next_lead(doc, question.lost, spaces)
+    says = words.who_led(doc, question.lost, spaces)
+    if ctx.args.yes and not ctx.args.dry_run:
+        raise Refused("%s Nothing was written: say who leads next (%s)" % (says, "; ".join(c["label"] for c in asked["choices"])))
+    plan = ["Plan: " + question.headline, "  " + says]
+    data = {"command": command, "plan": plan, "diff": [], "card": None, "changed": True, "written": False, "backup": None, "notes": [], "next_lead": asked}
+    how = ["  %s  %s" % ("--next-none" if c["kind"] == "none" else "--next-space %s" % shlex.quote(c["space"]), c["label"]) for c in asked["choices"]]
+    if len(question.lost) == 1:
+        how.append("  --next-tab <space>#<tab>  a session of yours in a tab of a space that stays")
+    cli.emit(ctx.args, data, "\n".join(plan + how + ["Nothing written. Run it again with one of these."]))
     return 0
 
 
@@ -499,14 +531,8 @@ def record_of(ctx, doc, new, change, command, spaces):
     slugs = undo.touched(doc, new) or rebinds
     if not slugs:
         return None
-    space = getattr(args, "space", None)
-    if space and spaces is not None:
-        try:
-            space = spaces.name(spaces.find(space)) or space
-        except Refused:                                  # a closed one, by the name recorded for it
-            pass
     title = new.title(change.slug) if action == "new" else doc.title(slugs[0])
-    record = undo.make(doc, new, command, action, undo.name_of(action, title, getattr(args, "key", None), space), also=rebinds,
+    record = undo.make(doc, new, command, action, undo.name_of(action, title, getattr(args, "key", None), undo.and_(change.called) if change.called else None), also=rebinds,
                        about=change.slug)
     seen = {c for slug in record["projects"] if slug in doc.projects() for c in doc.spaces(slug)} if spaces is not None else ()
     for key, value_of in (("names", spaces.name), ("folders", spaces.folder)) if seen else ():
@@ -520,7 +546,7 @@ def record_of(ctx, doc, new, change, command, spaces):
             continue
         entry = kept.get(slug)
         bound = entry and was and was[0] == "tab" and entry.get("lead") == leads.key(was[1], was[2])
-        record["leads"][slug] = {"was": entry if bound else None, "follows": action in ("repair", "add")}
+        record["leads"][slug] = {"was": entry if bound else None, "follows": action == "repair" or action == "add" and slug == change.slug}
     return record
 
 
@@ -775,13 +801,14 @@ def _command_words(ctx):
             words.append(value if a.action != "repair" or key != "space" else "--space " + value)
     if getattr(a, "as_space", None):
         words.append("--as " + a.as_space)
-    words += ["--space " + s for s in getattr(a, "spaces", None) or []]
+    words += [("--space " if a.action == "new" else "") + s for s in getattr(a, "spaces", None) or []]
     if getattr(a, "id", None):
         words.append("--id " + a.id)
-    for flag, key in (("--tab", "tab"), ("--session", "session"), ("--space", "lead_space")):
+    for flag, key in (("--tab", "tab"), ("--session", "session"), ("--space", "lead_space"),
+                      ("--next-space", "next_space"), ("--next-session", "next_session"), ("--next-tab", "next_tab")):
         if getattr(a, key, None):
             words.append("%s %s" % (flag, getattr(a, key)))
-    for flag, key in (("--none", "none"), ("--unset", "unset")):
+    for flag, key in (("--none", "none"), ("--unset", "unset"), ("--next-none", "next_none")):
         if getattr(a, key, False):
             words.append(flag)
     return words

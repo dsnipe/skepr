@@ -20,6 +20,24 @@ class Denied(Exception):
     """The caller may not change projects (the guard, code 1)."""
 
 
+class Asks(Exception):
+    """The lead's space leaves and nobody said who leads next (PC-37). `lost`: [Lost] of the projects it is asked for."""
+
+    def __init__(self, headline, lost):
+        Exception.__init__(self, headline)
+        self.headline, self.lost = headline, lost
+
+
+class Lost:
+    """A project whose lead goes with a space that leaves it: its id, the lead it had, the spaces that leave and those that stay."""
+
+    def __init__(self, slug, lead, leaving, rest):
+        self.slug, self.lead, self.leaving, self.rest = slug, lead, leaving, rest
+
+
+NOBODY = ("none", None, None)                    # the answer "no lead" to who leads next; None is no answer
+
+
 def norm(text):
     return unicodedata.normalize("NFC", text.strip()) if text else ""
 
@@ -253,15 +271,60 @@ class Doc:
 
 
 class Change:
-    """What an edit did: the plan's first line, notes under it, and whether the file changes at all."""
+    """What an edit did: the plan's first line, notes under it, and whether the file changes at all. `called`: the names of the spaces it
+    added or took out; `lost`: the projects whose lead left with a space (Lost), which got the next one the person picked."""
 
-    def __init__(self, headline, notes=None, changed=True, roles=False, tab_lead=False, slug=None):
+    def __init__(self, headline, notes=None, changed=True, roles=False, tab_lead=False, slug=None, called=(), lost=()):
         self.headline, self.notes, self.changed = headline, notes or [], changed
         self.roles, self.tab_lead, self.slug = roles, tab_lead, slug
+        self.called, self.lost = list(called), list(lost)
 
 
-def _claim(doc, canonicals, slug, spaces, notes):
-    """Take spaces for project `slug`: one that sits in another project moves (PC-5); a lead space or a home space is refused."""
+def _take_out(doc, spaces, leaving, following, headline, notes, name):
+    """Take spaces out of their projects: the one rule of add, remove and new (PC-36, PC-37). `leaving`: {project id: [canonical ids]};
+    `following`: who leads next where the lead's space leaves, ("space" | "tab", canonical, tab) of a space that stays there, NOBODY, or None
+    when nobody said. A project left without a space goes. Returns [Lost]."""
+    lost, gone = [], []
+    for slug, those in leaving.items():
+        lead, rest = doc.lead(slug), [c for c in doc.spaces(slug) if c not in those]
+        if not rest:
+            gone.append(slug)
+        elif lead and lead[1] in those:
+            lost.append(Lost(slug, lead, list(those), rest))
+    titles = " and ".join(doc.title(one.slug) for one in lost)
+    if following is not None and not lost:
+        raise Refused("%s, so nobody has to lead next" % ("%s goes with its last space" % doc.title(gone[0]) if gone else "no lead leaves with this change"))
+    if lost and following is None:
+        raise Asks(headline, lost)
+    if len(lost) > 1 and following != NOBODY:
+        raise Refused("%s both lose their lead: change one of them at a time, or let both go on without a lead" % titles if len(lost) == 2 else
+                      "%s all lose their lead: change one of them at a time, or let all go on without a lead" % titles)
+    for one in lost if following != NOBODY else []:
+        if following[1] in one.leaving:
+            raise Refused("%s leaves %s too, so it cannot lead it next" % (name(following[1]), titles))
+        if following[1] not in one.rest:
+            raise Refused("%s is not in %s, so it cannot lead it next" % (name(following[1]), titles))
+    for slug, those in leaving.items():
+        for canonical in those:
+            doc.drop_member(slug, canonical)
+    for one in lost:
+        if following == NOBODY:
+            doc.set_lead(one.slug, None)
+            notes.append("%s goes on without a lead" % doc.title(one.slug))
+        else:
+            doc.drop_member(one.slug, following[1])
+            doc.set_lead(one.slug, following)
+            notes.append("the lead of %s becomes %s" % (doc.title(one.slug), describe_lead(doc, following, spaces)))
+    for slug in gone:
+        notes.append("%s has no other space: the project goes with %s" % (doc.title(slug), "it" if len(leaving[slug]) == 1 else "them"))
+        del doc.projects()[slug]
+    return lost
+
+
+def _claim(doc, canonicals, slug, spaces, notes, following=None, headline=""):
+    """Take spaces for project `slug`: one that sits in another project moves (PC-5), its lead's space too (PC-37); a home space is refused.
+    Returns [Lost]."""
+    leaving = {}
     for canonical in canonicals:
         name = spaces.name(canonical) or canonical
         owner = doc.owner(canonical)
@@ -269,11 +332,14 @@ def _claim(doc, canonicals, slug, spaces, notes):
             continue
         if owner[1] == "home":
             raise Refused("%s is a home space: it cannot be in a project" % name)
-        other = doc.title(owner[0])
-        if owner[1] == "lead":
-            raise Refused("%s is the lead space of %s: change who leads that project first" % (name, other))
-        doc.drop_member(owner[0], canonical)
-        notes.append("moves %s out of %s" % (name, other))
+        leaving.setdefault(owner[0], []).append(canonical)
+        notes.append("moves %s out of %s" % (name, doc.title(owner[0])))
+    return _take_out(doc, spaces, leaving, following, headline, notes, lambda c: spaces.name(c) or c)
+
+
+def _once_each(canonicals):
+    if len(set(canonicals)) != len(canonicals):
+        raise Refused("a space is named twice")
 
 
 def _old_ids(doc, spaces, canonicals):
@@ -287,8 +353,8 @@ def _old_ids(doc, spaces, canonicals):
     return notes
 
 
-def op_new(doc, spaces, title, canonicals, slug=None, held=None):
-    """`held`: {id: title} of deleted projects that can still come back; the new one does not get their ids."""
+def op_new(doc, spaces, title, canonicals, slug=None, held=None, following=None):
+    """`held`: {id: title} of deleted projects that can still come back; the new one does not get their ids. `following`: _take_out."""
     held = held or {}
     title = norm(title)
     check_name(title)
@@ -303,15 +369,19 @@ def op_new(doc, spaces, title, canonicals, slug=None, held=None):
         raise Refused("--id %s is taken by %s: pick another id" % (slug, doc.title(slug)))
     elif slug in held:
         raise Refused("--id %s is kept for %s, which was deleted and can still come back: pick another id" % (slug, held[slug]))
-    if len(set(canonicals)) != len(canonicals):
-        raise Refused("a space is named twice")
+    _once_each(canonicals)
     notes = []
-    _claim(doc, canonicals, slug, spaces, notes)
+    names = ", ".join(spaces.name(c) or c for c in canonicals)
+    headline = 'new project "%s": spaces %s; no lead' % (title, names)
+    lost = _claim(doc, canonicals, slug, spaces, notes, following, headline)
     notes += _old_ids(doc, spaces, canonicals)
     project = {"title": title, "members": [doc.ref(c) for c in canonicals]}
     doc.data.setdefault("projects", {})[slug] = project
-    names = ", ".join(spaces.name(c) or c for c in canonicals)
-    return Change('new project "%s": spaces %s; no lead' % (title, names), notes, roles=True, slug=slug)
+    return Change(headline, notes, roles=True, tab_lead=_tab_next(lost, following), slug=slug, lost=lost)
+
+
+def _tab_next(lost, following):
+    return bool(lost and following and following[0] == "tab")
 
 
 def _closed_called(doc, spaces, slug, name):
@@ -320,51 +390,64 @@ def _closed_called(doc, spaces, slug, name):
     return [s for s in stale.find_stale(doc, spaces, slugs=[slug]) if s.name == wanted and set(s.roles) & {"lead", "member"}]
 
 
-def op_add(doc, spaces, slug, canonical):
-    name, title = spaces.name(canonical) or canonical, doc.title(slug)
-    closed = _closed_called(doc, spaces, slug, name) if spaces.name(canonical) else []
-    if len(closed) == 1:                       # the space was closed and opened again: it takes the old entry's place (PC-26)
-        notes = []
-        _claim(doc, [canonical], slug, spaces, notes)
-        stale.replace(doc, slug, closed[0].space, canonical, name)
-        notes.append("replaces the closed entry %s of %s (the space was closed and opened again; it has a new id)" % (name, title))
-        was = closed[0].folder
-        if was is not None and spaces.folder(canonical) is not None and spaces.folder(canonical) != was:
-            notes.append("note: its folder was %s, this space's is %s: only the name was checked, because you named the space"
-                         % (was or "the machine's home", spaces.folder(canonical) or "the machine's home"))
-        lead = doc.lead(slug)
-        return Change("add %s to %s" % (name, title), notes, roles=True, tab_lead=bool(lead and lead[0] == "tab" and lead[1] == canonical), slug=slug)
-    if doc.owner(canonical) and doc.owner(canonical)[0] == slug:
-        return Change("add %s to %s" % (name, title), ["%s is already in %s" % (name, title)], changed=False, slug=slug)
-    notes = []
-    _claim(doc, [canonical], slug, spaces, notes)
-    doc.add_member(slug, canonical)
-    if len(closed) > 1:
-        notes.append("%d closed entries of %s are also called %s and stay: they cannot be told apart (Remove space… takes one out only when it is the only one)"
-                     % (len(closed), title, name))
-    return Change("add %s to %s" % (name, title), notes, roles=True, slug=slug)
+def op_add(doc, spaces, slug, canonicals, following=None):
+    """Spaces into project `slug`; those of another project move (PC-5), all or none. `following`: _take_out."""
+    _once_each(canonicals)
+    title, named = doc.title(slug), lambda c: spaces.name(c) or c
+    headline = "add %s to %s" % (", ".join(named(c) for c in canonicals), title)
+    # what stands in the project under a closed space's old id is looked up before anything moves (PC-26)
+    closed = {c: _closed_called(doc, spaces, slug, named(c)) if spaces.name(c) else [] for c in canonicals}
+    here = {c for c in canonicals if doc.owner(c) and doc.owner(c)[0] == slug}
+    notes, done, tab_lead = [], [], False
+    lost = _claim(doc, canonicals, slug, spaces, notes, following, headline)
+    for canonical in canonicals:
+        name, old = named(canonical), closed[canonical]
+        if len(old) == 1:                      # the space was closed and opened again: it takes the old entry's place (PC-26)
+            stale.replace(doc, slug, old[0].space, canonical, name)
+            notes.append("replaces the closed entry %s of %s (the space was closed and opened again; it has a new id)" % (name, title))
+            was = old[0].folder
+            if was is not None and spaces.folder(canonical) is not None and spaces.folder(canonical) != was:
+                notes.append("note: its folder was %s, this space's is %s: only the name was checked, because you named the space"
+                             % (was or "the machine's home", spaces.folder(canonical) or "the machine's home"))
+            lead = doc.lead(slug)
+            tab_lead = tab_lead or bool(lead and lead[0] == "tab" and lead[1] == canonical)
+        elif canonical in here:
+            notes.append("%s is already in %s" % (name, title))
+            continue
+        else:
+            doc.add_member(slug, canonical)
+            if len(old) > 1:
+                notes.append("%d closed entries of %s are also called %s and stay: they cannot be told apart (Remove space… takes one out only when it is the only one)"
+                             % (len(old), title, name))
+        done.append(name)
+    return Change(headline, notes, changed=bool(done), roles=bool(done), tab_lead=tab_lead or _tab_next(lost, following), slug=slug, called=done, lost=lost)
 
 
-def op_remove(doc, spaces, slug, canonical):
-    name, title = spaces.name(canonical) or canonical, doc.title(slug)
-    owner = doc.owner(canonical)
-    if owner and owner[0] == slug and owner[1] == "lead":
-        raise Refused("%s is the lead space of %s: choose another lead first (Make lead… in its menu)" % (name, title))
-    if not owner or owner[0] != slug:
-        raise Refused("%s is not in %s" % (name, title))
-    doc.drop_member(slug, canonical)
-    return Change("remove %s from %s" % (name, title), roles=True, slug=slug)
+def op_remove(doc, spaces, slug, texts, following=None):
+    """Spaces out of project `slug`, all or none (PC-6). Each text names an open space of the project, or else a closed entry by the name
+    recorded for it (PC-26). `following`: _take_out."""
+    title = doc.title(slug)
+    found = [_entry_named(doc, spaces, slug, text) for text in texts]
+    _once_each([canonical for canonical, _name, _closed in found])
+    names = {canonical: name for canonical, name, _closed in found}
+    headline = "remove %s from %s" % (", ".join(name + (" (a closed space)" if closed else "") for _c, name, closed in found), title)
+    notes = ["%s is a closed space: no space of the window has its id now" % name for _c, name, closed in found if closed]
+    lost = _take_out(doc, spaces, {slug: list(names)}, following, headline, notes, lambda c: names.get(c) or spaces.name(c) or c)
+    for canonical, _name, closed in found:
+        if closed:
+            stale.forget_name(doc, canonical)
+    return Change(headline, notes, roles=True, tab_lead=_tab_next(lost, following), slug=slug, called=names.values(), lost=lost)
 
 
-def op_remove_named(doc, spaces, slug, text):
-    """remove: `text` names an open space of the project, or else a closed entry by the name recorded for it (PC-26)."""
+def _entry_named(doc, spaces, slug, text):
+    """(canonical id, its name, whether it is a closed space) of the lead or member entry of project `slug` that `text` names."""
     title, wanted = doc.title(slug), norm(text)
     try:
         canonical, refused = spaces.find(text), None
     except Refused as e:
         canonical, refused = None, e
     if canonical is not None and doc.owner(canonical) and doc.owner(canonical)[0] == slug:
-        return op_remove(doc, spaces, slug, canonical)
+        return canonical, spaces.name(canonical) or canonical, False
     closed = [s for s in stale.find_stale(doc, spaces, slugs=[slug]) if set(s.roles) & {"lead", "member"}]
     for same in (lambda s: s.name == wanted, lambda s: s.name and s.name.casefold() == wanted.casefold(),
                  lambda s: wanted in (s.space, s.space.rpartition("/")[2])):
@@ -375,18 +458,8 @@ def op_remove_named(doc, spaces, slug, text):
         raise Refused('%d closed entries of %s are called "%s": they cannot be told apart. Use Repair… in its menu, or remove the others by hand'
                       % (len(hits), title, wanted))
     if not hits:
-        if refused:
-            raise refused
-        return op_remove(doc, spaces, slug, canonical)
-    gone = hits[0]
-    name = gone.name or gone.space.rpartition("/")[2]
-    lead = doc.lead(slug)
-    if lead and lead[1] == gone.space:
-        raise Refused("%s is the lead space of %s (and a closed space): choose another lead first (Make lead… in its menu)" % (name, title))
-    doc.drop_member(slug, gone.space)
-    stale.forget_name(doc, gone.space)
-    return Change("remove %s (a closed space) from %s" % (name, title),
-                  ["%s is a closed space: no space of the window has its id now" % name], roles=True, slug=slug)
+        raise refused or Refused("%s is not in %s" % (spaces.name(canonical) or canonical, title))
+    return hits[0].space, _plan_label(hits[0]), True
 
 
 def _plan_label(item):

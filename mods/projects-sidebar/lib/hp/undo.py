@@ -56,9 +56,9 @@ def called(record, slug, title, name):
     """What the change is called in project `slug`: its name where the command was for it, and "move shop-api to Blog" in one that lost a
     space to it. `title`: an id to its title now; `name`: a space's canonical id to its name."""
     about, part = record["about"], record["projects"][slug]
-    if slug == about or record["each"] or part["before"] is None or part["after"] is None or about not in record["projects"]:
+    if slug == about or record["each"] or part["before"] is None or about not in record["projects"]:
         return record["name"]
-    doc = Doc({"version": 1, "projects": {"b": part["before"], "a": part["after"]}}, record["machine"])
+    doc = Doc({"version": 1, "projects": {"b": part["before"], "a": part["after"] or {}}}, record["machine"])
     lost = [name(c) for c in doc.spaces("b") if c not in doc.spaces("a")]
     return "move %s to %s" % (and_(lost), title(about)) if lost else record["name"]
 

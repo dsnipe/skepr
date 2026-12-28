@@ -911,6 +911,19 @@
        {
         "choices": null,
         "default": false,
+        "dest": "next_none",
+        "help": "the same: that project goes on without a lead",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--next-none"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
         "dest": "no_cache",
         "help": "do not use the 10 s cache of hc ls / assistants",
         "kind": "_StoreTrueAction",
@@ -950,6 +963,45 @@
        {
         "choices": null,
         "default": null,
+        "dest": "next_session",
+        "help": "the same: the person's own session, by its terminal",
+        "kind": "_StoreAction",
+        "metavar": "TERMINAL",
+        "nargs": null,
+        "options": [
+         "--next-session"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "next_space",
+        "help": "when the lead's space leaves its project: the Assistant of this space leads it next",
+        "kind": "_StoreAction",
+        "metavar": "SPACE NAME",
+        "nargs": null,
+        "options": [
+         "--next-space"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "next_tab",
+        "help": "the same: the person's own session, a tab by names",
+        "kind": "_StoreAction",
+        "metavar": "SPACE#TAB",
+        "nargs": null,
+        "options": [
+         "--next-tab"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
         "dest": "project",
         "help": null,
         "kind": "_StoreAction",
@@ -974,11 +1026,11 @@
        {
         "choices": null,
         "default": null,
-        "dest": "space",
+        "dest": "spaces",
         "help": null,
         "kind": "_StoreAction",
         "metavar": "SPACE NAME",
-        "nargs": null,
+        "nargs": "+",
         "options": [],
         "required": true
        },
@@ -997,7 +1049,14 @@
        }
       ],
       "commands": {},
-      "exclusive": [],
+      "exclusive": [
+       [
+        "next_none",
+        "next_session",
+        "next_space",
+        "next_tab"
+       ]
+      ],
       "prog": "hp project add"
      },
      "delete": {
@@ -1380,6 +1439,19 @@
        {
         "choices": null,
         "default": false,
+        "dest": "next_none",
+        "help": "the same: that project goes on without a lead",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--next-none"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
         "dest": "no_cache",
         "help": "do not use the 10 s cache of hc ls / assistants",
         "kind": "_StoreTrueAction",
@@ -1443,6 +1515,45 @@
        {
         "choices": null,
         "default": null,
+        "dest": "next_session",
+        "help": "the same: the person's own session, by its terminal",
+        "kind": "_StoreAction",
+        "metavar": "TERMINAL",
+        "nargs": null,
+        "options": [
+         "--next-session"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "next_space",
+        "help": "when the lead's space leaves its project: the Assistant of this space leads it next",
+        "kind": "_StoreAction",
+        "metavar": "SPACE NAME",
+        "nargs": null,
+        "options": [
+         "--next-space"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "next_tab",
+        "help": "the same: the person's own session, a tab by names",
+        "kind": "_StoreAction",
+        "metavar": "SPACE#TAB",
+        "nargs": null,
+        "options": [
+         "--next-tab"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
         "dest": "projects",
         "help": "projects.json (default: $HP_PROJECTS or CONF)",
         "kind": "_StoreAction",
@@ -1481,7 +1592,14 @@
        }
       ],
       "commands": {},
-      "exclusive": [],
+      "exclusive": [
+       [
+        "next_none",
+        "next_session",
+        "next_space",
+        "next_tab"
+       ]
+      ],
       "prog": "hp project new"
      },
      "pause": {
@@ -1624,6 +1742,19 @@
        {
         "choices": null,
         "default": false,
+        "dest": "next_none",
+        "help": "the same: that project goes on without a lead",
+        "kind": "_StoreTrueAction",
+        "metavar": null,
+        "nargs": 0,
+        "options": [
+         "--next-none"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": false,
         "dest": "no_cache",
         "help": "do not use the 10 s cache of hc ls / assistants",
         "kind": "_StoreTrueAction",
@@ -1663,6 +1794,45 @@
        {
         "choices": null,
         "default": null,
+        "dest": "next_session",
+        "help": "the same: the person's own session, by its terminal",
+        "kind": "_StoreAction",
+        "metavar": "TERMINAL",
+        "nargs": null,
+        "options": [
+         "--next-session"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "next_space",
+        "help": "when the lead's space leaves its project: the Assistant of this space leads it next",
+        "kind": "_StoreAction",
+        "metavar": "SPACE NAME",
+        "nargs": null,
+        "options": [
+         "--next-space"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
+        "dest": "next_tab",
+        "help": "the same: the person's own session, a tab by names",
+        "kind": "_StoreAction",
+        "metavar": "SPACE#TAB",
+        "nargs": null,
+        "options": [
+         "--next-tab"
+        ],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
         "dest": "project",
         "help": null,
         "kind": "_StoreAction",
@@ -1687,11 +1857,11 @@
        {
         "choices": null,
         "default": null,
-        "dest": "space",
+        "dest": "spaces",
         "help": null,
         "kind": "_StoreAction",
         "metavar": "SPACE NAME",
-        "nargs": null,
+        "nargs": "+",
         "options": [],
         "required": true
        },
@@ -1710,7 +1880,14 @@
        }
       ],
       "commands": {},
-      "exclusive": [],
+      "exclusive": [
+       [
+        "next_none",
+        "next_session",
+        "next_space",
+        "next_tab"
+       ]
+      ],
       "prog": "hp project remove"
      },
      "rename": {
