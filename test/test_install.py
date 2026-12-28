@@ -1097,6 +1097,19 @@ class NextSpaceKeys(unittest.TestCase):
         self.assertNotIn("alt-down", keys["layout:skepr"])
         self.assertEqual(keys["layout:skepr"]["alt-up"], "tabs-tasks.space-prev")
 
+    def test_an_update_takes_ours_out_once_the_person_binds_the_key_in_global(self):
+        path = os.path.join(self.root, APP, "keys.json")
+        run("install", "--root", self.root, "--yes")
+        keys = json.load(open(path))
+        keys["global"]["alt-down"] = "mine.down"
+        with open(path, "w") as f:
+            json.dump(keys, f)
+        run("install", "--root", self.root, "--yes")
+        keys = json.load(open(path))
+        self.assertEqual(keys["global"]["alt-down"], "mine.down")
+        self.assertNotIn("alt-down", keys["layout:skepr"])
+        self.assertEqual(keys["layout:skepr"]["alt-up"], "tabs-tasks.space-prev")
+
 
 class ProjectsLayoutLists(unittest.TestCase):
     """SF-19: the layout draws projects-sidebar's lists view. A copy installed before, which the person's sizes made

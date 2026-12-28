@@ -111,7 +111,7 @@ project of one space has its heading and line like any other. A folded project h
 
 Projects come first, in the order of their first spaces; the spaces of no project stand below them under a quiet **No
 project**, at the left edge. With no project, or with every space in one, there are no such words. Dragging only changes
-the order, never which project a space is in: a space of no project dropped on a project goes to the top of No project, a
+the order, never which project a space is in: a space of no project dropped on a project (a row or its heading) goes to the top of No project, a
 project's space dropped below the projects stays where it is, and a project's heading dropped there goes to the end of the
 projects. Alt+↓ and Alt+↑ go to the next and previous space in the order you see.
 

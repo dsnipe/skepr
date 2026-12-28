@@ -250,3 +250,35 @@ test("a restart draws the saved order: nothing is moved or rewritten when this v
   const { order } = await drag("space-billing", "space-notes");
   assert.deepEqual(await after(order), ["# shop", "shop-site", "shop-api", "# blog", "blog", "-- No project", "billing", "notes", "scratch"]);
 });
+
+test("a space of no project let go on a project's heading goes to the top of No project, folded or not", async () => {
+  for (const stored of [{}, { "projects.folded": '["shop","blog"]' }]) {
+    for (const over of ["project-shop", "project-blog"]) {
+      const { line, order } = await drag("space-billing", over, { stored });
+      assert.equal(line, true, over);
+      assert.deepEqual(listed((await show({ ids: order, active: order[0], stored })).root).filter((x) => ["notes", "scratch", "billing"].includes(x)), ["billing", "notes", "scratch"], over);
+    }
+  }
+});
+
+test("a space of no project let go on a closed space's row goes there too", async () => {
+  const projects = structuredClone(PROJECTS);
+  projects.projects.shop.members.push("gone");
+  projects.names = { gone: "old-notes" };
+  const probe = await show({ projects });
+  const gone = probe.root.get("spaces-list").all().map((el) => String(el.arg("id") ?? "")).find((id) => id.startsWith("gone-shop-"));
+  const { order } = await drag("space-billing", gone, { projects });
+  assert.ok(order.indexOf("billing") < order.indexOf("notes"));
+});
+
+test("a project's space let go on a heading stays put", async () => {
+  const { line, order } = await drag("space-shop-api", "project-blog");
+  assert.equal(line, false);
+  assert.deepEqual(order, SPACES);
+});
+
+test("under a picked project the walk and the numbers count it first, as it is drawn", async () => {
+  const view = await show({ settings: { project_scope: true }, stored: { "lists.scope": "blog" } });
+  await view.settle();
+  assert.deepEqual(view.lists.spaces.drawnOrder().slice(0, 3), ["blog", "shop-site", "shop-api"]);
+});

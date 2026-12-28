@@ -724,7 +724,15 @@ export class Spaces {
   // Every open space's id in the order the list draws them: each machine's projects, then its spaces of no project, this computer
   // first. What a fold hides counts too.
   drawnOrder() {
-    return this.outline().flatMap((o) => o.spaces.map((w) => w.id));
+    let items = this.outline();
+    // Under a project scope the picked project is drawn first on its machine (scopePlan).
+    const scope = this.scopeOn() ? this.scope() : null;
+    if (scope) {
+      const machines = [...new Set(items.map((o) => o.machine))];
+      const rank = (o) => machines.indexOf(o.machine) * 2 + (o.project === scope ? 0 : 1);
+      items = [...items].sort((a, b) => rank(a) - rank(b));
+    }
+    return items.flatMap((o) => o.spaces.map((w) => w.id));
   }
 
   positionsNow() {
@@ -997,8 +1005,8 @@ export class Spaces {
         this.pressed = null;
         this.over = null;
       })
-      .on_mouse_move((_e, cx) => this.overProject(first?.id, first?.rows[0]?.w, g.project, cx))
-      .on_mouse_up("left", (_e, cx) => this.finishProjectDrag(cx));
+      .on_mouse_move((_e, cx) => this.dragOverProject(first?.id, first?.rows[0]?.w, g.project, cx))
+      .on_mouse_up("left", (_e, cx) => this.releaseOverProject(cx));
     const line = wire(h_flex()
       .id(`gone-${g.project}-${row.id}`)
       .h(26)
@@ -1119,8 +1127,8 @@ export class Spaces {
         if (flip) return; // under a project scope a label is not dragged (SB-52)
         this.dragProject = { project: g.project, machine: inside[0]?.rows[0]?.w.machine ?? null, over: null, moved: false, models: {} };
       })
-      .on_mouse_move((_e, cx) => this.overProject(inside[0]?.id, inside[0]?.rows[0]?.w, g.project, cx))
-      .on_mouse_up("left", (_e, cx) => this.finishProjectDrag(cx))
+      .on_mouse_move((_e, cx) => this.dragOverProject(inside[0]?.id, inside[0]?.rows[0]?.w, g.project, cx))
+      .on_mouse_up("left", (_e, cx) => this.releaseOverProject(cx))
       .on_hover((over, cx) => {
         if (over) this.hovered = g.project;
         else if (this.hovered === g.project) this.hovered = null;
@@ -1519,10 +1527,50 @@ export class Spaces {
   // project goes to the top of its own; one of a project let go below them stays where it is.
   dropAt(source, w, i) {
     const inProject = this.headed.has(source.id);
-    if (inProject === this.headed.has(w.id)) return i;
+    if (inProject === (w === null || this.headed.has(w.id))) return w === null ? null : i;
     if (inProject) return null;
     const top = this.firstLoose[source.machine ?? ""];
     return top === undefined || top === this.pressed ? null : top;
+  }
+
+  // A project's heading or closed row takes both drags: a project's (overProject) and a space's, which lands there as on any
+  // other row of a project (dropAt).
+  dragOverProject(key, w, own, cx) {
+    if (this.dragProject) return this.overProject(key, w, own, cx);
+    this.overSpace(w, null, cx);
+  }
+
+  releaseOverProject(cx) {
+    if (this.dragProject) return this.finishProjectDrag(cx);
+    this.dropSpace(null);
+    cx.notify();
+  }
+
+  // The pointer is over something during a space's drag: a space's row (Herdr's index i) or, with i null, a project's heading
+  // or closed row, `w` being one of its spaces.
+  overSpace(w, i, cx) {
+    // Under a project scope the rows are not in Herdr's order: a space is not dragged then (SB-52); a click still selects it.
+    if (this.pressed === null || (this.scopeOn() && this.scope())) return;
+    const source = spaces()[this.pressed];
+    const same = source && w && (source.machine ?? null) === (w.machine ?? null);
+    const over = same ? this.dropAt(source, i === null ? null : w, i) : null;
+    this.redirected = over !== null && over !== i;
+    if (this.over !== over) {
+      this.over = over;
+      cx.notify();
+    }
+  }
+
+  // The space's drag ends where the pointer is; true when it was a press on row i itself, not a drag.
+  dropSpace(i) {
+    const from = this.pressed;
+    const over = this.over;
+    this.pressed = null;
+    this.over = null;
+    if (from !== null && over !== null && from !== over && (over === i || this.redirected))
+      run("space.move", { id: spaces()[from].id, index: over + 1 });
+    else return i !== null && from === i;
+    return false;
   }
 
   // Press to select or start a drag; spaces only move within their machine.
@@ -1535,25 +1583,11 @@ export class Spaces {
       })
       .on_mouse_move((_e, cx) => {
         if (this.dragProject) return this.overProject(leadKey(w.id, this.coreName), w, null, cx);
-        // Under a project scope the rows are not in Herdr's order: a space is not dragged then (SB-52); a click still selects it.
-        if (this.scopeOn() && this.scope()) return;
-        const source = spaces()[this.pressed];
-        const over = source && (source.machine ?? null) === (w.machine ?? null) ? this.dropAt(source, w, i) : null;
-        this.redirected = over !== null && over !== i;
-        if (this.pressed !== null && this.over !== over) {
-          this.over = over;
-          cx.notify();
-        }
+        this.overSpace(w, i, cx);
       })
       .on_mouse_up("left", (_e, cx) => {
         if (this.dragProject) return this.finishProjectDrag(cx);
-        const from = this.pressed;
-        const over = this.over;
-        this.pressed = null;
-        this.over = null;
-        if (from !== null && over !== null && from !== over && (over === i || this.redirected))
-          run("space.move", { id: spaces()[from].id, index: over + 1 });
-        else if (from === i) this.openSpace(w.id);
+        if (this.dropSpace(i)) this.openSpace(w.id);
         cx.notify();
       });
   }
