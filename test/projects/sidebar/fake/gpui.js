@@ -57,7 +57,8 @@ export const v_flex = () => new El("v_flex");
 export const svg = (path) => new El("svg:" + path);
 export const image = (path) => new El("image:" + path);
 export class View {}
-export const Popover = { new: () => new El("popover") };export const Input = { new: () => new El("input") };
+export const Popover = { new: () => new El("popover") };
+export const Input = { new: () => new El("input") };
 export const InputState = {
   new: ({ value = "", placeholder = "" } = {}) => {
     const on = {};
