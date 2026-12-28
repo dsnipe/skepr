@@ -211,6 +211,26 @@ test("a quiet sub-agent under a session that isn't quiet is offered too", async 
   assert.ok(menuOf(view, "sub-h1").target.end);
 });
 
+test("what a quiet row offers is what the end allows, row by row", async () => {
+  const world = [...THIRTY, ["lone", [
+    ["t20", "busy helper", "working", 3, { kids: [["h1", "helper", "idle", 3000]] }],
+    ["t21", "old parent", "idle", 3000, { kids: [["h3", "asking", "blocked", 2]] }],
+    ["t22", "old pair", "idle", 3000, { kids: [["h4", "pinned one", "idle", 3000]] }],
+  ]]];
+  const view = await show({ world });
+  view.lists.agents.setPins(["h4"]);
+  const root = view.draw();
+  let offered = 0, not = 0;
+  for (const address of ["t11", "vm-demo/t2", "t20", "t21", "t22", "h1", "vm-demo/w4"]) {
+    const id = ["ag-", "sub-"].map((p) => p + address).find((x) => root.all().some((el) => el.arg("id") === x));
+    if (!id) continue;
+    const allowed = !refusal({ ...view.lists.agents.checkNow(address), changed: false });
+    assert.equal(Boolean(menuOf(view, id)?.target.end), allowed, address);
+    allowed ? offered++ : not++;
+  }
+  assert.ok(offered >= 3 && not >= 1, `${offered} offered, ${not} not`);
+});
+
 test("a row without a tab pinned from its menu can be unpinned on its row", async () => {
   const view = await show();
   view.draw();

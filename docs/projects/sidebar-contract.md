@@ -643,7 +643,7 @@ order, the pick or the tab changes.
 
 **End session…** (`end-session.js`, pure: `endPlan`, `planKey`, `endQuestion`, `refusal`). Only a row of "Quiet for a day or more" (`agents-section-quiet`) has it: with a tab,
 the tab's menu with `end` (core/menus.js `tabMenu`), where it stands in Close tab's place; without one, `quietMenu`: Open, Pin to the top, Copy link, End session….
-The panel works out the question's words and the plan when the row is pressed. `mods/menu-tasks` puts `{ address, at, plan, name }` in shared `projects-sidebar.end`
+The panel works out the question's words and the plan when the row is pressed, by the same check (`checkNow`, `refusal`) it takes again after the answer: a press on a row that may no longer be ended opens nothing. `mods/menu-tasks` puts `{ address, at, plan, name }` in shared `projects-sidebar.end`
 and opens `confirm-chat` (Enter does nothing, Esc cancels), whose button runs `projects-sidebar.end`. The panel takes the box once (`MenuRunner`'s loop, `Agents.endAsked`),
 drops one older than 5 minutes, and looks again: the session live, it and everything under it quiet for a day, not pinned, not on screen, and the same plan. Else a toast says why
 and nothing happens. Then `hc kill <address>` (a failure: a red toast, nothing else), and what the plan says:

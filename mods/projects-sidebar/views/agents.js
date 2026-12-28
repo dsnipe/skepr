@@ -297,7 +297,8 @@ export class Agents {
     this.look(all);
     const { paneAgents, entries, index, whole } = this.sessions(all);
     this.listed = new Map(paneAgents.map((a) => [a.address, a.status]));
-    const place = rows ? this.place?.(entries) ?? {} : {};
+    // a check takes the same place as a draw: the lead on screen is part of who may be ended
+    const place = rows || check ? this.place?.(entries) ?? {} : {};
     const nodes = this.nodes(entries, index, place.lead ?? null, whole);
     this.track(nodes, now);
     this.prunePins(all);
@@ -416,6 +417,9 @@ export class Agents {
 
   // ── End session… ────────────────────────────────────────────────────────
 
+  // Who may be ended is one rule, agents-view.js endable(), over the nodes as nodes() made them: a row offers it (view.ends, taken
+  // before agentRows() changes them); the press and the answered question look again, both through checkNow() and refusal().
+
   // The right button of a row in "Quiet for a day or more" (SF-221): the tab's menu with "End session…" in Close tab's place, or
   // without a tab the small one. canEnd: a sidebar that stays takes the answer (views/lists.js); else the row's usual menu.
   quietMenu(node, view) {
@@ -423,19 +427,21 @@ export class Agents {
     if (!this.canEnd || !view.ends.has(node.address)) return null;
     return (row) => row.on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
-      const end = this.askFor(node, view);
-      if (!end) return;
+      const end = this.askFor(node);
+      if (!end) return cx.notify(); // no longer: the row is drawn again without it
       const { address, entry } = node;
       const props = entry?.tab ? { tab: "tab", target: { id: entry.tab, space: entry.space, terminal: address, end } } : { tab: "session", target: { terminal: address, end } };
       openOverlay({ mod: "menu-tasks", kind: "popup", width: 236, height: 271, props });
     });
   }
 
-  // What the menu needs to ask: the question's words, and what would be done, to be compared when it is answered.
-  askFor(node, view) {
-    const plan = this.planFor(node, view.list);
-    const name = this.nodeName(node);
-    return { ...endQuestion(plan, name, endingWith(node).length - 1), plan: planKey(plan), name };
+  // What the menu needs to ask: the question's words, and what would be done, to be compared when it is answered. By the very look
+  // end() takes again (checkNow, refusal): null when it may not be ended now.
+  askFor({ address }) {
+    const now = this.checkNow(address);
+    if (refusal({ ...now, changed: false })) return null;
+    const name = this.nodeName(now.node);
+    return { ...endQuestion(now.plan, name, endingWith(now.node).length - 1), plan: planKey(now.plan), name };
   }
 
   nodeName(node) {
