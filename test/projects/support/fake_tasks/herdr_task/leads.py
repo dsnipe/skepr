@@ -28,3 +28,24 @@ def choose(known, slug, terminal=None, follow=None, path=None):
         data.pop(slug, None)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f)
+
+
+def again(known, slug, entry):
+    record("herdr_task.leads again %s %s" % (slug, entry.get("at")))
+    if scenario().get("again") == "fail":
+        raise Fail("hc doesn't answer")
+    return None if scenario().get("again") == "closed" else {"address": entry.get("at")}
+
+
+def restore(known, entries, path=None):
+    record("herdr_task.leads restore %s" % " ".join("%s %s" % (s, e.get("at")) for s, e in entries.items()))
+    if scenario().get("restore"):
+        raise Fail(scenario()["restore"])
+    data = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    data.update(entries)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    return {s: None if scenario().get("again") == "closed" else e.get("at") for s, e in entries.items()}

@@ -1,7 +1,8 @@
 """SB-69: the words of the confirm card for every action (lib/hp/words.py), as reference texts: what a person reads."""
+import json
 import unittest
 
-from hp import words
+from hp import undo, words
 from hp.projectops import Change, Doc, Spaces
 
 IDS = {"shop-site": "sp" + "1" * 32, "shop-api": "sp" + "2" * 32, "notes": "sp" + "3" * 32}
@@ -22,6 +23,20 @@ def doc(**projects):
 
 def card(action, before, after, slug="shop", notes=(), **more):
     return words.card(action, before, after, Change("x", list(notes), slug=slug), SPACES, **more)
+
+
+def with_(before, **fields):
+    d = Doc(json.loads(json.dumps(before.data)), "m")
+    d.data["projects"]["shop"].update(fields)
+    return d
+
+
+def undone(before, after, action, key=None, space=None, now=None, leads=None):
+    """The card of the undo of that change, asked for Shop: the record and what it does are hp/undo.py's own."""
+    name = undo.name_of(action, "Shop", key, space)
+    record = undo.make(before, after, action, action, name, about="shop")
+    out = undo.take_back(now or after, record, ["shop"], SPACES.name)
+    return words.undo(record, "shop", "Shop", name, out, leads or {})
 
 
 def said(c):
@@ -105,9 +120,8 @@ class Reference(unittest.TestCase):
                    "Stays: every open space, as it is.", "Goes: the place of the closed shop-api in Shop.")
 
     def test_undo_of_a_file_nobody_can_read_still_has_its_button(self):
-        for broken in (Doc({"projects": {"shop": "x"}}, "m"), Doc([], "m"), Doc({"projects": {"shop": {"lead": "tab:x"}}}, "m"), None):
-            c = card("undo", broken, TWO, None)
-            self.assertEqual((c["title"], c["button"]), ("Undo the last change?", "Undo"), broken and broken.data)
+        self.check(words.undo_whole(), "Undo the last change?", "Undo", "Back: every project, as it was before that change.",
+                   "Stays: every tab, session, Assistant and task.")
 
     def test_pause_and_resume_have_a_toast_and_no_card(self):
         self.assertEqual(card("pause", LED, LED), {"toast": "The lead hears no news until you resume. News that waits now is lost."})
@@ -132,19 +146,42 @@ class Reference(unittest.TestCase):
         self.check(c, "Repair Shop?", "Repair", "Changes: shop-api: the closed space becomes the open space of that name.",
                    "Stays: notes (closed): no open space is called \"notes\".")
 
-    def test_undo(self):
-        self.check(card("undo", doc(shop=("Store", None, ["shop-site"])), TWO, None), "Undo the last change?", "Undo",
-                   "Changes: Store is called Shop again. Store: shop-api comes back.", "Stays: every tab, session, Assistant and task.")
-        self.check(card("undo", ONE, doc(), None), "Undo the last change?", "Undo", "Changes: Shop goes; its spaces stay open.",
-                   "Stays: every tab, session, Assistant and task.")
+    def test_undo_names_the_project_and_the_change(self):                                          # T-SB-102, SB-71
+        for before, after, action, key, space, lines in (
+                (doc(), ONE, "new", None, None, ["Undo the new project Shop?", "Undo", "Goes: the project Shop; its spaces stay open."]),
+                (doc(shop=("Store", None, ["shop-site"])), ONE, "rename", None, None, ["Undo the rename of Shop?", "Undo", 'Back: the name "Store".']),
+                (ONE, TWO, "add", None, "shop-api", ["Undo adding shop-api to Shop?", "Undo", "Goes: shop-api from Shop."]),
+                (TWO, ONE, "remove", None, "shop-api", ["Undo taking shop-api out of Shop?", "Undo", "Back: shop-api."]),
+                (TWO, LED, "lead", None, None, ["Undo the lead change of Shop?", "Undo", "Goes: shop-site's Assistant as the lead of Shop."]),
+                (LED, doc(shop=("Shop", "notes", ["shop-api", "shop-site"])), "lead", None, None,
+                 ["Undo the lead change of Shop?", "Undo", "Back: its lead, shop-site's Assistant.", "Goes: notes's Assistant as the lead of Shop; notes from Shop."]),
+                (TWO, with_(TWO, status="paused"), "pause", None, None, ["Undo the pause of Shop?", "Undo", "Back: its active state."]),
+                (LED, with_(LED, status="paused"), "pause", None, None, ["Undo the pause of Shop?", "Undo", "Back: the news of its tasks."]),
+                (TWO, with_(TWO, color="teal"), "set", "color", None, ["Undo the change of the colour of Shop?", "Undo", "Back: the automatic colour."]),
+                (TWO, doc(), "delete", None, None, ["Bring back Shop?", "Bring back", "Back: its name, its colour, shop-site and shop-api."])):
+            with self.subTest(action=action, title=lines[0]):
+                self.check(undone(before, after, action, key, space), *(lines + ["Stays: every tab, session, Assistant and task."]))
 
-    def test_no_backup_no_undo_is_promised(self):
-        self.assertIsNone(card("new", doc(), ONE, undoable=False)["note"])
+    def test_undo_says_what_stays_because_it_changed_since(self):
+        now = doc(other=("Project B", None, ["shop-api"]))
+        c = undone(LED, doc(), "delete", now=now)
+        self.check(c, "Bring back Shop?", "Bring back", "Back: its name, its colour and its lead, shop-site's Assistant.",
+                   "Stays: shop-api in Project B: it was put there after Shop was deleted.")
+        self.assertEqual(c["toast"], "What changed since stays as it is.")
+
+    def test_undo_says_what_becomes_of_the_session_that_led(self):
+        led = doc(shop=("Shop", ("tab", "shop-site", "Main"), ["shop-api"]))
+        self.assertIn("its lead, tab Main in shop-site", undone(led, doc(), "delete", leads={"shop": "back"})["rows"][0][1])
+        c = undone(led, doc(), "delete", leads={"shop": "closed"})
+        self.assertNotIn("its lead", c["rows"][0][1])
+        self.assertEqual(c["rows"][1], ["Stays", "Shop without a lead: the session that led it is closed. Pick a lead again (Set lead… in its menu)."])
+        self.assertEqual(c["toast"], "The session that led is closed: pick a lead again.")
+        self.assertEqual(undone(led, doc(), "delete", leads={"shop": "unknown"})["note"], "Herdr did not say whether the session that led Shop is still open.")
 
     def test_no_file_id_or_program_word_reaches_the_card(self):
         for action, before, after, slug in (("new", doc(), ONE, "shop"), ("add", ONE, TWO, "shop"), ("remove", TWO, ONE, "shop"),
-                                            ("lead", TWO, LED, "shop"), ("delete", LED, doc(), None), ("undo", ONE, TWO, None)):
-            c = card(action, before, after, slug)
+                                            ("lead", TWO, LED, "shop"), ("delete", LED, doc(), None), ("undo", LED, doc(), None)):
+            c = undone(before, after, "delete") if action == "undo" else card(action, before, after, slug)
             text = " ".join(said(c) + [c["note"] or "", c["toast"]])
             for word in ("projects.json", "notes_dir", "hp ", "lead.md", "member", "role block", "sp1111"):
                 self.assertNotIn(word, text, action)

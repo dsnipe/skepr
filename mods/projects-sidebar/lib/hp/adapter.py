@@ -279,6 +279,14 @@ class Adapter:
         """`herdr_task.leads.choose`: which session leads the project from now on (hp project)."""
         return self._imported("which session leads", "leads", lambda leads: leads.choose(projects, slug, terminal, follow, path), self.send_timeout)
 
+    def lead_again(self, projects, slug, entry):
+        """`herdr_task.leads.again`: whether the session that led is still there (hp project undo's plan; only looks)."""
+        return self._imported("which session leads", "leads", lambda leads: bool(leads.again(projects, slug, entry)), self.send_timeout)
+
+    def restore_leads(self, projects, entries, path):
+        """`herdr_task.leads.restore`: the sessions that led before the change an undo takes back: {project: terminal or None}."""
+        return self._imported("which session leads", "leads", lambda leads: leads.restore(projects, entries, path), self.send_timeout)
+
     def told(self):
         """The record of the messages `herdr-task tell` brought: a list, empty when there is none (a file read, never a process)."""
         try:

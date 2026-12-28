@@ -2374,6 +2374,17 @@
        {
         "choices": null,
         "default": null,
+        "dest": "project",
+        "help": "its id or title, a deleted project's too (default: the project that was changed last)",
+        "kind": "_StoreAction",
+        "metavar": "PROJECT",
+        "nargs": "?",
+        "options": [],
+        "required": false
+       },
+       {
+        "choices": null,
+        "default": null,
         "dest": "projects",
         "help": "projects.json (default: $HP_PROJECTS or CONF)",
         "kind": "_StoreAction",

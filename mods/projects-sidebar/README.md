@@ -76,7 +76,7 @@ A right click on a project's header, or the "…" that shows while the pointer i
 - **Repair…** (only while the project names a closed space) and **Delete project…**;
 - **Colour…**: Automatic (the colour from the project's id) and eight named swatches; a pick runs `hp project set <project> color <name>` (Automatic: `--unset`) at once, like Pause, and the toast is the way to undo. The picked colour (`color` in `projects.json`) wins over the automatic one on the squares and the line; the web app's Tasks view uses it too;
 - **Pause** / **Resume**: runs `hp project pause` (`resume`) at once; a toast says so, and a click on it is the way to undo (it opens the card below);
-- **Undo the last change**: a card that says what comes back (the changes to `projects.json` are under **Details**); only its button, or Enter, writes, and only the change that is on the card.
+- **Undo the last change**: a card that names the change and the project and says what comes back, and what stays because it was changed since (the changes to `projects.json` are under **Details**); it is the last change of whichever project was changed last, and only that one (in a terminal `hp project undo <project>` takes back that project's); only its button, or Enter, writes, and only the change that is on the card.
 
 The first project has no header to click: an **icon left of the "+"** of the Spaces list opens the same New project dialog (not in the narrow rail).
 

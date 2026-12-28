@@ -1,5 +1,5 @@
-"""The plain words of a change of the projects (SB-69): the confirm card's title, its rows Starts / Changes / Stops / Stays / Goes, its
-button, the line under it and the line of the toast after. One source: `hp project` puts them in its `--json` answer for the sidebar's card
+"""The plain words of a change of the projects (SB-69): the confirm card's title, its rows Starts / Changes / Stops / Stays / Goes
+(an undo's: Back / Goes / Stays), its button, the line under it and the line of the toast after. One source: `hp project` puts them in its `--json` answer for the sidebar's card
 and toast, and prints the rows in its own plan. Pure: no I/O. No file, id or role name of the program is said here; those are in the
 card's Details."""
 import re
@@ -165,7 +165,7 @@ def _delete(before, after, names, change):
         goes = "the name, the colour and the message rules of the project."
     else:
         goes = "the project's name and colour."
-    note = "You can undo this from the note that follows" + (", or later from another project's menu." if after.projects() else ".")
+    note = "You can undo this from the note that follows" + (" or, while it is the last change, from another project's menu." if after.projects() else ".")
     toast = ("%s is still open." % open_[0]) if len(open_) == 1 else "All its spaces are still open." if open_ else "Nothing in any space changed."
     return _card("Delete %s?" % title, "Delete project", [("Stays", stays), ("Goes", goes)], toast, note=note, danger=True)
 
@@ -179,42 +179,56 @@ def _repair(before, after, names, change):
     return _card("Repair %s?" % (before.title(change.slug) if change.slug else "the projects"), "Repair", rows, NOTHING_ELSE)
 
 
-def _undo(before, after, names, change):
-    """What taking back the last change does, told from the two files."""
-    said = []
-    for slug in list(after.projects()) + [s for s in before.projects() if s not in after.projects()]:
-        if slug not in before.projects():
-            said.append("%s comes back." % after.title(slug))
-            continue
-        if slug not in after.projects():
-            said.append("%s goes; its spaces stay open." % before.title(slug))
-            continue
-        title = before.title(slug)
-        if after.title(slug) != title:
-            said.append("%s is called %s again." % (title, after.title(slug)))
-        now, then = before.spaces(slug), after.spaces(slug)
-        back = [names(c) for c in then if c not in now]
-        out = [names(c) for c in now if c not in then]
-        if back:
-            said.append("%s: %s come%s back." % (title, _and(back), "" if len(back) > 1 else "s"))
-        if out:
-            said.append("%s: %s leave%s it." % (title, _and(out), "" if len(out) > 1 else "s"))
-        if before.lead(slug) != after.lead(slug):
-            lead = after.lead(slug)
-            said.append("%s: %s." % (title, "%s leads again" % names.lead(lead) if lead else "it has no lead again"))
-        if before.projects()[slug].get("status", "active") != after.projects()[slug].get("status", "active"):
-            said.append("%s: %s." % (title, "news stops again" if after.projects()[slug].get("status") == "paused" else "news starts again"))
-        if before.projects()[slug].get("color") != after.projects()[slug].get("color"):
-            said.append("%s: its colour is as before." % title)
-    return _card("Undo the last change?", "Undo",
-                 [("Changes", " ".join(said) or "the projects are as before that change."), ("Stays", "every tab, session, Assistant and task.")],
-                 "It is as it was before.", note=None)
+def _undo_question(record, slug, title, called):
+    """(the card's question, its button) for the change `called` (undo.called) of the project `title`."""
+    action, _sep, rest = called.partition(" ")
+    if record["action"] == "delete" and record["projects"][slug]["after"] is None:
+        return "Bring back %s?" % title, "Bring back"
+    asked = {"new": "the new project %s" % title, "rename": "the rename of %s" % title, "pause": "the pause of %s" % title,
+             "resume": "the resume of %s" % title, "lead": "the lead change of %s" % title, "repair": "the repair of %s" % title}
+    if action == "move" and rest:                               # the project that lost a space to another one
+        return "Undo the move of %s?" % rest, "Undo"
+    if record["action"] in ("add", "remove"):
+        return "Undo %s %s?" % ("adding" if record["action"] == "add" else "taking", "%s %s %s" % (
+            rest or "a space", "to" if record["action"] == "add" else "out of", title)), "Undo"
+    if record["action"] == "set":
+        return "Undo the change of the %s of %s?" % (called, title), "Undo"
+    return "Undo %s?" % asked.get(record["action"], "the last change of %s" % title), "Undo"
 
 
-def _undo_blind():
-    """The card of an undo when one of the two files can't be read as projects: the button must still be there."""
-    return _card("Undo the last change?", "Undo", [("Changes", "the projects go back to how they were before it."),
-                                                   ("Stays", "every tab, session, Assistant and task.")], "It is as it was before.", note=None)
+def undo(record, slug, title, called, out, leads, asides=()):
+    """The card of an undo (PC-33, SB-71), from what it does and not from two files: `out` (undo.Taken) says what comes back, goes and stays.
+    `slug`, `title`: the project it is asked for; `leads`: {id: "back" | "closed" | "unknown"} of the sessions that led; `asides`: more
+    sentences for the line under the rows."""
+    every = record["each"] and len(out.slugs) > 1               # a repair of every project, taken back in all of them
+    question, button = ("Undo the repair of the projects?", "Undo") if every else _undo_question(record, slug, title, called)
+    back, stays, note = [], list(out.stays), list(asides)
+    for s in list(out.back) + [s for s in leads if s not in out.back]:
+        words = list(out.back.get(s, []))
+        name = out.doc.title(s)
+        if leads.get(s) == "closed":
+            words = [w for w in words if not w.startswith("its lead")]
+            stays.append("%s without a lead: the session that led it is closed. Pick a lead again (Set lead… in its menu)" % name)
+        elif leads.get(s) == "back" and not any(w.startswith("its lead") for w in words):
+            words.append("the session that led it before")
+        elif leads.get(s) == "unknown":
+            note.append("Herdr did not say whether the session that led %s is still open." % name)
+        if words:
+            back.append(_and(words) + ("" if s == slug and not every else ", in %s" % name))
+    if record["action"] == "pause" and any(out.doc.lead(s) for s in out.back):
+        note.append("News that was dropped while it was paused does not come back.")
+    rows = [(label, "; ".join(said) + ".") for label, said in (("Back", back), ("Goes", [w for words in out.gone.values() for w in words])) if said]
+    rows.append(("Stays", ". ".join(s[0].upper() + s[1:] if i else s for i, s in enumerate(stays)) + "." if stays else "every tab, session, Assistant and task."))
+    toast = "What changed since stays as it is." if out.stays else "It is as it was before."
+    if "closed" in leads.values():
+        toast = "The session that led is closed: pick a lead again."
+    return _card(question, button, rows, toast, note=" ".join(note) or None)
+
+
+def undo_whole():
+    """The card of an undo when the file can't be read as projects: the newest copy comes back whole (PC-35), and the button must be there."""
+    return _card("Undo the last change?", "Undo", [("Back", "every project, as it was before that change."),
+                                                   ("Stays", "every tab, session, Assistant and task.")], "Every project is as it was before.", note=None)
 
 
 def paused(title, lead, action):
@@ -229,9 +243,9 @@ def paused(title, lead, action):
 _CARDS = {"new": _new, "add": _add, "remove": _remove, "rename": _rename, "lead": _lead}
 
 
-def card(action, before, after, change, spaces=None, undoable=True):
+def card(action, before, after, change, spaces=None):
     """The card of a change from the Doc before to the Doc after, or None where no card is drawn (`set`, a colour). `spaces`: the window's
-    spaces (projectops.Spaces) or None; `undoable`: False where no backup is kept (there was no projects.json yet)."""
+    spaces (projectops.Spaces) or None. An undo has its own (undo)."""
     names = _Names(before, after, spaces)
     if action in ("pause", "resume"):
         lead = after.lead(change.slug)
@@ -242,16 +256,8 @@ def card(action, before, after, change, spaces=None, undoable=True):
         made = _delete(before, after, names, change)
     elif action == "repair":
         made = _repair(before, after, names, change)
-    elif action == "undo":
-        try:
-            made = _undo(before, after, names, change)
-        except Exception:                                   # undo works on a broken file (PC-15): there is nothing to tell it from
-            made = _undo_blind()
     else:
         return None
-    if not undoable and made["note"]:
-        made["note"] = None
-        made["toast"] = "Done."
     return made
 
 

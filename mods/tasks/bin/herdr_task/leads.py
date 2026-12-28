@@ -249,6 +249,60 @@ def resumed(terminal, k, session):
                         label(rec["at"], None)
 
 
+def again(known, slug, entry):
+    """The live session the entry `entry` names, for `hp project undo`: its terminal's record, or None once it is closed, in another space or
+    another project's lead. Its conversation says who it is, wherever in the space it is open now; else whoever runs in its terminal (the
+    place the person gave it). Only looks. Fail when hc doesn't answer: closed and not known are two things."""
+    from .base import Fail, hc_json
+    from .who import conversation
+    tab = next((t for t in projects.lead_tabs(known, every=True) if t["slug"] == slug), None)
+    if not tab:
+        return None
+
+    def free(k):
+        return bool(k) and _agent(k) and in_space(k, tab) and mark_of(k) in (None, "", slug)
+    session = entry.get("session")
+    there = hc_json("get", entry["at"]) if entry.get("at") else None
+    if free(there) and session and conversation(there) == session:
+        return there
+    seen = hc_json("ls")
+    if not isinstance(seen, dict):
+        raise Fail("hc doesn't answer")
+    for x in seen.get("terminals") or [] if session else []:
+        if "/" in x.get("address", "") or x.get("state") != "live":
+            continue
+        k = hc_json("get", x["address"])
+        if free(k) and conversation(k) == session:
+            return k
+    return there if free(there) else None
+
+
+def restore(known, entries, path=None):
+    """What `hp project undo` calls once it wrote projects.json, `known`: each project of `entries` ({project: its entry before the change})
+    has the lead it had. One whose session is closed keeps its entry: it leads again if its conversation is resumed, and until then the
+    project has no lead but the one the person picks. All or nothing: a mark that can't be set takes back those before it. Returns
+    {project: the terminal, or None}."""
+    from .base import Fail
+    from .who import conversation
+    tabs = {t["slug"]: t for t in projects.lead_tabs(known, every=True)}
+    with kept(path) as d:
+        found = {slug: again(known, slug, entry) for slug, entry in entries.items()}
+        marked = []
+        for slug, k in found.items():
+            if slug not in tabs or k and mark_of(k) != slug and not label(k["address"], slug):
+                for address in marked:
+                    label(address, None)
+                raise Fail(f"couldn't mark the lead of {slug}")
+            if k and mark_of(k) != slug:
+                marked.append(k["address"])
+        for slug, k in found.items():
+            old = (d.get(slug) or {}).get("at")
+            if old and old != (k or {}).get("address"):
+                label(old, None)
+            d[slug] = _entry(tabs[slug], k, conversation(k) or entries[slug].get("session")) if k else {**entries[slug], "lead": tabs[slug]["key"]}
+    return {slug: k["address"] if k else None for slug, k in found.items()}
+
+
 def choose(known, slug, terminal=None, follow=None, path=None):
     """What `hp project` calls (lib/hp/projectcmd.py) once it wrote projects.json, `known`. terminal: this session leads; None: whoever
     is found in the tab (nobody, when the project's lead is no session of its own now). follow: the same session leads, only the choice

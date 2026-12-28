@@ -280,7 +280,7 @@ function cardOf(data) {
 
 // What "Details" opens: the changes to the projects file, then hp's own notes on them.
 function detailsOf(data) {
-  const notes = notesOf(data).filter((n) => !/ will have: |^(Starts|Changes|Stops|Stays|Goes): /.test(n));
+  const notes = notesOf(data).filter((n) => !/ will have: |^(Back|Starts|Changes|Stops|Stays|Goes): /.test(n) && n.trim() !== data.card?.note);
   return [...(data.diff.length ? ["projects.json", ...data.diff, "A backup is kept."] : []), ...notes];
 }
 

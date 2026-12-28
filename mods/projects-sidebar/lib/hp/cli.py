@@ -117,7 +117,8 @@ def build_parser():
     p.add_argument("project", nargs="?", metavar="PROJECT", help="its id or title (default: every project)")
     p.add_argument("--space", metavar="NAME", help="the closed entry to replace, by the name recorded for it (with --as: a space that was renamed, moved or is ambiguous)")
     p.add_argument("--as", dest="as_space", metavar="NAME", help="the open space that takes its place")
-    psub.add_parser("undo", parents=[common, writing], help="put back the newest backup of projects.json")
+    p = psub.add_parser("undo", parents=[common, writing], help="take back the last change of a project (without one: the last change of any); what was changed since stays")
+    p.add_argument("project", nargs="?", metavar="PROJECT", help="its id or title, a deleted project's too (default: the project that was changed last)")
     return parser
 
 

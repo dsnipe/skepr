@@ -223,7 +223,7 @@ class EndToEnd(Clicked):
         self.assertEqual(first["text"], "Show status Rename… Colour… Add space… Remove space… Set lead… Pause New project… Undo the last change Delete project…")
         self.assertEqual((paused["toast"]["title"], paused["toast"]["level"]), ("Shop is paused", "info"))         # no green dot (SB-70)
         self.assertIn("Resume", again["text"])
-        self.assertTrue(card["text"].startswith("Undo the last change? Changes Shop: news starts again."), card["text"])
+        self.assertTrue(card["text"].startswith("Undo the pause of Shop? Back its active state. Stays every tab"), card["text"])
         self.assertNotIn("projects.json", card["text"])
         self.assertIn('"status": "paused"', card["details"])
         self.assertEqual(undone["toast"]["title"], "Undone")
@@ -249,8 +249,8 @@ class EndToEnd(Clicked):
         self.write("pause", "Shop")
         other = "env -u HC_TERMINAL_ID %s %s project rename Shop Store --yes" % (sys.executable, HP)
         steps = self.menu("undo", "sh:" + other, "apply")
-        self.assertIn("news starts again", steps[0]["text"])
-        self.assertIn("Store is called Shop again", steps[2]["text"])
+        self.assertIn("Undo the pause of Shop?", steps[0]["text"])
+        self.assertIn('Undo the rename of Store? Back the name "Shop".', steps[2]["text"].replace(" The plan changed while the card was open: look again", ""))
         self.assertIn("The plan changed while the card was open", steps[2]["text"])
         self.assertEqual((self.project()["title"], self.project()["status"]), ("Store", "paused"))       # nothing was undone
 
@@ -369,7 +369,7 @@ class Names(Clicked):
         os.unlink(self.projects_path)
         card, = self.menu("icon:Docs|Amber")
         self.assertTrue(card["text"].startswith("Make project Docs?"), card["text"])
-        self.assertNotIn("undo", card["text"])                             # no projects.json yet: no backup to go back to
+        self.assertIn("You can undo this", card["text"])                   # the first project too (PC-34)
         self.menu("icon:Docs|Amber", "apply")
         self.assertEqual(self.read()["projects"]["docs"]["title"], "Docs")
 
@@ -503,7 +503,7 @@ class Delete(Clicked):
     def test_t_sb_48_the_toast_opens_the_undo_card_and_its_button_brings_the_project_back_as_it_was(self):
         before = self.raw()
         done, card, undone = self.menu("delete", "apply", "toast", "apply")[1:]
-        self.assertTrue(card["text"].startswith("Undo the last change? Changes Shop comes back."), card["text"])
+        self.assertTrue(card["text"].startswith("Bring back Shop? Back its name, its colour, "), card["text"])
         self.assertEqual(undone["toast"]["title"], "Undone")
         self.assertEqual(self.raw(), before)
         self.assertEqual([(l["who"], l["command"]) for l in self.log_lines()], [("person", "delete Shop"), ("person", "undo")])
@@ -520,7 +520,7 @@ class Delete(Clicked):
         before = self.raw()
         steps = self.menu("delete", "apply", "headers", "undo", "apply")
         self.assertEqual(steps[2]["headers"], ["project-tools"])                         # Shop is gone, Tools stays
-        self.assertTrue(steps[3]["text"].startswith("Undo the last change? Changes Shop comes back."), steps[3]["text"])
+        self.assertTrue(steps[3]["text"].startswith("Bring back Shop? Back its name, its colour, "), steps[3]["text"])
         self.assertEqual(self.raw(), before)
         self.assertEqual(sorted(self.read()["projects"]), ["apricot", "tools"])
 
@@ -627,7 +627,7 @@ class Colour(Clicked):
         self.assertEqual(picked["rows"][:3], ["Automatic (%s) ✓" % self.auto(), "Olive", "Teal"])
         self.assertEqual((picked["toast"]["title"], picked["toast"]["body"], picked["toast"]["action"]),
                          ("Shop is violet now", "Click to undo", {"name": "projects-sidebar.undo"}))
-        self.assertTrue(card["text"].startswith("Undo the last change? Changes Shop: its colour is as before."), card["text"])
+        self.assertTrue(card["text"].startswith("Undo the change of the colour of Shop? Back the automatic colour. Stays every tab"), card["text"])
         self.assertEqual(undone["toast"]["title"], "Undone")
         self.assertEqual(self.raw(), before)
         self.assertEqual([(l["who"], l["command"]) for l in self.log_lines()], [("person", "set Shop color violet"), ("person", "undo")])
