@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 2262" width="980" height="2262" role="img" aria-label="The project menu on the header row: the menu's entries (Repair… only while a space of the project was closed), the status card, the toast of a pause with Undo, the plan card of an undo, the name written in the heading, the space picker, the one + menu and the New project dialog, the lead picker with its plan card, the red card that deletes a project with the toast that undoes it, and Colour… with its eight swatches, applied at once with Undo, the project drawn in the picked colour, and a space made a project from its own menu">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 2642" width="980" height="2642" role="img" aria-label="The project menu on the header row: the menu's entries (Repair… only while a space of the project was closed), the status card, the toast of a pause with Undo, the plan card of an undo, the name written in the heading, the space picker, the one + menu and the New project dialog, the lead picker with its plan card, the red card that deletes a project with the toast that undoes it, and Colour… with its eight swatches, applied at once with Undo, the project drawn in the picked colour, and a space made a project from its own menu">
 <title>The project menu: what is built (steps U1 to U5 and the New project dialog)</title>
 <style>
 text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
@@ -13,7 +13,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 .arrow{stroke:#0f766e;stroke-width:2;fill:none}
 </style>
 <defs><marker id="fo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0f766e"/></marker></defs>
-<rect width="980" height="2262" fill="#e9edf1"/>
+<rect width="980" height="2642" fill="#e9edf1"/>
 <rect x="700" y="12" width="266" height="26" rx="13" class="note"/>
 <text x="833" y="29" text-anchor="middle" style="font-size:11.5px;font-weight:700;fill:#9a5b00">A DRAWING · INVENTED NAMES</text>
 <text x="20" y="34" class="cap">THE PROJECT MENU ON THE HEADER ROW</text>
@@ -28,7 +28,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <line x1="70" y1="211" x2="262" y2="211" stroke="#3a4046"/>
 <text x="76" y="236" class="ui">Rename</text>
 <text x="76" y="267" class="ui">Colour…</text>
-<text x="76" y="298" class="ui">Add space…</text>
+<text x="76" y="298" class="ui">Add a space…</text>
 <text x="76" y="329" class="ui">Remove space…</text>
 <text x="76" y="360" class="ui">Make lead…</text>
 <line x1="70" y1="375" x2="262" y2="375" stroke="#3a4046"/>
@@ -92,15 +92,15 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="28" y="832" class="uim">its menu says "Rename…" and asks</text>
 <text x="28" y="848" class="uim">in a small dialog.</text>
 
-<text x="336" y="602" style="font-weight:700">6. Add space…, Remove space…</text>
-<text x="336" y="620" class="mut">a picker by name; a move is said</text>
+<text x="336" y="602" style="font-weight:700">6. Add a space…, Remove space…</text>
+<text x="336" y="620" class="mut">Add ticks any number; a move is said</text>
 <rect x="330" y="662" width="300" height="206" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
-<text x="346" y="692" class="ui" style="font-size:15px;font-weight:700">Add a space to Shop</text>
+<text x="346" y="692" class="ui" style="font-size:15px;font-weight:700">Add to Shop</text>
 <rect x="346" y="702" width="268" height="30" rx="9" fill="#17191c" stroke="#3a4046"/><text x="358" y="722" class="uim">Filter spaces</text>
-<rect x="342" y="738" width="276" height="26" rx="6" fill="#343a41"/><text x="352" y="756" class="ui" style="font-size:12.5px">notes</text>
-<text x="352" y="782" class="ui" style="font-size:12.5px">scratch</text><text x="606" y="782" text-anchor="end" class="uim">moves out of Tools</text>
-<text x="352" y="808" class="ui" style="font-size:12.5px;fill:#8b929a">tools-main</text><text x="606" y="808" text-anchor="end" class="uim">the lead's space of Tools</text>
-<rect x="540" y="838" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="579" y="853" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text>
+<rect x="342" y="738" width="276" height="26" rx="6" fill="#343a41"/><rect x="352" y="746" width="11" height="11" rx="3" fill="#e6e8eb" stroke="#e6e8eb"/><path d="M354 751l3 3 4-5" fill="none" stroke="#17191c" stroke-width="1.6"/><text x="370" y="756" class="ui" style="font-size:12.5px">notes</text>
+<rect x="352" y="772" width="11" height="11" rx="3" fill="#e6e8eb" stroke="#e6e8eb"/><path d="M354 777l3 3 4-5" fill="none" stroke="#17191c" stroke-width="1.6"/><text x="370" y="782" class="ui" style="font-size:12.5px">scratch</text><text x="606" y="782" text-anchor="end" class="uim">moves out of Tools</text>
+<rect x="352" y="798" width="11" height="11" rx="3" fill="none" stroke="#3a4046"/><text x="370" y="808" class="ui" style="font-size:12.5px">tools-main</text><text x="606" y="808" text-anchor="end" class="uim">leads Tools</text>
+<rect x="454" y="838" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="493" y="853" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text><rect x="540" y="838" width="70" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="575" y="853" text-anchor="middle" style="font-size:12px;fill:#17191c">Add</text>
 
 <text x="654" y="602" style="font-weight:700">7. One +, and New project…</text>
 <text x="654" y="620" class="mut">writes at once; its toast has Undo</text>
@@ -227,10 +227,11 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 
 <text x="20" y="1872" style="font-weight:700">17. Make it a project</text>
 <text x="20" y="1890" class="mut">first in the menu of a space of no project</text>
-<rect x="60" y="1906" width="212" height="152" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<rect x="60" y="1906" width="212" height="183" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
 <rect x="66" y="1912" width="200" height="29" rx="6" fill="#343a41"/><text x="76" y="1931" class="ui">Make it a project</text>
-<line x1="70" y1="1950" x2="262" y2="1950" stroke="#3a4046"/>
-<text x="76" y="1976" class="ui">Rename…</text><text x="76" y="2007" class="ui">Space settings…</text><text x="76" y="2038" class="ui">Close…</text>
+<text x="76" y="1962" class="ui">Add to a project</text><text x="258" y="1962" text-anchor="end" class="uim">›</text>
+<line x1="70" y1="1981" x2="262" y2="1981" stroke="#3a4046"/>
+<text x="76" y="2007" class="ui">Rename…</text><text x="76" y="2038" class="ui">Space settings…</text><text x="76" y="2069" class="ui">Close…</text>
 
 <text x="336" y="1872" style="font-weight:700">18. One press</text>
 <text x="336" y="1890" class="mut">the space's name, ready to be typed over</text>
@@ -251,7 +252,40 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="20" y="2128" class="mut">No card and nothing to pick: tabs, sessions, Assistants and tasks stay as they are. The name written right after is part of the same step, so one</text>
 <text x="20" y="2146" class="mut">Undo (the toast's, or "Undo: make it a project" in the menu) gives back the plain space. A space named like a project gets a number: "shop-site 2".</text>
 
-<rect x="12" y="2194" width="954" height="52" rx="10" class="box"/>
-<text x="26" y="2216" class="mut">Every write is an hp project command run by the sidebar that stays, by the project's name: the menu never writes a file. hp's rules, backup, log and undo apply.</text>
-<text x="26" y="2234" class="mut">Continue in 6, a click in 8 and the red button in 11 run the plan card; 3, 5, 7, 14 and 17-18 apply at once.</text>
+<text x="20" y="2194" style="font-weight:700">20. A space of a project</text>
+<text x="20" y="2212" class="mut">its menu; the project under › has its colour</text>
+<rect x="12" y="2228" width="208" height="200" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<rect x="18" y="2234" width="196" height="29" rx="6" fill="#343a41"/><text x="28" y="2253" class="ui">Take out of Shop</text>
+<text x="28" y="2284" class="ui">Move to a project</text><text x="208" y="2284" class="uim">›</text>
+<line x1="22" y1="2303" x2="210" y2="2303" stroke="#3a4046"/>
+<text x="28" y="2329" class="ui">Rename…</text><text x="28" y="2360" class="ui">Space settings…</text><text x="28" y="2391" class="ui">Close…</text>
+<rect x="180" y="2304" width="140" height="82" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<rect x="194" y="2324" width="8" height="8" rx="2" fill="#a8b455"/><text x="210" y="2332" class="ui">Tools</text>
+<text x="194" y="2366" class="ui">New project…</text>
+<text x="336" y="2194" style="font-weight:700">21. A move with a lead: a card</text>
+<text x="336" y="2212" class="mut">Now and After, what stays, what stops</text>
+<rect x="330" y="2228" width="300" height="270" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="346" y="2254" class="ui" style="font-size:14px;font-weight:700">Move shop-data to Tools?</text>
+<text x="346" y="2278" class="uim" style="font-weight:700">Now</text><text x="492" y="2278" class="uim" style="font-weight:700">After</text>
+<rect x="346" y="2290" width="8" height="8" rx="2" fill="#31c3b5"/><text x="360" y="2298" class="ui" style="font-size:12px;font-weight:700">Shop</text><text x="360" y="2316" class="ui" style="font-size:12px">shop-site</text><text x="360" y="2334" class="ui" style="font-size:12px;fill:#ffd479">shop-data</text>
+<rect x="346" y="2346" width="8" height="8" rx="2" fill="#a8b455"/><text x="360" y="2354" class="ui" style="font-size:12px;font-weight:700">Tools</text><text x="360" y="2372" class="ui" style="font-size:12px">tools-main</text>
+<rect x="492" y="2290" width="8" height="8" rx="2" fill="#31c3b5"/><text x="506" y="2298" class="ui" style="font-size:12px;font-weight:700">Shop</text><text x="506" y="2316" class="ui" style="font-size:12px">shop-site</text>
+<rect x="492" y="2328" width="8" height="8" rx="2" fill="#a8b455"/><text x="506" y="2336" class="ui" style="font-size:12px;font-weight:700">Tools</text><text x="506" y="2354" class="ui" style="font-size:12px">tools-main</text><text x="506" y="2372" class="ui" style="font-size:12px;fill:#ffd479">shop-data</text>
+<text x="346" y="2402" class="ui" style="font-size:11.5px;font-weight:700">Stops</text><text x="402" y="2402" class="uim">shop-data writes to Shop’s lead.</text>
+<text x="346" y="2424" class="ui" style="font-size:11.5px;font-weight:700">Stays</text><text x="402" y="2424" class="uim">its tabs, sessions and tasks.</text>
+<text x="346" y="2475" class="uim">› Details</text><rect x="454" y="2464" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="493" y="2479" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text><rect x="540" y="2464" width="82" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="581" y="2479" text-anchor="middle" style="font-size:12px;fill:#17191c">Move</text>
+<text x="654" y="2194" style="font-weight:700">22. The lead's space leaves</text>
+<text x="654" y="2212" class="mut">the next lead is chosen in the same card</text>
+<rect x="648" y="2228" width="318" height="190" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<text x="664" y="2254" class="ui" style="font-size:14px;font-weight:700">Take shop-site out of Shop?</text>
+<text x="664" y="2282" class="uim">Its Assistant leads Shop.</text><text x="664" y="2298" class="uim">Who leads after that?</text>
+<rect x="664" y="2310" width="286" height="28" rx="9" fill="#17191c" stroke="#3a4046"/><text x="674" y="2329" class="ui" style="font-size:12px">Nobody: Shop goes on without a lead</text><text x="936" y="2329" class="uim">▾</text>
+<rect x="786" y="2378" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="825" y="2393" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text><rect x="872" y="2378" width="78" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="911" y="2393" text-anchor="middle" style="font-size:12px;fill:#17191c">Take out</text>
+
+<text x="20" y="2532" class="mut">With no lead concerned and no last space, 6, 20 and the move are written at once and the toast has Undo. With a lead, or when a project loses its</text>
+<text x="20" y="2550" class="mut">last space, the card comes first: it says what stays and what stops, and the project that goes. One Undo gives back both projects.</text>
+
+<rect x="12" y="2574" width="954" height="52" rx="10" class="box"/>
+<text x="26" y="2596" class="mut">Every write is an hp project command run by the sidebar that stays, by the project's name: the menu never writes a file. hp's rules, backup, log and undo apply.</text>
+<text x="26" y="2614" class="mut">A click in 8 and the red button in 11 run the plan card; 6, 20 and 21 only when a lead or a last space is concerned; 3, 5, 7, 14 and 17-18 apply at once.</text>
 </svg>

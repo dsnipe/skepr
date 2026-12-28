@@ -159,7 +159,7 @@ function menuIcon(command, args) {
   const own = { "role.menu": "mods/menu-tasks/user-round.svg", "session.link": "mods/menu-tasks/link.svg", "move.menu": "mods/workspace-chrome/panel-right.svg", "mod.open": "mods/keybinds/keyboard.svg", "coordinator.edit": "mods/workspace-chrome/file-text.svg", "coordinator.switch": "mods/coordinator/arrow-left-right.svg", "coordinator.restart": "mods/coordinator/rotate-ccw.svg" }[command];
   if (own) return own;
   if (command === "projects.make" || command === "projects.join") return "mods/workspace-chrome/folder-plus.svg";
-  if (command === "projects.takeout") return "mods/workspace-chrome/x.svg";
+  if (command === "projects.takeout") return "mods/workspace-chrome/minus.svg";
   const name = command.endsWith(".close") || command === "lead.stop" ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") || command === "tabs-tasks.newspace" ? "plus" : command === "worktree" ? "git-branch" : command === "app.help" ? "terminal" : command === "app.theme" || command === "space.settings" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
