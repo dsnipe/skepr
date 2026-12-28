@@ -29,8 +29,8 @@ The two Insights are apart because neither needs the other. The tab counts what 
 reads the log; the log is read only by your Assistant, when you ask it for tips. So whoever wants the tab doesn't start a log of
 themselves with it.
 
-Coming from a version where these were on, they are off after the update. The installer names once what you were using
-and the command that brings it back.
+Coming from a version where these were on, they are off after the update. The installer names once what was on or
+in your layout, and the command that brings it back.
 
 ## Autopilot
 

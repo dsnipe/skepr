@@ -122,6 +122,13 @@ class Command(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("`skepr experiments on autopilot` turns it on", r.stdout)
 
+    def test_a_topic_asked_by_name_says_it_is_off(self):
+        for name in ("insights", "autopilot"):   # an Assistant told of it before an update asks for it still
+            r = self.ran("help", name)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(f"skepr experiments on {name}", r.stderr)
+            self.assertIn("Don't bring it up", r.stderr)
+
 
 class Prompts(unittest.TestCase):
     def on(self, *ids):
