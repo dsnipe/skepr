@@ -148,11 +148,13 @@ test("a space named like a project gets a number after its name", async () => {
 });
 
 test("two spaces of one name: the space is given by its id", async () => {
-  const words = "project new --from-space --json --yes --space=w2 -- notes";
+  const words = "project new --from-space --json --yes --space=mac-a/w2 -- notes";
   const { toMake } = await import("../../../mods/projects-sidebar/project-menu.js");
   const spaces = [{ id: "w1", name: "notes" }, { id: "w2", name: "notes" }];
-  const got = toMake(spaces, JSON.stringify(PROJECTS), "w2");
-  assert.deepEqual([got.space, got.title], ["w2", "notes"], words);
+  // with the machine: hp reads a bare id as the first of that id among all machines
+  const got = toMake(spaces, JSON.stringify(PROJECTS), "w2", "mac-a");
+  assert.deepEqual([got.space, got.title], ["mac-a/w2", "notes"], words);
+  assert.equal(toMake([...spaces, { id: "vm/w2", name: "notes" }], JSON.stringify(PROJECTS), "vm/w2", "mac-a").space, "vm/w2");
 });
 
 test("Rename of the project menu writes the name in the list, and the toast says it with Undo", async () => {

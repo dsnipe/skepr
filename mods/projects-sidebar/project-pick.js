@@ -62,8 +62,6 @@ const rootOf = (text) => {
     return null;
   }
 };
-// A name as hp compares it (schema.fold_name): one case and one Unicode form. hp still refuses what this misses.
-
 // The project that has the typed name already: { slug, title, spaces: Set of ids, lead }, or null.
 export function projectNamed(projectsText, typed, machine) {
   const root = rootOf(projectsText);

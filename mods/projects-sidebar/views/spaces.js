@@ -187,7 +187,7 @@ export class Spaces {
         this.readUndos(cx);
       },
       (name, cx) => (this.otherCommand?.(name, cx) ? null : this.scopeKey(name, cx)),
-      { text: () => this.projectsText, name: (slug, given, cx) => this.startNaming(slug, given, cx) },
+      { text: () => this.projectsText, core: () => this.coreName ?? null, name: (slug, given, cx) => this.startNaming(slug, given, cx) },
     ).start(cx);
     // A git call, on another machine a process there: only when its answer could have changed (see `due`).
     every(cx, 250, (cx) => this.checkNew(cx));

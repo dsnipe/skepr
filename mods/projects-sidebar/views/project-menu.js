@@ -158,7 +158,7 @@ export class MenuRunner {
 
   // "Make it a project" (SF-247): no card and nothing to pick. The project takes the space's name, then it is written in the list.
   async make(id, cx) {
-    const to = toMake(spaces(), this.list?.text(), id);
+    const to = toMake(spaces(), this.list?.text(), id, this.list?.core());
     if (!to) return;
     const result = await hp(hpWrite("make", to.title, "write", { space: to.space }), CHANGE_MS);
     this.onWritten(cx);

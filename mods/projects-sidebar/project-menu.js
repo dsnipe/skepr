@@ -1,7 +1,7 @@
 // The project menu's pure half (docs/projects/sidebar-contract.md section 11): its entries, the words given to `hp`, and what hp's answer looks
 // like as a toast or a card. No herdr import, no file, no clock; nothing here throws. views/project-menu.js draws it and runs hp.
 // The menu changes projects ONLY by running `hp project` (Q-42), and every argument for that is made by hpWrite below.
-import { readRoot } from "./lead-icons.js";
+import { leadKey, readRoot } from "./lead-icons.js";
 import { COLOUR_NAMES, projectColour } from "./project-colour.js";
 
 export const MOD = "projects-sidebar";
@@ -174,11 +174,12 @@ function leadWords(given) {
 // plan on a card first (Q-41).
 export const atOnce = (action) => ["pause", "resume", "colour", "rename", "make"].includes(action);
 
-// The name of a project made from a space (SF-247): the space's own, with a number after it while another project has it (in any case, as hp
-// compares names), and the words hp finds the space by: its name, or its id when another space has that name. null: the space is not there.
 // A project's name as hp compares it (PC-1): one case, one Unicode form. One way for every "is it taken" of the window.
 export const folded = (name) => String(name ?? "").trim().normalize("NFKC").toLowerCase().normalize("NFKC");
-export function toMake(spaces, projectsText, id) {
+// The name of a project made from a space (SF-247): the space's own, with a number after it while another project has it, and the words hp
+// finds the space by: its name, or, when another space has that name, its id with the machine (hp reads a bare id as the first of that id
+// among all machines). null: the space is not there.
+export function toMake(spaces, projectsText, id, coreName) {
   const list = Array.isArray(spaces) ? spaces : [];
   const space = list.find((s) => s?.id === id);
   if (!isName(space?.name)) return null;
@@ -186,7 +187,7 @@ export function toMake(spaces, projectsText, id) {
   const base = space.name.normalize("NFC").trim();
   let title = base;
   for (let n = 2; titles.has(folded(title)); n += 1) title = `${base} ${n}`;
-  return { title, space: list.filter((s) => folded(s?.name) === folded(base)).length > 1 ? id : base };
+  return { title, space: list.filter((s) => folded(s?.name) === folded(base)).length > 1 ? (leadKey(id, coreName) ?? id) : base };
 }
 
 // What says that a name is another project's, or null. own: the id of the project being renamed.

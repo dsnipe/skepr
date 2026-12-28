@@ -314,7 +314,7 @@ class Names(Clicked):
         self.assertEqual(said["error"], "There is already a Tools.")
         self.assertEqual(self.raw(), before)
 
-    def test_t_sb_84_a_space_is_made_a_project_and_the_name_typed_after_is_part_of_the_same_step(self):
+    def test_t_sb_109_a_space_is_made_a_project_and_the_name_typed_after_is_part_of_the_same_step(self):
         before = self.read()["projects"]
         made, named = self.menu("make:Amber", "name:Project A")
         self.assertEqual((made["field"], made["toast"]["title"], made["toast"]["body"]), ("Amber", "Amber is a project now", "Its tabs and tasks are unchanged"))
