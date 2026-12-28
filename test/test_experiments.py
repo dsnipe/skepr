@@ -2,6 +2,7 @@
 them agree, the command keeps them, herdr-task and the prompts are silent of one that is off, and an update from a version where
 they were on turns them off, says so once and loses nothing of the layout. Every try is on a throwaway root."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import argparse
 import importlib.util
 import json
 import os
@@ -189,8 +190,36 @@ class NothingRuns(unittest.TestCase):
                 except RuntimeError:
                     pass
             self.assertEqual(bool(looked), on)
-        self.assertIn('not addon_off("autopilot") and any(', words("mods", "tasks", "bin", "herdr_task", "scheduler.py"))
-        self.assertTrue(callable(scheduler.addon_off))
+
+    def test_off_the_scheduler_isnt_started_for_it(self):
+        store = tempfile.mkdtemp(prefix="skepr-exp-")
+        self.addCleanup(shutil.rmtree, store, True)
+        with open(os.path.join(store, ".autopilot.json"), "w") as f:
+            json.dump({"spaces": {"sp1": {"on": True}}}, f)
+        for on in (False, True):
+            ran = []
+            with mock.patch.multiple(scheduler, STORE=store, APP_HOME=store, addon_off=lambda x: not on, store_files=lambda: [], hc_json=lambda *a: None,
+                                     run=lambda args: ran.append(args) or subprocess.CompletedProcess(args, 0, "", "")), \
+                    mock.patch.object(scheduler.planner_config, "load", lambda: {"projects": {}}):
+                got = scheduler.ensure_scheduler()
+            self.assertEqual((got["started"], bool(ran)), (on, on))
+
+    def test_off_no_command_wakes_an_assistant(self):
+        """"on" and "run-now" wake at once, past the scheduler: off, they refuse, say how to turn it on, and change nothing."""
+        home = tempfile.mkdtemp(prefix="skepr-exp-")
+        self.addCleanup(shutil.rmtree, home, True)
+        state = os.path.join(home, ".autopilot.json")
+        with open(state, "w") as f:
+            json.dump({"spaces": {"sp1": {"on": True, "folder": home}}}, f)
+        was, woke = open(state).read(), []
+        for sub in ("on", "run-now"):
+            args = argparse.Namespace(autopilot=sub, json=True, space="sp1", everywhere=False, every=None, on=None, heartbeat=None, name=None, space_folder=None, here=False)
+            with mock.patch.multiple(autopilot, STORE=home, STATE=state, HEARTBEATS=os.path.join(home, "beats"), window_spaces=lambda: None,
+                                     off_note=lambda x: "off: `skepr experiments on autopilot`", deliver=lambda *a: woke.append(a)):
+                with self.assertRaises(base.Fail) as e:
+                    autopilot.cmd_autopilot(args)
+            self.assertIn("skepr experiments on autopilot", str(e.exception))
+        self.assertEqual((woke, open(state).read()), ([], was))
 
 
 class Installed(unittest.TestCase):
@@ -247,7 +276,7 @@ class Installed(unittest.TestCase):
 
     def used(self):
         self.put(".local/share/skepr/tasks/.autopilot.json", {"spaces": {"sp1": {"on": True}, "sp2": {"on": False}}})
-        self.put(".local/state/skepr/service/usage.jsonl", '{"kind":"view","tab":"skepr-insights","at":1}\n')
+        self.put(".local/state/skepr/service/usage.jsonl", '{"kind":"view","view":"tab","space":"sp1","tab":"s1","ms":9000,"at":1,"from":"window"}\n')
 
     def test_a_fresh_install_has_none_and_says_nothing_of_them(self):
         out = self.skepr("install", "--yes")
@@ -266,7 +295,7 @@ class Installed(unittest.TestCase):
         kept = {rel: open(self.p(rel)).read() for rel in (".local/share/skepr/tasks/.autopilot.json", ".local/state/skepr/service/usage.jsonl")}
         out = self.skepr("update", "--yes")
         [line] = [x for x in out.splitlines() if "skepr experiments on" in x]
-        self.assertIn("off now, as experiments: Autopilot (on in 1 space), Insights, Usage insights. Nothing they kept is deleted; "
+        self.assertIn("off now, as experiments: Autopilot (on in 1 space), Insights (the tab beside Tasks), Usage insights. Nothing they kept is deleted; "
                       "`skepr experiments on autopilot insights usage` brings them back", line)
         self.assertEqual(self.tabs(), ["files", "changes", "tasks", "artifacts"])
         for rel, text in kept.items():
@@ -274,14 +303,18 @@ class Installed(unittest.TestCase):
         self.assertNotIn("skepr experiments on", self.skepr("update", "--yes"))
 
     def test_an_update_where_none_was_used_says_nothing(self):
-        self.from_before()
+        def no_tab(d):
+            body = find(d, "panel-body")
+            body["children"] = [c for c in body["children"] if c["id"] != BLOCK]
+        self.from_before(no_tab)
         self.put(".config/skepr/settings.json", {"everywhere": {"off": ["autopilot"]}})
         self.used()
         self.put(".local/state/skepr/service/usage.jsonl", "")
         self.put(f"{APP}/layouts/skepr.json", json.dumps({**self.layout()}))
         out = self.skepr("update", "--yes")
         self.assertNotIn("Autopilot", out)
-        self.assertNotIn("Usage insights", out)
+        self.assertNotIn("nsights", re.sub(re.escape(ROOT) + r"|experiments-hide\S*", "", out))
+        self.assertNotIn("skepr experiments on", out)
 
     def test_the_layout_is_the_same_before_and_after(self):
         """Skepr's own and one the person changed: off by the update, on again, off, on: every size, block and order is as it was."""

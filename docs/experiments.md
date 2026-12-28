@@ -78,6 +78,9 @@ it on. Where merge checks left run times, **Pipeline** shows how long they took 
 the **⋯** menu has how each number is counted, how much data is behind them, **Export JSON** and **Share as artifact**:
 both hold totals per project, never a task's text.
 
+It opens from its word in the tab bar and from **⋯** in Tasks; Herdr's command palette has no entry for it, since a mod's palette
+can't ask whether an experiment is on.
+
 What each number is: [Task metrics](insights.md#task-metrics). In a narrow window the tab moves into **More**.
 
 ## Usage insights

@@ -2216,8 +2216,8 @@ def blocks_follow(r, on):
 
 def went_off(root, had_tab):
     """What a person used that an update to this version turns off, as words, and the ids that bring it back. Autopilot: on in a
-    space, its add-on not off. The usage log: it has lines. Insights: the tab was there and the log has it opened, or there is no
-    log to tell."""
+    space, its add-on not off. The usage log: it has lines. Insights: its tab was in the layout, and is gone from it now; nothing
+    kept tells whether anyone opened it."""
     w = where_for(root)
     off = dig(json_file(w.path("settings")), ("everywhere", "off"))
     off, on, said = off if isinstance(off, list) else [], experiments_on(root), []
@@ -2227,8 +2227,8 @@ def went_off(root, had_tab):
         said.append(("autopilot", f"Autopilot (on in {n} space{'s' if n > 1 else ''})"))
     log = (read(os.path.join(w.path("service"), "usage.jsonl")) or b"") + (read(os.path.join(w.path("service"), "usage.1.jsonl")) or b"")
     logged = bool(log.strip()) and "insights" not in off   # the log's add-on had the id "insights" then
-    if had_tab and "insights" not in on and (b"skepr-insights" in log or not logged):
-        said.append(("insights", "Insights"))
+    if had_tab and "insights" not in on:
+        said.append(("insights", "Insights (the tab beside Tasks)"))
     if logged and "usage" not in on:
         said.append(("usage", "Usage insights"))
     return said

@@ -123,7 +123,8 @@ class Autopilot(unittest.TestCase):
                             ("HEARTBEATS", os.path.join(self.tmp, "beats")), ("run", never), ("hc_json", never),
                             ("space_info", lambda s: ("~", self.folder) if s == "sp1" else (None, None)),
                             ("window_spaces", lambda: None), ("ensure_scheduler", self.scheduler),
-                            ("coordinator_in", lambda s: None), ("store_files", lambda: self.lists)):
+                            ("coordinator_in", lambda s: None), ("store_files", lambda: self.lists),
+                            ("off_note", lambda x: None)):  # the experiment is on (off: test_experiments.py)
             p = mock.patch.object(ap, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -368,7 +369,7 @@ class Autopilot(unittest.TestCase):
         self.cmd("on", space="sp1")
         args = __import__("argparse").Namespace(autopilot="list", json=False)
         out = self.io.StringIO()
-        with self.redirect(out), __import__("unittest.mock").mock.patch.object(self.ap, "off_note", lambda x: None):   # the experiment is on
+        with self.redirect(out):
             self.ap.cmd_autopilot(args)
         lines = out.getvalue().splitlines()
         self.assertTrue(lines[0].startswith("Everywhere: Every hour"), lines)

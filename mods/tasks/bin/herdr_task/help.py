@@ -80,6 +80,11 @@ def cmd_help(args):
     have = topics()
     if args.topic:
         if args.topic not in have:
+            # an Assistant told of it before it went off (an update, a switch) learns why
+            from .addons import off_note
+            off = [n for n in (off_note(x) for x in {"insights": ("insights", "usage"), "autopilot": ("autopilot",)}.get(args.topic, ())) if n]
+            if off:
+                raise Fail("\n".join(off + ["Don't bring it up with the person unless they ask about it."]))
             raise Fail(f"No topic {args.topic!r}: {', '.join(have)}.")
         print(have[args.topic][1], end="")
     else:
