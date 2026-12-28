@@ -105,6 +105,7 @@ describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
     }
   });
   test("an Assistant's Autopilot, on: its switch and words in the header's greys", () => {
+    kept = { "addons.experiments": ["autopilot"] };
     const on = { apFor: "sp1", apBump: 0, apBlank: true, ap: { on: true, next_run: Date.now() + 420000 } };
     terminals = [{ address: "t1", state: "live", labels: { "herdr.role": "coordinator", "herdr.space": "sp1" } }];
     spaces = [{ id: "sp1", name: "shop-site", tabs: [{ id: "tb1" }] }];
@@ -115,6 +116,9 @@ describe("the pane with the keyboard: its name in a grey chip (SF-182)", () => {
     expect(said(byId("ap-beat-p1"), "text_color").at(-1)).toBe("foregroundc0");
     panes = [terminal(), second()];
     expect(colours().filter((c) => ["accent", "dim"].includes(c as string))).toEqual([]);
+    kept = {};
+    header(false, 600, on);
+    expect([byId("ap-group-p1"), byId("ap-beat-p1")]).toEqual([undefined, undefined]);
   });
 });
 
@@ -317,7 +321,10 @@ describe("the pane header says the state in a word", () => {
 // SF-187: the open tab is a sheet that runs into the one below, the others are quiet words; on the right Tasks, Insights,
 // Artifacts and More
 describe("the tab bar: sheet tabs and the words on the right", () => {
+  // with Insights, an experiment, turned on: its block is in the layout then (mods/tabs-tasks/insights-panel.js)
+  const WITH = { id: "root", children: [{ id: "panel-body", children: [{ id: "tasks" }, { id: "skepr-insights" }] }] };
   const lay = (open = 1) => {
+    kept["addons.experiments"] = ["insights"]; shownLayout = WITH;
     spaces = [{ id: "sp1", name: "shop-site", folder: "/dev", active: true, tabs: ["Assistant", "Lead"].map((name, i) => ({ id: "tb" + i, name, active: i === open, status: "idle" })) }];
     panes = [0, 1].map((i) => ({ pane: "p" + i, tab: "tb" + i, terminal: "t" + i, program: CLAUDE, status: "idle" }));
     terminals = [{ address: "t0", state: "live", status: "idle", labels: { "herdr.role": "coordinator", "herdr.tab": "tb0" }, program: CLAUDE }];
@@ -372,13 +379,12 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
     for (const id of ["tasks", "artifacts"]) { bar(); ran = []; click("panel-" + id); expect(ran).toEqual(SHOW(id)); }
   });
   test("a click on the open panel's word hides it; Insights counts afresh and shows", () => {
-    lay(); shownLayout = { id: "root", children: [{ id: "panel", hidden: false }, { id: "panel-body", active: "tasks" }] };
+    lay(); shownLayout = { id: "root", children: [{ id: "panel", hidden: false }, { id: "panel-body", active: "tasks", children: WITH.children[0].children }] };
     bar(1200); ran = []; click("panel-tasks");
     expect(ran).toEqual([["layout.hide", { id: "panel" }]]);
     expect(classes("panel-tasks", "text_color")).toEqual(["foreground"]);
     ran = []; click("panel-skepr-insights");
     expect(ran.map((r) => r[0])).toContain("layout.show");
-    shownLayout = {};
   });
   test("More's list starts the keyboard at the open panel", () => {
     given = { tab: "more", rows: [{ id: "files", label: "Files", on: false }, { id: "changes", label: "Changes", on: true }] };
@@ -397,6 +403,29 @@ describe("the tab bar: sheet tabs and the words on the right", () => {
     lay(); bar(600);
     expect(right()).toEqual(["panel-tasks", "panel-more"]);
     expect(more()).toEqual(["Files", "Changes", "Insights", "Artifacts"]);
+  });
+  test("Insights off, or on before its block is in the layout: no word and no row for it", () => {
+    for (const [on, shown] of [[undefined, WITH], [[], WITH], [["usage", "autopilot"], WITH], [["insights"], { id: "root", children: [{ id: "panel-body", children: [{ id: "tasks" }] }] }]] as const) {
+      lay(); kept["addons.experiments"] = on; shownLayout = shown; bar();
+      expect(right()).toEqual(["panel-tasks", "panel-artifacts", "panel-more"]);
+      bar(600);
+      expect(more()).toEqual(["Files", "Changes", "Artifacts"]);
+    }
+  });
+  test("a space that showed Insights: the panel closes with it, its choice is kept, and it opens again with it", () => {
+    const stored: string[] = [], real = (globalThis as any).localStorage;
+    (globalThis as any).localStorage = { getItem: () => null, setItem: (_k: string, v: string) => stored.push(v) };
+    try {
+      const v: any = new (Tabs as any)(), sp = { id: "sp1" };
+      Object.assign(v, { panels: { sp1: "skepr-insights" }, space: "sp1", pending: null });
+      const look = (hidden: boolean, active: string, offered: string[]) => { ran = []; v.syncPanel(sp, { hidden }, { active }, offered); return ran; };
+      expect(look(true, "tasks", ["tasks"])).toEqual([]);
+      expect([v.panels.sp1, stored]).toEqual(["skepr-insights", []]);
+      expect(look(true, "tasks", ["tasks", "skepr-insights"])).toEqual(SHOW("skepr-insights"));
+      look(false, "skepr-insights", ["tasks", "skepr-insights"]);
+      expect(look(false, "tasks", ["tasks"])).toEqual([]);   // off, and the person opened Tasks: that is their choice now
+      expect(v.panels.sp1).toBe("tasks");
+    } finally { (globalThis as any).localStorage = real; }
   });
   test("the artifacts add-on off: no word and no row for it", () => {
     lay(); kept["addons.off"] = ["artifacts"]; bar();

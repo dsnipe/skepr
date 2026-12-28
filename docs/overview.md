@@ -91,28 +91,6 @@ In the web app, click a project's line in Tasks to see only it: what runs, then 
 
 ![A project's view: what waits, what is working, and the queue in order](overview/tasks-project.png)
 
-## Insights: how the work goes
-
-**Insights** is a tab beside Tasks in the window (not in the web app yet). Its first screen, **What to check**, shows up to
-two changes from the period before (more review rounds, slower merge checks, …), then Done out of ended tasks, the median
-lead time and the daytime wait, then the projects: **Activity** (tasks) or **Tokens**. Tokens are fresh tokens (input,
-output and cache writes) per ended task against the average of all of them; 1.3× and up is marked, from 10 tasks. There
-is no money anywhere. Where usage is missing or a machine did not answer, shares and ratios are a dash. The numbers are
-`herdr-task stats --insights`, for this machine and the linked ones; opened from Tasks or the Plan it takes their
-project. A project's row, a review or wait finding and the Done and daytime wait figures open a screen of their own: the
-project's shares and token types, review rounds beside the period before, waits by time of day, and tasks closed before
-Ready. **Show in Tasks** there lists those tasks in Tasks, without acting on any.
-
-The second screen, **Compare**, puts two things side by side and says how they differ, never why. **Projects**: fresh
-tokens per task, done, ready, times, review rounds and the daytime wait of two of them over the same dates.
-**Models**: the tasks of two models, by default only in projects both worked in; a task whose model was not recorded is
-left out and said. **Before & after**: pick a merged task or a date, and read the days before it against the days from
-it on. Where merge checks left run times, **Pipeline** shows how long they took over the period and stage by stage.
-
-**All stats** lists every topic, and
-the **⋯** menu has how each number is counted, how much data is behind them, **Export JSON** and **Share as artifact**:
-both hold totals per project, never a task's text.
-
 ## Waiting on you
 
 One list in three sections: Answer, Accept, Stuck. In each, tasks that hold up others come first, then the oldest. A question, permission or plan opens in its row and is
@@ -214,13 +192,11 @@ hp status
 | Add one task | Title, optional brief, where, priority; Next or For later. | **+** in Tasks or N; **New for later** in Plan |
 | Order work | Ask for "after X", "for later", a priority. | the chat, or `herdr-task add --after` |
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
-| Let it run | The Assistant works between your messages. | Autopilot switch in its header |
 | See at a glance who needs you | Each session says its role, what it is on and one word: a red dot for a question or an error, a green one for ready work; everything else is quiet ([more](settings.md#how-the-window-looks)). | the left panel, the tabs, a pane's header |
 | Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
 | Jump | Go to any space or task; list every key. | Ctrl+K · Ctrl+Shift+? |
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |
 | Accept | Check the proof and merge. | **Review** on a Ready row |
-| See how work goes | What changed, and tasks and tokens per project. | the **Insights** button, or Insights in Tasks' ⋯ |
 | Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |
 | Share a plan | Put a task into the planner. | **Add to plan** in Plan |
 | Chat | Find in a chat, dictate, call (needs an ElevenLabs key). | Ctrl+F · Ctrl+Shift+D · Ctrl+Shift+Space |

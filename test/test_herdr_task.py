@@ -123,7 +123,8 @@ class Autopilot(unittest.TestCase):
                             ("HEARTBEATS", os.path.join(self.tmp, "beats")), ("run", never), ("hc_json", never),
                             ("space_info", lambda s: ("~", self.folder) if s == "sp1" else (None, None)),
                             ("window_spaces", lambda: None), ("ensure_scheduler", self.scheduler),
-                            ("coordinator_in", lambda s: None), ("store_files", lambda: self.lists)):
+                            ("coordinator_in", lambda s: None), ("store_files", lambda: self.lists),
+                            ("off_note", lambda x: None)):  # the experiment is on (off: test_experiments.py)
             p = mock.patch.object(ap, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -7099,7 +7100,7 @@ class AssistantSettings(unittest.TestCase):
         # nothing differs from Herdr's default: no line says who set it
         self.assertNotIn("; set for", note)
         self.assertNotIn("; your setting", note)
-        self.assertEqual(len(note.split("\n")), 17)  # how to tell another session (SF-201), head, 14 lines (Suggested next message included), the Reactions guide
+        self.assertEqual(len(note.split("\n")), 18)  # how to tell another session (SF-201), head, 15 lines (every experiment is on here: Autopilot and Insights too), the Reactions guide
         self.assertIn("- Suggested next message: on (end each reply", note)
 
     def test_the_block_for_a_space_with_its_own(self):
@@ -7122,14 +7123,15 @@ class AssistantSettings(unittest.TestCase):
         self.assertIn("- Tasks at once: 3 per folder", note)
         self.assertIn("- Task notes: start notes set", note)
         self.assertIn("- Before the agent starts: ln -s ../node_modules . (runs in each new worktree first", note)
-        self.assertEqual(self.line(note, "Autopilot"), "- Autopilot: on, every 30 minutes, direction: Ship the beta; set for this space")
+        self.assertEqual(self.line(note, "Autopilot"), "- Autopilot: on, every 30 minutes, direction: Ship the beta. Before you act on a <herdr-autopilot> message or answer about it, "
+                         "run `herdr-task help autopilot`; set for this space")
         self.assertIn("- Reactions: off", note)
         self.assertIn("never react", note.split("\n")[-1])
         self.assertNotIn("👀", note)
         labels = self.terminals["t5"]["labels"]
         self.assertEqual(labels["herdr.reactions"], "off")
         self.assertEqual(sorted(self.aset.parse(labels["herdr.settings"])),
-                         sorted(["review", "merge", "proof", "agent", "base", "worktrees", "max_running", "overload", "notes", "setup", "autopilot", "reactions", "suggestions", "feedback"]))
+                         sorted(["review", "merge", "proof", "agent", "base", "worktrees", "max_running", "overload", "notes", "setup", "autopilot", "insights", "reactions", "suggestions", "feedback"]))
         # another space inherits Everywhere's, with its own merge
         self.assistant("t6", "sp2")
         other = self.aset.session_note("t6")
@@ -7506,8 +7508,10 @@ class Feedback(unittest.TestCase):
         from herdr_task import templates, reactions, autopilot
         with open(os.path.join(ROOT, "templates", "assistant.md")) as f:
             a = f.read()
-        for words in ("## Feedback for Skepr", "Leave feedback for Skepr about", "--no", "--later", "duplicate", "--comment", "in the middle of something urgent"):
+        for words in ("## Feedback for Skepr", "Leave feedback for Skepr about", "--no", "duplicate", "--comment", "in the middle of something urgent"):
             self.assertIn(words, a)
+        from herdr_task import help as topics
+        self.assertIn("--later", topics.AUTOPILOT)   # only an Autopilot wake uses it: told while that experiment is on
         with open(os.path.join(ROOT, "templates", "worker.md")) as f:
             self.assertIn(templates.FEEDBACK_RULE.strip(), f.read())
         self.assertIn(templates.FEEDBACK_RULE, templates.WORKER_MD)

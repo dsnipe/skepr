@@ -215,18 +215,20 @@ class AddonOffSays(unittest.TestCase):
             self.assertEqual(titles.get(k), v, k)
 
     def test_list_and_switch_in_the_settings_file(self):
-        r = self.herdr_task("addons", "--json", settings={"everywhere": {"off": ["machines", "autopilot"], "theme": "x"}})
+        r = self.herdr_task("addons", "--json", settings={"everywhere": {"off": ["machines", "voice"], "theme": "x", "experiments": ["autopilot"]}})
         rows = {x["id"]: x["on"] for x in json.loads(r.stdout)["addons"]}
-        self.assertEqual((rows["machines"], rows["autopilot"]), (False, False), r.stderr)
+        self.assertEqual((rows["machines"], rows["autopilot"]), (False, True), r.stderr)
         r = self.herdr_task("addons", "on", "Other machines")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Other machines is on now", r.stdout)
         with open(self.settings) as f:
             d = json.load(f)
-        self.assertEqual(d["everywhere"], {"off": ["autopilot"], "theme": "x"})
-        r = self.herdr_task("addons", "on", "autopilot")
+        self.assertEqual(d["everywhere"], {"off": ["voice"], "theme": "x", "experiments": ["autopilot"]})
+        # an experiment that is on has its switch here too; off, it isn't in the list any more (test_experiments.py)
+        r = self.herdr_task("addons", "off", "autopilot")
         with open(self.settings) as f:
-            self.assertNotIn("off", json.load(f)["everywhere"])
+            self.assertEqual(json.load(f)["everywhere"], {"off": ["voice"], "theme": "x"})
+        self.assertNotIn("autopilot", self.herdr_task("addons").stdout)
         r = self.herdr_task("addons", "on", "nope")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("No add-on 'nope'", r.stderr)
@@ -237,10 +239,10 @@ class AddonOffSays(unittest.TestCase):
         self.assertIn("switch it there", r.stderr)
 
     def test_autopilot_list_says_it_is_off(self):
-        r = self.herdr_task("autopilot", "list", settings={"everywhere": {"off": ["autopilot"]}})
-        self.assertIn("The Autopilot add-on is off on this machine", r.stdout.splitlines()[0], r.stderr)
+        r = self.herdr_task("autopilot", "list", settings={"everywhere": {}})
+        self.assertIn("Autopilot is an experiment and is off on this machine", r.stdout.splitlines()[0], r.stderr)
         r = self.herdr_task("autopilot", "list", "--json")
-        self.assertIn("herdr-task addons on autopilot", json.loads(r.stdout)["addon_off"])
+        self.assertIn("skepr experiments on autopilot", json.loads(r.stdout)["addon_off"])
 
     def test_tell_says_other_machines_is_off(self):
         from unittest import mock

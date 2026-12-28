@@ -28,10 +28,6 @@ What is new since Shepherdr 3.1.46, where this product began.
 - With the Projects layout, the sidebar shows each project as a group, with a menu to make, rename, colour, change or delete it.
 - Optional in the sidebar: a strip of project chips with shortcuts, and machine tags.
 
-### Insights
-- A new Insights tab shows what changed lately, how long tasks take and where time and tokens go, for each project.
-- Numbers from your linked machines are included, and you are told when one did not answer.
-
 ### Web app
 - The Plan screen and answering from the Tasks list work in the web app too, including on your phone.
 - Besides Tailscale, you can now reach the web app at your own address behind Cloudflare Access.

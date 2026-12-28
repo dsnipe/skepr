@@ -1,6 +1,6 @@
 # Usage insights
 
-An add-on that keeps a private log of how you use Skepr, so your own Assistant can look at it and suggest better
+An [experiment](experiments.md): `skepr experiments on usage` turns it on. It keeps a private log of how you use Skepr, so your own Assistant can look at it and suggest better
 ways to work when you ask ("How do I use Skepr? Any tips?").
 
 ## The promise
@@ -11,11 +11,12 @@ ways to work when you ask ("How do I use Skepr? Any tips?").
 - **Never your words.** It keeps kinds, ids, counts and times: which screen, for how long, which button, which
   feature, that an error showed. Never a message, a secret, a file's contents or what you typed.
 - **Read only when you ask.** Your Assistant reads it only when you ask about how you work, and never sends it on.
-- **Off is off.** Settings › Window › Add-ons › Usage insights: off, nothing more is recorded. Delete, right under the
-  switch, removes the log on this computer and on your other machines.
+- **Off is off, and it starts off.** Until you turn it on nothing is recorded, and once off (`skepr experiments off usage`, or its
+  switch in Settings › Window › Add-ons) nothing more is. The log so far stays. Delete, right under the switch, removes it on this
+  computer and on your other machines.
 
-On by default: it is your own data on your own disk, like your shell history, and tips need some history to be any
-good. Switch it off any time.
+It is your own data on your own disk, like your shell history, and tips need some history to be any good: turn it on a while before
+you ask for them.
 
 ## What is recorded
 
@@ -103,7 +104,7 @@ round, tokens (output, and context read) and, apart, the reviewers' tokens (a ta
 is said, never summed). A removed task is gone from the lists and counts nowhere. Findings and tokens are as under
 "Kept on each task" above.
 
-`--insights 7|30|90` is what the Insights tab draws, as JSON: the projects, the changes worth a look, the period's tasks
+`--insights 7|30|90` is what the Insights tab ([an experiment too](experiments.md#insights)) draws, as JSON: the projects, the changes worth a look, the period's tasks
 (titles only), `models` (per header project, "" for all: every pair of models by exact model id, on the projects both
 worked in and on all; tasks with no recorded model are counted as `unknown`) and `pipeline` (merge checks' run times
 by day or week and each stage's median; empty with no runs). `--split 2026-12-05` (with `--of <project>`) is Before &

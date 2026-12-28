@@ -518,6 +518,7 @@ class Scheduler(Base):
         def setup(c):
             assistant(c)
             c.list([])
+            c.write(c.settings, {"everywhere": {"experiments": ["autopilot"]}})
             c.write(".autopilot.json", {"spaces": {"sp1": {"on": True, "name": "sp1", "folder": c.folder, "next_run": 1}}})
         c = self.case(setup)
 
@@ -541,6 +542,7 @@ class Scheduler(Base):
             assistant(c)
             assistant(c, "t8", "sp2")
             c.list([])
+            c.write(c.settings, {"everywhere": {"experiments": ["autopilot"]}})
             c.write(".autopilot.json", {"spaces": {sp: {"on": True, "name": sp, "folder": c.folder, "next_run": 1} for sp in ("sp1", "sp2")}})
         self.every_point(setup, [scheduler], allow=killed_mid_send)
 

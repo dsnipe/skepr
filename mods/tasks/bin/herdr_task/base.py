@@ -121,15 +121,19 @@ def sync_held():
 
 # Skepr's add-ons (lib/addons.json): one the person switched off in Skepr settings >
 # Window is in Everywhere's "off" (the settings file, or HERDR_TASK_SETTINGS), and its
-# background work here stops (autopilot, browsers, the sync to other machines).
+# background work here stops (browsers, the sync to other machines). An experiment ("experiment" there) is off until
+# it is turned on (addons.py cmd_experiments): Everywhere's "experiments" has the ones that are on.
+EXPERIMENTS = ("autopilot", "insights", "usage")
+
+
 def addon_off(name):
     path = os.environ.get("HERDR_TASK_SETTINGS") or WHERE.path("settings")
     try:
         with open(path) as f:
-            off = (json.load(f).get("everywhere") or {}).get("off")
+            ids = (json.load(f).get("everywhere") or {}).get("experiments" if name in EXPERIMENTS else "off")
     except (OSError, ValueError, AttributeError):
-        return False
-    return isinstance(off, list) and name in off
+        ids = None
+    return (isinstance(ids, list) and name in ids) != (name in EXPERIMENTS)
 
 
 def now():

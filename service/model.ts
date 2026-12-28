@@ -14,6 +14,7 @@ import { isHelper, subagentsOf } from "../core/chat-view.js";
 const { place, refOf, taskKey, autoPrefix, reportOf, secondLine, leftOf, queueReason, machineOf } = T as any;
 import * as S from "../core/spaces.js";
 const { spacesFromDoc, sidebarOf, assistantOf, isUnread, inOrder, byMachineOrder, machineOrderOf } = S as any;
+import { offList } from "./window.ts";
 import * as N from "../core/notify.js";
 const { spaceLevel } = N as any;
 import * as AP from "../core/autopilot.js";
@@ -199,6 +200,8 @@ export class Model {
     return this.pilotRead();
   }
   private async readAutopilotNow() {
+      // its experiment off: herdr-task isn't asked, and what was read goes
+      if (!this.pilotOn()) { this.autopilot = {}; this.pilotSeen = ""; this.pilotReadAt = 0; return; }
       try { this.settings = JSON.parse(readFileSync(settingsFile(), "utf8")) ?? {}; } catch {}
       const seen = this.pilotInputs();
       if (!this.pilotForced && seen === this.pilotSeen && Date.now() - this.pilotReadAt < PILOT_AGAIN) return;
@@ -223,6 +226,9 @@ export class Model {
         this.pilotReadAt = answer === null ? 0 : Date.now();
       } catch { this.pilotSeen = ""; }
   }
+
+  /** Autopilot is an experiment (docs/experiments.md): no space has one, and nothing is read, until it is turned on. */
+  private pilotOn() { return !offList().includes("autopilot"); }
 
   /** A space's Autopilot as herdr-task has it, when it has a record of it. */
   pilotKnown(id: string) { return this.autopilot[id] ?? null; }
@@ -420,6 +426,7 @@ export class Model {
     const fromDocs = [null, ...this.machines].flatMap((m) => spacesFromDoc(this.docs.get(m), m));
     // each machine's spaces in the order the person dragged them into (core/spaces.js inOrder), Herdr's for the rest
     // and the machines in the order the person dragged them into (SHEP-153)
+    const piloted = this.pilotOn();
     const spaces = byMachineOrder(inOrder([...fromDocs, ...own.filter((x: any) => !fromDocs.some((y: any) => y.id === x.id))], this.value("spaces-chat")?.order), machineOrderOf(this.value("spaces-chat"))).map((s: any, at: number) => {
       const k = assistantOf(s, terminals as any[]);
       // a task belongs to the space that started it, else to the space in its folder (as the window's counts)
@@ -431,9 +438,9 @@ export class Model {
         changedAt: Math.max(0, ...(s.tabs ?? []).flatMap((t: any) => t.terminals ?? []).map((a: string) => Number((this.hub.terminals.get(a) as any)?.status_ms) || 0)),
         section: bar.sections.find((x: any) => (x.spaces ?? []).includes(s.id))?.id ?? null,
         assistant: k?.address ?? null, turn: (k as any)?.turn ?? 0, assistantStatus: (k as any)?.status?.state ?? null,
-        autopilot: this.pilotOf(s.id).on ? { next: this.pilotOf(s.id).next_run ?? null } : null,
+        autopilot: piloted && this.pilotOf(s.id).on ? { next: this.pilotOf(s.id).next_run ?? null } : null,
         git: this.gitOf(s),
-        pilot: this.pilotOf(s.id),
+        pilot: piloted ? this.pilotOf(s.id) : null,
         unread: isUnread(k, seen) && spaceLevel(this.value("notify") ?? {}, s.id) !== "Off",
         red: here.filter((r) => r.section === "needs").length + ((k as any)?.status?.state === "blocked" ? 1 : 0),
         green: here.filter((r) => r.section === "ready").length,

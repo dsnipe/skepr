@@ -13,6 +13,7 @@ import type { Hub } from "./hub.ts";
 import { HOME, appHome, where, writable } from "./paths.ts";
 import * as V from "../core/voice.js";
 import { secretBin } from "./secrets.ts";
+import { EXPERIMENTS, offList } from "./window.ts";
 import { voiceTool, lookHere, shown, type Ack, type Nav, type VoiceIO, type Where } from "./voice-tools.ts";
 import { hearing, type HearIO } from "./voice-hear.ts";
 export type { ChatView } from "./voice-hear.ts";
@@ -49,13 +50,16 @@ export async function api(path: string, key: string, init: RequestInit = {}) {
   return r.status === 204 ? null : r.json();
 }
 
+/** The experiments a call is told of: those that are on (service/window.ts). */
+const tried = () => { const off = offList(); return EXPERIMENTS.filter((x) => !off.includes(x)); };
+
 /** The "Herdr chat" voice agent, up to this spec (core/voice.js ensureAgent); only its id, a tag of the key and the
  *  spec are kept here, never the key. */
 export function agentId(key: string, made = "", dir = secretsDir(), call = api) {
   const file = join(dir, "elevenlabs-agent.env");
   const tag = createHash("sha256").update(key).digest("hex").slice(0, 16);
   return ensureAgent({
-    saved: envFile(file), tag, made,
+    saved: envFile(file), tag, made, tried: tried(),
     api: (path: string, init?: RequestInit) => call(path, key, init),
     save: (id: string, spec: string) => { writable(file); mkdirSync(dir, { recursive: true, mode: 0o700 }); writeFileSync(file, agentFile(id, tag, spec), { mode: 0o600 }); },
   }) as Promise<string>;
@@ -209,7 +213,7 @@ export function voiceCall(hub: Hub, deps: CallDeps, first: Page) {
     const signed_url = await (deps.dial ?? (() => dialElevenLabs(hub)))();
     if (ended) return;
     ws = new WebSocket(signed_url);
-    ws.onopen = () => { said = here(); toVoice(opening(said)); };
+    ws.onopen = () => { said = here(); toVoice(opening(said, tried())); };
     ws.onmessage = async (e) => {
       if (ended) return;
       let m: any;

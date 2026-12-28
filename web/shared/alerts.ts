@@ -281,6 +281,8 @@ export const PUSH_TOPICS = [
   { id: 'assistant', label: 'Messages from the Assistant', about: "A space's Assistant wrote in its chat" },
   { id: 'autopilot', label: 'Autopilot updates', about: 'What an Assistant did when its Autopilot woke it' },
 ] as const
+/** those a device is offered: Autopilot's only while that experiment is on (off: the snapshot's) */
+export const offeredTopics = (off: string[] | undefined) => PUSH_TOPICS.filter((t) => t.id !== 'autopilot' || !!off && !off.includes('autopilot'))
 export type PushTopic = (typeof PUSH_TOPICS)[number]['id']
 /** a device turned on now: what needs you (its questions among them) and a task ready for its Accept; never routine
  *  progress (SHEP-243) */

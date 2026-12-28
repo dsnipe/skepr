@@ -1,0 +1,178 @@
+// SF-259: experiments (docs/experiments.md). Off, one is shown nowhere: not in Settings › Window, a voice call, the Tasks menu; on, it is
+// as any add-on. Its block in the layout goes and comes back while the window is open (mods/tabs-tasks/insights-panel.js), and
+// nothing else in the file changes. No window runs here: herdr is a stand-in, the layout's file one string that layout() reads.
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fakeHerdr } from "./fake-herdr";
+import { built, fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
+
+const settings = join(mkdtempSync(join(tmpdir(), "skepr-experiments-")), "settings.json");
+process.env.HERDR_TASK_SETTINGS = settings;
+const everywhere = () => JSON.parse(readFileSync(settings, "utf8")).everywhere;
+const keep = (e: any) => writeFileSync(settings, JSON.stringify({ everywhere: e }));
+
+const SHIPPED = readFileSync(new URL("../layouts/skepr.json", import.meta.url), "utf8");
+let files: Record<string, string> = {}, shared: Record<string, any> = {}, ran: any[] = [], refuse = "", given: any = {};
+const LAY = "/app/layouts/skepr.json", KEPT = "/app/data/skepr/blocks.json";
+mock.module("herdr", () => fakeHerdr({
+  appHome: () => "/app", home: () => "/h", layout: () => JSON.parse(files[LAY]), shared: (k: string) => shared[k], setShared: (k: string, v: any) => { shared[k] = v; },
+  readTextFile: async (p: string) => files[p] ?? null, run: (...a: any[]) => { ran.push(a); }, props: () => given, theme: () => ({}), settings: () => ({}),
+  writeTextFile: async (p: string, text: string, was?: string) => {
+    if (p === refuse) throw new Error("read-only");
+    if (was !== undefined && was !== files[p]) throw new Error("changed since it was read");
+    files[p] = text;
+  },
+}));
+mock.module("gpui-kit", () => fakeGpuiKit());
+mock.module("gpui-base", () => fakeGpuiBase());
+const { InsightsPanel, BLOCK, holder } = await import("../mods/tabs-tasks/insights-panel.js");
+const addons = await import("../lib/addons.js");
+const W = await import("./window.ts");
+const V = await import("../core/voice.js") as any;
+const { offeredTopics } = await import("../web/shared/alerts.ts");
+
+const node = (n: any, id: string): any => (n.id === id ? n : (n.children ?? []).map((c: any) => node(c, id)).find(Boolean));
+const tree = () => JSON.parse(files[LAY]);
+const change = (f: (t: any) => void) => { const t = tree(); f(t); files[LAY] = JSON.stringify(t, null, 2); };
+const tabs = () => node(tree(), "panel-body").children.map((c: any) => c.id);
+const seen = () => JSON.parse(files[KEPT] ?? "{}")[BLOCK]?.state;
+const panel = () => { const p: any = new InsightsPanel(); p.ready = true; return p; };
+const turn = (on: boolean) => { shared["addons.experiments"] = on ? ["insights"] : []; };
+beforeEach(() => { files = { [LAY]: SHIPPED }; shared = { layout: "skepr" }; ran = []; refuse = ""; given = {}; keep({}); });
+
+describe("the block in the layout", () => {
+  test("Skepr's layout has none; on, it is beside Tasks; off and on again, the file is the same", async () => {
+    const p = panel();
+    await p.follow();
+    expect(files[LAY]).toBe(SHIPPED);
+    expect(files[KEPT]).toBeUndefined();
+    turn(true);
+    await p.follow();
+    expect(tabs()).toEqual(["files", "changes", "tasks", BLOCK, "artifacts"]);
+    // the person's own: sizes, another order, a block of theirs
+    change((t) => { node(t, "sidebar").size = { px: 311 }; const b = node(t, "panel-body"); b.children.unshift(b.children.splice(3, 1)[0]); b.children.push({ id: "mine", type: "block", content: { mod: "notes" } }); b.active = BLOCK; });
+    const before = tree();
+    await p.follow();
+    turn(false);
+    await p.follow();
+    expect(tabs()).toEqual(["files", "changes", "tasks", "artifacts", "mine"]);
+    expect([node(tree(), "panel-body").active, ran]).toEqual(["tasks", [["layout.hide", { id: "panel" }]]]);
+    turn(true);
+    await p.follow();
+    expect(tree()).toEqual(before);
+  });
+
+  test("moved into a part of the person's own, it comes back there; that part gone, beside Tasks", async () => {
+    turn(true);
+    const p = panel();
+    await p.follow();
+    change((t) => { const b = node(t, "panel-body"); const [x] = b.children.splice(3, 1); t.children.push({ id: "right", type: "column", children: [{ id: "clock", type: "block", content: { mod: "clock" } }, { ...x, size: { px: 210 } }] }); });
+    const before = tree();
+    turn(false); await p.follow();
+    expect(holder(tree())).toBeNull();
+    turn(true); await p.follow();
+    expect(tree()).toEqual(before);
+    turn(false); await p.follow();
+    change((t) => { t.children.pop(); });
+    turn(true); await p.follow();
+    expect(tabs()).toEqual(["files", "changes", "tasks", BLOCK, "artifacts"]);
+  });
+
+  test("one the person took out while it was on stays out", async () => {
+    turn(true);
+    const p = panel();
+    await p.follow(); await p.follow();
+    change((t) => { const b = node(t, "panel-body"); b.children = b.children.filter((c: any) => c.id !== BLOCK); });
+    const own = files[LAY];
+    await p.follow(); await panel().follow();
+    expect(files[LAY]).toBe(own);
+  });
+
+  test("not before the switches were read, nor in another layout; a file that can't be written is tried again, not lost", async () => {
+    turn(true);
+    const p = panel();
+    p.ready = false; await p.follow();
+    p.ready = true; shared.layout = "main"; await p.follow();
+    expect(files[LAY]).toBe(SHIPPED);
+    shared.layout = "skepr";
+    const said = console.error; console.error = () => {};
+    try {
+      refuse = LAY; await p.follow(1000);
+      expect(seen()).toBeUndefined();
+      refuse = ""; await p.follow(2000);
+      expect(files[LAY]).toBe(SHIPPED);
+      await p.follow(12000);
+      expect([tabs().includes(BLOCK), seen()]).toEqual([true, "in"]);
+    } finally { console.error = said; }
+  });
+});
+
+describe("the switches", () => {
+  const rows = () => W.windowSection(() => undefined).rows as any[];
+  const keys = () => rows().map((r) => r.key);
+
+  test("a fresh install: off, no row in Settings, and Settings says nothing of experiments", () => {
+    expect(W.offList()).toEqual(["autopilot", "insights", "usage"]);
+    expect(W.offPlugins()).toEqual(["autopilot", "usage"]);
+    expect(keys()).not.toContain("insights.delete");
+    expect(JSON.stringify(rows())).not.toMatch(/autopilot|insight|experiment/i);
+  });
+
+  test("on: a row like any add-on's; switched off there, it is gone again and other switches stay", async () => {
+    keep({ off: ["voice", "autopilot", "insights"], theme: "x" });   // an old off of these ids says nothing now
+    const put: Record<string, any> = {};
+    const set = async (k: string, v: unknown) => { put[k] = v; };
+    await W.setWindow("addon.autopilot", "on", set);
+    await W.setWindow("addon.usage", "on", set);
+    expect(everywhere()).toEqual({ off: ["voice", "autopilot", "insights"], theme: "x", experiments: ["autopilot", "usage"] });
+    expect(put).toEqual({ "addons.experiments": ["autopilot", "usage"] });
+    expect(W.offList()).toEqual(["voice", "insights"]);
+    expect(keys()).toEqual(expect.arrayContaining(["addon.autopilot", "addon.usage", "insights.delete"]));
+    expect(rows().find((r) => r.key === "addon.usage").hint).toContain("skepr experiments on usage brings it back");
+    await W.setWindow("addon.autopilot", "off", set);
+    await W.setWindow("addon.usage", "off", set);
+    expect(everywhere()).toEqual({ off: ["voice", "autopilot", "insights"], theme: "x" });
+    expect(keys()).not.toContain("addon.autopilot");
+  });
+
+  test("the window's own switches (lib/addons.js) say the same", async () => {
+    const m = JSON.parse(readFileSync(new URL("../lib/addons.json", import.meta.url), "utf8"));
+    const offered = () => addons.offered(m).map((a: any) => a.id);
+    shared["addons.off"] = ["insights", "voice"];
+    expect([addons.on("insights"), addons.on("usage"), addons.on("voice"), addons.on("artifacts")]).toEqual([false, false, false, true]);
+    expect(offered().filter((id: string) => addons.EXPERIMENTS.includes(id))).toEqual([]);
+    const e: any = { off: ["voice"] };
+    addons.flip("insights", true)(e);
+    expect([addons.on("insights"), e, offered().includes("insights")]).toEqual([true, { off: ["voice"], experiments: ["insights"] }, true]);
+    addons.flip("voice", true)(e);
+    addons.flip("insights", false)(e);
+    expect([addons.on("insights"), addons.on("voice"), e]).toEqual([false, true, { off: ["insights"] }]);   // an old off of its id is nobody's word now
+  });
+});
+
+test("the Tasks menu has Insights only while it is on", async () => {
+  const { default: Menu } = await import("../mods/tasks-menu/main.js");
+  const cx: any = { focus_handle: () => ({ focus() {} }), notify() {} };
+  const labels = () => { const m: any = new (Menu as any)(); m.init({}, cx); built.length = 0; m.render(cx); return built.flatMap((e: any) => e.kids.filter((k: any) => typeof k === "string")); };
+  given = { menu: "group" };
+  expect(labels()).not.toContain("Insights");
+  turn(true);
+  expect(labels()).toContain("Insights");
+});
+
+test("a voice call is told of an experiment only while it is on", () => {
+  const all = (on: string[]) => JSON.stringify([V.agentSpec(on), V.opening("Tasks", on)]);
+  expect(all([])).not.toMatch(/autopilot|insight/i);
+  expect(all(["autopilot"])).toMatch(/autopilot_run/);
+  expect(all(["autopilot"])).not.toMatch(/insight/i);
+  expect(all(["usage"])).toMatch(/usage insights/);
+  expect(V.specTag(V.agentSpec(["autopilot"]))).not.toBe(V.SPEC);
+});
+
+test("alerts on a device: no Autopilot row while it is off, or before that is known", () => {
+  const ids = (off?: string[]) => offeredTopics(off).map((t) => t.id);
+  for (const off of [undefined, ["autopilot"]]) expect(ids(off)).not.toContain("autopilot" as any);
+  expect(ids(["voice"])).toContain("autopilot");
+});

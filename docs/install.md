@@ -200,7 +200,7 @@ Skepr keeps its own data in its own folders, never under Herdr's name (`skepr wh
 ```text
 ~/.config/skepr/              settings.json (Skepr settings), model-picks.json
 ~/.local/share/skepr/         tasks/, artifacts/, secrets/ (the vault, owner-only), worktrees/ (new tasks'), tools.json
-~/.local/state/skepr/         service/ (the web service's token, log, usage insights), browser/ (task browsers'
+~/.local/state/skepr/         service/ (the web service's token and log), browser/ (task browsers'
                               sign-ins), secret-drop/, cli-check.json, machine-hold.json, migrate.json (the move's journal)
 ~/.cache/skepr/               safe to delete; CACHEDIR.TAG keeps backups out (macOS: ~/Library/Caches/skepr)
 ```

@@ -60,8 +60,7 @@ on macOS or Linux, with Claude Code or Codex.
   you accept it, Skepr merges it, through a pull request if the repository is on GitHub.
 - **A plan for later.** Work you haven't started yet, grouped by goal, with progress for each project.
 - **Your phone and other machines.** A web app on your private Tailscale network, and every machine you link in Herdr.
-- **Work while you're away.** Automations start tasks on a schedule. Autopilot lets an Assistant carry on between your
-  messages.
+- **Work while you're away.** Automations start tasks on a schedule.
 
 There is also a browser for each task, a vault for keys, and voice with an ElevenLabs key. [The overview](docs/overview.md)
 shows it all with pictures.
@@ -120,7 +119,7 @@ More: [install](docs/install.md), [update](docs/upgrading.md), [use it without t
 - **The rules are guidance, not a sandbox.** Roles, reviews and the borders between projects are instructions and hooks. An
   agent with a shell can do what you can do, as far as its own CLI's permissions let it.
 - **A review is another agent's opinion**, not a proof.
-- **You accept every merge by default.** A setting can let Skepr merge on its own. Autopilot and automations work with
+- **You accept every merge by default.** A setting can let Skepr merge on its own. Automations work with
   nobody watching, so turn them on with care.
 - **It uses your own agent plans.** Every task is a full agent session, and a review is one more.
 

@@ -51,7 +51,7 @@ test('sent only to its own service; off there, nothing more is kept', async () =
 })
 
 test('the switch is followed live: off keeps nothing, on again starts afresh', () => {
-  followOff(['insights'])
+  followOff(['usage'])
   note('feature', { type: 'jump' })
   expect(pending()).toEqual([])
   followOff(['voice'])
@@ -68,7 +68,7 @@ test('Delete drops what the page still holds', () => {
 test('time while off is never counted', () => {
   setSystemTime(new Date(1_000_000))
   noteView(ui())
-  followOff(['insights'])
+  followOff(['usage'])
   noteView(ui({ task: 'SHOP-2' }))
   setSystemTime(new Date(4_600_000)) // an hour off
   followOff([])
@@ -78,4 +78,21 @@ test('time while off is never counted', () => {
   expect(pending()[0]).toMatchObject({ view: 'task', task: 'SHOP-2' })
   expect(pending()[0].ms).toBe(0)
   setSystemTime()
+})
+
+test('nothing is sent before a snapshot says it is on, nor while one leaves the list out', async () => {
+  const asked: string[] = []
+  const fetchWas = globalThis.fetch
+  globalThis.fetch = (async (u: string) => { asked.push(u); return new Response('{}') }) as any
+  try {
+    followOff(undefined)
+    note('feature', { type: 'jump' })
+    expect(pending()).toEqual([])
+    await flush()
+    expect(asked).toEqual([])
+    followOff([])
+    note('feature', { type: 'jump' })
+    await flush()
+    expect(asked).toEqual(['api/action'])
+  } finally { globalThis.fetch = fetchWas }
 })

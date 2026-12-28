@@ -12,7 +12,7 @@
 // Under them, Add-ons: a switch for each add-on lib/addons.json gives one (lib/addons.js). Off is
 // shared "addons.off" (the mods follow at once) and Everywhere's "off" in ~/.config/skepr/settings.json
 // (herdr-task, here and on other machines). One that others need, or that needs one that's off,
-// can't flip until they do: its line says which.
+// can't flip until they do: its line says which. An experiment (docs/experiments.md) has a row only while it is on.
 // Usage insights has a Delete under its switch: the usage log here and on every linked machine
 // (core/usage.js DELETE, over herdr-core's link as every other cross-machine read).
 
@@ -20,7 +20,7 @@ import { v_flex } from "gpui-base";
 import { shared, setShared, exec, machines } from "herdr";
 import { toggleSwitch, button } from "./ui.js";
 import { DELETE } from "./core/usage.js";
-import { on, blockers, flip } from "./addons.js";
+import { on, blockers, flip, offered } from "./addons.js";
 // The switches, their words and an add-on's line: core/settings.js, shared with the web app.
 import { SWITCHES, ADDONS, SECTIONS, INSIGHTS, addonAbout } from "./core/settings.js";
 export { SWITCHES };
@@ -57,16 +57,16 @@ export function layoutSection(view, t) {
       const st = flag(s.key);
       return view.row(t, s.title, s.about, toggleSwitch(`layout-${s.id}`, st.on, () => st.flip(st.on)));
     }))
-    .when(Boolean(m?.addons?.some((a) => a.switch)), (el) => el
+    .when(offered(m).length > 0, (el) => el
       .child(view.heading(t, ADDONS))
-      .children(m.addons.filter((a) => a.switch).flatMap((a) => {
+      .children(offered(m).flatMap((a) => {
         const now = on(a.id), stop = blockers(m, a.id, !now);
-        const about = addonAbout(a.about, now, stop.map(title));
+        const about = addonAbout(a.about, now, stop.map(title), a.experiment ? a.id : null);
         const row = view.row(t, a.title, about, toggleSwitch(`addon-${a.id}`, now, (next, _e, cx) => {
-          const list = flip(a.id, next);
-          view.change((cfg) => { const e = (cfg.everywhere ??= {}); if (list.length) e.off = list; else delete e.off; }, cx);
+          const keep = flip(a.id, next);
+          view.change((cfg) => keep(cfg.everywhere ??= {}), cx);
         }, { disabled: stop.length > 0 }));
-        if (a.id !== "insights") return [row];
+        if (a.id !== "usage") return [row];
         return [row, view.row(t, INSIGHTS.title, deleted && deleted !== "…" ? deleted : INSIGHTS.about,
           button("insights-delete", INSIGHTS.button, { disabled: deleting(), onClick: (_e, cx) => deleteUsage(cx) }))];
       })));
