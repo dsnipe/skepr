@@ -7404,6 +7404,7 @@ class Feedback(unittest.TestCase):
 
     def test_the_issue_is_redacted_and_complete(self):
         self.assistant()
+        # a repo saved before the setting went (SF-262) is ignored
         self.settings({"everywhere": {"agents": {"feedback_repo": "https://github.com/acme/shep.git"}}})
         code, out = self.say(
             "Tasks panel loses a task's status line", "--file", "--surface", "web",
@@ -7415,7 +7416,7 @@ class Feedback(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("Filed: https://github.com/acme/shep/issues/42", out)
         create = self.gh[-1]
-        self.assertEqual(create[:5], ["gh", "issue", "create", "--repo", "acme/shep"])
+        self.assertEqual(create[:5], ["gh", "issue", "create", "--repo", "dsnipe/skepr"])
         self.assertEqual(create[create.index("--title") + 1], "Tasks panel loses a task's status line")
         b = self.body
         for head in ("## Goal", "## What happened", "## What was tried", "## Expected", "## Suggested fix", "## Steps to reproduce", "## Environment"):

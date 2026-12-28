@@ -156,10 +156,10 @@ export const byGoal = (a, b) => rank(a.priority) - rank(b.priority) || (a.target
 // planner); waits: row id -> start_waits (words; null: it would run now; no entry: not known); bucket(entry { folder,
 // space, name }): the scope menu's key; scope: "" all. Answers { rows, goals, progress }: rows.plan (linked: delegated or
 // added) and rows.here (not linked) with a planner, else rows.later; every one a To do or Scheduled, in order.
-// goals: the setting (shared "tasks.goals"). When goals show and a To do has one, groups: [{ key ("" No goal), name,
+// When goals show and a To do has one, groups: [{ key ("" No goal), name,
 // done, total, url, rows (its To do and Scheduled), all (every task of it, as rows) }] in order, No goal last, and
 // Later is grouped by them; else null.
-export function planRows({ lists, view, via = null, waits = null, bucket, scope = "", goals = "auto", now = Date.now() }) {
+export function planRows({ lists, view, via = null, waits = null, bucket, scope = "", now = Date.now() }) {
   const rows = { plan: [], here: [], later: [] };
   const every = new Map(); // a goal's key -> the rows of all its tasks
   const inScope = (list, task) => !scope || bucket({ folder: list.folder, space: task?.space ?? null, name: list.name }) === scope;
@@ -195,16 +195,16 @@ export function planRows({ lists, view, via = null, waits = null, bucket, scope 
     }
   }
   for (const part of Object.values(rows)) part.sort(byPlan);
-  return { rows, groups: groupsOf({ lists, view, via, bucket, scope, goals, rows, every }), progress: progressOf(lists, bucket, scope, now) };
+  return { rows, groups: groupsOf({ lists, view, via, bucket, scope, rows, every }), progress: progressOf(lists, bucket, scope, now) };
 }
 
 // A goal's task rows by what the Plan says of them: at work (running, ready, queued), later (To do, Scheduled), done.
 const WORK_ORDER = { running: 0, ready: 1, queued: 2 };
 const byWork = (a, b) => (WORK_ORDER[a.section] ?? 3) - (WORK_ORDER[b.section] ?? 3) || byPlan(a, b);
 
-function groupsOf({ lists, view, via, bucket, scope, goals, rows, every }) {
+function groupsOf({ lists, view, via, bucket, scope, rows, every }) {
   const todo = [...rows.plan, ...rows.here, ...rows.later].sort(byPlan);
-  if (!goalsShow(goals, lists.flatMap((l) => l.tasks)) || !every.size) return null;
+  if (!goalsShow(lists.flatMap((l) => l.tasks)) || !every.size) return null;
   const known = mergedGoals(goalsOf({ lists, view, via, bucket }).filter((g) => !scope || g.bucket === scope)).sort(byGoal);
   const out = [];
   for (const g of known) {

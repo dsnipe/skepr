@@ -1307,11 +1307,6 @@ export interface Snapshot {
   /** everything waiting on the human, oldest first, each once: what the Needs you view lists and every count counts */
   needs: Need[]
   settings: SettingSection[]
-  /** Settings › Window's look switches, as the window follows them: the space's tabs, worktree spaces in the sidebar,
-   *  bold unread spaces, red and green counts, the Tasks status filters, the space on task rows, subagents above the box */
-  look?: { tabs: boolean; worktrees: boolean; unread: boolean; red: boolean; green: boolean; filters: boolean; place: boolean; helpers: boolean }
-  /** Settings › Tasks › Goals: auto, on or off (core/tasks.js goalsShow) */
-  goals?: 'auto' | 'on' | 'off'
   /** while goals show: the planner's (`planner view`'s goals, projects and here; via: the machine asked; view null: not
    *  read yet) and each goal's finished tasks, more of them than `tasks` keeps */
   planGoals?: { view: any; via: string | null; done?: PlanData['done'] }

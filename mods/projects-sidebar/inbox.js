@@ -39,11 +39,11 @@ import { dirsReady } from "./dirs.js";
 import { readAll } from "./list-all.js";
 import { notifies, spaceOfTerminal } from "./notify.js";
 import { toast, toastWho as whoOf } from "./ui.js";
-import { exec, appHome, home, focused, shared, setShared, watchFolder, readTextFile, writeTextFile, playSound, settings, run, layout } from "herdr";
+import { exec, appHome, home, focused, shared, setShared, watchFolder, readTextFile, writeTextFile, playSound, settings, run } from "herdr";
 import { terminals, agents, panes, spaces } from "./live.js";
 import { chatPane } from "./core/spaces.js";
 import { every, go, holder } from "./repeat.js";
-import { dialogOn, openTaskDialog } from "./task-dialog.js";
+import { openTaskDialog } from "./task-dialog.js";
 import { showLeadHere } from "./lead-tab.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
@@ -212,19 +212,12 @@ function agentAlerts() {
 }
 
 // A click on an alert's toast (the tab bar's "alert-<terminal>" command; a mod command carries
-// no args): a task's agent opens on its chat in the Tasks panel, anything else goes to the agent.
+// no args): a task's agent opens on its chat in the task's dialog, anything else goes to the agent.
 export function toAlert(args) {
   const terminal = args?.terminal;
   if (!terminal) return;
   const k = terminals().find((x) => x.address === terminal);
-  if (k?.labels?.["herdr.task"] && dialogOn()) return void openTaskDialog({ terminal, title: agentInfo(terminal)?.title ?? null });
-  if (k?.labels?.["herdr.task"] && hasNode(layout(), "tasks-thread")) {
-    setShared("tasks.thread", { terminal, task: null, title: agentInfo(terminal)?.title ?? null, at: Date.now() });
-    run("layout.select", { stack: "panel-body", child: "tasks" });
-    run("layout.select", { stack: "tasks", child: "tasks-thread" });
-    run("layout.show", { id: "panel" });
-    return;
-  }
+  if (k?.labels?.["herdr.task"]) return void openTaskDialog({ terminal, title: agentInfo(terminal)?.title ?? null });
   toAgent(terminal);
 }
 
@@ -431,17 +424,9 @@ export function toAgent(address) {
 }
 
 // A terminal with no pane (a task worker or reviewer, which has no tab by design): its raw
-// screen in the Tasks panel's task view, Terminal side (mods/chat/panel.js openTaskThread(),
-// then requestWorkerTerminal()). A layout without that view gets Herdr's own peek.
-const hasNode = (n, id) => Boolean(n && typeof n === "object") && (n.id === id || (n.children ?? []).some((c) => hasNode(c, id)));
+// screen in the task's dialog, on its Terminal tab (lib/task-dialog.js).
 export function peekTerminal(terminal, task = null, title = null) {
-  if (dialogOn()) return void openTaskDialog({ terminal, task, title: title ?? agentInfo(terminal)?.title ?? null }, "term");
-  if (!hasNode(layout(), "tasks-thread")) { run("terminal.peek", { terminal }); return; }
-  setShared("tasks.thread", { terminal, task, title: title ?? agentInfo(terminal)?.title ?? null, at: Date.now() });
-  run("layout.select", { stack: "panel-body", child: "tasks" });
-  run("layout.select", { stack: "tasks", child: "tasks-thread" });
-  run("layout.show", { id: "panel" });
-  setShared("tasks.thread.termreq", { terminal, at: Date.now() });
+  void openTaskDialog({ terminal, task, title: title ?? agentInfo(terminal)?.title ?? null }, "term");
 }
 
 function selectTab(tab) {

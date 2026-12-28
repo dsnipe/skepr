@@ -103,7 +103,7 @@ export function planModel(snap: Snapshot, data: PlanData | null, picked: string 
   const lists = listsOf(snap, data?.done)
   // read, or failed with nothing read: the To do tasks can still be shown
   const built = data && (view || error)
-    ? planRows({ lists, view, via, bucket, scope, waits: (data.waits ?? null) as null, goals: snap.goals, now })
+    ? planRows({ lists, view, via, bucket, scope, waits: (data.waits ?? null) as null, now })
     : null
   const order = new Map(scopes.map((b, i) => [b.key, i]))
   const progress = ((built?.progress ?? []) as Progress[])

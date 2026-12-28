@@ -1,5 +1,5 @@
 // The new-task form (SF-67), as the window's (mods/task-new), from Tasks and the Plan: title, an optional brief, where
-// (project and folder, from the lists herdr-task keeps on every machine), priority, after, goal (while goals show) and
+// (project and folder, from the lists herdr-task keeps on every machine), priority, after, goal and
 // Next or For later; or send it to the folder's Assistant to write the brief and add it. A dialog; on a phone, the whole
 // screen. The rules are lib/task-new.js's.
 import clsx from 'clsx'
@@ -136,8 +136,7 @@ export function NewTaskForm({ ask: opened, snap, phone, placeId, read }: { ask: 
   const list = folder?.list
   const after = [...new Set([...picked, ...splitAfter(typed)])]
   const open = openTasks(list) as { ref: string; title: string }[]
-  const withGoal = snap.goals !== 'off'
-  const goals = withGoal ? (goalNames(list) as string[]) : []
+  const goals = goalNames(list) as string[]
   const will = !later && !assist && list ? (whenWords(lists ?? [], list, { after, priority }) as string) : ''
   const choose = (next: { key: string; folder: string }) => { setPick(next); setPicked([]) }
 
@@ -233,12 +232,10 @@ export function NewTaskForm({ ask: opened, snap, phone, placeId, read }: { ask: 
                   onChange={(e) => setTyped(e.target.value)} />
               </div>
             </Row>
-            {withGoal ? (
-              <Row name="Goal">
-                <input data-new="goal" aria-label="Goal" maxLength={200} list="new-goals" value={goal} placeholder="A short name (optional)" className={input} onChange={(e) => setGoal(e.target.value)} />
-                <datalist id="new-goals">{goals.map((g) => <option key={g} value={g} />)}</datalist>
-              </Row>
-            ) : null}
+            <Row name="Goal">
+              <input data-new="goal" aria-label="Goal" maxLength={200} list="new-goals" value={goal} placeholder="A short name (optional)" className={input} onChange={(e) => setGoal(e.target.value)} />
+              <datalist id="new-goals">{goals.map((g) => <option key={g} value={g} />)}</datalist>
+            </Row>
             <Row name="When">
               <Segments label="When" options={[['', 'Next'], ['later', 'For later']]} value={later ? 'later' : ''} onPick={(v) => setLater(!!v)} />
               <span data-will className="min-h-4 text-[0.75rem] text-fg3">{will}</span>

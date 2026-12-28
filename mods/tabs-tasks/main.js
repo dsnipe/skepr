@@ -230,12 +230,7 @@ export default class Tabs extends View {
     const button = (id, label, action) => div().id(id).size(H.sm).flex_none().flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
     // What needs the person, per tab, and what is ready: a word on the tab (tab-words.js), a red and a green count on Tasks.
-    // Skepr settings' "Red counts" off (shared "counts.red" false): none here, nor on Tasks.
-    const counts = shared("counts.red") !== false, greens = shared("counts.green") !== false;
-    // Its "Tab bar" off (shared "tabbar.tabs" false): the bar keeps +, the panels and the window's
-    // buttons (and its background work), without the tabs.
-    const tabsShown = shared("tabbar.tabs") !== false;
-    const says = tabsShown ? tabSays({ counts, greens }) : new Map();
+    const says = tabSays();
     // Every word of a tab (its button list counts them), and the tab's one word
     const saysOf = (c) => says.get(c.id) ?? [sessionWord(c.status)];
     const looks = new Map();
@@ -288,22 +283,20 @@ export default class Tabs extends View {
     // The tabs that don't fit go into "+6" (overflow.js), by their measured widths.
     const zoomBy = settings()?.zoom || 1;
     this.tabWidths ??= new Map();
-    let drawn = tabsShown ? shown.map((c, i) => [c, i]) : [], hidden = [];
-    if (tabsShown) {
-      const open = new Set(spaces().flatMap(s => s.tabs ?? []).map(c => c.id));
-      for (const id of [...this.tabWidths.keys()]) if (!open.has(id)) this.tabWidths.delete(id);
-      // none of this space's measured yet (the first frame): all of them, cut at the edge
-      if (shown.some(c => this.tabWidths.has(c.id)) && this.moreWidth) {
-        if (this.kept?.space !== space?.id) this.kept = null;
-        const got = fit({
-          widths: shown.map(c => this.tabWidths.get(c.id) ?? GUESS * zoomBy),
-          open: shown.findIndex(c => c.active), avail: this.room, more: this.moreWidth,
-          gap: GAP * zoomBy, extra: OPEN_EXTRA * zoomBy, slack: SLACK * zoomBy, before: this.kept?.count ?? null,
-        });
-        this.kept = got.count === null ? null : { space: space?.id, count: got.count };
-        drawn = got.shown.map(i => [shown[i], i]);
-        hidden = got.hidden.map(i => shown[i]);
-      }
+    let drawn = shown.map((c, i) => [c, i]), hidden = [];
+    const known = new Set(spaces().flatMap(s => s.tabs ?? []).map(c => c.id));
+    for (const id of [...this.tabWidths.keys()]) if (!known.has(id)) this.tabWidths.delete(id);
+    // none of this space's measured yet (the first frame): all of them, cut at the edge
+    if (shown.some(c => this.tabWidths.has(c.id)) && this.moreWidth) {
+      if (this.kept?.space !== space?.id) this.kept = null;
+      const got = fit({
+        widths: shown.map(c => this.tabWidths.get(c.id) ?? GUESS * zoomBy),
+        open: shown.findIndex(c => c.active), avail: this.room, more: this.moreWidth,
+        gap: GAP * zoomBy, extra: OPEN_EXTRA * zoomBy, slack: SLACK * zoomBy, before: this.kept?.count ?? null,
+      });
+      this.kept = got.count === null ? null : { space: space?.id, count: got.count };
+      drawn = got.shown.map(i => [shown[i], i]);
+      hidden = got.hidden.map(i => shown[i]);
     }
     // The button: "+6", and what waits among them.
     const moreBody = (el, count, say, pre) => el.child(div().flex_none().text_color(t.muted).child(`+${count}`))
@@ -377,20 +370,20 @@ export default class Tabs extends View {
       // The bar runs to the window's right edge: menus opened from it place their submenus by it.
       .on_mouse_move((e) => { this.right = e.position.x - e.local_position.x + e.bounds.width; })
       .on_scroll_wheel(e => { if (Math.abs(e.delta.y) >= 1) run(e.delta.y > 0 ? "tab.prev" : "tab.next"); })
-      .when(tabsShown, el => el.relative().child(ruler()))
-      .when(tabsShown && Boolean(lead), el => el.child(leadTab(lead, space.tabs.find(c => c.id === lead.id), {
+      .relative().child(ruler())
+      .when(Boolean(lead), el => el.child(leadTab(lead, space.tabs.find(c => c.id === lead.id), {
         height: SHEET, menu: leadMenu,
         // a tab let go over it goes nowhere: nothing stands before the lead
         press: () => { this.pressed = null; },
       }, cx)))
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_end().gap(GAP)
-        .when(tabsShown, el => el.overflow_hidden().on_size_change((size, cx) => { if (this.room !== size.width) { this.room = size.width; cx.notify(); } }))
+        .overflow_hidden().on_size_change((size, cx) => { if (this.room !== size.width) { this.room = size.width; cx.notify(); } })
         // the tabs in a box of their own, which gives way, so the button is never cut off
-        .when(tabsShown, el => el.child(h_flex().id("tab-row").flex_shrink(1).min_w(0).h_full().items_end().gap(GAP).overflow_hidden()
-          .children(drawn.map(([c, i]) => item(c, i, hidden.length > 0 && drawn.length === 1)))))
+        .child(h_flex().id("tab-row").flex_shrink(1).min_w(0).h_full().items_end().gap(GAP).overflow_hidden()
+          .children(drawn.map(([c, i]) => item(c, i, hidden.length > 0 && drawn.length === 1))))
         .when(hidden.length > 0, el => el.child(overflow())))
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu-tasks", kind: "popup", width: 250, height: 543, props: { right: this.right } })).mt(LEVEL))
-      .child(panelButton("tasks", "Tasks", [counts ? inboxCount() : 0, greens ? readyCount() : 0]))
+      .child(panelButton("tasks", "Tasks", [inboxCount(), readyCount()]))
       .when(!narrow && insights, el => el.child(panelButton("skepr-insights", "Insights", [0, 0], openInsights)))
       .when(!narrow && enabled.includes("artifacts"), el => el.child(panelButton("artifacts", "Artifacts")))
       .when(more.length > 0, el => el.child(moreButton()))

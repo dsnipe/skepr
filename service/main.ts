@@ -392,11 +392,10 @@ const projectsText = () => {
   if (offList().includes("projects")) return "";
   try { return readFileSync(join(dirname(appHome()), "herdr-projects", "projects.json"), "utf8"); } catch { return ""; }
 };
-// The planner's goals in the Tasks panel (SF-62): read while goals show (On, or Auto once a task has one)
+// The planner's goals in the Tasks panel (SF-62): read once a task has a goal
 // With them go the finished tasks of each goal, which the snapshot keeps only a week of: a goal's numbers count them all.
 const keptGoals = (rows: { goal?: string | null; archived?: boolean }[]) => {
-  const setting = (GOALS as any).goalsSetting(model.value("tasks.goals"));
-  const on = (GOALS as any).goalsShow(setting, rows);
+  const on = (GOALS as any).goalsShow(rows);
   live.plan?.keepGoals(on, () => model.rebuild());
   return on ? { view: live.plan?.kept?.view ?? null, via: live.plan?.kept?.via ?? null, done: model.planDone().filter((d: any) => d.goal) } : null;
 };
@@ -405,8 +404,7 @@ const snapshotOf = (b: Parameters<NonNullable<typeof model.onBuild>>[0]) => live
   planGoals: keptGoals(b.rows),
   settings: [...settings.sections(webNow ?? ownLink(), b.spaces.map((s: any) => ({ id: s.id, name: s.name, machine: s.machine ?? null })), b.machines, me?.host ?? "this machine",
     // Settings › Autopilot (Everywhere's and each space's own), while its add-on is on
-    offList().includes("autopilot") ? null : { everywhere: model.pilotEverywhere, trigger: (id) => model.pilotKnown(id)?.trigger },
-    (key) => compat.shared?.value(key)),
+    offList().includes("autopilot") ? null : { everywhere: model.pilotEverywhere, trigger: (id) => model.pilotKnown(id)?.trigger }),
     // Secrets, as the window's page (Everywhere's and each space's own): every kept secret and where, and the agents
     // waiting on one
     ...[{ id: "all" }, ...b.spaces].map((s: any) => ({ name: "Secrets", level: s.id, rows: [], ...secretsPage(b.spaces),
@@ -741,12 +739,6 @@ async function doAction(body: any): Promise<Response> {
     // the window's open view counts from now (lib/usage.js; the bridge brings it there)
     await store.set("usage.deletedAt", Date.now());
     return json(missed.length ? { ok: false, error: SC.INSIGHTS.missed(missed.join(", ")) } : { ok: true });
-  }
-  if (body?.type === "setting" && body.key === SC.GOALS_ROW.key) {
-    const pick = SC.GOALS_ROW.choices.find(([, word]: string[]) => word === body.value);
-    if (!pick) return json({ ok: false, error: "Not one of its choices." });
-    await store.set(SC.GOALS_ROW.key, pick[0]);
-    return json({ ok: true });
   }
   if (body?.type === "setting" && typeof body.key === "string" && /^(window|addon)\./.test(body.key)) {
     try { await setWindow(body.key, typeof body.value === "string" ? body.value : null, (k, v) => store.set(k, v)); return json({ ok: true }); }

@@ -227,7 +227,7 @@ test("Agents and Tasks say the window's words: the model button, Other CLI, Must
   s.start();
   s.choices = C.choicesFrom({ claude: { model: "opus[1m]", effort: "high", per: {} }, codex: { models: [{ id: "gpt-5", label: "GPT-5", efforts: ["low", "high"] }] } });
   const agents = s.sections(null).find((x) => x.name === "Agents" && x.level === "all")!;
-  expect(agents.rows.map((r) => r.label)).toEqual(["Assistant", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested next message", "Feedback offers", "Feedback repo", "Your sessions come back"]);
+  expect(agents.rows.map((r) => r.label)).toEqual(["Assistant", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested next message", "Feedback offers", "Your sessions come back"]);
   expect(agents.rows[0].value).toBe("Opus 5.6 · 1M · High");
   expect(agents.rows[2]).toMatchObject({ value: "Other CLI (Codex)", agent: { unset: true, other: false } });
   const tasks = s.sections(null).find((x) => x.name === "Tasks" && x.level === "all")!;
@@ -285,25 +285,22 @@ test("Reactions set as the Assistant's before still apply, and move to agents on
   expect(CORE.upgradeReactions({ everywhere: { assistant: { reactions: false }, agents: { reactions: true } } })).toEqual({ everywhere: { agents: { reactions: true } } });
 });
 
-// SHEP-78: Feedback offers, on by default, per space as Reactions; the repo Everywhere's only, checked
-test("Feedback offers and its repo", () => {
+// SHEP-78: Feedback offers, on by default, per space as Reactions; no repo to choose (SF-262)
+test("Feedback offers, and no repo to choose", () => {
   writeFileSync(file, "{}");
   const s = new Settings();
   s.start();
   const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
   const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows;
   expect(row("all").find((r) => r.key === "agents.feedback")).toMatchObject({ label: "Feedback offers", value: "on", options: ["on", "off"] });
-  expect(row("all").find((r) => r.key === "agents.feedback_repo")).toMatchObject({ label: "Feedback repo", value: "", text: true, placeholder: "dsnipe/skepr" });
-  expect(row("sp7").find((r) => r.key === "agents.feedback_repo")).toBeUndefined();
+  expect(row("all").find((r) => r.key === "agents.feedback_repo")).toBeUndefined();
   s.set("agents.feedback", "off", "sp7", sp);
-  s.set("agents.feedback_repo", "https://github.com/acme/shep", "all");
   const f = JSON.parse(readFileSync(file, "utf8"));
   expect(f.spaces.sp7.agents).toEqual({ feedback: false });
-  expect(f.everywhere.agents).toEqual({ feedback_repo: "acme/shep" });
-  expect(() => s.set("agents.feedback_repo", "nope nope", "all")).toThrow();
-  expect(() => s.set("agents.feedback_repo", "acme/x", "sp7", sp)).toThrow();
-  s.set("agents.feedback_repo", "", "all");
-  expect(JSON.parse(readFileSync(file, "utf8")).everywhere?.agents).toBeUndefined();
+  // one saved before is left in the file and read by nothing
+  writeFileSync(file, JSON.stringify({ everywhere: { agents: { feedback_repo: "acme/shep" } } }));
+  expect(row("all").find((r) => r.key === "agents.feedback")).toMatchObject({ value: "on" });
+  expect(() => s.set("agents.feedback_repo", "acme/x", "all")).toThrow();
 });
 
 // SF-197: the person's own sessions after a restart: on by default, one switch for every space

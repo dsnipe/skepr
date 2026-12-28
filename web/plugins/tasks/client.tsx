@@ -496,8 +496,6 @@ function whereOf(snap: Snapshot, t: Task, names: TaskGroup['names']) {
   // the machine is the task's own (t.on), not its space's: a task whose space isn't listed falls back to the home
   // space, on the main machine, and would show that machine's name
   const m = names.machine ? machineName(snap.machines, t.on) : undefined
-  // Settings › Window › Show space on task rows off: no place on the right
-  if (snap.look?.place === false) return []
   return [m, names.project ? (t.listName || p.name) : undefined].filter((x): x is string => !!x)
 }
 
@@ -526,7 +524,6 @@ function found(snap: Snapshot, t: Task, q: string) {
 /** what an automation's row says of where it is: its machine (with more than one) and space, whatever the grouping,
  *  as the Automations group sits under no machine or space heading (core/tasks.js autoWhere) */
 function autoWhere(snap: Snapshot, a: Automation) {
-  if (snap.look?.place === false) return undefined
   return (TK.autoWhere as (m: string, s?: string, multi?: boolean) => string | null)(machineName(snap.machines, a.machine || snap.host), a.listName, multiMachine(snap)) ?? undefined
 }
 

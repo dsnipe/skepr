@@ -192,13 +192,12 @@ describe("the Plan window", () => {
     expect(texts()).toContain("Beta");
   });
 
-  test("goals Off: today's lists, no headings", async () => {
+  test("an old Goals: Off saved changes nothing (SF-262): Later stays grouped", async () => {
     files = [goaled()];
     shown["tasks.goals"] = "off";
     await open();
     const all = texts();
-    expect(all).toContain("From the plan");
-    for (const gone of ["Later", "Settings v2", "Chat improvements", "No goal"]) expect(all).not.toContain(gone);
+    for (const said of ["Later", "Settings v2", "No goal"]) expect(all).toContain(said);
   });
 
   test("open in Tasks scopes Tasks to the card's project", async () => {

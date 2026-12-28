@@ -140,10 +140,6 @@ export function fromOf(a: any, spaces: Space[], spaceName: (s: Space) => string 
   return { machine, place: s ? spaceName(s) : folder.split("/").filter(Boolean).pop() ?? folder, events: Array.isArray(a.on) ? a.on.map(String) : [] };
 }
 
-/** Settings › Window's look switches, each on unless set to false (as the window reads them). */
-export const LOOK = { tabs: "tabbar.tabs", topics: "tabbar.topics", worktrees: "sidebar.worktrees", unread: "sidebar.unread", red: "counts.red", green: "counts.green", filters: "tasks.filters", place: "tasks.place", helpers: "chat.helpers" } as const;
-export const lookOf = (value: (k: string) => unknown) => Object.fromEntries(Object.entries(LOOK).map(([k, key]) => [k, value(key) !== false])) as Record<keyof typeof LOOK, boolean>;
-
 /** Where a space's artifacts are kept, as herdr-artifact's locate(): a repo's main folder (a worktree's too), else its
  *  own folder; named by its last part ("~" at home), as the window's Artifacts header names it. */
 export function artifactStore(s: { folder: string; machine?: string | null; git?: { repo?: string } | null }, home = HOME) {
@@ -547,10 +543,6 @@ export class Compat {
       terminalTransport: "core", name: "Skepr", host, user: input.user, places, machines, tasks, ...(input.projects ? { projects: input.projects } : {}), automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: [...(input.settings ?? []), ...notify],
       artifacts: (input.artifacts ?? []).map((a) => artifactOf(a, spaces, (addr) => { const k = kindOfTerm((this as any).terminalsOf?.(addr)); return k ? CLI_NAMES[k] ?? k : null; })),
       sections, last, read, off: input.offPlugins ?? [],
-      // the Window page's look switches (shared keys the window reads too): the web follows the same ones
-      look: lookOf((k) => this.shared?.value(k)),
-      // Settings › Tasks › Goals: whether the Tasks and Plan screens show tags and grouping
-      goals: (T as any).goalsSetting(this.shared?.value("tasks.goals")),
       ...(input.planGoals ? { planGoals: input.planGoals } : {}),
       ...(input.listWarnings?.length ? { listWarnings: input.listWarnings } : {}),
       // Herdr's Files and Changes panels, as the window's tab bar offers them (unset: both)

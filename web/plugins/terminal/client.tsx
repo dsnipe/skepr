@@ -302,7 +302,6 @@ function TerminalView({ chatKey, panel }: { chatKey: string; panel?: boolean }) 
  *  then Chat or Terminal, which a wider header shows as its own switch. Wider, the tab bar has the tabs. */
 function PlaceTerm({ place }: { place: Place }) {
   const ui = useUI()
-  const tabsShown = useStore((s) => s.snap?.look?.tabs !== false)
   if (ui.device !== 'phone') return null
   const other = !!ui.term?.startsWith('t:') && (place.tabs ?? []).some((t) => t.term === ui.term)
   const on = ui.term === place.chat
@@ -310,8 +309,7 @@ function PlaceTerm({ place }: { place: Place }) {
   const tabs = [{ term: null as string | null, name: place.assistantTab?.name ?? 'Assistant', cli: place.assistantTab?.cli }, ...(place.tabs ?? [])]
   return (
     <>
-      {/* Settings › Window › Show tabs off: the space's tabs aren't listed */}
-      {tabsShown && tabs.length > 1
+      {tabs.length > 1
         ? tabs.map((t) => {
             const shown = t.term ? ui.term === t.term : !other
             return (

@@ -21,16 +21,10 @@ const { default: Pane } = await import("../mods/pane-chat/main.js");
 const { default: Chat } = await import("../mods/chat/main.js");
 const { default: Tabs } = await import("../mods/tabs-tasks/main.js");
 const { default: Menu } = await import("../mods/menu-tasks/main.js");
-const { lookOf } = await import("./compat.ts");
 const cx: any = new Proxy({ sleep: (ms: number) => Bun.sleep(ms), spawn: () => {}, timer: { every: () => {}, after: () => {} } }, { get: (t, k) => (t as any)[k] ?? (() => {}) });
 const said = (e: any, name: string) => e.calls.filter(([n]: [string]) => n === name).map(([, a]: [string, unknown[]]) => a[0]);
 
 beforeEach(() => { kept = {}; agents = []; built.length = 0; ran = []; opened = []; });
-
-test("the web's look: every switch on unless set off; a leftover of the old switch is no field", () => {
-  expect(lookOf(() => undefined)).toMatchObject({ tabs: true, red: true });
-  expect(lookOf((k) => k === "look.calm")).not.toHaveProperty("calm");
-});
 
 test("the tab bar has no line under it", () => {
   const line = () => { built.length = 0; const v: any = new (Tabs as any)(); v.panels = {}; v.width = 900; v.syncPanel = () => {}; v.widths = { sync() {} }; v.draw(cx); return said(byId("tabs-bar"), "border_b"); };
@@ -241,14 +235,14 @@ describe("the tabs say their sessions' state in a word", () => {
     expect(line()).toBeNull();
     given = { pane: "p1", terminal: "t1" };
   });
-  test("what waits in a tab's tasks counts too, once each, unless Red counts is off", () => {
+  test("what waits in a tab's tasks counts too, once each, whatever an old Red counts was saved as (SF-262)", () => {
     lay(["blocked", "done"]);
     kept = { "inbox.tasks": [{ kind: "check", tab: "tb0", folder: "/f", ref: "SHOP-1" }, { kind: "merge", tab: "tb1", folder: "/f", ref: "SHOP-2" }] };
     bar();
     expect(words(2)).toEqual(["2 waiting", "ready"]);
-    kept["counts.red"] = false;
+    Object.assign(kept, { "counts.red": false, "counts.green": false, "tabbar.tabs": false });
     bar();
-    expect(words(2)).toEqual(["question", "ready"]);
+    expect(words(2)).toEqual(["2 waiting", "ready"]);
   });
   // SF-185: how much waits, two counts apart, red for what asks and green for what is ready
   test("the Tasks button: a red badge and a green one apart, not one oval split in two", () => {
@@ -591,7 +585,6 @@ describe("the tabs that don't fit go into +N (SF-188)", () => {
   const drawn = () => STATES.map((_, i) => i).filter((i) => byId("tab-tb" + i));
   const more = () => { const e = byId("tabs-more"); return e ? text(e) : null; };
   const list = () => { handler(byId("tabs-more"), "on_click")!({}, cx); return opened.at(-1); };
-  beforeEach(() => { kept["counts.red"] = true; });
 
   test("room for all: every tab, no button", () => {
     bar(700);

@@ -73,7 +73,7 @@ describe('the Plan screen', () => {
   })
 
   test('the Later heading offers "+ New for later" (SF-67), with no lists or goals as with them', () => {
-    for (const html of [draw(), draw({ s: snap([task(1, 'Login fails')], { goals: 'off' }), d: data({ view: { configured: false }, waits: {} }) })]) {
+    for (const html of [draw(), draw({ s: snap([task(1, 'Login fails')]), d: data({ view: { configured: false }, waits: {} }) })]) {
       expect(html.match(/data-plan-new/g)).toHaveLength(1)
       expect(text(html)).toContain('New for later')
     }
@@ -201,7 +201,7 @@ describe('the Plan screen', () => {
     expect(text(html)).not.toContain('P to open')
   })
 
-  test('goals: Later is grouped under headings with progress, No goal last; off or none set, as before', () => {
+  test('goals: Later is grouped under headings with progress, No goal last; none set, as before', () => {
     const list = [task(1, 'Login fails', { goal: 'Settings v2', priority: 'urgent', ...linked('MKT-1') }), task(2, 'Keyboard map', { goal: 'Chat' }),
       task(3, 'Clean the cache'), task(5, 'Done before', { goal: 'Chat', state: 'done', status: 'done', taskState: 'done' })]
     const s = snap(list)
@@ -219,10 +219,6 @@ describe('the Plan screen', () => {
     expect(open).toContain('href="https://p/acme/MKT/initiatives/8"')
     expect(text(draw({ s, goal: 'chat' }))).toContain('1 done ›')
     expect(text(draw({ s, goal: 'chat', more: { 'd:chat': true } }))).toContain('Done before')
-    // Off: the two lists as before
-    const off = text(draw({ s: snap(list, { goals: 'off' }) }))
-    expect(off).toContain('From the plan')
-    expect(off).not.toContain('No goal')
   })
 
   const rework = [task(30, 'Queue it', { goal: 'Tasks rework', status: 'work', state: 'working', taskState: 'queued' }),

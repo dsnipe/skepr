@@ -41,26 +41,25 @@ const counted = (t: any) => new Proxy(t, { get: (o, k) => { reads++; return o[k]
 const orig = Tasks.prototype.makeEntry;
 Tasks.prototype.makeEntry = function (p: any) { made++; return orig.call(this, p); };
 // one project's list of 4 live tasks, 100 done and the rest archived, a goal on every fifth
-function lists(archived: number) {
+function lists(archived: number, goals = false) {
   return [0, 1].map((l) => ({
     machine: null, folder: `/w/${l}`, slug: `l${l}`, prefix: `L${l}`, name: `list ${l}`, slots: 2, automations: [],
     tasks: Array.from({ length: 4 + 50 + archived / 2 }, (_, i) => {
       const id = i + 1, space = l ? "sp2" : "sp1";
       const state = i < 1 ? "running" : i < 3 ? "queued" : i < 4 ? "running" : "done";
       return counted({ id, title: `Task ${l}-${id}`, state, space, agents: [], started: 1000, done_at: 2000, queued_at: id, position: id,
-        ...(i >= 54 ? { archived: 3000 + i } : {}), ...(i % 5 === 0 ? { goal: `Goal ${i % 3}` } : {}) });
+        ...(i >= 54 ? { archived: 3000 + i } : {}), ...(goals && i % 5 === 0 ? { goal: `Goal ${i % 3}` } : {}) });
     }),
   }));
 }
 function render(archived: number, o: { scope?: string; goals?: boolean; open?: boolean; q?: string } = {}) {
   shown["tasks.scope"] = o.scope ?? "";
-  shown["tasks.goals"] = o.goals ? "on" : "off";
   const before = (globalThis as any).localStorage;
   (globalThis as any).localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
   const t: any = new Tasks();
   t.init({}, cx);
   (globalThis as any).localStorage = before;
-  t.lists = lists(archived); t.ready = true; t.projectsText = projects;
+  t.lists = lists(archived, o.goals); t.ready = true; t.projectsText = projects;
   t.archivedOpen = Boolean(o.open);
   if (o.q) t.query = { value: () => o.q, set_value() {}, focus() {} };
   terms = Array.from({ length: 40 }, (_, i) => counted({ address: `l0-${i}`, state: "live", status: "working", labels: { "herdr.task": `l0#${i + 1000}` } }));
@@ -87,7 +86,8 @@ describe("Tasks: archived tasks cost a render no more than a count", () => {
   test("the terminals are read once a render, not once an archived task", () => {
     // 40 terminals: a scan of them for each of 600 more tasks would read 24000 fields more
     const small = render(100), big = render(700);
-    expect(big.reads - small.reads).toBeLessThan(600 * 14 + 40 * 8);
+    // (two of them are the look for a goal, which shows the goals once a task has one)
+    expect(big.reads - small.reads).toBeLessThan(600 * 16 + 40 * 8);
   });
   test("goals are made again only when what they come from changed", () => {
     const { t } = render(100, { goals: true });

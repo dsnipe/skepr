@@ -7,9 +7,8 @@
 // typed the latest work is on top. ↑/↓ and Enter, or a click, go:
 //   space     space.select
 //   machine   its first space
-//   task      its worker's chat inside the Tasks panel (chat/panel.js's drill-in); a task with no
-//             live worker (to do, queued, done, archived): the Tasks list, searched for it. A
-//             layout without the Tasks panel switches to ours that has it (TASKS_LAYOUT) first.
+//   task      its dialog (task-dialog.js): its worker's chat, else its last agent's conversation, else why
+//             there is none
 //   artifact  the viewer over the focused pane when it's a chat (or the task's chat in the Tasks
 //             panel, when the keyboard was there), as a card there opens it (artview.js); else
 //             (a terminal, or its place not known yet) the Artifacts sidebar, else the whole window
@@ -20,7 +19,7 @@
 import { div, svg } from "gpui-kit";
 import { View } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input, VirtualListScrollHandle, v_virtual_list, Scrollbar } from "gpui-base";
-import { machines, layout, layouts, exec, home, run, theme, props, closeOverlay, shared, setShared } from "herdr";
+import { machines, exec, home, run, theme, props, closeOverlay, shared } from "herdr";
 import { note } from "./usage.js";
 import { spaces, terminals, agents, inRender } from "./live.js";
 import { taskDot } from "./dot.js";
@@ -30,14 +29,11 @@ import { afterIds, tasksById, busyAgain, onIt, readyWait } from "./core/tasks.js
 // A space's name as the sidebar (and the web app) says it: never "~" (core/spaces.js).
 import { spaceName } from "./core/spaces.js";
 import { openViewer, showViewer, chatArea } from "./artview.js";
-import { dialogOn, openTaskDialog } from "./task-dialog.js";
+import { openTaskDialog } from "./task-dialog.js";
 import { showInSidebar, hasSidebarView } from "./artifact-sidebar.js";
 import { go } from "./repeat.js";
 import { TEXT, RADIUS } from "./ui.js";
 import { guardStart } from "./host-full-view.js";
-
-// Our layout with the Tasks panel, for a task picked where the shown one has none.
-const TASKS_LAYOUT = "skepr";
 
 const KINDS = ["space", "task", "artifact", "machine"];
 const GROUP = { space: "Spaces", task: "Tasks", artifact: "Artifacts", machine: "Machines" };
@@ -87,30 +83,6 @@ function ago(at) {
   if (m < 1440) return `${Math.floor(m / 60)}h ago`;
   if (m < 10080) return `${Math.floor(m / 1440)}d ago`;
   return new Date(at).toLocaleDateString();
-}
-
-const find = (node, id) => {
-  if (!node || typeof node !== "object") return null;
-  if (node.id === id) return node;
-  for (const c of node.children ?? []) { const hit = find(c, id); if (hit) return hit; }
-  return null;
-};
-
-// A task's worker chat inside the Tasks panel (mods/chat/panel.js openTaskThread).
-function openTaskThread(terminal, task, title) {
-  setShared("tasks.thread", { terminal, task: task ?? null, title: title ?? null, at: Date.now() });
-  run("layout.select", { stack: "panel-body", child: "tasks" });
-  run("layout.select", { stack: "tasks", child: "tasks-thread" });
-  if (find(layout(), "tasks-thread-body")) run("layout.select", { stack: "tasks-thread-body", child: "tasks-thread-chat" });
-  run("layout.show", { id: "panel" });
-}
-
-// The Tasks list, searched for one task (mods/tasks/main.js reads shared "tasks.searchreq").
-function showInTaskList(q) {
-  setShared("tasks.searchreq", { q, at: Date.now() });
-  run("layout.select", { stack: "panel-body", child: "tasks" });
-  run("layout.select", { stack: "tasks", child: "tasks-list" });
-  run("layout.show", { id: "panel" });
 }
 
 export default class Jump extends View {
@@ -285,21 +257,15 @@ export default class Jump extends View {
     else if (r.kind === "artifact") this.openArtifact(r.art);
   }
 
-  // Its worker's chat in the Tasks panel (a worker asking first); else the Tasks list, searched
-  // for it. Where the shown layout has no Tasks panel, ours that has one shows first.
+  // Its own dialog (SF-78): its worker (a worker asking first), else its last agent's conversation, else why there
+  // is none.
   openTask(r) {
     const workers = r.live.filter((a) => a.role !== "reviewer");
     const w = workers.find((a) => a.status === "blocked") ?? workers[0] ?? r.live[0];
-    if (dialogOn()) {
-      // Its own dialog (SF-78): its worker, else its last agent's conversation, else why there is none.
-      const m = r.at_.machine, a = r.last?.address;
-      const terminal = w?.address ?? (a ? (m && !String(a).includes("/") ? `${m}/${a}` : a) : null);
-      return openTaskDialog({ terminal, task: r.ref, title: r.label, key: r.at_,
-        log: !w && r.last?.log ? { path: r.last.log, kind: r.last.agent ?? null } : null, note: terminal ? null : "This task hasn't started." });
-    }
-    if (!find(layout(), "tasks-list") && layouts().includes(TASKS_LAYOUT)) run("layout.switch", { name: TASKS_LAYOUT });
-    if (w) return openTaskThread(w.address, r.ref, r.label);
-    showInTaskList(`${r.ref} ${r.label}`);
+    const m = r.at_.machine, a = r.last?.address;
+    const terminal = w?.address ?? (a ? (m && !String(a).includes("/") ? `${m}/${a}` : a) : null);
+    return openTaskDialog({ terminal, task: r.ref, title: r.label, key: r.at_,
+      log: !w && r.last?.log ? { path: r.last.log, kind: r.last.agent ?? null } : null, note: terminal ? null : "This task hasn't started." });
   }
 
   // Over the chat the keyboard was in, as its card opens it; else in the Artifacts sidebar.

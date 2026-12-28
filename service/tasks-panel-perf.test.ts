@@ -152,7 +152,6 @@ function withGoals(t: any, nGoals: number) {
     projects.push({ machine: "", folder: l.folder, project: "p" + i });
     for (let g = 0; g < nGoals; g++) goals.push({ title: "Goal " + g, project: "p" + i, folder: l.folder, total: 5, done: 2, status: "active" });
   });
-  shown["tasks.goals"] = "on";
   t.view = { here: "", configured: true, runs_here: true, projects, goals };
   t.viewAt = Date.now();
   t.goalsMade = null; t.goalsRuns = 0;

@@ -93,17 +93,13 @@ describe("Tasks with goals", () => {
     expect(urls).toEqual(["https://p/initiatives/10"]);
   });
 
-  test("goals Off: no tags, no goals in the menu, a goal scope falls back to its project; the planner is not asked", async () => {
+  test("an old Goals: Off saved changes nothing (SF-262): tags and the menu as usual", async () => {
     shown["tasks.goals"] = "off";
-    const t = await panel(true, "s:shop::goal::chat improvements");
-    expect(texts()).not.toContain("Chat improvements");
-    expect(texts()).toContain("Clean the cache");
-    await click(t, "task-scope");
-    expect(opened.at(-1).props.items.map((x: any) => x.label)).toEqual(["All spaces", "shop"]);
-    expect(execs.filter((a) => a.includes("view"))).toEqual([]);
+    await panel(true, "s:shop::goal::chat improvements");
+    expect(texts()).toContain("Chat improvements");
   });
 
-  test("Auto with no goal on a task: nothing changes", async () => {
+  test("with no goal on a task: nothing changes", async () => {
     const t = await panel(false, "");
     await click(t, "task-scope");
     expect(opened.at(-1).props.items.map((x: any) => x.label)).toEqual(["All spaces", "shop"]);

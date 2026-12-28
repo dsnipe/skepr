@@ -1,7 +1,7 @@
 // The Plan window (SF-44): what the plan gives Skepr to do, in a dialog over the work (lib/plan-open.js:
 // P in Tasks, Tasks' ••• menu, Ctrl+Shift+P, the command palette). Each project's progress this week and what is later:
 // every To do (Start, or Queue when a Start would wait). With a planner: From the plan and Only here (with "Add to
-// plan"). With goals (SF-62, shared "tasks.goals") Later is one list grouped by goal. What runs is in Tasks. The board itself stays in the planner ("Open the board"). The rows are
+// plan"). With goals (SF-62) Later is one list grouped by goal. What runs is in Tasks. The board itself stays in the planner ("Open the board"). The rows are
 // core/plan-view.js's, from every machine's task lists (read as Tasks reads them), `herdr-task list --all` (what a Start
 // would wait for) and `herdr-task planner view` (goals, due dates, blockers, the link's health).
 // It opens on the space the person is in (its project, else its own line) and follows a space switch, until the person
@@ -285,7 +285,7 @@ export default class Plan extends View {
     this.colour = (key) => (colours.has(key) ? colours.get(key) ?? t.border
       : colourHex(key.slice(key.indexOf(":") + 1), settings()?.dark !== false, text) ?? t.border);
     const waits = Object.assign({}, ...this.waits.values());
-    const { rows, groups, progress } = planRows({ lists, view: this.view, via: this.via, waits, bucket, scope, goals: shared("tasks.goals") ?? "auto" });
+    const { rows, groups, progress } = planRows({ lists, view: this.view, via: this.via, waits, bucket, scope });
     this.showAddedRow(cx, { rows, groups, lists, scope });
     const board = boardUrl(this.view, scope, lists, bucket, this.via);
     const configured = this.view?.configured;

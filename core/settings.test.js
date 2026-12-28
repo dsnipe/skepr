@@ -82,11 +82,11 @@ test("Reactions are on by default, in the core, the window's chain and herdr-tas
   expect(S.DEFAULTS.assistant).toBeUndefined();
   // lib/coordinator.js needs the window's runtime: its defaults and its chain, as written
   const lib = read("lib/coordinator.js");
-  expect(lib).toMatch(/SKEPR_DEFAULTS = \{[^;]*agents: \{ reactions: true, suggestions: true, feedback: true, feedback_repo: "", comeback: true \}/);
+  expect(lib).toMatch(/SKEPR_DEFAULTS = \{[^;]*agents: \{ reactions: true, suggestions: true, feedback: true, comeback: true \}/);
   expect(lib).toContain('for (const k of ["tasks", "automations", "agents"])');
   // SHEP-42's key still counts in the window's chain where a layer has no agents'
   expect(lib).toContain('typeof l.obj.assistant?.reactions === "boolean" ? { reactions: l.obj.assistant.reactions, ...l.obj.agents }');
-  expect(read("mods/tasks/bin/herdr_task/settings.py")).toContain('"agents": {"reactions": True, "suggestions": True, "feedback": True, "feedback_repo": "dsnipe/skepr", "comeback": True}');
+  expect(read("mods/tasks/bin/herdr_task/settings.py")).toContain('"agents": {"reactions": True, "suggestions": True, "feedback": True, "comeback": True}');
   expect(S.REACTIONS.title).toBe("Reactions");
 });
 
@@ -110,15 +110,28 @@ test("an old star_prompt is dropped and the file still loads", () => {
   expect(S.starState).toBeUndefined();
 });
 
-// SHEP-78: Feedback offers on by default; the repo as owner/name, a github.com link made one, anything else refused.
-test("Feedback offers and the repo they file to", () => {
+// SHEP-78: Feedback offers on by default. The repo they file to is no setting (SF-262).
+test("Feedback offers", () => {
   expect(S.DEFAULTS.agents.feedback).toBe(true);
-  expect(S.FEEDBACK.repo).toBe("dsnipe/skepr");
-  expect(S.feedbackRepo(" acme/shep ")).toBe("acme/shep");
-  expect(S.feedbackRepo("https://github.com/acme/shep.git")).toBe("acme/shep");
-  expect(S.feedbackRepo("")).toBe("");
-  expect(S.feedbackRepo("not a repo")).toBeNull();
+  expect(S.DEFAULTS.agents.feedback_repo).toBeUndefined();
   expect(read("mods/skepr-settings/main.js")).toContain("feedbackRow(this, t)");
+});
+
+// SF-262: settings nobody needs to choose are gone, rows and all.
+test("the removed settings have no row and no words", () => {
+  expect(S.SWITCHES.map((s) => s.title)).toEqual(["Name tabs by topic", "Assistant in new spaces"]);
+  expect([S.GOALS_ROW, S.FEEDBACK.repo, S.FEEDBACK.repoTitle, S.feedbackRepo]).toEqual([undefined, undefined, undefined, undefined]);
+});
+
+// The behaviour a removed choice had by default is the only one: what nothing reads, an old value can't change.
+test("no screen or service reads what a removed choice saved (SF-262)", () => {
+  const gone = /["'](?:tabbar\.tabs|sidebar\.worktrees|sidebar\.unread|counts\.(?:red|green)|tasks\.(?:filters|place|goals|dialog\.on)|chat\.helpers)["']/;
+  const sources = ["core", "lib", "mods", "service", "web/src", "web/plugins", "web/shared"].flatMap((dir) =>
+    readdirSync(join(ROOT, dir), { recursive: true })
+      .filter((f) => /\.(js|ts|tsx)$/.test(f) && !/\.test\.|node_modules/.test(f))
+      .map((f) => `${dir}/${f}`));
+  expect(sources.length).toBeGreaterThan(100);
+  expect(sources.filter((f) => gone.test(read(f)))).toEqual([]);
 });
 
 // SHEP-263: what an Assistant's chat starts on before its first message, the window's and the web's alike

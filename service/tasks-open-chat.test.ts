@@ -26,8 +26,8 @@ mock.module("gpui-base", () => fakeGpuiBase());
 const { default: Tasks } = await import("../mods/tasks/main.js");
 unhurried(Tasks);
 
-// The drill-in is what a task opens in with "Open tasks in a dialog" off (SF-78; the dialog: task-dialog.test.ts).
-beforeEach(() => { ran.length = 0; shared.clear(); shared.set("tasks.dialog.on", false); });
+// The drill-in is what a task opens in where Herdr opens no dialog, as here (SF-78; the dialog: task-dialog.test.ts).
+beforeEach(() => { ran.length = 0; shared.clear(); });
 
 const list = { machine: null, folder: "/tmp/shop", slug: "shop", prefix: "SHOP", tasks: [] };
 const open = (live: any[], task: any = { id: 3, title: "Third", agents: [] }) => {

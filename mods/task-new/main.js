@@ -1,6 +1,6 @@
 // The new-task form (SF-67), opened by Tasks and the Plan (lib/new-task-open.js) as a dialog. Title, an optional brief
 // (empty: the title is the brief), where (project and folder, from the lists herdr-task keeps on every machine),
-// priority, after, goal (while goals show) and when: Next (herdr-task add --queue) or For later (without). One switch
+// priority, after, goal and when: Next (herdr-task add --queue) or For later (without). One switch
 // sends it to the folder's Assistant instead, as the person, to write the brief and add it. Adding runs herdr-task on
 // the folder's machine; a refusal shows here, keeping what was typed. The rules are lib/task-new.js's, the web's too.
 // Enter in the title and Cmd/Ctrl+Enter in the brief add; Esc cancels.
@@ -258,8 +258,7 @@ export default class NewTask extends View {
     const t = theme();
     const where = this.where();
     const folder = where.folder;
-    const withGoal = shared("tasks.goals") !== "off";
-    const goals = withGoal ? goalNames(folder?.list) : [];
+    const goals = goalNames(folder?.list);
     const will = !this.later && !this.ask && folder ? whenWords(this.lists(), folder.list, { after: this.afterList(), priority: this.priority }) : "";
     const body = v_flex().id("new-task-body").flex_1().min_h(0).overflow_y_scrollbar().px(18).py(12).gap(12)
       .child(this.field("title", t).h(H.lg))
@@ -267,9 +266,9 @@ export default class NewTask extends View {
       .child(this.where_(t, where))
       .child(this.row("Priority", t, segmented("new-priority", PRIORITY_WORDS, this.priority, (v) => { this.priority = v; })))
       .child(this.afterRow(t, folder))
-      .when(withGoal, (el) => el.child(this.row("Goal", t, this.field("goal", t).h(H.sm),
+      .child(this.row("Goal", t, this.field("goal", t).h(H.sm),
         h_flex().gap(4).flex_wrap().children(goals.slice(0, 6).map((g) => button(`new-goal-${g}`, g, { size: "sm", kind: "plain",
-          onClick: () => { this.text.goal = g; this.boxes.goal.set_value(g); } }))))))
+          onClick: () => { this.text.goal = g; this.boxes.goal.set_value(g); } })))))
       .child(this.row("When", t, segmented("new-when", WHEN, this.later, (v) => { this.later = v; }),
         div().h(16).text_size(TEXT.label).text_color(t.dim).child(will)))
       .child(this.check(t, folder))

@@ -405,13 +405,9 @@ export default class Spaces extends View {
   }
 
   // `list` in order, each worktree space moved under its main checkout's when both are in it.
-  // Skepr settings' "Worktrees in the sidebar" off (shared "sidebar.worktrees" false): those
-  // nested worktree spaces aren't listed, except the one being looked at.
   ordered(list = this.visible()) {
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
-    const hide = shared("sidebar.worktrees") === false;
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);
-    list = list.filter((r) => !hide || !nested(r) || r.w.active);
     const out = [];
     const placed = new Set(); // repos whose worktrees are listed (under the first of its spaces)
     for (const r of list) {
@@ -798,8 +794,7 @@ export default class Spaces extends View {
     const sp = spaces();
     // Assistants with something new; any on screen is read now.
     readShown();
-    // Skepr settings' "Bold unread spaces" off (shared "sidebar.unread" false): none.
-    this.unread = shared("sidebar.unread") === false ? new Set() : unreadSpaces(sp);
+    this.unread = unreadSpaces(sp);
     const ids = new Set(sp.map(p => p.id));
     const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
     let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;

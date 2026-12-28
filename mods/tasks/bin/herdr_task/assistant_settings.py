@@ -111,8 +111,7 @@ def rows(space, d=None, auto=None):
         reacting = (cfg.get("agents") or {}).get("reactions") is not False
         offering = (cfg.get("agents") or {}).get("feedback") is not False
         suggesting = (cfg.get("agents") or {}).get("suggestions") is not False
-        from .feedback import feedback_repo
-        repo = feedback_repo(d)
+        from .feedback import REPO as repo
         return [
             ("review", "Review", review, "on" if rounds > 0 else "off",
              [("tasks", "review_rounds"), ("tasks", "must_fix"), ("reviewer", None)]),
@@ -146,7 +145,7 @@ def rows(space, d=None, auto=None):
              if suggesting else "off (no suggested next message)", "on" if suggesting else "off", [("agents", "suggestions")]),
             ("feedback", "Feedback offers", f"on (offer once to file a Skepr problem as an issue on {repo}, only on the person's yes)"
              if offering else "off (never offer feedback for Skepr; file nothing)", "on" if offering else "off",
-             [("agents", "feedback"), ("agents", "feedback_repo")]),
+             [("agents", "feedback")]),
         ]
     have = lines(resolve(ls), (on, every, direction))
     default = {x[0]: x[2] for x in lines(resolve([]), (False, every, ""))}

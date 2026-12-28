@@ -215,7 +215,7 @@ function BranchIcon({ className }: { className?: string }) {
 /** a worktree space's mark (├─ or └─) where it sits under its repo's own space, as the window's sidebar nests them */
 const treeMark = new Map<string, string>()
 /** a list's spaces with each repo's worktree spaces moved under its own space when both are in it (3.0's order) */
-function nest(list: Place[], hide = false, shown: string | null = null): Place[] {
+function nest(list: Place[]): Place[] {
   const mains = new Set(list.filter((p) => p.git === 'main').map((p) => p.repo))
   const nested = (p: Place) => p.git === 'linked' && mains.has(p.repo)
   const out: Place[] = []
@@ -227,9 +227,7 @@ function nest(list: Place[], hide = false, shown: string | null = null): Place[]
     if (p.git !== 'main' || placed.has(p.repo)) continue
     placed.add(p.repo)
     const kids = list.filter((k) => nested(k) && k.repo === p.repo)
-    // Settings › Window › Worktrees in the sidebar off: a repo's worktree spaces aren't listed, but for the one shown
-    const listed = kids.filter((k) => !hide || k.id === shown)
-    listed.forEach((k, n) => { out.push(k); treeMark.set(k.id, n === listed.length - 1 ? '└─' : '├─') })
+    kids.forEach((k, n) => { out.push(k); treeMark.set(k.id, n === kids.length - 1 ? '└─' : '├─') })
   }
   return out
 }
@@ -241,7 +239,7 @@ function nest(list: Place[], hide = false, shown: string | null = null): Place[]
  *  (and Slack's) */
 function stays(snap: Snapshot) {
   const here = getState().ui.place
-  return (p: Place) => p.id === here || (snap.look?.unread !== false && placeUnread(snap, p))
+  return (p: Place) => p.id === here || placeUnread(snap, p)
 }
 
 function placeTree(snap: Snapshot, fold: string[], mine: PlaceOrder, opened: string[] = openedOff) {
@@ -260,7 +258,7 @@ function placeTree(snap: Snapshot, fold: string[], mine: PlaceOrder, opened: str
   const group = (id: string, out: boolean, fits: (p: Place) => boolean): Group[] => {
     const s = sections.get(id)
     if (!s) return []
-    const spaces = nest(take(lists[id], fits), snap.look?.worktrees === false, getState().ui.place)
+    const spaces = nest(take(lists[id], fits))
     const shut = fold.includes(id)
     return [{ s, spaces, shut, shown: out ? [] : shut ? spaces.filter(keeps) : spaces }]
   }
@@ -272,7 +270,7 @@ function placeTree(snap: Snapshot, fold: string[], mine: PlaceOrder, opened: str
     // one that can't be reached starts folded, and a tap opens it for now (the window's)
     const shut = offline(m) ? !opened.includes(m.id) : fold.includes(m.id)
     const fits = (p: Place) => p.machine === m.machine
-    const spaces = nest(take(lists[m.id], fits), snap.look?.worktrees === false, getState().ui.place)
+    const spaces = nest(take(lists[m.id], fits))
     const inside = (lists[sectionsIn(m.id)] ?? []).flatMap((s) => group(s, shut, fits))
     return [{ m, spaces, shut, shown: shut ? [] : spaces, sections: inside, all: [...spaces, ...inside.flatMap((g) => g.spaces)] }]
   })
@@ -362,8 +360,7 @@ function usePlaceRow({ p, snap, where }: { p: Place; snap: Snapshot; where?: str
   const sel = useUI((u) => u.place === p.id)
   const c = counts(snap, p.id)
   const n = c.own
-  // Settings › Window › Bold unread spaces off: nothing bold
-  const fresh = placeUnread(snap, p) && snap.look?.unread !== false
+  const fresh = placeUnread(snap, p)
   const quiet = muted(snap, p.id)
   const off = p.status === 'off' && !p.connecting
   // its Autopilot (SHEP-5): a small mark before the name while on, pulsing while a wake runs (its turn) or waits for
@@ -669,8 +666,8 @@ function ProjectHeading({ x, snap, colour, className }: { x: Project & { shut: b
   // the tasks of the project as Tasks counts them (lib/panel-summary.js bucketOf), a closed space's too
   const waiting = new Set(needsYou(snap).map((w) => w.task))
   const mine = (t: Task) => !t.archived && bucketOf({ space: t.space ?? null, folder: t.taskFolder ?? null, name: t.listName ?? '' }, snap.projects!) === id
-  const need = snap.look?.red === false ? 0 : snap.tasks.filter((t) => waiting.has(t.id) && mine(t)).length
-  const ready = snap.look?.green === false ? 0 : snap.tasks.filter((t) => t.status === 'ready' && !waiting.has(t.id) && mine(t)).length
+  const need = snap.tasks.filter((t) => waiting.has(t.id) && mine(t)).length
+  const ready = snap.tasks.filter((t) => t.status === 'ready' && !waiting.has(t.id) && mine(t)).length
   const lead = leadOf(x.lead)
   const openTasks = () => {
     // on the project where the panel can be narrowed: the phone's Tasks always shows every project. The list is a drawer

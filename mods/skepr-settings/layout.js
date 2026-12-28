@@ -1,13 +1,6 @@
-// The Window section (was Layout): on/off switches for how the window looks and what a new space
-// opens with (DECISIONS.md, "Skepr settings: layout switches"). The same everywhere, no scope. Each
-// default is today's choice, so nothing changes until one is flipped; each takes effect at once:
-// - Tabs: shared "tabbar.tabs" (mods/tabs-tasks). Only the tabs go: the bar also holds +, the
-//   side panels' buttons, and work for the rest of the app (new spaces, tasks' watcher).
-// - Worktrees: shared "sidebar.worktrees" (mods/spaces-chat).
-// - Red counts / Green counts: shared "counts.red" / "counts.green" (mods/tabs-tasks, the web app).
-// - Bold unread spaces: shared "sidebar.unread" (mods/spaces-chat).
-// - Status filters, Show space on task rows: shared "tasks.filters", "tasks.place" (mods/tasks).
-// - Show subagents above the chat box: shared "chat.helpers" (mods/chat).
+// The Window section (was Layout): on/off switches for tab names and what a new space opens with
+// (DECISIONS.md, "Skepr settings: layout switches"). The same everywhere, no scope. Each takes effect at once:
+// - Name tabs by topic: shared "tabbar.topics" (mods/tabs-tasks).
 // - Assistant: shared "coordinator.auto" (coordinator.js watchNewSpaces, mods/newspace).
 // Under them, Add-ons: a switch for each add-on lib/addons.json gives one (lib/addons.js). Off is
 // shared "addons.off" (the mods follow at once) and Everywhere's "off" in ~/.config/skepr/settings.json

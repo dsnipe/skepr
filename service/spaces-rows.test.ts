@@ -170,7 +170,7 @@ describe("what waits with no row is still said", () => {
     expect(said("space-state-s2")).toBe("working");
   });
 
-  test("words aren't counts: with red and green counts off, a stopped task is still said", () => {
+  test("an old Red or Green counts off saved changes nothing (SF-262): a stopped task is said", () => {
     state.set("counts.red", false);
     state.set("counts.green", false);
     state.set("inbox.tasks", [{ kind: "stopped", folder: "f", ref: "SHOP-9", title: "Retries", live: [], tab: "t1", space: "s1" }]);

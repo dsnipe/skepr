@@ -49,7 +49,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 - Ctrl+K opens Jump (spaces, tasks, artifacts), Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+Shift+Space
   starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down a space, Alt+Enter splits.
 - Skepr settings (the sidebar foot): Agents, Tasks, Notify, Secrets, Machines, Window and Web. Window
-  holds the look switches and the add-on switches: Artifacts, Voice and dictation, Reactions, Task browser,
+  holds Name tabs by topic, Assistant in new spaces and the add-on switches: Artifacts, Voice and dictation, Reactions, Task browser,
   Other machines, Projects, Usage insights and Web can be turned off; the rest is always on. Web shows the web app's link and Serve
   from, the machine that serves it.
 - The web app (`https://<this machine>/skepr/`, your tailnet only): the same spaces, Assistants, tasks, cards,

@@ -577,11 +577,9 @@ function GroupLine({ g, open, toggle, children }: { g: Group; open: boolean; tog
  *  shells and watchers; at most one row of each kind (SHEP-92), as the window's (mods/chat background()) */
 export function JobsTag({ chatKey }: { chatKey: string; cli: string }) {
   const all = useStore((s) => s.chats[chatKey]?.jobs)
-  // Settings › Window › Show subagents above the chat box off: no subagents (its shells still show)
-  const helpers = useStore((s) => s.snap?.look?.helpers !== false)
   const [groups, setGroups] = useState<Record<string, boolean>>({})
   const [opened, setOpened] = useState<string | null>(null)
-  const jobs = (all ?? []).filter((j) => helpers || (j.kind !== 'agent' && j.kind !== 'headless' && j.kind !== 'child'))
+  const jobs = all ?? []
   useTick(jobs.length > 0)
   if (!jobs.length) return null
   const row = (j: Job) =>

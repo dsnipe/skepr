@@ -57,7 +57,7 @@ import { talks, alike, EMPTY } from "./one-draft.js";
 import * as strips from "./strips.js";
 import { button, red, green, amber, H, RADIUS, TEXT, toast, toastWho, plainError } from "./ui.js";
 import { openViewer, noteChatArea } from "./artview.js";
-import { dialogOn, openDialog, openTaskDialog, showTab } from "./task-dialog.js";
+import { openDialog, openTaskDialog, showTab } from "./task-dialog.js";
 import { KEY_HOLDER, holdKeys, keysElsewhere, dialogHolds, liveHolder, takeKeys, dropWait, watch } from "./keyholder.js";
 import { SecretCards } from "./secret-card.js";
 import * as secrets from "./secrets.js";
@@ -2805,14 +2805,14 @@ export default class Chat extends View {
 
   // A news line's words: core/chat-view.js newsWords(), as the web app's chat has them.
 
-  // A task chip: its worker's chat in the Tasks panel, else the task list there.
+  // A task chip: its dialog, else (the task unknown) the task list in the Tasks panel.
   // k: the task itself, when known (ids repeat across folders).
   openTask(id, k = null) {
     const x = k ?? this.tasks?.find((t) => String(t.id) === String(id));
     const live = x?.live ?? [];
     const worker = (live.find((a) => a.role === "worker") ?? (live.some((a) => a.role) ? null : live[0]))?.address;
     if (worker) { this.openThread({ terminal: worker, task: taskRef(x), title: x.title }); return; }
-    if (x && dialogOn()) {
+    if (x) {
       // No agent at work: its dialog all the same, on its last agent's conversation, or why there is none.
       const last = x.agents?.[x.agents.length - 1];
       const at = last?.address ? (this.machine && !String(last.address).includes("/") ? `${this.machine}/${last.address}` : last.address) : null;
@@ -2827,8 +2827,7 @@ export default class Chat extends View {
     run("layout.show", { id: "panel" });
   }
 
-  // A worker's thread ({ terminal, task, title }): its chat inside the Tasks panel (drill in,
-  // panel.js), never a pane beside this chat.
+  // A worker's thread ({ terminal, task, title }): its chat in the task's dialog (panel.js), never a pane beside this chat.
   openThread(req) {
     openTaskThread(req.terminal, req.task, req.title);
   }
@@ -4710,12 +4709,11 @@ export default class Chat extends View {
   // two or more as one row ("3 background processes", their shared state, the newest's name) that
   // opens in place to the list of them. A shell's or watcher's row opens to its command, what it
   // printed last (Claude Code's), and Stop.
-  // Skepr settings' "Helpers above the chat box" off (shared "chat.helpers" false): no subagents.
   background(t, st, rcx) {
     const now = Date.now();
     // its own helper agents in herdr first (SHEP-54: a reviewer it started as its hc child), then the CLI's
-    const kids = shared("chat.helpers") === false || this.phase === "ended" ? [] : subagentsOf(terminals(), this.addr, now).map((k) => ({ ...k, kind: "child", id: `c:${k.address}`, label: k.title }));
-    const shown = [...kids, ...(shared("chat.helpers") === false ? [] : this.helpers().map((h) => ({ ...h, kind: "agent" }))), ...this.jobs()];
+    const kids = this.phase === "ended" ? [] : subagentsOf(terminals(), this.addr, now).map((k) => ({ ...k, kind: "child", id: `c:${k.address}`, label: k.title }));
+    const shown = [...kids, ...this.helpers().map((h) => ({ ...h, kind: "agent" })), ...this.jobs()];
     if (!shown.length) return null;
     const ago = (at) => {
       if (!at) return "";

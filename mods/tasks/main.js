@@ -17,7 +17,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { machines, exec, readTextFile, watchFolder, appHome, home, run, theme, window, nextCommand, shared, setShared, openOverlay, closeOverlay, layout, settings } from "herdr";
+import { machines, exec, readTextFile, watchFolder, appHome, home, run, theme, window, nextCommand, shared, setShared, openOverlay, closeOverlay, settings } from "herdr";
 import { holdKeys, takeKeys, watch } from "./keyholder.js";
 import { spaces, panes, agents, terminals, inRender } from "./live.js";
 // What needs the person, from every space and machine (lib/inbox.js, shared; the tab
@@ -37,7 +37,7 @@ import { words, howAnswered, rowLine, allow } from "./core/asks.js";
 import { AskCards, linkCtl } from "./cards.js";
 import { strip, ctlEl } from "./strips.js";
 import { openPlan } from "./plan-open.js";
-import { dialogOn, openTaskDialog } from "./task-dialog.js";
+import { openTaskDialog } from "./task-dialog.js";
 import { openNewTask } from "./new-task-open.js";
 import { sendAsPerson } from "./core/person.js";
 import { addRound } from "./review-round.js";
@@ -363,11 +363,6 @@ export default class Tasks extends View {
     return this.frame ? (this.frame.machines ??= machines()) : machines();
   }
 
-  // Whether this layout has the task view, once a render (every row asks).
-  hasThreads() {
-    return this.frame ? (this.frame.threads ??= threads()) : threads();
-  }
-
   // Every loaded task found by what names it, once a render: a wait's row asks by ref, by agent or by key, and scanning
   // the lists for each made a render's work grow with waits times tasks (SF-40).
   index() {
@@ -453,7 +448,7 @@ export default class Tasks extends View {
     // A pick from the filter row's More (mods/tasks-menu).
     const fq = shared("tasks.filterreq");
     if (fq?.at && fq.at !== this.filterAt) { this.filterAt = fq.at; this.pickFilter(fq.key); }
-    // Ctrl+K's jump (mods/jump) to a task with no chat to open: the list, searched for it, all statuses.
+    // The Plan's and a voice call's way to a task: the list, searched for it, all statuses.
     const sq = shared("tasks.searchreq");
     if (sq?.at && sq.at !== this.searchAt) { this.searchAt = sq.at; this.setScope(""); this.pickFilter("all"); this.archivedOpen = false; this.query.set_value(String(sq.q ?? "")); this.jumpQ = String(sq.q ?? ""); }
     // The Plan's "open in Tasks" (shared "tasks.scope" set with it): all spaces, or another project's list is empty.
@@ -489,12 +484,10 @@ export default class Tasks extends View {
       }
     }
     if (this.pick && this.pick.was !== this.pickState()) this.pick = null;
-    this.goalsOn = goalsShow(shared("tasks.goals"), this.lists.flatMap((l) => l.tasks));
+    this.goalsOn = goalsShow(this.lists.flatMap((l) => l.tasks));
     this.wantView(cx);
-    // Skepr settings' "Status filters" off (shared "tasks.filters" false): no row, all shown (This space too).
-    const filters = shared("tasks.filters") !== false;
-    // This space: the shown space's only; not for Ctrl+K's jump while its words are still in the search field.
-    const here = this.here && filters && !(this.jumpQ && this.query.value() === this.jumpQ) ? spaces().find((s) => s.active) ?? null : null;
+    // This space: the shown space's only; not for a jump (the Plan, a call) while its words are still in the search field.
+    const here = this.here && !(this.jumpQ && this.query.value() === this.jumpQ) ? spaces().find((s) => s.active) ?? null : null;
     let placed = this.lists.flatMap((l) => l.tasks.map((task) => this.place(l, task)));
     const picks = this.pick ? this.picksOf(placed) : null; // before This space and archiving: a picked task shows anyway
     // Each task's status as its list says it now, archived ones too: a Needs-you item the list has moved past is stale.
@@ -601,15 +594,13 @@ export default class Tasks extends View {
     // The filter row: All, then a chip for each status that holds something now.
     const count = (k) => (k === "needs" ? needRows.length : k === "automations" ? autos.length : tasksOf[k].length);
     // A chip picked stays picked while searching, even with nothing matching (its list says so).
-    const keep = filters && Boolean(q) && ORDER.includes(this.filter);
+    const keep = Boolean(q) && ORDER.includes(this.filter);
     // no To do chip: the list shows no To do but the pinned (SF-59)
     const chips = ORDER.filter((k) => k !== "todo" && (count(k) || (keep && k === this.filter)));
-    const filter = filters && chips.includes(this.filter) ? this.filter : "all";
+    const filter = chips.includes(this.filter) ? this.filter : "all";
     // What rows say of where they are: their space, never their machine (SHEP-98: a quiet detail);
     // by space, nothing (the headings say it). For you's space rows sit under their heading (bare).
     this.names = filter === "all" && by === "space" ? { machine: false, space: false } : { machine: false, space: true };
-    // Skepr settings' "Where on task rows" off (shared "tasks.place" false): rows say none.
-    if (shared("tasks.place") === false) this.names = { machine: false, space: false };
     // A status's rows, made only when shown (by status, or its chip).
     const rowsOf = { needs: needRows, automations: autos.map(([l, a]) => this.autoRow(l, a, placed, t)) };
     const rowsFor = (s) => (rowsOf[s] ??= tasksOf[s].map((p) => this.row(p, t)));
@@ -704,7 +695,7 @@ export default class Tasks extends View {
 
     const stripScope = picked.bucket && this.liveKeys.includes(scope) ? scope : "";
     const searching = Boolean(this.searchOpen || this.searching || q);
-    const filterShown = !this.archivedOpen && filters && (this.searchOpen || this.searching || Boolean(q) || this.here || filter !== "all");
+    const filterShown = !this.archivedOpen && (this.searchOpen || this.searching || Boolean(q) || this.here || filter !== "all");
     // searching, the requests are inside the scroll area: nothing sits between the Waits row and the strip
     this.foldStep(view, this.ringGeo(view, live, sizes, searching ? 0 : this.reqH, filterShown), cx);
     const fold = this.motion;
@@ -1695,8 +1686,8 @@ export default class Tasks extends View {
     const sub = err ? (a.last_error.kind === "from" ? err : "Didn't start") : a.paused ? "Paused" : from;
     const when = !err && !a.paused && a.next_run ? day(a.next_run) : null;
     // Where it is: its machine (with more than one) and space whatever the grouping, as the Automations group sits
-    // under no machine or space heading; none with "Where on task rows" off.
-    const where = bare || shared("tasks.place") === false ? null : autoWhere(machineName(list.machine), placeName(list), this.multi);
+    // under no machine or space heading.
+    const where = bare ? null : autoWhere(machineName(list.machine), placeName(list), this.multi);
     return this.line(`auto-${list.machine ?? ""}:${list.folder}#${a.id}`, {
       go, glyph: svg("mods/tasks/repeat.svg").size(14).flex_none().text_color(err ? waitColour("red") : t.dim),
       ref: null, title: a.title, dim: a.paused, sub, meta: when, where,
@@ -1802,12 +1793,12 @@ export default class Tasks extends View {
     else if (x.live?.[0]) this.toWorker(x.live[0], x);
   }
 
-  // To an agent: a task's worker (a reviewer too) opens inside this panel (drill in); any other
+  // To an agent: a task's worker (a reviewer too) opens in the task's dialog; any other
   // agent (an Assistant asking) goes to its chat (inbox.js).
   toWorker(address, x = null) {
     const k = terminals().find((y) => y.address === address);
     const m = machineOf(address);
-    if (threads() && k?.labels?.["herdr.task"]) {
+    if (k?.labels?.["herdr.task"]) {
       const [slug, id] = k.labels["herdr.task"].split("#");
       const list = this.listOf(slug, m);
       const task = list?.tasks.find((y) => String(y.id) === id);
@@ -1856,7 +1847,7 @@ export default class Tasks extends View {
   // (this.names, set by render()): its machine (not this computer) and its space or folder.
   // need: a Needs you row: its space, whatever the grouping. Never the machine (SHEP-98).
   whereOf(machine, name, need = false) {
-    const n = need ? { machine: false, space: shared("tasks.place") !== false } : this.names ?? { machine: false, space: true };
+    const n = need ? { machine: false, space: true } : this.names ?? { machine: false, space: true };
     return [n.machine ? machine : null, n.space ? name : null].filter(Boolean).join(" · ") || null;
   }
 
@@ -2255,12 +2246,11 @@ export default class Tasks extends View {
         .child(ctlEl(t, { id: `tk-chat-${key}`, label: "Open chat", look: "secondary", fn: () => this.toWorker(spec.terminal) }, "", press)));
   }
 
-  // Where a click on a task goes: always into it, inside this panel (drill in; never a tab, a
+  // Where a click on a task goes: always into it, in its own dialog (never a tab, a
   // peek or the Assistant's box). Its worker while one runs (the one asking first; a reviewer
   // alone too); else its last agent's conversation, read from that agent's own log, with Resume
-  // (mods/chat); a task that never started says why it waits. Nowhere in a layout without the view.
+  // (mods/chat); a task that never started says why it waits.
   target(p) {
-    if (!this.hasThreads()) return null;
     const { list, task } = p;
     const m = list.machine ?? null;
     const key = { machine: m, folder: list.folder, slug: list.slug, id: task.id };
@@ -2506,21 +2496,12 @@ function agentName(address) {
   return k?.name || k?.program?.name || "Agent";
 }
 
-// Task threads: a click opens the task in its own dialog (SF-78, task-dialog.js), or, with that switched off, drills into
-// it inside this panel (the layout's "tasks" stack: this list is "tasks-list", the task "tasks-thread",
-// mods/chat/panel.js; only where the shown layout has that view). Never a side chat. Shared "tasks.thread" = { terminal (its agent, live or its
-// last one; null: never started), task (its id), title, key ({ machine, folder, slug, id }), log
-// ({ path, kind }: an ended agent's own log), note (why one never started waits), at }.
-const hasNode = (n, id) => Boolean(n && typeof n === "object") && (n.id === id || (n.children ?? []).some((c) => hasNode(c, id)));
-const threads = () => dialogOn() || hasNode(layout(), "tasks-thread");
-function openThread({ terminal = null, task = null, title = null, key = null, log = null, note = null }) {
-  if (dialogOn()) return void openTaskDialog({ terminal, task, title, key, log, note });
-  setShared("tasks.thread", { terminal, task, title, key, log, note, at: Date.now() });
-  run("layout.select", { stack: "tasks", child: "tasks-thread" });
-  // On its chat, as mods/chat/panel.js openTaskThread: the drill-in has one Terminal block, so it would
-  // still show the last task's worker under this task's header (GitHub #756).
-  if (hasNode(layout(), "tasks-thread-body")) run("layout.select", { stack: "tasks-thread-body", child: "tasks-thread-chat" });
-}
+// A click opens the task in its own dialog (SF-78, task-dialog.js; where Herdr opens none, this panel's task view).
+// Never a side chat. want: { terminal (its agent, live or its last one; null: never started), task (its id), title,
+// key ({ machine, folder, slug, id }), log ({ path, kind }: an ended agent's own log), note (why one never started
+// waits) }, shared as "tasks.thread".
+const openThread = ({ terminal = null, task = null, title = null, key = null, log = null, note = null }) =>
+  void openTaskDialog({ terminal, task, title, key, log, note });
 
 // The Accept card's accept under way (shared "tasks.accepting" = { "<machine>:<folder>:<ref>": at },
 // mods/accept-card): its row says "Accepting…". One older than 10 minutes was left by a quit.

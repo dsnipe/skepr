@@ -27,7 +27,7 @@ import { over } from "./over.js";
 import { keptDue, secretsInit, secretsSection } from "./secrets-section.js";
 import { baseDue, baseInit, baseRow } from "./base-branch.js";
 import { branchInit, branchRow } from "./branch-names.js";
-import { feedbackInit, feedbackRow, feedbackRepoRow } from "./feedback-repo.js";
+import { feedbackRow } from "./feedback.js";
 import { autopilotInit, autopilotSection, autopilotFlush } from "./autopilot-section.js";
 import { spaceName } from "./core/spaces.js";
 import { NOTIFY, NOTIFY_DEFAULT, notifyMachine, notifyMachineOwn, notifyOf, notifyOwn, notifyEverywhere,
@@ -47,7 +47,7 @@ import { guardStart } from "./host-full-view.js";
 // after_accept.py).
 import { SECTIONS, ROLES, NOTES, MERGE, MERGE_REBASE, MUST_FIX, ROUNDS, ARCHIVE, ABOUT, BACKUP, REACTIONS, COMEBACK, upgradeReactions, NOTIFY_ABOUT, TITLE, SPACE_TITLE,
   EVERYWHERE, CHANGED_HERE, RESET, EDIT_INSTRUCTIONS, USE_OTHER_CLI, LOADING_AGENTS, SAVED, sameAs as sameAsWords,
-  spacesOwn, otherCliWords, backupProblem, notifyMachineAbout, machineLabel, TASK_ROWS, LEVEL, GOALS_ROW, OVERLOAD } from "./core/settings.js";
+  spacesOwn, otherCliWords, backupProblem, notifyMachineAbout, machineLabel, TASK_ROWS, LEVEL, OVERLOAD } from "./core/settings.js";
 
 const I = (name) => `mods/skepr-settings/${name}.svg`;
 // A page's title, and a Tasks row's (by its key, section.field).
@@ -101,7 +101,6 @@ export default class SkeprSettings extends View {
     this.bb = baseInit(this);
     // Tasks > Branch names, Everywhere's or a space's (branch-names.js).
     this.bn = branchInit(this);
-    this.fr = feedbackInit(this);
     // What these pages ask while they are drawn comes after that draw. Herdr redraws a mod for its own notify() and for
     // shared keys it read, not for another mod's changes, so the answer is looked for here.
     every(cx, 1000, (cx) => {
@@ -501,7 +500,7 @@ export default class SkeprSettings extends View {
       .child(this.backupRow(t))
       .child(this.reactionsRow(t))
       .child(feedbackRow(this, t))
-      .children([feedbackRepoRow(this, t), this.comebackRow(t)].filter(Boolean));
+      .children([this.comebackRow(t)].filter(Boolean));
   }
 
   // A role: its model button and, on Everywhere, "Edit instructions" (the same for every space).
@@ -599,9 +598,6 @@ export default class SkeprSettings extends View {
       .child(this.row(t, rowTitle("tasks.worktrees"), ABOUT["tasks.worktrees"],
         toggleSwitch("worktrees", k.worktrees !== false, (next, _e, cx) => this.set("tasks", "worktrees", next, cx)),
         this.scoped("tasks", "worktrees")))
-      // shared, not the settings file: a way of showing tasks, the same in every space
-      .when(!this.scope, (el) => el.child(this.row(t, GOALS_ROW.title, GOALS_ROW.about,
-        segmented("goals", GOALS_ROW.choices, shared(GOALS_ROW.key) ?? "auto", (v, _e, cx) => { setShared(GOALS_ROW.key, v); cx.notify(); }))))
       .when(Boolean(base), (el) => el.child(base))
       .when(Boolean(branch), (el) => el.child(branch))
       .child(this.row(t, rowTitle("automations.enabled"), ABOUT["automations.enabled"],

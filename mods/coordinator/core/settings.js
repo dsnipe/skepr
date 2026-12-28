@@ -112,22 +112,11 @@ export function upgradeReactions(cfg) {
   return cfg;
 }
 // Feedback offers (herdr-task's feedback.py, SHEP-78): an agent that hits a problem in Skepr itself offers once to
-// file it as a GitHub issue, filed only on your yes. Kept as agents.feedback (on unless turned off) and, Everywhere's
-// only, agents.feedback_repo (the repo it files to; empty: Skepr's own, FEEDBACK.repo).
+// file it as a GitHub issue on Skepr's own repo, filed only on your yes. Kept as agents.feedback (on unless turned off).
 export const FEEDBACK = {
   title: "Feedback offers",
   about: "When Skepr itself misbehaves, agents offer once to file it as a GitHub issue, only with your yes.",
-  repoTitle: "Feedback repo",
-  repoAbout: "Where feedback issues go, as owner/name. Empty: Skepr's own repo.",
-  repo: "dsnipe/skepr",
-  bad: "Write it as owner/name, like dsnipe/skepr.",
 };
-// owner/name from what was typed (owner/name or a github.com link), "" for empty, null when it isn't one.
-export function feedbackRepo(v) {
-  const s = String(v ?? "").trim().replace(/^(?:https?:\/\/)?(?:www\.)?github\.com\//, "").replace(/\/+$/, "").replace(/\.git$/, "");
-  if (!s) return "";
-  return /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(s) ? s : null;
-}
 export const BACKUP = { title: "Backup agent", about: "The other CLI takes over a task once when its agent can't go on." };
 // The machines where the other CLI can't take over (herdr-task's check, ~/.local/state/skepr/cli-check.json's machines: this
 // computer is ""), in one line. m: the scope's machine ("local" or its name), null for Everywhere (every machine).
@@ -199,9 +188,6 @@ export const ABOUT = {
   "tasks.worktrees": "In a git repo, each task gets its own worktree and branch.",
   "automations.enabled": "Tasks an agent set to start on a schedule or an event.",
 };
-// Settings › Tasks › Goals (SF-62): kept in shared state "tasks.goals", Everywhere only; the window and the web read it.
-export const GOALS_ROW = { key: "tasks.goals", title: "Goals", about: "Group the plan by goal and tag task rows with it. Auto: once a task has one. Off: no goal tags, Plan is one list.",
-  choices: [["auto", "Auto"], ["on", "On"], ["off", "Off"]] };
 // Each a box under its words, saved in tasks.<field>: the shell command run in each new worktree before its agent
 // (tasks.setup, #1197: herdr-task runs it, a failure holds the task), then what a task's agent is told to do first
 // and last (tasks.start_notes / finish_notes), and the command Herdr runs in the repo once a task is done
@@ -343,24 +329,8 @@ export function homeAbout(on, st) {
 // ---- Window ----------------------------------------------------------------------------------------------------
 // On/off switches kept in shared state (on unless false), then Add-ons (lib/addons.json's switches).
 export const SWITCHES = [
-  { id: "tabs", title: "Show tabs", about: "The space's tabs, in the bar at the top. The bar's buttons stay either way.",
-    key: "tabbar.tabs" },
   { id: "topics", title: "Name tabs by topic", about: "A tab you haven't named shows what its session is about.",
     key: "tabbar.topics" },
-  { id: "worktrees", title: "Worktrees in the sidebar", about: "A repo's worktree spaces, listed under it.",
-    key: "sidebar.worktrees" },
-  { id: "unread", title: "Bold unread spaces", about: "A space whose Assistant has something new shows bold and bright.",
-    key: "sidebar.unread" },
-  { id: "counts", title: "Red counts", about: "What needs you, in red on tabs and Tasks, and on the web app's spaces.", key: "counts.red" },
-  { id: "greens", title: "Green counts", about: "Tasks in Ready, in green on tabs and Tasks, and on the web app's spaces.", key: "counts.green" },
-  { id: "filters", title: "Status filters in Tasks", about: "The row of status chips under the Tasks search.",
-    key: "tasks.filters" },
-  { id: "place", title: "Show space on task rows", about: "Each task row names its space and machine, dimmed on the right.",
-    key: "tasks.place" },
-  { id: "dialog", title: "Open tasks in a dialog", about: "A click on a task opens it over the window, on its chat or terminal. Off: it opens inside the Tasks panel.",
-    key: "tasks.dialog.on" },
-  { id: "helpers", title: "Show subagents above the chat box", about: "The agent's own subagents at work, listed over the box.",
-    key: "chat.helpers" },
   { id: "assistant", title: "Assistant in new spaces", about: "A new space opens with its Assistant's chat, else a terminal.",
     key: "coordinator.auto" },
 ];
@@ -429,7 +399,7 @@ export const ONOFF = [[true, "On"], [false, "Off"]];
 export const OVERLOAD = [[0, "Off"], [15, "15× cores"], [25, "25× cores"], [35, "35× cores"]];
 
 export const DEFAULTS = { tasks: { merge: "ask", merge_rebase: "light", review_rounds: 0, must_fix: "major", max_running: 10, overload: 25, worktrees: true, archive_after: 7, proof: true }, automations: { enabled: true },
-  agents: { reactions: true, suggestions: true, feedback: true, feedback_repo: "", comeback: true } };
+  agents: { reactions: true, suggestions: true, feedback: true, comeback: true } };
 
 // [section, field, label, choices | { min, max }]
 export const TASK_ROWS = [

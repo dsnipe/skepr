@@ -678,7 +678,7 @@ function CopyButton({ text }: { text: string }) {
 const follows = (row: SettingRow, value: string) => (row.inherits && value === row.inherits.value ? null : value)
 
 /** the rows whose few short choices sit side by side, as the window's segmented controls */
-const SEGMENTS = new Set(['notify', 'tasks.merge', 'tasks.review_rounds', 'tasks.must_fix', 'tasks.archive_after', 'tasks.goals', 'autopilot.events',
+const SEGMENTS = new Set(['notify', 'tasks.merge', 'tasks.review_rounds', 'tasks.must_fix', 'tasks.archive_after', 'autopilot.events',
   // #1222: a line of flags gets a line of its own under its label on a phone
   'tasks.claude_flags', 'tasks.codex_flags'])
 

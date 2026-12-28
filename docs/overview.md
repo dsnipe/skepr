@@ -71,12 +71,11 @@ in; its scope menu switches, for example to All projects (pictured).
 
 A task may have a **goal**, the theme of work it serves ("Chat improvements"): ask the Assistant, or `herdr-task edit
 --goal`. Plan then groups later work by goal (every live goal a row with "N of M" and a bar of done, working and
-queued), a Tasks row carries the goal as a tag, and the scope menu narrows Tasks to one. Goals are optional: Settings › Tasks › Goals is Auto (shown once a task has one), On or Off.
+queued), a Tasks row carries the goal as a tag, and the scope menu narrows Tasks to one. Goals are optional: they show once a task has one.
 
 Click a task to open it in a dialog over the window and watch it: its chat or its terminal, then its pull request,
 artifacts and browser. ✕ or a click beside it closes it (Esc too, except over a terminal, which keeps Esc for the agent).
-Settings › Window › Open tasks in a dialog switches back to opening it inside the Tasks panel. If the dialog can't
-open, the task opens there too, so a click always shows it.
+If the dialog can't open, the task opens inside the Tasks panel, so a click always shows it.
 
 In the window, Tasks has two views, switched at its header's right ([waits](waits.md#the-windows-two-views)). **Waits on
 you** stays one row under the header in both, open unless you close it, its requests right under it. The **projects overview** has a line per project at work, with a ring for its
