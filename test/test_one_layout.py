@@ -696,6 +696,44 @@ class HerdrOpen(Base):
         self.update()
         self.is_one()
 
+    def test_stopped_after_the_old_one_went_the_lines_are_still_said(self):
+        self.in_use(OTHER)
+        keys = self.get("keys.json")
+        keys[f"layout:{ONE}"]["f2"], keys[f"layout:{OTHER}"]["f2"] = "mine.one", "mine.other"
+        self.put("keys.json", keys)
+        real = sh.one_layout_end
+
+        def stops(*a):
+            real(*a)
+            raise PowerCut()
+        with mock.patch.object(sh, "one_layout_end", stops), contextlib.suppress(PowerCut):
+            self.update()
+        self.assertFalse(os.path.exists(self.p(f"layouts/{OTHER}.json")))
+        said = self.update()
+        kept = re.search(r'keys you had set in the layout skepr and otherwise in the one in use, which stays: f2 = "mine.one" \(your keys as they were: (\S+)\)', said).group(1)
+        self.assertEqual(load(kept)["layout:skepr"]["f2"], "mine.one")
+        self.assertEqual(self.get("keys.json")["layout:skepr"]["f2"], "mine.other")
+        self.is_one()
+
+    def test_the_old_one_is_deleted_by_hand_before_it_goes(self):
+        """While it waits, and after a stop: what was carried stays."""
+        for step in (None, "one_layout_keys"):
+            self.start(self.two)
+            given = self.mine(OTHER)
+            self.in_use(OTHER)
+            if step:
+                with mock.patch.object(sh, step, side_effect=PowerCut()), contextlib.suppress(PowerCut):
+                    self.update()
+            else:
+                self.put("deaf", "")
+                self.update()
+                os.remove(self.p("deaf"))
+            os.remove(self.p(f"layouts/{OTHER}.json"))
+            self.update()
+            self.assertEqual(self.get("layouts/skepr.json"), given, step)
+            self.assertEqual(self.get("layouts/.state/skepr.json")["nodes"]["panel"]["size"], {"px": 409}, step)
+            self.is_one()
+
     def test_the_old_one_is_put_right_while_it_waits(self):
         self.start(self.two)
         self.in_use(OTHER)

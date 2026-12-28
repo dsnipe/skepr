@@ -1884,8 +1884,8 @@ def one_layout_again(r, rec, join):
     run. Else ONE stays as it is. Of the one that goes, a change since is said, with its copy; the record keeps that line until a
     run is through, since one that stops says nothing."""
     text = layout_text(r.p(lay(OTHER)))
-    if text is None and (join["from"] == ONE or join.get("ends")):
-        join["holds"] = ONE   # it went already
+    if text is None and (join["from"] == ONE or join.get("ends") or lay(OTHER) in rec["files"]):
+        join["holds"] = ONE   # it went already, or they deleted it
         return
     if join["from"] == OTHER:
         if text is None:
@@ -2036,9 +2036,10 @@ def one_layout_end(r, rec, projects):
     if r.dry:
         return
     join = rec["joining"]
-    r.notes += join.pop("notes", [])
+    r.notes += join.get("notes", [])   # in the record until this run is through
     if layout_shown(r) == OTHER and not show_one(r, join):
         # for the next run: what both layouts were when this one was through
+        join.pop("notes", None)
         join.update({"waits": True, "base": two_layouts_copy(r, "two-layouts-left")})
         r.notes.append("the layouts Skepr and Skepr projects are one now, Skepr, but Herdr still shows the old one and couldn't be told: "
                        "pick Skepr (Ctrl+Shift+L), your sizes are in it. The next `skepr update` takes the old one away")
