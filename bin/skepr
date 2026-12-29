@@ -3174,9 +3174,11 @@ def ensure_agent_browser(r, home):
     try:
         p = subprocess.run(["sh", hb, "--install"], capture_output=True, text=True, env=browser_env(r.root),
                            stdin=subprocess.DEVNULL, timeout=1200)
-        out = (p.stdout.strip() or p.stderr.strip()).splitlines()
-        line = out[-1] if out else ""
         ok = p.returncode == 0
+        out = (p.stdout.strip() if ok else p.stderr.strip()).splitlines()
+        # why it failed is its last message, which may be more than a line (the libraries missing, then how to install them)
+        at = len(out) - 1 if ok else max((i for i, x in enumerate(out) if x.startswith("herdr-browser: ")), default=0)
+        line = "\n    ".join(out[at:])
     except (OSError, subprocess.SubprocessError) as e:
         line, ok = f"herdr-browser --install didn't finish ({e})", False
     line = line.replace("herdr-browser: ", "", 1)
@@ -3307,7 +3309,8 @@ def agent_browser_state(root):
         return "the task browser: herdr-browser --status didn't answer"
     if st.get("ok"):
         where = "Skepr's own copy" if st.get("from") == "skepr" else st.get("bin")
-        return f"agent-browser {st.get('version')} for the task browser ({where})"
+        return (f"agent-browser {st.get('version')} for the task browser ({where})"
+                + (f", but no Chrome when last tried: {st['failed']}. Then run: {st.get('fix')}" if st.get("failed") else ""))
     return "the task browser: " + (st.get("problem") or "agent-browser isn't usable").replace("herdr-browser: ", "", 1)
 
 
@@ -3651,7 +3654,7 @@ def cmd_install_web(a, update=False):
         atomic_write(r.p(WEB_RECORD), (json.dumps(rec, indent=2, sort_keys=True) + "\n").encode())
     for x in r.notes:
         say(f"  - {x}")
-    say("  done." + (f" Open the link the service prints (journalctl --user -u skepr) or {service_file(root, 'web.json')}." if not a.dry_run else ""))
+    say("  done." + ("" if a.dry_run else " Next: `skepr doctor`" + ("; `skepr web status` says the web app's link." if home else f" --root {root}.")))
     return 0
 
 
