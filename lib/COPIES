@@ -111,3 +111,5 @@ session-row.js: projects-sidebar spaces-chat
 core/roles.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks spaces-chat jump
 who-name.js: projects-sidebar tabs-tasks menu-tasks spaces-chat
 rail-mark.js: projects-sidebar spaces-chat workspace-chrome-skepr
+file-links.js: chat accept-card artifacts tasks
+core/file-links.js: chat accept-card artifacts tasks

@@ -53,7 +53,7 @@ import {
   UpIcon,
   XIcon,
 } from '@client/ui.tsx'
-import type { Artifact, ArtifactVersion, Chat, Message, Task } from '@shared/types.ts'
+import { machineName, type Artifact, type ArtifactVersion, type Chat, type Message, type Task } from '@shared/types.ts'
 import { titleInTask } from '@core/task-artifacts.js'
 
 const { withIds, preview } = R as any
@@ -393,6 +393,11 @@ export function ArtifactFrame(p: Parameters<typeof PageFrame>[0]) {
 }
 
 /** A recipe of the version shown, its pictures from the service (Mark up lays its layer over it: MarkupLayer). */
+function artifactSource(art: Artifact, v: number) {
+  const snap = getState().snap
+  return { machine: machineName(snap?.machines, art.machine ?? snap?.host), folder: art.versions.find((x) => x.n === v)?.sourceFolder ?? art.folder }
+}
+
 function RecipeFrame({ art, v, full }: Parameters<typeof PageFrame>[0]) {
   const [recipe, setRecipe] = useState<{ blocks: unknown[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -411,7 +416,7 @@ function RecipeFrame({ art, v, full }: Parameters<typeof PageFrame>[0]) {
   if (!recipe) return <p className="p-4 text-fg3">Loading…</p>
   return (
     <div className={clsx('overflow-y-auto p-4 phone:p-5', full ? 'h-full' : 'max-h-[70dvh]')}>
-      <Recipe recipe={recipe} asset={(src) => `api/artifacts/${encodeURIComponent(art.id)}/file/${src.split('/').map(encodeURIComponent).join('/')}?v=${v}${on}`}
+      <Recipe source={artifactSource(art, v)} recipe={recipe} asset={(src) => `api/artifacts/${encodeURIComponent(art.id)}/file/${src.split('/').map(encodeURIComponent).join('/')}?v=${v}${on}`}
         reply={(text) => act({ type: 'artifact-send', place: art.place, artifact: art.id, v, text })} />
     </div>
   )
@@ -655,7 +660,7 @@ function PreviewCard({ art, gap }: { art: Artifact; gap?: string }) {
           ) : null}
           {lines.length ? (
             <div className="line-clamp-3 px-3 pt-2 text-[0.875rem]/5 text-fg2 phone:text-[0.9375rem]/6 [&_p]:inline">
-              <Markdown text={lines.join(' · ')} />
+              <Markdown source={artifactSource(art, art.v)} text={lines.join(' · ')} />
             </div>
           ) : null}
           {tiles || lines.length || kind !== 'recipe' ? (

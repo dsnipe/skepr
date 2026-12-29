@@ -104,7 +104,7 @@ function Viewer() {
           {error ? <p role="alert" className="p-4 text-fg3">{error}</p> : !recipe ? <p className="p-4 text-fg3">Loading…</p> : (
             <div className={clsx('h-full overflow-y-auto p-4 phone:p-5')}>
               <Shown key={recipe.v}>
-                <Recipe recipe={recipe} asset={(src) => `${api}/file/${src.split('/').map(encodeURIComponent).join('/')}?v=${recipe.v}`} reply={async () => undefined} />
+                <Recipe source={{ machine: 'this computer', folder: meta?.versions.find((x) => x.v === recipe.v)?.source_folder ?? meta?.folder }} recipe={recipe} asset={(src) => `${api}/file/${src.split('/').map(encodeURIComponent).join('/')}?v=${recipe.v}`} reply={async () => undefined} />
               </Shown>
             </div>
           )}

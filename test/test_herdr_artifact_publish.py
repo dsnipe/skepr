@@ -110,7 +110,7 @@ class Publish(unittest.TestCase):
             os.chmod(dst, 0o444)
             parts[name] = dst
         # Mark up's helpers sit beside it (#870), in the same read-only folder.
-        for h in A.MARKUP_HELPERS:
+        for h in (*A.MARKUP_HELPERS, *A.RECIPE_LINK_HELPERS):
             os.makedirs(os.path.dirname(os.path.join(ro, h)), exist_ok=True)
             dst = os.path.join(ro, h)
             shutil.copyfile(os.path.join(os.path.dirname(A.MARKUP), h), dst)
@@ -124,7 +124,7 @@ class Publish(unittest.TestCase):
         self.assertTrue(out["installed"])
         self.assertEqual(len(self.calls()), 2)  # dark and light
         mod = os.path.join(self.dir, "app", "mods", out["mod"])
-        for f in ("recipe-view.js", "recipe.js", "artifact-markup.js", "dirs.js", "host-full.js", "core/paths.js", "recipe.json"):
+        for f in ("recipe-view.js", "recipe.js", "artifact-markup.js", "dirs.js", "host-full.js", "core/paths.js", "file-links.js", "core/file-links.js", "recipe.json"):
             self.assertTrue(os.stat(os.path.join(mod, f)).st_mode & stat.S_IWUSR, f)
 
     def test_a_checker_that_does_not_connect_still_publishes_a_recipe(self):

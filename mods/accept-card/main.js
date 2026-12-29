@@ -14,6 +14,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
+import { linkedMarkdown } from "./file-links.js";
 import { openViewer } from "./artview.js";
 import { appHome, closeOverlay, exec, notify, openOverlay, props, shared, setShared, theme } from "herdr";
 import { note } from "./usage.js";
@@ -125,7 +126,10 @@ function inlineRun(t, s) {
 }
 
 // asIs: a document's words as written (an agent's details start each block with a capital).
-function mdView(t, md, asIs = false) {
+function mdView(t, md, id, source, asIs = false) {
+  // Use the canonical Markdown renderer for linked documents (including reference links,
+  // tables and formatted link labels), preserving the compact text runs elsewhere.
+  if (/\][(\[]|https?:\/\/|<file:/i.test(md)) return linkedMarkdown(id, md, source);
   return v_flex().w_full().gap(8).line_height("21px").text_color(t.foreground)
     .children(mdBlocks(md).map((b) => {
       if (b.kind === "code") return div().w_full().p(10).rounded(RADIUS.control).bg(t.raised).font_family(MONO).text_size(12).line_height("18px").child(b.text);
@@ -266,7 +270,7 @@ export default class AcceptCard extends View {
             .child(div().min_w(0).truncate().text_color(t.foreground).child(name)))
           .child(div().flex_none().text_size(TEXT.label).text_color(t.muted).child(d.new ? ACCEPT.docNew : ACCEPT.docChanged)))
         .when(open, (el) => el.child(v_flex().w_full().min_w(0).gap(8).px(10).pt(12).pb(4)
-          .child(mdView(t, d.text, true))
+          .child(mdView(t, d.text, `linked-doc-${i}`, { folder: this.t?.worktree ?? props()?.folder, machine: props()?.machine }, true))
           .when(Boolean(d.cut), (el) => el.child(div().text_size(12).text_color(t.dim).child(ACCEPT.docCut)))));
     };
     return v_flex().w_full().gap(6).children(docs.list.map(doc))
@@ -311,7 +315,7 @@ export default class AcceptCard extends View {
         .on_click((_e, cx) => { cx.stop_propagation(); this.details = !open; cx.notify(); })
         .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).flex_none())
         .child(div().text_size(TEXT.label).font_medium().child(ACCEPT.details)))
-      .when(open, (el) => el.child(div().w_full().pl(19).child(mdView(t, readable(text)))));
+      .when(open, (el) => el.child(div().w_full().pl(19).child(mdView(t, readable(text), "linked-details", { folder: this.t?.worktree ?? props()?.folder, machine: props()?.machine }))));
   }
 
   // No longer Ready: where it is now, calmly (a dot in its color, no red error).

@@ -21,7 +21,7 @@ afterAll(() => {
   for (const k of Object.keys(page)) if (!had.includes(k)) delete g[k]
 })
 // rows.tsx pulls in the markdown renderer, which needs a real DOM at load
-mock.module('../plugins/chat/markdown.tsx', () => ({ Markdown: () => null }))
+mock.module('../plugins/chat/markdown.tsx', () => ({ Markdown: () => null, MarkdownWords: ({ text }: { text: string }) => text }))
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { NewsRow, askAction } = await import('../plugins/chat/rows.tsx')
 const long = 'Out of review rounds (2 of 2): the last round found a retry issue (see report): what now? ' + 'More words. '.repeat(20)

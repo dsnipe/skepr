@@ -4,10 +4,11 @@
 // Colors from theme() only; text 12-15 px; works from 320 px wide. A choice, a form or a button sends its words to
 // the agent that made it (artifact.js reply), from a click only.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, TextView, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { image } from "gpui-kit";
 import { theme } from "herdr";
-import { asset, reply } from "./artifact.js";
+import { linkedMarkdown } from "./file-links.js";
+import { asset, reply, sourceFolder, machine } from "./artifact.js";
 import data from "./recipe-data.js";
 import { cellMd, chartShapes, choiceReply, fieldStart, formReply, isLink, mdParts, mediaKind, withIds } from "./recipe.js";
 
@@ -36,7 +37,7 @@ export default class RecipeView extends View {
 
   // Markdown words; each fenced code block in them gets its own code box with a Copy button (core/recipe.js mdParts).
   md(id, text, t) {
-    const words = (key, w) => div().w_full().min_w(0).text_size(13).text_color(t.foreground).child(TextView.markdown(key, w).selectable(true));
+    const words = (key, w) => div().w_full().min_w(0).text_size(13).text_color(t.foreground).child(linkedMarkdown(key, w, { folder: sourceFolder, machine }));
     const parts = mdParts(text);
     if (!parts.some((x) => "code" in x)) return words(`md-${id}`, String(text ?? " "));
     return v_flex().w_full().min_w(0).gap(8).children(parts.map((x, i) => "code" in x ? this.code(`${id}-c${i}`, x.code, t) : words(`md-${id}-${i}`, x.md)));
@@ -46,7 +47,7 @@ export default class RecipeView extends View {
   // code), else plain words, so a right-aligned number stays right-aligned.
   cell(key, md) {
     if (!/[*_`[\]\\~]|https?:\/\//.test(md)) return md;
-    return TextView.markdown(`md-${key}`, md).selectable(true);
+    return linkedMarkdown(`md-${key}`, md, { folder: sourceFolder, machine });
   }
 
   // A code box: its text, and a Copy button at its top right that puts all of it on the clipboard (the

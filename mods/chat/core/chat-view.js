@@ -255,7 +255,7 @@ export function firstKeys({ slot = null, labels = {}, origin = null, addr = null
 // What the person typed, as markdown that shows it as typed (#591): a "<" or an "&" they wrote is a character, not
 // HTML or an entity ("B1 = <yours>" kept its "<yours>"). Code, fenced or inline, is left as it is.
 export function literal(text) {
-  return String(text ?? "").split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+  return String(text ?? "").split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`|\]\(<[^>\n]+>\))/)
     .map((part, i) => (i % 2 ? part : part.replace(/</g, "\\<").replace(/&(?=#?\w+;)/g, "\\&"))).join("");
 }
 
@@ -471,7 +471,7 @@ export function subagentsOf(terms, addr, now = Date.now()) {
 // Media an agent puts in its message (SHEP-142): a Markdown picture ![alt](path) or a link [words](path) to a local
 // image or video file (an absolute path, ~/…, file://… or one relative to its folder). The chat shows each one right
 // there, under the words (pictures as thumbnails, a video with a player), and keeps the rest of the words as they are:
-// a picture leaves the words, a link leaves its own words. Code (fenced or `inline`) is never read for media, and a web
+// a picture leaves the words, a link stays clickable beside its preview. Code (fenced or `inline`) is never read for media, and a web
 // address stays a link. { text, media: [{ path, name, alt, kind: "image" | "video" }] }, each path once, at most 12.
 export const MEDIA_IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i;
 export const MEDIA_VIDEO = /\.(mp4|m4v|webm|mov|ogv)$/i;
@@ -509,7 +509,7 @@ export function mediaIn(text, { cwd = null, home = null } = {}) {
         const path = where(target);
         if (!path) return whole;
         const i = take(path, words);
-        return bang ? (i >= 0 ? `\u0000${i}\u0000` : "") : words;
+        return bang ? (i >= 0 ? `\u0000${i}\u0000` : "") : whole;
       });
     }).join("");
   }).join("");

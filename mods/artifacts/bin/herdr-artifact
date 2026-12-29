@@ -82,6 +82,7 @@ MARKUP_HELPERS = ("dirs.js", "host-full.js", os.path.join("core", "paths.js"))
 # A recipe artifact (recipe.json, Skepr 3.1) is drawn by the shared recipe view: copied into its installed mod.
 RECIPE_VIEW = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "recipe-view.js")
 RECIPE_CORE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "core", "recipe.js")
+RECIPE_LINK_HELPERS = ("file-links.js", "core/file-links.js")
 RECIPE_TYPES = {"heading", "text", "list", "table", "chart", "stats", "image", "video", "audio", "pdf", "pair", "code", "callout",
                 "columns", "tabs", "details", "divider", "choice", "form", "button", "buttons"}
 NOTES = os.path.join(STORE, "notes")
@@ -559,6 +560,10 @@ def recipe_parts(dst):
     """The shared recipe view in an installed (or checked) recipe artifact: main.js draws recipe.json natively."""
     shutil.copyfile(RECIPE_VIEW, os.path.join(dst, "recipe-view.js"))
     shutil.copyfile(RECIPE_CORE, os.path.join(dst, "recipe.js"))
+    here = os.path.dirname(RECIPE_VIEW)
+    os.makedirs(os.path.join(dst, "core"), exist_ok=True)
+    for name in RECIPE_LINK_HELPERS:
+        shutil.copyfile(os.path.join(here, name), os.path.join(dst, name))
     # the recipe as a module the view imports at once (a check then draws every block, not an empty panel)
     with open(os.path.join(dst, "recipe.json")) as f:
         data = f.read()
@@ -684,6 +689,7 @@ export const version = {art["version"]};
 /** The newest version when this one was installed (an older version shows only when picked). */
 export const latest = {art.get("latest") or art["version"]};
 export const folder = {json.dumps(art["folder"])};
+export const sourceFolder = {json.dumps(next((x.get("source_folder") for x in art.get("versions", []) if x["v"] == art["version"]), None) or art["folder"])};
 /** The machine the artifact (and its agent) is on, null for this one. */
 export const machine = {json.dumps(machine)};
 /** This mod's folder, for image() and svg(): asset("chart.svg") -> "mods/{mod}/chart.svg". */
@@ -1182,7 +1188,10 @@ def cmd_publish(o):
                 x["kind"] = version_kind(art["id"], x["v"])
         # a conversion keeps the artifact's time and place in the list (only its version is new)
         art.update(title=title, version=v, folder=loc["folder"], publisher=publisher, task=task, at=art.get("at", at) if as_maker else at, files=files)
+        source_folder = (art["versions"][-1].get("source_folder", loc["folder"])
+                         if as_maker and art["versions"] else os.getcwd())
         art["versions"].append({"v": v, "at": at, "publisher": publisher, "kind": "custom" if custom else "recipe",
+                                "source_folder": source_folder,
                                 **({"note": o.note} if o.note else {})})
         for old in art["versions"][:-KEEP]:
             shutil.rmtree(os.path.join(FILES, art["id"], f"v{old['v']}"), ignore_errors=True)
@@ -1367,7 +1376,7 @@ def markup_hash():
     """The version of Mark up and its helpers: a change to any of them reinstalls the artifacts that carry it."""
     h = hashlib.sha1()
     try:
-        for p in [MARKUP] + [os.path.join(os.path.dirname(MARKUP), x) for x in MARKUP_HELPERS]:
+        for p in [MARKUP, RECIPE_VIEW, RECIPE_CORE] + [os.path.join(os.path.dirname(MARKUP), x) for x in (*MARKUP_HELPERS, *RECIPE_LINK_HELPERS)]:
             with open(p, "rb") as f:
                 h.update(f.read())
     except OSError:

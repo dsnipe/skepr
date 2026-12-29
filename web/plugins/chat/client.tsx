@@ -25,7 +25,7 @@ import { dayLabel } from './days.ts'
 import { MAX_ZOOM, zoomKey, zoomTarget, type ZoomKey } from './photo-zoom.ts'
 import { FindBar, openFind } from './find.tsx'
 import { Fold } from './fold.tsx'
-import { Markdown } from './markdown.tsx'
+import { Markdown, MarkdownWords } from './markdown.tsx'
 import { answeredBy, cancelReply, canReply, isArtifact, jumpTo, startReply } from './reply.ts'
 import { typing, working } from './typing.ts'
 import { enterPlan, ghostOf, suggestionOf, suggestionsOn } from './suggest.ts'
@@ -1194,7 +1194,7 @@ export function ReplyOnCard({ ask, reply, task, source }: { ask: CardAsk; reply:
   const a = ask.answered
   return (
     <CardShell title={`${task} asks`} source={source}>
-      <div data-ask-text className="line-clamp-6 break-words whitespace-pre-wrap">{reply.text}</div>
+      <div data-ask-text className="line-clamp-6 break-words whitespace-pre-wrap"><MarkdownWords text={reply.text} chat={ask.chat} /></div>
       {a ? (
         <Sent>
           <CheckIcon className={ic} />
@@ -1339,7 +1339,7 @@ const Messages = memo(function Messages({ chat, from }: { chat: Chat; from: stri
                 <div data-quiet className="flex w-full flex-col">
                   {it.quiet.map((m) => (
                     <div key={m.id} data-msg={m.id} data-chat={chat.key} className="w-full">
-                      {m.activity ? <TurnLine a={m.activity} chat={chat.key} /> : m.brief ? <BriefRow msg={m} /> : m.news ? <NewsRow msg={m} /> : m.ended ? <EndedRow msg={m} /> : m.pilot ? <PilotRow msg={m} /> : <PublishingRow />}
+                      {m.activity ? <TurnLine a={m.activity} chat={chat.key} /> : m.brief ? <BriefRow msg={m} chat={chat.key} /> : m.news ? <NewsRow msg={m} /> : m.ended ? <EndedRow msg={m} /> : m.pilot ? <PilotRow msg={m} /> : <PublishingRow />}
                     </div>
                   ))}
                 </div>
@@ -1348,7 +1348,7 @@ const Messages = memo(function Messages({ chat, from }: { chat: Chat; from: stri
               ) : it.msg.error ? (
                 <ErrorRow msg={it.msg} />
               ) : it.msg.asked ? (
-                <AskedRow msg={it.msg} />
+                <AskedRow msg={it.msg} chat={chat.key} />
               ) : it.msg.images ? (
                 <ImagesLine n={it.msg.images} />
               ) : (
@@ -1373,7 +1373,7 @@ const Messages = memo(function Messages({ chat, from }: { chat: Chat; from: stri
  *  question mark, or a list for a plan. The title wraps onto as many lines as it needs, the mark on its first line */
 type CardSource = { id: string; title?: string }
 
-export function CardShell({ title, plan, icon, action, source, head, keys, children }: { title: string; keys?: { id: string; chat: string }; plan?: boolean; icon?: ComponentType<{ className?: string }>; action?: ReactNode; source?: CardSource; head?: { who: string; links: { label: string; fn: () => void }[]; dismiss?: () => void }; children: ReactNode }) {
+export function CardShell({ title, titleChat, plan, icon, action, source, head, keys, children }: { title: string; titleChat?: string; keys?: { id: string; chat: string }; plan?: boolean; icon?: ComponentType<{ className?: string }>; action?: ReactNode; source?: CardSource; head?: { who: string; links: { label: string; fn: () => void }[]; dismiss?: () => void }; children: ReactNode }) {
   const Icon = icon ?? (plan ? PlanIcon : QuestionIcon)
   // in a Tasks row (SF-37) it has no dismiss on Esc, but a press on it must still leave the keys inside the row
   const inRow = !!useContext(AskedIn)
@@ -1409,7 +1409,7 @@ export function CardShell({ title, plan, icon, action, source, head, keys, child
       ) : null}
       <div className="flex items-start gap-2 border-b border-line py-2 pr-2 pl-3 text-[0.9375rem]">
         <Icon className={clsx(ic, 'mt-[3px] text-fg2')} />
-        <b data-card-title className="min-w-0 flex-1 font-semibold text-pretty break-words">{title}</b>
+        <div data-card-title className="min-w-0 flex-1 font-semibold text-pretty break-words">{titleChat ? <MarkdownWords text={title} chat={titleChat} /> : title}</div>
         {action}
       </div>
       <div className="flex flex-col gap-2 p-3">{children}</div>
@@ -1559,7 +1559,7 @@ function StepsCard({ q, chat, source, steady }: { q: Question & { parts: NonNull
     return true
   })
   return (
-    <CardShell title={q.title} source={source} keys={sent || asked ? undefined : { id: q.id, chat: chat.key }} head={q.sent !== undefined || q.closed ? undefined : askHead(q, chat, asked)}>
+    <CardShell title={q.title} titleChat={q.by?.chat ?? q.to ?? chat.key} source={source} keys={sent || asked ? undefined : { id: q.id, chat: chat.key }} head={q.sent !== undefined || q.closed ? undefined : askHead(q, chat, asked)}>
       <div role="tablist" aria-label="Questions" className="flex flex-wrap gap-1.5">
         {[...q.parts.map((p, i) => p.header || `Question ${i + 1}`), 'Submit'].map((label, i) => (
           <button key={i} type="button" role="tab" aria-selected={i === step} disabled={sent} onClick={() => setStep(i)}
@@ -1570,7 +1570,7 @@ function StepsCard({ q, chat, source, steady }: { q: Question & { parts: NonNull
       </div>
       {sent ? null : part ? (
         <>
-          <p className="text-pretty font-medium">{part.title}</p>
+          <div className="text-pretty font-medium"><MarkdownWords text={part.title} chat={q.by?.chat ?? q.to ?? chat.key} /></div>
           {part.multi ? <p className="text-[0.8125rem] text-fg2">Pick any that apply.</p> : null}
           {part.choices.map((c, k) => (
             <button key={k} type="button" data-opt data-cur={curs[step] === k || undefined} aria-pressed={picks[step].includes(k)} disabled={busy} onClick={() => pick(step, k)} className={optionLook}>
@@ -1695,11 +1695,11 @@ function OneQuestionCard({ q, chat, msg, from, source, steady }: { q: Question; 
     return true
   })
   return (
-    <CardShell title={q.title} plan={q.kind === 'Plan'} source={source} keys={askable && !sent && !asked ? { id: q.id, chat: chat.key } : undefined} head={sent ? undefined : askHead(q, chat, asked)}>
+    <CardShell title={q.title} titleChat={q.by?.chat ?? q.to ?? chat.key} plan={q.kind === 'Plan'} source={source} keys={askable && !sent && !asked ? { id: q.id, chat: chat.key } : undefined} head={sent ? undefined : askHead(q, chat, asked)}>
       {q.screen ? <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-fg2">{q.press ? q.screen.split(/(https?:\/\/\S+)/).map((part, j) => j % 2 ? <a key={j} href={part} target="_blank" rel="noreferrer" className="text-accent">{part}</a> : part) : q.screen}</pre> : null}
       {q.terminal && !sent && has('terminal') ? <button type="button" className="text-left text-accent" onClick={() => openTerminal(chat.key)}>{WORDS.openTerminal}</button> : null}
       {q.evidence ? <Evidence e={q.evidence} open={!sent} /> : null}
-      {q.plan ? <div data-plan className="max-h-96 overflow-auto"><Markdown text={q.plan} /></div> : null}
+      {q.plan ? <div data-plan className="max-h-96 overflow-auto"><Markdown text={q.plan} chat={q.by?.chat ?? q.to ?? chat.key} /></div> : null}
       {q.steps ? (
         <ol className="flex list-decimal flex-col gap-0.5 pl-5">
           {q.steps.map((x) => (

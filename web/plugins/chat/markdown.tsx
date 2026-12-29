@@ -5,15 +5,26 @@ import { marked } from 'marked'
 import { useEffect, useMemo, useRef, type MouseEvent, type RefObject } from 'react'
 import { HIGHLIGHT_MAX, languageNamed, loadHighlighter } from '@client/highlight.ts'
 import { copyText } from '@client/copy.ts'
-import { goPlace, openTask, useSnap } from '@client/kernel.ts'
+import { goPlace, openTask, useSnap, chatPlace, getState, taskOf } from '@client/kernel.ts'
 import { figureEl, markDrawn, showDrawn, swapDrawn, takeMark } from './drawn.ts'
+import { fileButtons, linkHref, showFileLink, type FileSource } from './file-links.ts'
+import { machineName, taskChatId } from '@shared/types.ts'
 import * as MNs from '@core/mentions.js'
 import { forMarkdown, hasMention, openSession, parseMention, parseSession, parseTask, SESSION_CHIP, sessionStateOf, stateOf, taskStateOf, TITLE, useReach } from './mentions.tsx'
 const shortTitle = (MNs as any).short as (t: string) => string
 
 marked.setOptions({ gfm: true, breaks: false })
 
-// a link goes to a new tab, never in place of the app
+// Local paths are encoded as safe fragments before sanitization (file: would be stripped),
+// then become buttons. Only HTTP(S) links reach the browser's normal navigation.
+DOMPurify.addHook('uponSanitizeAttribute', (node, attr) => {
+  if (node.tagName === 'A' && attr.attrName === 'href') {
+    attr.attrValue = linkHref(attr.attrValue)
+    if (!attr.attrValue) attr.keepAttr = false
+  }
+})
+
+// a web link goes to a new tab, never in place of the app
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName !== 'A' || !node.getAttribute('href')) return
   node.setAttribute('target', '_blank')
@@ -34,11 +45,13 @@ const DONE = svg(['M12.416 3.376a.75.75 0 0 1 .208 1.04l-5 7.5a.75.75 0 0 1-1.15
     go onto the sanitized elements themselves, never into the HTML as text, so nothing in the reply can turn into them.
     A link's or picture's title goes: nothing pops up on hover */
 export function toHtml(text: string, mention?: (a: HTMLAnchorElement, name: string, target: string, kind: 'space' | 'task' | 'session') => void) {
-  const root = DOMPurify.sanitize(marked.parse(text, { async: false, walkTokens: markDrawn }) as string, { RETURN_DOM: true, FORBID_ATTR: ['title'] }) as HTMLElement
-  if (mention) for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href^="#space="], a[href^="#task="], a[href^="#session="]')) {
+  const root = DOMPurify.sanitize(marked.parse(text, { async: false, walkTokens: markDrawn }) as string, { RETURN_DOM: true, FORBID_ATTR: ['title', 'data-file-link'] }) as HTMLElement
+  for (const a of root.querySelectorAll<HTMLAnchorElement>('a[href^="#space="], a[href^="#task="], a[href^="#session="]')) {
+    if (!mention) { a.removeAttribute('href'); continue }
     const [, kind, target] = /^#(\w+)=(.*)$/.exec(a.getAttribute('href')!)!
     mention(a, (a.textContent ?? '').replace(/^[#@]/, ''), decodeURIComponent(target), kind as 'space' | 'task' | 'session')
   }
+  fileButtons(root)
   for (const pre of root.querySelectorAll('pre')) {
     const code = pre.querySelector('code')
     const as = takeMark(code)
@@ -131,16 +144,37 @@ function onCopy(e: MouseEvent) {
 }
 
 /** chat: the chat it is in, so a #-mention of a space (core/mentions.js) draws as a chip, open or locked */
-export function Markdown({ text, chat }: { text: string; chat?: string }) {
-  if (chat && hasMention(text)) return <WithMentions text={text} chat={chat} />
-  return <Plain text={text} />
+export function Markdown({ text, chat, source }: { text: string; chat?: string; source?: FileSource }) {
+  if (chat && hasMention(text)) return <WithMentions text={text} chat={chat} source={source} />
+  return <Plain text={text} chat={chat} source={source} />
 }
 
-function Plain({ text }: { text: string }) {
+/** Free-form words on cards that normally draw literal text. */
+export function MarkdownWords({ text, chat }: { text: string; chat?: string }) {
+  return text.includes('](') ? <Markdown text={text} chat={chat} /> : <>{text}</>
+}
+
+function fileClick(e: MouseEvent, chat?: string, source?: FileSource) {
+  const button = (e.target as Element).closest('[data-file-link]')
+  if (!button || !e.currentTarget.contains(button)) return false
+  e.preventDefault()
+  e.stopPropagation()
+  const { snap, chats } = getState()
+  const place = snap && chat ? snap.places.find((p) => p.id === chatPlace(snap, chat)) : undefined
+  const origin = chat ? chats[chat]?.fileSource : undefined
+  const task = snap && chat ? taskOf(snap, taskChatId(chat) ?? null) : null
+  showFileLink(button.getAttribute('data-file-link')!, source ?? {
+    machine: machineName(snap?.machines, origin?.machine ?? task?.on ?? place?.machine ?? snap?.host),
+    folder: origin?.folder ?? task?.worktreeFolder ?? task?.taskFolder ?? place?.cwd ?? place?.folder,
+  })
+  return true
+}
+
+function Plain({ text, chat, source }: { text: string; chat?: string; source?: FileSource }) {
   const html = useMemo(() => toHtml(text), [text])
   const ref = useRef<HTMLDivElement>(null)
   useRich(ref, html)
-  return <div ref={ref} className="prose-reply" onClick={onCopy} dangerouslySetInnerHTML={{ __html: html }} />
+  return <div ref={ref} className="prose-reply" onClick={(e) => { if (!fileClick(e, chat, source)) onCopy(e) }} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 /** the language a fenced block names, lower case ('' when none) */
@@ -219,7 +253,7 @@ async function drawDiagram(code: Element, dead: () => boolean) {
 const CHIP = 'inline-flex max-w-full items-baseline rounded-md px-1.5 align-baseline whitespace-nowrap no-underline'
 const LOCK = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" class="size-3 shrink-0 self-center mr-1"><path fill-rule="evenodd" d="M8 1a3.5 3.5 0 0 0-3.5 3.5V7A1.5 1.5 0 0 0 3 8.5v5A1.5 1.5 0 0 0 4.5 15h7a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 11.5 7V4.5A3.5 3.5 0 0 0 8 1Zm2 6V4.5a2 2 0 1 0-4 0V7h4Z" clip-rule="evenodd"/></svg>'
 
-function WithMentions({ text, chat }: { text: string; chat: string }) {
+function WithMentions({ text, chat, source }: { text: string; chat: string; source?: FileSource }) {
   const snap = useSnap()
   const got = useReach(chat)
   const states = new Map<string, ReturnType<typeof stateOf>>()
@@ -270,7 +304,7 @@ function WithMentions({ text, chat }: { text: string; chat: string }) {
     if (t && e.currentTarget.contains(t)) { e.stopPropagation(); return openTask(t.getAttribute('data-task')!) }
     const el = (e.target as Element).closest('[data-place]')
     if (el && e.currentTarget.contains(el)) { e.stopPropagation(); return goPlace(el.getAttribute('data-place')!) }
-    onCopy(e)
+    if (!fileClick(e, chat, source)) onCopy(e)
   }
   const ref = useRef<HTMLDivElement>(null)
   useRich(ref, html)

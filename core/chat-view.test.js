@@ -266,6 +266,7 @@ describe("the person's words and the session's first message", () => {
     // an entity typed is its characters; a lone & needs nothing
     expect(literal("&lt; & ampersand")).toBe("\\&lt; & ampersand");
     expect(literal(null)).toBe("");
+    expect(literal("[guide](</repo/guide one.md>) and <word>")).toBe("[guide](</repo/guide one.md>) and \\<word>");
   });
   test("the first message is the first user item, wherever news read out of it went (#589)", () => {
     expect(firstUser([{ kind: "news" }, { kind: "news" }, { kind: "user" }, { kind: "user" }])).toBe(2);

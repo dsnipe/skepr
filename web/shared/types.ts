@@ -326,6 +326,8 @@ export interface Task {
   name: string
   /** the folder whose tasks it is (herdr-task's --folder), on its machine: an @-mention names it (core/mentions.js) */
   taskFolder?: string
+  /** The worker’s checkout, when it has one. */
+  worktreeFolder?: string
   status: TaskStatus
   /** project place id */
   place: string
@@ -575,6 +577,8 @@ export interface Artifact {
 
 export interface ArtifactVersion {
   n: number
+  /** The publisher’s folder for this version’s relative file links. */
+  sourceFolder?: string
   /** when it came (ms) */
   at?: number
   when: string
@@ -918,6 +922,8 @@ export const cardMessage = (card: UpdateCard, at?: number): Message => ({
 
 export interface Chat {
   key: string
+  /** Where file references in this session were written. */
+  fileSource?: { machine?: string; folder?: string }
   /** the agent's and yours, and Skepr's update cards among them */
   messages: Message[]
   /** herdr says the agent works: the CLI takes what you send at its next step */

@@ -9,7 +9,8 @@ import clsx from 'clsx'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { act, closeArtifact, getState, openArtifact, taskOf, useStore } from '../kernel.ts'
 import { Dialog } from '../rowmenu.tsx'
-import type { Artifact } from '@shared/types.ts'
+import { machineName, type Artifact } from '@shared/types.ts'
+import type { FileSource } from '@plugins/chat/file-links.ts'
 import { DownIcon, NextIcon, OpenIcon, Primary } from '../ui.tsx'
 import { Markdown } from '@plugins/chat/markdown.tsx'
 import { ArtifactFrame } from '@plugins/artifacts/client.tsx'
@@ -96,7 +97,7 @@ function Changes({ e }: { e: Evidence }) {
 
 // Its Markdown documents (SHEP-273, #1150): each a row with its path that unfolds it, rendered as a reply is
 // (marked, then DOMPurify: nothing in it can run); a task that changed only Markdown opens its first.
-function Doc({ d, first }: { d: NonNullable<Evidence['docs']>['list'][number]; first: boolean }) {
+function Doc({ d, first, source }: { d: NonNullable<Evidence['docs']>['list'][number]; first: boolean; source: FileSource }) {
   const [open, setOpen] = useState(first)
   const name = d.path.split('/').pop()!, dir = d.path.slice(0, d.path.length - name.length)
   return (
@@ -108,7 +109,7 @@ function Doc({ d, first }: { d: NonNullable<Evidence['docs']>['list'][number]; f
       </button>
       {open ? (
         <div data-selectable className="min-w-0 px-2.5 pt-3 pb-1">
-          <Markdown text={d.text} />
+          <Markdown text={d.text} source={source} />
           {d.cut ? <p className="pt-2 text-xs text-fg3">{A.ACCEPT.docCut}</p> : null}
         </div>
       ) : null}
@@ -116,11 +117,11 @@ function Doc({ d, first }: { d: NonNullable<Evidence['docs']>['list'][number]; f
   )
 }
 
-function Docs({ docs }: { docs: NonNullable<Evidence['docs']> }) {
+function Docs({ docs, source }: { docs: NonNullable<Evidence['docs']>; source: FileSource }) {
   const more = A.docsMore(docs)
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      {docs.list.map((d, i) => <Doc key={d.path} d={d} first={A.docOpen(docs, i)} />)}
+      {docs.list.map((d, i) => <Doc key={d.path} d={d} first={A.docOpen(docs, i)} source={source} />)}
       {more ? <p className="text-xs text-fg3 tabular-nums">{A.moreLine(more)}</p> : null}
     </div>
   )
@@ -163,6 +164,9 @@ export function AcceptCard() {
   const task = useOpen()
   const named = useStore((s) => (task && s.snap ? taskOf(s.snap, task)?.name : undefined))
   const artifacts = useStore((s) => s.snap?.artifacts)
+  const origin = useStore((s) => s.snap && task ? taskOf(s.snap, task) : null)
+  const machines = useStore((s) => s.snap?.machines)
+  const source = { machine: machineName(machines, origin?.on), folder: origin?.worktreeFolder ?? origin?.taskFolder }
   const [t, setT] = useState<Shown | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -209,7 +213,7 @@ export function AcceptCard() {
   // what follows the summary (and the proof, when it shows in the card)
   const rest = (
     <>
-      {e.docs?.list?.length ? <Section label={A.ACCEPT.documents}><Docs key={task} docs={e.docs} /></Section> : null}
+      {e.docs?.list?.length ? <Section label={A.ACCEPT.documents}><Docs key={task} docs={e.docs} source={source} /></Section> : null}
       <Section label={A.ACCEPT.changes}><Changes e={e} /></Section>
       <Section label={A.ACCEPT.checks}>
         <p className="flex items-center gap-2">
@@ -233,7 +237,7 @@ export function AcceptCard() {
             {details ? <DownIcon className="size-3.5 shrink-0" /> : <NextIcon className="size-3.5 shrink-0" />}
             {A.ACCEPT.details}
           </button>
-          {details ? <div data-selectable className="pl-5"><Markdown text={A.readable(w.details)} /></div> : null}
+          {details ? <div data-selectable className="pl-5"><Markdown text={A.readable(w.details)} source={source} /></div> : null}
         </section>
       ) : null}
     </>
