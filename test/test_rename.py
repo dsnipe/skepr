@@ -388,6 +388,15 @@ class TakeOver(Old):
         self.is_skepr()
         self.assertEqual(json.load(open(self.p(APP, f"data/{INSIGHTS[1]}/seen.json"))), {"seen": 2}, "what changed in between comes along")
 
+    def test_undone_by_the_installed_command(self):
+        """SF-264: the command removes the copy it runs from, and goes on to the end."""
+        self.install()
+        p = subprocess.run([sys.executable, self.p(".local/bin/skepr"), "migrate", "--root", self.root, "--rollback"],
+                           capture_output=True, text=True, env=dict(os.environ, HOME=self.root))
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("Back to the install from before the rename", p.stdout)
+        self.assertFalse(os.path.lexists(self.p(".local/bin/skepr")))
+
     def test_an_older_machine_does_not_install_over_it(self):
         self.install()
         self.older_machine_stays_out()
