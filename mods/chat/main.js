@@ -3804,7 +3804,8 @@ export default class Chat extends View {
       .child(div().pt(4).font_medium().text_color(t.foreground).child(list ? HERE.pick : HERE.title))
       .child(text(here?.step ?? (list ? (list.length ? HERE.pickBody : HERE.none) : HERE.body), t.muted))
       .when(Boolean(here?.error), (el) => el.child(text(here.error, t.blocked)))
-      .when(Boolean(list), (el) => el.children(list.map(row)))
+      // a short pane: the rows scroll, the title and the buttons stay
+      .when(Boolean(list?.length), (el) => el.child(v_flex().id("chat-codex-list").w_full().items_center().gap(6).min_h(0).max_h(420).overflow_y_scroll().children(list.map(row))))
       .when(busy && !here?.step, (el) => el.child(text(HERE.working, t.dim)))
       .child(h_flex().pt(8).gap(6).children(acts));
   }

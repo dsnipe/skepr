@@ -296,7 +296,8 @@ export function NoteRow({ text }: { text: string }) {
 export function Notice({ chat, resume }: { chat: Chat; resume?: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false)
   const n = chat.notice!
-  if (n === 'daemon') return <CodexHere chat={chat} />
+  // keyed: its pick list and error are one chat's, and a click in another must never carry them there
+  if (n === 'daemon') return <CodexHere key={chat.key} chat={chat} />
   const task = /\/worker$/.test(chat.key)
   const title = n === 'opening' ? WORDS.opening : n === 'unsupported' ? WORDS.unsupported : n === 'none' ? WORDS.notFound : task ? WORDS.taskEnded : WORDS.agentEnded
   const body = n === 'unsupported' ? WORDS.unsupportedBody : n === 'none' ? WORDS.notFoundBody : null

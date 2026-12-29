@@ -151,7 +151,8 @@ class CodexShared(unittest.TestCase):
         self.assertIn("is on", out[0])
         self.assertIn("codex features disable daemon_auto_start", out[0])
         self.put("feature", "false")
-        self.assertEqual(sh.codex_server_notes(True), [])
+        self.assertEqual(sh.codex_server_notes(True), ["Codex's shared server is off. To turn it on: "
+                                                       "codex features enable daemon_auto_start"])
         self.put("running")
         self.assertIn("codex app-server daemon stop", sh.codex_server_notes(True)[0])
         self.assertEqual(sh.codex_server_notes(False), [])

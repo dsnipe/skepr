@@ -3549,7 +3549,7 @@ def codex_put_back(rec, root_is_home, dry):
 
 
 def codex_server_notes(root_is_home):
-    """doctor's line on the shared server: on, and the command; or off with one still running."""
+    """doctor's line on the shared server: on or off, and the one command; a server still running while off."""
     if not root_is_home:
         return []
     on = codex_shared()
@@ -3559,6 +3559,8 @@ def codex_server_notes(root_is_home):
     if on is False and codex_server_running():
         return [f"Codex's shared server is off but still running, and a plain codex joins it. Once no session needs it: "
                 f"codex app-server daemon stop"]
+    if on is False:
+        return [f"Codex's shared server is off. To turn it on: {SHARED_ON}"]
     return []
 
 
@@ -3921,7 +3923,6 @@ def cmd_install_web(a, update=False):
     move_data(r, a, home, again=taking)
     went_off_note(r, rec, was)
     usage_log_note(r, rec)
-    codex_ask(r, rec, home, a.yes)
     set_port(a, rec)
     set_https_port(a, root)
     started = time.time()
@@ -3930,6 +3931,7 @@ def cmd_install_web(a, update=False):
     ensure_agent_browser(r, home)
     if taking and not r.dry:
         rename_done(r, rec, home, up, web=True)
+    codex_ask(r, rec, home, a.yes)   # right before the record: a setting changed and not recorded is never put back
     if not a.dry_run:
         atomic_write(r.p(WEB_RECORD), (json.dumps(rec, indent=2, sort_keys=True) + "\n").encode())
     for x in r.notes:

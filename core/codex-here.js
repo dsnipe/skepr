@@ -207,9 +207,9 @@ export async function restartHere(io, addr, id) {
       return r.code === 0 && !String(r.stdout).includes("yes");
     });
     if (!free) {
-      // another Codex or app still has it open through the server: back to how it was
-      await io.hc(["send", addr, commandLine(launchless(t.foreground.argv, id), found.home)]);
-      throw new Error("Codex's shared server still has that conversation open (another window or app?). Codex is starting again as it was. Close it elsewhere and try again.");
+      // held for longer than a quit one is: another Codex or app has it, so it may not be this terminal's. Open
+      // nothing: the terminal stays at its shell.
+      throw new Error(`Codex quit, but the conversation you picked is open somewhere else (another window or app?), so it wasn't opened here. Nothing is lost. In its terminal run ${commandLine(["codex", "resume", "--no-daemon"], found.home)} and pick this terminal's conversation, or close the picked one there and run ${line}`);
     }
   }
   io.step(HERE.opening);
@@ -220,6 +220,3 @@ export async function restartHere(io, addr, id) {
   });
   if (!up) throw new Error(`Codex quit but didn't start again. The conversation is saved: in its terminal run ${line}`);
 }
-
-// The way it was: the same conversation through the server.
-const launchless = (argv, id) => hereArgv(argv, id).filter((a) => a !== "--no-daemon");

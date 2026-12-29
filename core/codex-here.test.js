@@ -67,10 +67,10 @@ test("a Codex that doesn't quit is left alone, with the command to run", async (
   expect(w.sent).toEqual([]);
 });
 
-test("a conversation the server never lets go of starts again as it was", async () => {
+test("a conversation the server never lets go of isn't opened here: it may be another terminal's", async () => {
   const w = world({ held: 1000 });
-  await expect(restartHere(w.io, "t1", ID)).rejects.toThrow("still has that conversation open");
-  expect(w.sent).toEqual([`codex resume ${ID}`]);
+  await expect(restartHere(w.io, "t1", ID)).rejects.toThrow("open somewhere else");
+  expect(w.sent).toEqual([]);
 });
 
 test("a Codex that quits and doesn't come back says where the conversation is", async () => {
