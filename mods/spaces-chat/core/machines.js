@@ -10,7 +10,9 @@ export const ALERT = { load: 15, memory: 90, disk: 90 };
 // A machine's start limits: Everywhere's, then its own (as herdr-task's machine_limits). Settings
 // keys machines by name, "local" for this computer.
 export const settingsKey = (machine) => machine ?? "local";
+// Off under "Hold new tasks when a machine is busy" (everywhere.machine.hold), no limit holds a task, so none is named busy.
 export function holdOf(cfg, machine) {
+  if (cfg?.everywhere?.machine?.hold === false) return { start_load: null, start_memory: null, start_disk: null };
   return { ...HOLD, ...(cfg?.everywhere?.machine ?? {}), ...(cfg?.machines?.[settingsKey(machine)]?.machine ?? {}) };
 }
 

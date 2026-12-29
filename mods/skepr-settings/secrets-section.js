@@ -1,9 +1,9 @@
 // The Secrets section (DECISIONS.md, "Skepr gaps being closed": Secrets as Skepr's):
 // keys, tokens and passwords agents use by name (bin/herdr-secret), kept in the owner-only vault
 // on the machine that keeps them (Kept on: this one or another, moved with `skepr secrets
-// move-to`). Add or replace one in masked boxes, for Everywhere, a machine or a space (a
-// space's own settings start on that space); the most specific wins. Values are never shown: the list has names and where each is kept. Agents
-// waiting on one (herdr-secret ask) are listed first, and giving it here answers them too.
+// move-to`). The kept ones first (names and where each is for, never values), then Add a secret: its button, or a kept one's
+// Replace, opens masked boxes, for every space, a machine or a space (a space's own settings start on that space); the most
+// specific wins. Agents waiting on one (herdr-secret ask) are listed over them, and giving it here answers them too.
 // The vault itself is lib/secrets.js's (its copy here: ./secrets.js).
 
 import { div, svg } from "gpui-kit";
@@ -14,7 +14,7 @@ import * as vault from "./secrets.js";
 import { TEXT, RADIUS, H, toastWho } from "./ui.js";
 import { over } from "./over.js";
 // Every word on the page: core/settings.js, shared with the web app.
-import { SECRETS as W, SECTIONS, EVERYWHERE as EVERYWHERE_WORD } from "./core/settings.js";
+import { SECRETS as W, SECTIONS, EVERYWHERE as EVERYWHERE_WORD, secretWhere } from "./core/settings.js";
 import { errorText } from "./host-full.js";
 
 const EVERYWHERE = { scope: "everywhere", machine: null, space: null };
@@ -22,7 +22,7 @@ const EVERYWHERE = { scope: "everywhere", machine: null, space: null };
 // The section's state, made in the window's init (boxes need a live host call).
 export function secretsInit(cx) {
   const s = { name: InputState.new({ placeholder: W.namePlaceholder }), value: InputState.new({ placeholder: W.valuePlaceholder }),
-    scope: EVERYWHERE, open: false, list: null, err: "", note: "", busy: false, confirm: null,
+    scope: EVERYWHERE, adding: false, open: false, list: null, err: "", note: "", busy: false, confirm: null,
     // Kept on: its menu open, the machine picked to confirm ("" this one), a move under way, what it said
     keptOpen: false, keptSure: null, moving: null, moveErr: "" };
   s.value.set_masked(true);
@@ -48,7 +48,8 @@ function save(s, cx) {
       await vault.keep(name, s.scope, value);
       s.value.set_value("");
       s.name.set_value("");
-      s.note = W.keptNote(name, vault.where(s.scope));
+      s.note = W.keptNote(name, whereOf(s.scope));
+      s.adding = false;
       s.err = "";
     } catch (e) { s.err = errorText(e); }
     s.busy = false;
@@ -72,7 +73,10 @@ function moveTo(s, m, cx) {
   });
 }
 
-// Every scope there is: Everywhere, each machine, each space.
+// Whom a secret is for, in the page's words: "Every space", a machine's name, "Only shop-site".
+const whereOf = (e) => secretWhere(e.scope, e.machine, e.space ? spaces().find((s) => s.id === e.space)?.name ?? String(e.space).split("/").pop() : "");
+
+// Every scope there is: every space, each machine, each space.
 function scopes() {
   const out = [{ ...EVERYWHERE, label: EVERYWHERE_WORD, group: "" }];
   for (const m of [null, ...machines().map((m) => m.name).filter(Boolean)]) out.push({ scope: "machine", machine: m, space: null, label: vault.machineName(m), group: W.machine });
@@ -105,7 +109,7 @@ export function secretsSection(view, t) {
   const group = (g) => all.filter((x) => x.group === g);
   const picker = h_flex().id("sec-scope").h(H.lg).pl(10).pr(6).gap(6).items_center().rounded(RADIUS.control).border_1().border_color(t.border).bg(t.raised)
     .cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => { s.open = !s.open; cx.notify(); })
-    .child(div().max_w(150).truncate().text_size(TEXT.body).text_color(t.foreground).child(picked.group === W.space ? `Space ${picked.label}` : picked.label))
+    .child(div().max_w(150).truncate().text_size(TEXT.body).text_color(t.foreground).child(picked.group === W.space ? secretWhere("space", null, picked.label) : picked.label))
     .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).text_color(t.dim));
   const menu = v_flex().id("sec-scope-menu").absolute().top(66).right(0).w(260).max_h(300).overflow_y_scroll().p(5).rounded(8).bg(t.popover)
     .border_1().border_color(t.border).shadow_md()
@@ -122,6 +126,7 @@ export function secretsSection(view, t) {
       .when(Boolean(a.why), (el) => el.child(div().text_size(TEXT.label).text_color(t.dim).child(a.why))))
     .child(small(`sec-give-${a.address}-${a.name}`, W.give, (cx) => {
       const lv = vault.levels(a.address)[0];
+      s.adding = true;
       s.name.set_value(a.name);
       s.scope = { scope: lv.scope, machine: lv.machine, space: lv.space };
       s.value.focus();
@@ -135,6 +140,7 @@ export function secretsSection(view, t) {
     .child(h_flex().gap(8).items_center()
       .child(div().flex_1().min_w(0).text_size(TEXT.label).line_height("17px").text_color(s.err ? t.blocked : t.dim)
         .child(s.err || s.note || W.hint))
+      .child(small("sec-cancel", W.cancel, () => { s.adding = false; s.open = false; s.err = ""; s.note = ""; s.name.set_value(""); s.value.set_value(""); }, "ghost"))
       .child(h_flex().id("sec-save").h(H.sm).px(8).flex_none().items_center().rounded(RADIUS.control).text_size(TEXT.label).font_medium()
         .when(Boolean(s.name.value().trim() && s.value.value()) && !s.busy, (el) => el.cursor_pointer().bg(t.solid).text_color(t.solid_foreground).hover((st) => st.opacity(0.88))
           .on_click((_e, cx) => save(s, cx)))
@@ -148,8 +154,9 @@ export function secretsSection(view, t) {
     return h_flex().id(`sec-row-${k}`).w_full().gap(12).py(9).items_center().border_b(1).border_color(t.border)
       .child(svg("mods/skepr-settings/key.svg").size(14).flex_none().text_color(t.dim))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.body).font_family("JetBrains Mono").text_color(t.foreground).child(e.name))
-      .child(div().max_w(180).truncate().text_size(TEXT.label).text_color(t.muted).child(vault.where(e)))
+      .child(div().max_w(180).truncate().text_size(TEXT.label).text_color(t.muted).child(whereOf(e)))
       .child(small(`sec-replace-${k}`, W.replace, () => {
+        s.adding = true;
         s.name.set_value(e.name);
         s.scope = { scope: e.scope, machine: e.machine, space: e.space };
         s.note = W.pasteNew(e.name);
@@ -159,7 +166,7 @@ export function secretsSection(view, t) {
         ? h_flex().gap(4).child(small(`sec-rm-yes-${k}`, W.remove, (cx) => {
             s.confirm = null;
             cx.spawn(async (cx) => {
-              try { await vault.remove(e.name, e); s.note = W.removedNote(e.name, vault.where(e)); } catch (err) { s.err = errorText(err); }
+              try { await vault.remove(e.name, e); s.note = W.removedNote(e.name, whereOf(e)); } catch (err) { s.err = errorText(err); }
               s.reload(cx);
             });
           }, "danger")).child(small(`sec-rm-no-${k}`, W.keep, () => { s.confirm = null; }, "ghost"))
@@ -185,31 +192,33 @@ export function secretsSection(view, t) {
       .child(div().text_size(11).text_color(t.dim).child(c.off ? W.offline : ""))
       .child(div().size(14).flex_none().when(c.on, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).text_color(t.foreground))))));
   const keptStatus = s.moving ? W.moving(s.moving) : s.moveErr || (!reach ? W.unreachable(kept.name) : !kept?.auto ? W.keptAbout : same || !serve ? W.sameAbout : W.following(serve));
+  const bad = Boolean(s.moveErr) || !reach;
   const keptRow = v_flex().relative().gap(8).py(12).border_b(1).border_color(t.border)
-    .child(h_flex().gap(10).items_center()
-      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(t.foreground).child(keptName))
-      .child(s.moving ? div() : small("sec-kept-move", W.moveVerb, () => { s.keptOpen = !s.keptOpen; })))
+    .child(h_flex().gap(16).items_center()
+      .child(v_flex().flex_1().min_w(0).gap(3)
+        .child(div().text_size(TEXT.body).font_medium().text_color(t.foreground).child(W.keptOn))
+        .child(div().text_size(TEXT.label).line_height("17px").text_color(bad ? t.blocked : t.dim).child(keptStatus)))
+      .child(h_flex().id("sec-kept-move").h(H.sm).pl(8).pr(6).gap(6).flex_none().items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
+        .when(Boolean(s.moving), (el) => el.opacity(0.5))
+        .when(!s.moving, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); s.keptOpen = !s.keptOpen; cx.notify(); }))
+        .child(div().max_w(200).truncate().text_size(TEXT.label).text_color(t.foreground).child(keptName))
+        .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).flex_none().text_color(t.dim))))
     .when(s.keptSure !== null, (el) => el.child(v_flex().gap(6).p(10).rounded(RADIUS.control).border_1().border_color(t.border)
       .child(div().text_size(TEXT.body).font_medium().text_color(t.foreground).child(W.moveConfirm(s.keptSure || W.thisOne)))
       .child(div().text_size(TEXT.label).line_height("17px").text_color(t.dim).child(W.moveDetail(s.keptSure || W.thisOne, kept?.here ? W.thisOne : keptWhere)))
       .child(h_flex().gap(4).justify_end()
         .child(small("sec-kept-no", W.keep, () => { s.keptSure = null; }, "ghost"))
-        .child(small("sec-kept-yes", W.moveVerb, (cx) => moveTo(s, s.keptSure, cx))))))
-    .child(div().text_size(TEXT.label).line_height("17px").text_color(s.moveErr || !reach ? t.blocked : t.dim).child(keptStatus));
+        .child(small("sec-kept-yes", W.moveVerb, (cx) => moveTo(s, s.keptSure, cx))))));
 
+  // Add a secret: a row with its button; pressed, the boxes in its place. A failure or what was just done is its line.
+  const add = s.adding ? form : view.row(t, W.add, s.err || s.note
+    ? div().text_size(TEXT.label).line_height("17px").text_color(s.err ? t.blocked : t.dim).child(s.err || s.note) : W.about,
+    small("sec-add", W.addButton, () => { s.adding = true; s.err = ""; s.note = ""; s.name.focus(); }));
   return v_flex()
     .child(view.title(t, SECTIONS.find((x) => x.id === "secrets").title))
-    .child(div().text_size(TEXT.label).line_height("17px").text_color(t.dim).child(W.about))
-    .child(view.heading(t, W.keptOn))
+    .children(asks.length > 0 ? [view.heading(t, W.asked), ...askRows, view.heading(t, W.kept)] : [])
+    .children(s.list === null ? [div().py(10).text_size(TEXT.body).text_color(t.dim).child(W.loading)]
+      : rows.length ? rows : [div().py(10).text_size(TEXT.body).text_color(t.dim).child(W.none)])
     // Each menu is drawn after the rows under it (over.js, #1002), measured from the row it opens from.
-    .child(over(keptRow, [
-      ...(asks.length > 0 ? [view.heading(t, W.asked), ...askRows] : []),
-      view.heading(t, W.add),
-      over(form, [
-        view.heading(t, W.kept),
-        ...(s.list === null ? [div().py(10).text_size(TEXT.body).text_color(t.dim).child(W.loading)] : []),
-        ...(s.list !== null && !rows.length ? [div().py(10).text_size(TEXT.body).text_color(t.dim).child(W.none)] : []),
-        ...rows,
-      ], s.open ? menu : null),
-    ], s.keptOpen ? keptMenu : null));
+    .child(over(add, [over(keptRow, [], s.keptOpen ? keptMenu : null)], s.adding && s.open ? menu : null));
 }

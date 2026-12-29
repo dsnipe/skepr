@@ -8,7 +8,7 @@ import { needsYou, waitingTasks } from '@shared/needs-you.ts'
 import type { Place, PlaceTab, Say, Snapshot, Who } from '@shared/types.ts'
 
 /** A tab's one word (mods/tabs-tasks/tab-words.js): its session's own; the Assistant's adds what waits in its space, each
- *  unless its count is off in Settings › Window */
+ *  unless its count is off in Settings › General */
 export function tabSay(snap: Snapshot, place: Place, t: { assistant: boolean; say?: Say | null; more?: Say[] }): Say | null {
   const more = t.more ?? []
   if (!t.assistant) return groupWord([t.say, ...more]) as Say | null

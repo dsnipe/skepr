@@ -382,7 +382,7 @@ def since_of(text, at):
 
 def ask_events(since, until):
     """[[at, type, ms]] of the usage log's `ask` events in the window: nothing else of a line is read. None with no
-    log (Usage insights off, or deleted)."""
+    log (Usage log off, or deleted)."""
     folder = beside_store("service", "service")
     out, seen = [], False
     for name in ("usage.1.jsonl", "usage.jsonl"):

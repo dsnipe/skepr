@@ -27,7 +27,7 @@ import { Live } from "./live.ts";
 import { Model } from "./model.ts";
 import { checkEvery, runPilot } from "./autopilot.ts";
 import { checkFlags } from "./flags.ts";
-import { windowSection, setWindow, offList, offPlugins, usageOn } from "./window.ts";
+import { switchRows, setWindow, offList, offPlugins, usageOn } from "./window.ts";
 import { record, deleteAll, note as noteUsage, followSwitch } from "./usage.ts";
 import { Chats } from "./chats.ts";
 import { act, asPerson, findMachines, hc as hcRun, herdrTask, renameTab } from "./actions.ts";
@@ -286,7 +286,7 @@ const readDefaults = async () => {
     model.rebuild();
   } catch {}
 };
-// Settings › Web: what the service last said of the web app (tailnet() below), its QR code as a picture
+// Settings › Phone & web: what the service last said of the web app (tailnet() below), its QR code as a picture
 let webNow: { on: boolean; link: string | null; why: string | null; qr: string | null; serve?: any; remote?: any } | null = null;
 // Settings › Secrets, as the window's: each kept secret with where it is, and each agent's waiting ask with its name and
 // its narrowest scope (its space, else its machine), which Give it fills in
@@ -409,7 +409,7 @@ const snapshotOf = (b: Parameters<NonNullable<typeof model.onBuild>>[0]) => live
     // waiting on one
     ...[{ id: "all" }, ...b.spaces].map((s: any) => ({ name: "Secrets", level: s.id, rows: [], ...secretsPage(b.spaces),
       secrets: secretNames.filter((x) => (s.id === "all" ? !x.space : x.space === s.id)) })),
-    windowSection((k) => model.value(k))], off: offList(), offPlugins: offPlugins(),
+    switchRows((k) => model.value(k))], off: offList(), offPlugins: offPlugins(),
   // every machine the window's sidebar lists: one not connected reads "Offline" (or "Connecting…") under its header
   // in the order the person dragged them into (SHEP-153): this computer first until then
   machines: (SPm.byMachineOrder as any)([{ name: me?.host ?? "this machine", here: true, state: "connected" }, ...b.known.map((m) => ({ name: m.name, here: false, state: m.state }))],
@@ -426,7 +426,7 @@ model.onBuild = (b) => {
 };
 model.start();
 
-// The Web add-on (Skepr settings > Window > Add-ons, Everywhere's "off" in ~/.config/skepr/settings.json): off, the web
+// The Web add-on (Skepr settings > Phone & web, Everywhere's "off" in ~/.config/skepr/settings.json): off, the web
 // app stops and /skepr is no longer shared; the service keeps its background work.
 const APP_DATA = join(process.env.HERDR_APP_HOME || join(HOME, ".config", "herdr-app"), "data", "skepr");
 /** where files from a page's message box are kept (the window keeps pasted ones there too) */
@@ -437,7 +437,7 @@ function webOn() {
 }
 
 // Tailscale can come up after the service: look again now and then, and keep /skepr shared while web is on. What
-// the window's Skepr settings > Web shows goes into ~/.local/state/skepr/service/web.json (the link, its QR code).
+// the window's Skepr settings > Phone & web shows goes into ~/.local/state/skepr/service/web.json (the link, its QR code).
 let wasOn: boolean | null = null, wasServing = true;
 // Serve from: a move this service started (skepr web serve-from), until it ends; what went wrong, for a while
 let moving: { to: string; at: number; error?: string } | null = null;
@@ -452,7 +452,7 @@ async function look() {
   const on = webOn(), serving = host.serving();
   const own = ownLink();
   host.link = own;
-  // another machine serves it: its link (the window's Settings › Web shows it and its QR code); this one isn't shared
+  // another machine serves it: its link (the window's Settings › Phone & web shows it and its QR code); this one isn't shared
   const link = serving ? own : host.hostLink();
   const remote = readRemote(), tailscale = remote.mode === "tailscale";
   let why: string | null = !serving ? null : remote.mode === "off" ? remote.problem ?? SC.REMOTE.offWhy : tailscale && !me ? "Tailscale isn't running here" : null;
@@ -482,7 +482,7 @@ async function look() {
   if (why) console.error(why);
 }
 
-/** Settings › Web's Serve from: every machine with its words, which one serves, and a move under way. */
+/** Settings › Phone & web's Served from: every machine with its words, which one serves, and a move under way. */
 function serveNow() {
   const rows = host.choices().map((m) => ({ name: m.name, here: !!m.here, state: m.state, os: m.os, serves: m.serves, label: serveChoice(m) }));
   const by = rows.find((r) => r.serves);
@@ -532,7 +532,7 @@ function sayAccess(pass: Pass, path: string) {
   console.log(`access: ${pass.who ?? "-"} ${kind} ${pass.ok ? "ok" : pass.why}`);
 }
 
-/** Settings › Web's Remote access (core/settings.js REMOTE): kept in remote-access.json, then acted on. */
+/** Settings › Phone & web's Remote access (core/settings.js REMOTE): kept in remote-access.json, then acted on. */
 function setRemote(body: any, via: string): Response {
   const mode = body?.mode;
   const no = (error: string) => json({ ok: false, error });
@@ -724,7 +724,7 @@ async function doAction(body: any): Promise<Response> {
     catch (err) { return json({ ok: false, error: (err as Error).message }); }
   }
   if (body?.type === "setting" && body.key === "web.serve") {
-    // Settings › Web's Serve from, confirmed: the machine by its line in the picker
+    // Settings › Phone & web's Served from, confirmed: the machine by its line in the picker
     const row = serveNow().rows.find((r) => r.label === body.value);
     if (!row) return json({ ok: false, error: "That machine isn't linked." });
     if (row.serves) return json({ ok: true });
@@ -732,7 +732,7 @@ async function doAction(body: any): Promise<Response> {
     void serveFrom(row.here ? null : row.name).catch(() => {});
     return json({ ok: true });
   }
-  // Usage insights (service/usage.ts): the web app's events, and Settings > Window's Delete (every machine's log)
+  // Usage log (service/usage.ts): the web app's events, and Settings > General's Delete (every machine's log)
   if (body?.type === "usage") return json({ ok: true, on: record(Array.isArray(body.events) ? body.events : []) });
   if (body?.type === "setting" && body.key === "insights.delete") {
     const missed = await deleteAll(model.machineNames(), async (args) => (await hcRun(args)).code === 0);
@@ -740,7 +740,16 @@ async function doAction(body: any): Promise<Response> {
     await store.set("usage.deletedAt", Date.now());
     return json(missed.length ? { ok: false, error: SC.INSIGHTS.missed(missed.join(", ")) } : { ok: true });
   }
-  if (body?.type === "setting" && typeof body.key === "string" && /^(window|addon)\./.test(body.key)) {
+  if (body?.type === "setting" && body.key === "agents.reactions" && (!body.place || body.place === "all")) {
+    // Emoji reactions, one switch for every space over two values: yours (the add-on) and the agents'
+    try {
+      const v = typeof body.value === "string" ? body.value : null;
+      await setWindow("addon.reactions", v, (k, x) => store.set(k, x));
+      settings.set("agents.reactions", v);
+      return json({ ok: true });
+    } catch (err) { return json({ ok: false, error: (err as Error).message }); }
+  }
+  if (body?.type === "setting" && typeof body.key === "string" && /^(window|addon|projects)\./.test(body.key)) {
     try { await setWindow(body.key, typeof body.value === "string" ? body.value : null, (k, v) => store.set(k, v)); return json({ ok: true }); }
     catch (err) { return json({ ok: false, error: (err as Error).message }); }
   }
@@ -786,7 +795,7 @@ async function doAction(body: any): Promise<Response> {
     return json({ ok: true });
   }
   if (body?.type === "serve-from") {
-    // Settings › Web's Serve from: the move runs on (the page sees it in Settings › Web as it goes)
+    // Settings › Phone & web's Served from: the move runs on (the page sees it in Settings › Phone & web as it goes)
     const m = HCORE.pickedMachine(body.machine, host.me?.name);
     if (m !== null && !host.machines.has(m)) return json({ ok: false, error: "That machine isn't linked." });
     if (moving && !moving.error) return json({ ok: false, error: `Already moving it to ${moving.to}.` });
@@ -858,7 +867,7 @@ const server = Bun.serve<{ who: string }>({
       // the last finished tick here, and whether it is overdue (SF-135)
       tick: jobs.on ? jobs.lastTick() : null });
     // the Web add-on switched off: nothing for the tailnet (this machine's own callers still get the API)
-    if (req.headers.has("tailscale-user-login") && !webOn()) return new Response("Skepr's web app is off (Skepr settings › Window › Add-ons).", { status: 404 });
+    if (req.headers.has("tailscale-user-login") && !webOn()) return new Response("Skepr's web app is off (Skepr settings › Phone & web).", { status: 404 });
     // another machine serves it now (Serve from): a page that still comes here goes there
     if (req.headers.has("tailscale-user-login") && !host.serving()) {
       const there = host.hostLink();

@@ -839,7 +839,7 @@ export function connect() {
     if (msg.type === 'voice') return registry.voiceWake?.()
     if (msg.type === 'go') return openGo(msg.url)
     if (msg.type === 'snapshot') {
-      // an add-on switched on or off in Settings › Window: the page starts again with its plugins in or out (main.tsx)
+      // an add-on switched on or off in Settings › General: the page starts again with its plugins in or out (main.tsx)
       const booted = (window as { skeprOff?: string[] }).skeprOff
       if (booted && msg.snapshot.off && [...msg.snapshot.off].sort().join() !== [...booted].sort().join()) return location.reload()
       state = { ...state, snap: msg.snapshot }

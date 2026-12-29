@@ -78,5 +78,13 @@ export function baseRow(view, t) {
   // A branch that isn't there says so under the box, in its words, and isn't saved.
   const control = v_flex().items_end().gap(5).child(box)
     .when(Boolean(b.err), (el) => el.child(div().w(200).text_size(12).line_height("17px").text_color(t.blocked).child(b.err)));
-  return view.row(t, BASE.title, BASE.about, control, view.scoped("tasks", "base", (v) => v || BASE.follows));
+  // Reset: back to the folder's branch, the box empty at once
+  const reset = (cx) => {
+    b.err = "";
+    b.setting = true;
+    b.box.set_value(String(view.inherited("tasks", "base")?.value ?? "").trim());
+    b.setting = false;
+    view.reset("tasks", "base", cx);
+  };
+  return view.row(t, BASE.title, BASE.about, control, view.scoped("tasks", "base", reset));
 }

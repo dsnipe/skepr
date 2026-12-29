@@ -1,17 +1,37 @@
-# Settings: Everywhere and a space's own
+# Settings: every space and a space's own
 
-Every setting has a value for **Everywhere**, the default. A setting that makes sense per space can also be set for
-one **space**: the space's own wins there, and a setting the space doesn't set is inherited from Everywhere. Reset
-drops the space's own, and it inherits again. A few settings are one for every space, or one per machine.
+Every setting has a value for **every space**, the default. A setting that makes sense per space can also be set for
+one **space**: the space's own wins there, and a setting the space doesn't set is every space's. Reset drops the
+space's own, and it follows again. A few settings are one for every space, or one per machine. (In the settings file, and below,
+the layer for every space is called `everywhere`.)
+
+## The pages
+
+| Page | What is on it |
+|---|---|
+| General | What notifies you, the left panel and tabs (Strip of projects, Name tabs by topic), the features you can switch off, the usage log |
+| Agents | Who does the work (Assistant, Workers, Reviewer, Backup agent) and how they behave |
+| Tasks | Before a task is done (Review, Proof, Merge) and while tasks run. **Advanced**: the check after a clean rebase, branch names, archive, extra CLI flags |
+| Autopilot | Only while [its experiment](experiments.md) is on |
+| Machines | Hold new tasks when a machine is busy, memory for one worker, other machines, then each machine: health, plans, its Home Assistant, its own limits. **Advanced**: what counts as busy, worker priority |
+| Phone & web | The web app: on or off, its link and QR code, the machine it is served from, how it is reached ([The web app](web.md)) |
+| Secrets | The kept secrets, Add a secret, and the machine that keeps them |
+
+**Advanced** folds the rare rows. Its line names what is inside; when one of them isn't the default, it names that one instead, in
+the accent colour (*Changed: archive done tasks after*). A row whose button has an arrow (Review, Steps around a task, Extra CLI
+flags, a machine's Limits) opens its own rows under it.
+
+**Settings** in the left panel's foot opens them. Herdr's own settings are the link **Herdr settings** under the pages; a dot on
+it, and on the foot's Settings, says a Herdr update waits.
 
 ## Where you set them
 
-- **Settings, the level switch.** At the top of each page a space can set its own of (Agents, Tasks,
-  Notify, Secrets): *Applies to: Everywhere ⌄*. The picker lists Everywhere, then every space by machine (a Find box
-  once there are many). Pages that are one for every space (Machines, Window, Web) say so instead.
+- **The picker over the pages:** *Settings: Every space ⌄*. It lists Every space, then every space by machine (a Find box
+  once there are many), each with how many settings it has of its own. For one space (*Settings of: shop-site*) only the
+  pages it can set are listed: Agents, Tasks, Notifications and Secrets.
 - **A space's menu › Space settings…** (a right click on the space) opens Settings on that space, in the window (the list
   with projects too) and on the web.
-- **Under each row, in a space:** *Inherited from Everywhere*, or *Set for this space · Reset*. On Everywhere, a row
+- **Under a row set in this space:** *Set for this space · Reset*. The others say nothing: they are every space's. For every space, a row
   that some spaces set their own of says *2 spaces set their own*, which lists them (each opens that space's).
 
 ## Tab names
@@ -39,7 +59,7 @@ Closing a tab there names the other sessions in it first, as they would end too.
 
 After a reboot or a crash the agents that were running open again on their own conversations: Assistants and project
 leads first, then tasks' agents, then the Claude Code sessions you opened in tabs yourself, a few at a time. Yours come
-back quiet, with the flags you started them with. **Your sessions come back** (Agents, on by default) turns that off for
+back quiet, with the flags you started them with. **Reopen my sessions after a restart** (Agents, on by default) turns that off for
 your own sessions only.
 
 Left closed: a session you had quit (one you quit in the last two minutes before the restart may still open, unless
@@ -50,7 +70,7 @@ come back by themselves, whatever the switch says. On another machine this works
 ## How the window looks
 
 There is one layout, `skepr`, with one look, and nothing to turn on. Its left panel shows projects while the Projects add-on is on
-(Window → Add-ons), and plain spaces while it is off.
+(Settings → General), and plain spaces while it is off.
 
 The pane you are in has no coloured frame: its name stands in a grey chip in the pane's header (no chip when the tab
 has one pane, or one is zoomed). The panes and the side panel are one sheet with thin lines between them (the panes you
@@ -140,7 +160,7 @@ Lead, a Worker and a Reviewer have their role from Skepr, so they have no Role�
   before are Everywhere's `own_roles` in Skepr's settings file (`[{ "name", "about"? }]`, the last ten, the newest first).
 - **The session is told** ([below](#what-every-session-is-told)).
 
-What it is on is the name you gave its tab, else the topic of its talk (unless Skepr settings › Window has tab topics off), else a
+What it is on is the name you gave its tab, else the topic of its talk (unless Skepr settings › General has tab topics off), else a
 worker's or a reviewer's own name or task. A name that only repeats the role ("Lead") isn't written twice. Of two sessions in
 one tab only one has the tab's name: the Assistant, else the first.
 
@@ -162,7 +182,7 @@ project, that row has the word at any width, and the button at most a dot.
 **The Agents tab** lists every agent that runs, by project: the projects and spaces in the order of the Spaces tab, the Assistant in
 its space's row, and one step under it the lead, the sessions in your tabs and the workers, each with its reviewer. Rows don't move
 when a state changes. From half an hour on a word says for how long ("working 48m"). The line above counts them, "3 waiting,
-2 ready, 10 working": a click on one shows only those, a second click all. With the strip of projects on (`project_scope`), a project
+2 ready, 10 working": a click on one shows only those, a second click all. With **Strip of projects** on (Settings › General), a project
 picked there is picked here too, and the rest is one line, **Everything else**. A click on a project's heading, or on the arrow a
 space's row shows under the pointer, folds it; folds and pins are still there after a restart. Sessions that have said nothing for a
 day, with nothing at work under them, are in **Quiet for a day or more** at the end, which a click opens; Assistants, leads, pinned
@@ -255,34 +275,36 @@ The web app and the phone don't have it: there the lead is in its own space.
 
 | Page | Setting | Level | Why |
 |---|---|---|---|
-| Agents | Assistant (CLI, model, effort, fast, permissions) | Everywhere, space | A repo may want a stronger model or another CLI |
-| Agents | Workers | Everywhere, space | The same: what a task in this space runs on |
-| Agents | Reviewer | Everywhere, space | The same |
-| Agents | Backup agent | Everywhere, space | A space whose work shouldn't move to the other CLI |
-| Agents | Reactions (every agent reacts with an emoji; on) | Everywhere, space | A space may want a plainer chat |
-| Agents | Feedback offers (an agent that hits a problem in Skepr itself offers to file it as a GitHub issue, only on your yes; on) | Everywhere, space | A space may not want the offers |
-| Agents | Your sessions come back (after a restart; on) | Everywhere only | A tab of yours is yours whatever its space works on |
-| Agents | Instructions (assistant.md, worker.md, reviewer.md) | Everywhere only | Repo rules belong in the repo's AGENTS.md or CLAUDE.md, which every agent there reads |
-| Tasks | Merge, Review, Must fix, Proof | Everywhere, space | How much care a repo needs differs |
-| Tasks | Tasks at once | Everywhere, space | It counts per folder already |
-| Tasks | Hold when overloaded | Everywhere, space | It sits beside Tasks at once; the load is the machine's the folder is on |
-| Tasks | Archive Done after | Everywhere, space | Some repos keep done work in view longer |
-| Tasks | Worktrees | Everywhere, space | A folder that isn't a repo, or one that can't take worktrees |
+| Agents | Assistant (CLI, model, effort, fast, permissions) | Every space, space | A repo may want a stronger model or another CLI |
+| Agents | Workers | Every space, space | The same: what a task in this space runs on |
+| Agents | Reviewer | Every space, space | The same |
+| Agents | Backup agent | Every space, space | A space whose work shouldn't move to the other CLI |
+| Agents | Emoji reactions (every agent reacts with an emoji, and you can; on) | Every space, space | A space may want a plainer chat |
+| Agents | Suggest my next message (greyed out in the box; on) | Every space, space | A space may not want the guesses |
+| General (a space's: Agents) | Report problems with Skepr (an agent that hits a problem in Skepr itself offers to file it as a GitHub issue, only on your yes; on) | Every space, space | A space may not want the offers |
+| Agents | Reopen my sessions after a restart (on) | Every space only | A tab of yours is yours whatever its space works on |
+| Agents | Instructions (assistant.md, worker.md, reviewer.md) | Every space only | Repo rules belong in the repo's AGENTS.md or CLAUDE.md, which every agent there reads |
+| Tasks | Review (its rounds and what must be fixed), Proof, Merge | Every space, space | How much care a repo needs differs |
+| Tasks | Tasks at once | Every space, space | It counts per folder already |
+| Tasks | Archive done tasks after | Every space, space | Some repos keep done work in view longer |
+| Tasks | Worktrees | Every space, space | A folder that isn't a repo, or one that can't take worktrees |
 | Tasks | Base branch | Space only | A branch only means something in one repo |
-| Tasks | Branch names (a pattern: `{n}`, `{key}`, `{slug}`; empty: `task/{n}-{slug}`; a task's own `--branch` wins) | Everywhere, space | A team may name branches after its tickets |
-| Tasks | Run automations | Everywhere, space | Pause one repo's automations |
-| Tasks | Before the agent starts (a shell command) | Everywhere, space | A repo's dependencies, needed before its agent loads |
-| Tasks | When a task starts / finishes | Everywhere, space | Setup and cleanup steps are a repo's |
-| Tasks | When a task is accepted (a shell command Herdr runs in the repo once a task is done) | Everywhere, space | What a repo's tasks leave behind (test databases, containers) is the repo's |
-| Notify | All / Needs me / Off | Everywhere, space | A busy space can be quiet |
-| Secrets | A secret | Everywhere, machine, space | A key for one repo, or one machine's own |
-| Secrets | Kept on | All machines | One vault every machine's agents and voice calls use; follows Serve from unless picked |
-| Machines | When new tasks wait (memory, the queue for the processor, disk), low priority, memory cap per worker | All machines, machine | About a machine's hardware, not a space's work |
+| Tasks | Branch names (a pattern: `{n}`, `{key}`, `{slug}`; empty: `task/{n}-{slug}`; a task's own `--branch` wins) | Every space, space | A team may name branches after its tickets |
+| Tasks | Run automations | Every space, space | Pause one repo's automations |
+| Tasks | Steps around a task › Before the agent starts (a shell command) | Every space, space | A repo's dependencies, needed before its agent loads |
+| Tasks | Steps around a task › When a task starts, when it finishes | Every space, space | Setup and cleanup steps are a repo's |
+| Tasks | Steps around a task › When a task is accepted (a shell command Herdr runs in the repo once a task is done) | Every space, space | What a repo's tasks leave behind (test databases, containers) is the repo's |
+| General (a space's: Notifications) | Messages from Assistants: All, Needs me, Off | Every space, space | A busy space can be quiet |
+| Secrets | A secret | Every space, machine, space | A key for one repo, or one machine's own |
+| Secrets | Kept on | All machines | One vault every machine's agents and voice calls use; follows Served from unless picked |
+| Machines | Hold new tasks when a machine is busy | All machines | One switch over every limit below: off, none of them holds a task |
+| Machines | What counts as busy (memory, disk, the queue for the processor over 1 and over 5 minutes), low priority, memory for one worker | All machines, machine | About a machine's hardware, not a space's work |
 | Machines | Home Assistant | Machine only | One per machine |
-| Window | Tab names by topic, Assistant in new spaces | Everywhere only | How the screen looks; the last is about spaces not made yet |
-| Window | Add-ons | Everywhere only | Which mods run: the window's, for every space |
-| Window | Add-ons › Usage insights (on by default), and Delete under it | Everywhere only | One log of how you use Skepr on each of your machines, one switch for all ([what it keeps](insights.md)) |
-| Web | Serve from, link | Everywhere only | One web app for every machine |
+| General | Strip of projects, Name tabs by topic | Every space only | How the screen looks |
+| Agents | Assistant in new spaces | Every space only | About spaces not made yet |
+| General, and the page it is about | Add-ons | Every space only | Which mods run: the window's, for every space |
+| General | Usage log (on by default), and Delete… in the same row | Every space only | One log of how you use Skepr on each of your machines, one switch for all ([what it keeps](insights.md)) |
+| Phone & web | The web app, its link, Served from, Reach it through | Every space only | One web app for every machine |
 
 **No Machine level for the rest.** A space already lives on one machine, so a space's own covers "this machine's
 repos" without a third layer, and one less layer keeps "where does this value come from" one line long. What a machine
@@ -307,7 +329,11 @@ task values a machine set before (the old machine scope) still apply there until
   check the merge needs, not one of them. Unset, the task's agent rebases, runs "the project's checks" and merges by hand.
   Set, the agent runs `herdr-task merge-run <task>`, which merges it ([Develop](develop.md), Merging, which also has this
   repository's own command).
-- `tasks.overload` (Tasks › Hold when overloaded; 25 by default, `0` off; Everywhere or a space): new tasks wait while
+- `machine.hold` (Machines › Hold new tasks when a machine is busy; in `everywhere` only, on unless `false`): off, no task waits for a
+  busy machine, neither by `tasks.overload` nor by the machine's start limits; the limits stay as they are for when it is on again. A
+  plan that is used up still holds its tasks.
+- `tasks.overload` (Machines › Processor queue above, for 5 minutes; 25 by default, `0` off; `everywhere` or a machine, no longer a space:
+  one a space set before is not read): new tasks wait while
   the machine the task would run on is overloaded (`herdr_task/overload.py`). The number is the 5-minute load average
   per processor core (`os.getloadavg`, so no program runs for it): held above it, let go only under three fifths of it,
   so on 8 cores held above 200 and let go under 120. A held task stays queued with "the Mac is overloaded: the queue for the processor is
@@ -316,7 +342,7 @@ task values a machine set before (the old machine scope) still apply there until
   agents brought back after a crash are never touched. A space whose tasks have waited 30 minutes for it has its
   Assistant told once, until nothing of the space waits any more (the person gets an alert when its Assistant can't). A load that can't be read holds nothing. Memory
   pressure and swap are not used. Machines' own start limits (below) still apply after this one.
-- `machine.start_load` (Machines › Processor queue above; 1 by default, null off; all machines or one machine): new tasks
+- `machine.start_load` (Machines › Processor queue above, for 1 minute; 1 by default, null off; all machines or one machine): new tasks
   wait while the 1-minute load average is above this many times the machine's cores, and start as soon as it isn't. It
   is for a short peak, `tasks.overload` for a long one. Its steps go from 0.25 to 15 (`core/settings.js` `LOAD_STEPS`,
   the window's and the web's). A waiting task says "vm-demo's queue for the processor is 9× its cores". Beside it,
@@ -327,7 +353,7 @@ task values a machine set before (the old machine scope) still apply there until
   red above 15× (`ALERT` in `core/machines.js` and `machine.py`), where work got slow; an ordinary busy morning
   runs at 4 to 20×, 9× in the middle. The Home Assistant hears of it at the same level, and that it is back only under 1.35×
   (`CALM_LOAD`). A machine with an older Skepr sends no share: its CPU says "Unknown", its queue shows.
-- `tasks.merge_rebase` (Tasks › Merge check after a clean rebase; `light` by default, or `full`; Everywhere or a space):
+- `tasks.merge_rebase` (Tasks › Advanced › Check again after a clean rebase; `light` by default, or `full`; every space or a space):
   with a merge check set, `light` runs only a fast check when a task's branch rebases onto `main` without conflicts and
   nothing that landed meanwhile touches a file it touches; the full check then runs on `main` in the background, and a
   failure there is told to the space's Assistant. `full` runs `tasks.merge_check` before every merge that needs a check.
@@ -336,7 +362,7 @@ task values a machine set before (the old machine scope) still apply there until
 - `tasks.worktree_root` (in `everywhere`, a machine's or a space's `tasks`; no row in the window yet): the folder new
   task worktrees go in, e.g. a bigger disk (`~` allowed). Unset: `~/.local/share/skepr/worktrees`. A task keeps
   the worktree it has.
-- `tasks.setup` (Tasks › Before the agent starts): a shell command herdr-task runs in each new task worktree,
+- `tasks.setup` (Tasks › Steps around a task › Before the agent starts): a shell command herdr-task runs in each new task worktree,
   in the agent's own terminal just before the agent (e.g. `bun install`, or linking the main folder's `node_modules`),
   so an agent that loads project code at startup finds it there. Its output shows in that terminal and is kept in
   `~/.local/share/skepr/tasks/.setup/<list>-<id>.log`. It fails: the agent isn't started, and the task shows Needs
@@ -348,20 +374,21 @@ task values a machine set before (the old machine scope) still apply there until
   over herdr-core (the value on stdin, scopes renamed into that machine's words); that machine's service answers every
   agent's request even with no window open, and voice calls read the ElevenLabs key from there into memory only.
   `skepr secrets move-to <machine>` moves the vault (a backup on both sides; `move-to here --restore` on the old
-  one rolls back when the other is gone). By default the secrets follow Serve from (Kept on says "Same as Serve from:
-  <machine>"): with no machine picked, each service names where the secrets are now (the machine whose vault has
+  one rolls back when the other is gone). By default the secrets follow Served from (Kept on says so under it): with no machine picked, each service names where the secrets are now (the machine whose vault has
   some, else the one serving the web app: `autoKeeper`, a record with `auto: true`) and hands it on, so voice calls
   and agents work with no setup; then the machine serving the web app moves them to itself with `move-to` (backup,
-  verified copy, rollback), and does so again when Serve from moves. Picking another machine in Kept on stops the
-  following; picking the Serve from machine starts it again. Voice calls with no record yet ask each linked machine
+  verified copy, rollback), and does so again when Served from moves. Picking another machine in Kept on stops the
+  following; picking the Served from machine starts it again. Voice calls with no record yet ask each linked machine
   for the key. No record and nothing to decide yet: the machine without `~/.local/share/skepr/secrets/remote` keeps them.
-- Notify is in the shared document (`notify`), kept in step the same way.
+- What notifies you is in the shared document (`notify`), kept in step the same way.
 - herdr-task reads the effective value: `settings_for()` for agents and tasks (the Settings block every brief ends
   with names who set each line).
 
 ## Reactions
 
-Agents › Reactions, on by default: every agent reacts to some of your messages with one emoji, as a person would:
+Agents › Emoji reactions, on by default, is one switch for every space over the agents' reactions and yours (the smiley on a message, the
+`reactions` add-on). Where the two were set differently before, it shows on and its line says who reacts now; off and on sets both. A
+space's own is its agents' alone. On, every agent reacts to some of your messages with one emoji, as a person would:
 Assistants, task workers, automation runs and plain agent tabs, on every machine. It picks the most specific,
 delightful or funny one that fits, not a generic 👍 or 👀 by default (🚀 for a launch, 🔥 for a great result, 🐛 for a
 bug report, 🧹 for a cleanup ask, 🫡 for a direct order, 🤌 for a nice detail, 🍿 for drama). Tasteful: most messages
@@ -412,11 +439,11 @@ then the space's own), without guessing (`herdr_task/assistant_settings.py`):
 
 - **At every start, resume, compaction and handoff** the chat's SessionStart hook (`mods/chat/session-note.sh`) asks
   `herdr-task _session-note` for a "Your settings" block, like the Settings block a worker's brief ends with: Review
-  (rounds, must fix, reviewer), Merge, Proof, Task agent, Base branch, Worktrees, Tasks at once, Hold when overloaded, Task notes (start and
-  finish notes set or not) and Reactions, one line each. A line that differs
+  (rounds, must fix, reviewer), Merge, Proof, Task agent, Base branch, Worktrees, Tasks at once, Hold when busy, Task notes (start and
+  finish notes set or not) and Emoji reactions, one line each. A line that differs
   from Herdr's default says who set it (*set for this space*, *your setting everywhere*). The terminal is labelled
   `herdr.settings` with a short hash of each line.
-- **Changed while it runs** (in the window or on the web, Everywhere or the space): herdr-task's news pass (on a
+- **Changed while it runs** (in the window or on the web, every space's or the space's): herdr-task's news pass (on a
   settings change) sends each live Assistant whose lines differ one message,
   a line per changed setting: `<herdr-setting name="review" value="on" scope="everywhere|space">Review is now on, …
   Tasks you add from now on get it; running ones keep their brief.</herdr-setting>`, the last ending "reply only

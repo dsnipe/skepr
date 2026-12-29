@@ -29,7 +29,7 @@ export function enterPlan(o: { text: string; ghost: boolean; ctrl: boolean }): {
   if (o.ghost && !o.text.trim()) return { suggestion: true, hold: false }
   return { suggestion: false, hold: o.ctrl }
 }
-// Settings › Agents › Suggested next message: on unless it's off (the snapshot's rows, as Everywhere has it)
+// Settings › Agents › Suggest my next message: on unless it's off (the snapshot's rows, as every space has it)
 export function suggestionsOn(settings: { rows: { key: string; value: string }[] }[] | undefined): boolean {
   return (settings ?? []).flatMap((s) => s.rows).find((r) => r.key === 'agents.suggestions')?.value !== 'off'
 }

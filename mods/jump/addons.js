@@ -1,5 +1,5 @@
 // Add-ons (Skepr 3.0.0, everything is a plugin): each feature can be switched off in Skepr
-// settings > Window. lib/addons.json names each one, what it is made of and what it needs; an
+// settings (General, most of them). lib/addons.json names each one, what it is made of and what it needs; an
 // add-on without "switch" is always on. The off list lives in two places that say the same:
 // shared "addons.off" (what the window's mods read, so a flip shows at once) and "everywhere.off"
 // in ~/.config/skepr/settings.json (written by the settings window, pushed to other machines with the

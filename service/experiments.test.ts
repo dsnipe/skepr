@@ -1,4 +1,4 @@
-// SF-259: experiments (docs/experiments.md). Off, one is shown nowhere: not in Settings › Window, a voice call, the Tasks menu; on, it is
+// SF-259: experiments (docs/experiments.md). Off, one is shown nowhere: not in Settings › General, a voice call, the Tasks menu; on, it is
 // as any add-on. Its block in the layout goes and comes back while the window is open (mods/tabs-tasks/insights-panel.js), and
 // nothing else in the file changes. No window runs here: herdr is a stand-in, the layout's file one string that layout() reads.
 import { beforeEach, describe, expect, mock, test } from "bun:test";
@@ -111,14 +111,14 @@ describe("the block in the layout", () => {
 });
 
 describe("the switches", () => {
-  const rows = () => W.windowSection(() => undefined).rows as any[];
+  const rows = () => W.switchRows(() => undefined).rows as any[];
   const keys = () => rows().map((r) => r.key);
 
   test("a fresh install: off, no row in Settings, and Settings says nothing of experiments", () => {
     expect(W.offList()).toEqual(["autopilot", "insights"]);
     expect(W.offPlugins()).toEqual(["autopilot"]);
     // the usage log's line and its Delete are an ordinary add-on's (SF-261)
-    expect(JSON.stringify(rows().filter((r) => r.key !== "addon.usage" && r.key !== "insights.delete"))).not.toMatch(/autopilot|insight|experiment/i);
+    expect(JSON.stringify(rows().filter((r) => r.key !== "addon.usage"))).not.toMatch(/autopilot|insight|experiment/i);
   });
 
   test("the usage log is on for everybody, with its switch and Delete; an off holds, of now and of when its id was insights", async () => {
@@ -126,8 +126,8 @@ describe("the switches", () => {
     const says = (e: any) => { keep(e); shared["addons.off"] = e.off; shared["addons.experiments"] = e.experiments; return [W.usageOn(), !W.offList().includes("usage"), addons.on("usage")]; };
     expect(says({})).toEqual([true, true, true]);
     const at = keys().indexOf("addon.usage");
-    expect([rows()[at].value, rows()[at].label, keys()[at + 1]]).toEqual(["on", "Usage insights", "insights.delete"]);
-    expect(rows()[at].hint).toMatch(/^Kept only on your own machines, never sent anywhere, never your words/);
+    expect([rows()[at].value, rows()[at].label, rows()[at].also.key]).toEqual(["on", "Usage log", "insights.delete"]);
+    expect(rows()[at].hint).toMatch(/Stays on your machines/);
     expect(rows()[at].hint).not.toMatch(/experiment/);
     expect(addons.offered(m).map((a: any) => a.id)).toContain("usage");
     expect(says({ off: ["usage"] })).toEqual([false, false, false]);

@@ -1,4 +1,4 @@
-// Usage insights in the web app (the "usage" add-on: docs/insights.md): what is on screen and for how long, the
+// Usage log in the web app (the "usage" add-on: docs/insights.md): what is on screen and for how long, the
 // actions pressed, features used and errors met, sent in a batch every 30 s to this app's own service
 // (POST api/action { type: "usage" }), which keeps them on its machine (service/usage.ts). Kinds, ids, counts and
 // times only: never a message's words. Nothing else is called: no other server, no analytics library.

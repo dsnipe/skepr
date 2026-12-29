@@ -1,5 +1,5 @@
 // skepr web serve-from <machine|here> [--take-link] [--json]: moves the web app to a machine (bin/skepr runs
-// this with Bun; Settings › Web's Serve from runs that). In order:
+// this with Bun; Settings › Phone & web's Served from runs that). In order:
 //   1. Skepr's web service there, installed or brought up to date (skepr web install-on, over herdr-core's link),
 //      and running (its node record says so);
 //   2. with --take-link, /skepr on that machine's tailnet name shared to something else is set aside (kept in

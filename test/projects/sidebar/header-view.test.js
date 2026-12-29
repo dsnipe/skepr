@@ -96,6 +96,31 @@ test("the settings are sidebar.json: read with projects.json, re-read, and never
   assert.equal(globalThis.fake.read.filter((p) => p.endsWith("mod.json")).length, 0);
   assert.equal(globalThis.fake.read.filter((p) => p === SETTINGS).length, globalThis.fake.read.filter((p) => p === CONF).length);
 });
+test("Settings' switch for the strip (shared projects.strip) and the file: the one changed last counts, at once and after a restart", async () => {
+  const view = await show("tab-lead-working");
+  const files = globalThis.fake.files, on = () => Boolean(view.draw().get("scope-strip"));
+  const flip = (value) => { globalThis.fake.shared["projects.strip"] = value; };
+  flip(true);
+  assert.equal(on(), true); // the switch alone, no file, without a read
+  await view.reread();
+  assert.equal(on(), true);
+  files[SETTINGS] = '{"project_scope": true}';
+  await view.reread();
+  flip(false);
+  await view.reread();
+  assert.equal(on(), false); // off by the switch while the file still says on
+  for (const text of ["{", '{"project_scope": true}']) {
+    files[SETTINGS] = text;
+    await view.reread();
+    assert.equal(on(), false, text); // a broken file changes nothing the switch said, nor does its repair
+  }
+  files[SETTINGS] = '{"project_scope": false}';
+  await view.reread();
+  files[SETTINGS] = '{"project_scope": true}';
+  await view.reread();
+  assert.equal(on(), true); // the file was changed since: it counts
+  assert.equal(files[SETTINGS], '{"project_scope": true}'); // and is never written
+});
 test("a broken sidebar.json is told once in the console, not every five seconds, and does not stop the rest", async (t) => {
   const warned = [];
   t.mock.method(console, "warn", (line) => warned.push(line));

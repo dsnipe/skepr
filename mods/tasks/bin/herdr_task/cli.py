@@ -684,7 +684,7 @@ def main():
     c.add_argument("--to", help="send everything to this Assistant instead (a test's own)")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_home)
-    ad = sub.add_parser("addons", help="Skepr's add-ons: which are off (list), and switch one on or off as Settings › Add-ons does")
+    ad = sub.add_parser("addons", help="Skepr's add-ons: which are off (list), and switch one on or off as Settings does")
     ad.set_defaults(fn=cmd_addons, addons=None)
     ads = ad.add_subparsers(dest="addons")
     c = ads.add_parser("list")

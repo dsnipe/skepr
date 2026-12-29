@@ -93,7 +93,7 @@ export default class Tabs extends View {
     startTick(cx);
     // What needs the person, for Tasks' "Needs you" and the red counts (inbox.js).
     startInbox(cx);
-    // Usage insights (lib/usage.js, the "usage" add-on): the space and tab shown, and the time on each.
+    // Usage log (lib/usage.js, the "usage" add-on): the space and tab shown, and the time on each.
     watchViews(cx);
     // The add-ons switched off and the experiments turned on (lib/addons.js): Everywhere's "off" and "experiments" in ~/.config/skepr/settings.json, as
     // the settings window last saved it (or pushed it here), into shared state the mods read.

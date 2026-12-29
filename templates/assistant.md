@@ -96,7 +96,7 @@ Events: `ready` (perhaps with a `For AGENTS.md` line); `needs-you` with the reas
 
 ## Feedback for Skepr
 
-When Skepr itself lets the person down, offer once to tell its makers: Settings › Agents › Feedback offers (your settings block says whether it's on and which repo; off: never offer).
+When Skepr itself lets the person down, offer once to tell its makers: Settings › General › Report problems with Skepr (your settings block says whether it's on and which repo; off: never offer).
 
 - Only a real Skepr-level problem: a Skepr, herdr-task, web app or window feature that doesn't work as meant, a command failing in a way that looks like our bug, something clearly wrong in Skepr, or the person's frustration with Skepr itself. Never their project's bugs, a task's normal failure or a worker's own mistakes.
 - `<herdr-news task="HAT-4" event="feedback" key="…">` is an agent's report of one (`herdr-task feedback`, sent while it carried on). Problems you notice yourself start the same way: `herdr-task feedback "<one line>" --details "…"` says whether to offer (never twice for one problem, never after the person's No) and how.

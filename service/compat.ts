@@ -34,8 +34,9 @@ import * as AGc from "../core/agents.js";
 const { contextFill, current, extraFlags, rowFor, menuFor, modelName, levelName, NAMES } = AGc as any;
 import * as NF from "../core/notify.js";
 const { NOTIFY, everywhereOf, spaceLevel, machineLevel, machineOfSpace, spaceOwn, machineOwn } = NF as any;
-// Settings › Notify's words, the window's own (core/settings.js)
+// Settings › Messages from Assistants' words, the window's own (core/settings.js)
 import * as STcore from "../core/settings.js";
+import { pages as settingsPages } from "./settings-pages.ts";
 const STc = STcore as any;
 
 const { ago } = T as any;
@@ -259,7 +260,7 @@ export class Compat {
     const sp = ["herdr.space", "herdr.task.space", "herdr.coordinator.space"].map((k) => t?.labels?.[k]).find(Boolean);
     const m = a.address.includes("/") ? a.address.split("/")[0] : "";
     return { id: `secret:${a.address}:${a.name}`, name: a.name, ...(a.why ? { why: a.why } : {}),
-      levels: [...(sp ? [{ id: `p:${m}:${sp}`, label: "This space" }] : []), { id: `m:${m}`, label: m || "This computer" }, { id: "all", label: "Everywhere" }] };
+      levels: [...(sp ? [{ id: `p:${m}:${sp}`, label: "This space" }] : []), { id: `m:${m}`, label: m || "This computer" }, { id: "all", label: "Every space" }] };
   }
 
   /** The reader of a chat someone follows now (service/chats.ts), set by main. */
@@ -522,7 +523,7 @@ export class Compat {
     const n = this.shared?.value("notify") ?? {};
     const level = (s: Space) => spaceLevel(n, s.id), parent = (s: Space) => machineLevel(n, machineOfSpace(s.id));
     const notify: SettingSection[] = [
-      { name: "Notify", level: "all", rows: [{ label: "Notify", key: "notify", value: everywhereOf(n), options: [...NOTIFY], hint: STc.NOTIFY_ABOUT,
+      { name: "Notifications", level: "all", rows: [{ label: STc.NOTIFY_TITLE, key: "notify", value: everywhereOf(n), options: [...NOTIFY], hint: STc.NOTIFY_ABOUT,
         // as the window's Everywhere: the spaces that set their own
         ...(spaces.some((s) => spaceOwn(n, s.id)) ? { others: spaces.filter((s) => spaceOwn(n, s.id)).map((s) => ({ id: s.id, name: places.find((p) => p.id === s.id)?.name ?? s.name })) } : {}) },
         // machines that set their own before machine scope went: still applied, shown with Reset (the window's)
@@ -530,17 +531,17 @@ export class Compat {
           ({ label: STc.machineLabel(m), key: `notify.machine@${m}`, value: "", button: STc.RESET, hint: STc.notifyMachineAbout(v) }))] },
       // (push alerts on this phone or browser: the alerts plugin's part on top of this page, web/plugins/alerts/device.tsx)
       ...spaces.map((s) => {
-        // "Inherited from Everywhere", or its machine's own set before
+        // where a reset goes back to: Everywhere's, or its machine's own set before
         const m = machineOfSpace(s.id), from = STc.fromWord(machineOwn(n, m) ? "machine" : "everywhere", m);
-        return { name: "Notify", level: s.id, rows: [{ label: "Notify", key: "notify", value: level(s), options: [...NOTIFY], hint: STc.NOTIFY_ABOUT,
-          ...(spaceOwn(n, s.id) ? { inherits: { value: parent(s), from } } : { from }) }] };
+        return { name: "Notifications", level: s.id, rows: [{ label: STc.NOTIFY_TITLE, key: "notify", value: level(s), options: [...NOTIFY], hint: STc.NOTIFY_ABOUT,
+          ...(spaceOwn(n, s.id) ? { inherits: { value: parent(s), from } } : {}) }] };
       }),
     ];
 
 
     this.chats = chats;
     this.last = {
-      terminalTransport: "core", name: "Skepr", host, user: input.user, places, machines, tasks, ...(input.projects ? { projects: input.projects } : {}), automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: [...(input.settings ?? []), ...notify],
+      terminalTransport: "core", name: "Skepr", host, user: input.user, places, machines, tasks, ...(input.projects ? { projects: input.projects } : {}), automations: automationsBySpace(input.automations ?? [], spaces, (s) => places.find((p) => p.id === s.id)?.name ?? s.name), asks: {}, needs, settings: settingsPages([...(input.settings ?? []), ...notify]),
       artifacts: (input.artifacts ?? []).map((a) => artifactOf(a, spaces, (addr) => { const k = kindOfTerm((this as any).terminalsOf?.(addr)); return k ? CLI_NAMES[k] ?? k : null; })),
       sections, last, read, off: input.offPlugins ?? [],
       ...(input.planGoals ? { planGoals: input.planGoals } : {}),

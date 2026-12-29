@@ -1,4 +1,4 @@
-// The Settings window's menus that open over the page (the level switch's spaces, Secrets' For and Kept on) are drawn
+// The Settings window's menus that open over the page (the picker over the pages, Secrets' For and Kept on) are drawn
 // after the rows under them (GitHub #1002): drawn inside their own row, gpui painted the page's later rows over them,
 // so the menu looked see-through and those rows' words showed in it. No window runs here: gpui is a stand-in that
 // keeps each element's children in order (fake-gpui.ts).
@@ -26,17 +26,11 @@ describe("Settings menus draw over the page (GitHub #1002)", () => {
     expect(over(row, [a], null).kids).toEqual([row, a]);
   });
 
-  test("the level switch's menu goes after the page's body, not inside its bar", () => {
-    const main = src("main.js");
-    expect(main).toContain("over(this.levelBar(t), [body], this.levelOpen");
-    expect(main).not.toMatch(/\.when\(this\.levelOpen, \(el\) => el\.child\(this\.levelMenu\(t\)\)\)/);
-  });
-
   test("Secrets' two menus go after the rows under them, not inside their own rows", () => {
     const sec = src("secrets-section.js");
     expect(sec).not.toMatch(/\.when\(s\.open, \(el\) => el\.child\(menu\)\)/);
     expect(sec).not.toMatch(/\.when\(s\.keptOpen, \(el\) => el\.child\(keptMenu\)\)/);
-    expect(sec).toContain("], s.open ? menu : null)");
-    expect(sec).toContain("], s.keptOpen ? keptMenu : null)");
+    expect(sec).toContain("], s.adding && s.open ? menu : null)");
+    expect(sec).toContain("over(keptRow, [], s.keptOpen ? keptMenu : null)");
   });
 });

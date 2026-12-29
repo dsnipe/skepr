@@ -1,11 +1,11 @@
 // Settings > Machines (HERD-40), as Skepr's Machine settings and its health and plan-limits
 // views. Machine-only settings live here as rows (there is no machine scope any more):
-// - When new tasks wait, for all machines: start limits ("machine" in Everywhere's layer of
-//   ~/.config/skepr/settings.json: { start_load (the queue for the processor, × cores),
-//   start_memory, start_disk }; herdr-task's tick holds queued tasks by them), and how task agents
-//   run (low_priority, worker_memory; HERD-61, herdr-task's machine_option()).
+// - For every machine: one switch over what holds new tasks on a busy machine ("hold" in "machine" in Everywhere's layer of
+//   ~/.config/skepr/settings.json, on unless false; herdr-task's settings.holds), the memory one worker may use, and the
+//   "machines" add-on (layout.js). Folded under Advanced: what counts as busy (start_memory, start_disk, start_load: the queue
+//   for the processor over 1 minute, × cores; and over 5 minutes, which is kept as tasks.overload, SF-137) and low_priority.
 // - Then each machine: its health and what is left of each agent CLI's plan (machines.js), its
-//   Home Assistant, and its own limits (machines[key].machine) when it sets any ("Set its own").
+//   Home Assistant, and Limits: the same rows, its own (machines[key].machine, machines[key].tasks.overload) or as every machine.
 // Values a machine set for all its spaces before (agents, tasks: the old machine scope) still
 // apply there (herdr-task's settings_for and coordinator.js read them); they show on that
 // machine with Reset, and nothing new is written there.
@@ -16,22 +16,27 @@ import { machines, home, readTextFile, setShared, shared } from "herdr";
 import { machinesInOrder, machineOrderOf } from "./core/spaces.js";
 import { HOLD, machineDetails, pollNow } from "./machines.js";
 import { LOCAL_MACHINE } from "./coordinator.js";
-import { TEXT, button, link, toggleSwitch } from "./ui.js";
+import { TEXT, button, link, segmented, toggleSwitch } from "./ui.js";
+import { addonRow } from "./layout.js";
 import { dirsReady } from "./dirs.js";
 // The rows' words, a machine block's and Home Assistant's lines: core/settings.js, shared with the web app.
 import { go } from "./repeat.js";
-import { MACHINES, OLD_NAMES, SECTIONS, SET_FOR_MACHINE, RESET, SAME_AS_ALL_MACHINES, machinesOwn, homeAbout, machineLabel, loadStep, loadWord } from "./core/settings.js";
+import { MACHINES, OLD_NAMES, OVERLOAD, SET_FOR_MACHINE, RESET, machinesOwn, homeAbout, machineLabel, loadStep, loadWord } from "./core/settings.js";
 
 const pct = (v) => (v == null ? "Off" : `${v}%`);
 const words = (field) => MACHINES.limits.find((l) => l.field === field);
 const LIMITS = [
   { ...words("start_memory"), step: 5, lo: 10, hi: 100, fmt: pct },
-  { ...words("start_load"), next: loadStep, fmt: loadWord },
   { ...words("start_disk"), step: 5, lo: 10, hi: 100, fmt: pct },
+  { ...words("start_load"), next: loadStep, fmt: loadWord },
 ];
 const CAPS = [0, 1, 2, 4, 8, 16, 32];
-const OPTION_DEFAULTS = { low_priority: true, worker_memory: 0 };
-const FIELDS = [...LIMITS.map((l) => l.field), "low_priority", "worker_memory"];
+const BASE = { ...HOLD, overload: 25, low_priority: true, worker_memory: 0 };
+const FIELDS = [...LIMITS.map((l) => l.field), "overload", "low_priority", "worker_memory"];
+// The overload limit is kept among a layer's tasks (tasks.overload, where it always was), the others in its "machine".
+const partOf = (field) => (field === "overload" ? "tasks" : "machine");
+const inLayer = (layer, field) => { const v = layer?.[partOf(field)]?.[field]; return field === "overload" ? v ?? undefined : v; };
+export const holdOn = (cfg) => cfg?.everywhere?.machine?.hold !== false;
 
 const toMachine = (key) => (key === LOCAL_MACHINE ? null : key); // machines.js: null is this computer
 const label = machineLabel;
@@ -87,75 +92,89 @@ function homeRow(view, t, k) {
 function write(view, key, field, value, cx) {
   view.change((next) => {
     const layer = key ? ((next.machines ??= {})[key] ??= {}) : (next.everywhere ??= {});
-    const m = { ...(layer.machine ?? {}) };
+    const part = partOf(field), m = { ...(layer[part] ?? {}) };
     if (value === undefined) delete m[field];
     else m[field] = value;
-    if (Object.keys(m).length) layer.machine = m;
-    else delete layer.machine;
+    if (Object.keys(m).length) layer[part] = m;
+    else delete layer[part];
     if (key && !Object.keys(layer).length) delete next.machines[key];
   }, cx);
 }
 
-// The five rows, for all machines (key null) or one machine's own. Under each: on all machines,
-// how many set their own; on a machine, "Inherited from all machines" or "Set for this machine · Reset".
+// The limits' rows by key ("machine.start_memory" …), for all machines (key null) or one machine's own, and the titles of
+// those that aren't the default. Under each: on all machines, how many set their own; on a machine, "Set for this machine ·
+// Reset" where it is. While nothing is held for a busy machine, what counts as busy is greyed: it holds nothing.
 function limitRows(view, t, key) {
-  const every = view.cfg.everywhere?.machine ?? {};
-  const own = key ? view.cfg.machines?.[key]?.machine ?? {} : every;
-  const base = (f) => (f in every ? every[f] : f in HOLD ? HOLD[f] : OPTION_DEFAULTS[f]);
-  const valueOf = (f) => (f in own ? own[f] : base(f));
+  const every = view.cfg.everywhere ?? {}, own = key ? view.cfg.machines?.[key] ?? {} : every;
+  const base = (f) => { const v = key ? inLayer(every, f) : undefined; return v === undefined ? BASE[f] : v; };
+  const mine = (f) => inLayer(own, f) !== undefined;
+  const valueOf = (f) => (mine(f) ? inLayer(own, f) : base(f));
   const id = (f) => `${key ?? "all"}-${f}`;
+  const off = !holdOn(view.cfg);
   const line = (f) => {
     const row = h_flex().gap(6).items_center().text_size(TEXT.label);
     if (key) {
-      return f in own
-        ? row.child(div().text_color(t.muted).child(SET_FOR_MACHINE)).child(div().text_color(t.dim).child("·"))
-          .child(link(`ml-reset-${id(f)}`, RESET, (_e, cx) => write(view, key, f, undefined, cx)))
-        : row.child(div().text_color(t.dim).child(SAME_AS_ALL_MACHINES));
+      return !mine(f) ? null
+        : row.child(div().text_color(t.accent).child(SET_FOR_MACHINE)).child(div().text_color(t.dim).child("·"))
+          .child(link(`ml-reset-${id(f)}`, RESET, (_e, cx) => write(view, key, f, undefined, cx)));
     }
-    const n = Object.values(view.cfg.machines ?? {}).filter((m) => f in (m?.machine ?? {})).length;
+    const n = Object.values(view.cfg.machines ?? {}).filter((m) => inLayer(m, f) !== undefined).length;
     return n ? row.child(div().text_color(t.dim).child(machinesOwn(n))) : null;
   };
-  // Set to what it would be anyway: on a machine, it follows all machines again.
-  const put = (f, v, cx) => write(view, key, f, key && JSON.stringify(v) === JSON.stringify(base(f)) ? undefined : v, cx);
-  const rows = LIMITS.map((l) => {
+  // Set to what it would be anyway: it follows (all machines, or the default) again.
+  const put = (f, v, cx) => write(view, key, f, JSON.stringify(v) === JSON.stringify(base(f)) ? undefined : v, cx);
+  const rows = {}, changed = [];
+  const add = (f, title, about, control, held = false) => {
+    rows[`machine.${f}`] = view.row(t, title, about, held && off ? div().opacity(0.5).child(control) : control, null, null, line(f));
+    if (JSON.stringify(valueOf(f)) !== JSON.stringify(BASE[f])) changed.push(title);
+  };
+  for (const l of LIMITS) {
     const v = valueOf(l.field);
     const next = l.next ?? ((from, by) => Math.max(l.lo, Math.min(l.hi, from + by * l.step)));
-    const step = (by) => (_e, cx) => put(l.field, next(v ?? HOLD[l.field], by), cx);
-    return view.row(t, l.title, l.about, view.stepper(t, `ml-${id(l.field)}`, l.fmt(v), step(-1), step(1)), null, null, line(l.field));
-  });
-  const low = valueOf("low_priority") !== false;
+    const step = (by) => (_e, cx) => { if (!off) put(l.field, next(v ?? HOLD[l.field], by), cx); };
+    add(l.field, l.title, l.about, view.stepper(t, `ml-${id(l.field)}`, l.fmt(v), step(-1), step(1)), true);
+  }
+  const over = Number(valueOf("overload")) || 0;
+  const levels = OVERLOAD.some(([v]) => v === over) ? OVERLOAD : [...OVERLOAD, [over, `${over}× cores`]].sort((a, b) => a[0] - b[0]);
+  add("overload", MACHINES.overload.title, MACHINES.overload.about,
+    segmented(`ml-${id("overload")}`, levels, over, (v, _e, cx) => put("overload", v, cx), { disabled: off }));
+  add("low_priority", MACHINES.low.title, MACHINES.low.about,
+    toggleSwitch(`ml-${id("low")}`, valueOf("low_priority") !== false, (next, _e, cx) => put("low_priority", next, cx)));
+  const folded = [...changed];
   const cap = Number(valueOf("worker_memory")) || 0;
   const capStep = (d) => (_e, cx) => put("worker_memory", CAPS[Math.max(0, Math.min(CAPS.length - 1, CAPS.findIndex((c) => c >= cap) + d))], cx);
-  rows.push(
-    view.row(t, MACHINES.low.title, MACHINES.low.about,
-      toggleSwitch(`ml-${id("low")}`, low, (next, _e, cx) => put("low_priority", next, cx)), null, null, line("low_priority")),
-    view.row(t, MACHINES.cap.title, MACHINES.cap.about,
-      view.stepper(t, `ml-${id("cap")}`, cap ? `${cap} GB` : "Off", capStep(-1), capStep(1)), null, null, line("worker_memory")));
-  return rows;
+  add("worker_memory", MACHINES.cap.title, MACHINES.cap.about, view.stepper(t, `ml-${id("cap")}`, cap ? `${cap} GB` : "Off", capStep(-1), capStep(1)));
+  return { rows, changed: folded, own: FIELDS.filter(mine).length };
 }
+
+// The switch over them all (core/settings.js MACHINES.hold): on is the default, so only off is kept.
+const holdRow = (view, t) => view.row(t, MACHINES.hold.title, MACHINES.hold.about,
+  toggleSwitch("machine-hold", holdOn(view.cfg), (next, _e, cx) => write(view, null, "hold", next ? undefined : false, cx)));
+
+// What a machine set for all its spaces before: its layer without its own rows, its Home Assistant and its overload limit.
+const ownKeys = ["machine", "home"];
+const oldOf = (layer) => Object.entries(layer).filter(([key]) => !ownKeys.includes(key))
+  .flatMap(([key, v]) => (["tasks", "automations"].includes(key) && v && typeof v === "object"
+    ? Object.keys(v).filter((f) => f !== "overload").map((f) => (key === "automations" ? key : f)) : [key]));
 
 // One machine: its health and plans, its Home Assistant, its own limits, and what it set before.
 function machineBlock(view, t, k) {
-  const layer = view.cfg.machines?.[k] ?? {};
-  const ownLimits = FIELDS.some((f) => f in (layer.machine ?? {}));
-  view._machOpen ??= {};
-  const open = ownLimits || view._machOpen[k];
-  const old = Object.entries(layer).filter(([key]) => !["machine", "home"].includes(key))
-    .flatMap(([key, v]) => (["tasks", "automations"].includes(key) && v && typeof v === "object" ? Object.keys(v).map((f) => (key === "automations" ? key : f)) : [key]));
-  const oldNames = [...new Set(old.map((x) => OLD_NAMES[x] ?? x))];
+  const oldNames = [...new Set(oldOf(view.cfg.machines?.[k] ?? {}).map((x) => OLD_NAMES[x] ?? x))];
   const dropOld = (_e, cx) => view.change((next) => {
     const l = next.machines?.[k];
     if (!l) return;
-    for (const key of Object.keys(l)) if (!["machine", "home"].includes(key)) delete l[key];
+    const overload = l.tasks?.overload;
+    for (const key of Object.keys(l)) if (!ownKeys.includes(key)) delete l[key];
+    if (overload != null) l.tasks = { overload };
     if (!Object.keys(l).length) delete next.machines[k];
   }, cx);
+  const limits = limitRows(view, t, k);
   return v_flex().id(`mach-${k}`)
     .child(div().pt(26).pb(10).text_size(TEXT.body).font_semibold().text_color(t.foreground).child(label(k)))
     .child(div().pb(12).border_b(1).border_color(t.border).child(machineDetails(t, toMachine(k))))
     .child(homeRow(view, t, k))
-    .when(!open, (el) => el.child(view.row(t, MACHINES.own.title, MACHINES.own.about,
-      button(`ml-own-${k}`, MACHINES.own.button, { onClick: () => { view._machOpen[k] = true; } }))))
-    .when(Boolean(open), (el) => el.children(limitRows(view, t, k)))
+    .child(view.opens(t, `limits-${k}`, MACHINES.own.title, MACHINES.own.about, limits.own ? MACHINES.own.some(limits.own) : MACHINES.own.same, null,
+      () => FIELDS.map((f) => limits.rows[`machine.${f}`])))
     .when(oldNames.length > 0, (el) => el.child(view.row(t, MACHINES.old.title, MACHINES.old.about(oldNames),
       button(`ml-old-${k}`, RESET, { onClick: dropOld }))));
 }
@@ -163,9 +182,7 @@ function machineBlock(view, t, k) {
 export function machinesSection(view, t, cx) {
   readHome(view, cx);
   askOnce(view, cx);
-  return v_flex()
-    .child(view.title(t, SECTIONS.find((s) => s.id === "machines").title))
-    .child(view.heading(t, MACHINES.heading))
-    .children(limitRows(view, t, null))
-    .children(keysNow().map((k) => machineBlock(view, t, k)));
+  const all = limitRows(view, t, null);
+  return view.grouped(t, "machines", { ...all.rows, "machine.hold": holdRow(view, t), "addon.machines": addonRow(view, t, "machines") ?? [] },
+    all.changed, keysNow().map((k) => machineBlock(view, t, k)));
 }

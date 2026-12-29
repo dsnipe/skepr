@@ -506,7 +506,8 @@ function lookAutomations(snap: Snapshot, where: Where, id: unknown) {
 /** Settings' rows at a level (all: Everywhere's; a space's id), what each is set to */
 function settingRows(snap: Snapshot, level: string) {
   return (snap.settings ?? []).filter((s) => s.name !== "Secrets" && (s.global || (s.level ?? "all") === level))
-    .flatMap((s) => s.rows.filter((r) => r.key && !r.button && !(r as any).hidden).map((r) => ({ section: s.name, row: r, level: s.level ?? "all" })));
+    // a row that opens others stands for them: each is set by its own name
+    .flatMap((s) => s.rows.flatMap((r) => r.parts ?? [r]).filter((r) => r.key && !r.button).map((r) => ({ section: s.name, row: r, level: s.level ?? "all" })));
 }
 
 function lookSettings(snap: Snapshot, where: Where, id: unknown, query: string) {
@@ -517,7 +518,7 @@ function lookSettings(snap: Snapshot, where: Where, id: unknown, query: string) 
   if (ws.length) rows = rows.filter((x) => ws.every((w) => `${x.section} ${x.row.label} ${x.row.key}`.toLowerCase().includes(w)));
   if (!rows.length) return done(`No settings${query ? ` about "${cut(query, 60)}"` : ""}${p ? ` for ${p.name}` : ""}.`);
   const say = (x: (typeof rows)[number]) => `${x.section} › ${x.row.label}: ${cut(x.row.value || "default", 80)}${x.row.options?.length && x.row.options.length <= 6 ? ` (choices: ${x.row.options.join(", ")})` : ""}`;
-  return done(`${p ? `${p.name}'s` : "Everywhere's"} settings${query ? ` about "${cut(query, 40)}"` : ""}:\n${list(rows.map(say), ws.length ? 15 : 25, "settings: ask about one")}`);
+  return done(`${p ? `${p.name}'s` : "Every space's"} settings${query ? ` about "${cut(query, 40)}"` : ""}:\n${list(rows.map(say), ws.length ? 15 : 25, "settings: ask about one")}`);
 }
 
 type Kept = { name: string; scope: string; machine?: string | null; space?: string | null; where?: string };

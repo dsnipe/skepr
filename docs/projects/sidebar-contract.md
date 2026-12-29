@@ -218,7 +218,7 @@ both (shared `tasks.answered`). The click on the number sets `tasks.view`, `task
 |---|---|---|---|
 | `combined` | `true` / `false` | `true` | in a block showing both lists: Spaces and Agents under tabs; `false`: spaces above agents |
 | `machine_tags` | `true` / `false` | `false` | with two or more machines: a dim tag with the machine's name after a space of another machine, no machine header row (SB-57, section 22); one machine only: nothing changes |
-| `project_scope` | `true` / `false` | `false` | the strip of project chips above the spaces, a pick folds the other projects (SB-52, section 21) |
+| `project_scope` | `true` / `false` | `false` | the strip of project chips above the spaces, a pick folds the other projects (SB-52, section 21). Also a switch, Settings › General › **Strip of projects**, kept in shared `projects.strip`: of the file and the switch the one changed last counts (`strip.js`; the file is never written) |
 
 `readSettings(text) -> { settings, problems }` (`mods/projects-sidebar/settings.js`, pure; its keys are `DEFAULTS`) and its twin `sidebar.read_settings(text)` (its keys are `sidebar.SETTINGS`; both twins know the same keys and defaults, checked by `test_sidebar_settings.py`, so `hp doctor` never calls a key of the mod "not a setting"):
 
@@ -451,7 +451,7 @@ The id is the project's slug in `projects.json`; the hash is over its UTF-8 byte
 
 ## 21. The project scope: the chip strip (spec SB-52)
 
-On only while `project_scope` is `true` (section 10), the add-on is on (section 19) and `projects.json` is usable; else nothing of this section is drawn and the keys do nothing.
+On only while `project_scope` is `true`, or Settings' switch says so (section 10), the add-on is on (section 19) and `projects.json` is usable; else nothing of this section is drawn and the keys do nothing.
 
 **The pure part** (`mods/projects-sidebar/project-scope.js`; no import, no file, no clock, never throws):
 

@@ -1,6 +1,6 @@
 // SHEP-33: nobody named a machine to keep the secrets. The service on the machine serving the web app names one on its
 // own (where the secrets are now), hands it to every machine it links, including one that reaches nobody itself, and
-// then wants to move them to itself (Settings › Secrets: "Same as Serve from"). A fake herdr-core per machine, as in
+// then wants to move them to itself (Settings › Secrets: "They follow the machine that serves the web app"). A fake herdr-core per machine, as in
 // host.test.ts: S serves the web app, L is a laptop with a vault, V a VM with no service that links nobody.
 import { expect, test } from "bun:test";
 import { SecretsHome } from "./secrets.ts";

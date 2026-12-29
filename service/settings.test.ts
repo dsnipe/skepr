@@ -15,8 +15,8 @@ test("the Tasks rows say the window's words, and a change keeps the rest of the 
   const s = new Settings();
   s.start();
   const tasks = s.sections("https://box/skepr/").find((x) => x.name === "Tasks" && x.level === "all")!;
-  expect(tasks.rows.find((r) => r.key === "tasks.merge")).toMatchObject({ value: "On Accept", options: ["On Accept", "After checks pass", "Right away"] });
-  s.set("tasks.merge", "After checks pass");
+  expect(tasks.rows.find((r) => r.key === "tasks.merge")).toMatchObject({ value: "When I accept", options: ["When I accept", "After checks", "Right away"] });
+  s.set("tasks.merge", "After checks");
   s.set("tasks.max_running", "40");
   s.set("tasks.proof", "Off");
   s.set("tasks.overload", "35× cores");
@@ -38,7 +38,7 @@ test("a space's own values go in its layer with its folder, and Reset drops them
   expect(f.spaces.sp2).toEqual({ folder: "/repo", name: "web", tasks: { merge: "auto" }, worker: { agent: "codex", model: "gpt-5", effort: "high", fast: false, perm: null } });
   const tasks = s.sections(null, [scope]).find((x) => x.name === "Tasks" && x.level === "sp2")!;
   // as the window's: "Set for this space · Reset", Reset back to Everywhere's; Base branch only in a space's own
-  expect(tasks.rows.find((r) => r.key === "tasks.merge")).toMatchObject({ value: "Right away", inherits: { from: "Everywhere" } });
+  expect(tasks.rows.find((r) => r.key === "tasks.merge")).toMatchObject({ value: "Right away", inherits: { from: "Every space" } });
   expect(tasks.rows.find((r) => r.key === "tasks.base")).toMatchObject({ label: "Base branch", text: true, placeholder: "Its current branch" });
   s.set("tasks.merge", null, "sp2", scope);
   f = JSON.parse(readFileSync(file, "utf8"));
@@ -91,7 +91,7 @@ test("Branch names (#570): Everywhere's or a space's own pattern, checked before
   const f = JSON.parse(readFileSync(file, "utf8"));
   expect(f.everywhere.tasks.branch).toBe("feat/{key}-{slug}");
   expect(f.spaces.sp6.tasks.branch).toBe("{key}");
-  expect(row("sp6")).toMatchObject({ value: "{key}", inherits: { value: "feat/{key}-{slug}", from: "Everywhere" } });
+  expect(row("sp6")).toMatchObject({ value: "{key}", inherits: { value: "feat/{key}-{slug}", from: "Every space" } });
   expect(() => s.set("tasks.branch", "feat/{slug}", "all")).toThrow("Put {n} or {key} in it");
   expect(() => s.set("tasks.branch", "a b/{n}", "all")).toThrow("isn't a name git allows");
   s.set("tasks.branch", "", "sp6", scope);
@@ -113,9 +113,10 @@ test("Autopilot: Everywhere's unless a space sets its own, kept with the rest an
   expect(JSON.parse(pushBody(f, "pi")).spaces.sp5.autopilot.every).toBe("weekdays 9:00");
   const page = (level: string) => s.sections(null, [web, api], ["pi"], "box", pilot).find((x) => x.name === "Autopilot" && x.level === level)!;
   const row = (level: string, key: string) => page(level).rows.find((r) => r.key === key)!;
-  expect(row("pi/sp5", "autopilot.every")).toMatchObject({ value: "weekdays 9:00", inherits: { value: "Every hour", from: "Everywhere" } });
-  expect(row("pi/sp5", "autopilot.events")).toMatchObject({ value: "ready,merged", from: "Everywhere" });
-  expect(row("sp4", "autopilot.every")).toMatchObject({ value: "every 60 minutes", from: "Everywhere" });
+  expect(row("pi/sp5", "autopilot.every")).toMatchObject({ value: "weekdays 9:00", inherits: { value: "Every hour", from: "Every space" } });
+  expect(row("pi/sp5", "autopilot.events")).toMatchObject({ value: "ready,merged" });
+  expect(row("pi/sp5", "autopilot.events").inherits).toBeUndefined();
+  expect(row("sp4", "autopilot.every")).toMatchObject({ value: "every 60 minutes" });
   expect(row("sp4", "autopilot.heartbeat")).toMatchObject({ value: "Keep it green." });
   expect(row("all", "autopilot.every").others).toEqual([{ id: "pi/sp5", name: "api" }]);
   expect(() => s.set("autopilot.events", "lunch", "all")).toThrow();
@@ -200,7 +201,7 @@ test("the queue limit is in × cores: 6 in a few presses, a kept value between t
   const kept = () => JSON.parse(readFileSync(file, "utf8")).everywhere.machine.start_load;
   const row = () => s.sections(null, [], ["vm"], "box").find((x) => x.name === "Machines")!.rows.find((r) => r.key === "machine.start_load")!;
   s.set("machine.start_load", null, "all");
-  expect(row()).toMatchObject({ label: "Processor queue above", value: "1× cores", stepFrom: "1× cores" });
+  expect(row()).toMatchObject({ label: "Processor queue above, for 1 minute", value: "1× cores", stepFrom: "1× cores" });
   expect(row().steps?.[0]).toBe("0.25× cores");
   let v = 1, presses = 0;
   while (v < 6) { v = C.loadStep(v, 1); presses++; }
@@ -216,27 +217,28 @@ test("the queue limit is in × cores: 6 in a few presses, a kept value between t
   expect(kept()).toBe(1.75);
   s.set("machine.start_load", "Off", "all");
   expect(kept()).toBeNull();
-  // the two limits by load each name the other
-  expect(row().hint).toContain("Hold when overloaded");
-  expect(C.ABOUT["tasks.overload"]).toContain("Processor queue above");
+  // the two limits by load tell themselves apart by their time
+  expect([row().label, C.MACHINES.overload.title]).toEqual(["Processor queue above, for 1 minute", "Processor queue above, for 5 minutes"]);
 });
 
 test("Agents and Tasks say the window's words: the model button, Other CLI, Must fix only with a review", async () => {
+  writeFileSync(file, "{}");
   const C: any = await import("../core/settings.js");
   const s = new Settings();
   s.start();
   s.choices = C.choicesFrom({ claude: { model: "opus[1m]", effort: "high", per: {} }, codex: { models: [{ id: "gpt-5", label: "GPT-5", efforts: ["low", "high"] }] } });
   const agents = s.sections(null).find((x) => x.name === "Agents" && x.level === "all")!;
-  expect(agents.rows.map((r) => r.label)).toEqual(["Assistant", "Workers", "Reviewer", "Backup agent", "Reactions", "Suggested next message", "Feedback offers", "Your sessions come back"]);
+  expect(agents.rows.map((r) => r.label)).toEqual(["Assistant", "Workers", "Reviewer", "Backup agent", "Emoji reactions", "Suggest my next message", "Report problems with Skepr", "Reopen my sessions after a restart"]);
   expect(agents.rows[0].value).toBe("Opus 5.6 · 1M · High");
   expect(agents.rows[2]).toMatchObject({ value: "Other CLI (Codex)", agent: { unset: true, other: false } });
   const tasks = s.sections(null).find((x) => x.name === "Tasks" && x.level === "all")!;
   expect(tasks.rows.some((r) => r.key === "tasks.must_fix")).toBe(false);
-  // SF-137: beside Tasks at once, on by default
-  expect(tasks.rows[tasks.rows.findIndex((r) => r.key === "tasks.max_running") + 1]).toMatchObject({ key: "tasks.overload", label: "Hold when overloaded",
-    options: ["Off", "15× cores", "25× cores", "35× cores"], hint: C.ABOUT["tasks.overload"] });
+  // SF-137, on Machines since SF-263: the long overload, on by default
+  expect(tasks.rows.some((r) => r.key === "tasks.overload")).toBe(false);
+  expect(s.sections(null).find((x) => x.name === "Machines")!.rows.find((r) => r.key === "machine.overload")).toMatchObject({ value: "25× cores",
+    options: ["Off", "15× cores", "25× cores", "35× cores"], label: C.MACHINES.overload.title, hint: C.MACHINES.overload.about });
   expect(tasks.rows.find((r) => r.key === "tasks.max_running")).toMatchObject({ hint: C.ABOUT["tasks.max_running"], steps: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] });
-  const web = s.sections({ on: true, link: "https://box/skepr/", why: null }).find((x) => x.name === "Web")!;
+  const web = s.sections({ on: true, link: "https://box/skepr/", why: null }).find((x) => x.name === "Phone & web")!;
   expect(web.rows.map((r) => r.label)).toEqual(["Skepr on the web", "Link"]);
   expect(web.rows[0].hint).toBe("On, private to your tailnet.");
 });
@@ -248,16 +250,16 @@ test("Reactions: on by default for every agent, Everywhere's or a space's own", 
   s.start();
   const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
   const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows;
-  expect(row("all").find((r) => r.key === "agents.reactions")).toMatchObject({ key: "agents.reactions", label: "Reactions", value: "on", options: ["on", "off"], hint: CORE.REACTIONS.about });
+  expect(row("all").find((r) => r.key === "agents.reactions")).toMatchObject({ key: "agents.reactions", label: "Emoji reactions", value: "on", options: ["on", "off"], hint: CORE.REACTIONS.about });
   expect(CORE.REACTIONS.about).not.toMatch(/Assistant/);
   s.set("agents.reactions", "off", "all");
   let f = JSON.parse(readFileSync(file, "utf8"));
   expect(f.everywhere.agents).toEqual({ reactions: false });
-  expect(row("sp7").find((r) => r.key === "agents.reactions")).toMatchObject({ value: "off", from: "Everywhere" });
+  expect(row("sp7").find((r) => r.key === "agents.reactions")).toMatchObject({ value: "off" });
   s.set("agents.reactions", "on", "sp7", sp);
   f = JSON.parse(readFileSync(file, "utf8"));
   expect(f.spaces.sp7.agents).toEqual({ reactions: true });
-  expect(row("sp7").find((r) => r.key === "agents.reactions")).toMatchObject({ value: "on", inherits: { value: "off", from: "Everywhere" } });
+  expect(row("sp7").find((r) => r.key === "agents.reactions")).toMatchObject({ value: "on", inherits: { value: "off", from: "Every space" } });
   expect(row("all").find((r) => r.key === "agents.reactions")?.others).toEqual([{ id: "sp7", name: "shop" }]);
   // the same as what it would inherit unsets it; Reset too; back on Everywhere is the default again
   s.set("agents.reactions", null, "sp7", sp);
@@ -275,8 +277,9 @@ test("Reactions set as the Assistant's before still apply, and move to agents on
   s.start();
   const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
   const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows.find((r) => r.key === "agents.reactions");
-  expect(row("all")).toMatchObject({ value: "off" });
-  expect(row("sp7")).toMatchObject({ value: "on", inherits: { value: "off", from: "Everywhere" } });
+  // the person's own are on: on, and the line says the agents' are off
+  expect(row("all")).toMatchObject({ value: "on", hint: CORE.reactionsNow(false, true).about });
+  expect(row("sp7")).toMatchObject({ value: "on", inherits: { value: "off", from: "Every space" } });
   // its old key still sets it (a page from before), written as agents'
   s.set("assistant.reactions", "on", "all");
   const f = JSON.parse(readFileSync(file, "utf8"));
@@ -292,7 +295,7 @@ test("Feedback offers, and no repo to choose", () => {
   s.start();
   const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
   const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows;
-  expect(row("all").find((r) => r.key === "agents.feedback")).toMatchObject({ label: "Feedback offers", value: "on", options: ["on", "off"] });
+  expect(row("all").find((r) => r.key === "agents.feedback")).toMatchObject({ label: "Report problems with Skepr", value: "on", options: ["on", "off"] });
   expect(row("all").find((r) => r.key === "agents.feedback_repo")).toBeUndefined();
   s.set("agents.feedback", "off", "sp7", sp);
   const f = JSON.parse(readFileSync(file, "utf8"));
@@ -310,7 +313,7 @@ test("Your sessions come back: Everywhere's only, on unless turned off", () => {
   s.start();
   const sp = { id: "sp7", name: "shop", machine: null, folder: "/shop" };
   const row = (level: string) => s.sections(null, [sp]).find((x) => x.name === "Agents" && x.level === level)!.rows.find((r) => r.key === "agents.comeback");
-  expect(row("all")).toMatchObject({ label: "Your sessions come back", value: "on", options: ["on", "off"] });
+  expect(row("all")).toMatchObject({ label: "Reopen my sessions after a restart", value: "on", options: ["on", "off"] });
   expect(row("sp7")).toBeUndefined();
   s.set("agents.comeback", "off", "all");
   expect(JSON.parse(readFileSync(file, "utf8")).everywhere.agents).toEqual({ comeback: false });
@@ -334,7 +337,7 @@ test("Extra flags (#1222): a box per CLI, Everywhere's or a space's own, kept as
   expect(f.everywhere.tasks.claude_flags).toEqual(["--advisor=opus", "--name=a b"]);
   expect(f.spaces.sp7.tasks.claude_flags).toEqual([]);
   expect(row("all", "claude").value).toBe("--advisor=opus '--name=a b'");
-  expect(row("sp7", "claude")).toMatchObject({ value: "none", inherits: { value: "--advisor=opus '--name=a b'", from: "Everywhere" } });
+  expect(row("sp7", "claude")).toMatchObject({ value: "none", inherits: { value: "--advisor=opus '--name=a b'", from: "Every space" } });
   expect(() => s.set("tasks.codex_flags", JSON.stringify(["a prompt"]), "all")).toThrow("Not a list of flags.");
   s.set("tasks.claude_flags", null, "sp7", scope);
   expect(JSON.parse(readFileSync(file, "utf8")).spaces.sp7.tasks).toBeUndefined();
@@ -357,16 +360,16 @@ test("SHEP-275: When a task is accepted is a command box under the notes, Everyw
 
 test("Web: Remote access on the serving machine, the link by the mode", () => {
   const s = new Settings();
-  const web = (w: any) => s.sections({ on: true, why: null, ...w }, [], [], "box").find((x) => x.name === "Web")!;
+  const web = (w: any) => s.sections({ on: true, why: null, ...w }, [], [], "box").find((x) => x.name === "Phone & web")!;
   const cf = { mode: "cloudflare", host: "shep.example.com", team: "t", aud: "a".repeat(64), email: "me@example.com" };
   const on = web({ link: "https://shep.example.com/skepr/", remote: cf });
-  expect(on.rows.find((r) => r.key === "web.remote")).toMatchObject({ value: "Cloudflare", options: ["Tailscale", "Cloudflare", "Off"], remote: cf });
+  expect(on.rows.find((r) => r.key === "web.remote")).toMatchObject({ value: "Cloudflare", options: ["Tailscale", "Cloudflare", "Nothing"], remote: cf });
   expect(on.rows.find((r) => r.key === "web.link")!.copy).toBe("https://shep.example.com/skepr/");
   expect(on.rows[0].hint).toContain("behind Cloudflare Access");
   expect(web({ link: "https://box.tailnet.example/skepr/", remote: { mode: "tailscale" } }).rows[0].hint).toBe("On, private to your tailnet.");
   const off = web({ link: null, why: "Remote access is off.", remote: { mode: "off" } });
   expect(off.rows.find((r) => r.key === "web.link")).toBeUndefined();
-  expect(off.rows.find((r) => r.key === "web.remote")!.value).toBe("Off");
+  expect(off.rows.find((r) => r.key === "web.remote")!.value).toBe("Nothing");
   // another machine serves it: its own setting applies there
   const elsewhere = web({ link: "x", remote: { mode: "tailscale" }, serve: { rows: [{ name: "vm", label: "vm", serves: true, state: "connected" }], host: "vm", reachable: true, moving: null, error: null } });
   expect(elsewhere.rows.find((r) => r.key === "web.remote")).toBeUndefined();

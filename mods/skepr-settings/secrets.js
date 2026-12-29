@@ -59,15 +59,15 @@ export function levels(address) {
   const out = [];
   if (space) out.push({ scope: "space", machine: null, space, label: spaceName(space) });
   out.push({ scope: "machine", machine, space: null, label: machineName(machine) });
-  out.push({ scope: "everywhere", machine: null, space: null, label: "Everywhere" });
+  out.push({ scope: "everywhere", machine: null, space: null, label: "Every space" });
   return out;
 }
 
-// A scope in words, for lists: "Everywhere", "laptop", "Space ~".
+// A scope in words, for lists: "Every space", "laptop", "Space ~".
 export function where(s) {
   if (s.scope === "space") return `Space ${spaces().find((x) => x.id === s.space)?.name || s.space}`;
   if (s.scope === "machine") return machineName(s.machine);
-  return "Everywhere";
+  return "Every space";
 }
 
 // ---- asks -----------------------------------------------------------------------------------

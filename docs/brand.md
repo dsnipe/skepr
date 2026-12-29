@@ -57,7 +57,7 @@ On the tile the cell has 4.8:1 against the background, the stitches 17.2:1.
 | Phone start screens | `web/public/splash/` | `web/start-light.svg`, `web/start-dark.svg`, by `web/splash.sh` |
 | Web app: sidebar, loading page | `SkeprIcon` in `web/src/ui.tsx` | `ui/skepr-24.svg`, `ui/skepr-32.svg` |
 | Herdr window: the top left corner, beside the name (the mark alone when the sidebar is collapsed; in a Mac window that isn't full screen the window's own buttons fill the row, and the mark stands under them, left of the +) | `mods/workspace-chrome-skepr/skepr-on-light.svg`, `skepr-on-dark.svg`, by the theme | `marks/on-light-20.svg`, `marks/on-dark-20.svg` |
-| Herdr window: the sidebar's foot | `mods/workspace-chrome-skepr/skepr.svg` | `ui/skepr-16.svg` |
+| Herdr window: an Assistant's tab | `mods/workspace-chrome-skepr/skepr.svg` | `ui/skepr-16.svg` |
 | Herdr window: a project's lead | `mods/workspace-chrome-skepr/lead-cells-16.svg`, `lead-cells-14.svg`; `lead-ring.svg` goes round it while the lead works | drawn for these sizes |
 | Voice call screen | `SkeprMark` in `web/plugins/voice/client.tsx` | `voice/` |
 

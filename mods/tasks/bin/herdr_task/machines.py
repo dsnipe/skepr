@@ -863,7 +863,7 @@ def find(go=False):
     """Find machines: without go, what it would contact (and the last run's answer); with go, try
     each once now. Refused while the Other machines add-on is off, or within FIND_EVERY_MS of the last."""
     if addon_off("machines"):
-        raise Fail("Find machines is off while the Other machines add-on is off: turn it on in Settings › Add-ons first")
+        raise Fail("Find machines is off while the Other machines add-on is off: turn it on in Settings › Machines first")
     linked = _linked()
     hosts = find_hosts(linked)
     last = _found()

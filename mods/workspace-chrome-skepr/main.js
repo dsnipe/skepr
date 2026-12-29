@@ -22,8 +22,8 @@ function find(node, id) {
   return null;
 }
 
-// A footer icon: 14 px as Lucide's; Skepr's own mark at the 16 px it is drawn for (docs/brand.md), in the same room.
-const mark = (name) => { const el = svg(`mods/workspace-chrome-skepr/${name}.svg`).flex_none(); return name === "skepr" ? el.size(16).mx(-1) : el.size(14); };
+// A footer icon: 14 px as Lucide's.
+const mark = (name) => svg(`mods/workspace-chrome-skepr/${name}.svg`).size(14).flex_none();
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const sidebarWidth = () => find(layout(), "sidebar")?.size?.px ?? Infinity;
@@ -61,9 +61,10 @@ export default class WorkspaceChrome extends View {
     const collapsed = narrow();
     const call = !collapsed && addonOn("voice") ? liveCall() : null;
     // SF-29: with props.row (Skepr's layout, a 36 px block) the
-    // footer is one row: Settings with its update dot on the left, Skepr and Add machine as icons with tooltips on the
-    // right; on the rail only the gear fits. The dot: Herdr's update check has one staged for a restart, or one to
-    // download (its notify mode never stages one). Without row (someone's own layout) the three rows below.
+    // footer is one row: Settings with its update dot on the left, Add machine as an icon with a tooltip on the
+    // right; on the rail only the gear fits. Settings opens Skepr's (mods/skepr-settings), where "Herdr settings" is a
+    // link with the same dot (SF-263). The dot: Herdr's update check has one staged for a restart, or one to
+    // download (its notify mode never stages one). Without row (someone's own layout) the two rows below.
     if (props()?.footer && props()?.row) {
       const app = updates()?.app ?? {};
       const waiting = Boolean(app.ready || app.available);
@@ -73,7 +74,7 @@ export default class WorkspaceChrome extends View {
       const settings = h_flex().id("settings").h(28).px(8).gap(9).flex_none().items_center().rounded(8)
         .text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
         .accessibility_label(waiting ? "Settings, an update is waiting" : "Settings")
-        .on_click(() => run("app.settings")).child(svg("mods/workspace-chrome-skepr/settings.svg").size(14))
+        .on_click(() => openSettings()).child(svg("mods/workspace-chrome-skepr/settings.svg").size(14))
         .when(!collapsed, el => el.child("Settings"))
         .when(collapsed, el => el.tooltip(waiting ? "Settings: an update is waiting" : "Settings"))
         .when(waiting, el => el.child(div().id("update-dot").size(6).flex_none().rounded_full().bg(t.accent)));
@@ -81,7 +82,6 @@ export default class WorkspaceChrome extends View {
         .when(collapsed, el => el.justify_center())
         .child(settings)
         .when(!collapsed, el => el.child(div().flex_1())
-          .child(icon("skepr", "skepr", "Skepr", () => openSettings()))
           .child(icon("machine", "plus", "Add machine", () => run("mod.open", { name: "machine-add-chat" }))));
     }
     if (props()?.footer) {
@@ -90,11 +90,9 @@ export default class WorkspaceChrome extends View {
         .on_click(action).child(mark(icon))
         .when(!collapsed, el => el.child(label));
       return v_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).pt(4).pb(8).text_size(13)
-        // Herdr's own settings, as shipped (with its update dot), then Skepr's
-        // (mods/skepr-settings) under Skepr's mark.
-        .child(row("settings", "settings", "Settings", () => run("app.settings"))
+        // Skepr's settings (with Herdr's update dot); Herdr's own are a link in them.
+        .child(row("settings", "settings", "Settings", () => openSettings())
           .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))))
-        .child(row("skepr", "skepr", "Skepr", () => openSettings()))
         .child(row("machine", "plus", "Add machine", () => run("mod.open", { name: "machine-add-chat" })));
     }
     const lights = window()?.platform === "macos" && !window()?.fullscreen;

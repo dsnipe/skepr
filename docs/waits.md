@@ -280,7 +280,7 @@ a slot says how many queued tasks start before it: "Full · 2 ahead", "Full · n
 | State | What it means | What starts it | How it reads |
 |---|---|---|---|
 | To do | Not committed: nothing starts it by itself | Start: it runs now, or goes in the queue when it has to wait | `To do`, or `To do · after SF-56 (Start queues it)` |
-| Queued | Committed: it waits its turn | The queue, once its `--after` tasks are accepted (Done), a slot is free and the machine has room and is not overloaded ([Settings](settings.md), Hold when overloaded) | `Queued · after SF-56`, or `Queued (3 tasks are running (3 at once))` |
+| Queued | Committed: it waits its turn | The queue, once its `--after` tasks are accepted (Done), a slot is free and the machine has room and is not overloaded ([Settings](settings.md), Hold new tasks when a machine is busy) | `Queued · after SF-56`, or `Queued (3 tasks are running (3 at once))` |
 | Scheduled | Committed to a time (`--at`, `--in`) | At that time it joins the queue | `Scheduled (Mon 9:00)` |
 
 `herdr-task add ... --queue` adds a task and starts it at once, so one that has to wait is Queued from the start (not with

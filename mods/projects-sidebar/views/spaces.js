@@ -41,6 +41,7 @@ import { MenuRunner, openLead, openNewMenu, openProjectMenu, readNext, request }
 import { newSpace, openLeadPick, openPlan } from "./project-dialogs.js";
 import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { DEFAULTS, readSettings } from "../settings.js";
+import { STRIP, withStrip } from "../strip.js";
 import { colourHex, lineColour, quietFill } from "../project-colour.js";
 import { stripChips, scopeOf, picked, keyTarget, touchRecent, parseRecent, scopePlan, lineText, menuProjects, ringLetters, SIZES as SCOPE } from "../project-scope.js";
 import { findNode } from "./find-node.js";
@@ -214,7 +215,7 @@ export class Spaces {
     const told = read.problems.join("; ");
     if (told && told !== this.settingsProblems) console.warn(`projects-sidebar: sidebar.json: ${told}`);
     this.settingsProblems = told;
-    return read.settings;
+    return withStrip(read);
   }
 
   // A read that is asked for while one runs is made after it: the running one may have read before the change.
@@ -1998,9 +1999,9 @@ export class Spaces {
   }
 
   // ── The project scope (project_scope, SB-52; contract section 21) ─────────────────────────────────────────────────────────
-  // The setting `project_scope` alone turns it on. Off, the add-on switched off or no usable projects.json: nothing of it is drawn and no key does anything.
+  // The setting `project_scope`, or Settings › General's switch (strip.js), alone turns it on. Off, the add-on switched off or no usable projects.json: nothing of it is drawn and no key does anything.
   scopeOn() {
-    return projectsOn() && this.settings.project_scope === true && Boolean(this.projectsText);
+    return projectsOn() && (shared(STRIP) ?? this.settings.project_scope) === true && Boolean(this.projectsText);
   }
 
   // The picked project, or null for All: the saved one while it still has a chip.

@@ -48,8 +48,8 @@ function Keeper() {
 export default definePlugin({
   name: 'alerts',
   setup(reg) {
-    // Settings › Notify: this device's alerts, on top of the page (its real state, Turn on/off, a test, what it hears)
-    reg.settingsPages.push({ name: 'Alerts on this device', into: 'Notify', Icon: BellIcon, when: () => true, View: DeviceAlerts })
+    // Settings › General: this device's alerts, on top of the page (its real state, Turn on/off, a test, what it hears)
+    reg.settingsPages.push({ name: 'Alerts on this device', into: 'General', Icon: BellIcon, when: () => true, View: DeviceAlerts })
     // the window's toasts while the app is on screen (push alerts while it isn't)
     reg.overlays.push(Keeper, Toasts)
     if (!('serviceWorker' in navigator)) return

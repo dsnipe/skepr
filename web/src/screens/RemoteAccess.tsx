@@ -1,4 +1,4 @@
-// Settings › Web's Remote access, confirmed: what stops being served, and for Cloudflare its four values and the
+// Settings › Phone & web's Reach it through, confirmed: what stops being served, and for Cloudflare its four values and the
 // person's word that Access is on. Its words: core/settings.js REMOTE. The service checks all of it again.
 import { useState, useSyncExternalStore } from 'react'
 import * as STc from '@core/settings.js'

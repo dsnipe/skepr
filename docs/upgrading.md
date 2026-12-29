@@ -70,7 +70,7 @@ On `releases` the checkout is on no branch ("HEAD detached"). Your own `main` in
 ## Two layouts become one
 
 There were two layouts, **Skepr** and **Skepr projects**. Now there is one, **Skepr** (`skepr`). Its left panel shows projects
-while the Projects add-on is on, and plain spaces while it is off (Skepr settings → Window → Add-ons); the switch works at once,
+while the Projects add-on is on, and plain spaces while it is off (Skepr settings → General); the switch works at once,
 in the open window. `skepr update` puts the two together, and there is nothing to do by hand:
 
 - **The layout you use wins.** Its panel sizes, your own blocks, its keys and its settings are Skepr's now. If you had Skepr
@@ -137,7 +137,7 @@ everything: tasks, artifacts, secrets, settings, projects, your layouts with the
 3. In Herdr press `Ctrl+Shift+L` and pick **Skepr**. Your sizes are in it ([two layouts became one](#two-layouts-become-one)). The layout you had keeps
    working until then, and leaves the list with the next `skepr update` after you picked another.
 4. On each phone, tablet and browser: open the new address, `https://<your machine>/skepr/` (`skepr web status` prints it),
-   add it to the home screen, remove the old icon, and turn alerts on again in Settings › Notify. The old address
+   add it to the home screen, remove the old icon, and turn alerts on again in Settings › General. The old address
    (`/shepherdr/`) stops working. Behind your own Cloudflare Tunnel, change the path there too ([Web](web.md#cloudflare)).
 5. Then the other machines with an install of their own: the same steps there. A machine that only has the synced
    helpers needs nothing.

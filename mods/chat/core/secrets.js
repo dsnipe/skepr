@@ -22,7 +22,7 @@ export const declinedLine = (name) => `<hc from="person" secret="${name}">Declin
 // auto? } on every machine (id: that machine's herdr-core id), as "shepherdr.host" is for Serve from (core/host.js): the
 // newest record wins, each service hands it on to the machines it links, and a machine believes its own record or a
 // newer one from the machine that keeps the secrets now (none of its own yet: the newest it's handed).
-// By default they follow Serve from (auto: true, "Same as Serve from" in Settings): nobody named a machine, so the
+// By default they follow Serve from (auto: true, "They follow the machine that serves the web app" in Settings): nobody named a machine, so the
 // services name the one they're on now (autoKeeper) and the machine serving the web app moves them to itself, the safe
 // way (followTo: `skepr secrets move-to`, with its backup and rollback); a later Serve from change carries them along
 // the same way. The person picking another machine in Kept on overrides it (a record without auto); picking the Serve

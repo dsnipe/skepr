@@ -105,7 +105,7 @@ class Repo(unittest.TestCase):
     }
     TOOLTIPS_OK = {  # test_no_hover_tooltips
         "projects-sidebar": "its 13 tooltips stay: names that only show on hover",
-        "workspace-chrome-skepr": "the one-row footer's icons say Skepr and Add machine on hover (SF-29, decided 2026-12-11)",
+        "workspace-chrome-skepr": "the one-row footer's icon says Add machine on hover (SF-29, decided 2026-12-11)",
     }
 
     def test_exemptions_name_a_mod(self):

@@ -50,7 +50,7 @@ export function branchRow(view, t) {
   // A pattern that can't be used says why under the box, and isn't saved.
   const control = v_flex().items_end().gap(5).child(box)
     .when(Boolean(b.err), (el) => el.child(div().w(200).text_size(12).line_height("17px").text_color(t.blocked).child(b.err)));
-  // Reset: back to Everywhere's, shown in the box at once
+  // Reset: back to every space's, shown in the box at once
   const reset = (cx) => {
     b.err = "";
     b.setting = true;

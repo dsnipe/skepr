@@ -191,9 +191,9 @@ Skepr only talks to what you set up yourself. In the background it contacts:
 - **Your devices' push services** (the browser's), when an alert goes to a device you turned alerts on for.
 - **This machine's own Tailscale**, to share the web app privately on your tailnet. Never your other peers.
 
-Nothing goes to Skepr's makers: no telemetry, no analytics. **A fresh install records one thing about you, on your own disk only**: Usage insights, a
+Nothing goes to Skepr's makers: no telemetry, no analytics. **A fresh install records one thing about you, on your own disk only**: the usage log, a
 log of which screens and buttons you use and for how long, never your words. It is on by default and contacts nobody. [What is in it, and how to
-see, delete or switch it off](insights.md): the switch is in Skepr settings › Window › Add-ons, and the installer says so once.
+see, delete or switch it off](insights.md): the switch is in Settings › General, and the installer says so once.
 
 It never tries ssh to the hosts in your `~/.ssh/config`, nor your Tailscale peers, on its own. Only two things do, and only when you ask: **Add machine** reads your ssh config
 to list its hosts and connects to the one you pick, and **Find machines** (Settings › Machines, or `herdr-task machines

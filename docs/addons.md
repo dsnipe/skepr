@@ -2,8 +2,9 @@
 
 Everything in Skepr is an add-on made of Herdr mods. [`lib/addons.json`](../lib/addons.json) is the list: each
 add-on's mods, the layout blocks it fills, its keys, helpers, role instructions and what it needs. The installer
-installs all of them (one layout listing gives everything); Skepr settings → Window → Add-ons switches the ones
-marked below off and on again, at once and on every machine (Everywhere's `off` in `~/.config/skepr/settings.json`).
+installs all of them (one layout listing gives everything); Settings switches the ones
+marked below off and on again, at once and on every machine: most on General, Reactions on Agents (Emoji reactions), Other
+machines on Machines and Web on Phone & web (`off` under `everywhere` in `~/.config/skepr/settings.json`).
 
 | Add-on | Switch | What it is | Off means |
 |---|---|---|---|
@@ -15,12 +16,12 @@ marked below off and on again, at once and on every machine (Everywhere's `off` 
 | Secrets | always on | `herdr-secret`, the masked card, Settings → Secrets | — |
 | Keyboard | always on | Jump (Ctrl+K), the keys list (Ctrl+Shift+?) | — |
 | Artifacts | yes | Agents' reports and draft screens beside the chat, `herdr-artifact` | No Artifacts button in the tab bar |
-| Voice and dictation | yes | Calls with Skepr (ElevenLabs), dictation (ElevenLabs speech to text, the same key). Needs Chat | No call or mic buttons; their keys do nothing |
-| Reactions | yes | React to a message with an emoji. Needs Chat | No smiley on messages (agents' own reactions still show) |
+| Voice | yes | Calls with Skepr (ElevenLabs), dictation (ElevenLabs speech to text, the same key). Needs Chat | No call or mic buttons; their keys do nothing |
+| Reactions | yes | React to a message with an emoji. Needs Chat | No smiley on messages. Its switch, **Emoji reactions**, turns the agents' own off with it |
 | Task browser | yes | A browser per task you can watch and take over (`herdr-browser`). Needs Tasks | No Browser tab; workers aren't given a browser |
 | Other machines | yes | Keeps herdr-task, its helpers and the role instructions the same on every connected machine, and maps their Assistants. Needs Tasks | Nothing is sent to other machines; the reach map stays on this machine and Find machines is off ([what Skepr contacts](install.md#what-skepr-contacts)) |
 | Projects | yes | Projects of several spaces with a lead, who may message whom ([how sessions talk](messages.md)), and a news digest for the lead ([docs/projects/](projects/09-spec.md)). Needs Assistants and Chat. Adds `hp` on PATH, six hooks (session start, pre-tool-use and prompt submit, for Claude Code and for Codex), the left panel `projects-sidebar` and the keys Alt+0 and Ctrl+Alt+0 to 9 | The left panel shows plain spaces, and the keys list leaves its keys out; the hooks and the news loop do nothing |
-| Usage insights | yes, on by default | A log of which screens and buttons you use and for how long, for your Assistant's tips when you ask. Kept only on your own machines, never sent anywhere, never your words ([what is in it, how to see and delete it](insights.md)) | Nothing more is recorded; the log so far stays until you press Delete under the switch |
+| Usage log | yes, on by default | A log of which screens and buttons you use and for how long, for your Assistant's tips when you ask. Kept only on your own machines, never sent anywhere, never your words ([what is in it, how to see and delete it](insights.md)) | Nothing more is recorded; the log so far stays until you press Delete… beside the switch |
 | Web | yes | The web app on your tailnet ([web.md](web.md)) | The web app stops and isn't shared; the service keeps its background work |
 
 An add-on can't be turned on while one it needs is off, nor off while an add-on that needs it is on: its line in

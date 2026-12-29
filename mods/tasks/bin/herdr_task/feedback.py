@@ -11,7 +11,7 @@ with the person's yes.
   to offer (never twice for one problem, never after the person's No), then asks with its question
   tool. On yes: `--file` searches the repo's open issues for a duplicate first, then files a
   redacted issue with gh (or `--comment <n>` adds to the duplicate). On no: `--no`, remembered.
-- Settings › Agents › Feedback offers (agents.feedback, on unless turned off, per space or
+- Settings › General › Report problems with Skepr (agents.feedback, on unless turned off, per space or
   Everywhere). Issues go to Skepr's own repo (REPO); an old file's agents.feedback_repo is ignored.
 
 One problem is the words of its one line (key_of); what happened to it is kept in STATE."""
@@ -59,7 +59,7 @@ AGENT_NOTE = ("Feedback for Skepr (on in Settings): when Skepr itself misbehaves
 # ---- the settings ---------------------------------------------------------------------------
 
 def feedback_on(space=None, d=None):
-    """Settings › Agents › Feedback offers in a space: its own, else Everywhere's, else on."""
+    """Settings › General › Report problems with Skepr in a space: its own, else Everywhere's, else on."""
     d = read_settings() if d is None else d
     own = (d.get("spaces") or {}).get(bare(space)) if space else None
     for layer in (own, d.get("everywhere")):
@@ -248,7 +248,7 @@ def issue_body(line, fields, env, private=None):
         f"- Agent CLI: {env.get('agent') or 'not known'}",
         f"- Used from: {env.get('surface') or 'not stated'}",
     ]))
-    parts.append("_Filed by a Skepr agent with the person's yes (Settings › Agents › Feedback offers)._")
+    parts.append("_Filed by a Skepr agent with the person's yes (Settings › General › Report problems with Skepr)._")
     return redact("\n\n".join(parts), private)
 
 

@@ -105,7 +105,7 @@ const loaded = await Promise.all(
     }
   }),
 )
-// the add-ons switched off in Settings › Window: their plugins are left out (a change later reloads the page)
+// the add-ons switched off in Settings › General: their plugins are left out (a change later reloads the page)
 watchSignIn()
 const off: string[] = await fetch('api/me').then((r) => r.json()).then((m) => m.off ?? [], () => []).catch(() => [])
 Object.assign(window, { skeprOff: off })
