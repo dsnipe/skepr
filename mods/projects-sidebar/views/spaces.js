@@ -607,7 +607,8 @@ export class Spaces {
         this.aliases = this.readAliases(window);
         places = leadPlacesOf({ text: this.projectsText, machine: this.coreName, window: window.seen, data: this.windowData(),
           spaces: sp.map((w) => [leadKey(w.id, this.coreName), w]).filter(([id]) => id),
-          boundTo: (w, project) => { const m = this.leadMark(w); return Boolean(m?.bound) && m.project === project; } });
+          boundTo: (w, project) => { const m = this.leadMark(w); return Boolean(m?.bound) && m.project === project; },
+          worktrees: this.worktreesOf(sp) });
         if (!places) return;
       }
     }
@@ -615,6 +616,16 @@ export class Spaces {
     if (text === this.placesText) return;
     this.placesText = text;
     setShared(LEAD_PLACES, places);
+  }
+
+  // Each worktree space with its repo's main space, as far as Git has been asked.
+  worktreesOf(sp) {
+    const ps = panes();
+    const found = sp.map((w) => ({ w, g: this.git[checkoutKey(w, ps)] }));
+    return found.flatMap(({ w, g }) => {
+      const main = g?.linked && found.find((m) => m.g && !m.g.linked && m.g.repo === g.repo && m.w.machine === w.machine);
+      return main ? [[w.id, main.w.id]] : [];
+    });
   }
 
   // A project's name, written in its heading (SF-247): after "Make it a project" (made) and from the project menu's Rename. Enter
