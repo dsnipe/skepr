@@ -220,7 +220,8 @@ hp status
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
 | See at a glance who needs you | Each session says its role, what it is on and one word: a red dot for a question or an error, a green one for ready work; everything else is quiet ([more](settings.md#how-the-window-looks)). | the left panel, the tabs, a pane's header |
 | Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
-| Jump | Go to any session, space or task ([more](#find-a-session)); list every key. | Ctrl+K · Ctrl+Shift+? |
+| Jump | Go to any session, space or task ([more](#find-a-session)); list every key, the panels' single letters included. | Ctrl+K · Ctrl+Shift+? |
+| Do something by name | Tasks, search, the filters and Group by, Plan, a new task or space, the Assistant, Skepr settings, the keys list. Artifacts, Projects and the other add-ons you can switch off are not listed. | Herdr's command palette, Cmd+Shift+P on a Mac |
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |
 | Accept | Check the proof and merge. | **Review** on a Ready row |
 | Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |

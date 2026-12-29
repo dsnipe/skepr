@@ -3,13 +3,13 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, run, openOverlay, theme, window, shared, setShared, layout, settings, nextCommand, readTextFile, appHome, home } from "herdr";
 import { spacesWithChats as spaces, sweep } from "./parked.js";
-import { agentIn, isCoordinator, isCoordinatorTab, tabAgent, closeTab, watchNewSpaces, newSpace, openCoordinator, renameTab, renameSpace } from "./coordinator.js";
+import { agentIn, isCoordinator, isCoordinatorTab, coordinatorTab, tabAgent, closeTab, watchNewSpaces, newSpace, openCoordinator, renameTab, renameSpace } from "./coordinator.js";
 import { startTick, tickOnChange } from "./tick.js";
 import { startInbox, count as inboxCount, readyCount, showInbox, toAlert } from "./inbox.js";
 import { serveRemote } from "./secrets.js";
 import { watchService } from "./service.js";
 import { startBridge } from "./bridge.js";
-import { countBadge, H, TEXT, RADIUS } from "./ui.js";
+import { countBadge, openSettings, H, TEXT, RADIUS } from "./ui.js";
 import { stateMark } from "./state-mark.js";
 import { groupWord, sessionWord, toneHex, waits } from "./core/session-state.js";
 import { tabSays } from "./tab-words.js";
@@ -29,6 +29,7 @@ import { PanelWidths } from "./widths.js";
 import { LeftPanel } from "./left-panel.js";
 import { InsightsPanel } from "./insights-panel.js";
 import { watchVoice } from "./voice-start.js";
+import { tasksCommand, barCommand } from "./palette.js";
 import { askedMove, moveSession, placesFor } from "./move.js";
 import { guardStart } from "./host-full-view.js";
 import { leadTabOf, showLead } from "./lead-tab.js";
@@ -135,6 +136,10 @@ export default class Tabs extends View {
         if (c === "newspace") newSpace(spaces().find(s => s.active));
         // This computer's + in the Spaces sidebar: the dialog here, whatever space is shown.
         if (c === "newspace-local") newSpace(null);
+        // The palette's Tasks, New task, filters and Group by (palette.js).
+        tasksCommand(c);
+        // The palette's Skepr settings and Assistant (palette.js).
+        barCommand(c, { spaces, coordinatorTab, openCoordinator, openSettings });
         // Ctrl+Shift+P (keys.json) and the palette's Plan: the Plan window, shown here since this bar always is.
         if (c === "plan") openPlan();
         // More's Insights (menu-tasks), in a narrow window.

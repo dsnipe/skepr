@@ -32,7 +32,7 @@
 What goes where (each under --root, default your home):
   .config/herdr-app/mods/<mod>          the add-ons' mods (lib/addons.json lists them), one swap per mod
   .config/herdr-app/layouts/skepr.json, lib/, core/, bin/
-  .config/herdr-app/keys.json           our keys merged in: free ones added, a key you use asked about first
+  .config/herdr-app/keys.json           our keys merged in: free ones and Herdr's defaults taken, a key you set asked about
   .config/herdr-core/templates/*.md     the Assistant's, worker's and reviewer's instructions
   .local/bin/{herdr-task,herdr-artifact,herdr-secret,herdr-browser,skepr,hp}   links into the above (hp: not with --web)
   .local/bin/herdr-app                  with --guard: a guard that refuses a window with another home
@@ -2999,22 +2999,102 @@ def apply_mod(r, mod, acts, rec, gone):
         os.rename(stage, target)
 
 
+# Herdr's own settings and help on the Mac: Skepr never takes them, whatever keys.json says.
+HERDRS_OWN = ("cmd-,", "cmd-/")
+
+
+def our_keys(src):
+    """Skepr's keys as they go into keys.json on this machine: {section: {key: action}}."""
+    with open(os.path.join(src, "keys.json")) as f:
+        return json.load(f)
+
+
+def herdr_apps():
+    """Where Herdr's app may be. $SKEPR_HERDR_APP names it instead (tests, an app in another place)."""
+    named_one = os.environ.get("SKEPR_HERDR_APP")
+    if named_one is not None:
+        return [named_one]
+    data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    # the PATH's first: the app in use. With --guard it is a script, which holds no defaults, so the others follow.
+    return [p for p in (shutil.which("herdr-app"), os.path.join(data, "herdr-app/herdr-app"),
+                        os.path.expanduser("~/Applications/Herdr.app/Contents/MacOS/Herdr"),
+                        "/Applications/Herdr.app/Contents/MacOS/Herdr") if p]
+
+
+def herdr_defaults():
+    """Herdr's default keys, {(section, key): [actions]}, from the app itself: its program holds the keys.json it writes
+    on this system, and those of its earlier releases. Nothing found (no app, a release that keeps them otherwise): {},
+    and then every key in use counts as the person's."""
+    for path in herdr_apps():
+        try:
+            with open(path, "rb") as f:
+                blob = f.read()
+        except OSError:
+            continue
+        found = {}
+        for m in re.finditer(rb'\{\s*"global"\s*:\s*\{', blob):
+            try:
+                keys = json.JSONDecoder().raw_decode(blob[m.start():m.start() + 20000].decode("utf-8", "replace"))[0]
+                # a whole default file, not the short example in the app's own guide
+                if len(keys["global"]) < 20:
+                    continue
+                for ctx, binds in keys.items():
+                    for key, action in binds.items():
+                        have = found.setdefault((ctx, key), [])
+                        if action not in have:
+                            have.append(action)
+            except (ValueError, AttributeError):
+                continue
+        if found:
+            return found
+    return {}
+
+
+# What merge_keys is about to write, until the install's record holds it: a run stopped in between leaves keys.json with
+# Skepr's keys and no record of what stood there, so the next run or the uninstall reads it from here.
+PENDING_KEYS = f"{APP}/data/skepr/keys-pending.json"
+
+
+def with_pending_keys(r, rec, have):
+    """-> (the record's keys, its kept ones), with what a stopped run had written into keys.json."""
+    pending = json_file(r.p(PENDING_KEYS)) or {}
+    keys, kept = dict(rec.get("keys", {})), dict(rec.get("kept_keys", {}))
+    for name, k in pending.get("keys", {}).items():
+        ctx, key = name.split(" ", 1)
+        if have.get(ctx, {}).get(key) == k["value"]:
+            keys[name] = k
+    kept.update(pending.get("kept_keys", {}))
+    return keys, kept
+
+
+def forget_pending_keys(r):
+    if os.path.exists(r.p(PENDING_KEYS)):
+        os.remove(r.p(PENDING_KEYS))
+
+
 def merge_keys(r, src, rec, mode, yes):
-    """Our keys into keys.json: free ones added, ours from before updated, one the person set
-    asked about (or by --keys). One write. -> the record's keys."""
-    ours = json.load(open(os.path.join(src, "keys.json")))
+    """Our keys into keys.json. Added where free, or where Herdr's default still stands; ours from before updated; one the
+    person set is asked about (or by --keys), and a no is remembered in rec["kept_keys"]. One write. -> the record's keys."""
+    ours = our_keys(src)
     path = r.p(f"{APP}/keys.json")
     text = read(path)
     try:
         have = json.loads(text) if text else {}
     except ValueError:
         raise Stop(f"{path} isn't valid JSON: fix it first, Herdr can't read it either")
-    old = (rec or {}).get("keys", {})
+    old, kept = with_pending_keys(r, rec, have)
+    # An install from before refusals were recorded: what it left in place may be the person's no, or a run with nobody
+    # to ask. That can't be told apart, so it stays.
+    unrecorded = "keys" in rec and "kept_keys" not in rec and not os.path.exists(r.p(PENDING_KEYS))
+    defaults = herdr_defaults()
     out = dict(old)
     changed = False
+    took, gave, stayed, unknown = 0, 0, [], False
     asked = sys.stdin.isatty() and not yes and mode == "ask"
     for ctx, keys in ours.items():
         for key, value in keys.items():
+            if key in HERDRS_OWN:
+                continue
             name = f"{ctx} {key}"
             cur = have.get(ctx, {}).get(key)
             # A layout's own key hides the global one: not over what the person bound there themselves ("global" comes first).
@@ -3028,30 +3108,66 @@ def merge_keys(r, src, rec, mode, yes):
                     out.pop(name)
                     changed = True
                     continue
+            mine = name in old and cur == old[name]["value"]
+            was = old[name]["was"] if mine else cur
+            if mode == "keep" and mine and was in defaults.get((ctx, key), ()):
+                have[ctx][key] = kept[name] = was
+                out.pop(name)
+                gave += 1
+                changed = True
+                continue
             if cur == value:
                 out.setdefault(name, {"value": value, "was": None, "added": False})
+                kept.pop(name, None)
                 continue
-            mine = name in old and cur == old[name]["value"]
-            if cur is None or mine:
+            # still Herdr's: never taken before (one the person put back after Skepr had it is theirs)
+            herdrs = name not in old and cur in defaults.get((ctx, key), ())
+            if cur is None or mine or mode == "ours":
                 take = True
-            elif mode == "ours":
+            elif mode == "keep":
+                take = False
+                kept[name] = cur
+            elif name in kept:
+                continue
+            elif unrecorded:
+                kept[name] = cur
+                stayed.append(f"{ctx} {key}")
+                continue
+            elif herdrs:
                 take = True
             elif asked:
                 ans = input(f"keys.json: {ctx} {key} is \"{cur}\". Replace it with Skepr's \"{value}\"? [y/N] ")
                 take = ans.strip().lower() in ("y", "yes")
+                if not take:
+                    kept[name] = cur
             else:
                 take = False
             if not take:
+                unknown = unknown or not defaults
                 r.notes.append(f"kept your key {ctx} {key} = \"{cur}\" (Skepr's: \"{value}\"; --keys ours takes it)")
                 continue
-            was = old[name]["was"] if mine else cur
+            took += herdrs
+            kept.pop(name, None)
             out[name] = {"value": value, "was": was, "added": was is None}
             have.setdefault(ctx, {})[key] = value
             changed = True
+    if unknown or (mode == "keep" and not defaults):
+        r.notes.append("keys.json: Herdr's app wasn't found, or its default keys in it, so every key in use counts as yours")
+    if stayed:
+        r.notes.append(f"keys.json: {len(stayed)} of your keys stay as an earlier install left them ({', '.join(stayed)}); "
+                       "`skepr update --keys ours` gives you Skepr's on every key it binds, ones you changed too")
+    if took:
+        r.notes.append(f"keys.json: Skepr's keys replace {took} of Herdr's default ones; to keep Herdr's instead: "
+                       "`skepr update --keys keep`")
+    if gave:
+        r.notes.append(f"keys.json: gave Herdr's default back on {gave} keys")
     if changed and not r.dry:
         if text is not None:
             r.backup(f"{APP}/keys.json")
+        os.makedirs(os.path.dirname(r.p(PENDING_KEYS)), exist_ok=True)
+        atomic_write(r.p(PENDING_KEYS), json.dumps({"keys": out, "kept_keys": kept}).encode())
         atomic_write(path, (json.dumps(have, indent=2, ensure_ascii=False) + "\n").encode())
+    rec["kept_keys"] = kept
     return out, changed
 
 
@@ -3544,6 +3660,7 @@ def cmd_install(a, update=False):
         say("  keys.json: " + ("would change" if keys_changed else "nothing to add"))
     else:
         save_record(r.root, rec)
+        forget_pending_keys(r)
         shutil.rmtree(r.p(f"{APP}/.skepr-stage"), ignore_errors=True)
     whole_bad = [] if a.dry_run else install_checks(r, rec)[0]
     for n in r.notes + notes + addons_off_notes(root):
@@ -4257,7 +4374,7 @@ def uninstall_window(a, root, rec, w):
     except ValueError:
         have = None
     if have is not None:
-        for name, k in rec.get("keys", {}).items():
+        for name, k in with_pending_keys(r, rec, have)[0].items():
             ctx, key = name.split(" ", 1)
             if have.get(ctx, {}).get(key) != k["value"] or not (k.get("added") or k.get("was")):
                 continue
@@ -4270,6 +4387,7 @@ def uninstall_window(a, root, rec, w):
         if not a.dry_run:
             r.backup(f"{APP}/keys.json")
             atomic_write(path, (json.dumps(have, indent=2, ensure_ascii=False) + "\n").encode())
+            forget_pending_keys(r)
     # Links and the guard: ours removed, anything they replaced put back.
     for name, dest in rec.get("links", {}).items():
         p = r.p(f"{BIN}/{name}")
@@ -4917,9 +5035,9 @@ def main(argv):
         if name in ("install", "update"):
             c.add_argument("--adopt", action="store_true", help="files by these names that aren't Skepr's: back them up and take them over")
             c.add_argument("--guard", action="store_true", help="also put the herdr-app guard on the PATH (refuses a window with another home)")
-            c.add_argument("--keys", choices=["ask", "keep", "ours"], default="ask", help="a key you already use: ask (default; keep without a terminal), keep yours, or take ours")
+            c.add_argument("--keys", choices=["ask", "keep", "ours"], default="ask", help="Herdr's default keys count as free; a key you set yourself: ask (default; keep without a terminal) or take ours. keep: leave Herdr's too, and give back those Skepr took")
             c.add_argument("--no-hooks", action="store_true", help="leave Claude Code's and Codex's settings alone")
-            c.add_argument("--yes", action="store_true", help="ask nothing (keys: keep yours unless --keys ours)")
+            c.add_argument("--yes", action="store_true", help="ask nothing (keys: keep what you set unless --keys ours)")
             c.add_argument("--force", action="store_true", help="install although a check failed")
             c.add_argument("--web", action="store_true", help="web only: no herdr-app (the service, the web app, herdr-task and the helpers)")
             c.add_argument("--port", type=int, help=f"the port Skepr's service listens on, on 127.0.0.1 (default {DEFAULT_PORT}; "
