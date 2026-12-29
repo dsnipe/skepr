@@ -1520,7 +1520,7 @@ def install_service(r, rec, home):
     alone = None if ok else by_hand(r.root, rec.get("port"))
     if alone:
         # one the person started before this update still runs the code from before it
-        r.notes.append("the Skepr service you started yourself runs the version from before: stop it and start it again"
+        r.notes.append("the Skepr service that runs has the version from before, and systemd can't be reached from here to restart it: stop it and start it again"
                        if service_answers(r.root)[0] else alone)
         return None
     # only an answer from another app says it holds the port; no answer yet may be a slow start (GitHub #1048)
@@ -2290,6 +2290,11 @@ def keep_layout(r, rec, rel, data, mode, raw=None):
     moved, said = move_layout_blocks(raw, name)
     text, why, own = moved.encode() if moved is not None else raw, [], []
     waits = look_waits(rec, name, text)
+    if waits and rel not in rec.get("files", {}):
+        d = json_or_none(text)   # left_layout's: no record says so, but with the look's block in it, it had the look before the uninstall
+        if isinstance(d, dict) and "work-sheet" in layout_ids(d) and switch_of(d) is None:
+            waits = False
+            rec.setdefault("look", {})[name] = True
     if waits:
         look, why, own = look_of(r, name, text, data)
         if look is not None:
@@ -2796,7 +2801,7 @@ def plan_files(r, rec, items, adopt, projects=True, on=frozenset()):
             how = "same"
         elif is_ours(rec or {}, rel, cur):
             how = "update"   # as installed, or the person took over the .new an earlier install put beside theirs (SF-231)
-        elif rel in files or group == "template" or group == "layout" and left_layout(cur, data):
+        elif rel in files or group == "template" or group == "layout" and not adopt and left_layout(cur, data):
             how = "keep"
         elif adopt:
             how = "adopt"
@@ -4176,9 +4181,9 @@ def say_stays(root, w):
 
 
 def still_runs(root):
-    """A service the person started by hand (by_hand) is theirs to stop: an uninstall says so."""
+    """A service systemd can't be asked to stop (by_hand) is the person's to stop: an uninstall says so."""
     if by_hand(root) and service_answers(root)[0]:
-        say("  the Skepr service you started yourself still runs: stop it")
+        say("  the Skepr service still runs, and systemd can't be reached from here to stop it: stop it yourself")
 
 
 def cmd_uninstall(a):

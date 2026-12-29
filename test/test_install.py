@@ -983,6 +983,8 @@ class Install(unittest.TestCase):
             if isinstance(n, dict):
                 if n.get("id") == "sidebar":
                     n["size"] = 333
+                if n.get("id") == "status":
+                    n["hidden"] = False   # shown again, after the look hid it
                 n = list(n.values())
             for x in n if isinstance(n, list) else []:
                 wide(x)
@@ -992,10 +994,16 @@ class Install(unittest.TestCase):
         self.assertIn("layouts/skepr.json", run("uninstall", "--root", self.root).stdout)
         run("install", "--root", self.root, "--yes")
         with open(rel) as f:
-            self.assertIn('"size": 333', f.read())
+            now = json.load(f)
+        self.assertEqual(now, d, "every value they set stays, those the look once changed too")
         self.assertFalse(os.path.exists(rel + ".new"))
         self.assertIn("whole", run("doctor", "--root", self.root).stdout)
         self.assertIn("kept (changed or yours): .config/herdr-app/layouts/skepr.json", run("uninstall", "--root", self.root).stdout)
+        # --adopt takes Skepr's instead, theirs in the backup folder
+        run("install", "--root", self.root, "--yes", "--adopt")
+        with open(rel) as f:
+            self.assertNotIn('"size": 333', f.read())
+        run("uninstall", "--root", self.root)
         # one of the person's own by that name is still theirs: refused
         with open(rel, "w") as f:
             f.write('{"name": "Skepr", "root": {"id": "mine", "type": "block", "content": {"mod": "mine"}}}')
@@ -1359,6 +1367,20 @@ class AudioTools(unittest.TestCase):
             for name in want:
                 self.assertIn(f"optional: {name} isn't on the PATH", notes)
             self.assertNotIn(not_want, notes)
+            self.assertIn("neither Claude Code nor Codex is on the PATH", notes)
+        with mock.patch.object(sh.shutil, "which", lambda n: "/usr/bin/codex" if n == "codex" else None):
+            self.assertNotIn("neither Claude Code", "\n".join(sh.check_tools(False)[1]))
+
+    def test_doctor_says_chrome_is_missing(self):
+        """SF-266: agent-browser is here and Chrome's download failed: doctor's line said only that it is here."""
+        from importlib.machinery import SourceFileLoader
+        from unittest import mock
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        said = {"ok": True, "from": "skepr", "version": "0.41.1", "failed": "no Chrome for this machine", "fix": "herdr-browser --install"}
+        with mock.patch.object(sh, "browser_helper", lambda root: "hb"), mock.patch.object(sh, "browser_off", lambda root: False), \
+                mock.patch.object(sh.subprocess, "run", lambda *a, **k: mock.Mock(stdout=json.dumps(said))):
+            self.assertEqual(sh.agent_browser_state("/nowhere"), "agent-browser 0.41.1 for the task browser (Skepr's own copy), but no Chrome "
+                             "when last tried: no Chrome for this machine. Then run: herdr-browser --install")
 
 
 # A stand-in for agent-browser's release binary: says its version, has Chrome once `install` ran (unless told it fails)
