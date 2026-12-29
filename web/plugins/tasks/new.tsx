@@ -32,7 +32,7 @@ export const isAdded = (a: Added | null, machine: string | null, folder: string 
   !!a && a.ref === ref && a.folder === folder && a.machine === machine
 export const dismissAdded = () => added.set(null)
 
-type Folder = { key: string; machine: string | null; folder: string; name: string; space: string | null; list: unknown }
+type Folder = { key: string; machine: string | null; folder: string; label: string; name: string; space: string | null; list: unknown }
 type Project = { key: string; label: string; colour: string | null; folders: Folder[] }
 type Space = { id: string; name: string; folder: string; machine: string | null; active: boolean; chat: string }
 
@@ -186,7 +186,7 @@ export function NewTaskForm({ ask: opened, snap, phone, placeId, read }: { ask: 
         </select>
         {project!.folders.length > 1 ? (
           <select aria-label="Folder" data-new="folder" value={folder.key} className={select} onChange={(e) => choose({ key: project!.key, folder: e.target.value })}>
-            {project!.folders.map((f) => <option key={f.key} value={f.key}>{f.folder}{f.machine ? ` · on ${f.machine}` : ''}</option>)}
+            {project!.folders.map((f) => <option key={f.key} value={f.key}>{f.label}{f.machine ? ` · on ${f.machine}` : ''}</option>)}
           </select>
         ) : null}
       </div>

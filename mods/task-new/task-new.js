@@ -41,19 +41,25 @@ export function choices(lists, { spaces = [], text = "", addon = true, dark = tr
   // the asked project's spaces with no list yet: their first task can be added too
   const want = String(asked).split("#")[0];
   if (want) for (const s of spaces) if (bucketOf({ space: bare(s.id), folder: s.folder, name: s.name }, text, addon, null) === want) offer(s);
-  const entries = all.map((l) => {
+  // one entry for each space on a folder, the one in front first; its key is the folder's, the others' add their space
+  const entries = all.filter((l) => !gone?.has(folderKey(l))).flatMap((l) => {
+    const on = spaces.filter((x) => (x.machine ?? null) === (l.machine ?? null) && x.folder === l.folder)
+      .sort((a, b) => Number(b.id === front?.id) - Number(a.id === front?.id));
     // none in the folder (renamed since): the space its newest task is for, while open (SF-284)
     const own = [...(l.tasks ?? [])].reverse().find((t) => t.space)?.space;
-    const mine = front && folderKey({ machine: front.machine, folder: front.folder }) === folderKey(l) ? spaces.find((x) => x.id === front.id) : null;
-    const s = mine ?? spaceIn(spaces, l) ?? (own ? spaces.find((x) => (x.machine ?? null) === (l.machine ?? null) && bare(x.id) === bare(own)) : null);
-    return { list: folderKey(l), space: s ? bare(s.id) : null, folder: l.folder, name: s?.name ?? l.name ?? baseName(l.folder), state: "todo", id: folderKey(l), of: l };
+    const renamed = own ? spaces.find((x) => (x.machine ?? null) === (l.machine ?? null) && bare(x.id) === bare(own)) : null;
+    return (on.length ? on : [renamed]).map((s, i) => ({ space: s ? bare(s.id) : null, folder: l.folder,
+      name: s?.name ?? l.name ?? baseName(l.folder), state: "todo", id: i ? `${folderKey(l)}#${bare(s.id)}` : folderKey(l), of: l }));
   });
-  return buckets(entries, text, { dark, on: addon, fold: null }).map((b) => ({
-    key: b.key, label: b.label, colour: b.colour,
-    folders: entries.filter((e) => bucketOf(e, text, addon, null) === b.key).map((e) => ({
-      key: e.id, machine: e.of.machine ?? null, folder: e.folder, name: e.name, space: e.space, list: e.of,
-    })),
-  })).filter((c) => c.folders.length);
+  return buckets(entries, text, { dark, on: addon, fold: null }).map((b) => {
+    const mine = entries.filter((e) => bucketOf(e, text, addon, null) === b.key);
+    return { key: b.key, label: b.label, colour: b.colour,
+      folders: mine.map((e) => ({
+        key: e.id, machine: e.of.machine ?? null, folder: e.folder, name: e.name, space: e.space, list: e.of,
+        // two spaces of one folder in one project: told apart by name
+        label: mine.some((x) => x !== e && x.of === e.of) ? `${e.folder} · ${e.name}` : e.folder,
+      })) };
+  }).filter((c) => c.folders.length);
 }
 
 // Where the form opens: the folder asked for; else the asked project (a scope key, a goal's "p:x#goal" too), in the
@@ -67,12 +73,18 @@ export function choices(lists, { spaces = [], text = "", addon = true, dark = tr
 export function preset(projects, { key = "", machine = null, folder = null } = {}, here = null, gone = null) {
   // by the folder, else (its folder renamed, so not offered) by the space: here's id
   const id = here?.id ?? here?.space;
-  const at = (c, want) => (want ? c.folders.find((f) => f.key === folderKey(want))
+  // loose: within the asked project, a folder's other space too
+  const at = (c, want, loose = false) => (want ? c.folders.find((f) => f.key === folderKey(want))
+    ?? (loose ? c.folders.find((f) => f.machine === (want.machine ?? null) && f.folder === want.folder) : null)
     ?? (want === here && id ? c.folders.find((f) => f.machine === (want.machine ?? null) && f.space === bare(id)) : null) : null);
   const find = (want) => { for (const c of projects) { const f = at(c, want); if (f) return { key: c.key, folder: f.key }; } return null; };
-  if (folder) { const found = find({ machine, folder }); if (found) return found; }
   const c = projects.find((x) => x.key === String(key).split("#")[0]);
-  if (c) return { key: c.key, folder: (at(c, here) ?? c.folders[0]).key };
+  if (folder) {
+    const asked = c && at(c, { machine, folder }, true);
+    const found = asked ? { key: c.key, folder: asked.key } : find({ machine, folder });
+    if (found) return found;
+  }
+  if (c) return { key: c.key, folder: (at(c, here, true) ?? c.folders[0]).key };
   const at_ = (c, f) => ({ key: c.key, folder: f.key });
   if (key === "none") {
     // "No project": a folder of no project, the current one first

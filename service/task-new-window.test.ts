@@ -321,6 +321,27 @@ describe("a renamed space's folder in the form (SF-284)", () => {
     expect([at!.key, lib.chosen(got, at)!.space]).toEqual(["s:Shop two", "sp2"]);
   });
 
+  test("two spaces on one folder, neither in front: both are offered, the asked one opens as itself", () => {
+    const two = [{ id: "sp1", machine: null, name: "Shop", folder: "/w/shop" }, { id: "sp2", machine: null, name: "Shop two", folder: "/w/shop" }];
+    const lists = [{ machine: null, folder: "/w/shop", tasks: [] }, { ...other, machine: null }];
+    const elsewhere = { id: "sp9", machine: null, folder: "/w/api" };
+    const got = lib.choices(lists, { spaces: two, front: elsewhere, asked: "s:Shop two" });
+    const open = (p: any) => { const at = lib.preset(got, p, elsewhere); return [at!.key, lib.chosen(got, at)!.space]; };
+    expect(open({ key: "s:Shop two" })).toEqual(["s:Shop two", "sp2"]);
+    expect(open({ key: "s:Shop" })).toEqual(["s:Shop", "sp1"]);
+    expect(open({ key: "s:Shop two", machine: null, folder: "/w/shop" })).toEqual(["s:Shop two", "sp2"]);
+    // in one project: two entries, told apart by name
+    const text = JSON.stringify({ version: 1, projects: { web: { title: "Web", members: ["sp1", "sp2"] } }, folders: {} });
+    const [web] = lib.choices([lists[0]], { spaces: two, text });
+    expect(web.folders.map((f: any) => [f.key, f.space, f.label])).toEqual([[":/w/shop", "sp1", "/w/shop · Shop"], [":/w/shop#sp2", "sp2", "/w/shop · Shop two"]]);
+  });
+
+  test("a gone folder's old list is not offered", () => {
+    const old = { machine: null, folder: "/w/old-name", tasks: [] };
+    const got = lib.choices([old, list], { spaces, extra: front, gone: new Set([":/w/old-name"]) });
+    expect(got.flatMap((c) => c.folders.map((f) => f.folder))).toEqual(["/w/new-name"]);
+  });
+
   test("the folders that are no more are found by the shell line", () => {
     const r = Bun.spawnSync(["sh", "-c", lib.GONE, "sh", import.meta.dir, "/no/such/folder"]);
     expect(r.stdout.toString()).toBe("/no/such/folder\n");

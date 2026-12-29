@@ -238,7 +238,7 @@ export default class NewTask extends View {
       .when(many, (el) => el.child(this.opener("folder", [folder.name, machine(folder)].filter(Boolean).join(" "), t))),
       div().text_size(TEXT.label).text_color(t.dim).truncate().child([folder.folder, machine(folder)].filter(Boolean).join(" "))];
     if (this.open === "project") parts.push(this.projectList(t, projects, project.key));
-    if (this.open === "folder") parts.push(this.options("folder", project.folders.map((f) => ({ key: f.key, label: f.folder, hint: machine(f), on: f.key === folder.key,
+    if (this.open === "folder") parts.push(this.options("folder", project.folders.map((f) => ({ key: f.key, label: f.label, hint: machine(f), on: f.key === folder.key,
       pick: () => { this.pick = { key: project.key, folder: f.key }; this.after = []; this.open = null; } })), t));
     return this.row("Where", t, ...parts);
   }

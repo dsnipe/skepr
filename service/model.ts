@@ -309,7 +309,7 @@ export class Model {
     try {
       const own = (Array.isArray(this.doc().spaces) ? this.doc().spaces : []).filter((x: any) => (x.machine ?? null) === m);
       const folders = [...spacesFromDoc(this.docs.get(m), m), ...own].map((s: any) => s.folder).filter(Boolean);
-      const r = folders.length ? await sh(this.hub, GONE, folders, m) : { code: 0, stdout: "" };
+      const r = folders.length ? await sh(this.hub, GONE, ["sh", ...folders], m) : { code: 0, stdout: "" };
       if (r.code !== 0) return;
       const read = r.stdout.split("\n").filter(Boolean).map((f: string) => `${m ?? ""}:${f}`);
       if (read.join("\n") === (this.gone.get(m) ?? []).join("\n")) return;

@@ -208,3 +208,14 @@ test("Autopilot is an experiment: off, herdr-task isn't asked and no space has o
   await m.readAutopilot();
   expect([calls().length, m.pilotKnown("sp1")?.on]).toEqual([2, true]);
 });
+
+test("New task's gone folders: each space's folder is looked at, a machine's first and only one too (SF-284)", async () => {
+  const m = model();
+  m.soon = () => {};
+  m.docs.set(null, { spaces: [{ id: "sp1", name: "Shop", folder: join(root, "renamed"), tabs: [] }] });
+  await m.readGone(null);
+  expect(m.gone.get(null)).toEqual([`:${join(root, "renamed")}`]);
+  m.docs.set(null, { spaces: [{ id: "sp1", name: "Shop", folder: join(root, "renamed"), tabs: [] }, { id: "sp2", name: "Docs", folder: root, tabs: [] }] });
+  await m.readGone(null);
+  expect(m.gone.get(null)).toEqual([`:${join(root, "renamed")}`]);
+});
