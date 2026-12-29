@@ -129,24 +129,34 @@ describe("one space's own", () => {
 });
 
 describe("a box typed in", () => {
-  test("is saved when Settings closes, and never in another space than it was typed for", async () => {
+  const type = (b: any, words: string) => { b.focus = true; b.box.set_value(words); };
+  test("belongs to the space it was typed for, also when another is picked before it is checked", async () => {
     world.cfg = {};
     const w = await open("tasks", SITE);
-    w.view.opened["fold-tasks"] = true;
+    w.view.opened["fold-tasks"] = w.view.opened.flags = true;
     w.draw();
-    const b = w.view.bn;
-    b.focus = true;
-    b.box.set_value("work/{n}");
+    type(w.view.bn, "work/{n}");
+    type(w.view.fl.claude, "--chrome");
     w.view.pickScope(API, cx);
-    b.box.on_.blur({}, cx);
-    await settled();
-    expect(world.cfg.spaces?.[API]).toBeUndefined();
     w.draw();
-    b.focus = true;
-    b.box.set_value("work/{n}");
-    w.view.close(cx);
+    w.view.bn.box.on_.blur({}, cx); // the box loses the focus only now
     await settled();
-    expect(world.cfg.spaces[API].tasks).toEqual({ branch: "work/{n}" });
+    expect(world.cfg.spaces[SITE].tasks).toEqual({ branch: "work/{n}", claude_flags: ["--chrome"] });
+    expect(world.cfg.spaces[API]?.tasks).toBeUndefined();
+  });
+
+  test("is saved before Settings closes", async () => {
+    world.cfg = {};
+    const w = await open("tasks", SITE);
+    w.view.opened["fold-tasks"] = w.view.opened.flags = true;
+    w.draw();
+    type(w.view.fl.codex, "--search");
+    world.ran.length = 0;
+    const closing = w.view.close();
+    expect(world.ran).toEqual([]);
+    await closing;
+    expect(world.ran).toEqual([["close"]]);
+    expect(world.cfg.spaces[SITE].tasks).toEqual({ codex_flags: ["--search"] });
   });
 });
 

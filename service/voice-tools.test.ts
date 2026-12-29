@@ -59,7 +59,7 @@ test("act setting for a space sets that space's, also where every space's is on 
     { name: "General", level: "all", global: true, rows: [row("notify", "Messages from Assistants"), row("agents.feedback", "Report problems with Skepr"), row("addon.voice", "Voice")] },
     { name: "Agents", level: "sp1", rows: [row("agents.feedback", "Report problems with Skepr")] },
     { name: "Notifications", level: "sp1", rows: [row("notify", "Messages from Assistants")] },
-    { name: "Phone & web", global: true, rows: [{ ...row("web.on", "Skepr on the web"), sure: { title: "Turn the web app off?", about: "This page stops working.", verb: "Turn off", keep: "Keep it on" } }] },
+    { name: "Phone & web", global: true, rows: [row("machine.low_priority@vm-demo", "Workers run at low priority"), row("machine.hold", "Hold new tasks when a machine is busy"), { ...row("web.on", "Skepr on the web"), sure: { title: "Turn the web app off?", about: "This page stops working.", verb: "Turn off", keep: "Keep it on" } }] },
   ];
   const x = io({ snap: () => ({ ...snap, settings }) });
   for (const [key, label] of [["notify", "Messages from Assistants"], ["agents.feedback", "Report problems with Skepr"]]) {
@@ -68,6 +68,10 @@ test("act setting for a space sets that space's, also where every space's is on 
     await voiceTool("act", { action: "setting", key: label, value: "off", confirmed: true }, web, x);
     expect(x.calls.pop()).toMatchObject({ key, place: "all" });
   }
+  const asks = async (key: string, id?: string) => (await voiceTool("act", { action: "setting", key, value: "off", ...(id ? { id } : {}) }, web, x)).result;
+  expect(await asks("Report problems with Skepr")).toContain("to off for every space?");
+  expect(await asks("Workers run at low priority")).toContain("to off on vm-demo?");
+  expect(await asks("Hold new tasks when a machine is busy")).toContain("to off?");
   // one only every space has says so, also when a space was named
   expect((await voiceTool("act", { action: "setting", id: "skepr", key: "Voice", value: "off" }, web, x)).result).toContain("for every space?");
   expect((await voiceTool("act", { action: "setting", key: "Skepr on the web", value: "off" }, web, x)).result).toContain("Turn the web app off? This page stops working.");

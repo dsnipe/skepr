@@ -11,7 +11,7 @@ import { FLAGS, flagWords } from "./core/settings.js";
 
 const CLI = () => `${appHome()}/mods/tasks/bin/herdr-task`;
 const wordsOf = (v) => (Array.isArray(v) ? (v.length ? flagWords(v) : FLAGS.none) : "");
-const valueOf = (view, cli) => view.chain("tasks", `${cli}_flags`).find((x) => x.value !== undefined && x.level !== "default")?.value;
+const valueOf = (view, cli, scope = view.scope) => view.chain("tasks", `${cli}_flags`, scope).find((x) => x.value !== undefined && x.level !== "default")?.value;
 
 // Made in the window's init (an input needs a live host call).
 export function flagsInit(view) {
@@ -19,30 +19,26 @@ export function flagsInit(view) {
     const b = { box: InputState.new({ placeholder: "" }), shown: null, scope: null, err: "", focus: false, setting: false };
     b.box.on("change", (_e, cx) => { if (!b.setting) { b.err = ""; cx.notify(); } });
     b.box.on("focus", (_e, cx) => { b.focus = true; cx.notify(); });
-    b.box.on("blur", (_e, cx) => { b.focus = false; save(view, cli, cx); });
-    b.box.on("submit", (_e, cx) => save(view, cli, cx));
-    b.save = (cx) => save(view, cli, cx);
+    b.save = () => save(view, cli, b);
+    const keep = (cx) => cx.spawn(async (cx) => { await b.save(); cx.notify(); });
+    b.box.on("blur", (_e, cx) => { b.focus = false; keep(cx); });
+    b.box.on("submit", (_e, cx) => keep(cx));
     return [cli, b];
   }));
 }
 
-function save(view, cli, cx) {
-  const b = view.fl[cli], want = b.box.value().trim(), scope = view.scope;
-  if (b.scope !== (scope ?? null)) return cx.notify(); // typed for another space: never saved in this one
-  if (want === wordsOf(valueOf(view, cli))) return cx.notify();
-  const field = `${cli}_flags`;
-  if (!want) return view.reset("tasks", field, cx);
-  if (want.toLowerCase() === FLAGS.none) return view.set("tasks", field, [], cx);
-  cx.spawn(async (cx) => {
-    const r = await exec(CLI(), ["flags", "--agent", cli, "--json", "--", want]).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
-    let out = null;
-    try { out = JSON.parse(r.stdout); } catch {}
-    if (view.scope !== scope) return; // another space's settings by now
-    const list = out?.flags;
-    if (r.code !== 0 || !Array.isArray(list)) b.err = errorText(out?.error ?? (r.stderr || "herdr-task failed").replace(/^herdr-task: /, "").trim());
-    else { b.err = ""; view.set("tasks", field, list, cx); }
-    cx.notify();
-  });
+// Into the scope it was typed for, which may not be the one shown once herdr-task has answered.
+async function save(view, cli, b) {
+  const want = b.box.value().trim(), scope = b.scope, field = `${cli}_flags`;
+  if (b.shown === null || want === wordsOf(valueOf(view, cli, scope))) return;
+  if (!want) return view.put("tasks", field, undefined, scope);
+  if (want.toLowerCase() === FLAGS.none) return view.put("tasks", field, [], scope);
+  const r = await exec(CLI(), ["flags", "--agent", cli, "--json", "--", want], { timeout: 8000 }).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
+  let out = null;
+  try { out = JSON.parse(r.stdout); } catch {}
+  const ok = r.code === 0 && Array.isArray(out?.flags);
+  if (b.scope === scope) b.err = ok ? "" : errorText(out?.error ?? (r.stderr || "herdr-task failed").replace(/^herdr-task: /, "").trim());
+  if (ok) await view.put("tasks", field, out.flags, scope);
 }
 
 // { claude: { words, row() }, codex: … }: each CLI's flags in words, and its row.
