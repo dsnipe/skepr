@@ -8,7 +8,7 @@ let calls: Record<string, number> = {};
 const count = (name: string, out: unknown) => () => { calls[name] = (calls[name] ?? 0) + 1; return out; };
 mock.module("herdr", () => fakeHerdr({
   spaces: count("spaces", [{ id: "sp1", folder: "/h/shop-site", machine: null, tabs: [], name: "shop-site" }]),
-  agents: count("agents", []), terminals: count("terminals", []), machines: count("machines", []),
+  agents: count("agents", []), terminals: count("terminals", []), panes: count("panes", []), machines: count("machines", []),
   home: count("home", "/h"), shared: count("shared", undefined), appHome: () => "/app", exec: async () => ({ code: 0, stdout: "", stderr: "" }),
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
@@ -37,7 +37,8 @@ test("Jump asks Herdr once for all its items, however many", () => {
   for (const q of ["", "report"]) {
     const small = ask(200, q), big = ask(2000, q);
     expect(big.calls).toEqual(small.calls);
-    for (const [name, n] of Object.entries(big.calls)) expect([name, n <= 2]).toEqual([name, true]);
+    // shared state: one read a key (the icons, the sessions' leads, slots and names), not one an item
+    for (const [name, n] of Object.entries(big.calls)) expect([name, n <= (name === "shared" ? 6 : 2)]).toEqual([name, true]);
   }
   // a task's space and an artifact's folder are still named as before
   const rows = ask(4, "").rows;

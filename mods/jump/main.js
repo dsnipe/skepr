@@ -1,10 +1,14 @@
-// Jump (Cmd+K on a Mac, Ctrl+Shift+K on Linux: keys.json): one box that finds a space, a task, an artifact or a machine and
+// Jump (Cmd+K on a Mac, Ctrl+Shift+K on Linux: keys.json): one box that finds a session, a space, a task, an artifact or a machine and
 // goes there. Opened with mod.open:jump (again closes it), a popup at the top of the window.
 // Type to filter: every word typed must be in the item somewhere, any case (Skepr's
 // matches()). Tasks by id, title, status line, summary and where they ran, Done and archived
 // ones too (archived only once something is typed); artifacts by title, the task that made them
-// and their folder; spaces by name, folder and machine. Each group newest first, so with nothing
-// typed the latest work is on top. ↑/↓ and Enter, or a click, go:
+// and their folder; spaces by name, folder and machine; sessions (Assistants, leads, the roles the
+// person gave: sessions.js) by role, name, space, project and machine. Letters typed in the other
+// keyboard layout find too (core/search.js). Sessions come first: with nothing typed, the one the person
+// was in before, so Enter goes back. The other groups newest first, so with nothing typed the latest
+// work is on top. ↑/↓ and Enter, or a click, go:
+//   session   its own tab (sessions.js)
 //   space     space.select
 //   machine   its first space
 //   task      its dialog (task-dialog.js): its worker's chat, else its last agent's conversation, else why
@@ -34,9 +38,12 @@ import { showInSidebar, hasSidebarView } from "./artifact-sidebar.js";
 import { go } from "./repeat.js";
 import { TEXT, RADIUS } from "./ui.js";
 import { guardStart } from "./host-full-view.js";
+import { matches, orderSessions } from "./core/search.js";
+import { here, recent, visit } from "./recent.js";
+import { sessions, goSession } from "./sessions.js";
 
-const KINDS = ["space", "task", "artifact", "machine"];
-const GROUP = { space: "Spaces", task: "Tasks", artifact: "Artifacts", machine: "Machines" };
+const KINDS = ["session", "space", "task", "artifact", "machine"];
+const GROUP = { session: "Sessions", space: "Spaces", task: "Tasks", artifact: "Artifacts", machine: "Machines" };
 const SHOWN = 8; // rows a group shows before "Show N more"
 const ROW = 48, HEAD = 30, MORE = 32;
 // A popup is as tall as what it holds: the list gets its own height, up to this.
@@ -62,12 +69,6 @@ function autoPrefix(folder) {
   return p.toUpperCase();
 }
 
-// Every word typed is in one of these, any case.
-function matches(q, ...fields) {
-  const all = fields.filter((f) => f !== undefined && f !== null && f !== "").join(" ").toLowerCase();
-  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => all.includes(w));
-}
-
 const machineOf = (address) => (address?.includes("/") ? address.split("/")[0] : null);
 const machineName = (m) => m ?? "This computer";
 // `h`: home(), read once by the caller.
@@ -89,6 +90,10 @@ export default class Jump extends View {
   init(_props, cx) {
     note("feature", { type: "jump" });
     this.openedAt = Date.now(); // a chat's box letting go of the keyboard about now had it (chatArea())
+    // where the person is as it opens: the session before it is the first row
+    this.here = here();
+    visit(this.here);
+    this.recent = recent();
     this.lists = new Map(); // "" (this computer) or a machine -> its task lists
     this.listFiles = new Map(); // the same -> its lists' files as read (READ_PANEL sends only changed ones again)
     this.arts = new Map();  // the same -> its artifacts, each with { machine, folder }
@@ -96,7 +101,7 @@ export default class Jump extends View {
     this.loading = new Set();
     this.more = new Set();  // groups showing every row
     this.sel = null;        // the selected row's key
-    this.input = InputState.new({ placeholder: "Search spaces, tasks, artifacts" });
+    this.input = InputState.new({ placeholder: "Search sessions, spaces, tasks, artifacts" });
     this.input.on("change", (_e, cx) => { this.sel = null; this.more.clear(); this.scroll.scroll_to_item(0, "top"); cx.notify(); });
     this.input.on("submit", (_e, cx) => this.go(this.current, cx));
     this.scroll = VirtualListScrollHandle.new();
@@ -220,8 +225,16 @@ export default class Jump extends View {
       out.push({ kind: "machine", key: `m:${m.name ?? ""}`, name: m.name, label: machineName(m.name),
         sub: [`${n} space${n === 1 ? "" : "s"}`, m.layout === "unavailable" ? "Offline" : null].filter(Boolean).join(" · "), at: 0 });
     }
-    // Newest first in each group; spaces with no news keep the sidebar's order (a stable sort).
-    return out.sort((a, b) => b.at - a.at);
+    // Newest first in each group; spaces with no news keep the sidebar's order (a stable sort). The sessions have
+    // their own order (core/search.js).
+    return [...this.sessionRows(q, h, remote), ...out.sort((a, b) => b.at - a.at)];
+  }
+
+  sessionRows(q, h, remote) {
+    const all = sessions({ nameOf: (s) => this.nameOf(s, h), machineName });
+    const icons = shared("spaces-chat")?.icons ?? {};
+    return orderSessions(all, { q, recent: this.recent, here: this.here }).map((r) => ({ ...r, icon: icons[r.spaceId] ?? "#",
+      sub: [r.previous ? "Previous" : null, r.space, r.project !== r.space ? r.project : null, remote ? machineName(r.machine) : null].filter(Boolean).join(" · ") }));
   }
 
   // The list as drawn: each non-empty group's heading, its rows, and "Show N more".
@@ -248,7 +261,8 @@ export default class Jump extends View {
       return;
     }
     closeOverlay(props().overlay);
-    if (r.kind === "space") run("space.select", { id: r.id });
+    if (r.kind === "session") goSession(r);
+    else if (r.kind === "space") run("space.select", { id: r.id });
     else if (r.kind === "machine") {
       const s = spaces().find((x) => (x.machine ?? null) === (r.name ?? null));
       if (s) run("space.select", { id: s.id });

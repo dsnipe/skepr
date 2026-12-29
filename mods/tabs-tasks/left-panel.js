@@ -51,7 +51,7 @@ async function put(want) {
 function forgetLeads() {
   if (shared(LEADS)?.length) setShared(LEADS, []);
   const places = shared(LEAD_PLACES);
-  if (Object.keys(places?.leads ?? {}).length || Object.keys(places?.spaces ?? {}).length) setShared(LEAD_PLACES, { ...places, leads: {}, spaces: {} });
+  if ([places?.leads, places?.spaces, places?.titles].some((o) => Object.keys(o ?? {}).length)) setShared(LEAD_PLACES, { ...places, leads: {}, spaces: {}, titles: {} });
 }
 
 export class LeftPanel {

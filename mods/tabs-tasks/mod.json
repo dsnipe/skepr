@@ -21,7 +21,7 @@
     { "title": "Group tasks by: For you", "command": "tabs-tasks.tasks-group-you", "group": "Skepr", "words": "sort" },
     { "title": "Group tasks by: Space", "command": "tabs-tasks.tasks-group-space", "group": "Skepr", "words": "sort folder" },
     { "title": "Group tasks by: Status", "command": "tabs-tasks.tasks-group-status", "group": "Skepr", "words": "sort" },
-    { "title": "Search", "command": "mod.open", "args": {"name": "jump"}, "group": "Skepr", "words": "jump find go to space task machine" },
+    { "title": "Search", "command": "mod.open", "args": {"name": "jump"}, "group": "Skepr", "words": "jump find go to session lead assistant space task machine" },
     { "title": "Skepr settings", "command": "tabs-tasks.settings", "group": "Skepr", "words": "preferences options add-ons" },
     { "title": "Keybinds", "command": "mod.open", "args": {"name": "keybinds"}, "group": "Skepr", "words": "keys shortcuts help" }
   ],

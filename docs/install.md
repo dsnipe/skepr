@@ -335,14 +335,22 @@ herdr-task archive-files --own               # a file of their own again
 
 ## Herdr's window needs a restart
 
-Herdr gives a window room for 1024 unfinished pieces of background work, and only a restart empties it. When it runs
-out, a card at the bottom right says so: **Herdr's window needs a restart. It has run out of room for background work.
-Your agents keep running.** Its **Restart Herdr** button runs Herdr's own `app.restart` (from a terminal:
-`herdr-app app.restart`). A view that opens meanwhile shows the same words instead of an error, and the card stays
-until the window restarts or you close it.
+A restart of the window helps in three cases. A card at the bottom right says which one it is, and its **Restart Herdr**
+button runs Herdr's own `app.restart` (from a terminal: `herdr-app do app.restart`). Skepr never restarts it by itself.
+
+| The card says | Why |
+|---|---|
+| **Restart Herdr when it suits you. Skepr was updated…** | Herdr keeps the code each mod had before an update until the window restarts. Everything works; it only takes memory. The update says it in the terminal too. |
+| **Herdr's window needs a restart. It has run out of memory.** | All mods together, Skepr's and any others, have 256 MiB. Some views stop drawing or working until you restart. |
+| **Herdr's window needs a restart. It has run out of room for background work.** | A window has room for 1024 unfinished pieces of background work, and only a restart empties it. |
+
+A view that can't be drawn meanwhile shows the same words instead of an error. Herdr's own words for no memory are "This view could
+not be re-rendered: out of memory", or "did not load" with "out of memory" under it: the cure is the same. The card stays until the
+window restarts or you close it.
 
 Agents and chats run in herdr-core, not in the window, so they go on through the restart. What you typed in a chat box
-since the window ran out may not have been saved: copy it first (the card says so too).
+since the window ran out may not have been saved: copy it first (the card says so too). If it runs out of memory again within
+a day or so, without updates in between, please open an issue and say how long the window was open and how many chats it showed.
 
 ## Uninstall
 

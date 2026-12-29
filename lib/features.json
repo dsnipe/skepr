@@ -932,7 +932,7 @@
         ]
       },
       "forms": {
-        "herdr": "Cmd+K on a Mac, Ctrl+Shift+K on Linux: spaces, tasks, artifacts, machines",
+        "herdr": "Cmd+K on a Mac, Ctrl+Shift+K on Linux: sessions, spaces, tasks, artifacts, machines",
         "desktop": "Ctrl+K or ⌘K",
         "tablet": "Same with a keyboard; Search button",
         "phone": "Search button in the bottom bar, full screen"

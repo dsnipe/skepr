@@ -2113,14 +2113,16 @@ export default class Tasks extends View {
   giveBack(cx, moved) {
     const u = this.turn, at = watch(() => `${this.openKey}|${this.searching}|${this.turnAt}`);
     u.giving = true;
-    const go = (cx) => {
-      if (this.turn !== u || !u.giving || at() || moved?.()) { if (this.turn === u && !this.turnWant) u.giving = false; return; }
-      if (!mainQuiet()) { cx.timer.after(100, go); return; }
-      u.giving = false;
-      dropKeys("tasks");
-      run("pane.focus", { pane: u.back });
-    };
-    cx.timer.after(0, go);
+    cx.timer.after(0, (cx) => this.goBack(u, at, moved, cx));
+  }
+
+  // giveBack()'s wait (a method: a function made there that names itself would stay in memory, service/window-memory.test.ts).
+  goBack(u, at, moved, cx) {
+    if (this.turn !== u || !u.giving || at() || moved?.()) { if (this.turn === u && !this.turnWant) u.giving = false; return; }
+    if (!mainQuiet()) { cx.timer.after(100, (cx) => this.goBack(u, at, moved, cx)); return; }
+    u.giving = false;
+    dropKeys("tasks");
+    run("pane.focus", { pane: u.back });
   }
 
   // ---- all of what is asked, on screen --------------------------------------------------------------

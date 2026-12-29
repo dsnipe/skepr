@@ -66,6 +66,14 @@ function merged(entries, order) {
   return out;
 }
 
+// Outside queueRows: a function in it that named itself would keep that draw's rows (docs/develop.md, The window's memory).
+function putWith(e, out, seen, under) {
+  if (seen.has(e.id)) return;
+  seen.add(e.id);
+  out.push(e);
+  for (const child of under.get(e.id) ?? []) putWith(child, out, seen, under);
+}
+
 // The queue in order: { entry, kind ("next", "blocked", "scheduled"), n (a next task's number, else null), holders (the
 // ids it waits for), words (what holds it, "after T-1, which waits on you"), urgent (a holder, or one further up its
 // chain, waits on the person) }.
@@ -88,12 +96,7 @@ export function queueRows(entries, waiting) {
     else { if (!under.has(holder)) under.set(holder, []); under.get(holder).push(e); }
   }
   const out = [], seen = new Set();
-  const put = (e) => {
-    if (seen.has(e.id)) return;
-    seen.add(e.id);
-    out.push(e);
-    for (const child of under.get(e.id) ?? []) put(child);
-  };
+  const put = (e) => putWith(e, out, seen, under);
   // the roots as base has them: free first, then the blocked (their holders elsewhere), then the scheduled
   roots.forEach(put);
   base.forEach(put); // a loop of --after has no root

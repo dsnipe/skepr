@@ -25,7 +25,7 @@ test("Skepr's keys.json grouped: the layout's own key replaces the global one, A
   const row = (group, name) => g.find((x) => x.group === group)?.rows.find((r) => r.name === name);
   expect(row("Tabs", "Show tab 1–9").keys).toEqual(["Alt+1–9"]);
   expect(row("Tabs", "Close tab").keys).toEqual(["Ctrl+Shift+W"]);
-  expect(row("App", "Jump to a space, task or artifact").keys).toEqual(["Ctrl+Shift+K"]);
+  expect(row("App", "Jump to a session, space, task or artifact").keys).toEqual(["Ctrl+Shift+K"]);
   expect(row("App", "Open the next thing that waits on you").keys).toEqual(["Ctrl+Shift+Y"]);
   expect(row("App", "Keybinds").keys).toEqual(["Ctrl+Shift+/", "Ctrl+Shift+?"]);
   expect(row("Chat", "Find in the chat").keys).toEqual(["Ctrl+F"]);
@@ -54,7 +54,7 @@ test("each system has its own keys, never both: on the Mac search is on Cmd+K an
     expect(all.global["ctrl-k"]).toBeUndefined();
     for (const action of ["mod.open:jump", "tabs-tasks.next-wait"]) expect(Object.values(all.global).filter((a) => a === action).length).toBe(1);
   }
-  const row = grouped(flatKeys(mac), { layout: "skepr", mac: true }).flatMap((g) => g.rows).find((r) => r.name === "Jump to a space, task or artifact");
+  const row = grouped(flatKeys(mac), { layout: "skepr", mac: true }).flatMap((g) => g.rows).find((r) => r.name === "Jump to a session, space, task or artifact");
   expect(row.keys).toEqual(["⌘K"]);
 });
 

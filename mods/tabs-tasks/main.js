@@ -22,6 +22,7 @@ import { openInsights } from "./insights-open.js";
 import { on as addonOn } from "./addons.js";
 import { stepSpace } from "./space-order.js";
 import { watchViews } from "./usage.js";
+import { watchRecent } from "./recent.js";
 import { inRender } from "./live.js";
 import { dirsReady } from "./dirs.js";
 import { every, within } from "./repeat.js";
@@ -97,6 +98,7 @@ export default class Tabs extends View {
     startInbox(cx);
     // Usage log (lib/usage.js, the "usage" add-on): the space and tab shown, and the time on each.
     watchViews(cx);
+    watchRecent(cx);
     // The add-ons switched off and the experiments turned on (lib/addons.js): Everywhere's "off" and "experiments" in ~/.config/skepr/settings.json, as
     // the settings window last saved it (or pushed it here), into shared state the mods read.
     dirsReady().then((d) => readTextFile(d.settings)).then((s) => {

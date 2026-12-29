@@ -591,8 +591,10 @@ A session's row says its role, bolder, then what it is on (`core/roles.js`, draw
 **Who leads where.** `leadPlacesOf({ text, machine, window, spaces, boundTo, data })` (`lead-places.js`, pure) gives what the tab bar needs for the lead's pinned tab; `views/spaces.js` `publishLeadPlaces` puts it into shared `projects-sidebar.lead-places` when it changes, never from a draw:
 
 ```js
-{ machine, leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } }, spaces: { <window space id>: <project> } }
+{ machine, leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } }, spaces: { <window space id>: <project> }, titles: { <window space id>: <title> } }
 ```
+
+`titles` names every project's open spaces, led or not: the search (mods/jump) finds and tells sessions apart by it.
 
 | Field | Value |
 |---|---|

@@ -10,7 +10,7 @@ import { settings, theme, openOverlay, notify, layout, shared, setShared, spaces
 // Sizes -------------------------------------------------------------------
 // Buttons: 24 in panels, rows and headers; 32 in dialogs and cards; 20 only inside a row's
 // 16 tall second line (a Ready row's Accept), so the row keeps its height.
-import { HOST_FULL, WORDS, hostFull } from "./host-full.js";
+import { HOST_FULL, fullWords, isWords } from "./host-full.js";
 
 export const H = { xs: 20, sm: 24, lg: 32 };
 // Text: 11 IDs and times, 12 second lines and labels, 13 body and titles, 15 page titles.
@@ -199,10 +199,11 @@ export const TOASTS = "toasts";
 const hasToasts = (n) => Boolean(n && typeof n === "object")
   && (n.content?.mod === TOASTS || [...(n.children ?? []), ...(n.floating ?? [])].some(hasToasts));
 export function toast(n) {
-  // Out of host tasks: the one notice says it, so no toast beside it. Closed by the person, a failed action says it again.
-  if (hostFull(n.body) || n.body === WORDS) {
+  // Out of host tasks or memory: the one notice says it, so no toast beside it. Closed by the person, a failed action says it again.
+  const full = isWords(n.body) ? n.body : fullWords(n.body);
+  if (full) {
     if (!shared(HOST_FULL)?.closed) return "";
-    n = { ...n, body: WORDS };
+    n = { ...n, body: full };
   }
   if (!hasToasts(layout())) return notify({ ...n, level: n.level === "alert" ? "error" : n.level === "success" ? "info" : n.level ?? "info" });
   const at = Date.now();
@@ -233,7 +234,8 @@ export function toastWho(k, task = null) {
 // without a program's name or "Error:", as a sentence. A bare "<tool> failed" or an exit code
 // says nothing, so it gives "" (the toast then has no body).
 export function plainError(e) {
-  if (hostFull(e)) return WORDS;
+  const full = fullWords(e);
+  if (full) return full;
   let s = String(e?.message ?? e ?? "").trim().split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
   s = s.replace(/^(uncaught\s+)?(\w*error|herdr-[\w-]+|hc|fatal)\s*:\s*/i, "").trim();
   // Hints for agents ("`herdr-artifact list` shows them.") aren't for the person.

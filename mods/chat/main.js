@@ -53,7 +53,7 @@ import { mainSpent } from "./main-key.js";
 import { SeenWhole } from "./core/turn.js";
 import { answerAsk, answerRemote, REMOTE_LIST } from "./ask-answer.js";
 import { addRound } from "./review-round.js";
-import { readAll } from "./list-all.js";
+import { readAll, LIST_DROP } from "./list-all.js";
 import { Once } from "./once.js";
 import { talks, alike, EMPTY } from "./one-draft.js";
 import * as strips from "./strips.js";
@@ -87,7 +87,7 @@ import { ScreenWatch, screenStrips, openCard, cardsOf, starting, cliOf } from ".
 import { dayLabel, dayOf } from "./days.js";
 import { CallScreen } from "./call-screen.js";
 import { on as addonOn } from "./addons.js";
-import { every, go, within } from "./repeat.js";
+import { every, first, go, within } from "./repeat.js";
 import { note } from "./usage.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
@@ -258,6 +258,14 @@ function voiceOpened(nav) {
 // here, so the rows' heights and the presses' places match what's drawn at any zoom (#759).
 export function zoomOf() { return Number(settings()?.zoom) || 1; }
 export function unzoom(px) { return px === undefined || px === null ? px : px / zoomOf(); }
+
+// The layout's node with this id.
+function layoutNode(node, id) {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === id) return node;
+  for (const c of node.children ?? []) { const hit = layoutNode(c, id); if (hit) return hit; }
+  return null;
+}
 
 export default class Chat extends View {
   init(_props, cx) {
@@ -587,15 +595,14 @@ export default class Chat extends View {
     // At most 5 s per wait (one pending nextCommand), so a reload's old build ends at its next
     // cx use instead of staying in memory.
     cx.spawn(async (cx) => {
-      let cmd = null, nap = null, told = null;
+      let cmd = null, told = null;
       for (;;) {
         cmd ??= nextCommand();
-        nap ??= cx.sleep(5000);
         // another copy wrote the draft, or held or sent a message (tell())
         told ??= new Promise((done) => { this.onTold = () => done("told"); });
-        const c = await Promise.race([cmd, nap, told]);
+        const c = await first(cx, 5000, [cmd, told]);
         if (c === "told") { told = null; this.syncDraft(); cx.notify(); continue; }
-        if (c === undefined) { nap = null; continue; }
+        if (c === undefined) continue;
         cmd = null;
         // From the shell: data/chat-sendreq.json = { pane, text, files? }, then `herdr-app do
         // chat.send` (with fill: true, the words go into the box instead; with thread:
@@ -2713,7 +2720,9 @@ export default class Chat extends View {
     if (!folder) return;
     const args = [...(this.machine ? ["--on", this.machine] : []), "list", "--json", "--folder", folder];
     const [r, old] = await Promise.all([args, [...args, "--archived"]].map((a) => exec("herdr-task", a).catch(() => null)));
-    const tasks = (out) => { try { const d = JSON.parse(out?.stdout ?? "{}"); return (d.tasks ?? []).map((x) => ({ ...x, folder: d.folder })); } catch { return null; } };
+    // without what no line here shows; of a brief its start, for the tag a mention sends (core/send.js taskTag)
+    const slim = (x, folder) => { const o = { ...x, folder }; for (const k of LIST_DROP) delete o[k]; if (x.prompt) o.prompt = String(x.prompt).slice(0, 500); return o; };
+    const tasks = (out) => { try { const d = JSON.parse(out?.stdout ?? "{}"); return (d.tasks ?? []).map((x) => slim(x, d.folder)); } catch { return null; } };
     const now = tasks(r);
     if (now) this.tasks = [...now, ...(tasks(old) ?? [])];
   }
@@ -2759,7 +2768,7 @@ export default class Chat extends View {
     if (!groups || groups === this.tasksFrom) return false;
     const was = this.taskSig();
     this.tasksFrom = groups;
-    this.spaceTasks = groups.flatMap((g) => (g.tasks ?? []).map((x) => ({ ...x, folder: g.folder })));
+    this.spaceTasks = groups.flatMap((g) => (g.tasks ?? []).map((x) => (x.folder === g.folder ? x : { ...x, folder: g.folder })));
     return this.taskSig() !== was;
   }
 
@@ -3321,16 +3330,15 @@ export default class Chat extends View {
   // What the window shows now, for the voice agent's "here", "this task" (voice.ts reads where.json): the space
   // selected, and the task open in the Tasks panel with its tab. Written only when it changes.
   callWhere() {
-    const find = (node, id) => { if (!node || typeof node !== "object") return null; if (node.id === id) return node; for (const c of node.children ?? []) { const hit = find(c, id); if (hit) return hit; } return null; };
     const s = spaces().find((x) => x.active);
     const place = s ? (s.machine && !String(s.id).includes("/") ? `${s.machine}/${s.id}` : String(s.id)) : null;
     const tree = layout();
-    const panel = find(tree, "panel"), thread = shared("tasks.thread");
+    const panel = layoutNode(tree, "panel"), thread = shared("tasks.thread");
     const dialog = openDialog();
-    const open = dialog ? thread?.task : panel && !panel.hidden && find(tree, "panel-body")?.active === TASKS_STACK && find(tree, TASKS_STACK)?.active === THREAD && thread?.task;
+    const open = dialog ? thread?.task : panel && !panel.hidden && layoutNode(tree, "panel-body")?.active === TASKS_STACK && layoutNode(tree, TASKS_STACK)?.active === THREAD && thread?.task;
     const m = open && String(thread.terminal ?? "").includes("/") ? String(thread.terminal).split("/")[0] : null;
     const TAB = { [THREAD_CHAT]: "chat", [THREAD_TERM]: "terminal", [THREAD_PR]: "pr", [THREAD_BROWSER]: "browser" };
-    const tab = dialog ? (dialog.tab === "term" ? "terminal" : dialog.tab) : TAB[find(tree, THREAD_BODY)?.active] ?? "chat";
+    const tab = dialog ? (dialog.tab === "term" ? "terminal" : dialog.tab) : TAB[layoutNode(tree, THREAD_BODY)?.active] ?? "chat";
     const w = JSON.stringify({ place, task: open ? (m ? `${m}:${thread.task}` : String(thread.task)) : null, tab: open ? tab : null });
     if (w === this.callWhereWas) return;
     this.callWhereWas = w;

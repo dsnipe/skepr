@@ -221,6 +221,7 @@ PANELS = {True: {"mod": "projects-sidebar", "props": {"view": "lists"}}, False: 
 # mods/tabs-tasks/insights-panel.js (the same steps and the same place) while the window is open. A layout is compared with and
 # without them as the same one (layout_bytes).
 TRIED = {"insights": {"node": {"id": "skepr-insights", "type": "block", "content": {"mod": "skepr-insights"}}, "in": "panel-body", "after": "tasks"}}
+RESTART_MARK = f"{APP}/data/skepr/restart.json"   # {"at": ms}: mods changed under an open window (lib/restart-advice.js)
 BLOCKS_KEPT = f"{APP}/data/skepr/blocks.json"   # {block id: {"state": "in" | "out", "place": where it was}}
 # Every experiment, as lib/addons.json marks them (test_repo.py checks they agree).
 EXPERIMENTS = ("autopilot", "insights")
@@ -2561,6 +2562,22 @@ def herdr_window(r):
         s.close()
 
 
+def advise_restart(r, actions, mods, gone):
+    """An open window keeps the mods' old code beside the new until it restarts (SF-282): leaves the mark its card goes by.
+    -> the lines to end with, none when no installed mod changed or no window is open. It never restarts anything itself."""
+    prefix = f"{APP}/mods/"
+    if r.dry or not (any(x[0] in mods and x[2] in ("update", "adopt", "replace", "old") for x in actions)
+                     or any(rel.startswith(prefix) for rel in gone)):
+        return []
+    window = herdr_window(r)
+    if window is False:
+        return []
+    write_json(r, RESTART_MARK, {"at": int(time.time() * 1000)})
+    return [("Restart Herdr's window when it suits you" if window else "If Herdr's window is open, restart it when it suits you")
+            + ": it still holds the old version in memory beside the new one.",
+            "Your agents keep running. From a terminal: `herdr-app do app.restart`."]
+
+
 def show_one(r, join):
     """Herdr shows ONE instead of OTHER: told so while its window is open, else in what it reads when it opens. -> it does."""
     window = herdr_window(r)
@@ -3702,6 +3719,7 @@ def cmd_install(a, update=False):
         forget_pending_keys(r)
         shutil.rmtree(r.p(f"{APP}/.skepr-stage"), ignore_errors=True)
     whole_bad = [] if a.dry_run else install_checks(r, rec)[0]
+    restart = advise_restart(r, actions, mods, gone) if was else []
     for n in r.notes + notes + addons_off_notes(root):
         say(f"  - {n}")
     if not a.dry_run:
@@ -3720,6 +3738,8 @@ def cmd_install(a, update=False):
                 say(f"    {x}")
         else:
             say("  done. Next: `skepr doctor`" + ("" if home else f" --root {root}") + ("." if layout_shown(r) == ONE else ", then pick the Skepr layout in Herdr (Ctrl+Shift+L)."))
+        for x in restart:
+            say(f"  {x}")
     return 0
 
 
@@ -4487,8 +4507,9 @@ def uninstall_window(a, root, rec, w):
         marker_gone(root)
         shutil.rmtree(r.p(STAGE), ignore_errors=True)
         os.remove(r.p(RECORD))
-        if os.path.lexists(r.p(BLOCKS_KEPT)):
-            os.remove(r.p(BLOCKS_KEPT))
+        for rel in (BLOCKS_KEPT, RESTART_MARK):
+            if os.path.lexists(r.p(rel)):
+                os.remove(r.p(rel))
         # the agent-browser Skepr installed for the task browser (not data: nothing of the person's is in it)
         shutil.rmtree(os.path.join(w.roots["data"], "agent-browser"), ignore_errors=True)
         # Folders that only held ours.
