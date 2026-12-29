@@ -11,7 +11,7 @@ function stopsNow(open) {
   const said = addonOn("projects") ? shared(STOPS) : null;
   if (Array.isArray(said?.main) && Array.isArray(said?.all)) return said;
   const data = { agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots") };
-  return walkStops([{ project: null, spaces: open.map((s) => spaceStops(s, data, { leadTab: leadTabOf(s)?.id })) }]);
+  return walkStops([{ project: null, spaces: open.map((s) => spaceStops(s, data, { leadTab: leadTabOf(s)?.id, isView: leadViewOf })) }]);
 }
 
 export function walk(which, step) {

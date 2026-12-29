@@ -6,6 +6,7 @@
 // Edit lib/walk.js, never a mod's copy, then run bin/sync-shared.
 
 import { detachedByTab, tabSessions } from "./core/session-list.js";
+import { chatPane } from "./core/spaces.js";
 
 // { main: [stop], all: [stop] }, stop: { space, tab, pane?, address?, lead?, own?, home?, covers? }.
 //   lead   the project this stop is the lead of
@@ -53,21 +54,28 @@ export function spaceSessions(space, data) {
 }
 
 // One space's stops: { id, main, sessions }. main: its Assistant; with none, the tab of its own the person was last on (the shown
-// one, else `before`, else the first). Never the lead's tab (leadTab, or a tab that only holds a view of a lead: `views`, tab ids).
-export function spaceStops(space, data, { leadTab = null, before = null, views = new Set() } = {}) {
+// one, else `before`, else the first). Never the lead's tab (leadTab, or a tab that only holds a view of a lead, as isView says of a pane).
+// A stop whose tab holds such a view too names the pane beside it: picking the tab alone could land on the view.
+export function spaceStops(space, data, { leadTab = null, before = null, isView = () => false } = {}) {
   const all = spaceSessions(space, data);
+  const panes = data.panes ?? [];
+  const inTab = (tab) => panes.filter((p) => p.tab === tab);
+  const onlyView = (tab) => inTab(tab).length > 0 && inTab(tab).every(isView);
+  const beside = (tab) => (inTab(tab).some(isView) ? inTab(tab).find((p) => !isView(p))?.pane : undefined);
   const stop = (x) => {
-    const address = (x.a ?? x.term)?.address;
-    const pane = x.a ? x.a.pane : x.pane;
-    return { space: space.id, tab: x.tab.id, ...(pane ? { pane } : {}), ...(address ? { address } : {}) };
+    const k = x.a ?? x.term, tab = x.tab.id;
+    // tabSessions names no pane for a chat that is alone in its tab
+    const chat = x.term && inTab(tab).find((p) => p.pane === chatPane(x.term))?.pane;
+    const pane = x.a?.pane ?? x.pane ?? chat ?? beside(tab);
+    return { space: space.id, tab, ...(pane ? { pane } : {}), ...(k?.address ? { address: k.address } : {}) };
   };
   const assistant = all.find((x) => x.assistant);
   let main = assistant ? stop(assistant) : null;
   if (!main) {
-    const own = (space.tabs ?? []).map((t) => t.id).filter((id) => id !== leadTab && !views.has(id));
+    const own = (space.tabs ?? []).map((t) => t.id).filter((id) => id !== leadTab && !onlyView(id));
     const shown = space.tabs?.find((t) => t.active)?.id;
     const tab = [shown, before, ...own].find((id) => own.includes(id));
-    if (tab) main = { space: space.id, tab, own: true };
+    if (tab) main = { space: space.id, tab, ...(beside(tab) ? { pane: beside(tab) } : {}), own: true };
   }
   return { id: space.id, main, sessions: all.filter((x) => !x.waiting).map(stop) };
 }
@@ -107,7 +115,8 @@ export function walkStops(groups, pinned = []) {
       sp.sessions.filter((s) => !isLead(s)).forEach((s, i) => all.push(i ? s : { ...s, home: true }));
     }
   }
-  const top = pinned.map((p) => pins.get(p)).filter(Boolean);
+  // as it stands in its place, where it has one: with what says where Up and Down go from a tab that is no stop
+  const top = pinned.map((p) => all.find((s) => s.address === p) ?? pins.get(p)).filter(Boolean);
   return { main, all: [...top, ...all.filter((s) => !pins.has(s.address))] };
 }
 

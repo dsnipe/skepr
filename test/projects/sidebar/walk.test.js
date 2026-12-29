@@ -162,3 +162,29 @@ test("in the narrow rail a fold hides nothing, so it folds no stop", async () =>
   tell(view);
   assert.deepEqual(said("main"), ["t2", "t1", "t4", "tab-t6", "t8", "t9"]);
 });
+
+test("a chat alone beside the lead's view is reached by its pane, so the walk goes on past it", async () => {
+  const view = await show();
+  fake.terminals.push({ address: "c1", state: "live", status: "idle", turn: 1, program: CLAUDE, labels: { "herdr.chat": "p-c1" } });
+  fake.panes.push({ pane: "p-c1", tab: "view-api", mod: "chat", terminal: null });
+  tell(view);
+  assert.equal(fake.shared[STOPS].all.find((s) => s.address === "c1").pane, "p-c1");
+  assert.equal(press("all", 1, ["shop-api", "view-api"], "p-c1"), "t6");
+});
+
+test("a space with no Assistant whose own tab also holds a view of the lead: the stop is the pane beside it", async () => {
+  const view = await show();
+  fake.panes.unshift({ pane: "p-view-beside", tab: "tab-t6", mod: "chat", name: "lead-tab:shop@mac-a" });
+  tell(view);
+  assert.equal(press("main", 1, HERE.t4), "t6", "the own pane is focused, not the tab alone");
+  assert.equal(press("main", 1, ["shop-docs", "tab-t6"], "p-t6"), "t8");
+});
+
+test("a pinned lead or Assistant leaves the way out of a tab that is no stop", async () => {
+  await show({ stored: { pins: '["t2"]', "projects.folded": '["shop"]' } });
+  assert.equal(press("all", 1, HERE.t5), "t8", "down: past the folded project");
+  const view = await show({ stored: { pins: '["t4"]' } });
+  fake.spaces.find((s) => s.id === "shop-api").tabs.push({ id: "tab-shell", name: "shell" });
+  tell(view);
+  assert.equal(press("all", -1, ["shop-api", "tab-shell"]), "t4", "up: still the space's Assistant");
+});

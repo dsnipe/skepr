@@ -32,6 +32,7 @@ import { headerModel, inboxOldest, inboxSlugs, leadIn, leadOpen, newsStale, wind
 import { LEADS } from "../core/roles.js";
 import { LEAD_PLACES, leadTabOf, leadViewOf, onlyLeadView } from "../lead-tab.js";
 import { STOPS, spaceStops, walkStops } from "../walk.js";
+import { chatPane } from "../core/spaces.js";
 import { leadPlacesOf } from "../lead-places.js";
 import { leadSign } from "../lead-sign.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
@@ -289,8 +290,7 @@ export class Spaces {
 
   // Both walks over the list as drawn: a picked project alone, a folded one as its lead, no machine that is away.
   stops() {
-    const data = this.dataNow(), places = this.windowData();
-    const views = new Set(places.panes.filter(leadViewOf).map((p) => p.tab).filter((tab) => onlyLeadView(tab, places.panes)));
+    const data = this.dataNow();
     const layouts = machines();
     const away = (m) => Boolean(m) && (layouts.some((k) => k.name === m && k.layout !== "ready")
       || this.machines.some((k) => k.name === m && k.state && k.state !== "connected"));
@@ -305,7 +305,7 @@ export class Spaces {
         folded: Boolean(o.project) && !this.collapsed() && (scope ? this.moment.flipped : this.projectFolded).includes(o.project),
         lead,
         spaces: o.spaces.filter((w) => !away(w.machine)).map((w) =>
-          spaceStops(w, data, { leadTab: lead?.space === w.id ? lead.tab : null, before: this.before.get(w.id), views })),
+          spaceStops(w, data, { leadTab: lead?.space === w.id ? lead.tab : null, before: this.before.get(w.id), isView: leadViewOf })),
       };
     });
     return walkStops(groups, this.pinned?.() ?? []);
@@ -317,7 +317,9 @@ export class Spaces {
     if (!head.lead.lead || head.lead.lost) return null;
     const { session, tabs } = leadIn(w, { tab: head.g.lead.tab, project: head.g.project, bound: Boolean(this.leadMark(w)?.bound) }, data);
     const tab = session?.tab ?? tabs[0];
-    return tab ? { space: w.id, tab, ...(session?.pane ? { pane: session.pane } : {}), ...(session ? { address: session.address } : {}) } : null;
+    const chat = session && chatPane(data.terminals.find((k) => k.address === session.address));
+    const pane = session?.pane ?? data.panes.find((p) => p.tab === tab && p.pane === chat)?.pane;
+    return tab ? { space: w.id, tab, ...(pane ? { pane } : {}), ...(session ? { address: session.address } : {}) } : null;
   }
 
   // Places whose repository could have changed: new ones (a new space, a cd), one that
