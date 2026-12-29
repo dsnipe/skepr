@@ -313,12 +313,12 @@ since the window ran out may not have been saved: copy it first (the card says s
 keys (putting back any it replaced), links, guard and hooks, and puts back what the install replaced. Run it as
 `skepr uninstall` or as `./bin/skepr uninstall` in a checkout; a web-only install goes the same way.
 
-What stays, and the uninstall prints where:
+What stays:
 
-- your Herdr `data/` and your own mods, files you changed, and Herdr's `keys.json` (without Skepr's keys);
+- your Herdr `data/`, your own mods, files you changed (listed as kept), and Herdr's `keys.json` (without Skepr's keys);
 - Skepr's data folders: tasks, worktrees, artifacts, secrets, settings ([Where your data lives](#where-your-data-lives));
 - the backups in `~/.config/herdr-app/.skepr-backup/`.
 
-A second run says Skepr isn't installed. An uninstall that stopped part way is finished by running it again; the
+The uninstall prints where the data, backups, `keys.json` and kept files are. A second run says Skepr isn't installed. An uninstall that stopped part way is finished by running it again; the
 `skepr` command may be gone by then, so run `./bin/skepr uninstall` in the checkout you installed from (with the same
 `--root`, if you used one). Switch Herdr to another layout first if Skepr's is showing.

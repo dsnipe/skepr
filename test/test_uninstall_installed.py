@@ -2,6 +2,8 @@
 must be loaded before. The window install and the web-only one, a second run, and one that stopped half way. Only
 throwaway roots and homes."""
 import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -125,12 +127,58 @@ class Uninstall(unittest.TestCase):
                 self.assertEqual(self.run_cmd(SKEPR, "uninstall", "--root", self.root).returncode, 0)
 
     def test_the_installed_command_updates(self):
+        for more, record in (((), f"{APP}/data/skepr/installed.json"), (("--web",), ".local/share/skepr/installed.json")):
+            with self.subTest(more=more):
+                self.install(*more)
+                # as an older version left it, so the update rewrites the module under the running command
+                rel = (".local/share/skepr" if more else APP) + "/mods/tasks/bin/herdr_task/layout.py"
+                with open(self.p(rel), "ab") as f:
+                    f.write(b"# from-an-older-version\n")
+                rec = json.load(open(self.p(record)))
+                with open(self.p(rel), "rb") as f:
+                    rec["files"][rel] = hashlib.sha256(f.read()).hexdigest()
+                with open(self.p(record), "w") as f:
+                    json.dump(rec, f)
+                p = self.run_cmd(self.p(".local/bin/skepr"), "update", "--root", self.root, "--source", ROOT, "--no-build", "--yes")
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                with open(self.p(rel), "rb") as f:
+                    self.assertNotIn(b"# from-an-older-version", f.read())
+                self.assert_gone(self.run_cmd(self.p(".local/bin/skepr"), "uninstall", "--root", self.root))
+
+    def test_what_skepr_downloaded_or_unpacked_goes_too(self):
+        for more in ((), ("--web",)):
+            with self.subTest(more=more):
+                copy = self.p(".local/share/skepr-src")
+                shutil.rmtree(copy, ignore_errors=True)
+                shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".git", "node_modules"))
+                self.install("--source", copy, *more)
+                os.makedirs(self.p(".local/share/skepr/agent-browser/0.0.0"))
+                p = self.run_cmd(self.p(".local/bin/skepr"), "uninstall", "--root", self.root)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.assertFalse(os.path.exists(self.p(".local/share/skepr/agent-browser")))
+                if more:   # Serve from's copy; the window install never takes its source away
+                    self.assertFalse(os.path.exists(copy))
+                    self.assertEqual(self.left(), [])
+
+    def test_changed_files_are_kept_and_listed_and_skeprs_new_copies_go(self):
+        tpl = ".config/herdr-core/templates/worker.md"
         for more in ((), ("--web",)):
             with self.subTest(more=more):
                 self.install(*more)
-                p = self.run_cmd(self.p(".local/bin/skepr"), "update", "--root", self.root, "--source", ROOT, "--no-build", "--yes")
+                with open(self.p(tpl), "a") as f:
+                    f.write("mine\n")
+                src = tempfile.mkdtemp(prefix="skepr-src-")
+                self.addCleanup(shutil.rmtree, src, True)
+                shutil.copytree(ROOT, src, ignore=shutil.ignore_patterns(".git", "node_modules"), dirs_exist_ok=True)
+                with open(os.path.join(src, "templates", "worker.md"), "a") as f:
+                    f.write("release\n")
+                up = self.run_cmd(SKEPR, "update", "--root", self.root, "--source", src, "--no-build", "--yes")
+                self.assertTrue(os.path.isfile(self.p(tpl + ".new")), up.stdout + up.stderr)
+                p = self.run_cmd(self.p(".local/bin/skepr"), "uninstall", "--root", self.root)
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-                self.assert_gone(self.run_cmd(self.p(".local/bin/skepr"), "uninstall", "--root", self.root))
+                self.assertIn(f"kept (changed or yours): {tpl}\n", p.stdout)
+                self.assertFalse(os.path.exists(self.p(tpl + ".new")))
+                os.remove(self.p(tpl))
 
 
 if __name__ == "__main__":

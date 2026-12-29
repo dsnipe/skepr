@@ -3638,9 +3638,15 @@ def uninstall_web(a, root, rec, w):
         p = r.p(f"{BIN}/{name}")
         if os.path.islink(p) and os.path.realpath(p) == os.path.realpath(dest) and not a.dry_run:
             os.remove(p)
+    kept = []
     for rel in rec.get("files", {}):
-        if is_ours(rec, rel, read(r.p(rel))) and not a.dry_run:
+        b = read(r.p(rel))
+        if not is_ours(rec, rel, b):
+            if b is not None:
+                kept.append(rel)
+        elif not a.dry_run:
             os.remove(r.p(rel))
+    take_beside(r, rec, kept, move=False)
     # what the installs replaced, back where it was (the oldest copy of each)
     for b in reversed(rec.get("backups", [])) if not a.dry_run else []:
         for rel in walk_files(b) + [os.path.relpath(os.path.join(d, x), b) for d, ds, _ in os.walk(b) for x in ds if os.path.islink(os.path.join(d, x))]:
@@ -3657,14 +3663,21 @@ def uninstall_web(a, root, rec, w):
     if not a.dry_run:
         shutil.rmtree(r.p(STAGE), ignore_errors=True)
         marker_gone(root)
+        shutil.rmtree(os.path.join(w.roots["data"], "agent-browser"), ignore_errors=True)   # Skepr's own, for the task browser
         os.remove(r.p(WEB_RECORD))
         for d, _, _ in sorted(os.walk(r.p(SHARE)), reverse=True):
             try:
                 os.rmdir(d)
             except OSError:
                 pass
-    say(f"Skepr (web only) uninstalled from {root}{' (dry run)' if a.dry_run else ''}. Your data stays.")
+    # the copy of Skepr that Serve from unpacked here (INSTALL_THERE). Last: a run that stops before this is finished with it
+    sent = os.path.join(root, f"{SHARE}-src")
+    if not a.dry_run and os.path.realpath(rec.get("source") or "") == sent:
+        shutil.rmtree(sent, ignore_errors=True)
+    say(f"Skepr (web only) uninstalled from {root}{' (dry run)' if a.dry_run else ''}. Your data and your own changes stay.")
     say_stays(root, w)
+    for k in kept:
+        say(f"  kept (changed or yours): {k}")
     return 0
 
 
@@ -4082,9 +4095,25 @@ def before_removing(root, rec):
                    + finish_words(root, rec))
 
 
+def take_beside(r, rec, kept, move):
+    """Skepr's .new copies beside the person's own files go; one with their words in it stays, listed."""
+    for rel, sha in rec.get("beside", {}).items():
+        b = read(r.p(rel) + ".new")
+        if b is None:
+            continue
+        if not same_as(rel, b, sha):
+            kept.append(rel + ".new")
+        elif not r.dry:
+            r.backup(rel + ".new", move=True) if move else os.remove(r.p(rel) + ".new")
+
+
 def say_stays(root, w):
     """What an uninstall leaves, by path: `skepr where` is gone with the command."""
-    data = [p for p in dict.fromkeys([os.path.join(root, APP, "data"), *w.roots.values()]) if os.path.isdir(p)]
+    old = [os.path.join(root, ".herdr")] if w.level() == 1 else []   # data that never moved to Skepr's own folders
+    data = [p for p in dict.fromkeys([os.path.join(root, APP, "data"), *old, *w.roots.values()]) if os.path.isdir(p)]
+    keys = os.path.join(root, APP, "keys.json")
+    if os.path.isfile(keys):
+        say(f"  Herdr's keys stay, without Skepr's: {short(keys)}")
     if data:
         say("  your data stays in: " + ", ".join(short(p) for p in data))
     backups = os.path.join(root, APP, ".skepr-backup")
@@ -4152,6 +4181,7 @@ def uninstall_window(a, root, rec, w):
             r.backup(rel, move=True)
         elif read(r.p(rel)) is not None:
             kept.append(rel)
+    take_beside(r, rec, kept, move=True)
     # Keys: ours removed, the person's from before put back.
     path = r.p(f"{APP}/keys.json")
     try:
