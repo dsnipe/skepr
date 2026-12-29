@@ -16,7 +16,7 @@ KEPT = 20                                                   # records kept of ea
 RECORD_RE = re.compile(r"^\d{8}\.json$")
 KEYS = {"about", "each", "folders", "leads", "machine", "name", "names", "order", "command", "action"}
 FIELDS = {"icon": "its icon", "notes_dir": "its notes folder", "policy": "its news setting", "links": "its links"}
-PICK_AGAIN = "pick a lead again (Set lead… in its menu)"
+PICK_AGAIN = "pick a lead again (Choose a lead… in its menu)"
 
 
 # ---- a record ----------------------------------------------------------------------------------
@@ -61,6 +61,11 @@ def called(record, slug, title, name):
     doc = Doc({"version": 1, "projects": {"b": part["before"], "a": part["after"] or {}}}, record["machine"])
     lost = [name(c) for c in doc.spaces("b") if c not in doc.spaces("a")]
     return "move %s to %s" % (and_(lost), title(about)) if lost else record["name"]
+
+
+def identity(record):
+    """What names one change: its record's file and time. None without a record of its own (an older copy of the whole file)."""
+    return "%s %s" % (record["file"], record.get("ts")) if record.get("file") else None
 
 
 def title_of(record, slug):

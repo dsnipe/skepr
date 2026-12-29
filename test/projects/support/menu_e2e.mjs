@@ -2,16 +2,19 @@
 // hp runs. Started by test/projects/integration/test_sidebar_menu.py with HP_HOME and the fakes of the Python sandbox in the environment.
 //   node menu_e2e.mjs <python> <bin/hp> <projects.json> <step> [<step> …]
 // A card prints as { text, details }: details is the same card with "Details" open.
-// Steps: menu (right click, print the entries), plus (click "+" and print its menu), plus:undo (choose Undo there, print the plan card), pause|resume|status|undo|repair (choose the entry of a new menu; repair prints the plan card), late:<entry> (choose it in
-// the menu that was opened last), sh:<command> (something else happens meanwhile), toast (click the last toast),
-// apply, cancel (the card that is open), card (print the open card). Prints one JSON line per step.
-// U2 and U3: rename:<title>, add:<space name>[+<name>…], remove:<space name> (choose the entry of a new menu, fill in or click, print the plan card
-// that opens), rows:<add|remove|new> (print the rows of that picker without choosing), new:<name>|<space name>|<space name>… (the
-// "+", New project…, the name, the spaces, Create: prints the toast, or the plan card when a lead is concerned). Prints one JSON line per step.
-// U5: delete (choose Delete project… of a new menu; prints the plan card), headers (the ids of the project headers the sidebar draws; run after a write), key:<name> (a key on the open card, e.g. key:enter), card-red (is the card's apply button the red one).
-// U4: lead:<label> (choose Make lead… / Set lead…, click the row with that label, e.g. "apricot-site's Assistant", "tab Deployer in apricot-infra" or
-// "No lead"; prints the plan card; a row that cannot be clicked prints its rows instead), rows:lead (the rows of that picker, without choosing).
-// SF-32: colour:<name|auto> (choose Colour… of a new menu, print its rows, click that one; prints the toast; the one in force prints no toast).
+// Steps: menu (right click, print the entries), plus (click "+" and print its menu), plus:undo (choose "Bring back" there, print the
+// toast), status|repair|delete (choose the entry of a new menu; prints the card), late:<entry> (choose it in the menu that was opened last),
+// sh:<command> (something else happens meanwhile), toast (Undo on the last toast), apply, cancel (the card that is open). Prints one JSON
+// line per step.
+// Project settings (from the menu): settings (print the page), news (the switch "News to the lead"), late:news (the switch of the page
+// opened last), colour:<name|auto>, remove:<space name> ("Take out"), rows:remove (the lines of its spaces).
+// U2 and U3: rename:<title>, add:<space name>[+<name>…] (the plan card when something is asked, else the toast), rows:add,
+// new:<name>|<space name>|<space name>… (the "+", New project…, the name, the spaces, Create).
+// U5: headers (the ids of the project headers the sidebar draws; run after a write), key:<name> (a key on the open card, e.g. key:enter),
+// card-red (is the card's apply button the red one).
+// U4: lead:<label> ("Choose a lead…" in the menu, or the lead's field in Project settings; click the row with that label, e.g.
+// "apricot-site's Assistant", "tab Deployer in apricot-infra" or "No lead"; prints the plan card; a row that cannot be clicked prints its
+// rows instead, a field that cannot be used its toast), rows:lead (the rows of that picker, without choosing).
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { CONF, deliver, open, overlay } from "../sidebar/fake/window.js";
@@ -69,6 +72,26 @@ const menu = async () => {
   onRight(headers(view.draw().all())[0])({}, { stop_propagation() {} });
   return overlay(ran().filter(([n]) => n === "openOverlay").at(-1)[1]);
 };
+// Project settings, from the menu.
+const settingsPage = async () => {
+  (await menu()).draw().get("menu-settings").click();
+  return dialog("project-settings");
+};
+const has = (d, id) => d.draw().all().some((el) => el.arg("id") === id);
+// The lead's picker: the menu's "Choose a lead…" without a lead, the field in Project settings with one. A field that cannot be used says why.
+const leadPicker = async () => {
+  const m = await menu();
+  let d = null;
+  if (has(m, "menu-lead")) m.draw().get("menu-lead").click();
+  else {
+    const before = [count("openOverlay"), toasts().length];
+    d = await settingsPage();
+    d.draw().get("settings-lead").click();
+    await wait(() => count("openOverlay") > before[0] + 2 || toasts().length > before[1]);
+    if (toasts().length > before[1]) return { toast: toasts().at(-1) };
+  }
+  return { picker: await dialog("project-lead") };
+};
 // The dialog the last click opened, once it has read projects.json.
 const dialog = async (kind) => {
   const spec = ran().filter(([n, s]) => n === "openOverlay" && s.props?.view === kind).at(-1)[1];
@@ -100,37 +123,58 @@ const printed = () => {
   card.draw().get("card-details")?.click();
   return { text, details: card.draw().get("card-details") ? card.draw().text() : "" };
 };
+// The click that makes a change: the toast that follows it, or the plan card when something has to be asked first.
+const written = async (step, click, more = {}) => {
+  const cards = () => ran().filter(([n, s]) => n === "openOverlay" && s.props?.view === "project-plan").length;
+  const before = [toasts().length, cards(), count("projects-sidebar.menu")];
+  click();
+  await wait(() => count("projects-sidebar.menu") > before[2] || cards() > before[1]);
+  await pump();
+  await wait(() => toasts().length > before[0] || cards() > before[1]);
+  if (toasts().length > before[0]) return out({ step, ...more, toast: toasts().at(-1) });
+  await openCard();
+  out({ step, ...more, ...printed() });
+};
 for (const step of steps) {
   if (step === "menu") {
     shown = await menu();
     out({ step, text: shown.draw().text() });
-  } else if (step.startsWith("late:")) {
+  } else if (step.startsWith("late:") && step !== "late:news") {
     const before = toasts().length;
     shown.draw().get("menu-" + step.slice(5)).click();
     await pump();
     await wait(() => toasts().length > before);
     out({ step, toast: toasts().at(-1) });
   }
-  else if (step === "status" || step === "undo" || step === "repair" || step === "delete") {
+  else if (step === "status" || step === "repair" || step === "delete") {
     (await menu()).draw().get("menu-" + step).click();
     await openCard();
     out({ step, ...printed() });
-  } else if (step === "pause" || step === "resume") {
+  } else if (step === "settings") {
+    shown = await settingsPage();
+    out({ step, text: shown.draw().text() });
+  } else if (step === "news") {
     const before = toasts().length;
-    (await menu()).draw().get("menu-" + step).click();
+    (await settingsPage()).draw().get("settings-news-switch").click();
+    await pump();
+    await wait(() => toasts().length > before);
+    out({ step, toast: toasts().at(-1) });
+  } else if (step === "late:news") {
+    const before = toasts().length;
+    shown.draw().get("settings-news-switch").click();
     await pump();
     await wait(() => toasts().length > before);
     out({ step, toast: toasts().at(-1) });
   } else if (step.startsWith("colour:")) {
+    const name = step.slice(7);
     const before = toasts().length;
-    (await menu()).draw().get("menu-colour").click();
-    const pop = await overlay(ran().filter(([n, s]) => n === "openOverlay" && s.props?.view === "project-colour").at(-1)[1]);
-    const rows = rowsOf(pop, "colour-").filter((el) => /^colour-(auto|[a-z]+)$/.test(el.arg("id")) && !el.arg("id").startsWith("colour-sep")).map((el) => el.text());
-    const current = Boolean(pop.draw().get("colour-current-" + step.slice(7)));
-    pop.draw().get("colour-" + step.slice(7)).click();
+    const page = await settingsPage();
+    const current = (JSON.parse(text()).projects.apricot.color ?? "auto") === name;
+    const auto = page.draw().get("settings-colour-auto").text();
+    page.draw().get("settings-colour-" + name).click();
     await pump();
     if (!current) await wait(() => toasts().length > before);
-    out({ step, rows, toast: toasts().length > before ? toasts().at(-1) : null });
+    out({ step, auto, toast: toasts().length > before ? toasts().at(-1) : null });
   } else if (step.startsWith("rename:")) {
     (await menu()).draw().get("menu-rename").click();
     await pump();
@@ -147,50 +191,49 @@ for (const step of steps) {
     out({ step, field: view.lists.spaces.naming.input.value(), toast: toasts().at(-1) });
   } else if (step.startsWith("name:")) {
     await nameIt(step.slice(5), step);
-  } else if (step.startsWith("add:") || step.startsWith("remove:")) {
-    // "Add a space…": tick the row (names with "+" tick several) and Add. "Remove space…": click the row. What follows is the plan
-    // card, or, when nothing has to be asked, the toast; a row that cannot be taken prints the rows instead.
-    const [mode, name] = [step.split(":")[0], step.slice(step.indexOf(":") + 1)];
-    (await menu()).draw().get("menu-" + mode).click();
-    const [kind, prefix] = mode === "add" ? ["project-add", "new-space-"] : ["project-pick", "pick-"];
-    const d = await dialog(kind);
-    const picked = name.split("+").map((n) => rowNamed(d, prefix, n));
+  } else if (step.startsWith("add:")) {
+    // "Add a space…": tick the row (names with "+" tick several) and Add. What follows is the plan card, or, when nothing has to be
+    // asked, the toast; a row that cannot be taken prints the rows instead.
+    (await menu()).draw().get("menu-add").click();
+    const d = await dialog("project-add");
+    const picked = step.slice(4).split("+").map((n) => rowNamed(d, "new-space-", n));
     if (picked.some((row) => !row?.arg("on_click"))) {
-      out({ step, rows: rowsOf(d, prefix).map((el) => el.text()), text: d.draw().text() });
+      out({ step, rows: rowsOf(d, "new-space-").map((el) => el.text()), text: d.draw().text() });
     } else {
-      const cards = () => ran().filter(([n, s]) => n === "openOverlay" && s.props?.view === "project-plan").length;
-      const before = [toasts().length, cards(), count("projects-sidebar.menu")];
       for (const row of picked) row.click();
-      const said = mode === "add" ? d.draw().all().filter((el) => el.arg("id")?.startsWith("dialog-said-")).map((el) => el.text()) : [];
-      if (mode === "add") d.draw().get("dialog-go").click();
-      await wait(() => count("projects-sidebar.menu") > before[2] || cards() > before[1]);
-      await pump();
-      await wait(() => toasts().length > before[0] || cards() > before[1]);
-      if (toasts().length > before[0]) out({ step, said, toast: toasts().at(-1) });
+      const said = d.draw().all().filter((el) => el.arg("id")?.startsWith("dialog-said-")).map((el) => el.text());
+      await written(step, () => d.draw().get("dialog-go").click(), { said });
+    }
+  } else if (step.startsWith("remove:")) {
+    // "Take out" on the space's line in Project settings.
+    const d = await settingsPage();
+    const row = rowNamed(d, "settings-space-", step.slice(7));
+    const id = row?.arg("id").slice("settings-space-".length);
+    const take = d.draw().all().find((el) => el.arg("id") === "settings-takeout-" + id);
+    if (!take?.arg("on_click")) out({ step, rows: rowsOf(d, "settings-space-").map((el) => el.text()), text: d.draw().text() });
+    else await written(step, () => take.click());
+  } else if (step.startsWith("lead:")) {
+    const { picker: d, toast } = await leadPicker();
+    if (!d) out({ step, toast });
+    else {
+      const row = rowsOf(d, "lead-").find((el) => el.text().startsWith(step.slice(5)));
+      if (!row?.arg("on_click")) out({ step, rows: rowsOf(d, "lead-").map((el) => el.text()), text: d.draw().text() });
       else {
+        row.click();
         await openCard();
-        out({ step, said, ...printed() });
+        out({ step, ...printed() });
       }
     }
-  } else if (step.startsWith("lead:")) {
-    (await menu()).draw().get("menu-lead").click();
-    const d = await dialog("project-lead");
-    const row = rowsOf(d, "lead-").find((el) => el.text().startsWith(step.slice(5)));
-    if (!row?.arg("on_click")) out({ step, rows: rowsOf(d, "lead-").map((el) => el.text()), text: d.draw().text() });
-    else {
-      row.click();
-      await openCard();
-      out({ step, ...printed() });
-    }
   } else if (step === "rows:lead") {
-    (await menu()).draw().get("menu-lead").click();
-    const d = await dialog("project-lead");
+    const { picker: d } = await leadPicker();
     out({ step, rows: rowsOf(d, "lead-").map((el) => el.text()), text: d.draw().text() });
-  } else if (step.startsWith("rows:")) {
-    const mode = step.slice(5);
-    (await menu()).draw().get("menu-" + (mode === "new" ? "new" : mode)).click();
-    const d = await dialog({ new: "project-new", add: "project-add" }[mode] ?? "project-pick");
-    out({ step, rows: rowsOf(d, mode === "remove" ? "pick-" : "new-space-").map((el) => el.text()), text: d.draw().text() });
+  } else if (step === "rows:add") {
+    (await menu()).draw().get("menu-add").click();
+    const d = await dialog("project-add");
+    out({ step, rows: rowsOf(d, "new-space-").map((el) => el.text()), text: d.draw().text() });
+  } else if (step === "rows:remove") {
+    const d = await settingsPage();
+    out({ step, rows: rowsOf(d, "settings-space-").map((el) => el.text()), text: d.draw().text() });
   } else if (step.startsWith("new:")) {
     const [name, ...chosen] = step.slice(4).split("|");
     (await plusMenu()).draw().get("menu-new").click();
@@ -214,16 +257,23 @@ for (const step of steps) {
   } else if (step === "plus") {
     out({ step, text: (await plusMenu()).draw().text() });
   } else if (step === "plus:undo") {
-    (await plusMenu()).draw().get("menu-undo").click();
-    await openCard();
-    out({ step, ...printed() });
+    // "Bring back <project>": at once, no card.
+    const m = await plusMenu();
+    await written(step, () => m.draw().get("menu-undo").click());
   } else if (step === "toast") {
+    // Undo on the last toast: at once while the change is still the newest one of its project, else the plan card.
     const { name } = toasts().at(-1).action;
-    const before = count("openOverlay");
+    const before = [toasts().length, count("openOverlay")];
     deliver(name.split(".")[1]);
-    await wait(() => count("openOverlay") > before);
-    await openCard();
-    out({ step, ...printed() });
+    for (let i = 0; i < 4000 && toasts().length === before[0] && count("openOverlay") === before[1]; i += 1) {
+      await pump();
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    if (toasts().length > before[0]) out({ step, toast: toasts().at(-1) });
+    else {
+      await openCard();
+      out({ step, ...printed() });
+    }
   } else if (step === "apply") {
     const before = [toasts().length, count("openOverlay")];
     card.draw().get("card-apply").click();

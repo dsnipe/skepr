@@ -1,4 +1,4 @@
-// The dialogs of the project menu (docs/projects/sidebar-contract.md sections 11 and 12): Rename, Add a space, Remove space, New project, and the plan
+// The dialogs of the project menu (docs/projects/sidebar-contract.md sections 11 and 12): Rename, Add a space, New project, and the plan
 // card they lead to. Each is this mod opened again with props { view, … } (main.js). They only choose names: nothing here runs hp or writes a
 // file. The plan card (views/project-menu.js) shows hp's own plan, and only its button changes a project (Q-41, Q-42).
 import { div } from "gpui-kit";
@@ -17,7 +17,9 @@ const close = () => closeOverlay(props().overlay);
 
 const dialog = (width, height, view, more = {}) => openOverlay({ mod: MOD, kind: "dialog", modal: true, width, height, ...more, props: view });
 export const openRename = (title) => dialog(380, 190, { view: "project-rename", project: title });
-export const openPick = (mode, { project, title, machine }) => dialog(420, 420, { view: mode === "add" ? "project-add" : "project-pick", mode, project, title, machine: machine ?? null });
+export const openAdd = ({ project, title, machine }) => dialog(420, 420, { view: "project-add", project, title, machine: machine ?? null });
+// Project settings (SF-251, views/project-settings.js): sized by itself, as the plan card is.
+export const openSettings = ({ project, title, machine }) => dialog(480, 720, { view: "project-settings", project, title, machine: machine ?? null }, { frame: "none" });
 // now: { bound, session }, who leads as the sidebar knows it (leadChoices)
 export const openLeadPick = ({ project, title, machine, now }) => dialog(460, 460, { view: "project-lead", project, title, machine: machine ?? null, ...(now ? { now } : {}) });
 // preselect: the id of a space that stands ticked (a space's menu, "New project…").
@@ -155,12 +157,12 @@ export class RenameDialog extends Dialog {
 // ── The pickers: a list of spaces by name ────────────────────────────────────────────────────────────────────────────────────────────
 
 // What a picker offers now: reads projects.json (every failure is "could not be read") and the window's spaces.
-function readText() {
+export function readText() {
   return readTextFile(`${appHome().replace(/\/[^/]+\/?$/, "")}/herdr-projects/projects.json`).catch(() => "");
 }
 
 class Picker extends Dialog {
-  // mode: "new" | "add" | "remove"; project: its slug, for add and remove.
+  // mode: "new" | "add" | "lead"; project: its slug, for add and lead.
   load(mode, cx) {
     this.mode = mode;
     this.text = undefined; // not read yet
@@ -285,55 +287,6 @@ class Picker extends Dialog {
       .when(Boolean(tag), (el) => el.child(div().flex_none().px(6).rounded(5).border_1().border_color(t.border).text_size(TEXT.caption).text_color(t.dim).child(tag)))
       .child(div().flex_1())
       .child(div().min_w(0).truncate().text_size(TEXT.label).text_color(t.dim).child(r.ref && r.ref !== r.name ? [r.note, tilde(r.folder, r.machine)].filter(Boolean).join(" · ") : r.note ?? tilde(r.folder, r.machine)));
-  }
-}
-
-export class PickDialog extends Picker {
-  init(given, cx) {
-    super.init(given, cx);
-    this.filter = this.field("Filter spaces", "", () => this.take(this.lit()), cx);
-    this.load(props().mode, cx);
-  }
-
-  changed() {
-    this.at = 0;
-  }
-
-  // The rows the filter leaves, and which of them the keys can stop at.
-  rows() {
-    const { rows, empty } = this.choices();
-    const shown = filterChoices(rows, this.filter.value());
-    return { shown, empty: rows.length ? "No space matches" : empty ?? "Nothing to choose", pickable: shown.filter((r) => r.pickable) };
-  }
-
-  lit() {
-    const { pickable } = this.rows();
-    return pickable[Math.min(this.at, pickable.length - 1)];
-  }
-
-  take(row) {
-    if (!row?.pickable) return;
-    const { title } = props();
-    close();
-    request({ action: "remove", project: title, args: { space: row.ref, names: [row.name] }, ifAsked: true });
-  }
-
-  key(e) {
-    const { pickable } = this.rows();
-    if (e.key === "down" && pickable.length) this.at = (this.at + 1) % pickable.length;
-    else if (e.key === "up" && pickable.length) this.at = (this.at + pickable.length - 1) % pickable.length;
-    else return super.key(e);
-    return true;
-  }
-
-  render() {
-    const t = theme();
-    const { title } = props();
-    const { shown, empty } = this.rows();
-    const lit = this.lit();
-    const rows = shown.map((r) => this.row(t, `pick-${r.id}`, r, { lit: r.id === lit?.id, onClick: () => this.take(r) }));
-    const head = `Remove a space from ${title}`;
-    return this.draw(t, head, [this.frame(t, this.filter), this.list(t, rows, empty)], [button("card-close", "Cancel", t, false, close)]);
   }
 }
 
@@ -486,7 +439,7 @@ export class LeadDialog extends Picker {
 // ── New project ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // A folder as the list shows it: "" is the home, and a home path starts with "~". null: the window did not say.
-function tilde(folder, machine) {
+export function tilde(folder, machine) {
   if (folder === null) return "";
   if (folder === "") return "~";
   if (machine) return folder.replace(/^\/(home|Users)\/[^/]+(?=\/|$)/, "~");
@@ -541,9 +494,11 @@ export class NewProjectDialog extends Picker {
     return { rows, empty, taken, chosen, from, made, blocked, stuck, folder: made ? this.folder.key() : "" };
   }
 
-  // The folder field was typed in.
+  // A field was typed in. The folder is looked at again only when its own text changed, not at each letter of the name.
   changed() {
-    if (this.folder?.input) this.folder.check(this.cx);
+    if (!this.folder?.input || this.folder.text === this.typedFolder) return;
+    this.typedFolder = this.folder.text;
+    this.folder.check(this.cx);
   }
 
   // With a folder of its own: it is made, then the tab bar makes its space (mods/newspace's way, coordinator.js), and the
@@ -641,7 +596,7 @@ export class NewProjectDialog extends Picker {
       ? emptiedSaid(gone)
       : away
         ? "No lead, automatic colour. A lead can be picked once it has a space on this computer."
-        : "No lead, automatic colour. Change both later in its menu.";
+        : "No lead, automatic colour. Change both later in Project settings.";
     const body = [
       div().flex_none().text_size(TEXT.label).text_color(t.dim).child("Name"),
       name,

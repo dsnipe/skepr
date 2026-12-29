@@ -18,7 +18,7 @@ const DONE = ok({ plan: ["Plan: undo the last change (rename Shop Store)"], diff
 
 // What hp says the next undo takes back, unless a test says otherwise (`hp project undo --next`): the sidebar asks it on its own.
 const NEXT = "project undo --next --json";
-const nextSaid = (next = { shop: "rename" }, deleted = null) => ({ code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, next, deleted }) });
+const nextSaid = (next = { shop: "rename" }, deleted = null, changes = {}) => ({ code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, next, changes, deleted }) });
 // The sidebar with a scripted `hp`: answers[<words>] is a result, a list of results, or an Error.
 async function sidebar(name, answers = {}, more = {}) {
   const calls = [];
@@ -56,6 +56,20 @@ async function menuOf(view) {
   return { spec, ...(await overlay(spec)) };
 }
 // One entry chosen and, like Herdr, the command it ran delivered to the sidebar that stays.
+// A request as a popup leaves it (the settings page's switch, a swatch, Take out), delivered to the sidebar that stays.
+async function ask(view, job) {
+  globalThis.fake.shared[BOX] = [{ ...job, at: Date.now() }];
+  assert.equal(deliver("menu"), true);
+  await view.settle();
+  return view;
+}
+const pausing = (view, title = "Shop") => ask(view, { action: "pause", project: title });
+// The project settings page, as the menu's entry opens it, with the file read.
+async function settingsOf(view, project = "shop", title = "Shop") {
+  const page = await overlay({ props: { view: "project-settings", project, title, machine: "mac-a" } });
+  await page.settle();
+  return page;
+}
 async function choose(view, id) {
   const menu = await menuOf(view);
   menu.draw().get("menu-" + id).click();
@@ -73,8 +87,9 @@ async function after(view) {
 test("a right click on the header opens the menu at the pointer, as a popup of this mod as tall as its entries", async () => {
   const view = await sidebar("tab-lead-working");
   const { spec, draw } = await menuOf(view);
-  assert.deepEqual(spec, { mod: "projects-sidebar", kind: "popup", width: 210, height: 387, props: { view: "project-menu", project: "shop", title: "Shop", status: "active", open: { pane: "pA2" }, machine: "mac-a", lead: { label: "Make lead…", disabled: null }, stale: false, undo: "rename", colour: null } });
-  assert.equal(draw().text(), "Open the lead Show status Rename Colour… Add a space… Remove space… Make lead… Pause New project… Undo: rename Delete project…");
+  assert.deepEqual(spec, { mod: "projects-sidebar", kind: "popup", width: 210, height: 214, props: { view: "project-menu", project: "shop", title: "Shop", open: { pane: "pA2" }, machine: "mac-a", lead: { label: "Make lead…", disabled: null }, stale: false } });
+  assert.equal(draw().text(), "Open the lead Alt+0 Add a space… Show status Rename Project settings… Delete project…");
+  assert.deepEqual(draw().icons(), ["lead-cells-14", "folder-plus", "list-checks", "square-pen", "settings", "trash-2"]);
   assert.deepEqual(view.ran().map(([n]) => n), ["openOverlay"]); // nothing else ran: no click, no fold
 });
 test("the … button is there while the pointer is on the header and opens the same menu; the header's click is not run", async () => {
@@ -108,14 +123,18 @@ test("leaving one header after entering the next keeps the next one's button", a
   assert.ok(head("tools").get("project-more-tools"));
   assert.equal(head("shop").get("project-more-shop"), undefined);
 });
-test("Open the lead runs what the header's Lead button runs; a project without a lead has no such entry", async () => {
+test("Open the lead runs what the header's Lead button runs; a project without a lead offers Choose a lead… instead", async () => {
   let view = await choose(await sidebar("tab-lead-working"), "open");
   assert.deepEqual(view.ran().slice(1), [["closeOverlay", "o1"], ["pane.focus", { pane: "pA2" }]]);
   view = await choose(await sidebar("tab-lead-detached-chat"), "open");
   assert.deepEqual(view.ran().slice(2), [["space.select", { id: "spA" }], ["tab.select", { id: "tA2" }]]);
-  const menu = await menuOf(await sidebar("leadless"));
+  view = await sidebar("leadless");
+  const menu = await menuOf(view);
   assert.equal(menu.draw().get("menu-open"), undefined);
-  assert.equal(menu.draw().text(), "Show status Rename Colour… Add a space… Remove space… Set lead… Pause New project… Undo: rename Delete project…");
+  assert.equal(menu.draw().text(), "Choose a lead… Add a space… Show status Rename Project settings… Delete project…");
+  assert.equal(menu.spec.height, 214);
+  menu.draw().get("menu-lead").click();
+  assert.deepEqual(view.overlays().at(-1).props, { view: "project-lead", project: "shop", title: "Shop", machine: "mac-a" });
 });
 test("Show status opens a card that runs hp status and shows what it printed", async () => {
   const view = await choose(await sidebar("tab-lead-working", { "status -- Shop": { code: 0, stdout: "Project shop \"Shop\" (active)\n  shop-site  ready 1\n", stderr: "" } }), "status");
@@ -140,45 +159,34 @@ test("the status card says it is reading, and says so when hp fails or does not 
   }
   assert.ok(view);
 });
-test("Pause applies at once: one hp project call by the project's name, a toast with Undo, no card", async () => {
-  const view = await choose(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"], card: { toast: "The lead hears no news until you resume." } }) }), "pause");
+test("News to the lead off: one hp project pause by the project's name, a toast with Undo, no card", async () => {
+  const view = await pausing(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"], change: "00000001.json t", card: { toast: "x" } }) }));
   assert.deepEqual(view.words(), ["project pause --json --yes -- Shop"]);
-  assert.equal(view.overlays().length, 1); // the menu, no card
-  assert.deepEqual(view.toasts(), [{ title: "Shop is paused", body: "The lead hears no news until you resume.", level: "info", timeout: 12000, action: { name: "projects-sidebar.undo-#", label: "Undo" } }]);
+  assert.deepEqual(view.overlays(), []);
+  assert.deepEqual(view.toasts(), [{ title: "News to Shop's lead is off", body: "Tasks keep running. The lead isn't told what happens, now or later.", level: "info", timeout: 12000, action: { name: "projects-sidebar.undo-#", label: "Undo" } }]);
   assert.deepEqual(globalThis.fake.shared[BOX], []); // the request was taken
 });
-test("a paused project offers Resume, which applies at once too", async () => {
-  const input = fixture("tab-lead-working");
-  input.projects.projects.shop.status = "paused";
-  const view = await choose(await sidebar("tab-lead-working", { "project resume --json --yes -- Shop": ok({ plan: ["Plan: resume Shop"] }) }, { projects: input.projects }), "resume");
+test("News to the lead on again runs hp project resume", async () => {
+  const view = await ask(await sidebar("tab-lead-working", { "project resume --json --yes -- Shop": ok({ plan: ["Plan: resume Shop"] }) }), { action: "resume", project: "Shop" });
   assert.deepEqual(view.words(), ["project resume --json --yes -- Shop"]);
-  assert.equal(view.toasts()[0].title, "Shop is active again");
-});
-test("after a write the sidebar reads projects.json again at once, so the menu says Resume", async () => {
-  const view = await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"] }) });
-  const conf = "/home/p/.config/herdr-projects/projects.json";
-  const data = JSON.parse(globalThis.fake.files[conf]);
-  data.projects.shop.status = "paused";
-  globalThis.fake.files[conf] = JSON.stringify(data);
-  await choose(view, "pause");
-  assert.match((await menuOf(view)).draw().text(), /Resume/);
+  assert.equal(view.toasts()[0].title, "News to Shop's lead is on");
 });
 test("a pause that fails is a red toast with hp's one line and no Undo", async () => {
   for (const [answer, title, body] of [
     [{ code: 2, stdout: "", stderr: "hp project: no project 'Shop' (the projects: tools)\n" }, "Could not pause Shop", "no project 'Shop' (the projects: tools)"],
     [new Error("timed out after 10000 ms"), "No answer while trying to pause Shop", "timed out after 10000 ms. Look at the project before you try again"],
   ]) {
-    const view = await choose(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": answer }), "pause");
+    const view = await pausing(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": answer }));
     assert.deepEqual(view.toasts(), [{ title, body, level: "error", timeout: 12000 }]);
   }
 });
 test("an hp that does not say the project's id gets no Undo button: a name could undo another project's change", async () => {
-  const view = await choose(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ id: undefined, plan: ["Plan: pause Shop"] }) }), "pause");
+  const view = await pausing(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ id: undefined, plan: ["Plan: pause Shop"] }) }));
   assert.equal(view.toasts()[0].action, undefined);
 });
 test("an hp that does not answer what can be taken back keeps the last answer and is asked again", async () => {
   const view = await sidebar("tab-lead-working", { "project undo --next --json": [nextSaid(), { code: 1, stdout: "", stderr: "busy" }, nextSaid({ shop: "pause" })] });
-  assert.match((await menuOf(view)).draw().text(), /Undo: rename/);
+  assert.equal(view.lists.spaces.undos.next.shop, "rename");
   const data = JSON.parse(globalThis.fake.files[CONF]);
   data.projects.shop.title = "Store";
   globalThis.fake.files[CONF] = JSON.stringify(data);
@@ -189,24 +197,38 @@ test("an hp that does not answer what can be taken back keeps the last answer an
   await view.settle();
   assert.equal(view.lists.spaces.undos.next.shop, "pause");
 });
-test("the toast's Undo opens the plan card of that toast's project and writes nothing by itself", async () => {
-  const view = await sidebar("tab-lead-working", { "project pause --json --yes -- A": ok({ id: "a", plan: ["Plan: pause A"] }), "project pause --json --yes -- B": ok({ id: "b", plan: ["Plan: pause B"] }) });
-  globalThis.fake.shared[BOX] = [{ action: "pause", project: "A", at: Date.now() }, { action: "pause", project: "B", at: Date.now() }];
-  assert.equal(deliver("menu"), true);
+test("the toast's Undo takes its own change back at once, by the project's id, and says so", async () => {
+  const view = await sidebar("tab-lead-working", {
+    [NEXT]: nextSaid({ shop: "pause" }, null, { shop: "00000001.json t" }),
+    "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"], change: "00000001.json t" }),
+    "project undo --json --yes --id -- shop": DONE,
+  });
+  await pausing(view);
+  view.undoButton();
   await view.settle();
-  const [first] = view.toasts();
-  assert.deepEqual(first.action, { name: "projects-sidebar.undo-#", label: "Undo" });
-  const name = globalThis.fake.ran.find(([n]) => n === "notify")[1].action.name; // the older toast's button
-  assert.equal(deliver(name.slice("projects-sidebar.".length)), true);
-  await view.settle();
-  assert.deepEqual(view.overlays().map((s) => [s.kind, s.modal, s.frame, s.props]), [["dialog", true, "none", { view: "project-plan", action: "undo", changed: false, project: "a" }]]); // by its id
+  assert.deepEqual(view.words(), ["project pause --json --yes -- Shop", "project undo --json --yes --id -- shop"]);
+  assert.deepEqual(view.overlays(), []); // no card
+  assert.deepEqual(view.toasts().at(-1), { title: "Undone", body: "It is as it was before.", level: "info", timeout: 8000 });
   assert.equal(deliver("undo-nobody"), true); // a button whose project was not kept: nothing is taken back
   await view.settle();
-  assert.equal(view.overlays().length, 1);
+  assert.equal(view.words().length, 2);
 });
-test("Undo the last change shows the plan card first; only Apply writes, and only the plan that was shown", async () => {
-  const view = await choose(await sidebar("tab-lead-working", { "project undo --json --dry-run --id -- shop": PLAN, "project undo --json --yes --id -- shop": DONE }), "undo");
-  const card = await overlay(view.overlays().at(-1));
+test("a toast's Undo after somebody else's change writes nothing: the card says what would go back", async () => {
+  for (const [changes, change] of [[{ shop: "00000002.json t" }, "00000001.json t"], [{}, "00000001.json t"], [{ shop: "00000001.json t" }, undefined]]) {
+    const view = await sidebar("tab-lead-working", {
+      [NEXT]: nextSaid({ shop: "rename" }, null, changes),
+      "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"], change }),
+    });
+    await pausing(view);
+    view.undoButton();
+    await view.settle();
+    assert.deepEqual(view.words(), ["project pause --json --yes -- Shop"]);
+    assert.deepEqual(view.overlays().map((s) => [s.kind, s.props]), [["dialog", { view: "project-plan", action: "undo", changed: false, project: "shop" }]]);
+  }
+});
+test("the card of an undo shows the plan; only Apply writes, and only the plan that was shown", async () => {
+  const view = await sidebar("tab-lead-working", { "project undo --json --dry-run --id -- shop": PLAN, "project undo --json --yes --id -- shop": DONE });
+  const card = await overlay({ props: { view: "project-plan", action: "undo", changed: false, project: "shop" } });
   assert.match(card.draw().text(), /Reading…/);
   assert.equal(card.draw().get("card-apply"), undefined);
   await card.settle();
@@ -222,8 +244,8 @@ test("Undo the last change shows the plan card first; only Apply writes, and onl
 });
 test("a plan that changed while the card was open is shown again, not applied", async () => {
   const other = ok({ plan: ["Plan: undo the last change (add Shop shop-data)"], diff: ["-  sp"], written: false, card: said("Undo adding shop-data to Shop?", "Undo", [["Goes", "shop-data from Shop."]]) });
-  const view = await choose(await sidebar("tab-lead-working", { "project undo --json --dry-run --id -- shop": [PLAN, other] }), "undo");
-  const card = await overlay(view.overlays().at(-1));
+  const view = await sidebar("tab-lead-working", { "project undo --json --dry-run --id -- shop": [PLAN, other] });
+  const card = await overlay({ props: { view: "project-plan", action: "undo", changed: false, project: "shop" } });
   await card.settle();
   card.draw().get("card-apply").click();
   await after(view);
@@ -269,9 +291,11 @@ test("the menu's keys: arrows move over the entries, Enter runs the lit one, Esc
   key("down");
   key("down");
   key("down");
+  key("down");
   assert.deepEqual(lit(), ["menu-rename"]);
   key("escape");
   assert.deepEqual(view.ran().at(-1), ["closeOverlay", "o1"]);
+  key("up");
   key("up");
   key("up");
   key("enter");
@@ -285,7 +309,7 @@ test("requests wait in order, a stale or foreign one is dropped, and one that fa
   deliver("menu");
   await view.settle();
   assert.deepEqual(view.words(), [pause("A"), pause("B")]);
-  assert.deepEqual(view.toasts().map((t) => t.title), ["No answer while trying to pause A", "B is paused"]);
+  assert.deepEqual(view.toasts().map((t) => t.title), ["No answer while trying to pause A", "News to B's lead is off"]);
   assert.equal(deliver("menu"), true); // an empty box runs nothing, and the sidebar still listens
   await view.settle();
   assert.equal(view.words().length, 2);
@@ -310,15 +334,15 @@ test("a command that cannot be done is said in the console and the sidebar keeps
   const view = await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"] }) });
   const ran = globalThis.fake.ran;
   globalThis.fake.ran = { push: () => { throw new Error("no overlay"); }, filter: () => [] }; // openOverlay throws
-  globalThis.fake.shared["projects-sidebar.undos"] = { a: "Shop" };
+  globalThis.fake.shared["projects-sidebar.undos"] = { a: { project: "shop", change: null } };
   assert.equal(deliver("undo-a"), true);
   await view.settle();
   globalThis.fake.ran = ran;
-  assert.deepEqual(warned, ["projects-sidebar: the menu's command undo-a failed: no overlay"]);
+  assert.deepEqual(warned, ["projects-sidebar: the change undo failed: no overlay"]);
   globalThis.fake.shared[BOX] = [{ action: "pause", project: "Shop", at: Date.now() }];
   assert.equal(deliver("menu"), true); // it still listens
   await view.settle();
-  assert.equal(view.toasts()[0].title, "Shop is paused");
+  assert.equal(view.toasts()[0].title, "News to Shop's lead is off");
 });
 test("a toast that cannot be shown does not stop the next request", async (t) => {
   t.mock.method(console, "warn", () => {});
@@ -341,7 +365,7 @@ test("a toast that cannot be shown does not stop the next request", async (t) =>
   assert.equal(thrown, 1);
   assert.equal(before, atFirst + 1); // the file was read again after A all the same
   assert.deepEqual(view.words(), [pause("A"), pause("B")]);
-  assert.deepEqual(view.toasts().map((n) => n.title), ["B is paused"]);
+  assert.deepEqual(view.toasts().map((n) => n.title), ["News to B's lead is off"]);
 });
 test("an undo request without the plan that was shown never writes", async () => {
   const view = await sidebar("tab-lead-working", { "project undo --json --dry-run": PLAN, "project undo --json --yes": DONE });
@@ -352,7 +376,7 @@ test("an undo request without the plan that was shown never writes", async () =>
   assert.equal(view.overlays().at(-1).props.view, "project-plan");
 });
 test("hp has its own limits: ten seconds for a change or a plan, longer for the status", async () => {
-  const view = await choose(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"] }), "project undo --json --dry-run": PLAN, "status -- Shop": { code: 0, stdout: "x", stderr: "" } }), "pause");
+  const view = await pausing(await sidebar("tab-lead-working", { "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"] }), "project undo --json --dry-run": PLAN, "status -- Shop": { code: 0, stdout: "x", stderr: "" } }));
   await overlay({ props: { view: "project-plan", action: "undo" } });
   await overlay({ props: { view: "project-status", title: "Shop" } });
   await view.settle();
@@ -361,14 +385,14 @@ test("hp has its own limits: ten seconds for a change or a plan, longer for the 
 test("without an app home folder hp cannot run: a toast says so and nothing throws", async () => {
   const view = await sidebar("tab-lead-working");
   globalThis.fake.noAppHome = true;
-  await choose(view, "pause");
+  await pausing(view);
   assert.equal(view.toasts()[0].level, "error");
   assert.deepEqual(view.calls, []);
 });
 test("the narrow rail has no header and so no menu; a folded project has both", async () => {
   assert.equal((await sidebar("tab-lead-working", {}, { width: 60 })).draw().get("project-shop"), undefined);
   const view = await sidebar("tab-lead-working", {}, { stored: { "projects.folded": '["shop"]' } });
-  assert.match((await menuOf(view)).draw().text(), /Pause/);
+  assert.match((await menuOf(view)).draw().text(), /Project settings…/);
 });
 test("under herdr-app check nothing is started and no command is waited for", async () => {
   const view = await sidebar("tab-lead-working", {}, { more: { checking: true } });
@@ -473,7 +497,7 @@ test("Add a space… ticks any number of the spaces the project does not hold, o
   window.spaces.push({ id: "spF", name: "infra", machine: null, tabs: [] });
   const view = await sidebar("tab-lead-working", {}, { window: { ...window, hc: listing("connected") }, projects: input.projects });
   const dialog = await dialogOf(view, "add", "project-add");
-  assert.deepEqual(dialog.open.props, { view: "project-add", mode: "add", project: "shop", title: "Shop", machine: "mac-a" });
+  assert.deepEqual(dialog.open.props, { view: "project-add", project: "shop", title: "Shop", machine: "mac-a" });
   assert.match(dialog.draw().text(), /^Add to Shop/);
   assert.equal(row(dialog, "spA"), undefined); // the project's own
   assert.equal(row(dialog, "vm-demo/sp1").text(), "billing vm-demo ~/billing");
@@ -549,27 +573,86 @@ test("Add a space… that takes another project's last space, no lead anywhere: 
 // hp's plan says whether a change asks (ask: false, no lead and no last space); then it is written at once, with Undo.
 const planned = (ask, title, button, rows = []) => ok({ id: "shop", ask, plan: ["Plan: x"], diff: ["+a"], written: false, card: said(title, button, rows, { toast: "Its tabs stay." }) });
 
-test("Remove space… offers the project's own spaces, the lead's too, and with no lead concerned takes one out at once, with Undo", async () => {
+// The fake hp writes what the real one would, so what the list behind shows next comes from the file.
+const writes = (change, more = {}) => () => {
+  const data = JSON.parse(globalThis.fake.files[CONF]);
+  change(data.projects.shop);
+  globalThis.fake.files[CONF] = JSON.stringify(data);
+  return ok({ plan: ["Plan: x"], change: "c", ...more });
+};
+
+test("a name written in Project settings is in the list at once, and the toast's Undo takes it back", async () => {
+  const view = await sidebar("tab-lead-working", {
+    [NEXT]: nextSaid({ shop: "rename" }, null, { shop: "c" }),
+    "project rename --json --yes -- Shop Store": writes((p) => (p.title = "Store")),
+    "project undo --json --yes --id -- shop": writes((p) => (p.title = "Shop")),
+  });
+  const page = await settingsOf(view);
+  page.view.part.input.set("Store");
+  page.view.part.input.fire("submit");
+  await after(view);
+  assert.ok(view.header().text().startsWith("Store"), view.header().text());
+  view.undoButton();
+  await view.settle();
+  assert.ok(view.header().text().startsWith("Shop"), view.header().text());
+});
+test("a name Project settings cannot take is said under the field and nothing is run", async () => {
+  const view = await sidebar("tab-lead-working");
+  const page = await settingsOf(view);
+  page.view.part.input.set("  ");
+  page.view.part.input.fire("submit");
+  assert.ok(page.draw().get("settings-error"));
+  assert.deepEqual(view.words(), []);
+});
+test("a swatch in Project settings writes the colour, seen in the list at once, and Undo takes it back", async () => {
+  const view = await sidebar("tab-lead-working", {
+    [NEXT]: nextSaid({ shop: "colour" }, null, { shop: "c" }),
+    "project set --json --yes -- Shop color violet": writes((p) => (p.color = "violet")),
+    "project undo --json --yes --id -- shop": writes((p) => delete p.color),
+  });
+  const page = await settingsOf(view);
+  const written = () => JSON.parse(globalThis.fake.files[CONF]).projects.shop.color;
+  page.draw().get("settings-colour-violet").click();
+  await after(view);
+  assert.equal(written(), "violet");
+  assert.equal(view.lists.spaces.projectsText, globalThis.fake.files[CONF]);
+  view.undoButton();
+  await view.settle();
+  assert.equal(written(), undefined);
+  assert.equal(view.lists.spaces.projectsText, globalThis.fake.files[CONF]);
+});
+test("the switch in Project settings pauses the news, and resumes a paused project's", async () => {
+  for (const [status, command] of [[undefined, "pause"], ["paused", "resume"]]) {
+    const input = fixture("tab-lead-working");
+    if (status) input.projects.projects.shop.status = status;
+    const view = await sidebar("tab-lead-working", { [`project ${command} --json --yes -- Shop`]: ok({ plan: ["Plan: x"] }) }, { projects: input.projects });
+    const page = await settingsOf(view);
+    assert.equal(page.draw().get("settings-news-said").text().startsWith("Tasks keep running"), Boolean(status));
+    page.draw().get("settings-news-switch").click();
+    await after(view);
+    assert.deepEqual(view.words(), [`project ${command} --json --yes -- Shop`]);
+  }
+});
+test("Project settings lists the project's spaces with Take out; with no lead concerned one leaves at once, with Undo", async () => {
   const view = await sidebar("tab-lead-working", {
     "project remove --json --dry-run -- Shop shop-ops": planned(false, "Take shop-ops out of Shop?", "Take out"),
-    "project remove --json --yes -- Shop shop-ops": ok({ id: "shop", plan: ["Plan: x"], card: said("Take shop-ops out of Shop?", "Take out", [], { toast: "Its tabs stay." }) }),
+    "project remove --json --yes -- Shop shop-ops": ok({ id: "shop", plan: ["Plan: x"], change: "c", card: said("Take shop-ops out of Shop?", "Take out", [], { toast: "Its tabs stay." }) }),
   }, { window: named() });
-  const dialog = await dialogOf(view, "remove", "project-pick");
-  assert.match(dialog.draw().text(), /^Remove a space from Shop/);
-  const rows = () => dialog.draw().all().filter((el) => /^pick-/.test(el.arg("id") ?? "")).map((el) => el.arg("id"));
-  assert.deepEqual(rows(), ["pick-spB", "pick-spA", "pick-spC"]); // window order
-  assert.match(dialog.draw().get("pick-spA").text(), /the lead's space$/);
-  dialog.draw().get("pick-spC").click();
+  const page = await settingsOf(view);
+  const rows = () => page.draw().all().filter((el) => /^settings-space-/.test(el.arg("id") ?? "")).map((el) => el.arg("id"));
+  assert.deepEqual(rows(), ["settings-space-spB", "settings-space-spA", "settings-space-spC"]); // window order
+  assert.equal(page.draw().get("settings-space-spC").text(), "shop-ops /f/spC Take out");
+  page.draw().get("settings-takeout-spC").click();
   await after(view);
   assert.deepEqual(view.words(), ["project remove --json --dry-run -- Shop shop-ops", "project remove --json --yes -- Shop shop-ops"]);
-  assert.equal(view.overlays().length, 2); // the menu and the dialog: no card
+  assert.equal(view.overlays().length, 0); // no card, and the page stays
   const toast = view.toasts().at(-1);
   assert.deepEqual([toast.title, toast.body, toast.action.label], ["Took shop-ops out of Shop", "Its tabs stay.", "Undo"]);
 });
-test("Remove space… opens the card when hp says it asks", async () => {
+test("Take out opens the card when hp says it asks", async () => {
   const view = await sidebar("tab-lead-working", { "project remove --json --dry-run -- Shop shop-ops": planned(true, "Take shop-ops out of Shop?", "Take out") }, { window: named() });
-  const dialog = await dialogOf(view, "remove", "project-pick");
-  dialog.draw().get("pick-spC").click();
+  const page = await settingsOf(view);
+  page.draw().get("settings-takeout-spC").click();
   await after(view);
   assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "remove", changed: false, project: "Shop", args: { space: "shop-ops", names: ["shop-ops"] } });
   assert.deepEqual(view.words(), ["project remove --json --dry-run -- Shop shop-ops"]);
@@ -583,7 +666,7 @@ test("Apply on the add card writes the plan that was shown and says what hp said
   assert.match(card.draw().text(), /^Move notes to Shop\? Goes the place of notes in Tools\./);
   card.draw().get("card-apply").click();
   await after(view);
-  assert.deepEqual(view.toasts(), [{ title: "Moved notes to Shop", body: "It left Tools.", level: "info", timeout: 8000 }]);
+  assert.deepEqual(view.toasts(), [{ title: "Moved notes to Shop", body: "It left Tools.", level: "info", timeout: 12000, action: { name: "projects-sidebar.undo-#", label: "Undo" } }]);
 });
 test("a plan that changed while an add card was open is shown again with the same project and space, not applied", async () => {
   const one = ok({ plan: ["Plan: add notes to Shop"], diff: ["+a"], written: false, card: said("Add notes to Shop?", "Add") });
@@ -605,7 +688,14 @@ const rowIds = (dialog) => dialog.draw().all().filter((el) => /^(new-space-)/.te
 const row = (dialog, id) => dialog.draw().get("new-space-" + id);
 const said_ = (dialog) => dialog.draw().get("dialog-said").text();
 const create = (dialog) => dialog.draw().get("dialog-go");
-const newDialog = async (view) => dialogOf(view, "new", "project-new");
+const newDialog = async (view) => {
+  view.draw().get("space-new").click();
+  (await overlay(view.overlays().at(-1))).draw().get("menu-new").click();
+  const open = spec(view, "project-new");
+  const dialog = await overlay(open);
+  await dialog.settle();
+  return { open, ...dialog };
+};
 // The window of `named`, plus a space of another machine; Project A holds one space and no lead.
 function twoMachines(machine = "ready") {
   const window = named();
@@ -627,7 +717,7 @@ test("New project lists the spaces of every machine, the free ones first, each w
   assert.equal(row(dialog, "spB").text(), "shop-data moves out of Shop");
   assert.equal(row(dialog, "spE").text(), "scratch the last one in Project A");
   assert.equal(row(dialog, "spA").text(), "shop-site leads Shop");
-  assert.equal(said_(dialog), "No lead, automatic colour. Change both later in its menu.");
+  assert.equal(said_(dialog), "No lead, automatic colour. Change both later in Project settings.");
 });
 test("Create project writes at once, chosen in the list's order, and its toast holds the Undo", async () => {
   const view = await sidebar("tab-lead-working", { "project new --json --yes --space=notes --space=billing -- Docs": wrote('Plan: new project "Docs"', "Docs is a heading now.") }, { window: twoMachines(), projects: FREE });
@@ -768,7 +858,7 @@ test("only another machine's spaces chosen: the line says where a lead comes fro
   row(dialog, "vm-demo/sp1").click();
   assert.equal(said_(dialog), "No lead, automatic colour. A lead can be picked once it has a space on this computer.");
   row(dialog, "spD").click();
-  assert.equal(said_(dialog), "No lead, automatic colour. Change both later in its menu.");
+  assert.equal(said_(dialog), "No lead, automatic colour. Change both later in Project settings.");
 });
 test("projects.json is read again at Create: a lead set meanwhile asks first, and a new emptied project is said before anything is written", async () => {
   const view = await sidebar("tab-lead-working", {}, { window: named(), projects: FREE });
@@ -858,21 +948,31 @@ test("the first project works with no projects.json at all: every space is offer
 });
 // ---- U4: Make lead… (docs/projects/sidebar-contract.md section 15; SB-30..SB-33) -------------------------------------------------------------------
 
+// "Lead" in Project settings opens the picker; here it is opened as that field does.
+const leadPicker = async (view) => {
+  const props = { view: "project-lead", project: "shop", title: "Shop", machine: "mac-a" };
+  const dialog = await overlay({ props });
+  await dialog.settle();
+  return { open: { props }, ...dialog };
+};
 const leadRows = (dialog) => dialog.draw().all().filter((el) => /^lead-/.test(el.arg("id") ?? ""));
 const leadIds = (dialog) => leadRows(dialog).map((el) => el.arg("id"));
 const LEAD_CARD = said("Make tab Assistant in shop-data the lead?", "Make lead", [["Stops", "tab Coordinator in shop-site leads no more."]], { toast: "shop-data leads now." });
 const LEAD_PLAN = ok({ plan: ["Plan: Shop: the lead becomes the tab \"Assistant\" in shop-data"], diff: ["+l"], written: false, card: LEAD_CARD });
 
-test("the menu has Make lead… for a project with a lead and Set lead… for one without", async () => {
-  const withLead = await menuOf(await sidebar("tab-lead-working"));
-  assert.equal(withLead.draw().get("menu-lead").text(), "Make lead…");
-  const without = await menuOf(await sidebar("leadless"));
-  assert.equal(without.draw().get("menu-lead").text(), "Set lead…");
-  assert.deepEqual(without.spec.props.lead, { label: "Set lead…", disabled: null });
+test("Project settings shows who leads, and the Lead field opens the picker for the project", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: named() });
+  const page = await settingsOf(view);
+  assert.equal(page.draw().get("settings-lead").text(), "tab Coordinator in shop-site");
+  page.draw().get("settings-lead").click();
+  assert.deepEqual(view.overlays().at(-1).props, { view: "project-lead", project: "shop", title: "Shop", machine: "mac-a" });
+  const none = await settingsOf(await sidebar("leadless"));
+  assert.equal(none.draw().get("settings-lead").text(), "No lead");
+  assert.equal(none.draw().get("settings-news"), undefined); // without a lead there is no switch
 });
 test("Make lead… opens a dialog of the project's spaces, each Assistant followed by its named tabs, the lead now marked and No lead last", async () => {
   const view = await sidebar("tab-lead-working", {}, { window: named() });
-  const dialog = await dialogOf(view, "lead", "project-lead");
+  const dialog = await leadPicker(view);
   assert.deepEqual(dialog.open.props, { view: "project-lead", project: "shop", title: "Shop", machine: "mac-a" });
   assert.match(dialog.draw().text(), /^Make a lead for Shop/);
   assert.deepEqual(leadIds(dialog), [
@@ -889,7 +989,7 @@ test("Make lead… opens a dialog of the project's spaces, each Assistant follow
 });
 test("a click on an Assistant, a tab or No lead goes to the plan card with the names", async () => {
   let view = await sidebar("tab-lead-working", {}, { window: named() });
-  let dialog = await dialogOf(view, "lead", "project-lead");
+  let dialog = await leadPicker(view);
   dialog.draw().get("lead-space:spB").click();
   assert.deepEqual(view.ran().at(-2), ["closeOverlay", "o1"]);
   assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "lead", changed: false, project: "Shop", args: { kind: "space", space: "shop-data" } });
@@ -898,14 +998,14 @@ test("a click on an Assistant, a tab or No lead goes to the plan card with the n
   dialog.draw().get("lead-none").click();
   assert.deepEqual(view.overlays().at(-1).props.args, { kind: "none" });
   view = await sidebar("leadless", {}, { window: named("leadless") });
-  dialog = await dialogOf(view, "lead", "project-lead");
+  dialog = await leadPicker(view);
   assert.equal(dialog.draw().get("lead-none"), undefined); // nothing to take away
   dialog.draw().get("lead-space:spA").click();
   assert.deepEqual(view.overlays().at(-1).props.args, { kind: "space", space: "shop-site" });
 });
 test("Make lead…: the filter narrows the rows, arrows move over the ones that can be taken and Enter takes the lit one", async () => {
   const view = await sidebar("tab-lead-working", {}, { window: named() });
-  const dialog = await dialogOf(view, "lead", "project-lead");
+  const dialog = await leadPicker(view);
   const lit = () => leadRows(dialog).filter((el) => el.arg("bg") === "selected").map((el) => el.arg("id"));
   assert.deepEqual(lit(), ["lead-space:spB"]);
   keyOf(dialog)("down");
@@ -932,7 +1032,7 @@ test("the card of a lead change asks hp for the dry run with the choice, shows i
   card.draw().get("card-apply").click();
   await after(view);
   assert.deepEqual(view.words(), [words("--dry-run"), words("--dry-run"), words("--yes")]); // the plan again, then the write
-  assert.deepEqual(view.toasts().at(-1), { title: "Tab Assistant in shop-data now leads Shop", body: "shop-data leads now.", level: "info", timeout: 8000 });
+  assert.deepEqual(view.toasts().at(-1), { title: "Tab Assistant in shop-data now leads Shop", body: "shop-data leads now.", level: "info", timeout: 12000, action: { name: "projects-sidebar.undo-#", label: "Undo" } });
 });
 test("Make lead… with No lead: the card says who stops leading and its button says Remove lead", async () => {
   const words = "project lead --json --dry-run --none -- Shop";
@@ -963,16 +1063,15 @@ test("a plan that changed while a lead card was open is shown again with the sam
   assert.deepEqual(view.words(), [words("--dry-run"), words("--dry-run")]); // nothing was written
   assert.deepEqual(view.overlays().at(-1).props, { ...props, changed: true });
 });
-test("a lead that this window cannot show makes the entry unavailable: dim, with the reason in a toast and no dialog", async () => {
+test("a lead that this window cannot show makes the Lead field say why in a toast, with no dialog", async () => {
   const view = await sidebar("tab-lead-working", {}, { window: { ...named(), spaces: named().spaces.filter((s) => s.id !== "spA") } });
-  const menu = await menuOf(view);
-  assert.deepEqual(menu.spec.props.lead, { label: "Make lead…", disabled: "The lead's space is not in this window" });
-  const entry = menu.draw().get("menu-lead");
-  assert.equal(entry.arg("text_color"), "dim");
-  entry.click();
-  assert.deepEqual(view.toasts().at(-1), { title: "Make lead… is not available", body: "The lead's space is not in this window", level: "info", timeout: 8000 });
+  const page = await settingsOf(view);
+  page.draw().get("settings-lead").click();
+  assert.deepEqual(view.toasts().at(-1), { title: "The lead cannot be changed here", body: "The lead's space is not in this window", level: "info", timeout: 8000 });
   assert.equal(view.overlays().filter((s) => s.props?.view === "project-lead").length, 0);
-  assert.deepEqual(view.ran().slice(-2).map(([n]) => n), ["closeOverlay", "notify"]); // the menu closes, the reason is told
+  const menu = await menuOf(view);
+  assert.equal(menu.draw().get("menu-open").arg("text_color"), "dim");
+  assert.equal(menu.spec.props.lead.disabled, "The lead's space is not in this window");
 });
 test("a lead tab that is gone and a lead on another machine are each said on the disabled entry", async () => {
   const gone = fixture("tab-lead-working");
@@ -981,16 +1080,16 @@ test("a lead tab that is gone and a lead on another machine are each said on the
   const far = fixture("tab-lead-working");
   far.projects.projects.shop.lead = "far/spA";
   assert.equal((await menuOf(await sidebar("tab-lead-working", {}, { window: named(), projects: far.projects }))).spec.props.lead.disabled, "The lead is on another machine");});
-test("the menu of a project of one space has every line, Remove space… too: the card says before the button that the project goes with it", async () => {
+test("the menu of a project of one space has every line, and Take out is in Project settings: the card says before the button that the project goes with it", async () => {
   const input = fixture("tab-lead-working");
   for (const [shop, gone] of [[{ title: "Shop", members: ["spA"] }, true], [{ title: "Shop", lead: "spA", members: [] }, true], [{ title: "Shop", lead: "tab:spA#Coordinator", members: [] }, true],
     [{ title: "Shop", lead: "spA", members: ["spB"] }, false], [{ title: "Shop", members: ["spA", "spZ"] }, false]]) {
     input.projects.projects.shop = shop;
     const view = await sidebar("tab-lead-working", {}, { window: named(), projects: input.projects });
     const menu = await menuOf(view);
-    assert.ok(menu.draw().get("menu-remove"), JSON.stringify(shop) + gone);
-    for (const id of ["status", "rename", "colour", "add", "lead", "pause", "new", "undo", "delete"]) assert.ok(menu.draw().get("menu-" + id), id);
+    for (const id of ["status", "rename", "settings", "add", "delete"]) assert.ok(menu.draw().get("menu-" + id), id + gone);
     assert.equal(menu.spec.height, menuHeight(menuItems(menu.spec.props)));
+    assert.ok((await settingsOf(view)).draw().get("settings-takeout-spA"), JSON.stringify(shop));
   }
 });
 test("a project of one space still offers its Assistant and tabs, and two tabs with one name in two spaces are two rows", async () => {
@@ -998,7 +1097,7 @@ test("a project of one space still offers its Assistant and tabs, and two tabs w
   input.projects.projects.shop = { title: "Shop", members: ["spA", "spB"] };
   const view = await sidebar("tab-lead-working", {}, { window: named(), projects: input.projects });
   assert.ok(view.draw().get("project-shop"), "a two-space project is a group");
-  const dialog = await dialogOf(view, "lead", "project-lead");
+  const dialog = await leadPicker(view);
   assert.deepEqual(leadIds(dialog).filter((id) => id.endsWith("#Assistant")), ["lead-tab:spB#Assistant", "lead-tab:spA#Assistant"]);
   assert.deepEqual(leadRows(dialog).filter((el) => el.text().startsWith("tab Assistant")).map((el) => el.text()), ["tab Assistant in shop-data", "tab Assistant in shop-site"]);
 });
@@ -1013,7 +1112,7 @@ test("the dialog says why there is nothing to choose, and a broken projects.json
 
 test("the dialogs start nothing under herdr-app check", async () => {
   const view = await sidebar("tab-lead-working", {}, { more: { checking: true }, window: named() });
-  for (const props of [{ view: "project-rename", project: "Shop" }, { view: "project-add", mode: "add", project: "shop", title: "Shop", machine: "mac-a" }, { view: "project-new", machine: "mac-a" }]) {
+  for (const props of [{ view: "project-rename", project: "Shop" }, { view: "project-add", project: "shop", title: "Shop", machine: "mac-a" }, { view: "project-new", machine: "mac-a" }]) {
     const dialog = await overlay({ props });
     await dialog.settle();
     dialog.draw();
@@ -1034,8 +1133,8 @@ test("Repair… is in the menu only while the project names a closed space, and 
   const view = await sidebar("tab-lead-working", {}, { projects: withClosed() });
   const menu = await menuOf(view);
   assert.equal(view.overlays().at(-1).props.stale, true);
-  assert.equal(view.overlays().at(-1).height, 418);
-  assert.equal(menu.draw().text(), "Open the lead Show status Rename Colour… Add a space… Remove space… Make lead… Repair… Pause New project… Undo: rename Delete project…");
+  assert.equal(view.overlays().at(-1).height, 245);
+  assert.equal(menu.draw().text(), "Open the lead Alt+0 Add a space… Show status Rename Project settings… Repair… Delete project…");
   menu.draw().get("menu-repair").click();
   assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "repair", changed: false, project: "Shop" });
   assert.deepEqual(view.words(), []); // the card asks, not the menu
@@ -1053,27 +1152,23 @@ test("Apply on the repair card writes the plan that was shown, then one toast", 
   card.draw().get("card-apply").click();
   await after(view);
   assert.deepEqual(view.words(), ["project repair --json --dry-run -- Shop", "project repair --json --dry-run -- Shop", "project repair --json --yes -- Shop"]);
-  assert.deepEqual(view.toasts(), [{ title: "Repaired Shop", body: "old-notes is back.", level: "info", timeout: 8000 }]);
+  assert.deepEqual(view.toasts(), [{ title: "Repaired Shop", body: "old-notes is back.", level: "info", timeout: 12000, action: { name: "projects-sidebar.undo-#", label: "Undo" } }]);
 });
-test("both features: Make lead… and Repair… are in the menu together; a closed lead space or a closed lead tab's space disables Make lead… with its reason while Repair… stays", async () => {
-  // a member that was closed: both entries are there and enabled
+test("a closed lead space or a closed lead tab's space leaves Open the lead dim with its reason, while Repair… stays", async () => {
   let view = await sidebar("tab-lead-working", {}, { window: named(), projects: withClosed() });
   let menu = await menuOf(view);
-  assert.equal(menu.draw().get("menu-lead").arg("text_color"), undefined);
+  assert.equal(menu.draw().get("menu-open").arg("text_color"), undefined);
   assert.ok(menu.draw().get("menu-repair"));
-  // the lead's own space closed (a tab lead in it, then a space lead): the lead cannot be resolved, so the entry is dim and says why
   for (const lead of ["tab:spX#Coordinator", "spX"]) {
     const projects = withClosed();
     projects.projects.shop.lead = lead;
     projects.names = { ...projects.names, spX: "old-lead" };
     view = await sidebar("tab-lead-working", {}, { window: named(), projects });
     menu = await menuOf(view);
-    assert.deepEqual(view.overlays().at(-1).props.lead, { label: "Make lead…", disabled: "The lead's space is not in this window" }, lead);
-    assert.equal(menu.draw().get("menu-lead").arg("text_color"), "dim");
+    assert.equal(menu.draw().get("menu-open").arg("text_color"), "dim", lead);
     assert.ok(menu.draw().get("menu-repair"), "Repair… stays for the closed entries: " + lead);
-    menu.draw().get("menu-lead").click();
-    assert.equal(view.toasts().at(-1).body, "The lead's space is not in this window");
-    assert.equal(view.overlays().filter((s) => s.props?.view === "project-lead").length, 0);
+    menu.draw().get("menu-open").click();
+    assert.equal(view.toasts().at(-1).title, "Open the lead is not available");
   }
 });
 test("a repair that changes nothing says why on the card and has no Repair button", async () => {
@@ -1083,13 +1178,11 @@ test("a repair that changes nothing says why on the card and has no Repair butto
   assert.match(card.draw().text(), /stays as it is: no open space is called "old-notes" Close$/);
   assert.equal(card.draw().get("card-apply"), undefined);
 });
-test("Remove space… lists a closed entry as <name> (closed) and a click on it names it for hp", async () => {
+test("Project settings lists a closed entry as <name> (closed) and its Take out names it for hp", async () => {
   const view = await sidebar("tab-lead-working", {}, { window: named(), projects: withClosed() });
-  const dialog = await dialogOf(view, "remove", "project-pick");
-  const rows = () => dialog.draw().all().filter((el) => /^pick-/.test(el.arg("id") ?? "")).map((el) => el.arg("id"));
-  assert.deepEqual(rows(), ["pick-spB", "pick-spA", "pick-spC", "pick-mac-a/spZ"]);
-  assert.match(dialog.draw().get("pick-mac-a/spZ").text(), /^old-notes \(closed\)/);
-  dialog.draw().get("pick-mac-a/spZ").click();
+  const page = await settingsOf(view);
+  assert.match(page.draw().get("settings-space-mac-a/spZ").text(), /^old-notes \(closed\)/);
+  page.draw().get("settings-takeout-mac-a/spZ").click();
   await after(view);
   // hp's plan says whether it must ask (here it does: an older hp says nothing)
   assert.deepEqual(view.words(), ["project remove --json --dry-run -- Shop old-notes"]);
@@ -1101,15 +1194,13 @@ const DEL_PLAN = ok({ plan: ["Plan: delete project Shop (its 2 spaces leave the 
 const DEL_DONE = ok({ plan: ["Plan: delete project Shop (its 2 spaces leave the project; nothing in the spaces changes)"], diff: ["-    \"shop\": {"], card: DEL_CARD, notes: ["The roles refresh on each terminal's next prompt: nothing needs a restart."] });
 const pressOn = (card, name) => card.draw().get("project-card").arg("on_key_down")({ key: name }, { stop_propagation() {}, notify() {} });
 
-test("Delete project… is the last entry, after a separator below Undo, and opens the plan card without asking hp itself", async () => {
+test("Delete project… is the last entry, red, and opens the plan card without asking hp itself", async () => {
   const view = await sidebar("tab-lead-working");
   const menu = await menuOf(view);
-  const items = menu.draw().all().filter((el) => /^menu-/.test(el.arg("id") ?? ""));
-  const ids = items.map((el) => el.arg("id")).slice(-3);
-  assert.equal(ids[0], "menu-undo");
-  assert.match(ids[1], /^menu-sep-/);
-  assert.equal(ids[2], "menu-delete");
-  assert.match(menu.draw().text(), /Undo: rename Delete project…$/);
+  const items = menu.draw().all().filter((el) => /^menu-(?!icon)/.test(el.arg("id") ?? ""));
+  const ids = items.map((el) => el.arg("id"));
+  assert.match(ids.at(-2), /^menu-sep-/);
+  assert.equal(ids.at(-1), "menu-delete");
   assert.equal(menu.draw().get("menu-delete").arg("text_color"), "#ff0000"); // drawn in the theme's red; no other entry is
   assert.deepEqual(items.filter((el) => el.arg("text_color") === "#ff0000").map((el) => el.arg("id")), ["menu-delete"]);
   menu.draw().get("menu-delete").click();
@@ -1153,8 +1244,13 @@ test("Enter does nothing on the delete card, and Esc and Cancel write nothing; o
   card.draw().get("card-apply").click(); // a second click before the card is gone
   assert.equal(globalThis.fake.shared[BOX].length, 1);
 });
-test("the click writes the plan that was shown, then one toast whose click is the Undo card, which writes nothing by itself", async () => {
-  const view = await sidebar("tab-lead-working", { "project delete --json --dry-run -- Shop": DEL_PLAN, "project delete --json --yes -- Shop": DEL_DONE, "project undo --json --dry-run --id -- shop": PLAN });
+test("the click writes the plan that was shown, then one toast whose Undo brings the project back at once", async () => {
+  const view = await sidebar("tab-lead-working", {
+    [NEXT]: nextSaid({}, null, { shop: "c" }),
+    "project delete --json --dry-run -- Shop": DEL_PLAN,
+    "project delete --json --yes -- Shop": ok({ plan: ["Plan: delete project Shop"], diff: ["-x"], change: "c", card: DEL_CARD }),
+    "project undo --json --yes --id -- shop": DONE,
+  });
   const card = await overlay({ props: { view: "project-plan", action: "delete", project: "Shop" } });
   await card.settle();
   card.draw().get("card-apply").click();
@@ -1163,10 +1259,8 @@ test("the click writes the plan that was shown, then one toast whose click is th
   assert.deepEqual(view.toasts(), [{ title: "Deleted Shop", body: "All its spaces are still open.", level: "info", timeout: 30000, action: { name: "projects-sidebar.undo-#", label: "Undo" } }]);
   view.undoButton(); // the click on the toast's Undo
   await view.settle();
-  const undo = await overlay(view.overlays().at(-1));
-  await undo.settle();
-  assert.match(undo.draw().text(), /^Undo the rename of Store/);
-  assert.equal(view.words().filter((w) => w.includes("--yes")).length, 1); // only the delete wrote
+  assert.equal(view.words().at(-1), "project undo --json --yes --id -- shop");
+  assert.equal(view.overlays().filter((o) => o.props.view === "project-plan").length, 0);
 });
 test("a plan that changed while the delete card was open is shown again with the same project, not applied", async () => {
   const other = ok({ plan: ["Plan: x"], diff: ["-x"], written: false, card: said("Delete Shop?", "Delete project", [["Stays", "three spaces."]], { danger: true }) });
@@ -1202,86 +1296,55 @@ const withColour = (color) => {
   return projects;
 };
 const COLOURED = "project set --json --yes -- Shop color violet";
-test("Colour… opens its own popup at the pointer: Automatic (the hash colour, named) and the eight, each with its swatch; nothing runs yet", async () => {
-  const view = await choose(await sidebar("tab-lead-working"), "colour");
-  const spec = view.overlays().at(-1);
-  assert.deepEqual(spec, { mod: "projects-sidebar", kind: "popup", width: 210, height: 298, props: { view: "project-colour", project: "shop", title: "Shop", colour: null } });
+const swatch = (page, name) => page.draw().get("settings-colour-" + name);
+test("Project settings shows the eight colours and Automatic, the one in force ringed; nothing runs yet", async () => {
+  const view = await sidebar("tab-lead-working");
+  const page = await settingsOf(view);
+  assert.equal(page.draw().get("settings-colour-auto").text(), "✓ Automatic");
+  assert.equal(swatch(page, "teal").arg("border_color"), "foreground"); // the hash colour, ringed
+  assert.equal(swatch(page, "violet").arg("border_color"), "#00000000");
   assert.deepEqual(view.words(), []);
-  const pop = await overlay(spec);
-  assert.equal(pop.draw().text(), "Automatic (teal) ✓ Olive Teal Cyan Blue Indigo Violet Pink Copper");
-  assert.ok(pop.draw().get("colour-current-auto"));
-  for (const [name, hex] of [["auto", "#31c3b5"], ["olive", "#a8b455"], ["violet", "#c096e5"], ["copper", "#e79363"]]) assert.equal(pop.draw().get("colour-swatch-" + name).arg("bg"), hex, name);
-  globalThis.fake.appSettings = { dark: false };
-  assert.equal(pop.draw().get("colour-swatch-violet").arg("bg"), "#875aab"); // the light theme's
+  const picked = await settingsOf(await sidebar("tab-lead-working", {}, { projects: withColour("violet") }));
+  assert.equal(picked.draw().get("settings-colour-auto").text(), "Automatic");
+  assert.equal(swatch(picked, "violet").arg("border_color"), "foreground");
 });
-test("a colour picked in projects.json is the one marked, and the menu passes it on", async () => {
-  const view = await sidebar("tab-lead-working", {}, { projects: withColour("violet") });
-  const menu = await menuOf(view);
-  assert.equal(menu.spec.props.colour, "violet");
-  menu.draw().get("menu-colour").click();
-  const pop = await overlay(view.overlays().at(-1));
-  assert.equal(pop.draw().text(), "Automatic (teal) Olive Teal Cyan Blue Indigo Violet ✓ Pink Copper");
-  assert.equal(pop.draw().get("colour-current-auto"), undefined);
-  assert.ok(pop.draw().get("colour-current-violet"));
-});
-test("a swatch applies at once: one hp project set call by the project's name, a toast with Undo, no card, and the project is drawn in it", async () => {
+test("a swatch applies at once: one hp project set call by the project's name, a toast with Undo, no card, and the list behind is drawn in it", async () => {
   const file = (text) => () => {
     globalThis.fake.files[Object.keys(globalThis.fake.files).find((k) => k.endsWith("projects.json"))] = text;
-    return ok({ plan: ["Plan: set color of Shop to violet", "  Shop will have: lead: tab Coordinator in shop-site; members: shop-api, shop-docs"] });
+    return ok({ plan: ["Plan: set color of Shop to violet", "  Shop will have: lead: tab Coordinator in shop-site; members: shop-api, shop-docs"], change: "c" });
   };
-  const view = await sidebar("tab-lead-working", { [COLOURED]: file(JSON.stringify(withColour("violet"))) });
+  const view = await sidebar("tab-lead-working", { [COLOURED]: file(JSON.stringify(withColour("violet"))), [NEXT]: nextSaid({ shop: "colour" }, null, { shop: "c" }), "project undo --json --yes --id -- shop": DONE });
   const colours = () => { const root = view.draw(); return [root.get("project-dot-shop").arg("bg"), root.get("project-line-shop").arg("bg")]; };
   assert.deepEqual(colours(), ["#31c3b5", "#31c3b573"]); // the hash: teal; the square and the line
-  await choose(view, "colour");
-  const pop = await overlay(view.overlays().at(-1));
-  pop.draw().get("colour-violet").click();
+  const page = await settingsOf(view);
+  swatch(page, "violet").click();
   await after(view);
   assert.deepEqual(view.words(), [COLOURED]);
-  assert.deepEqual(view.overlays().map((o) => o.props.view), ["project-menu", "project-colour"]); // no plan card
+  assert.equal(view.overlays().length, 0); // no plan card
   assert.deepEqual(view.toasts(), [{ title: "Shop is violet now", body: "", level: "info", timeout: 12000, action: { name: "projects-sidebar.undo-#", label: "Undo" } }]);
   await view.settle();
   assert.deepEqual(colours(), ["#c096e5", "#c096e573"]);
-  // the toast's click is Undo: the plan card of hp project undo, as after a pause
-  view.undoButton();
+  view.undoButton(); // undone at once
   await view.settle();
-  assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "undo", changed: false, project: "shop" });
+  assert.equal(view.words().at(-1), "project undo --json --yes --id -- shop");
 });
-test("Automatic runs --unset; the colour in force does nothing; arrows move from the one in force, Enter picks, Esc closes", async () => {
+test("Automatic runs --unset; the colour in force does nothing", async () => {
   const UNSET = "project set --json --yes --unset -- Shop color";
-  const INDIGO = "project set --json --yes -- Shop color indigo";
   const done = ok({ plan: ["Plan: set color of Shop to the automatic colour"] });
-  const view = await sidebar("tab-lead-working", { [UNSET]: done, [INDIGO]: done }, { projects: withColour("pink") });
-  const popup = async () => {
-    (await menuOf(view)).draw().get("menu-colour").click();
-    const pop = await overlay(view.overlays().at(-1));
-    return { pop, key: (k) => pop.draw().arg("on_key_down")({ key: k }, { stop_propagation() {}, notify() {} }) };
-  };
-  let { pop, key } = await popup();
-  pop.draw().get("colour-pink").click(); // the one in force: closes, runs nothing
+  const view = await sidebar("tab-lead-working", { [UNSET]: done }, { projects: withColour("pink") });
+  const page = await settingsOf(view);
+  swatch(page, "pink").click();
   await after(view);
   assert.deepEqual(view.words(), []);
-  assert.deepEqual(view.ran().at(-1), ["closeOverlay", "o1"]);
-  ({ key } = await popup());
-  key("escape");
+  page.draw().get("settings-colour-auto").click();
   await after(view);
-  assert.deepEqual(view.words(), []);
-  ({ key } = await popup());
-  key("up"); // from Pink: Indigo is two up (Violet, then Indigo)
-  key("up");
-  key("enter");
-  await after(view);
-  assert.deepEqual(view.words(), [INDIGO]);
-  ({ pop } = await popup());
-  pop.draw().get("colour-auto").click();
-  await after(view);
-  assert.deepEqual(view.words(), [INDIGO, UNSET]);
+  assert.deepEqual(view.words(), [UNSET]);
   assert.equal(view.toasts().at(-1).title, "Shop has its automatic colour again");
 });
 test("an older hp that does not know color: its own refusal on the toast, nothing else", async () => {
   const OLD = { code: 2, stdout: "", stderr: "hp project: unknown setting 'color': hp project set changes notes_dir, icon, status, policy.news_nudge\n" };
   const view = await sidebar("tab-lead-working", { [COLOURED]: OLD });
-  await choose(view, "colour");
-  (await overlay(view.overlays().at(-1))).draw().get("colour-violet").click();
+  swatch(await settingsOf(view), "violet").click();
   await after(view);
   assert.deepEqual(view.toasts(), [{ title: "Could not change the colour of Shop", body: "unknown setting 'color': hp project set changes notes_dir, icon, status, policy.news_nudge", level: "error", timeout: 12000 }]);
 });
@@ -1289,7 +1352,7 @@ test("an older hp that does not know color: its own refusal on the toast, nothin
 // SB-69: no state colour (amber works, green and red wait for the person) in a card or a dialog; red only on the delete button.
 test("the cards and dialogs draw no state colour: only the delete button is red", async () => {
   const state = (el) => ["bg", "text_color", "border_color"].map((k) => el.arg(k)).filter((v) => ["working", "done", "blocked", "#ff0000", "#00ff00", "#ff7a7e", "#b8292f", "#3dd68c", "#30a46c", "#f5b544", "#e2a336", "#d9a445", "#a87616", "#ff6369", "#e5484d"].includes(v));
-  const clean = (card) => assert.deepEqual(card.draw().all().flatMap((el) => (el.arg("id") === "card-apply" ? [] : state(el))), []);
+  const clean = (card) => assert.deepEqual(card.draw().all().flatMap((el) => (["card-apply", "settings-delete"].includes(el.arg("id")) ? [] : state(el))), []);
   await sidebar("tab-lead-working", { "project undo --json --dry-run": PLAN, "project delete --json --dry-run -- Shop": DEL_PLAN, "project rename --json --dry-run -- Shop X": new Error("boom") });
   for (const props of [{ view: "project-plan", action: "undo", changed: true }, { view: "project-plan", action: "delete", project: "Shop" }, { view: "project-plan", action: "rename", project: "Shop", args: { title: "X" } }]) {
     const card = await overlay({ props });
@@ -1302,8 +1365,8 @@ test("the cards and dialogs draw no state colour: only the delete button is red"
   for (const props of [
     { view: "project-status", title },
     { view: "project-rename", project: title },
-    { view: "project-pick", mode: "add", project, title, machine },
-    { view: "project-pick", mode: "remove", project, title, machine },
+    { view: "project-add", project, title, machine },
+    { view: "project-settings", project, title, machine },
     { view: "project-new", machine },
     { view: "project-lead", project, title, machine },
   ]) {
@@ -1313,52 +1376,44 @@ test("the cards and dialogs draw no state colour: only the delete button is red"
   }
 });
 
-// ── Undo names what it takes back (SF-246) ──────────────────────────────────────────────────────────────────
-// ({ root }: a drawn element answers to `then` too, so it is never returned from an async function as it is)
-const noLine = async (next) => ({ root: (await menuOf(await sidebar("tab-lead-working", { [NEXT]: next }))).draw() });
-test("the menu says what Undo takes back, for this project only, and has no line when there is nothing", async () => {
-  for (const next of [nextSaid({ shop: "make shop-site lead" }), nextSaid({ shop: "add notes", tools: "rename" })]) {
-    const menu = (await noLine(next)).root;
-    assert.match(menu.get("menu-undo").text(), new RegExp("^Undo: " + JSON.parse(next.stdout).next.shop + "$"));
-  }
-  for (const next of [nextSaid({}), nextSaid({ tools: "rename" }), { code: 2, stdout: "", stderr: "hp: broken" }, { code: 0, stdout: "not JSON", stderr: "" }]) {
-    const menu = (await noLine(next)).root;
-    assert.equal(menu.get("menu-undo"), undefined);
-    assert.match(menu.text(), /New project… Delete project…$/);
-  }
-});
-const BACK = { id: "gone", title: "Project A", name: "delete Project A" };
+// ── "Bring back" in the "+" (SF-251) ────────────────────────────────────────────────────────────────────────────
+const HOUR = 3600000;
+const gone = (hoursAgo) => ({ id: "gone", title: "Project A", name: "delete Project A", at: new Date(Date.now() - hoursAgo * HOUR).toISOString() });
 const plus = (view) => view.draw().get("space-new");
-test("after a delete + opens a menu with its Undo, which names the deleted project by its id", async () => {
-  for (const next of [nextSaid({}, BACK), nextSaid({ shop: "rename" }, BACK)]) {
-    const view = await sidebar("tab-lead-working", { [NEXT]: next });
+test("the menu has no Undo line: what can be taken back is on the toast", async () => {
+  const menu = await menuOf(await sidebar("tab-lead-working", { [NEXT]: nextSaid({ shop: "rename" }) }));
+  assert.equal(menu.draw().get("menu-undo"), undefined);
+});
+test("after a delete + offers Bring back <project>, which takes the delete back at once", async () => {
+  const BACK = gone(1);
+  const view = await sidebar("tab-lead-working", { [NEXT]: nextSaid({}, BACK), "project undo --json --yes --id -- gone": ok({ id: "gone", plan: ["Plan: undo"], card: { toast: "Its spaces are back under it." } }) });
+  plus(view).click();
+  const popup = view.overlays().at(-1);
+  assert.deepEqual([popup.kind, popup.height, popup.props], ["popup", menuHeight(newItems(BACK)), { view: "project-new-menu", machine: "mac-a", deleted: BACK }]);
+  const menu = await overlay(popup);
+  assert.equal(menu.draw().text(), "New space… Ctrl+Shift+N New project… Bring back Project A");
+  assert.deepEqual(menu.draw().icons(), ["plus", "layout-grid", "rotate-ccw"]);
+  menu.draw().get("menu-undo").click();
+  await after(view);
+  assert.deepEqual(view.words(), ["project undo --json --yes --id -- gone"]);
+  assert.deepEqual(view.toasts().at(-1), { title: "Brought back Project A", body: "Its spaces are back under it.", level: "info", timeout: 8000 });
+});
+test("Bring back is gone after a day", async () => {
+  for (const [deleted, there] of [[gone(23.9), true], [gone(24.1), false], [{ ...gone(1), at: undefined }, false]]) {
+    const view = await sidebar("tab-lead-working", { [NEXT]: nextSaid({}, deleted) });
     plus(view).click();
-    const spec = view.overlays().at(-1);
-    assert.deepEqual([spec.kind, spec.height, spec.props], ["popup", menuHeight(newItems(BACK)), { view: "project-new-menu", machine: "mac-a", deleted: BACK }]);
-    const menu = await overlay(spec);
-    assert.equal(menu.draw().text(), "New space… Ctrl+Shift+N New project… Undo: delete Project A");
-    menu.draw().get("menu-undo").click();
-    assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "undo", changed: false, project: "gone" });
+    const menu = await overlay(view.overlays().at(-1));
+    assert.equal(Boolean(menu.draw().get("menu-undo")), there, String(deleted.at));
   }
 });
 test("the + menu's other entries open New space and New project", async () => {
-  const view = await sidebar("tab-lead-working", { [NEXT]: nextSaid({}, BACK) });
+  const view = await sidebar("tab-lead-working", { [NEXT]: nextSaid({}, gone(1)) });
   plus(view).click();
   const spec = view.overlays().at(-1);
   (await overlay(spec)).draw().get("menu-space").click();
   assert.equal(globalThis.fake.ran.at(-1)[0], "tabs-tasks.newspace-on");
   (await overlay(spec)).draw().get("menu-new").click();
   assert.equal(view.overlays().at(-1).props.view, "project-new");
-});
-test("what Undo would take back is asked again after a change of projects.json", async () => {
-  const answers = { [NEXT]: nextSaid({}), "project pause --json --yes -- Shop": ok({ plan: ["Plan: pause Shop"] }) };
-  const view = await sidebar("tab-lead-working", answers);
-  assert.equal((await menuOf(view)).draw().get("menu-undo"), undefined);
-  answers[NEXT] = nextSaid({ shop: "pause" });
-  globalThis.fake.shared[BOX] = [{ action: "pause", project: "Shop", at: Date.now() }];
-  deliver("menu");
-  await view.settle();
-  assert.equal((await menuOf(view)).draw().get("menu-undo").text(), "Undo: pause");
 });
 test("the plan card draws its own frame and is as tall as what it says; Details take the whole height", async () => {
   await sidebar("tab-lead-working", { "project delete --json --dry-run -- Shop": DEL_PLAN });

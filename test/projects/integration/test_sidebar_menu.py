@@ -216,6 +216,7 @@ class Clicked(ProjectCase):
     def menu(self, *steps, **env):
         env = dict(self.env(HP_MACHINE="mac-a", MENU_E2E_IDS=json.dumps([SITE, INFRA]), MENU_E2E_SPACES=json.dumps(window_spaces())), HC_TERMINAL_ID="t1cf", **env)
         env["PATH"] = os.path.dirname(shutil.which("node")) + ":" + env["PATH"]        # the window's own terminal id is a member's: hp must not see it
+        del env["HP_NOW"]                                              # the "+" offers Bring back for a day by the window's clock
         done = subprocess.run(["node", E2E, sys.executable, HP, self.projects_path] + list(steps), env=env, capture_output=True,
                               text=True, timeout=120, cwd=fixtures.CHECKOUT)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -227,56 +228,57 @@ class Clicked(ProjectCase):
 
 @NODE
 class EndToEnd(Clicked):
-    """T-SB-23: pause, undo, resume and status, the real views, clicked, with the real hp behind them."""
+    """T-SB-23: the news switch off and on, Undo from its toast, and status, the real views, clicked, with the real hp behind them."""
 
-    def test_t_sb_23_pause_undo_from_the_toast_and_the_file_is_as_it_was(self):
+    MENU = "Choose a lead… Add a space… Show status Rename Project settings… Delete project…"
+    LED = "Open the lead Alt+0 Add a space… Show status Rename Project settings… Delete project…"
+
+    def led(self):
+        self.write("lead", "Shop", "--space", "apricot-site")
+
+    def test_t_sb_23_the_switch_off_and_undo_from_the_toast_and_the_file_is_as_it_was(self):
+        self.led()
         before = self.raw()
-        first, paused, again, card, undone, last = self.menu("menu", "pause", "menu", "toast", "apply", "menu")
-        self.assertEqual(first["text"], "Show status Rename Colour… Add a space… Remove space… Set lead… Pause New project… Delete project…")      # nothing to undo yet
-        self.assertEqual((paused["toast"]["title"], paused["toast"]["level"]), ("Shop is paused", "info"))         # no green dot (SB-70)
-        self.assertIn("Resume New project… Undo: pause", again["text"])
-        self.assertTrue(card["text"].startswith("Undo the pause of Shop? Back its active state. Stays every tab"), card["text"])
-        self.assertNotIn("projects.json", card["text"])
-        self.assertIn('"status": "paused"', card["details"])
-        self.assertEqual(undone["toast"]["title"], "Undone")
-        self.assertIn("Pause", last["text"])
-        self.assertNotIn("Undo", last["text"])                                              # it was the only change
+        first, paused, page, undone, last = self.menu("menu", "news", "settings", "toast", "settings")
+        self.assertEqual(first["text"], self.LED)
+        self.assertEqual((paused["toast"]["title"], paused["toast"]["level"]), ("News to Shop's lead is off", "info"))      # no green dot (SB-70)
+        self.assertIn("Tasks keep running. The lead isn't told what happens, now or later.", page["text"])
+        self.assertEqual(undone["step"], "toast")
         self.assertEqual(self.raw(), before)
-        log = self.log_lines()
+        log = self.log_lines()[-2:]
         self.assertEqual([(l["who"], l["command"]) for l in log], [("person", "pause Shop"), ("person", "undo Shop")])
 
-    def test_t_sb_23_the_toast_opens_the_plan_and_cancel_writes_nothing(self):
-        self.menu("pause", "toast", "cancel")
-        self.assertEqual(self.project()["status"], "paused")
-        self.assertEqual(len(self.log_lines()), 1)
-
-    def test_t_sb_23_resume_from_the_menu(self):
+    def test_t_sb_23_the_switch_goes_on_again(self):
+        self.led()
         self.write("pause", "Shop")
-        steps = self.menu("menu", "resume", "menu")
-        self.assertIn("Resume", steps[0]["text"])
-        self.assertEqual(steps[1]["toast"]["title"], "Shop is active again")
-        self.assertIn("Pause", steps[2]["text"])
+        page, done = self.menu("settings", "news")
+        self.assertIn("The lead isn't told", page["text"])
+        self.assertEqual(done["toast"]["title"], "News to Shop's lead is on")
         self.assertEqual(self.project()["status"], "active")
 
-    def test_t_sb_23_a_change_made_while_the_card_is_open_is_not_undone_unseen(self):
-        self.write("pause", "Shop")
+    def test_t_sb_23_without_a_lead_there_is_no_switch(self):
+        menu, page = self.menu("menu", "settings")
+        self.assertEqual(menu["text"], self.MENU)
+        self.assertNotIn("News to the lead", page["text"])
+
+    def test_t_sb_23_a_change_made_after_this_one_is_not_undone_unseen(self):
+        self.led()
         other = "env -u HC_TERMINAL_ID %s %s project rename Shop Store --yes" % (sys.executable, HP)
-        steps = self.menu("undo", "sh:" + other, "apply")
-        self.assertIn("Undo the pause of Shop?", steps[0]["text"])
-        self.assertIn("Undo the rename of Store?", steps[2]["text"])          # asked by id: a rename does not lose it
-        self.assertIn("The plan changed while the card was open", steps[2]["text"])
+        steps = self.menu("news", "sh:" + other, "toast", "cancel")
+        self.assertIn("Undo the rename of Store?", steps[2]["text"])          # not this change any more: the card asks first
         self.assertEqual((self.project()["title"], self.project()["status"]), ("Store", "paused"))       # nothing was undone
 
-    def test_t_sb_23_status_shows_what_hp_prints_and_with_nothing_to_undo_there_is_no_line(self):
+    def test_t_sb_23_status_shows_what_hp_prints_and_the_menus_offer_no_undo(self):
         steps = self.menu("status", "menu", "plus")
         self.assertTrue(steps[0]["text"].startswith('Status of Shop Project "Shop" (active)'), steps[0]["text"])
         self.assertNotIn("Undo", steps[1]["text"])
         self.assertIn("New space…", steps[2]["text"])                                        # the "+" menu
-        self.assertNotIn("Undo", steps[2]["text"])
+        self.assertNotIn("Bring back", steps[2]["text"])
         self.assertEqual(self.log_lines(), [])
 
     def test_t_sb_23_a_broken_file_made_meanwhile_is_hps_own_line_on_the_toast(self):
-        steps = self.menu("menu", "sh:printf '{' > %s" % self.projects_path, "late:pause")
+        self.led()
+        steps = self.menu("settings", "sh:printf '{' > %s" % self.projects_path, "late:news")
         toast = steps[2]["toast"]
         self.assertEqual((toast["title"], toast["level"]), ("Could not pause Shop", "error"))
         self.assertIn("projects.json is broken", toast["body"])
@@ -322,8 +324,6 @@ class Names(Clicked):
         self.assertIsNone(named["toast"])
         data = self.read()["projects"]
         self.assertEqual((data["amber"]["title"], len(data["amber"]["members"]), data["apricot"]), ("Project A", 1, before["apricot"]))
-        menu, = self.menu("menu")                                  # the menu of the first heading: Shop, whose undo is its own
-        self.assertNotIn("Undo: make it a project", menu["text"])
         undone = self.hp("project", "undo", "Project A", "--yes")
         self.assertEqual(undone.returncode, 0, undone.stderr)
         self.assertEqual(self.read()["projects"], before)
@@ -383,7 +383,7 @@ class Names(Clicked):
 
     def test_t_sb_32_the_first_project_with_no_projects_json_at_all_and_its_toast_undoes_it(self):
         os.unlink(self.projects_path)
-        done, card, undone = self.menu("new:Docs|Amber", "toast", "apply")
+        done, undone = self.menu("new:Docs|Amber", "toast")
         self.assertEqual(done["toast"]["title"], "Created Docs")             # the first project can be undone too (PC-34)
         self.assertEqual(undone["toast"]["title"], "Undone")
         self.assertNotIn("docs", self.read()["projects"])
@@ -391,7 +391,7 @@ class Names(Clicked):
     def test_t_sb_32_a_one_space_project_is_created_like_any_other(self):
         done = self.menu("new:Solo|herdr-projects")[-1]
         self.assertEqual(done["toast"]["title"], "Created Solo")
-        self.assertEqual(done["toast"]["body"], '"Undo: …" in the project\'s menu takes it back.')
+        self.assertEqual(done["toast"]["body"], "Undo on the note that follows takes it back.")
 
 
 @NODE
@@ -473,9 +473,8 @@ class Lead(Clicked):
     def test_t_sb_44_a_lead_tab_that_is_gone_makes_the_entry_unavailable_and_the_click_says_why(self):
         self.write("lead", "Shop", "--tab", "apricot-infra#Deployer")
         spaces = json.dumps([dict(s, tabs=[t for t in s["tabs"] if t["name"] != "Deployer"]) for s in window_spaces()])
-        first, late = self.menu("menu", "late:lead", MENU_E2E_SPACES=spaces)
-        self.assertIn("Make lead…", first["text"])
-        self.assertEqual((late["toast"]["title"], late["toast"]["body"]), ("Make lead… is not available", "The lead's tab is not in this window"))
+        late, = self.menu("lead:No lead", MENU_E2E_SPACES=spaces)
+        self.assertEqual((late["toast"]["title"], late["toast"]["body"]), ("The lead cannot be changed here", "The lead's tab is not in this window"))
         self.assertEqual([l["command"] for l in self.log_lines()], ["lead Shop --tab apricot-infra#Deployer"])    # nothing was asked of hp
 
 
@@ -518,8 +517,7 @@ class Delete(Clicked):
 
     def test_t_sb_48_the_toast_opens_the_undo_card_and_its_button_brings_the_project_back_as_it_was(self):
         before = self.raw()
-        done, card, undone = self.menu("delete", "apply", "toast", "apply")[1:]
-        self.assertTrue(card["text"].startswith("Bring back Shop? Back its name, its colour, "), card["text"])
+        done, undone = self.menu("delete", "apply", "toast")[1:]
         self.assertEqual(undone["toast"]["title"], "Undone")
         self.assertEqual(self.raw(), before)
         self.assertEqual([(l["who"], l["command"]) for l in self.log_lines()], [("person", "delete Shop"), ("person", "undo Shop")])
@@ -531,23 +529,22 @@ class Delete(Clicked):
         self.assertEqual(gone["headers"], [])
         self.assertEqual(done["toast"]["title"], "Created Docs")
 
-    def test_t_sb_48_later_the_plus_holds_the_undo_of_the_delete_and_another_projects_menu_does_not(self):
+    def test_t_sb_48_later_the_plus_holds_bring_back_and_another_projects_menu_offers_no_undo(self):
         self.other_project()
         before = self.raw()
-        steps = self.menu("delete", "apply", "headers", "menu", "plus", "plus:undo", "apply")
+        steps = self.menu("delete", "apply", "headers", "menu", "plus", "plus:undo")
         self.assertEqual(steps[2]["headers"], ["project-tools"])                         # Shop is gone, Tools stays
-        self.assertIn("Undo: new project", steps[3]["text"])                             # Tools' own last change, not the delete
-        self.assertEqual(steps[4]["text"], "New space… Ctrl+Shift+N New project… Undo: delete Shop")
-        steps = steps[:3] + steps[5:]
-        self.assertTrue(steps[3]["text"].startswith("Bring back Shop? Back its name, its colour, "), steps[3]["text"])
+        self.assertNotIn("Undo", steps[3]["text"])
+        self.assertEqual(steps[4]["text"], "New space… Ctrl+Shift+N New project… Bring back Shop")
+        self.assertEqual(steps[5]["toast"]["title"], "Brought back Shop")
         self.assertEqual(self.raw(), before)
         self.assertEqual(sorted(self.read()["projects"]), ["apricot", "tools"])
 
     def test_t_sb_48_the_last_projects_delete_is_undone_from_the_plus_too(self):
         before = self.raw()
-        steps = self.menu("delete", "apply", "plus", "plus:undo", "apply")
-        self.assertEqual(steps[2]["text"], "New space… Ctrl+Shift+N New project… Undo: delete Shop")
-        self.assertTrue(steps[3]["text"].startswith("Bring back Shop?"), steps[3]["text"])
+        steps = self.menu("delete", "apply", "plus", "plus:undo")
+        self.assertEqual(steps[2]["text"], "New space… Ctrl+Shift+N New project… Bring back Shop")
+        self.assertEqual(steps[3]["toast"]["title"], "Brought back Shop")
         self.assertEqual(self.raw(), before)
 
     def test_t_sb_49_a_project_with_a_lead_tab_and_links_is_deleted_whole_and_undo_brings_the_lead_and_the_links_back(self):
@@ -558,7 +555,7 @@ class Delete(Clicked):
         data["projects"]["apricot"]["lead"] = "tab:%s#Coordinator" % SITE
         self.put_projects(json.dumps(data, indent=2), raw=True)
         before = self.raw()
-        card, done, _, undone = self.menu("delete", "apply", "toast", "apply")                # the way back is the toast: the project's header is gone
+        card, done, undone = self.menu("delete", "apply", "toast")                             # the way back is the toast: the project's header is gone
         self.assertIn("-      \"lead\": \"tab:", card["details"])
         self.assertIn("-      \"links\": [", card["details"])
         self.assertIn("the lead's role", card["text"])
@@ -616,7 +613,7 @@ class Repair(Clicked):
     def test_t_sb_35_repair_shows_the_plan_and_only_apply_swaps_the_id(self):
         before = self.raw()
         menu, card = self.menu("menu", "repair")
-        self.assertEqual(menu["text"], "Show status Rename Colour… Add a space… Remove space… Set lead… Repair… Pause New project… Delete project…")
+        self.assertEqual(menu["text"], "Choose a lead… Add a space… Show status Rename Project settings… Repair… Delete project…")
         self.assertTrue(card["text"].startswith("Repair Shop? Changes apricot-site: the closed space becomes the open space of that name"), card["text"])
         self.assertTrue(card["text"].endswith("Cancel Repair"), card["text"])
         self.assertEqual((self.raw(), self.log_lines()), (before, []))                  # the card alone wrote nothing
@@ -642,16 +639,13 @@ class Repair(Clicked):
 
 @NODE
 class Colour(Clicked):
-    """T-SB-82 (SF-32, SB-56): Colour… in the real views with the real hp: a pick is written at once, its toast's Undo puts the file back,
-    Automatic removes the key, and the colour in force writes nothing."""
+    """T-SB-82 (SF-32, SB-56): the colours of Project settings in the real views with the real hp: a pick is written at once, its toast's
+    Undo puts the file back, Automatic removes the key, and the colour in force writes nothing."""
 
     def test_t_sb_82_a_pick_is_written_at_once_and_the_toasts_undo_puts_the_file_back(self):
         before = self.raw()
-        first, picked, card, undone = self.menu("menu", "colour:violet", "toast", "apply")
-        self.assertIn("Rename Colour… Add a space…", first["text"])
-        self.assertEqual(picked["rows"][:3], ["Automatic (%s) ✓" % self.auto(), "Olive", "Teal"])
-        self.assertEqual((picked["toast"]["title"], picked["toast"]["body"], picked["toast"]["action"]["label"]), ("Shop is violet now", "", "Undo"))
-        self.assertTrue(card["text"].startswith("Undo the change of the colour of Shop? Back the automatic colour. Stays every tab"), card["text"])
+        picked, undone = self.menu("colour:violet", "toast")
+        self.assertEqual((picked["auto"], picked["toast"]["title"], picked["toast"]["body"], picked["toast"]["action"]["label"]), ("✓ Automatic", "Shop is violet now", "", "Undo"))
         self.assertEqual(undone["toast"]["title"], "Undone")
         self.assertEqual(self.raw(), before)
         self.assertEqual([(l["who"], l["command"]) for l in self.log_lines()], [("person", "set Shop color violet"), ("person", "undo Shop")])
@@ -659,12 +653,7 @@ class Colour(Clicked):
     def test_t_sb_82_automatic_removes_the_key_and_the_colour_in_force_writes_nothing(self):
         self.write("set", "Shop", "color", "pink")
         same, auto = self.menu("colour:pink", "colour:auto")
-        self.assertIn("Pink ✓", same["rows"])
         self.assertIsNone(same["toast"])
-        self.assertEqual(auto["toast"]["title"], "Shop has its automatic colour again")
+        self.assertEqual((auto["auto"], auto["toast"]["title"]), ("Automatic", "Shop has its automatic colour again"))
         self.assertNotIn("color", self.project())
         self.assertEqual([l["command"] for l in self.log_lines()][-1], "set Shop color --unset")
-
-    def auto(self):
-        from hp import schema
-        return schema.auto_color("apricot")

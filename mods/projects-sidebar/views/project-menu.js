@@ -1,19 +1,20 @@
-// The project menu (docs/projects/sidebar-contract.md section 11): the popup on a project's header, the status card, the plan card and the runner
+// The project menu (docs/projects/sidebar-contract.md section 11): the popup on a project's header, the "+" menu, the status card, the plan card and the runner
 // that stays. Pure half: ../project-menu.js. It changes projects only by running `hp project` (Q-42): never a file.
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, nextCommand, openOverlay, props, run, settings, setShared, shared, spaces, theme } from "herdr";
-import { BOX, MADE, MENU, MOD, NOT_YET, atOnce, colourItems, freshJobs, hpCall, hpNext, hpStatus, hpWrite, menuHeight, menuItems, newItems, planCard, resultToast, samePlan, spaceWord, statusCard, toMake, undos } from "../project-menu.js";
+import { BOX, MENU, MOD, NOT_YET, atOnce, freshJobs, hpCall, hpNext, hpStatus, hpWrite, menuHeight, menuItems, newItems, planCard, resultToast, samePlan, spaceWord, statusCard, toMake, undos } from "../project-menu.js";
 import { COLOURS, projectColour } from "../project-colour.js";
+import { leadSign } from "../lead-sign.js";
 import { showLeadHere } from "../lead-tab.js";
 import { Icon, TEXT } from "./ui.js";
 import { toast } from "../ui.js";
-import { button, newSpace, openLeadPick, openNewProject, openPick, openPlan, openRename } from "./project-dialogs.js";
+import { button, newSpace, openAdd, openLeadPick, openNewProject, openPlan, openRename, openSettings } from "./project-dialogs.js";
 
 const CHANGE_MS = 10000; // a change or its plan
 const STATUS_MS = 60000; // hp status asks herdr-task once per folder
 const close = () => closeOverlay(props().overlay);
-const UNDOS = "projects-sidebar.undos"; // shared: { token: the project's id } of the toasts whose Undo button may still be clicked
+const UNDOS = "projects-sidebar.undos"; // shared: { token: { project, change } } of the toasts whose Undo button may still be clicked
 
 // Runs hp; every failure is an answer (code -1), never an exception.
 async function hp(argv, timeout) {
@@ -40,26 +41,22 @@ export function openLead(project, open) {
 export function openProjectMenu(project) {
   openOverlay({ mod: MOD, kind: "popup", width: MENU.WIDTH, height: menuHeight(menuItems(project)), props: { view: "project-menu", ...project } });
 }
-// "Colour…" (SB-56): the eight swatches and Automatic, a popup of its own at the pointer. colour: the name picked now, or null.
-const openColour = ({ project, title, colour }) =>
-  openOverlay({ mod: MOD, kind: "popup", width: MENU.WIDTH, height: menuHeight(colourItems(project, colour)), props: { view: "project-colour", project, title, colour: colour ?? null } });
 const openStatus = (title) => openOverlay({ mod: MOD, kind: "dialog", width: 620, height: 420, props: { view: "project-status", title } });
 
-// The "+" menu (SB-73), at the pointer: New space, New project, and a deleted project's Undo.
+// The "+" menu (SB-73), at the pointer: New space, New project, and for a day "Bring back <project>" after a delete.
 export function openNewMenu({ machine, deleted }) {
   openOverlay({ mod: MOD, kind: "popup", width: MENU.WIDTH, height: menuHeight(newItems(deleted)), props: { view: "project-new-menu", machine: machine ?? null, deleted } });
 }
 
-// What `hp project undo --next` says now (undos()); hp that cannot answer: no Undo line.
+// What `hp project undo --next` says now (undos()); hp that cannot answer: nothing is known.
 export const readNext = async () => undos(await hp(hpNext(), CHANGE_MS));
 
 // A toast's button runs a command of this mod by name, with no arguments: the name carries a token, and the project is kept under it.
-// made: the toast of "Make it a project", whose Undo takes it back without a card.
-function withUndo(n, made = false) {
-  const project = n.action?.project;
+function withUndo(n) {
+  const { project, change } = n.action ?? {};
   if (!project) return n;
   const token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  setShared(UNDOS, Object.fromEntries([...Object.entries(shared(UNDOS) ?? {}).slice(-9), [token, made ? { made: project } : project]]));
+  setShared(UNDOS, Object.fromEntries([...Object.entries(shared(UNDOS) ?? {}).slice(-9), [token, { project, change: change ?? null }]]));
   return { ...n, action: { name: `${MOD}.undo-${token}`, label: n.action.label } };
 }
 
@@ -73,6 +70,7 @@ export function request(job) {
 // ── The runner, in the sidebar's own copy ───────────────────────────────────────────────────────────────────────────────────────────────
 
 const NOT_SHOWN = "The new space didn't show up in time. It stays open: add it from its menu.";
+const GONE = "That space is no longer in the window.";
 
 export class MenuRunner {
   // onWritten(cx): after a change, so that the sidebar reads projects.json again at once. onOther(name, cx): any other command of the
@@ -108,8 +106,7 @@ export class MenuRunner {
   command(name, cx) {
     if (name.startsWith("undo-")) {
       const kept = shared(UNDOS)?.[name.slice(5)];
-      if (kept?.made) return void this.takeBackMake(kept.made, cx);
-      if (kept) openPlan("undo", { project: kept }); // a toast's Undo: the plan first, as for every undo
+      if (kept) this.takeBack(kept, cx);
       return;
     }
     if (name !== "menu") return this.onOther?.(name, cx);
@@ -120,10 +117,10 @@ export class MenuRunner {
     this.drain(cx);
   }
 
-  // The Undo of "Make it a project": at once while the making (with its name) is still the last change of the project, else the card,
-  // which says what would go back.
-  takeBackMake(project, cx) {
-    this.jobs.push({ action: "undo", project, made: true });
+  // A toast's Undo: at once while its change is still the last one of the project, else the card, which says what would go back
+  // (SF-244: it never takes back somebody else's change unasked).
+  takeBack({ project, change }, cx) {
+    this.jobs.push({ action: "undo", project, change, direct: true });
     this.drain(cx);
   }
 
@@ -143,18 +140,19 @@ export class MenuRunner {
   // What does not apply at once is written only as the plan the person has seen on the card.
   // direct: the New project dialog said what happens before its button, and nothing in it needs a card.
   async one(job, cx) {
-    const { action, project, args, shown, direct, made, ifAsked } = job;
+    const { action, project, args, shown, direct, ifAsked } = job;
     if (job.space !== undefined) return this.withSpace(job, cx);
     if (action === "name") return this.list?.name(project, {}, cx);
     if (action === "newwith") return openNewProject(null, args.id);
     if (action === "join" || action === "takeout") {
       // New space's Project (SF-250): the space may not show yet
-      if (!(await this.wordOf(args.id, cx))) return void toast({ title: `Nothing was changed in ${project}`, body: NOT_SHOWN, level: "error", timeout: 12000 });
+      // Take out names a space the person saw: it is gone, not new
+      if (!(await this.wordOf(args.id, cx))) return void toast({ title: `Nothing was changed in ${project}`, body: action === "join" ? NOT_SHOWN : GONE, level: "error", timeout: 12000 });
       return this.place(action === "join" ? "add" : "remove", project, args.id, cx);
     }
     if (ifAsked) return this.decide(action, project, args, cx);
-    if (made) {
-      if ((await readNext())?.next[project] !== MADE) return openPlan("undo", { project });
+    if (action === "undo" && "change" in job) {
+      if (!job.change || (await readNext())?.changes[project] !== job.change) return openPlan("undo", { project });
     } else if (!atOnce(action) && !direct) {
       const now = planCard(action, await hp(hpWrite(action, project, "plan", args), CHANGE_MS));
       if (!samePlan(shown, now)) return openPlan(action, { changed: true, project: project ?? undefined, args });
@@ -162,7 +160,7 @@ export class MenuRunner {
     if (action === "make") return this.make(args.space, cx);
     const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
     this.onWritten(cx); // first: a toast that cannot be shown must not hide the change
-    const n = resultToast(action, project, result, args, direct === true);
+    const n = resultToast(action, project, result, args);
     if (args?.naming === true && n.level === "success") return; // the name typed right after the making: that toast is still up
     toast(withUndo(n)); // Skepr's own toast: no green dot (SB-70)
   }
@@ -211,7 +209,7 @@ export class MenuRunner {
     if (card.ask !== false || !card.apply) return openPlan(action, { project, args });
     const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
     this.onWritten(cx);
-    toast(withUndo(resultToast(action, project, result, args, true)));
+    toast(withUndo(resultToast(action, project, result, args)));
   }
 
   // "Make it a project" (SF-247): no card and nothing to pick. The project takes the space's name, then it is written in the list.
@@ -222,13 +220,19 @@ export class MenuRunner {
     const result = await hp(hpWrite("make", to.title, "write", { space: to.space }), CHANGE_MS);
     this.onWritten(cx);
     const n = resultToast("make", to.title, result);
-    toast(withUndo(n, true));
+    toast(withUndo(n));
     const slug = n.action?.project;
     if (slug) this.list?.name(slug, { title: to.title, made: true }, cx);
   }
 }
 
 // ── The overlays: this mod opened again with props { view, … } (main.js) ─────────────────────────────────────────────────────────────
+
+// An entry's icon, 16 as the space menu's: the lead's sign, or one of icons/; red on the entry that deletes.
+const mark = (it, t) =>
+  h_flex().id(`menu-icon-${it.id}`).w(16).flex_none().justify_center()
+    .text_color(it.disabled ? t.dim : it.id === "delete" ? (t.blocked ?? t.ansi1) : t.muted)
+    .child(it.icon === "lead" ? leadSign(14) : Icon(it.icon, 16));
 
 // A popup of entries, walked with the arrows. A subclass has id, items() and choose(id).
 class Entries {
@@ -273,10 +277,12 @@ class Entries {
                 .rounded(6)
                 .cursor_pointer()
                 .when(entries[this.at] === it, (el) => el.bg(t.selected))
+                .gap(8)
                 .when(Boolean(it.disabled), (el) => el.text_color(t.dim))
                 .when(it.id === "delete", (el) => el.text_color(t.blocked ?? t.ansi1)) // the red of a refusal: this entry removes something
                 .hover((s) => s.bg(t.hover))
                 .on_click(() => this.choose(it.id))
+                .child(mark(it, t))
                 .child(div().flex_1().min_w(0).truncate().child(it.label))
                 .when(Boolean(it.hint), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(it.hint))),
         ),
@@ -292,21 +298,19 @@ export class ProjectMenu extends Entries {
   }
 
   choose(id) {
-    const { project, title, open, machine, lead, now, colour, rail } = props();
+    const { project, title, open, machine, lead, now, rail } = props();
+    const why = this.items().find((it) => it.id === id)?.disabled;
     close();
-    if (id === "open") openLead(project, open);
+    if (why) toast({ title: id === "lead" ? "Choose a lead is not available" : "Open the lead is not available", body: why, level: "info", timeout: 8000 }); // the reason, not nothing
+    else if (id === "open") openLead(project, open);
+    else if (id === "lead") openLeadPick({ project, title, machine, ...(now ? { now } : {}) });
+    else if (id === "add") openAdd({ project, title, machine });
     else if (id === "status") openStatus(title);
     else if (id === "rename" && rail) openRename(title);
     else if (id === "rename") request({ action: "name", project });
-    else if (id === "colour") openColour({ project, title, colour });
-    else if (id === "add" || id === "remove") openPick(id, { project, title, machine });
-    else if (id === "lead" && typeof lead?.disabled === "string") toast({ title: `${lead.label} is not available`, body: lead.disabled, level: "info", timeout: 8000 }); // the reason, not an empty dialog
-    else if (id === "lead") openLeadPick({ project, title, machine, ...(now ? { now } : {}) });
-    else if (id === "new") openNewProject(machine);
+    else if (id === "settings") openSettings({ project, title, machine });
     else if (id === "repair") openPlan("repair", { project: title });
     else if (id === "delete") openPlan("delete", { project: title });
-    else if (id === "undo") openPlan("undo", { project });
-    else if (atOnce(id)) request({ action: id, project: title });
   }
 }
 
@@ -322,75 +326,8 @@ export class NewMenu extends Entries {
     close();
     if (id === "space") newSpace(null);
     else if (id === "new") openNewProject(machine);
-    else openPlan("undo", { project: deleted.id });
-  }
-}
-
-// The colours of "Colour…" (SB-56): a click or Enter applies at once (`hp project set <project> color …`, through the sidebar that stays),
-// with Undo on the toast, like Pause. The one in force is marked and does nothing.
-export class ColourMenu {
-  init(_given, cx) {
-    const { project, colour } = props();
-    this.at = Math.max(0, colourItems(project, colour).filter((it) => !it.sep).findIndex((it) => it.current));
-    this.handle = cx.focus_handle();
-    this.handle.focus();
-  }
-
-  choose(it) {
-    const { title } = props();
-    close();
-    if (!it.current) request({ action: "colour", project: title, args: { colour: it.id === "auto" ? null : it.id } });
-  }
-
-  render() {
-    const t = theme();
-    const dark = settings()?.dark !== false;
-    const { project, colour } = props();
-    const items = colourItems(project, colour);
-    const entries = items.filter((it) => !it.sep);
-    const hex = (name) => {
-      const c = COLOURS.find((x) => x.name === name);
-      return c ? (dark ? c.dark : c.light) : t.dim;
-    };
-    return v_flex()
-      .id("project-colour")
-      .track_focus(this.handle)
-      .on_key_down((e, cx) => {
-        if (e.key === "down") this.at = (this.at + 1) % entries.length;
-        else if (e.key === "up") this.at = (this.at + entries.length - 1) % entries.length;
-        else if (e.key === "enter") return this.choose(entries[this.at]);
-        else if (e.key === "escape") return close();
-        else return;
-        cx.stop_propagation();
-        cx.notify();
-      })
-      .size_full()
-      .min_h(0)
-      .p(MENU.PAD)
-      .bg(t.popover)
-      .text_size(TEXT.menu)
-      .text_color(t.foreground)
-      .children(
-        items.map((it, i) =>
-          it.sep
-            ? v_flex().id(`colour-sep-${i}`).h(MENU.SEP).flex_none().justify_center().child(div().h(1).bg(t.border))
-            : h_flex()
-                .id(`colour-${it.id}`)
-                .h(MENU.ROW)
-                .flex_none()
-                .px(8)
-                .gap(8)
-                .items_center()
-                .rounded(6)
-                .cursor_pointer()
-                .when(entries[this.at] === it, (el) => el.bg(t.selected))
-                .hover((s) => s.bg(t.hover))
-                .on_click(() => this.choose(it))
-                .child(div().id(`colour-swatch-${it.id}`).size(12).flex_none().rounded(3).bg(hex(it.colour)))
-                .child(div().flex_1().min_w(0).truncate().child(it.label))
-                .when(it.current, (el) => el.child(div().id(`colour-current-${it.id}`).flex_none().text_color(t.dim).child("✓"))),
-        ),
-      );
+    // "Bring back …" (SF-251): at once, as hp's undo of the delete; what stays behind is said on the toast
+    else request({ action: "undo", project: deleted.id, args: { brought: deleted.title }, direct: true });
   }
 }
 

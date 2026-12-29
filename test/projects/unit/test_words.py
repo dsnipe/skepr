@@ -7,7 +7,7 @@ from hp.projectops import Change, Doc, Spaces
 
 IDS = {"shop-site": "sp" + "1" * 32, "shop-api": "sp" + "2" * 32, "notes": "sp" + "3" * 32}
 SPACES = Spaces([("m/" + i, n, "/x/" + n) for n, i in IDS.items()])
-UNDO = 'You can undo this with "Undo: …" in the project\'s menu.'
+UNDO = "You can undo this from the note that follows."
 
 
 def doc(**projects):
@@ -216,7 +216,7 @@ class Reference(unittest.TestCase):
         self.assertIn("its lead, tab Main in shop-site", undone(led, doc(), "delete", leads={"shop": "back"})["rows"][0][1])
         c = undone(led, doc(), "delete", leads={"shop": "closed"})
         self.assertNotIn("its lead", c["rows"][0][1])
-        self.assertEqual(c["rows"][1], ["Stays", "Shop without a lead: the session that led it is closed. Pick a lead again (Set lead… in its menu)."])
+        self.assertEqual(c["rows"][1], ["Stays", "Shop without a lead: the session that led it is closed. Pick a lead again (Choose a lead… in its menu)."])
         self.assertEqual(c["toast"], "The session that led is closed: pick a lead again.")
         self.assertEqual(undone(led, doc(), "delete", leads={"shop": "unknown"})["note"], "Herdr did not say whether the session that led Shop is still open.")
 

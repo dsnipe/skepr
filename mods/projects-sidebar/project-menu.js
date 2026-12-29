@@ -7,7 +7,6 @@ import { COLOUR_NAMES, projectColour } from "./project-colour.js";
 export const MOD = "projects-sidebar";
 export const BOX = "projects-sidebar.menu"; // shared: what the menu or a card asks the sidebar that stays to run
 export const TITLES = "projects-sidebar.titles"; // shared: the projects' titles, for New space's Project field (coordinator.js PROJECT_TITLES)
-export const MADE = "make it a project"; // what hp's undo calls a project made from a space (SF-247)
 const FRESH_MS = 10000; // a request older than this is not run any more
 const ROW = 31;
 const SEP = 9;
@@ -16,7 +15,11 @@ const REASON_MAX = 200;
 const UNSURE = "Look at the project before you try again";
 const UNDO = "Undo";
 const DELETE_TOAST_MS = 30000;
-const UNDO_BODY = '"Undo: …" in the project\'s menu takes it back.';
+const UNDO_TOAST_MS = 12000;
+export const BRING_BACK_MS = 24 * 60 * 60 * 1000; // a deleted project is offered in the "+" for a day (SF-251)
+// What the switch "News to the lead" says under its name, and its toast when it goes off.
+export const NEWS_ON = "The lead hears when tasks in this project finish or ask something.";
+export const NEWS_OFF = "Tasks keep running. The lead isn't told what happens, now or later.";
 // New project with a folder of its own (SF-250): Undo removes the project only.
 const KEPT_BODY = "Undo keeps the folder and its space";
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -33,66 +36,63 @@ export function projectStatus(jsonText, slug) {
   }
 }
 
-// The entries: { id, label } or { sep: true }, and a disabled one has the reason in `disabled`.
-// given: { status: projectStatus(), open: headerModel().open, lead: leadEntry(), stale: closedEntries().length > 0, undo: what
-// the next undo of this project takes back (hpNext), without it there is no line } (without `lead` there is no entry for the lead). Remove space… is offered in a project of one space too (SB-76): the card says before the button that the project goes with it.
-// Repair… is offered only while the project names a space that was closed (PC-24, SB-28).
-// rail: the narrow strip has no heading to write in, so Rename opens a dialog there, and says so with "…".
+// The entries: { id, label, icon } or { sep: true }, and a disabled one has the reason in `disabled`. The icons are names in icons/
+// ("lead": the lead's sign). SF-251: six entries; Colour, Set lead, taking a space out and the news switch are in Project settings.
+// given: { open: headerModel().open, lead: leadEntry(), stale: closedEntries().length > 0, rail }. The first entry opens the lead; without
+// one (no lead, or its session is closed) it is "Choose a lead…". Repair… is there only while the project names a space that was closed
+// (PC-24, SB-28). rail: the narrow strip has no heading to write in, so Rename opens a dialog there, and says so with "…".
 export function menuItems(given) {
-  const { status, open, lead, stale, undo, rail } = isObject(given) ? given : {};
+  const { open, lead, stale, rail } = isObject(given) ? given : {};
   return [
-    ...(isObject(open) ? [{ id: "open", label: "Open the lead" }] : []),
-    { id: "status", label: "Show status" },
+    firstItem(open, lead),
+    { id: "add", label: "Add a space…", icon: "folder-plus" },
+    { id: "status", label: "Show status", icon: "list-checks" },
     { sep: true },
-    { id: "rename", label: rail === true ? "Rename…" : "Rename" },
-    { id: "colour", label: "Colour…" },
-    { id: "add", label: "Add a space…" },
-    { id: "remove", label: "Remove space…" },
-    ...(isObject(lead) ? [leadItem(lead)] : []),
-    ...(stale === true ? [{ id: "repair", label: "Repair…" }] : []),
+    { id: "rename", label: rail === true ? "Rename…" : "Rename", icon: "square-pen" },
+    { id: "settings", label: "Project settings…", icon: "settings" },
+    ...(stale === true ? [{ id: "repair", label: "Repair…", icon: "rotate-ccw" }] : []),
     { sep: true },
-    status === "paused" ? { id: "resume", label: "Resume" } : { id: "pause", label: "Pause" },
-    { sep: true },
-    { id: "new", label: "New project…" },
-    ...(isName(undo) ? [undoItem(undo)] : []),
-    { sep: true },
-    { id: "delete", label: "Delete project…" },
+    { id: "delete", label: "Delete project…", icon: "trash-2" },
   ];
 }
-const undoItem = (words) => ({ id: "undo", label: `Undo: ${words}` });
+
+// "Open the lead" (Alt+0), or "Choose a lead…" when the project has none it can name (leadEntry's "Set lead…" and "Choose a lead…").
+function firstItem(open, lead) {
+  const disabled = typeof lead?.disabled === "string" && lead.disabled !== "" ? lead.disabled : null;
+  const none = lead?.label === "Set lead…" || lead?.label === "Choose a lead…";
+  if (none || (!isObject(lead) && !isObject(open))) return { id: "lead", label: "Choose a lead…", icon: "lead", ...(disabled ? { disabled } : {}) };
+  const why = isObject(open) ? null : disabled ?? "The lead is not in this window";
+  return { id: "open", label: "Open the lead", icon: "lead", hint: "Alt+0", ...(why ? { disabled: why } : {}) };
+}
 
 // The entries of the "+" menu (SB-73): one button for a space and a project. hint: the key that does the same. deleted: what hpNext says of a
-// deleted project that can come back.
-export function newItems(deleted) {
+// deleted project that can come back ({ id, title, at }); it is offered for a day after it went.
+export function newItems(deleted, now = Date.now()) {
   return [
-    { id: "space", label: "New space…", hint: "Ctrl+Shift+N" },
-    { id: "new", label: "New project…" },
-    ...(isObject(deleted) && isName(deleted.name) ? [{ sep: true }, undoItem(deleted.name)] : []),
+    { id: "space", label: "New space…", icon: "plus", hint: "Ctrl+Shift+N" },
+    { id: "new", label: "New project…", icon: "layout-grid" },
+    ...(bringable(deleted, now) ? [{ sep: true }, { id: "undo", label: `Bring back ${deleted.title}`, icon: "rotate-ccw" }] : []),
   ];
 }
+const bringable = (deleted, now) => isObject(deleted) && isName(deleted.title) && now - Date.parse(deleted.at) < BRING_BACK_MS;
 
 // Reading: what the next undo of each project takes back (`hp project undo --next`), and the deleted project that can come back.
 export const hpNext = () => ["project", "undo", "--next", "--json"];
-export const NO_UNDOS = { next: {}, deleted: null };
+export const NO_UNDOS = { next: {}, changes: {}, deleted: null };
 export function undos(result) {
   try {
     const data = result?.code === 0 ? JSON.parse(result.stdout) : null;
     if (!isObject(data?.next)) return null; // hp did not answer: what was known stays
     const d = data.deleted;
-    return { next: data.next, deleted: isObject(d) && isName(d.id) && isName(d.name) ? d : null };
+    return { next: data.next, changes: isObject(data.changes) ? data.changes : {}, deleted: isObject(d) && isName(d.id) && isName(d.title) ? d : null };
   } catch {
     return null;
   }
 }
-// The entry of "Make lead…" / "Set lead…": the label leadEntry (project-pick.js) gave, and why it cannot be used when it cannot.
-function leadItem(lead) {
-  const label = typeof lead.label === "string" && lead.label !== "" ? lead.label : "Make lead…";
-  return typeof lead.disabled === "string" && lead.disabled !== "" ? { id: "lead", label, disabled: lead.disabled } : { id: "lead", label };
-}
 export const menuHeight = (items) => items.reduce((h, it) => h + (it.sep ? SEP : ROW), PAD * 2);
 export const MENU = { ROW, SEP, PAD, WIDTH: 210 };
 
-// The entries of "Colour…" (SF-32, SB-56): "Automatic" first (the hash colour, named), a separator, then the eight by name. Each entry is
+// The colours of Project settings (SF-32, SB-56): "Automatic" first (the hash colour, named), a separator, then the eight by name. Each entry is
 // { id, label, colour: <the palette name it draws>, current }; current marks the one in force (the pick, else Automatic). slug: the project's
 // id; picked: the name projects.json picks for it (pickedColour), or anything else for none.
 export function colourItems(slug, picked) {
@@ -184,8 +184,8 @@ function leadWords(given) {
   return null;
 }
 
-// Harmless changes apply at once, with Undo in the toast (a space made a project, its name, a pause, a colour); every other change shows its
-// plan on a card first (Q-41).
+// Harmless changes apply at once, with Undo in the toast (a space made a project, its name, the news switch, a colour); every other change
+// shows its plan on a card first (Q-41).
 export const atOnce = (action) => ["pause", "resume", "colour", "rename", "make"].includes(action);
 
 // A project's name as hp compares it (PC-1): one case, one Unicode form. One way for every "is it taken" of the window.
@@ -300,8 +300,8 @@ function leadDone(name, args) {
   return `The lead of ${name} changed`;
 }
 
-// The toast after a change. After a delete, a Pause, a Resume or a colour it has an Undo button (Q-41): action.project names whose change it takes back.
-export function resultToast(action, project, result, args, direct = false) {
+// The toast after a change. Every written change has an Undo button (SF-251): action.project names whose change it takes back, action.change which.
+export function resultToast(action, project, result, args) {
   const name = typeof project === "string" ? project : "the project";
   // names: what the person saw of the spaces (a shared name is given to hp as an id, which no toast says).
   const several = Array.isArray(args?.names) && args.names.length ? (args.names.length < 3 ? args.names.join(" and ") : `${args.names.length} spaces`) : Array.isArray(args?.spaces) ? (args.spaces.length === 1 ? "a space" : `${args.spaces.length} spaces`) : null;
@@ -332,7 +332,8 @@ export function resultToast(action, project, result, args, direct = false) {
   if (data.written !== true) return failed("Nothing changed");
   const said = isObject(data.card) && typeof data.card.toast === "string" ? data.card.toast : null;
   if (action === "undo") {
-    return { title: "Undone", body: said ?? "It is as it was before.", level: "success", timeout: 8000 };
+    // brought: the title of a deleted project that the "+" brought back.
+    return { title: isName(args?.brought) ? `Brought back ${args.brought}` : "Undone", body: said ?? "It is as it was before.", level: "success", timeout: 8000 };
   }
   const done = {
     new: `Created ${name}`,
@@ -342,22 +343,20 @@ export function resultToast(action, project, result, args, direct = false) {
     repair: `Repaired ${name}`,
     delete: `Deleted ${name}`,
   };
-  // Without the id (an older hp) there is no button: a name could undo another project's change.
-  const back = isName(data.id) ? { name: `${MOD}.undo`, label: UNDO, project: data.id } : undefined;
+  // Undo takes back this change and no later one (SF-251): hp names it. Without the id (an older hp) there is no button: a name could
+  // undo another project's change.
+  const back = isName(data.id) ? { name: `${MOD}.undo`, label: UNDO, project: data.id, ...(isName(data.change) ? { change: data.change } : {}) } : undefined;
+  const toast = (title, body = "", timeout = UNDO_TOAST_MS) => ({ title, body, level: "success", timeout: back ? timeout : 8000, ...(back ? { action: back } : {}) });
   // A deleted project has no header, so no menu of its own: the toast stays longer than the others (Q-51); later the "+" holds the way back.
-  if (action === "delete") return { title: done.delete, body: said ?? "", level: "success", timeout: DELETE_TOAST_MS, action: back };
-  if (action === "make") return { title: `${name} is a project now`, body: "Its tabs and tasks are unchanged", level: "success", timeout: 12000, action: back };
-  // (an older hp gives no id, and then there is no button: a menu takes it back)
-  if (action === "rename") return { title: `Renamed ${name} to ${args?.title}`, body: said ?? UNDO_BODY, level: "success", ...(back ? { timeout: 12000, action: back } : { timeout: 8000 }) };
-  // direct: written from the New project dialog, with no card: its toast holds the Undo (harmless edits happen at once).
-  if (!atOnce(action)) return { title: own(done, action) ?? "Done", body: action === "new" && args?.folder === true ? KEPT_BODY : said ?? UNDO_BODY, level: "success", timeout: 8000, ...(direct && back ? { action: back } : {}) };
+  if (action === "delete") return toast(done.delete, said ?? "", DELETE_TOAST_MS);
+  if (action === "make") return toast(`${name} is a project now`, "Its tabs and tasks are unchanged");
+  if (action === "rename") return toast(`Renamed ${name} to ${args?.title}`, said ?? "");
   // A colour: hp's only note is its "will have" line, which says nothing of the colour.
-  if (action === "colour") {
-    const title = COLOUR_NAMES.includes(args?.colour) ? `${name} is ${args.colour} now` : `${name} has its automatic colour again`;
-    return { title, body: "", level: "success", timeout: 12000, action: back };
-  }
-  const title = action === "pause" ? `${name} is paused` : `${name} is active again`;
-  return { title, body: said ?? "", level: "success", timeout: 12000, action: back };
+  if (action === "colour") return toast(COLOUR_NAMES.includes(args?.colour) ? `${name} is ${args.colour} now` : `${name} has its automatic colour again`);
+  if (action === "pause") return toast(`News to ${name}'s lead is off`, NEWS_OFF);
+  if (action === "resume") return toast(`News to ${name}'s lead is on`, "The lead hears news again, from now on.");
+  // New project with a folder of its own (SF-250): Undo removes the project only.
+  return toast(own(done, action) ?? "Done", action === "new" && args?.folder === true ? KEPT_BODY : said ?? "");
 }
 
 // The card that shows `hp project … --dry-run` before anything is written (SB-69). Its words are hp's (`card` in its answer, lib/hp/words.py):

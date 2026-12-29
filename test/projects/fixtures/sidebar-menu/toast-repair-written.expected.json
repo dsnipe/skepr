@@ -1,7 +1,7 @@
 {
  "toast": {
   "title": "Repaired Shop",
-  "body": "Undo the last change, in a project's menu, takes it back.",
+  "body": "Undo on the note that follows takes it back.",
   "level": "success",
   "timeout": 8000
  }
