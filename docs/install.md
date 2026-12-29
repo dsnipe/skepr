@@ -6,10 +6,14 @@ place, never overwrites what you made yourself, and keeps a backup of anything i
 ## Requirements
 
 - macOS or Linux, the Herdr app 0.1.12 or newer (`herdr-app --version`) with herdr-core 0.1.17 or newer
-  (`hc --version`). Open Herdr once first, so it writes its home (`~/.config/herdr-app`).
+  (`hc --version`). On Linux the app comes with `curl -fsSL https://releases.herdr.dev/app/install.sh | sh`; the
+  installer at `herdr.dev/install.sh` is for another program, Herdr in a terminal, which Skepr doesn't use. Open Herdr
+  once first, so it writes its home (`~/.config/herdr-app`).
 - python3 3.8 or newer, git, and Claude Code or Codex, installed and signed in.
-- bun (the service and the web app; the installer installs it from bun.sh when it's missing), and Tailscale for the
-  web app.
+- bun (the service and the web app; the installer installs it from bun.sh when it's missing, which takes `curl` and
+  `unzip`: a plain Ubuntu has no `unzip`, so `sudo apt install unzip` first), and Tailscale for the web app.
+- On Linux, systemd for your user starts the service. Without it (a container, say), see
+  [Linux without systemd](#linux-without-systemd).
 - Optional, per add-on: `gh` (pull requests), node (the task browser in the window),
   `pw-record` and `pw-play` for dictation and voice calls in the window on Linux (on macOS, Apple's command line
   tools: `xcode-select --install`), an ElevenLabs key for voice calls and dictation. A restricted key needs
@@ -43,7 +47,7 @@ What goes where:
 | The layout | `~/.config/herdr-app/layouts/skepr.json`. Its left panel is the Projects add-on's `projects-sidebar` while that add-on is on, `spaces-chat` (plain spaces) while it is off ([how](addons.md#how-a-switch-works)). Earlier versions had two layouts: [Upgrading](upgrading.md#two-layouts-become-one) |
 | 32 mods (the add-ons, [Add-ons](addons.md)) | `~/.config/herdr-app/mods/<name>/`, one swap per mod so Herdr reloads each once |
 | Shared modules, helpers | `~/.config/herdr-app/lib/`, `~/.config/herdr-app/bin/` |
-| Keys | merged into `~/.config/herdr-app/keys.json`: free keys added; a key you already use is asked about (kept without a terminal; `--keys ours` takes Skepr's) |
+| Keys | merged into `~/.config/herdr-app/keys.json`: free keys added; a key already in use is asked about (kept without a terminal; `--keys ours` takes Skepr's). Herdr's own default keys count as in use, about 20 of them (`Ctrl+Shift+N`, `Alt+1`…): on a new Herdr, where you set no keys yourself, `./install.sh --keys ours` gives you the keys these pages name |
 | Role instructions | `~/.config/herdr-core/templates/{assistant,worker,reviewer}.md`; one you edited is kept, the new one goes beside it as `.new` (take that one over, and later updates change it again; an unneeded `.new` is removed) |
 | Helpers on the PATH | links in `~/.local/bin`: `herdr-task`, `herdr-artifact`, `herdr-secret`, `herdr-browser`, `skepr`, and `hp` (the Projects mod's; not in a web-only install) |
 | Question cards | hooks in `~/.claude/settings.json` (SessionStart, PermissionRequest) and `~/.codex/hooks.json` (SessionStart, PermissionRequest), and the Projects mod's `hp-hook.sh` (SessionStart, PreToolUse, UserPromptSubmit) in both, after Skepr's; `--no-hooks` leaves them out. Codex asks once to trust a new hook, and needs `hooks = true` in `~/.codex/config.toml` |
@@ -126,7 +130,7 @@ A scratch `--root` install downloads nothing (`SKEPR_AGENT_BROWSER=1` asks it to
 ## Without the Herdr window
 
 herdr-core and the web app alone: no Herdr app, its spaces are the service's own ([Web](web.md)). Install herdr-core
-(https://herdr.dev) and Tailscale, signed in, then:
+(`curl -fsSL https://releases.herdr.dev/core/install.sh | sh`) and Tailscale, signed in, then:
 
 ```bash
 git clone https://github.com/dsnipe/skepr && cd skepr
@@ -138,6 +142,12 @@ skepr web status            # where it's served: https://<this machine's tailnet
 It shares itself on your tailnet only (`tailscale serve`, never Funnel); to reach it through your own Cloudflare Tunnel
 and Access instead, see [Web › Cloudflare](web.md#cloudflare). `skepr update` keeps it web only, and keeps that
 choice.
+
+## Linux without systemd
+
+The installer still puts everything in place, but nothing starts the service. The install and `skepr doctor` then print the
+one command that does. Run it, and keep it running (in `tmux`, or from whatever starts programs on that machine). After an update,
+stop it and start it again: it runs the old version until then. `skepr uninstall` doesn't stop it either.
 
 ## Options
 
@@ -320,6 +330,7 @@ What stays:
 - the backups in `~/.config/herdr-app/.skepr-backup/`;
 - `~/.agent-browser`, where Chrome for Testing goes when no Chrome is found: your own agent-browser may use it too.
 
+Installing again later finds your data and goes on with it, and with a Skepr layout you had changed.
 The uninstall prints where the data, backups, `keys.json` and kept files are. A second run says Skepr isn't installed. An uninstall that stopped part way is finished by running it again; the
 `skepr` command may be gone by then, so run `./bin/skepr uninstall` in the checkout you installed from (with the same
 `--root`, if you used one). Switch Herdr to another layout first if Skepr's is showing.

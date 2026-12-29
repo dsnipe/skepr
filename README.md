@@ -88,7 +88,7 @@ You need:
 - Python 3.8 or newer, and git
 - Claude Code or Codex, installed and signed in
 
-The installer adds [Bun](https://bun.sh) if it is missing. For pull requests you also need `gh`, and for the web app
+The installer adds [Bun](https://bun.sh) if it is missing, with `curl` and `unzip`. For pull requests you also need `gh`, and for the web app
 Tailscale.
 
 ```bash
@@ -101,7 +101,7 @@ skepr doctor              # checks the install
 Then, in Herdr:
 
 1. Press `Ctrl+Shift+L` and pick the Skepr layout.
-2. Press `Ctrl+Shift+N` to make a space for a folder.
+2. Press **+** above the list of spaces, then **New space…**, to make a space for a folder.
 3. Tell its Assistant what you want done.
 
 The installer backs up what it replaces, and `skepr uninstall` takes Skepr out again. It also adds hooks to your Claude Code

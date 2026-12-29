@@ -3594,7 +3594,7 @@ def cmd_install_web(a, update=False):
     else:
         src = find_source(a.source, None)
     if not shutil.which("hc") and home and not a.force:
-        raise Stop(f"herdr-core (hc {HC_MIN} or newer) isn't on the PATH: install it first (https://herdr.dev)")
+        raise Stop(f"herdr-core (hc {HC_MIN} or newer) isn't on the PATH: install it first (curl -fsSL https://releases.herdr.dev/core/install.sh | sh)")
     say(f"Skepr {VERSION} web-only {'update' if update else 'install'} from {src}\n  into {root}{' (dry run: nothing is written)' if a.dry_run else ''}")
     build_web(r, src, home, a)
     if taking:
