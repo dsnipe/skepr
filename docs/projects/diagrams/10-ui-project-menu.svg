@@ -136,7 +136,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="336" y="906" style="font-weight:700">9. Its plan card</text>
 <text x="336" y="924" class="mut">who may then write to whom, as the rules decide</text>
 <rect x="330" y="936" width="300" height="250" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
-<text x="346" y="962" class="ui" style="font-size:13px;font-weight:700">Make tab Main in shop-data the</text><text x="346" y="979" class="ui" style="font-size:13px;font-weight:700">lead?</text>
+<text x="346" y="962" class="ui" style="font-size:13px;font-weight:700">Make shop-data's Assistant the</text><text x="346" y="979" class="ui" style="font-size:13px;font-weight:700">lead?</text>
 <text x="346" y="1002" class="ui" style="font-size:11.5px;font-weight:700">Starts</text><text x="408" y="1002" class="uim" style="font-size:11.5px">it hears the news of tasks in Shop</text>
 <text x="408" y="1016" class="uim" style="font-size:11.5px">and can write to the Assistants and</text>
 <text x="408" y="1030" class="uim" style="font-size:11.5px">workers of its spaces.</text>
@@ -229,7 +229,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="336" y="1836" class="ui" style="font-weight:700;fill:#14202b">23. Add a lead, from the heading</text>
 <text x="336" y="1854" class="mut">no lead and two spaces or more</text>
 <rect x="330" y="1866" width="300" height="36" rx="8" fill="#17191c"/>
-<rect x="344" y="1880" width="8" height="8" rx="2" fill="#31c3b5"/><text x="360" y="1888.5" class="ui" style="font-weight:700">Shop</text><rect x="548" y="1874" width="70" height="20" rx="6" fill="#343a41"/><text x="583" y="1888" text-anchor="middle" class="uim" style="fill:#e6e8eb">Add a lead</text>
+<rect x="344" y="1880" width="8" height="8" rx="2" fill="#31c3b5"/><text x="360" y="1888.5" class="ui" style="font-weight:700">Shop</text><text x="618" y="1888" text-anchor="end" class="uim">Add a lead</text>
 <rect x="358" y="1908" width="260" height="130" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
 <rect x="364" y="1914" width="248" height="28" rx="7" fill="#343a41"/>
 <text x="374" y="1932" class="ui">shop-site's Assistant</text>

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { deliver, open, overlay } from "./fake/window.js";
-import { leadOffered, offerItems } from "../../../mods/projects-sidebar/project-pick.js";
+import { farFromLead, leadOffered, offerItems } from "../../../mods/projects-sidebar/project-pick.js";
 
 // "Add a lead" in a project's heading (docs/projects/09b-spec-install-prompts-ui.md SB-82), the real views on stand-ins.
 const NO_OFFER = "projects.no-lead-offer";
@@ -72,4 +72,35 @@ test("T-SB-119 the pure half: another machine's spaces, closed ones, many, and a
   assert.equal(items[6].label, "Another Assistant or a session…");
   const twice = offerItems({ ...given(["spA", "spB"]), spaces: [...spaces, { id: "x", name: "shop-api" }] });
   assert.deepEqual(twice.map((it) => it.disabled), [undefined, "another space has this name", undefined, undefined, undefined]);
+});
+test("T-SB-120 a narrow panel: the offer gives way while the heading has something to say", async () => {
+  const quiet = (_p, w) => { for (const a of w.agents) a.status = "idle"; };
+  const waits = (p, w) => { quiet(p, w); w.agents.find((a) => a.space === "spB").status = "blocked"; };
+  const folded = { stored: { "projects.folded": '["shop"]' } };
+  assert.ok((await show(quiet, { width: 212, ...folded })).offer(), "nothing to say");
+  assert.equal((await show(waits, { width: 212, ...folded })).offer(), undefined);
+  assert.ok((await show(waits, { width: 280, ...folded })).offer(), "a wide one has room for both");
+});
+test("T-SB-120 a new project with the id of one that got Not now is offered a lead again", async () => {
+  const exec = async (command, args) => (command === "env"
+    ? { code: 0, stderr: "", stdout: JSON.stringify(args.includes("--next") ? { schema: 1, next: {}, changes: {}, deleted: null } : { schema: 1, id: "shop", change: "c1", plan: ["Plan: create Shop"], diff: ["+x"], changed: true, written: true, notes: [], card: { title: "x", button: "x", rows: [], note: "", toast: "" } }) }
+    : { code: 1, stdout: "", stderr: "" });
+  const view = await show(undefined, { stored: { [NO_OFFER]: '["other","shop"]' }, more: { exec } });
+  assert.equal(view.offer(), undefined);
+  globalThis.fake.shared["projects-sidebar.menu"] = [{ action: "new", project: "Shop", args: { spaces: ["shop-site", "shop-api"] }, direct: true, at: Date.now() }];
+  assert.equal(deliver("menu"), true);
+  await view.settle();
+  assert.equal(view.store.get(NO_OFFER), '["other"]');
+  assert.ok(view.offer());
+});
+test("T-SB-119 a lead whose session is closed is no offer: the heading says No lead", () => {
+  const { projects } = fixture((p) => { p.shop.lead = "tab:spA#Coordinator"; p.shop.members = ["spB"]; });
+  const spaces = Object.entries(named).map(([id, name]) => ({ id, name, tabs: [] }));
+  assert.equal(leadOffered({ project: "shop", machine: "mac-a", spaces, projectsText: JSON.stringify(projects), bound: true, session: null }), false);
+});
+test("T-SB-119 farFromLead: which joining spaces the lead hears nothing of", () => {
+  const text = (lead) => JSON.stringify({ version: 1, machine: "mac-a", projects: { shop: { title: "Shop", lead, members: [] } } });
+  for (const [lead, keys, far] of [["spA", ["mac-a/spB"], 0], ["spA", ["mac-a/spB", "vm-demo/sp1"], 1], ["tab:spA#Main", ["vm-demo/sp1", "vm-demo/sp2"], 2], ["vm-demo/sp1", ["mac-a/spB", "vm-demo/sp2"], 1]])
+    assert.equal(farFromLead(text(lead), "shop", "mac-a", keys), far, lead + " " + keys);
+  for (const junk of ["{", text(undefined), null]) assert.equal(farFromLead(junk, "shop", "mac-a", ["vm-demo/sp1"]), 0);
 });

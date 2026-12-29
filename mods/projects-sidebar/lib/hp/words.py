@@ -57,8 +57,10 @@ def _leaves(names, before, after, old, those, alone):
         those = [c for c in those if c != lead[1]]
     them = _and([names(c) for c in those]) if those else ""
     if those and lead and (following or not led):
-        rows.append(("Stops", "news of %s to the lead of %s. %s %s no longer to write to that lead, unless linked." % (
-            "its tasks" if alone else "the tasks of %s" % them, title, them, "is" if len(those) == 1 else "are")))
+        near = [names(c) for c in those if c not in _far(before, old, those)]                    # of the others it heard nothing
+        news = "news of %s to the lead of %s. " % ("its tasks" if alone else "the tasks of %s" % _and(near), title) if near else ""
+        rows.append(("Stops", "%s%s %s no longer to write to %s, unless linked." % (
+            news, them, "is" if len(those) == 1 else "are", "that lead" if near else "the lead of %s" % title)))
     elif those:
         rows.append(("Goes", "the place of %s in %s." % (them, title)))
     if led and following:
@@ -208,10 +210,12 @@ def _rename(before, after, slug, names, change):
                  NOTHING_ELSE)
 
 
-def _write_to(writers, whom):
-    """"shop-api's Assistant writes to the lead", or of several: they don't write to each other either (deny:e)."""
-    return "%s's Assistant writes to %s" % (writers[0], whom) if len(writers) == 1 else \
-        "the Assistants of %s write to %s, not to each other" % (_and(writers), whom)
+def _write_to(writers, lead, whom, names):
+    """"between spaces, shop-api's Assistant writes to the lead", or of several: they don't write to each other either (deny:e). The Assistant
+    of the space the lead's tab is in, when it is the only one, writes there and not between spaces."""
+    if len(writers) == 1:
+        return "%s%s's Assistant writes to %s" % ("" if writers[0] == lead[1] else "between spaces, ", names(writers[0]), whom)
+    return "between spaces, the Assistants of %s write to %s, not to each other" % (_and([names(c) for c in writers]), whom)
 
 
 def _lead(before, after, slug, names, change):
@@ -233,12 +237,12 @@ def _lead(before, after, slug, names, change):
     if not old:
         home = " (home aside)" if after.data.get("home") else ""
         outside = "o messages between the project and other spaces, unless linked%s." % home
-        rows.append(("Changes", "between spaces, %s. N%s" % (_write_to([names(c) for c in writers], "the lead"), outside) if writers else "n" + outside))
+        rows.append(("Changes", "%s. N%s" % (_write_to(writers, new, "the lead", names), outside) if writers else "n" + outside))
     else:
         rows.append(("Stops", "%s leads no more. %s" % (names.lead(old), _after_leading(old, new, names))))
-        rest = [names(c) for c in writers if old[0] == "tab" or c != old[1]]
+        rest = [c for c in writers if old[0] == "tab" or c != old[1]]
         if rest:
-            rows.append(("Changes", "between spaces, %s." % _write_to(rest, "the new lead")))
+            rows.append(("Changes", _write_to(rest, new, "the new lead", names) + "."))
     rows.append(("Stays", "tabs, sessions and tasks."))
     return _card(question, "Make lead", rows, NOTHING_ELSE)
 

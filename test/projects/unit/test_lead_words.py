@@ -4,7 +4,7 @@ import json
 import unittest
 
 from hp import rules, schema, words
-from hp.actor import endpoint_actor
+from hp.actor import Actor, endpoint_actor
 from hp.projectops import Change, Doc, Spaces
 
 M = "vm-demo"
@@ -19,7 +19,11 @@ def doc(lead, members, **more):
 
 
 def actor(who, model):
-    """"shop-site": its Assistant; "shop-site#Main": that tab."""
+    """"shop-site": its Assistant; "shop-site#Main": that tab; "shop-site!": a task's worker there."""
+    if who.endswith("!"):
+        space = "%s/%s" % (M, IDS[who[:-1]])
+        role, project = model.role_of(space)
+        return Actor("worker", space=space, role=role, project=project, task=True)
     space, _hash, tab = who.partition("#")
     kind = ("tab", "%s/%s" % (M, IDS[space]), tab) if tab else ("space", "%s/%s" % (M, IDS[space]))
     return endpoint_actor(schema.Endpoint(*kind), model)
@@ -52,6 +56,23 @@ class LeadWords(unittest.TestCase):
             "Stays": "tabs, sessions and tasks."})
         two = rows(doc(None, ["shop-site", "shop-api"]), doc("shop-site", ["shop-api"]))
         self.assertEqual(two["Changes"], "between spaces, shop-api's Assistant writes to the lead. No messages between the project and other spaces, unless linked.")
+
+    def test_the_lead_writes_to_the_workers_too(self):
+        for lead in ("shop-site", ("shop-site", "Main")):
+            sender = lead if isinstance(lead, str) else "#".join(lead)
+            led = doc(lead, ["shop-api"])
+            self.open(led, {sender + ">shop-api": True, sender + ">shop-api!": True, sender + ">shop-site!": True, sender + ">shop-api#Main": False,
+                            sender + ">scratch!": False})
+            self.assertIn("can write to the Assistants and workers of its spaces.", rows(doc(None, ["shop-site", "shop-api"]), led)["Starts"])
+        self.open(doc("shop-api", ["shop-site"]), {"shop-site#Main>shop-api!": False, "shop-site#Main>shop-site!": False})
+
+    def test_the_assistant_beside_a_tab_that_leads_writes_inside_the_space(self):
+        led = doc(("shop-site", "Main"), [])
+        self.open(led, {"shop-site>shop-site#Main": True})
+        self.assertEqual(rows(doc(None, ["shop-site"]), led)["Changes"], "shop-site's Assistant writes to the lead. No messages between the project and other spaces, unless linked.")
+        self.assertEqual(rows(doc(("shop-api", "Main"), ["shop-site"]), doc(("shop-site", "Main"), ["shop-api"]))["Changes"],
+                         "between spaces, the Assistants of shop-site and shop-api write to the new lead, not to each other.")
+        self.assertEqual(rows(doc("shop-api", ["shop-site"]), doc(("shop-site", "Main"), ["shop-api"]))["Changes"], "shop-site's Assistant writes to the new lead.")
 
     def test_one_space_with_a_lead_is_closed_to_others_too(self):
         led = doc("shop-site", [])
@@ -100,6 +121,9 @@ class LeadWords(unittest.TestCase):
         self.assertTrue(rows(none, led)["Starts"].startswith("it hears the news of tasks in Project A on this computer and can write to"))
         card = words.card("add", doc("shop-site", []), led, Change("x", [], slug="project-a"), SPACES)
         self.assertIn("the lead hears no news of its tasks, which are on another computer.", card["rows"][0][1])
+        known = Spaces([("%s/%s" % (M, IDS["shop-site"]), "shop-site", "/x/shop-site"), (there, "billing", "/x/billing")])
+        out = dict(words.card("remove", led, doc("shop-site", []), Change("x", [], slug="project-a"), known)["rows"])
+        self.assertEqual(out["Stops"], "billing is no longer to write to the lead of Project A, unless linked.")
 
 
 if __name__ == "__main__":

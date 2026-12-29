@@ -532,6 +532,15 @@ test("Add a space… into a project with a lead says so in the dialog, then the 
   assert.deepEqual(view.words(), []);
   assert.equal(view.overlays().at(-1).props.view, "project-plan"); // nothing written without it
 });
+test("Add a space… of another computer than the lead's says that the lead hears no news of it", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: twoMachines(), projects: FREE });
+  const dialog = await dialogOf(view, "add", "project-add");
+  const line = () => dialog.draw().get("dialog-said-0").text();
+  row(dialog, "vm-demo/sp1").click();
+  assert.equal(line(), "Shop has a lead. Between spaces, its Assistant will write to the lead, and the lead hears no news of its tasks, which are on another computer.");
+  row(dialog, "spD").click();
+  assert.equal(line(), "Shop has a lead. Between spaces, their Assistants will write to the lead, and the lead hears the news of their tasks on this computer.");
+});
 test("Add a space… that takes a lead's space goes to the card, with arrows and Space to tick and Enter to add", async () => {
   const input = fixture("tab-lead-working");
   input.projects.projects.tools = { title: "Tools", lead: "spE", members: [] };
