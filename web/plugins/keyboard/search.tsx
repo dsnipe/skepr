@@ -171,8 +171,9 @@ export function Search({ onClose }: { onClose: () => void }) {
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown' || (e.key === 'n' && e.ctrlKey)) { e.preventDefault(); move(1) }
             else if (e.key === 'ArrowUp' || (e.key === 'p' && e.ctrlKey)) { e.preventDefault(); move(-1) }
-            else if (e.key === 'Enter') { e.preventDefault(); go(cur) }
-            else if (e.key === 'Escape') onClose()
+            // stopped here: the window's own keys must not see them once Jump is closed (a terminal's Enter, Esc)
+            else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(cur) }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() }
           }}
           className="h-12 min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg3 phone:h-14 phone:text-[1rem]"
         />

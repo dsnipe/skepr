@@ -84,6 +84,15 @@ test("a lead on a machine that isn't connected is away, not gone", () => {
   assert.deepEqual(of(true), { machine: "mac-a", leads: {}, spaces: {}, titles: { sp2: "Shop", sp3: "Shop" } }, "connected, and its space isn't there: closed");
 });
 
+test("a worktree space goes by its repo's main space, for its project name too", () => {
+  const text = JSON.stringify({ version: 1, machine: "mac-a", projects: { shop: { title: "Shop", members: ["sp1", "spT"] }, docs: { title: "Docs", members: ["sp2"] } } });
+  const of = (worktrees) => leadPlacesOf({ text, machine: "mac-a", window: { rows: ["sp1", "spW", "sp2", "spT"].map((id) => ["mac-a/" + id, id, "/" + id]), complete: true, machines: {} },
+    spaces: ["sp1", "spW", "sp2", "spT"].map((id) => ["mac-a/" + id, { id, tabs: [] }]), boundTo: () => false, data: {}, worktrees }).titles;
+  assert.deepEqual(of(), { sp1: "Shop", sp2: "Docs", spT: "Shop" });
+  assert.deepEqual(of([["spW", "sp1"]]), { sp1: "Shop", spW: "Shop", sp2: "Docs", spT: "Shop" });
+  assert.deepEqual(of([["spT", "spX"]]), { sp1: "Shop", sp2: "Docs" }, "its main space is in no project");
+});
+
 test("the Lead button: here when the space on screen is the project's, else where the lead lives", async () => {
   const press = async (active, view = true) => {
     const { root, view: _v, ...v } = await show("tab-lead-working", { change: (g) => {

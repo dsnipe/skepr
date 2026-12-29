@@ -39,5 +39,5 @@ test('a space with no Assistant running and no tab of one lists none', () => {
 
 test('one machine: its name matches nothing; a session started again in its tab is still the previous one', () => {
   expect(list('computer')).toEqual([])
-  expect(list('', { here: { key: 'c:a', tab: 'c:a' }, recent: [{ key: 't:old', tab: 'tab1' }] })[0]).toBe('t:1')
+  expect(list('', { here: { key: 'c:a', tab: 'c:a' }, recent: [{ key: 't:old', tab: 't:4' }] })[0]).toBe('t:4')
 })
