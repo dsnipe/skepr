@@ -7,6 +7,7 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 - The web app has a new address that ends in skepr: add it to your phone again and turn alerts on again.
 - Updates now follow releases: `skepr update` takes the newest release, never half-finished work after it, and `skepr doctor` says how far behind you are. An install you already have keeps following the newest work until you run `skepr channel releases`.
 - Projects are new and on by default, so the left panel shows them; switch the Projects add-on off in Settings to have the plain list.
+- Usage insights is now called Usage log, is still on, and has its switch under Settings, General. It is not the Insights tab below.
 - Autopilot is now an experiment, off by default, and so is Insights, a new tab on how the work goes: `skepr experiments on autopilot` or `skepr experiments on insights` switches one on. What you wrote for Autopilot is kept, and automations work as before.
 
 ### A new look
@@ -19,13 +20,12 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 
 ### Tasks
 - Tasks now shows what needs you and what is running or next: Waits on you, with questions, work to accept and stuck tasks, the oldest and most blocking first.
-- It has two views, an overview with a line for each project at work and the list of tasks, and it counts questions and errors in red and ready work in green. Each waiting row says who it is from, and queued tasks show three dots, so working ones stand out.
+- It has two views: an overview with a line for each project at work, and the list of tasks. Each waiting row says who it is from, and queued tasks show three dots, so working ones stand out.
 - You can answer a question, permission or plan right in its row, and a worker's question shows whole in the Assistant's chat with a suggested answer.
 - A task opens in its own dialog over the window, so you can watch its chat, terminal, pull request, artifacts and browser.
-- You can add a task by hand, give it a priority, and see why a queued task is still waiting and in what order tasks will start.
-- New tasks wait while the machine they would run on is overloaded, and the queued task says so. Settings says what counts as busy, and one switch turns the waiting off.
+- You can add a task by hand, give it a priority, and see in what order queued tasks will start.
+- New tasks now also wait while the processor of their machine has a long queue, and one switch turns all waiting for a busy machine off.
 - Reviewers check every task in the same steps: each finding comes with its proof, and the review says for each thing you asked for whether it was met. Instructions you edited stay yours.
-- A task whose checks never start on GitHub now says so instead of looking stuck for no reason.
 - Tasks can be run on pi and opencode as well as Claude Code and Codex, when you ask for them.
 
 ### Plan
@@ -49,16 +49,16 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 - After a reboot or a crash, project leads and the Claude Code sessions you had open in tabs come back on their own conversations; Settings can turn this off for your own sessions.
 
 ### Chat
-- Press the number keys, arrows and Enter to answer a card, and Ctrl+Enter to send the agent's suggested next message.
-- Tool steps open to show an edit's changes and command output, you can open an agent's thinking steps where they are recorded, and a ring shows how full the context is.
+- An agent's suggested next message is now sent with Ctrl+Enter, not Enter.
+- Tool steps open to show an edit's changes and command output, you can open an agent's thinking steps where they are recorded, and how full the context is now shows as a ring.
 - A small ring under the message box shows how much of your Claude or Codex plan limit is used; press it for both limits and when they refill. Agents pause between steps when a plan is nearly full.
 - Diagrams and text drawings that an agent writes show as pictures, in the window and the web app.
 - You can switch to Opus 5.6 or Sonnet 5.6 from the model menu.
-- The web app colours code and lets you zoom into pictures.
+- The web app now colours code in chats too, and zooms pictures with buttons and keys as well.
 - You are warned when two terminals run the same Claude Code session, and helpers started from a script now show up.
 
 ### Settings
-- Settings has six pages: General, Agents, Tasks, Machines, Phone & web and Secrets, with rare choices under Advanced and one button at the bottom of the window to open them, with a link to Herdr's own. One switch covers emoji reactions, yours and the agents'. The strip of projects, suggested next messages and extra command-line flags can be set there.
+- Settings has six pages: General, Agents, Tasks, Machines, Phone & web and Secrets, with rare choices under Advanced and one button at the bottom of the window to open them, with a link to Herdr's own. One switch covers emoji reactions, yours and the agents'. The strip of projects can be set there.
 - Fewer choices: the switches for showing tabs, worktrees in the sidebar, bold unread spaces, red and green counts, status filters, the space on task rows and subagents above the chat box are gone, as is the Feedback repo box. Skepr now always does what each did by default.
 
 ### Web app
@@ -77,20 +77,21 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 
 ### Speed
 - Task commands use about half the processor time to start.
-- The window stays quick with very many tasks, and no longer keeps asking a machine that does not exist. Finished, archived tasks are kept in a file of their own, and `herdr-task archive-files --one` puts them back before you go to an older version.
+- The window stays quick with very many tasks, and no longer keeps asking a machine that does not exist. Finished, archived tasks are kept in a file of their own. Before you go back to an older version, run `herdr-task archive-files --one` on each machine.
 - Jumping with Ctrl+K takes far less work with a long list.
 - Task lists stay fresh with much less work, and open chats start far fewer programs in the background.
 - Accepted work can merge sooner: where a project has a quick check set up, a clean update runs only that.
 
 ### Fixes
 - A damaged or lost task list is now shown with the reason instead of quietly disappearing, and the last 20 copies of each list stay on your machine.
-- A program that hangs no longer stops the task queue, or gets messages and task starts lost or sent twice.
+- A program that hangs no longer stops the task queue, and messages and task starts are no longer lost or sent twice.
 - A message to an agent on another machine arrives exactly once, even when the connection drops. If it can't be delivered for hours you or the sender are told, and `herdr-task undelivered` lists such messages.
 - A task that said it was ready no longer stays Working for hours after its background job had ended.
-- A moved or renamed repository keeps its tasks and artifacts on every visit.
+- A moved or renamed repository keeps its tasks and artifacts, not only the first time you open it again.
 - An update of a web-only install no longer overwrites the instructions you edited.
 - A task's reviewer can open the artifacts its task points to.
 - A check that GitHub found no machine for is run again by itself, instead of being reported as a broken main branch.
+- `skepr uninstall` now finishes instead of stopping with an error near the end, and lists where your data and backups stay.
 - A task's browser starts again after it was left unable to write its profile, and says why if it can't.
 - Messages sent to a working Claude Code go in at once however narrow its terminal is, and one stuck in its box is sent.
 - A half-typed line in a terminal is kept when a chat message is sent there.
