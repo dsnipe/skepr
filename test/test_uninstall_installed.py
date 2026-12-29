@@ -162,6 +162,10 @@ class Uninstall(unittest.TestCase):
 
     def test_changed_files_are_kept_and_listed_and_skeprs_new_copies_go(self):
         tpl = ".config/herdr-core/templates/worker.md"
+        # with hooks installed too: taking them out once overwrote the list of kept files
+        os.makedirs(self.p(".claude"))
+        with open(self.p(".claude/settings.json"), "w") as f:
+            json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "mine.sh"}]}]}}, f)
         for more in ((), ("--web",)):
             with self.subTest(more=more):
                 self.install(*more)
@@ -178,6 +182,7 @@ class Uninstall(unittest.TestCase):
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
                 self.assertIn(f"kept (changed or yours): {tpl}\n", p.stdout)
                 self.assertFalse(os.path.exists(self.p(tpl + ".new")))
+                self.assertNotIn("'hooks'", p.stdout)
                 os.remove(self.p(tpl))
 
 

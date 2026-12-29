@@ -317,7 +317,8 @@ What stays:
 
 - your Herdr `data/`, your own mods, files you changed (listed as kept), and Herdr's `keys.json` (without Skepr's keys);
 - Skepr's data folders: tasks, worktrees, artifacts, secrets, settings ([Where your data lives](#where-your-data-lives));
-- the backups in `~/.config/herdr-app/.skepr-backup/`.
+- the backups in `~/.config/herdr-app/.skepr-backup/`;
+- `~/.agent-browser`, where Chrome for Testing goes when no Chrome is found: your own agent-browser may use it too.
 
 The uninstall prints where the data, backups, `keys.json` and kept files are. A second run says Skepr isn't installed. An uninstall that stopped part way is finished by running it again; the
 `skepr` command may be gone by then, so run `./bin/skepr uninstall` in the checkout you installed from (with the same

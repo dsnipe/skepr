@@ -3672,7 +3672,8 @@ def uninstall_web(a, root, rec, w):
                 pass
     # the copy of Skepr that Serve from unpacked here (INSTALL_THERE). Last: a run that stops before this is finished with it
     sent = os.path.join(root, f"{SHARE}-src")
-    if not a.dry_run and os.path.realpath(rec.get("source") or "") == sent:
+    # (a git clone someone put at that path is theirs)
+    if not a.dry_run and os.path.realpath(rec.get("source") or "") == sent and not os.path.exists(os.path.join(sent, ".git")):
         shutil.rmtree(sent, ignore_errors=True)
     say(f"Skepr (web only) uninstalled from {root}{' (dry run)' if a.dry_run else ''}. Your data and your own changes stay.")
     say_stays(root, w)
@@ -4232,7 +4233,7 @@ def uninstall_window(a, root, rec, w):
         for event, lst in list((d.get("hooks") or {}).items()):
             if not isinstance(lst, list):
                 continue
-            kept, here = [], 0
+            stay, here = [], 0
             for e in lst:
                 mine = [h for h in hooks_in([e]) if any(s in str(h.get("command", "")) for s in own)]
                 if mine:
@@ -4241,9 +4242,9 @@ def uninstall_window(a, root, rec, w):
                     here += len(mine)
                     if not e["hooks"]:
                         continue
-                kept.append(e)
-            d["hooks"][event] = kept
-            if not kept and here:
+                stay.append(e)
+            d["hooks"][event] = stay
+            if not stay and here:
                 del d["hooks"][event]
         if removed and d.get("hooks") == {}:
             del d["hooks"]
