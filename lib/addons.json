@@ -19,7 +19,7 @@
     "blocks": ["brand", "spaces", "sidebar-footer", "tabs", "status", "toasts"],
     "keys": ["global ctrl-shift-w", "global ctrl-shift-n", "layout:skepr f2", "layout:skepr shift-f2", "layout:skepr alt-down", "layout:skepr alt-up",
       "global alt-1", "global alt-2", "global alt-3", "global alt-4", "global alt-5", "global alt-6", "global alt-7", "global alt-8",
-      "global alt-9", "global alt-left", "global alt-right", "global alt-down", "global alt-up", "global alt-enter",
+      "global alt-9", "global alt-left", "global alt-right", "global alt-down", "global alt-up", "global alt-shift-down", "global alt-shift-up", "global alt-enter",
       "global alt-shift-enter", "global alt-escape", "global ctrl-alt-left", "global ctrl-alt-down", "global ctrl-alt-up",
       "global ctrl-alt-right", "terminal ctrl-v"],
     "helpers": ["skepr"],

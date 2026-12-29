@@ -135,7 +135,8 @@ Projects come first, in the order of their first spaces; the spaces of no projec
 project**, at the left edge. With no project, or with every space in one, there are no such words. Dragging only changes
 the order, never which project a space is in: a space of no project dropped on a project (a row or its heading) goes to the top of No project, a
 project's space dropped below the projects stays where it is, and a project's heading dropped there goes to the end of the
-projects. Alt+↓ and Alt+↑ go to the next and previous space in the order you see.
+projects. Alt+↓ and Alt+↑ walk that list: a project's lead, the Assistant of each of its spaces, the next project, then the spaces
+of no project. Alt+Shift+↓ and Alt+Shift+↑ walk every session in it.
 
 In the narrow rail the numbers count the list as drawn, a short line stands before the spaces of no project, a soft line
 stands beside the numbers of one project, and a right click on a number opens its space's menu, headed by the space and the

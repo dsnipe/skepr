@@ -53,6 +53,7 @@ core/settings.js: chat newspace skepr-settings coordinator
 core/host.js: chat newspace skepr-settings coordinator
 core/secrets.js: chat skepr-settings tabs-tasks
 move.js: menu-tasks tabs-tasks
+walk.js: tabs-tasks projects-sidebar
 lead-tab.js: coordinator menu-tasks new-menu-tasks newspace skepr-settings spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar pane-chat chat
 lead-sign.js: tabs-tasks projects-sidebar
 taskwhere.js: task-pr task-browser
@@ -98,7 +99,7 @@ task-new.js: task-new
 new-task-open.js: tasks plan
 insights-open.js: tabs-tasks tasks-menu
 core/session-state.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks spaces-chat
-core/session-list.js: projects-sidebar spaces-chat
+core/session-list.js: projects-sidebar spaces-chat tabs-tasks
 state-mark.js: projects-sidebar tabs-tasks pane-chat menu-tasks spaces-chat
 session-row.js: projects-sidebar spaces-chat
 core/roles.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks spaces-chat

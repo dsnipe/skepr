@@ -31,6 +31,7 @@ import { projectGroups, leadTabs, parseFolded, toggleFolded, indexSpaceRows, pin
 import { headerModel, inboxOldest, inboxSlugs, leadIn, leadOpen, newsStale, windowSessions } from "../project-header.js";
 import { LEADS } from "../core/roles.js";
 import { LEAD_PLACES, leadTabOf, leadViewOf, onlyLeadView } from "../lead-tab.js";
+import { STOPS, spaceStops, walkStops } from "../walk.js";
 import { leadPlacesOf } from "../lead-places.js";
 import { leadSign } from "../lead-sign.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
@@ -269,20 +270,53 @@ export class Spaces {
     const due = this.due(now, sp, ps);
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
-    this.publishOrder(now); // after the look above: it reads the rows, which counts a ready space as shown
+    this.publishStops(now); // after the look above: it reads the rows, which counts a ready space as shown
   }
 
-  // Tells the tab bar the order the list draws, for next and previous space (tabs-tasks, space-order.js). Looked at once a
-  // second and said when it changed; a hidden panel isn't drawn, so this goes by the clock.
-  publishOrder(now) {
-    if (this.orderAt && now - this.orderAt < 1000) return;
-    this.orderAt = now;
+  // Tells the tab bar where next and previous go (walk.js): made from the list as it is drawn. Looked at once a second and said
+  // when it changed; a hidden panel isn't drawn, so this goes by the clock.
+  publishStops(now) {
+    if (this.stopsAt && now - this.stopsAt < 1000) return;
+    this.stopsAt = now;
     this.now = {}; // the last draw's rows are not the window's any more
-    const order = this.drawnOrder();
-    const text = JSON.stringify(order);
-    if (text === this.orderText) return;
-    this.orderText = text;
-    setShared("sidebar.order", order);
+    this.scopeCache = null;
+    const stops = this.stops();
+    const text = JSON.stringify(stops);
+    if (text === this.stopsText) return;
+    this.stopsText = text;
+    setShared(STOPS, stops);
+  }
+
+  // Both walks over the list as drawn: a picked project alone, a folded one as its lead, no machine that is away.
+  stops() {
+    const data = this.dataNow(), places = this.windowData();
+    const views = new Set(places.panes.filter(leadViewOf).map((p) => p.tab).filter((tab) => onlyLeadView(tab, places.panes)));
+    const layouts = machines();
+    const away = (m) => Boolean(m) && (layouts.some((k) => k.name === m && k.layout !== "ready")
+      || this.machines.some((k) => k.name === m && k.state && k.state !== "connected"));
+    const scope = this.scopeOn() ? this.scope() : null;
+    const heads = this.heads();
+    const groups = this.outline().filter((o) => !scope || o.project === scope).map((o) => {
+      const head = o.project ? heads.find((h) => h.g.project === o.project && h.home && o.spaces.includes(h.home)) : null;
+      const lead = head && !away(head.home.machine) ? this.leadStop(head, data) : null;
+      return {
+        project: o.project,
+        folded: Boolean(o.project) && (scope ? this.moment.flipped : this.projectFolded).includes(o.project),
+        lead,
+        spaces: o.spaces.filter((w) => !away(w.machine)).map((w) =>
+          spaceStops(w, data, { leadTab: lead?.space === w.id ? lead.tab : null, before: this.before.get(w.id), views })),
+      };
+    });
+    return walkStops(groups, this.pinned?.() ?? []);
+  }
+
+  // The stop of a project's lead, in its own tab; null while it has none in the window.
+  leadStop(head, data) {
+    const w = head.home;
+    if (!head.lead.lead || head.lead.lost) return null;
+    const { session, tabs } = leadIn(w, { tab: head.g.lead.tab, project: head.g.project, bound: Boolean(this.leadMark(w)?.bound) }, data);
+    const tab = session?.tab ?? tabs[0];
+    return tab ? { space: w.id, tab, ...(session?.pane ? { pane: session.pane } : {}), ...(session ? { address: session.address } : {}) } : null;
   }
 
   // Places whose repository could have changed: new ones (a new space, a cd), one that
@@ -1194,6 +1228,7 @@ export class Spaces {
     const leadSay = this.fits(lead.session ? sessionWord(lead.state, (data?.terminals ?? []).find((k) => k.address === lead.session), { asks: shared("inbox.asks") }) : null);
     const fold = flip ?? ((cx) => {
       this.projectFolded = toggleFolded(this.projectFolded, g.project);
+      this.stopsAt = 0;
       try {
         localStorage.setItem("projects.folded", JSON.stringify(this.projectFolded));
       } catch {
@@ -2128,6 +2163,7 @@ export class Spaces {
     const next = picked(this.scope(), project);
     this.scopeSaved = next;
     this.moment = { flipped: [], line: false };
+    this.stopsAt = 0;
     this.moreOpen = false;
     if (next) this.recent = touchRecent(this.recent, next);
     try {
@@ -2151,6 +2187,7 @@ export class Spaces {
   flipForNow(project, cx) {
     const flipped = this.moment.flipped.includes(project) ? this.moment.flipped.filter((p) => p !== project) : [...this.moment.flipped, project];
     this.moment = { ...this.moment, flipped };
+    this.stopsAt = 0;
     cx.notify();
   }
 

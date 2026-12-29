@@ -221,6 +221,7 @@ hp status
 | See at a glance who needs you | Each session says its role, what it is on and one word: a red dot for a question or an error, a green one for ready work; everything else is quiet ([more](settings.md#how-the-window-looks)). | the left panel, the tabs, a pane's header |
 | Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
 | Jump | Go to any space or task; list every key. | Ctrl+K · Ctrl+Shift+? |
+| Walk the left list | Down or up the leads and Assistants; with Shift, every session. | Alt+Up/Down · Alt+Shift+Up/Down |
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |
 | Accept | Check the proof and merge. | **Review** on a Ready row |
 | Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |

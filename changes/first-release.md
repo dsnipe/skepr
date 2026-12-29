@@ -46,6 +46,7 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 - Tell any agent "pass this to the designer in shop-site" and it gets there: it finds the session by role, name or link, goes through the lead or an Assistant where your project needs it, and says whom it told. In the chat you can also pick a session from the list behind # or @, or use Copy link in its right-click menu.
 - Orders have a rank: you, the project's lead, the space's Assistant, then the rest. Your own yes can be passed on, checked against the chat you wrote it in.
 - Give a session a role of your own, such as Designer (every session is told its role at its start), or move it to another tab beside what is there, still running with its conversation.
+- Alt+Up and Alt+Down walk the left list by project lead and Assistant, and with Shift by every session.
 - A new Agents tab lists your agents by project or by state, counts who waits, is ready or works, and lets you end a session that has been quiet for a day.
 - After a reboot or a crash, project leads and the Claude Code sessions you had open in tabs come back on their own conversations; Settings can turn this off for your own sessions.
 

@@ -183,6 +183,8 @@ class Repo(unittest.TestCase):
         keys = json.load(open(J("keys.json")))
         self.assertEqual(keys["global"]["ctrl-shift-w"], "tabs-tasks.close")
         self.assertEqual(keys["global"]["ctrl-shift-n"], "tabs-tasks.newspace")
+        # SF-279: every session down the left list; global, so a key the person set there is never hidden
+        self.assertEqual((keys["global"]["alt-shift-up"], keys["global"]["alt-shift-down"]), ("tabs-tasks.session-prev", "tabs-tasks.session-next"))
         # The Projects add-on's: Ctrl+Alt+0..9 pick the project scope (SF-31, SB-52), Alt+0 opens the project's lead (SF-223)
         scope = {"alt-0": "tabs-tasks.lead", **{f"ctrl-alt-{n}": f"projects-sidebar.scope-{n}" for n in range(10)}}
         walk = {"alt-down": "tabs-tasks.space-next", "alt-up": "tabs-tasks.space-prev"}  # SF-241: by the drawn list

@@ -19,7 +19,7 @@ import { whoName } from "./who-name.js";
 import { openPlan } from "./plan-open.js";
 import { openInsights } from "./insights-open.js";
 import { on as addonOn } from "./addons.js";
-import { stepSpace } from "./space-order.js";
+import { walk } from "./walk-go.js";
 import { watchViews } from "./usage.js";
 import { inRender } from "./live.js";
 import { dirsReady } from "./dirs.js";
@@ -119,14 +119,8 @@ export default class Tabs extends View {
         // F2 / Shift+F2 (keys.json): our Rename dialogs for the shown tab and space.
         if (c === "rename-tab" && tab) renameTab(tab);
         if (c === "rename-space") { const sp = spaces().find(s => s.active); if (sp) renameSpace(sp.id); }
-        // Alt+Down / Alt+Up: by the list as the Projects sidebar draws it, else (no Projects) by Herdr's order.
-        if (c === "space-next" || c === "space-prev") {
-          const step = c === "space-next" ? 1 : -1;
-          const open = spaces();
-          const to = addonOn("projects") ? stepSpace(shared("sidebar.order"), open.map(s => s.id), open.find(s => s.active)?.id, step) : null;
-          if (to) run("space.select", { id: to });
-          else run(step > 0 ? "space.next" : "space.prev");
-        }
+        // Alt+Up/Down (the leads and Assistants) and Alt+Shift+Up/Down (every session), down the left list.
+        if (/^(space|session)-(next|prev)$/.test(c)) walk(c.startsWith("space") ? "main" : "all", c.endsWith("next") ? 1 : -1);
         // Alt+0: the project's lead, from any space of its project.
         if (c === "lead") showLead();
         // Ctrl+Shift+N: the New space dialog, on the shown space's machine.
