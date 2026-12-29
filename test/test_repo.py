@@ -592,7 +592,9 @@ class TheNameBefore(unittest.TestCase):
         self.assertEqual(bad, [], "the product is called Skepr. If the old name is really meant, add the file to ALLOWED, with why")
 
     def test_the_allowed_list_holds_nothing_stale(self):
-        stale = [n for group in self.ALLOWED.values() for n in group if not n.endswith("/") and not self.WORD.search(read(n))]
+        # a pending change's file goes with the release that folds it into CHANGELOG.md (docs/develop.md, Releases, step 1)
+        folded = lambda n: n.startswith("changes/") and not os.path.isfile(J(n))
+        stale = [n for group in self.ALLOWED.values() for n in group if not n.endswith("/") and not folded(n) and not self.WORD.search(read(n))]
         self.assertEqual(stale, [])
 
     def test_one_address_and_never_upstreams(self):
