@@ -71,7 +71,24 @@ export const saidFor = (stamp, now) => (stamp && !stamp.u ? duration(now - stamp
 // ---- the rows ------------------------------------------------------------------------------------------------------------------
 
 const walk = (node) => [node, ...node.kids.flatMap(walk)];
-const all = (nodes) => nodes.flatMap(walk);
+export const all = (nodes) => nodes.flatMap(walk);
+
+// Outside agentRows(): a function in it that named itself would keep that draw's rows (docs/develop.md, The window's memory).
+function lift(node, place, pinned) {
+  node.kids = node.kids.filter((kid) => {
+    lift(kid, place, pinned);
+    if (!place.has(kid.address)) return true;
+    pinned.push(kid);
+    return false;
+  });
+}
+function teamRows(add, shows, list, depth, more = {}, parent = null) {
+  for (const node of list) {
+    const on = shows(node);
+    if (on) add({ kind: "session", node, depth: Math.min(depth, DEEPEST), parent, ...more });
+    teamRows(add, shows, node.kids, on ? depth + 1 : depth, {}, on ? node : null);
+  }
+}
 
 // Has said nothing for a day or more: never an Assistant, a lead or the one on screen.
 const longQuiet = (n, now) => !n.say && !n.role && !n.shown && Boolean(n.stamp) && !n.stamp.u && now - n.stamp.at >= QUIET_MS;
@@ -142,15 +159,7 @@ export function agentRows({ items, nodes, pins = [], scope = null, elseOpen = fa
   const blocks = new Map(); // space id -> { head: its Assistant, lead, others, lost }
   const place = new Map(pins.map((address, i) => [address, i]));
   // A pinned sub-agent leaves its parent for Pinned.
-  const lift = (node) => {
-    node.kids = node.kids.filter((kid) => {
-      lift(kid);
-      if (!place.has(kid.address)) return true;
-      pinned.push(kid);
-      return false;
-    });
-  };
-  nodes.forEach(lift);
+  for (const node of nodes) lift(node, place, pinned);
   for (const node of nodes) {
     const at = node.at;
     if (place.has(node.address)) {
@@ -198,13 +207,7 @@ export function agentRows({ items, nodes, pins = [], scope = null, elseOpen = fa
   let above = null; // what the last row belongs to: null (nothing yet), "project", "loose" or "section"
   const add = (row, gap = 0) => rows.push({ ...row, gap });
   // Nodes and what is under them; filtered, only those that say the word, a step in for one whose parent is there.
-  const team = (list, depth, more = {}, parent = null) => {
-    for (const node of list) {
-      const on = !only || passes(node);
-      if (on) add({ kind: "session", node, depth: Math.min(depth, DEEPEST), parent, ...more });
-      team(node.kids, on ? depth + 1 : depth, {}, on ? node : null);
-    }
-  };
+  const team = (list, depth, more, parent) => teamRows(add, only ? passes : () => true, list, depth, more, parent);
   const words = (list) => groupWord(list.map((n) => n.say));
 
   const section = (id, label, list, draw, open = !folded.has(id)) => {
@@ -297,7 +300,8 @@ export function stateRows({ items, nodes, pins = [], scope = null, elseOpen = fa
   const { spaceOf, itemOf } = placing(items, nodes);
   const flat = all(nodes);
   // Who each stands under, for a row that names it (a reviewer's).
-  for (const node of flat) for (const kid of node.kids) kid.under = node;
+  // (only what is read of it: the node itself would make a ring of the two)
+  for (const node of flat) for (const kid of node.kids) kid.under = { address: node.address, entry: node.entry, kid: node.kid };
   const inScope = (node) => scope === null || (itemOf.get(node.at)?.project ?? null) === scope;
   const place = new Map(pins.map((address, i) => [address, i]));
   const pinned = flat.filter((n) => place.has(n.address)).sort((x, y) => place.get(x.address) - place.get(y.address));

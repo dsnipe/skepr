@@ -22,7 +22,7 @@ import { agents, inRender, panes, spaces, terminals } from "../live.js";
 import { findNode } from "./find-node.js";
 import { ASKED_FOR, END_BOX, PIN_BOX, endPlan, endQuestion, planKey, refusal } from "../end-session.js";
 import { onlyLeadView } from "../lead-tab.js";
-import { STATE_QUIET, agentRows, endable, readFolds, endables, saidFor, stampWords, stateRows, under as endingWith, writeFolds } from "../agents-view.js";
+import { STATE_QUIET, agentRows, all as withKids, endable, readFolds, endables, saidFor, stampWords, stateRows, under as endingWith, writeFolds } from "../agents-view.js";
 import { countsLine, drawRows } from "./agents-rows.js";
 import { pinTagText, pinTagTitle } from "../project-groups.js";
 import { leadSign } from "../lead-sign.js";
@@ -118,18 +118,10 @@ export class Agents {
 
   // Stamps what each session says now (agents-view.js stampWords).
   track(nodes, now) {
-    const said = [];
-    const add = (n) => {
-      said.push({ address: n.address, word: n.say?.kind ?? "idle", turn: n.record?.turn ?? 0, ...this.source(n) });
-      n.kids.forEach(add);
-    };
-    nodes.forEach(add);
+    const each = withKids(nodes);
+    const said = each.map((n) => ({ address: n.address, word: n.say?.kind ?? "idle", turn: n.record?.turn ?? 0, ...this.source(n) }));
     if (stampWords(this.changed, said, this.met, now)) localStorage.setItem("changed", JSON.stringify(this.changed));
-    const put = (n) => {
-      n.stamp = this.changed[n.address];
-      n.kids.forEach(put);
-    };
-    nodes.forEach(put);
+    for (const n of each) n.stamp = this.changed[n.address];
   }
 
   // When a session's word began, by what it comes from: a card's question by its id (as inbox.js), a task's word by the task, else
@@ -331,12 +323,7 @@ export class Agents {
       this.places = null;
     }
     this.scope = scope;
-    const shown = [];
-    const walk = (n) => {
-      if (n.shown) shown.push(n.address);
-      n.kids.forEach(walk);
-    };
-    nodes.forEach(walk);
+    const shown = withKids(nodes).filter((n) => n.shown).map((n) => n.address);
     const plan = stateRows({ items: items ?? this.spacesAlone(), nodes, pins: this.pins, scope, elseOpen: this.elseOpen, folded: this.folded,
       quietShut: this.quietShut, held: new Set([this.hovered, ...shown]), places: this.places ?? new Map(), now: view.now });
     this.places = plan.places;
@@ -371,7 +358,8 @@ export class Agents {
   // pinned tab of its own (views/spaces.js leadShown): its row is the lit one.
   nodes(entries, index, lead, whole) {
     const shown = focused()?.agent;
-    const node = (address, status, entry, kid) => {
+    // not a function that names itself: that is a ring, one a draw, and it would hold this draw's sessions
+    const node = (self, address, status, entry, kid) => {
       const record = this.records.get(address) ?? kid ?? null;
       const role = this.role(address);
       return {
@@ -381,11 +369,11 @@ export class Agents {
         tasked: Boolean(this.taskSays(address, status)),
         say: this.says(address, status),
         shown: Boolean(entry?.focused) || address === shown || address === lead,
-        kids: (index.get(address) ?? []).map((k) => node(k.address, kidStatus(k, this.listed), null, k)),
+        kids: (index.get(address) ?? []).map((k) => self(self, k.address, kidStatus(k, this.listed), null, k)),
         down: under(whole, address).map((s) => s.t.address),
       };
     };
-    return entries.map((a) => node(a.address, a.status, a, null));
+    return entries.map((a) => node(node, a.address, a.status, a, null));
   }
 
   nodeWho({ address, entry, kid }) {
@@ -475,9 +463,7 @@ export class Agents {
     return inRender(() => {
       const now = Date.now();
       const view = this.readView({ rows: false, check: true });
-      const at = new Map();
-      const add = (n) => { at.set(n.address, n); n.kids.forEach(add); };
-      view.nodes.forEach(add);
+      const at = new Map(withKids(view.nodes).map((n) => [n.address, n]));
       const node = at.get(address) ?? null;
       const below = node ? endingWith(node).map((a) => at.get(a)).filter(Boolean) : [];
       const quiet = Boolean(endable(view.nodes, address, this.pins, now));
