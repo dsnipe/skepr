@@ -992,6 +992,14 @@ class Install(unittest.TestCase):
         with open(rel, "w") as f:
             json.dump(d, f)
         self.assertIn("layouts/skepr.json", run("uninstall", "--root", self.root).stdout)
+        # refused over another file: --adopt, which it names, would take the layout too
+        other = self.p(APP, "mods/chat/main.js")
+        os.makedirs(os.path.dirname(other), exist_ok=True)
+        with open(other, "w") as f:
+            f.write("mine\n")
+        self.assertIn("--adopt also replaces your changed .config/herdr-app/layouts/skepr.json",
+                      run("install", "--root", self.root, "--yes", ok=False).stderr)
+        shutil.rmtree(os.path.dirname(other))
         run("install", "--root", self.root, "--yes")
         with open(rel) as f:
             now = json.load(f)

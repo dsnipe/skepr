@@ -3395,8 +3395,10 @@ def cmd_install(a, update=False):
     actions, clashes = plan_files(r, rec, items, a.adopt, projects, tried)
     if clashes:
         shown = "\n  ".join(clashes[:40]) + (f"\n  ... and {len(clashes) - 40} more" if len(clashes) > 40 else "")
+        left = [rel for g, rel, how, _d, _m in actions if g == "layout" and how == "keep" and rel not in (rec or {}).get("files", {})]
         raise Stop(f"these are someone else's (not installed by Skepr, and different; or yours, with changes an uninstall kept):\n  {shown}\n"
-                   "Nothing was changed. Rename your own mods, or run with --adopt to back these up and take them over.")
+                   "Nothing was changed. Rename your own mods, or run with --adopt to back these up and take them over."
+                   + (f" --adopt also replaces your changed {', '.join(left)} (a copy is kept)." if left else ""))
     if taking:
         rec, own = rename_begin(r, rec, home, [x[1] for x in actions])
         actions = [(g, rel, "keep" if rel in own else how, data, mode) for g, rel, how, data, mode in actions]
