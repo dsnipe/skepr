@@ -95,7 +95,8 @@ Skepr reads Herdr's defaults from the Herdr app itself (on the `PATH`, or where 
 find them there, every key in use counts as yours, and the install says so.
 
 **An install from before this** that left some of Herdr's defaults in place keeps them: Skepr can't tell whether you said
-no or nobody was there to answer. The next update says which, once; `skepr update --keys ours` takes Skepr's.
+no or nobody was there to answer. The next update says which, once; `skepr update --keys ours` takes Skepr's on every key it
+binds, ones you changed too.
 
 ## Start Codex with --no-daemon
 

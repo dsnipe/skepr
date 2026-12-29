@@ -181,6 +181,17 @@ class ThePersonsKeys(Base):
         self.assertEqual(self.read(self.rec)["kept_keys"], {})
 
 
+class AStoppedInstall(Base):
+    def test_the_next_one_and_uninstall_still_give_herdr_s_keys_back(self):
+        before = self.new_herdr()
+        args = [sys.executable, SKEPR, "install", "--root", self.root, "--no-build", "--no-hooks", "--port", "80"]
+        p = subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=self.env)
+        self.assertNotEqual(p.returncode, 0)
+        self.skepr("install")
+        self.skepr("uninstall")
+        self.assertEqual(self.read(), before)
+
+
 class AnEarlierInstall(Base):
     def test_what_it_left_stays_is_said_once_and_keys_ours_takes_it(self):
         self.new_herdr()

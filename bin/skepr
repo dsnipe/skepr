@@ -3130,11 +3130,11 @@ def merge_keys(r, src, rec, mode, yes):
             out[name] = {"value": value, "was": was, "added": was is None}
             have.setdefault(ctx, {})[key] = value
             changed = True
-    if unknown:
+    if unknown or (mode == "keep" and not defaults):
         r.notes.append("keys.json: Herdr's app wasn't found, or its default keys in it, so every key in use counts as yours")
     if stayed:
         r.notes.append(f"keys.json: {len(stayed)} of your keys stay as an earlier install left them ({', '.join(stayed)}); "
-                       "`skepr update --keys ours` gives you Skepr's")
+                       "`skepr update --keys ours` gives you Skepr's on every key it binds, ones you changed too")
     if took:
         r.notes.append(f"keys.json: Skepr's keys replace {took} of Herdr's default ones; to keep Herdr's instead: "
                        "`skepr update --keys keep`")
@@ -3613,7 +3613,6 @@ def cmd_install(a, update=False):
         rename_keys(r, rec)
     if joining:
         one_layout_keys(r, rec)
-    rec["keys"], keys_changed = merge_keys(r, src, rec, a.keys, a.yes)
     rec["links"] = link_helpers(r, rec)
     if joining:
         one_layout_end(r, rec, projects)
@@ -3632,7 +3631,10 @@ def cmd_install(a, update=False):
         install_guard(r, src, rec)
     if not a.no_hooks:
         rec["hooks"] = add_hooks(r, rec)
-    rec.update({"version": VERSION, "source": src, "at": r.stamp, "root": root}, **version_record(a, rec, src, was, r.notes))
+    released = version_record(a, rec, src, was, r.notes)
+    # Keys last, the record right after: a run stopped on the way never leaves keys taken that uninstall can't give back.
+    rec["keys"], keys_changed = merge_keys(r, src, rec, a.keys, a.yes)
+    rec.update({"version": VERSION, "source": src, "at": r.stamp, "root": root}, **released)
     if a.dry_run:
         say("  keys.json: " + ("would change" if keys_changed else "nothing to add"))
     else:
