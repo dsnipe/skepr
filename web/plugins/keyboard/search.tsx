@@ -1,5 +1,6 @@
-// Jump (Ctrl+K), as the window's: one box over spaces, tasks and artifacts (and machines, once there are others), each
-// group with its count, newest first, eight rows and then "Show N more". Every word typed is in the row somewhere.
+// Jump (Ctrl+K), as the window's: one box over sessions, spaces, tasks and artifacts (and machines, once there are others),
+// each group with its count, eight rows and then "Show N more". Sessions first, the one visited before this one on top
+// (sessions.ts); the other groups newest first. Every word typed is in the row somewhere, in either keyboard layout.
 import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { goPlace, openArtifact, openTask, setUI, useSnap, useUI, getState, listView, type UI } from '@client/kernel.ts'
@@ -8,20 +9,19 @@ import { sectionOf } from '@client/Settings.tsx'
 import { Dot, ic, PageIcon, SearchIcon, ServerIcon } from '@client/ui.tsx'
 import { showInPanel } from '@plugins/artifacts/client.tsx'
 import type { Snapshot, TaskStatus } from '@shared/types.ts'
+import * as S from '@core/search.js'
+import { hereOf, recent, sessionsOf, type Visit } from './sessions.ts'
 
-type Kind = 'space' | 'task' | 'artifact' | 'machine'
-const KINDS: Kind[] = ['space', 'task', 'artifact', 'machine']
-const GROUP: Record<Kind, string> = { space: 'Spaces', task: 'Tasks', artifact: 'Artifacts', machine: 'Machines' }
+const { matches, orderSessions } = S as any
+
+type Kind = 'session' | 'space' | 'task' | 'artifact' | 'machine'
+const KINDS: Kind[] = ['session', 'space', 'task', 'artifact', 'machine']
+const GROUP: Record<Kind, string> = { session: 'Sessions', space: 'Spaces', task: 'Tasks', artifact: 'Artifacts', machine: 'Machines' }
 const SHOWN = 8
 const STATUS: Record<TaskStatus, string> = { need: 'Needs you', work: 'Working', merging: 'Merging', ready: 'Ready', queued: 'Queued', scheduled: 'Scheduled', todo: 'To do', done: 'Done' } as Record<TaskStatus, string>
 
 type Item = { kind: Kind; key: string; label: string; sub: string; at: number; icon?: string; ref?: string; status?: TaskStatus; pct?: number; active?: boolean; go: () => void }
 
-/** every word typed is in one of these, any case */
-const matches = (q: string, ...fields: (string | undefined | null)[]) => {
-  const all = fields.filter(Boolean).join(' ').toLowerCase()
-  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => all.includes(w))
-}
 const capital = (s: string) => (/^[a-z](?![A-Z])/.test(s) ? s[0].toUpperCase() + s.slice(1) : s)
 /** "now", "5m ago", "3h ago", "2d ago", else the date */
 function ago(at: number) {
@@ -34,12 +34,23 @@ function ago(at: number) {
   return new Date(at).toLocaleDateString()
 }
 
-function itemsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean): Item[] {
+function itemsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, visited: { here: Visit | null; recent: Visit[] }): Item[] {
   const out: Item[] = []
   const machines = snap.machines ?? []
   const remote = machines.length > 1
   const machineName = (m?: string) => machines.find((x) => x.machine === m)?.name ?? m ?? 'This computer'
   const placeName = (id: string) => snap.places.find((p) => p.id === id)?.name
+  for (const s of orderSessions(sessionsOf(snap, machineName), { q, ...visited })) {
+    const p = snap.places.find((x) => x.id === s.place)!
+    out.push({
+      kind: 'session', key: `p:${s.key}`, label: s.label, icon: p.emoji ?? '#', at: 0,
+      sub: [s.previous ? 'Previous' : null, p.name, s.project !== p.name ? s.project : null, remote ? machineName(p.machine) : null].filter(Boolean).join(' · '),
+      go: () => {
+        goPlace(s.place)
+        setUI({ term: s.term, task: null, kb: true })
+      },
+    })
+  }
   for (const p of snap.places) {
     // 3.0's Jump: "<folder>", with "<machine> · " first where there are other machines
     const where = [remote ? machineName(p.machine) : null, p.where || '~'].filter(Boolean).join(' · ')
@@ -88,7 +99,8 @@ function itemsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean): Item[] {
         },
       })
     }
-  // newest first in each group (a space by when its tabs last changed); ties keep the sidebar's order (a stable sort)
+  // newest first in each group (a space by when its tabs last changed); ties keep the sidebar's order (a stable sort).
+  // Sessions have no time: they keep their own order.
   return out.sort((a, b) => b.at - a.at)
 }
 
@@ -97,13 +109,18 @@ export function Search({ onClose }: { onClose: () => void }) {
   const place = useUI((u) => u.place)
   // the keyboard was in a chat's box as Jump opened: an artifact opens over that chat, as its card there would
   const [fromChat] = useState(() => !!document.activeElement?.closest('[data-composer]'))
+  // where the person was as it opened: the session before it is the first row
+  const [visited] = useState(() => {
+    const { snap, ui } = getState()
+    return { here: snap ? hereOf(snap, ui) : null, recent: recent() }
+  })
   const [q, setQ] = useState('')
   const [more, setMore] = useState<Set<Kind>>(new Set())
   const [sel, setSel] = useState<string | null>(null)
   const query = q.trim()
   const rows = useMemo(() => {
     if (!snap) return []
-    const all = itemsOf(snap, query, { ...getState().ui, place }, fromChat)
+    const all = itemsOf(snap, query, { ...getState().ui, place }, fromChat, visited)
     const list: ({ head: Kind; count: number } | { more: Kind; count: number } | Item)[] = []
     for (const kind of KINDS) {
       const mine = all.filter((x) => x.kind === kind)
@@ -114,7 +131,7 @@ export function Search({ onClose }: { onClose: () => void }) {
       if (mine.length > shown.length) list.push({ more: kind, count: mine.length - shown.length })
     }
     return list
-  }, [snap, query, more, place, fromChat])
+  }, [snap, query, more, place, fromChat, visited])
   // task ids in a column of one width, so titles line up (the window's monospace id column)
   const idWidth = Math.max(0, ...rows.map((r) => ('ref' in r && r.ref ? r.ref.length : 0)))
   const pickable = rows.filter((r) => !('head' in r)) as (Item | { more: Kind; count: number })[]
@@ -147,15 +164,16 @@ export function Search({ onClose }: { onClose: () => void }) {
           aria-expanded="true"
           aria-controls="jump-list"
           aria-activedescendant={cur ? `jump-${keyOf(cur)}` : undefined}
-          aria-label="Search spaces, tasks, artifacts"
-          placeholder="Search spaces, tasks, artifacts"
+          aria-label="Search sessions, spaces, tasks, artifacts"
+          placeholder="Search sessions, spaces, tasks, artifacts"
           value={q}
           onChange={(e) => { setQ(e.target.value); setSel(null); setMore(new Set()) }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown' || (e.key === 'n' && e.ctrlKey)) { e.preventDefault(); move(1) }
             else if (e.key === 'ArrowUp' || (e.key === 'p' && e.ctrlKey)) { e.preventDefault(); move(-1) }
-            else if (e.key === 'Enter') { e.preventDefault(); go(cur) }
-            else if (e.key === 'Escape') onClose()
+            // stopped here: the window's own keys must not see them once Jump is closed (a terminal's Enter, Esc)
+            else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(cur) }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() }
           }}
           className="h-12 min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg3 phone:h-14 phone:text-[1rem]"
         />

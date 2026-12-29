@@ -46,7 +46,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 - A question or permission prompt from Claude Code or Codex arrives as a card in the chat (the hooks the installer
   adds); you answer with a click, also from the Assistant's chat. Secrets are typed into a masked card and never
   shown.
-- Ctrl+K opens Jump (spaces, tasks, artifacts), Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+Shift+Space
+- Ctrl+K opens Jump (sessions, spaces, tasks, artifacts), Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+Shift+Space
   starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down the next lead or Assistant, Alt+Shift+Up/Down the next session, Alt+Enter splits.
 - Settings (the sidebar foot): General, Agents, Tasks, Machines, Phone & web and Secrets, for every space or, picked over the
   pages, one space's own. Most add-ons are switched on General (Projects, Artifacts, Voice, Task browser, the usage log); Other
@@ -79,7 +79,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 
 - Install it with `./install.sh` from this repo, not by copying the folders: the helpers in `bin/`, `lib/`, the
   templates and the hooks are outside `mods/`, and the installer links them, merges `keys.json` (asking before it
-  replaces a key you use), backs up what it replaces and records what it put there (`skepr uninstall` takes it
+  replaces a key you set; Herdr's own defaults count as free), backs up what it replaces and records what it put there (`skepr uninstall` takes it
   back out). `./install.sh --dry-run` shows everything first.
 - Mod names are fixed (`chat`, `tasks`, …): their state in `data/<mod>` and pane names follow them. The installer
   refuses a folder by the same name that isn't Skepr's.

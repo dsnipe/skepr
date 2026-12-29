@@ -26,7 +26,9 @@ look](settings.md#how-the-window-looks) goes into your copy once, by the first u
 you set yourself stay, and what can't go in safely the update and `skepr doctor` say. When your copy
 lacks a block that Skepr's has, the update names it and puts Skepr's layout beside yours as `.new`: copy in what you want and
 remove the `.new`, and it isn't said again. A layout that lacks nothing gets no `.new`. Before a layout is changed, the file as
-it was goes to the backup folder, and the update says where. Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. Until
+it was goes to the backup folder, and the update says where. Each mod is swapped in one step, so Herdr reloads it once. Agents keep running in herdr-core. When mods changed while Herdr's
+window was open, the update and a card in the window advise you to [restart the window](install.md#herdrs-window-needs-a-restart)
+at a time that suits you: until then it holds the old version in memory beside the new one. Until
 `skepr doctor` passes, the sync to other machines waits (a sync hold: `sync-hold` in `~/.local/state/skepr`).
 
 ## Releases or main

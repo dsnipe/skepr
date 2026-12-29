@@ -47,7 +47,7 @@ What goes where:
 | The layout | `~/.config/herdr-app/layouts/skepr.json`. Its left panel is the Projects add-on's `projects-sidebar` while that add-on is on, `spaces-chat` (plain spaces) while it is off ([how](addons.md#how-a-switch-works)). Earlier versions had two layouts: [Upgrading](upgrading.md#two-layouts-become-one) |
 | 32 mods (the add-ons, [Add-ons](addons.md)) | `~/.config/herdr-app/mods/<name>/`, one swap per mod so Herdr reloads each once |
 | Shared modules, helpers | `~/.config/herdr-app/lib/`, `~/.config/herdr-app/bin/` |
-| Keys | merged into `~/.config/herdr-app/keys.json`: free keys added; a key already in use is asked about (kept without a terminal; `--keys ours` takes Skepr's). Herdr's own default keys count as in use, about 20 of them (`Ctrl+Shift+N`, `Alt+1`…): on a new Herdr, where you set no keys yourself, `./install.sh --keys ours` gives you the keys these pages name |
+| Keys | merged into `~/.config/herdr-app/keys.json`: free keys and Herdr's own defaults are taken, a key you set is asked about ([Your keys](#your-keys)) |
 | Role instructions | `~/.config/herdr-core/templates/{assistant,worker,reviewer}.md`; one you edited is kept, the new one goes beside it as `.new` (take that one over, and later updates change it again; an unneeded `.new` is removed) |
 | Helpers on the PATH | links in `~/.local/bin`: `herdr-task`, `herdr-artifact`, `herdr-secret`, `herdr-browser`, `skepr`, and `hp` (the Projects mod's; not in a web-only install) |
 | Question cards | hooks in `~/.claude/settings.json` (SessionStart, PermissionRequest) and `~/.codex/hooks.json` (SessionStart, PermissionRequest), and the Projects mod's `hp-hook.sh` (SessionStart, PreToolUse, UserPromptSubmit) in both, after Skepr's; `--no-hooks` leaves them out. Codex asks once to trust a new hook, and needs `hooks = true` in `~/.codex/config.toml` |
@@ -75,6 +75,28 @@ each `✗` reason, and doctor keeps failing until they're fixed.
 
 What it refuses: a mod, layout, lib or bin file by the same name that it didn't install and that differs (your own
 mod called `chat`, say). Nothing is written then; it names each one. `--adopt` backs them up and takes them over.
+
+## Your keys
+
+Herdr keeps its default keys and yours in one file, `~/.config/herdr-app/keys.json`. The install and each update merge
+Skepr's into it:
+
+- A key that is free, or still has Herdr's default (`Ctrl+Shift+N`, `Alt+1`… on Linux, `Ctrl+V` in a terminal), is
+  Skepr's, without a question. One line at the end says how many of Herdr's it took.
+- A key you changed or added is changed only with your yes. A **no is remembered**: no later update asks again. Without a
+  terminal the key stays, and the next install or update in a terminal asks.
+- `⌘,` and `⌘/` stay Herdr's settings and help.
+- To keep Herdr's defaults instead: `skepr update --keys keep` (or `./install.sh --keys keep` the first time). It also
+  gives back the ones Skepr took, and later updates leave them. To keep just one, set it back in `keys.json`: the next
+  update asks before touching it (without a terminal it stays).
+- `--keys ours` takes every key Skepr binds, yours too. `skepr uninstall` puts back what each key had before.
+
+Skepr reads Herdr's defaults from the Herdr app itself (on the `PATH`, or where Herdr's installer puts it). If it can't
+find them there, every key in use counts as yours, and the install says so.
+
+**An install from before this** that left some of Herdr's defaults in place keeps them: Skepr can't tell whether you said
+no or nobody was there to answer. The next update says which, once; `skepr update --keys ours` takes Skepr's on every key it
+binds, ones you changed too.
 
 ## Start Codex with --no-daemon
 
@@ -308,14 +330,22 @@ herdr-task archive-files --own               # a file of their own again
 
 ## Herdr's window needs a restart
 
-Herdr gives a window room for 1024 unfinished pieces of background work, and only a restart empties it. When it runs
-out, a card at the bottom right says so: **Herdr's window needs a restart. It has run out of room for background work.
-Your agents keep running.** Its **Restart Herdr** button runs Herdr's own `app.restart` (from a terminal:
-`herdr-app app.restart`). A view that opens meanwhile shows the same words instead of an error, and the card stays
-until the window restarts or you close it.
+A restart of the window helps in three cases. A card at the bottom right says which one it is, and its **Restart Herdr**
+button runs Herdr's own `app.restart` (from a terminal: `herdr-app do app.restart`). Skepr never restarts it by itself.
+
+| The card says | Why |
+|---|---|
+| **Restart Herdr when it suits you. Skepr was updated…** | Herdr keeps the code each mod had before an update until the window restarts. Everything works; it only takes memory. The update says it in the terminal too. |
+| **Herdr's window needs a restart. It has run out of memory.** | All mods together, Skepr's and any others, have 256 MiB. Some views stop drawing or working until you restart. |
+| **Herdr's window needs a restart. It has run out of room for background work.** | A window has room for 1024 unfinished pieces of background work, and only a restart empties it. |
+
+A view that can't be drawn meanwhile shows the same words instead of an error. Herdr's own words for no memory are "This view could
+not be re-rendered: out of memory", or "did not load" with "out of memory" under it: the cure is the same. The card stays until the
+window restarts or you close it.
 
 Agents and chats run in herdr-core, not in the window, so they go on through the restart. What you typed in a chat box
-since the window ran out may not have been saved: copy it first (the card says so too).
+since the window ran out may not have been saved: copy it first (the card says so too). If it runs out of memory again within
+a day or so, without updates in between, please open an issue and say how long the window was open and how many chats it showed.
 
 ## Uninstall
 

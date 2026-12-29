@@ -116,7 +116,7 @@ export function automationsBySpace(list: any[], spaces: Space[], spaceName: (s: 
   const out: Record<string, any[]> = {};
   for (const a of list) {
     // a list no space works in: under its folder's own key, named by its list (as the window's row)
-    const s = spaces.find((x) => (x.machine ?? null) === (a.machine ?? null) && x.folder === a.folder);
+    const s: Space | undefined = (T as any).spaceOfTask(spaces, a) ?? undefined;
     const next = !a.last_error && !a.paused && a.next_run ? [new Date(a.next_run).toLocaleString("en", { weekday: "short", hour: "numeric", minute: "2-digit" })] : [];
     // as the window's automation row (mods/tasks autoRow): its name, why it won't run as planned, when it runs next,
     // its last task (a tap opens it), where it is
@@ -224,7 +224,7 @@ export class Compat {
     const t = chatKey.endsWith("/worker") ? this.rows.find((r) => taskId(r) === chatKey.slice(0, -7)) : null;
     const s = !t ? this.spaceList.find((x) => placeKey(x.id) === chatKey) : null;
     const machine = t ? t.machine ?? null : s?.machine ?? null, folder = t ? t.folder : s?.folder;
-    return this.rows.filter((r) => (r.machine ?? null) === machine && r.folder === folder)
+    return this.rows.filter((r) => (r.machine ?? null) === machine && (r.folder === folder || (s && r.space === s.id)))
       .map((r) => ({ ref: r.ref, id: r.id, title: r.title, status_text: r.sub ?? r.section, why: r.why, folder: r.folder, prompt: r.prompt, state: r.section }));
   }
 
@@ -311,7 +311,7 @@ export class Compat {
    *  agents there, by name: they end when that tab closes */
   ownTabs = new Map<string, { tab: string; beside: string[] }>();
 
-  snapshot(input: { host: string; user: string; machines: { name: string; here: boolean; state: string }[]; spaces: Space[]; sections: any[]; rows: Row[]; artifacts?: any[]; settings?: SettingSection[]; off?: string[]; offPlugins?: string[]; automations?: any[]; projects?: string; planGoals?: Snapshot["planGoals"] | null; listWarnings?: string[] }): Snapshot {
+  snapshot(input: { host: string; user: string; machines: { name: string; here: boolean; state: string }[]; spaces: Space[]; sections: any[]; rows: Row[]; artifacts?: any[]; settings?: SettingSection[]; off?: string[]; offPlugins?: string[]; automations?: any[]; projects?: string; planGoals?: Snapshot["planGoals"] | null; listWarnings?: string[]; gone?: string[] }): Snapshot {
     const { host, spaces, rows } = input;
     this.host = host;
     this.rows = rows;
@@ -326,10 +326,11 @@ export class Compat {
       if (!m.here) this.machineNames.set(m.name, machineLabel(m.name, look.name));
       return { id: `m:${key}`, machine: key, name: machineLabel(m.here ? null : m.name, look.name), ownName: m.here ? "This computer" : m.name, ...(look.icon ? { emoji: look.icon } : {}), status: m.state === "connected" ? "idle" : "off", ...(m.here ? { here: true } : {}), ...(m.state === "connecting" ? { connecting: true } : {}), ...(this.machineStats?.(m.here ? null : m.name) ?? {}) } as Machine;
     });
-    // a task's space: the one that started it (herdr-task keeps it), else the one in its folder, as the window places it
-    // what its row says it is in, as the window's Tasks: the space working in its list's folder, else the list's name
-    const placeName = (r: Row) => places.find((p) => spaces.find((s) => s.id === p.id && (s.machine ?? null) === (r.machine ?? null) && s.folder === r.folder))?.name ?? r.list ?? "";
-    const placeOf = (r: Row) => (r.space && spaces.some((s) => s.id === r.space) ? r.space : spaces.find((s) => (s.machine ?? null) === (r.machine ?? null) && s.folder === r.folder)?.id ?? "");
+    // a task's space: its own (herdr-task keeps it), else the one in its folder, as the window places it (core/tasks.js
+    // spaceOfTask); what its row says it is in: that space's name, else the list's
+    const spaceFor = (r: Row): Space | null => (T as any).spaceOfTask(spaces, r);
+    const placeName = (r: Row) => { const s = spaceFor(r); return (s && places.find((p) => p.id === s.id)?.name) ?? r.list ?? ""; };
+    const placeOf = (r: Row) => spaceFor(r)?.id ?? "";
 
     const places: Place[] = spaces.map((s) => {
       const key = placeKey(s.id);
@@ -401,7 +402,7 @@ export class Compat {
       // machine's too, as its own window shows it); the space's folder until it has one
       const live = ak?.foreground?.cwd ?? ak?.cwd;
       const cwd = live ? (s.machine ? SPc.tilde(live) : shortHome(live)) : null;
-      return { id: s.id, name, ...(s.folder ? { folder: s.folder } : {}), ...(!s.name || s.name === "~" ? { unnamed: true } : {}), ...(s.icon ? { emoji: s.icon } : {}),...(s.git ? { git: s.git.linked ? "linked" : "main", repo: s.git.repo, gitName: s.git.name, branch: s.git.branch ?? null } : {}), ...(s.git?.linked ? { worktree: true } : {}), machine: s.machine ?? host, level: 0, status: AGENT[s.assistantStatus] ?? "idle", mode: s.autopilot ? "autopilot" : "regular", chat: key, header, where, ...(cwd ? { cwd } : {}), assistantTab, ...(s.pilot ? { pilot: headerPilot(s.pilot) } : {}),store: artifactStore(s as any), ...((s as any).changedAt ? { changedAt: (s as any).changedAt } : {}),...(tabs.length ? { tabs } : {}) };
+      return { id: s.id, name, ...(s.folder ? { folder: s.folder } : {}), ...(input.gone?.includes(`${s.machine ?? ""}:${s.folder}`) ? { gone: true } : {}), ...(!s.name || s.name === "~" ? { unnamed: true } : {}), ...(s.icon ? { emoji: s.icon } : {}),...(s.git ? { git: s.git.linked ? "linked" : "main", repo: s.git.repo, gitName: s.git.name, branch: s.git.branch ?? null } : {}), ...(s.git?.linked ? { worktree: true } : {}), machine: s.machine ?? host, level: 0, status: AGENT[s.assistantStatus] ?? "idle", mode: s.autopilot ? "autopilot" : "regular", chat: key, header, where, ...(cwd ? { cwd } : {}), assistantTab, ...(s.pilot ? { pilot: headerPilot(s.pilot) } : {}),store: artifactStore(s as any), ...((s as any).changedAt ? { changedAt: (s as any).changedAt } : {}),...(tabs.length ? { tabs } : {}) };
     });
 
     // every agent's own helper agents (SHEP-54): their chats open by t:<address>, as a tab's
@@ -416,8 +417,8 @@ export class Compat {
       const id = taskId(r);
       if (r.worker) chats.set(`${id}/worker`, r.worker);
       else if (r.lastLog) chats.set(`${id}/worker`, `log:${r.machine ?? ""}|${r.lastLog.kind}|${r.lastLog.path}`);
-      // the colour of the space its list is in (SF-41): the window's "space.colors"
-      const own = this.spaceList.find((s) => (s.machine ?? null) === (r.machine ?? null) && s.folder === r.folder);
+      // the colour of its space (SF-41): the window's "space.colors"
+      const own = spaceFor(r);
       const colour = own && (T as any).spaceColour(colours[own.id]);
       const t: Task = {
         id, name: r.title || r.ref, status: SECTION[r.section] ?? "todo", place: placeOf(r), listName: placeName(r), age: r.started ? ago(r.started, false) : "",

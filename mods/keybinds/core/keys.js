@@ -24,7 +24,7 @@ export const NAMES = {
   "pane.zoom": () => "Zoom pane, or show all",
   "layout.toggle": (id) => (id === "sidebar" ? "Show or hide the sidebar" : `Show or hide ${id}`),
   "layout.switch": () => "Next layout",
-  "mod.open": (name) => ({ jump: "Jump to a space, task or artifact", keybinds: "Keybinds" })[name] ?? `Open ${name}`,
+  "mod.open": (name) => ({ jump: "Jump to a session, space, task or artifact", keybinds: "Keybinds" })[name] ?? `Open ${name}`,
   "app.help": () => "Keybinds",
   "app.palette": () => "Command palette",
   "app.settings": () => "Settings",
@@ -101,6 +101,29 @@ export function keyText(stroke, mac = false) {
 
 // The Projects add-on's own commands.
 const PROJECTS = /^projects-sidebar\.|^tabs-tasks\.lead$/;
+
+// The key that runs one of `actions` (first wins) in the shown layout, whose own section replaces the global key of the
+// same stroke; null: none. For the hint on a menu row.
+export function keyFor(list, layout, actions) {
+  const here = new Map();
+  for (const section of ["global", `layout:${layout ?? ""}`]) for (const k of list) if (k.section === section) here.set(k.keys, k.action);
+  for (const want of actions) for (const [stroke, action] of here) if (action === want) return stroke;
+  return null;
+}
+
+// The panels' own keys: single keys a panel or popup takes while it has the keyboard. The mods handle them themselves,
+// so no keys.json or keys() knows them. The window's list only. on(id): an add-on is on.
+const PANEL_KEYS = [
+  { group: "In the Tasks list", rows: [["Search", "F"], ["Plan", "P"], ["New task", "N"], ["Open the row that waits for you", "Enter"]] },
+  { group: "In the Artifacts list", addon: "artifacts", rows: [["Filter", "F"]] },
+  { group: "In the + menu", rows: [["Assistant", "C"], ["Start an agent", "1–9"]] },
+  { group: "In the Switch agent menu", rows: [["Pick an agent", "1–9"]] },
+  { group: "On a question card", rows: [["Pick an answer", "1–9"]] },
+  { group: "On an opened picture", rows: [["Previous or next", "Left", "Right"], ["Zoom in or out", "+", "-"], ["Fit to the window", "0"], ["Actual size", "1"]] },
+  { group: "In a voice call", addon: "voice", rows: [["Mute or unmute", "M"]] },
+];
+export const panelKeys = (on = () => true) => PANEL_KEYS.filter((g) => !g.addon || on(g.addon))
+  .map((g) => ({ group: g.group, rows: g.rows.map(([name, ...keys]) => ({ name, keys })) }));
 
 // The rows, grouped: [{ group, rows: [{ name, keys: [text] }] }]. list: [{ section, keys, action }] (Herdr's keys());
 // layout: the shown layout's name, whose own section's key replaces the global one (other layouts' are left out).

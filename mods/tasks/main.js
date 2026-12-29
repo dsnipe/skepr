@@ -47,7 +47,7 @@ import { taskMenu } from "./core/menus.js";
 import { machinesInOrder, machineOrderOf, chatPane } from "./core/spaces.js";
 // The rules for a task's status, order and words: shared with the web app (core/tasks.js).
 import { RANK, STATUS, RANK_OF, ORDER, GROUP_BY, groupBy, groupNow, machineOf, machineName, refOf, taskKey, autoPrefix, place, checksStuck, CHECKS_STUCK,
-  queueReason, reportOf as report, secondLine, leftOf, order, matches, day, startsAt, ago, capital, short, autoWhere, fromLine, inSpace, holdingItems, afterIds, tasksById, priorityOf, priorityBars, spaceColour, readyIn,
+  queueReason, reportOf as report, secondLine, leftOf, order, matches, day, startsAt, ago, capital, short, autoWhere, fromLine, inSpace, spaceOfTask, holdingItems, afterIds, tasksById, priorityOf, priorityBars, spaceColour, readyIn,
   goalKey, goalsShow, goalWords, goalScope, splitScope, quietWords } from "./core/tasks.js";
 // A project's goals (SF-62), with the planner's numbers.
 import { goalsOf, byGoal } from "./core/plan-view.js";
@@ -104,12 +104,19 @@ const machineRank = () => {
   return (m) => { const i = keys.indexOf(m ?? ""); return i < 0 ? keys.length : i; };
 };
 
-function spaceOf(list) {
+function spaceOf(list, space = null) {
   // each space's place: its machine's in the sidebar's order, then Herdr's among its machine's
-  if (!spaceAt) { spaceAt = new Map(); const rank = machineRank(), n = spaces().length + 1; for (const [j, s] of spaces().entries()) { const i = rank(s.machine) * n + j; const k = `${s.machine ?? ""}:${s.folder}`; if (!spaceAt.has(k)) spaceAt.set(k, { id: s.id, name: s.name, at: i, active: Boolean(s.active) }); } }
-  return spaceAt.get(`${list.machine ?? ""}:${list.folder}`) ?? { name: list.name, at: Infinity };
+  // A task's own space (space: its id) comes before the folder's (core/tasks.js spaceOfTask, SF-284).
+  if (!spaceAt) {
+    const all = spaces(), rank = machineRank(), n = all.length + 1;
+    spaceAt = { all, info: new Map(all.map((s, j) => [s, { id: s.id, name: s.name, at: rank(s.machine) * n + j, active: Boolean(s.active) }])), found: new Map() };
+  }
+  const k = `${list.machine ?? ""}\n${list.folder}\n${space ?? ""}`;
+  let found = spaceAt.found.get(k);
+  if (!found) spaceAt.found.set(k, (found = spaceAt.info.get(spaceOfTask(spaceAt.all, { machine: list.machine ?? null, folder: list.folder, space })) ?? { name: list.name, at: Infinity }));
+  return found;
 }
-const placeName = (list) => spaceOf(list).name;
+const placeName = (list, space) => spaceOf(list, space).name;
 
 // herdr-task, here or (through its --on) on the machine that holds the folder. Resolves with its
 // JSON output; rejects with its error.
@@ -149,7 +156,9 @@ export default class Tasks extends View {
     try { this.filter = localStorage.getItem("filter") ?? "all"; } catch { this.filter = "all"; }
     // This space: on or off, remembered (off at first: every space's, as before).
     try { this.here = localStorage.getItem("here") === "1"; } catch { this.here = false; }
-    this.filterAt = shared("tasks.filterreq")?.at ?? 0;
+    // (a filter or a menu's ask made just before the panel came up counts: the palette shows it and asks at once)
+    const askedBefore = (key) => { const at = shared(key)?.at ?? 0; return Date.now() - at < 5000 ? 0 : at; };
+    this.filterAt = askedBefore("tasks.filterreq");
     this.searchAt = shared("tasks.searchreq")?.at ?? 0;
     this.pick = null;       // Insights' "Show in Tasks" (SF-111): { label, refs, was } while its tasks alone show
     this.pickAt = 0;
@@ -157,7 +166,7 @@ export default class Tasks extends View {
     this.added = null;        // { machine, folder, ref }: the task just added, shown selected
     this.showAdded = false;   // still to be shown: its list hasn't been read with it yet
     this.hoveredLine = null;  // the summary line under the pointer, which shows its "+"
-    this.menuAt = shared("tasks.menureq")?.at ?? 0;
+    this.menuAt = askedBefore("tasks.menureq");
     if (shared("tasks.menuopen")) setShared("tasks.menuopen", null); // left over if the app quit with More open
     this.allDone = saved("alldone");
     // Waits on you is open unless the person closed it, by scope ("" every project; a project's key; a goal's),
@@ -447,7 +456,8 @@ export default class Tasks extends View {
     }
     // A pick from the filter row's More (mods/tasks-menu).
     const fq = shared("tasks.filterreq");
-    if (fq?.at && fq.at !== this.filterAt) { this.filterAt = fq.at; this.pickFilter(fq.key); }
+    // Asked for by name (the palette), its chip stays even with nothing in it, as a picked chip does while searching.
+    if (fq?.at && fq.at !== this.filterAt) { this.filterAt = fq.at; this.pickFilter(fq.key); this.asked = fq.key; this.archivedOpen = false; this.pick = null; }
     // The Plan's and a voice call's way to a task: the list, searched for it, all statuses.
     const sq = shared("tasks.searchreq");
     if (sq?.at && sq.at !== this.searchAt) { this.searchAt = sq.at; this.setScope(""); this.pickFilter("all"); this.archivedOpen = false; this.query.set_value(String(sq.q ?? "")); this.jumpQ = String(sq.q ?? ""); }
@@ -492,7 +502,7 @@ export default class Tasks extends View {
     const picks = this.pick ? this.picksOf(placed) : null; // before This space and archiving: a picked task shows anyway
     // Each task's status as its list says it now, archived ones too: a Needs-you item the list has moved past is stale.
     const truth = new Map(placed.map((p) => [`${p.list.machine ?? ""}:${p.list.folder}:${refOf(p.list, p.task)}`, p]));
-    if (here) placed = placed.filter((p) => inSpace(here, { machine: p.list.machine ?? null, folder: p.list.folder, space: p.task.space }));
+    if (here) placed = placed.filter((p) => inSpace(here, { machine: p.list.machine ?? null, folder: p.list.folder, space: p.task.space }, spaces()));
     // Archived tasks (herdr-task: Done ones archive themselves after a while) leave every list and
     // count: only the Archived view and a search show them, the latest archived first.
     const archived = placed.filter((p) => this.shelved(p)).sort((a, b) => (b.task.archived ?? 0) - (a.task.archived ?? 0));
@@ -509,7 +519,8 @@ export default class Tasks extends View {
     const { scope, fold: loose } = scopeOf(picked.bucket, entries, text, addon);
     this.scope = scope;
     this.loose = loose;
-    const bucket = (e) => bucketOf(e, text, addon, loose);
+    // (core/plan-view.js asks with a list's name: the task's own space names it, SF-284)
+    const bucket = (e) => bucketOf(e.space != null && e.machine !== undefined ? { ...e, name: placeName(e, e.space) } : e, text, addon, loose);
     this.lastBucket = bucket;
     // The goals of each project (SF-62), and the one picked, while goals show.
     const goals = this.goalsOn ? this.goalsMemo(bucket, loose, text, addon) : [];
@@ -548,7 +559,7 @@ export default class Tasks extends View {
       inbox = inbox.filter((x) => this.needFound(x, q));
     }
     // an archived task is placed by a light entry: its space, folder and goal, nothing else made (SF-73)
-    const shelfIn = scope || goalFilter ? (p) => wanted({ space: p.task.space ?? null, folder: p.list.folder, name: spaceOf(p.list).name, goal: goalKey(p.task.goal) }) : () => true;
+    const shelfIn = scope || goalFilter ? (p) => wanted({ space: p.task.space ?? null, folder: p.list.folder, name: placeName(p.list, p.task.space), goal: goalKey(p.task.goal) }) : () => true;
     const found = archived.filter((p) => shelfIn(p) && (!q || this.found(p, q)));
     // Pinned (the person's pins, shared "tasks.pinned"): at the top of the grouped list, and in no
     // other group there, Needs you included (its item for a pinned task shows as that task's row).
@@ -587,14 +598,14 @@ export default class Tasks extends View {
     // Each status's tasks, in its order (Done newest first), and the automations.
     const tasksOf = {};
     for (const s of ORDER.slice(1, -1)) tasksOf[s] = sorted(placed.filter((p) => p.section === s));
-    const autos = lists.flatMap((l) => (l.automations ?? []).filter((a) => !q || matches(q, a.title, placeName(l), l.name, l.machine))
-      .filter((a) => !here || inSpace(here, { machine: l.machine ?? null, folder: l.folder, space: a.space }))
-      .filter((a) => !goalFilter && (!scope || bucket({ space: a.space ?? null, folder: l.folder, name: placeName(l) }) === scope))
+    const autos = lists.flatMap((l) => (l.automations ?? []).filter((a) => !q || matches(q, a.title, placeName(l, a.space), l.name, l.machine))
+      .filter((a) => !here || inSpace(here, { machine: l.machine ?? null, folder: l.folder, space: a.space }, spaces()))
+      .filter((a) => !goalFilter && (!scope || bucket({ space: a.space ?? null, folder: l.folder, name: placeName(l, a.space) }) === scope))
       .map((a) => [l, a]));
     // The filter row: All, then a chip for each status that holds something now.
     const count = (k) => (k === "needs" ? needRows.length : k === "automations" ? autos.length : tasksOf[k].length);
     // A chip picked stays picked while searching, even with nothing matching (its list says so).
-    const keep = Boolean(q) && ORDER.includes(this.filter);
+    const keep = (Boolean(q) || this.asked === this.filter) && ORDER.includes(this.filter);
     // no To do chip: the list shows no To do but the pinned (SF-59)
     const chips = ORDER.filter((k) => k !== "todo" && (count(k) || (keep && k === this.filter)));
     const filter = chips.includes(this.filter) ? this.filter : "all";
@@ -640,7 +651,10 @@ export default class Tasks extends View {
     else if (filter !== "all") {
       const rows = rowsFor(filter);
       const what = filter === "needs" ? "tasks that need you" : filter === "automations" ? "automations" : `${STATUS[filter]} tasks`;
-      body.push(rows.length ? v_flex().flex_none().gap(1).children(rows) : note(`No ${what} match “${q}”.`));
+      // (empty and not searched: a status asked for by name, or its last task gone)
+      if (rows.length) body.push(v_flex().flex_none().gap(1).children(rows));
+      else if (q) body.push(note(`No ${what} match “${q}”.`));
+      else if (this.ready) body.push(note(`No ${what}.`));
     }
     else if (view === "overview") { body.push(...this.overview(live, entries, sizes, t, note)); hidden = true; rowsOf.automations = []; }
     else if (!q && by === "you") {
@@ -670,11 +684,24 @@ export default class Tasks extends View {
       } else {
         // A space's group: its tasks in status order, the machine quiet after its name when two machines have a
         // space of that name.
-        const withTasks = lists.filter((l) => rest.some((p) => p.list === l));
-        for (const l of withTasks) {
-          const ps = sorted(rest.filter((p) => p.list === l));
-          const twin = withTasks.some((o) => o !== l && placeName(o) === placeName(l) && (o.machine ?? null) !== (l.machine ?? null));
-          body.push(this.group(`folder:${l.machine ?? ""}:${l.folder}`, placeName(l), ps.map((p) => this.row(p, t)), t, { open, note: twin ? machineName(l.machine) : null, done: ps.filter((p) => p.section === "done").length }));
+        // By the task's space (SF-284): two spaces of one folder are two groups, one space's tasks of two folders one.
+        // Its key is its folder's list, as before spaces were kept, so what was opened or folded stays so.
+        const groups = new Map();
+        for (const l of lists) {
+          for (const p of rest) {
+            if (p.list !== l) continue;
+            const sp = spaceOf(l, p.task.space), m = l.machine ?? "", id = sp.id ? `${m}#${sp.id}` : `${m}:${l.folder}`;
+            if (!groups.has(id)) groups.set(id, { l, sp, ps: [] });
+            const g = groups.get(id);
+            if (sp.id && spaceOf(l).id === sp.id) g.l = l;
+            g.ps.push(p);
+          }
+        }
+        const all = [...groups.values()].sort((a, b) => a.sp.at - b.sp.at);
+        for (const { l, sp, ps: mine } of all) {
+          const ps = sorted(mine), own = !sp.id || spaceOf(l).id === sp.id ? "" : `:${sp.id}`;
+          const twin = all.some((o) => o.sp.name === sp.name && (o.l.machine ?? null) !== (l.machine ?? null));
+          body.push(this.group(`folder:${l.machine ?? ""}:${l.folder}${own}`, sp.name, ps.map((p) => this.row(p, t)), t, { open, note: twin ? machineName(l.machine) : null, done: ps.filter((p) => p.section === "done").length }));
         }
       }
     }
@@ -683,7 +710,7 @@ export default class Tasks extends View {
       if (rowsOf.automations.length) body.push(this.group("automations", "Automations", rowsOf.automations, t, { open }));
       // Nothing at all to show (not even a wait): say so once (never "yet"), and where later work went.
       const onlyLater = later.length > 0 && !placed.length && !needList.length && !autos.length;
-      if ((!body.length || onlyLater) && !waits.items.length && this.ready && !q) body.push(note(later.length ? NOTHING_NOW : here ? `Nothing in ${here.name}.` : this.emptyLine()));
+      if (filter === "all" && (!body.length || onlyLater) && !waits.items.length && this.ready && !q) body.push(note(later.length ? NOTHING_NOW : here ? `Nothing in ${here.name}.` : this.emptyLine()));
       // Searching, To do matches go last (made before the archived rows, which say their machine and space).
       const planned = q && later.length ? this.group("later", "Later · in Plan", later.map((p) => this.row(p, t)), t, { open }) : null;
       // Searching, the archived tasks that match come last, as a group; else a row opens them.
@@ -908,13 +935,14 @@ export default class Tasks extends View {
   // A Needs-you item of the shown space: its task's list or space (core/tasks.js inSpace), else the tab its agent is in
   // (inbox.js tabOf, as the tab bar counts it) is one of the space's.
   needHere(space, x) {
-    if (x.folder && inSpace(space, { machine: x.machine ?? null, folder: x.folder, space: x.space })) return true;
+    if (x.folder && inSpace(space, { machine: x.machine ?? null, folder: x.folder, space: x.space }, spaces())) return true;
     const tab = tabOf(x);
     return Boolean(tab) && (space.tabs ?? []).some((tb) => tb.id === tab);
   }
 
   pickFilter(key) {
     this.filter = key;
+    this.asked = null;
     try { localStorage.setItem("filter", key); } catch {}
   }
 
@@ -957,7 +985,7 @@ export default class Tasks extends View {
   // number), or where it is: its space, folder and machine.
   found(p, q) {
     return matches(q, refOf(p.list, p.task), p.task.title, this.statusLine(p), p.task.summary, p.task.pr?.number ? `#${p.task.pr.number}` : null,
-      placeName(p.list), p.list.name, machineName(p.list.machine));
+      placeName(p.list, p.task.space), p.list.name, machineName(p.list.machine));
   }
 
   // A Needs-you item the search finds: its task's id and title (or the agent's name) and why, or
@@ -1008,7 +1036,7 @@ export default class Tasks extends View {
   // The goals of every project, made again only when what they come from changed (SF-73): it walks every task, archived ones
   // too, and a list's tasks never change in place (a load makes new lists).
   goalsMemo(bucket, loose, text, addon) {
-    const where = this.lists.map((l) => { const s = spaceOf(l); return `${s.id}\n${s.name}`; }).join("\n");
+    const where = [...spaces().map((s) => `${s.id}\n${s.name}`), ...this.lists.map((l) => spaceOf(l).name)].join("\n");
     const sig = [text, addon, loose ? [...loose].sort().join("\n") : null, where];
     const k = this.goalsMade;
     // After a cut-off render (SF-127): the last goals again, even when stale, rather than making them in this render too.
@@ -1038,7 +1066,7 @@ export default class Tasks extends View {
 
   makeEntry(p) {
     const { list, task } = p, m = list.machine ?? "";
-    const own = spaceOf(list);
+    const own = spaceOf(list, task.space);
     return { id: `${m}:${refOf(list, task)}`, list: `${m}:${list.folder}`, space: task.space ?? null, folder: list.folder, name: own.name,
       colour: spaceColour(shared("space.colors")?.[own.id]),
       state: task.state, priority: priorityOf(task.priority), holds: task.state === "running" && p.live.length > 0, held: task.held ?? null, after: task.state === "done" ? [] : afterIds(list, task, list.machine, this.byNumber(list)), slots: list.slots ?? null,
@@ -1054,7 +1082,7 @@ export default class Tasks extends View {
       byTerminal: () => { const list = task && this.index().listOfTask.get(task); return list ? { list, task, live: [] } : null; },
       spaceAt: (item) => { const tab = tabOf(item); return tab ? spaces().find((s) => (s.tabs ?? []).some((tb) => tb.id === tab)) : null; } });
     if (at.p) return this.entry(at.p);
-    if (at.home) return { id: x.key, space: at.space, folder: at.folder, name: placeName(at.home) };
+    if (at.home) return { id: x.key, space: at.space, folder: at.folder, name: placeName(at.home, at.space) };
     return { id: x.key, space: at.space, folder: at.folder, name: x.name ?? at.sp?.name ?? null };
   }
 
@@ -1247,9 +1275,9 @@ export default class Tasks extends View {
     const by = new Map(), machines = new Map(); // bucket -> space (by its id, else folder) -> { list, ps }; a space's name -> its machines
     const at = new Map(lists.map((l, i) => [l, i]));
     for (const p of [...work].sort((a, b) => at.get(a.list) - at.get(b.list))) {
-      const key = bucket(this.entry(p)), name = placeName(p.list), space = `${p.list.machine ?? ""}:${spaceOf(p.list).id ?? p.list.folder}`;
+      const key = bucket(this.entry(p)), name = placeName(p.list, p.task.space), space = `${p.list.machine ?? ""}:${spaceOf(p.list, p.task.space).id ?? p.list.folder}`;
       if (!by.has(key)) by.set(key, new Map());
-      if (!by.get(key).has(space)) by.get(key).set(space, { list: p.list, name, ps: [] });
+      if (!by.get(key).has(space)) by.get(key).set(space, { list: p.list, of: p.task.space, name, ps: [] });
       by.get(key).get(space).ps.push(p);
       if (!machines.has(name)) machines.set(name, new Set());
       machines.get(name).add(p.list.machine ?? null);
@@ -1259,16 +1287,16 @@ export default class Tasks extends View {
       const spaces = [...by.get(b.key).values()];
       const rows = (ps) => sorted(ps).map((p) => this.row(p, t, true));
       const inside = () => (spaces.length < 2 ? rows(spaces[0].ps)
-        : spaces.map((s) => this.spaceGroup(s.list, rows(s.ps), t, machines.get(s.name).size > 1 ? machineName(s.list.machine) : null)));
+        : spaces.map((s) => this.spaceGroup(s.list, rows(s.ps), t, machines.get(s.name).size > 1 ? machineName(s.list.machine) : null, s.of)));
       if (shown.length < 2 && !searching) return v_flex().flex_none().gap(1).pt(6).children(inside());
-      return this.bucketGroup(b, spaces.reduce((n, s) => n + s.ps.length, 0), spaces[0].list, inside, t);
+      return this.bucketGroup(b, spaces.reduce((n, s) => n + s.ps.length, 0), spaceOf(spaces[0].list, spaces[0].of), inside, t);
     });
   }
 
   // A bucket's heading over its work: its colour (a space's emoji or #), its name and count; a click opens its view, as
   // its summary line does.
-  bucketGroup(b, count, list, inside, t) {
-    const icon = b.key.startsWith("s:") ? shared("spaces-chat")?.icons?.[spaceOf(list).id] ?? "#" : null;
+  bucketGroup(b, count, sp, inside, t) {
+    const icon = b.key.startsWith("s:") ? shared("spaces-chat")?.icons?.[sp.id] ?? "#" : null;
     return v_flex().flex_none().gap(1).pt(6)
       .child(h_flex().id(`head-bucket-${b.key}`).h(28).px(8).gap(12).items_center().rounded(RADIUS.card).text_size(TEXT.label)
         .cursor_pointer().hover((s) => s.bg(t.hover))
@@ -1285,10 +1313,10 @@ export default class Tasks extends View {
   // For you: a space's name over its other work (Skepr's SpaceHeading): its emoji (else #) where
   // the rows' dots are, its name, its machine quieter (note), its count. A click opens the space
   // (its chat); a list no space works in is just its name.
-  spaceGroup(list, rows, t, note) {
-    const sp = spaceOf(list);
+  spaceGroup(list, rows, t, note, space) {
+    const sp = spaceOf(list, space);
     const icon = shared("spaces-chat")?.icons?.[sp.id] ?? null;
-    const key = `space-${list.machine ?? ""}:${list.folder}`;
+    const key = `space-${list.machine ?? ""}:${list.folder}:${sp.id ?? ""}`;
     return v_flex().flex_none().gap(1).pt(6)
       .child(h_flex().id(`head-${key}`).h(28).px(8).gap(12).items_center().rounded(RADIUS.card).text_size(TEXT.label)
         .when(Boolean(sp.id), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
@@ -1296,7 +1324,7 @@ export default class Tasks extends View {
         .child(h_flex().w(14).h(14).flex_none().items_center().justify_center()
           .child(div().text_size(icon ? 12 : TEXT.label).text_color(t.dim).child(icon ?? "#")))
         .child(h_flex().flex_1().min_w(0).gap(6).items_center()
-          .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(placeName(list)))
+          .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(sp.name))
           .when(Boolean(note), (el) => el.child(div().flex_none().text_color(t.dim).child(`· ${note}`)))
           .child(div().flex_none().text_color(t.dim).child(String(rows.length)))))
       .children(rows);
@@ -1687,7 +1715,7 @@ export default class Tasks extends View {
     const when = !err && !a.paused && a.next_run ? day(a.next_run) : null;
     // Where it is: its machine (with more than one) and space whatever the grouping, as the Automations group sits
     // under no machine or space heading.
-    const where = bare ? null : autoWhere(machineName(list.machine), placeName(list), this.multi);
+    const where = bare ? null : autoWhere(machineName(list.machine), placeName(list, a.space), this.multi);
     return this.line(`auto-${list.machine ?? ""}:${list.folder}#${a.id}`, {
       go, glyph: svg("mods/tasks/repeat.svg").size(14).flex_none().text_color(err ? waitColour("red") : t.dim),
       ref: null, title: a.title, dim: a.paused, sub, meta: when, where,
@@ -2290,7 +2318,7 @@ export default class Tasks extends View {
       // held by another task: the kit's blocked mark, as in the project view (SF-59); its second line says after what
       glyph: section === "queued" && this.entry(p).after.length ? statusIcon("blocked", t.dim) : this.glyph(p, w), title: task.title, sub, left, leftColor: section === "scheduled" ? t.dim : null,
       dim: section === "done", selected: focused || (Boolean(opt) && this.selKey === opt.key), // a waiting row says whose it is and its space, however the list is grouped (SF-185)
-      where: who ? this.whereOf(list.machine, placeName(list), true) : bare ? null : this.whereOf(list.machine, placeName(list)), who,
+      where: who ? this.whereOf(list.machine, placeName(list, task.space), true) : bare ? null : this.whereOf(list.machine, placeName(list, task.space)), who,
       meta: wait ? waitText(wait.kind, wait.since) : null,
       warn: Boolean(stuck), detail: stuck?.detail,
       action: section === "ready" ? this.acceptButton(p, t) : stuck ? this.stuckActions(key, stuck, p, t) : null,

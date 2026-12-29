@@ -99,14 +99,14 @@ describe("the left panel", () => {
   });
 
   test("the leads the panel with projects told are forgotten once it is gone, not before", async () => {
-    const places = { machine: "mac-a", leads: { shop: { title: "Shop" } }, spaces: { site: "shop" } };
+    const places = { machine: "mac-a", leads: { shop: { title: "Shop" } }, spaces: { site: "shop" }, titles: { site: "Shop" } };
     kept[LEADS] = ["t1"]; kept[LEAD_PLACES] = places;
     switchTo(false);
     const p = panel();
     await p.follow();
     expect([kept[LEADS], kept[LEAD_PLACES]]).toEqual([["t1"], places]);   // that panel may still draw, and would tell them again
     await p.follow();
-    expect([kept[LEADS], kept[LEAD_PLACES]]).toEqual([[], { machine: "mac-a", leads: {}, spaces: {} }]);
+    expect([kept[LEADS], kept[LEAD_PLACES]]).toEqual([[], { machine: "mac-a", leads: {}, spaces: {}, titles: {} }]);
   });
 });
 

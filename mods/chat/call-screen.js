@@ -17,7 +17,7 @@ import { backToTasks, requestWorkerTerminal, STACK as TASKS, LIST as TASK_LIST, 
 const PANELS = [["files", "Files"], ["changes", "Changes"], [TASKS, "Tasks"], ["artifacts", "Artifacts"]];
 const THREAD_TABS = [[CHAT, "Chat"], [TERM, "Terminal"], [PR, "Pull request"], [ARTIFACTS, "Artifacts"], [BROWSER, "Browser"]];
 const COMMANDS = [
-  ["app.settings", "Settings", null], ["mod.open", "Keybinds", { name: "keybinds" }], ["mod.open", "Jump to a space, task or artifact", { name: "jump" }],
+  ["app.settings", "Settings", null], ["mod.open", "Keybinds", { name: "keybinds" }], ["mod.open", "Jump to a session, space, task or artifact", { name: "jump" }],
   ["tab.next", "Next tab", null], ["tab.prev", "Previous tab", null], ["tabs-tasks.space-next", "Next lead or Assistant", null], ["tabs-tasks.space-prev", "Previous lead or Assistant", null],
 ];
 export const GAPS = "In the window the screen lists its frame only: what is inside a panel or dialog (a list's rows, Settings' pages) can't be read or pressed from a call, a dialog can't be closed, nor keys typed.";

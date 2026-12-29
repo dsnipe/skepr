@@ -12,7 +12,7 @@ import { on as addonOn } from "./addons.js";
 import { sendAsPerson } from "./core/person.js";
 import { assistantOf } from "./core/spaces.js";
 import { detach, settle } from "./core/pending.js";
-import { addArgs, addedAnyway, assistantMessage, choices, chosen, goalNames, openTasks, preset, PRIORITIES, spaceIn, splitAfter, whenWords } from "./task-new.js";
+import { addArgs, addedAnyway, assistantMessage, choices, chosen, folderKey, GONE, goalNames, openTasks, preset, PRIORITIES, spaceFor, splitAfter, whenWords } from "./task-new.js";
 import { go } from "./repeat.js";
 import { button, segmented, toggleSwitch, TEXT, H, RADIUS, red } from "./ui.js";
 import { errorText } from "./host-full.js";
@@ -41,6 +41,7 @@ export default class NewTask extends View {
     this.ask = false;       // the Assistant writes the brief
     this.open = null;       // the list unfolded: "project", "folder" or "after"
     this.pick = null;       // { key, folder } once the person picked, else the preset
+    this.gone = new Set();  // spaces' folders that are no more (folderKey)
     this.byMachine = new Map(); // "" or a machine's name -> its lists
     this.reading = true;
     this.readError = "";
@@ -89,6 +90,16 @@ export default class NewTask extends View {
       if (!machine) this.reading = false;
       cx.notify();
     };
+    // the spaces whose folder is no more (renamed since): the form offers their tasks' folder instead (SF-284)
+    for (const m of [null, ...names]) cx.spawn(async (cx) => {
+      const folders = spaces().filter((s) => (s.machine ?? null) === m && s.folder).map((s) => s.folder);
+      if (!folders.length) return;
+      try {
+        const r = await exec("sh", ["-c", GONE, "sh", ...folders], m ? { on: m } : undefined);
+        for (const folder of (r.stdout ?? "").split("\n").filter(Boolean)) this.gone.add(folderKey({ machine: m, folder }));
+        cx.notify();
+      } catch {}
+    });
     for (const m of names) cx.spawn(async () => read(m));
     return read(null);
   }
@@ -100,7 +111,7 @@ export default class NewTask extends View {
   // The space in front, as { machine, folder }, or null.
   here() {
     const s = spaces().find((x) => x.active);
-    return s ? { machine: s.machine ?? null, folder: s.folder } : null;
+    return s ? { id: s.id, machine: s.machine ?? null, folder: s.folder } : null;
   }
 
   // The projects and the folder picked: { projects, project, folder } (the last two null with no folder yet).
@@ -109,8 +120,8 @@ export default class NewTask extends View {
     const here = this.here();
     // the space in front, or the folder asked for, is offered even with no list yet
     const extra = p.folder ? { machine: p.machine ?? null, folder: p.folder } : here;
-    const projects = choices(this.lists(), { spaces: spaces(), text: this.projectsText, addon: addonOn("projects"), dark: settings()?.dark !== false, extra, asked: p.key });
-    const pick = chosen(projects, this.pick) ? this.pick : preset(projects, p, here);
+    const projects = choices(this.lists(), { spaces: spaces(), text: this.projectsText, addon: addonOn("projects"), dark: settings()?.dark !== false, extra, asked: p.key, gone: this.gone, front: here });
+    const pick = chosen(projects, this.pick) ? this.pick : preset(projects, p, here, this.gone);
     return { projects, project: projects.find((c) => c.key === pick?.key) ?? null, folder: chosen(projects, pick) };
   }
 
@@ -120,7 +131,7 @@ export default class NewTask extends View {
 
   // The folder's Assistant, or null: its live coordinator's terminal.
   assistant(folder) {
-    const s = folder && spaceIn(spaces(), folder);
+    const s = folder && spaceFor(spaces(), folder);
     return s ? assistantOf(s, terminals()) : null;
   }
 
@@ -227,7 +238,7 @@ export default class NewTask extends View {
       .when(many, (el) => el.child(this.opener("folder", [folder.name, machine(folder)].filter(Boolean).join(" "), t))),
       div().text_size(TEXT.label).text_color(t.dim).truncate().child([folder.folder, machine(folder)].filter(Boolean).join(" "))];
     if (this.open === "project") parts.push(this.projectList(t, projects, project.key));
-    if (this.open === "folder") parts.push(this.options("folder", project.folders.map((f) => ({ key: f.key, label: f.folder, hint: machine(f), on: f.key === folder.key,
+    if (this.open === "folder") parts.push(this.options("folder", project.folders.map((f) => ({ key: f.key, label: f.label, hint: machine(f), on: f.key === folder.key,
       pick: () => { this.pick = { key: project.key, folder: f.key }; this.after = []; this.open = null; } })), t));
     return this.row("Where", t, ...parts);
   }

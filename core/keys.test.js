@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { grouped, keyText, keyFound, flatKeys, WEB_KEYS, NAMES } from "./keys.js";
+import { grouped, keyText, keyFound, keyFor, panelKeys, flatKeys, WEB_KEYS, NAMES } from "./keys.js";
 
 const repoKeys = JSON.parse(readFileSync(new URL("../keys.json", import.meta.url), "utf8"));
 
@@ -18,7 +18,7 @@ test("Skepr's keys.json grouped: the layout's own key replaces the global one, A
   const row = (group, name) => g.find((x) => x.group === group)?.rows.find((r) => r.name === name);
   expect(row("Tabs", "Show tab 1–9").keys).toEqual(["Alt+1–9"]);
   expect(row("Tabs", "Close tab").keys).toEqual(["Ctrl+Shift+W"]);
-  expect(row("App", "Jump to a space, task or artifact").keys).toEqual(["Ctrl+K", "Ctrl+Shift+K"]);
+  expect(row("App", "Jump to a session, space, task or artifact").keys).toEqual(["Ctrl+K", "Ctrl+Shift+K"]);
   expect(row("App", "Keybinds").keys).toEqual(["Ctrl+Shift+/", "Ctrl+Shift+?"]);
   expect(row("Chat", "Find in the chat").keys).toEqual(["Ctrl+F"]);
 });
@@ -67,4 +67,20 @@ test("the Agents tab's filter has a name and the Agents group once the person gi
   const rows = (more) => grouped(own, { layout: "skepr", ...more }).find((g) => g.group === "Agents")?.rows ?? [];
   expect(rows().find((r) => r.name === "Show only the agents that wait, are ready or work")?.keys).toEqual(["Alt+A"]);
   expect(rows({ projects: false }).some((r) => r.keys.includes("Alt+A"))).toBe(false);
+});
+
+test("a menu row's key: the shown layout's own replaces the global one of the same stroke", () => {
+  const list = flatKeys({ global: { f2: "tab.rename", "shift-f2": "space.rename", "cmd-n": "space.new" }, "layout:skepr": { f2: "tabs-tasks.rename-tab" }, "layout:main": { "shift-f2": "x.y" } });
+  expect(keyFor(list, "skepr", ["tab.rename", "tabs-tasks.rename-tab"])).toBe("f2");
+  expect(keyFor(list, "skepr", ["tab.rename"])).toBeNull();
+  expect(keyFor(list, "skepr", ["space.rename"])).toBe("shift-f2");
+  expect(keyFor(list, "main", ["space.rename"])).toBeNull();
+});
+
+test("the panels' own letters are listed, an add-on's only while it is on", () => {
+  const all = panelKeys();
+  const tasks = all.find((g) => g.group === "In the Tasks list").rows;
+  expect(tasks.map((r) => [r.name, ...r.keys])).toEqual([["Search", "F"], ["Plan", "P"], ["New task", "N"], ["Open the row that waits for you", "Enter"]]);
+  const off = panelKeys((id) => id !== "voice" && id !== "artifacts").map((g) => g.group);
+  expect(all.map((g) => g.group).filter((g) => !off.includes(g))).toEqual(["In the Artifacts list", "In a voice call"]);
 });

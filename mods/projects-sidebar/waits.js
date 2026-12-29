@@ -7,6 +7,7 @@ import { terminals, agents } from "./live.js";
 import { items, tabOf } from "./inbox.js";
 import { holdingItems, refOf, taskKey, autoPrefix } from "./core/tasks.js";
 import { READ_PANEL, panelArgs, panelLists } from "./core/tasklists.js";
+import { inSpace } from "./core/tasks.js";
 import { liveFrame, placeTask, waitsRows, homeOf, justAnswered } from "./waits-list.js";
 import { projectsOf, projectOf } from "./project-load.js";
 import { dirs } from "./dirs.js";
@@ -58,10 +59,9 @@ export function waitingRows(lists, { inbox, terminals: terms, agents: ags, machi
   ];
 }
 
-const bare = (id) => String(id ?? "").split("/").pop();
-// How many of those rows are in one of these window spaces (by id; a row with no space, by folder).
-export const countInSpaces = (rows, list) => rows.filter((r) => list.some((w) => (w.machine ?? null) === r.machine
-  && (r.space ? bare(w.id) === bare(r.space) : w.folder === r.folder))).length;
+// How many of those rows are in one of these window spaces, as Tasks' "This space" places them (core/tasks.js inSpace;
+// all: every open space).
+export const countInSpaces = (rows, list, all = list) => rows.filter((r) => list.some((w) => inSpace(w, r, all))).length;
 
 // Those rows per project (projects.json, as the panel's scope counts them): slug -> n.
 export function countByProject(rows, projectsText) {

@@ -386,6 +386,10 @@ export default definePlugin({
       order: 0,
       handle: ({ e, ui, snap }) => {
         if (typedInBox(e)) return true
+        // ⌘K is Jump's, from a terminal too (Ctrl+K stays the shell's): its Enter goes back to the session before
+        if (e.metaKey && e.code === 'KeyK') return false
+        // Jump's keys are its own, as is a key something has used already: none reaches the agent behind it
+        if (ui.search || e.defaultPrevented) return false
         if (ui.device !== 'desktop') return false
         const task = agentChat(ui, snap)?.chat
         const focused = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(SCREEN)?.dataset.termScreen

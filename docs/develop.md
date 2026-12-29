@@ -224,6 +224,7 @@ with the display off: no catch, no finally) or when it waits for something a vie
 - `every(cx, ms, job)`: a timer that skips its turn while the last one still runs (for at most a minute).
 - `go(cx, job)`: background work that a timer, a loop or a drawing starts. It holds no place itself, only its calls do.
 - `within(cx, ms, wait, late)`: a time limit. `Promise.race` with a `cx.sleep` keeps the sleep counted after the answer.
+- `first(cx, ms, waits, late)`: the same for whichever of several answers first.
 
 Once it is used up, `lib/host-full.js` says it: one card for the window (shared `host.full`, drawn by `mods/toasts`
 and cleared when that mod starts), the same words wherever an error is shown (`errorText`, `plainError`, `toast`), and in
@@ -234,6 +235,30 @@ start a host task, and nor may a module at its top without catching the refusal 
 `cx.spawn` stays for one loop that lives as long as its view and for what a press starts. A `readTextFile` has no time limit in Herdr.
 
 `service/host-tasks.test.ts` keeps every mod with a timer level; add a new one to its list.
+
+### The window's memory
+
+All mods share one engine with 256 MiB. When a mod's file changes, its open copies load the new code, but the old module, with everything
+its top level holds, stays until the window restarts (Herdr begins a new engine by itself only when a mod changes or fails to load with
+little left). From about 170 MiB of live memory on, the engine no longer looks for objects that refer to each other, so those stay too.
+For a mod's author:
+
+- **What a module holds at its top is held once for every version of the mod loaded since the window started**, and once per mod for a
+  shared module. Keep there what a view needs, not a whole answer and not its raw text beside the parsed one: a digest tells whether it
+  changed (`lib/list-all.js`).
+- **Never race a promise that can stay open for hours** (`nextCommand()`, `watchFolder()`) in a loop, with `Promise.race` or a
+  `then` each turn: every turn leaves its reactions on it. `within` and `first` leave one, however often they are asked.
+- **In what runs again and again, leave no ring**: a closure that names itself (`const walk = (n) => n.kids.forEach(walk)` inside a draw) or
+  a list of closures that hold the list. Put the function at the module's top, pass it to itself, or empty the list.
+- **Only a restart gives it back**, so an install that changed mods under an open window advises one: `bin/skepr` (`advise_restart`) writes
+  `data/skepr/restart.json`, and `mods/toasts` shows the card while that is newer than its engine (`lib/restart-advice.js`).
+- **Out of memory** goes the way of the host tasks above, with one difference: `guardStart` throws it on when a view starts, because
+  Herdr then loads every mod into a new engine. 256 KiB are kept back for saying it (`globalThis.skeprSpare`). Skepr doesn't warn before it happens: Herdr tells a mod nothing about memory, and finding
+  out by allocating could itself use up the rest.
+
+Tests: `service/window-memory.test.ts`, `service/host-full.test.ts`.
+
+### A module outlives its view
 
 Herdr keeps a mod's module memory while the mod's files are unchanged, and a view it lets go takes its timers and calls with it: they never
 answer. Making the view anew (a layout change) then finds the module as it was left. So a module holds no "started" or "asking" flag that
@@ -261,7 +286,9 @@ when it opens.)
 - A failed read keeps the last good list and is not tried again for 7.5 s after it failed; each machine has its own lock and files.
 - A new window reader of the lists' statuses calls `readAll`, never `list --all` itself. The Tasks and Jump panels read
   the raw files instead (`core/tasklists.js`), which have no computed `status`, `why` or `live`.
-- Tests: `service/list-all.test.ts`.
+- A task comes without the fields no window reader needs (`LIST_DROP`: brief, reviews, usage, logs), which were most of the
+  text. A reader that comes to need one takes it out of that list.
+- Tests: `service/list-all.test.ts`, `service/window-memory.test.ts`.
 
 ## Quiet and the turn summary
 
@@ -471,6 +498,14 @@ again. Codex does; Claude Code doesn't and leaves a plain shell. So each tick (`
 - The folder's README says what it shows, when it was accepted and how to open it, with a few small pictures.
 - The repository is public: invented names only. The leak check reads the text inside a `.figcraft`, not its thumbnail:
   look at that yourself.
+
+## Keys
+
+`merge_keys` in `bin/skepr` puts `keys.json` into the person's (`our_keys` is where its keys are read; [what the person
+sees](install.md#your-keys)). Herdr writes its defaults into the same file as the person's keys and doesn't mark them, so
+`herdr_defaults` reads them out of the app's program: it embeds the whole default `keys.json` of this system, and those of
+earlier releases. `$SKEPR_HERDR_APP` names another program to read (the tests give a made-up one, `test/test_keys.py`;
+`test/home_guard.py` points every other test at none). The record's `kept_keys` holds what stays the person's.
 
 ## Changelog
 
