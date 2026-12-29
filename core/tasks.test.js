@@ -93,6 +93,8 @@ describe("a task's status (as herdr-task's task_status)", () => {
     expect(at({ id: 1, state: "running", attention: "Checks failed" })).toMatchObject({ section: "needs", why: "Checks failed" });
     const retry = { address: "t1", reason: "Provider overloaded", due: NOW + 90_000 };
     expect(at({ id: 1, state: "running", retry }, [{ address: "t1", status: "idle" }])).toMatchObject({ section: "working", why: "Provider overloaded · Retry in 2m" });
+    // one due already (held for the person's words) is never "in 1m"
+    expect(at({ id: 1, state: "running", retry: { ...retry, due: NOW - 60_000 } }, [{ address: "t1", status: "idle" }])).toMatchObject({ why: "Provider overloaded · Retrying" });
     expect(at({ id: 1, state: "running", retry: { ...retry, over: true } }, [{ address: "t1", status: "idle" }])).toMatchObject({ section: "needs", needs: "provider" });
   });
 });

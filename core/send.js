@@ -170,7 +170,7 @@ export async function settleBox(io, addr, body, opts = SETTLE) {
 
 // What a CLI's prompt shows while it is empty (dim text, the same as typed words on a screen read as text).
 // (the whole line: a real line that only begins like one is theirs)
-const PLACEHOLDER = /^(Try ".*"|Ask Codex to do anything|Improve documentation in @filename|Find and fix a bug in @filename|Write tests for @filename|Explain this codebase|Summarize recent commits|Implement \{feature\}|Use \/skills to list available skills|Run \/review on my current changes)$/;
+const PLACEHOLDER = /^(Try ".*"|Send a message to try again|Press up to edit queued messages|Ask Codex to do anything|Improve documentation in @filename|Find and fix a bug in @filename|Write tests for @filename|Explain this codebase|Summarize recent commits|Implement \{feature\}|Use \/skills to list available skills|Run \/review on my current changes)$/;
 // Claude Code shows a long paste or a picture as a marker: the words behind it can't be given back from the screen.
 const MARKER = /\[(Image|Pasted text) #\d+[^\]]*\]/;
 

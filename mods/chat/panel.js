@@ -429,7 +429,7 @@ export class PanelHost {
       .child(div().min_w(0).truncate().child(last)) : null;
     let text = null, end = null, paused = false;
     if (r.retry && r.retry.address === addr && !r.retry.over && st !== "blocked") {
-      text = r.retry.due ? `${r.retry.reason} · Retry in ${Math.max(1, Math.ceil((r.retry.due - Date.now()) / 60000))}m` : `${r.retry.reason} · Retrying`;
+      text = r.retry.due > Date.now() ? `${r.retry.reason} · Retry in ${Math.max(1, Math.ceil((r.retry.due - Date.now()) / 60000))}m` : `${r.retry.reason} · Retrying`;
     } else if (r.progress?.text) {
       const p = r.progress;
       text = p.text;

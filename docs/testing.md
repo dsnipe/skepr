@@ -140,6 +140,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   that tree's herdr-task with a scratch `HERDR_TASK_STORE` and a fake `hc`.
 - bun's `fs.watch` on macOS is not listening yet when it returns, and another `watch()` deafens it briefly: back a watcher
   with a slow check, and in tests write until it is heard.
+- A window mod's render time can be measured by bundling it with stand-ins for herdr and gpui (`bun build`) and running
+  it in QuickJS; bun alone is far faster than Herdr.
 - SkeprSettings menus go through `mods/skepr-settings/over.js`.
 - Mark up (`mods/artifacts/markup.js`) imports must be listed in `MARKUP_HELPERS` in `mods/artifacts/bin/herdr-artifact`
   so each published artifact carries them (`test_every_installed_import_resolves`).

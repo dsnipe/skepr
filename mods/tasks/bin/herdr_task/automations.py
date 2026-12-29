@@ -16,6 +16,7 @@ from .base import ENTRY, Fail, guard, hc_json, keep, layout, now, STORE, TimedOu
 from .when import parse_at
 from .sent import done
 from .settings import bare, set_task, settings_for, SET_KEYS, worker_argv, worktrees_on
+from .activity import note_naps, slept_since
 from .agents import agent_running, live_agents, starting, status_of, task_status
 from .sessions import note_session, session_of
 from .launch import default_space
@@ -511,7 +512,7 @@ def diff_events(facts, seen):
             waiting = ("asks", "reply", "question", "review")
             if needs in waiting and prev.get("needs") not in waiting:
                 out.append(("needs-you", f))
-            stalled = f["state"] == "running" and ((status == "stopped" and not f.get("starting")) or (cur["quiet"] and now() - cur["quiet"] >= STALL_MS))
+            stalled = f["state"] == "running" and ((status == "stopped" and not f.get("starting")) or (cur["quiet"] and now() - cur["quiet"] - slept_since(cur["quiet"]) >= STALL_MS))
             if stalled and not prev.get("stalled"):
                 out.append(("stalled", f))
             cur["stalled"] = bool(stalled)
@@ -749,6 +750,10 @@ def one_pass(report):
         lock.close()
         return
     try:
+        try:
+            note_naps()  # this round may run before any tick after a sleep
+        except Exception as e:  # never stops the scheduler
+            print(f"{time.strftime('%H:%M:%S')} naps: {e}", flush=True)
         try:
             done()  # the last round's sends are saved
             unfinished_pass(report)

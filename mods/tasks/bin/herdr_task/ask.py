@@ -16,7 +16,7 @@ from datetime import datetime
 
 from .agents import agent_log, another_session, herdr_says, fit, from_person, last_message, log_back, log_tail, parent_of, said
 from .base import Fail, git, hc_json, now
-from .provider import NUDGE_MARK
+from .provider import nudged_by_herdr
 
 ASK_WAIT_MS = 10 * 60000       # a question to the Assistant it hasn't answered: the person's too
 TEXT_MAX = 1500                # a question's and a message's words, as show keeps them
@@ -60,7 +60,7 @@ def wrote(d):
     words = from_person(d)
     if words is None or d.get("isMeta") or d.get("isCompactSummary") or d.get("isVisibleInTranscriptOnly"):
         return None
-    if NUDGE_MARK in words:  # Herdr's own retry after the provider cut a turn off
+    if nudged_by_herdr(words):  # Herdr's own retry after a turn was cut off
         return None
     return words if NOISE.sub("", str(words)).strip() else None
 

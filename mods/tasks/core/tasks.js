@@ -191,7 +191,7 @@ export const quietSince = (live) => Math.max(0, ...live.map((a) => (typeof a.sin
 
 // A provider retry's line (herdr-task's retry_line): "Provider overloaded · Retry in 2m".
 export function retryLine(r, now = Date.now()) {
-  return r.due ? `${r.reason} · Retry in ${Math.max(1, Math.ceil((r.due - now) / 60000))}m` : `${r.reason} · Retrying`;
+  return r.due > now ? `${r.reason} · Retry in ${Math.max(1, Math.ceil((r.due - now) / 60000))}m` : `${r.reason} · Retrying`;
 }
 
 // Ready only when the person must act (SHEP-175), as herdr-task's ready_wait(): a task said ready is Ready (and its
