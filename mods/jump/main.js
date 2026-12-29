@@ -370,7 +370,7 @@ export default class Jump extends View {
             .child(r.project
               ? h_flex().flex_1().min_w(0).text_size(TEXT.body)
                 .child(div().min_w(0).truncate().text_color(t.dim).child(r.project))
-                .child(div().flex_none().text_color(t.dim).child(r.sep))
+                .child(div().flex_none().px(4).text_color(t.dim).child(r.sep.trim()))
                 .child(div().flex_none().max_w_full().truncate().text_color(t.foreground).child(r.name))
               : div().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(t.foreground).when(Boolean(r.active), (d) => d.font_semibold()).child(r.label)))
           .when(Boolean(r.sub), (el) => el.child(div().min_w(0).truncate().text_size(TEXT.label).text_color(t.dim).child(r.sub)))));
