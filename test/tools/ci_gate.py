@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The decision of the workflow's "check" job (.github/workflows/check.yml): pass only when every job it needs
 succeeded. NEEDS is GitHub's toJSON(needs), EVENT its github.event_name. On a pull request the macos job doesn't run,
-and there it must be exactly "skipped"; on main, by hand and for an event not named here it must succeed like the rest.
+and there it must be exactly "skipped"; on a push, by hand and for an event not named here it must succeed like the rest.
 Otherwise only "success" passes: a macOS job that got no runner is shown as
 cancelled on the run's page, yet the list of bad results "check" used before (failure, cancelled, skipped) matched
 nothing, and it passed. A list of bad results lets through what it doesn't name."""

@@ -134,7 +134,7 @@ class Gate(unittest.TestCase):
                 self.assertEqual(done.returncode, 1, done.stdout)
                 self.assertIn('%s: "skipped", not success' % job, done.stdout)
 
-    def test_on_main_and_by_hand_every_job_succeeds_macos_too(self):
+    def test_on_a_push_and_by_hand_every_job_succeeds_macos_too(self):
         for event in ("push", "workflow_dispatch", "", "merge_group", None):  # unknown or unsaid: the strict rule
             with self.subTest(event=event):
                 done = self.run_gate(self.results(), event)

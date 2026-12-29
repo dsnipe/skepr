@@ -684,7 +684,7 @@ failures with); a failure is news to the space's Assistant with the merges since
 ### Projects (docs/projects/)
 
 The Projects add-on's tests are their own tier: `test/projects` is a Python package (`projects`) that imports `home_guard` first, so
-all of it runs on a throwaway HOME. GitHub runs them on Linux, on each pull request and each push of `main` (both of release branches too)
+all of it runs on a throwaway HOME. GitHub runs them on Linux, on each pull request into, and each push of, `main` or a release branch
 ([CI on GitHub](#ci-on-github)); these commands run them here, the check before a merge made without a pull request. Run **one suite at a time** and look at
 the load first (`uptime`): a second suite, or a load far above 30, makes the timing tests flake (a hook's 3 s limit,
 fake delays of 0.5 s; they run alone, in the runner's serial lane).
