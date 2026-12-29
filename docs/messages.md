@@ -65,6 +65,14 @@ towards them. Without the Projects add-on, or without a `projects.json`, nothing
   session of yours, its space's Assistant and workers are ordinary members, and every other tab there is a tab like any
   other.
 - A **project with no lead** is only a group: its spaces count as spaces in no project.
+- **When the lead changes**, so does this table, at once and for running sessions too:
+  - A first lead: the Assistants of the other spaces write to the lead and no longer to each other, and messages between
+    the project and spaces outside it need a link.
+  - Another lead: the Assistant that led is a member's Assistant again and writes to the new lead; a session of yours that
+    led is a tab like any other, and writes only inside its space.
+  - No lead any more: its spaces may write to each other, and to and from spaces in no project.
+
+  The card that asks before the change says which of these apply.
 - **Home** here is a space listed under `home` in `projects.json` (optional; a tab in it has only a tab's rights). It is
   not the same thing as a machine's Home Assistant. With `policy.member_to_home` set to `allow`, project spaces may
   write to home.

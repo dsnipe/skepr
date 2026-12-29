@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, home, machines, openOverlay, panes, props, readTextFile, run, setShared, shared, spaces, terminals, theme } from "herdr";
 import { MOD } from "../project-menu.js";
-import { checkName, checkNew, filterChoices, leadChoices, leadOf, projectNamed, spaceChoices, takenFrom, withAway } from "../project-pick.js";
+import { checkName, checkNew, farFromLead, filterChoices, leadChoices, leadOf, projectNamed, spaceChoices, takenFrom, withAway } from "../project-pick.js";
 import { machineStates } from "./machine-states.js";
 import { Folder } from "./new-folder.js";
 import { request } from "./project-menu.js";
@@ -19,7 +19,7 @@ const dialog = (width, height, view, more = {}) => openOverlay({ mod: MOD, kind:
 export const openRename = (title) => dialog(380, 190, { view: "project-rename", project: title });
 export const openAdd = ({ project, title, machine }) => dialog(420, 420, { view: "project-add", project, title, machine: machine ?? null });
 // Project settings (SF-251, views/project-settings.js): sized by itself, as the plan card is.
-export const openSettings = ({ project, title, machine, now }) => dialog(480, 720, { view: "project-settings", project, title, machine: machine ?? null, ...(now ? { now } : {}) }, { frame: "none" });
+export const openSettings = ({ project, title, machine }) => dialog(480, 720, { view: "project-settings", project, title, machine: machine ?? null }, { frame: "none" });
 // now: { bound, session }, who leads as the sidebar knows it (leadChoices)
 export const openLeadPick = ({ project, title, machine, now }) => dialog(460, 460, { view: "project-lead", project, title, machine: machine ?? null, ...(now ? { now } : {}) });
 // preselect: the id of a space that stands ticked (a space's menu, "New project…").
@@ -349,9 +349,11 @@ export class AddDialog extends Picker {
   said(chosen, from) {
     const { title } = props();
     const lead = Boolean(leadOf(this.text, this.project()));
-    const one = chosen.length < 2;
+    const one = chosen.length < 2, whose = one ? "its" : "their";
+    const far = lead ? farFromLead(this.text, this.project(), props().machine, chosen.map((r) => r.key)) : 0;
+    const hears = far && far === chosen.length ? `the lead hears no news of ${whose} tasks, which are on another computer` : `the lead hears the news of ${whose} tasks${far ? " on this computer" : ""}`;
     return [
-      lead ? `${title} has a lead. Between spaces, ${one ? "its Assistant" : "their Assistants"} will write to the lead, and the lead hears the news of ${one ? "its" : "their"} tasks.` : null,
+      lead ? `${title} has a lead. Between spaces, ${one ? "its Assistant" : "their Assistants"} will write to the lead, and ${hears}.` : null,
       from.emptied.length ? emptiedSaid(from.emptied) : null,
     ].filter(Boolean);
   }

@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, closeOverlay, exec, nextCommand, openOverlay, props, run, settings, setShared, shared, spaces, theme } from "herdr";
-import { BOX, MENU, MOD, NOT_YET, atOnce, freshJobs, hpCall, hpNext, hpStatus, hpWrite, menuHeight, menuItems, newItems, planCard, resultToast, samePlan, spaceWord, statusCard, toMake, undos } from "../project-menu.js";
+import { BOX, MENU, MOD, NOT_YET, OFFER_WIDTH, atOnce, freshJobs, hpCall, hpNext, hpStatus, hpWrite, menuHeight, menuItems, newItems, planCard, resultToast, samePlan, spaceWord, statusCard, toMake, undos } from "../project-menu.js";
 import { COLOURS, projectColour } from "../project-colour.js";
 import { leadSign } from "../lead-sign.js";
 import { showLeadHere } from "../lead-tab.js";
@@ -15,7 +15,6 @@ const CHANGE_MS = 10000; // a change or its plan
 const STATUS_MS = 60000; // hp status asks herdr-task once per folder
 const close = () => closeOverlay(props().overlay);
 export const REFUSED = "projects-sidebar.rename-refused"; // shared: { to, at } of the last rename hp did not write
-export const LED = "projects-sidebar.lead-written"; // shared: { project, at } of the last lead hp wrote: the same tab picked again changes no file
 const UNDOS = "projects-sidebar.undos"; // shared: { token: { project, change } } of the toasts whose Undo button may still be clicked
 
 // Runs hp; every failure is an answer (code -1), never an exception.
@@ -50,6 +49,11 @@ export function openNewMenu({ machine, deleted }) {
   openOverlay({ mod: MOD, kind: "popup", width: MENU.WIDTH, height: menuHeight(newItems(deleted)), props: { view: "project-new-menu", machine: machine ?? null, deleted } });
 }
 
+// The menu of a heading's "Add a lead" (SB-82), at the pointer. items: offerItems().
+export function openLeadOffer({ project, title, machine, items }) {
+  openOverlay({ mod: MOD, kind: "popup", width: OFFER_WIDTH, height: menuHeight(items), props: { view: "project-lead-offer", project, title, machine: machine ?? null, items } });
+}
+
 // What `hp project undo --next` says now (undos()); hp that cannot answer: nothing is known.
 export const readNext = async () => undos(await hp(hpNext(), CHANGE_MS));
 
@@ -77,7 +81,7 @@ const GONE = "That space is no longer in the window.";
 export class MenuRunner {
   // onWritten(cx): after a change, so that the sidebar reads projects.json again at once. onOther(name, cx): any other command of the
   // mod (the project scope's keys, "scope-0".."scope-9"). list: the sidebar's list, { text(): projects.json's, name(slug, given, cx):
-  // write the project's name in its heading (given: { title, made }) }.
+  // write the project's name in its heading (given: { title, made }), later(slug, cx): offer it no lead, made(slug): a new project has this id }.
   constructor(onWritten, onOther = null, list = null) {
     this.onWritten = onWritten;
     this.onOther = onOther;
@@ -145,6 +149,7 @@ export class MenuRunner {
     const { action, project, args, shown, direct, ifAsked } = job;
     if (job.space !== undefined) return this.withSpace(job, cx);
     if (action === "name") return this.list?.name(project, {}, cx);
+    if (action === "later") return this.list?.later(project, cx);
     if (action === "newwith") return openNewProject(null, args.id);
     if (action === "join" || action === "takeout") {
       // New space's Project (SF-250): the space may not show yet
@@ -165,7 +170,7 @@ export class MenuRunner {
     const n = resultToast(action, project, result, args);
     // Project settings shows a name before it is written: told when it was not, so that it goes back to the file's
     if (action === "rename" && n.level !== "success") setShared(REFUSED, { to: args?.title, at: Date.now() });
-    led(action, project, n);
+    if (action === "new" && n.action?.project) this.list?.made?.(n.action.project);
     if (args?.naming === true && n.level === "success") return; // the name typed right after the making: that toast is still up
     toast(withUndo(n)); // Skepr's own toast: no green dot (SB-70)
   }
@@ -215,7 +220,6 @@ export class MenuRunner {
     const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
     this.onWritten(cx);
     const n = resultToast(action, project, result, args);
-    led(action, project, n);
     toast(withUndo(n));
   }
 
@@ -229,18 +233,14 @@ export class MenuRunner {
     const n = resultToast("make", to.title, result);
     toast(withUndo(n));
     const slug = n.action?.project;
+    if (slug) this.list?.made?.(slug);
     if (slug) this.list?.name(slug, { title: to.title, made: true }, cx);
   }
 }
 
 // ── The overlays: this mod opened again with props { view, … } (main.js) ─────────────────────────────────────────────────────────────
 
-// Project settings shows "No lead" for one whose session was closed when it opened: told that there is a lead again
-const led = (action, project, n) => {
-  if (action === "lead" && n.level === "success") setShared(LED, { project, at: Date.now() });
-};
-
-// An entry's icon, 16 as the space menu's: the lead's sign, or one of icons/; red on the entry that deletes.
+// An entry's icon, 16 as the space menu's: the lead's sign, or one of icons/; red on the entry that deletes. The offer's menu has none.
 const mark = (it, t) =>
   h_flex().id(`menu-icon-${it.id}`).w(16).flex_none().justify_center()
     .text_color(it.disabled ? t.dim : it.id === "delete" ? (t.blocked ?? t.ansi1) : t.muted)
@@ -290,11 +290,11 @@ class Entries {
                 .cursor_pointer()
                 .when(entries[this.at] === it, (el) => el.bg(t.selected))
                 .gap(8)
-                .when(Boolean(it.disabled), (el) => el.text_color(t.dim))
+                .when(Boolean(it.disabled) || it.quiet === true, (el) => el.text_color(t.dim))
                 .when(it.id === "delete", (el) => el.text_color(t.blocked ?? t.ansi1)) // the red of a refusal: this entry removes something
                 .hover((s) => s.bg(t.hover))
                 .on_click(() => this.choose(it.id))
-                .child(mark(it, t))
+                .when(Boolean(it.icon), (el) => el.child(mark(it, t)))
                 .child(div().flex_1().min_w(0).truncate().child(it.label))
                 .when(Boolean(it.hint), (el) => el.child(div().flex_none().text_size(TEXT.caption).text_color(t.dim).child(it.hint))),
         ),
@@ -320,9 +320,29 @@ export class ProjectMenu extends Entries {
     else if (id === "status") openStatus(title);
     else if (id === "rename" && rail) openRename(title);
     else if (id === "rename") request({ action: "name", project });
-    else if (id === "settings") openSettings({ project, title, machine, ...(now ? { now } : {}) });
+    else if (id === "settings") openSettings({ project, title, machine });
     else if (id === "repair") openPlan("repair", { project: title });
     else if (id === "delete") openPlan("delete", { project: title });
+  }
+}
+
+// "Add a lead" (SB-82): an Assistant goes to the plan card, which says who may then write to whom; the picker has every session; "Not now"
+// takes the offer off the heading for good.
+export class LeadOffer extends Entries {
+  id = "project-lead-offer";
+
+  items() {
+    return props().items;
+  }
+
+  choose(id) {
+    const { project, title, machine } = props();
+    const it = this.items().find((x) => x.id === id);
+    close();
+    if (it?.disabled) toast({ title: `${it.label} can't lead`, body: it.disabled, level: "info", timeout: 8000 });
+    else if (id === "later") request({ action: "later", project });
+    else if (id === "pick") openLeadPick({ project, title, machine });
+    else openPlan("lead", { project: title, args: it.args });
   }
 }
 

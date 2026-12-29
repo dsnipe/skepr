@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 2952" width="980" height="2952" role="img" aria-label="The project menu on the header row: its six entries (Repair… only while a space of the project was closed), the status card, the toast of the news switch with Undo, the plan card of an undo, the name written in the heading, the space picker, the one + menu and the New project dialog, the lead picker with its plan card, the red card that deletes a project with the toast that undoes it, Project settings on one page, a colour picked there, the project drawn in that colour, and a space made a project from its own menu">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 2952" width="980" height="2952" role="img" aria-label="The project menu on the header row: its six entries (Repair… only while a space of the project was closed), the status card, the toast of the news switch with Undo, the plan card of an undo, the name written in the heading, the space picker, the one + menu and the New project dialog, the lead picker with its plan card, the menu of Add a lead on the heading, the red card that deletes a project with the toast that undoes it, Project settings on one page, a colour picked there, the project drawn in that colour, and a space made a project from its own menu">
 <title>The project menu and Project settings</title>
 <style>
 text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
@@ -39,7 +39,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <line x1="70" y1="313" x2="262" y2="313" stroke="#3a4046"/>
 <g transform="translate(74,328) scale(0.5833)" fill="none" stroke="#e07a7a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></g>
 <text x="96" y="340" class="ui" style="fill:#e07a7a">Delete project…</text>
-<text x="20" y="392" class="mut">No lead: the first entry says Choose a lead…</text>
+<text x="20" y="392" class="mut">No lead: the first entry says Choose a lead… (and 23)</text>
 <text x="20" y="408" class="mut">Repair… (after Project settings…) shows while a</text>
 <text x="20" y="424" class="mut">space was closed. A click on the header folds.</text>
 
@@ -134,15 +134,16 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <rect x="222" y="1154" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="261" y="1169" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text>
 
 <text x="336" y="906" style="font-weight:700">9. Its plan card</text>
-<text x="336" y="924" class="mut">what starts, what stops, what stays</text>
+<text x="336" y="924" class="mut">who may then write to whom, as the rules decide</text>
 <rect x="330" y="936" width="300" height="250" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
-<text x="346" y="962" class="ui" style="font-size:13px;font-weight:700">Make tab Main in shop-data the</text><text x="346" y="979" class="ui" style="font-size:13px;font-weight:700">lead?</text>
-<text x="346" y="1006" class="ui" style="font-size:11.5px;font-weight:700">Starts</text><text x="408" y="1006" class="uim" style="font-size:11.5px">it can write to its spaces, and</text>
-<text x="408" y="1020" class="uim" style="font-size:11.5px">hears the news of their tasks.</text>
-<text x="346" y="1042" class="ui" style="font-size:11.5px;font-weight:700">Stops</text><text x="408" y="1042" class="uim" style="font-size:11.5px">shop-site's Assistant leads no</text>
-<text x="408" y="1056" class="uim" style="font-size:11.5px">more. Between spaces it writes to</text>
-<text x="408" y="1070" class="uim" style="font-size:11.5px">the new lead.</text>
-<text x="346" y="1092" class="ui" style="font-size:11.5px;font-weight:700">Stays</text><text x="408" y="1092" class="uim" style="font-size:11.5px">tabs, sessions and tasks.</text>
+<text x="346" y="962" class="ui" style="font-size:13px;font-weight:700">Make shop-data's Assistant the</text><text x="346" y="979" class="ui" style="font-size:13px;font-weight:700">lead?</text>
+<text x="346" y="1002" class="ui" style="font-size:11.5px;font-weight:700">Starts</text><text x="408" y="1002" class="uim" style="font-size:11.5px">it hears the news of tasks in Shop</text>
+<text x="408" y="1016" class="uim" style="font-size:11.5px">and can write to the Assistants and</text>
+<text x="408" y="1030" class="uim" style="font-size:11.5px">workers of its spaces.</text>
+<text x="346" y="1050" class="ui" style="font-size:11.5px;font-weight:700">Stops</text><text x="408" y="1050" class="uim" style="font-size:11.5px">shop-site's Assistant leads no more.</text>
+<text x="408" y="1064" class="uim" style="font-size:11.5px">Between spaces it writes to the new</text>
+<text x="408" y="1078" class="uim" style="font-size:11.5px">lead.</text>
+<text x="346" y="1098" class="ui" style="font-size:11.5px;font-weight:700">Stays</text><text x="408" y="1098" class="uim" style="font-size:11.5px">tabs, sessions and tasks.</text>
 <text x="346" y="1134" class="uim" style="font-size:11px">Undo takes it back.</text>
 <text x="346" y="1169" class="uim">› Details</text><rect x="454" y="1154" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="493" y="1169" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text><rect x="540" y="1154" width="82" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="581" y="1169" text-anchor="middle" style="font-size:12px;fill:#17191c">Make lead</text>
 
@@ -224,6 +225,20 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <rect x="232" y="1990" width="64" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="264" y="2005" text-anchor="middle" style="font-size:12px;fill:#17191c">Done</text>
 <text x="28" y="2044" class="uim">Without a lead the switch is not there and</text>
 <text x="28" y="2058" class="uim">the Lead field says No lead.</text>
+
+<text x="336" y="1836" class="ui" style="font-weight:700;fill:#14202b">23. Add a lead, from the heading</text>
+<text x="336" y="1854" class="mut">no lead and two spaces or more</text>
+<rect x="330" y="1866" width="300" height="36" rx="8" fill="#17191c"/>
+<rect x="344" y="1880" width="8" height="8" rx="2" fill="#31c3b5"/><text x="360" y="1888.5" class="ui" style="font-weight:700">Shop</text><text x="618" y="1888" text-anchor="end" class="uim">Add a lead</text>
+<rect x="358" y="1908" width="260" height="130" rx="10" fill="#1e2125" stroke="#3a4046" stroke-width="1.2"/>
+<rect x="364" y="1914" width="248" height="28" rx="7" fill="#343a41"/>
+<text x="374" y="1932" class="ui">shop-site's Assistant</text>
+<text x="374" y="1960" class="ui">shop-data's Assistant</text>
+<text x="374" y="1988" class="ui">A session of your own…</text>
+<line x1="364" y1="2002" x2="612" y2="2002" stroke="#3a4046"/>
+<text x="374" y="2024" class="ui" style="fill:#8b929a">Not now</text>
+<text x="336" y="2060" class="mut">An Assistant opens the card (9), a session the picker (8).</text>
+<text x="336" y="2076" class="mut">Not now: the offer stays away; the menu and settings keep it.</text>
 
 <text x="336" y="1556" class="ui" style="font-weight:700;fill:#14202b">15. A pick is written at once</text>
 <text x="336" y="1574" class="mut">a swatch: one hp project set; no card</text>

@@ -126,7 +126,9 @@ The Projects add-on (`hp`) groups spaces into a **project**, for work that spans
 - **Members** are spaces. A space belongs to one project. **Home** (optional) is a space that sees every project.
 - **The lead** is one voice over the project: a member space's Assistant, or a session of your own. Your
   session stays the lead wherever in its space you put it, beside the Assistant too; when it is closed, the project has no
-  lead until you pick one. A project may have no lead at all; then it is only a group in the sidebar, with no rules.
+  lead until you pick one. A project may have no lead at all; then it is only a group in the sidebar, with no rules. With two
+  or more spaces its heading then offers a quiet **Add a lead**; **Not now** takes that away for good, and the project's menu
+  and settings still have it. Naming or changing the lead asks first, and says who may then write to whom.
 - **Who may write to whom**: a member and its lead, the sessions of one space among themselves, a reply, plus
   exceptions you list in `projects.json` (`links`). `herdr-task tell` always keeps to it and goes through the lead or an
   Assistant where it must; for the other ways to send it is by default only **recorded**, not enforced; it is a guard

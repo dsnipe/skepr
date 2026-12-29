@@ -4,11 +4,11 @@
   "rows": [
    [
     "Starts",
-    "it can write to the Assistants and workers of the spaces of Shop, and hears the news of their tasks."
+    "it hears the news of tasks in Shop and can write to the Assistants and workers of its spaces."
    ],
    [
     "Stops",
-    "tab Coordinator in shop-site leads no more. Between spaces it writes to the new lead."
+    "tab Coordinator in shop-site leads no more. It writes only inside shop-site, not to the new lead, unless linked."
    ],
    [
     "Stays",

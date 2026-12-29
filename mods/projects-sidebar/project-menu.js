@@ -89,6 +89,7 @@ export function undos(result) {
     return null;
   }
 }
+export const OFFER_WIDTH = 260; // the menu of "Add a lead" (offerItems, SB-82)
 export const menuHeight = (items) => items.reduce((h, it) => h + (it.sep ? SEP : ROW), PAD * 2);
 export const MENU = { ROW, SEP, PAD, WIDTH: 210 };
 
@@ -257,8 +258,8 @@ export const hpCall = (appHome, argv) => ["env", ["-u", "HC_TERMINAL_ID", `${app
 export function freshJobs(list, now) {
   return (Array.isArray(list) ? list : []).filter(
     (j) => isObject(j) && typeof j.at === "number" && now - j.at >= 0 && now - j.at <= FRESH_MS &&
-      // "name" opens the field in the list; "make", "join", "takeout" and "newwith" name a space of the window by its id
-      (j.action === "name" ? isName(j.project) : ["make", "newwith"].includes(j.action) ? isName(j.args?.space ?? j.args?.id)
+      // "name" opens the field in the list, "later" is the offer's "Not now"; "make", "join", "takeout" and "newwith" name a space of the window by its id
+      (["name", "later"].includes(j.action) ? isName(j.project) : ["make", "newwith"].includes(j.action) ? isName(j.args?.space ?? j.args?.id)
         : ["join", "takeout"].includes(j.action) ? isName(j.project) && isName(j.args?.id)
         // "space": a space the tab bar made for New project's folder, by its id; its name joins args.spaces once it shows
         : j.space === undefined ? hpWrite(j.action, j.project, "write", j.args) !== null

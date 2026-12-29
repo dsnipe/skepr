@@ -36,8 +36,8 @@ import { leadSign } from "../lead-sign.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
 import { Once } from "../once.js";
 import { NO_UNDOS, TITLES, isHomeSpace, takenName, titlesOf } from "../project-menu.js";
-import { checkName, closedEntries, leadEntry } from "../project-pick.js";
-import { MenuRunner, openLead, openNewMenu, openProjectMenu, readNext, request } from "./project-menu.js";
+import { checkName, closedEntries, leadEntry, leadOffered, offerItems } from "../project-pick.js";
+import { MenuRunner, openLead, openLeadOffer, openNewMenu, openProjectMenu, readNext, request } from "./project-menu.js";
 import { newSpace, openLeadPick, openPlan } from "./project-dialogs.js";
 import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { DEFAULTS, readSettings } from "../settings.js";
@@ -159,6 +159,12 @@ export class Spaces {
     } catch {
       /* Ignore invalid saved UI state. */
     }
+    this.declined = []; // the projects whose offer of a lead got "Not now" (SB-82), kept like the folds
+    try {
+      this.declined = parseFolded(localStorage.getItem("projects.no-lead-offer"));
+    } catch {
+      /* Ignore invalid saved UI state. */
+    }
     // The project scope (project_scope, SB-52): the picked project's slug, kept per window like the lists' tab; what the person opened or
     // closed for the moment under it (reset at every change of scope); the projects used most recently, for the strip's rings.
     this.scopeSaved = null;
@@ -188,10 +194,21 @@ export class Spaces {
         this.readUndos(cx);
       },
       (name, cx) => (this.otherCommand?.(name, cx) ? null : this.scopeKey(name, cx)),
-      { text: () => this.projectsText, core: () => this.coreName ?? null, name: (slug, given, cx) => this.startNaming(slug, given, cx) },
+      { text: () => this.projectsText, core: () => this.coreName ?? null, name: (slug, given, cx) => this.startNaming(slug, given, cx),
+        later: (slug, cx) => { this.decline([...this.declined.filter((x) => x !== slug), slug]); cx.notify(); },
+        made: (slug) => this.declined.includes(slug) && this.decline(this.declined.filter((x) => x !== slug)) }, // a deleted one had this id
     ).start(cx);
     // A git call, on another machine a process there: only when its answer could have changed (see `due`).
     every(cx, 250, (cx) => this.checkNew(cx));
+  }
+
+  decline(slugs) {
+    this.declined = slugs;
+    try {
+      localStorage.setItem("projects.no-lead-offer", JSON.stringify(slugs));
+    } catch {
+      /* It still holds for this session. */
+    }
   }
 
   // The person's settings, ~/.config/herdr-projects/sidebar.json: a missing or broken file is the defaults, told in the
@@ -1251,7 +1268,46 @@ export class Spaces {
       .child(div().flex_1().min_w(0))
       .when(this.hovered === g.project, (el) => el.child(this.menuButton(g, menu, t)))
       .when(Boolean(lead.icon), (el) => el.child(this.leadButton(g, lead, (rowed || here) && leadSay?.tone === "quiet" ? null : leadSay, { short: rowed, others: counted || Boolean(shownSay), lit: Boolean(here) }, t)))
-      .when(lead.lost === true, (el) => el.child(this.noLeadButton(g, t)));
+      .when(lead.lost === true, (el) => el.child(this.noLeadButton(g, t)))
+      // quiet: narrow, it gives way to what the project has to say
+      .when(!((this.width ?? Infinity) < SLIM && (counted || Boolean(shownSay) || Boolean(gone.text))) && this.offersLead(g, inside), (el) => el.child(this.offerButton(g, t)));
+  }
+
+  // Two or more spaces, no lead and no "Not now" yet (SB-82), on this computer's heading: only its spaces can lead here.
+  offersLead(g, inside) {
+    if (g.lead || (inside[0]?.rows[0]?.w.machine ?? null) || this.declined.includes(g.project)) return false;
+    return leadOffered({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, gone: g.dead?.length ?? 0 });
+  }
+
+  offerButton(g, t) {
+    return h_flex()
+      .id(`project-offer-${g.project}`)
+      .flex_none()
+      .h(20)
+      .px(4)
+      .items_center()
+      .rounded(6)
+      .whitespace_nowrap()
+      .text_size(TEXT.caption)
+      .text_color(t.dim)
+      .cursor_pointer()
+      .accessibility_label("Add a lead")
+      .tooltip("One voice for the whole project:\nit hears the news and tells the others.")
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.endPress(); // a press on a button is a fresh press
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.releaseOverProject(cx); // a drag released over the button still ends
+      })
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        const items = offerItems({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName });
+        openLeadOffer({ project: g.project, title: g.title, machine: this.coreName ?? null, items });
+      })
+      .child("Add a lead");
   }
 
   // What a heading does: its click, the menu, the project's drag and the hover.

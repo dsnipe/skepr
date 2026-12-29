@@ -2,8 +2,9 @@
 // the filter over them, and what a typed name must be. No herdr import, no file, no clock; nothing here throws or writes.
 // A picker only chooses names for `hp project`; hp still refuses what it must (project-menu.js hpWrite builds the words).
 import { canonical, leadKey, parseLead, readRoot } from "./lead-icons.js";
-import { windowAliases } from "./project-groups.js";
-import { windowSessions } from "./project-header.js";
+import { spaceCount, windowAliases } from "./project-groups.js";
+import { leadIn, windowSessions } from "./project-header.js";
+import { leadSeats } from "./project-lead.js";
 import { folded } from "./project-menu.js";
 import { whoIs } from "./core/roles.js";
 
@@ -379,6 +380,63 @@ export function leadChoices(given) {
     return { rows, current, empty: null };
   } catch {
     return { rows: [], current: null, empty: "Nothing to choose" };
+  }
+}
+
+// Who leads by the two files as they are now, as leadChoices and leadEntry take it ({ bound: true, session }), for a page that stays open while
+// they change; null: no session of its own leads. keptText: the text of .leads.json (project-lead.js); data: as for leadChoices.
+export function leadNow(given) {
+  try {
+    const { project, spaces, projectsText, keptText, machine, data } = given;
+    const root = readRoot(projectsText);
+    const lead = parseLead(root.projects[project].lead, root.machine, machine);
+    const seat = leadSeats(projectsText, machine, keptText)[lead.space];
+    if (!seat?.bound || seat.project !== project) return null;
+    const reopened = windowAliases(projectsText, machine, windowOf(spaces, machine));
+    const space = spaces.find((s) => [leadKey(s.id, machine), reopened[leadKey(s.id, machine)]].includes(lead.space));
+    return { bound: true, session: leadIn(space, { tab: lead.tab, project, bound: true }, data).session?.address ?? null };
+  } catch {
+    return null;
+  }
+}
+
+// ---- the offer of a lead (SB-82) ---------------------------------------------------------------------------------------------------------
+
+// Does the project's heading offer "Add a lead"? It has none, two or more spaces that aren't closed, and one of them is here to lead. The
+// person's "Not now" is the view's to know. given: { project, spaces, projectsText, machine, gone: how many of its spaces are closed }.
+export function leadOffered(given) {
+  try {
+    const { project, projectsText, machine, gone } = given;
+    const { label, disabled } = leadEntry(given);
+    return leadOf(projectsText, project) === null && label === "Set lead…" && disabled === null && spaceCount(projectsText, machine, project) - (gone ?? 0) >= 2;
+  } catch {
+    return false;
+  }
+}
+
+// The entries of its menu, as menuItems gives them: the Assistant of each of its spaces here (args: what `hp project lead` is given), the
+// picker with every session, "Not now". Many spaces: the first ones, and the picker's entry says that it has the others.
+const OFFERED = 6;
+export function offerItems(given) {
+  const all = leadChoices(given).rows.filter((r) => r.kind === "space");
+  const spaces = all.slice(0, OFFERED).map((r) => ({ id: r.id, label: r.label, args: { kind: "space", space: r.space }, ...(r.pickable ? {} : { disabled: r.note }) }));
+  return [
+    ...spaces,
+    { id: "pick", label: all.length > spaces.length ? "Another Assistant or a session…" : "A session of your own…" },
+    { sep: true },
+    { id: "later", label: "Not now", quiet: true },
+  ];
+}
+
+// Of the spaces `keys` that join a project with a lead: how many are on another machine than it. The lead hears no news of their tasks (NEWS-19).
+export function farFromLead(projectsText, project, machine, keys) {
+  try {
+    const root = readRoot(projectsText);
+    const at = (id) => id.slice(0, id.lastIndexOf("/"));
+    const lead = parseLead(root.projects[project].lead, root.machine, machine);
+    return keys.filter((k) => at(k) !== at(lead.space)).length;
+  } catch {
+    return 0;
   }
 }
 

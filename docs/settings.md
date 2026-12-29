@@ -117,6 +117,10 @@ only once it has waited over a day does the button get a small warning mark: wri
 The circles and chips of the project strip have a dot and no number: red for a question or an error, green for ready
 work. A narrow panel writes "Lead" without its sign.
 
+A project with no lead and two or more spaces has a grey **Add a lead** there instead. It opens a small menu: the
+Assistants of its spaces, **A session of your own…** and **Not now**, which removes the offer from the heading in this
+window, after a restart too. **Choose a lead…** in the project's menu and **Lead** in Project settings stay.
+
 **With the lead open, the project's heading is the lit row**, in whichever space of the project you are, and the button
 leaves out "working". The space whose tabs you see has a bright name and a short grey bar at the panel's left edge. A press
 on that space goes back to the tab you were on before the lead (after a restart of the window, to the Assistant), and a press
