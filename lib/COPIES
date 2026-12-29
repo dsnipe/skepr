@@ -39,6 +39,7 @@ core/spaces.js: chat spaces-chat skepr-settings jump pane-chat tasks newspace co
 core/autopilot.js: pane-chat skepr-settings
 core/chat-reader.js: chat
 core/chat-poll.js: chat
+core/codex-here.js: chat
 core/chat-twin.js: chat
 core/clean-env.js: chat
 core/worktree.js: task-pr

@@ -14,6 +14,6 @@ test("a Codex running through its daemon is said so, never an empty chat (SF-103
     const r = await at("daemon", t);
     expect([r.state, r.conv, r.path]).toEqual(["daemon", null, null]);
   }
-  // still on its start screen (trust this folder, an update): the empty chat with its card, as any Codex
-  expect((await at("daemon", codex({}))).state).toBe("pending");
+  // one that has said nothing yet too: the notice with its restart, never an endless empty chat
+  expect((await at("daemon", codex({}))).state).toBe("daemon");
 });

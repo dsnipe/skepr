@@ -103,12 +103,37 @@ find them there, every key in use counts as yours, and the install says so.
 no or nobody was there to answer. The next update says which, once; `skepr update --keys ours` takes Skepr's on every key it
 binds, ones you changed too.
 
-## Start Codex with --no-daemon
+## Codex's shared server
 
-Start Codex yourself as `codex --no-daemon` (to continue a conversation: `codex --no-daemon resume <id>`). Without it,
-Codex runs through one background server shared by all its terminals: the chat can't find the conversation, and hooks
-may act as the terminal that started the server. Skepr adds the flag to every Codex it starts, and
-`skepr doctor` names the ones that run without it.
+A `codex` you start by hand goes through one background server shared by all its terminals: the chat can't find its
+conversation, and hooks may act as the terminal that started the server. Skepr adds `--no-daemon` to every Codex it
+starts itself, so those are fine.
+
+**The install asks, once.** When Codex is there and starts that server (its feature `daemon_auto_start`, on by
+default), the install or update asks whether to turn it off. It is a Codex setting for the whole computer, outside Herdr
+too, and what needs the shared server (remote control, for one) goes without it.
+
+- **Yes:** Skepr runs `codex features disable daemon_auto_start`. `skepr uninstall` turns it on again, if it is still
+  off.
+- **No:** remembered, and not asked again. You can run the command yourself later.
+- **No terminal** (or `--yes`, or a dry run): nothing changes; one line gives the command, and the next run in a terminal
+  asks.
+- A scratch `--root` never touches your Codex. An older or newer Codex without the feature isn't asked about.
+
+**Skepr never stops a running server or a session.** A server already running is joined by a plain `codex` even with the
+feature off. When it suits you: finish what the sessions on it are doing and quit them, run `codex app-server daemon
+stop` (it ends every session still on it), then start Codex again (`codex resume` continues a conversation).
+
+**A Codex already on the server.** Its chat says so and offers **Restart to open it here**. Codex can't tell which
+conversation is that terminal's, so you pick it from the server's recent ones. Then Skepr quits Codex and opens the
+conversation again in the same terminal with `--no-daemon`. It takes about a minute: the server keeps a conversation
+open for 60 seconds after its last Codex left, and Codex won't open one that is still open. The button waits while the
+agent works, and nothing is pressed when its box has unsent text or it is asking something. If Codex doesn't quit, or
+doesn't come back, the chat says so with the command to run; the conversation stays saved.
+
+To avoid all of it without the setting: start it as `codex --no-daemon` (to continue a conversation:
+`codex --no-daemon resume <id>`). `skepr doctor` says whether the server is on, and names the Codex chats that run
+through it.
 
 ## The task browser's agent-browser
 
@@ -355,7 +380,8 @@ a day or so, without updates in between, please open an issue and say how long t
 ## Uninstall
 
 `skepr uninstall` removes the files it installed that you haven't changed (a mod you changed stays whole), its
-keys (putting back any it replaced), links, guard and hooks, and puts back what the install replaced. Run it as
+keys (putting back any it replaced), links, guard and hooks, puts back what the install replaced, and turns [Codex's
+shared server](#codexs-shared-server) on again when the install turned it off. Run it as
 `skepr uninstall` or as `./bin/skepr uninstall` in a checkout; a web-only install goes the same way.
 
 What stays:
