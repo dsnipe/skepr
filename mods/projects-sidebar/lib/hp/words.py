@@ -9,7 +9,7 @@ from hp.projectops import Doc
 UNDO_MENU = "You can undo this from the note that follows."
 STAYS_SPACE = "its tabs, sessions, Assistant and tasks."
 STAYS_SPACES = "their tabs, sessions, Assistants and tasks."
-NOTHING_ELSE = "Undo on the note that follows takes it back."
+NOTHING_ELSE = "Undo takes it back."
 
 
 def _and(names):

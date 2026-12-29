@@ -5,7 +5,7 @@
 // Roles (HP-123) will stand under Lead; nothing is drawn for them yet.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { checking, closeOverlay, props, spaces, theme, settings } from "herdr";
+import { checking, closeOverlay, props, shared, spaces, theme, settings } from "herdr";
 import { NEWS_OFF, NEWS_ON, colourItems, projectStatus, takenName, titlesOf } from "../project-menu.js";
 import { COLOURS, pickedColour } from "../project-colour.js";
 import { checkName, leadEntry, leadOf, spaceChoices } from "../project-pick.js";
@@ -13,7 +13,7 @@ import { parseLead, leadKey, readRoot } from "../lead-icons.js";
 import { toggleSwitch, toast } from "../ui.js";
 import { Icon, TEXT } from "./ui.js";
 import { button, openAdd, openLeadPick, openPlan, readText, tilde } from "./project-dialogs.js";
-import { request } from "./project-menu.js";
+import { REFUSED, request } from "./project-menu.js";
 
 const READ_MS = 300;
 const close = () => closeOverlay(props().overlay);
@@ -67,6 +67,13 @@ export class ProjectSettings {
 
   async read(cx) {
     const text = await readText();
+    const refused = shared(REFUSED);
+    if (!this.shut && this.renamed && refused?.to === this.renamed.to && refused.at >= this.renamed.at) {
+      this.renamed = null; // hp did not write it: the project still has the file's name
+      this.input.set_value(this.title());
+      this.shown = this.title();
+      cx.notify();
+    }
     if (this.shut || text === this.text || (text === "" && this.text)) return; // gone for a moment, as during a write: what was known stays
     this.text = text;
     if (text !== "" && this.isGone()) return this.shutting();
@@ -104,12 +111,19 @@ export class ProjectSettings {
     const title = this.title();
     const typed = this.input.value();
     this.error = "";
-    if (typed.trim().normalize("NFC") === title) return true;
+    const same = typed.trim().normalize("NFC");
+    // Nothing typed since the field was filled: a name changed elsewhere meanwhile is not undone by leaving the field
+    if (same === this.shown && same !== title) {
+      this.input.set_value(title);
+      this.shown = title;
+      return true;
+    }
+    if (same === title) return true;
     const { name, problem } = checkName(typed, title);
     this.error = problem ?? takenName(name, props().project, this.text) ?? "";
     if (this.error) return false;
     request({ action: "rename", project: title, args: { title: name } });
-    this.renamed = { from: titlesOf(this.text)[props().project] ?? props().title, to: name };
+    this.renamed = { from: titlesOf(this.text)[props().project] ?? props().title, to: name, at: Date.now() };
     this.shown = name;
     return true;
   }

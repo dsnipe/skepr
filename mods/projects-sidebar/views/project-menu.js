@@ -14,6 +14,7 @@ import { button, newSpace, openAdd, openLeadPick, openNewProject, openPlan, open
 const CHANGE_MS = 10000; // a change or its plan
 const STATUS_MS = 60000; // hp status asks herdr-task once per folder
 const close = () => closeOverlay(props().overlay);
+export const REFUSED = "projects-sidebar.rename-refused"; // shared: { to, at } of the last rename hp did not write
 const UNDOS = "projects-sidebar.undos"; // shared: { token: { project, change } } of the toasts whose Undo button may still be clicked
 
 // Runs hp; every failure is an answer (code -1), never an exception.
@@ -161,6 +162,8 @@ export class MenuRunner {
     const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
     this.onWritten(cx); // first: a toast that cannot be shown must not hide the change
     const n = resultToast(action, project, result, args);
+    // Project settings shows a name before it is written: told when it was not, so that it goes back to the file's
+    if (action === "rename" && n.level !== "success") setShared(REFUSED, { to: args?.title, at: Date.now() });
     if (args?.naming === true && n.level === "success") return; // the name typed right after the making: that toast is still up
     toast(withUndo(n)); // Skepr's own toast: no green dot (SB-70)
   }
@@ -308,7 +311,7 @@ export class ProjectMenu extends Entries {
     else if (id === "status") openStatus(title);
     else if (id === "rename" && rail) openRename(title);
     else if (id === "rename") request({ action: "name", project });
-    else if (id === "settings") openSettings({ project, title, machine });
+    else if (id === "settings") openSettings({ project, title, machine, ...(now ? { now } : {}) });
     else if (id === "repair") openPlan("repair", { project: title });
     else if (id === "delete") openPlan("delete", { project: title });
   }
@@ -327,7 +330,8 @@ export class NewMenu extends Entries {
     if (id === "space") newSpace(null);
     else if (id === "new") openNewProject(machine);
     // "Bring back …" (SF-251): at once, as hp's undo of the delete; what stays behind is said on the toast
-    else request({ action: "undo", project: deleted.id, args: { brought: deleted.title }, direct: true });
+    // The change goes along: should the delete have been undone elsewhere meanwhile, the card asks instead (SF-244)
+    else request({ action: "undo", project: deleted.id, args: { brought: deleted.title }, change: deleted.change ?? null });
   }
 }
 

@@ -83,6 +83,20 @@ async function dialog({ spaces = ONE, machines, answers = {}, git = () => ({ cod
   return { ...d, view_: view, calls, made, get, type, openFolder, create, request, note: () => get("folder-note")?.text(), dim: () => get("dialog-go").arg("opacity") === 0.5 };
 }
 
+test("typing the project's name does not look at the folder again", async () => {
+  const d = await dialog();
+  await d.openFolder();
+  await d.type("folder", join(root, "shop-app"));
+  let looked = 0;
+  const { folder } = d.view.part;
+  const check = folder.check.bind(folder);
+  folder.check = (cx) => (looked++, check(cx));
+  await d.type("name", "Sh");
+  await d.type("name", "Shop");
+  assert.equal(looked, 0);
+  await d.type("folder", join(root, "shop-api"));
+  assert.equal(looked, 1);
+});
 test("with no space open the dialog offers a folder alone", async () => {
   const d = await dialog({ spaces: [] });
   assert.match(d.draw().text(), /^New project Name What belongs in it none chosen Add a folder… makes a space for it No lead/);

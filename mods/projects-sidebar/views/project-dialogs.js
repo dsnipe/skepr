@@ -19,7 +19,7 @@ const dialog = (width, height, view, more = {}) => openOverlay({ mod: MOD, kind:
 export const openRename = (title) => dialog(380, 190, { view: "project-rename", project: title });
 export const openAdd = ({ project, title, machine }) => dialog(420, 420, { view: "project-add", project, title, machine: machine ?? null });
 // Project settings (SF-251, views/project-settings.js): sized by itself, as the plan card is.
-export const openSettings = ({ project, title, machine }) => dialog(480, 720, { view: "project-settings", project, title, machine: machine ?? null }, { frame: "none" });
+export const openSettings = ({ project, title, machine, now }) => dialog(480, 720, { view: "project-settings", project, title, machine: machine ?? null, ...(now ? { now } : {}) }, { frame: "none" });
 // now: { bound, session }, who leads as the sidebar knows it (leadChoices)
 export const openLeadPick = ({ project, title, machine, now }) => dialog(460, 460, { view: "project-lead", project, title, machine: machine ?? null, ...(now ? { now } : {}) });
 // preselect: the id of a space that stands ticked (a space's menu, "New project…").

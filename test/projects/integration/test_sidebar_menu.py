@@ -391,7 +391,7 @@ class Names(Clicked):
     def test_t_sb_32_a_one_space_project_is_created_like_any_other(self):
         done = self.menu("new:Solo|herdr-projects")[-1]
         self.assertEqual(done["toast"]["title"], "Created Solo")
-        self.assertEqual(done["toast"]["body"], "Undo on the note that follows takes it back.")
+        self.assertEqual(done["toast"]["body"], "Undo takes it back.")
 
 
 @NODE

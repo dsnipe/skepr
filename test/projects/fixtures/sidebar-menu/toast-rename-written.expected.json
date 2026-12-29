@@ -1,7 +1,7 @@
 {
  "toast": {
   "title": "Renamed Shop to Store",
-  "body": "Undo on the note that follows takes it back.",
+  "body": "Undo takes it back.",
   "level": "success",
   "timeout": 8000
  }

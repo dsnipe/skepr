@@ -84,7 +84,7 @@ export function undos(result) {
     const data = result?.code === 0 ? JSON.parse(result.stdout) : null;
     if (!isObject(data?.next)) return null; // hp did not answer: what was known stays
     const d = data.deleted;
-    return { next: data.next, changes: isObject(data.changes) ? data.changes : {}, deleted: isObject(d) && isName(d.id) && isName(d.title) ? d : null };
+    return { next: data.next, changes: isObject(data.changes) ? data.changes : {}, deleted: isObject(d) && isName(d.id) && isName(d.title) ? { ...d, change: data.changes?.[d.id] ?? null } : null };
   } catch {
     return null;
   }
@@ -189,7 +189,8 @@ function leadWords(given) {
 export const atOnce = (action) => ["pause", "resume", "colour", "rename", "make"].includes(action);
 
 // A project's name as hp compares it (PC-1): one case, one Unicode form. One way for every "is it taken" of the window.
-export const folded = (name) => String(name ?? "").trim().normalize("NFKC").toLowerCase().normalize("NFKC");
+// Upper case first: "ß" is "ss" there, as in hp's casefold.
+export const folded = (name) => String(name ?? "").trim().normalize("NFKC").toUpperCase().toLowerCase().normalize("NFKC");
 // The name of a project made from a space (SF-247): the space's own, with a number after it while another project has it, and the words hp
 // finds the space by: its name, or, when another space has that name, its id with the machine (hp reads a bare id as the first of that id
 // among all machines). null: the space is not there, or (toMake().wait) another space has its name and this computer's isn't known.

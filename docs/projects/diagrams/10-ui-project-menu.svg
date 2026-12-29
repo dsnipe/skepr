@@ -143,7 +143,7 @@ text{font-family:Helvetica,Arial,sans-serif;font-size:14px;fill:#14202b}
 <text x="408" y="1056" class="uim" style="font-size:11.5px">more. Between spaces it writes to</text>
 <text x="408" y="1070" class="uim" style="font-size:11.5px">the new lead.</text>
 <text x="346" y="1092" class="ui" style="font-size:11.5px;font-weight:700">Stays</text><text x="408" y="1092" class="uim" style="font-size:11.5px">tabs, sessions and tasks.</text>
-<text x="346" y="1134" class="uim" style="font-size:11px">Undo on the note that follows</text><text x="346" y="1147" class="uim" style="font-size:11px">takes it back.</text>
+<text x="346" y="1134" class="uim" style="font-size:11px">Undo takes it back.</text>
 <text x="346" y="1169" class="uim">› Details</text><rect x="454" y="1154" width="78" height="22" rx="6" fill="#2b2f34" stroke="#3a4046"/><text x="493" y="1169" text-anchor="middle" style="font-size:12px;fill:#e6e8eb">Cancel</text><rect x="540" y="1154" width="82" height="22" rx="6" fill="#e6e8eb" stroke="#3a4046"/><text x="581" y="1169" text-anchor="middle" style="font-size:12px;fill:#17191c">Make lead</text>
 
 <text x="654" y="906" style="font-weight:700">10. A lead this window cannot show</text>

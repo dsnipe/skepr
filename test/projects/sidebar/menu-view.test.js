@@ -633,6 +633,52 @@ test("the switch in Project settings pauses the news, and resumes a paused proje
     assert.deepEqual(view.words(), [`project ${command} --json --yes -- Shop`]);
   }
 });
+test("Project settings knows that the lead's session is closed: no lead, no switch, and the picker hears it", async () => {
+  const view = await sidebar("tab-lead-working");
+  const now = { bound: true, session: "" };
+  (await overlay({ props: { view: "project-menu", project: "shop", title: "Shop", machine: "mac-a", now } })).draw().get("menu-settings").click();
+  const spec = view.overlays().at(-1);
+  assert.deepEqual(spec.props.now, now);
+  const page = await overlay(spec);
+  await page.settle();
+  assert.equal(page.draw().get("settings-lead").text(), "No lead");
+  assert.equal(page.draw().get("settings-news"), undefined);
+  page.draw().get("settings-lead").click();
+  assert.deepEqual(view.overlays().at(-1).props.now, now);
+});
+test("a name changed elsewhere while the field was left alone is not written back", async () => {
+  const view = await sidebar("tab-lead-working");
+  const page = await settingsOf(view);
+  const data = JSON.parse(globalThis.fake.files[CONF]);
+  data.projects.shop.title = "Store";
+  globalThis.fake.files[CONF] = JSON.stringify(data);
+  page.view.part.typing = true;
+  await page.view.part.read({ notify() {} });
+  page.view.part.input.fire("submit");
+  assert.equal(page.view.part.input.value(), "Store");
+  assert.deepEqual(view.ran().filter(([n]) => n === "projects-sidebar.menu"), []);
+});
+test("a rename hp refuses is taken back from the page: what follows names the project as the file does", async () => {
+  const view = await sidebar("tab-lead-working", {
+    "project rename --json --yes -- Shop Store": { code: 2, stdout: "", stderr: "hp project: no\n" },
+    "project set --json --yes -- Shop color violet": ok({ plan: ["Plan: x"] }),
+  });
+  const page = await settingsOf(view);
+  page.view.part.input.set("Store");
+  page.view.part.input.fire("submit");
+  await after(view);
+  await page.view.part.read({ notify() {} });
+  assert.equal(page.view.part.input.value(), "Shop");
+  page.draw().get("settings-colour-violet").click();
+  await after(view);
+  assert.equal(view.words().at(-1), "project set --json --yes -- Shop color violet");
+});
+test("Take out of a space that has left the window says so, not that a new one didn't show up", async () => {
+  await sidebar("tab-lead-working");
+  const { MenuRunner } = await import("../../../mods/projects-sidebar/views/project-menu.js");
+  await new MenuRunner(() => {}).one({ action: "takeout", project: "Shop", args: { id: "gone" } }, { sleep: async () => {} });
+  assert.equal(globalThis.fake.ran.at(-1)[1].body, "That space is no longer in the window.");
+});
 test("Project settings lists the project's spaces with Take out; with no lead concerned one leaves at once, with Undo", async () => {
   const view = await sidebar("tab-lead-working", {
     "project remove --json --dry-run -- Shop shop-ops": planned(false, "Take shop-ops out of Shop?", "Take out"),
@@ -1386,10 +1432,10 @@ test("the menu has no Undo line: what can be taken back is on the toast", async 
 });
 test("after a delete + offers Bring back <project>, which takes the delete back at once", async () => {
   const BACK = gone(1);
-  const view = await sidebar("tab-lead-working", { [NEXT]: nextSaid({}, BACK), "project undo --json --yes --id -- gone": ok({ id: "gone", plan: ["Plan: undo"], card: { toast: "Its spaces are back under it." } }) });
+  const view = await sidebar("tab-lead-working", { [NEXT]: nextSaid({}, BACK, { gone: "c" }), "project undo --json --yes --id -- gone": ok({ id: "gone", plan: ["Plan: undo"], card: { toast: "Its spaces are back under it." } }) });
   plus(view).click();
   const popup = view.overlays().at(-1);
-  assert.deepEqual([popup.kind, popup.height, popup.props], ["popup", menuHeight(newItems(BACK)), { view: "project-new-menu", machine: "mac-a", deleted: BACK }]);
+  assert.deepEqual([popup.kind, popup.height, popup.props], ["popup", menuHeight(newItems(BACK)), { view: "project-new-menu", machine: "mac-a", deleted: { ...BACK, change: "c" } }]);
   const menu = await overlay(popup);
   assert.equal(menu.draw().text(), "New space… Ctrl+Shift+N New project… Bring back Project A");
   assert.deepEqual(menu.draw().icons(), ["plus", "layout-grid", "rotate-ccw"]);
@@ -1397,6 +1443,14 @@ test("after a delete + offers Bring back <project>, which takes the delete back 
   await after(view);
   assert.deepEqual(view.words(), ["project undo --json --yes --id -- gone"]);
   assert.deepEqual(view.toasts().at(-1), { title: "Brought back Project A", body: "Its spaces are back under it.", level: "info", timeout: 8000 });
+});
+test("Bring back after the delete was taken back elsewhere writes nothing: the card asks", async () => {
+  const view = await sidebar("tab-lead-working", { [NEXT]: [nextSaid({}, gone(1), { gone: "c" }), nextSaid({}, null, { gone: "older" })] });
+  plus(view).click();
+  (await overlay(view.overlays().at(-1))).draw().get("menu-undo").click();
+  await after(view);
+  assert.deepEqual(view.words(), []);
+  assert.deepEqual(view.overlays().at(-1).props, { view: "project-plan", action: "undo", changed: false, project: "gone" });
 });
 test("Bring back is gone after a day", async () => {
   for (const [deleted, there] of [[gone(23.9), true], [gone(24.1), false], [{ ...gone(1), at: undefined }, false]]) {
