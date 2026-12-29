@@ -92,8 +92,9 @@ export const rowGoal = (snap: Snapshot, t: Task) => (goalsOn(snap) ? goalTag(goa
 /** each project's goals, with the planner's numbers; none when goals don't show */
 function goalsIn(snap: Snapshot, projects: string, fold: Fold): Goal[] {
   if (!goalsOn(snap)) return []
+  const named = new Map(snap.places.map((p) => [p.id, p.name])) // a task's own space names it, as the Plan's
   return goalsOf({ lists: listsOf(snap, snap.planGoals?.done), view: snap.planGoals?.view ?? null, via: snap.planGoals?.via ?? null,
-    bucket: (e: Pick<Entry, 'space' | 'folder' | 'name'>) => bucketOf(e, projects, true, fold) })
+    bucket: (e: Pick<Entry, 'space' | 'folder' | 'name'>) => bucketOf({ ...e, name: (e.space && named.get(e.space)) || e.name }, projects, true, fold) })
 }
 
 const dark = () => document.documentElement.dataset.theme === 'dark'

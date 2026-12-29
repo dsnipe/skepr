@@ -503,6 +503,7 @@ class Store:
                 self.arch = []
             elif state == "ok":
                 self.arch = found["tasks"]
+                keep_spaces(self.arch)
                 if not self.lock:   # read a moment after the list: one that came back meanwhile is the list's
                     if found.get("rev") != archive_file.mark(self.data).get("rev"):
                         ids = {t["id"] for t in self.here + self.arch}
@@ -556,6 +557,7 @@ class Store:
         state, data = copies.look(self.path)
         # a list short of its folder or name is filled in below, as long as it holds its tasks
         if state == "ok" or (state == "other" and isinstance(data, dict) and isinstance(data.get("tasks"), list)):
+            keep_spaces(data.get("tasks"))
             return data
         if state == "missing" and not copies.had_list(self.path):
             return {}
@@ -911,13 +913,23 @@ def store_files(folder=None):
     return copies.scan(STORE)[0]
 
 
+def keep_spaces(tasks):
+    """SF-284: a task added before it kept its space has it in its queue (the space it was queued for)."""
+    for t in tasks or []:
+        if isinstance(t, dict) and not t.get("space") and isinstance(t.get("queue"), dict) and t["queue"].get("space"):
+            t["space"] = str(t["queue"]["space"]).split("/")[-1]
+
+
 def read_list(p):
     """A list's file as it is: its live tasks (an archived one only while its file still holds it: read_whole())."""
     try:
         with open(p) as f:
-            return json.load(f)
+            d = json.load(f)
     except (OSError, ValueError):
         return None
+    if isinstance(d, dict) and isinstance(d.get("tasks"), list):
+        keep_spaces(d["tasks"])
+    return d
 
 
 def archive_tasks(p, d):
@@ -925,7 +937,9 @@ def archive_tasks(p, d):
     if not archive_file.mark(d) and not os.path.exists(archive_file.path_of(p)):
         return []
     here = {t.get("id") for t in d["tasks"]}
-    return [t for t in (copies.look(archive_file.path_of(p))[1] or {}).get("tasks") or [] if t.get("id") not in here]
+    found = [t for t in (copies.look(archive_file.path_of(p))[1] or {}).get("tasks") or [] if t.get("id") not in here]
+    keep_spaces(found)
+    return found
 
 
 def read_whole(p):

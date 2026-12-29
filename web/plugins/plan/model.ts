@@ -65,7 +65,9 @@ export function listsOf(snap: Snapshot, done: PlanData['done'] = []): PlanList[]
     if (!m || !t.taskFolder) continue
     const machine = t.on === snap.host ? null : t.on
     seen.add(`${machine ?? ''}:${t.taskFolder}:${m[0]}`)
-    listOf(machine, t.taskFolder, m[1], t.listName).tasks.push({
+    const list = listOf(machine, t.taskFolder, m[1], t.listName)
+    if (!t.space && t.listName) list.name = t.listName // what a task without a space of its own is called
+    list.tasks.push({
       id: Number(m[2]), taskId: t.id, title: t.name, state: t.taskState ?? t.state, space: t.space ?? null,
       priority: t.priority, goal: t.goal, archived: !!t.archived, done_at: t.doneAt,
       planner: t.planIssue ? { issue: true, key: t.planIssue.key, url: t.planIssue.url, colleague: t.planIssue.colleague } : t.planPending ? { pending: true } : undefined,
@@ -82,10 +84,12 @@ export function listsOf(snap: Snapshot, done: PlanData['done'] = []): PlanList[]
   return [...lists.values()]
 }
 
-/** A space as the tasks' entries are: its list's name is the first space's in its folder (service/compat.ts) */
+/** A space as the tasks' entries are */
 function hereOf(snap: Snapshot, place: Place | null) {
   if (!place?.id) return null
-  const first = place.folder ? snap.places.find((p) => p.machine === place.machine && p.folder === place.folder) : null
+  // its own name once tasks are its own (compat.ts names a task by its space), else the first space's in its folder
+  const mine = snap.tasks.some((t) => t.space === place.id)
+  const first = !mine && place.folder ? snap.places.find((p) => p.machine === place.machine && p.folder === place.folder) : null
   return { space: place.id, folder: place.folder ?? null, name: (first ?? place).name }
 }
 
@@ -98,7 +102,9 @@ export function planModel(snap: Snapshot, data: PlanData | null, picked: string 
   const known = linked ? scopeOf(linked, entries, projects).scope : ''
   const { scope, fold } = scopeOf(picked ?? (known || current), entries, projects)
   const scopes = buckets(entries, projects, { dark, fold })
-  const bucket = (e: { folder: string; space: string | null; name: string }) => bucketOf(e, projects, true, fold)
+  // core/plan-view.js asks with a list's name: a task's own space names it (a list can hold two spaces' tasks)
+  const named = new Map(snap.places.map((p) => [p.id, p.name]))
+  const bucket = (e: { folder: string; space: string | null; name: string }) => bucketOf({ ...e, name: (e.space && named.get(e.space)) || e.name }, projects, true, fold)
   const view = data?.view ?? null, via = (data?.via ?? null) as null, error = (data?.error ?? null) as null
   const lists = listsOf(snap, data?.done)
   // read, or failed with nothing read: the To do tasks can still be shown

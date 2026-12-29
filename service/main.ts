@@ -400,7 +400,7 @@ const keptGoals = (rows: { goal?: string | null; archived?: boolean }[]) => {
   return on ? { view: live.plan?.kept?.view ?? null, via: live.plan?.kept?.via ?? null, done: model.planDone().filter((d: any) => d.goal) } : null;
 };
 const snapshotOf = (b: Parameters<NonNullable<typeof model.onBuild>>[0]) => live.setSnapshot(alertNewAnd(compat.snapshot({
-  host: me?.host ?? "this machine", user: me?.name ?? "You", spaces: b.spaces, sections: b.sections, rows: b.rows, artifacts: artifacts.list, automations: b.automations, projects: projectsText(), listWarnings: b.listWarnings,
+  host: me?.host ?? "this machine", user: me?.name ?? "You", spaces: b.spaces, sections: b.sections, rows: b.rows, artifacts: artifacts.list, automations: b.automations, projects: projectsText(), listWarnings: b.listWarnings, gone: b.gone,
   planGoals: keptGoals(b.rows),
   settings: [...settings.sections(webNow ?? ownLink(), b.spaces.map((s: any) => ({ id: s.id, name: s.name, machine: s.machine ?? null })), b.machines, me?.host ?? "this machine",
     // Settings › Autopilot (Everywhere's and each space's own), while its add-on is on

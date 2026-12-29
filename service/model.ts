@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { Hub } from "./hub.ts";
 import type { Live } from "./live.ts";
 import { HOME, settingsFile, where } from "./paths.ts";
+import { GONE } from "../lib/task-new.js";
 import { READ_PANEL, keptArgs, panelLists, onMachine } from "../core/tasklists.js";
 import * as T from "../core/tasks.js";
 import { isHelper, subagentsOf } from "../core/chat-view.js";
@@ -89,7 +90,7 @@ export class Model {
   private listPut = new Map<string | null, number>();
 
   /** Told each build: what the screen's snapshot is made from (compat.ts). */
-  onBuild: ((b: { spaces: any[]; sections: any[]; rows: any[]; machines: string[]; known: { name: string; state: string }[]; automations: any[]; listWarnings: string[] }) => void) | null = null;
+  onBuild: ((b: { spaces: any[]; sections: any[]; rows: any[]; machines: string[]; known: { name: string; state: string }[]; automations: any[]; listWarnings: string[]; gone?: string[] }) => void) | null = null;
 
   /** The service's shared document (the person's pins, sidebar and Notify, in step with the window: lib/bridge.js). */
   doc: () => Record<string, any> = () => ({});
@@ -283,6 +284,7 @@ export class Model {
     try {
       const n = ++this.listSeq;
       const before = this.files.get(m);
+      void this.readGone(m);
       const r = await sh(this.hub, READ_PANEL, keptArgs(before), m);
       // a read that hung and came after a later one says nothing
       if (r.code !== 0 || n < (this.listPut.get(m) ?? 0)) return;
@@ -301,6 +303,21 @@ export class Model {
       this.onLists?.();
     } catch {}
   }
+
+  /** Which of a machine's space folders are no more (renamed since): New task doesn't offer them (SF-284). */
+  private async readGone(m: string | null) {
+    try {
+      const own = (Array.isArray(this.doc().spaces) ? this.doc().spaces : []).filter((x: any) => (x.machine ?? null) === m);
+      const folders = [...spacesFromDoc(this.docs.get(m), m), ...own].map((s: any) => s.folder).filter(Boolean);
+      const r = folders.length ? await sh(this.hub, GONE, ["sh", ...folders], m) : { code: 0, stdout: "" };
+      if (r.code !== 0) return;
+      const read = r.stdout.split("\n").filter(Boolean).map((f: string) => `${m ?? ""}:${f}`);
+      if (read.join("\n") === (this.gone.get(m) ?? []).join("\n")) return;
+      this.gone.set(m, read);
+      this.soon();
+    } catch {}
+  }
+  private gone = new Map<string | null, string[]>();
 
   /** A machine's lists read again now (the Plan screen's Start or Add to plan: the row shows what became of it). */
   async reread(m: string | null) {
@@ -427,10 +444,10 @@ export class Model {
     // each machine's spaces in the order the person dragged them into (core/spaces.js inOrder), Herdr's for the rest
     // and the machines in the order the person dragged them into (SHEP-153)
     const piloted = this.pilotOn();
-    const spaces = byMachineOrder(inOrder([...fromDocs, ...own.filter((x: any) => !fromDocs.some((y: any) => y.id === x.id))], this.value("spaces-chat")?.order), machineOrderOf(this.value("spaces-chat"))).map((s: any, at: number) => {
+    const spaces = byMachineOrder(inOrder([...fromDocs, ...own.filter((x: any) => !fromDocs.some((y: any) => y.id === x.id))], this.value("spaces-chat")?.order), machineOrderOf(this.value("spaces-chat"))).map((s: any, at: number, all: any[]) => {
       const k = assistantOf(s, terminals as any[]);
-      // a task belongs to the space that started it, else to the space in its folder (as the window's counts)
-      const here = rows.filter((r) => !r.archived && (r.space ? r.space === s.id : (r.machine ?? null) === (s.machine ?? null) && r.folder === s.folder));
+      // a task belongs to its own space, else to the space in its folder (core/tasks.js inSpace, as the window's counts)
+      const here = rows.filter((r) => !r.archived && (T as any).inSpace(s, r, all));
       return {
         ...s, at, icon: bar.icons[s.id] ?? null, pinned: bar.pinned.includes(s.id),
         // when something in its tabs last changed state (Herdr's tab changed_at: its terminals' status times), for
@@ -452,6 +469,6 @@ export class Model {
     // each list's automations (herdr-task auto), with the folder and machine they belong to, for 3.0's Automations group
     const automations = lists.flatMap((l: any) => (Array.isArray(l.automations) ? l.automations : []).map((a: any) => ({ ...a, folder: l.folder, machine: l.machine ?? null, list: l.name })));
     const listWarnings = [null, ...this.machines].flatMap((m) => (this.problems.get(m) ?? []).map((w) => (m ? onMachine(w, m, m) : w)));
-    this.onBuild?.({ spaces, sections: bar.sections, rows, machines: this.machines, known: this.known, automations, listWarnings });
+    this.onBuild?.({ spaces, sections: bar.sections, rows, machines: this.machines, known: this.known, automations, listWarnings, gone: [...this.gone.values()].flat() });
   }
 }

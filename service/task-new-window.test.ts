@@ -286,6 +286,73 @@ describe("the asked project", () => {
   });
 });
 
+describe("a renamed folder's space (SF-284)", () => {
+  test("the folder's newest task says which space it is", () => {
+    const list = { machine: null, folder: "/w/new-name", name: "new-name", tasks: [{ id: 1, space: "sp1" }, { id: 2 }] };
+    const got = lib.choices([list], { spaces: [{ id: "sp1", machine: null, name: "Shop", folder: "/w/old-name" }] });
+    expect(got.map((c) => [c.label, c.folders[0].space])).toEqual([["Shop", "sp1"]]);
+  });
+});
+
+describe("a renamed space's folder in the form (SF-284)", () => {
+  const list = { machine: null, folder: "/w/new-name", name: "new-name", tasks: [{ id: 1, space: "sp1" }] };
+  const spaces = [{ id: "sp1", machine: null, name: "Shop", folder: "/w/old-name", active: true }];
+  const front = { id: "sp1", machine: null, folder: "/w/old-name" };
+
+  test("the folder that is no more isn't offered, and the form opens on the space's tasks", () => {
+    const got = lib.choices([list], { spaces, extra: front, gone: new Set([":/w/old-name"]) });
+    expect(got.flatMap((c) => c.folders.map((f) => f.folder))).toEqual(["/w/new-name"]);
+    expect(lib.preset(got, {}, front)).toEqual({ key: "s:Shop", folder: ":/w/new-name" });
+    expect(lib.spaceFor(spaces, got[0].folders[0])?.id).toBe("sp1");
+  });
+
+  test("no list in its new folder yet: the person picks, never another project's folder", () => {
+    const other = { machine: null, folder: "/w/docs", name: "docs", tasks: [] };
+    const gone = new Set([":/w/old-name"]);
+    const got = lib.choices([other], { spaces, extra: front, gone });
+    expect(lib.preset(got, {}, front, gone)).toBeNull();
+  });
+
+  test("two spaces on one folder: the form is the one in front's", () => {
+    const two = [...spaces, { id: "sp2", machine: null, name: "Shop two", folder: "/w/old-name" }];
+    const second = { id: "sp2", machine: null, folder: "/w/old-name" };
+    const got = lib.choices([{ machine: null, folder: "/w/old-name", tasks: [] }], { spaces: two, extra: second, front: second });
+    const at = lib.preset(got, {}, second);
+    expect([at!.key, lib.chosen(got, at)!.space]).toEqual(["s:Shop two", "sp2"]);
+  });
+
+  test("two spaces on one folder, neither in front: both are offered, the asked one opens as itself", () => {
+    const two = [{ id: "sp1", machine: null, name: "Shop", folder: "/w/shop" }, { id: "sp2", machine: null, name: "Shop two", folder: "/w/shop" }];
+    const lists = [{ machine: null, folder: "/w/shop", tasks: [] }, { ...other, machine: null }];
+    const elsewhere = { id: "sp9", machine: null, folder: "/w/api" };
+    const got = lib.choices(lists, { spaces: two, front: elsewhere, asked: "s:Shop two" });
+    const open = (p: any) => { const at = lib.preset(got, p, elsewhere); return [at!.key, lib.chosen(got, at)!.space]; };
+    expect(open({ key: "s:Shop two" })).toEqual(["s:Shop two", "sp2"]);
+    expect(open({ key: "s:Shop" })).toEqual(["s:Shop", "sp1"]);
+    expect(open({ key: "s:Shop two", machine: null, folder: "/w/shop" })).toEqual(["s:Shop two", "sp2"]);
+    // in one project: two entries, told apart by name
+    const text = JSON.stringify({ version: 1, projects: { web: { title: "Web", members: ["sp1", "sp2"] } }, folders: {} });
+    const [web] = lib.choices([lists[0]], { spaces: two, text });
+    expect(web.folders.map((f: any) => [f.key, f.space, f.label])).toEqual([[":/w/shop", "sp1", "/w/shop · Shop"], [":/w/shop#sp2", "sp2", "/w/shop · Shop two"]]);
+  });
+
+  test("a gone folder's old list is not offered", () => {
+    const old = { machine: null, folder: "/w/old-name", tasks: [] };
+    const got = lib.choices([old, list], { spaces, extra: front, gone: new Set([":/w/old-name"]) });
+    expect(got.flatMap((c) => c.folders.map((f) => f.folder))).toEqual(["/w/new-name"]);
+  });
+
+  test("the folders that are no more are found by the shell line", () => {
+    const r = Bun.spawnSync(["sh", "-c", lib.GONE, "sh", import.meta.dir, "/no/such/folder"]);
+    expect(r.stdout.toString()).toBe("/no/such/folder\n");
+  });
+
+  test("a folder that is there is offered and preset, a task of its space elsewhere or not", () => {
+    const got = lib.choices([list], { spaces, extra: front });
+    expect(lib.preset(got, {}, front)).toEqual({ key: "s:Shop", folder: ":/w/old-name" });
+  });
+});
+
 describe("a project not read", () => {
   test("a + never takes another project's folder: the person picks, and Add waits", async () => {
     const f = await form({ preset: { key: "p:far" } });

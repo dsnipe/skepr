@@ -31,7 +31,7 @@ mock.module("../mods/tasks/inbox.js", () => ({
 }));
 const { default: Tasks } = await import("../mods/tasks/main.js");
 unhurried(Tasks);
-const { waitingRows, countByProject, cachedLists, WaitsFeed } = await import("../mods/projects-sidebar/waits.js");
+const { waitingRows, countByProject, countInSpaces, cachedLists, WaitsFeed } = await import("../mods/projects-sidebar/waits.js");
 
 const cx: any = new Proxy({ spawn: () => {}, timer: { every: () => {}, after: () => {} }, focus_handle: () => ({ focus: () => {} }), sleep: async () => {} },
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
@@ -174,4 +174,12 @@ describe("a click on the number", () => {
     expect(t.waitsClosed.has("p:a")).toBe(false);
     closed = "[]";
   });
+});
+
+test("SF-284: a space's count places a task as Tasks' This space does", () => {
+  const first = { id: "sp3", machine: null, folder: "/w/shop" }, second = { id: "sp4", machine: null, folder: "/w/shop" };
+  const row = (space: string | null) => ({ machine: null, folder: "/w/shop", space });
+  // of the other open space: not this one's; of a closed space: by its folder
+  expect([countInSpaces([row("sp4")], [first], [first, second]), countInSpaces([row("sp4")], [second], [first, second]),
+    countInSpaces([row("sp9")], [first], [first, second]), countInSpaces([row(null)], [first], [first, second])]).toEqual([0, 1, 1, 1]);
 });
