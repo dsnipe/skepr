@@ -12,7 +12,7 @@ import { on as addonOn } from "./addons.js";
 import { sendAsPerson } from "./core/person.js";
 import { assistantOf } from "./core/spaces.js";
 import { detach, settle } from "./core/pending.js";
-import { addArgs, addedAnyway, assistantMessage, choices, chosen, folderKey, goalNames, openTasks, preset, PRIORITIES, spaceFor, splitAfter, whenWords } from "./task-new.js";
+import { addArgs, addedAnyway, assistantMessage, choices, chosen, folderKey, GONE, goalNames, openTasks, preset, PRIORITIES, spaceFor, splitAfter, whenWords } from "./task-new.js";
 import { go } from "./repeat.js";
 import { button, segmented, toggleSwitch, TEXT, H, RADIUS, red } from "./ui.js";
 import { errorText } from "./host-full.js";
@@ -95,7 +95,7 @@ export default class NewTask extends View {
       const folders = spaces().filter((s) => (s.machine ?? null) === m && s.folder).map((s) => s.folder);
       if (!folders.length) return;
       try {
-        const r = await exec("sh", ["-c", 'for d in "$@"; do [ -d "$d" ] || printf "%s\\n" "$d"; done', "sh", ...folders], m ? { on: m } : undefined);
+        const r = await exec("sh", ["-c", GONE, "sh", ...folders], m ? { on: m } : undefined);
         for (const folder of (r.stdout ?? "").split("\n").filter(Boolean)) this.gone.add(folderKey({ machine: m, folder }));
         cx.notify();
       } catch {}
@@ -120,8 +120,8 @@ export default class NewTask extends View {
     const here = this.here();
     // the space in front, or the folder asked for, is offered even with no list yet
     const extra = p.folder ? { machine: p.machine ?? null, folder: p.folder } : here;
-    const projects = choices(this.lists(), { spaces: spaces(), text: this.projectsText, addon: addonOn("projects"), dark: settings()?.dark !== false, extra, asked: p.key, gone: this.gone });
-    const pick = chosen(projects, this.pick) ? this.pick : preset(projects, p, here);
+    const projects = choices(this.lists(), { spaces: spaces(), text: this.projectsText, addon: addonOn("projects"), dark: settings()?.dark !== false, extra, asked: p.key, gone: this.gone, front: here });
+    const pick = chosen(projects, this.pick) ? this.pick : preset(projects, p, here, this.gone);
     return { projects, project: projects.find((c) => c.key === pick?.key) ?? null, folder: chosen(projects, pick) };
   }
 

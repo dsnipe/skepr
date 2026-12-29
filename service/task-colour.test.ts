@@ -28,3 +28,10 @@ test("a task goes by its own space: its place, name and colour; else by its fold
     rows: [row(1, "/new-name", "sp1"), row(2, "/new-name", "sp2"), row(3, "/old-name"), row(4, "/new-name")] }).tasks;
   expect(got.map((t: any) => [t.place, t.listName, t.colour])).toEqual([["sp1", "Project A", undefined], ["sp2", "Project B", "#22a99a"], ["sp1", "Project A", undefined], ["", "new-name", undefined]]);
 });
+
+test("SF-284: a space whose folder is no more says so, on any machine", () => {
+  const space = (id: string, machine: string | null, folder: string) => ({ id, machine, folder, name: id, tabs: [] });
+  const got = (new Compat() as any).snapshot({ host: "mini", user: "me", machines: [], sections: [], rows: [], spaces: [space("sp1", null, "/a"), space("vm/sp2", "vm", "/b"), space("sp3", null, "/c")],
+    gone: [":/a", "vm:/b"] }).places.filter((p: any) => p.gone).map((p: any) => p.id);
+  expect(got).toEqual(["sp1", "vm/sp2"]);
+});

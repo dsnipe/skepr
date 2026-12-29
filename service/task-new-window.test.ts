@@ -306,6 +306,26 @@ describe("a renamed space's folder in the form (SF-284)", () => {
     expect(lib.spaceFor(spaces, got[0].folders[0])?.id).toBe("sp1");
   });
 
+  test("no list in its new folder yet: the person picks, never another project's folder", () => {
+    const other = { machine: null, folder: "/w/docs", name: "docs", tasks: [] };
+    const gone = new Set([":/w/old-name"]);
+    const got = lib.choices([other], { spaces, extra: front, gone });
+    expect(lib.preset(got, {}, front, gone)).toBeNull();
+  });
+
+  test("two spaces on one folder: the form is the one in front's", () => {
+    const two = [...spaces, { id: "sp2", machine: null, name: "Shop two", folder: "/w/old-name" }];
+    const second = { id: "sp2", machine: null, folder: "/w/old-name" };
+    const got = lib.choices([{ machine: null, folder: "/w/old-name", tasks: [] }], { spaces: two, extra: second, front: second });
+    const at = lib.preset(got, {}, second);
+    expect([at!.key, lib.chosen(got, at)!.space]).toEqual(["s:Shop two", "sp2"]);
+  });
+
+  test("the folders that are no more are found by the shell line", () => {
+    const r = Bun.spawnSync(["sh", "-c", lib.GONE, "sh", import.meta.dir, "/no/such/folder"]);
+    expect(r.stdout.toString()).toBe("/no/such/folder\n");
+  });
+
   test("a folder that is there is offered and preset, a task of its space elsewhere or not", () => {
     const got = lib.choices([list], { spaces, extra: front });
     expect(lib.preset(got, {}, front)).toEqual({ key: "s:Shop", folder: ":/w/old-name" });

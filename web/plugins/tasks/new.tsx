@@ -128,9 +128,9 @@ export function NewTaskForm({ ask: opened, snap, phone, placeId, read }: { ask: 
     machine: p.machine === snap.host ? null : p.machine, active: p.id === here.id }))
   const front = spaces.find((s) => s.active) ?? null
   const extra = opened.preset.folder ? { machine: opened.preset.machine ?? null, folder: opened.preset.folder } : front
-  const projects = (lists ? choices(lists, { spaces, text: snap.projects ?? '', dark: document.documentElement.dataset.theme === 'dark', extra, asked: opened.preset.key,
-    gone: new Set(spaces.filter((s) => snap.places.find((p) => p.id === s.id)?.gone).map((s) => folderKey(s) as string)) }) : []) as Project[]
-  const at = (chosen(projects, pick) ? pick : preset(projects, opened.preset, front)) as { key: string; folder: string } | null
+  const gone = new Set(spaces.filter((s) => snap.places.find((p) => p.id === s.id)?.gone).map((s) => folderKey(s) as string))
+  const projects = (lists ? choices(lists, { spaces, text: snap.projects ?? '', dark: document.documentElement.dataset.theme === 'dark', extra, asked: opened.preset.key, gone, front }) : []) as Project[]
+  const at = (chosen(projects, pick) ? pick : preset(projects, opened.preset, front, gone)) as { key: string; folder: string } | null
   const project = projects.find((p) => p.key === at?.key) ?? null
   const folder = chosen(projects, at) as Folder | null
   const space = folder ? (spaceFor(spaces, folder) as Space | null) : null
