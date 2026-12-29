@@ -53,6 +53,25 @@ const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&#x27;/g, 
 const count = (html: string, what: string) => html.split(what).length - 1
 const rowOf = (html: string, title: string) => html.split('<li ').find((x) => x.includes(title)) ?? ''
 
+describe('a task of its own space (SF-284)', () => {
+  // the space's folder was renamed since it was made: only the space id ties the two
+  const places = [{ id: 'sp1', name: 'Shop', machine: 'mini', folder: '/r/old-name' }]
+  test('a queued task and a started one count in one place', () => {
+    const list = [task(1, 'Queued one', { status: 'queued', state: 'queued', taskState: 'queued', space: 'sp1', listName: 'Shop' }),
+      task(2, 'To do one', { space: 'sp1', listName: 'Shop' })]
+    const model = planModel(snap(list, { places } as never), data({ view: { configured: false }, waits: {} } as never), '', { now })
+    expect(model.scopes.map((b) => b.key)).toEqual(['s:Shop'])
+    expect((model.progress as { key: string }[]).map((p) => p.key)).toEqual(['s:Shop'])
+  })
+  test('two spaces of one folder stay apart, in whichever order the tasks come', () => {
+    const two = [...places.map((p) => ({ ...p, folder: '/r/shop' })), { id: 'sp2', name: 'Shop two', machine: 'mini', folder: '/r/shop' }]
+    const list = [task(1, 'Second', { space: 'sp2', listName: 'Shop two' }), task(2, 'First', { space: 'sp1', listName: 'Shop' }),
+      task(3, 'Old', { listName: 'Shop' })]
+    const model = planModel(snap(list, { places: two } as never), data({ view: { configured: false }, waits: {} } as never), '', { now })
+    expect((model.progress as { key: string; total: number }[]).map((p) => [p.key, p.total]).sort()).toEqual([['s:Shop two', 1], ['s:Shop', 2]])
+  })
+})
+
 describe('the Plan screen', () => {
   test('progress, what is later with Start or Queue, what is only here, and the link’s health, in that order', () => {
     const html = draw()

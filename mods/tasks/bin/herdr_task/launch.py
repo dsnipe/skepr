@@ -632,6 +632,18 @@ def space_for_folder(folder, caller=None):
     return own[0] if len(own) == 1 else None
 
 
+def open_space(space):
+    """A task's own space while this window still has it (a closed one starts nothing), else None. A window that can't
+    say: the space, as it was given."""
+    if not space or not shutil.which("herdr-app"):
+        return space
+    try:
+        ids = {x.get("id") for x in json.loads(run(["herdr-app", "ls"]).stdout).get("spaces") or []}
+    except (Fail, ValueError, OSError, AttributeError):
+        return space
+    return space if bare(space) in ids else None
+
+
 def tab_title(s, task):
     return f"{s.ref(task)} {title_line(task['title'], 80)}"
 

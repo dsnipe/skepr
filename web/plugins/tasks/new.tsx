@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type
 import { act, placeOf, setUI, useSnap, useUI } from '@client/kernel.ts'
 import { field, Ghost, ic, Primary, XIcon } from '@client/ui.tsx'
 import { useMotion } from '@client/motion.ts'
-import { addArgs, assistantMessage, choices, chosen, goalNames, openTasks, preset, spaceIn, splitAfter, whenWords } from '../../../lib/task-new.js'
+import { addArgs, assistantMessage, choices, chosen, folderKey, goalNames, openTasks, preset, spaceFor, splitAfter, whenWords } from '../../../lib/task-new.js'
 import type { Snapshot } from '@shared/types.ts'
 
 export type Preset = { key?: string; machine?: string | null; folder?: string | null }
@@ -32,7 +32,7 @@ export const isAdded = (a: Added | null, machine: string | null, folder: string 
   !!a && a.ref === ref && a.folder === folder && a.machine === machine
 export const dismissAdded = () => added.set(null)
 
-type Folder = { key: string; machine: string | null; folder: string; name: string; space: string | null; list: unknown }
+type Folder = { key: string; machine: string | null; folder: string; label: string; name: string; space: string | null; list: unknown }
 type Project = { key: string; label: string; colour: string | null; folders: Folder[] }
 type Space = { id: string; name: string; folder: string; machine: string | null; active: boolean; chat: string }
 
@@ -128,11 +128,12 @@ export function NewTaskForm({ ask: opened, snap, phone, placeId, read }: { ask: 
     machine: p.machine === snap.host ? null : p.machine, active: p.id === here.id }))
   const front = spaces.find((s) => s.active) ?? null
   const extra = opened.preset.folder ? { machine: opened.preset.machine ?? null, folder: opened.preset.folder } : front
-  const projects = (lists ? choices(lists, { spaces, text: snap.projects ?? '', dark: document.documentElement.dataset.theme === 'dark', extra, asked: opened.preset.key }) : []) as Project[]
-  const at = (chosen(projects, pick) ? pick : preset(projects, opened.preset, front)) as { key: string; folder: string } | null
+  const gone = new Set(spaces.filter((s) => snap.places.find((p) => p.id === s.id)?.gone).map((s) => folderKey(s) as string))
+  const projects = (lists ? choices(lists, { spaces, text: snap.projects ?? '', dark: document.documentElement.dataset.theme === 'dark', extra, asked: opened.preset.key, gone, front }) : []) as Project[]
+  const at = (chosen(projects, pick) ? pick : preset(projects, opened.preset, front, gone)) as { key: string; folder: string } | null
   const project = projects.find((p) => p.key === at?.key) ?? null
   const folder = chosen(projects, at) as Folder | null
-  const space = folder ? (spaceIn(spaces, folder) as Space | null) : null
+  const space = folder ? (spaceFor(spaces, folder) as Space | null) : null
   const list = folder?.list
   const after = [...new Set([...picked, ...splitAfter(typed)])]
   const open = openTasks(list) as { ref: string; title: string }[]
@@ -185,7 +186,7 @@ export function NewTaskForm({ ask: opened, snap, phone, placeId, read }: { ask: 
         </select>
         {project!.folders.length > 1 ? (
           <select aria-label="Folder" data-new="folder" value={folder.key} className={select} onChange={(e) => choose({ key: project!.key, folder: e.target.value })}>
-            {project!.folders.map((f) => <option key={f.key} value={f.key}>{f.folder}{f.machine ? ` · on ${f.machine}` : ''}</option>)}
+            {project!.folders.map((f) => <option key={f.key} value={f.key}>{f.label}{f.machine ? ` · on ${f.machine}` : ''}</option>)}
           </select>
         ) : null}
       </div>

@@ -43,6 +43,8 @@ import { titleLine } from "./tasks.js";
 // title holds one (several lines) gets it as its brief here, so its details and mentions still say it.
 function oneLineTitles(d) {
   for (const x of [...d.tasks, ...(Array.isArray(d.automations) ? d.automations : [])]) {
+    // SF-284: a task added before it kept its space has it in its queue
+    if (x && !x.space && x.queue?.space) x.space = String(x.queue.space).split("/").pop();
     if (!x || typeof x.title !== "string") continue;
     if (!x.prompt && /\n\s*\S/.test(x.title.trim())) x.prompt = x.title;
     x.title = titleLine(x.title);
