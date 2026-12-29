@@ -5,11 +5,12 @@ import { fakeHerdr } from "./fake-herdr";
 import { built as built_elements, byId, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 
 let calls: Record<string, number> = {};
+let terms: any[] = [], artsOut = "";
 const count = (name: string, out: unknown) => () => { calls[name] = (calls[name] ?? 0) + 1; return out; };
 mock.module("herdr", () => fakeHerdr({
   theme: () => ({}), spaces: count("spaces", [{ id: "sp1", folder: "/h/shop-site", machine: null, tabs: [], name: "shop-site" }]),
-  agents: count("agents", []), terminals: count("terminals", []), panes: count("panes", []), machines: count("machines", []),
-  home: count("home", "/h"), shared: count("shared", undefined), appHome: () => "/app", exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+  agents: count("agents", []), terminals: () => { calls.terminals = (calls.terminals ?? 0) + 1; return terms; }, panes: count("panes", []), machines: count("machines", []),
+  home: count("home", "/h"), shared: count("shared", undefined), appHome: () => "/app", exec: async (_cmd: string, args: string[]) => ({ code: 0, stdout: args[1].includes("SHEP_ARTIFACTS") ? artsOut : "", stderr: "" }),
 }));
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
@@ -36,7 +37,7 @@ const ask = (n: number, q: string) => {
 // How often the query itself is split while the rows are made (once for each way it could have been typed).
 function reads(q: string, fn: () => void) {
   const split = String.prototype.split;
-  const typed = new Set([q, "зкщоусе"]); // the query, and as the other layout would have typed it
+  const typed = new Set([q, "кузщке"]); // "report", and as the other layout would have typed it
   let n = 0;
   String.prototype.split = function (this: string, ...args: any[]) {
     if (typed.has(String(this))) n++;
@@ -47,10 +48,17 @@ function reads(q: string, fn: () => void) {
 }
 
 test("the query is read once a search, not once a row", () => {
-  for (const n of [20, 2000]) {
-    const t = jump(n);
-    expect(reads("report", () => t.rows("report"))).toBe(2);
-  }
+  // named sessions too: their rows are matched and ranked by core/search.js
+  terms = Array.from({ length: 30 }, (_, i) => ({ address: `t${i}`, state: "live", program: { name: "Claude Code", key: "claude" }, labels: { "herdr.own-role": `Report ${i}` } }));
+  try {
+    for (const n of [20, 2000]) {
+      const t = jump(n);
+      let rows: any[] = [];
+      // once for the rows of the lists and once for the sessions', whatever their number
+      expect(reads("report", () => (rows = t.rows("report")))).toBe(4);
+      expect(rows.find((r: any) => r.key === "h:session").count).toBe(30);
+    }
+  } finally { terms = []; }
 });
 
 test("a row's status is worked out only for the rows shown; the headings count every match", () => {
@@ -65,15 +73,17 @@ test("a row's status is worked out only for the rows shown; the headings count e
   expect(t.rows("task").filter((r: any) => r.kind === "task")).toHaveLength(100);
 });
 
-test("the words a row is found by are kept between keys, and made again after a read", () => {
+test("the words a row is found by are kept between keys, and made again after a read", async () => {
   const t = jump(4);
+  Object.assign(t, { ver: 0, loading: new Set(), listFiles: new Map() });
   t.rows("t");
   const first = t.indexed;
   t.rows("ta");
   expect(t.indexed).toBe(first);
-  t.lists.get("")[0].tasks[0].title = "Deploy the shop";
-  t.ver = 1;
-  expect(t.rows("deploy").filter((r: any) => r.kind === "task").map((r: any) => r.label)).toEqual(["Deploy the shop"]);
+  // the read ends each registry with the record separator
+  artsOut = JSON.stringify({ folder: "/h/shop-site", artifacts: [{ id: "n1", title: "Deploy notes", at: 1 }] }) + "\n" + String.fromCharCode(30) + "\n";
+  try { await t.read({ notify() {} }, null); } finally { artsOut = ""; }
+  expect(t.rows("deploy").filter((r: any) => r.kind === "artifact").map((r: any) => r.label)).toEqual(["Deploy notes"]);
 });
 
 test("up and down draw the same rows again, without searching again", () => {
