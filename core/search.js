@@ -46,7 +46,7 @@ export function search(q) {
   const typedAs = readings(q).map((words) => (words.some((w) => EDGE.test(w)) ? words.filter((w) => EDGE.test(w)) : words));
   // one pattern a reading, made once: the name is these words and nothing but signs beside them
   const wholes = [...new Set(typedAs.map((words) => bare(words.join(" "))).filter(Boolean))]
-    .map((w) => ({ long: w.length, is: new RegExp(`^${SIGNS}*${w.split(" ").join(`${SIGNS}+`)}${SIGNS}*$`, "u") }));
+    .map((w) => ({ long: w.length, is: new RegExp(`^${SIGNS}*${w.replaceAll(" ", `${SIGNS}+`)}${SIGNS}*$`, "u") }));
   const has = (hay) => typedAs.some((words) => words.every((w) => hay.includes(w)));
   return {
     has,
