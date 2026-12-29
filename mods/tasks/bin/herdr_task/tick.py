@@ -766,7 +766,7 @@ def retry_one(row, k, log, report):
                "at": now(), **({"due": now() + wait * 60000} if wait else {"over": True})}
         report["retries"].append({"address": addr, "reason": row["reason"], "tries": row["tries"], "over": bool(row.get("over"))})
     # A wait counts only while the machine is awake: what it slept meanwhile is added back.
-    if row.get("due"):
+    if row.get("due") and row.get("at"):
         nap = slept_since(row["at"])
         if nap > row.get("slept", 0):
             row = {**row, "due": row["due"] + nap - row.get("slept", 0), "slept": nap}
