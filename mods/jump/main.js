@@ -239,7 +239,7 @@ export default class Jump extends View {
       let group = state === "done" ? "done" : ["todo", "queued", "scheduled"].includes(state) ? "queued" : null;
       let live = [], status = group ? state : null;
       if (!group) {
-        if (find && !find.has(x.hay) && !find.exact([x.ref])) continue;
+        if (find && !find.has(x.hay)) continue;
         live = (alive ??= this.liveAgents()).get(`${x.list.machine ?? ""}|${x.list.slug}#${x.task.id}`) ?? [];
         status = this.status(x.task, live);
         group = status === "needs" || status === "ready" ? "need" : "work";

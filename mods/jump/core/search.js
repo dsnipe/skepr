@@ -21,23 +21,37 @@ export const haystack = (...fields) => fields.filter((f) => f !== undefined && f
 
 // A name as it is typed: its letters and numbers, single spaces between ("shop-site · Assistant" is "shop site assistant").
 const bare = (s) => String(s ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ");
-const escaped = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const EDGE = "[\\p{L}\\p{N}]";
+const EDGE = /[\p{L}\p{N}]/u;
+const SIGNS = "[^\\p{L}\\p{N}]";
+const inWord = (c) => c !== undefined && ((c >= "a" && c <= "z") || (c >= "0" && c <= "9") || (c > "\x7f" && EDGE.test(c)));
+
+// Where one typed word stands in a row that has it: 0 as a whole word, 1 at a word's start, 2 inside one. By indexOf, not
+// a regular expression a row: that is too slow for Herdr's render.
+function standing(hay, w) {
+  let best = 2;
+  for (let i = hay.indexOf(w); i >= 0; i = hay.indexOf(w, i + 1)) {
+    if (inWord(hay[i - 1])) continue;
+    if (!inWord(hay[i + w.length])) return 0;
+    best = 1;
+  }
+  return best;
+}
 
 // What was typed, read once for all the rows (reading it per row was too slow for Herdr's render):
 //   has(hay)      every word typed is in it, in either layout
 //   rank(hay)     for a row that has them: 0 they are whole words of it, 1 they start words, 2 the middle of one
-//   exact(names)  what was typed is one of these names, whole
+//   exact(names)  what was typed is one of these names, whole. Ask only of a row that has the words.
 export function search(q) {
-  const typedAs = readings(q);
-  const patterns = typedAs.map((words) => words.map((w) => ({ starts: new RegExp(`(?<!${EDGE})${escaped(w)}`, "u"), whole: new RegExp(`(?<!${EDGE})${escaped(w)}(?!${EDGE})`, "u") })));
-  const wholes = new Set(typedAs.map((words) => bare(words.join(" "))).filter(Boolean));
+  // signs typed beside words ("Project A · Lead") are not looked for
+  const typedAs = readings(q).map((words) => (words.some((w) => EDGE.test(w)) ? words.filter((w) => EDGE.test(w)) : words));
+  // one pattern a reading, made once: the name is these words and nothing but signs beside them
+  const wholes = [...new Set(typedAs.map((words) => bare(words.join(" "))).filter(Boolean))]
+    .map((w) => ({ long: w.length, is: new RegExp(`^${SIGNS}*${w.split(" ").join(`${SIGNS}+`)}${SIGNS}*$`, "u") }));
   const has = (hay) => typedAs.some((words) => words.every((w) => hay.includes(w)));
-  const every = (hay, kind) => patterns.some((words) => words.every((p) => p[kind].test(hay)));
   return {
     has,
-    rank: (hay) => (every(hay, "whole") ? 0 : every(hay, "starts") ? 1 : 2),
-    exact: (names) => names.some((n) => wholes.has(bare(n))),
+    rank: (hay) => Math.min(...typedAs.map((words) => (words.every((w) => hay.includes(w)) ? Math.max(0, ...words.map((w) => standing(hay, w))) : 2))),
+    exact: (names) => names.some((n) => wholes.some((w) => n.length >= w.long && n.length <= w.long + 8 && w.is.test(n.toLowerCase()))),
   };
 }
 
@@ -82,8 +96,8 @@ export function arrange(items, { q = "", find = String(q).trim() ? search(String
   for (const i of items) {
     if (i.archived) continue;
     if (!find) { if (i.group !== "done") found.get(i.group)?.push(i); continue; }
-    if (i.names && find.exact(i.names)) found.get("best").push(i);
-    else if (find.has(i.hay)) found.get(i.group)?.push(i);
+    if (!find.has(i.hay)) continue;
+    found.get(i.names && find.exact(i.names) ? "best" : i.group)?.push(i);
   }
   const place = new Map(GROUPS.map(([g], n) => [g, n]));
   const sorted = (list) => {
