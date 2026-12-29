@@ -54,23 +54,30 @@ test("the query is read once a search, not once a row", () => {
     for (const n of [20, 2000]) {
       const t = jump(n);
       let rows: any[] = [];
-      // once for the rows of the lists and once for the sessions', whatever their number
+      // once for all the rows, whatever their number: each way it could have been typed is split into words, and once
+      // more as a whole name
       expect(reads("report", () => (rows = t.rows("report")))).toBe(4);
-      expect(rows.find((r: any) => r.key === "h:session").count).toBe(30);
+      expect(rows.find((r: any) => r.key === "h:open").count).toBe(30);
     }
   } finally { terms = []; }
 });
 
-test("a row's status is worked out only for the rows shown; the headings count every match", () => {
-  const t = jump(100);
+test("a task's status is worked out once, and never for a done or a queued one; the headings count every match", () => {
+  const t = jump(100); // half running, half done
   let asked = 0;
-  t.status = () => (asked++, "done");
+  const status = t.status.bind(t);
+  t.status = (...a: any[]) => (asked++, status(...a));
   const rows = t.rows("task");
-  expect(asked).toBe(8);
-  expect(rows.find((r: any) => r.key === "h:task").count).toBe(100);
-  expect(rows.find((r: any) => r.key === "more:task").count).toBe(92);
-  t.more.add("task");
-  expect(t.rows("task").filter((r: any) => r.kind === "task")).toHaveLength(100);
+  expect(asked).toBe(50);
+  expect(rows.find((r: any) => r.key === "h:need").count).toBe(50);
+  expect(rows.find((r: any) => r.key === "more:need").count).toBe(42);
+  // done ones are one folded line, and no row of them is made until it opens
+  expect(rows.find((r: any) => r.key === "fold:done").count).toBe(50);
+  expect(rows.filter((r: any) => r.kind === "task")).toHaveLength(8);
+  t.more.add("need");
+  t.opened = true;
+  const all = t.rows("task").filter((r: any) => r.kind === "task");
+  expect(all).toHaveLength(58);
 });
 
 test("the words a row is found by are kept between keys, and made again after a read", async () => {
@@ -114,11 +121,12 @@ test("Jump asks Herdr once for all its items, however many", () => {
   for (const q of ["", "report"]) {
     const small = ask(200, q), big = ask(2000, q);
     expect(big.calls).toEqual(small.calls);
-    // shared state: one read a key (the icons, the sessions' leads, slots and names), not one an item
-    for (const [name, n] of Object.entries(big.calls)) expect([name, n <= (name === "shared" ? 6 : 2)]).toEqual([name, true]);
+    // shared state: one read a key (the icons, the sessions' leads, slots and names, the panel's rows and the add-ons off), not one an item
+    for (const [name, n] of Object.entries(big.calls)) expect([name, n <= (name === "shared" ? 9 : 2)]).toEqual([name, true]);
   }
   // a task's space and an artifact's folder are still named as before
   const rows = ask(4, "").rows;
   expect(rows.find((r: any) => r.kind === "task").sub).toContain("shop-site");
+  expect(rows.some((r: any) => r.kind === "fold")).toBe(false);
   expect(rows.find((r: any) => r.kind === "artifact" && r.label === "Report 2").sub).toContain("~/other");
 });

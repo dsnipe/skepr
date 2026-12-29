@@ -1,13 +1,13 @@
 // Jump (Cmd+K on a Mac, Ctrl+Shift+K on Linux: keys.json): one box that finds a session, a space, a task, an artifact or a machine and
 // goes there. Opened with mod.open:jump (again closes it), a popup at the top of the window.
-// Type to filter: every word typed must be in the item somewhere, any case (Skepr's
-// matches()). Tasks by id, title, status line, summary and where they ran, Done and archived
-// ones too (archived only once something is typed); artifacts by title, the task that made them
-// and their folder; spaces by name, folder and machine; sessions (Assistants, leads, the roles the
-// person gave: sessions.js) by role, name, space, project and machine. Letters typed in the other
-// keyboard layout find too (core/search.js). Sessions come first: with nothing typed, the one the person
-// was in before, so Enter goes back. The other groups newest first, so with nothing typed the latest
-// work is on top. ↑/↓ and Enter, or a click, go:
+// Type to filter: every word typed must be in the item somewhere, any case. Letters typed in the other keyboard layout
+// find too. What is listed and in what order is core/search.js, the web app's too: with nothing typed the session the
+// person was in before (so Enter goes back), leads and Assistants, the other sessions open in the left panel, tasks that
+// need the person, tasks at work, queued ones, spaces, artifacts, machines. Typed: the same order, a row the words name
+// whole on top, and done tasks folded into one line "Done · N" after the other tasks. Archived tasks are never listed.
+// Tasks are found by id, title, status line, summary and where they ran; artifacts by title, the task that made them and
+// their folder; spaces by name, folder and machine; sessions by role, name, space, project and machine (sessions.js; a
+// task's own agents are not sessions here). ↑/↓ and Enter, or a click, go:
 //   session   its own tab (sessions.js)
 //   space     space.select
 //   machine   its first space
@@ -38,12 +38,10 @@ import { showInSidebar, hasSidebarView } from "./artifact-sidebar.js";
 import { go } from "./repeat.js";
 import { TEXT, RADIUS } from "./ui.js";
 import { guardStart } from "./host-full-view.js";
-import { search, haystack, orderSessions } from "./core/search.js";
+import { search, haystack, arrange, listSessions } from "./core/search.js";
 import { here, recent, visit } from "./recent.js";
 import { sessions, goSession } from "./sessions.js";
 
-const KINDS = ["session", "space", "task", "artifact", "machine"];
-const GROUP = { session: "Sessions", space: "Spaces", task: "Tasks", artifact: "Artifacts", machine: "Machines" };
 const SHOWN = 8; // rows a group shows before "Show N more"
 const ROW = 48, HEAD = 30, MORE = 32;
 // A popup is as tall as what it holds: the list gets its own height, up to this.
@@ -100,11 +98,12 @@ export default class Jump extends View {
     this.repos = new Map(); // "<machine>|<folder>" -> its git repo's name (null: not a repo)
     this.loading = new Set();
     this.more = new Set();  // groups showing every row
+    this.opened = false;    // whether "Done · N" shows its rows
     this.ver = 0;           // bumped when lists, artifacts or repos are read: the index of their words is old
     this.kept = null;       // rows drawn once more as they are (↑/↓ only moves the selection)
     this.sel = null;        // the selected row's key
     this.input = InputState.new({ placeholder: "Search sessions, spaces, tasks, artifacts" });
-    this.input.on("change", (_e, cx) => { this.sel = null; this.kept = null; this.more.clear(); this.scroll.scroll_to_item(0, "top"); cx.notify(); });
+    this.input.on("change", (_e, cx) => { this.sel = null; this.kept = null; this.more.clear(); this.opened = false; this.scroll.scroll_to_item(0, "top"); cx.notify(); });
     this.input.on("submit", (_e, cx) => this.go(this.current, cx));
     this.scroll = VirtualListScrollHandle.new();
     this.input.focus();
@@ -153,13 +152,17 @@ export default class Jump extends View {
     return spaceName(s, { repo, home: s.machine ? null : h, named: Boolean(s.named) });
   }
 
-  // A task's live agents: terminals labelled with its key on its folder's machine.
-  live(list, task) {
-    const key = `${list.slug}#${task.id}`, m = list.machine ?? null;
+  // Every task's live agents, by "<machine>|<list>#<id>": terminals labelled with its key, on its folder's machine.
+  liveAgents() {
     const shown = new Map(agents().map((a) => [a.address, a]));
-    return terminals().filter((k) => k.state === "live" && k.labels?.["herdr.task"] === key && machineOf(k.address) === m)
-      .filter((k) => k.program?.key !== "shell" && !k.program?.shell)
-      .map((k) => ({ address: k.address, status: shown.get(k.address)?.status ?? k.status, turn: k.turn, role: k.labels?.["herdr.role"] ?? "worker" }));
+    const found = new Map();
+    for (const k of terminals()) {
+      if (k.state !== "live" || !k.labels?.["herdr.task"] || k.program?.key === "shell" || k.program?.shell) continue;
+      const key = `${machineOf(k.address) ?? ""}|${k.labels["herdr.task"]}`;
+      if (!found.has(key)) found.set(key, []);
+      found.get(key).push({ address: k.address, status: shown.get(k.address)?.status ?? k.status, turn: k.turn, role: k.labels?.["herdr.role"] ?? "worker" });
+    }
+    return found;
   }
 
   // A task's status as the Tasks panel names it, in short (its full rules: tasks/main.js place()).
@@ -190,9 +193,11 @@ export default class Jump extends View {
       const space = spaceAt(list.machine, list.folder);
       const spaceText = space ? nameOf(space) : null;
       for (const task of list.tasks) {
-        const hay = haystack(`${list.prefix}-${task.id}`, task.title, task.progress?.text, task.summary, task.waits, task.attention, spaceText, list.name, machineName(list.machine));
-        const at = Math.max(0, ...[task.archived, task.done_at, task.ready_at, task.progress?.at, task.started, task.created].filter((x) => typeof x === "number"));
-        tasks.push({ list, task, byId, hay, at, place: [spaceText ?? list.name, remote ? machineName(list.machine) : null].filter(Boolean).join(" · ") });
+        if (task.archived) continue;
+        const ref = `${list.prefix}-${task.id}`;
+        const hay = haystack(ref, task.title, task.progress?.text, task.summary, task.waits, task.attention, spaceText, list.name, machineName(list.machine));
+        const at = Math.max(0, ...[task.done_at, task.ready_at, task.progress?.at, task.started, task.created].filter((x) => typeof x === "number"));
+        tasks.push({ list, task, byId, ref, hay, at, place: [spaceText ?? list.name, remote ? machineName(list.machine) : null].filter(Boolean).join(" · ") });
       }
     }
     for (const [, found] of this.arts) for (const a of found) {
@@ -204,7 +209,7 @@ export default class Jump extends View {
     return (this.indexed = { made, tasks: tasks.sort(newest), arts: arts.sort(newest) });
   }
 
-  // What matches, by group, in each group's order; a row is made (make()) only when it shows.
+  // What matches, by group, in each group's order (core/search.js arrange()); a row is made (make()) only when it shows.
   build(q) {
     const find = q ? search(q) : null; // the query is read once, not once a row
     const h = home(), sps = spaces(), ms = machines();
@@ -217,41 +222,46 @@ export default class Jump extends View {
     const nameOf = (s) => { if (!named.has(s.id)) named.set(s.id, this.nameOf(s, h)); return named.get(s.id); };
     const { tasks, arts } = this.index({ h, remote, sps, spaceAt, nameOf });
     const icons = shared("spaces-chat")?.icons ?? {};
-    const item = (make) => ({ make });
+    const items = this.sessionItems(q, remote, nameOf, icons);
 
-    // Newest first in each group; spaces with no news keep the sidebar's order (a stable sort). The sessions have
-    // their own order (core/search.js).
-    const spaceItems = [];
+    // Spaces with no news keep the sidebar's order (a stable sort).
     for (const s of sps) {
       const name = nameOf(s);
-      if (find && !find.has(haystack(name, s.folder, tilde(s.folder, h), machineName(s.machine)))) continue;
       const at = Math.max(0, ...s.tabs.map((t) => t.changed_at ?? 0));
-      spaceItems.push({ at, make: () => ({ kind: "space", key: `s:${s.id}`, id: s.id, icon: icons[s.id] ?? "#", label: name,
-        sub: [remote ? machineName(s.machine) : null, tilde(s.folder, h) || "~"].filter(Boolean).join(" · "), at, active: s.active, status: s.status }) });
+      items.push({ group: "space", hay: haystack(name, s.folder, tilde(s.folder, h), machineName(s.machine)), names: [name], at,
+        make: () => ({ kind: "space", key: `s:${s.id}`, id: s.id, icon: icons[s.id] ?? "#", label: name,
+          sub: [remote ? machineName(s.machine) : null, tilde(s.folder, h) || "~"].filter(Boolean).join(" · "), at, active: s.active, status: s.status }) });
     }
-    const machineItems = !remote ? [] : ms.filter((m) => !find || find.has(haystack(machineName(m.name)))).map((m) => item(() => {
+    // A task at work or waiting is grouped by its status, worked out once for those that match; the rest by their state.
+    let alive = null;
+    for (const x of tasks) {
+      const state = x.task.state;
+      let group = state === "done" ? "done" : ["todo", "queued", "scheduled"].includes(state) ? "queued" : null;
+      let live = [], status = group ? state : null;
+      if (!group) {
+        if (find && !find.has(x.hay) && !find.exact([x.ref])) continue;
+        live = (alive ??= this.liveAgents()).get(`${x.list.machine ?? ""}|${x.list.slug}#${x.task.id}`) ?? [];
+        status = this.status(x.task, live);
+        group = status === "needs" || status === "ready" ? "need" : "work";
+      }
+      items.push({ group, hay: x.hay, names: [x.ref], at: x.at, make: () => this.taskRow(x, live, status) });
+    }
+    for (const x of arts) items.push({ group: "artifact", hay: x.hay, at: x.at, make: () => this.artifactRow(x, h, remote) });
+    for (const m of remote ? ms : []) items.push({ group: "machine", hay: haystack(machineName(m.name)), make: () => {
       const n = sps.filter((s) => (s.machine ?? null) === (m.name ?? null)).length;
       return { kind: "machine", key: `m:${m.name ?? ""}`, name: m.name, label: machineName(m.name),
         sub: [`${n} space${n === 1 ? "" : "s"}`, m.layout === "unavailable" ? "Offline" : null].filter(Boolean).join(" · "), at: 0 };
-    }));
-    return {
-      session: this.sessionRows(q, h, remote, nameOf).map((r) => item(() => r)),
-      space: spaceItems.sort((a, b) => b.at - a.at),
-      task: tasks.filter((x) => (find ? find.has(x.hay) : !x.task.archived)).map((x) => item(() => this.taskRow(x))),
-      artifact: arts.filter((x) => !find || find.has(x.hay)).map((x) => item(() => this.artifactRow(x, h, remote))),
-      machine: machineItems,
-    };
+    } });
+    return arrange(items, { q, find });
   }
 
-  // A task's row: its status, agents and waits are worked out here, so only for the rows shown.
-  taskRow({ list, task, byId, place, at }) {
-    const live = task.state === "running" || task.state === "ready" ? this.live(list, task) : [];
-    const status = this.status(task, live);
+  // A task's row: what it says and whether it waits on another are worked out here, so only for the rows shown.
+  taskRow({ list, task, byId, ref, place, at }, live, status) {
     const line = status === "working" ? task.progress?.text : status === "needs" ? task.waits ?? task.attention : task.summary;
-    return { kind: "task", key: `t:${list.machine ?? ""}:${list.slug}#${task.id}`, ref: `${list.prefix}-${task.id}`, label: task.title, live, status,
+    return { kind: "task", key: `t:${list.machine ?? ""}:${list.slug}#${task.id}`, ref, label: task.title, live, status,
       pct: task.progress?.done, held: status === "queued" && afterIds(list, task, list.machine, byId).length > 0,
       at_: { machine: list.machine ?? null, folder: list.folder, slug: list.slug, id: task.id }, last: task.agents?.[task.agents.length - 1] ?? null,
-      sub: [task.archived ? "Archived" : STATUS[status], line && capital(String(line).split("\n")[0]), place].filter(Boolean).join(" · "), at };
+      sub: [STATUS[status], line && capital(String(line).split("\n")[0]), place].filter(Boolean).join(" · "), at };
   }
 
   artifactRow({ a, place, at }, h, remote) {
@@ -259,26 +269,30 @@ export default class Jump extends View {
       sub: [a.task, place, remote ? machineName(a.machine) : null, `v${a.version ?? 1}`, ago(a.at)].filter(Boolean).join(" · "), at };
   }
 
-  sessionRows(q, h, remote, nameOf) {
+  // The sessions core/search.js lists, each with its row: the quiet line has what its name doesn't say.
+  sessionItems(q, remote, nameOf, icons) {
     const all = sessions({ nameOf, machineName });
-    const icons = shared("spaces-chat")?.icons ?? {};
-    return orderSessions(all, { q, recent: this.recent, here: this.here }).map((r) => ({ ...r, icon: icons[r.spaceId] ?? "#",
-      sub: [r.previous ? "Previous" : null, r.space, r.project !== r.space ? r.project : null, remote ? machineName(r.machine) : null].filter(Boolean).join(" · ") }));
+    return listSessions(all, { q, recent: this.recent, here: this.here }).map((r) => ({ group: r.group, order: r.order, visited: r.visited,
+      hay: haystack(...r.fields), names: r.names, make: () => ({ ...r, icon: icons[r.spaceId] ?? "#",
+        sub: [r.group === "previous" ? "Previous" : null, r.on && !r.name.includes(r.on) ? r.on : null,
+          // a lead is named by its project: the space it sits in, unless named the same
+          r.project && !r.name.includes(r.space ?? "") && r.space !== r.project ? r.space : null, remote ? machineName(r.machine) : null].filter(Boolean).join(" · ") }) }));
   }
 
-  // The list as drawn: each non-empty group's heading (with how many match), its rows, and "Show N more". What Herdr knows
-  // is asked once for the lot, not once an item (inRender()).
+  // The list as drawn: each group's heading (with how many match), its rows, and "Show N more"; done tasks are one line
+  // "Done · N" that opens in place. What Herdr knows is asked once for the lot, not once an item (inRender()).
   rows(q) {
     return inRender(() => {
-      const all = this.build(q);
       const rows = [];
-      for (const kind of KINDS) {
-        const mine = all[kind];
-        if (!mine.length) continue;
-        rows.push({ kind: "head", key: `h:${kind}`, label: GROUP[kind], count: mine.length });
-        const shown = this.more.has(kind) ? mine : mine.slice(0, SHOWN);
+      for (const g of this.build(q)) {
+        const { group, label, count } = g;
+        if (group === "done") {
+          rows.push({ kind: "fold", key: "fold:done", label, count, open: this.opened });
+          if (!this.opened) continue;
+        } else if (label) rows.push({ kind: "head", key: `h:${group}`, label, count });
+        const shown = this.more.has(group) ? g.items : g.items.slice(0, SHOWN);
         for (const x of shown) rows.push(x.make());
-        if (mine.length > shown.length) rows.push({ kind: "more", key: `more:${kind}`, group: kind, count: mine.length - shown.length });
+        if (count > shown.length) rows.push({ kind: "more", key: `more:${group}`, group, count: count - shown.length });
       }
       return rows;
     });
@@ -286,9 +300,11 @@ export default class Jump extends View {
 
   go(r, cx) {
     if (!r) return;
-    if (r.kind === "more") {
-      this.more.add(r.group);
-      this.sel = null;
+    if (r.kind === "fold" || r.kind === "more") {
+      if (r.kind === "fold") this.opened = !this.opened;
+      else this.more.add(r.group);
+      // "Done" stays selected, so Enter again folds it
+      this.sel = r.kind === "fold" ? r.key : null;
       this.kept = null;
       cx?.notify();
       return;
@@ -335,11 +351,13 @@ export default class Jump extends View {
       return h_flex().w_full().h(HEAD).px(14).pt(10).gap(6).items_center().text_size(TEXT.label).font_medium().text_color(t.dim)
         .child(r.label).child(div().text_color(t.dim).child(String(r.count)));
     }
-    if (r.kind === "more") {
+    if (r.kind === "more" || r.kind === "fold") {
+      const fold = r.kind === "fold";
       return h_flex().w_full().h(MORE).px(6).child(
-        h_flex().flex_1().h_full().px(8).items_center().rounded(RADIUS.card).text_size(TEXT.label).text_color(t.accent).cursor_pointer()
+        h_flex().flex_1().h_full().px(8).items_center().rounded(RADIUS.card).text_size(TEXT.label).text_color(fold ? t.dim : t.accent).cursor_pointer()
+          .when(fold, (el) => el.font_medium())
           .when(on, (el) => el.bg(t.hover)).hover((s) => s.bg(t.hover))
-          .child(`Show ${r.count} more`));
+          .child(fold ? `${r.label} · ${r.count} ${r.open ? "▾" : "▸"}` : `Show ${r.count} more`));
     }
     return h_flex().w_full().h(ROW).px(6).child(
       h_flex().flex_1().min_w(0).h_full().px(8).gap(10).items_center().rounded(RADIUS.card).cursor_pointer()
@@ -348,7 +366,13 @@ export default class Jump extends View {
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(h_flex().min_w(0).gap(8).items_center()
             .when(r.kind === "task", (el) => el.child(div().flex_none().w(this.idWidth).font_family(ID_FONT).text_size(ID_SIZE).text_color(t.dim).child(r.ref)))
-            .child(div().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(t.foreground).when(Boolean(r.active), (d) => d.font_semibold()).child(r.label)))
+            // a session in a project: the project quieter, and cut first; its space and role never
+            .child(r.project
+              ? h_flex().flex_1().min_w(0).text_size(TEXT.body)
+                .child(div().min_w(0).truncate().text_color(t.dim).child(r.project))
+                .child(div().flex_none().text_color(t.dim).child(r.sep))
+                .child(div().flex_none().max_w_full().truncate().text_color(t.foreground).child(r.name))
+              : div().flex_1().min_w(0).truncate().text_size(TEXT.body).text_color(t.foreground).when(Boolean(r.active), (d) => d.font_semibold()).child(r.label)))
           .when(Boolean(r.sub), (el) => el.child(div().min_w(0).truncate().text_size(TEXT.label).text_color(t.dim).child(r.sub)))));
   }
 
@@ -383,7 +407,7 @@ export default class Jump extends View {
       ? v_flex().h(120).items_center().justify_center().gap(4).text_size(13).text_color(t.dim)
         .child(loading ? "Reading tasks and artifacts…" : q ? "Nothing found. Try fewer words." : "Nothing here.")
       : null;
-    const sizes = rows.map((r) => (r.kind === "head" ? HEAD : r.kind === "more" ? MORE : ROW));
+    const sizes = rows.map((r) => (r.kind === "head" ? HEAD : r.kind === "more" || r.kind === "fold" ? MORE : ROW));
     const listH = Math.min(LIST_MAX, sizes.reduce((a, b) => a + b, 0));
     return v_flex().id("jump").w_full().bg(t.popover).text_size(13)
       .on_key_down((e, cx) => {

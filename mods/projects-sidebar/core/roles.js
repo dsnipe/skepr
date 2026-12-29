@@ -68,3 +68,16 @@ export function whoIs(k, { lead = false, waiting = false, name = null, program =
 
 // Which of a tab's sessions (records, in pane order) the tab is named for: its Assistant, else the first.
 export const ownerOf = (sessions) => sessions.find(isAssistant) ?? sessions[0] ?? null;
+
+// What a list of several sessions calls one (the search), so two Assistants are told apart: whose it is, from the wide to
+// the narrow, the role last. { project, sep, name, label }: project and sep are drawn quieter and are cut first; name
+// (the space and the role) never is; label is the whole of it. A lead is "Project A · Lead", wherever it sits; a session
+// without a role goes by what it is on (its tab's name). A space named as its project isn't said twice.
+export function sessionName({ role = null, project = null, space = null, on = null } = {}) {
+  const lead = Boolean(project) && (role === ROLE.lead || role === ROLE.assistant + BOTH + ROLE.lead);
+  const same = Boolean(project && space) && project.trim().toLowerCase() === space.trim().toLowerCase();
+  const name = lead ? ROLE.lead : [space, role ?? on ?? "Agent"].filter(Boolean).join(BOTH);
+  const head = !project || (!lead && same) ? null : project;
+  const sep = lead ? BOTH : " › ";
+  return { project: head, sep: head ? sep : "", name, label: head ? head + sep + name : name };
+}

@@ -315,6 +315,9 @@ function byProject(snap: Snapshot, fold: string[], mine: PlaceOrder) {
 /** every machine open, the offline ones too */
 const allOpen = (snap: Snapshot) => (snap.machines ?? []).map((m) => m.id)
 
+/** every space in the order the list has them, the folded ones too (Jump orders its sessions by it) */
+export const listOrder = (snap: Snapshot) => shownIds(snap, [], {}, allOpen(snap))
+
 /** the spaces of the sidebar as they show, top to bottom */
 function shownIds(snap: Snapshot, fold: string[], mine: PlaceOrder, opened?: string[]) {
   const g = byProject(snap, fold, mine)
