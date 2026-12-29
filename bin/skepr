@@ -3437,8 +3437,8 @@ def codex_daemon_notes(root_is_home):
             if tid:
                 chats[tid] = next((a for a in args if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", a)), "<id>")
     notes = [f"Codex in {terminal_words(tid)} runs without --no-daemon, through Codex's shared background server: its "
-             f"chat can't find the conversation, and other Codex hooks may act as this terminal. Quit it there, then: "
-             f"codex --no-daemon resume {sid}" for tid, sid in chats.items()]
+             f"chat can't find the conversation, and other Codex hooks may act as this terminal. Its chat offers "
+             f"\"Restart to open it here\"; or quit it there, then: codex --no-daemon resume {sid}" for tid, sid in chats.items()]
     for pid in servers:
         env = hc_identity(pid)
         if env:
@@ -3447,6 +3447,119 @@ def codex_daemon_notes(root_is_home):
             notes.append(f"Codex's background server (pid {pid}) carries {names}{whose}: hooks and commands of any "
                          f"Codex that uses it may act as that terminal. Once no Codex needs it: codex app-server daemon stop")
     return notes
+
+
+# ---- the question about Codex's shared server (SF-283) ---------------------------------------
+# Its Codex feature daemon_auto_start (on by default) makes a plain `codex` join one background server, and the chat
+# can't tell which conversation on it is whose. Turned off only with the person's yes, through codex's own command, and
+# only for the real home: a scratch root has no Codex of its own.
+
+SHARED = "daemon_auto_start"
+SHARED_OFF = f"codex features disable {SHARED}"
+SHARED_ON = f"codex features enable {SHARED}"
+SHARED_LOST = ("It is a Codex setting for this whole computer, outside Herdr too, and what needs the shared server "
+               "(remote control, for one) goes without it.")
+STOP_STEPS = ["finish what the Codex sessions on it are doing, and quit them",
+              "`codex app-server daemon stop` (it ends every session still on it)",
+              "start codex again (`codex resume` continues a conversation)"]
+
+
+def codex_run(args, home=None):
+    """`codex <args>`, or None when there is no codex or it can't run."""
+    exe = shutil.which("codex")
+    if not exe:
+        return None
+    env = dict(os.environ, CODEX_HOME=home) if home else None
+    try:
+        return subprocess.run([exe, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              errors="replace", timeout=30, env=env)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def codex_shared(home=None):
+    """Whether Codex starts its shared server: True or False, or None (no codex, or one without the feature)."""
+    p = codex_run(["features", "list"], home)
+    if not p or p.returncode:
+        return None
+    for line in p.stdout.splitlines():
+        words = line.split()
+        if len(words) > 2 and words[0] == SHARED and words[-1] in ("true", "false"):
+            return words[-1] == "true" if "removed" not in words else None
+    return None
+
+
+def codex_server_running(home=None):
+    p = codex_run(["app-server", "daemon", "version"], home)
+    return bool(p) and p.returncode == 0
+
+
+def stop_words():
+    return ("Codex's shared server is running, and Skepr leaves it: a plain codex joins it until it stops. When it suits you:"
+            + "".join(f"\n      {n}. {x}" for n, x in enumerate(STOP_STEPS, 1)))
+
+
+def codex_ask(r, rec, root_is_home, yes):
+    """Install and update: once, ask whether to turn Codex's shared server off, and remember the answer in rec."""
+    if not root_is_home or "codex_daemon" in rec or codex_shared() is not True:
+        return
+    why = "a `codex` you start by hand goes through Codex's shared background server, and Skepr's chat can't show it"
+    if r.dry or yes or not sys.stdin.isatty():
+        r.notes.append(f"Codex: {why}. Nothing was changed; to turn that server off: {SHARED_OFF} ({SHARED_LOST})")
+        return
+    say(f"Codex: {why}.\n  Turning the shared server off fixes that. {SHARED_LOST}")
+    try:
+        answer = input("Turn Codex's shared server off? [y/N] ").strip().lower()
+    except EOFError:
+        r.notes.append(f"Codex: no answer, so nothing was changed. To turn its shared server off: {SHARED_OFF}")
+        return
+    if answer not in ("y", "yes"):
+        rec["codex_daemon"] = {"off_by_skepr": False}
+        r.notes.append(f"Codex's shared server stays on, and this isn't asked again. To turn it off later: {SHARED_OFF}")
+        return
+    p = codex_run(["features", "disable", SHARED])
+    if not p or p.returncode or codex_shared() is not False:
+        why = (p.stderr.strip().splitlines() or ["it is still on"])[-1] if p else "codex didn't run"
+        r.notes.append(f"Codex's shared server is still on ({why}). To turn it off: {SHARED_OFF}")
+        return
+    rec["codex_daemon"] = {"off_by_skepr": True, "home": os.environ.get("CODEX_HOME")}
+    r.notes.append(f"Codex's shared server is off ({SHARED_OFF}); uninstalling Skepr turns it on again")
+    if codex_server_running():
+        r.notes.append(stop_words())
+
+
+def codex_put_back(rec, root_is_home, dry):
+    """Uninstall: the shared server on again, only if Skepr turned it off and it is still off."""
+    was = rec.get("codex_daemon") or {}
+    if not root_is_home or not was.get("off_by_skepr"):
+        return
+    home = was.get("home")
+    how = (f"CODEX_HOME={shlex.quote(home)} " if home else "") + SHARED_ON
+    if not shutil.which("codex"):
+        say(f"  Codex isn't on the PATH, so its shared server stays off as Skepr set it. To turn it on: {how}")
+        return
+    if codex_shared(home) is not False:
+        return   # turned on since, or a Codex without the feature: theirs
+    if dry:
+        say(f"  would turn Codex's shared server on again ({SHARED_ON})")
+        return
+    p = codex_run(["features", "enable", SHARED], home)
+    say("  Codex's shared server is on again, as before Skepr" if p and p.returncode == 0
+        else f"  Codex's shared server is still off. To turn it on: {how}")
+
+
+def codex_server_notes(root_is_home):
+    """doctor's line on the shared server: on, and the command; or off with one still running."""
+    if not root_is_home:
+        return []
+    on = codex_shared()
+    if on:
+        return [f"Codex's shared server is on: a `codex` you start by hand won't show in the chat. To turn it off: "
+                f"{SHARED_OFF} ({SHARED_LOST})"]
+    if on is False and codex_server_running():
+        return [f"Codex's shared server is off but still running, and a plain codex joins it. Once no session needs it: "
+                f"codex app-server daemon stop"]
+    return []
 
 
 def agent_browser_state(root):
@@ -3672,6 +3785,7 @@ def cmd_install(a, update=False):
         install_guard(r, src, rec)
     if not a.no_hooks:
         rec["hooks"] = add_hooks(r, rec)
+    codex_ask(r, rec, home, a.yes)
     rec.update({"version": VERSION, "source": src, "at": r.stamp, "root": root}, **version_record(a, rec, src, was, r.notes))
     if a.dry_run:
         say("  keys.json: " + ("would change" if keys_changed else "nothing to add"))
@@ -3807,6 +3921,7 @@ def cmd_install_web(a, update=False):
     move_data(r, a, home, again=taking)
     went_off_note(r, rec, was)
     usage_log_note(r, rec)
+    codex_ask(r, rec, home, a.yes)
     set_port(a, rec)
     set_https_port(a, root)
     started = time.time()
@@ -3873,6 +3988,7 @@ def uninstall_web(a, root, rec, w):
     if not a.dry_run and os.path.realpath(rec.get("source") or "") == sent and not os.path.exists(os.path.join(sent, ".git")):
         shutil.rmtree(sent, ignore_errors=True)
     say(f"Skepr (web only) uninstalled from {root}{' (dry run)' if a.dry_run else ''}. Your data and your own changes stay.")
+    codex_put_back(rec, root == os.path.realpath(real_home()), a.dry_run)
     say_stays(root, w)
     for k in kept:
         say(f"  kept (changed or yours): {k}")
@@ -4180,7 +4296,7 @@ def cmd_doctor(a):
             say(f"  ✗ {x}")
         ab = agent_browser_state(root)
         cs = codex_sandbox_state(home)
-        for x in s_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_daemon_notes(home) + channel_lines(rec, root):
+        for x in s_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_server_notes(home) + codex_daemon_notes(home) + channel_lines(rec, root):
             say(f"  - {x}")
         if not bad + s_bad:
             say("  ✓ whole")
@@ -4222,7 +4338,7 @@ def cmd_doctor(a):
     ab = agent_browser_state(root)
     cs = codex_sandbox_state(home)
     pn = projects_note(root, rec)
-    for x in warn + t_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_daemon_notes(home) + ([pn] if pn else []) + channel_lines(rec, root):
+    for x in warn + t_notes + ([ab] if ab else []) + ([cs] if cs else []) + codex_server_notes(home) + codex_daemon_notes(home) + ([pn] if pn else []) + channel_lines(rec, root):
         say(f"  - {x}")
     holds = [p for p in hold_paths(root) if os.path.exists(p)]
     if bad:
@@ -4481,6 +4597,7 @@ def uninstall_window(a, root, rec, w):
                 except OSError:
                     pass
     say(f"Skepr uninstalled from {root}{' (dry run)' if a.dry_run else ''}. Your data and your own changes stay.")
+    codex_put_back(rec, root == os.path.realpath(real_home()), a.dry_run)
     say_stays(root, w)
     for k in kept:
         say(f"  kept (changed or yours): {k}")
