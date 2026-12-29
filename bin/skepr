@@ -3024,6 +3024,8 @@ def drop_moved_keys(r, ours, have, out, old):
         if ctx not in ours or key in ours[ctx]:
             continue
         k, binds = out[name], have.get(ctx, {})
+        if any(keys.get(key) == k["value"] for keys in ours.values()):
+            continue   # only its section moved: the same key does the same
         if binds.get(key) != k["value"]:
             out.pop(name)
             continue
