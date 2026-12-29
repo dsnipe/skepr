@@ -169,8 +169,10 @@ def move_data(r, a, home, again=False):
         r.notes.append(f"Skepr's data stays in {short(where_for(r.root).old_dir)} for now ({e}); `skepr migrate` tries again")
         return
     if a.dry_run:
-        if res["moved"]:
-            say("  data: would move " + ", ".join(sorted(res["moved"])) + " into Skepr's own folders")
+        w = where_for(r.root)
+        there = sorted(k for k in res["moved"] if os.path.lexists(w.old(k)))   # on a new machine there is nothing to move
+        if there:
+            say("  data: would move " + ", ".join(there) + " into Skepr's own folders")
         return
     line = L.summary(res)
     if line:
@@ -1454,6 +1456,9 @@ def install_service(r, rec, home):
         return None
     fence_worktrees(r)
     bun = bun_path()
+    if not bun and r.dry and home:
+        say(f"  the Skepr service would start ({UNIT if sys.platform != 'darwin' else PLIST}), on Bun, installed first")
+        return None
     if not bun:
         r.notes.append("the Skepr service needs bun (https://bun.sh): install it, then run this again")
         return None
@@ -3343,7 +3348,7 @@ def check_tools(root_is_home):
     else:
         optional.update({"pw-record": "dictation and voice calls in the window", "pw-play": "voice calls in the window"})
     for name, what in optional.items():
-        if not shutil.which(name):
+        if not (bun_path() if name == "bun" else shutil.which(name)):   # the window's mods look in ~/.bun/bin too
             notes.append(f"optional: {name} isn't on the PATH ({what})")
     return bad, notes
 
@@ -3364,6 +3369,7 @@ def cmd_install(a, update=False):
             raise Stop(f"{r.p(APP)} isn't there: open Herdr once first, so it writes its home")
         r.notes.append(f"{r.p(APP)} didn't exist: made (a scratch root)")
     build_web(r, src, home, a)
+    notes = [x for x in notes if not (x.startswith("optional: bun ") and bun_path())]   # it may have just put Bun in
     manifest, mods, items = source_items(src, root)
     taking = bool(rec) and (bool(rec.get("renaming")) or not os.path.isfile(os.path.join(root, RECORD)))   # from before the rename
     projects, tried = not projects_off(root), experiments_on(root)

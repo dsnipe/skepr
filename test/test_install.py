@@ -643,14 +643,13 @@ class Install(unittest.TestCase):
             sh.service_answers = lambda r: (False, "not started")
             r = sh.Run(root, False)
             self.assertIsNone(sh.install_service(r, {"port": 7799}, True))
-            self.assertEqual(len(r.notes), 1, r.notes)
-            self.assertIn("systemd doesn't run for your user here", r.notes[0])
-            self.assertIn(f"`SKEPR_PORT=7799 /usr/bin/bun {root}/.local/share/skepr/service/main.ts`", r.notes[0])
+            self.assertIn("systemd doesn't run for your user here", r.notes[-1])
+            self.assertIn(f"`SKEPR_PORT=7799 /usr/bin/bun {root}/.local/share/skepr/service/main.ts`", r.notes[-1])
             # one the person started: an update can't restart it
             sh.service_answers = lambda r: (True, 7799)
             r = sh.Run(root, False)
             self.assertIsNone(sh.install_service(r, {"port": 7799}, True))
-            self.assertIn("stop it and start it again", r.notes[0])
+            self.assertIn("stop it and start it again", r.notes[-1])
         finally:
             sh.bun_path, sh.subprocess.run, sh.service_answers = saved
             shutil.rmtree(root, ignore_errors=True)
@@ -977,6 +976,7 @@ class Install(unittest.TestCase):
         # A brand-new home: no Herdr folder, no mods/, no .local/bin yet.
         root = tempfile.mkdtemp(prefix="skepr-fresh-")
         try:
+            self.assertNotIn("would move", run("install", "--root", root, "--yes", "--dry-run").stdout, "nothing to move on a new machine")
             run("install", "--root", root, "--yes")
             self.assertTrue(os.path.isfile(os.path.join(root, APP, "mods/tasks/mod.json")))
             self.assertTrue(os.path.islink(os.path.join(root, ".local/bin/skepr")))

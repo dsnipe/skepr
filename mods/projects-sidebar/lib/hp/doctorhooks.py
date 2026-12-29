@@ -184,7 +184,7 @@ def check_hook_python(env):
                  if short else "; hooks started with a short PATH would find no python3 and do nothing")
     if version is None:
         return warn("DOC-HOOK-PYTHON", "hooks run on %s: could not read its version; %s%s" % (found, FIX_PYTHON, extra))
-    if system or tuple(int(x) for x in version.split(".")[:2]) < (3, 10):
+    if tuple(int(x) for x in version.split(".")[:2]) < (3, 10):   # macOS's own is 3.9; a Linux's own is mostly newer
         return warn("DOC-HOOK-PYTHON", "hooks run on %s, %s: about 3x slower per call than 3.10+; %s%s"
                     % (where, "the system python" if system else "a python older than 3.10", FIX_PYTHON, extra))
     return info("DOC-HOOK-PYTHON", "hooks run on %s%s" % (where, extra))
