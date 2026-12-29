@@ -1022,10 +1022,13 @@ def web_stale(src):
 
 
 def install_bun():
-    """Bun's own installer (https://bun.sh/install, into ~/.bun), as Serve from does on another machine."""
+    """Bun's own installer (https://bun.sh/install, into ~/.bun), as Serve from does on another machine.
+    -> (its path or None, why not in the installer's own words: it needs unzip, say)"""
     say("  installing Bun (https://bun.sh/install, into ~/.bun)")
-    subprocess.run(["sh", "-c", "curl -fsSL https://bun.sh/install | bash"], capture_output=True)
-    return bun_path()
+    p = subprocess.run(["sh", "-c", "curl -fsSL https://bun.sh/install | bash"], capture_output=True, text=True, errors="replace")
+    said = [x.strip() for x in re.sub(r"\x1b\[[0-9;]*m", "", f"{p.stdout}\n{p.stderr}").splitlines() if x.strip()]
+    why = next((x for x in said if x.startswith("error:")), said[-1] if said else "")
+    return bun_path(), re.sub(r"^error:\s*", "", why)[:200]
 
 
 def build_web(r, src, home, a):
@@ -1038,8 +1041,10 @@ def build_web(r, src, home, a):
         say(f"  the web app {why}: would build it (bun install, bun run build){'' if bun_path() else ', installing Bun first'}")
         return
     # Bun goes on the real machine: only for an install into the real home, never for a scratch --root
-    bun = bun_path() or (install_bun() if home else None)
-    err = None if bun else "Bun isn't installed (https://bun.sh)"
+    bun, why_not = bun_path(), ""
+    if not bun and home:
+        bun, why_not = install_bun()
+    err = None if bun else "Bun isn't installed (https://bun.sh)" + (f", and its installer stopped: {why_not}" if why_not else "")
     if bun:
         say(f"  the web app {why}: building it in {src} (bun install, bun run build)")
         for argv in ([bun, "install", "--frozen-lockfile"], [bun, "run", "build"]):
@@ -1407,16 +1412,34 @@ def was_service(root, start):
             return True
         return os.path.isfile(os.path.join(root, WAS_PLIST)) and launchd_start(os.path.join(root, WAS_PLIST))
     if start:
-        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
-    return subprocess.run(["systemctl", "--user", *(("enable", "--now") if start else ("disable", "--now")), f"{WAS}.service"],
-                          capture_output=True).returncode == 0
+        systemctl("daemon-reload")
+    return systemctl(*(("enable", "--now") if start else ("disable", "--now")), f"{WAS}.service") == 0
+
+
+def systemctl(*args):
+    """`systemctl --user …` -> its exit code; 127 where there is no such program (a container, a Linux without systemd)."""
+    try:
+        return subprocess.run(["systemctl", "--user", *args], capture_output=True).returncode
+    except OSError:
+        return 127
+
+
+def by_hand(root, port=None):
+    """Linux without systemd for this user (none at all, or no session of theirs): nothing starts the service, so the
+    person does. -> what to say, or None where systemd answers (or on macOS)."""
+    if sys.platform == "darwin" or systemctl("show-environment") == 0:
+        return None
+    port = port or (load_record(root) or load_web_record(root) or {}).get("port")
+    main = os.path.join(root, SHARE, "service", "main.ts")
+    return ("systemd doesn't run for your user here, so nothing starts the Skepr service. Start it yourself and keep it running: "
+            f"`{f'SKEPR_PORT={port} ' if port else ''}{shlex.quote(bun_path() or 'bun')} {shlex.quote(main)}`")
 
 
 def stop_service():
     if sys.platform == "darwin":
         launchd_gone(AGENT)
     else:
-        subprocess.run(["systemctl", "--user", "disable", "--now", "skepr.service"], capture_output=True)
+        systemctl("disable", "--now", "skepr.service")
 
 
 def install_service(r, rec, home):
@@ -1467,10 +1490,9 @@ def install_service(r, rec, home):
         launchd_gone(AGENT)
         ok = launchd_start(r.p(rel))
     else:
-        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
-        ok = managed is not None or subprocess.run(["systemctl", "--user", "enable", "skepr.service"],
-                                                   capture_output=True).returncode == 0
-        ok = ok and subprocess.run(["systemctl", "--user", "restart", "skepr.service"], capture_output=True).returncode == 0
+        systemctl("daemon-reload")
+        ok = managed is not None or systemctl("enable", "skepr.service") == 0
+        ok = ok and systemctl("restart", "skepr.service") == 0
     why = "it didn't start"
     if ok:
         # started is not answering: another app may hold its port (GitHub #635), and the service then stops at once
@@ -1490,6 +1512,12 @@ def install_service(r, rec, home):
                        if back else f"the one from before was put back, but it didn't start either ({WAS_AGENT})")
                        + ": your agents and tasks go on. Fix that, then run this again to finish the rename")
         return False
+    alone = None if ok else by_hand(r.root, rec.get("port"))
+    if alone:
+        # one the person started before this update still runs the code from before it
+        r.notes.append("the Skepr service you started yourself runs the version from before: stop it and start it again"
+                       if service_answers(r.root)[0] else alone)
+        return None
     # only an answer from another app says it holds the port; no answer yet may be a slow start (GitHub #1048)
     r.notes.append("the Skepr service is running" if ok else
                    f"{why}; `skepr doctor` says more" if str(why).startswith("another app") else
@@ -1704,7 +1732,7 @@ def rename_finish(r, rec, web=False):
         if not rel.startswith(f"{APP}/layouts/") and os.path.lexists(r.p(rel)):
             os.remove(r.p(rel))
     if sys.platform != "darwin" and os.path.realpath(r.root) == os.path.realpath(real_home()):
-        subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+        systemctl("daemon-reload")
     for top in sorted({rel[len(WAS_SHARE) + 1:].split("/")[0] for rel in ren["files"] if rel.startswith(WAS_SHARE + "/")}):
         prune(r.p(f"{WAS_SHARE}/{top}"))
     link = r.p(f"{BIN}/{WAS}")
@@ -3633,7 +3661,8 @@ def uninstall_web(a, root, rec, w):
         if sys.platform == "darwin":
             subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{AGENT}"], capture_output=True)
         elif not managed_unit(root):   # someone else's unit (#1048) is theirs to stop
-            subprocess.run(["systemctl", "--user", "disable", "--now", "skepr.service"], capture_output=True)
+            systemctl("disable", "--now", "skepr.service")
+            still_runs(root)
     for name, dest in rec.get("links", {}).items():
         p = r.p(f"{BIN}/{name}")
         if os.path.islink(p) and os.path.realpath(p) == os.path.realpath(dest) and not a.dry_run:
@@ -3977,7 +4006,7 @@ def cmd_doctor(a):
                    if read(r.p(rel)) is not None and not is_ours(rec, rel, read(r.p(rel)))] + d_notes + s_notes
         if home and has_unit(root):
             up, why = service_answers(root)
-            s_bad += [] if up else [why]
+            s_bad += [] if up else [by_hand(root) or why]
         say(f"Skepr {rec.get('version')} (web only) under {root} (from {rec.get('source')}, {rec.get('at')})")
         for x in bad + s_bad:
             say(f"  ✗ {x}")
@@ -4013,7 +4042,7 @@ def cmd_doctor(a):
         # installed but not answering (a busy port crash-loops it, GitHub #635): not whole
         if has_unit(root):
             up, why = service_answers(root)
-            bad += [] if up else [why]
+            bad += [] if up else [by_hand(root) or why]
             # a note, never "not whole": the installer's sync hold goes only for a whole install
             tick = tick_line(root) if up else None
             if tick and "OVERDUE" in tick:
@@ -4122,6 +4151,12 @@ def say_stays(root, w):
         say(f"  backups stay in: {short(backups)}")
 
 
+def still_runs(root):
+    """A service the person started by hand (by_hand) is theirs to stop: an uninstall says so."""
+    if by_hand(root) and service_answers(root)[0]:
+        say("  the Skepr service you started yourself still runs: stop it")
+
+
 def cmd_uninstall(a):
     root = os.path.realpath(a.root or real_home())
     rec = load_record(root)
@@ -4152,7 +4187,8 @@ def uninstall_window(a, root, rec, w):
         if sys.platform == "darwin":
             subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{AGENT}"], capture_output=True)
         else:
-            subprocess.run(["systemctl", "--user", "disable", "--now", "skepr.service"], capture_output=True)
+            systemctl("disable", "--now", "skepr.service")
+            still_runs(root)
     if not a.dry_run:
         stop_news_loop(root, rec.get("mods", {}))
     # Mods: a folder holding only our unchanged files (and Herdr's generated ones) goes in one step.
@@ -4340,7 +4376,7 @@ if [ -f "$HOME/.config/herdr-app/data/skepr/installed.json" ] || grep -qs '"file
   echo "Skepr's whole layout is installed there: update it there (skepr update; one from before the rename: ./install.sh), then move again" >&2; exit 5; fi
 if ! command -v bun >/dev/null; then
   echo "installing Bun (bun.sh) there"
-  curl -fsSL https://bun.sh/install | bash >/dev/null 2>&1 || { echo "couldn't install Bun there (https://bun.sh)" >&2; exit 4; }
+  curl -fsSL https://bun.sh/install | bash >/dev/null 2>&1 || { echo "couldn't install Bun there (https://bun.sh): its installer needs curl and unzip" >&2; exit 4; }
 fi
 d="$HOME/.local/share/skepr-src"
 rm -rf "$d.new"; mkdir -p "$d.new"; tar xzf - -C "$d.new"
@@ -4733,7 +4769,7 @@ def restart_service(root):
     if sys.platform == "darwin":
         ok = subprocess.run(["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{AGENT}"], capture_output=True).returncode == 0
     else:
-        ok = subprocess.run(["systemctl", "--user", "restart", "skepr.service"], capture_output=True).returncode == 0
+        ok = systemctl("restart", "skepr.service") == 0
     say("  the Skepr service started again on the new paths" if ok else "  restart the Skepr service (it reads its folders when it starts)")
 
 
