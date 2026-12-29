@@ -405,8 +405,10 @@ export function order(section) {
 }
 
 // Whether every word typed is in one of these, any case (Skepr's matches(): its lists' filters).
+// The words typed are read once, not once a row (a list calls this for every row in one render).
+let asked, words = [];
 export function matches(q, ...fields) {
-  const words = String(q).toLowerCase().split(/\s+/).filter(Boolean);
+  if (q !== asked) [asked, words] = [q, String(q).toLowerCase().split(/\s+/).filter(Boolean)];
   const all = fields.filter((f) => f != null && f !== "").join(" ").toLowerCase();
   return words.every((w) => all.includes(w));
 }
