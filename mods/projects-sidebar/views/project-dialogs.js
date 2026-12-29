@@ -37,7 +37,8 @@ export function openPlan(action, { changed = false, project, args } = {}) {
 }
 
 // danger: the red button of a change that removes something (Delete project, U5): the theme's own "blocked" colour, white text.
-export const button = (id, label, t, primary, onClick, danger = false) =>
+// hint: its key, after the words (lib/main-key.js mainText()).
+export const button = (id, label, t, primary, onClick, danger = false, hint = null) =>
   h_flex()
     .id(id)
     .h(32)
@@ -51,7 +52,8 @@ export const button = (id, label, t, primary, onClick, danger = false) =>
     .cursor_pointer()
     .hover((s) => s.opacity(0.88))
     .on_click(onClick)
-    .child(label);
+    .child(label)
+    .when(Boolean(hint), (el) => el.gap(6).child(div().flex_none().text_size(TEXT.label).opacity(0.65).child(hint)));
 
 // ── The shared frame: a title, a body, a row of buttons; Esc closes ──────────────────────────────────────────────────────────────────────
 

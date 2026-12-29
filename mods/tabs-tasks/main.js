@@ -6,6 +6,7 @@ import { spacesWithChats as spaces, sweep } from "./parked.js";
 import { agentIn, isCoordinator, isCoordinatorTab, tabAgent, closeTab, watchNewSpaces, newSpace, openCoordinator, renameTab, renameSpace } from "./coordinator.js";
 import { startTick, tickOnChange } from "./tick.js";
 import { startInbox, count as inboxCount, readyCount, showInbox, toAlert } from "./inbox.js";
+import { nextWait } from "./next-wait.js";
 import { serveRemote } from "./secrets.js";
 import { watchService } from "./service.js";
 import { startBridge } from "./bridge.js";
@@ -159,6 +160,8 @@ export default class Tabs extends View {
         if (c === "move") { const ask = askedMove(); if (ask) cx.spawn((cx) => moveSession(ask, cx)); }
         // A toast's "needs you": the Tasks panel, on its Active tab.
         if (c === "inbox") showInbox();
+        // Cmd+Y: the next thing that waits on the person, whatever is on screen.
+        if (c === "next-wait") nextWait();
         // An agent's alert (herdr-task alert), clicked: "alert-<terminal>" ("~" for "/"), to that agent (inbox.js).
         if (c.startsWith("alert-")) toAlert({ terminal: c.slice(6).replace(/~/g, "/") });
       }

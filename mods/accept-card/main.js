@@ -23,6 +23,7 @@ import { ACCEPT, acceptLabel, docOpen, docsMore, words, readable, commitsLine, f
 import { detach, settle } from "./core/pending.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
+import { isMain, mainText, MainButton } from "./main-key.js";
 
 export { words, readable };
 
@@ -142,6 +143,7 @@ export default class AcceptCard extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
     this.handle.focus();
+    this.main = new MainButton();   // Cmd+Enter accepts; plain Enter does nothing
     this.t = null;        // the task, with its evidence
     this.error = null;    // why it couldn't be read, or accepted
     this.busy = false;    // accepting
@@ -337,6 +339,8 @@ export default class AcceptCard extends View {
     const ready = x?.state === "ready";
     const settled = Boolean(x && !ready);
     const w = e ? words(e) : null;
+    const can = ready && !this.busy ? `${p.machine ?? ""}:${p.folder}:${p.ref}` : null;
+    this.main.seen(can);
     const body = !x
       ? div().text_color(this.error ? red() : t.dim).child(this.error ?? ACCEPT.reading)
       : v_flex().w_full().gap(16).pb(4)
@@ -351,6 +355,7 @@ export default class AcceptCard extends View {
     return v_flex().id("accept-card").track_focus(this.handle)
       .on_key_down((ev, cx) => {
         if (ev.key === "escape") this.close();
+        else if (isMain(ev)) this.main.press(ev, can, () => this.accept(cx));
         else return;
         cx.stop_propagation();
       })
@@ -370,7 +375,7 @@ export default class AcceptCard extends View {
         // to accept.
         .child(settled ? dialogFooter({ onCancel: () => this.close(), cancelLabel: ACCEPT.close })
           : dialogFooter({ onCancel: () => this.close(), cancelLabel: ACCEPT.cancel,
-            primary: { id: "accept", label: this.busy ? ACCEPT.accepting : acceptLabel(e), disabled: !(ready && !this.busy), onClick: (_e, cx) => this.accept(cx) } })));
+            primary: { id: "accept", label: this.busy ? ACCEPT.accepting : acceptLabel(e), disabled: !can, hint: mainText(), onClick: (_e, cx) => this.accept(cx) } })));
   }
 }
 

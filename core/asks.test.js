@@ -77,3 +77,14 @@ test("a row shows a whole request before its Allow, or none", () => {
   // a file written or edited shows its content only on the card
   for (const tool_name of ["Write", "Edit", "mcp__x__y"]) expect(rowLine({ tool_name, tool_input: { file_path: "/a", content: "c" } })).toBeNull();
 });
+
+test("what a title had to shorten stands whole in the detail: nothing is allowed unread", () => {
+  const long = "shop-site orders ".repeat(12).trim();
+  for (const [tool, input] of [["WebSearch", { query: long }], ["Grep", { pattern: long, path: "/srv/shop-site" }], ["Glob", { pattern: long }]]) {
+    const w = words({ tool_name: tool, tool_input: input });
+    expect(w.detail.split("\n")[0]).toBe(long);
+    expect(w.cut).toBe(false);
+  }
+  expect(words({ tool_name: "WebSearch", tool_input: { query: "orders" } }).detail).toBe("");
+  expect(words({ tool_name: "Grep", tool_input: { pattern: "orders", path: "/srv/shop-site" } }).detail).toBe("/srv/shop-site");
+});

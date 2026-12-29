@@ -9,6 +9,7 @@ import { leadSign } from "../lead-sign.js";
 import { showLeadHere } from "../lead-tab.js";
 import { Icon, TEXT } from "./ui.js";
 import { toast } from "../ui.js";
+import { isMain, mainText, MainButton } from "../main-key.js";
 import { button, newSpace, openAdd, openLeadPick, openNewProject, openPlan, openRename, openSettings } from "./project-dialogs.js";
 
 const CHANGE_MS = 10000; // a change or its plan
@@ -380,6 +381,9 @@ class Card {
 
   enter() {}
 
+  // The main key (Cmd+Enter): a card with nothing to press takes it and does nothing.
+  main() {}
+
   arrow() {}
 
   // body: elements; buttons: the row under them.
@@ -389,6 +393,7 @@ class Card {
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape") close();
+        else if (isMain(e)) this.main(e);
         else if (e.key === "enter") this.enter();
         else if (e.key === "up" || e.key === "down") this.arrow(e.key === "up" ? -1 : 1, cx);
         else return;
@@ -481,9 +486,18 @@ export class PlanCard extends Card {
     this.lead(next.choices[(Math.max(at, 0) + step + next.choices.length) % next.choices.length], cx);
   }
 
-  // Enter presses the button of every card but a red one: a delete is a click on its button, never a key (Q-51).
+  // Enter presses the button of every card but a red one: a delete is a click on its button or the main key, never plain Enter (Q-51).
   enter() {
     if (!this.card?.danger) this.press();
+  }
+
+  // What the main key would press now: this very plan. null: nothing to press.
+  what() {
+    return this.card?.apply && !this.applied && !this.busy ? JSON.stringify([props().action, props().project ?? null, this.card]) : null;
+  }
+
+  main(e) {
+    this.mainButton.press(e, this.what(), () => this.press());
   }
 
   // The overlay has no frame and is as tall as the card may get: the card draws its own, as tall as what it says, in its middle. With Details
@@ -579,6 +593,7 @@ export class PlanCard extends Card {
   render() {
     const t = theme();
     const card = this.card;
+    (this.mainButton ??= new MainButton()).seen(this.what());
     if (!card) return this.draw(t, planCard(props().action, null).title, [this.reading(t)], [button("card-close", "Cancel", t, false, close)]);
     if (card.error) return this.draw(t, card.title, [this.failed(t, card.error)], [button("card-close", "Close", t, true, close)]);
     const body = [
@@ -592,6 +607,6 @@ export class PlanCard extends Card {
     const toggle = card.details.length ? [this.toggle(t)] : [];
     if (!card.apply) return this.draw(t, card.title, body, [...toggle, button("card-close", "Close", t, true, close)]);
     const danger = card.danger === true;
-    return this.draw(t, card.title, body, [...toggle, button("card-close", "Cancel", t, danger, close), button("card-apply", card.apply, t, true, () => this.press(), danger)]);
+    return this.draw(t, card.title, body, [...toggle, button("card-close", "Cancel", t, danger, close), button("card-apply", card.apply, t, true, () => this.press(), danger, mainText())]);
   }
 }

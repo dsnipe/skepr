@@ -183,7 +183,7 @@ console.log(JSON.stringify(taken));"""), ["good"])
         self.assertEqual(self.node("""
 const tasks = { %s };
 let listed = 0;
-Object.assign(tasks, { searching: false, cards: {}, keepOpen() {}, listFocus: { focus: () => listed++ } });
+Object.assign(tasks, { searching: false, cards: {}, keepOpen() {}, turnHeld: () => false, listFocus: { focus: () => listed++ } });
 const press = watch(() => tasks.searching);
 tasks.searching = true;
 tasks.closeOpen(cx, press);
@@ -234,7 +234,7 @@ class EveryUnaskedFocusGoesThroughTheGate(unittest.TestCase):
         # from another mod, dictation ending, files picked
         for line in ('if (c === "focus") { this.takeBox(cx);', "this.takeBox(cx, () =>"):
             self.assertIn(line, SRC)
-        self.assertEqual(SRC.count("this.takeBox(cx);"), 3)  # the file's words, "focus", another mod's words
+        self.assertEqual(SRC.count("this.takeBox(cx);"), 4)  # the file's words, "focus", another mod's words, a card that went
         self.assertEqual(SRC.count("this.takeBox(cx, undefined, moved);"), 2)  # dictation, files picked: from the press
         for target in ("this.callFocus", "this.secretCards"):
             self.assertIn("takeKeys(cx, %s," % target, SRC)

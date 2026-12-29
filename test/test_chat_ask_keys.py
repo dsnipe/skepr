@@ -20,6 +20,8 @@ def read(*parts):
 CARDS = read("mods", "chat", "cards.js")
 MAIN = read("mods", "chat", "main.js")
 ASKS = os.path.join(ROOT, "mods", "chat", "core", "asks.js")
+TURN = os.path.join(ROOT, "mods", "chat", "core", "turn.js")
+MAIN_KEY = read("mods", "chat", "main-key.js")
 
 ASK = re.search(r"\n  askCard\(\) \{\n.*?\n  \}\n", MAIN, re.S)
 KEY = re.search(r"\n  askKey\(e, cx\) \{\n.*?\n  \}\n", MAIN, re.S)
@@ -35,7 +37,7 @@ const req = (qs) => ({ tool_name: "AskUserQuestion", tool_input: { questions: qs
 const Q = (text, labels, extra = {}) => ({ question: text, header: text.slice(0, 5), options: labels.map((l) => ({ label: l, description: "" })), ...extra });
 const cards = new AskCards(mk(), focus);
 const run = %(scenario)s;
-console.log(JSON.stringify(run({ AskCards, cards, words, key, req, Q, cx, calls, focus, askCard: %(askCard)s, askKey: %(askKey)s })));
+console.log(JSON.stringify(run({ AskCards, cards, words, key, req, Q, cx, calls, focus, mainSpent, at: (t) => { Date.now = () => t; }, askCard: %(askCard)s, askKey: %(askKey)s })));
 """
 
 
@@ -46,6 +48,10 @@ def node(scenario):
     src = src.replace('from "./core/asks.js"', 'from "%s"' % ASKS)
     src = src.replace("export class", "class").replace("export const", "const")
     src = "import { words, allow, deny, answer, answers, annotationsOf, chatAbout, dismiss, release } from '%s';\n" % ASKS + re.sub(r'import \{ allow.*?\n', "", src)
+    # the main key's own module, on a made-up shared state and a macOS window
+    main_key = re.sub(r'import \{[^}]*\} from "herdr";', "const kept = {}; const shared = (k) => kept[k]; const setShared = (k, v) => { kept[k] = v; }; const window = () => ({ platform: 'macos' });", MAIN_KEY)
+    main_key = main_key.replace('from "./core/turn.js"', 'from "%s"' % TURN).replace("export ", "")
+    src = main_key + re.sub(r'import \{[^}]*\} from "./main-key.js";', "", src)
     script = HARNESS % {"cards": src, "scenario": scenario, "askCard": "null", "askKey": "null"}
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.mjs")
@@ -143,6 +149,80 @@ class Keys(unittest.TestCase):
           return calls.filter((c) => c.reply).map((c) => c.reply.hookSpecificOutput.decision.updatedInput.answers);
         }""")
         self.assertEqual(r, [{"Which?": "A, C"}])
+
+
+class MainKey(unittest.TestCase):
+    """SF-269: Cmd+Enter presses the main button of the card that holds the keyboard."""
+
+    @classmethod
+    def setUpClass(cls):
+        if shutil.which("node") is None:
+            raise unittest.SkipTest("no node")
+
+    # a permission card gone to at 10 s; whole: whether all of it was on screen
+    CARD = """const cmd = (more = {}) => ({ ...key("enter", { platform: true }), ...more });
+          const said = () => calls.filter((c) => c.reply).length;
+          const mk = (id, command = "ls") => { const a = { id, req: { tool_name: "Bash", tool_input: { command } } }; a.words = words(a.req); return a; };
+          let whole = true; cards.host.whole = () => whole;
+          const go = (a, t) => { at(t); cards.pressed(a); cards.strips(a); };
+          """
+
+    def test_it_allows_a_permission_seen_whole_and_only_from_the_card(self):
+        r = node("({ cards, words, key, cx, calls, at }) => { " + self.CARD + """
+          const a = mk("a"); go(a, 10000); at(12000);
+          const box = [cards.key(a, cmd(), cx, true), said()];
+          whole = false; cards.key(a, cmd(), cx); const unread = said();
+          whole = true; at(13000); cards.key(a, key("enter"), cx); const plain = said();
+          cards.key(a, cmd(), cx);
+          return { box, unread, plain, said: said(), how: calls.find((c) => c.reply).reply.hookSpecificOutput.decision.behavior };
+        }""")
+        self.assertEqual(r, {"box": [False, 0], "unread": 0, "plain": 0, "said": 1, "how": "allow"})
+
+    def test_a_card_just_come_or_a_held_key_answers_nothing(self):
+        r = node("({ cards, words, key, cx, calls, at }) => { " + self.CARD + """
+          const a = mk("a"), b = mk("b", "rm -r build"); go(a, 10000);
+          at(10100); cards.key(a, cmd(), cx); const soon = said();
+          for (let t = 11000; t < 13000; t += 40) { at(t); cards.key(a, cmd(t > 11000 ? { is_held: true } : {}), cx); }
+          const once = said();
+          go(b, 13020);
+          for (let t = 13040; t < 16000; t += 40) { at(t); cards.strips(b); cards.key(b, cmd(), cx); }
+          return { soon, once, held: said() };
+        }""")
+        self.assertEqual(r, {"soon": 0, "once": 1, "held": 1})
+
+    def test_the_message_box_is_not_sent_by_a_key_still_held(self):
+        r = node("({ cards, words, key, cx, calls, at, mainSpent }) => { " + self.CARD + """
+          const a = mk("a"); go(a, 10000); at(12000);
+          const before = mainSpent(); cards.key(a, cmd(), cx);
+          const held = []; for (let t = 12040; t < 14000; t += 40) { at(t); held.push(mainSpent()); }
+          at(15000);
+          return { before, held: held.every(Boolean), later: mainSpent() };
+        }""")
+        self.assertEqual(r, {"before": False, "held": True, "later": False})
+
+    def test_a_request_too_long_to_show_is_never_allowed_by_it(self):
+        r = node("({ cards, words, key, cx, calls, at }) => { " + self.CARD + """
+          const a = mk("a", "x".repeat(5000)); go(a, 10000); at(12000); cards.key(a, cmd(), cx);
+          return said();
+        }""")
+        self.assertEqual(r, 0)
+
+    def test_questions_are_sent_once_answered(self):
+        r = node("""({ cards, words, req, Q, key, cx, calls, at }) => {
+          const a = { id: "q", req: req([Q("Which?", ["A", "B"])]) }; a.words = words(a.req);
+          const cmd = key("enter", { platform: true }), said = () => calls.filter((c) => c.reply).length;
+          at(10000); cards.pressed(a); cards.strips(a); at(11000); cards.key(a, cmd, cx); const empty = said();
+          at(12000); cards.key(a, key("2"), cx); at(12500); cards.key(a, cmd, cx);
+          return { empty, said: said(), answers: calls.find((c) => c.reply).reply.hookSpecificOutput.decision.updatedInput.answers };
+        }""")
+        self.assertEqual(r, {"empty": 0, "said": 1, "answers": {"Which?": "B"}})
+
+    def test_a_card_that_went_leaves_its_keys_to_no_other(self):
+        r = node("({ cards, words, key, cx, calls, at }) => { " + self.CARD + """
+          go(mk("a"), 10000); cards.keep(["b"]);
+          return cards.keyed;
+        }""")
+        self.assertIsNone(r)
 
 
 class FromTheBox(unittest.TestCase):

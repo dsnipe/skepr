@@ -12,6 +12,7 @@
 import { div } from "gpui-kit";
 import { InputState } from "gpui-base";
 import { allow, deny, answer, answers, annotationsOf, chatAbout, dismiss, release } from "./core/asks.js";
+import { isMain, mainText, MainButton } from "./main-key.js";
 
 // A card's first strip. opts: { who ("Claude", "HERD-12"), asks (false: what follows `who`
 // instead, e.g. "Kept"), dot (its color; default red), links ([ctl] at the right) }.
@@ -35,22 +36,50 @@ export class AskCards {
     this.open = new Set();
     // The questions card the keys go to (the last one pressed).
     this.keyed = null;
+    this.main = new MainButton();
+  }
+
+  // Whether this card holds the keyboard: the one last pressed or gone to, its keys coming in now.
+  lit(ask) { return this.keyed?.id === ask.id && Boolean(this.focus.is_focused?.()); }
+
+  // What the main key (Cmd+Enter) presses on this card now: { run, whole (all of what is asked must have been on screen) }, or
+  // null. Only a button that shows: a card of several questions has its Submit on the last look at the answers.
+  mainOf(ask) {
+    const w = ask.words;
+    if (w.kind === "questions" && w.questions.length) {
+      const q = this.state(ask), n = w.questions.length;
+      return (n === 1 || q.step >= n) && this.done(ask, q) ? { whole: false, run: (cx) => this.submit(ask, cx) } : null;
+    }
+    if (w.kind === "question" || w.unread) return null;
+    return { whole: true, run: (cx) => this.host.reply(ask, allow(), cx) };
+  }
+
+  // A permission or a plan is never answered by a key before all of it was on screen (the host knows: whole(ask)).
+  shown(ask) { return !ask.words.cut && this.host.whole?.(ask) === true; }
+
+  // Why the main key doesn't work yet on a card that holds the keyboard, in a few words.
+  waitsFor(ask) {
+    if (ask.words.cut) return "Too long for a key: read it in the terminal";
+    return `Read to the end, then ${mainText()}`;
   }
 
   // The strips of one ask's card. opts: { who (whose ask: "Claude", "HERD-12"), links (more
   // quiet links at the header's right, e.g. "Open chat"), terminal (the "Answer in terminal"
-  // link; default on), chatHint (what "Chat about this" says) }.
+  // link; default on), chatHint (what "Chat about this" says), scroll ({ handle, room, on(cx), line(i, height, cx) }:
+  // a long detail scrolls in itself, room px tall, instead of folding) }.
   strips(ask, opts = {}) {
     const w = ask.words;
+    if (this.keyed?.id === ask.id) this.main.seen(ask.id);
     if (w.kind === "questions" && w.questions.length) return this.questions(ask, opts);
     const id = ask.id;
-    const long = Boolean(w.detail) && longDetail(w.detail);
+    const long = Boolean(w.detail) && !opts.scroll && longDetail(w.detail);
     const open = this.open.has(id);
     const links = [...(opts.links ?? []),
       ...(long ? [linkCtl(`ask-all-${id}`, open ? "Show less" : "Show all", () => { if (open) this.open.delete(id); else this.open.add(id); })] : []),
       ...(opts.terminal !== false ? [this.terminalLink(ask)] : []), this.dismissLink(ask)];
     const out = [headStrip({ who: opts.who, links }), { key: "title", kind: "title", text: w.title }];
-    if (w.detail) out.push({ key: "detail", kind: "detail", lines: w.detail.split("\n"), clip: long && !open ? SHORT : null });
+    if (w.detail) out.push({ key: "detail", kind: "detail", lines: w.detail.split("\n"), clip: opts.scroll ? opts.scroll.room : long && !open ? SHORT : null,
+      ...(opts.scroll ? { scroll: opts.scroll.handle, onScroll: opts.scroll.on, onLine: opts.scroll.line } : {}) });
     if (w.cut) out.push({ key: "cut", kind: "text", tone: "dim", text: "Some of it is too long for the chat; the terminal shows it all." });
     if (w.kind === "question") {
       // A question's choices, each a whole-width row (a row of buttons could run past the card).
@@ -58,11 +87,12 @@ export class AskCards {
         fn: (cx) => this.host.reply(ask, answer(ask.req, o.label), cx) }));
     } else {
       const ctls = [];
+      const lit = this.lit(ask), shown = lit && this.shown(ask);
       // Always answerable here; only a request the chat couldn't read at all goes to the terminal.
-      if (!w.unread) ctls.push({ id: `ask-allow-${id}`, label: w.kind === "plan" ? "Approve" : "Allow", look: "primary", fn: (cx) => this.host.reply(ask, allow(), cx) });
+      if (!w.unread) ctls.push({ id: `ask-allow-${id}`, label: w.kind === "plan" ? "Approve" : "Allow", look: "primary", hint: shown ? mainText() : null, fn: (cx) => this.host.reply(ask, allow(), cx) });
       ctls.push({ id: `ask-deny-${id}`, label: w.kind === "plan" ? "Keep planning" : "Deny", look: "secondary",
         fn: (cx) => this.host.reply(ask, w.kind === "plan" ? deny("The person didn't approve this plan yet. Ask them what to change.") : deny(), cx) });
-      out.push({ key: "actions", kind: "controls", align: "start", ctls });
+      out.push({ key: "actions", kind: "controls", align: "start", ctls, note: lit && !shown && !w.unread ? this.waitsFor(ask) : null });
     }
     return out;
   }
@@ -118,6 +148,8 @@ export class AskCards {
 
   // Drops the state of asks no longer there.
   keep(ids) {
+    // gone: the keys that went to it go to no other card
+    if (this.keyed && !ids.includes(this.keyed.id)) this.keyed = null;
     for (const id of [...this.states.keys(), ...this.open]) if (!ids.includes(id)) this.drop({ id });
   }
 
@@ -168,8 +200,18 @@ export class AskCards {
 
   // A key meant for this card: true when it took it. fromBox: it came through the chat's message box (empty, so nothing
   // being typed is taken): Esc then only leaves the box for the card (a second Esc dismisses it), never answers it.
-  // Only a questions card answers keys: the folder-trust dialog and permissions are answered with the buttons.
+  // Digits, arrows and Enter answer only a questions card: the folder-trust dialog is answered with the buttons, a permission
+  // or a plan with the buttons or the main key.
+  // The main key presses the card's main button, only from the card itself: in the message box it keeps its own meaning.
   key(ask, e, cx, fromBox = false) {
+    if (isMain(e)) {
+      if (fromBox) return false;
+      cx.stop_propagation();
+      const m = this.mainOf(ask);
+      this.main.press(e, m && (!m.whole || this.shown(ask)) ? ask.id : null, () => m.run(cx));
+      cx.notify();
+      return true;
+    }
     if (ask.words.kind !== "questions" || !ask.words.questions.length) {
       if (fromBox || e.key !== "escape") return false;
     }
@@ -293,7 +335,7 @@ export class AskCards {
     }
     if (!many || step === n) {
       const ready = this.done(ask, q);
-      out.push({ key: "submit", kind: "controls", align: "end", ctls: [{ id: `q-submit-${id}`, label: "Submit", look: "primary", disabled: !ready, fn: ready ? (cx) => this.submit(ask, cx) : null }] });
+      out.push({ key: "submit", kind: "controls", align: "end", ctls: [{ id: `q-submit-${id}`, label: "Submit", look: "primary", disabled: !ready, hint: this.lit(ask) ? mainText() : null, fn: ready ? (cx) => this.submit(ask, cx) : null }] });
     }
     return out;
   }
