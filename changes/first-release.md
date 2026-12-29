@@ -39,7 +39,7 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 - The lead is a small tab at the far left of every space of its project, with its own sign, and Alt+0 opens it. A project with two or more spaces and no lead offers to add one.
 - The left panel shows each project with its colour, its spaces, what waits on you there and a Lead button; spaces in no project stand below. New space can put the space in a project.
 - Add, move or take out a space from its menu, and change name, colour, spaces and lead on one settings page. A card says first what will change when a lead is concerned, and changes can be undone.
-- You can switch on a strip of project chips in the left panel, in Settings, and jump between projects with Ctrl+Alt+1 to 9.
+- You can switch on a strip of project chips in the left panel, in Settings; pick a project there, or with Ctrl+Alt+1 to 9, and the other projects fold.
 - The terminal command `hp project` does the same.
 
 ### Sessions and agents
