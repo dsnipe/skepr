@@ -646,6 +646,32 @@ test("Project settings knows that the lead's session is closed: no lead, no swit
   page.draw().get("settings-lead").click();
   assert.deepEqual(view.overlays().at(-1).props.now, now);
 });
+test("after the closed lead's own tab is picked again, the page says who leads and has the switch back", async () => {
+  const words = (how) => `project lead --json ${how} --tab=shop-site#Coordinator -- Shop`;
+  const view = await sidebar("tab-lead-working", { [words("--dry-run")]: LEAD_PLAN, [words("--yes")]: ok({ plan: ["Plan: x"], card: LEAD_CARD }) }, { window: named() });
+  const now = { bound: true, session: "" };
+  const page = await overlay({ props: { view: "project-settings", project: "shop", title: "Shop", machine: "mac-a", now } });
+  await page.settle();
+  assert.equal(page.draw().get("settings-lead").text(), "No lead");
+  const card = await overlay({ props: { view: "project-plan", action: "lead", project: "Shop", args: { kind: "tab", space: "shop-site", tab: "Coordinator" } } });
+  await card.settle();
+  card.draw().get("card-apply").click();
+  await after(view);
+  globalThis.fake.props = { overlay: "o1", view: "project-settings", project: "shop", title: "Shop", machine: "mac-a", now }; // the card's replaced them
+  await page.view.part.read({ notify() {} }); // projects.json is as it was
+  assert.equal(page.draw().get("settings-lead").text(), "tab Coordinator in shop-site");
+  assert.ok(page.draw().get("settings-news"));
+});
+test("a lead at work whose tab was renamed can still be changed from the page", async () => {
+  const input = fixture("tab-lead-working");
+  const gone = JSON.parse(JSON.stringify(input.projects).replaceAll('"Coordinator"', '"Gone"'));
+  const view = await sidebar("tab-lead-working", {}, { projects: gone });
+  const now = { bound: true, session: "term-1" };
+  const page = await overlay({ props: { view: "project-settings", project: "shop", title: "Shop", machine: "mac-a", now } });
+  await page.settle();
+  page.draw().get("settings-lead").click();
+  assert.deepEqual(view.overlays().at(-1).props, { view: "project-lead", project: "shop", title: "Shop", machine: "mac-a", now });
+});
 test("a name changed elsewhere while the field was left alone is not written back", async () => {
   const view = await sidebar("tab-lead-working");
   const page = await settingsOf(view);

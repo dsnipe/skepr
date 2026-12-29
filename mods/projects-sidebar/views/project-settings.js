@@ -13,7 +13,7 @@ import { parseLead, leadKey, readRoot } from "../lead-icons.js";
 import { toggleSwitch, toast } from "../ui.js";
 import { Icon, TEXT } from "./ui.js";
 import { button, openAdd, openLeadPick, openPlan, readText, tilde } from "./project-dialogs.js";
-import { REFUSED, request } from "./project-menu.js";
+import { LED, REFUSED, request } from "./project-menu.js";
 
 const READ_MS = 300;
 const close = () => closeOverlay(props().overlay);
@@ -40,6 +40,8 @@ export class ProjectSettings {
     this.error = "";
     this.renamed = null; // { from, to }: a name sent to hp that the file does not show yet
     this.shut = false;
+    this.openedAt = Date.now();
+    this.repicked = false; // a lead was written since the page opened: what the menu knew of the old one no longer holds
     this.input = InputState.new({ placeholder: "Project name", value: props().title ?? "" });
     this.shown = props().title ?? ""; // the name the field was last set to
     this.input.on("submit", (_e, cx) => {
@@ -68,6 +70,11 @@ export class ProjectSettings {
   async read(cx) {
     const text = await readText();
     const refused = shared(REFUSED);
+    const led = shared(LED);
+    if (!this.shut && !this.repicked && led?.project === this.title() && led.at >= this.openedAt) {
+      this.repicked = true;
+      cx.notify();
+    }
     if (!this.shut && this.renamed && refused?.to === this.renamed.to && refused.at >= this.renamed.at) {
       this.renamed = null; // hp did not write it: the project still has the file's name
       this.input.set_value(this.title());
@@ -224,13 +231,14 @@ export class ProjectSettings {
 
   // { words: who leads or null, open(): the picker, or why it cannot be had }
   lead() {
-    const { project, machine, now } = props();
+    const { project, machine } = props();
+    const now = this.repicked ? undefined : props().now;
     const spec = leadOf(this.text, project);
     // A lead whose session is closed is none; the menu said so for the lead there was when the page opened.
     if (now && this.openedWith === undefined) this.openedWith = spec;
     const closed = Boolean(now?.bound && !now.session) && spec === this.openedWith;
     const words = closed ? null : leadWords(this.text, project, spaces(), machine);
-    const entry = leadEntry({ project, spaces: spaces(), projectsText: this.text, machine, ...(closed ? now : {}) });
+    const entry = leadEntry({ project, spaces: spaces(), projectsText: this.text, machine, ...(now && spec === this.openedWith ? now : {}) });
     const open = () => {
       if (entry.disabled) return toast({ title: "The lead cannot be changed here", body: entry.disabled, level: "info", timeout: 8000 });
       openLeadPick({ project, title: this.title(), machine, ...(now && spec === this.openedWith ? { now } : {}) });

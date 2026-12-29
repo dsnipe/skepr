@@ -15,6 +15,7 @@ const CHANGE_MS = 10000; // a change or its plan
 const STATUS_MS = 60000; // hp status asks herdr-task once per folder
 const close = () => closeOverlay(props().overlay);
 export const REFUSED = "projects-sidebar.rename-refused"; // shared: { to, at } of the last rename hp did not write
+export const LED = "projects-sidebar.lead-written"; // shared: { project, at } of the last lead hp wrote: the same tab picked again changes no file
 const UNDOS = "projects-sidebar.undos"; // shared: { token: { project, change } } of the toasts whose Undo button may still be clicked
 
 // Runs hp; every failure is an answer (code -1), never an exception.
@@ -164,6 +165,7 @@ export class MenuRunner {
     const n = resultToast(action, project, result, args);
     // Project settings shows a name before it is written: told when it was not, so that it goes back to the file's
     if (action === "rename" && n.level !== "success") setShared(REFUSED, { to: args?.title, at: Date.now() });
+    led(action, project, n);
     if (args?.naming === true && n.level === "success") return; // the name typed right after the making: that toast is still up
     toast(withUndo(n)); // Skepr's own toast: no green dot (SB-70)
   }
@@ -212,7 +214,9 @@ export class MenuRunner {
     if (card.ask !== false || !card.apply) return openPlan(action, { project, args });
     const result = await hp(hpWrite(action, project, "write", args), CHANGE_MS);
     this.onWritten(cx);
-    toast(withUndo(resultToast(action, project, result, args)));
+    const n = resultToast(action, project, result, args);
+    led(action, project, n);
+    toast(withUndo(n));
   }
 
   // "Make it a project" (SF-247): no card and nothing to pick. The project takes the space's name, then it is written in the list.
@@ -230,6 +234,11 @@ export class MenuRunner {
 }
 
 // ── The overlays: this mod opened again with props { view, … } (main.js) ─────────────────────────────────────────────────────────────
+
+// Project settings shows "No lead" for one whose session was closed when it opened: told that there is a lead again
+const led = (action, project, n) => {
+  if (action === "lead" && n.level === "success") setShared(LED, { project, at: Date.now() });
+};
 
 // An entry's icon, 16 as the space menu's: the lead's sign, or one of icons/; red on the entry that deletes.
 const mark = (it, t) =>
