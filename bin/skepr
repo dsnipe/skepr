@@ -2796,7 +2796,7 @@ def plan_files(r, rec, items, adopt, projects=True, on=frozenset()):
             how = "same"
         elif is_ours(rec or {}, rel, cur):
             how = "update"   # as installed, or the person took over the .new an earlier install put beside theirs (SF-231)
-        elif rel in files or group == "template":
+        elif rel in files or group == "template" or group == "layout" and left_layout(cur, data):
             how = "keep"
         elif adopt:
             how = "adopt"
@@ -2805,6 +2805,16 @@ def plan_files(r, rec, items, adopt, projects=True, on=frozenset()):
             clashes.append(rel)
         actions.append((group, rel, how, data, mode))
     return actions, clashes
+
+
+def left_layout(cur, data):
+    """Whether a layout nobody recorded is Skepr's own with the person's changes, which an uninstall left (it has most of Skepr's
+    blocks): an install takes it as an update would, with their changes, instead of calling it someone else's."""
+    theirs, ours = json_or_none(cur), json_or_none(data)
+    if not isinstance(theirs, dict) or not isinstance(ours, dict):
+        return False
+    blocks = set(layout_blocks(ours))
+    return len(blocks & set(layout_blocks(theirs))) * 2 > len(blocks)
 
 
 def put_beside(r, rec, rel, data, mode):
@@ -3339,6 +3349,9 @@ def check_tools(root_is_home):
     for name in ("git",):
         if not shutil.which(name):
             bad.append(f"{name} isn't on the PATH")
+    if not any(shutil.which(x) for x in ("claude", "codex")) and not os.path.exists(os.path.expanduser("~/.claude/local/claude")):
+        notes.append("neither Claude Code nor Codex is on the PATH, and Skepr's agents run on one of them: install one and sign in, then "
+                     "`./install.sh` again in Skepr's folder, which adds the hooks for its question cards")
     # agent-browser isn't here: Skepr installs its own (ensure_agent_browser), doctor says how it stands
     optional = {"gh": "pull requests (tasks)", "node": "the task browser in the window",
                 "bun": "voice calls and dictation"}
@@ -3377,7 +3390,7 @@ def cmd_install(a, update=False):
     actions, clashes = plan_files(r, rec, items, a.adopt, projects, tried)
     if clashes:
         shown = "\n  ".join(clashes[:40]) + (f"\n  ... and {len(clashes) - 40} more" if len(clashes) > 40 else "")
-        raise Stop(f"these are someone else's (not installed by Skepr, and different):\n  {shown}\n"
+        raise Stop(f"these are someone else's (not installed by Skepr, and different; or yours, with changes an uninstall kept):\n  {shown}\n"
                    "Nothing was changed. Rename your own mods, or run with --adopt to back these up and take them over.")
     if taking:
         rec, own = rename_begin(r, rec, home, [x[1] for x in actions])
@@ -3489,6 +3502,8 @@ def cmd_install(a, update=False):
                 name = os.path.basename(rel)[:-len(".json")]
                 rec.setdefault("look", {})[name] = True
                 rec.setdefault("blocks", {})[name] = sorted(layout_blocks(json.loads(data)))
+        elif g == "layout":
+            files.setdefault(rel, fsha(rel, data))   # left_layout's: from here on theirs, changed, as after any update
     for rel in gone:
         files.pop(rel, None)
     rec["files"] = files

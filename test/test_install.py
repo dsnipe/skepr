@@ -972,6 +972,35 @@ class Install(unittest.TestCase):
         run("uninstall", "--root", self.root)
         self.assertEqual(open(self.p(APP, "mods/jump/main.js")).read(), "// someone's own jump\n")
 
+    def test_a_layout_an_uninstall_kept_goes_on_as_yours(self):
+        """SF-266: a layout the person changed stays at an uninstall; the next install then refused it as someone else's."""
+        rel = self.p(APP, "layouts/skepr.json")
+        run("install", "--root", self.root, "--yes")
+        with open(rel) as f:
+            d = json.load(f)
+
+        def wide(n):
+            if isinstance(n, dict):
+                if n.get("id") == "sidebar":
+                    n["size"] = 333
+                n = list(n.values())
+            for x in n if isinstance(n, list) else []:
+                wide(x)
+        wide(d)
+        with open(rel, "w") as f:
+            json.dump(d, f)
+        self.assertIn("layouts/skepr.json", run("uninstall", "--root", self.root).stdout)
+        run("install", "--root", self.root, "--yes")
+        with open(rel) as f:
+            self.assertIn('"size": 333', f.read())
+        self.assertFalse(os.path.exists(rel + ".new"))
+        self.assertIn("whole", run("doctor", "--root", self.root).stdout)
+        self.assertIn("kept (changed or yours): .config/herdr-app/layouts/skepr.json", run("uninstall", "--root", self.root).stdout)
+        # one of the person's own by that name is still theirs: refused
+        with open(rel, "w") as f:
+            f.write('{"name": "Skepr", "root": {"id": "mine", "type": "block", "content": {"mod": "mine"}}}')
+        self.assertIn("layouts/skepr.json", run("install", "--root", self.root, "--yes", ok=False).stderr)
+
     def test_fresh_root(self):
         # A brand-new home: no Herdr folder, no mods/, no .local/bin yet.
         root = tempfile.mkdtemp(prefix="skepr-fresh-")
