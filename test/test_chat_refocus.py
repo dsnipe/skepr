@@ -127,6 +127,17 @@ const h = () => obj.holdsKeys.call(self);
 console.log(h()); on = false; console.log(h()); on = true; self.keyed = null; console.log(h());""")
         self.assertEqual(out, ["true", "false", "false"])
 
+    def test_a_press_elsewhere_in_the_chat_lets_the_card_go(self):
+        leave = re.search(r"\n  leaveCard\(\) \{\n.*?\n  \}\n", SRC, re.S).group(0).strip()
+        self.assertIn('if (row.kind !== "cardstrip") this.leaveCard();', SRC)
+        out = self.holds("cards.js", """
+const o = { %s };
+const card = (on) => ({ keyed: { id: "p" }, focus: { is_focused: () => on } });
+const chat = { cards: card(true), workerCards: card(false) };
+o.leaveCard.call(chat);
+console.log(chat.cards.keyed === null, chat.workerCards.keyed === null);""" % leave)
+        self.assertEqual(out, ["true", "false"], "a box typed in (its card isn't focused itself) keeps its card")
+
     def test_secret_cards(self):
         out = self.holds("secret-card.js", """
 const b = {}; const self = { typing: null, states: new Map([["x|K", { box: b }]]) };

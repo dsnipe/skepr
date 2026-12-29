@@ -1234,6 +1234,12 @@ export default class Chat extends View {
     }
   }
 
+  // A press elsewhere in the conversation: a card that held the keyboard lets it go, and the message box has it again a moment
+  // later (refocus()). Not a box being typed in (Other…).
+  leaveCard() {
+    for (const c of [this.cards, this.workerCards, this.codexCards]) if (c?.keyed && c.focus?.is_focused?.()) c.keyed = null;
+  }
+
   // The cards waiting in this chat, each with its moment: this agent's own (an ask, a secret,
   // its start screen) and, in an Assistant's chat, its tasks' workers'. Each:
   // { id, at, strips, owner (its AskCards, for keys), ask, question (a questions card) }.
@@ -4474,6 +4480,7 @@ export default class Chat extends View {
   clickRow(key, rows, cx, sizes) {
     const row = rows.find((r) => r.id === key);
     if (!row) return;
+    if (row.kind !== "cardstrip") this.leaveCard();
     const bar = this.hitBar(row);
     if (bar) { this.act(row.bar, bar, cx); cx.notify(); return; }
     if (row.kind === "tools") {
