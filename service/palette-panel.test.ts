@@ -28,6 +28,7 @@ unhurried(Tasks);
 const cx: any = new Proxy({ spawn: () => {}, timer: { every: () => {}, after: () => {} }, focus_handle: () => ({ focus: () => {} }), sleep: async () => {} },
   { get: (t, k) => (t as any)[k] ?? (() => {}) });
 const ids = () => built.flatMap((e: any) => e.calls.filter(([n]: any) => n === "id").map(([, a]: any) => a[0]));
+const said = (): string[] => built.flatMap((e: any) => e.kids.filter((k: any) => typeof k === "string"));
 const draw = (t: any) => { built.length = 0; t.render(cx); };
 const list = { machine: null, folder: "/w/shop", slug: "shop", prefix: "SHOP", name: "shop", slots: 2, automations: [],
   tasks: [{ id: 1, title: "one", state: "running", agents: [], started: Date.now(), position: 1 }] };
@@ -51,6 +52,8 @@ describe("what the palette asks of the Tasks panel", () => {
     shown["tasks.filterreq"] = { key: "ready", at: Date.now() };
     draw(t);
     expect(ids()).toContain("chip-ready");
+    expect(said()).toContain("No Ready tasks.");
+    expect(said().join(" ")).not.toContain("match");
   });
 
   test("picked away, the empty status's chip goes", () => {

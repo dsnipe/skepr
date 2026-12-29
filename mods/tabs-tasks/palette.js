@@ -16,15 +16,28 @@ function showTasks() {
   run("layout.show", { id: "panel" });
 }
 
+// The tab bar's other entries, with the tab bar's own means handed in. Assistant goes to the shown space's Assistant tab,
+// as the + menu does, and makes one only where there is none.
+export function barCommand(c, { spaces, coordinatorTab, openCoordinator, openSettings }) {
+  if (c === "settings") return openSettings();
+  if (c !== "assistant") return;
+  const space = spaces().find((s) => s.active);
+  if (!space) return;
+  const tab = coordinatorTab(space);
+  if (tab) run("tab.select", { id: tab.id });
+  else openCoordinator(space, true);
+}
+
 // A command of the palette's about the Tasks panel; false: not one.
 export function tasksCommand(c) {
   const at = Date.now();
   if (c === "tasks") showTasks();
-  else if (c === "tasks-new") openNewTask({ preset: { key: shared("tasks.scope") ?? "" }, later: false, from: "tasks" });
+  else if (c === "tasks-new") openNewTask({ preset: { key: String(shared("tasks.scope") ?? "").split("::goal::")[0] }, later: false, from: "tasks" });
   else if (c === "tasks-search") { showTasks(); setShared("tasks.menureq", { key: "search", at }); }
   // tasks-show-<status>: the filter row's chip. tasks-group-<how>: its menu's Group by. Both are seen on the task list.
   else if (c.startsWith("tasks-show-")) { showTasks(); setShared("tasks.view", "list"); setShared("tasks.filterreq", { key: c.slice(11), at }); }
-  else if (c.startsWith("tasks-group-")) { showTasks(); setShared("tasks.view", "list"); setShared("tasks.group", c.slice(12)); }
+  // (groups are drawn under All statuses only, outside Archived: asking for that filter leaves both)
+  else if (c.startsWith("tasks-group-")) { showTasks(); setShared("tasks.view", "list"); setShared("tasks.filterreq", { key: "all", at }); setShared("tasks.group", c.slice(12)); }
   else return false;
   return true;
 }

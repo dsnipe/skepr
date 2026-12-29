@@ -11,7 +11,7 @@ mock.module("herdr", () => fakeHerdr({
   run: (...a: unknown[]) => { ran.push(a); }, openOverlay: (s: unknown) => { opened.push(s); }, closeOverlay: (id: string) => { closed.push(id); },
   layout: () => ({}), terminals: () => [],
 }));
-const { tasksCommand } = await import("../mods/tabs-tasks/palette.js");
+const { tasksCommand, barCommand } = await import("../mods/tabs-tasks/palette.js");
 
 const root = new URL("..", import.meta.url).pathname;
 const palettes = readdirSync(`${root}mods`).filter((m) => existsSync(`${root}mods/${m}/mod.json`))
@@ -50,8 +50,9 @@ describe("the palette's entries", () => {
   test("the tab bar, which is always shown, does every command of its own", () => {
     for (const p of palettes.filter((p) => p.command.startsWith("tabs-tasks."))) {
       const c = p.command.slice("tabs-tasks.".length);
-      const about = tasksCommand(c);
-      expect(about || main.includes(`c === "${c}"`), p.command).toBe(true);
+      // the three older ones the tab bar's loop does itself; the rest are in palette.js, tested below
+      const done = tasksCommand(c) || ["assistant", "settings"].includes(c) || (["plan", "newspace"].includes(c) && main.includes(`c === "${c}"`));
+      expect(done, p.command).toBe(true);
     }
   });
 });
@@ -71,16 +72,29 @@ describe("what they do to the Tasks panel", () => {
     expect(ran).toEqual(shown);
     expect([kept["tasks.view"], kept["tasks.filterreq"].key]).toEqual(["list", "needs"]);
     tasksCommand("tasks-group-space");
-    expect(kept["tasks.group"]).toBe("space");
+    expect([kept["tasks.group"], kept["tasks.filterreq"].key]).toEqual(["space", "all"]);
     tasksCommand("tasks-search");
     expect(kept["tasks.menureq"].key).toBe("search");
   });
 
   test("New task opens the form, for the project Tasks shows, and leaves the panel as it is", () => {
-    kept["tasks.scope"] = "p:shop";
+    kept["tasks.scope"] = "p:shop::goal::launch";
     tasksCommand("tasks-new");
     expect(opened.map((o) => [o.mod, o.props.preset])).toEqual([["task-new", { key: "p:shop" }]]);
     expect(ran).toEqual([]);
+  });
+
+  test("Skepr settings and Assistant: the Assistant tab there is shown, and one is made only where there is none", () => {
+    const made: string[] = [];
+    let has: any = { id: "tb9" };
+    const bar = { spaces: () => [{ id: "sp1" }, { id: "sp2", active: true }], coordinatorTab: () => has,
+      openCoordinator: (s: any) => made.push(s.id), openSettings: () => made.push("settings") };
+    barCommand("assistant", bar);
+    expect([ran, made]).toEqual([[["tab.select", { id: "tb9" }]], []]);
+    has = null;
+    barCommand("assistant", bar);
+    barCommand("settings", bar);
+    expect(made).toEqual(["sp2", "settings"]);
   });
 
   test("any other command is left to the tab bar", () => expect([tasksCommand("plan"), ran]).toEqual([false, []]));

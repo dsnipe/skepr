@@ -643,7 +643,10 @@ export default class Tasks extends View {
     else if (filter !== "all") {
       const rows = rowsFor(filter);
       const what = filter === "needs" ? "tasks that need you" : filter === "automations" ? "automations" : `${STATUS[filter]} tasks`;
-      body.push(rows.length ? v_flex().flex_none().gap(1).children(rows) : note(`No ${what} match “${q}”.`));
+      // (empty and not searched: a status asked for by name, or its last task gone)
+      if (rows.length) body.push(v_flex().flex_none().gap(1).children(rows));
+      else if (q) body.push(note(`No ${what} match “${q}”.`));
+      else if (this.ready) body.push(note(`No ${what}.`));
     }
     else if (view === "overview") { body.push(...this.overview(live, entries, sizes, t, note)); hidden = true; rowsOf.automations = []; }
     else if (!q && by === "you") {
