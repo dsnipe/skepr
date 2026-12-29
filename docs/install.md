@@ -85,6 +85,11 @@ Skepr's into it:
   Skepr's, without a question. One line at the end says how many of Herdr's it took.
 - A key you changed or added is changed only with your yes. A **no is remembered**: no later update asks again. Without a
   terminal the key stays, and the next install or update in a terminal asks.
+- Some keys differ by system: search is `Cmd+K` on a Mac and `Ctrl+Shift+K` on Linux, the next thing that waits on you
+  `Cmd+Y` and `Ctrl+Shift+Y`. Only this system's are put in. `Ctrl+K` is the terminal's on both.
+- When Skepr moves a key of its own, an update puts the new one in and takes the old one out, with what stood there before put
+  back. If you changed the old one, it stays yours; if the new one is taken by a key of yours, the old one stays too, so that
+  nothing is left without a key.
 - `⌘,` and `⌘/` stay Herdr's settings and help.
 - To keep Herdr's defaults instead: `skepr update --keys keep` (or `./install.sh --keys keep` the first time). It also
   gives back the ones Skepr took, and later updates leave them. To keep just one, set it back in `keys.json`: the next

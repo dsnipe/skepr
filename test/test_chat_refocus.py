@@ -94,6 +94,10 @@ class RefocusLeavesCardBoxes(unittest.TestCase):
         for c in ("this.cards", "this.workerCards", "this.codexCards", "this.secretCards"):
             self.assertIn(c, body)
 
+    def test_a_card_that_was_pressed_is_left_alone_as_its_box_is(self):
+        for state in ({"wasFocused": True, "hadBox": True, "focused": False}, {}):   # a later redraw; the pane newly focused
+            self.assertEqual(run({"pressMoved": False, "press": {"at": 0}, "cardBox": True, **state}), 0)
+
 
 class CardBoxesSayTheyHoldKeys(unittest.TestCase):
     """cards.js and secret-card.js's holdsKeys(), run as written with a stand-in box that fires focus and blur."""
@@ -114,6 +118,25 @@ const b = {}; const self = { typing: null, states: new Map([["a1", { boxes: [b] 
 const h = () => obj.holdsKeys.call(self);
 console.log(h()); self.typing = b; console.log(h()); self.states.delete("a1"); console.log(h());""")
         self.assertEqual(out, ["false", "true", "false"])
+
+    def test_a_card_pressed_keeps_the_keyboard_until_it_goes(self):
+        # Cmd+Enter answers it (SF-269): the message box must not take the keyboard back while it is read
+        out = self.holds("cards.js", """
+let on = true; const self = { typing: null, states: new Map(), keyed: { id: "p" }, focus: { is_focused: () => on } };
+const h = () => obj.holdsKeys.call(self);
+console.log(h()); on = false; console.log(h()); on = true; self.keyed = null; console.log(h());""")
+        self.assertEqual(out, ["true", "false", "false"])
+
+    def test_a_press_elsewhere_in_the_chat_lets_the_card_go(self):
+        leave = re.search(r"\n  leaveCard\(\) \{\n.*?\n  \}\n", SRC, re.S).group(0).strip()
+        self.assertIn('if (row.kind !== "cardstrip") this.leaveCard();', SRC)
+        out = self.holds("cards.js", """
+const o = { %s };
+const card = (on) => ({ keyed: { id: "p" }, focus: { is_focused: () => on } });
+const chat = { cards: card(true), workerCards: card(false) };
+o.leaveCard.call(chat);
+console.log(chat.cards.keyed === null, chat.workerCards.keyed === null);""" % leave)
+        self.assertEqual(out, ["true", "false"], "a box typed in (its card isn't focused itself) keeps its card")
 
     def test_secret_cards(self):
         out = self.holds("secret-card.js", """

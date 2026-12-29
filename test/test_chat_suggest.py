@@ -21,7 +21,7 @@ def method(sig):
 METHODS = [method(s) for s in ("nextMessage()", "ghost()", "takeGhost(cx)", "enter(cx, hold)", "send(cx, hold = false)")]
 
 HARNESS = r"""
-const newId = (l) => l + "1", mentions = { expand: (t) => t, expandTasks: (t) => t, expandSessions: (t) => t }, note = () => {}, openCard = () => input.self?.card;
+const newId = (l) => l + "1", mentions = { expand: (t) => t, expandTasks: (t) => t, expandSessions: (t) => t }, note = () => {}, openCard = () => input.self?.card, mainSpent = () => Boolean(input.self?.cardPressed);
 const input = %(input)s;
 const obj = { %(methods)s };
 const out = { delivered: [], queued: [] };
@@ -85,6 +85,11 @@ class ChatSuggest(unittest.TestCase):
     def test_ctrl_enter_sends_it_now_while_the_agent_works_as_enter_does(self):
         out = run("ctrl-enter", status="working")
         self.assertEqual((out["delivered"], out["queued"]), (["yes, merge it"], []))
+
+    def test_a_press_that_still_belongs_to_a_card_s_button_sends_nothing(self):
+        out = run("ctrl-enter", cardPressed=True)
+        self.assertEqual((out["delivered"], out["queued"], out["value"]), ([], [], ""))
+        self.assertEqual(run("enter", value="hi", cardPressed=True)["delivered"], ["hi"], "plain Enter is the box's own")
 
     def test_ctrl_enter_with_words_still_holds_them(self):
         out = run("ctrl-enter", status="working", value="later")

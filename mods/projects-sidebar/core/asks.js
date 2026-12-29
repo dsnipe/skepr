@@ -28,6 +28,8 @@ function lines(...parts) {
   const long = all.some((l) => l.length > LINE);
   return { detail: all.slice(0, SHOWN).map((l) => clip(l, LINE)).join("\n"), cut: all.length > SHOWN || long };
 }
+// What a title had to shorten stands whole in the detail: nothing is allowed unread.
+const more = (s, n) => (clip(s, n) === String(s ?? "") ? [] : [s]);
 // An MCP server as people know it: "executor-me" is Executor, "claude_ai_Gmail" is Gmail.
 function app(server) {
   const w = String(server).replace(/^(claude_ai|plugin)_/i, "").replace(/[-_](me|mcp|server)$/i, "").replace(/[-_]+/g, " ").trim();
@@ -65,9 +67,9 @@ export function words(req) {
       ...(Array.isArray(v.edits) ? v.edits : []).flatMap((e) => [...String(e?.old_string ?? "").split("\n").map((l) => `- ${l}`), ...String(e?.new_string ?? "").split("\n").map((l) => `+ ${l}`)])) };
     case "NotebookEdit": return { kind: "permission", title: `Edit ${rel(v.notebook_path, cwd)}`, ...lines(v.notebook_path, v.new_source) };
     case "Read": return { kind: "permission", title: `Read ${rel(v.file_path, cwd)}`, ...lines(v.file_path) };
-    case "Glob": case "Grep": return { kind: "permission", title: `Search for ${clip(v.pattern, 80)}`, ...lines(v.path) };
+    case "Glob": case "Grep": return { kind: "permission", title: `Search for ${clip(v.pattern, 80)}`, ...lines(...more(v.pattern, 80), v.path) };
     case "WebFetch": return { kind: "permission", title: `Fetch ${clip(host(v.url), 100)}`, ...lines(v.url, v.prompt) };
-    case "WebSearch": return { kind: "permission", title: `Search the web: ${clip(v.query, 100)}`, detail: "", cut: false };
+    case "WebSearch": return { kind: "permission", title: `Search the web: ${clip(v.query, 100)}`, ...lines(...more(v.query, 100)) };
   }
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
   const json = Object.keys(v).length ? JSON.stringify(v, null, 1) : "";

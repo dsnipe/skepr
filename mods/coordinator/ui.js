@@ -47,8 +47,8 @@ export function clickable(el, onClick, { radius = RADIUS.card } = {}) {
 // kind: "primary" (solid; one per panel or dialog), "secondary" (bordered), "plain" (words
 // only, a hover behind them). size: "xs" 20 (in a row's second line), "sm" 24 or "lg" 32. Sized
 // to its words, never cut.
-// opts: { kind, size, icon (an svg path), disabled, onClick }.
-export function button(id, label, { kind = "secondary", size = "sm", icon = null, disabled = false, onClick = null } = {}) {
+// opts: { kind, size, icon (an svg path), disabled, onClick, hint (its key, after the words: "⌘⏎") }.
+export function button(id, label, { kind = "secondary", size = "sm", icon = null, disabled = false, onClick = null, hint = null } = {}) {
   const t = theme();
   const lg = size === "lg", xs = size === "xs";
   const h = lg ? H.lg : xs ? H.xs : H.sm;
@@ -66,7 +66,8 @@ export function button(id, label, { kind = "secondary", size = "sm", icon = null
     .when(disabled, (el) => el.opacity(0.5))
     .when(live, (el) => el.cursor_pointer().on_click((e, cx) => { cx.stop_propagation(); onClick(e, cx); cx.notify(); }))
     .when(Boolean(icon), (el) => el.child(svg(icon).size(iconSize).flex_none()))
-    .child(label);
+    .child(label)
+    .when(Boolean(hint) && !disabled, (el) => el.child(div().flex_none().text_size(TEXT.id).opacity(0.65).child(hint)));
 }
 
 // A quiet text link (card headers, "Show all"): muted, foreground on hover, sized to its words.
@@ -156,14 +157,14 @@ export function cardHeader(title, actions = []) {
 
 // A dialog's footer, 32 tall: an optional dim note at the left (`error` turns it red), then a
 // plain Cancel and the one solid primary. No "Esc" hint: Esc closing a dialog goes unsaid.
-// opts: { onCancel, primary: { id, label, onClick, disabled }, cancelLabel, note, error }.
+// opts: { onCancel, primary: { id, label, onClick, disabled, hint }, cancelLabel, note, error }.
 export function dialogFooter({ onCancel, primary, cancelLabel = "Cancel", note = "", error = false }) {
   const t = theme();
   return h_flex().h(H.lg).w_full().flex_none().gap(8).items_center()
     .child(div().flex_1().min_w(0).truncate().text_size(TEXT.label).text_color(error ? red() : t.dim).child(note || ""))
     .child(button("dialog-cancel", cancelLabel, { kind: "plain", size: "lg", onClick: onCancel }))
     .when(Boolean(primary), (el) => el.child(button(primary.id ?? "dialog-primary", primary.label,
-      { kind: "primary", size: "lg", disabled: primary.disabled, onClick: primary.onClick })));
+      { kind: "primary", size: "lg", disabled: primary.disabled, onClick: primary.onClick, hint: primary.hint })));
 }
 
 // Count badge ------------------------------------------------------------------------------

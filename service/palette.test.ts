@@ -50,8 +50,8 @@ describe("the palette's entries", () => {
   test("the tab bar, which is always shown, does every command of its own", () => {
     for (const p of palettes.filter((p) => p.command.startsWith("tabs-tasks."))) {
       const c = p.command.slice("tabs-tasks.".length);
-      // the three older ones the tab bar's loop does itself; the rest are in palette.js, tested below
-      const done = tasksCommand(c) || ["assistant", "settings"].includes(c) || (["plan", "newspace"].includes(c) && main.includes(`c === "${c}"`));
+      // the older ones and the next-wait key's the tab bar's loop does itself; the rest are in palette.js, tested below
+      const done = tasksCommand(c) || ["assistant", "settings"].includes(c) || (["plan", "newspace", "next-wait"].includes(c) && main.includes(`c === "${c}"`));
       expect(done, p.command).toBe(true);
     }
     // and its loop hands them over

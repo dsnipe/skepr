@@ -49,6 +49,8 @@ import { refusal, taskTag, messageBody, replyInstead, steerNow, reactionLine, me
 // hc whose send goes as the person, with no caller: never "Another agent" on another machine (SHEP-3, core/person.js).
 import { asPerson } from "./core/person.js";
 import { AskCards, linkCtl } from "./cards.js";
+import { mainSpent } from "./main-key.js";
+import { SeenWhole } from "./core/turn.js";
 import { answerAsk, answerRemote, REMOTE_LIST } from "./ask-answer.js";
 import { addRound } from "./review-round.js";
 import { readAll, LIST_DROP } from "./list-all.js";
@@ -446,6 +448,7 @@ export default class Chat extends View {
     // Question cards: their state per ask, and the keyboard for their arrows and digits.
     this.cards = new AskCards({
       reply: (ask, text, cx) => this.reply(ask, text, cx),
+      whole: (ask) => this.cardWhole(`card:${ask.id}`),
       toTerminal: () => this.toTerminal(),
       chatAbout: () => this.box.focus(),
     }, cx.focus_handle());
@@ -453,6 +456,7 @@ export default class Chat extends View {
     // by id, the requests being read, those answered here (until the hook lets them go).
     this.workerCards = new AskCards({
       reply: (ask, text, cx) => this.replyWorker(ask, text, cx),
+      whole: (ask) => this.cardWhole(`card:${ask.id}`),
       toTerminal: (ask) => { openTaskThread(ask.terminal, ask.ref, ask.title); requestWorkerTerminal(ask.terminal); },
       chatAbout: (ask) => openTaskThread(ask.terminal, ask.ref, ask.title),
     }, cx.focus_handle());
@@ -1219,6 +1223,21 @@ export default class Chat extends View {
   afterNews(ref, at) {
     const near = (this.needsAt?.get(ref) ?? []).filter((n) => n >= at - 300000 && n <= at + 1800000);
     return near.length ? Math.max(at, Math.max(...near) + 1) : at;
+  }
+
+  // A card that went (answered here or elsewhere) hands its keys to no other card: back to the message box.
+  dropKeyed(cx) {
+    for (const [c, live] of [[this.cards, this.asks], [this.workerCards, this.wasks ?? []], [this.codexCards, this.codexAsk ? [this.codexAsk] : []]]) {
+      if (!c.keyed || live.some((a) => a.id === c.keyed.id)) continue;
+      c.keyed = null;
+      if (c.focus.is_focused?.()) this.takeBox(cx);
+    }
+  }
+
+  // A press elsewhere in the conversation: a card that held the keyboard lets it go, and the message box has it again a moment
+  // later (refocus()). Not a box being typed in (Other…).
+  leaveCard() {
+    for (const c of [this.cards, this.workerCards, this.codexCards]) if (c?.keyed && c.focus?.is_focused?.()) c.keyed = null;
   }
 
   // The cards waiting in this chat, each with its moment: this agent's own (an ask, a secret,
@@ -2028,6 +2047,8 @@ export default class Chat extends View {
   // "/" command while the list shows, else sends (held with Ctrl). Ctrl+Enter in an empty box
   // that shows a suggested next message sends that, now, as typing it and pressing Enter would.
   enter(cx, hold) {
+    // a main key still held, or pressed twice, for the card that just went: not a send
+    if (hold && mainSpent()) return;
     if (Date.now() - (this.enterAt ?? 0) < 120) return;
     this.enterAt = Date.now();
     const list = this.suggestions();
@@ -4346,7 +4367,7 @@ export default class Chat extends View {
       case "cardstrip":
         // One strip of a card waiting on the person (strips.js): its presses come through
         // clickRow(), by where they were.
-        return col(strips.strip(t, x.s, x.first, x.last, pre), 18, 0);
+        return col(strips.strip(t, x.s, x.first, x.last, pre, null, Boolean(x.ask && x.owner?.lit?.(x.ask))), 18, 0);
       case "pilot":
         // An Autopilot wake: why it woke and, once it shows, how it went; quiet, as a closed ask.
         return col(h_flex().w_full().py(QUIET_PY).gap(6).items_center().text_size(12).text_color(t.dim)
@@ -4459,6 +4480,7 @@ export default class Chat extends View {
   clickRow(key, rows, cx, sizes) {
     const row = rows.find((r) => r.id === key);
     if (!row) return;
+    if (row.kind !== "cardstrip") this.leaveCard();
     const bar = this.hitBar(row);
     if (bar) { this.act(row.bar, bar, cx); cx.notify(); return; }
     if (row.kind === "tools") {
@@ -4987,7 +5009,7 @@ export default class Chat extends View {
     return { x: p.x - local.rx, y: p.y - (local.ry ?? 0), width: Math.round(this.width * z), height: Math.round((this.height ?? 700) * z) };
   }
 
-  // Where this chat is and whether its box has the keyboard, for Ctrl+K's artifacts (artview.js
+  // Where this chat is and whether its box has the keyboard, for the search's artifacts (artview.js
   // chatArea()): its pane's, or "thread" for a task's chat in the Tasks panel. The area is noted
   // when the pointer's event bounds say it moved or resized (b), forgotten on a resize (null).
   areaKey() { return this.inner || this.thread ? "thread" : this.myPane(); }
@@ -5455,7 +5477,7 @@ export default class Chat extends View {
   }
 
   // An artifact over this chat pane, exactly like an opened image: the image viewer's shell (the
-  // person's decision; Ctrl+K opens the same, artview.js). A "Published X v2" line opens v2; the
+  // person's decision; the search opens the same, artview.js). A "Published X v2" line opens v2; the
   // card, the latest.
   openArtifact(row) {
     // in the task's dialog, a modal over it
@@ -5642,6 +5664,35 @@ export default class Chat extends View {
     return Boolean(c) && c.owner.key(c.ask, e, cx, true);
   }
 
+  // Where each waiting card stands in the list (from render), and how much of it has been on screen: the main key allows
+  // nothing that wasn't read (core/turn.js SeenWhole).
+  placeCards(rows, sizes) {
+    const cards = new Map();
+    let y = 0;
+    rows.forEach((r, i) => {
+      if (r.kind === "cardstrip") {
+        const c = cards.get(r.blk) ?? { top: y, bottom: y, folded: false, seen: this.cardPlaces?.get(r.blk)?.seen ?? new SeenWhole() };
+        c.bottom = y + sizes[i];
+        // folded to its first lines, or not measured yet
+        if ((r.s.kind === "detail" && r.s.clip != null) || !this.heights.has(this.key(r))) c.folded = true;
+        cards.set(r.blk, c);
+      }
+      y += sizes[i];
+    });
+    this.cardPlaces = cards;
+  }
+
+  cardWhole(id) {
+    const c = this.cardPlaces?.get(id);
+    if (!c || c.folded) return false;
+    const from = this.scroll.offset()?.y;
+    return c.seen.at(id, { top: c.top, bottom: c.bottom, from, to: from + this.scroll.viewport_size()?.height });
+  }
+
+  seeCards() {
+    for (const id of this.cardPlaces?.keys() ?? []) this.cardWhole(id);
+  }
+
   // Whether a card's own box (Other…, a secret's) has the keyboard.
   cardKeys() {
     return [this.cards, this.workerCards, this.codexCards, this.secretCards].some((c) => c?.holdsKeys?.());
@@ -5812,6 +5863,7 @@ export default class Chat extends View {
     this.sizeBox();
     // An Assistant's chat: its tasks' workers' asks, before the rows (their live rows say so).
     this.wasks = this.workerAsks(cx);
+    this.dropKeyed(cx);
     // Secrets asked for: this agent's, and its workers' (shown with their asks); another machine's
     // agents using one are answered from here (secrets.js serveRemote()).
     this.sasks = this.addr ? this.secretCards.items(this.addr) : [];
@@ -5858,6 +5910,10 @@ export default class Chat extends View {
       return Number.isFinite(h) && h > 0 ? Math.min(h, 40000) : 60;
     });
     this.follow_bottom(rows);
+    this.placeCards(rows, sizes);
+    // the place is known only once this frame is drawn: a card that is whole by then says so in the next one
+    const wholes = () => [...this.cardPlaces.keys()].map((id) => this.cardWhole(id)).join();
+    if (this.cardPlaces.size) cx.timer.after(60, (cx) => { const w = wholes(); if (w !== this.wholesWere) { this.wholesWere = w; cx.notify(); } });
     // Following the newest, the list sits at its end: the scroll position is exactly that.
     if (this.pinned && this.listH) this.scrollTop = Math.max(0, sizes.reduce((a, b) => a + b, 0) - (this.listH - 8));
     const body = rows.length === 0
@@ -5885,9 +5941,11 @@ export default class Chat extends View {
           if (y > 0 && this.pinned) { this.pinned = false; cx.notify(); }
           if (y < 0 && !this.pinned && this.range && this.range.end >= rows.length) { this.pinned = true; cx.notify(); }
           if (y > 0 && (this.range?.start ?? 9) <= 1) this.loadEarlier(cx);
+          if (this.cardPlaces?.size) cx.notify();
         })
         .child(v_virtual_list("chat-rows", rows.length, sizes, (i) => rows[i].id, (range) => {
           this.range = range;
+          this.seeCards();
           if (rows.length && !(range.end > range.start)) this.blank = true;
           // The first row on screen bounds the scroll position: keep the estimate inside it.
           const top = sizes.slice(0, range.start).reduce((a, b) => a + b, 0);

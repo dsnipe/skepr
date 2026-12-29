@@ -18,7 +18,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { machines, exec, readTextFile, watchFolder, appHome, home, run, theme, window, nextCommand, shared, setShared, openOverlay, closeOverlay, settings } from "herdr";
-import { holdKeys, takeKeys, watch } from "./keyholder.js";
+import { holdKeys, dropKeys, takeKeys, watch } from "./keyholder.js";
 import { spaces, panes, agents, terminals, inRender } from "./live.js";
 // What needs the person, from every space and machine (lib/inbox.js, shared; the tab
 // bar runs its engine): agents asking or waiting, task problems, failed automations, merges.
@@ -35,9 +35,11 @@ import { FOLD, foldPolicy, ringPolicy, stripCells, stripRings, rowRings, ringSiz
 import { words, howAnswered, rowLine, allow } from "./core/asks.js";
 // A wait answered right in its row (SF-37): the chat's own cards and their delivery (lib/cards.js, strips.js, ask-answer.js).
 import { AskCards, linkCtl } from "./cards.js";
-import { strip, ctlEl } from "./strips.js";
+import { strip, ctlEl, detailLines } from "./strips.js";
+import { isMain, mainText, mainQuiet, MainButton } from "./main-key.js";
+import { nextTurn, scrollLine, SeenWhole, NOTHING_WAITS } from "./core/turn.js";
 import { openPlan } from "./plan-open.js";
-import { openTaskDialog } from "./task-dialog.js";
+import { openTaskDialog, closeTaskDialog } from "./task-dialog.js";
 import { openNewTask } from "./new-task-open.js";
 import { sendAsPerson } from "./core/person.js";
 import { addRound } from "./review-round.js";
@@ -57,7 +59,7 @@ import { SH } from "./core/paths.js";
 import { detach, settle } from "./core/pending.js";
 import { dirs } from "./dirs.js";
 import { Once } from "./once.js";
-import { TEXT, H, RADIUS, red, workAmber, button, countBadge } from "./ui.js";
+import { TEXT, H, RADIUS, red, workAmber, button, countBadge, toast } from "./ui.js";
 // SF-185: whose a waiting row is (core/roles.js), and the dots' colours (core/session-state.js).
 import { LEADS, leads, whoIs } from "./core/roles.js";
 import { every, go, within } from "./repeat.js";
@@ -202,10 +204,19 @@ export default class Tasks extends View {
     this.cardFocus = cx.focus_handle();
     this.cards = new AskCards({
       reply: (ask, text, cx) => this.replyAsk(ask, text, cx),
+      whole: (ask) => this.askWhole(ask),
       toTerminal: (ask) => { this.openKey = null; this.toTerminal(ask.terminal); },
       chatAbout: (ask) => this.toWorker(ask.terminal),
     }, this.cardFocus);
     bindSearchKeys(cx, "tasks_reply");
+    // How much of the open permission or plan has been on screen (askWhole()): its row among the requests, and its own text.
+    this.askSeen = null;      // { id, card, detail (SeenWhole), read, scroll, lines (heights) }
+    this.partHs = [];         // the requests' heights as drawn, headings too
+    this.openPart = -1;       // which of them is open
+    // The next-wait key (Cmd+Y): takeTurn().
+    this.turnAt = 0;
+    this.turnWant = 0;
+    this.turn = null;         // { key, order, at (core/turn.js nextTurn), row, back (the pane the keyboard goes back to), overlay, dialog, giving }
     this.projectsText = ""; // ~/.config/herdr-projects/projects.json as last read (SF-36: the folded line's load per project)
     this.view = null; this.via = null; this.viewAt = 0; // `planner view`, read only while goals show (wantView)
     this.prefixes = new Map(); // another folder's list (not loaded here): "<machine> <slug>" -> its prefix (null: none found)
@@ -446,6 +457,9 @@ export default class Tasks extends View {
     // A toast's "needs you" (inbox.js showInbox): Needs you opens.
     const show = shared("tasks.show");
     if (show?.at && show.at !== this.shownAt) { this.shownAt = show.at; this.setScope(""); this.setWaitsOpen("", true); }
+    // The next-wait key (lib/next-wait.js), pressed a moment ago: this panel may have been closed until then.
+    const tq = shared("tasks.turn");
+    if (tq?.at && tq.at !== this.turnAt) { this.turnAt = tq.at; if (Date.now() - tq.at < 10000) this.turnAsked(tq); }
     // The scope menu's Group by… and Search (mods/tasks-menu): the menu is a popup of its own.
     const mq = shared("tasks.menureq");
     if (mq?.at && mq.at !== this.menuAt) {
@@ -497,7 +511,7 @@ export default class Tasks extends View {
     this.goalsOn = goalsShow(this.lists.flatMap((l) => l.tasks));
     this.wantView(cx);
     // This space: the shown space's only; not for a jump (the Plan, a call) while its words are still in the search field.
-    const here = this.here && !(this.jumpQ && this.query.value() === this.jumpQ) ? spaces().find((s) => s.active) ?? null : null;
+    const here = this.here && !this.turnWant && !this.turnHeld() && !(this.jumpQ && this.query.value() === this.jumpQ) ? spaces().find((s) => s.active) ?? null : null;
     let placed = this.lists.flatMap((l) => l.tasks.map((task) => this.place(l, task)));
     const picks = this.pick ? this.picksOf(placed) : null; // before This space and archiving: a picked task shows anyway
     // Each task's status as its list says it now, archived ones too: a Needs-you item the list has moved past is stale.
@@ -643,7 +657,9 @@ export default class Tasks extends View {
     const wkey = goalFilter ? goalScope(scope, goalFilter) : scope;
     const expanded = waits.items.length > 0 && (open || !this.waitsClosed.has(wkey));
     const requests = expanded ? this.requestsBox(waits.parts(), t) : null;
-    if (!expanded) { this.answerable = []; this.reqH = 0; this.pruneOpen(); }
+    this.lastWaits = waits.items;
+    if (this.turnWant) this.takeTurn(waits.items, cx);
+    if (!expanded) { this.answerable = []; this.reqH = 0; this.askSeen = null; this.pruneOpen(cx); }
     const body = [];
     let hidden = false; // the list grouped For you shows Automations and Archived itself
     if (this.pick) { hidden = true; rowsOf.automations = []; this.names = { machine: true, space: true }; body.push(this.pickView(picks, t)); }
@@ -750,7 +766,7 @@ export default class Tasks extends View {
       .child(v_flex().id("task-list").flex_1().min_h(0).overflow_y_scrollbar().p(6).gap(6)
         .track_scroll(this.scroll)
         .track_focus(this.listFocus)
-        .on_mouse_down("left", () => { holdKeys("tasks"); this.listFocus.focus(); })
+        .on_mouse_down("left", () => { this.endTurn(); holdKeys("tasks"); this.listFocus.focus(); })
         // what a pick scrolls to: the top, however tall what follows is
         .when(Boolean(this.pick), (el) => el.child(div().flex_none()))
         .when(Boolean(this.error), (el) => el.child(h_flex().m(6).p(10).gap(8).items_start().rounded(RADIUS.card).bg(t.surface).border_1().border_color(t.border)
@@ -769,11 +785,18 @@ export default class Tasks extends View {
   // The opened requests, right under the Waits row (SF-88): as tall as they are up to about half the room, then they
   // scroll, so the strip and the list keep their place on screen.
   requestsBox(parts, t) {
-    const most = Math.max(120, Math.round(((this.height ?? 700) - 99 - 50) * 0.55));
+    // a permission or a plan gets more: all of it must be read before its key works
+    const most = Math.max(120, Math.round(((this.height ?? 700) - 99 - 50) * (this.askSeen && this.openKey ? 0.8 : 0.55)));
+    this.askRoom = Math.max(72, most - ASK_REST);
+    this.partHs.length = parts.length;
+    const part = (el, i) => v_flex().id(`request-${i}`).flex_none().w_full()
+      .on_size_change((size, cx) => { const h = size.height / (settings()?.zoom || 1); if (h !== this.partHs[i]) { this.partHs[i] = h; if (this.askSeen) cx.notify(); } }).child(el);
     return div().id("task-requests-box").flex_none().border_b(1).border_color(t.border)
       .on_size_change((size, cx) => { const h = size.height / (settings()?.zoom || 1); if (h !== this.reqH) { this.reqH = h; cx.notify(); } })
-      .on_mouse_down("left", () => { holdKeys("tasks"); this.listFocus.focus(); })
-      .child(v_flex().id("task-requests").max_h(most).overflow_y_scroll().track_scroll(this.reqScroll).p(6).gap(1).children(parts));
+      .on_mouse_down("left", () => { this.endTurn(); holdKeys("tasks"); this.listFocus.focus(); })
+      .child(v_flex().id("task-requests").max_h(most).overflow_y_scroll().track_scroll(this.reqScroll).p(6).gap(1)
+        .on_scroll_wheel((_e, cx) => { if (this.askSeen) cx.timer.after(16, (cx) => cx.notify()); })
+        .children(parts.map(part)));
   }
 
   // Where this view draws each project's ring, for the fold (SF-88). rings null: not known here (an error above the rows).
@@ -839,7 +862,7 @@ export default class Tasks extends View {
     if (k === "f" && !this.openKey) { cx.stop_propagation(); this.openSearch(); cx.notify(); }
     else if (k === "p" && !this.openKey) { cx.stop_propagation(); openPlan(); }
     else if (k === "n" && !this.openKey) { cx.stop_propagation(); this.newTask(); }
-    else if (k === "escape" && this.openKey) { cx.stop_propagation(); this.closeOpen(); cx.notify(); }
+    else if (k === "escape" && this.openKey) { cx.stop_propagation(); this.closeOpen(cx); cx.notify(); }
     else if (k === "escape" && (this.searchOpen || this.query.value())) {
       cx.stop_propagation();
       if (this.query.value()) { this.query.set_value(""); this.jumpQ = ""; } else this.searchOpen = false;
@@ -1635,12 +1658,15 @@ export default class Tasks extends View {
   // before any is drawn.
   waitsOnYou(needList, ready, truth, t, cx) {
     const items = [...needList.map((n, i) => ({ key: `n${i}`, kind: n.kind, since: n.since, unblocks: this.unblocked.get(n.x ? this.needEntry(n.x, truth).id : this.entry(n.p).id) ?? 0, n })),
-      ...ready.map((p) => ({ key: `r${refOf(p.list, p.task)}`, kind: "ready", since: p.task.ready_at ?? 0, unblocks: this.unblocked.get(this.entry(p).id) ?? 0, draw: () => this.row(p, t) }))];
+      ...ready.map((p) => ({ key: `r${refOf(p.list, p.task)}`, kind: "ready", since: p.task.ready_at ?? 0, unblocks: this.unblocked.get(this.entry(p).id) ?? 0, p, draw: () => this.row(p, t) }))];
     const parts = () => {
       const sections = inSections(items);
       this.answerable = sections.filter((s) => s.id === "answer").flatMap((s) => s.items.map((x) => x.n && this.answerSpec(x.n)).filter(Boolean));
       this.restoreOpen(cx);
-      this.pruneOpen();
+      this.pruneOpen(cx);
+      const keys = sections.flatMap((s) => [null, ...s.items.map((x) => (x.n ? this.answerSpec(x.n)?.key ?? null : null))]);
+      this.openPart = this.openKey ? keys.indexOf(this.openKey) : -1;
+      this.seeAsk();
       return sections.flatMap((s) => [this.sectionHead(s.id, s.label, s.items.length, t),
         ...s.items.map((x) => (x.n ? this.waitRow(x.n, t) : x.draw()))]);
     };
@@ -1734,6 +1760,7 @@ export default class Tasks extends View {
     const allowable = opt?.spec.type === "card" ? this.allowButton(opt, t) : null;
     // Whose it is, from its agent or else its task's
     const whose = (address, ref) => this.whoRow(address ?? this.sessionOfRef(x, ref), ref);
+    const go = this.goOf(x);
     const v = (glyph, title, go, ref = x.ref, sub = reasonOf(x), more = {}) => this.line(`need-${x.key}`, { glyph, ref, title, who: whose(x.terminal, ref),
       go: opt ? (cx) => this.toggleOpen(opt.key, opt.spec, cx) : go, where: at, sub: allowable ? allowable.line : sub, long: Boolean(allowable),
       warn: more.warn, detail: more.detail, action: allowable?.button ?? more.action, selected: Boolean(opt) && this.selKey === opt.key, meta: waitText(w.kind, w.since),
@@ -1743,29 +1770,37 @@ export default class Tasks extends View {
     switch (x.kind) {
       case "ask": {
         const w = this.asks.get(x.id);
-        return v(needDot(), who(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal), w?.reason ?? reasonOf(x));
+        return v(needDot(), who(x.terminal), go, this.taskRef(x.terminal), w?.reason ?? reasonOf(x));
       }
       // No card holds it (its hook is gone: it was answered nowhere, or waited past the hook's time, or Codex asked in its own
       // prompt): it waits only in the agent's terminal, so the row says so and opens the terminal (SF-36 T6).
-      case "blocked": return v(needDot(), who(x.terminal), () => this.toTerminal(x.terminal), this.taskRef(x.terminal), IN_TERMINAL,
+      case "blocked": return v(needDot(), who(x.terminal), go, this.taskRef(x.terminal), IN_TERMINAL,
         { action: this.terminalButton(x.key, x.terminal, t) });
-      case "provider": return v(needDot(), who(x.terminal), () => this.toWorker(x.terminal), this.taskRef(x.terminal));
+      case "provider": return v(needDot(), who(x.terminal), go, this.taskRef(x.terminal));
       // A task's own item: the task opens, as its row anywhere does.
       case "check": {
         const list = this.lists.find((l) => (l.machine ?? null) === (x.machine ?? null) && l.folder === x.folder);
         const task = x.ref && x.folder ? this.taskOfRef(x.machine ?? null, x.folder, x.ref) : null;
         const stuck = checksStuck({ attention: x.attention, pr: x.pr, state: task?.state });
-        return stuck ? v(needDot(), x.title ?? x.ref, () => this.openNeed(x), x.ref, CHECKS_STUCK,
+        return stuck ? v(needDot(), x.title ?? x.ref, go, x.ref, CHECKS_STUCK,
           { warn: true, detail: stuck.detail, action: this.stuckActions(x.key, stuck, list && task ? { list, task } : null, t) })
-          : v(needDot(), x.title ?? x.ref, () => this.openNeed(x));
+          : v(needDot(), x.title ?? x.ref, go);
       }
       case "waiting":
-      case "stopped": return v(needDot(), x.title ?? x.ref, () => this.openNeed(x));
+      case "stopped": return v(needDot(), x.title ?? x.ref, go);
       // An automation goes by its name, with no id.
       case "auto": return v(svg("mods/tasks/repeat.svg").size(14).flex_none().text_color(waitColour("red")),
-        x.title ?? x.ref, () => { this.setScope(""); this.setView("list"); this.fold("automations", false); }, null, x.error?.kind === "fire" ? "Didn't run" : x.error?.kind === "from" ? x.error.message : "Didn't start its task");
+        x.title ?? x.ref, go, null, x.error?.kind === "fire" ? "Didn't run" : x.error?.kind === "from" ? x.error.message : "Didn't start its task");
     }
     return null;
+  }
+
+  // Where a click on a Needs-you item that isn't answered in place goes, and the next-wait key: its agent, its terminal, its task.
+  goOf(x) {
+    if (x.kind === "blocked") return () => this.toTerminal(x.terminal);
+    if (x.kind === "ask" || x.kind === "provider") return () => this.toWorker(x.terminal);
+    if (x.kind === "auto") return () => { this.setScope(""); this.setView("list"); this.fold("automations", false); };
+    return () => this.openNeed(x);
   }
 
   // What a Needs-you item waits for and since when (SF-36): { kind (core/waits.js), since (ms, 0: not known) }. Its own time where it
@@ -1975,14 +2010,178 @@ export default class Tasks extends View {
   }
 
   toggleOpen(key, spec, cx) {
-    if (this.openKey === key) return this.closeOpen();
+    if (this.openKey === key) return this.closeOpen(cx);
+    this.openRow(key, spec, cx);
+  }
+
+  // later: not straight from a press in this panel (the next-wait key): the keyboard comes once nothing lies over the window.
+  openRow(key, spec, cx, later = false) {
     this.openKey = this.selKey = key;
     this.keepOpen(key);
     holdKeys("tasks");
-    if (spec.type === "card") this.focusCard(this.askFor(spec), cx);
+    const moved = later ? watch(() => `${this.openKey}|${this.searching}`) : null;
+    if (spec.type === "card") this.focusCard(this.askFor(spec), cx, moved);
     else if (spec.type === "remote") this.loadRemoteAsk(spec, cx);
-    else if (spec.type === "board") this.openBoard(key, spec, cx);
-    else this.openReply(key, spec, cx);
+    else if (spec.type === "board") this.openBoard(key, spec, cx, true, moved);
+    else this.openReply(key, spec, cx, true, moved);
+  }
+
+  // The keyboard onto a handle or a box of the open row, now or (moved) once it may.
+  give(cx, target, moved) {
+    if (moved) takeKeys(cx, target, () => target.focus(), moved);
+    else target.focus();
+  }
+
+  // ---- the next-wait key (SF-269): Cmd+Y opens the next thing that waits, whichever space it is in ----------------
+
+  // Asked: the whole list, whatever was picked or searched; what it opens is chosen once the list is drawn (takeTurn()).
+  turnAsked(tq) {
+    const back = tq.tasks ? (this.turnHeld() ? this.turn.back : null) : tq.pane;
+    this.turn = { ...(this.turn ?? {}), back, giving: false };
+    this.turnWant = tq.at;
+    this.query.set_value("");
+    this.jumpQ = "";
+    this.searchOpen = false;
+    this.setScope("");
+    this.setWaitsOpen("", true);
+  }
+
+  // The keyboard is in a row the key opened, on its way from another pane.
+  turnHeld() {
+    const u = this.turn;
+    return Boolean(u?.back && (u.giving || (u.row && u.row === this.openKey)));
+  }
+
+  // A press of the person's in the panel: they work here now, the keyboard stays.
+  endTurn() { if (this.turn) { this.turn.back = null; this.turn.giving = false; } }
+
+  turnKey(x) {
+    if (x.p) return `r:${x.p.list.machine ?? ""}:${x.p.list.folder}:${refOf(x.p.list, x.p.task)}`;
+    return x.n.x ? `n:${x.n.x.key}` : `t:${taskKey(x.n.p.list, x.n.p.task)}`;
+  }
+
+  takeTurn(items, cx) {
+    const now = Date.now();
+    // in the order the rows stand in, less what is being accepted
+    const order = inSections(items).flatMap((s) => s.items).map((x) => ({ x, key: this.turnKey(x) }))
+      .filter((y) => !(y.x.p && accepting(y.key.slice(2))));
+    // the lists or what is asked may still be on their way: a moment
+    if ((!this.ready || this.reading.size || !order.length) && now - this.turnWant < 2500) { cx.timer.after(200, (cx) => cx.notify()); return; }
+    this.turnWant = 0;
+    const keys = order.map((y) => y.key), key = nextTurn(keys, this.turn?.key ? this.turn : null, now);
+    const x = order.find((y) => y.key === key)?.x ?? null;
+    cx.timer.after(0, (cx) => { this.openTurn(x, key, keys, cx); cx.notify(); });
+  }
+
+  openTurn(x, key, keys, cx) {
+    const was = this.turn ?? {};
+    // what the press before opened makes room (not a card whose accept runs: closing it would stop that)
+    if (was.overlay && !accepting(String(was.key).slice(2))) { try { closeOverlay(was.overlay); } catch {} }
+    if (was.dialog) closeTaskDialog();
+    this.turn = { ...was, overlay: null, dialog: false, row: null, key: x ? key : null, order: keys, at: Date.now() };
+    const a = x?.n ? this.answerSpec(x.n) : null;
+    if (a) {
+      this.turn.row = a.key;
+      this.openRow(a.key, a.spec, cx, true);
+      const at = inSectionsIndex(this.lastWaits, (y) => y.n && this.turnKey(y) === key);
+      const show = () => { if (at >= 0) this.reqScroll.scroll_to_item(at); };
+      show();
+      cx.timer.after(120, (cx) => { show(); cx.notify(); }); // its card is open by then
+      return;
+    }
+    // everything else opens over the window: the keyboard goes back first, so that closing it leaves it where it was
+    const held = Boolean(was.back && was.row && was.row === this.openKey);
+    if (this.openKey) { this.keepOpen(null); this.openKey = null; this.cards.keyed = null; }
+    if (held) { dropKeys("tasks"); run("pane.focus", { pane: was.back }); }
+    if (!x) { toast({ title: NOTHING_WAITS, level: "info" }); return; }
+    const u = this.turn;
+    cx.timer.after(held ? 60 : 0, (cx) => {
+      if (this.turn !== u) return;
+      if (x.p) u.overlay = this.accept(x.p);
+      else {
+        const before = shared("tasks.dialog")?.id ?? null;
+        (x.n.x ? this.goOf(x.n.x) : this.target(x.n.p))();
+        const now = shared("tasks.dialog")?.id ?? null;
+        u.dialog = Boolean(now) && now !== before;
+      }
+      cx.notify();
+    });
+  }
+
+  // Answered or closed with Esc: the keyboard back where the key took it from, once the main key is let go (a held one would
+  // go on in a terminal), unless the person moved on.
+  giveBack(cx, moved) {
+    const u = this.turn, at = watch(() => `${this.openKey}|${this.searching}|${this.turnAt}`);
+    u.giving = true;
+    cx.timer.after(0, (cx) => this.goBack(u, at, moved, cx));
+  }
+
+  // giveBack()'s wait (a method: a function made there that names itself would stay in memory, service/window-memory.test.ts).
+  goBack(u, at, moved, cx) {
+    if (this.turn !== u || !u.giving || at() || moved?.()) { if (this.turn === u && !this.turnWant) u.giving = false; return; }
+    if (!mainQuiet()) { cx.timer.after(100, (cx) => this.goBack(u, at, moved, cx)); return; }
+    u.giving = false;
+    dropKeys("tasks");
+    run("pane.focus", { pane: u.back });
+  }
+
+  // ---- all of what is asked, on screen --------------------------------------------------------------
+
+  // From each draw: the open permission or plan's own record, made anew for another one.
+  seeAsk() {
+    const ask = this.openKey ? this.cards.keyed : null;
+    const kind = ask?.words.kind;
+    if (!ask || (kind !== "permission" && kind !== "plan")) { this.askSeen = null; return; }
+    if (this.askSeen?.id !== ask.id)
+      this.askSeen = { id: ask.id, card: new SeenWhole(), detail: new SeenWhole(), read: false, scroll: ScrollHandle.new(), lines: [], count: ask.words.detail ? detailLines(ask.words.detail.split("\n")).length : 0 };
+    this.askWhole(ask);
+  }
+
+  // Its text read to the end, and its row with the buttons on screen.
+  askWhole(ask) {
+    const a = this.askSeen, i = this.openPart;
+    if (!a || a.id !== ask.id || i < 0 || !this.openKey) return false;
+    if (!a.read) {
+      const v = this.askView();
+      a.read = !a.count || Boolean(v) && a.detail.at(a.id, { top: 0, bottom: a.scroll.content_size()?.height, from: v.from, to: v.to });
+    }
+    const top = this.partHs.slice(0, i).reduce((y, h) => y + h + 1, 6), from = this.reqScroll.offset()?.y;
+    return a.card.at(a.id, { top, bottom: top + this.partHs[i], from, to: from + this.reqScroll.viewport_size()?.height }) && a.read;
+  }
+
+  // What shows of its text; null before it was laid out.
+  askView() {
+    const a = this.askSeen, h = a?.scroll.viewport_size()?.height;
+    if (!h || a.lines.filter(Boolean).length < a.count) return null;
+    const from = a.scroll.offset()?.y ?? 0;
+    return { from, to: from + h };
+  }
+
+  // Up, Down, Space and the page keys move through it.
+  scrollAsk(e, cx) {
+    const m = e.modifiers ?? {}, a = this.askSeen, v = this.askView();
+    if (!v || m.control || m.alt || m.platform || !/^(up|down|pageup|pagedown|space)$/.test(e.key)) return false;
+    // its 6 px above and below aren't lines
+    const i = scrollLine(a.lines, { from: v.from - 6, to: v.to - 6 }, e.key);
+    if (i !== null) a.scroll.scroll_to_item(i);
+    // where it stands is known once that is drawn
+    cx.timer.after(30, (cx) => cx.notify());
+    return true;
+  }
+
+  // The main key in a reply or a board card: only its main button, once per question (lib/main-key.js).
+  mainPress(e, key, run) {
+    const r = this.replyBoxes.get(key);
+    if (r && !r.busy) this.mainOf(r).press(e, r.about, run);
+  }
+
+  mainOf(r) { return (r.main ??= new MainButton()); }
+
+  // What a reply card's main button is: Send, or One more round while a review's box is empty.
+  replyMain(key, spec) {
+    const r = this.replyBoxes.get(key);
+    if (!r || r.busy) return null;
+    return r.box.value().trim() ? "send" : spec.kind === "review" ? "round" : null;
   }
 
   keepOpen(key) {
@@ -2003,19 +2202,33 @@ export default class Tasks extends View {
   }
 
   // `moved` (keyholder.js watch(), from the press): closed by an answer that came back later, not by that press itself.
+  // Opened by the next-wait key: the keyboard goes back where it was.
   closeOpen(cx, moved) {
+    const back = cx && this.turnHeld();
     this.keepOpen(null);
     this.openKey = null;
     this.cards.keyed = null;
+    if (back) { this.giveBack(cx, moved); return; }
     if (moved) takeKeys(cx, this.listFocus, () => this.listFocus.focus(), moved);
     else this.listFocus.focus();
   }
 
-  // The card's keys (1-9, arrows, Tab) come in here; Esc closes the row (it never dismisses the ask).
+  // The card's keys (1-9, arrows, Tab; a permission's or a plan's to scroll it; the main key) come in here; Esc closes the row
+  // (it never dismisses the ask).
   askSink() {
     return div().id("task-ask-keys").absolute().size(0).track_focus(this.cardFocus).on_key_down((e, cx) => {
-      if (e.key === "escape") { cx.stop_propagation(); this.closeOpen(); cx.notify(); return; }
-      if (this.openKey && this.cards.keyed) this.cards.key(this.cards.keyed, e, cx);
+      if (e.key === "escape") { cx.stop_propagation(); this.closeOpen(cx); cx.notify(); return; }
+      if (this.openKey && this.cards.keyed) {
+        if (this.askSeen && this.scrollAsk(e, cx)) cx.stop_propagation();
+        else this.cards.key(this.cards.keyed, e, cx);
+      } else if (isMain(e)) {
+        cx.stop_propagation();
+        const spec = this.replyBoxes.get(this.openKey)?.spec;
+        // none open: a key still held after its card went is heard, and does nothing (giveBack())
+        if (spec?.type === "board" && boardSays(spec.ask).yes) this.mainPress(e, this.openKey, () => this.boardAnswer(this.openKey, spec, cx, "--confirm"));
+        else this.cards.main.press(e, null, () => {});
+        cx.notify();
+      }
     });
   }
 
@@ -2023,7 +2236,7 @@ export default class Tasks extends View {
   focusCard(ask, cx, moved = null) {
     if (!ask) return;
     this.cards.keyed = ask;
-    cx.timer.after(0, (cx) => { if (moved) takeKeys(cx, this.cardFocus, () => this.cardFocus.focus(), moved); else this.cardFocus.focus(); });
+    cx.timer.after(0, (cx) => { this.give(cx, this.cardFocus, moved); cx.notify(); });
   }
 
   // The ask a card row holds: this machine's (read by readAsks), or another's (read when its row opened).
@@ -2047,15 +2260,20 @@ export default class Tasks extends View {
   }
 
   // A quiet agent, a question (herdr-task ask) or a review round: its words (herdr-task's waits, SF-36, SF-61) and a box for the reply.
-  openReply(key, spec, cx, focus = true) {
+  openReply(key, spec, cx, focus = true, moved = null) {
     let r = this.replyBoxes.get(key);
     if (!r) {
       r = { box: InputState.new({ placeholder: "Your reply to the worker…" }), busy: false, error: null };
       r.box.on("change", (_e, cx) => cx.notify());
-      r.box.on("submit", (_e, cx) => { this.sendReply(key, spec, cx); cx.notify(); });
+      r.box.on("submit", (e, cx) => {
+        if (!e?.secondary) this.sendReply(key, spec, cx);
+        else this.mainPress(e, key, () => { if (this.replyMain(key, spec) === "round") this.moreRound(key, spec, cx); else this.sendReply(key, spec, cx); });
+        cx.notify();
+      });
+      this.watchBox(r);
       this.replyBoxes.set(key, r);
     }
-    if (focus) cx.timer.after(0, () => r.box.focus());
+    if (focus) cx.timer.after(0, (cx) => this.give(cx, r.box, moved));
     cx.spawn(async (cx) => {
       let read = null;
       try {
@@ -2067,17 +2285,28 @@ export default class Tasks extends View {
     });
   }
 
+  // Whether a box has the keyboard: its card shows it.
+  watchBox(r) {
+    r.box.on("focus", (_e, cx) => { r.on = true; cx.notify(); });
+    r.box.on("blur", (_e, cx) => { r.on = false; cx.notify(); });
+  }
+
   // A board row's card: its box takes what to change, for a send-back with no comment on the card.
-  openBoard(key, spec, cx, focus = true) {
+  openBoard(key, spec, cx, focus = true, moved = null) {
     let r = this.replyBoxes.get(key);
     if (!r) {
       r = { box: InputState.new({ placeholder: "What to change…" }), busy: false, error: null };
       r.box.on("change", (_e, cx) => cx.notify());
-      r.box.on("submit", (_e, cx) => { const note = r.box.value().trim(); if (note) this.boardAnswer(key, r.spec, cx, "--confirm", note); cx.notify(); });
+      r.box.on("submit", (e, cx) => {
+        const send = () => { const note = r.box.value().trim(); if (note) this.boardAnswer(key, r.spec, cx, "--confirm", note); };
+        if (e?.secondary) this.mainPress(e, key, send); else send();
+        cx.notify();
+      });
+      this.watchBox(r);
       this.replyBoxes.set(key, r);
     }
     r.spec = spec;
-    if (focus && spec.ask.kind === "sendback") cx.timer.after(0, () => r.box.focus());
+    if (focus) cx.timer.after(0, (cx) => this.give(cx, spec.ask.kind === "sendback" ? r.box : this.cardFocus, moved));
   }
 
   // The yes or the no, by herdr-task plan on the task's machine and folder.
@@ -2101,12 +2330,14 @@ export default class Tasks extends View {
 
   boardCard(key, spec, box, t) {
     const r = this.replyBoxes.get(key);
+    if (r) { r.about = JSON.stringify([key, spec.ask]); this.mainOf(r).seen(r.about); }
+    const on = Boolean(r && (r.on || this.cardFocus.is_focused?.())), hint = on ? mainText() : null;
     if (r) r.spec = spec;  // Enter answers the question now shown, as the buttons do
     const says = boardSays(spec.ask);
     const press = (fn, cx) => { fn(cx); cx.notify(); };
-    const button = (id, label, look, disabled, fn) => ctlEl(t, { id: `tk-board-${id}-${key}`, label, look, disabled, fn }, "", press);
-    return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(t.border).bg(t.surface).key_context("tasks_reply")
-      .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(); cx.notify(); })
+    const button = (id, label, look, disabled, fn) => ctlEl(t, { id: `tk-board-${id}-${key}`, label, look, disabled, fn, hint: look === "primary" ? hint : null }, "", press);
+    return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(on ? t.accent : t.border).bg(t.surface).key_context("tasks_reply")
+      .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(cx); cx.notify(); })
       .child(div().text_size(TEXT.label).text_color(t.foreground).child(says.text))
       .when(says.note && Boolean(r), (el) => el.child(div().h(32).px(8).flex().items_center().rounded(RADIUS.control).border_1().border_color(t.input).bg(t.background)
         .child(Input.new(r.box).w_full().text_size(TEXT.body).text_color(t.foreground))))
@@ -2174,7 +2405,7 @@ export default class Tasks extends View {
     cx.spawn(async () => (ask.machine ? answerRemote(ask.machine, ask.id, text, how) : answerAsk(dir, ask.id, text, how)));
     const a = this.answerable.find((y) => y.key === this.openKey);
     if (how && a) this.finish(a.key, a.spec, cx);
-    else this.closeOpen();
+    else this.closeOpen(cx);
   }
 
   // Answered: the row leaves, and the selection moves to the next one.
@@ -2197,9 +2428,14 @@ export default class Tasks extends View {
   }
 
   // Forgets what belonged to rows no longer there.
-  pruneOpen() {
+  pruneOpen(cx) {
     const keys = new Set(this.answerable.map((y) => y.key));
-    if (this.openKey && !keys.has(this.openKey)) this.openKey = null;
+    if (this.openKey && !keys.has(this.openKey)) {
+      // answered somewhere else: a keyboard the next-wait key brought here goes back
+      const held = this.turnHeld();
+      this.openKey = null;
+      if (held && !this.turn.giving) this.giveBack(cx);
+    }
     for (const [k, r] of this.replyBoxes) if (!keys.has(k)) { r.box.release(); this.replyBoxes.delete(k); this.replyTexts.delete(k); }
     this.cards.keep(this.answerable.filter((y) => y.spec.type === "card").map((y) => y.spec.askId)
       .concat([...this.remoteAsks.values()].filter(Boolean).map((a) => a.id)));
@@ -2241,10 +2477,16 @@ export default class Tasks extends View {
     const ask = this.askFor(spec);
     if (!ask) return note(spec.type === "remote" && this.remoteAsks.get(spec.terminal) === undefined ? "Reading what it asks…" : "No card holds its question: it waits in its terminal.");
     const open = linkCtl(`tasks-open-${ask.id}`, "Open chat", () => this.toWorker(spec.terminal));
-    const strips = this.cards.strips(ask, { who: this.taskRef(spec.terminal) ?? "Claude", links: [open] });
+    const strips = this.cards.strips(ask, { who: this.taskRef(spec.terminal) ?? "Claude", links: [open], ...(this.askSeen?.id === ask.id && ask.words.detail ? { scroll: this.askScrolls() } : {}) });
     // one card takes the keys (the sink); a press on it hands them over
     const press = (fn, cx) => { this.cards.keyed = ask; this.cardFocus.focus(); fn(cx); cx.notify(); };
-    return box().children(strips.map((s, i) => strip(t, s, i === 0, i === strips.length - 1, "tk-", press)));
+    return box().children(strips.map((s, i) => strip(t, s, i === 0, i === strips.length - 1, "tk-", press, this.cards.lit(ask))));
+  }
+
+  askScrolls() {
+    const a = this.askSeen;
+    return { handle: a.scroll, room: this.askRoom ?? 200, on: (cx) => cx.timer.after(16, (cx) => cx.notify()),
+      line: (i, height, cx) => { const h = height / (settings()?.zoom || 1); if (a.lines[i] !== h) { a.lines[i] = h; if (i === a.count - 1) cx.notify(); } } };
   }
 
   replyCard(key, spec, box, t) {
@@ -2254,9 +2496,12 @@ export default class Tasks extends View {
     const says = cardSays(spec.ref, spec.kind, read?.wait, read?.why || spec.why);
     const text = read === undefined && !says.head ? "Reading what it said…" : says.text;
     const review = spec.kind === "review";
+    // the main key answers the question now shown, never one that came in its place
+    if (r) { r.about = JSON.stringify([key, spec.of ?? null, read?.wait ?? null]); this.mainOf(r).seen(r.about); }
+    const on = Boolean(r?.on), main = on ? this.replyMain(key, spec) : null;
     const line = (words, color) => div().text_size(TEXT.label).text_color(color).child(words);
-    return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(t.border).bg(t.surface).key_context("tasks_reply")
-      .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(); cx.notify(); })
+    return box().px(12).py(8).gap(8).rounded(RADIUS.card).border_1().border_color(on ? t.accent : t.border).bg(t.surface).key_context("tasks_reply")
+      .on_action("tasks_reply_clear", (_e, cx) => { cx.stop_propagation(); this.closeOpen(cx); cx.notify(); })
       .when(Boolean(says.head), (el) => el.child(line(says.head, t.foreground)))
       .when(Boolean(says.findings), (el) => el.child(line(says.findings, t.muted)))
       .when(Boolean(says.rule), (el) => el.child(line(says.rule, t.muted)))
@@ -2269,8 +2514,8 @@ export default class Tasks extends View {
         .child(Input.new(r.box).w_full().text_size(TEXT.body).text_color(t.foreground))))
       .when(Boolean(r?.error), (el) => el.child(div().text_size(TEXT.label).text_color(red()).child(r.error)))
       .child(h_flex().gap(12).items_center()
-        .when(review, (el) => el.child(ctlEl(t, { id: `tk-round-${key}`, label: "One more round", look: "primary", disabled: !r || r.busy, fn: (cx) => this.moreRound(key, spec, cx) }, "", press)))
-        .child(ctlEl(t, { id: `tk-send-${key}`, label: r?.busy ? "Sending…" : "Send", look: review ? "secondary" : "primary", disabled: !r || r.busy || !r.box.value().trim(), fn: (cx) => this.sendReply(key, spec, cx) }, "", press))
+        .when(review, (el) => el.child(ctlEl(t, { id: `tk-round-${key}`, label: "One more round", look: "primary", hint: main === "round" ? mainText() : null, disabled: !r || r.busy, fn: (cx) => this.moreRound(key, spec, cx) }, "", press)))
+        .child(ctlEl(t, { id: `tk-send-${key}`, label: r?.busy ? "Sending…" : "Send", look: review ? "secondary" : "primary", hint: main === "send" ? mainText() : null, disabled: !r || r.busy || !r.box.value().trim(), fn: (cx) => this.sendReply(key, spec, cx) }, "", press))
         .child(ctlEl(t, { id: `tk-chat-${key}`, label: "Open chat", look: "secondary", fn: () => this.toWorker(spec.terminal) }, "", press)));
   }
 
@@ -2426,7 +2671,7 @@ export default class Tasks extends View {
   // Accept shows what you approve first: the Accept card (mods/accept-card) runs herdr-task
   // accept from its own Accept; the list reads the change as it reads any.
   accept(p, _cx) {
-    openOverlay({ mod: "accept-card", kind: "dialog", modal: true, width: 640, height: 640,
+    return openOverlay({ mod: "accept-card", kind: "dialog", modal: true, width: 640, height: 640,
       props: { ref: refOf(p.list, p.task), folder: p.list.folder, machine: p.list.machine ?? null, title: p.task.title } });
   }
 
@@ -2530,6 +2775,14 @@ function agentName(address) {
 // waits) }, shared as "tasks.thread".
 const openThread = ({ terminal = null, task = null, title = null, key = null, log = null, note = null }) =>
   void openTaskDialog({ terminal, task, title, key, log, note });
+
+// What an open permission's row holds besides its text: the row, the card's head, title and buttons.
+const ASK_REST = 200;
+
+// Where a wait stands among the requests as drawn, each section's heading before its rows.
+function inSectionsIndex(items, is) {
+  return inSections(items ?? []).flatMap((s) => [null, ...s.items]).findIndex((x) => x && is(x));
+}
 
 // The Accept card's accept under way (shared "tasks.accepting" = { "<machine>:<folder>:<ref>": at },
 // mods/accept-card): its row says "Accepting…". One older than 10 minutes was left by a quit.

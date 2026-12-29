@@ -16,7 +16,7 @@ app's side column does so; the phone keeps its earlier layout. The window has tw
 each project (its sidebar colour, working/slots, how many wait on the person) and each space in no project (as below), then "Group by space or machine…" (the web:
 "Status" / "Place"; Status stays the default) and **Search** (F). Picking a project shows only its tasks, Waits on you and the
 summary included, opens that project's view ([below](#a-projects-view)) and is remembered. It is the panel's own: the sidebar's chips don't drive it. The search field is hidden until F,
-`tasks.search`, Ctrl+K's jump or the menu asks for it; Esc on an empty one hides it again. The window's status chips ("This space",
+`tasks.search`, the jump (Cmd+K, Ctrl+Shift+K on Linux) or the menu asks for it; Esc on an empty one hides it again. The window's status chips ("This space",
 "All statuses") show with it, or while one of them narrows the list.
 
 With the Projects add-on, the red number on a project's row in the window's sidebar (and on its chip and rail avatar) is
@@ -160,6 +160,32 @@ else the row's words, else "It waits for your reply.".
   chat then says it was answered **in Tasks**, and the usage log records `from: "tasks"` for it, to compare with the terminal and
   the chat. A typed reply is an ordinary message and is not counted there.
 - A row answered here stays out for 30 seconds at most: if the task still waits after that, it comes back.
+
+## From the keyboard
+
+In the window (not in the web app):
+
+| Key | On a Mac | On Linux |
+|---|---|---|
+| The next thing that waits | Cmd+Y | Ctrl+Shift+Y |
+| The main button | Cmd+Enter | Ctrl+Enter |
+
+**The next thing that waits** opens the Tasks panel on All projects and the first row of Waits on you, in the order the rows stand
+in: a question, permission or plan opens in its row, a ready task opens its Accept card. What opened has the keyboard and a lit
+border. The key again closes it, answering nothing, and opens the next one; after the last, or a minute
+later, comes the first. With nothing waiting a toast
+says so. After an answer or Esc the keyboard goes back to the pane it came from.
+
+**The main button** is Accept, Allow, Approve or Send, and the button shows the key. It works only in the card or dialog that has the
+keyboard: a card that comes up by itself never takes it, so click it or go to it with the first key. In the message box
+the key keeps its own meaning. A dangerous confirmation (close a space, end a session, delete a project) does nothing on plain
+Enter; Cancel and the main key are its two answers from the keyboard.
+
+- **All of what a permission or a plan asks has to have been on screen**, from its top to its end with nothing passed over: a jump
+  to the end doesn't count. The card says so until then. In Tasks a long one scrolls with the arrows, Space and Page Up/Down; in
+  the chat **Show all** unfolds it and it scrolls with the conversation.
+- **A press counts for the card it was meant for.** It does nothing in the first half second after a card appeared or
+  changed, while the key is held, and for 0.6 seconds after a main button ran in any card (`core/turn.js`).
 
 ## herdr-task
 

@@ -2,19 +2,21 @@
 // Asks before something destructive, e.g. "Close space?" (Herdr's confirm, ours: the app's one
 // dialog footer). Opened as a dialog with props { title, detail, verb (the button, e.g. "Close
 // space"), cancel (its other button, default "Cancel"), danger (default true), command: { name, args } }. The button says what it does, never
-// "Confirm". On a destructive ask Enter does nothing (only a click runs it); otherwise Enter runs
-// it. Esc cancels. openConfirm sizes it.
+// "Confirm". On a destructive ask plain Enter does nothing: a click or the main key (Cmd+Enter, on
+// the button) runs it; otherwise Enter runs it too. Esc cancels. openConfirm sizes it.
 
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { run, props, closeOverlay, theme } from "herdr";
 import { dialogFooter, TEXT } from "./ui.js";
 import { guardStart } from "./host-full-view.js";
+import { isMain, mainText, MainButton } from "./main-key.js";
 
 export default class Confirm extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
     this.handle.focus();
+    this.main = new MainButton();
   }
 
   yes() {
@@ -27,11 +29,14 @@ export default class Confirm extends View {
     const t = theme();
     const p = props() ?? {};
     const danger = p.danger !== false;
+    const what = JSON.stringify([p.overlay ?? null, p.title, p.detail, p.verb, p.command]);
+    this.main.seen(what);
     return v_flex()
       .id("confirm")
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
-        if (e.key === "enter" && !danger) this.yes();
+        if (isMain(e)) this.main.press(e, what, () => this.yes());
+        else if (e.key === "enter" && !danger) this.yes();
         else if (e.key === "escape") closeOverlay(props().overlay);
         else return;
         cx.stop_propagation();
@@ -46,7 +51,7 @@ export default class Confirm extends View {
       .child(div().flex_1().min_h(0).text_color(t.muted).child(p.detail ?? ""))
       .child(div().h(8).flex_none())
       .child(dialogFooter({ onCancel: () => closeOverlay(props().overlay), cancelLabel: p.cancel ?? "Cancel",
-        primary: { id: "yes", label: p.verb ?? "OK", onClick: () => this.yes() } }));
+        primary: { id: "yes", label: p.verb ?? "OK", hint: mainText(), onClick: () => this.yes() } }));
   }
 }
 

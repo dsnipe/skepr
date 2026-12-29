@@ -80,7 +80,7 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 ### Speed
 - Task commands use about half the processor time to start.
 - The window stays quick with very many tasks, and no longer keeps asking a machine that does not exist. Finished, archived tasks are kept in a file of their own. Before you go back to an older version, run `herdr-task archive-files --one` on each machine.
-- Jumping with Ctrl+K takes far less work with a long list.
+- Jumping (Cmd+K on a Mac, Ctrl+Shift+K on Linux) takes far less work with a long list.
 - Task lists stay fresh with much less work, and open chats start far fewer programs in the background.
 - Accepted work can merge sooner: where a project has a quick check set up, a clean update runs only that.
 

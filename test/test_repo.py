@@ -83,7 +83,7 @@ class Repo(unittest.TestCase):
                     bad += [f"{os.path.relpath(f, ROOT)}: {n}" for n in names if n not in ours]
         with open(J("keys.json")) as h:
             keys = json.load(h)
-        for context in keys.values():
+        for context in [c for name, k in keys.items() for c in (k.values() if name in ("macos", "linux") else [k])]:
             for action in context.values():
                 name, _, argument = action.partition(":")
                 name = argument if name == "mod.open" else name.split(".")[0]
@@ -175,7 +175,7 @@ class Repo(unittest.TestCase):
         for a in [self.addons["core"]] + self.addons["addons"]:
             for k in a.get("keys", []):
                 ctx, key = k.split(" ", 1)
-                self.assertIn(key, keys.get(ctx, {}), k)
+                self.assertTrue(any(key in part.get(ctx, {}) for part in (keys, keys["macos"], keys["linux"])), k)
 
     def test_close_and_new_space_are_global_not_in_a_layout_section(self):
         """B7 (SF-22): a Ctrl+Shift+letter key in a layout: section is not applied, a global one

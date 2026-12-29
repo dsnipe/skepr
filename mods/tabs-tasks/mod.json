@@ -3,6 +3,7 @@
   "title": "Tabs",
   "palette": [
     { "title": "Tasks", "command": "tabs-tasks.tasks", "group": "Skepr", "words": "panel list" },
+    { "title": "Next thing that waits on you", "command": "tabs-tasks.next-wait", "group": "Skepr", "words": "answer accept approve permission question turn" },
     { "title": "Search tasks", "command": "tabs-tasks.tasks-search", "group": "Skepr", "words": "find filter" },
     { "title": "New task…", "command": "tabs-tasks.tasks-new", "group": "Skepr", "words": "add todo" },
     { "title": "Plan", "command": "tabs-tasks.plan", "group": "Skepr", "words": "planner backlog goals next" },

@@ -92,6 +92,9 @@ core/waits.js: tasks plan projects-sidebar
 waits-list.js: tasks projects-sidebar
 core/project-view.js: tasks
 cards.js: chat tasks
+main-key.js: accept-card chat confirm-chat coordinator projects-sidebar tasks
+core/turn.js: accept-card chat confirm-chat coordinator projects-sidebar tabs-tasks tasks
+next-wait.js: tabs-tasks
 strips.js: chat tasks
 ask-answer.js: chat tasks
 review-round.js: chat tasks

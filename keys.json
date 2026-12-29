@@ -22,8 +22,6 @@
     "ctrl-alt-down": "pane.go:down",
     "ctrl-alt-up": "pane.go:up",
     "ctrl-alt-right": "pane.go:right",
-    "ctrl-k": "mod.open:jump",
-    "ctrl-shift-k": "mod.open:jump",
     "ctrl-shift-/": "mod.open:keybinds",
     "ctrl-shift-?": "mod.open:keybinds",
     "ctrl-shift-w": "tabs-tasks.close",
@@ -54,5 +52,17 @@
     "ctrl-alt-7": "projects-sidebar.scope-7",
     "ctrl-alt-8": "projects-sidebar.scope-8",
     "ctrl-alt-9": "projects-sidebar.scope-9"
+  },
+  "macos": {
+    "global": {
+      "cmd-k": "mod.open:jump",
+      "cmd-y": "tabs-tasks.next-wait"
+    }
+  },
+  "linux": {
+    "global": {
+      "ctrl-shift-k": "mod.open:jump",
+      "ctrl-shift-y": "tabs-tasks.next-wait"
+    }
   }
 }

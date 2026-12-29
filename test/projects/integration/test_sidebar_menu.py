@@ -419,7 +419,7 @@ class Lead(Clicked):
         card, = self.menu("lead:tab Deployer in apricot-infra")
         self.assertTrue(card["text"].startswith("Make tab Deployer in apricot-infra the lead? Starts it hears the news of tasks in Shop and can write to the Assistants and workers of its spaces."), card["text"])
         self.assertNotIn("lead-tab.md", card["text"])
-        self.assertTrue(card["text"].endswith("Cancel Make lead"), card["text"])
+        self.assertTrue(card["text"].endswith("Cancel Make lead ⌘⏎"), card["text"])
         self.assertEqual(self.raw(), before)                                # the card alone wrote nothing
         self.assertEqual(self.log_lines(), [])
         done = self.menu("lead:tab Deployer in apricot-infra", "apply")[-1]
@@ -445,7 +445,7 @@ class Lead(Clicked):
         self.write("lead", "Shop", "--space", "apricot-site")
         card, = self.menu("lead:No lead")
         self.assertTrue(card["text"].startswith("Remove the lead of Shop? Stops apricot-site's Assistant leads no more"), card["text"])
-        self.assertTrue(card["text"].endswith("Cancel Remove lead"), card["text"])
+        self.assertTrue(card["text"].endswith("Cancel Remove lead ⌘⏎"), card["text"])
         done = self.menu("lead:No lead", "apply")[-1]
         self.assertEqual(done["toast"]["title"], "Shop has no lead now")
         self.assertNotIn("lead", self.project())
@@ -499,7 +499,7 @@ class Delete(Clicked):
         for word in ("projects.json", "notes_dir", "Roles:", "hp project"):
             self.assertNotIn(word, card["text"])
         self.assertIn("projects.json", card["details"])
-        self.assertTrue(card["text"].endswith("Cancel Delete project"), card["text"])
+        self.assertTrue(card["text"].endswith("Cancel Delete project ⌘⏎"), card["text"])
         self.assertTrue(red["red"], red)
         self.assertEqual(enter["requests"], 0)                                          # Enter left no request
         self.assertEqual((self.raw(), self.log_lines()), (before, []))                  # the card alone wrote nothing
@@ -615,7 +615,7 @@ class Repair(Clicked):
         menu, card = self.menu("menu", "repair")
         self.assertEqual(menu["text"], "Choose a lead… Add a space… Show status Rename Project settings… Repair… Delete project…")
         self.assertTrue(card["text"].startswith("Repair Shop? Changes apricot-site: the closed space becomes the open space of that name"), card["text"])
-        self.assertTrue(card["text"].endswith("Cancel Repair"), card["text"])
+        self.assertTrue(card["text"].endswith("Cancel Repair ⌘⏎"), card["text"])
         self.assertEqual((self.raw(), self.log_lines()), (before, []))                  # the card alone wrote nothing
         done = self.menu("repair", "apply")[-1]
         self.assertEqual((done["toast"]["title"], done["toast"]["level"]), ("Repaired Shop", "info"))

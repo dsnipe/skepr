@@ -232,9 +232,9 @@ test("the card of an undo shows the plan; only Apply writes, and only the plan t
   assert.match(card.draw().text(), /Reading…/);
   assert.equal(card.draw().get("card-apply"), undefined);
   await card.settle();
-  assert.equal(card.draw().text(), 'Undo the rename of Store? Back the name "Shop". Details Cancel Undo'); // the file only under Details
+  assert.equal(card.draw().text(), 'Undo the rename of Store? Back the name "Shop". Details Cancel Undo ⌘⏎'); // the file only under Details
   card.draw().get("card-details").click();
-  assert.equal(card.draw().text(), 'Undo the rename of Store? Back the name "Shop". projects.json -  Store +  Shop A backup is kept. Details Cancel Undo');
+  assert.equal(card.draw().text(), 'Undo the rename of Store? Back the name "Shop". projects.json -  Store +  Shop A backup is kept. Details Cancel Undo ⌘⏎');
   assert.deepEqual(view.words(), ["project undo --json --dry-run --id -- shop"]);
   card.draw().get("card-apply").click();
   assert.deepEqual(view.ran().slice(-2).map(([n]) => n), ["closeOverlay", "projects-sidebar.menu"]);
@@ -1121,7 +1121,7 @@ test("the card of a lead change asks hp for the dry run with the choice, shows i
   await card.settle();
   assert.deepEqual(view.words(), [words("--dry-run")]);
   const text = card.draw().text();
-  assert.equal(text, "Make tab Assistant in shop-data the lead? Stops tab Coordinator in shop-site leads no more. You can undo this. Details Cancel Make lead");
+  assert.equal(text, "Make tab Assistant in shop-data the lead? Stops tab Coordinator in shop-site leads no more. You can undo this. Details Cancel Make lead ⌘⏎");
   card.draw().get("card-apply").click();
   await after(view);
   assert.deepEqual(view.words(), [words("--dry-run"), words("--dry-run"), words("--yes")]); // the plan again, then the write
@@ -1133,7 +1133,7 @@ test("Make lead… with No lead: the card says who stops leading and its button 
   const card = await overlay({ props: { view: "project-plan", action: "lead", project: "Shop", args: { kind: "none" } } });
   await card.settle();
   assert.match(card.draw().text(), /Stops shop-site's Assistant leads no more\./);
-  assert.match(card.draw().text(), /Cancel Remove lead$/);
+  assert.match(card.draw().text(), /Cancel Remove lead ⌘⏎$/);
   assert.equal(view.words().length, 1);
 });
 test("a lead change that hp refuses is its reason on the card with no button", async () => {
@@ -1241,7 +1241,7 @@ test("Apply on the repair card writes the plan that was shown, then one toast", 
   }, { projects: withClosed() });
   const card = await overlay({ props: { view: "project-plan", action: "repair", project: "Shop" } });
   await card.settle();
-  assert.match(card.draw().text(), /^Repair Shop\? Changes old-notes: the closed space becomes the open space of that name\. .*Cancel Repair$/);
+  assert.match(card.draw().text(), /^Repair Shop\? Changes old-notes: the closed space becomes the open space of that name\. .*Cancel Repair ⌘⏎$/);
   card.draw().get("card-apply").click();
   await after(view);
   assert.deepEqual(view.words(), ["project repair --json --dry-run -- Shop", "project repair --json --dry-run -- Shop", "project repair --json --yes -- Shop"]);
@@ -1308,9 +1308,9 @@ test("the delete card says what stays and what goes, with a red button; the file
   assert.equal(card.draw().get("card-apply"), undefined);
   await card.settle();
   const shown = "Delete Shop? Stays shop-site and shop-ops, open as plain spaces. Goes the name and the colour. You can undo this. ";
-  assert.equal(card.draw().text(), shown + "Details Cancel Delete project");
+  assert.equal(card.draw().text(), shown + "Details Cancel Delete project ⌘⏎");
   card.draw().get("card-details").click();
-  assert.equal(card.draw().text(), shown + 'projects.json -    "shop": { +  "projects": {} A backup is kept. Details Cancel Delete project');
+  assert.equal(card.draw().text(), shown + 'projects.json -    "shop": { +  "projects": {} A backup is kept. Details Cancel Delete project ⌘⏎');
   const apply = card.draw().get("card-apply");
   assert.equal(apply.arg("bg"), "#ff0000"); // red: the theme's own blocked colour
   assert.notEqual(card.draw().get("card-close").arg("bg"), "#ff0000");
@@ -1335,6 +1335,24 @@ test("Enter does nothing on the delete card, and Esc and Cancel write nothing; o
   assert.equal(globalThis.fake.shared[BOX].length, 1);
   assert.equal(globalThis.fake.shared[BOX][0].action, "delete");
   card.draw().get("card-apply").click(); // a second click before the card is gone
+  assert.equal(globalThis.fake.shared[BOX].length, 1);
+});
+test("Cmd+Enter presses the red button once: not while it reads, not a key held since before the plan came, and shows its key", async (t) => {
+  await sidebar("tab-lead-working", { "project delete --json --dry-run -- Shop": DEL_PLAN });
+  const card = await overlay({ props: { view: "project-plan", action: "delete", project: "Shop" } });
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const press = () => card.draw().get("project-card").arg("on_key_down")({ key: "enter", modifiers: { platform: true } }, { stop_propagation() {}, notify() {} });
+  press(); // still reading
+  await card.settle();
+  for (let i = 0; i < 40; i++) { now += 40; press(); }
+  assert.equal(globalThis.fake.shared[BOX], undefined);
+  now += 1000;
+  press();
+  assert.equal(globalThis.fake.shared[BOX].length, 1);
+  assert.equal(globalThis.fake.shared[BOX][0].action, "delete");
+  now += 1000;
+  press(); // the card is on its way out
   assert.equal(globalThis.fake.shared[BOX].length, 1);
 });
 test("the click writes the plan that was shown, then one toast whose Undo brings the project back at once", async () => {

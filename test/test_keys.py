@@ -136,11 +136,11 @@ class NewHerdr(Base):
 
 class ThePersonsKeys(Base):
     def test_a_changed_or_added_key_is_not_changed_without_a_yes_and_the_no_is_remembered(self):
-        self.new_herdr(**{"ctrl-shift-n": "mine.new", "ctrl-k": "mine.open"})
+        self.new_herdr(**{"ctrl-shift-n": "mine.new", "ctrl-shift-/": "mine.open"})
         out = self.skepr("install", answers="n\nn\n")
         self.assertEqual(out.count("Replace it"), 2, out)
         keys = self.read()
-        self.assertEqual((keys["global"]["ctrl-shift-n"], keys["global"]["ctrl-k"]), ("mine.new", "mine.open"))
+        self.assertEqual((keys["global"]["ctrl-shift-n"], keys["global"]["ctrl-shift-/"]), ("mine.new", "mine.open"))
         out = self.skepr("update", answers="")
         self.assertNotIn("Replace it", out)
         self.assertNotIn("mine.new", out)
@@ -256,6 +256,92 @@ class HerdrsOwnKeys(Base):
             with mock.patch.dict(os.environ, SKEPR_HERDR_APP=self.app):
                 skepr.merge_keys(skepr.Run(self.root, False), src, {}, mode, True)
             self.assertEqual(self.read()["global"], {**theirs["global"], "cmd-n": "mine.new"}, mode)
+
+
+class EachSystem(Base):
+    """SF-269: one keys.json for both systems, each with its own keys; an earlier Skepr's key moves, the person's stays."""
+
+    SEARCH = "mod.open:jump"
+    MAC, LINUX = ("cmd-k", "cmd-y"), ("ctrl-shift-k", "ctrl-shift-y")
+
+    def merge(self, system, rec=None, mode="ask"):
+        rec = {} if rec is None else rec
+        r = skepr.Run(self.root, False)
+        with mock.patch.dict(os.environ, SKEPR_HERDR_APP=self.app), mock.patch.object(skepr.sys, "platform", system):
+            rec["keys"], _ = skepr.merge_keys(r, ROOT, rec, mode, True)
+        skepr.forget_pending_keys(r)
+        return rec, r.notes
+
+    def earlier(self, **more):
+        """Skepr's search on Ctrl+K and Ctrl+Shift+K, as before this change, and what the person has besides."""
+        self.write({"global": {"ctrl-k": self.SEARCH, "ctrl-shift-k": self.SEARCH, **more}})
+        ours = {"value": self.SEARCH, "was": None, "added": True}
+        return {"keys": {"global ctrl-k": dict(ours), "global ctrl-shift-k": dict(ours)}, "kept_keys": {}}
+
+    def test_a_new_install_gets_its_own_system_s_keys_only(self):
+        for system, mine, other in (("darwin", self.MAC, self.LINUX), ("linux", self.LINUX, self.MAC)):
+            self.write({})
+            self.merge(system)
+            keys = self.read()
+            self.assertEqual([keys["global"].get(k) for k in mine], [self.SEARCH, "tabs-tasks.next-wait"], system)
+            self.assertFalse(set(other) & set(keys["global"]), system)
+            self.assertNotIn("ctrl-k", keys["global"], system)
+            self.assertFalse({"macos", "linux"} & set(keys), "Herdr knows no such section")
+            self.assertEqual(keys["global"]["alt-right"], "tab.next", "what both get")
+
+    def test_an_update_moves_search_and_frees_ctrl_k(self):
+        for system, new, gone in (("darwin", "cmd-k", ("ctrl-k", "ctrl-shift-k")), ("linux", "ctrl-shift-k", ("ctrl-k",))):
+            rec, notes = self.merge(system, self.earlier(**{"ctrl-x": "mine.x"}))
+            keys = self.read()["global"]
+            self.assertEqual(keys[new], self.SEARCH, system)
+            self.assertEqual([keys.get(k) for k in gone], [None] * len(gone), system)
+            self.assertEqual(keys["ctrl-x"], "mine.x")
+            self.assertFalse({f"global {k}" for k in gone} & set(rec["keys"]))
+            self.assertIn("ctrl-k is no longer Skepr's", " ".join(notes))
+            before = self.read()
+            self.assertEqual([n for n in self.merge(system, rec)[1] if "no longer" in n], [], "said once")
+            self.assertEqual(self.read(), before)
+
+    def test_a_moved_key_the_person_set_is_theirs(self):
+        rec = self.earlier()
+        self.write({"global": {"ctrl-k": "mine.open", "ctrl-shift-k": self.SEARCH}})
+        self.merge("darwin", rec)
+        self.assertEqual(self.read()["global"]["ctrl-k"], "mine.open")
+
+    def test_one_bound_to_search_before_skepr_came_stays(self):
+        self.write({"global": {"ctrl-k": self.SEARCH}})
+        self.merge("darwin", {"keys": {"global ctrl-k": {"value": self.SEARCH, "was": None, "added": False}}, "kept_keys": {}})
+        self.assertEqual(self.read()["global"]["ctrl-k"], self.SEARCH)
+
+    def test_what_stood_there_before_skepr_comes_back(self):
+        rec = self.earlier()
+        rec["keys"]["global ctrl-k"].update(was="mine.old", added=False)
+        self.merge("darwin", rec)
+        self.assertEqual(self.read()["global"]["ctrl-k"], "mine.old")
+
+    def test_search_is_never_left_without_a_key(self):
+        # Cmd+K is the person's own: the earlier keys stay until it is free
+        rec, _ = self.merge("darwin", self.earlier(**{"cmd-k": "mine.clear"}))
+        keys = self.read()
+        self.assertEqual((keys["global"]["cmd-k"], keys["global"]["ctrl-k"]), ("mine.clear", self.SEARCH))
+        del keys["global"]["cmd-k"]
+        self.write(keys)
+        self.merge("darwin", rec)
+        keys = self.read()["global"]
+        self.assertEqual((keys["cmd-k"], keys.get("ctrl-k")), (self.SEARCH, None))
+
+    def test_uninstall_after_the_move_leaves_nothing_of_it(self):
+        self.write({"global": {"ctrl-x": "mine.x"}})
+        self.skepr("install")
+        keys, rec = self.read(), self.read(self.rec)
+        keys["global"]["ctrl-k"] = self.SEARCH
+        rec["keys"]["global ctrl-k"] = {"value": self.SEARCH, "was": None, "added": True}
+        self.write(keys)
+        self.write(rec, self.rec)
+        self.skepr("update")
+        self.assertNotIn("ctrl-k", self.read()["global"])
+        self.skepr("uninstall")
+        self.assertEqual(self.read(), {"global": {"ctrl-x": "mine.x"}})
 
 
 if __name__ == "__main__":

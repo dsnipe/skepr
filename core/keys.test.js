@@ -2,7 +2,14 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { grouped, keyText, keyFound, keyFor, panelKeys, flatKeys, WEB_KEYS, NAMES } from "./keys.js";
 
-const repoKeys = JSON.parse(readFileSync(new URL("../keys.json", import.meta.url), "utf8"));
+// keys.json as the install puts it on one system (bin/skepr our_keys): what every system gets, and its own over that
+const file = JSON.parse(readFileSync(new URL("../keys.json", import.meta.url), "utf8"));
+const on = (system) => {
+  const { macos, linux, ...all } = structuredClone(file);
+  for (const [section, map] of Object.entries({ macos, linux }[system])) all[section] = { ...all[section], ...map };
+  return all;
+};
+const repoKeys = on("linux");
 
 test("keys as people read them, as the window's Keybinds shows them", () => {
   expect(keyText("ctrl-shift-k")).toBe("Ctrl+Shift+K");
@@ -18,13 +25,15 @@ test("Skepr's keys.json grouped: the layout's own key replaces the global one, A
   const row = (group, name) => g.find((x) => x.group === group)?.rows.find((r) => r.name === name);
   expect(row("Tabs", "Show tab 1–9").keys).toEqual(["Alt+1–9"]);
   expect(row("Tabs", "Close tab").keys).toEqual(["Ctrl+Shift+W"]);
-  expect(row("App", "Jump to a session, space, task or artifact").keys).toEqual(["Ctrl+K", "Ctrl+Shift+K"]);
+  expect(row("App", "Jump to a session, space, task or artifact").keys).toEqual(["Ctrl+Shift+K"]);
+  expect(row("App", "Open the next thing that waits on you").keys).toEqual(["Ctrl+Shift+Y"]);
   expect(row("App", "Keybinds").keys).toEqual(["Ctrl+Shift+/", "Ctrl+Shift+?"]);
   expect(row("Chat", "Find in the chat").keys).toEqual(["Ctrl+F"]);
 });
 
 test("the web's keys are the window's: each one bound the same in Skepr's keys.json or Herdr's defaults, every one named", () => {
-  const herdr = { "alt-]": "tab.next", "alt-[": "tab.prev", "ctrl-shift-b": "layout.toggle:sidebar", "ctrl-,": "app.settings" };
+  // (Ctrl+K is the web app's own: a browser has no terminal that needs it)
+  const herdr = { "ctrl-k": "mod.open:jump", "alt-]": "tab.next", "alt-[": "tab.prev", "ctrl-shift-b": "layout.toggle:sidebar", "ctrl-,": "app.settings" };
   for (const [section, map] of Object.entries(WEB_KEYS))
     for (const [k, action] of Object.entries(map)) {
       expect(repoKeys[section]?.[k] ?? (section === "global" ? herdr[k] : undefined)).toBe(action);
@@ -34,6 +43,25 @@ test("the web's keys are the window's: each one bound the same in Skepr's keys.j
   expect(g.map((x) => x.group)).toEqual(["Tabs", "Spaces", "Chat", "App"]);
   expect(g[0].rows.map((r) => r.name)).toEqual(["Show tab 1–9", "Previous tab", "Next tab"]);
   expect(g[0].rows[1].keys).toEqual(["Alt+Left", "Alt+["]);
+});
+
+test("each system has its own keys, never both: on the Mac search is on Cmd+K and Ctrl+K is the terminal's", () => {
+  const mac = on("macos"), linux = on("linux");
+  expect(mac.global["cmd-k"]).toBe("mod.open:jump");
+  expect(mac.global["cmd-y"]).toBe("tabs-tasks.next-wait");
+  expect(Object.keys(linux.global).filter((k) => k.startsWith("cmd-"))).toEqual([]);
+  for (const all of [mac, linux]) {
+    expect(all.global["ctrl-k"]).toBeUndefined();
+    for (const action of ["mod.open:jump", "tabs-tasks.next-wait"]) expect(Object.values(all.global).filter((a) => a === action).length).toBe(1);
+  }
+  const row = grouped(flatKeys(mac), { layout: "skepr", mac: true }).flatMap((g) => g.rows).find((r) => r.name === "Jump to a session, space, task or artifact");
+  expect(row.keys).toEqual(["⌘K"]);
+});
+
+test("the main key is listed as each system has it", () => {
+  const keys = (mac) => panelKeys(() => true, mac).find((g) => g.group === "On a card or a dialog").rows[0].keys;
+  expect(keys(true)).toEqual(["⌘Enter"]);
+  expect(keys(false)).toEqual(["Ctrl+Enter"]);
 });
 
 test("the filter: every word in the group, name or keys", () => {

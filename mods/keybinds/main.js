@@ -18,7 +18,7 @@ import { guardStart } from "./host-full-view.js";
 // global key; other layouts' sections are left out. Then the panels' own letters.
 function grouped() {
   return [...groupedKeys(keys(), { layout: shared("layout") ?? "", about: new Map(commands().map((c) => [c.name, c.about])), mac: window()?.platform === "macos", projects: on("projects") }),
-    ...panelKeys(on)];
+    ...panelKeys(on, window()?.platform === "macos")];
 }
 
 export default class Keybinds extends View {

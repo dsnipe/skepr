@@ -220,7 +220,9 @@ hp status
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
 | See at a glance who needs you | Each session says its role, what it is on and one word: a red dot for a question or an error, a green one for ready work; everything else is quiet ([more](settings.md#how-the-window-looks)). | the left panel, the tabs, a pane's header |
 | Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
-| Jump | Go to any session, space or task ([more](#find-a-session)); list every key, the panels' single letters included. | Ctrl+K · Ctrl+Shift+? |
+| Jump | Go to any session, space or task ([more](#find-a-session)); list every key, the panels' single letters included. | Cmd+K on a Mac, Ctrl+Shift+K on Linux · Ctrl+Shift+? |
+| Go to what waits for you | The first question, permission, plan or finished task in Waits on you opens, from any space, and has the keyboard; the key again goes to the next ([more](waits.md#from-the-keyboard)). | Cmd+Y on a Mac, Ctrl+Shift+Y on Linux |
+| Press the main button | Accept, Allow, Approve or Send, on the card or dialog you are in; the button shows its key. | Cmd+Enter on a Mac, Ctrl+Enter on Linux |
 | Do something by name | Tasks, search, the filters and Group by, Plan, a new task or space, the Assistant, Skepr settings, the keys list. Artifacts, Projects and the other add-ons you can switch off are not listed. | Herdr's command palette, Cmd+Shift+P on a Mac |
 | Walk the left list | Down or up the leads and Assistants; with Shift, every session. | Alt+Up/Down · Alt+Shift+Up/Down |
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |

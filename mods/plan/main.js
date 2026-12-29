@@ -551,7 +551,7 @@ export default class Plan extends View {
         .when(Boolean(r.url), (el) => el.child(button(`plan-issue-${r.id}`, "Open the issue", { onClick: (_e, cx) => cx.open_url(r.url) }))));
   }
 
-  // The Tasks list, searched for it (as Ctrl+K's jump does for a task). The Plan closes first: Tasks is behind its dim.
+  // The Tasks list, searched for it (as the search does for a task). The Plan closes first: Tasks is behind its dim.
   showTask(r) {
     this.close_();
     setShared("tasks.searchreq", { q: r.ref, at: Date.now() });

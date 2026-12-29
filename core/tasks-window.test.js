@@ -73,5 +73,6 @@ test("its row opens the terminal: a task worker's raw screen, any other agent wh
 
 test("the row's wording for a question nothing holds, in the file", () => {
   expect(text).toContain('const IN_TERMINAL = "Answer in the terminal"');
-  expect(text).toContain('case "blocked": return v(needDot(), who(x.terminal), () => this.toTerminal(x.terminal), this.taskRef(x.terminal), IN_TERMINAL,\n        { action: this.terminalButton(x.key, x.terminal, t) });');
+  expect(text).toContain('case "blocked": return v(needDot(), who(x.terminal), go, this.taskRef(x.terminal), IN_TERMINAL,\n        { action: this.terminalButton(x.key, x.terminal, t) });');
+  expect(text).toContain('if (x.kind === "blocked") return () => this.toTerminal(x.terminal);');
 });

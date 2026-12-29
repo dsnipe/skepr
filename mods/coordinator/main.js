@@ -18,6 +18,7 @@ import { within } from "./repeat.js";
 import { INSTRUCTIONS } from "./core/settings.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
+import { isMain, mainText, MainButton } from "./main-key.js";
 
 // The instructions view edits props.file (default: the assistant template); props.role picks its note.
 // Panes saved before the roles became templates name the old files: they open the templates.
@@ -178,6 +179,9 @@ export default class Coordinator extends View {
       closeOverlay(p.overlay);
       if (coord) closeCoordinator(p.tab, coord, n && this.stop ? "stop" : "keep");
     };
+    // The main key ends sessions here, so it is about these workers and this choice; plain Enter does nothing (core/confirm.js).
+    const what = JSON.stringify([p.tab, workersOf(coord).map((w) => w.id ?? w.terminal ?? w.name ?? ""), n ? this.stop : null]);
+    (this.main ??= new MainButton()).seen(what);
     const choice = (id, stop, title, detail) => {
       const on = this.stop === stop;
       return h_flex().id(id).gap(10).p(10).items_start().rounded(RADIUS.card).border(1).border_color(on ? t.accent : t.border)
@@ -191,7 +195,8 @@ export default class Coordinator extends View {
     };
     return v_flex().id("close-coordinator").track_focus(this.handle).size_full().min_h(0).p(18).gap(12).bg(t.popover).text_size(13)
       .on_key_down((e, cx) => {
-        if (e.key === "enter") confirm();
+        if (isMain(e)) this.main.press(e, what, confirm);
+        else if (e.key === "enter") {}
         else if (e.key === "escape") closeOverlay(p.overlay);
         else if (e.key === "up" || e.key === "down") this.stop = !this.stop;
         else return;
@@ -206,7 +211,7 @@ export default class Coordinator extends View {
         .child(choice("stop", true, "Stop its workers", "Ends the agents it started and closes their tabs."))
         .child(choice("keep", false, "Let them finish", "Workers keep running in their own tabs, on their own.")))
       .child(div().flex_1())
-      .child(dialogFooter({ onCancel: () => closeOverlay(p.overlay), primary: { id: "confirm", label: "Close Assistant", onClick: confirm } }));
+      .child(dialogFooter({ onCancel: () => closeOverlay(p.overlay), primary: { id: "confirm", label: "Close Assistant", hint: mainText(), onClick: confirm } }));
   }
 }
 

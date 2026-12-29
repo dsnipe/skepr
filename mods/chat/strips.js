@@ -7,13 +7,14 @@
 // (measure()). A strip: { key, kind, gap (px above it), ... }:
 //   head: { who, dot, tone (who's color), links: [ctl] }   who asks, quiet links at the right
 //   title / text: { text, tone ("dim" | "muted" | "red" | "fg") }
-//   detail: { lines, clip (px it folds to, or null) }      what is asked for, in a box
-//   controls: { align ("start" | "end"), lead (words before), ctls: [ctl] }
+//   detail: { lines, clip (px it folds to, or null), scroll (a ScrollHandle: it scrolls in itself at clip px),
+//     onScroll(cx), onLine(i, height, cx) }   what is asked for, in a box
+//   controls: { align ("start" | "end"), lead (words before), ctls: [ctl], note (quiet words after them) }
 //   option: { on, cur (the keyboard's cursor), multi, num, label, tag, desc, fn }   a whole-width choice
 //   review: { label, answer, missing, fn }                 an answer to check, opens its question
 //   input: { state, indent, placeholder }                  a box to type in (native: no handler)
 // A ctl: { id, label, look ("primary" | "secondary" | "plain" | "pill" | "link"), on, done,
-// disabled, fn }. fn(cx) runs on a press.
+// disabled, hint (its key, after the words), fn }. fn(cx) runs on a press.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Input } from "gpui-base";
@@ -40,7 +41,7 @@ function ctlLook(t, c, pre) {
     .when(live, (el) => el.cursor_pointer())
     .when(Boolean(c.done), (el) => el.child(svg("mods/chat/check.svg").size(11).flex_none().text_color(t.dim)))
     .child(c.label);
-  return button(`${pre}${c.id}`, c.label, { kind: c.look ?? "secondary", disabled: Boolean(c.disabled) })
+  return button(`${pre}${c.id}`, c.label, { kind: c.look ?? "secondary", disabled: Boolean(c.disabled), hint: c.hint })
     .when(live, (el) => el.cursor_pointer().hover((s) => (c.look === "primary" ? s.opacity(0.88)
       : c.look === "plain" ? s.bg(t.hover).text_color(t.foreground) : s.bg(t.hover))));
 }
@@ -53,9 +54,12 @@ export function sig(s) {
   return `${s.kind}.${s.gap ?? ""}.${n(s.text)}.${n(s.who)}.${(s.links ?? []).length}.${s.lines?.length ?? ""}.${s.clip ?? ""}.${n(s.label)}.${n(s.desc)}.${n(s.answer)}.${s.tag ? 1 : 0}.${(s.ctls ?? []).length}`;
 }
 
-// One strip, in the card's frame. first / last: whether it draws the card's top / bottom edge.
-export function strip(t, s, first, last, pre = "", press = null) {
-  const frame = v_flex().w_full().bg(t.surface).border_1().border_color(t.border).px(PAD)
+// A detail's lines as the children of its own scroll area: a very long one in pieces, so that the keys can step through it.
+export const detailLines = (lines) => lines.flatMap((l) => (l.length > 400 ? l.match(/[^]{1,120}/g) : [l]));
+
+// One strip, in the card's frame. first / last: whether it draws the card's top / bottom edge. lit: the card holds the keyboard.
+export function strip(t, s, first, last, pre = "", press = null, lit = false) {
+  const frame = v_flex().w_full().bg(t.surface).border_1().border_color(lit ? t.accent : t.border).px(PAD)
     .pt(first ? 10 : s.gap ?? 8).pb(last ? 10 : 0)
     .when(!first, (el) => el.border_t(0)).when(!last, (el) => el.border_b(0))
     .when(first, (el) => el.rounded_t(RADIUS.card)).when(last, (el) => el.rounded_b(RADIUS.card));
@@ -76,6 +80,9 @@ function body(t, s, pre, press) {
     case "text":
       return div().min_w(0).text_size(TEXT.label).line_height("18px").text_color(tone(t, s.tone)).child(s.text);
     case "detail":
+      if (s.scroll) return div().id(`${pre}${s.key}`).w_full().max_h(s.clip).px(8).py(6).rounded(RADIUS.control).bg(t.background)
+        .overflow_y_scrollbar().track_scroll(s.scroll).when(Boolean(s.onScroll), (el) => el.on_scroll_wheel((_e, cx) => s.onScroll(cx)))
+        .text_size(TEXT.label).text_color(t.muted).children(detailLines(s.lines).map((l, i) => div().id(`${pre}${s.key}-${i}`).flex_none().min_w(0).on_size_change((size, cx) => s.onLine?.(i, size.height, cx)).child(l || " ")));
       return div().w_full().px(8).py(6).rounded(RADIUS.control).bg(t.background).overflow_hidden()
         .when(s.clip != null, (el) => el.max_h(s.clip))
         .text_size(TEXT.label).text_color(t.muted).children(s.lines.map((l) => div().min_w(0).child(l || " ")));
@@ -83,7 +90,8 @@ function body(t, s, pre, press) {
       return h_flex().w_full().gap(s.ctls.every((c) => c.look === "pill") ? GAPS.pill : GAPS.controls).items_center()
         .when(s.align === "end", (el) => el.justify_end())
         .when(Boolean(s.lead), (el) => el.child(div().flex_none().pr(2).text_size(TEXT.label).text_color(t.dim).child(s.lead)))
-        .children(s.ctls.map((c) => ctlEl(t, c, pre, press)));
+        .children(s.ctls.map((c) => ctlEl(t, c, pre, press)))
+        .when(Boolean(s.note), (el) => el.child(div().flex_1().min_w(0).pl(4).truncate().text_size(TEXT.label).text_color(t.dim).child(s.note)));
     case "option": {
       const mark = s.num != null
         ? h_flex().w(18).h(19).flex_none().items_center().justify_center().rounded(5).bg(t.raised).text_size(TEXT.id).font_medium().text_color(t.muted).child(String(s.num))
