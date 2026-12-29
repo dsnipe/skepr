@@ -2,12 +2,12 @@
 // once an item. Counted at 200 and 2000 artifacts and tasks, with nothing typed and with a search.
 import { expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";
-import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
+import { built as built_elements, byId, fakeGpuiBase, fakeGpuiKit, handler } from "./fake-gpui";
 
 let calls: Record<string, number> = {};
 const count = (name: string, out: unknown) => () => { calls[name] = (calls[name] ?? 0) + 1; return out; };
 mock.module("herdr", () => fakeHerdr({
-  spaces: count("spaces", [{ id: "sp1", folder: "/h/shop-site", machine: null, tabs: [], name: "shop-site" }]),
+  theme: () => ({}), spaces: count("spaces", [{ id: "sp1", folder: "/h/shop-site", machine: null, tabs: [], name: "shop-site" }]),
   agents: count("agents", []), terminals: count("terminals", []), panes: count("panes", []), machines: count("machines", []),
   home: count("home", "/h"), shared: count("shared", undefined), appHome: () => "/app", exec: async () => ({ code: 0, stdout: "", stderr: "" }),
 }));
@@ -32,6 +32,73 @@ const ask = (n: number, q: string) => {
   Date.now = () => at;
   try { const rows = t.rows(q); return { rows, calls: { ...calls } }; } finally { Date.now = real; }
 };
+
+// How often the query itself is split while the rows are made (once for each way it could have been typed).
+function reads(q: string, fn: () => void) {
+  const split = String.prototype.split;
+  const typed = new Set([q, "зкщоусе"]); // the query, and as the other layout would have typed it
+  let n = 0;
+  String.prototype.split = function (this: string, ...args: any[]) {
+    if (typed.has(String(this))) n++;
+    return (split as any).apply(this, args);
+  } as any;
+  try { fn(); } finally { String.prototype.split = split; }
+  return n;
+}
+
+test("the query is read once a search, not once a row", () => {
+  for (const n of [20, 2000]) {
+    const t = jump(n);
+    expect(reads("report", () => t.rows("report"))).toBe(2);
+  }
+});
+
+test("a row's status is worked out only for the rows shown; the headings count every match", () => {
+  const t = jump(100);
+  let asked = 0;
+  t.status = () => (asked++, "done");
+  const rows = t.rows("task");
+  expect(asked).toBe(8);
+  expect(rows.find((r: any) => r.key === "h:task").count).toBe(100);
+  expect(rows.find((r: any) => r.key === "more:task").count).toBe(92);
+  t.more.add("task");
+  expect(t.rows("task").filter((r: any) => r.kind === "task")).toHaveLength(100);
+});
+
+test("the words a row is found by are kept between keys, and made again after a read", () => {
+  const t = jump(4);
+  t.rows("t");
+  const first = t.indexed;
+  t.rows("ta");
+  expect(t.indexed).toBe(first);
+  t.lists.get("")[0].tasks[0].title = "Deploy the shop";
+  t.ver = 1;
+  expect(t.rows("deploy").filter((r: any) => r.kind === "task").map((r: any) => r.label)).toEqual(["Deploy the shop"]);
+});
+
+test("up and down draw the same rows again, without searching again", () => {
+  const t = jump(20);
+  let built = 0;
+  const build = t.build.bind(t);
+  t.build = (q: string) => (built++, build(q));
+  t.input = { value: () => "report" };
+  t.scroll = { scroll_to_item() {} };
+  t.loading = new Set();
+  const cx = { notify() {} };
+  const keys: any[] = [];
+  const press = (key: string) => keys.at(-1)({ key, modifiers: {} }, { ...cx, stop_propagation() {} });
+  const draw = () => {
+    built_elements.length = 0;
+    t.render(cx);
+    keys.push(handler(byId("jump")!, "on_key_down"));
+  };
+  draw();
+  press("down");
+  draw();
+  expect(built).toBe(1);
+  draw(); // anything else that draws it again (news from Herdr) searches again
+  expect(built).toBe(2);
+});
 
 test("Jump asks Herdr once for all its items, however many", () => {
   for (const q of ["", "report"]) {

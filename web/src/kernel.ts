@@ -1258,9 +1258,11 @@ export function setGroup(by: GroupBy) {
   setUI((ui) => ({ groups: by, lists: { ...ui.lists, chips: state.snap ? ownChips(ui, state.snap) : [], at: ui.place }, cur: 0 }))
 }
 
-/** whether every word typed is in one of these, any case: ⌘K's search and the lists' filters */
+// the words typed are read once, not once a row
+let asked: string | undefined, words: string[] = []
+/** whether every word typed is in one of these, any case: the lists' filters */
 export function matches(q: string, ...fields: (string | number | undefined)[]) {
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (q !== asked) [asked, words] = [q, q.trim().toLowerCase().split(/\s+/).filter(Boolean)]
   const all = fields.filter((f) => f !== undefined && f !== '').join(' ').toLowerCase()
   return words.every((w) => all.includes(w))
 }

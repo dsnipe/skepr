@@ -12,7 +12,7 @@ import type { Snapshot, TaskStatus } from '@shared/types.ts'
 import * as S from '@core/search.js'
 import { hereOf, recent, sessionsOf, type Visit } from './sessions.ts'
 
-const { matches, orderSessions } = S as any
+const { search, haystack, orderSessions } = S as any
 
 type Kind = 'session' | 'space' | 'task' | 'artifact' | 'machine'
 const KINDS: Kind[] = ['session', 'space', 'task', 'artifact', 'machine']
@@ -36,6 +36,8 @@ function ago(at: number) {
 
 function itemsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, visited: { here: Visit | null; recent: Visit[] }): Item[] {
   const out: Item[] = []
+  const find = q ? search(q) : null // the query is read once, not once a row
+  const has = (...fields: (string | null | undefined)[]) => !find || find.has(haystack(...fields))
   const machines = snap.machines ?? []
   const remote = machines.length > 1
   const machineName = (m?: string) => machines.find((x) => x.machine === m)?.name ?? m ?? 'This computer'
@@ -54,14 +56,14 @@ function itemsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, visited: 
   for (const p of snap.places) {
     // 3.0's Jump: "<folder>", with "<machine> · " first where there are other machines
     const where = [remote ? machineName(p.machine) : null, p.where || '~'].filter(Boolean).join(' · ')
-    if (q && !matches(q, p.name, machineName(p.machine), p.where)) continue
+    if (!has(p.name, machineName(p.machine), p.where)) continue
     out.push({ kind: 'space', key: `s:${p.id}`, label: p.name, icon: p.emoji ?? '#', sub: where, at: p.changedAt ?? 0, active: p.id === ui.place, go: () => goPlace(p.id) })
   }
   for (const t of snap.tasks) {
     if (t.archived && !q) continue
     const place = [t.listName || placeName(t.place), remote ? machineName(snap.places.find((p) => p.id === t.place)?.machine) : null].filter(Boolean).join(' · ')
     const line = t.sub ?? t.said ?? ''
-    if (q && !matches(q, t.id, t.name, line, place)) continue
+    if (!has(t.id, t.name, line, place)) continue
     out.push({
       kind: 'task', key: `t:${t.id}`, ref: t.id, label: t.name, status: t.status, pct: t.report?.progress,
       sub: [t.archived ? 'Archived' : STATUS[t.status], line && capital(line.split('\n')[0]), place].filter(Boolean).join(' · '),
@@ -77,7 +79,7 @@ function itemsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, visited: 
     // the space in its folder, else its folder's name
     const place = placeName(a.place) || a.folderName
     const on = a.machine ?? snap.host
-    if (q && !matches(q, a.title, a.id, a.task, place, a.folder, remote ? machineName(on) : null)) continue
+    if (!has(a.title, a.id, a.task, place, a.folder, remote ? machineName(on) : null)) continue
     out.push({
       kind: 'artifact', key: `a:${a.machine ?? ''}:${a.id}`, label: a.title || a.id, sub: [a.task, place, remote ? machineName(on) : null, `v${a.v}`, ago(a.at)].filter(Boolean).join(' · '), at: a.at ?? 0,
       // over the chat the keyboard was in, as its card opens it; else in the Artifacts list beside it
@@ -87,7 +89,7 @@ function itemsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, visited: 
   if (remote)
     for (const m of machines) {
       const n = snap.places.filter((p) => p.machine === m.machine).length
-      if (q && !matches(q, m.name)) continue
+      if (!has(m.name)) continue
       const first = snap.places.find((p) => p.machine === m.machine)
       out.push({
         kind: 'machine', key: `m:${m.machine}`, label: m.name, sub: [`${n} space${n === 1 ? '' : 's'}`, m.status === 'off' ? 'Offline' : null].filter(Boolean).join(' · '), at: 0,

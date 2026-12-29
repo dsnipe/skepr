@@ -38,7 +38,7 @@ import { showInSidebar, hasSidebarView } from "./artifact-sidebar.js";
 import { go } from "./repeat.js";
 import { TEXT, RADIUS } from "./ui.js";
 import { guardStart } from "./host-full-view.js";
-import { matches, orderSessions } from "./core/search.js";
+import { search, haystack, orderSessions } from "./core/search.js";
 import { here, recent, visit } from "./recent.js";
 import { sessions, goSession } from "./sessions.js";
 
@@ -100,9 +100,11 @@ export default class Jump extends View {
     this.repos = new Map(); // "<machine>|<folder>" -> its git repo's name (null: not a repo)
     this.loading = new Set();
     this.more = new Set();  // groups showing every row
+    this.ver = 0;           // bumped when lists, artifacts or repos are read: the index of their words is old
+    this.kept = null;       // rows drawn once more as they are (↑/↓ only moves the selection)
     this.sel = null;        // the selected row's key
     this.input = InputState.new({ placeholder: "Search sessions, spaces, tasks, artifacts" });
-    this.input.on("change", (_e, cx) => { this.sel = null; this.more.clear(); this.scroll.scroll_to_item(0, "top"); cx.notify(); });
+    this.input.on("change", (_e, cx) => { this.sel = null; this.kept = null; this.more.clear(); this.scroll.scroll_to_item(0, "top"); cx.notify(); });
     this.input.on("submit", (_e, cx) => this.go(this.current, cx));
     this.scroll = VirtualListScrollHandle.new();
     this.input.focus();
@@ -140,6 +142,8 @@ export default class Jump extends View {
       // A machine out of reach: its items just aren't listed.
     }
     this.loading.delete(k);
+    this.ver++;
+    this.kept = null;
     cx.notify();
   }
 
@@ -175,81 +179,109 @@ export default class Jump extends View {
     return "needs";
   }
 
-  // Every item there is, to search. What Herdr knows is asked once for the lot, not once an item: a key or a click builds
-  // the list outside a render too, so it has its own inRender().
-  items(q) {
-    return inRender(() => this.build(q));
+  // The tasks and artifacts with the words each is found by, newest first: made again only when what they were made
+  // from changes (a read, a space's name or folder, a machine), never for a key. ctx: build()'s.
+  index({ h, remote, sps, spaceAt, nameOf }) {
+    const made = JSON.stringify([this.ver, h, remote, sps.map((s) => [s.id, s.name, s.folder, s.machine, s.named])]);
+    if (this.indexed?.made === made) return this.indexed;
+    const tasks = [], arts = [];
+    for (const [, lists] of this.lists) for (const list of lists) {
+      const byId = tasksById(list);
+      const space = spaceAt(list.machine, list.folder);
+      const spaceText = space ? nameOf(space) : null;
+      for (const task of list.tasks) {
+        const hay = haystack(`${list.prefix}-${task.id}`, task.title, task.progress?.text, task.summary, task.waits, task.attention, spaceText, list.name, machineName(list.machine));
+        const at = Math.max(0, ...[task.archived, task.done_at, task.ready_at, task.progress?.at, task.started, task.created].filter((x) => typeof x === "number"));
+        tasks.push({ list, task, byId, hay, at, place: [spaceText ?? list.name, remote ? machineName(list.machine) : null].filter(Boolean).join(" · ") });
+      }
+    }
+    for (const [, found] of this.arts) for (const a of found) {
+      const space = spaceAt(a.machine, a.folder ?? a.regFolder);
+      const place = space ? nameOf(space) : a.regName ?? tilde(a.folder, h);
+      arts.push({ a, place, at: a.at ?? 0, hay: haystack(a.title, a.id, a.task, place, tilde(a.folder, h), remote ? machineName(a.machine) : null) });
+    }
+    const newest = (a, b) => b.at - a.at;
+    return (this.indexed = { made, tasks: tasks.sort(newest), arts: arts.sort(newest) });
   }
 
+  // What matches, by group, in each group's order; a row is made (make()) only when it shows.
   build(q) {
-    const out = [];
-    const h = home();
+    const find = q ? search(q) : null; // the query is read once, not once a row
+    const h = home(), sps = spaces(), ms = machines();
+    const remote = ms.some((m) => m.name);
     // the first space working in a folder on a machine
     const at_ = new Map();
-    for (const s of spaces()) { const k = `${s.machine ?? ""}|${s.folder}`; if (!at_.has(k)) at_.set(k, s); }
+    for (const s of sps) { const k = `${s.machine ?? ""}|${s.folder}`; if (!at_.has(k)) at_.set(k, s); }
     const spaceAt = (machine, folder) => at_.get(`${machine ?? ""}|${folder}`) ?? null;
+    const named = new Map();
+    const nameOf = (s) => { if (!named.has(s.id)) named.set(s.id, this.nameOf(s, h)); return named.get(s.id); };
+    const { tasks, arts } = this.index({ h, remote, sps, spaceAt, nameOf });
     const icons = shared("spaces-chat")?.icons ?? {};
-    const remote = machines().some((m) => m.name);
-    for (const s of spaces()) {
-      const where = [remote ? machineName(s.machine) : null, tilde(s.folder, h) || "~"].filter(Boolean).join(" · ");
-      const name = this.nameOf(s, h);
-      if (q && !matches(q, name, s.folder, tilde(s.folder, h), machineName(s.machine))) continue;
-      const at = Math.max(0, ...s.tabs.map((t) => t.changed_at ?? 0));
-      out.push({ kind: "space", key: `s:${s.id}`, id: s.id, icon: icons[s.id] ?? "#", label: name, sub: where, at, active: s.active, status: s.status });
-    }
-    for (const [, lists] of this.lists) for (const list of lists) { const byId = tasksById(list); for (const task of list.tasks) {
-      if (task.archived && !q) continue;
-      const ref = `${list.prefix}-${task.id}`;
-      const space = spaceAt(list.machine, list.folder);
-      const place = [space ? this.nameOf(space, h) : list.name, remote ? machineName(list.machine) : null].filter(Boolean).join(" · ");
-      const live = task.state === "running" || task.state === "ready" ? this.live(list, task) : [];
-      const status = this.status(task, live);
-      const line = status === "working" ? task.progress?.text : status === "needs" ? task.waits ?? task.attention : task.summary;
-      if (q && !matches(q, ref, task.title, task.progress?.text, task.summary, task.waits, task.attention, space ? this.nameOf(space, h) : null, list.name, machineName(list.machine))) continue;
-      const at = Math.max(0, ...[task.archived, task.done_at, task.ready_at, task.progress?.at, task.started, task.created].filter((x) => typeof x === "number"));
-      out.push({ kind: "task", key: `t:${list.machine ?? ""}:${list.slug}#${task.id}`, ref, label: task.title, live, status, pct: task.progress?.done, held: status === "queued" && afterIds(list, task, list.machine, byId).length > 0,
-        at_: { machine: list.machine ?? null, folder: list.folder, slug: list.slug, id: task.id }, last: task.agents?.[task.agents.length - 1] ?? null,
-        sub: [task.archived ? "Archived" : STATUS[status], line && capital(String(line).split("\n")[0]), place].filter(Boolean).join(" · "), at });
-    }
-    }
-    for (const [, arts] of this.arts) for (const a of arts) {
-      const space = spaceAt(a.machine, a.folder ?? a.regFolder);
-      const place = space ? this.nameOf(space, h) : a.regName ?? tilde(a.folder, h);
-      if (q && !matches(q, a.title, a.id, a.task, place, tilde(a.folder, h), remote ? machineName(a.machine) : null)) continue;
-      out.push({ kind: "artifact", key: `a:${a.machine ?? ""}:${a.id}`, art: a, label: a.title || a.id,
-        sub: [a.task, place, remote ? machineName(a.machine) : null, `v${a.version ?? 1}`, ago(a.at)].filter(Boolean).join(" · "), at: a.at ?? 0 });
-    }
-    if (remote) for (const m of machines()) {
-      const n = spaces().filter((s) => (s.machine ?? null) === (m.name ?? null)).length;
-      if (q && !matches(q, machineName(m.name))) continue;
-      out.push({ kind: "machine", key: `m:${m.name ?? ""}`, name: m.name, label: machineName(m.name),
-        sub: [`${n} space${n === 1 ? "" : "s"}`, m.layout === "unavailable" ? "Offline" : null].filter(Boolean).join(" · "), at: 0 });
-    }
+    const item = (make) => ({ make });
+
     // Newest first in each group; spaces with no news keep the sidebar's order (a stable sort). The sessions have
     // their own order (core/search.js).
-    return [...this.sessionRows(q, h, remote), ...out.sort((a, b) => b.at - a.at)];
+    const spaceItems = [];
+    for (const s of sps) {
+      const name = nameOf(s);
+      if (find && !find.has(haystack(name, s.folder, tilde(s.folder, h), machineName(s.machine)))) continue;
+      const at = Math.max(0, ...s.tabs.map((t) => t.changed_at ?? 0));
+      spaceItems.push({ at, make: () => ({ kind: "space", key: `s:${s.id}`, id: s.id, icon: icons[s.id] ?? "#", label: name,
+        sub: [remote ? machineName(s.machine) : null, tilde(s.folder, h) || "~"].filter(Boolean).join(" · "), at, active: s.active, status: s.status }) });
+    }
+    const machineItems = !remote ? [] : ms.filter((m) => !find || find.has(haystack(machineName(m.name)))).map((m) => item(() => {
+      const n = sps.filter((s) => (s.machine ?? null) === (m.name ?? null)).length;
+      return { kind: "machine", key: `m:${m.name ?? ""}`, name: m.name, label: machineName(m.name),
+        sub: [`${n} space${n === 1 ? "" : "s"}`, m.layout === "unavailable" ? "Offline" : null].filter(Boolean).join(" · "), at: 0 };
+    }));
+    return {
+      session: this.sessionRows(q, h, remote, nameOf).map((r) => item(() => r)),
+      space: spaceItems.sort((a, b) => b.at - a.at),
+      task: tasks.filter((x) => (find ? find.has(x.hay) : !x.task.archived)).map((x) => item(() => this.taskRow(x))),
+      artifact: arts.filter((x) => !find || find.has(x.hay)).map((x) => item(() => this.artifactRow(x, h, remote))),
+      machine: machineItems,
+    };
   }
 
-  sessionRows(q, h, remote) {
-    const all = sessions({ nameOf: (s) => this.nameOf(s, h), machineName });
+  // A task's row: its status, agents and waits are worked out here, so only for the rows shown.
+  taskRow({ list, task, byId, place, at }) {
+    const live = task.state === "running" || task.state === "ready" ? this.live(list, task) : [];
+    const status = this.status(task, live);
+    const line = status === "working" ? task.progress?.text : status === "needs" ? task.waits ?? task.attention : task.summary;
+    return { kind: "task", key: `t:${list.machine ?? ""}:${list.slug}#${task.id}`, ref: `${list.prefix}-${task.id}`, label: task.title, live, status,
+      pct: task.progress?.done, held: status === "queued" && afterIds(list, task, list.machine, byId).length > 0,
+      at_: { machine: list.machine ?? null, folder: list.folder, slug: list.slug, id: task.id }, last: task.agents?.[task.agents.length - 1] ?? null,
+      sub: [task.archived ? "Archived" : STATUS[status], line && capital(String(line).split("\n")[0]), place].filter(Boolean).join(" · "), at };
+  }
+
+  artifactRow({ a, place, at }, h, remote) {
+    return { kind: "artifact", key: `a:${a.machine ?? ""}:${a.id}`, art: a, label: a.title || a.id,
+      sub: [a.task, place, remote ? machineName(a.machine) : null, `v${a.version ?? 1}`, ago(a.at)].filter(Boolean).join(" · "), at };
+  }
+
+  sessionRows(q, h, remote, nameOf) {
+    const all = sessions({ nameOf, machineName });
     const icons = shared("spaces-chat")?.icons ?? {};
     return orderSessions(all, { q, recent: this.recent, here: this.here }).map((r) => ({ ...r, icon: icons[r.spaceId] ?? "#",
       sub: [r.previous ? "Previous" : null, r.space, r.project !== r.space ? r.project : null, remote ? machineName(r.machine) : null].filter(Boolean).join(" · ") }));
   }
 
-  // The list as drawn: each non-empty group's heading, its rows, and "Show N more".
+  // The list as drawn: each non-empty group's heading (with how many match), its rows, and "Show N more". What Herdr knows
+  // is asked once for the lot, not once an item (inRender()).
   rows(q) {
-    const all = this.items(q);
-    const rows = [];
-    for (const kind of KINDS) {
-      const mine = all.filter((x) => x.kind === kind);
-      if (!mine.length) continue;
-      rows.push({ kind: "head", key: `h:${kind}`, label: GROUP[kind], count: mine.length });
-      const shown = this.more.has(kind) ? mine : mine.slice(0, SHOWN);
-      rows.push(...shown);
-      if (mine.length > shown.length) rows.push({ kind: "more", key: `more:${kind}`, group: kind, count: mine.length - shown.length });
-    }
-    return rows;
+    return inRender(() => {
+      const all = this.build(q);
+      const rows = [];
+      for (const kind of KINDS) {
+        const mine = all[kind];
+        if (!mine.length) continue;
+        rows.push({ kind: "head", key: `h:${kind}`, label: GROUP[kind], count: mine.length });
+        const shown = this.more.has(kind) ? mine : mine.slice(0, SHOWN);
+        for (const x of shown) rows.push(x.make());
+        if (mine.length > shown.length) rows.push({ kind: "more", key: `more:${kind}`, group: kind, count: mine.length - shown.length });
+      }
+      return rows;
+    });
   }
 
   go(r, cx) {
@@ -257,6 +289,7 @@ export default class Jump extends View {
     if (r.kind === "more") {
       this.more.add(r.group);
       this.sel = null;
+      this.kept = null;
       cx?.notify();
       return;
     }
@@ -327,7 +360,10 @@ export default class Jump extends View {
   draw(cx) {
     const t = theme();
     const q = this.input.value().trim();
-    const rows = this.rows(q);
+    // ↑/↓ draws the rows it moved over again, without making them anew
+    const rows = this.kept ?? this.rows(q);
+    this.kept = null;
+    this.drawn = rows;
     this.idWidth = Math.ceil(Math.max(0, ...rows.map((r) => r.ref?.length ?? 0)) * ID_CHAR) + 1;
     const pickable = rows.filter((r) => r.kind !== "head");
     const at = Math.max(0, pickable.findIndex((r) => r.key === this.sel));
@@ -336,6 +372,7 @@ export default class Jump extends View {
       if (!pickable.length) return;
       const next = pickable[Math.max(0, Math.min(pickable.length - 1, at + d))];
       this.sel = next.key;
+      this.kept = rows;
       const i = rows.indexOf(next);
       // The group's heading stays in view over its first row.
       this.scroll.scroll_to_item(rows[i - 1]?.kind === "head" && d < 0 ? i - 1 : i);
@@ -364,7 +401,7 @@ export default class Jump extends View {
           (i) => rows[i].key, (range) => rows.slice(range.start, range.end).map((r) => this.row(r, r === cur, t)))
           .track_scroll(this.scroll).size_full()
           // Rows take no handlers: the list says which one was pressed.
-          .on_item_click((key, cx) => this.go(this.rows(this.input.value().trim()).find((r) => r.key === key && r.kind !== "head"), cx)))
+          .on_item_click((key, cx) => this.go(this.drawn.find((r) => r.key === key && r.kind !== "head"), cx)))
         .child(Scrollbar.vertical("jump-list").absolute().inset_0()));
   }
 }

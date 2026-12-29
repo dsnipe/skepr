@@ -14,19 +14,26 @@ function readings(q) {
   return [...new Set([low, typed(low, CYRILLIC, LATIN), typed(low, LATIN, CYRILLIC)])].map((s) => s.split(/\s+/).filter(Boolean));
 }
 
-const text = (fields) => fields.filter((f) => f !== undefined && f !== null && f !== "").join(" ").toLowerCase();
+// A row's words as one text to search: make it once and keep it while the row doesn't change.
+export const haystack = (...fields) => fields.filter((f) => f !== undefined && f !== null && f !== "").join(" ").toLowerCase();
 
-// Every word typed is in one of these, any case, in either layout.
-export function matches(q, ...fields) {
-  const all = text(fields);
-  return readings(q).some((words) => words.every((w) => all.includes(w)));
+// What was typed, read once for all the rows (reading it per row was too slow for Herdr's render): has(hay), every
+// word typed is in it, in either layout; begins(hay), every word typed starts a word of it.
+export function search(q) {
+  const typedAs = readings(q);
+  return {
+    has: (hay) => typedAs.some((words) => words.every((w) => hay.includes(w))),
+    begins: (hay) => {
+      const all = hay.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      return typedAs.some((words) => words.every((w) => all.some((x) => x.startsWith(w))));
+    },
+  };
 }
 
-// Every word typed starts a word of these: such a row comes before one that only holds the letters somewhere.
-export function starts(q, ...fields) {
-  const all = text(fields).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  return readings(q).some((words) => words.every((w) => all.some((x) => x.startsWith(w))));
-}
+// For one row; a list uses search() once.
+export const matches = (q, ...fields) => search(q).has(haystack(...fields));
+// Such a row comes before one that only holds the letters somewhere.
+export const starts = (q, ...fields) => search(q).begins(haystack(...fields));
 
 // The sessions visited, newest first: { key: the session, tab: the tab it was in }.
 export const RECENT_MAX = 8;
@@ -38,14 +45,16 @@ export const remember = (list, entry) => [entry, ...(Array.isArray(list) ? list 
 // first, the one on screen last. Typed: the named ones that match, a word's start before the middle of one.
 // An entry whose session ended and started again is found by its tab. The previous one gets previous: true.
 export function orderSessions(items, { q = "", recent = [], here = null } = {}) {
-  const find = (e) => (e ? items.find((i) => i.key === e.key) ?? items.find((i) => e.tab && i.tab === e.tab) ?? null : null);
-  const current = find(here);
-  const seen = [...new Set((Array.isArray(recent) ? recent : []).map(find).filter(Boolean))];
+  const session = (e) => (e ? items.find((i) => i.key === e.key) ?? items.find((i) => e.tab && i.tab === e.tab) ?? null : null);
+  const current = session(here);
+  const seen = [...new Set((Array.isArray(recent) ? recent : []).map(session).filter(Boolean))];
   const previous = seen.find((i) => i !== current) ?? null;
   const query = String(q).trim();
   const weight = (i) => (i === current ? 1e6 : seen.includes(i) ? seen.indexOf(i) : 1e5);
-  const rank = query ? (i) => (starts(query, i.role, i.on) ? 0 : 1) : (i) => (i === previous ? 0 : 1);
-  return items.filter((i) => (query ? i.named && matches(query, ...i.fields) : i.named || i === previous))
-    .sort((a, b) => rank(a) - rank(b) || weight(a) - weight(b))
+  const find = query ? search(query) : null;
+  const kept = items.filter((i) => (find ? i.named && find.has(haystack(...i.fields)) : i.named || i === previous));
+  // ranked once a row, not once a comparison
+  const ranks = new Map(kept.map((i) => [i, find ? (find.begins(haystack(i.role, i.on)) ? 0 : 1) : i === previous ? 0 : 1]));
+  return kept.sort((a, b) => ranks.get(a) - ranks.get(b) || weight(a) - weight(b))
     .map((i) => (i === previous && !query ? { ...i, previous: true } : i));
 }

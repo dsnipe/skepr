@@ -355,3 +355,15 @@ describe("checks queued on GitHub that don't start (SF-71)", () => {
     expect(at({ ...task, attention_at: NOW - 5000 }, [{ address: "t1", status: "idle" }])).toMatchObject({ section: "working", why: "Checks not starting" });
   });
 });
+
+test("a list's filter reads the words typed once, not once a row", () => {
+  const split = String.prototype.split;
+  let n = 0;
+  String.prototype.split = function (...args) { if (String(this) === "shop page") n++; return split.apply(this, args); };
+  try {
+    for (let i = 0; i < 100; i++) expect(matches("Shop page", "shop", `page ${i}`)).toBe(true);
+  } finally { String.prototype.split = split; }
+  expect(n).toBe(1);
+  expect(matches("docs", "shop page")).toBe(false);
+  expect(matches("", "shop page")).toBe(true);
+});
