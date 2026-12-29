@@ -153,7 +153,9 @@ try: sys.exit(0 if any(c.get("id") == "chrome.installed" and c.get("status") == 
 except Exception: sys.exit(1)' && return 0
   echo "herdr-browser: downloading Chrome for the task browser (agent-browser install)…" >&2
   if ! _err=$("$bin" install 2>&1 </dev/null); then
-    why="agent-browser couldn't download Chrome ($(printf '%s\n' "$_err" | grep . | tail -n 1))"; return 1
+    # its own words from the ✗ on (Linux on arm64: Chrome has no build there, and which package to install instead), else its last line
+    _said=$(printf '%s\n' "$_err" | awk 'index($0, "✗") { on = 1; sub(/^.*✗ */, "") } on && NF { sub(/^ +/, ""); sub(/ +$/, ""); printf "%s%s", (n++ ? " " : ""), $0 }')
+    why="agent-browser couldn't download Chrome (${_said:-$(printf '%s\n' "$_err" | grep . | tail -n 1)})"; return 1
   fi
   return 0
 }
@@ -185,6 +187,7 @@ ensure() {
 
 # What's wrong, and the one command that fixes it.
 problem() {
+  if usable && [ -n "$why" ]; then echo "herdr-browser: agent-browser $ver is here, but not Chrome: $why. Then run: $fix"; return; fi
   if [ -z "$bin" ]; then _what="agent-browser isn't installed here"
   else _what="Skepr runs agent-browser $PIN (or a newer ${PIN%.*}.x); this machine has ${ver:-an unknown version} ($bin)"; fi
   # The apostrophe sits outside ${...}: bash (3.2 on macOS too) reads one inside a double-quoted ${...} as a quote

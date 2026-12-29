@@ -909,7 +909,7 @@ Test modules: `test/projects/integration/test_hp_bytecode.py`, `test/projects/in
 | T-BC-04 | `news --once` through `bin/hp` keeps the mod folder clean | real process | as described | I | P1 | INS-37 |
 | T-HPY-01 | 3.10+ python: INFO with path and version, no short-PATH sentence | shim "3.15.2" | as described | I | P0 | DOC-16 |
 | T-HPY-02 | 3.9 python: WARN with version and the fix sentence | shim "3.9.6" | as described | I | P0 | DOC-16 |
-| T-HPY-03 | the system `/usr/bin/python3`: WARN | `PATH=/usr/bin` | WARN | I | P0 | DOC-16 |
+| T-HPY-03 | the system `/usr/bin/python3` goes by its version: WARN before 3.10 (macOS), else INFO | `PATH=/usr/bin` | WARN or INFO | I | P0 | DOC-16 |
 | T-HPY-04 | no python3: WARN "hooks … do nothing" and the fix | empty `PATH` | as described | I | P0 | DOC-16 |
 | T-HPY-05 | the short-`PATH` python differs: said in the row, level unchanged | 3.15 normal, 3.9 short | INFO with the sentence | I | P0 | DOC-16 |
 | T-HPY-06 | no python on the short `PATH` is said too | as described | the sentence | I | P1 | DOC-16 |

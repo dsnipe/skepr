@@ -623,6 +623,52 @@ class Install(unittest.TestCase):
             sh.bun_path, sh.calls_on, sh.subprocess.run, sh.service_answers = saved
             shutil.rmtree(root, ignore_errors=True)
 
+    def test_no_systemd_finishes_and_says_how_to_start_it(self):
+        """SF-266: on a Linux without systemd (a container) the install died on the missing systemctl with a traceback,
+        before its record was written: doctor and uninstall then said Skepr isn't installed."""
+        from importlib.machinery import SourceFileLoader
+        if sys.platform == "darwin":
+            self.skipTest("a systemd unit")
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        root = tempfile.mkdtemp(prefix="skepr-nosystemd-")
+        saved = (sh.bun_path, sh.subprocess.run, sh.service_answers)
+
+        def none(argv, **k):
+            if argv[0] == "systemctl":
+                raise FileNotFoundError(2, "No such file or directory", "systemctl")
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        try:
+            sh.bun_path = lambda: "/usr/bin/bun"
+            sh.subprocess.run = none
+            sh.service_answers = lambda r: (False, "not started")
+            r = sh.Run(root, False)
+            self.assertIsNone(sh.install_service(r, {"port": 7799}, True))
+            self.assertIn("systemd doesn't run for your user here", r.notes[-1])
+            self.assertIn(f"`SKEPR_PORT=7799 /usr/bin/bun {root}/.local/share/skepr/service/main.ts`", r.notes[-1])
+            # one the person started: an update can't restart it
+            sh.service_answers = lambda r: (True, 7799)
+            r = sh.Run(root, False)
+            self.assertIsNone(sh.install_service(r, {"port": 7799}, True))
+            self.assertIn("stop it and start it again", r.notes[-1])
+        finally:
+            sh.bun_path, sh.subprocess.run, sh.service_answers = saved
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_bun_failing_says_why(self):
+        """SF-266: Bun's installer needs unzip, which a plain Ubuntu lacks; the install only said "Bun isn't installed"."""
+        from importlib.machinery import SourceFileLoader
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        saved = (sh.bun_path, sh.subprocess.run, sh.web_stale)
+        try:
+            sh.bun_path, sh.web_stale = (lambda: None), (lambda src: "isn't built")
+            sh.subprocess.run = lambda argv, **k: subprocess.CompletedProcess(
+                argv, 1, "", "\x1b[0;31merror\x1b[0m: unzip is required to install bun\n")
+            with self.assertRaises(sh.Stop) as e:
+                sh.build_web(sh.Run(self.root, False), ROOT, True, sh.argparse.Namespace(force=False))
+            self.assertIn("its installer stopped: unzip is required to install bun", str(e.exception))
+        finally:
+            sh.bun_path, sh.subprocess.run, sh.web_stale = saved
+
     def test_unit_path_has_hc(self):
         """GitHub #1048: the unit's PATH holds the folder hc was found in, wherever that is (a Nix profile, not
         ~/.local/bin); a tool linked into the Nix store goes on by its profile's folder, which outlives an upgrade."""
@@ -926,10 +972,56 @@ class Install(unittest.TestCase):
         run("uninstall", "--root", self.root)
         self.assertEqual(open(self.p(APP, "mods/jump/main.js")).read(), "// someone's own jump\n")
 
+    def test_a_layout_an_uninstall_kept_goes_on_as_yours(self):
+        """SF-266: a layout the person changed stays at an uninstall; the next install then refused it as someone else's."""
+        rel = self.p(APP, "layouts/skepr.json")
+        run("install", "--root", self.root, "--yes")
+        with open(rel) as f:
+            d = json.load(f)
+
+        def wide(n):
+            if isinstance(n, dict):
+                if n.get("id") == "sidebar":
+                    n["size"] = 333
+                if n.get("id") == "status":
+                    n["hidden"] = False   # shown again, after the look hid it
+                n = list(n.values())
+            for x in n if isinstance(n, list) else []:
+                wide(x)
+        wide(d)
+        with open(rel, "w") as f:
+            json.dump(d, f)
+        self.assertIn("layouts/skepr.json", run("uninstall", "--root", self.root).stdout)
+        # refused over another file: --adopt, which it names, would take the layout too
+        other = self.p(APP, "mods/chat/main.js")
+        os.makedirs(os.path.dirname(other), exist_ok=True)
+        with open(other, "w") as f:
+            f.write("mine\n")
+        self.assertIn("--adopt also replaces your changed .config/herdr-app/layouts/skepr.json",
+                      run("install", "--root", self.root, "--yes", ok=False).stderr)
+        shutil.rmtree(os.path.dirname(other))
+        run("install", "--root", self.root, "--yes")
+        with open(rel) as f:
+            now = json.load(f)
+        self.assertEqual(now, d, "every value they set stays, those the look once changed too")
+        self.assertFalse(os.path.exists(rel + ".new"))
+        self.assertIn("whole", run("doctor", "--root", self.root).stdout)
+        self.assertIn("kept (changed or yours): .config/herdr-app/layouts/skepr.json", run("uninstall", "--root", self.root).stdout)
+        # --adopt takes Skepr's instead, theirs in the backup folder
+        run("install", "--root", self.root, "--yes", "--adopt")
+        with open(rel) as f:
+            self.assertNotIn('"size": 333', f.read())
+        run("uninstall", "--root", self.root)
+        # one of the person's own by that name is still theirs: refused
+        with open(rel, "w") as f:
+            f.write('{"name": "Skepr", "root": {"id": "mine", "type": "block", "content": {"mod": "mine"}}}')
+        self.assertIn("layouts/skepr.json", run("install", "--root", self.root, "--yes", ok=False).stderr)
+
     def test_fresh_root(self):
         # A brand-new home: no Herdr folder, no mods/, no .local/bin yet.
         root = tempfile.mkdtemp(prefix="skepr-fresh-")
         try:
+            self.assertNotIn("would move", run("install", "--root", root, "--yes", "--dry-run").stdout, "nothing to move on a new machine")
             run("install", "--root", root, "--yes")
             self.assertTrue(os.path.isfile(os.path.join(root, APP, "mods/tasks/mod.json")))
             self.assertTrue(os.path.islink(os.path.join(root, ".local/bin/skepr")))
@@ -1283,6 +1375,20 @@ class AudioTools(unittest.TestCase):
             for name in want:
                 self.assertIn(f"optional: {name} isn't on the PATH", notes)
             self.assertNotIn(not_want, notes)
+            self.assertIn("neither Claude Code nor Codex is on the PATH", notes)
+        with mock.patch.object(sh.shutil, "which", lambda n: "/usr/bin/codex" if n == "codex" else None):
+            self.assertNotIn("neither Claude Code", "\n".join(sh.check_tools(False)[1]))
+
+    def test_doctor_says_chrome_is_missing(self):
+        """SF-266: agent-browser is here and Chrome's download failed: doctor's line said only that it is here."""
+        from importlib.machinery import SourceFileLoader
+        from unittest import mock
+        sh = SourceFileLoader("skepr_cli", SKEPR).load_module()
+        said = {"ok": True, "from": "skepr", "version": "0.41.1", "failed": "no Chrome for this machine", "fix": "herdr-browser --install"}
+        with mock.patch.object(sh, "browser_helper", lambda root: "hb"), mock.patch.object(sh, "browser_off", lambda root: False), \
+                mock.patch.object(sh.subprocess, "run", lambda *a, **k: mock.Mock(stdout=json.dumps(said))):
+            self.assertEqual(sh.agent_browser_state("/nowhere"), "agent-browser 0.41.1 for the task browser (Skepr's own copy), but no Chrome "
+                             "when last tried: no Chrome for this machine. Then run: herdr-browser --install")
 
 
 # A stand-in for agent-browser's release binary: says its version, has Chrome once `install` ran (unless told it fails)
@@ -1433,6 +1539,21 @@ class AgentBrowser(unittest.TestCase):
         p = self.hbr("--install", FAKE_CHROME_FAILS="1")
         self.assertEqual(p.returncode, 1)
         self.assertIn("couldn't download Chrome (Chrome CDN unreachable)", p.stderr)
+
+    def test_chrome_failing_says_all_of_it(self):
+        """SF-266: Linux on arm64 has no Chrome for Testing: agent-browser says so and what to install instead over
+        several lines, and only the last ("Then use: ...") was shown, beside "this machine has 0.41.1"."""
+        said = ("✗ Chrome for Testing does not provide Linux ARM64 builds.\\n  Install Chromium from your system package manager "
+                "instead:\\n    sudo apt install chromium-browser\\n  Then use: agent-browser --executable-path /usr/bin/chromium")
+        d = self.on_path("0.41.1")
+        with open(os.path.join(d, "agent-browser"), "w") as f:
+            f.write(f"#!/bin/sh\ncase \"$1\" in --version) echo 'agent-browser 0.41.1' ;; install) printf '{said}\\n' >&2; exit 1 ;; *) echo '{{}}' ;; esac\n")
+        p = self.hbr("--install", path=d)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("agent-browser 0.41.1 is here, but not Chrome: agent-browser couldn't download Chrome (Chrome for Testing does not "
+                      "provide Linux ARM64 builds. Install Chromium from your system package manager instead: sudo apt install", p.stderr)
+        self.assertNotIn("this machine has", p.stderr)
+        self.assertIn("ARM64", self.status(path=d)["failed"])
 
     def test_a_new_pin_replaces_the_old_copy(self):
         old = os.path.join(self.home, ".local/share/skepr/agent-browser/0.40.9")

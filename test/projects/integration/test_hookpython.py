@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from hp import doctor
+from hp import doctor, doctorhooks
 from projects.integration.test_doctor import DoctorCase
 
 
@@ -48,11 +48,12 @@ class Shims(unittest.TestCase):
         self.assertIn("put a newer python3 first on PATH, e.g. /opt/homebrew/bin", row.message)
 
     @unittest.skipUnless(os.path.exists("/usr/bin/python3"), "no system python3")
-    def test_t_hpy_03_the_system_python_is_a_warning(self):                                      # DOC-16
+    def test_t_hpy_03_the_system_python_goes_by_its_version_too(self):                           # DOC-16
         row = self.row("/usr/bin", minimal="/usr/bin")
-        self.assertEqual(row.level, "WARN", row)
         self.assertIn("/usr/bin/python3", row.message)
-        self.assertIn("/opt/homebrew/bin", row.message)
+        old = tuple(int(x) for x in doctorhooks.python_version("/usr/bin/python3").split(".")[:2]) < (3, 10)
+        self.assertEqual(row.level, "WARN" if old else "INFO", row)   # 3.9 on macOS; a new Ubuntu's own is 3.12
+        self.assertEqual("the system python" in row.message, old, row)
 
     def test_t_hpy_04_no_python3_is_a_warning_and_says_hooks_do_nothing(self):                 # DOC-16
         row = self.row(os.path.join(self.base, "nowhere"), minimal=os.path.join(self.base, "nowhere"))
