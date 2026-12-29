@@ -4,11 +4,11 @@
   "rows": [
    [
     "Starts",
-    "it can write to the Assistants and workers of the spaces of Shop, and hears the news of their tasks."
+    "it hears the news of tasks in Shop and can write to the Assistants and workers of its spaces."
    ],
    [
     "Changes",
-    "between spaces, the Assistant of shop-site writes to the lead. Spaces outside the project are not to write in, unless linked."
+    "between spaces, shop-site's Assistant writes to the lead. No messages between the project and other spaces, unless linked."
    ],
    [
     "Stays",

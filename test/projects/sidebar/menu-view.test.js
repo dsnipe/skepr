@@ -633,44 +633,56 @@ test("the switch in Project settings pauses the news, and resumes a paused proje
     assert.deepEqual(view.words(), [`project ${command} --json --yes -- Shop`]);
   }
 });
+// The lead of Shop is the session t2 (.leads.json, PJ-46), with its mark while it runs.
+const KEPT = "/home/p/.local/share/skepr/tasks/.leads.json";
+const keep = (lead, at) => { globalThis.fake.files[KEPT] = JSON.stringify({ shop: { lead, at, session: "s" } }); };
+const marked = (address, window = named()) => ({ ...window, terminals: window.terminals.map((k) => (k.address === address ? { ...k, labels: { "herdr.lead": "shop" } } : k)) });
+const again = (page) => page.view.part.read({ notify() {} });
 test("Project settings knows that the lead's session is closed: no lead, no switch, and the picker hears it", async () => {
-  const view = await sidebar("tab-lead-working");
-  const now = { bound: true, session: "" };
-  (await overlay({ props: { view: "project-menu", project: "shop", title: "Shop", machine: "mac-a", now } })).draw().get("menu-settings").click();
-  const spec = view.overlays().at(-1);
-  assert.deepEqual(spec.props.now, now);
-  const page = await overlay(spec);
-  await page.settle();
+  const view = await sidebar("tab-lead-working", {}, { window: named() });
+  keep("spA#Coordinator", "t7"); // no such terminal any more
+  const page = await settingsOf(view);
   assert.equal(page.draw().get("settings-lead").text(), "No lead");
   assert.equal(page.draw().get("settings-news"), undefined);
   page.draw().get("settings-lead").click();
-  assert.deepEqual(view.overlays().at(-1).props.now, now);
+  assert.deepEqual(view.overlays().at(-1).props.now, { bound: true, session: null });
 });
-test("after the closed lead's own tab is picked again, the page says who leads and has the switch back", async () => {
-  const words = (how) => `project lead --json ${how} --tab=shop-site#Coordinator -- Shop`;
-  const view = await sidebar("tab-lead-working", { [words("--dry-run")]: LEAD_PLAN, [words("--yes")]: ok({ plan: ["Plan: x"], card: LEAD_CARD }) }, { window: named() });
-  const now = { bound: true, session: "" };
-  const page = await overlay({ props: { view: "project-settings", project: "shop", title: "Shop", machine: "mac-a", now } });
-  await page.settle();
+test("an open page follows the lead: a closed one picked again is named, and taken back it is not", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: marked("t2") });
+  keep("spA#Coordinator", "t7");
+  globalThis.fake.terminals = named().terminals;
+  const page = await settingsOf(view);
   assert.equal(page.draw().get("settings-lead").text(), "No lead");
-  const card = await overlay({ props: { view: "project-plan", action: "lead", project: "Shop", args: { kind: "tab", space: "shop-site", tab: "Coordinator" } } });
-  await card.settle();
-  card.draw().get("card-apply").click();
-  await after(view);
-  globalThis.fake.props = { overlay: "o1", view: "project-settings", project: "shop", title: "Shop", machine: "mac-a", now }; // the card's replaced them
-  await page.view.part.read({ notify() {} }); // projects.json is as it was
+  globalThis.fake.terminals = marked("t2").terminals; // picked again: projects.json is as it was
+  await again(page);
   assert.equal(page.draw().get("settings-lead").text(), "tab Coordinator in shop-site");
   assert.ok(page.draw().get("settings-news"));
+  globalThis.fake.terminals = named().terminals; // undone
+  await again(page);
+  assert.equal(page.draw().get("settings-lead").text(), "No lead");
+});
+test("the lead changed from an open page: the picker marks the new one", async () => {
+  const view = await sidebar("tab-lead-working", {}, { window: marked("t2") });
+  keep("spA#Coordinator", "t2");
+  const page = await settingsOf(view);
+  const now = () => { page.draw().get("settings-lead").click(); return view.overlays().at(-1).props.now; };
+  assert.deepEqual(now(), { bound: true, session: "t2" });
+  globalThis.fake.files[CONF] = globalThis.fake.files[CONF].replace("tab:spA#Coordinator", "spA");
+  globalThis.fake.files[KEPT] = "{}";
+  await again(page);
+  assert.equal(page.draw().get("settings-lead").text(), "shop-site's Assistant");
+  assert.equal(now(), undefined);
+  const picker = await overlay(view.overlays().at(-1));
+  await picker.settle();
+  assert.match(picker.draw().get("lead-space:spA").text(), /the lead now/);
 });
 test("a lead at work whose tab was renamed can still be changed from the page", async () => {
-  const input = fixture("tab-lead-working");
-  const gone = JSON.parse(JSON.stringify(input.projects).replaceAll('"Coordinator"', '"Gone"'));
-  const view = await sidebar("tab-lead-working", {}, { projects: gone });
-  const now = { bound: true, session: "term-1" };
-  const page = await overlay({ props: { view: "project-settings", project: "shop", title: "Shop", machine: "mac-a", now } });
-  await page.settle();
+  const gone = JSON.parse(JSON.stringify(fixture("tab-lead-working").projects).replaceAll("#Coordinator", "#Gone"));
+  const view = await sidebar("tab-lead-working", {}, { projects: gone, window: marked("t2") });
+  keep("spA#Gone", "t2");
+  const page = await settingsOf(view);
   page.draw().get("settings-lead").click();
-  assert.deepEqual(view.overlays().at(-1).props, { view: "project-lead", project: "shop", title: "Shop", machine: "mac-a", now });
+  assert.deepEqual(view.overlays().at(-1).props, { view: "project-lead", project: "shop", title: "Shop", machine: "mac-a", now: { bound: true, session: "t2" } });
 });
 test("a name changed elsewhere while the field was left alone is not written back", async () => {
   const view = await sidebar("tab-lead-working");

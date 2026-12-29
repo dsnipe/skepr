@@ -5,15 +5,16 @@
 // Roles (HP-123) will stand under Lead; nothing is drawn for them yet.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState } from "gpui-base";
-import { checking, closeOverlay, props, shared, spaces, theme, settings } from "herdr";
+import { agents, checking, closeOverlay, panes, props, readTextFile, shared, spaces, terminals, theme, settings } from "herdr";
 import { NEWS_OFF, NEWS_ON, colourItems, projectStatus, takenName, titlesOf } from "../project-menu.js";
 import { COLOURS, pickedColour } from "../project-colour.js";
-import { checkName, leadEntry, leadOf, spaceChoices } from "../project-pick.js";
+import { checkName, leadEntry, leadNow, spaceChoices } from "../project-pick.js";
+import { dirs } from "../dirs.js";
 import { parseLead, leadKey, readRoot } from "../lead-icons.js";
 import { toggleSwitch, toast } from "../ui.js";
 import { Icon, TEXT } from "./ui.js";
 import { button, openAdd, openLeadPick, openPlan, readText, tilde } from "./project-dialogs.js";
-import { LED, REFUSED, request } from "./project-menu.js";
+import { REFUSED, request } from "./project-menu.js";
 
 const READ_MS = 300;
 const close = () => closeOverlay(props().overlay);
@@ -40,8 +41,8 @@ export class ProjectSettings {
     this.error = "";
     this.renamed = null; // { from, to }: a name sent to hp that the file does not show yet
     this.shut = false;
-    this.openedAt = Date.now();
-    this.repicked = false; // a lead was written since the page opened: what the menu knew of the old one no longer holds
+    this.kept = null; // .leads.json: which session each lead is
+    this.leadSaid = undefined; // what leadNow() last said, to draw again when a lead's session is closed or picked
     this.input = InputState.new({ placeholder: "Project name", value: props().title ?? "" });
     this.shown = props().title ?? ""; // the name the field was last set to
     this.input.on("submit", (_e, cx) => {
@@ -68,21 +69,20 @@ export class ProjectSettings {
   }
 
   async read(cx) {
-    const text = await readText();
+    const [text, kept] = await Promise.all([readText(), readTextFile(`${dirs().tasks}/.leads.json`).catch(() => null)]);
     const refused = shared(REFUSED);
-    const led = shared(LED);
-    if (!this.shut && !this.repicked && led?.project === this.title() && led.at >= this.openedAt) {
-      this.repicked = true;
-      cx.notify();
-    }
+    this.kept = kept;
     if (!this.shut && this.renamed && refused?.to === this.renamed.to && refused.at >= this.renamed.at) {
       this.renamed = null; // hp did not write it: the project still has the file's name
       this.input.set_value(this.title());
       this.shown = this.title();
       cx.notify();
     }
-    if (this.shut || text === this.text || (text === "" && this.text)) return; // gone for a moment, as during a write: what was known stays
-    this.text = text;
+    const same = text === this.text || (text === "" && this.text); // gone for a moment, as during a write: what was known stays
+    if (!same) this.text = text;
+    const said = JSON.stringify(this.leadNow());
+    if (this.shut || (same && said === this.leadSaid)) return;
+    this.leadSaid = said;
     if (text !== "" && this.isGone()) return this.shutting();
     const title = this.title();
     if (title !== this.shown && !this.typing) {
@@ -229,19 +229,22 @@ export class ProjectSettings {
     return Input.new(this.input).h(36).flex_none().px(10).rounded(9).border_1().border_color(this.error ? (t.blocked ?? t.ansi1) : t.input).bg(t.background).text_size(12.8).text_color(t.foreground);
   }
 
+  // Who leads now, from the files and the window: the page stays open while the lead is changed, undone or closed.
+  leadNow() {
+    const { project, machine } = props();
+    const data = { agents: agents(), terminals: terminals(), panes: panes(), slots: shared("coordinator.slots") };
+    return leadNow({ project, machine, spaces: spaces(), projectsText: this.text, keptText: this.kept, data });
+  }
+
   // { words: who leads or null, open(): the picker, or why it cannot be had }
   lead() {
     const { project, machine } = props();
-    const now = this.repicked ? undefined : props().now;
-    const spec = leadOf(this.text, project);
-    // A lead whose session is closed is none; the menu said so for the lead there was when the page opened.
-    if (now && this.openedWith === undefined) this.openedWith = spec;
-    const closed = Boolean(now?.bound && !now.session) && spec === this.openedWith;
-    const words = closed ? null : leadWords(this.text, project, spaces(), machine);
-    const entry = leadEntry({ project, spaces: spaces(), projectsText: this.text, machine, ...(now && spec === this.openedWith ? now : {}) });
+    const now = this.leadNow();
+    const words = now && !now.session ? null : leadWords(this.text, project, spaces(), machine); // a lead whose session is closed is none
+    const entry = leadEntry({ project, spaces: spaces(), projectsText: this.text, machine, ...now });
     const open = () => {
       if (entry.disabled) return toast({ title: "The lead cannot be changed here", body: entry.disabled, level: "info", timeout: 8000 });
-      openLeadPick({ project, title: this.title(), machine, ...(now && spec === this.openedWith ? { now } : {}) });
+      openLeadPick({ project, title: this.title(), machine, ...(now ? { now } : {}) });
     };
     return { words, open };
   }

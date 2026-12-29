@@ -600,6 +600,8 @@ def op_lead(doc, spaces, slug, new):
     if old and (new is None or old[1] != new[1]) and old[1] not in doc.members(slug):
         doc.add_member(slug, old[1])
         notes.append("%s stays in the project as a member" % (spaces.name(old[1]) or old[1]))
+    if new and not old:
+        notes.append("your other tabs in its spaces write only inside their own space, unless linked")
     doc.set_lead(slug, new)
     return Change(headline, notes, roles=True, tab_lead=bool(new and new[0] == "tab"), slug=slug)
 

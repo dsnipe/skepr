@@ -62,9 +62,20 @@ def _leaves(names, before, after, old, those, alone):
     elif those:
         rows.append(("Goes", "the place of %s in %s." % (them, title)))
     if led and following:
-        rows.append(("Starts", "%s leads %s: it can write to the Assistants and workers of its spaces, and hears the news of their tasks%s." % (
-            names.lead(following), title, _once(after, old))))
+        rows.append(("Starts", "%s leads %s: %s" % (names.lead(following), title, _leads(after, old))))
     return rows
+
+
+def _far(doc, slug, those):
+    """Of the spaces `those` of the project, the ones on another machine than its lead: the lead hears no news of their tasks (NEWS-19)."""
+    machine = doc.lead(slug)[1].rpartition("/")[0]
+    return [c for c in those if c.rpartition("/")[0] != machine]
+
+
+def _leads(doc, slug):
+    """What a lead does, by the rules (docs/projects/09-spec.md 4.4, ALW-1, ALW-5) and the news loop (NEWS-19)."""
+    return "it hears the news of tasks in %s%s%s and can write to the Assistants and workers of its spaces." % (
+        doc.title(slug), " on this computer" if _far(doc, slug, doc.spaces(slug)) else "", _once(doc, slug, ","))
 
 
 def _undo_note(before, after, count):
@@ -101,9 +112,9 @@ def next_lead(doc, lost, spaces, picked=None):
             "picked": None if not said else {"kind": "none"} if said[0][0] == "none" else {"kind": said[0][0], said[0][0]: said[0][1]}}
 
 
-def _once(doc, slug):
-    """What a paused project's news waits for."""
-    return " once you resume" if doc.projects()[slug].get("status") == "paused" else ""
+def _once(doc, slug, after=""):
+    """What a paused project's news waits for: the switch in Project settings."""
+    return " once News to the lead is on" + after if doc.projects()[slug].get("status") == "paused" else ""
 
 
 def _joins(doc_after, slug, those, names):
@@ -112,9 +123,11 @@ def _joins(doc_after, slug, those, names):
     under = [names(c) for c in those]
     writers = [names(c) for c in those if lead and lead[1] != c]
     if writers:
-        return "between spaces, the %s to the lead of %s, and the lead hears the news of %s tasks%s." % (
-            "Assistant of %s writes" % writers[0] if len(writers) == 1 else "Assistants of %s write" % _and(writers), title,
-            "its" if len(writers) == 1 else "their", _once(doc_after, slug))
+        far, whose = _far(doc_after, slug, those), "its" if len(writers) == 1 else "their"
+        hears = "the lead hears no news of %s tasks, which are on another computer" % whose if len(far) == len(those) else \
+            "the lead hears the news of %s tasks%s%s" % (whose, " on this computer" if far else "", _once(doc_after, slug))
+        return "between spaces, the %s to the lead of %s, and %s." % (
+            "Assistant of %s writes" % writers[0] if len(writers) == 1 else "Assistants of %s write" % _and(writers), title, hears)
     return "%s %s under the heading %s." % (_and(under), "stands" if len(under) == 1 else "stand", title)
 
 
@@ -195,29 +208,48 @@ def _rename(before, after, slug, names, change):
                  NOTHING_ELSE)
 
 
+def _write_to(writers, whom):
+    """"shop-api's Assistant writes to the lead", or of several: they don't write to each other either (deny:e)."""
+    return "%s's Assistant writes to %s" % (writers[0], whom) if len(writers) == 1 else \
+        "the Assistants of %s write to %s, not to each other" % (_and(writers), whom)
+
+
 def _lead(before, after, slug, names, change):
+    """Who leads, and who may then write to whom: each sentence is what hp/rules.py decides (test_lead_words.py asks it)."""
     title = after.title(slug)
     old, new = before.lead(slug), after.lead(slug)
     if new is None:
         rows = [("Stops", "%s leads no more, and no one gets the news of tasks in %s." % (names.lead(old), title)),
+                ("Changes", "the sessions of its spaces may write to each other, and to and from spaces in no project."),
                 ("Stays", "%s, its spaces, tabs, sessions and tasks." % title)]
         return _card("Remove the lead of %s?" % title, "Remove lead", rows, NOTHING_ELSE)
-    who = names.lead(new)
-    question = "Make %s the lead?" % who
+    question = "Make %s the lead?" % names.lead(new)
     if old == new:                                              # the same words, another session (projectcmd.picks_again)
         return _card(question, "Make lead", [("Changes", "which session in %s leads." % names(new[1])), ("Stays", "tabs, sessions and tasks.")],
                      NOTHING_ELSE)
-    rows = [("Starts", "it can write to the Assistants and workers of the spaces of %s, and hears the news of their tasks%s." % (title, _once(after, slug)))]
-    others = [names(c) for c in after.spaces(slug) if c != new[1]]
-    if new[0] == "tab":
-        others.insert(0, names(new[1]))
-    if old:
-        rows.append(("Stops", "%s leads no more. Between spaces it writes to the new lead." % names.lead(old)))
-    elif others:
-        rows.append(("Changes", "between spaces, %s to the lead. Spaces outside the project are not to write in, unless linked."
-                     % ("the Assistant of %s writes" % others[0] if len(others) == 1 else "the Assistants of %s write" % _and(others))))
+    # every Assistant of the project that doesn't lead: a tab's own space has one too
+    writers = [c for c in after.spaces(slug) if new[0] == "tab" or c != new[1]]
+    rows = [("Starts", _leads(after, slug))]
+    if not old:
+        home = " (home aside)" if after.data.get("home") else ""
+        outside = "o messages between the project and other spaces, unless linked%s." % home
+        rows.append(("Changes", "between spaces, %s. N%s" % (_write_to([names(c) for c in writers], "the lead"), outside) if writers else "n" + outside))
+    else:
+        rows.append(("Stops", "%s leads no more. %s" % (names.lead(old), _after_leading(old, new, names))))
+        rest = [names(c) for c in writers if old[0] == "tab" or c != old[1]]
+        if rest:
+            rows.append(("Changes", "between spaces, %s." % _write_to(rest, "the new lead")))
     rows.append(("Stays", "tabs, sessions and tasks."))
     return _card(question, "Make lead", rows, NOTHING_ELSE)
+
+
+def _after_leading(old, new, names):
+    """Whom the one who led may write to now. An Assistant is a member's; a tab is a tab like any other, and stays inside its space."""
+    here = names(old[1])
+    if old[0] != "tab":
+        return "It writes to the new lead." if old[1] == new[1] else "Between spaces it writes to the new lead."
+    return "It writes inside %s, to the new lead too." % here if old[1] == new[1] else \
+        "It writes only inside %s, not to the new lead, unless linked." % here
 
 
 def _delete(before, after, names, change):
