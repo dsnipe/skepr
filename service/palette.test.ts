@@ -54,6 +54,9 @@ describe("the palette's entries", () => {
       const done = tasksCommand(c) || ["assistant", "settings"].includes(c) || (["plan", "newspace"].includes(c) && main.includes(`c === "${c}"`));
       expect(done, p.command).toBe(true);
     }
+    // and its loop hands them over
+    expect(main).toContain("tasksCommand(c)");
+    expect(main).toContain("barCommand(c,");
   });
 });
 

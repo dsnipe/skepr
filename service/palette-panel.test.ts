@@ -56,6 +56,26 @@ describe("what the palette asks of the Tasks panel", () => {
     expect(said().join(" ")).not.toContain("match");
   });
 
+  test("asked for over Archived or an Insights pick, the list is what shows", () => {
+    const t = panel();
+    t.archivedOpen = true;
+    t.pick = { label: "stuck", refs: [], was: t.pickState() };
+    shown["tasks.filterreq"] = { key: "all", at: Date.now() };
+    draw(t);
+    expect([t.archivedOpen, t.pick]).toEqual([false, null]);
+  });
+
+  test("an empty status with only later work left says one thing", () => {
+    const t = panel();
+    t.lists = [{ ...list, tasks: [{ id: 2, title: "later", state: "todo", agents: [], position: 1 }] }];
+    draw(t);
+    expect(said().join(" ")).toContain("Later work is in Plan");
+    shown["tasks.filterreq"] = { key: "ready", at: Date.now() };
+    draw(t);
+    expect(said()).toContain("No Ready tasks.");
+    expect(said().join(" ")).not.toContain("Later work is in Plan");
+  });
+
   test("picked away, the empty status's chip goes", () => {
     const t = panel();
     shown["tasks.filterreq"] = { key: "ready", at: Date.now() };

@@ -450,7 +450,7 @@ export default class Tasks extends View {
     // A pick from the filter row's More (mods/tasks-menu).
     const fq = shared("tasks.filterreq");
     // Asked for by name (the palette), its chip stays even with nothing in it, as a picked chip does while searching.
-    if (fq?.at && fq.at !== this.filterAt) { this.filterAt = fq.at; this.pickFilter(fq.key); this.asked = fq.key; this.archivedOpen = false; }
+    if (fq?.at && fq.at !== this.filterAt) { this.filterAt = fq.at; this.pickFilter(fq.key); this.asked = fq.key; this.archivedOpen = false; this.pick = null; }
     // The Plan's and a voice call's way to a task: the list, searched for it, all statuses.
     const sq = shared("tasks.searchreq");
     if (sq?.at && sq.at !== this.searchAt) { this.searchAt = sq.at; this.setScope(""); this.pickFilter("all"); this.archivedOpen = false; this.query.set_value(String(sq.q ?? "")); this.jumpQ = String(sq.q ?? ""); }
@@ -689,7 +689,7 @@ export default class Tasks extends View {
       if (rowsOf.automations.length) body.push(this.group("automations", "Automations", rowsOf.automations, t, { open }));
       // Nothing at all to show (not even a wait): say so once (never "yet"), and where later work went.
       const onlyLater = later.length > 0 && !placed.length && !needList.length && !autos.length;
-      if ((!body.length || onlyLater) && !waits.items.length && this.ready && !q) body.push(note(later.length ? NOTHING_NOW : here ? `Nothing in ${here.name}.` : this.emptyLine()));
+      if (filter === "all" && (!body.length || onlyLater) && !waits.items.length && this.ready && !q) body.push(note(later.length ? NOTHING_NOW : here ? `Nothing in ${here.name}.` : this.emptyLine()));
       // Searching, To do matches go last (made before the archived rows, which say their machine and space).
       const planned = q && later.length ? this.group("later", "Later · in Plan", later.map((p) => this.row(p, t)), t, { open }) : null;
       // Searching, the archived tasks that match come last, as a group; else a row opens them.
