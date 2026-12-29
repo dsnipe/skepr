@@ -56,7 +56,6 @@ export const WORDS = {
   unsupportedBody: "Chat reads Claude Code's and Codex's own session logs. This agent works in its terminal only.",
   notFound: "Can't find this conversation",
   notFoundBody: "Chat reads the agent's own session log, and Herdr can't tell which one this agent writes. Rather than show the wrong one, it shows none.",
-  daemonBody: "Codex runs through its shared daemon, so Herdr can't tell which log is this one. Quit it and start it with --no-daemon.",
   noAgent: "No agent to show",
   noAgentBody: "This chat pane isn't tied to an agent.",
   leadUnknown: "This lead isn't known on this computer",

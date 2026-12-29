@@ -49,6 +49,7 @@ export const NOT_DATA: Record<string, string> = {
   "api:sessions": "the sessions the # and @ pickers offer above the message box (the same as the snapshot's tabs)",
   "api:session-link": "makes the link a tab's Copy link puts on the clipboard, nothing shown",
   "api:machines": "Find machines (Settings › Machines): reading it lists hosts nobody linked, pressing it logs in to them; only the person starts it (#967)",
+  "action:codex-list": "the recent Codex conversations to pick from when the person restarts a Codex in its chat; only the person picks",
   "action:earlier": "a chat's older messages: look chat reads further back itself",
   "action:task-lists": "the New task form's folders and open tasks: look tasks reads the tasks themselves",
 };
@@ -57,7 +58,7 @@ export const NOT_DATA: Record<string, string> = {
 export const WRITES = ["plugin", "limits-check", "send", "react", "secret", "secret-saved", "answer", "page-send", "page-note", "artifact-send",
   "artifact-note", "artifact-say", "artifact-delete", "browser-notes", "mode", "autopilot-run", "setting", "accept", "close", "delete", "archive",
   "reopen", "task-resume", "review-more", "plan-answer", "schedule", "plan-start", "plan-add", "task-add", "stop", "stop-job", "steer", "pin", "rename", "order", "move", "section", "space-remove", "space-commit",
-  "assistant-close", "tab-new", "tab-close", "tab-rename", "tab-switch", "tab-move", "restart", "new-session", "model-pin", "rewind", "fork", "handback", "held-drop",
+  "assistant-close", "tab-new", "tab-close", "tab-rename", "tab-switch", "tab-move", "restart", "new-session", "codex-here", "model-pin", "rewind", "fork", "handback", "held-drop",
   "held-now", "read", "keys", "text", "dictation", "call", "machine-add", "machine-mac-open", "secrets-move", "serve-from", "remote-access", "pause", "usage",
   "automation", "effort", "model"];
 

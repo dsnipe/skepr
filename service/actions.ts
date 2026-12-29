@@ -443,6 +443,13 @@ export async function act(hub: Hub, b: any, compat: Compat): Promise<unknown> {
     const next = await compat.agents.restart(a, reader, pick);
     return { ok: true, terminal: next };
   }
+  // "Restart to open it here": a Codex on its shared server, quit and opened again in its terminal
+  if (b?.type === "codex-list" && typeof b.chat === "string" && compat.agents)
+    return { ok: true, sessions: await (compat.agents as any).hereList(chat(b.chat)) };
+  if (b?.type === "codex-here" && typeof b.chat === "string" && (b.id === null || typeof b.id === "string") && compat.agents) {
+    (compat.agents as any).hereRestart(chat(b.chat), b.id);
+    return { ok: true };
+  }
   if (b?.type === "new-session" && typeof b.chat === "string" && compat.agents) {
     const a = chat(b.chat);
     return { ok: true, terminal: await (compat.agents as any).newSession(a, compat.reader?.(a)) };

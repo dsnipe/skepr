@@ -75,8 +75,9 @@ export class ChatReader {
     // Not in its session yet (no report, no turn): perhaps on its CLI's own start screen (Codex's "Update available",
     // "Hooks need review", trust this folder), which shows as a card under an empty chat, as the window's chat has it
     // (SHEP-263: the web said "Can't find this conversation" instead, and the card never showed).
-    // Through its daemon there is no log to find (core/chat-log.js FIND): said so, past its start screens.
-    if ((!path || path === "daemon") && starting(t)) path = "pending";
+    if (!path && starting(t)) path = "pending";
+    // Through its daemon there is no log to find (core/chat-log.js FIND): said so, also before it has said anything
+    // (a start screen's card still shows: the notice steps aside for it).
     // Codex opens its log with its first message: past those screens and idle, with no message yet, it has none.
     // Still an empty chat (the first message can be typed here), until it has worked a turn with no log to show.
     if (!path && kind === "codex" && t?.state === "live" && !((t.turn ?? 0) > 1) && (t.status?.state ?? "idle") !== "blocked") path = "pending";
