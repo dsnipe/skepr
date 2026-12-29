@@ -82,6 +82,7 @@ import { PanelHost, inner, openTaskThread, backToTasks, requestWorkerTerminal, T
 import { markRead, onScreen, unread } from "./unread.js";
 import { notifies } from "./notify.js";
 import { ScreenWatch, screenStrips, openCard, cardsOf, starting, cliOf } from "./screens.js";
+import { HERE, candidates, restartHere } from "./core/codex-here.js";
 import { dayLabel, dayOf } from "./days.js";
 import { CallScreen } from "./call-screen.js";
 import { on as addonOn } from "./addons.js";
@@ -1463,6 +1464,8 @@ export default class Chat extends View {
     if (!this.thread && !this.extra && !this.inner && !this.swapping && !t.labels?.["herdr.chat"] && pane && !panes().some((p) => p.terminal === this.addr)
       && panes().some((p) => p.pane === pane && p.mod === "chat")) await hc(["label", this.addr, `herdr.chat=${chatLabel(pane)}`]);
     const kind = KINDS[t.status?.app] ?? KINDS[t.foreground?.name];
+    // Its Codex quit and isn't back yet: codexHere() says each step over the chat.
+    if (!kind && this.hereNow()?.step) return;
     // Back at its shell because the session it resumed is gone: a new agent starts there.
     if (!kind) { if (this.extra || !(await this.checkLost(this.addr, cx, t))) this.set("unsupported", cx); return; }
     this.t = t;
@@ -1489,8 +1492,10 @@ export default class Chat extends View {
     let path = f.stdout.trim().split("\n").pop() ?? "";
     // Not in its session yet (no report, no turn): perhaps on its own start screen, which
     // shows as a card under an empty chat.
-    // Through its daemon there is no log to find (core/chat-log.js FIND): said so, past its start screens.
-    if ((!path || path === "daemon") && starting(t)) path = "pending";
+    if (!path && starting(t)) path = "pending";
+    // Through its daemon there is no log to find (core/chat-log.js FIND): said so, also before it has said anything,
+    // unless its start screen's card waits to be answered.
+    if (path === "daemon" && cardsOf(this.addr).at(-1)?.state === "open") path = "pending";
     // Codex opens its log with its first message: past those screens and idle, with no message yet, it has none
     // (core/chat-reader.js, the web's: the same rule).
     if (!path && kind === "codex" && t.state === "live" && !(t.turn > 1) && t.status?.state !== "blocked") path = "pending";
@@ -3730,6 +3735,80 @@ export default class Chat extends View {
     });
   }
 
+  // "Restart to open it here" (core/codex-here.js), for this agent only: its list, step or why it didn't work.
+  hereNow() { return this.codexHere?.addr === this.addr ? this.codexHere : null; }
+
+  hereIo(cx, addr) {
+    const machine = this.machine;
+    return {
+      hc: (args) => hc(args),
+      sh: (script, args) => exec("sh", ["-c", script, "codex", ...args], { on: machine }),
+      sleep: (ms) => new Promise((done) => cx.timer.after(ms, () => done())),
+      step: (words) => { this.codexHere = { addr, step: words }; cx.notify(); },
+    };
+  }
+
+  hereFail(cx, addr, e) {
+    const failed = { addr, error: plainError(e) };
+    this.codexHere = failed;
+    cx.timer.after(120000, (cx) => { if (this.codexHere === failed) { this.codexHere = null; cx.notify(); } });
+    cx.notify();
+  }
+
+  // The server's recent conversations, for the person to pick theirs: Codex can't tell which is this one (SF-103).
+  hereLook(cx) {
+    const addr = this.addr;
+    if (this.hereNow()?.looking || this.hereNow()?.step) return;
+    this.codexHere = { addr, looking: true };
+    cx.spawn(async (cx) => {
+      try {
+        const { rows } = await candidates(this.hereIo(cx, addr), addr);
+        this.codexHere = { addr, list: rows };
+      } catch (e) { this.hereFail(cx, addr, e); }
+      cx.notify();
+    });
+  }
+
+  hereRestart(cx, id) {
+    const addr = this.addr;
+    if (this.hereNow()?.step) return;
+    this.codexHere = { addr, step: HERE.quitting };
+    cx.spawn(async (cx) => {
+      try {
+        await restartHere(this.hereIo(cx, addr), addr, id);
+        this.codexHere = null;
+      } catch (e) { this.hereFail(cx, addr, e); }
+      cx.notify();
+    });
+  }
+
+  codexNotice(t) {
+    const here = this.hereNow(), list = here?.step ? null : here?.list ?? null;
+    const busy = this.status() === "working" || this.status() === "blocked";
+    const text = (words, color) => div().max_w(420).text_center().text_size(12.5).text_color(color).child(words);
+    const open = this.button("chat-open-terminal", WORDS.openTerminal, "mods/workspace-chrome/terminal.svg", list || here?.step || busy ? "secondary" : "primary", t, () => this.toTerminal());
+    const acts = [];
+    if (list) {
+      if (!busy) acts.push(this.button("chat-codex-fresh", HERE.fresh, null, "secondary", t, (cx) => this.hereRestart(cx, null)));
+      acts.push(this.button("chat-codex-cancel", HERE.cancel, null, "ghost", t, () => { this.codexHere = null; }));
+    } else if (!here?.step && !busy) {
+      acts.push(this.button("chat-codex-here", here?.looking ? HERE.looking : HERE.act, null, "primary", t, (cx) => this.hereLook(cx)));
+      acts.push(open);
+    } else acts.push(open);
+    const row = (s) => v_flex().id(`chat-codex-${s.id}`).w_full().max_w(420).flex_none().px(10).py(5).rounded(7).bg(t.hover)
+      .when(!busy, (el) => el.cursor_pointer().on_click((_e, cx) => { cx.stop_propagation(); this.hereRestart(cx, s.id); cx.notify(); }))
+      .child(div().truncate().text_size(12.5).text_color(t.foreground).child(s.title || s.id.slice(0, 8)))
+      .child(div().truncate().text_size(11.5).text_color(t.dim).child([clock(s.at), s.cwd].filter(Boolean).join(" · ")));
+    return v_flex().flex_1().min_h(0).items_center().justify_center().px(24).gap(6)
+      .child(svg("mods/workspace-chrome/terminal.svg").size(18).flex_none().text_color(t.dim))
+      .child(div().pt(4).font_medium().text_color(t.foreground).child(list ? HERE.pick : HERE.title))
+      .child(text(here?.step ?? (list ? (list.length ? HERE.pickBody : HERE.none) : HERE.body), t.muted))
+      .when(Boolean(here?.error), (el) => el.child(text(here.error, t.blocked)))
+      .when(Boolean(list), (el) => el.children(list.map(row)))
+      .when(busy && !here?.step, (el) => el.child(text(HERE.working, t.dim)))
+      .child(h_flex().pt(8).gap(6).children(acts));
+  }
+
   // Buttons as the tasks panel draws them: primary is the view's one main action.
   // A finished or stopped task's Resume: herdr-task resume starts its agent again on its session
   // (a handoff when that's gone); the Tasks panel's view then follows the new agent.
@@ -5803,10 +5882,11 @@ export default class Chat extends View {
         : this.button("chat-close", "Close chat", null, "secondary", t, () => this.closeSelf())]));
     if (this.phase === "ended" && !this.swapping) return root.child(this.notice(t, WORDS.agentEnded, null, [
       this.button("chat-close", "Close chat", null, "secondary", t, () => this.closeSelf())]));
+    // a Codex on its shared server; while it restarts, whatever its terminal is meanwhile
+    if (!this.conv && (this.phase === "daemon" || this.hereNow()?.step || this.hereNow()?.error)) return root.child(this.codexNotice(t));
     const open = this.button("chat-open-terminal", WORDS.openTerminal,"mods/workspace-chrome/terminal.svg", "primary", t, () => this.toTerminal());
     if (this.phase === "unsupported") return root.child(this.notice(t, WORDS.unsupported, WORDS.unsupportedBody, [open]));
     if (this.phase === "none") return root.child(this.notice(t, WORDS.notFound, WORDS.notFoundBody, [open]));
-    if (this.phase === "daemon") return root.child(this.notice(t, WORDS.notFound, WORDS.daemonBody, [open]));
     if ((this.phase === "finding" && !starting) || this.phase === "ended") return root.child(this.notice(t, this.swapping ? WORDS.restarting : WORDS.opening, null));
 
     this.sizeBox();

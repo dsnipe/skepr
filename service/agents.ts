@@ -14,6 +14,7 @@ import { chatLabel } from "../core/spaces.js";
 import { kindOf } from "../core/chat-reader.js";
 import * as LS from "../core/live-switch.js";
 import * as SC from "../core/settings.js";
+import { HERE, candidates, restartHere } from "../core/codex-here.js";
 
 const { DEFAULTS, parseDefaults, current, menuFor, rowFor, argvFor, freshSessionArgv, sessionOf, NAMES, line, PICKS_FILE, parsePicks, pickKey, withPin, withRecent, speedOf, speedWordOf } = AG as any;
 /** agents with a model switch waiting for their turn to end, or being typed: held messages wait behind it */
@@ -38,6 +39,51 @@ export class Agents {
   private busy = new Map<string, any>();
   private failed = new Map<string, string>();
   private timer: ReturnType<typeof setInterval> | null = null;
+
+  /** "Restart to open it here" on its way or just failed, by agent (core/codex-here.js) */
+  private here = new Map<string, { step?: string; error?: string }>();
+
+  hereState(addr: string) {
+    return this.here.get(addr) ?? null;
+  }
+
+  private hereIo(addr: string) {
+    const machine = addr.includes("/") ? addr.split("/")[0] : null;
+    // a service started from an agent's terminal would sign what it types into the shell with that agent's name
+    const env = { ...process.env };
+    delete env.HC_TERMINAL_ID;
+    return {
+      hc: async (args: string[]) => {
+        const p = Bun.spawn([process.env.SKEPR_HC || "hc", ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore", env });
+        const [stdout, stderr] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+        return { code: await p.exited, stdout, stderr };
+      },
+      sh: (script: string, args: string[]) => sh(this.hub, script, ["codex", ...args], machine),
+      sleep: (ms: number) => Bun.sleep(ms),
+      step: (words: string) => { this.here.set(addr, { step: words }); this.onOffer?.(); },
+    };
+  }
+
+  /** the recent conversations of its Codex's server, for the person to pick theirs */
+  async hereList(addr: string) {
+    return (await candidates(this.hereIo(addr), addr)).rows;
+  }
+
+  /** Restarts it on its own on conversation `id` (null: a new one). Takes a minute or so, so it runs on; the chat
+   *  says each step, and why it didn't work for two minutes. */
+  hereRestart(addr: string, id: string | null) {
+    if (this.here.get(addr)?.step) return;
+    this.here.set(addr, { step: HERE.quitting });
+    this.onOffer?.();
+    void restartHere(this.hereIo(addr), addr, id).then(
+      () => { this.here.delete(addr); },
+      (e: Error) => {
+        const failed = { error: e.message };
+        this.here.set(addr, failed);
+        setTimeout(() => { if (this.here.get(addr) === failed) { this.here.delete(addr); this.onOffer?.(); } }, 120_000);
+      },
+    ).finally(() => this.onOffer?.());
+  }
 
   /** what the chat's model button adds while a pick is on its way, or just failed */
   pendingWords(addr: string): string {

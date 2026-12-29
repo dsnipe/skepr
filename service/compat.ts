@@ -789,12 +789,17 @@ export class Compat {
     const note = addr ? watch?.notes?.get(addr)?.text : undefined;
     // instead of the conversation, the window's notice: still opening, not a chat agent, its log not found, ended
     const kind = kindOfTerm(t);
-    const notice = !reader.conv && (reader.state === "finding" || reader.state === "pending") ? "opening"
-      : reader.state === "daemon" && t?.state === "live" ? "daemon"
+    // a Codex on its shared server: the notice with its restart, unless its start screen's card waits to be answered;
+    // the restart's steps, and why it didn't work, show over whatever the terminal is meanwhile
+    const restarting = !reader.conv && addr ? (this.agents as any)?.hereState?.(addr) ?? null : null;
+    const onScreen = watch?.cardsOf?.(addr)?.at(-1)?.state === "open";
+    const notice = restarting ? "daemon"
+      : !reader.conv && (reader.state === "finding" || reader.state === "pending") ? "opening"
+      : reader.state === "daemon" && t?.state === "live" ? (onScreen ? null : "daemon")
       : reader.state === "missing" && reader.pinned ? "gone"
       : reader.state === "none" || reader.state === "missing" ? ((t && t.state !== "live") || !t ? "ended" : kind ? "none" : "unsupported")
       : !reader.pinned && (!t || t.state !== "live") && !items.length ? "ended" : null;
     const failed = failedOf(addr);
-    return { key, messages, ...(failed.length ? { failed } : {}), ...head, ...under, ...(note ? { note } : {}), ...(notice ? { notice } : {}), ...(reader.twin && t?.state === "live" ? { twin: { where: reader.twin.where, act: !t.labels?.["herdr.task"] } } : {}), ...(agent ? { agent } : {}), ...(jobs.length ? { jobs } : {}), working: st === "working", cli: reader.kind === "codex" ? "codex" : "claude", ...(reader.pinned || (t && t.state !== "live") ? { finished: true } : {}) };
+    return { key, messages, ...(failed.length ? { failed } : {}), ...head, ...under, ...(note ? { note } : {}), ...(notice ? { notice } : {}), ...(restarting ? { codexHere: restarting } : {}), ...(reader.twin && t?.state === "live" ? { twin: { where: reader.twin.where, act: !t.labels?.["herdr.task"] } } : {}), ...(agent ? { agent } : {}), ...(jobs.length ? { jobs } : {}), working: st === "working", cli: reader.kind === "codex" ? "codex" : "claude", ...(reader.pinned || (t && t.state !== "live") ? { finished: true } : {}) };
   }
 }

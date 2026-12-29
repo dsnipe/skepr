@@ -949,6 +949,8 @@ export interface Chat {
   fresh?: boolean
   /** 3.0's notice instead of the conversation: opening it, not a chat agent, its log not found, its agent ended */
   notice?: 'opening' | 'unsupported' | 'none' | 'daemon' | 'ended' | 'gone'
+  /** "Restart to open it here" on its way (its step) or just failed (why) */
+  codexHere?: { step?: string; error?: string }
   /** the turn that runs now: how far it got and its step on now, drawn as one quiet line at the end of the chat */
   live?: TurnActivity
   /** what it started in the background that still runs: subagents, shells, headless agents */
@@ -1396,6 +1398,9 @@ export type Action =
   /** what the restart sheet shows for a coordinator (chat: its place id) or a task's agent (ID/Agent): RestartInfo */
   | { type: 'restart-info'; chat: string }
   | { type: 'new-session'; chat: string }
+  /** a Codex on its shared server (core/codex-here.js): its server's recent conversations, and restart it on the one picked (null: a new one) */
+  | { type: 'codex-list'; chat: string }
+  | { type: 'codex-here'; chat: string; id: string | null }
   /** start a coordinator or a task's agent again on this CLI, model and effort (none: the CLI's own; no kind: all as
       Settings say for its role); save: as its space's Settings for its role too */
   /** speed: normal, fast or ultrafast, '' for the CLI's own; left out keeps what it was started on. It lasts as long as this chat, and save leaves it out of Settings. */
