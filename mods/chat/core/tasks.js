@@ -80,9 +80,23 @@ export const autoWhere = (machine, space, multi) => [multi ? machine : null, spa
 // herdr-task keeps on it: "sp3", or "vm/sp3" once read from another machine). space: { id, machine, folder };
 // thing: { machine, folder, space }.
 const bareId = (id) => (id == null ? null : String(id).slice(String(id).lastIndexOf("/") + 1));
-export function inSpace(space, thing) {
+// all: every open space, so two spaces of one folder aren't mixed up (SF-284): a thing of another open space is that
+// space's, whatever its folder.
+export function inSpace(space, thing, all = []) {
   if (!space || !thing || (thing.machine ?? null) !== (space.machine ?? null)) return false;
-  return (Boolean(thing.folder) && thing.folder === space.folder) || (thing.space != null && bareId(thing.space) === bareId(space.id));
+  if (thing.space != null) {
+    if (bareId(thing.space) === bareId(space.id)) return true;
+    if (spaceById(all, thing.machine, thing.space)) return false;
+  }
+  return Boolean(thing.folder) && thing.folder === space.folder;
+}
+const spaceById = (spaces, machine, id) => (id == null ? null
+  : spaces.find((s) => (s.machine ?? null) === (machine ?? null) && bareId(s.id) === bareId(id)) ?? null);
+// The space a task (or an automation, a Needs-you item) is named and coloured by: its own while open, so a space whose
+// folder was renamed keeps its tasks; else the first in its folder; null: no space works there.
+export function spaceOfTask(spaces, { machine = null, folder = null, space = null }) {
+  return spaceById(spaces, machine, space)
+    ?? spaces.find((s) => (s.machine ?? null) === (machine ?? null) && Boolean(folder) && s.folder === folder) ?? null;
 }
 // A list's task id: HAT-4.
 export const refOf = (list, task) => `${list.prefix}-${task.id}`;

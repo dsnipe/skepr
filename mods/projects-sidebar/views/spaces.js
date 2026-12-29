@@ -2294,7 +2294,8 @@ export class Spaces {
   scopeLine(blocks, open, t, machine = null) {
     const rows = blocks.flatMap((b) => b?.rows ?? []);
     const inLine = rows.map((r) => r.w);
-    const waits = this.number(countInSpaces(this.waits().asks, inLine), countInSpaces(this.waits().ready, inLine));
+    const all = spaces();
+    const waits = this.number(countInSpaces(this.waits().asks, inLine, all), countInSpaces(this.waits().ready, inLine, all));
     const title = this.scopeProjects().find((p) => p.project === this.scope())?.title ?? "";
     const words = lineText(title, blocks.map((b) => b?.rows[0]?.w.name).filter(Boolean));
     return h_flex()

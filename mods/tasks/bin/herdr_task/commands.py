@@ -30,7 +30,7 @@ from .github import CHECKS_RUNNING as PR_CHECKS_RUNNING
 from . import nomachine
 from .launch import (
     attempt, base_ref, brief, caller_labels, caller_space, changed, current_base, default_space, folder_for, handoff, launch, name_tabs,
-    own_path, parent_for, resume_argv, retag_tabs, set_branch, settle_start, setup_for, space_for_folder, tab_title, task_tabs,
+    own_path, parent_for, resume_argv, retag_tabs, set_branch, settle_start, setup_for, space_for_folder, open_space, tab_title, task_tabs,
 )
 from . import copies, store
 from .store import archive_tasks, bare_by_mistake, goal_name, is_task_list, locate, open_store, prefixes_in_use, PRIORITIES, LONG_WAIT, read_list, second_lists, Store, store_files
@@ -185,6 +185,8 @@ def cmd_add(args):
         t = s.new(args.title.strip(), prompt, mode)
         split = TITLE_SPLIT if title_lines(args.title)[1].strip() else ""
         space = bare(args.space) if args.space else (space_for_folder(s.loc["folder"], caller_space()) or caller_space())
+        if space:
+            t["space"] = space  # SF-284: kept in every state, so every panel can say whose it is before it starts
         set_opts(t, args, s, space)
         set_base(s, t, args.base, space, new=True)
         set_branch(s, t, getattr(args, "branch", None))
@@ -237,6 +239,8 @@ def schedule(s, t, at, plan=None):
     t["state"], t["scheduled_for"] = "scheduled", at
     if plan is not None:
         t["queue"] = plan
+        if plan.get("space"):
+            t["space"] = bare(plan["space"])
     for k in ("queued_at", "held"):
         t.pop(k, None)
     s.dirty = True
@@ -620,7 +624,8 @@ def cmd_start(args):
         take_pr(s, t, getattr(args, "pr", None))
         q = t.get("queue") or {}
         # --space, the one it was queued with, its repo's own space (#1209: its news go to that space's Assistant), the caller's
-        space = bare(args.space) if args.space else (q.get("space") or space_for_folder(s.loc["folder"], caller_space()) or default_space())
+        space = bare(args.space) if args.space else \
+            (q.get("space") or open_space(t.get("space")) or space_for_folder(s.loc["folder"], caller_space()) or default_space())
         argv = agent_argv(None, args.argv) if args.argv else worker_argv(s, t, space, args.agent) if args.agent else \
             (q.get("argv") or worker_argv(s, t, space))
         parent = args.parent or q.get("parent")
@@ -636,7 +641,7 @@ def cmd_start(args):
         elif (reason := None if (t["state"] == "queued" or args.now) else queue_reason(s, t, argv=argv)):
             t["state"], t["queued_at"] = "queued", now()
             t.pop("scheduled_for", None)
-            t["queue"] = plan
+            t["queue"], t["space"] = plan, bare(space)
             s.dirty = True
             v = view(s, t)
         else:

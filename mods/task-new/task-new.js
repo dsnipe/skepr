@@ -20,29 +20,46 @@ const baseName = (folder) => String(folder).split("/").filter(Boolean).pop() ?? 
 // The space working in a folder (the first of them, as Tasks names a list).
 export const spaceIn = (spaces, at) => spaces.find((s) => (s.machine ?? null) === (at.machine ?? null) && s.folder === at.folder) ?? null;
 
+// Which of a machine's folders ("$@") are no more: a space's, renamed since it was made (SF-284).
+export const GONE = 'for d in "$@"; do [ -d "$d" ] || printf "%s\\n" "$d"; done';
+
+// The space a picked folder is for: the one choices() found (a renamed folder's too, SF-284), else the folder's.
+export const spaceFor = (spaces, at) => (at?.space ? spaces.find((s) => (s.machine ?? null) === (at.machine ?? null) && bare(s.id) === at.space) : null) ?? spaceIn(spaces, at);
+
 // The projects (the scope menu's: a project, else a space by its folder) with their folders, from the lists herdr-task
 // keeps; `extra`: a folder to offer that has no list yet (the space in front, or the one asked for).
 /** @param {any[]} lists
- *  @param {{spaces?: any[], text?: string, addon?: boolean, dark?: boolean, extra?: {machine?: string | null, folder?: string | null} | null, asked?: string}} [opts] */
-export function choices(lists, { spaces = [], text = "", addon = true, dark = true, extra = null, asked = "" } = {}) {
+ *  @param {{spaces?: any[], text?: string, addon?: boolean, dark?: boolean, extra?: {machine?: string | null, folder?: string | null} | null, asked?: string, gone?: Set<string> | null, front?: any}} [opts]
+ *  gone: folders (folderKey) known to be no more, a renamed space's old one: never offered
+ *  front: the space in front ({ id, machine, folder }): its own folder is its, two spaces on it or not */
+export function choices(lists, { spaces = [], text = "", addon = true, dark = true, extra = null, asked = "", gone = null, front = null } = {}) {
   const all = [...lists];
   const offer = (x) => {
-    if (x?.folder && !all.some((l) => folderKey(l) === folderKey(x))) all.push({ machine: x.machine ?? null, folder: x.folder, name: baseName(x.folder), tasks: [] });
+    if (x?.folder && !gone?.has(folderKey(x)) && !all.some((l) => folderKey(l) === folderKey(x))) all.push({ machine: x.machine ?? null, folder: x.folder, name: baseName(x.folder), tasks: [] });
   };
   offer(extra);
   // the asked project's spaces with no list yet: their first task can be added too
   const want = String(asked).split("#")[0];
   if (want) for (const s of spaces) if (bucketOf({ space: bare(s.id), folder: s.folder, name: s.name }, text, addon, null) === want) offer(s);
-  const entries = all.map((l) => {
-    const s = spaceIn(spaces, l);
-    return { list: folderKey(l), space: s ? bare(s.id) : null, folder: l.folder, name: s?.name ?? l.name ?? baseName(l.folder), state: "todo", id: folderKey(l), of: l };
+  // one entry for each space on a folder, the one in front first; its key is the folder's, the others' add their space
+  const entries = all.filter((l) => !gone?.has(folderKey(l))).flatMap((l) => {
+    const on = spaces.filter((x) => (x.machine ?? null) === (l.machine ?? null) && x.folder === l.folder)
+      .sort((a, b) => Number(b.id === front?.id) - Number(a.id === front?.id));
+    // none in the folder (renamed since): the space its newest task is for, while open (SF-284)
+    const own = [...(l.tasks ?? [])].reverse().find((t) => t.space)?.space;
+    const renamed = own ? spaces.find((x) => (x.machine ?? null) === (l.machine ?? null) && bare(x.id) === bare(own)) : null;
+    return (on.length ? on : [renamed]).map((s, i) => ({ space: s ? bare(s.id) : null, folder: l.folder,
+      name: s?.name ?? l.name ?? baseName(l.folder), state: "todo", id: i ? `${folderKey(l)}#${bare(s.id)}` : folderKey(l), of: l }));
   });
-  return buckets(entries, text, { dark, on: addon, fold: null }).map((b) => ({
-    key: b.key, label: b.label, colour: b.colour,
-    folders: entries.filter((e) => bucketOf(e, text, addon, null) === b.key).map((e) => ({
-      key: e.id, machine: e.of.machine ?? null, folder: e.folder, name: e.name, space: e.space, list: e.of,
-    })),
-  })).filter((c) => c.folders.length);
+  return buckets(entries, text, { dark, on: addon, fold: null }).map((b) => {
+    const mine = entries.filter((e) => bucketOf(e, text, addon, null) === b.key);
+    return { key: b.key, label: b.label, colour: b.colour,
+      folders: mine.map((e) => ({
+        key: e.id, machine: e.of.machine ?? null, folder: e.folder, name: e.name, space: e.space, list: e.of,
+        // two spaces of one folder in one project: told apart by name
+        label: mine.some((x) => x !== e && x.of === e.of) ? `${e.folder} · ${e.name}` : e.folder,
+      })) };
+  }).filter((c) => c.folders.length);
 }
 
 // Where the form opens: the folder asked for; else the asked project (a scope key, a goal's "p:x#goal" too), in the
@@ -51,13 +68,23 @@ export function choices(lists, { spaces = [], text = "", addon = true, dark = tr
 // never takes another project's folder for it.
 /** @param {any[]} projects
  *  @param {{key?: string, machine?: string | null, folder?: string | null}} [at]
- *  @param {any} [here] */
-export function preset(projects, { key = "", machine = null, folder = null } = {}, here = null) {
-  const at = (c, want) => (want ? c.folders.find((f) => f.key === folderKey(want)) : null);
+ *  @param {any} [here]
+ *  @param {Set<string> | null} [gone] */
+export function preset(projects, { key = "", machine = null, folder = null } = {}, here = null, gone = null) {
+  // by the folder, else (its folder renamed, so not offered) by the space: here's id
+  const id = here?.id ?? here?.space;
+  // loose: within the asked project, a folder's other space too
+  const at = (c, want, loose = false) => (want ? c.folders.find((f) => f.key === folderKey(want))
+    ?? (loose ? c.folders.find((f) => f.machine === (want.machine ?? null) && f.folder === want.folder) : null)
+    ?? (want === here && id ? c.folders.find((f) => f.machine === (want.machine ?? null) && f.space === bare(id)) : null) : null);
   const find = (want) => { for (const c of projects) { const f = at(c, want); if (f) return { key: c.key, folder: f.key }; } return null; };
-  if (folder) { const found = find({ machine, folder }); if (found) return found; }
   const c = projects.find((x) => x.key === String(key).split("#")[0]);
-  if (c) return { key: c.key, folder: (at(c, here) ?? c.folders[0]).key };
+  if (folder) {
+    const asked = c && at(c, { machine, folder }, true);
+    const found = asked ? { key: c.key, folder: asked.key } : find({ machine, folder });
+    if (found) return found;
+  }
+  if (c) return { key: c.key, folder: (at(c, here, true) ?? c.folders[0]).key };
   const at_ = (c, f) => ({ key: c.key, folder: f.key });
   if (key === "none") {
     // "No project": a folder of no project, the current one first
@@ -67,7 +94,8 @@ export function preset(projects, { key = "", machine = null, folder = null } = {
     return got ? at_(got, (mine && at(mine, here)) || got.folders[0]) : null;
   }
   if (key) return null;
-  return find(here) ?? (projects[0] ? { key: projects[0].key, folder: projects[0].folders[0].key } : null);
+  // the space in front lost its folder and none here is its: the person picks, never another project's
+  return find(here) ?? (projects[0] && !(here && gone?.has(folderKey(here))) ? { key: projects[0].key, folder: projects[0].folders[0].key } : null);
 }
 
 // The folder a { key, folder } pick names, else null.

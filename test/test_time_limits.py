@@ -207,7 +207,7 @@ class Run(Sandbox):
 # Every state whose handling reads hc: queued (starts one), running, ready, done with agents left.
 def states(self):
     agent = {"address": "t1", "agent": "claude", "at": 1}
-    return [self.task(1, "queued", queued_at=1, position=1, queue={"space": "sp1", "argv": ["claude"]}),
+    return [self.task(1, "queued", queued_at=1, position=1, space="sp1", queue={"space": "sp1", "argv": ["claude"]}),
             self.task(2, "running", agents=[agent], started=1, alive=True),
             self.task(3, "ready", agents=[agent], started=1),
             self.task(4, "done", agents=[agent], done_at=1)]

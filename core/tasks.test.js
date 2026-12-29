@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { PRIORITIES, priorityOf, priorityBars, place, queueReason, reportOf, estimated, order, ago, autoPrefix, refOf, taskKey, matches, busyAgain, secondLine, leftOf, ORDER, STATUS, WORKING_AGAIN, GRACE_MS, ASK_WAIT_MS, ASKED, fromLine, autoWhere, inSpace, holdingItems, checksStuck, CHECKS_STUCK } from "./tasks.js";
+import { PRIORITIES, priorityOf, priorityBars, place, queueReason, reportOf, estimated, order, ago, autoPrefix, refOf, taskKey, matches, busyAgain, secondLine, leftOf, ORDER, STATUS, WORKING_AGAIN, GRACE_MS, ASK_WAIT_MS, ASKED, fromLine, autoWhere, inSpace, spaceOfTask, holdingItems, checksStuck, CHECKS_STUCK } from "./tasks.js";
 import { kindOfNeeds, sectionOf, waitText } from "./waits.js";
 import { REASONS, fit } from "./needs.js";
 
@@ -259,6 +259,20 @@ describe("This space (inSpace)", () => {
     expect(inSpace({ ...sp, machine: "vm", id: "vm/sp3" }, { machine: "vm", folder: "/x", space: "sp3" })).toBe(true);
     expect(inSpace({ ...sp, machine: "vm" }, { machine: "vm", folder: "/x", space: "vm/sp3" })).toBe(true);
     expect(inSpace(sp, { machine: null, folder: "/x", space: "sp4" })).toBe(false);
+  });
+  test("two spaces of one folder: a task of one isn't the other's; a closed space's goes by its folder", () => {
+    const other = { id: "sp4", machine: null, folder: "/work/shop" }, all = [sp, other];
+    const task = { machine: null, folder: "/work/shop", space: "sp4" };
+    expect([inSpace(sp, task, all), inSpace(other, task, all)]).toEqual([false, true]);
+    expect(inSpace(sp, { ...task, space: "sp9" }, all)).toBe(true);
+    expect(inSpace(sp, { ...task, space: null }, all)).toBe(true);
+  });
+  test("spaceOfTask: its own space, even with its folder renamed since; else the folder's first; else none", () => {
+    const renamed = { id: "sp5", machine: null, folder: "/work/old-name" }, second = { id: "sp4", machine: null, folder: "/work/shop" };
+    const all = [renamed, sp, second, { id: "vm/sp5", machine: "vm", folder: "/work/shop" }];
+    const of = (more) => spaceOfTask(all, { machine: null, folder: "/work/shop", ...more })?.id ?? null;
+    expect([of({ space: "sp5" }), of({ space: "sp4" }), of({ space: "sp9" }), of({}), of({ machine: "vm", space: "sp5" }), of({ folder: "/work/new-name" })])
+      .toEqual(["sp5", "sp4", "sp3", "sp3", "vm/sp5", null]);
   });
   test("no space: nothing is in it", () => {
     expect(inSpace(null, { machine: null, folder: "/work/shop" })).toBe(false);
