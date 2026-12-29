@@ -15,7 +15,7 @@ import { TOASTS, TEXT, RADIUS, red, amber } from "./ui.js";
 // How many, how wide, how long and in which color: core/toasts.js, shared with the web app's toasts.
 import { every } from "./repeat.js";
 import { HOST_FULL, TITLE, BODY, NO_MEMORY, hostFull, isOutOfMemory } from "./host-full.js";
-import { ADVICE, ADVICE_TITLE, ADVICE_BODY, readAdvice, closeAdvice } from "./restart-advice.js";
+import { ADVICE, ADVICE_TITLE, ADVICE_BODY, readAdvice, dropAdvice, closeAdvice } from "./restart-advice.js";
 import { SHOWN, WIDTH, LINES, BODY_MAX, tone, clip, unexpired } from "./core/toasts.js";
 
 const LINE = 18;    // the body's line height: LINES (3) lines at most
@@ -27,6 +27,7 @@ export default class Toasts extends View {
     this.hovered = null;
     // The window has just started (or this mod was saved anew): it has room again until the next refusal.
     if (shared(HOST_FULL)) setShared(HOST_FULL, null);
+    dropAdvice();
     // Usage log (lib/usage.js): each error toast shown, once (its kind only, never its words).
     this.seen = new Set();
     // Expiry: once a second, and only writes when one goes.

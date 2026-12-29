@@ -76,9 +76,11 @@ const waited = new WeakMap(); // promise -> Set of the waits on it
 
 function listen(p, tell) {
   let all = waited.get(p);
-  if (!all) {
-    waited.set(p, (all = new Set()));
-    const say = (ok) => (v) => { waited.delete(p); for (const f of all) f(ok, v); };
+  if (!all || all.over) {
+    const now = (all = new Set());
+    waited.set(p, now);
+    // not a word of p in here: a promise that never answers and is let go would hold itself
+    const say = (ok) => (v) => { now.over = true; for (const f of now) f(ok, v); };
     p.then(say(true), say(false));
   }
   all.add(tell);
@@ -90,7 +92,8 @@ export const within = (cx, ms, wait, late) => first(cx, ms, [wait], late);
 export function first(cx, ms, waits, late) {
   return new Promise((done, fail) => {
     const off = [];
-    const end = (how, v) => { for (const f of off) f(); how(v); };
+    // emptied: off -> tell -> end -> off is a ring, which an engine short of memory never frees
+    const end = (how, v) => { for (const f of off.splice(0)) f(); how(v); };
     const t = cx.timer.after(ms, () => end(done, late));
     for (const w of waits) off.push(listen(typeof w?.then === "function" ? w : Promise.resolve(w), (ok, v) => { t?.cancel?.(); end(ok ? done : fail, v); }));
   });

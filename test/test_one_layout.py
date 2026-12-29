@@ -483,6 +483,10 @@ class HerdrOpen(Base):
             rec["files"][rel] = sh.fsha(rel, data)
             self.put("data/skepr/installed.json", rec)
         self.update()
+        first = os.path.join(self.top, "first")
+        os.makedirs(os.path.join(first, APP))
+        self.assertNotIn("app.restart", self.call(first, "install", "--yes"), "a first install replaces no mod")
+        self.assertFalse(os.path.exists(os.path.join(first, APP, "data/skepr/restart.json")))
         with contextlib.suppress(FileNotFoundError):
             os.remove(mark)
         self.assertNotIn("estart", self.update())

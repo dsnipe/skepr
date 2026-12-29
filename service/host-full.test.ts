@@ -205,6 +205,17 @@ describe("the card", () => {
     expect(kept["host.full"].closed).toBe(true);
   });
 
+  test("the update's card is gone from the first drawing after the restart it asked for", async () => {
+    const { default: Toasts } = await load("toasts/main.js");
+    host = hostTasks();
+    const drawnWith = (at: number, closed = false) => { kept["restart.advice"] = { at, ...(closed ? { closed } : {}) }; const v = host.open(new Toasts()); return text(v.view.render(v.cx)); };
+    const started = (globalThis as any).skeprStarted;
+    expect(drawnWith(started - 1)).toBe("");
+    expect(kept["restart.advice"]).toBeNull();
+    expect(drawnWith(started + 1)).toContain("Skepr was updated"); // only this mod loaded anew: still true
+    expect(drawnWith(started + 1, true)).toBe("");
+  });
+
   test("says memory when it was memory", async () => {
     const { view } = await drawn();
     kept["host.full"] = { at: Date.now(), memory: true };

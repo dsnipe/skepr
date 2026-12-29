@@ -248,6 +248,8 @@ For a mod's author:
   changed (`lib/list-all.js`).
 - **Never race a promise that can stay open for hours** (`nextCommand()`, `watchFolder()`) in a loop, with `Promise.race` or a
   `then` each turn: every turn leaves its reactions on it. `within` and `first` leave one, however often they are asked.
+- **In what runs again and again, leave no ring**: a closure that names itself (`const walk = (n) => n.kids.forEach(walk)` inside a draw) or
+  a list of closures that hold the list. Put the function at the module's top, pass it to itself, or empty the list.
 - **Only a restart gives it back**, so an install that changed mods under an open window advises one: `bin/skepr` (`advise_restart`) writes
   `data/skepr/restart.json`, and `mods/toasts` shows the card while that is newer than its engine (`lib/restart-advice.js`).
 - **Out of memory** goes the way of the host tasks above, with one difference: `guardStart` throws it on when a view starts, because

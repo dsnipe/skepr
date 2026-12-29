@@ -58,6 +58,20 @@ describe("a wait that comes again and again on one long promise", () => {
     expect(host!.held()).toBe(0);
   });
 
+  test("a promise that answered is listened to anew when it is asked about again", async () => {
+    host = hostTasks();
+    let view: any;
+    host.open({ init(_p: any, cx: any) { view = cx; } });
+    const p = pending(), got: string[] = [];
+    within(view, 5000, p, "late").then((v: string) => got.push(v));
+    p.answer("yes");
+    await Bun.sleep(1);
+    within(view, 5000, p, "late").then((v: string) => got.push(v + " again"));
+    await Bun.sleep(1);
+    expect(got).toEqual(["yes", "yes again"]);
+    expect(host!.held()).toBe(0);
+  });
+
   test("a refusal reaches every wait, a settled promise answers again, a plain value answers at once", async () => {
     host = hostTasks();
     const p = pending(), got: string[] = [];

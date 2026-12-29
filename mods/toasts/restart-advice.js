@@ -15,6 +15,9 @@ const STARTED = (globalThis.skeprStarted ??= Date.now());
 
 const mark = () => `${appHome()}/data/skepr/restart.json`;
 
+// Before the first drawing: one that a restart has answered isn't shown again while the file is read.
+export const dropAdvice = (started = STARTED) => { if (shared(ADVICE) && !(shared(ADVICE).at > started)) setShared(ADVICE, null); };
+
 export async function readAdvice(started = STARTED) {
   const text = await readTextFile(mark()).catch(() => null);
   let at = 0;

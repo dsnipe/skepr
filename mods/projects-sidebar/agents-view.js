@@ -71,7 +71,7 @@ export const saidFor = (stamp, now) => (stamp && !stamp.u ? duration(now - stamp
 // ---- the rows ------------------------------------------------------------------------------------------------------------------
 
 const walk = (node) => [node, ...node.kids.flatMap(walk)];
-const all = (nodes) => nodes.flatMap(walk);
+export const all = (nodes) => nodes.flatMap(walk);
 
 // Has said nothing for a day or more: never an Assistant, a lead or the one on screen.
 const longQuiet = (n, now) => !n.say && !n.role && !n.shown && Boolean(n.stamp) && !n.stamp.u && now - n.stamp.at >= QUIET_MS;
