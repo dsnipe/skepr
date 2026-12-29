@@ -20,6 +20,7 @@ export function baseInit(view) {
   b.box.on("focus", (_e, cx) => { b.focus = true; cx.notify(); });
   b.box.on("blur", (_e, cx) => { b.focus = false; save(view, b, cx); });
   b.box.on("submit", (_e, cx) => save(view, b, cx));
+  b.save = (cx) => save(view, b, cx);
   return b;
 }
 
@@ -32,6 +33,7 @@ function git(view, args) {
 }
 
 function save(view, b, cx) {
+  if (b.scope !== view.scope) return cx.notify(); // typed for another space: never saved in this one
   const want = b.box.value().trim();
   if (want === valueOf(view)) return cx.notify();
   if (!want) return view.reset("tasks", "base", cx);

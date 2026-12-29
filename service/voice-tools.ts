@@ -505,9 +505,12 @@ function lookAutomations(snap: Snapshot, where: Where, id: unknown) {
 
 /** Settings' rows at a level (all: Everywhere's; a space's id), what each is set to */
 function settingRows(snap: Snapshot, level: string) {
-  return (snap.settings ?? []).filter((s) => s.name !== "Secrets" && (s.global || (s.level ?? "all") === level))
+  const rows = (snap.settings ?? []).filter((s) => s.name !== "Secrets" && (s.global || (s.level ?? "all") === level))
     // a row that opens others stands for them: each is set by its own name
     .flatMap((s) => s.rows.flatMap((r) => r.parts ?? [r]).filter((r) => r.key && !r.button).map((r) => ({ section: s.name, row: r, level: s.level ?? "all" })));
+  // General's row that the space has one of its own for (Messages from Assistants): the space's is meant
+  const own = new Set(rows.filter((x) => x.level === level).map((x) => x.row.key));
+  return rows.filter((x) => x.level === level || !own.has(x.row.key));
 }
 
 function lookSettings(snap: Snapshot, where: Where, id: unknown, query: string) {
@@ -792,7 +795,7 @@ async function act(snap: Snapshot, where: Where, io: VoiceIO, p: any, id: string
       if (!v) return fail(`${r.row.label} can be: ${r.row.options.join(", ")}.`);
     } else if (/^(default|reset|clear|none)$/i.test(value)) v = null;
     if (v === null && !r.row.text && !r.row.options?.length) return fail("What value?");
-    ask = `Set ${r.section} › ${r.row.label} to ${v ?? "its default"}${sp ? ` for ${sp.name}` : " everywhere"}?`;
+    ask = r.row.sure && v === "off" ? `${r.row.sure.title} ${r.row.sure.about}` : `Set ${r.section} › ${r.row.label} to ${v ?? "its default"}${sp && r.level === sp.id ? ` for ${sp.name}` : " for every space"}?`;
     body = { type: "setting", key: r.row.key, value: v, place: r.level }; said = `${r.row.label} is now ${v ?? "its default"}.`;
   } else if (action === "forget_secret") {
     const all = vaultOf(snap).filter((e) => norm(e.name) === norm(key));

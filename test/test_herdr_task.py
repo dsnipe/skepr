@@ -7112,6 +7112,15 @@ class AssistantSettings(unittest.TestCase):
         self.write({"everywhere": {"assistant": {"reactions": False}, "agents": {"reactions": True}}})
         self.assertTrue(self.settings.reactions_on("sp1"))
 
+    def test_a_spaces_old_overload_limit_is_not_said(self):
+        """SF-263: a space sets no limit of its own any more; its Assistant hears every space's."""
+        self.write({"everywhere": {"tasks": {"overload": 40}}, "spaces": {"sp1": {"tasks": {"overload": 5, "max_running": 3}}}})
+        self.assistant()
+        note = self.aset.session_note("t5")
+        self.assertIn("over 40× its cores", self.line(note, "Hold when busy"))
+        self.assertNotIn("set for this space", self.line(note, "Hold when busy"))
+        self.assertIn("set for this space", self.line(note, "Tasks at once"))
+
     def test_the_block_by_default(self):
         self.assistant()
         note = self.aset.session_note("t5")

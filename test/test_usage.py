@@ -69,6 +69,9 @@ class UsageIsLocal(unittest.TestCase):
         self.assertTrue(a["switch"])
         self.assertNotIn("experiment", a, "on by default (SF-261)")
         self.assertIn("Stays on your machines", a["about"])
+        # the row is short; the whole promise is in the docs
+        with open(J("docs", "insights.md")) as f:
+            self.assertIn("**Never your words, names or paths.**", f.read())
 
     def test_every_place_that_writes_an_event_hands_over_only_this(self):
         """All the callers there are, with what they hand over. A new or changed one fails here: look at it with docs/insights.md's promise

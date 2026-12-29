@@ -16,17 +16,19 @@ const valueOf = (view, cli) => view.chain("tasks", `${cli}_flags`).find((x) => x
 // Made in the window's init (an input needs a live host call).
 export function flagsInit(view) {
   return Object.fromEntries(FLAGS.rows.map(([cli]) => {
-    const b = { box: InputState.new({ placeholder: "" }), shown: null, err: "", focus: false, setting: false };
+    const b = { box: InputState.new({ placeholder: "" }), shown: null, scope: null, err: "", focus: false, setting: false };
     b.box.on("change", (_e, cx) => { if (!b.setting) { b.err = ""; cx.notify(); } });
     b.box.on("focus", (_e, cx) => { b.focus = true; cx.notify(); });
     b.box.on("blur", (_e, cx) => { b.focus = false; save(view, cli, cx); });
     b.box.on("submit", (_e, cx) => save(view, cli, cx));
+    b.save = (cx) => save(view, cli, cx);
     return [cli, b];
   }));
 }
 
 function save(view, cli, cx) {
   const b = view.fl[cli], want = b.box.value().trim(), scope = view.scope;
+  if (b.scope !== (scope ?? null)) return cx.notify(); // typed for another space: never saved in this one
   if (want === wordsOf(valueOf(view, cli))) return cx.notify();
   const field = `${cli}_flags`;
   if (!want) return view.reset("tasks", field, cx);
@@ -56,6 +58,7 @@ function row(view, t, cli, title, words) {
   // the box shows what applies here; when that changes (a save, a Reset, another space), never while it is typed in
   if (b.shown !== key && !b.focus) {
     b.shown = key;
+    b.scope = view.scope ?? null;
     b.err = "";
     b.setting = true;
     b.box.set_value(words);

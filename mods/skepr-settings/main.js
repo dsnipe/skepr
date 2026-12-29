@@ -397,7 +397,9 @@ export default class SkeprSettings extends View {
 
   // Escape, a click beside the window, and Herdr's own close: a note typed a moment ago is
   // still saved.
-  close() {
+  close(cx) {
+    // a box still being typed in (branch names, base branch, CLI flags) is saved as it is when left
+    for (const b of [this.bn, this.bb, ...Object.values(this.fl)]) if (b.focus) b.save(cx);
     const saving = Promise.all([this.flushNotes(), autopilotFlush(this)]);
     this.sec?.value.set_value("");
     closeOverlay(props().overlay);
@@ -675,7 +677,8 @@ export default class SkeprSettings extends View {
       .on_click((_e, cx) => {
         cx.stop_propagation();
         this.levelOpen = !this.levelOpen;
-        if (this.levelOpen) { this.levelFind.set_value(""); if (this.levelSpaces().length > 8) this.levelFind.focus(); }
+        // the box being typed in loses the focus here, so it is saved for the space it was typed for
+        if (this.levelOpen) { this.levelFind.set_value(""); if (this.levelSpaces().length > 8) this.levelFind.focus(); else this.handle.focus(); }
         cx.notify();
       })
       .child(div().text_size(TEXT.id).text_color(t.dim).child(this.scope ? SPACE_TITLE : TITLE))
@@ -737,7 +740,7 @@ export default class SkeprSettings extends View {
     // Herdr's own settings, with its update dot (as the sidebar foot's Settings): this window closes for them.
     const app = updates()?.app ?? {};
     const herdr = h_flex().id("herdr-settings").h(30).gap(10).px(10).flex_none().items_center().rounded(RADIUS.card).cursor_pointer().hover((st) => st.bg(t.hover))
-      .on_click((_e, cx) => { cx.stop_propagation(); this.close(); run("app.settings"); })
+      .on_click((_e, cx) => { cx.stop_propagation(); this.close(cx); run("app.settings"); })
       .child(svg(I("external-link")).size(15).flex_none().text_color(t.dim))
       .child(div().text_size(TEXT.body).text_color(t.muted).child(HERDR_SETTINGS))
       .when(Boolean(app.ready || app.available), (el) => el.child(div().id("herdr-update-dot").size(6).flex_none().rounded_full().bg(t.accent)));
@@ -769,7 +772,7 @@ export default class SkeprSettings extends View {
         if (e.key !== "escape") return;
         if (this.levelOpen) { this.levelOpen = false; cx.stop_propagation(); cx.notify(); }
         else if (this.sec?.open) { this.sec.open = false; cx.stop_propagation(); cx.notify(); }
-        else this.close();
+        else this.close(cx);
       })
       .child(nav)
       .child(div().relative().flex_1().min_w(0).h_full()
@@ -777,10 +780,10 @@ export default class SkeprSettings extends View {
           .child(div().px(28).py(22).child(body)))
         .child(Scrollbar.vertical("sh-body").absolute().inset_0())
         .child(div().id("sh-close").absolute().top(14).right(16).size(26).flex().items_center().justify_center().rounded(RADIUS.control).cursor_pointer().bg(t.popover).hover((st) => st.bg(t.hover))
-          .accessibility_label("Close").on_click((_e, cx) => { cx.stop_propagation(); this.close(); }).child(svg("mods/workspace-chrome/x.svg").size(14).text_color(t.muted))))
+          .accessibility_label("Close").on_click((_e, cx) => { cx.stop_propagation(); this.close(cx); }).child(svg("mods/workspace-chrome/x.svg").size(14).text_color(t.muted))))
       // The picker's list is drawn last, over the pages and the page (over.js says why).
       .when(this.levelOpen, (el) => el.child(this.levelMenu(t)));
-    return div().id("sh-root").size_full().flex().items_center().justify_center().on_click(() => this.close()).child(card);
+    return div().id("sh-root").size_full().flex().items_center().justify_center().on_click((_e, cx) => this.close(cx)).child(card);
   }
 }
 

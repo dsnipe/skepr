@@ -2,7 +2,7 @@
 // rows folded; every setting is reachable and keeps its key in the settings file. The window's own code, drawn with the
 // stand-ins (fake-settings.ts).
 import { beforeEach, describe, expect, test } from "bun:test";
-import { SITE, addonOn, open, reset, settled, words, world } from "./fake-settings";
+import { API, SITE, addonOn, cx, open, reset, settled, words, world } from "./fake-settings";
 import * as Core from "../core/settings.js";
 const C: any = Core;
 
@@ -125,6 +125,28 @@ describe("one space's own", () => {
     await w.press("level-pick");
     await w.press("level-all");
     expect(w.view.scope).toBeNull();
+  });
+});
+
+describe("a box typed in", () => {
+  test("is saved when Settings closes, and never in another space than it was typed for", async () => {
+    world.cfg = {};
+    const w = await open("tasks", SITE);
+    w.view.opened["fold-tasks"] = true;
+    w.draw();
+    const b = w.view.bn;
+    b.focus = true;
+    b.box.set_value("work/{n}");
+    w.view.pickScope(API, cx);
+    b.box.on_.blur({}, cx);
+    await settled();
+    expect(world.cfg.spaces?.[API]).toBeUndefined();
+    w.draw();
+    b.focus = true;
+    b.box.set_value("work/{n}");
+    w.view.close(cx);
+    await settled();
+    expect(world.cfg.spaces[API].tasks).toEqual({ branch: "work/{n}" });
   });
 });
 

@@ -378,8 +378,8 @@ def cmd_feedback(args):
             return say(args, {"key": key, "state": "declined"}, "Remembered: the person said no. Never offer this one again.")
         if not on and not args.dry_run:
             return say(args, {"key": key, "sent": False, "why": "off"},
-                       "Feedback offers are off in Settings: nothing sent, nothing to offer. Carry on." if not args.file else
-                       "Feedback offers are off in Settings: nothing filed.")
+                       "Report problems with Skepr is off in Settings: nothing sent, nothing to offer. Carry on." if not args.file else
+                       "Report problems with Skepr is off in Settings: nothing filed.")
         if not args.file:
             return offer_or_tell(args, ps, key, p, line, k, addr, labels, assistant, space)
         known = dict(p or {})

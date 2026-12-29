@@ -52,6 +52,9 @@ def layers(d, space):
         return x
     machine = obj(obj(d.get("machines")).get(d.get("here") or LOCAL_MACHINE))
     own = obj(obj(d.get("spaces")).get(bare(space))) if space else {}
+    if isinstance(own.get("tasks"), dict):
+        # no space sets its own overload limit any more (settings.settings_layers): one set before is not said either
+        own = {**own, "tasks": {k: v for k, v in own["tasks"].items() if k != "overload"}}
     return [("everywhere", obj(d.get("everywhere"))), ("machine", machine), ("space", own)]
 
 
