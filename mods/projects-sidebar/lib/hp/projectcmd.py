@@ -474,6 +474,8 @@ def run_write(ctx, cli, loaded, model, doc, before_bytes, resolver, who):
             record, then = None, name_in_record(ctx.data, made, new, change.slug, before_bytes, after_text)
         backup = commit(ctx.data, ctx.projects_path, before_bytes, after_text, command, who, ts, record=record, then=then) if changed else None
         noted = undo.write(ctx.data, dict(record, ts=ts, backup=None, before_sha=None, after_sha=None)) if again else None
+        if made or record:                               # what a toast's Undo takes back: this change and no later one
+            data["change"] = undo.identity(made or undo.read(ctx.data)[0])
         failed = keep_session(ctx, new, picked, getattr(ctx.args, "session", None) or getattr(ctx.args, "next_session", None), model)
         if noted and failed:
             os.unlink(noted)                             # nothing changed, so there is nothing to undo
@@ -659,8 +661,9 @@ def newest_change(doc, every, kept, slug):
 
 def next_undos(ctx, cli, loaded, before_bytes):
     """`hp project undo --next`: what the next undo of each project would take back, for the window's menus (SB-72). It reads and writes
-    nothing, asks no window and no guard: {"next": {id: words}, "deleted": {"id", "title", "name"} or null}."""
-    found, deleted = {}, None
+    nothing, asks no window and no guard: {"next": {id: words}, "changes": {id: the change's identity}, "deleted": {"id", "title", "name",
+    "at"} or null}."""
+    found, deleted, changes = {}, None, {}
     if loaded.status == "ok":
         doc = Doc(json.loads(before_bytes.decode("utf-8")), loaded.model.machine)
         kept = leads.read(leads.path(ctx.adapter))
@@ -681,7 +684,7 @@ def next_undos(ctx, cli, loaded, before_bytes):
         for slug in doc.projects():
             record = newest_change(doc, every, kept, slug)[0]
             if record:
-                found[slug] = said(record, slug)
+                found[slug], changes[slug] = said(record, slug), undo.identity(record)
         for slug, title in undo.deleted(doc, every).items():        # newest first
             record, slugs, _dropped = newest_change(doc, every, kept, slug)
             if record and record["projects"][slug]["after"] is None:
@@ -691,14 +694,17 @@ def next_undos(ctx, cli, loaded, before_bytes):
                     continue
                 if slug not in out.doc.projects():          # nor one whose spaces are all in other projects (PC-36)
                     continue
+                changes[slug] = undo.identity(record)
+                if deleted:
+                    continue
+
                 def name(canonical):
                     return {doc.canon(ref): value for ref, value in record["names"].items()}.get(canonical) or doc.data.get("names", {}).get(doc.ref(canonical)) or canonical.rpartition("/")[2]
 
                 def titled(s):
                     return doc.title(s) if s in doc.projects() else undo.title_of(record, s)
-                deleted = {"id": slug, "title": title, "name": words.deleted_name(record, slug, title, undo.called(record, slug, titled, name))}
-                break
-    data = {"next": found, "deleted": deleted}
+                deleted = {"id": slug, "title": title, "name": words.deleted_name(record, slug, title, undo.called(record, slug, titled, name)), "at": record.get("ts")}
+    data = {"next": found, "changes": changes, "deleted": deleted}
     lines = ["%s: %s" % (s, w) for s, w in found.items()] + (["deleted: %s" % deleted["title"]] if deleted else [])
     cli.emit(ctx.args, data, "\n".join(lines) or "nothing to undo")
     return 0

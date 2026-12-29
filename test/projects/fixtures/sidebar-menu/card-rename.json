@@ -4,6 +4,6 @@
  "result": {
   "code": 0,
   "stderr": "",
-  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: rename Shop to \\\"Store\\\"\",\"  Store will have: lead: none; members: shop-site, shop-data\"],\"diff\":[\"@@ -6,3 +6,3 @@\",\"     \\\"shop\\\": {\",\"-      \\\"title\\\": \\\"Shop\\\",\",\"+      \\\"title\\\": \\\"Store\\\",\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Rename Shop to Store?\",\"button\":\"Rename\",\"rows\":[[\"Changes\",\"the name on the project's heading.\"],[\"Stays\",\"its spaces, lead, colour and tasks.\"]],\"note\":\"You can undo this with \\\"Undo the last change\\\" in a project's menu.\",\"toast\":\"Undo the last change, in a project's menu, takes it back.\"}}"
+  "stdout": "{\"schema\":1,\"command\":\"\",\"plan\":[\"Plan: rename Shop to \\\"Store\\\"\",\"  Store will have: lead: none; members: shop-site, shop-data\"],\"diff\":[\"@@ -6,3 +6,3 @@\",\"     \\\"shop\\\": {\",\"-      \\\"title\\\": \\\"Shop\\\",\",\"+      \\\"title\\\": \\\"Store\\\",\"],\"changed\":true,\"written\":false,\"backup\":null,\"notes\":[],\"card\":{\"title\":\"Rename Shop to Store?\",\"button\":\"Rename\",\"rows\":[[\"Changes\",\"the name on the project's heading.\"],[\"Stays\",\"its spaces, lead, colour and tasks.\"]],\"note\":\"You can undo this with \\\"Undo the last change\\\" in a project's menu.\",\"toast\":\"Undo takes it back.\"}}"
  }
 }

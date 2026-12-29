@@ -1,7 +1,7 @@
 {
  "toast": {
   "title": "shop-data's Assistant now leads Shop",
-  "body": "Undo the last change, in a project's menu, takes it back.",
+  "body": "Undo takes it back.",
   "level": "success",
   "timeout": 8000
  }

@@ -53,9 +53,30 @@ class Next(UndoCase):
         self.assertEqual(self.raw(), before)
         self.write("delete", "Shop")
         said = self.said()
+        self.assertEqual(said["deleted"].pop("at"), "2026-11-19T12:00:00Z")          # when: the "+" offers it for a day (SF-251)
         self.assertEqual((said["next"], said["deleted"]), ({"blog": "new project"}, {"id": "apricot", "title": "Shop", "name": "delete Shop"}))
         self.write("undo", "apricot")
         self.assertEqual((self.said()["next"]["apricot"], self.said()["deleted"]), ("rename", None))
+
+    def test_pc38_a_write_says_which_change_it_was_and_next_says_which_is_newest(self):
+        # SF-251: the toast's Undo takes back its own change at once only while that is still the project's newest
+        self.two()
+
+        def written(*argv):
+            done = self.hp("project", *argv, "--json", "--yes")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return json.loads(done.stdout)["change"]
+
+        renamed = written("rename", "Apricot", "Shop")
+        self.assertRegex(renamed, r"^\d+\.json 2026-11-19T12:00:00Z$")
+        self.assertEqual(self.said()["changes"]["apricot"], renamed)
+        paused = written("pause", "Shop")
+        self.assertNotEqual(paused, renamed)
+        self.assertEqual(self.said()["changes"]["apricot"], paused)
+        self.write("undo", "Shop")
+        self.assertEqual(self.said()["changes"]["apricot"], renamed)
+        deleted = written("delete", "Shop")
+        self.assertEqual(self.said()["changes"]["apricot"], deleted)
 
     def test_pc38_a_change_of_the_lead_says_who_was_made_it(self):
         self.two()
@@ -264,7 +285,7 @@ class FirstAndDeleted(UndoCase):
         self.write("new", "Project A", "--space", "Amber")
         self.assertEqual(self.members("project-a"), [AMBER])
 
-    def test_pc33_undo_of_a_new_project_keeps_its_space_and_folder(self):                          # T-UN-27
+    def test_pc33_undo_of_a_new_project_keeps_its_space_and_folder(self):                          # T-UN-62
         folder = os.path.join(self._tmp.name, "shop-app")
         os.makedirs(folder)
         kept = os.path.join(folder, "notes.txt")
@@ -566,7 +587,7 @@ class LeadComesBack(LeadSessionCase, UndoCase):
         self.scenario(again="closed")
         plan = self.plan("Apricot")
         self.assertEqual(plan["card"]["rows"], [["Back", "its name, its colour, apricot-site, apricot-infra and Amber."], ["Stays", "Apricot without a lead: the session that led it is closed. "
-                                                 "Pick a lead again (Set lead… in its menu)."]])
+                                                 "Pick a lead again (Choose a lead… in its menu)."]])
         self.assertEqual(plan["card"]["toast"], "The session that led is closed: pick a lead again.")
         self.assertEqual(plan["undo"]["leads"], {"Apricot": "closed"})
         self.write("undo", "Apricot")
@@ -601,7 +622,7 @@ class LeadComesBack(LeadSessionCase, UndoCase):
         goes = ["Goes", "the session picked since in tab Coordinator in apricot-site as the lead of Apricot."]
         self.scenario(again="closed")
         self.assertEqual(self.plan("Apricot")["card"]["rows"], [goes, ["Stays", "Apricot without a lead: the session that led it is closed. "
-                                                                      "Pick a lead again (Set lead… in its menu)."]])
+                                                                      "Pick a lead again (Choose a lead… in its menu)."]])
         self.scenario(again=None)
         self.assertEqual(self.plan("Apricot")["card"]["rows"], [["Back", "the session that led it before."], goes, ["Stays", "every tab, session, Assistant and task."]])
         self.write("undo", "Apricot")

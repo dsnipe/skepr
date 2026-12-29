@@ -216,6 +216,8 @@ The window's mods can only be syntax-checked on a machine with no herdr-app wind
   `./screens` (`@source`), or the viewer build drops classes such as `@lg:`.
 - `herdr-artifact preview` stops with the shell that started it: keep that shell open while you take the pictures.
 - Window panels as HTML: `docs/overview/make-pictures/tasks-panel.ts` draws the Tasks panel with the bun stand-ins, `lead-tab.ts` the tab bar and a chat's header.
+  A window mod's dialog can be pictured the same way, without a window: render it on the stand-ins and pass the tree to
+  `docs/overview/make-pictures/html.ts`.
 - Browser tools: give `herdr-browser screenshot` an absolute path, and keep its pages inside the worktree (it can't open
   files under `TMPDIR`). Headless Chrome has no hover: start it with
   `--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4`; it never

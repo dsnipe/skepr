@@ -426,7 +426,7 @@ def op_add(doc, spaces, slug, canonicals, following=None):
         else:
             doc.add_member(slug, canonical)
             if len(old) > 1:
-                notes.append("%d closed entries of %s are also called %s and stay: they cannot be told apart (Remove space… takes one out only when it is the only one)"
+                notes.append("%d closed entries of %s are also called %s and stay: they cannot be told apart (Take out in Project settings takes one out only when it is the only one)"
                              % (len(old), title, name))
         done.append(name)
     return Change(headline, notes, changed=bool(done), roles=bool(done), tab_lead=tab_lead or _tab_next(lost, following), slug=slug, called=done, lost=lost)

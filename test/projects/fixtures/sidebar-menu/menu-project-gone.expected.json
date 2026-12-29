@@ -2,52 +2,41 @@
  "items": [
   {
    "id": "open",
-   "label": "Open the lead"
+   "label": "Open the lead",
+   "icon": "lead",
+   "hint": "Alt+0"
+  },
+  {
+   "id": "add",
+   "label": "Add a space…",
+   "icon": "folder-plus"
   },
   {
    "id": "status",
-   "label": "Show status"
+   "label": "Show status",
+   "icon": "list-checks"
   },
   {
    "sep": true
   },
   {
    "id": "rename",
-   "label": "Rename"
+   "label": "Rename",
+   "icon": "square-pen"
   },
   {
-   "id": "colour",
-   "label": "Colour…"
-  },
-  {
-   "id": "add",
-   "label": "Add a space…"
-  },
-  {
-   "id": "remove",
-   "label": "Remove space…"
-  },
-  {
-   "sep": true
-  },
-  {
-   "id": "pause",
-   "label": "Pause"
-  },
-  {
-   "sep": true
-  },
-  {
-   "id": "new",
-   "label": "New project…"
+   "id": "settings",
+   "label": "Project settings…",
+   "icon": "settings"
   },
   {
    "sep": true
   },
   {
    "id": "delete",
-   "label": "Delete project…"
+   "label": "Delete project…",
+   "icon": "trash-2"
   }
  ],
- "height": 325
+ "height": 214
 }

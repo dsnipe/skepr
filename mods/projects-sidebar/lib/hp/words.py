@@ -6,10 +6,10 @@ import re
 
 from hp.projectops import Doc
 
-UNDO_MENU = 'You can undo this with "Undo: …" in the project\'s menu.'
+UNDO_MENU = "You can undo this from the note that follows."
 STAYS_SPACE = "its tabs, sessions, Assistant and tasks."
 STAYS_SPACES = "their tabs, sessions, Assistants and tasks."
-NOTHING_ELSE = '"Undo: …" in the project\'s menu takes it back.'
+NOTHING_ELSE = "Undo takes it back."
 
 
 def _and(names):
@@ -271,7 +271,7 @@ def _undo_question(record, slug, title, called):
 
 
 def undo_name(record, slug, called, name, machine):
-    """The words of the menu's "Undo: …" for the change `called` (undo.called) of project `slug`: as `called`, but a change of the lead says
+    """The words of `hp project undo --next` for the change `called` (undo.called) of project `slug`: as `called`, but a change of the lead says
     who was made it. `name`: a space's canonical id to its name."""
     if record["action"] != "lead" or called != record["name"]:
         return called
@@ -283,7 +283,7 @@ def undo_name(record, slug, called, name, machine):
 
 
 def deleted_name(record, slug, title, called):
-    """The words of the "+" menu's "Undo: …" for a project that is gone: one that went with its last space says which change took it."""
+    """The words of `hp project undo --next` for a project that is gone: one that went with its last space says which change took it."""
     if record["action"] == "delete":
         return "delete %s" % title
     action, _sep, rest = called.partition(" ")
@@ -306,7 +306,7 @@ def undo(record, slug, title, called, out, leads, asides=()):
         name = out.doc.title(s)
         if leads.get(s) == "closed":
             words = [w for w in words if not w.startswith("its lead")]
-            stays.append("%s without a lead: the session that led it is closed. Pick a lead again (Set lead… in its menu)" % name)
+            stays.append("%s without a lead: the session that led it is closed. Pick a lead again (Choose a lead… in its menu)" % name)
         elif leads.get(s) == "back" and not any(w.startswith("its lead") for w in words):
             words.append("the session that led it before")
         elif leads.get(s) == "unknown":

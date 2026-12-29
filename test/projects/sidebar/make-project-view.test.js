@@ -18,8 +18,8 @@ const world = (ids, active) => {
     tab: "tab-t1",
   };
 };
-const said = (slug, more = {}) => ({ code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, id: slug, plan: ["Plan: a change"], diff: ["+x"], changed: true, written: true, notes: [], card: { title: "Do it?", button: "Do it", rows: [], toast: "Its tabs stay." }, ...more }) });
-const next = (table) => ({ code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, next: table, deleted: null }) });
+const said = (slug, more = {}) => ({ code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, id: slug, plan: ["Plan: a change"], diff: ["+x"], changed: true, written: true, notes: [], change: "c", card: { title: "Do it?", button: "Do it", rows: [], toast: "Its tabs stay." }, ...more }) });
+const next = (table) => ({ code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, next: table, changes: Object.fromEntries(Object.entries(table).map(([slug, words]) => [slug, words === "make it a project" ? "c" : "other"])), deleted: null }) });
 
 // answers: hp's words -> a result, or a function that may change the file and returns one.
 async function sidebar({ projects = PROJECTS, answers = {}, ids = ["shop-site", "blog", "notes"], width, nexts = {} } = {}) {

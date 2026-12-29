@@ -27,7 +27,7 @@ import { leadMarks, leadKey, ownIcons } from "../lead-icons.js";
 import { leadSeats } from "../project-lead.js";
 import { dirs } from "../dirs.js";
 import { projectDrop } from "../project-drag.js";
-import { projectGroups, leadTabs, parseFolded, toggleFolded, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces, spaceCount } from "../project-groups.js";
+import { projectGroups, leadTabs, parseFolded, toggleFolded, indexSpaceRows, pinMarks, goneSummary, windowAliases, recordedSpaces } from "../project-groups.js";
 import { headerModel, inboxOldest, inboxSlugs, leadIn, leadOpen, newsStale, windowSessions } from "../project-header.js";
 import { LEADS } from "../core/roles.js";
 import { LEAD_PLACES, leadTabOf, leadViewOf, onlyLeadView } from "../lead-tab.js";
@@ -35,13 +35,13 @@ import { leadPlacesOf } from "../lead-places.js";
 import { leadSign } from "../lead-sign.js";
 import { WaitsFeed, countByProject, countInSpaces } from "../waits.js";
 import { Once } from "../once.js";
-import { NO_UNDOS, TITLES, isHomeSpace, projectStatus, takenName, titlesOf } from "../project-menu.js";
+import { NO_UNDOS, TITLES, isHomeSpace, takenName, titlesOf } from "../project-menu.js";
 import { checkName, closedEntries, leadEntry } from "../project-pick.js";
 import { MenuRunner, openLead, openNewMenu, openProjectMenu, readNext, request } from "./project-menu.js";
 import { newSpace, openLeadPick, openPlan } from "./project-dialogs.js";
 import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { DEFAULTS, readSettings } from "../settings.js";
-import { colourHex, lineColour, pickedColour, quietFill } from "../project-colour.js";
+import { colourHex, lineColour, quietFill } from "../project-colour.js";
 import { stripChips, scopeOf, picked, keyTarget, touchRecent, parseRecent, scopePlan, lineText, menuProjects, ringLetters, SIZES as SCOPE } from "../project-scope.js";
 import { findNode } from "./find-node.js";
 import { LEAD_SIGN, leadMarkOf, TEXT, Icon, IconButton, Chip, Ring, CountPill, Dot, MenuLabel } from "./ui.js";
@@ -172,7 +172,7 @@ export class Spaces {
     this.moreOpen = false; // the "+N" menu
     this.moreFocus = cx.focus_handle?.() ?? null;
     this.moreFilter = null;
-    // What the next undo takes back (SB-72), asked of hp when projects.json changes and after a change of the menu's.
+    // The deleted project the "+" may bring back (SF-251), asked of hp when projects.json changes and after a change of the menu's.
     this.undos = NO_UNDOS;
     this.undosOnce = new Once(30000);
     this.readLeads(cx);
@@ -1185,7 +1185,7 @@ export class Spaces {
     });
     // Who leads now, for the picker: it can't tell from projects.json.
     const now = w && this.leadMark(w)?.bound ? { now: { bound: true, session: lead.session } } : {};
-    const menu = () => openProjectMenu({ ...(this.collapsed() ? { rail: true } : {}), project: g.project, title: g.title, status: projectStatus(this.projectsText, g.project), open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g), undo: this.undos.next[g.project], colour: pickedColour(this.projectsText, g.project), ...(spaceCount(this.projectsText, this.coreName ?? "", g.project) < 2 ? { sole: true } : {}) });
+    const menu = () => openProjectMenu({ ...(this.collapsed() ? { rail: true } : {}), project: g.project, title: g.title, open: lead.open, machine: this.coreName ?? null, lead: leadEntry({ project: g.project, spaces: spaces(), projectsText: this.projectsText, machine: this.coreName, ...now.now }), ...now, stale: this.needsRepair(g) });
     const chevron = Icon(`chevron-${folded ? "right" : "down"}`, 11);
     // Does an Assistant that leads have its row below (lists.js)? It says the word then, and the button keeps the dot of what waits or is ready.
     const rowed = Boolean(this.under) && !folded && Boolean(lead.session) && !this.pinnedLead?.(lead.session) && this.listed(w) && Boolean(this.leadListed?.(w));

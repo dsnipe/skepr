@@ -1,7 +1,7 @@
 {
  "toast": {
-  "title": "Shop is paused",
-  "body": "The lead hears no news until you resume. News that waits now is lost.",
+  "title": "News to Shop's lead is off",
+  "body": "Tasks keep running. The lead isn't told what happens, now or later.",
   "level": "success",
   "timeout": 12000,
   "action": {

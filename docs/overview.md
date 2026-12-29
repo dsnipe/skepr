@@ -175,12 +175,14 @@ project's menu has **Add a space…** (any number at once). With no lead concern
 lead, or when a project would lose its last space, a card first says what stops and what stays, and, if the lead's space
 is the one leaving, who leads next. One Undo gives it all back.
 
-**The project menu** (right click on the header, or "…"): open the lead, status, rename (in the list itself), colour, add or remove a space,
-make lead, repair, pause, new project, "Undo: …" (it names the change it takes back), delete. Changes show their plan first or offer
-an undo; a project goes with its last space (New project's Create does so at once when it takes another project's
-last space and no lead is concerned: it says so under its list first, and Undo brings it back); a deleted project comes back from the toast's Undo or later from the "+". A space's row has its
-own menu (right click): its project (above), rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Rename…, Move to tab…, Copy link); a row without a tab (a worker, a reviewer) and a
-pane's menu have Copy link too. A drawing of the project menu:
+**The project menu** (right click on the header, or "…"): open the lead (or choose one), add a space, show status, rename (in the list
+itself), **Project settings…** and delete; repair while a space was closed. **Project settings** is one page: name, colour, spaces
+with Take out and Add, lead, the switch "News to the lead", delete. Every edit is written at once and its note has Undo; where a
+lead or a last space is concerned a card asks first (New project's Create writes at once when it takes another project's last
+space and no lead is concerned: it says so under its list first). A deleted project comes back from the note's Undo, or for a day
+from the "+". A space's row has its own menu (right click): its project (above), rename, Space settings…, worktrees, close; a
+session's row has its tab's (Role…, Rename…, Move to tab…, Copy link); a row without a tab (a worker, a reviewer) and a pane's
+menu have Copy link too. A drawing of the project menu and settings:
 
 ![The project menu and its dialogs](projects/diagrams/10-ui-project-menu.png)
 
