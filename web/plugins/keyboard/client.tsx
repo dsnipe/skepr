@@ -2,8 +2,9 @@ import { Search } from './search.tsx'
 // Keys, as the window's: Herdr's and Skepr's keys (keys.json) that mean something on the web, under the window's
 // Keybinds names (core/keys.js; Ctrl+Shift+? or the tab bar's menu opens the Keybinds dialog). Those a browser keeps
 // for itself (Ctrl+Tab, Ctrl+1–9, Ctrl+Shift+N, T, W) stay the window's. Ctrl+K jumps.
-import { useState, useSyncExternalStore } from 'react'
-import { closeArtifact, definePlugin, has, keysChat, setUI, togglePlaces, type UI } from '@client/kernel.ts'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { closeArtifact, definePlugin, has, keysChat, setUI, togglePlaces, useSnap, useUI, type UI } from '@client/kernel.ts'
+import { hereOf, visit } from './sessions.ts'
 import { toggleDictation } from '@plugins/chat/client.tsx'
 import { openFind } from '@plugins/chat/find.tsx'
 import { toggleCall } from '@plugins/voice/client.tsx'
@@ -93,10 +94,20 @@ function back(ui: UI): Partial<UI> | null {
   return null
 }
 
+/** Draws nothing: notes each session shown, for Jump's "the one before" */
+function Visits() {
+  const snap = useSnap()
+  const place = useUI((u) => u.place), term = useUI((u) => u.term), task = useUI((u) => u.task)
+  const at = snap ? hereOf(snap, { place, term, task }) : null
+  useEffect(() => visit(at), [at?.key])
+  return null
+}
+
 export default definePlugin({
   name: 'keyboard',
   setup(reg) {
     reg.overlays.push(Keybinds)
+    reg.overlays.push(Visits)
     reg.views.search = Search
     reg.keys.push({
       order: 10,

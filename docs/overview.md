@@ -220,7 +220,7 @@ hp status
 | Automate | Start tasks on a schedule or an event. | ask the Assistant (`herdr-task auto`) |
 | See at a glance who needs you | Each session says its role, what it is on and one word: a red dot for a question or an error, a green one for ready work; everything else is quiet ([more](settings.md#how-the-window-looks)). | the left panel, the tabs, a pane's header |
 | Watch | See each task's state, chat, terminal, files, diff, browser. | the Tasks button, then a task |
-| Jump | Go to any space or task; list every key. | Ctrl+K · Ctrl+Shift+? |
+| Jump | Go to any session, space or task ([more](#find-a-session)); list every key. | Ctrl+K · Ctrl+Shift+? |
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |
 | Accept | Check the proof and merge. | **Review** on a Ready row |
 | Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |
@@ -234,6 +234,13 @@ hp status
 | Other machines | Add one; its spaces and tasks appear. | **Add machine** in the sidebar |
 | Projects | See status, change members or the lead. | the project menu, `hp status` |
 | Update and check | Take the newest release (or, on channel `main`, what was merged: [which one](upgrading.md#releases-or-main)), then check it. | `skepr update`, `skepr doctor` |
+
+### Find a session
+
+The search (Jump) also finds the sessions you talk to: leads, Assistants and the roles you named, such as "Designer".
+Type two or three letters of the role, the name, the space or the project; letters typed with the other keyboard layout
+on ("дуфв" for "lead") find it too. With nothing typed, the session you were in before is first, so Enter takes you back,
+and the same again returns. A session opens in its own tab, wherever it is. Two of one role show their space and project.
 
 ## Where to read more
 

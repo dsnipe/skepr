@@ -1,0 +1,134 @@
+// Jump's sessions (core/search.js, mods/jump/sessions.js, lib/recent.js): which it lists, in what order, how two of one
+// role are told apart, the other keyboard layout, and going to one in its own tab. Invented names throughout.
+import { beforeEach, expect, mock, test } from "bun:test";
+import { fakeHerdr } from "./fake-herdr";
+import { fakeGpuiBase, fakeGpuiKit } from "./fake-gpui";
+import { matches, orderSessions, remember, starts } from "../core/search.js";
+
+let store: Record<string, any> = {}, ran: any[] = [], on: any = null;
+const tab = (id: string, name = "") => ({ id, name });
+const SPACES = [
+  { id: "sp1", folder: "/h/shop-site", machine: null, name: "shop-site", active: true, tabs: [tab("t-as"), tab("t-design"), tab("t-shell"), tab("t-view"), tab("t-slot")] },
+  { id: "sp2", folder: "/h/docs-site", machine: null, name: "docs-site", active: false, tabs: [tab("t-lead"), tab("t-design2"), tab("t-plain")] },
+];
+const chat = (pane: string, t: string, name?: string) => ({ pane, tab: t, mod: "chat", ...(name ? { name } : {}) });
+const PANES = [chat("c-as", "t-as"), chat("c-design", "t-design"), { pane: "p-shell", tab: "t-shell", terminal: "sh" },
+  chat("c-view", "t-view", "lead-tab:docs@here"), chat("c-lead", "t-lead"), chat("c-design2", "t-design2"), chat("c-plain", "t-plain"), chat("c-slot", "t-slot")];
+const term = (address: string, pane: string | null, labels: Record<string, string> = {}, more: any = {}) =>
+  ({ address, state: "live", program: { name: "Claude Code", key: "claude" }, labels: { ...(pane ? { "herdr.chat": pane } : {}), ...labels }, ...more });
+let TERMS: any[] = [];
+const fresh = () => [
+  term("as", "c-as", { "herdr.role": "coordinator" }),
+  term("de1", "c-design", { "herdr.own-role": "Designer" }),
+  term("lead", "c-lead"),
+  term("de2", "c-design2", { "herdr.own-role": "Designer" }),
+  term("plain", "c-plain"),
+  term("sh", null, { "herdr.own-role": "Deployer" }, { program: { name: "zsh", key: "shell", shell: true } }),
+  term("old", null, { "herdr.own-role": "Deployer" }, { state: "finished" }),
+  term("rev", null, { "herdr.role": "reviewer", "herdr.task": "shop#4" }),
+  term("work", null, { "herdr.task": "shop#4" }),
+];
+
+mock.module("herdr", () => fakeHerdr({
+  spaces: () => SPACES, panes: () => PANES, terminals: () => TERMS, agents: () => [], machines: () => [], home: () => "/h", appHome: () => "/app",
+  shared: (k: string) => store[k], setShared: (k: string, v: any) => { store[k] = v; }, focused: () => on,
+  run: (name: string, args: any) => { ran.push([name, args]); }, closeOverlay: () => {}, props: () => ({ overlay: 1 }),
+  exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+}));
+mock.module("gpui-kit", () => fakeGpuiKit());
+mock.module("gpui-base", () => fakeGpuiBase());
+const { default: Jump } = await import("../mods/jump/main.js");
+const { here, visit } = await import("../mods/jump/recent.js");
+
+beforeEach(() => {
+  TERMS = fresh();
+  ran = [];
+  on = { space: "sp1", tab: "t-as", pane: "c-as" };
+  store = {
+    "projects-sidebar.leads": ["lead"],
+    "projects-sidebar.lead-places": { machine: "here", leads: { docs: { title: "Docs rewrite", address: "lead", space: "sp2", tab: "t-lead" } }, spaces: { sp1: "docs", sp2: "docs" } },
+    "coordinator.slots": { s1: { space: "sp1", tab: "t-slot", pane: "c-slot", folder: "/h/shop-site" } },
+  };
+});
+
+// As the box opens: the tab on screen is visited, then the list is built.
+function open(q = "") {
+  const t: any = Object.create(Jump.prototype);
+  Object.assign(t, { repos: new Map(), more: new Set(), lists: new Map(), arts: new Map() });
+  t.here = here();
+  visit(t.here);
+  t.recent = store["jump.recent"] ?? [];
+  const rows = t.rows(q).filter((r: any) => r.kind === "session");
+  return { t, rows, names: rows.map((r: any) => r.session) };
+}
+
+test("lists Assistants, leads and named roles; no plain, ended, shell, worker or reviewer sessions", () => {
+  expect(open().names.sort()).toEqual(["as", "de1", "de2", "lead", "tab:t-slot"]);
+  expect(open("de").names.sort()).toEqual(["de1", "de2"]);
+});
+
+test("is found by role, space and project, with two or three letters", () => {
+  expect(open("des").names.sort()).toEqual(["de1", "de2"]);
+  expect(open("lea").names).toEqual(["lead"]);
+  expect(open("des docs-site").names).toEqual(["de2"]);
+  expect(open("rewrite").names).toContain("lead");
+});
+
+test("letters typed in the other keyboard layout find too", () => {
+  expect(open("дуфв").names).toEqual(["lead"]);
+  expect(matches("дуфв", "Lead")).toBe(true);
+  expect(starts("вуы", "Designer")).toBe(true);
+  expect(matches("lead", "Designer")).toBe(false);
+});
+
+test("two sessions of one role are told apart by space and project", () => {
+  const subs = open("designer").rows.map((r: any) => r.sub).sort();
+  expect(subs).toEqual(["docs-site · Docs rewrite", "shop-site · Docs rewrite"]);
+});
+
+test("with nothing typed the previous session is first: Enter goes back, and again returns", () => {
+  on = { space: "sp2", tab: "t-design2", pane: "c-design2" };
+  visit(here());
+  on = { space: "sp1", tab: "t-as", pane: "c-as" };
+  const first = open();
+  expect(first.rows[0].session).toBe("de2");
+  expect(first.rows[0].sub).toStartWith("Previous · ");
+  expect(first.names.at(-1)).toBe("as");
+  first.t.go(first.rows[0]);
+  expect(ran).toEqual([["space.select", { id: "sp2" }], ["tab.select", { id: "t-design2" }], ["pane.focus", { pane: "c-design2" }]]);
+  on = { space: "sp2", tab: "t-design2", pane: "c-design2" };
+  expect(open().rows[0].session).toBe("as");
+});
+
+test("the previous session is offered even without a role, and from a shell tab the last session is", () => {
+  on = { space: "sp2", tab: "t-plain", pane: "c-plain" };
+  visit(here());
+  on = { space: "sp1", tab: "t-shell", pane: "p-shell" };
+  expect(here()).toBeNull();
+  expect(open().rows[0].session).toBe("plain");
+  expect(open("claude").names).not.toContain("plain");
+});
+
+test("a lead read in a view in another space is the lead, and opens in its own tab", () => {
+  on = { space: "sp1", tab: "t-view", pane: "c-view" };
+  expect(here()).toEqual({ key: "lead", tab: "t-view" });
+  const { t, rows } = open("lead");
+  t.go(rows[0]);
+  expect(ran).toContainEqual(["tab.select", { id: "t-lead" }]);
+});
+
+test("a session started again in its tab is still the previous one", () => {
+  on = { space: "sp2", tab: "t-design2", pane: "c-design2" };
+  visit(here());
+  TERMS = TERMS.map((k) => (k.address === "de2" ? { ...k, address: "de3" } : k));
+  on = { space: "sp1", tab: "t-as", pane: "c-as" };
+  expect(open().rows[0].session).toBe("de3");
+});
+
+test("remember() keeps the newest first, one entry a session", () => {
+  let list: any = [];
+  for (const key of "abcdefghij") list = remember(list, { key, tab: key });
+  expect(list.map((e: any) => e.key).join("")).toBe("jihgfedc");
+  expect(remember(list, { key: "c", tab: "x" }).map((e: any) => e.key).join("")).toBe("cjihgfed");
+  expect(orderSessions([], { recent: list })).toEqual([]);
+});

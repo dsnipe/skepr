@@ -3,6 +3,8 @@
 # In an installed Herdr home, run `herdr-task help mods` before you change a mod.
 # core/<file>: the shared core (core/ beside lib/), copied to mods/<mod>/core/<file>; the service and the web app
 # load the same file from core/.
+recent.js: tabs-tasks jump
+core/search.js: tabs-tasks jump
 coordinator.js: coordinator menu-tasks new-menu-tasks newspace skepr-settings spaces-chat tabs-tasks tasks
 inbox.js: spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar
 once.js: chat plan spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar skepr-settings
@@ -13,7 +15,7 @@ core/screen.js: chat
 core/accept.js: accept-card
 core/toasts.js: toasts
 core/menus.js: spaces-chat tasks tasks-menu menu-tasks new-menu-tasks pane-chat tabs-tasks coordinator
-core/tab-names.js: spaces-chat tasks tasks-menu menu-tasks new-menu-tasks pane-chat tabs-tasks coordinator newspace skepr-settings projects-sidebar
+core/tab-names.js: spaces-chat tasks tasks-menu menu-tasks new-menu-tasks pane-chat tabs-tasks coordinator newspace skepr-settings projects-sidebar jump
 core/asks.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts plan projects-sidebar
 core/needs.js: chat jump spaces-chat tabs-tasks tasks workspace-status-chat toasts plan projects-sidebar
 core/tasks.js: chat jump tasks plan projects-sidebar
@@ -53,7 +55,7 @@ core/settings.js: chat newspace skepr-settings coordinator
 core/host.js: chat newspace skepr-settings coordinator
 core/secrets.js: chat skepr-settings tabs-tasks
 move.js: menu-tasks tabs-tasks
-lead-tab.js: coordinator menu-tasks new-menu-tasks newspace skepr-settings spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar pane-chat chat
+lead-tab.js: coordinator menu-tasks new-menu-tasks newspace skepr-settings spaces-chat tabs-tasks tasks workspace-status-chat projects-sidebar pane-chat chat jump
 lead-sign.js: tabs-tasks projects-sidebar
 taskwhere.js: task-pr task-browser
 emoji-data.js: chat-react spaces-chat
@@ -101,6 +103,6 @@ core/session-state.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks sp
 core/session-list.js: projects-sidebar spaces-chat
 state-mark.js: projects-sidebar tabs-tasks pane-chat menu-tasks spaces-chat
 session-row.js: projects-sidebar spaces-chat
-core/roles.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks spaces-chat
+core/roles.js: projects-sidebar tabs-tasks pane-chat tasks menu-tasks spaces-chat jump
 who-name.js: projects-sidebar tabs-tasks menu-tasks spaces-chat
 rail-mark.js: projects-sidebar spaces-chat workspace-chrome-skepr
