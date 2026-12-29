@@ -25,6 +25,15 @@ afterAll(() => {
 const { renderToStaticMarkup } = await import('react-dom/server')
 const { Notice } = await import('./rows.tsx')
 
+test('once Codex has quit, the words on what to run stay and there is nothing to restart', () => {
+  const html = (codexHere?: object) => renderToStaticMarkup(<Notice chat={{ key: 't1', cli: 'codex', messages: [], notice: 'daemon', codexHere } as never} />)
+  expect(html()).toContain('data-codex-here')
+  const gone = html({ error: 'run codex resume', quit: true })
+  expect(gone).toContain('Codex quit')
+  expect(gone).toContain('run codex resume')
+  expect(gone).not.toContain('data-codex-here')
+})
+
 test("each chat's notice is its own: a pick list never carries over to another one", () => {
   const keyOf = (key: string) => {
     let el: React.ReactElement | null = null

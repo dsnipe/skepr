@@ -326,7 +326,9 @@ function CodexHere({ chat }: { chat: Chat }) {
   const [state, setState] = useState<'idle' | 'looking' | 'sent'>('idle')
   const [error, setError] = useState('')
   const step = chat.codexHere?.step
-  const why = error || chat.codexHere?.error
+  // failed after Codex quit: nothing to restart, and the words on what to run must stay
+  const quit = !!chat.codexHere?.quit
+  const why = quit ? chat.codexHere?.error : error || chat.codexHere?.error
   const working = !!chat.working || chat.blocked !== undefined
   // the service says each step from here on; a failure brings the button back
   useEffect(() => { if (step || chat.codexHere?.error) { setList(null); setState('idle') } }, [step, chat.codexHere?.error])
@@ -348,8 +350,8 @@ function CodexHere({ chat }: { chat: Chat }) {
     <div role="status" data-notice="daemon" className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 text-center">
       <div className="my-auto flex w-full max-w-[420px] flex-col items-center gap-1.5 py-4">
         <TermIcon className="size-[18px] shrink-0 text-fg3" />
-        <div className="pt-1 font-medium text-fg">{list ? HERE.pick : HERE.title}</div>
-        <div className="text-[0.78125rem] text-fg2 text-pretty">{step ?? (list ? (list.length ? HERE.pickBody : HERE.none) : HERE.body)}</div>
+        <div className="pt-1 font-medium text-fg">{quit ? HERE.gone : list ? HERE.pick : HERE.title}</div>
+        {quit ? null : <div className="text-[0.78125rem] text-fg2 text-pretty">{step ?? (list ? (list.length ? HERE.pickBody : HERE.none) : HERE.body)}</div>}
         {why && !step ? <div className="text-[0.78125rem] text-need-fg text-pretty">{why}</div> : null}
         {list && !step ? (
           <div className="flex w-full flex-col gap-1 pt-2">
@@ -367,7 +369,7 @@ function CodexHere({ chat }: { chat: Chat }) {
         ) : null}
         {working && !step ? <div className="pt-1 text-[0.75rem] text-fg3">{HERE.working}</div> : null}
         <div className="flex flex-wrap justify-center gap-2 pt-2">
-          {!list && !step ? (
+          {!list && !step && !quit ? (
             <button type="button" data-codex-here disabled={working || state !== 'idle'} onClick={look} className={clsx(btn, 'bg-fg text-bg disabled:opacity-50')}>
               {state === 'looking' ? HERE.looking : HERE.act}
             </button>

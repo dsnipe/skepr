@@ -69,7 +69,8 @@ test("a Codex that doesn't quit is left alone, with the command to run", async (
 
 test("a conversation the server never lets go of isn't opened here: it may be another terminal's", async () => {
   const w = world({ held: 1000 });
-  await expect(restartHere(w.io, "t1", ID)).rejects.toThrow("open somewhere else");
+  const e = await restartHere(w.io, "t1", ID).catch((x) => x);
+  expect([e.message.includes("open somewhere else"), e.quit]).toEqual([true, true]);
   expect(w.sent).toEqual([]);
 });
 

@@ -23,6 +23,7 @@ export const HERE = {
   quitting: "Quitting Codex…",
   waiting: "Waiting for Codex's shared server to let go of the conversation (about a minute)…",
   opening: "Opening it again…",
+  gone: "Codex quit",
 };
 
 const HOLDING = String.raw`
@@ -159,6 +160,9 @@ export async function candidates(io, addr) {
   return { home: found.home, rows: sortRows(found.rows, t.foreground.cwd ?? t.cwd) };
 }
 
+// an error from after Codex quit: there is nothing to restart, and its words say what to run
+const quitError = (words) => Object.assign(new Error(words), { quit: true });
+
 // until(look) -> what look() returned once it was truthy, else null after `ms`
 async function until(io, ms, every, look) {
   for (let left = ms; ; left -= every) {
@@ -198,7 +202,7 @@ export async function restartHere(io, addr, id) {
     if (/Run in background/.test((await screenOf(io, addr)) ?? "")) await io.hc(["keys", addr, "esc"]);
     throw new Error(`Codex didn't quit. Nothing was changed: quit it in its terminal, then run ${line}`);
   }
-  if (gone.state !== "live") throw new Error(`Its terminal closed with Codex. The conversation is saved: run ${line}`);
+  if (gone.state !== "live") throw quitError(`Its terminal closed with Codex. The conversation is saved: run ${line}`);
 
   if (id) {
     io.step(HERE.waiting);
@@ -209,7 +213,7 @@ export async function restartHere(io, addr, id) {
     if (!free) {
       // held for longer than a quit one is: another Codex or app has it, so it may not be this terminal's. Open
       // nothing: the terminal stays at its shell.
-      throw new Error(`Codex quit, but the conversation you picked is open somewhere else (another window or app?), so it wasn't opened here. Nothing is lost. In its terminal run ${commandLine(["codex", "resume", "--no-daemon"], found.home)} and pick this terminal's conversation, or close the picked one there and run ${line}`);
+      throw quitError(`Codex quit, but the conversation you picked is open somewhere else (another window or app?), so it wasn't opened here. Nothing is lost. In its terminal run ${commandLine(["codex", "resume", "--no-daemon"], found.home)} and pick this terminal's conversation, or close the picked one there and run ${line}`);
     }
   }
   io.step(HERE.opening);
@@ -218,5 +222,5 @@ export async function restartHere(io, addr, id) {
     const now = await get(io, addr);
     return isCodex(now?.foreground) && now.foreground.pid !== was && now.foreground.argv.includes("--no-daemon");
   });
-  if (!up) throw new Error(`Codex quit but didn't start again. The conversation is saved: in its terminal run ${line}`);
+  if (!up) throw quitError(`Codex quit but didn't start again. The conversation is saved: in its terminal run ${line}`);
 }

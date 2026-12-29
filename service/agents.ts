@@ -41,7 +41,7 @@ export class Agents {
   private timer: ReturnType<typeof setInterval> | null = null;
 
   /** "Restart to open it here" on its way or just failed, by agent (core/codex-here.js) */
-  private here = new Map<string, { step?: string; error?: string }>();
+  private here = new Map<string, { step?: string; error?: string; quit?: boolean }>();
 
   hereState(addr: string) {
     return this.here.get(addr) ?? null;
@@ -77,8 +77,8 @@ export class Agents {
     this.onOffer?.();
     void restartHere(this.hereIo(addr), addr, id).then(
       () => { this.here.delete(addr); },
-      (e: Error) => {
-        const failed = { error: e.message };
+      (e: Error & { quit?: boolean }) => {
+        const failed = { error: e.message, quit: e.quit };
         this.here.set(addr, failed);
         setTimeout(() => { if (this.here.get(addr) === failed) { this.here.delete(addr); this.onOffer?.(); } }, 120_000);
       },

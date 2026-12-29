@@ -949,8 +949,8 @@ export interface Chat {
   fresh?: boolean
   /** 3.0's notice instead of the conversation: opening it, not a chat agent, its log not found, its agent ended */
   notice?: 'opening' | 'unsupported' | 'none' | 'daemon' | 'ended' | 'gone'
-  /** "Restart to open it here" on its way (its step) or just failed (why) */
-  codexHere?: { step?: string; error?: string }
+  /** "Restart to open it here" on its way (its step) or just failed (why; quit: after Codex had quit) */
+  codexHere?: { step?: string; error?: string; quit?: boolean }
   /** the turn that runs now: how far it got and its step on now, drawn as one quiet line at the end of the chat */
   live?: TurnActivity
   /** what it started in the background that still runs: subagents, shells, headless agents */

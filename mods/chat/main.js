@@ -3749,7 +3749,7 @@ export default class Chat extends View {
   }
 
   hereFail(cx, addr, e) {
-    const failed = { addr, error: plainError(e) };
+    const failed = { addr, error: plainError(e), quit: e?.quit };
     this.codexHere = failed;
     cx.timer.after(120000, (cx) => { if (this.codexHere === failed) { this.codexHere = null; cx.notify(); } });
     cx.notify();
@@ -3791,7 +3791,7 @@ export default class Chat extends View {
     if (list) {
       if (!busy) acts.push(this.button("chat-codex-fresh", HERE.fresh, null, "secondary", t, (cx) => this.hereRestart(cx, null)));
       acts.push(this.button("chat-codex-cancel", HERE.cancel, null, "ghost", t, () => { this.codexHere = null; }));
-    } else if (!here?.step && !busy) {
+    } else if (!here?.step && !busy && !here?.quit) {
       acts.push(this.button("chat-codex-here", here?.looking ? HERE.looking : HERE.act, null, "primary", t, (cx) => this.hereLook(cx)));
       acts.push(open);
     } else acts.push(open);
@@ -3801,8 +3801,8 @@ export default class Chat extends View {
       .child(div().truncate().text_size(11.5).text_color(t.dim).child([clock(s.at), s.cwd].filter(Boolean).join(" · ")));
     return v_flex().flex_1().min_h(0).items_center().justify_center().px(24).gap(6)
       .child(svg("mods/workspace-chrome/terminal.svg").size(18).flex_none().text_color(t.dim))
-      .child(div().pt(4).font_medium().text_color(t.foreground).child(list ? HERE.pick : HERE.title))
-      .child(text(here?.step ?? (list ? (list.length ? HERE.pickBody : HERE.none) : HERE.body), t.muted))
+      .child(div().pt(4).font_medium().text_color(t.foreground).child(here?.quit ? HERE.gone : list ? HERE.pick : HERE.title))
+      .when(!here?.quit, (el) => el.child(text(here?.step ?? (list ? (list.length ? HERE.pickBody : HERE.none) : HERE.body), t.muted)))
       .when(Boolean(here?.error), (el) => el.child(text(here.error, t.blocked)))
       // a short pane: the rows scroll, the title and the buttons stay
       .when(Boolean(list?.length), (el) => el.child(v_flex().id("chat-codex-list").w_full().items_center().gap(6).min_h(0).max_h(420).overflow_y_scroll().children(list.map(row))))
