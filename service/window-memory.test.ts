@@ -98,6 +98,27 @@ describe("a wait that comes again and again on one long promise", () => {
   });
 });
 
+// A function made inside another that names itself is a ring with all it holds, one each time the outer one runs. These run
+// once a press, once a recipe or once a view, so theirs stay few.
+const ONCE = ["end-session.js busy", "inbox.js arm", "main.js has", "recipe-view.js walk", "recipe.js walk"];
+test("nothing drawn again and again makes a function that names itself", () => {
+  const root = join(import.meta.dir, ".."), found = new Set<string>();
+  const files = ["core", ...readdirSync(join(root, "mods")).map((m) => "mods/" + m)].flatMap((d) => (readdirSync(join(root, d), { recursive: true }) as string[])
+    .filter((f) => f.endsWith(".js") && !f.endsWith(".test.js") && !/(^|\/)bin\//.test(f)).map((f) => join(root, d, f)));
+  for (const f of files) {
+    const lines = readFileSync(f, "utf8").split("\n");
+    for (const [i, line] of lines.entries()) {
+      const m = /^( +)const ([\w$]+) = (?:async )?(?:\([^()]*\)|\w+) =>/.exec(line);
+      if (!m) continue;
+      let body = line.slice(m[0].length);
+      if (/[{([,>]$/.test(line)) for (let j = i + 1; j < lines.length && (!lines[j]!.trim() || lines[j]!.search(/\S/) > m[1]!.length); j++) body += "\n" + lines[j];
+      const name = m[2]!.replace(/\$/g, "\\$");
+      if (new RegExp("(?<![.\\w$])" + name + "\\(|[(,] ?" + name + "\\)").test(body) && !new RegExp("(?:const|let) " + name + "\\b|\\b" + name + "\\)? =>").test(body)) found.add(f.split("/").pop() + " " + m[2]);
+    }
+  }
+  expect([...found].filter((x) => !ONCE.includes(x))).toEqual([]);
+});
+
 describe("the list of all tasks", () => {
   const task = { id: 1, ref: "S-1", title: "Café", state: "ready", summary: "kept", ...Object.fromEntries(LIST_DROP.map((k: string) => [k, "long ".repeat(200)])) };
   const put = (title: string) => {

@@ -257,6 +257,14 @@ function voiceOpened(nav) {
 export function zoomOf() { return Number(settings()?.zoom) || 1; }
 export function unzoom(px) { return px === undefined || px === null ? px : px / zoomOf(); }
 
+// The layout's node with this id.
+function layoutNode(node, id) {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === id) return node;
+  for (const c of node.children ?? []) { const hit = layoutNode(c, id); if (hit) return hit; }
+  return null;
+}
+
 export default class Chat extends View {
   init(_props, cx) {
     // The Tasks panel's drill-in view (props { panel: true }): its header (props { head: true })
@@ -3307,16 +3315,15 @@ export default class Chat extends View {
   // What the window shows now, for the voice agent's "here", "this task" (voice.ts reads where.json): the space
   // selected, and the task open in the Tasks panel with its tab. Written only when it changes.
   callWhere() {
-    const find = (node, id) => { if (!node || typeof node !== "object") return null; if (node.id === id) return node; for (const c of node.children ?? []) { const hit = find(c, id); if (hit) return hit; } return null; };
     const s = spaces().find((x) => x.active);
     const place = s ? (s.machine && !String(s.id).includes("/") ? `${s.machine}/${s.id}` : String(s.id)) : null;
     const tree = layout();
-    const panel = find(tree, "panel"), thread = shared("tasks.thread");
+    const panel = layoutNode(tree, "panel"), thread = shared("tasks.thread");
     const dialog = openDialog();
-    const open = dialog ? thread?.task : panel && !panel.hidden && find(tree, "panel-body")?.active === TASKS_STACK && find(tree, TASKS_STACK)?.active === THREAD && thread?.task;
+    const open = dialog ? thread?.task : panel && !panel.hidden && layoutNode(tree, "panel-body")?.active === TASKS_STACK && layoutNode(tree, TASKS_STACK)?.active === THREAD && thread?.task;
     const m = open && String(thread.terminal ?? "").includes("/") ? String(thread.terminal).split("/")[0] : null;
     const TAB = { [THREAD_CHAT]: "chat", [THREAD_TERM]: "terminal", [THREAD_PR]: "pr", [THREAD_BROWSER]: "browser" };
-    const tab = dialog ? (dialog.tab === "term" ? "terminal" : dialog.tab) : TAB[find(tree, THREAD_BODY)?.active] ?? "chat";
+    const tab = dialog ? (dialog.tab === "term" ? "terminal" : dialog.tab) : TAB[layoutNode(tree, THREAD_BODY)?.active] ?? "chat";
     const w = JSON.stringify({ place, task: open ? (m ? `${m}:${thread.task}` : String(thread.task)) : null, tab: open ? tab : null });
     if (w === this.callWhereWas) return;
     this.callWhereWas = w;

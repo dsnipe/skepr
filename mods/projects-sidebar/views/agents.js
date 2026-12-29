@@ -463,9 +463,7 @@ export class Agents {
     return inRender(() => {
       const now = Date.now();
       const view = this.readView({ rows: false, check: true });
-      const at = new Map();
-      const add = (n) => { at.set(n.address, n); n.kids.forEach(add); };
-      view.nodes.forEach(add);
+      const at = new Map(withKids(view.nodes).map((n) => [n.address, n]));
       const node = at.get(address) ?? null;
       const below = node ? endingWith(node).map((a) => at.get(a)).filter(Boolean) : [];
       const quiet = Boolean(endable(view.nodes, address, this.pins, now));
