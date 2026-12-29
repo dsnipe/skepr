@@ -51,15 +51,19 @@ class Workflow(unittest.TestCase):
         self.assertEqual(sorted(x.strip() for x in needs.split(",")), sorted(jobs))
         self.assertIn("\n    if: always()\n", check)  # a skipped required check would let a pull request merge
 
-    def test_macos_runs_on_main_and_by_hand_never_on_a_pull_request(self):
+    def test_it_runs_for_main_and_the_release_branches(self):
+        # GitHub reads the workflow from the branch itself: a release's branch has only what main had at its tag
+        branches = "    branches: [main, 'release/**']\n"
+        self.assertIn("\non:\n  pull_request:\n" + branches + "  push:\n" + branches + "  workflow_dispatch:\n", self.code)
+
+    def test_macos_runs_on_a_push_and_by_hand_never_on_a_pull_request(self):
         jobs = self.jobs()
         self.assertIn("\n    if: github.event_name != 'pull_request'\n", jobs.pop("macos"))
-        self.assertIn("  pull_request:\n    branches: [main]\n  push:\n    branches: [main]\n  workflow_dispatch:\n", self.code)
         jobs.pop("check")
         for name, body in jobs.items():  # nothing else may be skipped: the gate would fail the run
             self.assertFalse(re.search(r"^    if:", body, re.M), name)
 
-    def test_no_run_on_main_or_by_hand_is_cancelled_or_replaced(self):
+    def test_no_run_of_a_push_or_by_hand_is_cancelled_or_replaced(self):
         # a group of its own per run: one group per branch keeps a single run waiting and drops the one before it
         self.assertIn("\nconcurrency:\n"
                       "  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}\n"
