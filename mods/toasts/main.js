@@ -14,7 +14,8 @@ import { note } from "./usage.js";
 import { TOASTS, TEXT, RADIUS, red, amber } from "./ui.js";
 // How many, how wide, how long and in which color: core/toasts.js, shared with the web app's toasts.
 import { every } from "./repeat.js";
-import { HOST_FULL, TITLE, BODY, hostFull } from "./host-full.js";
+import { HOST_FULL, TITLE, BODY, NO_MEMORY, hostFull, isOutOfMemory } from "./host-full.js";
+import { ADVICE, ADVICE_TITLE, ADVICE_BODY, readAdvice, closeAdvice } from "./restart-advice.js";
 import { SHOWN, WIDTH, LINES, BODY_MAX, tone, clip, unexpired } from "./core/toasts.js";
 
 const LINE = 18;    // the body's line height: LINES (3) lines at most
@@ -36,7 +37,8 @@ export default class Toasts extends View {
       if (placement()?.hovered) return;
       const left = unexpired(list);
       if (left.length !== list.length) setShared(TOASTS, left);
-    }); } catch (e) { if (!hostFull(e)) throw e; }
+    });
+    every(cx, 20000, () => readAdvice()); } catch (e) { if (!hostFull(e) || isOutOfMemory(e)) throw e; }
   }
 
   dismiss(id) {
@@ -70,20 +72,20 @@ export default class Toasts extends View {
           .child(svg("mods/workspace-chrome/x.svg").size(14))));
   }
 
-  // Out of host tasks (lib/host-full.js): one card that stays until the window restarts or the person closes it.
-  full(t) {
-    return v_flex().id("toast-host-full").w_full().px(12).py(10).gap(6).rounded(RADIUS.card)
+  // Out of host tasks or memory (lib/host-full.js), or Skepr updated under an open window (lib/restart-advice.js): one
+  // card that stays until the window restarts or the person closes it.
+  restart(id, { level, title, body, more, close }, t) {
+    return v_flex().id(id).w_full().px(12).py(10).gap(6).rounded(RADIUS.card)
       .child(h_flex().w_full().gap(10).items_start()
-        .child(div().size(8).mt(5).flex_none().rounded(4).bg(color("error", t)))
-        .child(div().flex_1().min_w(0).text_size(TEXT.body).font_semibold().text_color(t.foreground).child(TITLE))
-        .child(div().id("toast-host-full-x").size(20).flex_none().flex().items_center().justify_center().rounded(RADIUS.control)
+        .child(div().size(8).mt(5).flex_none().rounded(4).bg(color(level, t)))
+        .child(div().flex_1().min_w(0).text_size(TEXT.body).font_semibold().text_color(t.foreground).child(title))
+        .child(div().id(`${id}-x`).size(20).flex_none().flex().items_center().justify_center().rounded(RADIUS.control)
           .cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .on_click((_e, cx) => { setShared(HOST_FULL, { ...shared(HOST_FULL), closed: true }); cx.notify(); })
+          .on_click((_e, cx) => { close(); cx.notify(); })
           .child(svg("mods/workspace-chrome/x.svg").size(14))))
-      .child(div().pl(18).line_height(`${LINE}px`).text_size(TEXT.label).text_color(t.muted).child(BODY))
-      // drafts are saved by a timer, which a full window refuses
-      .child(div().pl(18).text_size(TEXT.label).text_color(t.dim).child("Copy anything you typed and didn't send first."))
-      .child(h_flex().pl(18).child(div().id("toast-host-full-restart").px(10).py(3).rounded(RADIUS.control).border(1).border_color(t.border)
+      .child(div().pl(18).line_height(`${LINE}px`).text_size(TEXT.label).text_color(t.muted).child(body))
+      .when(Boolean(more), (el) => el.child(div().pl(18).text_size(TEXT.label).text_color(t.dim).child(more)))
+      .child(h_flex().pl(18).child(div().id(`${id}-restart`).px(10).py(3).rounded(RADIUS.control).border(1).border_color(t.border)
         .cursor_pointer().text_size(TEXT.label).text_color(t.foreground).hover((s) => s.bg(t.hover))
         .on_click(() => run("app.restart"))
         .child("Restart Herdr")));
@@ -91,11 +93,16 @@ export default class Toasts extends View {
 
   render() {
     const list = (shared(TOASTS) ?? []).slice(-SHOWN);
-    const full = shared(HOST_FULL), up = Boolean(full && !full.closed);
+    const full = shared(HOST_FULL), isFull = Boolean(full && !full.closed), advice = shared(ADVICE);
+    // the same button cures both, so one card at a time
+    const up = isFull || Boolean(advice && !advice.closed);
     if (!list.length && !up) return div();
     const t = theme();
     return v_flex().id("toasts").w(WIDTH)
-      .when(up, (el) => el.child(this.full(t)))
+      .when(isFull, (el) => el.child(this.restart("toast-host-full", { level: "error", title: TITLE, body: full.memory ? NO_MEMORY : BODY,
+        // drafts are saved by a timer, which a full window refuses
+        more: "Copy anything you typed and didn't send first.", close: () => setShared(HOST_FULL, { ...shared(HOST_FULL), closed: true }) }, t)))
+      .when(up && !isFull, (el) => el.child(this.restart("toast-restart", { level: "info", title: ADVICE_TITLE, body: ADVICE_BODY, close: closeAdvice }, t)))
       .children(list.map((n, i) => this.item(n, i === 0 && !up, t)));
   }
 }

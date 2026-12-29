@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from importlib.machinery import SourceFileLoader
 from unittest import mock
@@ -469,6 +470,41 @@ class HerdrOpen(Base):
         self.update()
         self.assertEqual([(x[1], json.loads(x[2])) for x in self.said()], [("layout.switch", {"name": ONE}), ("layout.resize", {"id": "panel", "px": 409})])
         self.is_one()
+
+    def test_after_mods_changed_it_advises_a_restart_and_leaves_the_mark_for_the_card(self):
+        """SF-282. Never a restart of its own; nothing when no mod changed, or no window is open."""
+        mark, rel = self.p("data/skepr/restart.json"), f"{APP}/mods/toasts/main.js"
+
+        def older():
+            data = b"// an older Skepr's\n"
+            with open(os.path.join(self.root, rel), "wb") as f:
+                f.write(data)
+            rec = self.get("data/skepr/installed.json")
+            rec["files"][rel] = sh.fsha(rel, data)
+            self.put("data/skepr/installed.json", rec)
+        self.update()
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(mark)
+        self.assertNotIn("estart", self.update())
+        self.assertFalse(os.path.exists(mark))
+        older()
+        self.assertNotIn("app.restart", self.update("--dry-run"))
+        self.assertFalse(os.path.exists(mark))
+        started = int(time.time() * 1000)
+        said = self.update()
+        self.assertIn("Restart Herdr's window when it suits you", said)
+        self.assertIn("Your agents keep running. From a terminal: `herdr-app do app.restart`.", said)
+        self.assertGreaterEqual(self.get("data/skepr/restart.json")["at"], started)
+        self.assertNotIn("app.restart", [x[1] for x in self.said()])
+        os.remove(mark)
+        for window, words in ((None, "If Herdr's window is open, restart it"), (False, None)):
+            older()
+            with mock.patch.object(sh, "herdr_window", lambda r: window):
+                said = self.update()
+            self.assertIn(words, said) if words else self.assertNotIn("app.restart", said)
+            self.assertEqual(os.path.exists(mark), window is None)
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(mark)
 
     def test_it_is_not_told_when_it_shows_another(self):
         self.in_use(ONE)

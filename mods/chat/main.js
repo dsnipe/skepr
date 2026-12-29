@@ -51,7 +51,7 @@ import { asPerson } from "./core/person.js";
 import { AskCards, linkCtl } from "./cards.js";
 import { answerAsk, answerRemote, REMOTE_LIST } from "./ask-answer.js";
 import { addRound } from "./review-round.js";
-import { readAll } from "./list-all.js";
+import { readAll, LIST_DROP } from "./list-all.js";
 import { Once } from "./once.js";
 import { talks, alike, EMPTY } from "./one-draft.js";
 import * as strips from "./strips.js";
@@ -85,7 +85,7 @@ import { ScreenWatch, screenStrips, openCard, cardsOf, starting, cliOf } from ".
 import { dayLabel, dayOf } from "./days.js";
 import { CallScreen } from "./call-screen.js";
 import { on as addonOn } from "./addons.js";
-import { every, go, within } from "./repeat.js";
+import { every, first, go, within } from "./repeat.js";
 import { note } from "./usage.js";
 import { errorText } from "./host-full.js";
 import { guardStart } from "./host-full-view.js";
@@ -583,15 +583,14 @@ export default class Chat extends View {
     // At most 5 s per wait (one pending nextCommand), so a reload's old build ends at its next
     // cx use instead of staying in memory.
     cx.spawn(async (cx) => {
-      let cmd = null, nap = null, told = null;
+      let cmd = null, told = null;
       for (;;) {
         cmd ??= nextCommand();
-        nap ??= cx.sleep(5000);
         // another copy wrote the draft, or held or sent a message (tell())
         told ??= new Promise((done) => { this.onTold = () => done("told"); });
-        const c = await Promise.race([cmd, nap, told]);
+        const c = await first(cx, 5000, [cmd, told]);
         if (c === "told") { told = null; this.syncDraft(); cx.notify(); continue; }
-        if (c === undefined) { nap = null; continue; }
+        if (c === undefined) continue;
         cmd = null;
         // From the shell: data/chat-sendreq.json = { pane, text, files? }, then `herdr-app do
         // chat.send` (with fill: true, the words go into the box instead; with thread:
@@ -2698,7 +2697,9 @@ export default class Chat extends View {
     if (!folder) return;
     const args = [...(this.machine ? ["--on", this.machine] : []), "list", "--json", "--folder", folder];
     const [r, old] = await Promise.all([args, [...args, "--archived"]].map((a) => exec("herdr-task", a).catch(() => null)));
-    const tasks = (out) => { try { const d = JSON.parse(out?.stdout ?? "{}"); return (d.tasks ?? []).map((x) => ({ ...x, folder: d.folder })); } catch { return null; } };
+    // without what no line here shows; of a brief its start, for the tag a mention sends (core/send.js taskTag)
+    const slim = (x, folder) => { const o = { ...x, folder }; for (const k of LIST_DROP) delete o[k]; if (x.prompt) o.prompt = String(x.prompt).slice(0, 500); return o; };
+    const tasks = (out) => { try { const d = JSON.parse(out?.stdout ?? "{}"); return (d.tasks ?? []).map((x) => slim(x, d.folder)); } catch { return null; } };
     const now = tasks(r);
     if (now) this.tasks = [...now, ...(tasks(old) ?? [])];
   }
@@ -2744,7 +2745,7 @@ export default class Chat extends View {
     if (!groups || groups === this.tasksFrom) return false;
     const was = this.taskSig();
     this.tasksFrom = groups;
-    this.spaceTasks = groups.flatMap((g) => (g.tasks ?? []).map((x) => ({ ...x, folder: g.folder })));
+    this.spaceTasks = groups.flatMap((g) => (g.tasks ?? []).map((x) => (x.folder === g.folder ? x : { ...x, folder: g.folder })));
     return this.taskSig() !== was;
   }
 

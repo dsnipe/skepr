@@ -10,7 +10,9 @@
 //   go(cx, job)                     runs job(cx) now, in the background: cx.spawn for anything a timer, a loop or a
 //                                   render starts. Gives its promise. Its cx may be used after an await.
 //   await within(cx, ms, wait, late)   wait's answer, or late after ms. Promise.race with a cx.sleep keeps the sleep
-//                                   counted for all of ms after the answer came; this gives it back.
+//                                   counted for all of ms after the answer came; this gives it back. Never race a promise
+//                                   that can wait for long (nextCommand(), watchFolder()) in a loop: each race stays on it.
+//   await first(cx, ms, [a, b], late)  the same for whichever of several answers first.
 //   holder(cx, name, took)          which one view does work that is done once for the window: gives () => true in that view.
 //                                   took(cx, after) runs when this view becomes it (after: another view was before it).
 // cx.spawn stays right for one loop that lives as long as its view, and for what a press starts. No "started" flag in a
@@ -67,9 +69,29 @@ export function go(cx, job) {
   return p;
 }
 
-export function within(cx, ms, wait, late) {
+// Who waits for a promise now. A command or a folder change can be days away, and a loop asks about the same promise every
+// few seconds: a then() of its own each time would stay on it until it answers (SF-282: 11 objects a turn in every open
+// view, some 30 MB an hour in a busy window). So each promise gets one then(), and a wait that is over leaves the list.
+const waited = new WeakMap(); // promise -> Set of the waits on it
+
+function listen(p, tell) {
+  let all = waited.get(p);
+  if (!all) {
+    waited.set(p, (all = new Set()));
+    const say = (ok) => (v) => { waited.delete(p); for (const f of all) f(ok, v); };
+    p.then(say(true), say(false));
+  }
+  all.add(tell);
+  return () => all.delete(tell);
+}
+
+export const within = (cx, ms, wait, late) => first(cx, ms, [wait], late);
+
+export function first(cx, ms, waits, late) {
   return new Promise((done, fail) => {
-    const t = cx.timer.after(ms, () => done(late));
-    Promise.resolve(wait).then((v) => { t?.cancel?.(); done(v); }, (e) => { t?.cancel?.(); fail(e); });
+    const off = [];
+    const end = (how, v) => { for (const f of off) f(); how(v); };
+    const t = cx.timer.after(ms, () => end(done, late));
+    for (const w of waits) off.push(listen(typeof w?.then === "function" ? w : Promise.resolve(w), (ok, v) => { t?.cancel?.(); end(ok ? done : fail, v); }));
   });
 }
