@@ -133,6 +133,57 @@ describe("one notice for the whole window", () => {
   });
 });
 
+describe("out of memory", () => {
+  const MEMORY = "It has run out of memory. Your agents keep running.";
+  beforeEach(() => { delete (globalThis as any).skeprSpare; });
+  const oom = () => Object.assign(new Error("out of memory"), { name: "InternalError" });
+
+  test("a drawing that fails says it in plain words, also when the engine had no room for the error", async () => {
+    const { guardStart } = await load("accept-card/host-full-view.js");
+    for (const thrown of [oom(), null]) {
+      kept = {};
+      class Heavy { render() { throw thrown; } }
+      guardStart(Heavy);
+      let el: any;
+      await quiet(() => { el = new Heavy().render(); });
+      expect(text(el)).toContain(MEMORY);
+      expect(kept["host.full"].memory).toBe(true);
+    }
+  });
+
+  test("a little memory is kept back for saying it, and let go first", async () => {
+    const a = await load("tasks/host-full.js");
+    expect((globalThis as any).skeprSpare.byteLength).toBe(256 * 1024);
+    await quiet(() => a.hostFull(oom()));
+    expect((globalThis as any).skeprSpare).toBeNull();
+    delete (globalThis as any).skeprSpare;
+  });
+
+  test("a start that fails is still Herdr's to see: it then gives the mods a new engine", async () => {
+    const { guardStart } = await load("accept-card/host-full-view.js");
+    class Heavy { init() { throw oom(); } render() { return "drawn"; } }
+    guardStart(Heavy);
+    await quiet(() => expect(() => new Heavy().init()).toThrow("out of memory"));
+    expect(kept["host.full"].memory).toBe(true);
+  });
+
+  test("a failed action says it; a command's own words about memory stay as they are", async () => {
+    const ui = await load("tasks/ui.js"), a = await load("tasks/host-full.js");
+    await quiet(() => {
+      expect(ui.plainError(oom())).toBe(TITLE + ". " + MEMORY);
+      expect(a.errorText("InternalError: out of memory")).toBe(TITLE + ". " + MEMORY);
+    });
+    expect(ui.toast({ title: "It didn't switch", body: TITLE + ". " + MEMORY })).toBe(""); // the card says it
+    expect(a.isOutOfMemory("fatal: Out of memory, malloc failed (tried to allocate 12 bytes)")).toBe(false);
+  });
+
+  test("when there is no room to say it either, the first error stays the one that counts", async () => {
+    const a = await load("tasks/host-full.js");
+    Object.defineProperty(kept, "host.full", { get() { throw oom(); }, configurable: true });
+    await quiet(() => expect(a.hostFull(oom())).toBe(true));
+  });
+});
+
 describe("the card", () => {
   const drawn = async () => {
     const { default: Toasts } = await load("toasts/main.js");
@@ -152,6 +203,39 @@ describe("the card", () => {
     expect(ran).toEqual(["app.restart"]);
     handler(byId("toast-host-full-x")!, "on_click")!({}, { notify() {} });
     expect(kept["host.full"].closed).toBe(true);
+  });
+
+  test("the update's card is gone from the first drawing after the restart it asked for", async () => {
+    const { default: Toasts } = await load("toasts/main.js");
+    host = hostTasks();
+    const drawnWith = (at: number, closed = false) => { kept["restart.advice"] = { at, ...(closed ? { closed } : {}) }; const v = host.open(new Toasts()); return text(v.view.render(v.cx)); };
+    const started = (globalThis as any).skeprStarted;
+    expect(drawnWith(started - 1)).toBe("");
+    expect(kept["restart.advice"]).toBeNull();
+    expect(drawnWith(started + 1)).toContain("Skepr was updated"); // only this mod loaded anew: still true
+    expect(drawnWith(started + 1, true)).toBe("");
+  });
+
+  test("says memory when it was memory", async () => {
+    const { view } = await drawn();
+    kept["host.full"] = { at: Date.now(), memory: true };
+    expect(text(view.view.render(view.cx))).toContain("It has run out of memory.");
+  });
+
+  test("after an update it advises a restart, calmly, and gives way to a full window's", async () => {
+    const { view } = await drawn();
+    kept["restart.advice"] = { at: 5 };
+    expect(text(view.view.render(view.cx))).not.toContain("Skepr was updated");
+    kept["host.full"] = null;
+    built.length = 0;
+    const el = view.view.render(view.cx);
+    expect(text(el)).toContain("Restart Herdr when it suits you");
+    expect(text(el)).toContain("Your agents keep running.");
+    handler(byId("toast-restart-restart")!, "on_click")!({}, {});
+    expect(ran).toEqual(["app.restart"]);
+    handler(byId("toast-restart-x")!, "on_click")!({}, { notify() {} });
+    expect(kept["restart.advice"]).toEqual({ at: 5, closed: true });
+    expect(text(view.view.render(view.cx))).toBe("");
   });
 
   test("is gone when the window starts again", async () => {

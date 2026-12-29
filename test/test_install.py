@@ -146,6 +146,8 @@ class Install(unittest.TestCase):
             shutil.rmtree(src)
 
         # Uninstall: everything back as it was, except the mod and the template the person changed.
+        with open(self.p(APP, "data/skepr/restart.json"), "w") as f:   # an update's under an open window (SF-282)
+            f.write('{"at": 1}')
         run("uninstall", "--root", self.root)
         after = tree(self.root)
         left = sorted(set(after) - set(self.before))
