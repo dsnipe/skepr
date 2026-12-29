@@ -12,7 +12,7 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 
 ### A new look
 - Skepr has its own look and mark: one quiet sheet with thin lines instead of frames, words instead of icons, colour only for what waits on you, and no bottom row. A layout you changed by hand gets it too, and keeps your changes and a copy of the old file.
-- A session with a role says it first, in bold (Assistant, Lead, Worker, Reviewer), then what it is on. Each says how it is doing in a word: question, error, ready or working. Green always means that something waits for you.
+- A session with a role says it first, in bold (Assistant, Lead, Worker, Reviewer), then what it is on. Unless it is idle, it also says how it is doing in a word, such as question, error, ready or working. Green always means that something waits for you.
 - The left panel lists the sessions of the space you are in, each other space is one line that says what waits there and who asks, and the workers and reviewers of tasks are on the Agents tab.
 - The tabs are plain words, with Tasks, Artifacts and More on the right; tabs that don't fit go into one button that shows what waits among them.
 - A tab you haven't named shows what its Claude Code session is about, and a name you give is kept in step with the session.
@@ -39,6 +39,7 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 - The lead is a small tab at the far left of every space of its project, with its own sign, and Alt+0 opens it. A project with two or more spaces and no lead offers to add one.
 - The left panel shows each project with its colour, its spaces, what waits on you there and a Lead button; spaces in no project stand below. New space can put the space in a project.
 - Add, move or take out a space from its menu, and change name, colour, spaces and lead on one settings page. A card says first what will change when a lead is concerned, and changes can be undone.
+- You can switch on a strip of project chips in the left panel, in Settings, and jump between projects with Ctrl+Alt+1 to 9.
 - The terminal command `hp project` does the same.
 
 ### Sessions and agents
@@ -49,6 +50,7 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 - After a reboot or a crash, project leads and the Claude Code sessions you had open in tabs come back on their own conversations; Settings can turn this off for your own sessions.
 
 ### Chat
+- A question card can now be answered from the empty message box with the number keys, Up, Down and Enter, in the window and the web app.
 - The chat in the window now shows an agent's suggested next message too: Ctrl+Enter sends it and Tab fills it in. In the web app Enter still sends it.
 - Tool steps open to show an edit's changes and command output, you can open an agent's thinking steps where they are recorded, and how full the context is now shows as a ring.
 - A small ring under the message box shows how much of your Claude or Codex plan limit is used; press it for both limits and when they refill. Agents pause between steps when a plan is nearly full.
@@ -58,13 +60,12 @@ It began from Shepherdr 3.1.46 and has a new name, and its version numbers start
 - You are warned when two terminals run the same Claude Code session, and helpers started from a script now show up.
 
 ### Settings
-- Settings has six pages: General, Agents, Tasks, Machines, Phone & web and Secrets, with rare choices under Advanced and one button at the bottom of the window to open them, with a link to Herdr's own. One switch covers emoji reactions, yours and the agents'. The window's Settings can now also set the strip of projects, suggested next messages and extra command-line flags.
+- Settings has six pages: General, Agents, Tasks, Machines, Phone & web and Secrets, with rare choices under Advanced and one button at the bottom of the window to open them, with a link to Herdr's own. One switch covers emoji reactions, yours and the agents'. Suggested next messages and extra command-line flags can now be set in the window's Settings too.
 - Fewer choices: the switches for showing tabs, worktrees in the sidebar, bold unread spaces, red and green counts, status filters, the space on task rows and subagents above the chat box are gone, as is the Feedback repo box. Skepr now always does what each did by default.
 
 ### Web app
 - The Plan screen and answering from the Tasks list work in the web app too, including on your phone.
 - The list of spaces shows your projects, on the phone too.
-- You can answer a question card with the number keys, arrows and Enter in the web app too.
 - Besides Tailscale, you can now reach the web app at your own address behind Cloudflare Access.
 
 ### Machines
