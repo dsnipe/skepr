@@ -188,6 +188,7 @@ class AStoppedInstall(Base):
         p = subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=self.env)
         self.assertNotEqual(p.returncode, 0)
         self.skepr("install")
+        self.assertFalse(os.path.exists(os.path.join(self.root, APP, "data/skepr/keys-pending.json")))
         self.skepr("uninstall")
         self.assertEqual(self.read(), before)
 
