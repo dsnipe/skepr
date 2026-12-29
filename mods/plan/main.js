@@ -14,7 +14,7 @@ import { machines, exec, watchFolder, appHome, theme, shared, setShared, openOve
 import { spaces, terminals, agents, inRender } from "./live.js";
 import { READ_PANEL, panelArgs, panelLists } from "./core/tasklists.js";
 import { readAll } from "./list-all.js";
-import { autoPrefix, machineName, machineOf, RANK, spaceColour, goalWords } from "./core/tasks.js";
+import { autoPrefix, machineName, machineOf, RANK, spaceColour, goalWords, spaceOfTask } from "./core/tasks.js";
 import { planRows, startEnd, progressWords, doneWords, goalCountWords, boardUrl, linkHealth, dayWords, FIRST, GOAL_FIRST } from "./core/plan-view.js";
 import { bucketOf, buckets, currentScope, menuOrder, scopeOf } from "./panel-summary.js";
 import { colourHex } from "./project-colour.js";
@@ -226,10 +226,12 @@ export default class Plan extends View {
   }
 
   // The space working in a list's folder (the first of them, as Tasks and the web name it), else just the folder's name.
-  spaceOf(list) {
-    // reversed: a Map keeps the last of a key
-    const made = (this.frame.spaces ??= new Map(spaces().map((s) => [`${s.machine ?? ""}:${s.folder}`, s]).reverse()));
-    return made.get(`${list.machine ?? ""}:${list.folder}`) ?? { name: list.name };
+  // A task's own space (space: its id) comes before its folder's (core/tasks.js spaceOfTask, SF-284).
+  spaceOf(list, space = null) {
+    const made = (this.frame.spaces ??= { all: spaces(), found: new Map() });
+    const k = `${list.machine ?? ""}\n${list.folder}\n${space ?? ""}`;
+    if (!made.found.has(k)) made.found.set(k, spaceOfTask(made.all, { machine: list.machine ?? null, folder: list.folder, space }) ?? { name: list.name });
+    return made.found.get(k);
   }
 
   // A task's status as Tasks says it (core/tasks.js place), its live agents read from Herdr.
@@ -250,10 +252,12 @@ export default class Plan extends View {
         ...(typeof k.status_ms === "number" ? { since: k.status_ms } : {}) }));
   }
 
-  // The selected space as the lists' entries are, named as Tasks names its folder's list.
-  here() {
+  // The selected space as the lists' entries are: its own name once tasks are its own, else its folder's.
+  here(entries) {
     const s = spaces().find((x) => x.active);
-    return s ? { space: s.id, folder: s.folder, name: this.spaceOf({ machine: s.machine, folder: s.folder, name: s.name }).name } : null;
+    if (!s) return null;
+    const mine = entries.some((e) => e.space != null && this.spaceOf({ machine: s.machine, folder: e.folder, name: e.name }, e.space).id === s.id);
+    return { space: s.id, folder: s.folder, name: mine ? s.name : this.spaceOf({ machine: s.machine, folder: s.folder, name: s.name }).name };
   }
 
   render(cx) {
@@ -266,20 +270,23 @@ export default class Plan extends View {
     const addon = addonOn("projects"), text = this.projectsText;
     const lists = [], entries = [];
     for (const l of this.lists()) {
-      const own = this.spaceOf(l), colour = spaceColour(shared("space.colors")?.[own.id]);
-      const list = { ...l, name: own.name };
+      const list = { ...l, name: this.spaceOf(l).name };
       lists.push(list);
       // what Tasks' scope menu counts: every task not archived (core: panel-summary.js)
-      for (const x of l.tasks) if (!x.archived) entries.push({ list: `${l.machine ?? ""}:${l.folder}`, folder: l.folder, space: x.space ?? null,
-        name: own.name, colour, state: x.state, holds: x.state === "running" && this.liveOf(list, x).length > 0, slots: l.slots ?? null });
+      for (const x of l.tasks) if (!x.archived) {
+        const own = this.spaceOf(l, x.space);
+        entries.push({ list: `${l.machine ?? ""}:${l.folder}`, folder: l.folder, space: x.space ?? null, name: own.name,
+          colour: spaceColour(shared("space.colors")?.[own.id]), state: x.state, holds: x.state === "running" && this.liveOf(list, x).length > 0, slots: l.slots ?? null });
+      }
     }
     // and the spaces in no project that fold into "No project", as in Tasks
-    const current = currentScope(this.here(), entries, text, addon);
+    const current = currentScope(this.here(entries), entries, text, addon);
     const picked = shared("plan.scope"); // "" is the person's "All projects"
     const { scope, fold } = scopeOf(typeof picked === "string" ? picked : current, entries, text, addon);
     // what it shows, its default too, for what is opened from it (lib/insights-open.js)
     if (shared("plan.showing") !== scope) cx.timer.after(0, () => setShared("plan.showing", scope));
-    const bucket = (e) => bucketOf(e, text, addon, fold);
+    // (core/plan-view.js asks with a list's name: the task's own space names it)
+    const bucket = (e) => bucketOf(e.space != null && e.machine !== undefined ? { ...e, name: this.spaceOf(e, e.space).name } : e, text, addon, fold);
     const projects = buckets(entries, text, { dark: settings()?.dark !== false, on: addon, fold });
     const colours = new Map(projects.map((b) => [b.key, b.colour]));
     this.colour = (key) => (colours.has(key) ? colours.get(key) ?? t.border

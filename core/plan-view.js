@@ -46,7 +46,7 @@ function progressOf(lists, bucket, scope, now) {
   for (const list of lists) for (const task of list.tasks) {
     const part = partOf(task, since);
     if (!part) continue;
-    const key = bucket({ folder: list.folder, space: task.space ?? null, name: list.name });
+    const key = bucket({ machine: list.machine ?? null, folder: list.folder, space: task.space ?? null, name: list.name });
     if (scope && key !== scope) continue;
     if (!out.has(key)) out.set(key, { key, done: 0, working: 0, queued: 0, later: 0, total: 0 });
     const n = out.get(key);
@@ -70,10 +70,10 @@ export function goalsOf({ lists, view, via = null, bucket }) {
   // Each lookup below is made once (SF-127), not once per task or per planner goal: the bucket of a folder and space, the
   // list a project is, and a list's first task of each goal (a find in a loop over every task grew with goals x tasks).
   const buckets = new Map();
-  const bucketOfEntry = (folder, space, name) => {
-    const k = `${folder}\n${space ?? ""}\n${name}`;
+  const bucketOfEntry = (machine, folder, space, name) => {
+    const k = `${machine ?? ""}\n${folder}\n${space ?? ""}\n${name}`;
     let b = buckets.get(k);
-    if (b === undefined) buckets.set(k, (b = bucket({ folder, space, name })));
+    if (b === undefined) buckets.set(k, (b = bucket({ machine: machine ?? null, folder, space, name })));
     return b;
   };
   const seen = new Map(); // list -> { live: Map key -> first task not archived, any: Map key -> first task, first, firstLive }
@@ -92,7 +92,7 @@ export function goalsOf({ lists, view, via = null, bucket }) {
   for (const list of lists) for (const task of list.tasks) {
     const name = goalName(task.goal);
     if (!name) continue;
-    const g = at(bucketOfEntry(list.folder, task.space ?? null, list.name), name);
+    const g = at(bucketOfEntry(list.machine, list.folder, task.space ?? null, list.name), name);
     const done = task.state === "done";
     g.local.total++;
     if (done) g.local.done++;
@@ -111,7 +111,7 @@ export function goalsOf({ lists, view, via = null, bucket }) {
     // the bucket its tasks here count in (a project is often its spaces, not its folder): a task with this goal, else any
     const key = goalKey(name), s = sampleOf(list);
     const sample = s.live.get(key) ?? s.any.get(key) ?? s.firstLive ?? s.first;
-    const g = at(bucketOfEntry(list.folder, (sample ? sample.space : list.space) ?? null, list.name), name);
+    const g = at(bucketOfEntry(list.machine, list.folder, (sample ? sample.space : list.space) ?? null, list.name), name);
     // one initiative per mirrored project counts (two of one name there: the active one); a goal spanning repos adds up
     if (g.plans.has(p.project)) continue;
     if (!g.plans.size) Object.assign(g, { name, url: p.url ?? null, priority: p.priority ?? "none", target: p.target ?? null });
@@ -162,7 +162,7 @@ export const byGoal = (a, b) => rank(a.priority) - rank(b.priority) || (a.target
 export function planRows({ lists, view, via = null, waits = null, bucket, scope = "", now = Date.now() }) {
   const rows = { plan: [], here: [], later: [] };
   const every = new Map(); // a goal's key -> the rows of all its tasks
-  const inScope = (list, task) => !scope || bucket({ folder: list.folder, space: task?.space ?? null, name: list.name }) === scope;
+  const inScope = (list, task) => !scope || bucket({ machine: list.machine ?? null, folder: list.folder, space: task?.space ?? null, name: list.name }) === scope;
   const configured = Boolean(view?.configured);
   const keys = new Map(); // "<machine>:<ref>" of a linked task -> its issue's key and whether it is done
   for (const list of lists) for (const t of list.tasks) if (t.planner?.key) keys.set(`${list.machine ?? ""}:${refOf(list, t)}`, { key: t.planner.key, done: t.state === "done" });
@@ -189,7 +189,7 @@ export function planRows({ lists, view, via = null, waits = null, bucket, scope 
         // only the plan holds it (herdr-task would start it): no button
         held: theirs.some((k) => !mine.includes(k)), own: mine.length > 0, wait: waits?.[id] ?? null, known: Boolean(waits && id in waits), ahead,
         colleague: Boolean(p?.colleague), pending: Boolean(p?.pending && !p?.issue), add: todo && configured && !p?.issue && Boolean(mapped),
-        section: task.state, goal, archived: Boolean(task.archived), bucket: bucket({ folder: list.folder, space: task.space ?? null, name: list.name }) };
+        section: task.state, goal, archived: Boolean(task.archived), bucket: bucket({ machine: list.machine ?? null, folder: list.folder, space: task.space ?? null, name: list.name }) };
       if (goal) { if (!every.has(goal)) every.set(goal, []); every.get(goal).push(row); }
       if (todo) rows[!configured ? "later" : p?.issue ? "plan" : "here"].push(row);
     }
@@ -263,7 +263,7 @@ export function startEnd(row) {
 export function boardUrl(view, scope, lists, bucket, via = null) {
   if (!view?.configured) return null;
   if (!scope) return view.projects.length === 1 ? view.projects[0].board ?? view.root : view.root ?? null;
-  const list = lists.find((l) => mappingOf(view, l, via) && bucket({ folder: l.folder, space: null, name: l.name }) === scope);
+  const list = lists.find((l) => mappingOf(view, l, via) && bucket({ machine: l.machine ?? null, folder: l.folder, space: null, name: l.name }) === scope);
   return list ? mappingOf(view, list, via).board ?? view.root : null;
 }
 

@@ -27,3 +27,9 @@ test("--from: the other folder's machine, its space's name there (else its last 
   expect(out["vm-b/s1"][0].from).toEqual({ machine: "vm-b", place: "other", events: ["ready"] });
   expect(out.home[1].from).toBeUndefined();
 });
+
+test("SF-284: an automation shows under its own space, whose folder was renamed since", () => {
+  const spaces = [{ id: "s2", machine: null, name: "shop", folder: "/w/old-name" }] as any;
+  const out = automationsBySpace([{ id: 1, title: "Nightly", folder: "/w/new-name", space: "s2", machine: null }], spaces);
+  expect(Object.keys(out)).toEqual(["s2"]);
+});

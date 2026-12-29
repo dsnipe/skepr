@@ -427,10 +427,10 @@ export class Model {
     // each machine's spaces in the order the person dragged them into (core/spaces.js inOrder), Herdr's for the rest
     // and the machines in the order the person dragged them into (SHEP-153)
     const piloted = this.pilotOn();
-    const spaces = byMachineOrder(inOrder([...fromDocs, ...own.filter((x: any) => !fromDocs.some((y: any) => y.id === x.id))], this.value("spaces-chat")?.order), machineOrderOf(this.value("spaces-chat"))).map((s: any, at: number) => {
+    const spaces = byMachineOrder(inOrder([...fromDocs, ...own.filter((x: any) => !fromDocs.some((y: any) => y.id === x.id))], this.value("spaces-chat")?.order), machineOrderOf(this.value("spaces-chat"))).map((s: any, at: number, all: any[]) => {
       const k = assistantOf(s, terminals as any[]);
-      // a task belongs to the space that started it, else to the space in its folder (as the window's counts)
-      const here = rows.filter((r) => !r.archived && (r.space ? r.space === s.id : (r.machine ?? null) === (s.machine ?? null) && r.folder === s.folder));
+      // a task belongs to its own space, else to the space in its folder (core/tasks.js inSpace, as the window's counts)
+      const here = rows.filter((r) => !r.archived && (T as any).inSpace(s, r, all));
       return {
         ...s, at, icon: bar.icons[s.id] ?? null, pinned: bar.pinned.includes(s.id),
         // when something in its tabs last changed state (Herdr's tab changed_at: its terminals' status times), for

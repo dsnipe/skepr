@@ -397,6 +397,7 @@ def add_run(s, a, why, brief=None):
     try:
         if not space:
             raise Fail("It has no space to start in.")
+        t["space"] = bare(space)
         t["queue"] = {"argv": worker_argv(s, t, space), "space": space, "parent": a.get("parent")}
         t["state"], t["queued_at"] = "queued", now()
         a.pop("last_error", None)

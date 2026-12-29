@@ -210,3 +210,10 @@ for (const [who, look] of Object.entries(again)) {
     expect(r.lists[0].tasks.length).toBe(4);
   });
 }
+
+test("SF-284: a task added before it kept its space has it from its queue", () => {
+  const list = { folder: "/w/shop", tasks: [{ id: 1, title: "Queued", state: "queued", queue: { space: "vm-demo/sp5" } },
+    { id: 2, title: "Own", space: "sp3", queue: { space: "sp5" } }, { id: 3, title: "To do", state: "todo" }] };
+  const [got] = taskLists(`shop.json\n${JSON.stringify(list)}\n@@herdr-task-list@@\n`);
+  expect(got.tasks.map((x) => x.space)).toEqual(["sp5", "sp3", undefined]);
+});

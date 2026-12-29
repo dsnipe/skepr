@@ -286,6 +286,14 @@ describe("the asked project", () => {
   });
 });
 
+describe("a renamed folder's space (SF-284)", () => {
+  test("the folder's newest task says which space it is", () => {
+    const list = { machine: null, folder: "/w/new-name", name: "new-name", tasks: [{ id: 1, space: "sp1" }, { id: 2 }] };
+    const got = lib.choices([list], { spaces: [{ id: "sp1", machine: null, name: "Shop", folder: "/w/old-name" }] });
+    expect(got.map((c) => [c.label, c.folders[0].space])).toEqual([["Shop", "sp1"]]);
+  });
+});
+
 describe("a project not read", () => {
   test("a + never takes another project's folder: the person picks, and Add waits", async () => {
     const f = await form({ preset: { key: "p:far" } });
