@@ -1,5 +1,6 @@
 """SF-284: a task keeps the space it was added for in every state (To do, Queued, Scheduled), and an older one has it
 from its queue. The store is Scheduled's (test_herdr_task): a real list in a throwaway folder, agents and hc faked."""
+import home_guard  # noqa: F401  (first: every test on a throwaway home, never the real one)
 import json
 import os
 import sys
