@@ -3,30 +3,35 @@
 // core/search.js orders them.
 import type { Snapshot } from '@shared/types.ts'
 import * as S from '@core/search.js'
+import { projectsIn } from '@plugins/places/projects.ts'
 
 const { remember } = S as any
 
 export type Visit = { key: string; tab: string }
 /** A session: its space's Assistant (key c:<space>) or another tab's (key t:<address>, as the tab opens by) */
-export type Session = { key: string; tab: string; place: string; term: string | null; named: boolean; role: string | null; on: string | null; label: string; fields: (string | null | undefined)[] }
+export type Session = { key: string; tab: string; place: string; term: string | null; named: boolean; role: string | null; on: string | null; label: string; project: string | null; fields: (string | null | undefined)[] }
 
 const NOT_NAMED = ['Worker', 'Reviewer']
 
 export function sessionsOf(snap: Snapshot, machineName: (m?: string) => string): Session[] {
+  const remote = (snap.machines ?? []).length > 1 // one machine: its name would match letters on every row
+  const project = new Map(projectsIn(snap, snap.places).flatMap((x) => x.spaces.map((s) => [s.id, x.title] as const)))
   return snap.places.flatMap((p) => {
-    const one = (key: string, term: string | null, who: { role: string | null; on: string | null } | undefined, name?: string): Session => {
+    // tab: the tab's own id, which a session started again in it keeps
+    const one = (key: string, tab: string | undefined, term: string | null, who: { role: string | null; on: string | null } | undefined, name?: string): Session => {
       const role = who?.role ?? null, on = who?.on ?? null
       return {
-        key, tab: key, place: p.id, term, role, on, named: !!role && !NOT_NAMED.includes(role),
+        key, tab: tab ?? key, place: p.id, term, role, on, named: !!role && !NOT_NAMED.includes(role), project: project.get(p.id) ?? null,
         label: [role, on].filter(Boolean).join(' · ') || name || 'Agent',
-        fields: [role, on, name, p.name, machineName(p.machine)],
+        fields: [role, on, name, p.name, project.get(p.id), remote ? machineName(p.machine) : null],
       }
     }
     const own = p.assistantTab
     return [
-      ...(own ? [one(`c:${p.id}`, null, own.who ?? { role: 'Assistant', on: null })] : []),
+      // only one that runs or has its tab: every space carries an entry for the Assistant it could start
+      ...(own?.live || own?.id ? [one(`c:${p.id}`, own.id, null, own.who ?? { role: 'Assistant', on: null })] : []),
       // a shell's tab is no session
-      ...(p.tabs ?? []).filter((t) => t.agent || t.who?.role).map((t) => one(t.term, t.term, t.who, t.name)),
+      ...(p.tabs ?? []).filter((t) => t.agent || t.who?.role).map((t) => one(t.term, t.id, t.term, t.who, t.name)),
     ]
   })
 }
@@ -36,8 +41,9 @@ export function hereOf(snap: Snapshot, ui: { place: string; term: string | null;
   if (ui.task) return null
   const p = snap.places.find((x) => x.id === ui.place)
   if (!p) return null
-  const key = p.tabs?.some((t) => t.term === ui.term) ? ui.term! : `c:${p.id}`
-  return { key, tab: key }
+  const t = p.tabs?.find((x) => x.term === ui.term)
+  const key = t ? t.term : `c:${p.id}`
+  return { key, tab: (t ? t.id : p.assistantTab?.id) ?? key }
 }
 
 const KEPT = 'jump.recent'

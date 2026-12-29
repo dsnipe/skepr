@@ -13,11 +13,12 @@ const machineOf = (id) => id.slice(0, Math.max(id.lastIndexOf("/"), 0));
 //   spaces          [[canonical id, SpaceInfo]], in the window's order
 //   boundTo(space, project)  whether herdr-task keeps which session leads there (project-lead.js)
 //   data            the window's lists (project-header.js windowSessions)
-// -> { machine, leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } }, spaces: { <window space id>: <project> } }
-// A project whose lead's session is closed, or whose lead's space is closed, has no entry, and its spaces neither. One whose lead is
+// -> { machine, leads: { <project>: { title, dark, light, address, space, tab, assistant, away? } }, spaces: { <window space id>: <project> },
+//      titles: { <window space id>: <project title> } (every project's spaces, led or not: the search names them by it) }
+// A project whose lead's session is closed, or whose lead's space is closed, has no entry, and its spaces none in `spaces`. One whose lead is
 // on a machine that isn't connected has `away` and no address: nothing about it is known now. null: the file or the lists couldn't be read, so nothing is said.
 export function leadPlacesOf({ text, machine, window, spaces, boundTo, data }) {
-  const out = { machine, leads: {}, spaces: {} };
+  const out = { machine, leads: {}, spaces: {}, titles: {} };
   try {
     const root = readRoot(text);
     if (!root) return out;
@@ -26,6 +27,7 @@ export function leadPlacesOf({ text, machine, window, spaces, boundTo, data }) {
     for (const g of groups) {
       const colours = { dark: colourHex(g.project, true, text), light: colourHex(g.project, false, text) };
       const all = [...(g.lead ? [g.lead.space] : []), ...g.members].filter((id) => open.has(id)).map((id) => open.get(id).id);
+      for (const id of all) out.titles[id] = g.title;
       if (!g.lead) {
         const ref = parseLead(root.projects[g.project]?.lead, root.machine, machine);
         if (!ref || window?.machines?.[machineOf(ref.space)] !== false) continue;

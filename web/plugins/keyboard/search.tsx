@@ -44,7 +44,7 @@ function itemsOf(snap: Snapshot, q: string, ui: UI, fromChat: boolean, visited: 
     const p = snap.places.find((x) => x.id === s.place)!
     out.push({
       kind: 'session', key: `p:${s.key}`, label: s.label, icon: p.emoji ?? '#', at: 0,
-      sub: [s.previous ? 'Previous' : null, p.name, remote ? machineName(p.machine) : null].filter(Boolean).join(' · '),
+      sub: [s.previous ? 'Previous' : null, p.name, s.project !== p.name ? s.project : null, remote ? machineName(p.machine) : null].filter(Boolean).join(' · '),
       go: () => {
         goPlace(s.place)
         setUI({ term: s.term, task: null, kb: true })

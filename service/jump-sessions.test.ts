@@ -38,7 +38,7 @@ mock.module("herdr", () => fakeHerdr({
 mock.module("gpui-kit", () => fakeGpuiKit());
 mock.module("gpui-base", () => fakeGpuiBase());
 const { default: Jump } = await import("../mods/jump/main.js");
-const { here, visit } = await import("../mods/jump/recent.js");
+const { here, visit, watchRecent } = await import("../mods/jump/recent.js");
 
 beforeEach(() => {
   TERMS = fresh();
@@ -46,7 +46,7 @@ beforeEach(() => {
   on = { space: "sp1", tab: "t-as", pane: "c-as" };
   store = {
     "projects-sidebar.leads": ["lead"],
-    "projects-sidebar.lead-places": { machine: "here", leads: { docs: { title: "Docs rewrite", address: "lead", space: "sp2", tab: "t-lead" } }, spaces: { sp1: "docs", sp2: "docs" } },
+    "projects-sidebar.lead-places": { machine: "here", leads: { docs: { title: "Docs rewrite", address: "lead", space: "sp2", tab: "t-lead" } }, spaces: { sp1: "docs", sp2: "docs" }, titles: { sp1: "Docs rewrite", sp2: "Docs rewrite" } },
     "coordinator.slots": { s1: { space: "sp1", tab: "t-slot", pane: "c-slot", folder: "/h/shop-site" } },
   };
 });
@@ -131,4 +131,28 @@ test("remember() keeps the newest first, one entry a session", () => {
   expect(list.map((e: any) => e.key).join("")).toBe("jihgfedc");
   expect(remember(list, { key: "c", tab: "x" }).map((e: any) => e.key).join("")).toBe("cjihgfed");
   expect(orderSessions([], { recent: list })).toEqual([]);
+});
+
+test("a project with no lead still names its sessions", () => {
+  store["projects-sidebar.leads"] = [];
+  store["projects-sidebar.lead-places"] = { machine: "here", leads: {}, spaces: {}, titles: { sp2: "Docs rewrite" } };
+  expect(open("des rewrite").names).toEqual(["de2"]);
+});
+
+test("one machine: its name matches nothing", () => {
+  expect(open("computer").names).toEqual([]);
+});
+
+// The real ways in: the tab bar's watcher, and the box's own init.
+test("the tab bar's watcher notes where the person is, and the box opens with the one before first", () => {
+  let tick: any = null;
+  const cx: any = new Proxy({ spawn: () => {}, timer: { every: (_: number, f: any) => { tick = f; }, after: () => {} } }, { get: (t: any, k) => t[k] ?? (() => {}) });
+  watchRecent(cx);
+  on = { space: "sp2", tab: "t-design2", pane: "c-design2" };
+  tick(cx);
+  expect(store["jump.recent"]).toEqual([{ key: "de2", tab: "t-design2" }]);
+  on = { space: "sp1", tab: "t-as", pane: "c-as" };
+  const box: any = new Jump();
+  box.init({}, cx);
+  expect(box.rows("")[1].session).toBe("de2");
 });

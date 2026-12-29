@@ -1,6 +1,6 @@
 // The search's sessions: Assistants, leads and the roles the person gave, wherever they are, and (to go back to) whichever
 // session came before. core/search.js orders them; here they are gathered from what Herdr knows, and opened.
-import { run, shared } from "herdr";
+import { machines, run, shared } from "herdr";
 import { panes, spaces, terminals } from "./live.js";
 import { LEADS, ROLE, builtInRole, leads, ownerOf, roleOf, whoIs } from "./core/roles.js";
 import { chatPane } from "./core/spaces.js";
@@ -15,6 +15,7 @@ const on = (machine, id) => (id && machine && !String(id).includes("/") ? `${mac
 // Every session, unordered: { kind, key, tab, pane, address, named, role, on, label, space, project, fields }.
 // nameOf(space): what the sidebar calls a space; machineName(m).
 export function sessions({ nameOf, machineName }) {
+  const remote = machines().some((m) => m.name); // one machine: its name would match letters on every row
   const all = terminals(), ps = panes(), places = leadPlaces(), list = shared(LEADS), topics = shared("tabbar.topics") !== false;
   const paneOf = new Map(ps.map((p) => [p.pane, p]));
   const tabs = new Map(spaces().flatMap((space) => space.tabs.map((tab) => [tab.id, { space, tab }])));
@@ -43,8 +44,7 @@ export function sessions({ nameOf, machineName }) {
     const m = k ? machineOf(k.address) : machineOf(tab);
     const spaceId = at?.space.id ?? on(m, k?.labels?.["herdr.task.space"] ?? k?.labels?.["herdr.space"]);
     const space = at?.space ?? spaces().find((s) => s.id === spaceId) ?? null;
-    const slug = places?.spaces?.[space?.id] ?? null;
-    const project = slug ? places.leads?.[slug]?.title ?? slug : null;
+    const project = places?.titles?.[space?.id] ?? null;
     // the tab's name is one session's only (core/roles.js ownerOf)
     const name = at && (!k || ownerOf(inTab.get(tab) ?? []) === k) ? at.tab.name : null;
     const who = k ? whoIs(k, { lead, name, program: k.program?.name ?? null, topics })
@@ -56,7 +56,7 @@ export function sessions({ nameOf, machineName }) {
     return { kind: "session", key: `p:${key}`, session: key, tab, pane, address: k?.address ?? null, named, role, on: who.on,
       label: [who.role, who.on].filter(Boolean).join(" · ") || k?.program?.name || "Agent",
       space: spaceText, spaceId: space?.id ?? null, project, machine: m,
-      fields: [who.role, who.on, k?.name, spaceText, project, machineName(m)] };
+      fields: [who.role, who.on, k?.name, spaceText, project, remote ? machineName(m) : null] };
   });
 }
 
