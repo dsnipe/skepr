@@ -44,7 +44,7 @@ console.log(JSON.stringify(run({ AskCards, cards, words, key, req, Q, cx, calls,
 def node(scenario):
     src = CARDS
     src = re.sub(r'import \{ div \} from "gpui-kit";', "const div = () => ({});", src)
-    src = re.sub(r'import \{ InputState \} from "gpui-base";', "const InputState = { new: () => ({ value: () => '', release() {}, on() {}, focus() {} }) };", src)
+    src = re.sub(r'import \{ InputState \} from "gpui-base";', "const InputState = { new: () => { const b = { text: '', on_: {}, value: () => b.text, release() {}, on(k, f) { b.on_[k] = f; }, focus() { focus.on = false; b.on_.focus(); } }; return b; } };", src)
     src = src.replace('from "./core/asks.js"', 'from "%s"' % ASKS)
     src = src.replace("export class", "class").replace("export const", "const")
     src = "import { words, allow, deny, answer, answers, annotationsOf, chatAbout, dismiss, release } from '%s';\n" % ASKS + re.sub(r'import \{ allow.*?\n', "", src)
@@ -216,6 +216,37 @@ class MainKey(unittest.TestCase):
           return { empty, said: said(), answers: calls.find((c) => c.reply).reply.hookSpecificOutput.decision.updatedInput.answers };
         }""")
         self.assertEqual(r, {"empty": 0, "said": 1, "answers": {"Which?": "B"}})
+
+    def test_an_answer_of_your_own_is_sent_from_its_box(self):
+        out = node("""({ cards, words, key, req, Q, cx, calls, focus, at }) => {
+  focus.is_focused = () => focus.on; focus.focus = () => { focus.on = true; };
+  cx.timer = { after: (_ms, f) => f(cx) };
+  at(1e6);
+  const ask = { id: "a", words: words(req([Q("Scope?", ["Green", "Blue"])])), req: req([Q("Scope?", ["Green", "Blue"])]) };
+  cards.pressed(ask); cards.openOther(ask, 0, cx);
+  const b = cards.states.get("a").boxes[0], hint = () => cards.strips(ask).find((s) => s.key === "submit").ctls[0].hint;
+  const out = { lit: cards.lit(ask), holds: cards.holdsKeys(), hint: hint() };
+  const sent = () => calls.filter((c) => c.reply).length;
+  at(1e6 + 2000); b.on_.submit({ secondary: true }, cx); out.empty = sent();
+  b.text = "Red";
+  at(1e6 + 4000); b.on_.submit({}, cx); out.plain = sent();
+  at(1e6 + 6000); b.on_.submit({ secondary: true }, cx);
+  out.sent = calls.filter((c) => c.reply).map((c) => JSON.stringify(c.reply).includes("Red"));
+  return out;
+}""")
+        self.assertEqual(out, {"lit": True, "holds": True, "hint": "⌘⏎", "empty": 0, "plain": 0, "sent": [True]})
+
+    def test_a_long_request_still_folded_says_to_unfold_it(self):
+        out = node("""({ cards, words, focus }) => {
+  focus.is_focused = () => true;
+  const r = { tool_name: "Bash", tool_input: { command: Array.from({ length: 30 }, (_, i) => "echo " + i).join("\\n") } };
+  const ask = { id: "p", words: words(r), req: r };
+  cards.pressed(ask);
+  const note = () => cards.strips(ask).find((s) => s.key === "actions").note;
+  const folded = note(); cards.open.add("p");
+  return [folded, note()];
+}""")
+        self.assertEqual(out, ["Show all and read to the end, then ⌘⏎", "Read to the end, then ⌘⏎"])
 
     def test_a_card_that_went_leaves_its_keys_to_no_other(self):
         r = node("({ cards, words, key, cx, calls, at }) => { " + self.CARD + """

@@ -39,8 +39,8 @@ export class AskCards {
     this.main = new MainButton();
   }
 
-  // Whether this card holds the keyboard: the one last pressed or gone to, its keys coming in now.
-  lit(ask) { return this.keyed?.id === ask.id && Boolean(this.focus.is_focused?.()); }
+  // Whether this card holds the keyboard: the one last pressed or gone to, its keys coming in now, or its Other… box typed in.
+  lit(ask) { return this.keyed?.id === ask.id && (Boolean(this.focus.is_focused?.()) || Boolean(this.typing && this.states.get(ask.id)?.boxes.includes(this.typing))); }
 
   // What the main key (Cmd+Enter) presses on this card now: { run, whole (all of what is asked must have been on screen) }, or
   // null. Only a button that shows: a card of several questions has its Submit on the last look at the answers.
@@ -58,9 +58,9 @@ export class AskCards {
   shown(ask) { return !ask.words.cut && this.host.whole?.(ask) === true; }
 
   // Why the main key doesn't work yet on a card that holds the keyboard, in a few words.
-  waitsFor(ask) {
+  waitsFor(ask, folded = false) {
     if (ask.words.cut) return "Too long for a key: read it in the terminal";
-    return `Read to the end, then ${mainText()}`;
+    return folded ? `Show all and read to the end, then ${mainText()}` : `Read to the end, then ${mainText()}`;
   }
 
   // The strips of one ask's card. opts: { who (whose ask: "Claude", "HERD-12"), links (more
@@ -92,7 +92,7 @@ export class AskCards {
       if (!w.unread) ctls.push({ id: `ask-allow-${id}`, label: w.kind === "plan" ? "Approve" : "Allow", look: "primary", hint: shown ? mainText() : null, fn: (cx) => this.host.reply(ask, allow(), cx) });
       ctls.push({ id: `ask-deny-${id}`, label: w.kind === "plan" ? "Keep planning" : "Deny", look: "secondary",
         fn: (cx) => this.host.reply(ask, w.kind === "plan" ? deny("The person didn't approve this plan yet. Ask them what to change.") : deny(), cx) });
-      out.push({ key: "actions", kind: "controls", align: "start", ctls, note: lit && !shown && !w.unread ? this.waitsFor(ask) : null });
+      out.push({ key: "actions", kind: "controls", align: "start", ctls, note: lit && !shown && !w.unread ? this.waitsFor(ask, long && !open) : null });
     }
     return out;
   }
@@ -179,8 +179,10 @@ export class AskCards {
     this.host.reply(ask, answers(ask.req, map, annotationsOf(ask.words, map)), cx);
   }
 
-  // Whether one of these cards' own boxes (Other…) has the keyboard: one of a card that's gone counts no more.
+  // Whether one of these cards has the keyboard: the card itself (pressed()), or its own box (Other…): one that's gone counts
+  // no more.
   holdsKeys() {
+    if (this.keyed && this.focus?.is_focused?.()) return true;
     const b = this.typing;
     return Boolean(b) && [...this.states.values()].some((q) => q.boxes?.includes(b));
   }
@@ -289,8 +291,17 @@ export class AskCards {
       // which card box holds the keyboard: the chat's refocus() leaves it there (GitHub #1224)
       b.on("focus", () => { this.typing = b; });
       b.on("blur", () => { if (this.typing === b) this.typing = null; });
+      // the main key sends the answer from the box too, where Submit shows
+      b.on("submit", (e, cx) => {
+        if (!e?.secondary) return;
+        const m = this.lit(ask) ? this.mainOf(ask) : null;
+        // after this: sending lets go of the box
+        this.main.press(e, m ? ask.id : null, () => cx.timer.after(0, (cx) => m.run(cx)));
+        cx.notify();
+      });
     }
     const box = q.boxes[i];
+    this.keyed = ask;
     cx.timer.after(0, () => box.focus());
   }
 

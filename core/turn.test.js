@@ -101,6 +101,19 @@ test("a card is seen whole when it fits, or once its top and then its end were o
   expect(s.at("b", { top: 0, bottom: 900, from: 0, to: 300 })).toBe(false);
   expect(s.at("b", { top: 0, bottom: 900, from: 300, to: 600 })).toBe(false);
   expect(s.at("b", { top: 0, bottom: 900, from: 600, to: 900 })).toBe(true);
+  // jumped from its top to its end: the middle was never there, until it is read
+  expect(s.at("j", { top: 0, bottom: 900, from: 0, to: 300 })).toBe(false);
+  expect(s.at("j", { top: 0, bottom: 900, from: 600, to: 900 })).toBe(false);
+  expect(s.at("j", { top: 0, bottom: 900, from: 300, to: 600 })).toBe(false);
+  expect(s.at("j", { top: 0, bottom: 900, from: 600, to: 900 })).toBe(true);
+  // laid out anew half read: shorter or taller, what was unread stays so
+  expect(s.at("w", { top: 0, bottom: 900, from: 0, to: 300 })).toBe(false);
+  expect(s.at("w", { top: 0, bottom: 600, from: 300, to: 600 })).toBe(false);
+  expect(s.at("w", { top: 0, bottom: 600, from: 0, to: 300 })).toBe(false);
+  expect(s.at("w", { top: 0, bottom: 900, from: 600, to: 900 })).toBe(false);
+  expect(s.at("b", { top: 0, bottom: 900, from: 0, to: 300 })).toBe(false);
+  expect(s.at("b", { top: 0, bottom: 900, from: 300, to: 600 })).toBe(false);
+  expect(s.at("b", { top: 0, bottom: 900, from: 600, to: 900 })).toBe(true);
   // scrolled away from the buttons again
   expect(s.at("b", { top: 0, bottom: 900, from: 0, to: 300 })).toBe(false);
   // another card starts over: its end alone is not all of it

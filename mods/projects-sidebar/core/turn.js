@@ -47,22 +47,28 @@ export class MainKey {
   }
 }
 
-// Whether all of a card has been on screen: it fits the view, or its top was seen and now its end is. One per view; at():
-// from render and after a scroll, with the card's edges and the view's, in one measure. Another card starts over.
+// Whether all of a card has been on screen: read from its top down with nothing passed over, and its end in view now. A jump
+// to the end (a scrollbar, the chat's "newest" pill) leaves the middle unread. One per view; at(): from render and after a
+// scroll, with the card's edges and the view's, in one measure. Another card starts over.
 export class SeenWhole {
   constructor() {
     this.id = null;
-    this.top = false;
+    this.down = 0;     // how far below its top it has been seen without a gap
+    this.height = 0;
     this.whole = false;
   }
 
   at(id, { top, bottom, from, to }) {
-    if (id !== this.id) { this.id = id; this.top = false; this.whole = false; }
-    // not laid out yet, or not known: nothing was seen
-    if (![top, bottom, from, to].every(Number.isFinite) || bottom <= top || to <= from) return (this.whole = false);
-    if (top >= from - 1 && top < to) this.top = true;
+    const height = bottom - top;
+    if (id !== this.id) { this.id = id; this.down = 0; this.height = 0; this.whole = false; }
+    // not laid out yet
+    if (!(height > 0) || !(to > from)) return false;
+    // laid out shorter (a wider window): what was unread stays unread
+    if (height < this.height) this.down = Math.max(0, this.down - (this.height - height));
+    this.height = height;
+    if (from - top <= this.down + 1) this.down = Math.max(this.down, Math.min(height, to - top));
     // its end, with the buttons, is in view now
-    this.whole = this.top && bottom <= to + 1 && bottom > from;
+    this.whole = this.down >= height - 1 && bottom <= to + 1 && bottom > from;
     return this.whole;
   }
 }

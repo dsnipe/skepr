@@ -181,8 +181,9 @@ keyboard: a card that comes up by itself never takes it, so click it or go to it
 the key keeps its own meaning. A dangerous confirmation (close a space, end a session, delete a project) does nothing on plain
 Enter; Cancel and the main key are its two answers from the keyboard.
 
-- **What a permission or a plan asks has to have been on screen, to its end.** A long one says so and scrolls with the arrows,
-  Space and Page Up/Down; the key works once its end was shown.
+- **All of what a permission or a plan asks has to have been on screen**, from its top to its end with nothing passed over: a jump
+  to the end doesn't count. The card says so until then. In Tasks a long one scrolls with the arrows, Space and Page Up/Down; in
+  the chat **Show all** unfolds it and it scrolls with the conversation.
 - **A press counts for the card it was meant for.** It does nothing in the first half second after a card appeared or
   changed, while the key is held, and for 0.6 seconds after a main button ran in any card (`core/turn.js`).
 
