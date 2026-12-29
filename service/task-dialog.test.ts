@@ -104,7 +104,7 @@ describe("what opens it", () => {
     expect(opened).toHaveLength(3);
   });
 
-  test("Ctrl+K's jump, with a worker and without", () => {
+  test("the jump, with a worker and without", () => {
     const j: any = Object.create(Jump.prototype);
     const at_ = { machine: null, folder: "/tmp/shop", slug: "shop", id: 3 };
     j.openTask({ ref: "SHOP-3", label: "Third", at_, last: null, live: [{ address: "t15", role: "worker" }] });

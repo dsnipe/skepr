@@ -513,7 +513,7 @@ describe("Tasks: the minimal panel", () => {
     expect(byId("task-search")).toBeUndefined();
   });
 
-  test("Ctrl+K's jump opens the field with its words, out of any scope", async () => {
+  test("the jump opens the field with its words, out of any scope", async () => {
     const t = await open();
     shown["tasks.scope"] = "p:b";
     shown["tasks.searchreq"] = { q: "login", at: Date.now() };

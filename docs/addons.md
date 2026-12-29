@@ -14,7 +14,7 @@ machines on Machines and Web on Phone & web (`off` under `everywhere` in `~/.con
 | Chat | always on | Agents as a chat, model choice, opened images | — |
 | Questions and permissions | always on | Question and permission cards from Claude Code and Codex hooks. Needs Chat | — |
 | Secrets | always on | `herdr-secret`, the masked card, Settings → Secrets | — |
-| Keyboard | always on | Jump (Ctrl+K), the keys list (Ctrl+Shift+?) | — |
+| Keyboard | always on | Jump (Cmd+K on a Mac, Ctrl+Shift+K on Linux), the keys list (Ctrl+Shift+?) | — |
 | Artifacts | yes | Agents' reports and draft screens beside the chat, `herdr-artifact` | No Artifacts button in the tab bar |
 | Voice | yes | Calls with Skepr (ElevenLabs), dictation (ElevenLabs speech to text, the same key). Needs Chat | No call or mic buttons; their keys do nothing |
 | Reactions | yes | React to a message with an emoji. Needs Chat | No smiley on messages. Its switch, **Emoji reactions**, turns the agents' own off with it |

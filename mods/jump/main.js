@@ -1,4 +1,4 @@
-// Jump (Ctrl+K, as Skepr's ⌘K): one box that finds a space, a task, an artifact or a machine and
+// Jump (Cmd+K on a Mac, Ctrl+Shift+K on Linux: keys.json): one box that finds a space, a task, an artifact or a machine and
 // goes there. Opened with mod.open:jump (again closes it), a popup at the top of the window.
 // Type to filter: every word typed must be in the item somewhere, any case (Skepr's
 // matches()). Tasks by id, title, status line, summary and where they ran, Done and archived
@@ -12,7 +12,7 @@
 //   artifact  the viewer over the focused pane when it's a chat (or the task's chat in the Tasks
 //             panel, when the keyboard was there), as a card there opens it (artview.js); else
 //             (a terminal, or its place not known yet) the Artifacts sidebar, else the whole window
-// Ctrl+Shift+K opens this too: it's the one switcher.
+// It's the one switcher.
 // Tasks and artifacts are read from every machine's ~/.local/share/skepr/tasks and ~/.local/share/skepr/artifacts once
 // as it opens, as the Tasks and Artifacts panels read them.
 

@@ -3,7 +3,7 @@
 // changed only through the herdr-artifact CLI (bin/herdr-artifact), which agents use. This panel
 // only shows them: a click opens one inside this sidebar (drill in, ‹ Artifacts back; see
 // sidebar.js); a layout without that view opens it full window (artview.js), as chat cards and
-// Ctrl+K do. Those are the only two ways. An artifact on another machine is pulled into this app
+// the search do. Those are the only two ways. An artifact on another machine is pulled into this app
 // (art-<machine>-<id>) as it opens. With All, every folder's show, each with its folder.
 //
 // The same mod is also the header over an artifact in the sidebar (props.head), that view's

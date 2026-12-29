@@ -4994,7 +4994,7 @@ export default class Chat extends View {
     return { x: p.x - local.rx, y: p.y - (local.ry ?? 0), width: Math.round(this.width * z), height: Math.round((this.height ?? 700) * z) };
   }
 
-  // Where this chat is and whether its box has the keyboard, for Ctrl+K's artifacts (artview.js
+  // Where this chat is and whether its box has the keyboard, for the search's artifacts (artview.js
   // chatArea()): its pane's, or "thread" for a task's chat in the Tasks panel. The area is noted
   // when the pointer's event bounds say it moved or resized (b), forgotten on a resize (null).
   areaKey() { return this.inner || this.thread ? "thread" : this.myPane(); }
@@ -5462,7 +5462,7 @@ export default class Chat extends View {
   }
 
   // An artifact over this chat pane, exactly like an opened image: the image viewer's shell (the
-  // person's decision; Ctrl+K opens the same, artview.js). A "Published X v2" line opens v2; the
+  // person's decision; the search opens the same, artview.js). A "Published X v2" line opens v2; the
   // card, the latest.
   openArtifact(row) {
     // in the task's dialog, a modal over it

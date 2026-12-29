@@ -3004,9 +3004,45 @@ HERDRS_OWN = ("cmd-,", "cmd-/")
 
 
 def our_keys(src):
-    """Skepr's keys as they go into keys.json on this machine: {section: {key: action}}."""
+    """Skepr's keys as they go into keys.json on this machine: {section: {key: action}}. In Skepr's own file "macos" and
+    "linux" hold the sections of one system only, over what every system gets; Herdr's file never sees those two words."""
     with open(os.path.join(src, "keys.json")) as f:
-        return json.load(f)
+        keys = json.load(f)
+    only = {name: keys.pop(name, {}) for name in ("macos", "linux")}
+    for ctx, binds in only["macos" if sys.platform == "darwin" else "linux"].items():
+        keys.setdefault(ctx, {}).update(binds)
+    return keys
+
+
+def drop_moved_keys(r, ours, have, out, old):
+    """The keys an earlier Skepr put and this one no longer binds here (one moved to another key): taken out where they
+    still say what it put, with what stood there before put back; one the person changed since is theirs. A key whose action has
+    no other key of Skepr's yet (the new one is the person's) stays, so that nothing is left without a key."""
+    changed = False
+    for name in [n for n in out if n in old]:
+        ctx, key = name.split(" ", 1)
+        if ctx not in ours or key in ours[ctx]:
+            continue
+        k, binds = out[name], have.get(ctx, {})
+        if binds.get(key) != k["value"]:
+            out.pop(name)
+            continue
+        now = [(c, x) for c, keys in ours.items() for x, v in keys.items() if v == k["value"]]
+        bound = [x for c, x in now if have.get(c, {}).get(x) == k["value"]]
+        if now and not bound:
+            continue
+        out.pop(name)
+        # there before Skepr came, with the same action: the person's own
+        if not k["added"] and k["was"] is None:
+            continue
+        if k["was"] is None:
+            del binds[key]
+        else:
+            binds[key] = k["was"]
+        changed = True
+        r.notes.append(f"keys.json: {ctx} {key} is no longer Skepr's ({k['value']} is on {', '.join(bound)} now)" if bound
+                       else f"keys.json: {ctx} {key} is no longer Skepr's")
+    return changed
 
 
 def herdr_apps():
@@ -3151,6 +3187,7 @@ def merge_keys(r, src, rec, mode, yes):
             out[name] = {"value": value, "was": was, "added": was is None}
             have.setdefault(ctx, {})[key] = value
             changed = True
+    changed = drop_moved_keys(r, ours, have, out, old) or changed
     if unknown or (mode == "keep" and not defaults):
         r.notes.append("keys.json: Herdr's app wasn't found, or its default keys in it, so every key in use counts as yours")
     if stayed:

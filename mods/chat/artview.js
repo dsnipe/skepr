@@ -1,7 +1,7 @@
-// The artifact viewer (the person's decision): a chat card, Ctrl+K and a task's proof open an
+// The artifact viewer (the person's decision): a chat card, the search and a task's proof open an
 // artifact here; the Artifacts sidebar shows one in place instead (mods/artifacts). The image
 // viewer's shell: mods/chat-image's toolbar (props.artifact, its artifact-bar.js) over the
-// artifact's own mod, on a backdrop in the theme's colors. From a chat (its card, or Ctrl+K over
+// artifact's own mod, on a backdrop in the theme's colors. From a chat (its card, or the search over
 // the shown chat pane) it covers that chat pane only, exactly like an opened image; with no
 // pane to cover, the whole window. From a dialog (the Accept card's Proof) it opens as a modal
 // of a fitting size over that dialog instead (artifact.modal), and closing it returns there.
@@ -82,7 +82,7 @@ export function openViewer(a, area = null, show = showViewer) {
 
 // Where each chat is in the window, and whether it has the keyboard (shared "chat.areas": { [key]:
 // { area: { x, y, width, height } | null, focus, at } }; key: its pane, or "thread" for the task's
-// chat inside the Tasks panel), so Ctrl+K opens an artifact over the chat it was pressed in, as a
+// chat inside the Tasks panel), so the search opens an artifact over the chat it was pressed in, as a
 // card there would. A chat notes its area from the pointer (a move or press on it, the event's
 // bounds), only when it changed, and forgets it on a resize (null) until the pointer is back; it
 // notes its box getting or losing the keyboard (focus, at: when).
@@ -103,9 +103,9 @@ export function noteChatArea(key, patch) {
   setShared(AREAS, next);
 }
 
-// The chat an artifact opens over from Ctrl+K (opened at `since`): the focused pane when it's a
+// The chat an artifact opens over from the search (opened at `since`): the focused pane when it's a
 // chat (the zoomed pane only, when one is), or the task's chat in the Tasks panel when the
-// keyboard was there instead (its box let go of it as Ctrl+K opened, after the pane's did). null
+// keyboard was there instead (its box let go of it as the search opened, after the pane's did). null
 // when the keyboard was in no chat, or its place isn't known yet.
 export function chatArea(since = Date.now()) {
   const all = shared(AREAS) ?? {}, f = focused();

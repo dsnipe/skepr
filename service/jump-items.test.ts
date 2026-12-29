@@ -1,4 +1,4 @@
-// Jump (Ctrl+K) builds every space, task and artifact to search them: what Herdr knows is asked once for the lot, not
+// Jump builds every space, task and artifact to search them: what Herdr knows is asked once for the lot, not
 // once an item. Counted at 200 and 2000 artifacts and tasks, with nothing typed and with a search.
 import { expect, mock, test } from "bun:test";
 import { fakeHerdr } from "./fake-herdr";

@@ -474,6 +474,9 @@ again. Codex does; Claude Code doesn't and leaves a plain shell. So each tick (`
 
 ## Keys
 
+`keys.json` holds what every system gets; its sections `macos` and `linux` hold one system's own, laid over that by `our_keys`
+(Herdr's file never gets those two names). A key removed or moved there is taken out of people's files by `drop_moved_keys`.
+
 `merge_keys` in `bin/skepr` puts `keys.json` into the person's (`our_keys` is where its keys are read; [what the person
 sees](install.md#your-keys)). Herdr writes its defaults into the same file as the person's keys and doesn't mark them, so
 `herdr_defaults` reads them out of the app's program: it embeds the whole default `keys.json` of this system, and those of
