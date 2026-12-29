@@ -96,6 +96,7 @@ export default class SkeprSettings extends View {
     this.sec = secretsInit(cx);
     this.secFor();
     // Tasks > Base branch, a space's (base-branch.js).
+    this.boxSaves = new Set();
     this.bb = baseInit(this);
     // Tasks > Branch names, Everywhere's or a space's (branch-names.js).
     this.bn = branchInit(this);
@@ -181,7 +182,14 @@ export default class SkeprSettings extends View {
     return this.pushing;
   }
 
-  async apply(edit) {
+  // One change at a time: two at once (boxes left together) would read the same file, and the later write lose the first.
+  apply(edit) {
+    const p = (this.applying ?? Promise.resolve()).then(() => this.applyNow(edit));
+    this.applying = p.catch(() => {});
+    return p;
+  }
+
+  async applyNow(edit) {
     for (let i = 0; i < 3; i++) {
       await this.load();
       const next = JSON.parse(JSON.stringify(this.cfg));
@@ -247,7 +255,14 @@ export default class SkeprSettings extends View {
 
   // The boxes still typed in (branch names, base branch, CLI flags), saved where each belongs as they are left.
   saveBoxes() {
-    return [this.bn, this.bb, ...Object.values(this.fl)].filter((b) => b.focus).map((b) => { b.focus = false; return b.save().catch(() => {}); });
+    for (const b of [this.bn, this.bb, ...Object.values(this.fl)]) if (b.focus) { b.focus = false; b.save(); }
+  }
+
+  // A box's save under way: the window waits for it before it closes.
+  track(saving) {
+    const p = saving.catch(() => {}).finally(() => this.boxSaves.delete(p));
+    this.boxSaves.add(p);
+    return p;
   }
 
   // Reset: this scope's own value goes, and what it inherits applies again.
@@ -313,7 +328,8 @@ export default class SkeprSettings extends View {
 
   // Into a space's own settings (null: every space's). A page it doesn't have goes to its first.
   pickScope(id, cx) {
-    const saving = Promise.all([this.flushNotes(), autopilotFlush(this), ...this.saveBoxes()]);
+    const saving = Promise.all([this.flushNotes(), autopilotFlush(this)]);
+    this.saveBoxes(); // on their own: checking one can take seconds, and the page doesn't wait for it
     this.scope = id;
     this.listOpen = null;
     this.levelOpen = false;
@@ -413,10 +429,19 @@ export default class SkeprSettings extends View {
 
   // Escape, a click beside the window, and Herdr's own close: a note or a box typed in a moment ago is still saved. The
   // window goes once it is: a closed one's calls are never answered.
-  close() {
+  close() { return this.leave(); }
+
+  // then: what comes right after it has closed.
+  leave(then) {
+    if (this.leaving) return this.leaving;
     const overlay = props().overlay;
     this.sec?.value.set_value("");
-    return Promise.all([this.flushNotes(), autopilotFlush(this), ...this.saveBoxes()]).finally(() => closeOverlay(overlay));
+    this.saveBoxes();
+    const saved = async () => {
+      await Promise.all([this.flushNotes(), autopilotFlush(this)]);
+      while (this.boxSaves.size) await Promise.all(this.boxSaves);
+    };
+    return (this.leaving = saved().finally(() => { this.leaving = null; closeOverlay(overlay); then?.(); }));
   }
 
   // A text file in an editor over this window (mods/coordinator's instructions view); this
@@ -752,7 +777,7 @@ export default class SkeprSettings extends View {
     // Herdr's own settings, with its update dot (as the sidebar foot's Settings): this window closes for them.
     const app = updates()?.app ?? {};
     const herdr = h_flex().id("herdr-settings").h(30).gap(10).px(10).flex_none().items_center().rounded(RADIUS.card).cursor_pointer().hover((st) => st.bg(t.hover))
-      .on_click((_e, cx) => { cx.stop_propagation(); this.close(); run("app.settings"); })
+      .on_click((_e, cx) => { cx.stop_propagation(); this.leave(() => run("app.settings")); })
       .child(svg(I("external-link")).size(15).flex_none().text_color(t.dim))
       .child(div().text_size(TEXT.body).text_color(t.muted).child(HERDR_SETTINGS))
       .when(Boolean(app.ready || app.available), (el) => el.child(div().id("herdr-update-dot").size(6).flex_none().rounded_full().bg(t.accent)));

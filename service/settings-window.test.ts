@@ -137,11 +137,12 @@ describe("a box typed in", () => {
     w.draw();
     type(w.view.bn, "work/{n}");
     type(w.view.fl.claude, "--chrome");
+    type(w.view.bb, "develop");
     w.view.pickScope(API, cx);
     w.draw();
     w.view.bn.box.on_.blur({}, cx); // the box loses the focus only now
     await settled();
-    expect(world.cfg.spaces[SITE].tasks).toEqual({ branch: "work/{n}", claude_flags: ["--chrome"] });
+    expect(world.cfg.spaces[SITE].tasks).toEqual({ branch: "work/{n}", claude_flags: ["--chrome"], base: "develop" });
     expect(world.cfg.spaces[API]?.tasks).toBeUndefined();
   });
 
@@ -157,6 +158,22 @@ describe("a box typed in", () => {
     await closing;
     expect(world.ran).toEqual([["close"]]);
     expect(world.cfg.spaces[SITE].tasks).toEqual({ codex_flags: ["--search"] });
+  });
+
+  test("a save already under way is waited for too, and a second Escape closes no sooner", async () => {
+    world.cfg = {};
+    const w = await open("tasks", SITE);
+    w.view.opened["fold-tasks"] = true;
+    w.draw();
+    type(w.view.bb, "develop");
+    world.ran.length = 0;
+    w.view.bb.box.on_.blur({}, cx);
+    const closing = Promise.all([w.view.close(), w.view.close()]);
+    await Promise.resolve();
+    expect(world.ran).toEqual([]);
+    await closing;
+    expect(world.ran).toEqual([["close"]]);
+    expect(world.cfg.spaces[SITE].tasks).toEqual({ base: "develop" });
   });
 });
 

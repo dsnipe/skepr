@@ -12,7 +12,7 @@ export function branchInit(view) {
   const b = { box: InputState.new({ placeholder: "" }), scope: null, shown: false, err: "", focus: false, setting: false };
   b.box.on("change", (_e, cx) => { if (!b.setting) { b.err = ""; cx.notify(); } });
   b.box.on("focus", (_e, cx) => { b.focus = true; cx.notify(); });
-  b.save = () => save(view, b);
+  b.save = () => view.track(save(view, b));
   const keep = (cx) => cx.spawn(async (cx) => { await b.save(); cx.notify(); });
   b.box.on("blur", (_e, cx) => { b.focus = false; keep(cx); });
   b.box.on("submit", (_e, cx) => keep(cx));

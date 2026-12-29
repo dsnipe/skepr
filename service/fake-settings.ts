@@ -27,6 +27,7 @@ async function exec(_cmd: string, args: string[] = []) {
   if (args.includes("rev-parse")) return answer(args[1]);
   if (args.includes("symbolic-ref")) return answer("main");
   if (args.includes("flags")) return answer({ flags: args.at(-1)!.split(/\s+/) });
+  if (args.includes("show-ref")) return answer("", args.at(-1) === "refs/heads/develop" ? 0 : 1);
   return answer("", 1);
 }
 async function readTextFile(path: string) {
