@@ -19,6 +19,7 @@ import { RoleMenu, RoleDialog, mayHaveRole } from "./role.js";
 import { MoveMenu } from "./move-menu.js";
 import { ProjectsMenu, askSidebar } from "./projects-menu.js";
 import { chatPane } from "./core/spaces.js";
+import { keyFor, keyText } from "./core/keys.js";
 import { placesFor } from "./move.js";
 import { leadBy, leadViewOf, onlyLeadView, pinnedLead, stopLead } from "./lead-tab.js";
 import { errorText } from "./host-full.js";
@@ -164,31 +165,25 @@ function menuIcon(command, args) {
   return `mods/workspace-chrome/${name}.svg`;
 }
 
-// The key bound to a command, for the hint on the right.
-function shortcut(name, args) {
-  if (name === "coordinator.switch" || name === "projects.join") return "\u203a";
-  // Bound in this layout's keys, on the key New space has everywhere else.
-  if (name === "tabs-tasks.newspace") return shortcut("space.new");
-  // `pane.split:right` binds pane.split with { direction: "right" }.
-  const value = args && Object.values(args)[0];
-  const k = keys().find((b) => b.section === "global" && (b.action === name || b.action === `${name}:${value}`));
-  return k ? keyText(k.keys) : "";
+// Skepr's own command behind the same key, which the layout may bind in place of Herdr's.
+const SAME = { "tab.rename": "tabs-tasks.rename-tab", "tab.close": "tabs-tasks.close", "space.rename": "tabs-tasks.rename-space" };
+
+// Whether the command's key would act on what this row does: a key acts on the shown tab, space and pane only.
+function inFront(name, args) {
+  if (args?.pane) return panes().some((p) => p.pane === args.pane && p.focused);
+  if (!args?.id || !/^(tab|space)\./.test(name)) return true;
+  const space = spaces().find((s) => s.active);
+  return args.id === (name.startsWith("tab.") ? space?.tabs.find((t) => t.active)?.id : space?.id);
 }
 
-// keys.json's "ctrl-shift-t" as the person reads it: "Ctrl+Shift+T" (⌃⇧T on macOS), as new-menu-tasks shows it.
-function keyText(keys) {
-  const mac = window()?.platform === "macos";
-  const names = mac ? { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘", fn: "fn" } : { ctrl: "Ctrl", alt: "Alt", shift: "Shift", cmd: "Super", fn: "Fn" };
-  const alias = { secondary: mac ? "cmd" : "ctrl", super: "cmd", win: "cmd" };
-  return keys.trim().split(/\s+/).map((stroke) => {
-    const parts = stroke.split("-");
-    let key = parts.pop();
-    if (key === "") { key = "-"; parts.pop(); }
-    const held = new Set(parts.map((m) => alias[m.toLowerCase()] ?? m.toLowerCase()));
-    if (/^[A-Z]$/.test(key)) held.add("shift");
-    const label = key.length === 1 ? key.toUpperCase() : key[0].toUpperCase() + key.slice(1).toLowerCase();
-    return [...Object.keys(names).filter((m) => held.has(m)).map((m) => names[m]), label].join(mac ? "" : "+");
-  }).join(" ");
+// The key that does what the row does, here, for the hint on the right.
+function shortcut(name, args) {
+  if (name === "coordinator.switch" || name === "projects.join") return "›";
+  if (!inFront(name, args)) return "";
+  // `pane.split:right` binds pane.split with { direction: "right" }.
+  const value = args && Object.values(args)[0];
+  const stroke = keyFor(keys(), shared("layout"), [`${name}:${value}`, ...(SAME[name] ? [SAME[name]] : []), name]);
+  return stroke ? keyText(stroke, window()?.platform === "macos") : "";
 }
 
 export default class Menu extends View {

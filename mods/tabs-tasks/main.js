@@ -9,7 +9,7 @@ import { startInbox, count as inboxCount, readyCount, showInbox, toAlert } from 
 import { serveRemote } from "./secrets.js";
 import { watchService } from "./service.js";
 import { startBridge } from "./bridge.js";
-import { countBadge, H, TEXT, RADIUS } from "./ui.js";
+import { countBadge, openSettings, H, TEXT, RADIUS } from "./ui.js";
 import { stateMark } from "./state-mark.js";
 import { groupWord, sessionWord, toneHex, waits } from "./core/session-state.js";
 import { tabSays } from "./tab-words.js";
@@ -28,6 +28,7 @@ import { PanelWidths } from "./widths.js";
 import { LeftPanel } from "./left-panel.js";
 import { InsightsPanel } from "./insights-panel.js";
 import { watchVoice } from "./voice-start.js";
+import { tasksCommand } from "./palette.js";
 import { askedMove, moveSession, placesFor } from "./move.js";
 import { guardStart } from "./host-full-view.js";
 import { leadTabOf, showLead } from "./lead-tab.js";
@@ -133,6 +134,14 @@ export default class Tabs extends View {
         if (c === "newspace") newSpace(spaces().find(s => s.active));
         // This computer's + in the Spaces sidebar: the dialog here, whatever space is shown.
         if (c === "newspace-local") newSpace(null);
+        // The palette's Tasks, New task, filters and Group by (palette.js).
+        tasksCommand(c);
+        // The palette's Skepr settings and Assistant.
+        if (c === "settings") openSettings();
+        if (c === "assistant") {
+          const s = spaces().find(s => s.active);
+          if (s) openCoordinator(s, true);
+        }
         // Ctrl+Shift+P (keys.json) and the palette's Plan: the Plan window, shown here since this bar always is.
         if (c === "plan") openPlan();
         // More's Insights (menu-tasks), in a narrow window.
