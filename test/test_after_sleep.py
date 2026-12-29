@@ -39,7 +39,7 @@ class Case(unittest.TestCase):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.dir, self.clock, self.sent = d.name, T0, []
-        self.patch(activity, "NAPS", os.path.join(self.dir, ".naps.json"))
+        self.patch(activity, "NAPS", os.path.join(self.dir, ".naps.state"))
         for m in (tick, agents, automations):
             self.patch(m, "now", lambda: self.clock)
         self.patch(tick, "send", lambda a, text, **kw: self.sent.append(text) or True)
@@ -138,6 +138,22 @@ class CutBySleep(Case):
     def test_a_time_already_past_is_never_in_1m(self):
         r = {"reason": "Provider server error", "due": self.clock - 33 * MIN}
         self.assertEqual(agents.retry_line(r), "Provider server error · retrying")
+
+
+class SchedulerRound(Case):
+    def test_it_records_the_sleep_before_it_counts_anything(self):
+        """The scheduler may run first after a wake: it must not read a slept-over task as stalled or old news."""
+        order = []
+        self.patch(automations, "STORE", self.dir)
+        self.patch(automations, "SEEN", os.path.join(self.dir, "seen.json"))
+        self.patch(automations, "note_naps", lambda: order.append("naps"))
+        self.patch(automations, "unfinished_pass", lambda report: None)
+        self.patch(automations, "store_files", lambda: [])
+        self.patch(automations, "feeds_for", lambda lists: {})
+        for name in ("retry_pass", "archive_pass"):
+            self.patch(automations, name, lambda report, n=name: order.append(n))
+        automations.one_pass({})
+        self.assertEqual(order[:2], ["naps", "retry_pass"])
 
 
 class Placeholder(Case):

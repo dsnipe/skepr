@@ -72,7 +72,7 @@ def slept_since_last_pass(state, wall=None, mono=None):
 
 # When the machine slept, for every clock that counts waiting: a retry's (tick.retry_one) and a task's quiet spell
 # before "stalled" (automations.diff_events). {wall, mono, naps: [[ended ms, ms asleep]]}.
-NAPS = os.path.join(STORE, ".naps.json")
+NAPS = os.path.join(STORE, ".naps.state")
 NAPS_KEPT = 200
 
 

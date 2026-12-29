@@ -7,4 +7,5 @@ test("an empty prompt's hint goes, the cursor's letter with it", () => {
 
 test("typed words stay, wherever the cursor is", () => {
   expect(undimmed("❯ \x1b[7mg\x1b[0mo on")).toBe("❯ go on");
-  expect(undimmed("❯ \x1b[7mx\x1b[0m")).toBe("❯ x");});
+  expect(undimmed("❯ \x1b[7mx\x1b[0m")).toBe("❯ x");
+});
