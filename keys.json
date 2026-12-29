@@ -13,6 +13,8 @@
     "alt-right": "tab.next",
     "alt-down": "space.next",
     "alt-up": "space.prev",
+    "alt-shift-down": "tabs-tasks.session-next",
+    "alt-shift-up": "tabs-tasks.session-prev",
     "alt-enter": "pane.split:right",
     "alt-shift-enter": "pane.split:down",
     "alt-escape": "pane.close",

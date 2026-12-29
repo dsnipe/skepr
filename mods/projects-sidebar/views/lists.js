@@ -10,7 +10,8 @@ import { agents, inRender, panes, terminals } from "../live.js";
 import { Spaces } from "./spaces.js";
 import { Agents } from "./agents.js";
 import { TEXT, leadMarkOf } from "./ui.js";
-import { detachedByTab, detachedStatus, tabSessions } from "../project-header.js";
+import { detachedStatus } from "../project-header.js";
+import { spaceSessions } from "../walk.js";
 
 const TABS = ["spaces", "agents"];
 
@@ -34,6 +35,7 @@ export class Lists {
         closed: (address, task) => sp.feed.closed(address, task),
       };
     };
+    this.spaces.pinned = () => this.agents.pins;
     this.agents.openSpace = (id) => this.spaces.openSpace(id);
     this.agents.spaceMenu = (w) => this.spaces.menu(w);
     // This sidebar stays, so it takes the answers of a quiet row's menu (SF-221): the question's, and "Pin to the top".
@@ -149,18 +151,10 @@ export class Lists {
         .child(row.h(this.agents.rowHeight(say)).pl(22).flex_1().min_w(0));
     const shownTab = focused()?.tab;
     // Only AI sessions show. A tab counts when an agent runs in one of its panes, or a detached agent (an Assistant's
-    // chat tab) is tied to it; a tab holding only terminals is left out. The rule is project-header.js's, as in the Agents tab.
-    const detached = detachedByTab(terminals(), panes());
-    // A space's sessions in the order its tabs are in the tab bar, so rows stay put as their state changes.
+    // chat tab) is tied to it; a tab holding only terminals is left out (walk.js, the walk of Alt+Shift+Up/Down too). A space's
+    // sessions come in the order its tabs are in the tab bar, so rows stay put as their state changes.
     const statusOf = (x) => (x.kid ? x.st : x.a ? x.a.status : detachedStatus(x.term, shared("chat.seen"))) ?? "idle";
-    // An Assistant's (coordinator's) tab, which the tab bar puts first (tabs-tasks/coordinator.js isCoordinatorTab).
-    const slots = Object.values(shared("coordinator.slots") ?? {});
-    const isCoord = (k) => k?.state === "live" && (k.labels?.["herdr.role"] === "coordinator" || k.template === "assistant" || k.template === "coordinator");
-    const coordTab = (tab) =>
-      Boolean(detached.get(tab.id)?.some(isCoord) || all.some((a) => a.tab === tab.id && isCoord(terms.get(a.address)))
-        || slots.some((s) => s.tab === tab.id && panes().some((p) => p.pane === s.pane && p.tab === tab.id)));
-    const terms = new Map(terminals().map((k) => [k.address, k]));
-    const paneAt = new Map(panes().map((p, i) => [p.pane, i]));
+    const data = { agents: all, terminals: terminals(), panes: panes(), slots: shared("coordinator.slots") };
     // Asked several times a row: worked out once a draw.
     const once = (work) => {
       const kept = new Map();
@@ -171,14 +165,9 @@ export class Lists {
     };
     const aside = this.spaces.leadsAside().filter((l) => !pins.includes(l.address));
     const itemsOf = once((w) =>
-      [...w.tabs]
-        .sort((a, b) => coordTab(b) - coordTab(a))
-        .flatMap((tab) =>
-          tabSessions(tab, all.filter((a) => a.tab === tab.id), paneAt, detached)
-            // A pinned one has its row above every space; a lead's is its project's heading.
-            .filter((x) => !pins.includes((x.a ?? x.term).address) && !aside.some((l) => l.address === (x.a ?? x.term).address))
-            .map((x) => (x.a ? x : { ...x, tab })),
-        ));
+      spaceSessions(w, data)
+        // A pinned one has its row above every space; a lead's is its project's heading.
+        .filter((x) => !x.waiting && !pins.includes((x.a ?? x.term).address) && !aside.some((l) => l.address === (x.a ?? x.term).address)));
     const addressOf = (x) => (x.a ?? x.term ?? x.kid).address;
     // The workers and reviewers of tasks with no tab have no row here (the Agents tab lists them), but what they say is counted
     // with the space's: Agents.team, under its rows, under the sessions of it pinned above and under the lead that lives there.

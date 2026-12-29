@@ -127,6 +127,8 @@ What helps when you test Skepr and try a change, and the traps. The commands to 
   stub's `timer.after` must not run a timer with a delay at once, or a loop with a time limit never ends.
 - In the sidebar's node tests (`test/projects/sidebar`) a drawn stand-in element answers to every name, `then` too: never return
   one from an async function (wrap it, `{ root }`), or the test hangs.
+- In `test/projects/sidebar`, import a mod that imports `herdr` with `await import()` after `fake/window.js`: a static import resolves
+  before the stand-ins register.
 - A name a mod newly uses from the `"herdr"` module also goes into `NAMES` in `service/fake-herdr.ts`, or the bun tests fail.
 - The whole window chat, with its loops, on a clock the test moves (several copies, two windows, real files):
   `service/chat-copies.test.ts`.

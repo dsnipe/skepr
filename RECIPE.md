@@ -48,7 +48,8 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
   shown.
 - Cmd+K (Ctrl+Shift+K on Linux) opens Jump (sessions, spaces, tasks, artifacts), Cmd+Y (Ctrl+Shift+Y) the next thing that waits on
   you, Cmd+Enter (Ctrl+Enter) presses a card's main button. Ctrl+Shift+? the keys list, Ctrl+Shift+D dictates, Ctrl+Shift+Space
-  starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down a space, Alt+Enter splits.
+  starts a voice call, Ctrl+F finds in the chat. Alt+1…9 pick a tab, Alt+0 the project's lead, Alt+Up/Down the next lead or Assistant,
+  Alt+Shift+Up/Down the next session, Alt+Enter splits.
 - Settings (the sidebar foot): General, Agents, Tasks, Machines, Phone & web and Secrets, for every space or, picked over the
   pages, one space's own. Most add-ons are switched on General (Projects, Artifacts, Voice, Task browser, the usage log); Other
   machines is on Machines, Reactions on Agents and the web app on Phone & web, with its link and Served from, the machine that

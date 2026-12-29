@@ -224,6 +224,7 @@ hp status
 | Go to what waits for you | The first question, permission, plan or finished task in Waits on you opens, from any space, and has the keyboard; the key again goes to the next ([more](waits.md#from-the-keyboard)). | Cmd+Y on a Mac, Ctrl+Shift+Y on Linux |
 | Press the main button | Accept, Allow, Approve or Send, on the card or dialog you are in; the button shows its key. | Cmd+Enter on a Mac, Ctrl+Enter on Linux |
 | Do something by name | Tasks, search, the filters and Group by, Plan, a new task or space, the Assistant, Skepr settings, the keys list. Artifacts, Projects and the other add-ons you can switch off are not listed. | Herdr's command palette, Cmd+Shift+P on a Mac |
+| Walk the left list | Down or up the leads and Assistants; with Shift, every session. | Alt+Up/Down · Alt+Shift+Up/Down |
 | Answer | Answer a question, permission or plan in place. | click the row under Waits on you |
 | Accept | Check the proof and merge. | **Review** on a Ready row |
 | Plan later work | Start or queue what is not committed yet. | **Plan**, P or Ctrl+Shift+P |

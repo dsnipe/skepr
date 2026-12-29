@@ -1173,7 +1173,8 @@ class ProjectsLayout(unittest.TestCase):
 
 
 class NextSpaceKeys(unittest.TestCase):
-    """SF-241: the skepr layout's Alt+Down and Alt+Up, which would hide a key of the person's own set in "global"."""
+    """SF-241: the skepr layout's Alt+Down and Alt+Up, which would hide a key of the person's own set in "global".
+    SF-279: Alt+Shift+Down and Up are "global" ourselves, so the person's own there is kept."""
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="skepr-test-")
@@ -1190,6 +1191,15 @@ class NextSpaceKeys(unittest.TestCase):
         self.assertEqual(keys["global"]["alt-down"], "mine.down")
         self.assertNotIn("alt-down", keys["layout:skepr"])
         self.assertEqual(keys["layout:skepr"]["alt-up"], "tabs-tasks.space-prev")
+
+    def test_an_alt_shift_key_of_the_person_s_own_is_neither_replaced_nor_hidden(self):
+        path = os.path.join(self.root, APP, "keys.json")
+        with open(path, "w") as f:
+            json.dump({"global": {"alt-shift-up": "mine.up"}}, f)
+        run("install", "--root", self.root, "--yes")
+        keys = json.load(open(path))
+        self.assertEqual((keys["global"]["alt-shift-up"], keys["global"]["alt-shift-down"]), ("mine.up", "tabs-tasks.session-next"))
+        self.assertNotIn("alt-shift-up", keys["layout:skepr"])
 
     def test_an_update_takes_ours_out_once_the_person_binds_the_key_in_global(self):
         path = os.path.join(self.root, APP, "keys.json")
