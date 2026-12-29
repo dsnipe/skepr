@@ -32,7 +32,7 @@ REAL_DIRS = [os.path.join(REAL, p) for p in (
 DROP = ("HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE", "HC_SOCKET", "HC_SESSION", "HERDR_BROWSER_TASK",
         "HERDR_ASK_CHAINED", "HERDR_APP_HOME", "SKEPR_HOME", "SKEPR_DATA", "SHEPHERDR_HOME", "HERDR_TASK_STORE",
         "HERDR_TASK_SETTINGS", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME",
-        "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN")
+        "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "SKEPR_HERDR_APP")
 
 
 class RealHome(AssertionError):
@@ -116,6 +116,8 @@ for k in DROP:
     os.environ.pop(k, None)
 if os.path.realpath(os.environ.get("HOME") or REAL) == REAL:
     os.environ["HOME"] = tempfile.mkdtemp(prefix="shep-test-home-")
+# the installer reads Herdr's default keys from its app: not from the one on this machine (test_keys.py gives its own)
+os.environ["SKEPR_HERDR_APP"] = os.path.join(os.environ["HOME"], "no-herdr-app")
 # git commits in throwaway repos need a name; the real ~/.gitconfig is out of reach now
 for k, v in (("GIT_AUTHOR_NAME", "Test"), ("GIT_AUTHOR_EMAIL", "test@example.invalid"),
              ("GIT_COMMITTER_NAME", "Test"), ("GIT_COMMITTER_EMAIL", "test@example.invalid")):

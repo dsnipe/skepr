@@ -472,6 +472,14 @@ again. Codex does; Claude Code doesn't and leaves a plain shell. So each tick (`
 - The repository is public: invented names only. The leak check reads the text inside a `.figcraft`, not its thumbnail:
   look at that yourself.
 
+## Keys
+
+`merge_keys` in `bin/skepr` puts `keys.json` into the person's (`our_keys` is where its keys are read; [what the person
+sees](install.md#your-keys)). Herdr writes its defaults into the same file as the person's keys and doesn't mark them, so
+`herdr_defaults` reads them out of the app's program: it embeds the whole default `keys.json` of this system, and those of
+earlier releases. `$SKEPR_HERDR_APP` names another program to read (the tests give a made-up one, `test/test_keys.py`;
+`test/home_guard.py` points every other test at none). The record's `kept_keys` holds what stays the person's.
+
 ## Changelog
 
 A change a user notices adds one small file, `changes/<task id>.md`, in the same branch: one file a change, so tasks

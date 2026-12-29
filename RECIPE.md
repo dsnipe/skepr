@@ -79,7 +79,7 @@ Left to right, on the theme's `canvas` background, no title bar, thin lines betw
 
 - Install it with `./install.sh` from this repo, not by copying the folders: the helpers in `bin/`, `lib/`, the
   templates and the hooks are outside `mods/`, and the installer links them, merges `keys.json` (asking before it
-  replaces a key you use), backs up what it replaces and records what it put there (`skepr uninstall` takes it
+  replaces a key you set; Herdr's own defaults count as free), backs up what it replaces and records what it put there (`skepr uninstall` takes it
   back out). `./install.sh --dry-run` shows everything first.
 - Mod names are fixed (`chat`, `tasks`, …): their state in `data/<mod>` and pane names follow them. The installer
   refuses a folder by the same name that isn't Skepr's.
