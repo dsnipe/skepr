@@ -88,6 +88,8 @@ export interface PlaceTab {
  *  machine, and the main machine's on every machine. Spaces are the only places with a chat. */
 export interface Place {
   id: string
+  /** this computer's space whose folder is no more (renamed since): New task doesn't offer it (SF-284) */
+  gone?: boolean
   /** nobody named it: Herdr names it after its folder (its Rename field starts empty, this name its placeholder) */
   unnamed?: boolean
   /** Skepr 3: the space's icon, an emoji the person picked (none: #) */

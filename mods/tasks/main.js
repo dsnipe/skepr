@@ -684,20 +684,23 @@ export default class Tasks extends View {
       } else {
         // A space's group: its tasks in status order, the machine quiet after its name when two machines have a
         // space of that name.
-        // A list's tasks of two spaces (two of one folder, SF-284) are two groups.
-        const groups = lists.flatMap((l) => {
-          const by = new Map();
+        // By the task's space (SF-284): two spaces of one folder are two groups, one space's tasks of two folders one.
+        // Its key is its folder's list, as before spaces were kept, so what was opened or folded stays so.
+        const groups = new Map();
+        for (const l of lists) {
           for (const p of rest) {
             if (p.list !== l) continue;
-            const sp = spaceOf(l, p.task.space);
-            if (!by.has(sp)) by.set(sp, []);
-            by.get(sp).push(p);
+            const sp = spaceOf(l, p.task.space), m = l.machine ?? "", id = sp.id ? `${m}#${sp.id}` : `${m}:${l.folder}`;
+            if (!groups.has(id)) groups.set(id, { l, sp, ps: [] });
+            const g = groups.get(id);
+            if (sp.id && spaceOf(l).id === sp.id) g.l = l;
+            g.ps.push(p);
           }
-          return [...by].map(([sp, ps]) => ({ l, sp, ps }));
-        });
-        for (const { l, sp, ps: mine } of groups.sort((a, b) => a.sp.at - b.sp.at)) {
-          const ps = sorted(mine), own = sp === spaceOf(l) ? "" : `:${sp.id}`;
-          const twin = groups.some((o) => o.l !== l && o.sp.name === sp.name && (o.l.machine ?? null) !== (l.machine ?? null));
+        }
+        const all = [...groups.values()].sort((a, b) => a.sp.at - b.sp.at);
+        for (const { l, sp, ps: mine } of all) {
+          const ps = sorted(mine), own = !sp.id || spaceOf(l).id === sp.id ? "" : `:${sp.id}`;
+          const twin = all.some((o) => o.sp.name === sp.name && (o.l.machine ?? null) !== (l.machine ?? null));
           body.push(this.group(`folder:${l.machine ?? ""}:${l.folder}${own}`, sp.name, ps.map((p) => this.row(p, t)), t, { open, note: twin ? machineName(l.machine) : null, done: ps.filter((p) => p.section === "done").length }));
         }
       }

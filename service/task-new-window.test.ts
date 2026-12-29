@@ -294,6 +294,24 @@ describe("a renamed folder's space (SF-284)", () => {
   });
 });
 
+describe("a renamed space's folder in the form (SF-284)", () => {
+  const list = { machine: null, folder: "/w/new-name", name: "new-name", tasks: [{ id: 1, space: "sp1" }] };
+  const spaces = [{ id: "sp1", machine: null, name: "Shop", folder: "/w/old-name", active: true }];
+  const front = { id: "sp1", machine: null, folder: "/w/old-name" };
+
+  test("the folder that is no more isn't offered, and the form opens on the space's tasks", () => {
+    const got = lib.choices([list], { spaces, extra: front, gone: new Set([":/w/old-name"]) });
+    expect(got.flatMap((c) => c.folders.map((f) => f.folder))).toEqual(["/w/new-name"]);
+    expect(lib.preset(got, {}, front)).toEqual({ key: "s:Shop", folder: ":/w/new-name" });
+    expect(lib.spaceFor(spaces, got[0].folders[0])?.id).toBe("sp1");
+  });
+
+  test("a folder that is there is offered and preset, a task of its space elsewhere or not", () => {
+    const got = lib.choices([list], { spaces, extra: front });
+    expect(lib.preset(got, {}, front)).toEqual({ key: "s:Shop", folder: ":/w/old-name" });
+  });
+});
+
 describe("a project not read", () => {
   test("a + never takes another project's folder: the person picks, and Add waits", async () => {
     const f = await form({ preset: { key: "p:far" } });

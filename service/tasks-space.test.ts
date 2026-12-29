@@ -80,3 +80,27 @@ for (const by of ["you", "space", "status"]) {
     expect(texts().filter((x: string) => x === "Project" || x.includes("new-name"))).toEqual(["Project"]);
   });
 }
+
+// Grouped by space: the headings named after a space or a list
+async function headings(lists: any[], spacesOpen: any[]) {
+  shown = { "tasks.scope": "", "tasks.groupBy": "space" };
+  open = spacesOpen;
+  const t: any = new Tasks();
+  t.init({}, cx);
+  spawned.length = 0;
+  t.lists = lists;
+  t.ready = true;
+  await draw(t);
+  return texts().filter((x: string) => x === "Project A" || x === "new-name" || x === "docs");
+}
+const one = (folder: string, name: string, tasks: any[]) => ({ machine: null, folder, name, slug: name, prefix: name === "docs" ? "DO" : "SF", slots: 1, automations: [], tasks });
+const held = (id: number, space?: string) => ({ id, title: `Task ${id}`, state: "queued", position: id, agents: [], ...(space ? { space } : {}) });
+
+test("grouped by space: one space's tasks of two folders are one group", async () => {
+  expect(await headings([one("/w/new-name", "new-name", [held(1, "sp1")]), one("/w/docs", "docs", [held(1, "sp1")])],
+    [{ id: "sp1", name: "Project A", folder: "/w/old-name", machine: null, tabs: [] }])).toEqual(["Project A"]);
+});
+
+test("grouped by space: a closed space's task and one with none are one group of their folder", async () => {
+  expect(await headings([one("/w/new-name", "new-name", [held(1, "sp8"), held(2, "sp9"), held(3)])], [])).toEqual(["new-name"]);
+});
