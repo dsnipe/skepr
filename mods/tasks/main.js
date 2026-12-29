@@ -149,7 +149,9 @@ export default class Tasks extends View {
     try { this.filter = localStorage.getItem("filter") ?? "all"; } catch { this.filter = "all"; }
     // This space: on or off, remembered (off at first: every space's, as before).
     try { this.here = localStorage.getItem("here") === "1"; } catch { this.here = false; }
-    this.filterAt = shared("tasks.filterreq")?.at ?? 0;
+    // (a filter or a menu's ask made just before the panel came up counts: the palette shows it and asks at once)
+    const askedBefore = (key) => { const at = shared(key)?.at ?? 0; return Date.now() - at < 5000 ? 0 : at; };
+    this.filterAt = askedBefore("tasks.filterreq");
     this.searchAt = shared("tasks.searchreq")?.at ?? 0;
     this.pick = null;       // Insights' "Show in Tasks" (SF-111): { label, refs, was } while its tasks alone show
     this.pickAt = 0;
@@ -157,7 +159,7 @@ export default class Tasks extends View {
     this.added = null;        // { machine, folder, ref }: the task just added, shown selected
     this.showAdded = false;   // still to be shown: its list hasn't been read with it yet
     this.hoveredLine = null;  // the summary line under the pointer, which shows its "+"
-    this.menuAt = shared("tasks.menureq")?.at ?? 0;
+    this.menuAt = askedBefore("tasks.menureq");
     if (shared("tasks.menuopen")) setShared("tasks.menuopen", null); // left over if the app quit with More open
     this.allDone = saved("alldone");
     // Waits on you is open unless the person closed it, by scope ("" every project; a project's key; a goal's),
@@ -447,7 +449,8 @@ export default class Tasks extends View {
     }
     // A pick from the filter row's More (mods/tasks-menu).
     const fq = shared("tasks.filterreq");
-    if (fq?.at && fq.at !== this.filterAt) { this.filterAt = fq.at; this.pickFilter(fq.key); }
+    // Asked for by name (the palette), its chip stays even with nothing in it, as a picked chip does while searching.
+    if (fq?.at && fq.at !== this.filterAt) { this.filterAt = fq.at; this.pickFilter(fq.key); this.asked = fq.key; this.archivedOpen = false; this.pick = null; }
     // The Plan's and a voice call's way to a task: the list, searched for it, all statuses.
     const sq = shared("tasks.searchreq");
     if (sq?.at && sq.at !== this.searchAt) { this.searchAt = sq.at; this.setScope(""); this.pickFilter("all"); this.archivedOpen = false; this.query.set_value(String(sq.q ?? "")); this.jumpQ = String(sq.q ?? ""); }
@@ -594,7 +597,7 @@ export default class Tasks extends View {
     // The filter row: All, then a chip for each status that holds something now.
     const count = (k) => (k === "needs" ? needRows.length : k === "automations" ? autos.length : tasksOf[k].length);
     // A chip picked stays picked while searching, even with nothing matching (its list says so).
-    const keep = Boolean(q) && ORDER.includes(this.filter);
+    const keep = (Boolean(q) || this.asked === this.filter) && ORDER.includes(this.filter);
     // no To do chip: the list shows no To do but the pinned (SF-59)
     const chips = ORDER.filter((k) => k !== "todo" && (count(k) || (keep && k === this.filter)));
     const filter = chips.includes(this.filter) ? this.filter : "all";
@@ -640,7 +643,10 @@ export default class Tasks extends View {
     else if (filter !== "all") {
       const rows = rowsFor(filter);
       const what = filter === "needs" ? "tasks that need you" : filter === "automations" ? "automations" : `${STATUS[filter]} tasks`;
-      body.push(rows.length ? v_flex().flex_none().gap(1).children(rows) : note(`No ${what} match “${q}”.`));
+      // (empty and not searched: a status asked for by name, or its last task gone)
+      if (rows.length) body.push(v_flex().flex_none().gap(1).children(rows));
+      else if (q) body.push(note(`No ${what} match “${q}”.`));
+      else if (this.ready) body.push(note(`No ${what}.`));
     }
     else if (view === "overview") { body.push(...this.overview(live, entries, sizes, t, note)); hidden = true; rowsOf.automations = []; }
     else if (!q && by === "you") {
@@ -683,7 +689,7 @@ export default class Tasks extends View {
       if (rowsOf.automations.length) body.push(this.group("automations", "Automations", rowsOf.automations, t, { open }));
       // Nothing at all to show (not even a wait): say so once (never "yet"), and where later work went.
       const onlyLater = later.length > 0 && !placed.length && !needList.length && !autos.length;
-      if ((!body.length || onlyLater) && !waits.items.length && this.ready && !q) body.push(note(later.length ? NOTHING_NOW : here ? `Nothing in ${here.name}.` : this.emptyLine()));
+      if (filter === "all" && (!body.length || onlyLater) && !waits.items.length && this.ready && !q) body.push(note(later.length ? NOTHING_NOW : here ? `Nothing in ${here.name}.` : this.emptyLine()));
       // Searching, To do matches go last (made before the archived rows, which say their machine and space).
       const planned = q && later.length ? this.group("later", "Later · in Plan", later.map((p) => this.row(p, t)), t, { open }) : null;
       // Searching, the archived tasks that match come last, as a group; else a row opens them.
@@ -915,6 +921,7 @@ export default class Tasks extends View {
 
   pickFilter(key) {
     this.filter = key;
+    this.asked = null;
     try { localStorage.setItem("filter", key); } catch {}
   }
 

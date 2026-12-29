@@ -1,7 +1,29 @@
 {
   "place": "none",
   "title": "Tabs",
-  "palette": [{ "title": "Plan", "command": "tabs-tasks.plan", "words": "planner backlog goals next" }],
+  "palette": [
+    { "title": "Tasks", "command": "tabs-tasks.tasks", "group": "Skepr", "words": "panel list" },
+    { "title": "Search tasks", "command": "tabs-tasks.tasks-search", "group": "Skepr", "words": "find filter" },
+    { "title": "New task…", "command": "tabs-tasks.tasks-new", "group": "Skepr", "words": "add todo" },
+    { "title": "Plan", "command": "tabs-tasks.plan", "group": "Skepr", "words": "planner backlog goals next" },
+    { "title": "New space…", "command": "tabs-tasks.newspace", "group": "Skepr", "words": "folder add workspace" },
+    { "title": "Assistant", "command": "tabs-tasks.assistant", "group": "Skepr", "words": "coordinator chat" },
+    { "title": "Show tasks: All statuses", "command": "tabs-tasks.tasks-show-all", "group": "Skepr", "words": "filter" },
+    { "title": "Show tasks: Needs you", "command": "tabs-tasks.tasks-show-needs", "group": "Skepr", "words": "filter waiting" },
+    { "title": "Show tasks: Ready", "command": "tabs-tasks.tasks-show-ready", "group": "Skepr", "words": "filter accept review" },
+    { "title": "Show tasks: Merging", "command": "tabs-tasks.tasks-show-merging", "group": "Skepr", "words": "filter" },
+    { "title": "Show tasks: Working", "command": "tabs-tasks.tasks-show-working", "group": "Skepr", "words": "filter running" },
+    { "title": "Show tasks: Queued", "command": "tabs-tasks.tasks-show-queued", "group": "Skepr", "words": "filter" },
+    { "title": "Show tasks: Scheduled", "command": "tabs-tasks.tasks-show-scheduled", "group": "Skepr", "words": "filter later" },
+    { "title": "Show tasks: Done", "command": "tabs-tasks.tasks-show-done", "group": "Skepr", "words": "filter finished" },
+    { "title": "Show tasks: Automations", "command": "tabs-tasks.tasks-show-automations", "group": "Skepr", "words": "filter repeat" },
+    { "title": "Group tasks by: For you", "command": "tabs-tasks.tasks-group-you", "group": "Skepr", "words": "sort" },
+    { "title": "Group tasks by: Space", "command": "tabs-tasks.tasks-group-space", "group": "Skepr", "words": "sort folder" },
+    { "title": "Group tasks by: Status", "command": "tabs-tasks.tasks-group-status", "group": "Skepr", "words": "sort" },
+    { "title": "Search", "command": "mod.open", "args": {"name": "jump"}, "group": "Skepr", "words": "jump find go to space task machine" },
+    { "title": "Skepr settings", "command": "tabs-tasks.settings", "group": "Skepr", "words": "preferences options add-ons" },
+    { "title": "Keybinds", "command": "mod.open", "args": {"name": "keybinds"}, "group": "Skepr", "words": "keys shortcuts help" }
+  ],
   "cloned_from": {
     "name": "tabs",
     "version": "0.1.11"
