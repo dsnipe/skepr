@@ -41,7 +41,7 @@ core/clean-env.js: chat
 core/worktree.js: task-pr
 core/recipe.js: artifacts chat
 core/task-artifacts.js: chat task-artifacts
-core/newspace.js: newspace
+core/newspace.js: newspace projects-sidebar
 core/machine-add.js: machine-add-chat
 core/keys.js: keybinds
 core/machines.js: chat chat-models spaces-chat skepr-settings projects-sidebar

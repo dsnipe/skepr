@@ -165,6 +165,11 @@ project takes the space's name, written right in the list to be changed (Enter s
 its colour picks itself, and the space's tabs, sessions, Assistant and tasks stay. Undo in the note that follows, or
 **Delete project…**, gives back the plain space.
 
+**A project from a folder:** New project (the "+") lists the open spaces and has **Add a folder…**, so it works with
+nothing open: the folder's space is made for you, with its Assistant. A folder that isn't there is created as a git
+repo; one that can't be made says why and what to do; with two or more machines connected you pick where it is. Undo
+removes only the project: the folder and the space stay. **New space** has a **Project** field for the other way round.
+
 **Add, move, take out:** a space's own menu has **Add to a project**, **Move to a project** and **Take out**, and the
 project's menu has **Add a space…** (any number at once). With no lead concerned this happens at once, with Undo; with a
 lead, or when a project would lose its last space, a card first says what stops and what stays, and, if the lead's space
@@ -172,7 +177,8 @@ is the one leaving, who leads next. One Undo gives it all back.
 
 **The project menu** (right click on the header, or "…"): open the lead, status, rename (in the list itself), colour, add or remove a space,
 make lead, repair, pause, new project, "Undo: …" (it names the change it takes back), delete. Changes show their plan first or offer
-an undo; a project goes with its last space; a deleted project comes back from the toast's Undo or later from the "+". A space's row has its
+an undo; a project goes with its last space (New project's Create does so at once when it takes another project's
+last space and no lead is concerned: it says so under its list first, and Undo brings it back); a deleted project comes back from the toast's Undo or later from the "+". A space's row has its
 own menu (right click): its project (above), rename, Space settings…, worktrees, close; a session's row has its tab's (Role…, Rename…, Move to tab…, Copy link); a row without a tab (a worker, a reviewer) and a
 pane's menu have Copy link too. A drawing of the project menu:
 

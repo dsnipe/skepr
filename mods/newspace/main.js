@@ -34,7 +34,7 @@ import { props, theme, home, exec, pickFolder, closeOverlay, openOverlay, shared
 import { keepKeys, dropKeys } from "./keyholder.js";
 import { spaces, inRender } from "./live.js";
 import { dialogFooter, button, TEXT, RADIUS } from "./ui.js";
-import { NEWSPACE as K, readSkepr, skeprFor, LOCAL_MACHINE, autoCoordinator, recentFolders, homeOf } from "./coordinator.js";
+import { NEWSPACE as K, readSkepr, skeprFor, LOCAL_MACHINE, autoCoordinator, recentFolders, homeOf, PROJECT_TITLES } from "./coordinator.js";
 import * as N from "./core/newspace.js";
 import { every } from "./repeat.js";
 import * as S from "./core/spaces.js";
@@ -73,6 +73,8 @@ export default class NewSpace extends View {
   init(_props, cx) {
     this.machine = props()?.machine ?? null; // null: this computer
     this.machineOpen = false; // the Machine choice's list
+    this.project = null; // the Project field's choice (a title), null: No project
+    this.projectOpen = false; // and its list
     this.switching = false; // another machine's folders, being found
     HOME = props()?.home ?? home();
     this.recent = (props()?.recent ?? []).filter((p) => !scratch(p));
@@ -176,7 +178,7 @@ export default class NewSpace extends View {
     const field = h_flex().id("machine").w_full().h(K.field).px(10).gap(8).items_center().rounded(RADIUS.control).border(1)
       .border_color(this.machineOpen ? t.accent : t.input).bg(t.background).text_color(t.foreground).cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.listOpen = false; this.browse = null; this.machineOpen = !this.machineOpen; cx.notify(); })
+      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.listOpen = false; this.browse = null; this.projectOpen = false; this.machineOpen = !this.machineOpen; cx.notify(); })
       .child(iconOf(this.machine, look))
       .child(div().flex_1().min_w(0).truncate().child(this.switching ? `${lookOf(this.switchingTo).name}…` : look.name))
       .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).flex_none().text_color(t.muted));
@@ -191,6 +193,23 @@ export default class NewSpace extends View {
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(l.name))
             .child(div().size(14).flex_none().when(m === this.machine, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).text_color(t.foreground))));
         }))));
+  }
+
+  // The Project choice (SF-250), as the Machine choice: No project, then the projects.
+  projectChoice(t, titles) {
+    const field = h_flex().id("project").w_full().h(K.field).px(10).gap(8).items_center().rounded(RADIUS.control).border(1)
+      .border_color(this.projectOpen ? t.accent : t.input).bg(t.background).text_color(t.foreground).cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.listOpen = false; this.browse = null; this.machineOpen = false; this.projectOpen = !this.projectOpen; cx.notify(); })
+      .child(div().flex_1().min_w(0).truncate().child(this.project ?? W.noProject))
+      .child(svg("mods/workspace-chrome/chevron-down.svg").size(12).flex_none().text_color(t.muted));
+    return Popup.new("project-list", field).w_full().anchor("top_left")
+      .when(this.projectOpen, (el) => el.content(v_flex().id("project-rows").w(MACHINE_W).h(K.row * Math.min(8, titles.length + 1) + 8).overflow_y_scrollbar().mt(4).p(4).rounded(8).border(1).border_color(t.border).bg(t.popover).shadow_lg().text_size(13)
+        .children([null, ...titles].map((title, i) => h_flex().id(`project-${i}`).h(K.row).flex_none().px(9).gap(10).rounded(6).items_center().cursor_pointer()
+          .hover((s) => s.bg(t.hover))
+          .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.project = title; this.projectOpen = false; this.input.focus(); cx.notify(); })
+          .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(title ?? W.noProject))
+          .child(div().size(14).flex_none().when(title === this.project, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(14).text_color(t.foreground))))))));
   }
 
   // Where exec runs: the dialog's machine.
@@ -316,7 +335,9 @@ export default class NewSpace extends View {
         // Skepr settings' "Open the Assistant" off (shared "coordinator.auto" false): settings
         // null, so the space keeps Herdr's own first tab and gets no Assistant.
         const assistant = autoCoordinator();
-        setShared("newspace.createreq", { folder, machine: this.machine, settings: assistant ? choice : null, icon: this.icon, at: Date.now() });
+        // A project picked: the sidebar adds the space to it once it is made, asking first when a lead is concerned.
+        const then = this.project === null ? null : { action: "join", project: this.project };
+        setShared("newspace.createreq", { folder, machine: this.machine, settings: assistant ? choice : null, icon: this.icon, ...(then ? { then } : {}), at: Date.now() });
         this.close();
         return;
       } catch (e) {
@@ -330,7 +351,7 @@ export default class NewSpace extends View {
   // Esc closes the suggestions first, then the dialog. Up and Down open them and walk them.
   key(e, cx) {
     if (e.key === "escape") {
-      if (this.machineOpen) { this.machineOpen = false; cx.stop_propagation(); return cx.notify(); }
+      if (this.machineOpen || this.projectOpen) { this.machineOpen = false; this.projectOpen = false; cx.stop_propagation(); return cx.notify(); }
       if (!this.listOpen) return this.close();
       this.listOpen = false; this.browse = null; this.hi = -1; cx.stop_propagation(); cx.notify(); return;
     }
@@ -399,6 +420,7 @@ export default class NewSpace extends View {
     // The machines a space can be made on; the Machine choice shows for two or more.
     const keys = reachableMachines();
     const choosing = N.choosesMachine(keys);
+    const titles = shared(PROJECT_TITLES);
     const input = Input.new(this.input).w_full().h(K.field).px(10).items_center().rounded(RADIUS.control).border(1)
       .border_color(this.focused ? t.accent : t.input).bg(t.background).text_color(t.foreground);
     // The suggestions hang under the field in the window's top layer, only while they're open. At most 8 rows
@@ -411,7 +433,7 @@ export default class NewSpace extends View {
         .when(Boolean(empty), (el) => el.child(div().h(K.row).flex_none().px(9).flex().items_center().text_color(t.dim).child(empty)))));
     const panel = v_flex().id("newspace").w_full().flex_none().p(K.pad).rounded(10).border(1).border_color(t.border).bg(t.popover).shadow_lg().text_size(13)
       .on_key_down((e, cx) => this.key(e, cx))
-      .on_mouse_down("left", (_e, cx) => { if (this.listOpen || this.machineOpen) { this.listOpen = false; this.machineOpen = false; this.browse = null; this.hi = -1; cx.notify(); } })
+      .on_mouse_down("left", (_e, cx) => { if (this.listOpen || this.machineOpen || this.projectOpen) { this.listOpen = false; this.machineOpen = false; this.projectOpen = false; this.browse = null; this.hi = -1; cx.notify(); } })
       .child(h_flex().h(K.title).flex_none().gap(6).items_baseline().text_size(TEXT.title).font_semibold().text_color(t.foreground).child(W.title)
         .when(Boolean(this.machine) && !choosing, (el) => el.child(div().min_w(0).truncate().font_normal().text_color(t.dim).child(W.on(lookOf(this.machine).name)))))
       .child(div().h(K.section).flex_none())
@@ -435,6 +457,10 @@ export default class NewSpace extends View {
       .child(div().h(4).flex_none())
       .child(this.repoLine(t, folder))
       .child(div().h(K.section).flex_none())
+      .when(Array.isArray(titles), (el) => el.child(div().h(K.label).flex_none().text_size(TEXT.label).text_color(t.dim).child(W.project))
+        .child(div().h(K.gap).flex_none())
+        .child(this.projectChoice(t, titles))
+        .child(div().h(K.section).flex_none()))
       .child(dialogFooter({ onCancel: () => this.close(), note: this.error, error: true,
         primary: { id: "create", label: this.busy ? W.creating : W.create, disabled: !folder || this.busy || this.switching, onClick: (_e, cx) => this.create(cx) } }));
     // The overlay is the panel at its tallest; the panel sits in its middle.

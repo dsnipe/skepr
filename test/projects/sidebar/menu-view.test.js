@@ -620,7 +620,7 @@ test("New project lists the spaces of every machine, the free ones first, each w
   const view = await sidebar("tab-lead-working", {}, { window: { ...twoMachines(), hc: listing("connected") }, projects: FREE });
   const dialog = await newDialog(view);
   assert.deepEqual(dialog.open.props, { view: "project-new", machine: "mac-a" });
-  assert.match(dialog.draw().text(), /^New project Name What belongs in it 0 chosen/);
+  assert.match(dialog.draw().text(), /^New project Name What belongs in it none chosen/);
   assert.deepEqual(rowIds(dialog), ["spD", "vm-demo/sp1", "spB", "spA", "spC", "spE"]);
   assert.equal(row(dialog, "spD").text(), "notes /f/spD");
   assert.equal(row(dialog, "vm-demo/sp1").text(), "billing vm-demo ~/billing");
@@ -754,7 +754,7 @@ test("a space chosen before its machine went to sleep is not counted or sent", a
   const dialog = await newDialog(view);
   row(dialog, "vm-demo/sp1").click();
   globalThis.fake.machines = [{ name: "vm-demo", layout: "unavailable" }];
-  assert.match(dialog.draw().text(), /0 chosen/);
+  assert.match(dialog.draw().text(), /none chosen/);
   typed(dialog, "Docs");
   create(dialog).click();
   await dialog.settle();

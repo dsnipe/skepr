@@ -21,6 +21,19 @@ export const WORDS = {
   makeRepoWhy: "so each task gets its own worktree",
   isRepo: "A git repo: each task gets its own worktree",
   create: "Create space",
+  // New space's Project field, and New project's own folder (SF-250)
+  project: "Project",
+  noProject: "No project",
+  addFolder: "Add a folder…",
+  addFolderWhy: "makes a space for it",
+  missingRepo: "This folder doesn't exist. It will be created, as a git repo.",
+  denied: "No permission to make this folder. Choose another place.",
+  blocked: "A file is in the way here. Choose another place.",
+  closed: "No permission to open this folder. Choose another one.",
+  fullPath: "Type a full path, like ~/dev/shop-app",
+  openAlready: (name) => `${name} is open on this folder already, so no new space is made.`,
+  openStuck: (name, why) => `${name || "A space"} is open on this folder and can't be taken${why ? `: ${why}` : ""}.`,
+  unreachable: (machine) => `Couldn't reach ${machine}.`,
   creating: "Creating…",
   cancel: "Cancel",
   cantList: (dir, machine) => `Couldn't list ${dir}${machine ? ` on ${machine}` : ""}.`,
@@ -29,6 +42,14 @@ export const WORDS = {
   // made, but not in the list yet (another machine's spaces still on their way): said, never closed silently
   notShown: (machine) => `Made it${machine ? ` on ${machine}` : ""}, but it hasn't shown up yet. It opens here once it does.`,
 };
+
+// What a folder typed for a new space is (sh -c FOLDER_STATE x <path>): "dir" it is there, "closed" there and cannot be
+// opened, "missing" it can be made, "denied" the folder it would go in cannot be written, "file" a file is where the folder
+// or one above it would be.
+export const FOLDER_STATE = 'p=$1; if [ -d "$p" ]; then if [ -x "$p" ]; then echo dir; else echo closed; fi; exit 0; fi; ' +
+  'if [ -e "$p" ] || [ -L "$p" ]; then echo file; exit 0; fi; a=$p; while :; do a=$(dirname -- "$a"); [ -e "$a" ] && break; ' +
+  '[ "$a" = / ] || [ "$a" = . ] && break; done; if [ -e "$a" ] && [ ! -d "$a" ]; then echo file; elif [ -w "$a" ] && [ -x "$a" ]; then echo missing; else echo denied; fi';
+export const FOLDER_STATES = ["dir", "closed", "missing", "denied", "file"];
 
 // The suggestions shown at most.
 export const SHOWN = 5;
